@@ -3086,6 +3086,11 @@ textarea.composer-editor::placeholder {
   color: var(--ds-color-text-tertiary);
 }
 
+/* A Cron run is not text the user wrote: the job name in the secondary tone. */
+.cron-run-bubble p {
+  color: var(--ds-color-text-secondary);
+}
+
 /* ---------- subagent runs ------------------------------------------------ */
 
 .subagents {

@@ -197,6 +197,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
           <MessageList
             sessionId={vm.room.id}
             session={vm.session}
+            cronRuns={vm.room.cronRuns}
             main={vm.main}
             actions={actions}
             send={send}

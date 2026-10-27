@@ -52,6 +52,21 @@ export interface RemoteRoom {
   pendingQuestion: boolean;
   /** Active background (async) root tasks; drives the stop choice. */
   backgroundTasks: number;
+  /** Earliest timed message waiting to be sent (ISO). Absent when none. */
+  nextScheduledMessageAt?: string;
+  /** Upcoming runs of session-scoped Cron jobs, earliest first. Absent when none. */
+  cronRuns?: RemoteCronRun[];
+}
+
+/** One upcoming run of a Cron job that delivers into this Pickle. */
+export interface RemoteCronRun {
+  id: string;
+  name: string;
+  /** ISO timestamp. */
+  nextRunAt: string;
+  /** Cron expression; absent for a one-time run. */
+  schedule?: string;
+  once?: boolean;
 }
 
 export interface RemoteDockGroup {

@@ -1,0 +1,29 @@
+{
+  "type": "hub.overlay",
+  "activeSessionIds": [
+    "pickle-7f3a",
+    "pickle-91bd"
+  ],
+  "archivedSessionIds": [],
+  "groups": [],
+  "folders": {
+    "pinned": [],
+    "recent": []
+  },
+  "cronSchedules": {
+    "pickle-7f3a": [
+      {
+        "id": "android-8-2-4-redeploy",
+        "name": "android-8-2-4-redeploy",
+        "nextRunAt": "2026-10-28T05:40:00Z",
+        "once": true
+      },
+      {
+        "id": "weekly-report",
+        "name": "weekly-report",
+        "nextRunAt": "2026-11-02T00:00:00Z",
+        "schedule": "0 9 * * 1"
+      }
+    ]
+  }
+}

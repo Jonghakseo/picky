@@ -41,19 +41,23 @@ extension PickySessionListViewModel: PickyRemoteOverlaySource {
     func currentRemoteOverlay() -> PickyRemoteOverlaySnapshot {
         Self.remoteOverlay(
             dock: dockState.snapshot,
-            archivedSessionIDs: archivedSessions.map(\.id)
+            archivedSessionIDs: archivedSessions.map(\.id),
+            cronStore: remoteCronScheduleStore
         )
     }
 
     /// Built from the dock's own observation boundary so the hub never
     /// subscribes to the view model at large. The dock state republishes only
     /// after a logically complete mutation, which is exactly the cadence the
-    /// phone needs.
+    /// phone needs. The Cron index adds a republish when jobs.json changes.
     var remoteOverlayPublisher: AnyPublisher<PickyRemoteOverlaySnapshot, Never> {
-        dockState.$snapshot
-            .combineLatest(archivedSessionIDsPublisher)
-            .map { dock, archived in
-                Self.remoteOverlay(dock: dock, archivedSessionIDs: archived.sorted())
+        let cronStore = remoteCronScheduleStore
+        let cronChanges = cronStore?.indexPublisher.map { _ in () }.eraseToAnyPublisher()
+            ?? Just(()).eraseToAnyPublisher()
+        return dockState.$snapshot
+            .combineLatest(archivedSessionIDsPublisher, cronChanges)
+            .map { [weak cronStore] dock, archived, _ in
+                Self.remoteOverlay(dock: dock, archivedSessionIDs: archived.sorted(), cronStore: cronStore)
             }
             .removeDuplicates()
             .eraseToAnyPublisher()
@@ -61,14 +65,23 @@ extension PickySessionListViewModel: PickyRemoteOverlaySource {
 
     private static func remoteOverlay(
         dock: PickyHUDDockSnapshot,
-        archivedSessionIDs: [String]
+        archivedSessionIDs: [String],
+        cronStore: PickyCronSessionScheduleStore?
     ) -> PickyRemoteOverlaySnapshot {
-        PickyRemoteOverlayBuilder.build(
+        var cronSchedules: [String: [PickyCronSessionSchedule]] = [:]
+        if let cronStore {
+            for session in dock.activeSessions {
+                let schedules = cronStore.schedules(piSessionFilePath: session.piSessionFilePath)
+                if !schedules.isEmpty { cronSchedules[session.id] = schedules }
+            }
+        }
+        return PickyRemoteOverlayBuilder.build(
             activeSessionIDs: dock.activeSessions.map(\.id),
             archivedSessionIDs: archivedSessionIDs,
             dockLayout: dock.dockLayout,
             pinnedFolders: dock.pinnedPickleCwds,
-            recentFolders: dock.recentPickleCwds
+            recentFolders: dock.recentPickleCwds,
+            cronSchedules: cronSchedules
         )
     }
 }

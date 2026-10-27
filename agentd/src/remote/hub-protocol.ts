@@ -18,6 +18,15 @@ const IdSchema = z.string().min(1).max(200);
 const PathSchema = z.string().min(1).max(4096);
 const LoopbackWsUrlSchema = z.string().regex(/^ws:\/\/127\.0\.0\.1:\d{2,5}\/?$/, "host url must be ws://127.0.0.1:<port>");
 
+/** One upcoming Cron run. `schedule` is the cron expression; a one-time run has none and `once: true`. */
+export const HubCronScheduleSchema = z.object({
+  id: IdSchema,
+  name: z.string().max(200),
+  nextRunAt: z.string().datetime({ offset: true }),
+  schedule: z.string().max(200).optional(),
+  once: z.boolean().optional(),
+});
+
 export const HubDictationAvailabilitySchema = z.discriminatedUnion("available", [
   z.object({ available: z.literal(true) }),
   z.object({ available: z.literal(false), reason: z.enum(["macPermission", "macService", "macUnavailable"]) }),
@@ -64,6 +73,11 @@ const HubEventSchema = z.discriminatedUnion("type", [
     archivedSessionIds: z.array(IdSchema).max(5000),
     groups: z.array(z.object({ id: IdSchema, name: z.string().max(200), color: z.string().max(40), memberIds: z.array(IdSchema).max(2000) })).max(200),
     folders: z.object({ pinned: z.array(PathSchema).max(100), recent: z.array(PathSchema).max(100) }),
+    /**
+     * Upcoming runs of session-scoped Cron jobs, by Pickle id. The app reads Cron's jobs.json and
+     * matches each job to a Pickle through its Pi session; absent from an app that predates it.
+     */
+    cronSchedules: z.record(IdSchema, z.array(HubCronScheduleSchema).max(20)).optional(),
   }),
   z.object({
     type: z.literal("hub.config"),

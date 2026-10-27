@@ -656,6 +656,14 @@ const ACTIVE_TASK_STATUSES = new Set(["queued", "evaluating", "running", "waitin
 /** The room list the gateway would build from these projections plus the overlay. */
 export function demoRooms(): RemoteRoom[] {
   const unread = new Set(["s-webhook", "s-release"]);
+  // Session Cron runs the Mac app would send in `hub.overlay`. The phone hides
+  // runs its own clock has passed, so these follow the real clock, not DEMO_NOW.
+  const inMinutes = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
+  const cronRuns: Record<string, RemoteRoom["cronRuns"]> = {
+    "s-docs": [{ id: "docs-nightly", name: "docs-link-nightly", nextRunAt: inMinutes(8 * 60), schedule: "0 23 * * *" }],
+    "s-pipeline": [{ id: "pipeline-redeploy", name: "pipeline-redeploy", nextRunAt: inMinutes(20 * 60), once: true }],
+    "s-release": [{ id: "release-check", name: "release-check", nextRunAt: inMinutes(30) }],
+  };
   const rooms: RemoteRoom[] = [
     {
       id: "main",
@@ -687,6 +695,8 @@ export function demoRooms(): RemoteRoom[] {
       cwd: held.cwd,
       pendingQuestion: held.pendingExtensionUiRequest !== undefined,
       backgroundTasks: held.asyncTasks?.filter((task) => task.execution === "running").length ?? 0,
+      ...(held.scheduledMessages?.[0] ? { nextScheduledMessageAt: held.scheduledMessages[0].dueAt } : {}),
+      ...(cronRuns[held.id] ? { cronRuns: cronRuns[held.id] } : {}),
     });
   }
   return rooms;

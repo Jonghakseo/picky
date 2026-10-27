@@ -75,12 +75,26 @@ struct PickyRemoteOverlayFolders: Equatable, Codable {
     static let empty = PickyRemoteOverlayFolders(pinned: [], recent: [])
 }
 
+/// An upcoming run of a session-scoped Cron job, for the phone's room list
+/// and scheduled line. The phone words the rule in its own language.
+struct PickyRemoteCronSchedule: Equatable, Codable {
+    var id: String
+    var name: String
+    /// ISO 8601 instant.
+    var nextRunAt: String
+    /// Cron expression; absent for a one-time run.
+    var schedule: String?
+    var once: Bool?
+}
+
 /// App-owned room state the session projection does not carry.
 struct PickyRemoteOverlaySnapshot: Equatable, Codable {
     var activeSessionIds: [String]
     var archivedSessionIds: [String]
     var groups: [PickyRemoteOverlayGroup]
     var folders: PickyRemoteOverlayFolders
+    /// Upcoming session Cron runs by Pickle id. Omitted on the wire when empty.
+    var cronSchedules: [String: [PickyRemoteCronSchedule]] = [:]
 
     static let empty = PickyRemoteOverlaySnapshot(
         activeSessionIds: [],
@@ -154,7 +168,7 @@ extension PickyHubToGatewayMessage: Codable {
         case type
         case protocolVersion, appVersion, macName
         case token, url
-        case activeSessionIds, archivedSessionIds, groups, folders
+        case activeSessionIds, archivedSessionIds, groups, folders, cronSchedules
         case publicUrl, dictation, mainAgentDisplayName
         case deviceId, name
         case requestId, ok, data, error
@@ -185,7 +199,8 @@ extension PickyHubToGatewayMessage: Codable {
                 activeSessionIds: try container.decode([String].self, forKey: .activeSessionIds),
                 archivedSessionIds: try container.decode([String].self, forKey: .archivedSessionIds),
                 groups: try container.decode([PickyRemoteOverlayGroup].self, forKey: .groups),
-                folders: try container.decode(PickyRemoteOverlayFolders.self, forKey: .folders)
+                folders: try container.decode(PickyRemoteOverlayFolders.self, forKey: .folders),
+                cronSchedules: try container.decodeIfPresent([String: [PickyRemoteCronSchedule]].self, forKey: .cronSchedules) ?? [:]
             ))
         case "hub.config":
             self = .config(
@@ -239,6 +254,9 @@ extension PickyHubToGatewayMessage: Codable {
             try container.encode(overlay.archivedSessionIds, forKey: .archivedSessionIds)
             try container.encode(overlay.groups, forKey: .groups)
             try container.encode(overlay.folders, forKey: .folders)
+            if !overlay.cronSchedules.isEmpty {
+                try container.encode(overlay.cronSchedules, forKey: .cronSchedules)
+            }
         case .config(let publicUrl, let dictation, let mainAgentDisplayName):
             try container.encodeIfPresent(publicUrl, forKey: .publicUrl)
             try container.encode(dictation, forKey: .dictation)

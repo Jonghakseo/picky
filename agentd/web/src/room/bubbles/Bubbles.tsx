@@ -268,6 +268,41 @@ export function ScheduledRow({ text, when, onEdit, onCancel, onSendNow }: Schedu
   );
 }
 
+export interface CronRunRowProps {
+  /** Job name; the prompt itself stays in Cron's files. */
+  name: string;
+  /** "20시간 후 · 10월 28일 (수) 오후 4:37". */
+  when: string;
+  /** "매일 09:00" or "한 번만 실행". */
+  rule: string;
+}
+
+/**
+ * A session Cron run that will reach this Pickle. It sits with the timed
+ * messages because both are input arriving at a set time, but it is read-only:
+ * Cron owns the job, and the Mac's Hub calendar is where it is managed.
+ */
+export function CronRunRow({ name, when, rule }: CronRunRowProps): JSX.Element {
+  return (
+    <div class="scheduled-row cron-run-row">
+      <span class="sr-only">{t("hub.plugins.card.cronMeta")}</span>
+      <div class="row row--user">
+        <div class="sendtime sendtime--pinned" aria-hidden="true">
+          <Clock />
+        </div>
+        <div class="bubble bubble--user cron-run-bubble">
+          <p>{name}</p>
+        </div>
+      </div>
+      <div class="queue-row-links">
+        <span class="scheduled-when">{when}</span>
+        <span aria-hidden="true">·</span>
+        <span>{rule}</span>
+      </div>
+    </div>
+  );
+}
+
 export interface ActivitySummaryProps {
   /** "19분 동안 완료" style label, or plain "완료" when the turn has no leading user message. */
   label: string;

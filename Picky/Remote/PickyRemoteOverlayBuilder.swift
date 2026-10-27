@@ -22,6 +22,9 @@ enum PickyRemoteOverlayBuilder {
         static let groupMembers = 2000
         static let groupNameCharacters = 200
         static let folders = 100
+        static let cronSchedulesPerSession = 20
+        static let cronNameCharacters = 200
+        static let cronScheduleCharacters = 200
     }
 
     static func build(
@@ -29,7 +32,8 @@ enum PickyRemoteOverlayBuilder {
         archivedSessionIDs: [String],
         dockLayout: PickyDockLayout,
         pinnedFolders: [String],
-        recentFolders: [String]
+        recentFolders: [String],
+        cronSchedules: [String: [PickyCronSessionSchedule]] = [:]
     ) -> PickyRemoteOverlaySnapshot {
         // Mac Dock order, not the registry's: the phone list keeps rows where the
         // dock keeps tiles, so a reply arriving never moves a Pickle. Group
@@ -63,6 +67,13 @@ enum PickyRemoteOverlayBuilder {
 
         let activeIDs = Array(active.filter { !archivedSet.contains($0) }.prefix(Limits.activeSessions))
 
+        // Only rooms the phone lists as active show a schedule, matching the dock.
+        var remoteCron: [String: [PickyRemoteCronSchedule]] = [:]
+        for id in activeIDs {
+            guard let schedules = cronSchedules[id], !schedules.isEmpty else { continue }
+            remoteCron[id] = schedules.prefix(Limits.cronSchedulesPerSession).map(remoteCronSchedule)
+        }
+
         return PickyRemoteOverlaySnapshot(
             activeSessionIds: activeIDs,
             archivedSessionIds: Array(archived.prefix(Limits.archivedSessions)),
@@ -70,7 +81,18 @@ enum PickyRemoteOverlayBuilder {
             folders: PickyRemoteOverlayFolders(
                 pinned: Array(deduplicated(pinnedFolders).prefix(Limits.folders)),
                 recent: Array(deduplicated(recentFolders).prefix(Limits.folders))
-            )
+            ),
+            cronSchedules: remoteCron
+        )
+    }
+
+    private static func remoteCronSchedule(_ schedule: PickyCronSessionSchedule) -> PickyRemoteCronSchedule {
+        PickyRemoteCronSchedule(
+            id: schedule.id,
+            name: String(schedule.name.prefix(Limits.cronNameCharacters)),
+            nextRunAt: schedule.nextRunAt.formatted(.iso8601),
+            schedule: schedule.once ? nil : schedule.schedule.map { String($0.prefix(Limits.cronScheduleCharacters)) },
+            once: schedule.once ? true : nil
         )
     }
 

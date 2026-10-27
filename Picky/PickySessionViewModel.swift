@@ -81,6 +81,9 @@ final class PickySessionListViewModel: ObservableObject {
     /// Invoked after the composer installs the delayed-action plugin so the app
     /// can trigger the same daemon reload the plugin manager does.
     var onScheduledSendPluginInstalled: (() -> Void)?
+    /// Session Cron runs the remote overlay sends to the phone. Set before the
+    /// remote hub subscribes; nil keeps the overlay without schedules.
+    weak var remoteCronScheduleStore: PickyCronSessionScheduleStore?
     /// App-owned defaults only apply when a new Pickle runtime is created.
     /// They intentionally do not mutate a resumed session's Pi configuration.
     let pickleRuntimeDefaultsStore: PickySettingsStore

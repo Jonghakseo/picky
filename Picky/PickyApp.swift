@@ -628,6 +628,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     /// settings toggle starts it later through `apply(settings:)`.
     private func composeRemoteAccess() {
         let transcriber = remoteDictationTranscriber
+        hudSessionViewModel.remoteCronScheduleStore = Self.isRunningUnitTests ? nil : cronScheduleStore
         remoteAccessController = PickyRemoteAccessController(
             settings: settingsStore.load().remoteAccess,
             gateway: PickyRemoteGatewayLauncher(appSupportRoot: daemonConfiguration.appSupportRoot),

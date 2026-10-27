@@ -8,6 +8,7 @@
 //  when the file changes.
 //
 
+import Combine
 import Foundation
 import Observation
 import SwiftUI
@@ -19,6 +20,10 @@ struct PickyCronSessionSchedule: Equatable, Identifiable {
     let nextRunAt: Date
     /// "한 번만 실행" or the job's repeat rule, as the Hub calendar shows it.
     let scheduleText: String
+    /// Cron expression and one-time flag, for clients that word the rule in
+    /// their own language (the phone).
+    var schedule: String? = nil
+    var once: Bool = false
 }
 
 /// Pure index from Cron jobs to Pi sessions. A job names its session by id and
@@ -34,7 +39,9 @@ enum PickyCronSessionScheduleIndex {
                 id: job.id,
                 name: job.name,
                 nextRunAt: next,
-                scheduleText: PickyCronCalendarPresentation.schedule(job)
+                scheduleText: PickyCronCalendarPresentation.schedule(job),
+                schedule: job.schedule,
+                once: job.once == true || job.schedule == nil
             )
             var keys: [String] = []
             if let id = target.sessionId, !id.isEmpty { keys.append(idKey(id)) }
@@ -77,7 +84,15 @@ enum PickyCronSessionScheduleIndex {
 @MainActor
 @Observable
 final class PickyCronSessionScheduleStore {
-    private(set) var index: [String: [PickyCronSessionSchedule]] = [:]
+    private(set) var index: [String: [PickyCronSessionSchedule]] = [:] {
+        didSet { indexSubject.send(index) }
+    }
+    @ObservationIgnored private let indexSubject = CurrentValueSubject<[String: [PickyCronSessionSchedule]], Never>([:])
+
+    /// Index changes for Combine consumers (the remote hub's overlay).
+    var indexPublisher: AnyPublisher<[String: [PickyCronSessionSchedule]], Never> {
+        indexSubject.eraseToAnyPublisher()
+    }
     /// Opens the Hub's schedule calendar. Set by the app; nil in tests and previews.
     @ObservationIgnored var openCalendarInHub: (() -> Void)?
     @ObservationIgnored private let makeReader: @MainActor () -> PickyCronJobReader

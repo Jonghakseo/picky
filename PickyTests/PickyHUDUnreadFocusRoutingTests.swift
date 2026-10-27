@@ -181,10 +181,14 @@ struct PickyHUDUnreadFocusRoutingTests {
         try await waitForGroupKeyboardState { NSApp.keyWindow === previousWindow }
 
         manager.focusSession(id: "member", targetDisplayID: 777, persistVisibility: false)
-        try await waitForGroupKeyboardState {
+        // A user presses Cmd+W after focus has landed, so the shortcut waits
+        // until the panel has stayed key with the card open, not for the
+        // first poll that sees it.
+        try await waitForGroupKeyboardState(holdingFor: .milliseconds(150)) {
             NSApp.keyWindow === panel && openedSessionID == "member" && renderedSessionID == "member"
         }
         let keyWindow = try #require(NSApp.keyWindow)
+        try #require(keyWindow === panel, "Cmd+W must go to the HUD panel, not \(keyWindow)")
         let close = try #require(NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: .command,
             timestamp: ProcessInfo.processInfo.systemUptime,
@@ -192,17 +196,34 @@ struct PickyHUDUnreadFocusRoutingTests {
             characters: "w", charactersIgnoringModifiers: "w", isARepeat: false, keyCode: 13
         ))
         NSApp.sendEvent(close)
-        try await waitForGroupKeyboardState { openedSessionID == nil && renderedSessionID == nil }
+        try await waitForGroupKeyboardState({
+            "after Cmd+W: key=\(String(describing: NSApp.keyWindow)) opened=\(String(describing: openedSessionID)) "
+                + "rendered=\(String(describing: renderedSessionID))"
+        }) { openedSessionID == nil && renderedSessionID == nil }
         #expect(panel.isVisible, "Closing the card must leave its dock panel alive")
         #expect(viewModel.sessions.contains { $0.id == "member" }, "Cmd+W must not archive the Pickle")
     }
 
-    private func waitForGroupKeyboardState(_ condition: () -> Bool) async throws {
+    /// Polls until `condition` holds for `holdingFor` without a break. The
+    /// optional `state` names what the HUD showed when it never did.
+    private func waitForGroupKeyboardState(
+        _ state: () -> String = { "" },
+        holdingFor hold: Duration = .zero,
+        _ condition: () -> Bool
+    ) async throws {
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-        while !condition(), ContinuousClock.now < deadline {
+        var heldSince: ContinuousClock.Instant?
+        while ContinuousClock.now < deadline {
+            if condition() {
+                let since = heldSince ?? .now
+                heldSince = since
+                if since.duration(to: .now) >= hold { return }
+            } else {
+                heldSince = nil
+            }
             try await Task.sleep(for: .milliseconds(10))
         }
-        try #require(condition(), "The production HUD must reach the expected keyboard/render state")
+        try #require(condition(), "The production HUD must reach the expected keyboard/render state \(state())")
     }
 
     private func session(id: String) -> PickyAgentSession {

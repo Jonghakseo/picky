@@ -186,5 +186,14 @@ if len(sys.argv) > 1 and ("--ui-effect-selectors" in sys.argv or any(
                 LOG_VALIDATOR("Example/wanted()", log)
 
 
+    def test_log_validator_accepts_both_swift_testing_run_summaries(self):
+        contract = "✔ Test wanted() passed after 1.7 seconds.\n✔ Suite Example passed after 1.7 seconds.\n"
+        for summary in ("✔ Test run with 1 test passed after 1.7 seconds.",
+                        "✔ Test run with 1 test in 1 suite passed after 1.7 seconds."):
+            LOG_VALIDATOR("Example/wanted()", contract + summary)
+        with self.assertRaises(ValueError):
+            LOG_VALIDATOR("Example/wanted()", contract + "✔ Test run with 2 tests in 1 suite passed after 1.7 seconds.")
+
+
 if __name__ == "__main__":
     unittest.main()

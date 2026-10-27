@@ -6,6 +6,8 @@ import re
 from pathlib import Path
 
 
+# Swift Testing in Xcode 27 adds "in 1 suite" to the run summary; older
+# toolchains print "Test run with 1 test passed".
 def validate_log(selector: str, log: str) -> None:
     suite, method = selector.split("/", 1)
     method = method.removesuffix("()")
@@ -13,7 +15,7 @@ def validate_log(selector: str, log: str) -> None:
         raise ValueError(f"Selected UI contract did not pass: {selector}")
     if not re.search(rf"^✔ Suite {re.escape(suite)} passed\b", log, re.MULTILINE):
         raise ValueError(f"Selected UI suite did not pass: {suite}")
-    if not re.search(r"^✔ Test run with 1 test passed\b", log, re.MULTILINE):
+    if not re.search(r"^✔ Test run with 1 test (?:in 1 suite )?passed\b", log, re.MULTILINE):
         raise ValueError("An isolated UI host must execute exactly one test")
 
 

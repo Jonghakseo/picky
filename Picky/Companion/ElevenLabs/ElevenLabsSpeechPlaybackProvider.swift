@@ -169,6 +169,10 @@ enum ElevenLabsSpeechProviderError: LocalizedError {
 @MainActor
 final class ElevenLabsSpeechPlaybackProvider: NSObject, PickySpeechPlaybackProvider {
     let displayName = "ElevenLabs Text to Speech"
+    // Each narration sentence is its own request, so visual narration can
+    // reveal each annotation as its sentence starts speaking instead of
+    // waiting for one utterance of the whole reply.
+    let supportsIncrementalPlayback = true
 
     var isSpeaking: Bool {
         isPlaybackInProgress
@@ -181,6 +185,10 @@ final class ElevenLabsSpeechPlaybackProvider: NSObject, PickySpeechPlaybackProvi
     private var audioPlayer: AVAudioPlayer?
     private var onFinish: ((Bool) -> Void)?
     private var isPlaybackInProgress = false
+    // Warmed audio for upcoming sentences, keyed by trimmed text. Synthesizing
+    // the next sentence during the current one hides the request latency.
+    private var prefetchTasks: [String: Task<Data, Error>] = [:]
+    private static let maxPrefetchEntries = 3
 
     init(
         configuration: ElevenLabsSpeechConfiguration = .fromEnvironment(),
@@ -193,9 +201,12 @@ final class ElevenLabsSpeechPlaybackProvider: NSObject, PickySpeechPlaybackProvi
 
     @discardableResult
     func speak(_ utterance: String, onFinish: @escaping (Bool) -> Void) -> Bool {
+        let trimmedUtterance = utterance.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Reclaim this sentence's warmed audio before stopSpeaking() clears the
+        // cache, so a prefetch in flight is consumed rather than discarded.
+        let prefetched = trimmedUtterance.isEmpty ? nil : prefetchTasks.removeValue(forKey: trimmedUtterance)
         stopSpeaking()
 
-        let trimmedUtterance = utterance.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedUtterance.isEmpty else { return false }
         guard configuration.isConfigured else {
             print("🔊 ElevenLabs TTS not configured: \(configuration.missingConfigurationExplanation ?? "unknown missing configuration")")
@@ -206,9 +217,6 @@ final class ElevenLabsSpeechPlaybackProvider: NSObject, PickySpeechPlaybackProvi
             return false
         }
 
-        isPlaybackInProgress = true
-        self.onFinish = onFinish
-
         let requestBody: Data
         do {
             requestBody = try Self.encodeRequestBody(
@@ -217,21 +225,27 @@ final class ElevenLabsSpeechPlaybackProvider: NSObject, PickySpeechPlaybackProvi
             )
         } catch {
             print("🔊 ElevenLabs TTS request encoding failed: \(error.localizedDescription)")
-            isPlaybackInProgress = false
-            self.onFinish = nil
             return false
         }
 
-        print("🔊 ElevenLabs TTS request — endpoint: \(configuration.endpoint), voice: \(configuration.voiceID ?? "<nil>"), model: \(configuration.modelID), format: \(configuration.outputFormat), chars: \(trimmedUtterance.count)")
+        isPlaybackInProgress = true
+        self.onFinish = onFinish
+
+        print("🔊 ElevenLabs TTS request — endpoint: \(configuration.endpoint), voice: \(configuration.voiceID ?? "<nil>"), model: \(configuration.modelID), format: \(configuration.outputFormat), chars: \(trimmedUtterance.count), prefetchHit: \(prefetched != nil)")
 
         speechTask = Task { [configuration, urlSession] in
             do {
-                let audioData = try await Self.generateSpeechAudio(
-                    requestBody: requestBody,
-                    configuration: configuration,
-                    speechURL: speechURL,
-                    urlSession: urlSession
-                )
+                let audioData: Data
+                if let prefetched {
+                    audioData = try await prefetched.value
+                } else {
+                    audioData = try await Self.generateSpeechAudio(
+                        requestBody: requestBody,
+                        configuration: configuration,
+                        speechURL: speechURL,
+                        urlSession: urlSession
+                    )
+                }
                 guard !Task.isCancelled else { return }
                 self.playAudioData(audioData)
             } catch {
@@ -244,6 +258,27 @@ final class ElevenLabsSpeechPlaybackProvider: NSObject, PickySpeechPlaybackProvi
         return true
     }
 
+    func prefetch(_ utterance: String) {
+        let input = utterance.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !input.isEmpty,
+              prefetchTasks[input] == nil,
+              configuration.isConfigured,
+              let speechURL = configuration.speechURL(),
+              let requestBody = try? Self.encodeRequestBody(text: input, configuration: configuration) else { return }
+        // Bound memory: drop a warmed entry once the cache is full.
+        if prefetchTasks.count >= Self.maxPrefetchEntries, let stale = prefetchTasks.keys.first {
+            prefetchTasks.removeValue(forKey: stale)?.cancel()
+        }
+        prefetchTasks[input] = Task { [configuration, urlSession] in
+            try await Self.generateSpeechAudio(
+                requestBody: requestBody,
+                configuration: configuration,
+                speechURL: speechURL,
+                urlSession: urlSession
+            )
+        }
+    }
+
     func stopSpeaking() {
         speechTask?.cancel()
         speechTask = nil
@@ -252,6 +287,8 @@ final class ElevenLabsSpeechPlaybackProvider: NSObject, PickySpeechPlaybackProvi
         audioPlayer = nil
         onFinish = nil
         isPlaybackInProgress = false
+        for task in prefetchTasks.values { task.cancel() }
+        prefetchTasks.removeAll()
     }
 
     private static func generateSpeechAudio(

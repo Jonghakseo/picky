@@ -187,9 +187,10 @@ struct PickyHubCalendarRenderTests {
             // AX queries on an unshown SwiftUI host can block and are not a click test.
             let range = try #require(fixture.requested)
             let date = Calendar.current.date(byAdding: .day, value: 2, to: range.start)!.addingTimeInterval(7.5 * 3600)
-            var job = PickyCronJobPresentation(id: "past", name: "Morning archive", status: .completed, enabled: false,
-                schedule: nil, runAtText: nil, nextRunAt: nil, lastRunAt: nil, completedAt: nil, lastExitCode: nil)
-            job.executions = [.init(date: date, exitCode: 0)]
+            // A run that failed this week, so the job stays listed while finished jobs are hidden by default.
+            var job = PickyCronJobPresentation(id: "past", name: "Morning archive", status: .failed, enabled: false,
+                schedule: nil, runAtText: nil, nextRunAt: nil, lastRunAt: nil, completedAt: nil, lastExitCode: 1)
+            job.executions = [.init(date: date, exitCode: 1)]
             fixture.jobs = [job]
             fixture.loadedInterval = range
             #expect(waitForLayout(host) { self.scrollViews(host).contains { $0.contentView.bounds.origin.y < offset - 100 && $0.contentView.bounds.origin.y > 100 } })

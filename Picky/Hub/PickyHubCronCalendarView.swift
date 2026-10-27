@@ -18,6 +18,7 @@ struct PickyHubCronCalendarView: View {
     @State private var showsRepeating = true
     @State private var showsOnce = true
     @State private var showsHistory = true
+    @State private var showsFinished = false
     @State private var scrollHour: Int?
     @State private var needsEventFocus = false
     @State private var selection: PickyCronCalendarOccurrence?
@@ -44,12 +45,13 @@ struct PickyHubCronCalendarView: View {
         let first = calendar.dateInterval(of: .weekOfYear, for: period.start)!.start
         let end = calendar.dateInterval(of: .weekOfYear, for: period.end.addingTimeInterval(-1))!.end
         let initialInterval = DateInterval(start: first, end: end)
-        _data = StateObject(wrappedValue: PickyCronCalendarData(.init(
-            jobs: jobs, interval: initialInterval, now: now, calendar: calendar
-        )))
+        let initialData = PickyCronCalendarData(.init(
+            jobs: jobs, interval: initialInterval, now: now, showsFinished: false, calendar: calendar
+        ))
+        _data = StateObject(wrappedValue: initialData)
         // The target must exist before the first scroll layout; an onChange-only
         // target is overwritten by the scroll view's initial position update.
-        let initialEvents = PickyCronCalendarProjection.occurrences(jobs: jobs, interval: initialInterval, now: now).occurrences
+        let initialEvents = initialData.layout.result.occurrences
         _scrollHour = State(initialValue: PickyCronCalendarPresentation.initialHour(occurrences: initialEvents, now: now))
     }
 
@@ -71,7 +73,7 @@ struct PickyHubCronCalendarView: View {
     }
     private var input: PickyCronCalendarInput {
         .init(jobs: jobs, interval: visibleInterval, now: now, showsRepeating: showsRepeating,
-              showsOnce: showsOnce, showsHistory: showsHistory, calendar: calendar)
+              showsOnce: showsOnce, showsHistory: showsHistory, showsFinished: showsFinished, calendar: calendar)
     }
 
     var body: some View {
@@ -224,20 +226,24 @@ struct PickyHubCronCalendarView: View {
         selection = event
     }
 
-    private var hasActiveFilters: Bool { !showsRepeating || !showsOnce || !showsHistory }
+    /// Differs from the default, which hides jobs with no upcoming run.
+    private var hasActiveFilters: Bool { !showsRepeating || !showsOnce || !showsHistory || showsFinished }
+    private var showsEverything: Bool { showsRepeating && showsOnce && showsHistory && showsFinished }
 
     private var filterMenu: some View {
         Menu {
             Toggle("hub.calendar.repeating", isOn: $showsRepeating)
             Toggle("hub.calendar.once", isOn: $showsOnce)
             Toggle("hub.calendar.history", isOn: $showsHistory)
+            Toggle("hub.calendar.finished", isOn: $showsFinished)
             Divider()
             Button("hub.calendar.showAll") {
                 showsRepeating = true
                 showsOnce = true
                 showsHistory = true
+                showsFinished = true
             }
-            .disabled(!hasActiveFilters)
+            .disabled(showsEverything)
         } label: {
             Image(systemName: hasActiveFilters ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
                 .pickyFont(size: PickyHubTheme.Typography.body, weight: .medium)
@@ -251,7 +257,7 @@ struct PickyHubCronCalendarView: View {
         .fixedSize()
         .help(Text("hub.calendar.filters"))
         .accessibilityLabel(Text("hub.calendar.filters"))
-        .accessibilityValue(Text(hasActiveFilters ? "hub.calendar.filtersActive" : "hub.calendar.showAll"))
+        .accessibilityValue(Text(hasActiveFilters ? "hub.calendar.filtersActive" : ""))
     }
 
     private func toolbar(_ events: [PickyCronCalendarOccurrence]) -> some View {

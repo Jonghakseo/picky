@@ -27,6 +27,20 @@ enum PickyCronCalendarPresentation {
         job.schedule != nil && job.once != true
     }
 
+    /// Whether the calendar lists a job while jobs with no upcoming run are hidden, its default.
+    /// A job stays listed while it is running or enabled, for the rest of the day it last ran,
+    /// and for seven calendar days (today included) after a failed run, so a stop is not missed.
+    static func hasUpcomingOrRecentRun(_ job: PickyCronJobPresentation, now: Date, calendar: Calendar) -> Bool {
+        if job.status == .running || job.enabled { return true }
+        let today = calendar.startOfDay(for: now)
+        guard let failureWindow = calendar.date(byAdding: .day, value: -6, to: today) else { return true }
+        var runs = job.executions
+        if let last = job.lastRunAt ?? job.completedAt { runs.append(.init(date: last, exitCode: job.lastExitCode)) }
+        if runs.contains(where: { $0.date >= today }) { return true }
+        let recent = runs.filter { $0.date >= failureWindow }
+        return job.status == .failed ? !recent.isEmpty : recent.contains { ($0.exitCode ?? 0) != 0 }
+    }
+
     /// Recorded results win over plans. Successes alongside failures read as mixed,
     /// a failure is never hidden, and a run without an exit code is not reported as a success.
     static func dayStatus(_ events: [PickyCronCalendarOccurrence]) -> PickyCronCalendarDayStatus? {

@@ -294,6 +294,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         // language. Subsequent in-app switches go through the same
         // `apply(_:)` path from the settings UI.
         LocaleManager.shared.apply(launchSettings.appLanguage)
+        // Before any SwiftUI host draws, so no selectable text stays upside down.
+        PickyFlippedTextLayerRepair.installForSwiftUIDrawingLayers()
 
         guard !Self.isRunningUnitTests else {
             print("🎯 Picky: Unit test host detected; skipping app services and permission probes")

@@ -16,6 +16,9 @@ struct PickyScheduledMessageRow: Identifiable, Equatable {
     enum Kind: Equatable {
         case followUp
         case timed
+        /// A session-scoped Cron run. Read-only here: Cron owns the job, the
+        /// Hub calendar shows it.
+        case cron
     }
 
     let id: String
@@ -23,15 +26,18 @@ struct PickyScheduledMessageRow: Identifiable, Equatable {
     let text: String
     /// Absolute send time. `nil` for follow-ups, which have no clock.
     let dueAt: Date?
+    /// Trailing note: a Cron job's repeat rule or "한 번만 실행".
+    var meta: String? = nil
     /// False for a queue entry an older daemon sent without an id: it can be
     /// listed, but no per-item command can address it, so it shows no toolbar.
     let isActionable: Bool
 
-    init(id: String, kind: Kind, text: String, dueAt: Date?, isActionable: Bool = true) {
+    init(id: String, kind: Kind, text: String, dueAt: Date?, meta: String? = nil, isActionable: Bool = true) {
         self.id = id
         self.kind = kind
         self.text = text
         self.dueAt = dueAt
+        self.meta = meta
         self.isActionable = isActionable
     }
 }
@@ -56,6 +62,7 @@ struct PickyScheduledMessagesPresentation: Equatable {
         followUps: [PickyQueueItem],
         pendingFollowUps: [PickyComposerOptimisticMessage] = [],
         scheduledMessages: [PickyScheduledMessage],
+        cronSchedules: [PickyCronSessionSchedule] = [],
         now: Date = Date(),
         calendar: Calendar = .current,
         locale: Locale = LocaleManager.nonisolatedEffectiveLocale
@@ -90,27 +97,35 @@ struct PickyScheduledMessagesPresentation: Equatable {
             )
         }
 
+        // Timed messages and Cron runs share minute buckets: from the user's
+        // side both are input that reaches this Pickle at that time.
+        var timedRows: [(dueAt: Date, row: PickyScheduledMessageRow)] = scheduledMessages.map {
+            ($0.dueAt, PickyScheduledMessageRow(id: $0.id, kind: .timed, text: $0.text, dueAt: $0.dueAt))
+        }
+        timedRows += cronSchedules.map {
+            ($0.nextRunAt, PickyScheduledMessageRow(
+                id: "cron:" + $0.id, kind: .cron, text: $0.name, dueAt: $0.nextRunAt, meta: $0.scheduleText
+            ))
+        }
         var bucketOrder: [Date] = []
-        var buckets: [Date: [PickyScheduledMessage]] = [:]
-        for message in scheduledMessages.sorted(by: { $0.dueAt < $1.dueAt }) {
-            let minute = Self.minuteBucket(message.dueAt, calendar: calendar)
+        var buckets: [Date: [(dueAt: Date, row: PickyScheduledMessageRow)]] = [:]
+        for entry in timedRows.sorted(by: { $0.dueAt < $1.dueAt }) {
+            let minute = Self.minuteBucket(entry.dueAt, calendar: calendar)
             if buckets[minute] == nil {
                 buckets[minute] = []
                 bucketOrder.append(minute)
             }
-            buckets[minute]?.append(message)
+            buckets[minute]?.append(entry)
         }
         for minute in bucketOrder {
-            let messages = buckets[minute] ?? []
-            guard let first = messages.first else { continue }
+            let entries = buckets[minute] ?? []
+            guard let first = entries.first else { continue }
             groups.append(
                 PickyScheduledMessageGroup(
                     id: "timed-\(minute.timeIntervalSince1970)",
                     title: Self.relativeTitle(from: now, to: first.dueAt),
                     detail: Self.absoluteDetail(for: first.dueAt, now: now, calendar: calendar, locale: locale),
-                    rows: messages.map {
-                        PickyScheduledMessageRow(id: $0.id, kind: .timed, text: $0.text, dueAt: $0.dueAt)
-                    }
+                    rows: entries.map(\.row)
                 )
             )
         }
@@ -127,7 +142,8 @@ struct PickyScheduledMessagesPresentation: Equatable {
     /// composer just sent that agentd has not taken over yet, and timed messages.
     @MainActor static func composer(
         _ session: PickyConversationComposerProjection,
-        optimisticFollowUps: [PickyComposerOptimisticMessage]
+        optimisticFollowUps: [PickyComposerOptimisticMessage],
+        cronSchedules: [PickyCronSessionSchedule] = []
     ) -> PickyScheduledMessagesPresentation {
         let followUps = session.visibleQueue.followUps
         let scheduledMessages = session.scheduledMessages
@@ -138,11 +154,13 @@ struct PickyScheduledMessagesPresentation: Equatable {
         )
         // The composer re-renders on every keystroke; with nothing pending there is
         // no locale, calendar, or relative-time work worth doing on that path.
-        guard !followUps.isEmpty || !pendingFollowUps.isEmpty || !scheduledMessages.isEmpty else { return .empty }
+        guard !followUps.isEmpty || !pendingFollowUps.isEmpty || !scheduledMessages.isEmpty || !cronSchedules.isEmpty
+        else { return .empty }
         return PickyScheduledMessagesPresentation(
             followUps: followUps,
             pendingFollowUps: pendingFollowUps,
             scheduledMessages: scheduledMessages,
+            cronSchedules: cronSchedules,
             now: currentMinute()
         )
     }
@@ -158,9 +176,17 @@ struct PickyScheduledMessagesPresentation: Equatable {
     var isVisible: Bool { totalCount > 0 }
     var rows: [PickyScheduledMessageRow] { groups.flatMap(\.rows) }
 
-    /// Collapsed line: always one line, whatever the count.
+    private var includesCron: Bool { rows.contains { $0.kind == .cron } }
+
+    /// Collapsed line: always one line, whatever the count. Once Cron runs are
+    /// in the list it is no longer only messages, so the label drops the noun.
     var summaryText: String {
-        L10n.t("hud.scheduled.summary", Int64(totalCount))
+        L10n.t(includesCron ? "hud.scheduled.summary.withRuns" : "hud.scheduled.summary", Int64(totalCount))
+    }
+
+    /// Clock when every row is a Cron run, the scheduled-message mark otherwise.
+    var symbolName: String {
+        rows.allSatisfy { $0.kind == .cron } ? "clock" : "calendar.badge.clock"
     }
 
     var nextGroupTitle: String? { groups.first?.title }

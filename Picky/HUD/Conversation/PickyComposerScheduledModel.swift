@@ -67,7 +67,11 @@ final class PickyComposerScheduledModel: ObservableObject {
     ) {
         actionError = nil
         actionErrorRowID = nil
+        // Cron rows are read-only; the surface opens the calendar for them.
+        guard row.kind != .cron else { return }
         switch action {
+        case .openCalendar:
+            return
         case .delete:
             pendingDeleteRowID = row.id
         case .edit:
@@ -80,6 +84,8 @@ final class PickyComposerScheduledModel: ObservableObject {
                     try await commands.sendQueuedFollowUpNow(sessionID: sessionID, itemID: row.id)
                 case .timed:
                     try await commands.sendScheduledMessageNow(sessionID: sessionID, scheduledID: row.id)
+                case .cron:
+                    break
                 }
             }
         }
@@ -99,6 +105,8 @@ final class PickyComposerScheduledModel: ObservableObject {
                 try await commands.removeQueuedInput(sessionID: sessionID, itemID: row.id)
             case .timed:
                 try await commands.cancelScheduledMessage(sessionID: sessionID, scheduledID: row.id)
+            case .cron:
+                break
             }
         }
     }
@@ -152,6 +160,8 @@ final class PickyComposerScheduledModel: ObservableObject {
                     try await commands.editQueuedFollowUp(sessionID: sessionID, itemID: editing.id, text: trimmed)
                 case .timed:
                     try await commands.editScheduledMessage(sessionID: sessionID, scheduledID: editing.id, text: trimmed)
+                case .cron:
+                    break
                 }
             } catch {
                 guard let self else { return }

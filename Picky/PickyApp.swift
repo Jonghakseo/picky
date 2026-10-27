@@ -230,6 +230,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     private lazy var pluginReloadController = PickyPluginReloadController(client: hudAgentClientRouter)
     /// Subscription plan limits shared by the Hub, the menu bar, and the HUD.
     private lazy var usageLimitsStore = PickyUsageLimitsStore(client: hudAgentClientRouter)
+    private let cronScheduleStore = PickyCronSessionScheduleStore()
     private var usageStatusItemsController: PickyUsageStatusItemsController?
     /// Owned at the app delegate so hub page selection survives the window
     /// being closed. `PickyDeepLinkDispatcher` routes `picky://` clicks
@@ -418,6 +419,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             // projection frames are never replayed to a late subscriber.
             companionManager.bindSessionProjectionTransitions(to: hudSessionViewModel.sessionProjectionTransitions)
             hudOverlayManager.usageLimitsStore = usageLimitsStore
+            hudOverlayManager.cronScheduleStore = Self.isRunningUnitTests ? nil : cronScheduleStore
             hudOverlayManager.start()
             // Feedback the user submitted before the last quit is still on
             // disk. Pick up anything safe to resume; submissions whose Slack
@@ -552,6 +554,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         }
         if !Self.isRunningUnitTests {
             startUsageLimits(hubWindowController: hubWindowController)
+            startCronSchedules(hubWindowController: hubWindowController)
             wireDaemonHealth()
             hudOverlayManager.attachAlarms(companionManager.alarms)
         }
@@ -582,6 +585,16 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
 
     /// Polls plan limits and keeps the pinned menu bar items in sync. Clicking
     /// a usage item or "View all limits" in the HUD opens Statistics > AI usage.
+    /// Session-scoped Cron runs for the dock badge and the composer's
+    /// scheduled list, which opens the Hub calendar from a Cron row.
+    private func startCronSchedules(hubWindowController: PickyHubWindowController) {
+        cronScheduleStore.openCalendarInHub = { [weak self, weak hubWindowController] in
+            self?.hubNavigator.select(.calendar)
+            hubWindowController?.show()
+        }
+        cronScheduleStore.start()
+    }
+
     private func startUsageLimits(hubWindowController: PickyHubWindowController) {
         let openUsage: () -> Void = { [weak self, weak hubWindowController] in
             self?.hubNavigator.showStatistics(tab: .usage, anchor: .planLimits)

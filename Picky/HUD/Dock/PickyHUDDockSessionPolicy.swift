@@ -29,7 +29,9 @@ struct PickyHUDDockSession: Equatable, Identifiable {
         sessionStore = nil
         fallbackProjection = PickySessionDockProjection(
             metadata: PickySessionMetadata(card: session),
-            todoState: session.todoState
+            todoState: session.todoState,
+            piSessionFilePath: session.piSessionFilePath,
+            scheduledMessages: session.scheduledMessages
         )
     }
 
@@ -47,6 +49,8 @@ struct PickyHUDDockSession: Equatable, Identifiable {
     var gitRefreshBucket: Int { projection.gitRefreshBucket }
     var previewUpdatedAt: Date { projection.previewUpdatedAt }
     var canRequestDockCompaction: Bool { projection.canRequestDockCompaction }
+    var piSessionFilePath: String? { projection.piSessionFilePath }
+    var nextScheduledMessageAt: Date? { projection.nextScheduledMessageAt }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         // Registry-backed values preserve list identity across scalar updates;

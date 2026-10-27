@@ -15,6 +15,8 @@ enum PickyScheduledMessageAction: Equatable {
     case sendNow
     case edit
     case delete
+    /// Cron rows only: Cron owns the job, so the Hub calendar is the way in.
+    case openCalendar
 }
 
 /// Collapsed one-line summary. Tapping it toggles the floating panel.
@@ -26,7 +28,7 @@ struct PickyScheduledMessagesBarView: View {
     var body: some View {
         Button(action: onToggle) {
             HStack(spacing: DS.Spacing.space1) {
-                Image(systemName: "calendar.badge.clock")
+                Image(systemName: presentation.symbolName)
                     .accessibilityHidden(true)
                 Text(presentation.summaryText)
                     .font(PickyHUDTypography.statusSemibold)
@@ -75,6 +77,8 @@ struct PickyComposerScheduledSurface: View {
     /// What an edit should restore when it is cancelled or saved.
     let currentDraft: String
     let applyDraft: (String) -> Void
+    /// Opens the Hub calendar for a Cron row; nil hides that action.
+    var onOpenCalendar: (() -> Void)? = nil
 
     var body: some View {
         if presentation.isVisible {
@@ -105,7 +109,12 @@ struct PickyComposerScheduledSurface: View {
             pendingDeleteRowID: model.pendingDeleteRowID,
             actionErrorRowID: model.actionErrorRowID,
             actionError: model.actionError,
+            canOpenCalendar: onOpenCalendar != nil,
             onAction: { row, action in
+                if action == .openCalendar {
+                    onOpenCalendar?()
+                    return
+                }
                 model.handleRowAction(
                     row,
                     action: action,
@@ -134,6 +143,7 @@ struct PickyScheduledMessagesPanelView: View {
     let pendingDeleteRowID: String?
     let actionErrorRowID: String?
     let actionError: String?
+    var canOpenCalendar = false
     let onAction: (PickyScheduledMessageRow, PickyScheduledMessageAction) -> Void
     let onConfirmDelete: (PickyScheduledMessageRow) -> Void
     let onCancelDelete: () -> Void
@@ -254,19 +264,34 @@ struct PickyScheduledMessagesPanelView: View {
                     .foregroundColor(DS.Colors.accentText)
                     .accessibilityHidden(true)
             }
+            if row.kind == .cron {
+                Image(systemName: "clock")
+                    .font(PickyHUDTypography.status)
+                    .foregroundColor(DS.Colors.textTertiary)
+                    .accessibilityHidden(true)
+            }
             Text(row.text)
                 .font(PickyHUDTypography.bodyCompact)
                 .foregroundColor(rowTextColor(isEditing: isEditing, hasFailed: hasFailed))
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if let meta = row.meta {
+                Text(meta)
+                    .font(PickyHUDTypography.status)
+                    .foregroundColor(DS.Colors.textTertiary)
+                    .lineLimit(1)
+                    .fixedSize()
+                    // The hover toolbar covers this spot; keep the row's height.
+                    .opacity(isHovered && hasToolbar(row) ? 0 : 1)
+            }
         }
         .padding(.horizontal, DS.Spacing.space2)
         .padding(.vertical, DS.Spacing.space1)
         // An overlay, not a sibling in the HStack: the toolbar is taller than a
         // text line, and laying it out would grow the row on every hover.
         .overlay(alignment: .trailing) {
-            if isHovered && row.isActionable {
+            if isHovered && hasToolbar(row) {
                 rowToolbar(row)
                     .padding(.trailing, DS.Spacing.space1)
             }
@@ -281,14 +306,35 @@ struct PickyScheduledMessagesPanelView: View {
             else if hoveredRowID == row.id { hoveredRowID = nil }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(row.text)
+        .accessibilityLabel(row.meta.map { "\(row.text), \($0)" } ?? row.text)
+        .accessibilityActions {
+            if row.kind == .cron, canOpenCalendar {
+                Button(L10n.t("hud.scheduled.row.openCalendar")) { onAction(row, .openCalendar) }
+            }
+        }
     }
 
+    private func hasToolbar(_ row: PickyScheduledMessageRow) -> Bool {
+        row.kind == .cron ? canOpenCalendar : row.isActionable
+    }
+
+    @ViewBuilder
     private func rowToolbar(_ row: PickyScheduledMessageRow) -> some View {
         HStack(spacing: DS.Spacing.space3) {
-            toolbarButton(row, action: .sendNow, systemImage: "paperplane", labelKey: "hud.scheduled.row.sendNow")
-            toolbarButton(row, action: .edit, systemImage: "pencil", labelKey: "hud.scheduled.row.edit")
-            toolbarButton(row, action: .delete, systemImage: "trash", labelKey: "hud.scheduled.row.delete")
+            if row.kind == .cron {
+                Button { onAction(row, .openCalendar) } label: {
+                    Label(L10n.t("hud.scheduled.row.openCalendar"), systemImage: "calendar")
+                        .labelStyle(.titleAndIcon)
+                        .font(PickyHUDTypography.status)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .hoverAffordance()
+            } else {
+                toolbarButton(row, action: .sendNow, systemImage: "paperplane", labelKey: "hud.scheduled.row.sendNow")
+                toolbarButton(row, action: .edit, systemImage: "pencil", labelKey: "hud.scheduled.row.edit")
+                toolbarButton(row, action: .delete, systemImage: "trash", labelKey: "hud.scheduled.row.delete")
+            }
         }
         .font(PickyHUDTypography.bodyCompact)
         .foregroundColor(DS.Colors.textSecondary)

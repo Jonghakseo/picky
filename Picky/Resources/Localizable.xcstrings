@@ -46817,6 +46817,132 @@
           }
         }
       }
+    },
+    "dock.schedule.run" : {
+      "comment" : "Dock row detail line: next session Cron run. %@ is a time phrase such as 'in 30 min' or '2:40 PM'.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Runs %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 실행"
+          }
+        }
+      }
+    },
+    "dock.schedule.send" : {
+      "comment" : "Dock row detail line: next timed message. %@ is a time phrase.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sends %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 전송"
+          }
+        }
+      }
+    },
+    "dock.schedule.tomorrow" : {
+      "comment" : "Time phrase in the dock detail line. %@ is a time of day.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tomorrow %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "내일 %@"
+          }
+        }
+      }
+    },
+    "dock.schedule.minutes" : {
+      "comment" : "Time phrase in the dock detail line, under an hour away.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "in %lld min"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld분 후"
+          }
+        }
+      }
+    },
+    "dock.schedule.soon" : {
+      "comment" : "Time phrase in the dock detail line, under a minute away.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "soon"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "잠시 후"
+          }
+        }
+      }
+    },
+    "hud.scheduled.summary.withRuns" : {
+      "comment" : "Collapsed scheduled line when it lists Cron runs as well as messages.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld scheduled"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "예약 %lld"
+          }
+        }
+      }
+    },
+    "hud.scheduled.row.openCalendar" : {
+      "comment" : "Hover action on a Cron row in the scheduled list; opens the Hub schedule calendar.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View in Calendar"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "캘린더에서 보기"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

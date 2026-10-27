@@ -25,9 +25,20 @@ struct PickySessionDockProjection: Equatable {
         Date(timeIntervalSince1970: TimeInterval(gitRefreshBucket) * Self.gitRefreshBucketSeconds)
     }
     let canRequestDockCompaction: Bool
+    /// Matches session-scoped Cron jobs to this Pickle.
+    let piSessionFilePath: String?
+    /// Earliest timed message waiting to be sent, if any.
+    let nextScheduledMessageAt: Date?
 
-    init(metadata: PickySessionMetadata, todoState: PickyTodoState?) {
+    init(
+        metadata: PickySessionMetadata,
+        todoState: PickyTodoState?,
+        piSessionFilePath: String? = nil,
+        scheduledMessages: [PickyScheduledMessage] = []
+    ) {
         id = metadata.id
+        self.piSessionFilePath = piSessionFilePath ?? metadata.piSessionFilePath
+        nextScheduledMessageAt = scheduledMessages.map(\.dueAt).min()
         title = metadata.title
         status = metadata.status
         cwd = metadata.cwd
@@ -64,8 +75,18 @@ struct PickySessionDockProjection: Equatable {
 final class PickySessionDockStore {
     private(set) var projection: PickySessionDockProjection?
 
-    func replace(metadata: PickySessionMetadata, todoState: PickyTodoState?) {
-        let next = PickySessionDockProjection(metadata: metadata, todoState: todoState)
+    func replace(
+        metadata: PickySessionMetadata,
+        todoState: PickyTodoState?,
+        piSessionFilePath: String? = nil,
+        scheduledMessages: [PickyScheduledMessage] = []
+    ) {
+        let next = PickySessionDockProjection(
+            metadata: metadata,
+            todoState: todoState,
+            piSessionFilePath: piSessionFilePath,
+            scheduledMessages: scheduledMessages
+        )
         guard projection != next else { return }
         projection = next
     }

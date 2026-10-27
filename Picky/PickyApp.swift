@@ -418,8 +418,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             // Subscribed before the view model consumes its first event, because
             // projection frames are never replayed to a late subscriber.
             companionManager.bindSessionProjectionTransitions(to: hudSessionViewModel.sessionProjectionTransitions)
-            hudOverlayManager.usageLimitsStore = usageLimitsStore
-            hudOverlayManager.cronScheduleStore = Self.isRunningUnitTests ? nil : cronScheduleStore
+            attachOverlayStores()
             hudOverlayManager.start()
             // Feedback the user submitted before the last quit is still on
             // disk. Pick up anything safe to resume; submissions whose Slack
@@ -553,8 +552,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             self?.statusItemController?.present(deepLink: link)
         }
         if !Self.isRunningUnitTests {
-            startUsageLimits(hubWindowController: hubWindowController)
-            startCronSchedules(hubWindowController: hubWindowController)
+            startHubLinkedStores(hubWindowController: hubWindowController)
             wireDaemonHealth()
             hudOverlayManager.attachAlarms(companionManager.alarms)
         }
@@ -583,8 +581,17 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
-    /// Polls plan limits and keeps the pinned menu bar items in sync. Clicking
-    /// a usage item or "View all limits" in the HUD opens Statistics > AI usage.
+    /// Stores the HUD overlay reads; the Cron store stays off in unit tests.
+    private func attachOverlayStores() {
+        hudOverlayManager.usageLimitsStore = usageLimitsStore
+        hudOverlayManager.cronScheduleStore = Self.isRunningUnitTests ? nil : cronScheduleStore
+    }
+
+    private func startHubLinkedStores(hubWindowController: PickyHubWindowController) {
+        startUsageLimits(hubWindowController: hubWindowController)
+        startCronSchedules(hubWindowController: hubWindowController)
+    }
+
     /// Session-scoped Cron runs for the dock badge and the composer's
     /// scheduled list, which opens the Hub calendar from a Cron row.
     private func startCronSchedules(hubWindowController: PickyHubWindowController) {
@@ -595,6 +602,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         cronScheduleStore.start()
     }
 
+    /// Polls plan limits and keeps the pinned menu bar items in sync. Clicking
+    /// a usage item or "View all limits" in the HUD opens Statistics > AI usage.
     private func startUsageLimits(hubWindowController: PickyHubWindowController) {
         let openUsage: () -> Void = { [weak self, weak hubWindowController] in
             self?.hubNavigator.showStatistics(tab: .usage, anchor: .planLimits)

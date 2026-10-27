@@ -12,6 +12,7 @@ import type { RemoteDockGroup, RemoteRoom } from "../../../src/remote/protocol";
 import { formatRoomTime, type RoomTimeLabels } from "../app/format";
 import { t } from "../app/i18n";
 import { navigate } from "../app/navigation";
+import { nextSchedule, nextScheduleText } from "../app/schedule-marks";
 import { buildRoomSections } from "../app/room-sections";
 import type { AppStore } from "../app/store";
 import {
@@ -216,6 +217,8 @@ function RoomRow({ room, now, locale, times, selected }: RowProps & { room: Remo
   if (selected) classes.push("is-selected");
   if (room.pinned || isMain) classes.push("pinned");
   if (room.unread) classes.push("unread");
+  const schedule = nextSchedule(room, now.getTime());
+  const scheduleText = schedule ? nextScheduleText(schedule, now.getTime(), locale) : null;
 
   return (
     <a
@@ -236,6 +239,12 @@ function RoomRow({ room, now, locale, times, selected }: RowProps & { room: Remo
             <span class="avatar-unread" />
             <span class="sr-only">{t("dock.unread")}</span>
           </>
+        )}
+        {schedule && (
+          // Diagonal to the unread dot, like the Mac dock's clock badge.
+          <span class="avatar-schedule" aria-hidden="true">
+            <ScheduleClockMark />
+          </span>
         )}
       </span>
       <span class="row-main">
@@ -259,10 +268,26 @@ function RoomRow({ room, now, locale, times, selected }: RowProps & { room: Remo
               <span>{t(statusLabelKey(room.status))}</span>
             </span>
           )}
+          {scheduleText && (
+            <span class="row-schedule">
+              <ScheduleClockMark />
+              <span>{scheduleText}</span>
+            </span>
+          )}
           {room.preview && <span class="row-summary">{room.preview}</span>}
         </span>
       </span>
     </a>
+  );
+}
+
+/** Clock face in the dock badge's grammar: a thin ring and two hands at three o'clock. */
+function ScheduleClockMark(): JSX.Element {
+  return (
+    <svg class="schedule-mark" viewBox="0 0 10 10" fill="none" stroke="currentColor" aria-hidden="true" focusable="false">
+      <circle cx="5" cy="5" r="4.4" stroke-width="1.1" />
+      <path d="M5 5V2.4M5 5h1.9" stroke-width="1.1" stroke-linecap="round" />
+    </svg>
   );
 }
 

@@ -8,6 +8,9 @@
  */
 import { REMOTE_LIMITS } from "../../../../src/remote/constants";
 import { t } from "../i18n";
+import { absoluteDetail, isSameDay, timeText } from "../../app/schedule-marks";
+
+export { absoluteDetail, isSameDay, timeText };
 
 export type SendTiming =
   | { kind: "afterCurrentReply" }
@@ -71,28 +74,6 @@ export function relativeTitle(now: number, dueAt: number): string {
   return t("hud.scheduled.relative.days", Math.floor(hours / 24));
 }
 
-export function isSameDay(a: number, b: number): boolean {
-  const left = new Date(a);
-  const right = new Date(b);
-  return (
-    left.getFullYear() === right.getFullYear() &&
-    left.getMonth() === right.getMonth() &&
-    left.getDate() === right.getDate()
-  );
-}
-
-export function timeText(at: number, locale: string): string {
-  return new Date(at).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" });
-}
-
-/** Time only on the same day, month/day/weekday plus time otherwise. */
-export function absoluteDetail(dueAt: number, now: number, locale: string): string {
-  const time = timeText(dueAt, locale);
-  if (isSameDay(dueAt, now)) return time;
-  const day = new Date(dueAt).toLocaleDateString(locale, { month: "short", day: "numeric", weekday: "short" });
-  return `${day} ${time}`;
-}
-
 /**
  * `canSendAfterCurrentReply` is false for a cancelled or failed Pickle. Timed
  * rows carry text only, so attachments disable them with a reason, the same
@@ -144,3 +125,4 @@ export function sendTimingOptions(input: {
   });
   return options;
 }
+

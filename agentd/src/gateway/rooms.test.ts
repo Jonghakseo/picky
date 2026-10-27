@@ -246,3 +246,40 @@ describe("background work", () => {
     expect(rooms.find((room) => room.id === "s1")?.backgroundTasks).toBe(3);
   });
 });
+
+describe("scheduled marks", () => {
+  const run = (id: string, nextRunAt: string) => ({ id, name: id, nextRunAt });
+
+  it("carries the Mac's Cron runs and the earliest timed message for active Pickles only", () => {
+    const { rooms } = build(
+      [
+        session("a", {
+          scheduledMessages: [
+            { id: "late", text: "b", dueAt: "2026-01-02T03:00:00Z", createdAt: "2026-01-01T00:00:00Z" },
+            { id: "early", text: "a", dueAt: "2026-01-02T01:00:00Z", createdAt: "2026-01-01T00:00:00Z" },
+          ],
+        }),
+        session("b"),
+        session("old", { scheduledMessages: [{ id: "m", text: "x", dueAt: "2026-01-02T01:00:00Z", createdAt: "2026-01-01T00:00:00Z" }] }),
+      ],
+      {
+        overlay: overlay({
+          activeSessionIds: ["a", "b"],
+          archivedSessionIds: ["old"],
+          cronSchedules: {
+            a: [run("weekly", "2026-01-05T00:00:00Z"), run("once", "2026-01-03T00:00:00Z")],
+            old: [run("stale", "2026-01-03T00:00:00Z")],
+          },
+        }),
+      },
+    );
+    const byId = new Map(rooms.map((room) => [room.id, room]));
+    expect(byId.get("a")?.nextScheduledMessageAt).toBe("2026-01-02T01:00:00Z");
+    expect(byId.get("a")?.cronRuns?.map((item) => item.id)).toEqual(["once", "weekly"]);
+    expect(byId.get("b")).not.toHaveProperty("cronRuns");
+    expect(byId.get("b")).not.toHaveProperty("nextScheduledMessageAt");
+    // An archived Pickle shows no mark, as in the Mac dock.
+    expect(byId.get("old")).not.toHaveProperty("cronRuns");
+    expect(byId.get("old")).not.toHaveProperty("nextScheduledMessageAt");
+  });
+});

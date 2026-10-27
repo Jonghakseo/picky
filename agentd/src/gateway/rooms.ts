@@ -8,7 +8,7 @@
  */
 import type { PickyAgentSession } from "../protocol.js";
 import { MAIN_ROOM_ID } from "../remote/constants.js";
-import type { RemoteDockGroup, RemoteFolders, RemoteRoom, RemoteRoomStatus } from "../remote/protocol.js";
+import type { RemoteCronRun, RemoteDockGroup, RemoteFolders, RemoteRoom, RemoteRoomStatus } from "../remote/protocol.js";
 import type { HubOverlay } from "./hub-link.js";
 
 /** The default only. The shown title is the user's main-agent name (`GatewayCore.mainRoomTitle`). */
@@ -83,9 +83,12 @@ export function buildRoomList({ sessions, overlay, main }: RoomListInput): RoomL
     seen.add(sessionId);
     const session = sessions.get(sessionId);
     if (!session) continue;
+    const isArchived = overlay ? archived.has(sessionId) : session.archived === true;
     pickleRooms.push(pickleRoom(session, {
-      archived: overlay ? archived.has(sessionId) : session.archived === true,
+      archived: isArchived,
       groupIds: groupIdsBySession.get(sessionId) ?? [],
+      // The Mac dock marks only active Pickles; the app sends runs only for those.
+      cronRuns: isArchived ? [] : overlay?.cronSchedules?.[sessionId] ?? [],
     }));
   }
   const ordered = orderRooms(pickleRooms);
@@ -142,7 +145,7 @@ function mainRoom(main: MainRoomInput): RemoteRoom {
 
 function pickleRoom(
   session: PickyAgentSession,
-  overlayState: { archived: boolean; groupIds: string[] },
+  overlayState: { archived: boolean; groupIds: string[]; cronRuns: RemoteCronRun[] },
 ): RemoteRoom {
   const question = session.pendingExtensionUiRequest;
   // `lastSummary` is the daemon's status line ("Agent started", "Steering
@@ -164,7 +167,20 @@ function pickleRoom(
     ...(session.cwd ? { cwd: session.cwd } : {}),
     pendingQuestion: question !== undefined && isUserFacingQuestion(question.method),
     backgroundTasks: session.asyncWorkSummary?.activeRootCount ?? 0,
+    ...nextScheduledMessage(session, overlayState.archived),
+    ...(overlayState.cronRuns.length > 0
+      ? { cronRuns: [...overlayState.cronRuns].sort((left, right) => left.nextRunAt.localeCompare(right.nextRunAt)) }
+      : {}),
   };
+}
+
+/** The phone decides what is still upcoming against its own clock; the list only carries the earliest. */
+function nextScheduledMessage(session: PickyAgentSession, archived: boolean): { nextScheduledMessageAt?: string } {
+  if (archived) return {};
+  const earliest = (session.scheduledMessages ?? [])
+    .map((message) => message.dueAt)
+    .sort((left, right) => Date.parse(left) - Date.parse(right))[0];
+  return earliest ? { nextScheduledMessageAt: earliest } : {};
 }
 
 /** Methods that actually block on the user; `notify`/`setStatus` do not. */

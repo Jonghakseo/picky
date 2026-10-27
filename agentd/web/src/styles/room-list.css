@@ -216,6 +216,27 @@
   box-shadow: 0 0 0 1.2px var(--ds-color-surface1);
 }
 
+/* Scheduled Cron run or timed message (PickyHUDDockScheduleBadge.swift): a thin
+ * neutral ring with no disc, cut out of the tile by the same 1.2pt gap the
+ * unread dot uses, on the bottom corner diagonal to it. */
+.avatar-schedule {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  display: flex;
+  width: 11px;
+  height: 11px;
+  border-radius: var(--ds-radius-circle);
+  background: var(--ds-color-surface1);
+  box-shadow: 0 0 0 1.2px var(--ds-color-surface1);
+  color: var(--ds-color-text-secondary);
+}
+
+.avatar-schedule .schedule-mark {
+  width: 11px;
+  height: 11px;
+}
+
 /* ---- row text ------------------------------------------------------------ */
 .row-main {
   display: flex;
@@ -290,9 +311,32 @@
   text-overflow: ellipsis;
 }
 
-.row-status + .row-summary::before {
+.row-status + .row-summary::before,
+.row-status + .row-schedule::before,
+.row-schedule + .row-summary::before {
   content: "·";
   padding-inline-end: var(--ds-space-1);
+}
+
+/* Next schedule, the same wording as the Mac's large dock detail line:
+ * "30분 후 전송", "내일 오후 2:40 실행". */
+.row-schedule {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  color: var(--ds-color-text-secondary);
+  white-space: nowrap;
+}
+
+.row-schedule .schedule-mark {
+  display: block;
+  width: 9px;
+  height: 9px;
+}
+
+.row-status + .row-schedule::before {
+  color: var(--ds-color-text-tertiary);
 }
 
 /* ---- status tones (same mapping as the room header) ---------------------- */

@@ -218,6 +218,37 @@ struct PickyRemoteOverlayBuilderTests {
         #expect(overlay.activeSessionIds == ["solo", "m2", "m1", "last", "new"])
     }
 
+    /// The phone marks Pickles with a scheduled Cron run like the Mac dock: only
+    /// active ones, with the rule left for the phone to word in its language.
+    @Test func cronSchedulesGoOutForActivePicklesOnly() throws {
+        let runAt = Date(timeIntervalSince1970: 1_793_000_000)
+        let once = PickyCronSessionSchedule(id: "redeploy", name: "redeploy", nextRunAt: runAt, scheduleText: "One-time", once: true)
+        let daily = PickyCronSessionSchedule(id: "daily", name: "daily", nextRunAt: runAt, scheduleText: "Daily", schedule: "0 9 * * *")
+        let overlay = PickyRemoteOverlayBuilder.build(
+            activeSessionIDs: ["live"],
+            archivedSessionIDs: ["old"],
+            dockLayout: PickyDockLayout(entries: [.session(id: "live")]),
+            pinnedFolders: [],
+            recentFolders: [],
+            cronSchedules: ["live": [once, daily], "old": [daily]]
+        )
+
+        #expect(Array(overlay.cronSchedules.keys) == ["live"])
+        let encoded = try PickyRemoteProtocolCodec.encodeHubMessage(.overlay(overlay))
+        let object = try #require(try JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        let runs = try #require((object["cronSchedules"] as? [String: Any])?["live"] as? [[String: Any]])
+        #expect(runs.count == 2)
+        #expect(runs[0]["once"] as? Bool == true)
+        #expect(runs[0]["schedule"] == nil)
+        #expect(runs[1]["schedule"] as? String == "0 9 * * *")
+        #expect(runs[1]["once"] == nil)
+        #expect((runs[0]["nextRunAt"] as? String).flatMap { try? Date($0, strategy: .iso8601) } == runAt)
+
+        let empty = try PickyRemoteProtocolCodec.encodeHubMessage(.overlay(.empty))
+        let emptyObject = try #require(try JSONSerialization.jsonObject(with: empty) as? [String: Any])
+        #expect(emptyObject["cronSchedules"] == nil)
+    }
+
     /// The gateway validates `hub.overlay` as a whole and drops the message when
     /// any array is too long, so one oversized list would stop every overlay
     /// update to the phone.

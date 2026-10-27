@@ -9,10 +9,12 @@
 import type { JSX } from "preact";
 
 import type { PickyAgentSession, PickyQueueItem, PickySubagentRun } from "../../../src/protocol";
-import type { RemoteCommand, RemoteMainState } from "../../../src/remote/protocol";
+import type { RemoteCommand, RemoteCronRun, RemoteMainState } from "../../../src/remote/protocol";
+import { cronRuleText, upcomingCronRuns } from "../app/schedule-marks";
 import {
   ActivitySummary,
   AgentBubble,
+  CronRunRow,
   DateDivider,
   PendingQueueRow,
   PresenceRow,
@@ -60,13 +62,15 @@ export interface MessageListProps {
   /** Puts a withdrawn steer's text back into the composer draft. */
   onRestore: (item: PickyQueueItem) => void;
   now: number;
+  /** Session Cron runs for this Pickle, from the room list. */
+  cronRuns?: readonly RemoteCronRun[];
 }
 
 export function MessageList(props: MessageListProps): JSX.Element {
   return props.main ? <MainRows {...props} main={props.main} /> : <SessionRows {...props} />;
 }
 
-function SessionRows({ sessionId, session, actions, send, onEdit, onRestore, now }: MessageListProps): JSX.Element {
+function SessionRows({ sessionId, session, actions, send, onEdit, onRestore, now, cronRuns }: MessageListProps): JSX.Element {
   const session_ = session;
   if (!session_) return <div class="msgs" />;
   const language = locale();
@@ -240,23 +244,34 @@ function SessionRows({ sessionId, session, actions, send, onEdit, onRestore, now
     );
   }
 
+  // Timed messages and Cron runs share one time-ordered run, as on the Mac's
+  // scheduled line: both are input that reaches this Pickle at a set time.
+  const timed: Array<{ at: number; row: JSX.Element }> = [];
+  const whenText = (at: number) => `${relativeTitle(now, at)} · ${absoluteDetail(at, now, language)}`;
   for (const scheduled of session_.scheduledMessages ?? []) {
     const dueAt = parseTimestamp(scheduled.dueAt);
-    const when =
-      dueAt === null
-        ? ""
-        : `${relativeTitle(now, dueAt)} · ${absoluteDetail(dueAt, now, language)}`;
-    rows.push(
-      <ScheduledRow
-        key={`scheduled-${scheduled.id}`}
-        text={scheduled.text}
-        when={when}
-        onEdit={() => onEdit({ kind: "scheduled", scheduledId: scheduled.id, text: scheduled.text })}
-        onCancel={() => void send({ type: "session.scheduled.cancel", sessionId, scheduledId: scheduled.id })}
-        onSendNow={() => void send({ type: "session.scheduled.sendNow", sessionId, scheduledId: scheduled.id })}
-      />,
-    );
+    timed.push({
+      at: dueAt ?? Number.POSITIVE_INFINITY,
+      row: (
+        <ScheduledRow
+          key={`scheduled-${scheduled.id}`}
+          text={scheduled.text}
+          when={dueAt === null ? "" : whenText(dueAt)}
+          onEdit={() => onEdit({ kind: "scheduled", scheduledId: scheduled.id, text: scheduled.text })}
+          onCancel={() => void send({ type: "session.scheduled.cancel", sessionId, scheduledId: scheduled.id })}
+          onSendNow={() => void send({ type: "session.scheduled.sendNow", sessionId, scheduledId: scheduled.id })}
+        />
+      ),
+    });
   }
+  for (const run of upcomingCronRuns(cronRuns, now)) {
+    timed.push({
+      at: run.at,
+      row: <CronRunRow key={`cron-${run.id}`} name={run.name} when={whenText(run.at)} rule={cronRuleText(run)} />,
+    });
+  }
+  // Stable sort keeps the daemon's message order within the same instant.
+  for (const entry of timed.sort((left, right) => left.at - right.at)) rows.push(entry.row);
 
   const presence = derivePresence(session_, now);
   if (presence) rows.push(<PresenceRow key="presence" presence={presence} now={now} />);

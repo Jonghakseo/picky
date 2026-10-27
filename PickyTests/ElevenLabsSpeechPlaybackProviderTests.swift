@@ -14,8 +14,10 @@ private final class ElevenLabsRecordingURLProtocol: URLProtocol, @unchecked Send
     nonisolated(unsafe) static var lastBody = Data()
     nonisolated(unsafe) static var holdsResponse = false
     nonisolated(unsafe) static weak var pending: ElevenLabsRecordingURLProtocol?
+    nonisolated(unsafe) static var requestCount = 0
 
     static func reset(holdsResponse: Bool = false) {
+        requestCount = 0
         lastRequest = nil
         lastBody = Data()
         self.holdsResponse = holdsResponse
@@ -26,6 +28,7 @@ private final class ElevenLabsRecordingURLProtocol: URLProtocol, @unchecked Send
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
+        Self.requestCount += 1
         Self.lastRequest = request
         Self.lastBody = request.httpBody ?? Self.readBodyStream(request.httpBodyStream)
         if Self.holdsResponse {
@@ -121,6 +124,36 @@ struct ElevenLabsSpeechPlaybackProviderTests {
             #expect(body["text"] as? String == "안녕하세요, 피키입니다.")
             #expect(body["model_id"] as? String == modelID)
             #expect(body["inputs"] == nil)
+        }
+    }
+
+    @MainActor
+    @Test func supportsIncrementalPlaybackSoNarrationStreamsPerSentence() {
+        let provider = ElevenLabsSpeechPlaybackProvider(
+            configuration: ElevenLabsSpeechConfiguration(apiKey: "el-test-key", voiceID: "voice-ko", modelID: "eleven_flash_v2_5")
+        )
+        #expect(provider.supportsIncrementalPlayback)
+        #expect(PickyFallbackSpeechPlaybackProvider(primary: provider, fallback: PickySystemSpeechPlaybackProvider()).supportsIncrementalPlayback)
+    }
+
+    @MainActor
+    @Test func prefetchedSentenceIsConsumedBySpeakWithoutASecondRequest() async throws {
+        for modelID in ["eleven_flash_v2_5", "eleven_v4"] {
+            ElevenLabsRecordingURLProtocol.reset()
+            let provider = ElevenLabsSpeechPlaybackProvider(
+                configuration: ElevenLabsSpeechConfiguration(apiKey: "el-test-key", voiceID: "voice-ko", modelID: modelID),
+                urlSession: ElevenLabsRecordingURLProtocol.session()
+            )
+
+            provider.prefetch("다음 문장")
+            try await waitForElevenLabsCondition { ElevenLabsRecordingURLProtocol.requestCount == 1 }
+
+            var completions: [Bool] = []
+            #expect(provider.speak("다음 문장") { completions.append($0) })
+            try await waitForElevenLabsCondition { completions.count == 1 }
+
+            // The warmed request was reused; speak() must not issue a second one.
+            #expect(ElevenLabsRecordingURLProtocol.requestCount == 1)
         }
     }
 

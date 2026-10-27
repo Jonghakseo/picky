@@ -354,7 +354,7 @@ Pickle status can be:
 | failed | Failed. |
 | cancelled | Stopped/cancelled. |
 
-The dock row's glyph color, trailing dot, and completion flash reflect these states. A running Pickle shows a ring around its glyph; Pickles that need you (waiting for input, blocked, failed) show a colored dot at the end of the row, and an unread Pickle shows a blue dot instead. A blocked Pickle uses a diamond dot and a pause-eyed glyph, so it stays distinct from a failed one without relying on color.
+The dock row's glyph color, trailing dot, and completion flash reflect these states. A running Pickle shows a ring around its glyph; Pickles that need you (waiting for input, blocked, failed) show a colored dot at the end of the row, and an unread Pickle shows a blue dot instead. A blocked Pickle uses a diamond dot and a pause-eyed glyph, so it stays distinct from a failed one without relying on color. A Pickle with a scheduled message or a Cron job tied to it shows a small clock on the lower corner of its glyph, visible even in the collapsed dock; the large dock also shows the next one under the title, such as **Sends in 29 min** or **Runs tomorrow 4:37 PM**.
 
 ### 7.2 Dock interactions
 
@@ -602,7 +602,7 @@ Keyboard behavior inside the composer:
 
 A steer sent while the Pickle is busy appears in the thread right away as your message, dimmed until the Pickle takes it. Under it, **Edit in composer** pulls it back into the composer and **Cancel send** removes it after a confirmation.
 
-Follow-ups and timed messages wait outside the thread, in a one-line **scheduled** bar above the composer that shows the count and the next delivery. Click it to open the list grouped by when each message goes out. Each row offers **Send now**, **Edit** (the text moves into the composer; Return saves), and **Delete** with an inline confirmation.
+Follow-ups and timed messages wait outside the thread, in a one-line **scheduled** bar above the composer that shows the count and the next delivery. Click it to open the list grouped by when each message goes out. Each row offers **Send now**, **Edit** (the text moves into the composer; Return saves), and **Delete** with an inline confirmation. Cron runs scheduled for this Pickle appear in the same list in time order, with their repeat rule; they are read-only here, and hovering one offers **View in Calendar**.
 
 #### Send when
 
@@ -1411,6 +1411,7 @@ Pair inside the Home Screen app, not in Safari: iOS keeps the Home Screen app's 
 
 - **Room list**: Picky (the main conversation) stays at the top, then Pickles in the same order as the Mac dock, so a reply never moves a row. Times read as just now, minutes ago, or hours ago. Dock groups appear as sections; tap a group header to collapse or expand it. The phone remembers which groups you collapsed, and collapsing one never changes the Mac dock. Archived Pickles sit at the bottom, and reading a room clears its unread mark on both the phone and Mac dock. Archiving from a room returns to the list after the Mac confirms. **New Pickle** creates one in a pinned or recent folder.
 - **Wide windows**: from 768 points wide (a browser on the Mac, an iPad), the room list stays on the left and the open room fills the right side; the room list never opens a room on its own. Option+Up and Option+Down open the previous or next room in the list, and the browser's back button returns to the room before. From 1200 points the Pickle work panel opens as a third column instead of covering the conversation. Narrower windows use the phone layout.
+- **Schedules**: a Pickle with a scheduled message or Cron run shows a clock on its tile and the next one in its second line. Inside the room, Cron runs appear among scheduled messages in time order, read-only.
 - **Rooms** look like the HUD conversation card. Tap a bubble to see what the Mac shows on hover (sent time, open as report, elapsed time).
 - **Sending**: while a Pickle runs, send delivers guidance to the current work; after it completes, send starts a follow-up. For a cancelled or failed Pickle, send resumes or retries the work. The arrow next to send offers "after this response", scheduled times, and a custom time. "After this response" is unavailable for cancelled or failed Pickles; timed delivery accepts text only, so attaching a photo disables it. Picky's main room does not offer scheduled delivery. On a phone, Return inserts a new line and the send button sends. In a desktop browser, Return sends, Shift+Return inserts a new line, and Option+Return sends after the current reply, as in the HUD. While slash suggestions are open, the arrow keys select a row (hovering a row with the mouse selects it too), Return or Tab inserts it, and Esc dismisses the list; the list is announced to VoiceOver as the composer's suggestions. Confirming an IME composition does not send. A message starting with `!` runs a shell command, as on the Mac.
 - **Commands**: type `/` in a Pickle composer to see matching slash commands, prompts, and skills. Tap a suggestion to insert it, add any arguments, then send.

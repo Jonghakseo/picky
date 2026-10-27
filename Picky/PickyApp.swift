@@ -280,9 +280,13 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         super.init()
     }
 
-    func applicationDidFinishLaunching(_ notification: Notification) {
+    private static func logLaunchBanner() {
         print("🎯 Picky: Starting...")
         print("🎯 Picky: Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown")")
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        Self.logLaunchBanner()
 
         let launchSettings = settingsStore.load()
         // Capture the settings that are baked into the running app / primary

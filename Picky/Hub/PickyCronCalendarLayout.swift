@@ -9,6 +9,8 @@ struct PickyCronCalendarInput: Equatable {
     var showsRepeating = true
     var showsOnce = true
     var showsHistory = true
+    /// Jobs that will not run again. The calendar view hides them by default.
+    var showsFinished = true
     var calendar = Calendar.current
 }
 
@@ -25,7 +27,11 @@ struct PickyCronCalendarLayout {
 
     init(_ input: PickyCronCalendarInput) {
         result = PickyCronCalendarProjection.occurrences(
-            jobs: input.jobs.filter { $0.once == true || $0.schedule == nil ? input.showsOnce : input.showsRepeating },
+            jobs: input.jobs.filter { job in
+                (job.once == true || job.schedule == nil ? input.showsOnce : input.showsRepeating)
+                    && (input.showsFinished
+                        || PickyCronCalendarPresentation.hasUpcomingOrRecentRun(job, now: input.now, calendar: input.calendar))
+            },
             interval: input.interval, now: input.now, schedulerTimeZone: input.calendar.timeZone
         )
         events = result.occurrences.filter { input.showsHistory || $0.kind != .actual }

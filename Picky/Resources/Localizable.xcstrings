@@ -21612,6 +21612,22 @@
         }
       }
     },
+    "hub.calendar.finished": {
+      "localizations": {
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "실행 예정 없는 작업"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jobs with no upcoming run"
+          }
+        }
+      }
+    },
     "hub.calendar.history": {
       "localizations": {
         "ko": {

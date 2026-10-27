@@ -217,6 +217,38 @@ struct PickyCronCalendarPresentationTests {
         #expect(PickyCronCalendarLayout(input).jobRows.map(\.id) == ["due-soon", "due-mid", "stale", "failed-but-enabled", "stopped"])
     }
 
+    @Test func hidingFinishedJobsKeepsUpcomingRunsTodaysRunsAndFailuresFromTheLastWeek() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Seoul")!
+        // 2026-10-27 22:00 KST, late in the day so "today" and "the last 24 hours" differ.
+        let now = calendar.date(from: DateComponents(year: 2026, month: 10, day: 27, hour: 22))!
+        func stopped(_ id: String, status: PickyCronJobStatus, once: Bool = false,
+                     ranHoursAgo: Double, exitCode: Int?) -> PickyCronJobPresentation {
+            let date = now.addingTimeInterval(-ranHoursAgo * 3600)
+            var value = PickyCronJobPresentation(id: id, name: id, status: status, enabled: false,
+                schedule: once ? nil : "0 3 * * *", runAtText: nil, nextRunAt: nil, lastRunAt: date,
+                completedAt: once ? date : nil, lastExitCode: exitCode, once: once ? true : nil)
+            value.executions = [.init(date: date, exitCode: exitCode)]
+            return value
+        }
+        let jobs = [
+            job("*/10 * * * *").renamed("enabled"),
+            stopped("done-today", status: .completed, once: true, ranHoursAgo: 21, exitCode: 0),
+            // 23 hours ago is yesterday: hidden although it is within 24 hours.
+            stopped("done-yesterday", status: .completed, once: true, ranHoursAgo: 23, exitCode: 0),
+            stopped("failed-6-days-ago", status: .failed, ranHoursAgo: 6 * 24, exitCode: 1),
+            stopped("failed-8-days-ago", status: .failed, ranHoursAgo: 8 * 24, exitCode: 1),
+            stopped("turned-off", status: .disabled, ranHoursAgo: 2 * 24, exitCode: 0)
+        ]
+        let start = calendar.date(byAdding: .day, value: -10, to: calendar.startOfDay(for: now))!
+        var input = PickyCronCalendarInput(jobs: jobs, interval: .init(start: start, duration: 12 * 86400),
+            now: now, showsFinished: false, calendar: calendar)
+        #expect(Set(PickyCronCalendarLayout(input).jobRows.map(\.id))
+            == ["enabled", "done-today", "failed-6-days-ago"])
+        input.showsFinished = true
+        #expect(Set(PickyCronCalendarLayout(input).jobRows.map(\.id)) == Set(jobs.map(\.id)))
+    }
+
     private func job(_ schedule: String = "0 9 * * *") -> PickyCronJobPresentation {
         .init(id: "test", name: "Calendar job", status: .active, enabled: true, schedule: schedule,
               runAtText: nil, nextRunAt: nil, lastRunAt: nil, completedAt: nil, lastExitCode: 0)

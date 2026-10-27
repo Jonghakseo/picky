@@ -505,16 +505,14 @@ struct BlueCursorView: View {
     // Cache its display projection so the 60fps overlay body never reparses tool details.
     @StateObject private var mainActivityChipPresentationCache = PickyMainActivityChipPresentationCache()
 
-    static let cursorTrackingInterval: TimeInterval = 1.0 / 60.0
-    static let shakeReactionRequiredDuration: TimeInterval = 2.0
-    static let shakeReactionMinimumSpeed: CGFloat = 720
-    static let shakeReactionMinimumDominantDelta: CGFloat = 5.5
-    static let shakeReactionRequiredDirectionChanges = 8
+    /// Frame clock plus per-frame shake bookkeeping, kept out of `@State` so a
+    /// tick that changes nothing visible never invalidates this body.
+    @StateObject private var tracking = PickyCursorTrackingModel()
 
     @State private var cursorPosition: CGPoint
     @State private var isCursorOnThisScreen: Bool
     // Mirrors the system mouse cursor visibility. Polled inside the existing
-    // 60fps tracking timer so the mascot disappears in the same frame the
+    // per-frame tracking clock so the mascot disappears in the same frame the
     // system pointer does.
     @State private var systemCursorVisible: Bool
 
@@ -537,19 +535,11 @@ struct BlueCursorView: View {
         _isCursorOnThisScreen = State(initialValue: screenFrame.contains(mouseLocation))
         _systemCursorVisible = State(initialValue: systemMouseCursorIsVisible())
     }
-    @State private var timer: Timer?
     @State private var voicePromptBubbleSize: CGSize = .zero
     @State private var shakeReactionBubbleSize: CGSize = .zero
     @State private var cursorWaitingIndicatorSize: CGSize = .zero
     @State private var cursorOpacity: Double = 1.0
 
-    @State private var shakeWindowStartAt: TimeInterval?
-    @State private var lastShakeSampleLocation: CGPoint?
-    @State private var lastShakeSampleAt: TimeInterval = ProcessInfo.processInfo.systemUptime
-    @State private var lastShakeActiveAt: TimeInterval = 0
-    @State private var lastShakeDirection: Int = 0
-    @State private var lastShakeDirectionChangeAt: TimeInterval = 0
-    @State private var shakeDirectionChanges: Int = 0
     @State private var shakeReactionUntil: TimeInterval = 0
 
     // MARK: - Buddy Navigation State
@@ -868,7 +858,7 @@ struct BlueCursorView: View {
             syncMainActivityChipPresentation()
         }
         .onDisappear {
-            timer?.invalidate()
+            tracking.clock.stop()
             navigationAnimationTimer?.invalidate()
             resetShakeDetection()
             shakeReactionUntil = 0
@@ -1020,8 +1010,20 @@ struct BlueCursorView: View {
 
     // MARK: - Cursor Tracking
 
+    /// Flight timers must keep running while Picky's run loop is in event
+    /// tracking; `Timer.scheduledTimer` only fires in the default mode.
+    private static func scheduleCommonModeTimer(
+        interval: TimeInterval,
+        block: @escaping (Timer) -> Void
+    ) -> Timer {
+        let timer = Timer(timeInterval: interval, repeats: true, block: block)
+        RunLoop.main.add(timer, forMode: .common)
+        return timer
+    }
+
     private func startTrackingCursor() {
-        timer = Timer.scheduledTimer(withTimeInterval: Self.cursorTrackingInterval, repeats: true) { _ in
+        let screen = NSScreen.screens.first { $0.pickyDisplayID == displayID }
+        tracking.clock.start(on: screen) {
             let mouseLocation = self.effectiveCursorGlobalPoint
             let isOnThisScreen = self.screenFrame.contains(mouseLocation)
             if isOnThisScreen != self.isCursorOnThisScreen {
@@ -1049,7 +1051,10 @@ struct BlueCursorView: View {
             }
 
             updateShakeDetection(mouseLocation: mouseLocation)
-            cursorPosition = cursorBuddyPosition(for: mouseLocation)
+            let nextPosition = cursorBuddyPosition(for: mouseLocation)
+            if nextPosition != self.cursorPosition {
+                self.cursorPosition = nextPosition
+            }
         }
     }
 
@@ -1059,77 +1064,21 @@ struct BlueCursorView: View {
             resetShakeDetection()
             return
         }
-
-        guard let previousLocation = lastShakeSampleLocation else {
-            lastShakeSampleLocation = mouseLocation
-            lastShakeSampleAt = now
-            return
-        }
-
-        defer {
-            lastShakeSampleLocation = mouseLocation
-            lastShakeSampleAt = now
-        }
-
-        let dt = max(now - lastShakeSampleAt, Self.cursorTrackingInterval)
-        let dx = mouseLocation.x - previousLocation.x
-        let dy = mouseLocation.y - previousLocation.y
-        let dominantDelta = abs(dx) >= abs(dy) ? dx : dy
-        let distance = hypot(dx, dy)
-        let speed = distance / CGFloat(dt)
-        let isActiveShakeSample = speed >= Self.shakeReactionMinimumSpeed && abs(dominantDelta) >= Self.shakeReactionMinimumDominantDelta
-
-        guard isActiveShakeSample else {
-            if let shakeWindowStartAt, now - max(lastShakeActiveAt, shakeWindowStartAt) > 0.25 {
-                resetShakeDetection(keepingLastSample: true)
-            }
-            return
-        }
-
-        if shakeWindowStartAt == nil || now - lastShakeActiveAt > 0.25 {
-            shakeWindowStartAt = now
-            shakeDirectionChanges = 0
-            lastShakeDirection = 0
-            lastShakeDirectionChangeAt = 0
-        }
-
-        let direction = dominantDelta > 0 ? 1 : -1
-        if lastShakeDirection != 0,
-           direction != lastShakeDirection,
-           now - lastShakeDirectionChangeAt > 0.08 {
-            shakeDirectionChanges += 1
-            lastShakeDirectionChangeAt = now
-        }
-        lastShakeDirection = direction
-        lastShakeActiveAt = now
-
-        if let shakeWindowStartAt,
-           now - shakeWindowStartAt >= Self.shakeReactionRequiredDuration,
-           shakeDirectionChanges >= Self.shakeReactionRequiredDirectionChanges,
-           now >= shakeReactionUntil {
+        if tracking.shakeDetector.sample(location: mouseLocation, now: now, reactionUntil: shakeReactionUntil) {
             triggerShakeReaction(now: now)
         }
     }
 
     private func triggerShakeReaction(now: TimeInterval) {
         shakeReactionUntil = now + 1.35
-        resetShakeDetection(keepingLastSample: true)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
             guard ProcessInfo.processInfo.systemUptime >= self.shakeReactionUntil else { return }
             self.shakeReactionUntil = 0
         }
     }
 
-    private func resetShakeDetection(keepingLastSample: Bool = false) {
-        shakeWindowStartAt = nil
-        lastShakeActiveAt = 0
-        lastShakeDirection = 0
-        lastShakeDirectionChangeAt = 0
-        shakeDirectionChanges = 0
-        if !keepingLastSample {
-            lastShakeSampleLocation = nil
-            lastShakeSampleAt = ProcessInfo.processInfo.systemUptime
-        }
+    private func resetShakeDetection() {
+        tracking.shakeDetector.reset(now: ProcessInfo.processInfo.systemUptime)
     }
 
     /// Picks a bubble center position around the cursor that stays inside the
@@ -1306,7 +1255,7 @@ struct BlueCursorView: View {
         let arcHeight = min(distance * 0.2, 80.0)
         let controlPoint = CGPoint(x: midPoint.x, y: midPoint.y - arcHeight)
 
-        navigationAnimationTimer = Timer.scheduledTimer(withTimeInterval: frameInterval, repeats: true) { _ in
+        navigationAnimationTimer = Self.scheduleCommonModeTimer(interval: frameInterval) { _ in
             guard self.pointerIsStillActive(pointerID) else {
                 self.cancelNavigationIfPointerCleared(stalePointerID: pointerID)
                 return
@@ -1490,7 +1439,7 @@ struct BlueCursorView: View {
         var elapsed: TimeInterval = 0
         var velocity = CGPoint.zero
 
-        navigationAnimationTimer = Timer.scheduledTimer(withTimeInterval: frameInterval, repeats: true) { _ in
+        navigationAnimationTimer = Self.scheduleCommonModeTimer(interval: frameInterval) { _ in
             guard self.pointerIsStillActive(pointerID) else {
                 self.cancelNavigationIfPointerCleared(stalePointerID: pointerID)
                 return

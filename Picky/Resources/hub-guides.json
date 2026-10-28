@@ -217,8 +217,8 @@
       },
       {
         "caption" : {
-          "en" : "While Picky is answering, “Stop” appears at the top of the screen. Click it to stop the current answer. Work already handed to a Pickle keeps going.",
-          "ko" : "Picky가 답하는 동안 화면 위쪽에 ‘응답 중지’가 떠요. 누르면 지금 답변을 멈춰요. 이미 Pickle에 넘긴 일은 멈추지 않아요."
+          "en" : "While Picky is answering, “Stop” appears at the top of the screen. Click it to stop the current answer. Work delegated to a separate Pickle keeps going.",
+          "ko" : "Picky가 답하는 동안 화면 위쪽에 ‘응답 중지’가 떠요. 누르면 지금 답변을 멈춰요. 별도로 맡겨 둔 Pickle 작업은 계속돼요."
         },
         "media" : {
           "en" : "guide-clear-stop-2-en.gif",
@@ -227,8 +227,8 @@
       },
       {
         "caption" : {
-          "en" : "From the keyboard, press Escape twice. The first press changes the pill to “press once more to stop”; press again within 0.8 seconds and it reads “Stopped.”",
-          "ko" : "키보드로는 Esc를 두 번 눌러요. 첫 번째에 ‘한 번 더 눌러서 중지’로 바뀌고, 0.8초 안에 한 번 더 누르면 ‘중지됨’이 떠요."
+          "en" : "While “Stop” is visible at the top of the screen, press Escape twice quickly to stop the reply.",
+          "ko" : "화면 위쪽에 ‘응답 중지’가 보일 때 Esc를 빠르게 두 번 누르면 응답을 멈춰요."
         },
         "media" : {
           "en" : "guide-clear-stop-3-en.gif",
@@ -242,7 +242,7 @@
     },
     "title" : {
       "en" : "Clear annotations or stop a reply",
-      "ko" : "답 지우고 멈추기"
+      "ko" : "화면 표시 지우고 응답 멈추기"
     }
   },
   {

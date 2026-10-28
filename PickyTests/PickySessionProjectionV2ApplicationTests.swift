@@ -721,6 +721,81 @@ struct PickySessionProjectionV2ApplicationTests {
         var awaitingACK = false
     }
 
+    /// The owner takes 1.5 to 2 seconds to confirm a restore (child start, Pi resume). The card must not wait for it, and
+    /// the archived snapshot the restarted child sends first must not move it back.
+    @Test func trackedRestoreShowsTheCardBeforeTheOwnerConfirms() async throws {
+        let client = FakePickyAgentClient()
+        let control = HeldRestoreControl()
+        client.asyncControl = control
+        let storage = PickyRegistrySessionProjectionStorage()
+        let archive = V2ArchiveStore()
+        let viewModel = makeViewModel(client: client, storage: storage, archiveStore: archive)
+        let cycle = #","agentCycle":{"cycleId":"cycle","runtimeInstanceId":"runtime","phase":"idle","controlGeneration":1}"#
+        apply(snapshot(sessionID: "tracked", title: "Tracked", status: .completed, revision: 1,
+                       archived: true, extraProjectionFields: cycle), to: viewModel)
+        #expect(storage.registry.archivedSessionIDs == ["tracked"])
+
+        viewModel.unarchive(sessionID: "tracked")
+        #expect(storage.registry.activeSessionIDs == ["tracked"])
+        #expect(storage.registry.archivedSessionIDs.isEmpty)
+        await waitUntil { control.pendingRestore != nil }
+
+        apply(snapshot(sessionID: "tracked", title: "Tracked", status: .completed, revision: 2,
+                       archived: true, extraProjectionFields: cycle), to: viewModel)
+        #expect(storage.registry.activeSessionIDs == ["tracked"])
+
+        control.finishRestore(with: nil)
+        await waitUntil { viewModel.pendingArchiveIntentBySessionID.isEmpty }
+        #expect(storage.registry.activeSessionIDs == ["tracked"])
+        #expect(archive.manuallyArchivedSessionIDs.isEmpty)
+    }
+
+    @Test func failedTrackedRestoreReturnsTheCardToTheArchive() async throws {
+        let client = FakePickyAgentClient()
+        let control = HeldRestoreControl()
+        client.asyncControl = control
+        let storage = PickyRegistrySessionProjectionStorage()
+        let archive = V2ArchiveStore()
+        let viewModel = makeViewModel(client: client, storage: storage, archiveStore: archive)
+        let cycle = #","agentCycle":{"cycleId":"cycle","runtimeInstanceId":"runtime","phase":"idle","controlGeneration":1}"#
+        apply(snapshot(sessionID: "tracked", title: "Tracked", status: .completed, revision: 1,
+                       archived: true, extraProjectionFields: cycle), to: viewModel)
+
+        viewModel.unarchive(sessionID: "tracked")
+        #expect(storage.registry.activeSessionIDs == ["tracked"])
+        await waitUntil { control.pendingRestore != nil }
+
+        control.finishRestore(with: PickyAsyncControlError.outcome(.stale, reason: "owner changed"))
+        await waitUntil { storage.registry.archivedSessionIDs == ["tracked"] }
+        #expect(storage.registry.activeSessionIDs.isEmpty)
+        #expect(archive.manuallyArchivedSessionIDs == ["tracked"])
+        #expect(viewModel.pendingArchiveIntentBySessionID.isEmpty)
+    }
+
+    /// Holds `restoreAsyncSession` until the test answers it, as the owner does while it resumes the Pickle.
+    @MainActor private final class HeldRestoreControl: PickyAsyncTaskControlling {
+        private(set) var pendingRestore: CheckedContinuation<Void, Error>?
+
+        func finishRestore(with error: Error?) {
+            let restore = pendingRestore
+            pendingRestore = nil
+            if let error { restore?.resume(throwing: error) } else { restore?.resume() }
+        }
+
+        func restoreAsyncSession(sessionID: String) async throws {
+            try await withCheckedThrowingContinuation { pendingRestore = $0 }
+        }
+        func invalidateAsyncArchiveIntent(sessionID: String) {}
+        func discardRetainedArchiveState(sessionID: String, sessionRemoved: Bool) {}
+        func beginDeletion(sessionID: String) {}
+        func endDeletion(sessionID: String) {}
+        func asyncControlContext(sessionID: String) async throws -> PickyAsyncControlContext { throw PickyAsyncControlError.unsupported }
+        func executeAsyncControl(_ command: PickyAsyncTaskCommand) async throws -> PickyAsyncTaskCommandResult { throw PickyAsyncControlError.unsupported }
+        func stopAsyncWork(sessionID: String) async throws -> PickyAsyncTaskCommandResult? { nil }
+        func archiveAsyncSession(sessionID: String, mode: PickyAsyncTaskCommand.ArchiveMode?) async throws { throw PickyAsyncControlError.unsupported }
+        func releaseArchivedAsyncSession(sessionID: String) async throws -> Bool { false }
+    }
+
     @Test func archivedWaitingWorkWithUnknownSummaryCanBeExplicitlyDeleted() async throws {
         let client = FakePickyAgentClient()
         let storage = PickyRegistrySessionProjectionStorage()

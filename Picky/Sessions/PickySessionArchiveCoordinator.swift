@@ -19,6 +19,8 @@ final class PickySessionArchiveCoordinator: ObservableObject {
     @Published private(set) var states: [String: State] = [:]
     private(set) var intents: [String: Bool] = [:]
     private var commandIntents: [String: (sessionID: String, archived: Bool)] = [:]
+    /// Restores this app shows before their owner confirms them (`beginRestoreIntent`).
+    private var restoreIntents = Set<String>()
     private var commits: [String: Task<Void, Never>] = [:]
     private var releasing = Set<String>()
     private var deleting = Set<String>()
@@ -47,7 +49,25 @@ final class PickySessionArchiveCoordinator: ObservableObject {
         }
     }
 
+    /// The card moves to the dock at once; until the owner answers, an archived projection is the state before the
+    /// restore, not a new archive, so it must not move the card back.
+    func beginRestoreIntent(sessionID: String) {
+        intents[sessionID] = false
+        restoreIntents.insert(sessionID)
+    }
+
+    /// Ends this app's optimistic restore. True when it was still standing: no projection resolved it and no newer
+    /// archive or deletion replaced it, so a failed restore may move the card back.
+    @discardableResult func endRestoreIntent(sessionID: String) -> Bool {
+        guard restoreIntents.remove(sessionID) != nil else { return false }
+        if intents[sessionID] == false, !commandIntents.values.contains(where: { $0.sessionID == sessionID }) {
+            intents[sessionID] = nil
+        }
+        return true
+    }
+
     func clearIntent(sessionID: String) {
+        restoreIntents.remove(sessionID)
         intents[sessionID] = nil
         commandIntents = commandIntents.filter { $0.value.sessionID != sessionID }
     }

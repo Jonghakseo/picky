@@ -2350,20 +2350,19 @@ extension PickyAgentClientRouterTests {
             #expect(try await releasing.value == false)
             try await waitUntil { child.sentCommands.contains { $0.command?.type == .cancelRuntimeRelease } }
             let cancel = try #require(child.sentCommands.last { $0.command?.type == .cancelRuntimeRelease }?.command)
-            await #expect(throws: PickyAsyncControlError.self) {
-                try await router.send(PickyCommandEnvelope(type: .followUp, sessionId: "tracked", text: "new input"))
-            }
+            // The dock shows a restored card before its owner confirms, so input typed meanwhile waits for the restore.
+            let typedDuringRestore = Task { try await router.send(PickyCommandEnvelope(type: .followUp, sessionId: "tracked", text: "new input")) }
             #expect(runner.terminationCount == 0)
             child.emit(.protocolEvent(asyncControlEnvelope(.asyncTaskCommandResult(asyncControlResult(cancel)))))
             try await waitUntil { child.sentCommands.contains { $0.type == .setSessionArchived } }
             let unarchive = try #require(child.sentCommands.last { $0.type == .setSessionArchived })
-            await #expect(throws: PickyAsyncControlError.self) {
-                try await router.send(PickyCommandEnvelope(type: .followUp, sessionId: "tracked", text: "still waiting"))
-            }
+            #expect(!child.sentCommands.contains { $0.type == .followUp })
             child.emit(.protocolEvent(makeAckEnvelope(commandId: unarchive.id)))
             try await restoring.value
-            try await router.send(PickyCommandEnvelope(type: .followUp, sessionId: "tracked", text: "new input"))
-            #expect(child.sentCommands.contains { $0.type == .followUp })
+            try await typedDuringRestore.value
+            let delivered = child.sentCommands.filter { $0.type == .followUp }
+            #expect(delivered.map(\.text) == ["new input"])
+            #expect(child.sentCommands.firstIndex { $0.id == unarchive.id }! < child.sentCommands.firstIndex { $0.type == .followUp }!)
             #expect(runner.terminationCount == 0)
             #expect(pool.endpoint(for: "tracked") != nil)
             // Undo came first, so the child was never asked to release.

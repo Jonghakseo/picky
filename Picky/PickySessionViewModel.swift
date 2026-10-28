@@ -1372,6 +1372,8 @@ final class PickySessionListViewModel: ObservableObject {
         defer { endDockStateMutation() }
 
         pickySessionLog("archive session=\(sessionID)")
+        // Archiving again while a restore runs replaces that restore: its failure must not move the card.
+        archiveCoordinator.endRestoreIntent(sessionID: sessionID)
         closeShellTerminalSession(sessionID: sessionID)
         releasedArchivedChildSessionIDs.remove(sessionID)
         archiveCoordinator.setMembership(sessionID, archived: true, store: archiveStore)
@@ -1457,12 +1459,35 @@ final class PickySessionListViewModel: ObservableObject {
             commitUnarchive(sessionID: sessionID, sendIntent: true)
             return
         }
+        // The owner confirms a restore only after the Host has started the Pickle's child and Pi has resumed its
+        // session (1.5 to 2 seconds), so the card moves first and goes back only if the restore fails.
+        archiveCoordinator.beginRestoreIntent(sessionID: sessionID)
+        commitUnarchive(sessionID: sessionID, sendIntent: false)
         Task { @MainActor in
             do {
                 try await self.archiveCoordinator.restore(sessionID: sessionID, client: self.client)
-                self.commitUnarchive(sessionID: sessionID, sendIntent: false)
-            } catch { self.archiveCoordinator.record(error, sessionID: sessionID) }
+                self.archiveCoordinator.endRestoreIntent(sessionID: sessionID)
+            } catch {
+                self.archiveCoordinator.record(error, sessionID: sessionID)
+                self.revertFailedRestore(sessionID: sessionID)
+            }
         }
+    }
+
+    /// Puts a Pickle whose restore failed back among the archived ones, unless a projection or a newer archive or
+    /// deletion already settled where it belongs.
+    private func revertFailedRestore(sessionID: String) {
+        guard archiveCoordinator.endRestoreIntent(sessionID: sessionID) else { return }
+        beginDockStateMutation()
+        defer { endDockStateMutation() }
+
+        pickySessionLog("unarchive failed session=\(sessionID) returning it to the archive")
+        // A Pickle deleted meanwhile is gone from the projection and must not reappear in the archive store.
+        guard moveSessionProjectionMembership(id: sessionID, archived: true) != nil else { return }
+        archiveCoordinator.setMembership(sessionID, archived: true, store: archiveStore)
+        applyManualOrder()
+        syncSelectionAfterSessionListChange()
+        syncScreenContextTargetAfterSessionListChange()
     }
 
     private func commitUnarchive(sessionID: String, sendIntent: Bool) {

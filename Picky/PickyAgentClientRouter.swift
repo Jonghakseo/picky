@@ -243,9 +243,12 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
         // `/name` is Picky metadata, not conversation input: routing it as a
         // steer would respawn a stopped Pickle's daemon just to set a label.
         if try await cliSessions.applyTypedRenameIfNeeded(command) { return }
-        if (command.type == .followUp || command.type == .steer), let sessionID = command.sessionId,
-           asyncOwnerControl.blocksInput(sessionID: sessionID) {
-            throw PickyAsyncControlError.pending(requestId: sessionID)
+        if (command.type == .followUp || command.type == .steer), let sessionID = command.sessionId {
+            // A restore shows the card before the owner confirms it, so input typed meanwhile waits for that restore.
+            let restored = await asyncOwnerControl.awaitRestore(sessionID: sessionID)
+            if !restored || asyncOwnerControl.blocksInput(sessionID: sessionID) {
+                throw PickyAsyncControlError.pending(requestId: sessionID)
+            }
         }
         // Completion preferences belong to the authoritative session owner.
         // Await persistence for live, retired, and primary-hosted Pickles.

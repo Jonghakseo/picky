@@ -32,6 +32,9 @@ final class FakePickyAgentClient: PickyAgentClient {
     @MainActor var renameResult: PickyAgentSession?
     @MainActor var renameError: Error?
     var beforeSend: ((PickyCommandEnvelope) async -> Void)?
+    /// The owner control a tracked Pickle's archive and restore go through; nil as for a client without one.
+    var asyncControl: (any PickyAsyncTaskControlling)?
+    var asyncTaskControl: (any PickyAsyncTaskControlling)? { asyncControl }
 
     init() {
         var continuation: AsyncStream<PickyClientEvent>.Continuation!

@@ -18,6 +18,6 @@ Hold the Push-to-Talk shortcut (Control + Option by default), ask “Where do I 
 
 ## 2
 
-Release the shortcut and your marks are mapped onto the screenshot and sent with the request. The answer can point to Pivot table as the next menu item to click.
+Release the Push-to-Talk shortcut to send your question together with the marks you drew on screen. Read the reply and follow the guidance to take your next step.
 
 ![A numbered card beside Pivot table and a reply beside the cursor](../../../Picky/Resources/HubGuides/native-guide-ink-mark-2-en.png)

@@ -145,8 +145,8 @@
       },
       {
         "caption" : {
-          "en" : "Release the shortcut and your marks are mapped onto the screenshot and sent with the request. The answer can point to Pivot table as the next menu item to click.",
-          "ko" : "손을 떼면 표시한 위치가 스크린샷에 맞춰져 요청과 함께 가요. 답이 다음에 눌러야 할 피벗 테이블 메뉴를 가리킬 수 있어요."
+          "en" : "Release the Push-to-Talk shortcut to send your question together with the marks you drew on screen. Read the reply and follow the guidance to take your next step.",
+          "ko" : "눌러서 말하기 단축키에서 손을 떼면 질문과 화면에 그린 표시를 함께 보내요. 답을 확인하고 안내에 따라 다음 작업을 해 보세요."
         },
         "media" : {
           "en" : "native-guide-ink-mark-2-en.png",

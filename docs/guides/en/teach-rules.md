@@ -24,6 +24,6 @@ Picky follows the rule for this request and tells you what it saved in AGENTS.md
 
 ## 3
 
-The rule stays in AGENTS.md in the main-agent workspace (~/Library/Application Support/Picky/Workspace by default) and applies from the next main session. You can also open and edit the file yourself.
+The rule stays in AGENTS.md in the main agent's working folder. To edit it yourself, choose “Open AGENTS.md” in Hub → Settings → Accounts and agents → Main agent. Manual edits apply the next time you restart Picky.
 
 ![Teach Picky a rule (3)](../../../Picky/Resources/HubGuides/guide-teach-rules-3-en.png)

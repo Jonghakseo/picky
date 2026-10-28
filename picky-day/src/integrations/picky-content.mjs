@@ -5,6 +5,7 @@
 // - Picky/Resources/hub-guides.json -> src/content/docs/{,ko/}guides/**/*.md
 // - Picky/Resources/HubGuides/*     -> public/guides-media/*.webp
 // - public/images/**/*.{jpg,png,gif} -> public/images/**/*.webp (landing, blog)
+// - node_modules/pretendard (variable, dynamic subset) -> public/fonts/pretendard/ (blog)
 //
 // Every output path above is git-ignored and rewritten on each `astro dev` or
 // `astro build`. Edit the sources, not the generated files.
@@ -26,6 +27,8 @@ const paths = {
 	guidesOut: { en: join(siteRoot, "src/content/docs/guides"), ko: join(siteRoot, "src/content/docs/ko/guides") },
 	mediaOut: join(siteRoot, "public/guides-media"),
 	landingImages: join(siteRoot, "public/images"),
+	pretendard: join(siteRoot, "node_modules/pretendard/dist/web/variable"),
+	fontsOut: join(siteRoot, "public/fonts/pretendard"),
 	webpCache: join(siteRoot, "node_modules/.cache/picky-webp"),
 };
 
@@ -85,6 +88,24 @@ function landingImageJobs() {
 	};
 	walk(paths.landingImages);
 	return jobs;
+}
+
+/**
+ * Self-hosts Pretendard for the blog: the dynamic-subset stylesheet and its
+ * WOFF2 files, so browsers fetch only the slices a page uses and no request
+ * leaves picky.day. src/blog.ts holds the stylesheet path.
+ */
+function copyPretendard() {
+	resetDir(paths.fontsOut);
+	copyFileSync(
+		join(paths.pretendard, "pretendardvariable-dynamic-subset.css"),
+		join(paths.fontsOut, "pretendardvariable-dynamic-subset.css"),
+	);
+	const subsets = join(paths.pretendard, "woff2-dynamic-subset");
+	mkdirSync(join(paths.fontsOut, "woff2-dynamic-subset"), { recursive: true });
+	const files = readdirSync(subsets).filter((name) => name.endsWith(".woff2"));
+	for (const name of files) copyFileSync(join(subsets, name), join(paths.fontsOut, "woff2-dynamic-subset", name));
+	return files.length;
 }
 
 const MANUAL_BASE = "/docs/manual";
@@ -313,11 +334,12 @@ export default function pickyContent() {
 				const pages = generateManual();
 				const { guides, jobs } = generateGuides();
 				const landing = landingImageJobs();
+				const fonts = copyPretendard();
 				const started = Date.now();
 				const encoded = await convertToWebp([...jobs, ...landing]);
 				logger.info(
 					`manual: ${pages} pages; guides: ${guides} x 2 locales, ${jobs.length} media files; ` +
-						`landing: ${landing.length} images; webp: ${encoded} encoded, rest cached (${Date.now() - started} ms)`,
+						`landing: ${landing.length} images; fonts: ${fonts} files; webp: ${encoded} encoded, rest cached (${Date.now() - started} ms)`,
 				);
 				for (const file of [paths.manual, paths.guidesJson]) addWatchFile(file);
 			},

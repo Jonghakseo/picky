@@ -3,11 +3,13 @@
 https://:preview.picky.day/*
   X-Robots-Tag: noindex, nofollow
 
-# Images keep stable names across deploys, so they are cached for a day and
+# Images and fonts keep stable names across deploys, so they are cached for a day and
 # then revalidated in the background instead of on every visit.
 /guides-media/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 /images/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/fonts/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
 # Astro fingerprints these file names, so a changed file gets a new URL.

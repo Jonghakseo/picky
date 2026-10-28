@@ -63,6 +63,10 @@ export default defineConfig({
 			components: {
 				// Adds the shared analytics script to every Starlight page.
 				Head: "./src/components/Head.astro",
+				// Blog pages only: article header and typography (src/styles/blog.css).
+				// Other pages render Starlight's own components.
+				PageTitle: "./src/components/starlight/PageTitle.astro",
+				MarkdownContent: "./src/components/starlight/MarkdownContent.astro",
 			},
 			customCss: ["./src/styles/starlight.css"],
 			sidebar: [

@@ -1,0 +1,92 @@
+---
+// Starlight PageTitle override. Blog posts (pages under blog/ with a
+// `publishedDate`) get an article header: section link, title, the page
+// description as a standfirst, publication date, and reading time. Every
+// other page keeps Starlight's title.
+import Default from "@astrojs/starlight/components/PageTitle.astro";
+import { isBlogId, readingMinutes } from "../../blog";
+
+const route = Astro.locals.starlightRoute;
+const { title, description, publishedDate } = route.entry.data;
+const isPost = isBlogId(route.id) && publishedDate !== undefined && !/^(ko\/)?blog$/.test(route.id);
+const ko = route.lang === "ko";
+const minutes = isPost ? readingMinutes(route.entry.body ?? "", route.lang) : 0;
+// "Picky vs X: what differs" breaks after the colon, so a long title never
+// splits inside its first phrase. Titles without a colon wrap as usual.
+const colon = title.indexOf(": ");
+const [lead, rest] = colon > 0 ? [title.slice(0, colon + 1), title.slice(colon + 2)] : [undefined, title];
+const date = publishedDate
+	? new Intl.DateTimeFormat(ko ? "ko" : "en", { dateStyle: "long", timeZone: "Asia/Seoul" }).format(publishedDate)
+	: "";
+---
+
+{
+	isPost ? (
+		<header class="blog-header">
+			<a class="blog-section" href={ko ? "/ko/blog/" : "/blog/"}>
+				{ko ? "블로그" : "Blog"}
+			</a>
+			{/* Starlight's skip link and table of contents point at #_top. */}
+			<h1 id="_top">
+				{lead && <span class="title-line">{lead} </span>}
+				<span class="title-line">{rest}</span>
+			</h1>
+			{description && <p class="blog-standfirst">{description}</p>}
+			<p class="blog-meta">
+				<time datetime={publishedDate!.toISOString().slice(0, 10)}>{date}</time>
+				<span aria-hidden="true">·</span>
+				<span>{ko ? `읽는 데 ${minutes}분` : `${minutes} min read`}</span>
+			</p>
+		</header>
+	) : (
+		<Default />
+	)
+}
+
+<style>
+	.blog-header {
+		padding-block: 0.5rem 0.25rem;
+	}
+	.blog-section {
+		font-size: 0.8125rem;
+		font-weight: 700;
+		letter-spacing: 0.02em;
+		color: var(--sl-color-text-accent);
+		text-decoration: none;
+	}
+	.blog-section:hover {
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+	}
+	.blog-header h1 {
+		margin-top: 0.75rem;
+		font-size: clamp(1.75rem, 1.3rem + 1.6vw, 2.375rem);
+		font-weight: 750;
+		line-height: 1.28;
+		letter-spacing: -0.028em;
+		color: var(--sl-color-white);
+		text-wrap: balance;
+	}
+	.title-line {
+		display: block;
+		text-wrap: balance;
+	}
+	.blog-standfirst {
+		margin-top: 1rem;
+		max-width: 38em;
+		font-size: clamp(1.0625rem, 1rem + 0.3vw, 1.1875rem);
+		line-height: 1.65;
+		letter-spacing: -0.01em;
+		color: var(--sl-color-gray-2);
+		text-wrap: pretty;
+	}
+	.blog-meta {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		margin-top: 1.25rem;
+		font-size: 0.875rem;
+		color: var(--sl-color-gray-3);
+		font-variant-numeric: tabular-nums;
+	}
+</style>

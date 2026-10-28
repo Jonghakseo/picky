@@ -57,6 +57,7 @@ Both captures use a throwaway Chrome profile. The sheet mockup loads only local 
 | Which scene a guide step shows | `guide-scenes.json`, and `.native` in `tools/hub-guides/Sources/Guides/Levels/` | `render.sh`, `export.py`, `--validate-catalog` |
 | Sample conversations, the dock, sales rows | `swift/ContentFixtures.swift`, `sheets/data.js` | recapture the sheet, then `render.sh` |
 | Scene layout and poster composition | `swift/NativeContentRenderer.swift` | `render.sh` |
+| The picky.day blog animation `blog-ask` (voice question, then the answer and numbered card on the sheet) | `ContentRenderer.renderBlogAskSequence` | `render.sh` writes `<lang>/blog-ask/frame-NNN.png` at 12 fps; turn them into `picky-day/public/images/blog/mac-ai-apps-that-see-your-screen/picky-ask-<lang>.gif` with `ffmpeg -framerate 12 -i frame-%03d.png` plus a palette pass, 1200 px wide, under 1.5 MB |
 | The picky.day blog scene `report-background` (month-end report Pickle in the Dock) | `ContentReportNotes` and `ContentFixtures.reportDockSessions` | `render.sh`, then copy `<lang>/frames/report-background.png` to `picky-day/public/images/blog/picky-vs-chatgpt-desktop/report-background-<lang>.png` (`export.py` does not export it) |
 | Coding scenes (09-review, 10-projects, 11-terminal) and their sample repository | `swift/DevContentScenes.swift`, `dev-repo.sh` | `render.sh`, `export.py` |
 | Wallpaper, desktop chrome | `tools/hub-guides/Sources/Stage/` (the compositor adapter is generated) | `render.sh` and a hub-guides render |

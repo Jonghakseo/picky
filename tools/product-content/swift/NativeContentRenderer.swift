@@ -197,6 +197,37 @@ enum ContentRenderer {
             try StageLayers.renderHub(name, hub: hub, page: page)
         }
     }
+    /// Blog-only frame sequence (picky.day "Mac AI apps" post): idle, asking by
+    /// voice, processing, then the answer and numbered card on the sheet. Frames
+    /// go to blog-ask/frame-NNN.png at 12 fps; tools/product-content/README.md
+    /// shows how they become a GIF. Same camera as the screen-answer still.
+    static func renderBlogAskSequence(work: URL) throws {
+        let dir = work.appendingPathComponent("blog-ask")
+        try? FileManager.default.removeItem(at: dir)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let fps = 12.0, total = 7.6
+        func ramp(_ t: Double, _ start: Double, _ length: Double) -> Double { min(1, max(0, (t - start) / length)) }
+        let size = CGSize(width: 960, height: 600)
+        for index in 0..<Int(total * fps) {
+            let t = Double(index) / fps
+            var s = base(); s.mascotTime = t
+            if t < 0.9 {
+                s.mascot = .idle
+            } else if t < 3.1 {
+                s.mascot = .listening; s.voice = "voice"
+                s.captureBorder = ramp(t, 0.9, 0.3); s.voiceOpacity = ramp(t, 1.0, 0.35)
+            } else if t < 4.0 {
+                s.mascot = .processing; s.voice = "voice"
+                s.voiceOpacity = 1 - ramp(t, 3.1, 0.3); s.captureBorder = 1 - ramp(t, 3.1, 0.3)
+            } else {
+                s.mascot = .responding; s.reply = "reply"; s.annotations = "annotation"
+                s.replyOpacity = ramp(t, 4.0, 0.35); s.annotationsOpacity = ramp(t, 4.3, 0.4)
+            }
+            let url = dir.appendingPathComponent(String(format: "frame-%03d.png", index))
+            try png(DesktopViewport(state: s, camera: camera, size: size), to: url, size: size, scale: 1.5)
+        }
+    }
+
     static func renderFrames(work: URL) throws -> [String: DesktopState] {
         var states: [String: DesktopState] = [:]
         var s = base(); s.mascot = .listening; s.voice = "voice"; s.captureBorder = 1
@@ -230,6 +261,7 @@ enum ContentRenderer {
         report.windows = [StageOverlay(name: "report-notes", origin: CGPoint(x: 96, y: 10))]
         states["report-background"] = report
         try frame("report-background",tr("보고서 초안을 맡기고 문서 쓰기", "Keep writing while a Pickle drafts the report"),report,camera:Camera(zoom:1.0,focus:CGPoint(x:880,y:450)),work:work)
+        try renderBlogAskSequence(work: work)
         s = quoteScene("quote-done",done:true); s.showPointer = false
         s.aboveHUD = [StageOverlay(name: "quote-report", origin: CGPoint(x: 620,y: 40))]
         states["quote-report"] = s; try frame("quote-report",tr("Cmd + R로 보고서 열기", "Open the report with Cmd + R"),s,camera:Camera(zoom:1.26,focus:CGPoint(x:1110,y:395)),work:work)

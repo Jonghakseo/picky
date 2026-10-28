@@ -1,0 +1,163 @@
+---
+title: "Mac AI apps that see your screen in 2026: four compared"
+description: ChatGPT, Claude, Raycast, and Picky all answer questions about your Mac screen. I tried them on one sales sheet to see where each answer shows up.
+publishedDate: 2026-10-28
+lastUpdated: 2026-10-28
+author: hyodol
+cover: 02-voice.jpg
+coverAlt: Picky showing a spoken question beside the cursor, asking where to click to group a sales sheet by client
+mentions:
+  - name: ChatGPT desktop app
+    url: https://chatgpt.com/download/
+  - name: Claude desktop app
+    url: https://claude.com/download
+  - name: Raycast AI
+    url: https://www.raycast.com/core-features/ai
+draft: true
+sidebar:
+  label: Mac AI apps that see your screen
+---
+
+import Figure from "../../../components/blog/Figure.astro";
+import FigureRow from "../../../components/blog/FigureRow.astro";
+import TryPicky from "../../../components/blog/TryPicky.astro";
+
+Few things are as tiring as describing your screen to an AI. "There's a menu at the top left, and a table under it…" and you're already half done for. So nearly every Mac AI app now lets you show it the screen instead.
+
+The trouble is that they all sound the same. One shortcut, screen goes in, answer comes out. So I took the sales sheet I use every day and asked four apps the same question: "Where do I click to total sales by client?"
+
+<Figure screenshot="02-voice.jpg" alt="Picky showing a spoken question beside the cursor, asking where to click to group a sales sheet by client" eager />
+
+## What I compared
+
+Not feature lists, but the things you actually notice mid-task.
+
+- **How the screen gets in**: one shortcut or several, one window or the whole screen.
+- **Where the answer appears**: whether you have to look away from your work to read it.
+- **How it handles "where do I click?"**: explaining in words or pointing at the spot.
+- **Longer work**: whether you can hand off something slow and keep working.
+
+Everything here comes from each app's official documentation and what I saw on my own screen. Sources are at the end.
+
+## ChatGPT desktop app
+
+With the sheet in front, press both Command keys and ChatGPT captures that window into its composer. OpenAI calls this an appshot. The window image goes along with the text the app can read from it.
+
+<Figure
+	src="/images/blog/picky-vs-chatgpt-desktop/chatgpt-appshot.gif"
+	alt="With a sales sheet in front, pressing both Command keys attaches the sheet as an appshot in the ChatGPT desktop app's composer (Korean interface)"
+	capturedFrom="ChatGPT desktop app"
+	capturedOn="2026-10-28"
+>
+	Both Command keys attach the front window to the ChatGPT composer.
+</Figure>
+
+The answer was thorough; it even pointed out my selected range before walking through Insert, then Pivot table. But it lives in the ChatGPT window, so after reading it I went back to the sheet to find the menu. Computer Use, which operates apps for you, and Work, for longer tasks, live in the same app. OpenAI's documentation notes that for some web apps, Google Sheets included, an appshot may carry only the visible screenshot.
+
+## Claude desktop app
+
+Double-tap Option and quick entry, a small Claude window, opens on top of whatever you're using and stays in front as you switch apps. To show your screen, hover over a window to capture it, or drag to grab just part of the screen. The first time, you turn on screenshots.
+
+
+<Figure
+	src="/images/blog/mac-ai-apps-that-see-your-screen/claude-quick-entry.gif"
+	alt="Over a sales sheet, double-tapping Option opens Claude's quick entry composer; dragging over the sheet attaches it, and after asking, the answer appears in the Claude app window (Korean interface)"
+	capturedFrom="Claude desktop app"
+	capturedOn="2026-10-28"
+>
+	Double-tap Option, drag over what you want to send, and ask. The answer continues in the Claude window.
+</Figure>
+
+Sending only the part you need is a nice touch, and the composer follows the area you dragged, so you can keep typing right there. Once I sent the question, though, the Claude app window opened and the answer came in there. It was thorough, but finding the menu still meant going back to the sheet. You can also ask by voice with Caps Lock (turned on in settings), and longer tasks keep running after you close the window.
+
+## Raycast AI
+
+Raycast is a launcher first, so its AI lives in the launcher. The first time, you turn on Screen Recording and Accessibility in System Settings. After that, a double tap of the right Command key (you can change it) opens AI Chat with the window you were looking at attached: a screenshot, the window's text, your selection, and for browsers the URL and page content. Separate commands send just an area or the whole screen.
+
+
+<Figure
+	src="/images/blog/mac-ai-apps-that-see-your-screen/raycast-screen-awareness.gif"
+	alt="From a sales sheet, a double tap of the right Command key opens Raycast AI Chat with the sheet window attached, followed by the question and answer (Korean sheet)"
+	capturedFrom="Raycast"
+	capturedOn="2026-10-28"
+>
+	A double tap of the right Command key attaches the window you were looking at to AI Chat.
+</Figure>
+
+The answer was thorough: it named the selected A1:J19 range and even suggested a filter to leave out pending payments. Click the attachment card and you can see exactly what went in. But the AI Chat window sat right in the middle of the sheet, so finding the menu meant moving or closing it.
+
+## Picky
+
+Picky goes a different way from the other three. I left the sheet where it was, held Control + Option, and asked where to click. The answer appeared beside my cursor, and a numbered card sat next to Pivot table in the Insert menu. The answer is on the sheet, so there's no window to switch to.
+
+<Figure src="/images/blog/mac-ai-apps-that-see-your-screen/picky-ask-en.gif" alt="On a sales sheet, holding Control + Option and asking where to click to total sales by client brings up an answer beside the cursor and a numbered card beside Pivot table in the Insert menu">
+	Hold Control + Option, ask, and let go. The answer and a numbered card appear on the sheet.
+</Figure>
+
+For settings that take several screens, it can walk you through one step at a time. A blue ring marks the spot; after you click it, Picky looks at the new screen and shows the next step. When I'm busy, I say "do this for me" and it clicks and types in that app itself. It asks before its first action and leaves my pointer alone.
+
+Picky sends every screen you include. Before anything goes out, the edge of each included screen glows blue, and you can draw on the screen while you talk to point at the part you mean.
+
+<FigureRow>
+	<Figure guide="guide-screen-context-1" alt="Animation: the edge of the screen that goes with the request glows blue, and a capsule at the top reads Include this screen with the next request">
+		A glowing screen goes with the request. Cancel in the capsule leaves it out.
+	</Figure>
+	<Figure guide="native-guide-ink-mark-1" alt="A hand-drawn circle around the Client column heading of a sales sheet while a spoken question is shown beside the cursor">
+		Marks you draw while asking go along with the question.
+	</Figure>
+</FigureRow>
+
+Longer work goes to a Pickle. The dock at the top right shows whether it's running, waiting for me, or done, so I check it now and then while writing something else. Picky has no model of its own; you connect the ChatGPT or Claude account you already have.
+
+<Figure src="/images/blog/picky-vs-chatgpt-desktop/report-background-en.png" alt="An October sales report document being written while the top of the dock shows a running Month-end report draft Pickle">
+	The Pickle drafts the report while I keep working on the document.
+</Figure>
+
+## At a glance
+
+| | ChatGPT | Claude | Raycast AI | Picky |
+| --- | --- | --- | --- | --- |
+| How you start | Both Command keys (appshot), Option + Space (Chat Bar) | Double-tap Option (quick entry) | Double-tap right Command (default) | Hold Control + Option and speak, or press Control twice and type |
+| What goes in | Front window image and text | A chosen window or a dragged area | Window image, text, selection, browser URL; also an area or the whole screen | Each included screen, app and window, browser URL, selected text, drawn marks |
+| Where the answer appears | ChatGPT window | Claude app window | AI Chat window | Beside the cursor, with numbered cards beside the spot |
+| "Where do I click?" | Explains in chat | Explains in chat | Explains in chat | Points at the spot, with step-by-step guides |
+| Platforms | macOS, Windows | macOS, Windows, Linux (beta) | macOS, Windows | Apple silicon Macs with macOS 14.2 or later |
+
+## What I use now
+
+All four get the screen in just fine. One shortcut does it, and the quality of the answer comes down to the model you connect anyway. The difference was where the answer shows up.
+
+Most of my questions are the "where do I click?" kind, answers I need to use right there on the screen, so I settled on Picky. Not having to look away from the sheet turned out to matter more than I expected. And since it takes the ChatGPT account I already had, switching cost me almost nothing.
+
+## Frequently asked questions
+
+### Which Mac AI apps can see your screen?
+
+The ChatGPT desktop app (appshots), the Claude desktop app (quick entry), Raycast AI (Screen Awareness), and Picky. The first three attach your screen to a chat and answer in the chat window; Picky shows the answer on the screen you are looking at.
+
+### Where does my screen go when I share it?
+
+All four send the captured screen to the AI model behind them when you ask. Picky stores conversations on your Mac; requests and screen context go to the AI provider you connect, under its own terms. See the [privacy notice](/privacy/).
+
+### Can Picky use ChatGPT or Claude models?
+
+Yes. Sign in with your ChatGPT or Claude account under Connected accounts in Picky Hub, and Picky uses that account's models. You don't need a Picky account.
+
+### Does Picky run on Windows?
+
+No. Picky runs only on Apple silicon Macs with macOS 14.2 or later.
+
+## Try it
+
+<TryPicky>
+	For a first question, try the [Ask by voice](/guides/starter/voice/) guide.
+</TryPicky>
+
+## Sources
+
+- OpenAI, [Appshots](https://learn.chatgpt.com/docs/appshots)
+- OpenAI, [Computer Use](https://learn.chatgpt.com/docs/computer-use)
+- Anthropic, [Use quick entry with Claude Desktop on Mac](https://support.claude.com/en/articles/12626668-use-quick-entry-with-claude-desktop-on-mac)
+- Anthropic, [Navigating the Claude desktop app](https://claude.com/resources/tutorials/navigating-the-claude-desktop-app)
+- Raycast, [Screen Awareness](https://manual.raycast.com/ai/screen-awareness)
+- Picky user manual, [Screen highlights and step-by-step guides](/docs/manual/drawing-screen-highlights/), [Operating Mac apps](/docs/manual/operating-mac-apps/), [Tasks and Pickles](/docs/manual/quick-input-text-input/#tasks-and-pickle-choices)

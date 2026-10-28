@@ -253,8 +253,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Click the Picky icon in the menu bar to open Hub in its own window. Closing it does not quit Picky or stop your Pickles. Press Cmd + W to close it.",
-          "ko" : "메뉴 막대의 Picky 아이콘을 누르면 Hub가 창으로 열려요. 창을 닫아도 Picky와 Pickle은 그대로 실행돼요. 닫을 때는 Cmd + W를 눌러요."
+          "en" : "Click the Picky icon in the menu bar to open Hub in its own window. Closing it does not quit Picky or stop your Pickles.",
+          "ko" : "메뉴 막대의 Picky 아이콘을 누르면 Hub가 창으로 열려요. 창을 닫아도 Picky와 Pickle은 그대로 실행돼요."
         },
         "media" : {
           "en" : "guide-hub-tour-1-en.gif",
@@ -263,8 +263,8 @@
       },
       {
         "caption" : {
-          "en" : "Pick a page in the sidebar. The Dashboard shows your days with Picky, guides, and Quick Start; Conversation shows your chat with Picky. You can send a message right from the composer at the bottom.",
-          "ko" : "왼쪽 목록에서 페이지를 골라요. 대시보드에서는 Picky와 함께한 날과 가이드, 빠른 시작을 보고, ‘대화’에서는 Picky와 나눈 대화를 봐요. 아래 입력창으로 바로 메시지도 보낼 수 있어요."
+          "en" : "Choose the page you need from the sidebar. In Conversation, read your chat with Picky and send messages. In Dashboard, find guides and Quick Start. In Settings, change your shortcuts and voice settings.",
+          "ko" : "왼쪽 목록에서 필요한 페이지를 골라요. ‘대화’에서는 Picky와 나눈 대화를 확인하고 메시지를 보낼 수 있어요. ‘대시보드’에서는 가이드와 빠른 시작을 찾고, ‘설정’에서는 단축키와 음성 설정을 바꿀 수 있어요."
         },
         "media" : {
           "en" : "guide-hub-tour-2-en.gif",

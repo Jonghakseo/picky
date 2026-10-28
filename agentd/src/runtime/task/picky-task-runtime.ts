@@ -39,7 +39,19 @@ export interface PickyTaskWorkerOptions {
  * servers with Picky's credential store instead.
  */
 export function taskWorkerMcpArgs(): string[] {
-  return ["--no-mcp", "--extension", resolveWorkerExtensionPath("worker-mcp", "MCP")];
+  return [
+    // Keep `--no-mcp`, even though workers do use MCP. It turns off only the CLI's built-in MCP
+    // extension; `worker-mcp` below provides MCP, and the CLI's codemode and tool_search are
+    // separate built-ins that stay loaded. The built-in MCP must never run in a worker: it uses
+    // Pi's default credential store, which moves URL-keyed OAuth entries in `mcp-auth.json` and
+    // signs an older Pi CLI out of every OAuth server (`picky-mcp-credentials.ts`).
+    // Without the flag, Pi still drops the built-in only because `worker-mcp` registers `/mcp`
+    // too (with a startup warning). If `worker-mcp` ever failed to load, the built-in would
+    // silently take over with that credential store. With the flag, that failure means no MCP.
+    "--no-mcp",
+    "--extension",
+    resolveWorkerExtensionPath("worker-mcp", "MCP"),
+  ];
 }
 
 /**

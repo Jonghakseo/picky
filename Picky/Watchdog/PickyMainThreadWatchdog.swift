@@ -11,7 +11,9 @@
 
 import Foundation
 
-final class PickyMainThreadWatchdog {
+/// Thread-safe through `lock`: the run-loop observer and main timer call in
+/// from main, the poller and the stall sampler from their own queues.
+nonisolated final class PickyMainThreadWatchdog: @unchecked Sendable {
     enum SuspensionReason: Hashable {
         case displaySleep
         case screenLock
@@ -53,6 +55,12 @@ final class PickyMainThreadWatchdog {
     /// while the app is otherwise healthy, so the utility poller must stand
     /// down until every reason has cleared.
     private var _suspensionReasons: Set<SuspensionReason> = []
+    /// When the main run loop last woke without going back to sleep. Unlike
+    /// the heartbeat, which can be a second old on a healthy idle loop, this is
+    /// nil whenever main is idle, so its age measures how long main has been
+    /// busy in one run-loop pass. Nested loops (menu or drag tracking) reach
+    /// `beforeWaiting` too and reset it.
+    private var _runLoopBusySince: Date?
 
     // MARK: - Run-loop / poll handles
 
@@ -96,9 +104,11 @@ final class PickyMainThreadWatchdog {
             CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.afterWaiting.rawValue,
             true,
             0
-        ) { [weak self] _, _ in
+        ) { [weak self] _, activity in
             guard let self else { return }
-            self.heartbeat(at: self.clock())
+            let now = self.clock()
+            self.noteRunLoopActivity(activity, at: now)
+            self.heartbeat(at: now)
         }
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
         self.observer = observer
@@ -192,6 +202,23 @@ final class PickyMainThreadWatchdog {
     func heartbeatAge(at date: Date) -> TimeInterval {
         lock.lock(); defer { lock.unlock() }
         return date.timeIntervalSince(_heartbeatAt ?? startedAt)
+    }
+
+    /// The busy stretch the main thread is in right now, or nil while it is
+    /// idle. The stall stack sampler reads this from its own queue.
+    func mainThreadBusyStretch(at date: Date) -> (since: Date, age: TimeInterval)? {
+        lock.lock(); defer { lock.unlock() }
+        guard _suspensionReasons.isEmpty, let since = _runLoopBusySince else { return nil }
+        return (since, date.timeIntervalSince(since))
+    }
+
+    func noteRunLoopActivity(_ activity: CFRunLoopActivity, at date: Date) {
+        lock.lock(); defer { lock.unlock() }
+        if activity.contains(.afterWaiting) {
+            _runLoopBusySince = date
+        } else if activity.contains(.beforeWaiting) {
+            _runLoopBusySince = nil
+        }
     }
 
     func heartbeat(at date: Date) {

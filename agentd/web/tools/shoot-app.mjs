@@ -36,6 +36,12 @@ const SHOTS = [
   { name: "room-list-mac-offline", url: "/?demo=1&state=offline" },
   { name: "new-pickle-sheet", url: "/?demo=1", steps: [{ click: ".app-topbar .list-new" }] },
   { name: "install-guide", url: "/?demo=1&state=install" },
+  // Launch splash frames: smile drawing, eyes popping, top of the hop, then
+  // looking around while the connection is still being checked.
+  { name: "splash-draw", url: "/?demo=1&splash=1", steps: [{ seekAnimations: 180 }] },
+  { name: "splash-eyes", url: "/?demo=1&splash=1", steps: [{ seekAnimations: 360 }] },
+  { name: "splash-hop", url: "/?demo=1&splash=1", steps: [{ seekAnimations: 640 }] },
+  { name: "splash-waiting", url: "/?demo=1&splash=1", steps: [{ seekAnimations: 2300 }] },
   { name: "pair", url: "/?demo=1&state=unpaired" },
   {
     name: "pair-error",
@@ -226,6 +232,12 @@ class Tab {
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 function stepScript(step) {
+  if (step.seekAnimations !== undefined) {
+    // Freezes every running animation at one moment after it started, for frames
+    // that pass before a timed capture could catch them.
+    return `(() => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = ${Number(step.seekAnimations)}; }
+      return true; })()`;
+  }
   if (step.scrollTop) {
     return `(() => { const el = document.querySelector(${JSON.stringify(step.scrollTop)});
       if (!el) throw new Error("no element for ${step.scrollTop}");

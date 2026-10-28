@@ -151,7 +151,8 @@ Plain DOM was too heavy for the state-driven bubbles, questions and panels; Svel
 - **Bundle hygiene.** Browser code imports runtime values only from `agentd/src/remote/constants.ts`, `agentd/src/remote/status-presentation.ts` and `agentd/src/domain/session-projection-reducer.ts` (about 3.5 KB gzip together). `agentd/src/protocol.ts` and `agentd/src/remote/protocol.ts` are `import type` only: their runtime values pull in zod and every daemon schema (about 100 KB gzip).
 - **No HTML strings.** Markdown and agent output render to VNodes; `dangerouslySetInnerHTML` and `innerHTML` are banned outside the sandboxed preview iframe. Links: `http(s)` open in the browser, local paths open the file preview, anything else is plain text.
 - **Routes.** `/` room list, `/room/<id>` conversation (`main` for Picky), `/settings`, `/pair` (also `#pair=<code>` on any route).
-- **Service worker** (`/sw.js`): caches the shell for offline start, network-only for `/api`, shows push notifications, opens `/room/<id>` on click, sets the app badge.
+- **Service worker** (`/sw.js`): caches the shell for offline start, network-only for `/api`, shows push notifications, opens `/room/<id>` on click, sets the app badge. The notification badge (`icons/badge-96.png`) is a white glyph on transparency because Android paints only its alpha channel; `web/tools/make-icons.sh` cuts it from the app icon.
+- **Launch splash**: `web/index.html` paints the mascot before the bundle runs; `web/src/app/splash.ts` removes it once `/api/me` settles the pairing state, after the 0.84 s opening at most. Demo builds remove it at once unless the URL has `splash=1`.
 - **Demo mode.** `?demo=1` swaps the gateway transport for an in-browser fixture transport so every screen renders without a Mac.
 
 ## 5. Dev harness and tests

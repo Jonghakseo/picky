@@ -9,9 +9,11 @@ import "./styles/room-list.css";
 import "./styles/screens.css";
 import "./styles/wide.css";
 import "./styles/a11y.css";
+import "./styles/splash.css";
 import { GatewayTransport } from "./app/gateway-transport";
 import { resolveLocale, setLocale } from "./app/i18n";
 import { currentPlatform } from "./app/platform";
+import { dismissSplashWhen, showSplashStatus } from "./app/splash";
 import { AppStore } from "./app/store";
 import type { Transport } from "./app/transport";
 import { App } from "./screens/App";
@@ -33,6 +35,7 @@ if (Number.isFinite(scale) && scale > 0) document.documentElement.style.setPrope
 const locale = resolveLocale(navigator.language);
 setLocale(locale);
 document.documentElement.lang = locale;
+showSplashStatus();
 
 let platform = currentPlatform();
 
@@ -45,6 +48,8 @@ async function boot(): Promise<void> {
     store.pairing.value = scenarios.scenarioPairing(scenario);
     if (store.pairing.value === "paired") store.start();
     mount(store);
+    // Screenshots capture the screen right away; `&splash=1` keeps the splash up for review.
+    if (params.get("splash") !== "1") document.getElementById("splash")?.remove();
     return;
   }
 
@@ -55,6 +60,7 @@ async function boot(): Promise<void> {
   });
   const store = new AppStore(transport);
   mount(store);
+  dismissSplashWhen(() => store.pairing.value !== "unknown");
 
   document.addEventListener("visibilitychange", () => {
     const visible = document.visibilityState === "visible";

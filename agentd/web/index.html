@@ -16,6 +16,28 @@
   %APP_CSS%
 </head>
 <body>
+  <!-- Launch splash: painted from this file before the bundle runs, so a cold
+       start shows the mascot instead of a blank page. main.tsx fills the status
+       text and removes the splash once pairing is known (src/app/splash.ts).
+       The face follows the app icon's glyph (1024 px icon coordinates). -->
+  <div id="splash" class="splash" role="status" aria-busy="true" aria-label="Picky">
+    <svg class="splash-mascot" viewBox="160 230 750 600" aria-hidden="true">
+      <defs>
+        <linearGradient id="splash-smile-fill" x1="0" y1="440" x2="0" y2="792" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#5f93ff"/>
+          <stop offset="1" stop-color="#3270ff"/>
+        </linearGradient>
+      </defs>
+      <g class="splash-face">
+        <g class="splash-look">
+          <g class="splash-eye"><ellipse cx="400.5" cy="341" rx="70.5" ry="88"/></g>
+          <g class="splash-eye"><ellipse cx="592.5" cy="341" rx="70.5" ry="88"/></g>
+        </g>
+        <path class="splash-smile" d="M250 495 L410 722 L821 440" pathLength="1"/>
+      </g>
+    </svg>
+    <p class="splash-status"></p>
+  </div>
   <div id="app"></div>
   %APP_JS%
 </body>

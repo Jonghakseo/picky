@@ -21,6 +21,7 @@ This directory is its own pnpm root (`pnpm-workspace.yaml`), so its dependencies
 | `/docs/manual/...` | Generated from `docs/user-manual.md` | en (ko shows the English page with a notice) |
 | `/changelog/` | `src/content/docs/changelog/<version>.md`, listed by `src/components/ReleaseList.astro` | en notes, ko index |
 | `/privacy/` | `src/content/docs/privacy.md`, `ko/privacy.md` | en, ko |
+| `/blog/...` | `src/content/docs/blog/<slug>.md`, `ko/blog/<slug>.md`, listed by `src/components/BlogList.astro` | en, ko |
 | `/404.html` | Starlight | en, ko |
 
 Korean pages live under `/ko/`. When a Korean page is missing, Starlight serves the English page at the `/ko/` URL with a "not translated yet" notice, so links never break.
@@ -76,6 +77,27 @@ sidebar:
 ```
 
 Use `###` headings so they nest under the version heading on `/changelog/`. The `slug` keeps the dots in the URL (`/changelog/0.18.0/`). Only stable releases are listed. Copy Highlights and Changes from the release notes, without the GitHub compare link (the repository is private). Automating this from `scripts/release-local.sh` is a planned follow-up.
+
+### Writing a blog post
+
+Each post is a pair of files with the same name, `src/content/docs/blog/<slug>.md` and `src/content/docs/ko/blog/<slug>.md`. Write both before publishing: a post in one language only leaves the language switcher and the `hreflang` link pointing at a missing page.
+
+```markdown
+---
+title: "Picky vs ..."
+description: One or two sentences that answer the search on their own.
+publishedDate: 2026-10-28
+lastUpdated: 2026-10-28
+draft: true
+sidebar:
+  label: Picky vs ...
+---
+```
+
+- `publishedDate` puts the post on `/blog/` (newest first) and gives it `BlogPosting` JSON-LD (`src/route-middleware.ts`). `lastUpdated` is the day the facts were last checked; it shows at the bottom of the page and becomes `dateModified`.
+- `draft: true` keeps a post out of production builds while it is reviewed; `pnpm dev` still shows it. The blog index is also a draft until the first post is published, so the site never shows an empty blog. To publish, remove `draft` from the post pair (and, the first time, from both `blog/index.mdx` files, which also adds the Blog group to the sidebar), then link the blog from the landing navigation.
+- Open with a two- or three-sentence answer, then a comparison table, then sections, an FAQ, and a dated list of sources. Claims about other products come only from their official documentation, cited in that list. Include an honest "when the other product fits better" section.
+- Picky claims follow [the UX Writing Guide](../design/UX_WRITING.md) and the user manual. Use the app's labels from `Picky/Resources/Localizable.xcstrings`.
 
 ## Search (SEO)
 

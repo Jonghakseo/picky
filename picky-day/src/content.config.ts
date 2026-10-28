@@ -10,6 +10,8 @@ export const collections = {
 			extend: z.object({
 				// Changelog entries (src/content/docs/changelog/<version>.md).
 				releaseDate: z.coerce.date().optional(),
+				// Blog posts (src/content/docs/blog/<slug>.md and ko/blog/<slug>.md).
+				publishedDate: z.coerce.date().optional(),
 			}),
 		}),
 	}),

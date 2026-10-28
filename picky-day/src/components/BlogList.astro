@@ -1,0 +1,46 @@
+---
+// Lists the blog posts of one language, newest first. Posts are Markdown files
+// in src/content/docs/blog/<slug>.md (en) and ko/blog/<slug>.md (ko) with a
+// `publishedDate`. Drafts show up in `astro dev` only, as Starlight leaves
+// them out of production builds.
+import { getCollection } from "astro:content";
+
+interface Props {
+	lang: "en" | "ko";
+}
+
+const { lang } = Astro.props;
+const prefix = lang === "ko" ? "ko/blog/" : "blog/";
+const posts = (
+	await getCollection(
+		"docs",
+		(entry) =>
+			entry.id.startsWith(prefix) &&
+			entry.data.publishedDate !== undefined &&
+			!(import.meta.env.PROD && entry.data.draft),
+	)
+).sort((a, b) => b.data.publishedDate!.getTime() - a.data.publishedDate!.getTime());
+const dateFormat = new Intl.DateTimeFormat(lang, { dateStyle: "long", timeZone: "Asia/Seoul" });
+---
+
+{
+	posts.map((post) => (
+		<section class="post">
+			<h2>
+				<a href={`/${post.id}/`}>{post.data.title}</a>
+			</h2>
+			<p class="post-date">{dateFormat.format(post.data.publishedDate)}</p>
+			<p>{post.data.description}</p>
+		</section>
+	))
+}
+
+<style>
+	.post + .post {
+		margin-top: 2rem;
+	}
+	.post-date {
+		color: var(--sl-color-gray-3);
+		font-size: var(--sl-text-sm);
+	}
+</style>

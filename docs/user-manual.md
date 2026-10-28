@@ -477,7 +477,7 @@ An alarm only shows a message. When something must run at a time, such as checki
 
 ## 8. Pickle conversation card
 
-Click a Pickle dock icon to open its card.
+Click a Pickle dock icon to open its card. Opening the card focuses its message composer when input is available, so you can type without clicking the input first.
 
 The card contains:
 
@@ -501,7 +501,7 @@ Header actions:
 | --- | --- |
 | Double-click title | Rename the Pickle. |
 | Click status/Pickle badge | Arm or disarm this Pickle as the next screen-context target. |
-| Click the archive box | Archive the Pickle straight from the header. Also available as `Cmd + Delete`. |
+| Click the archive box | Archive the Pickle straight from the header. Also available as `Cmd + Delete`, including when its empty message composer is focused. |
 | Open ellipsis menu | Shows terminal/session actions. |
 
 Renaming saves the Pickle's display name without starting work or changing its Pi session file. You can also type `/name <new title>` directly in the composer or use `picky pickle-rename`. All three update the same Picky name.
@@ -834,7 +834,7 @@ These work when a Pickle card/HUD panel is active.
 | Cmd + N | Toggle the Pickle's macOS completion notification only. |
 | Cmd + E | Toggle the **local-shell utility panel** below the card composer while the conversation stays visible above. It opens directly to a terminal in the Pickle cwd. It is not the Pi session; use it for ad-hoc commands. |
 | Cmd + K | Toggle screen-context target for the active Pickle. |
-| Cmd + Delete | Archive the focused Pickle. |
+| Cmd + Delete | Archive the focused Pickle, including from its empty message composer. With draft text or text composition in progress, the composer keeps the key for editing instead. Other text fields and the terminal also keep the key. |
 
 Holding Command can reveal shortcut badges on relevant HUD controls.
 

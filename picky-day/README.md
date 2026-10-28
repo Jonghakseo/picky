@@ -88,7 +88,7 @@ title: "Picky vs ..."
 description: One or two sentences that answer the search on their own.
 publishedDate: 2026-10-28
 lastUpdated: 2026-10-28
-author: seoyun
+author: hyodol
 cover: 03-annotate.jpg
 draft: true
 sidebar:

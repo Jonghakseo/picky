@@ -729,8 +729,8 @@
       },
       {
         "caption" : {
-          "en" : "The rule stays in AGENTS.md in the main-agent workspace (~/Library/Application Support/Picky/Workspace by default) and applies from the next main session. You can also open and edit the file yourself.",
-          "ko" : "규칙은 메인 에이전트 작업 폴더의 AGENTS.md(기본 위치 ~/Library/Application Support/Picky/Workspace)에 남고, 다음 메인 세션부터 자동으로 적용돼요. 이 파일은 직접 열어 고쳐도 돼요."
+          "en" : "The rule stays in AGENTS.md in the main agent's working folder. To edit it yourself, choose “Open AGENTS.md” in Hub → Settings → Accounts and agents → Main agent. Manual edits apply the next time you restart Picky.",
+          "ko" : "규칙은 메인 에이전트 작업 폴더의 AGENTS.md에 남아요. 직접 고치려면 Hub → 설정 → 계정 및 에이전트 → 메인 에이전트에서 ‘AGENTS.md 열기’를 눌러요. 직접 편집한 내용은 다음에 Picky를 다시 켜면 적용돼요."
         },
         "media" : {
           "en" : "guide-teach-rules-3-en.png",

@@ -475,20 +475,11 @@ extension PickyMarkdownInlineTextView {
         attr.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: attr.length))
     }
 
-    /// Multiplier applied to the natural NSLayoutManager line height inside
-    /// every bubble paragraph style. NSLayoutManager already scales the
-    /// per-line leading from the font's natural metrics, but at SF Pro's
-    /// tight default ratio (~1.18× font size) bubbles still read cramped
-    /// once the user pumps the app font scale to the upper end of the 0.9...1.3
-    /// range. A flat 1.19x multiplier composes on top of that natural scaling
-    /// for an effective ~1.40x ratio.
-    ///
-    /// Raised from 1.1 (~1.30x) when the per-pair block spacing landed: once
-    /// the gaps between blocks grow, the unchanged intra-paragraph leading
-    /// reads as noticeably tighter by contrast, which is the classic trap of
-    /// fixing header spacing alone. Hangul aggravates it because its glyphs
-    /// fill more of the em than Latin lowercase at the same size.
-    private static let bubbleLineHeightMultiple: CGFloat = 1.19
+    /// Scales the natural NSLayoutManager line height for every bubble block.
+    /// Hangul fills more of the em than Latin lowercase, so it needs extra
+    /// leading to keep wrapped lines distinct. The 1.30x multiplier leaves
+    /// more room between lines without changing font sizes or block gaps.
+    private static let bubbleLineHeightMultiple: CGFloat = 1.30
 
     /// Break Hangul at spaces, the way Korean is read, instead of between any
     /// two syllables ("한곳에/서"). `boundingRect` honors this strategy, so the

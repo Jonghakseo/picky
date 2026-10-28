@@ -63,6 +63,30 @@ struct PickyScreenContextDisplaySelectionSnapshot: Equatable {
     }
 }
 
+/// Quick Input's single screen-context button acts on the whole request:
+/// with any display attached it removes every display; with none it attaches
+/// the display Quick Input was opened on. Per-display choices for the other
+/// monitors stay with their own status pills.
+enum PickyQuickInputScreenContextTogglePolicy {
+    static func toggledOverrides(
+        _ overrides: PickyScreenContextDisplayOverrides,
+        includedDisplayIDs: Set<CGDirectDisplayID>,
+        allDisplayIDs: [CGDirectDisplayID],
+        quickInputDisplayID: CGDirectDisplayID?
+    ) -> PickyScreenContextDisplayOverrides {
+        var next = overrides
+        if includedDisplayIDs.isEmpty {
+            guard let target = quickInputDisplayID ?? allDisplayIDs.first else { return next }
+            next[target] = .included
+        } else {
+            for id in Set(allDisplayIDs).union(includedDisplayIDs) {
+                next[id] = .excluded
+            }
+        }
+        return next
+    }
+}
+
 enum PickyScreenContextDisplayOverride: Equatable {
     case included
     case excluded

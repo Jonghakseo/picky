@@ -191,10 +191,9 @@ final class CompanionManager: ObservableObject {
     @Published private(set) var attachScreenshotsOnlyWhenInked: Bool
     /// Per-turn display choices from the status pill; manual choices override scope and ink gating.
     @Published var screenContextDisplayOverrides: PickyScreenContextDisplayOverrides = [:]
-    /// True only while an open Quick Input draft can still change its screen choices.
-    @Published private(set) var isQuickInputScreenContextControlsVisible = false
     /// Physical display containing the pointer, updated only when the pointer crosses displays.
     @Published var screenContextFocusedDisplayID: CGDirectDisplayID?
+    let quickInputScreenContext = PickyQuickInputScreenContextController()
 
     init(
         agentClient: any PickyAgentClient = LocalStubPickyAgentClient(),
@@ -544,6 +543,7 @@ final class CompanionManager: ObservableObject {
         bindDictationErrors()
         bindShortcutTransitions()
         bindQuickInputDoubleTap()
+        quickInputScreenContext.bind(companion: self, panel: quickInputPanelManager)
         bindFocusPickleShortcut()
         screenContextTarget.bind()
         subscribeToSessionProjectionTransitions()
@@ -1005,9 +1005,8 @@ final class CompanionManager: ObservableObject {
         }
         quickInputPanelManager.onVisibilityChange = { [weak self] isVisible in
             self?.isQuickInputPanelVisible = isVisible
-            self?.isQuickInputScreenContextControlsVisible = isVisible
+            self?.quickInputScreenContext.setPanelVisible(isVisible)
             if !isVisible {
-                self?.resetScreenContextDisplayOverrides()
                 self?.failedQuickInputInkCapture = nil
             }
             if !isVisible, self?.inkOverlayState.source == .text {
@@ -1119,6 +1118,7 @@ final class CompanionManager: ObservableObject {
         quickInputPanelManager.updateRecentMessages(mainConversation.messages)
         let recipient = PickyQuickInputRecipientPolicy.resolve(screenContextTargetSessionID: selectionStore.screenContextTargetSessionID, targetLabel: screenContextTarget.targetLabel)
         if case .pickle(let sessionID, _) = recipient { warmHints.hint(sessionID: sessionID) }
+        quickInputScreenContext.begin(at: event.mouseLocation)
         quickInputPanelManager.presentPanel(near: event.mouseLocation, recipient: recipient)
     }
 
@@ -1166,7 +1166,7 @@ final class CompanionManager: ObservableObject {
         // The context packet uses the snapshot above. Do not leave controls live
         // while the Quick Input submission is in flight, or the status UI could
         // imply a later choice changes an already-captured payload.
-        isQuickInputScreenContextControlsVisible = false
+        quickInputScreenContext.freezeForSubmission()
         Task { @MainActor [weak self] in
             guard let self else { return }
             let success = await self.sendDirectMessage(

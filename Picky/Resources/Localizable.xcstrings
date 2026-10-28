@@ -34109,6 +34109,108 @@
         }
       }
     },
+    "quickInput.screenContext.accessibilityLabel": {
+      "comment": "Accessibility label of Quick Input's screen-context button.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen context"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면 정보"
+          }
+        }
+      }
+    },
+    "quickInput.screenContext.help.excluded": {
+      "comment": "Tooltip of Quick Input's screen-context button when no screen is attached.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No screen is included with the next request"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음 요청에 화면을 포함하지 않아요"
+          }
+        }
+      }
+    },
+    "quickInput.screenContext.help.includedCount": {
+      "comment": "Tooltip of Quick Input's screen-context button. Count is always 2 or more.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include %lld screens with the next request"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음 요청에 화면 %lld개를 포함해요"
+          }
+        }
+      }
+    },
+    "quickInput.screenContext.label.excluded": {
+      "comment": "Label shown briefly after turning off Quick Input's screen-context button.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen excluded"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면 제외"
+          }
+        }
+      }
+    },
+    "quickInput.screenContext.label.included": {
+      "comment": "Label shown briefly after turning on Quick Input's screen-context button, one screen attached.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen included"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면 포함"
+          }
+        }
+      }
+    },
+    "quickInput.screenContext.label.includedCount": {
+      "comment": "Label shown briefly after a click when two or more screens are attached. Count is always 2 or more.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld screens included"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면 %lld개 포함"
+          }
+        }
+      }
+    },
     "quickInput.task.tierPrefix": {
       "comment": "Task level before its status in the Quick Input history, as in 'Balanced · 1:10 Running'. %@ is the level name.",
       "localizations": {

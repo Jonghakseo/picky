@@ -1108,6 +1108,47 @@ struct PickyCompanionManagerTests {
         #expect(!mainClient.commands.contains { $0.type == .warmSession })
     }
 
+    @Test func quickInputScreenButtonCountsAttachedDisplaysAndTogglesTheWholeRequest() async throws {
+        var settings = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)
+        settings.screenContextScope = .allScreens
+        let manager = CompanionManager(
+            agentClient: FakeVoiceClient(),
+            selectionStore: FakeVoiceSelectionStore(),
+            initialSettings: settings,
+            voiceContextCaptureCoordinator: fakeContextCaptureCoordinator(),
+            inkCaptureCoordinator: FakeInkCaptureCoordinator()
+        )
+        manager.quickInputScreenContext.displays = {
+            [.init(id: 1, frame: CGRect(x: 0, y: 0, width: 1000, height: 800)),
+             .init(id: 2, frame: CGRect(x: 1000, y: 0, width: 1000, height: 800))]
+        }
+        manager.start()
+        defer { manager.stop() }
+        let input = manager.quickInputPanelManager.viewModelForTesting
+        #expect(input.screenContextIncludedCount == nil)
+
+        // Opened on display 1 with both displays attached: the button shows 2.
+        manager.quickInputDoubleTapDetector.eventPublisher.send(QuickInputDoubleTapEvent(mouseLocation: CGPoint(x: 100, y: 100)))
+        try await waitUntil { input.screenContextIncludedCount == 2 }
+        #expect(manager.quickInputScreenContext.displayID == 1)
+
+        // Any display attached: one click removes every display.
+        input.toggleScreenContext()
+        #expect(input.screenContextIncludedCount == 0)
+        #expect(manager.screenContextDisplayOverrides == [1: .excluded, 2: .excluded])
+
+        // Nothing attached: the next click brings back only Quick Input's display.
+        input.toggleScreenContext()
+        #expect(input.screenContextIncludedCount == 1)
+        #expect(manager.screenContextDisplayOverrides == [1: .included, 2: .excluded])
+
+        // Closing ends the per-request choice and hides the button.
+        manager.quickInputPanelManager.dismiss()
+        #expect(input.screenContextIncludedCount == nil)
+        #expect(manager.screenContextDisplayOverrides.isEmpty)
+        #expect(manager.quickInputScreenContext.displayID == nil)
+    }
+
     @Test func quickInputOpenedForAPickleWakesItsChildOnceAndMainNotAtAll() async throws {
         let client = FakeVoiceClient()
         let selection = FakeVoiceSelectionStore()

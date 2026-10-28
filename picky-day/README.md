@@ -21,7 +21,7 @@ This directory is its own pnpm root (`pnpm-workspace.yaml`), so its dependencies
 | `/docs/manual/...` | Generated from `docs/user-manual.md` | en (ko shows the English page with a notice) |
 | `/changelog/` | `src/content/docs/changelog/<version>.md`, listed by `src/components/ReleaseList.astro` | en notes, ko index |
 | `/privacy/` | `src/content/docs/privacy.md`, `ko/privacy.md` | en, ko |
-| `/blog/...` | `src/content/docs/blog/<slug>.md`, `ko/blog/<slug>.md`, listed by `src/components/BlogList.astro` | en, ko |
+| `/blog/...` | `src/content/docs/blog/<slug>.mdx`, `ko/blog/<slug>.mdx`, listed by `src/components/BlogList.astro` | en, ko |
 | `/404.html` | Starlight | en, ko |
 
 Korean pages live under `/ko/`. When a Korean page is missing, Starlight serves the English page at the `/ko/` URL with a "not translated yet" notice, so links never break.
@@ -88,6 +88,7 @@ title: "Picky vs ..."
 description: One or two sentences that answer the search on their own.
 publishedDate: 2026-10-28
 lastUpdated: 2026-10-28
+author: seoyun
 cover: 03-annotate.jpg
 draft: true
 sidebar:
@@ -99,21 +100,22 @@ import Figure from "../../../components/blog/Figure.astro"; // one more ../ unde
 ```
 
 - `publishedDate` puts the post on `/blog/` (newest first) and gives it `BlogPosting` JSON-LD (`src/route-middleware.ts`). `lastUpdated` is the day the facts were last checked; it shows at the bottom of the page and becomes `dateModified`.
+- `author` names the writer from `AUTHORS` in `src/blog.ts`. The post header shows the name, the post ends with the writer's note (`blog/AuthorNote.astro`, added automatically), and JSON-LD names the writer as a Person on the Picky team. Persona, voice, and claim rules are in [the picky-blog skill](../.agents/skills/picky-blog/SKILL.md).
 - `cover` names the landing screenshot (`public/images/` and `public/images/ko/`, 1920x1200) used as the post's `og:image`. Without it the hero is used. A name that does not exist fails the build.
-- `draft: true` keeps a post out of production builds while it is reviewed; `pnpm dev` still shows it at its URL. The blog index is also a draft until the first post is published, so the site never shows an empty blog. To publish, remove `draft` from the post pair (and, the first time, from both `blog/index.mdx` files, which also adds the Blog group to the sidebar), then link the blog from the landing navigation.
-- Open with a two- or three-sentence answer, then a comparison table, then sections, an FAQ, and a dated list of sources. Claims about other products come only from their official documentation, cited in that list. Include an honest "when the other product fits better" section.
+- `draft: true` keeps a post out of production builds while it is reviewed; `pnpm dev` still shows it at its URL. The blog index is also a draft until the first post is published, so the site never shows an empty blog. `src/blog-status.mjs` reads the index's `draft` line: while it is set, production builds leave the Blog link out of the landing navigation and the sidebar; `astro dev` always shows them. To publish, remove `draft` from the post pair and, the first time, from both `blog/index.mdx` files.
+- Write as the post's author, in the first person, from experience that the current app reproduces. Structure, tone, and what may be claimed follow the picky-blog skill. Claims about other products come from their official documentation (listed under Sources) or from our own captures.
 - Picky claims follow [the UX Writing Guide](../design/UX_WRITING.md) and the user manual. Use the app's labels from `Picky/Resources/Localizable.xcstrings`.
 
 Components for posts, besides Starlight's own (`Aside`, `Card`, `CardGrid`, `Tabs`, `Steps`, `LinkCard`):
 
 | Component | Use |
 | --- | --- |
-| `blog/Figure.astro` | One image with an optional caption (the children). `guide="native-guide-voice-2"` takes Hub guide media, `screenshot="03-annotate.jpg"` a landing screenshot, both in the page's language; `src="/images/blog/<slug>/x.png"` any other file. Size comes from the file, and a missing file fails the build. |
+| `blog/Figure.astro` | One image with an optional caption (the children). `guide="native-guide-voice-2"` takes Hub guide media, `screenshot="03-annotate.jpg"` a landing screenshot, both in the page's language; `src="/images/blog/<slug>/x.gif"` any other file. Captures of another product add `capturedFrom` and `capturedOn` (YYYY-MM-DD) for a credit line. Size comes from the file. A missing file fails the build; `astro dev` shows a "shot needed" box instead, so drafts can reserve a capture. |
 | `blog/FigureRow.astro` | Two or three `Figure`s side by side, stacked on narrow screens. |
 | `blog/FlowCompare.astro` | The same job in two or more products, one column of steps each. Steps marked `elsewhere: true` are labeled as happening in another window. |
 | `blog/TryPicky.astro` | The download call to action, under the post's own "Try it" heading. Its button records `download_click` with location `blog`; children add a line under it. |
 
-Typesetting: blog pages get their own article header (section link, title, standfirst from `description`, date, reading time) and typography from `src/components/starlight/PageTitle.astro`, `src/components/starlight/MarkdownContent.astro`, and `src/styles/blog.css`; other pages keep Starlight's. Pretendard (OFL) is copied from `node_modules/pretendard` to `public/fonts/pretendard/` at build time and linked only on blog pages, so no font request leaves picky.day.
+Typesetting: blog pages get their own article header (section link, title, standfirst from `description`, author, date, reading time; the index gets title and standfirst only, on Starlight's splash template) and typography from `src/components/starlight/PageTitle.astro`, `src/components/starlight/MarkdownContent.astro`, and `src/styles/blog.css`; other pages keep Starlight's. Pretendard (OFL) is copied from `node_modules/pretendard` to `public/fonts/pretendard/` at build time and linked only on blog pages, so no font request leaves picky.day.
 
 - A title with `": "` breaks after the colon (`Picky vs X: what differs`).
 - Comparison tables put row labels in the first column and Picky in the last one, which gets an accent tint. On narrow screens each row's label goes on its own line above the product cells; this works for two or three product columns.
@@ -122,7 +124,7 @@ Images:
 
 - Prefer media that already exists: Hub guide stills and GIFs (`Picky/Resources/HubGuides/`) and landing screenshots. Both are rendered from production Picky components with sample data (`tools/product-content/README.md`).
 - Images made only for one post go in `public/images/blog/<slug>/` as JPG, PNG, or GIF. The build writes a WebP copy next to each (animated for GIFs, git-ignored) and `Figure` serves it.
-- Do not show screenshots or redrawn screens of other products. Describe their steps with `FlowCompare`, taken from their documentation.
+- Screens of other products are captures we took ourselves of the current version, cropped and with personal data hidden, never their marketing images or videos and never redrawn. The full rules are in the picky-blog skill.
 - Alt text says what the image shows. Captions say what the reader can do, not how the image was made.
 
 ## Search (SEO)

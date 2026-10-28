@@ -3,6 +3,7 @@
 // Starlight so it can use its own full-width layout.
 import "../styles/landing.css";
 import { LANGUAGE_STORAGE_KEY, REDIRECT_REFERRER_KEY } from "../language.ts";
+import { showBlogLinks } from "../blog-status.mjs";
 
 interface Props {
 	lang: "en" | "ko";
@@ -14,6 +15,8 @@ const images = lang === "ko" ? "/images/ko" : "/images";
 // Pages show the WebP copies that picky-content.mjs writes next to each JPG at
 // build time. The JPGs stay for og:image, where WebP support is uneven.
 const webp = (file: string) => file.replace(/\.jpg$/, ".webp");
+// Blog links appear once the blog is published (always in `astro dev`).
+const blogLinks = showBlogLinks(import.meta.env.DEV);
 
 const copy = {
 	en: {
@@ -27,6 +30,7 @@ const copy = {
 		nav: {
 			docs: "Docs",
 			guides: "Guides",
+			blog: "Blog",
 			updates: "Updates"
 		},
 		switchLabel: "한국어",
@@ -106,6 +110,7 @@ const copy = {
 		nav: {
 			docs: "문서",
 			guides: "가이드",
+			blog: "블로그",
 			updates: "업데이트"
 		},
 		switchLabel: "English",
@@ -261,6 +266,7 @@ const structuredData = {
 		<nav class="site-nav" aria-label={lang === "ko" ? "사이트" : "Site"}>
 			<a href={`${prefix}/docs/getting-started/`}>{copy.nav.docs}</a>
 			<a href={`${prefix}/guides/`}>{copy.nav.guides}</a>
+			{blogLinks && <a href={`${prefix}/blog/`}>{copy.nav.blog}</a>}
 			<a href={`${prefix}/changelog/`}>{copy.nav.updates}</a>
 			<a href={lang === "ko" ? "/" : "/ko/"} lang={copy.switchLang} hreflang={copy.switchLang} data-lang-switch={copy.switchLang}>
 				{copy.switchLabel}
@@ -322,6 +328,7 @@ const structuredData = {
 			<a href="https://dl.picky.day/Picky.dmg" data-download="footer">{copy.footerDownload}</a>
 			<p class="footer-links">
 				<a href={`${prefix}/docs/getting-started/`}>{copy.nav.docs}</a> · <a href={`${prefix}/guides/`}>{copy.nav.guides}</a> ·
+				{blogLinks && <><a href={`${prefix}/blog/`}>{copy.nav.blog}</a> · </>}
 				<a href={`${prefix}/changelog/`}>{copy.nav.updates}</a> · <a href={`${prefix}/privacy/`}>{copy.privacyLink}</a>
 			</p>
 		</footer>

@@ -7,13 +7,18 @@
 //   /guides-media/ (generated from Picky/Resources/HubGuides at build time).
 // - `screenshot`: a landing screenshot such as "03-annotate.jpg", from
 //   /images/ (en) or /images/ko/ (ko).
-// - `src`: any other file under public/, such as /images/blog/<slug>/x.png
+// - `src`: any other file under public/, such as /images/blog/<slug>/x.gif
 //   (the same file for both languages). The build's WebP copy is used when it
 //   exists.
 //
+// Screens of another product take `capturedFrom` and `capturedOn`, which add
+// a credit line under the caption. Rules for those captures are in
+// .agents/skills/picky-blog/SKILL.md.
+//
 // The default slot becomes the caption. Width and height come from the file,
-// so the page does not shift while images load, and a missing file fails the
-// build instead of shipping a broken image.
+// so the page does not shift while images load. A missing file fails the
+// build; in `astro dev` it shows a "shot needed" box instead, so a draft can
+// hold the place of a capture nobody has taken yet.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
@@ -23,21 +28,29 @@ interface Props {
 	screenshot?: string;
 	src?: string;
 	alt: string;
+	/** Product shown, for captures of another product, such as "ChatGPT 데스크톱 앱". */
+	capturedFrom?: string;
+	/** Capture date, YYYY-MM-DD. Required with `capturedFrom`. */
+	capturedOn?: string;
 	/** Load right away instead of lazily; use for an image near the top. */
 	eager?: boolean;
 }
 
-const { guide, screenshot, src, alt, eager = false } = Astro.props;
+const { guide, screenshot, src, alt, capturedFrom, capturedOn, eager = false } = Astro.props;
 const lang = Astro.locals.starlightRoute.lang === "ko" ? "ko" : "en";
 // Astro bundles components, so import.meta.url does not point into src/.
 // Every build and dev command runs from the site root.
 const publicDir = join(process.cwd(), "public");
 const exists = (path: string) => existsSync(join(publicDir, path));
 
+if ([guide, screenshot, src].filter(Boolean).length !== 1) {
+	throw new Error(`Figure "${alt}": give exactly one of guide, screenshot, or src.`);
+}
+if (Boolean(capturedFrom) !== Boolean(capturedOn) || (capturedOn && !/^\d{4}-\d{2}-\d{2}$/.test(capturedOn))) {
+	throw new Error(`Figure "${alt}": capturedFrom and capturedOn (YYYY-MM-DD) go together.`);
+}
+
 function resolve(): string {
-	if ([guide, screenshot, src].filter(Boolean).length !== 1) {
-		throw new Error(`Figure "${alt}": give exactly one of guide, screenshot, or src.`);
-	}
 	if (guide) {
 		const localized = `/guides-media/${guide}-${lang}.webp`;
 		return exists(localized) ? localized : `/guides-media/${guide}-en.webp`;
@@ -48,21 +61,44 @@ function resolve(): string {
 }
 
 const file = resolve();
-if (!exists(file)) throw new Error(`Figure "${alt}": ${file} does not exist under public/.`);
-const meta = await sharp(join(publicDir, file)).metadata();
-// Animated images report every frame stacked in `height`; one frame is `pageHeight`.
-const width = meta.width;
-const height = meta.pageHeight ?? meta.height;
+const missing = !exists(file);
+if (missing && !import.meta.env.DEV) throw new Error(`Figure "${alt}": ${file} does not exist under public/.`);
+
+let width: number | undefined;
+let height: number | undefined;
+if (!missing) {
+	const meta = await sharp(join(publicDir, file)).metadata();
+	// Animated images report every frame stacked in `height`; one frame is `pageHeight`.
+	width = meta.width;
+	height = meta.pageHeight ?? meta.height;
+}
+
+const credit =
+	capturedFrom &&
+	(lang === "ko"
+		? `${capturedFrom} 화면, ${new Intl.DateTimeFormat("ko", { dateStyle: "long", timeZone: "UTC" }).format(new Date(capturedOn!))} 캡처`
+		: `${capturedFrom}, captured ${new Intl.DateTimeFormat("en", { dateStyle: "long", timeZone: "UTC" }).format(new Date(capturedOn!))}`);
 ---
 
 <figure class="blog-figure">
-	<a href={file} aria-label={lang === "ko" ? `${alt} 크게 보기` : `View larger: ${alt}`}>
-		<img src={file} alt={alt} width={width} height={height} loading={eager ? undefined : "lazy"} decoding="async" />
-	</a>
 	{
-		Astro.slots.has("default") && (
+		missing ? (
+			<div class="shot-needed">
+				<p class="shot-label">{lang === "ko" ? "촬영 필요" : "Shot needed"}</p>
+				<p class="shot-alt">{alt}</p>
+				<code>{`public${src ?? file}`}</code>
+			</div>
+		) : (
+			<a href={file} aria-label={lang === "ko" ? `${alt} 크게 보기` : `View larger: ${alt}`}>
+				<img src={file} alt={alt} width={width} height={height} loading={eager ? undefined : "lazy"} decoding="async" />
+			</a>
+		)
+	}
+	{
+		(Astro.slots.has("default") || credit) && (
 			<figcaption>
 				<slot />
+				{credit && <span class="credit">{credit}</span>}
 			</figcaption>
 		)
 	}
@@ -93,5 +129,39 @@ const height = meta.pageHeight ?? meta.height;
 	}
 	.blog-figure figcaption :global(p) {
 		margin: 0;
+	}
+	.credit {
+		display: block;
+		margin-top: 0.25rem;
+		font-size: 0.8125rem;
+		color: var(--sl-color-gray-4);
+	}
+	.shot-needed {
+		display: grid;
+		align-content: center;
+		gap: 0.5rem;
+		aspect-ratio: 16 / 10;
+		padding: 1.5rem;
+		border: 2px dashed var(--sl-color-orange);
+		border-radius: 0.75rem;
+		background: color-mix(in srgb, var(--sl-color-orange) 8%, transparent);
+	}
+	.shot-needed p {
+		margin: 0;
+	}
+	.shot-label {
+		font-size: 0.8125rem;
+		font-weight: 700;
+		color: var(--sl-color-orange-high);
+	}
+	.shot-alt {
+		font-size: 0.9375rem;
+		line-height: 1.6;
+		color: var(--sl-color-gray-2);
+	}
+	.shot-needed code {
+		font-size: 0.8125rem;
+		color: var(--sl-color-gray-3);
+		overflow-wrap: anywhere;
 	}
 </style>

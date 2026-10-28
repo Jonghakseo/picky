@@ -1,7 +1,8 @@
 import sitemap from "@astrojs/sitemap";
 import starlight from "@astrojs/starlight";
 import { defineConfig } from "astro/config";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
+import { showBlogLinks } from "./src/blog-status.mjs";
 import cloudflareBuildOutput from "./src/integrations/cloudflare-build-output.mjs";
 import pickyContent, { GUIDE_LEVELS } from "./src/integrations/picky-content.mjs";
 
@@ -17,14 +18,9 @@ function hasKoreanSource(pathname) {
 	return [".md", ".mdx", "/index.md", "/index.mdx"].some((ext) => existsSync(new URL(base + ext, import.meta.url)));
 }
 
-/**
- * Whether the blog is published: its index has no `draft: true`. Until then
- * the sidebar leaves the group out, because production builds drop drafts and
- * Starlight would still draw an empty group. Drafts open by URL in `astro dev`.
- */
-const blogPublished = !/^draft:\s*true\s*$/m.test(
-	readFileSync(new URL("./src/content/docs/blog/index.mdx", import.meta.url), "utf8"),
-);
+// Blog group in the sidebar: once published, or in `astro dev` to review drafts
+// (src/blog-status.mjs). Starlight would otherwise draw an empty group.
+const blogInSidebar = showBlogLinks(process.argv.includes("dev"));
 
 const guideGroups = Object.entries(GUIDE_LEVELS).map(([level, label]) => ({
 	label: label.en,
@@ -86,7 +82,7 @@ export default defineConfig({
 					collapsed: true,
 					items: [{ autogenerate: { directory: "docs/manual" } }],
 				},
-				...(blogPublished
+				...(blogInSidebar
 					? [
 							{
 								label: "Blog",

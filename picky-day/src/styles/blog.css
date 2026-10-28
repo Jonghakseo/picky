@@ -286,3 +286,14 @@
 .picky-blog .card .body li::marker {
 	color: var(--sl-color-gray-3);
 }
+
+/* ---------- Blog index ----------
+ * The index uses Starlight's splash template (no sidebars) and a wider
+ * column so the post cards have room.
+ */
+main:has(.blog-index-header) {
+	--sl-content-width: 68rem;
+}
+.blog-index-header {
+	padding-block: 1.5rem 0;
+}

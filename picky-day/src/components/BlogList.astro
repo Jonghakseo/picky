@@ -1,16 +1,19 @@
 ---
-// Lists the blog posts of one language, newest first. Posts are MDX files
-// in src/content/docs/blog/<slug>.mdx (en) and ko/blog/<slug>.mdx (ko) with a
-// `publishedDate`. Drafts show up in `astro dev` only, as Starlight leaves
-// them out of production builds.
+// Lists the blog posts of one language, newest first: the newest as a wide
+// feature, the rest in a grid. Posts are MDX files in
+// src/content/docs/blog/<slug>.mdx (en) and ko/blog/<slug>.mdx (ko) with a
+// `publishedDate`; each card shows its `cover`. Drafts show up in
+// `astro dev` only, as Starlight leaves them out of production builds.
 import { getCollection } from "astro:content";
+import { author, coverImage, readingMinutes } from "../blog";
 
 interface Props {
 	lang: "en" | "ko";
 }
 
 const { lang } = Astro.props;
-const prefix = lang === "ko" ? "ko/blog/" : "blog/";
+const ko = lang === "ko";
+const prefix = ko ? "ko/blog/" : "blog/";
 const posts = (
 	await getCollection(
 		"docs",
@@ -21,60 +24,188 @@ const posts = (
 	)
 ).sort((a, b) => b.data.publishedDate!.getTime() - a.data.publishedDate!.getTime());
 const dateFormat = new Intl.DateTimeFormat(lang, { dateStyle: "long", timeZone: "Asia/Seoul" });
+
+// "Picky vs X: what differs" breaks after the colon, as in the post header.
+const titleLines = (title: string) => {
+	const colon = title.indexOf(": ");
+	return colon > 0 ? [title.slice(0, colon + 1), title.slice(colon + 2)] : [title];
+};
+
+const cards = posts.map((post) => ({
+	href: `/${post.id}/`,
+	title: titleLines(post.data.title),
+	description: post.data.description,
+	image: coverImage(post.data.cover, lang),
+	date: post.data.publishedDate!,
+	minutes: readingMinutes(post.body ?? "", lang),
+	writer: author(post.data.author, lang)?.name,
+}));
+const [featured, ...rest] = cards;
 ---
 
-<ol class="post-list not-content" role="list">
+<div class="blog-list not-content">
 	{
-		posts.map((post) => (
-			<li class="post">
-				<time datetime={post.data.publishedDate!.toISOString().slice(0, 10)}>
-					{dateFormat.format(post.data.publishedDate)}
-				</time>
-				<h2>
-					<a href={`/${post.id}/`}>{post.data.title}</a>
-				</h2>
-				<p>{post.data.description}</p>
-			</li>
-		))
+		cards.length === 0 && (
+			<p class="empty">{ko ? "아직 올라온 글이 없어요." : "No posts yet."}</p>
+		)
 	}
-</ol>
+	{
+		featured && (
+			<article class="post-card featured">
+				<img src={featured.image} alt="" width="1920" height="1200" decoding="async" />
+				<div class="card-text">
+					<p class="card-meta">
+						<time datetime={featured.date.toISOString().slice(0, 10)}>{dateFormat.format(featured.date)}</time>
+						<span aria-hidden="true">·</span>
+						<span>{ko ? `읽는 데 ${featured.minutes}분` : `${featured.minutes} min read`}</span>
+					</p>
+					<h2>
+						<a href={featured.href}>{featured.title.map((line) => <span class="title-line">{line} </span>)}</a>
+					</h2>
+					<p class="card-description">{featured.description}</p>
+					{featured.writer && <p class="card-author">{featured.writer}</p>}
+				</div>
+			</article>
+		)
+	}
+	{
+		rest.length > 0 && (
+			<div class="grid">
+				{rest.map((card) => (
+					<article class="post-card">
+						<img src={card.image} alt="" width="1920" height="1200" loading="lazy" decoding="async" />
+						<div class="card-text">
+							<p class="card-meta">
+								<time datetime={card.date.toISOString().slice(0, 10)}>{dateFormat.format(card.date)}</time>
+								<span aria-hidden="true">·</span>
+								<span>{ko ? `읽는 데 ${card.minutes}분` : `${card.minutes} min read`}</span>
+							</p>
+							<h2>
+								<a href={card.href}>{card.title.map((line) => <span class="title-line">{line} </span>)}</a>
+							</h2>
+							<p class="card-description">{card.description}</p>
+							{card.writer && <p class="card-author">{card.writer}</p>}
+						</div>
+					</article>
+				))}
+			</div>
+		)
+	}
+</div>
 
 <style>
-	.post-list {
-		margin: 2rem 0 0;
-		padding: 0;
-		list-style: none;
+	.blog-list {
+		margin-top: 2.5rem;
+	}
+	.empty {
+		color: var(--sl-color-gray-3);
+	}
+	.grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+		gap: 2.5rem 1.75rem;
+		margin-top: 3rem;
+		padding-top: 2.5rem;
 		border-top: 1px solid var(--sl-color-hairline-light);
 	}
-	.post {
-		padding-block: 1.5rem;
-		border-bottom: 1px solid var(--sl-color-hairline-light);
+	/* The whole card is one link: the title's link covers the card. */
+	.post-card {
+		position: relative;
+		display: grid;
+		gap: 1.125rem;
+		align-content: start;
 	}
-	.post time {
+	.post-card img {
+		display: block;
+		width: 100%;
+		height: auto;
+		aspect-ratio: 16 / 10;
+		object-fit: cover;
+		border-radius: 0.75rem;
+		border: 1px solid var(--sl-color-hairline-light);
+		transition: transform 200ms ease;
+	}
+	.post-card:hover img {
+		transform: translateY(-2px);
+	}
+	.featured {
+		grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+		gap: 2.25rem;
+		align-items: center;
+	}
+	.card-text {
+		display: grid;
+		gap: 0.625rem;
+	}
+	.card-text > * {
+		margin: 0;
+	}
+	.card-meta {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.375rem;
 		font-size: 0.8125rem;
 		color: var(--sl-color-gray-3);
 		font-variant-numeric: tabular-nums;
 	}
-	.post h2 {
-		margin-top: 0.375rem;
+	.post-card h2 {
 		font-size: 1.25rem;
 		font-weight: 700;
 		line-height: 1.4;
 		letter-spacing: -0.018em;
 		text-wrap: balance;
 	}
-	.post h2 a {
+	.featured h2 {
+		font-size: clamp(1.375rem, 1.1rem + 1vw, 1.75rem);
+		line-height: 1.32;
+		letter-spacing: -0.024em;
+	}
+	.title-line {
+		display: block;
+	}
+	.post-card h2 a {
 		color: var(--sl-color-white);
 		text-decoration: none;
 	}
-	.post h2 a:hover {
+	.post-card h2 a::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+		border-radius: 0.75rem;
+	}
+	.post-card:hover h2 a {
 		color: var(--sl-color-text-accent);
 	}
-	.post p {
-		margin-top: 0.5rem;
+	.post-card h2 a:focus-visible {
+		outline: none;
+	}
+	.post-card h2 a:focus-visible::after {
+		outline: 2px solid var(--sl-color-accent);
+		outline-offset: 0.5rem;
+	}
+	.card-description {
 		font-size: 0.9375rem;
 		line-height: 1.7;
 		color: var(--sl-color-gray-2);
 		text-wrap: pretty;
+		display: -webkit-box;
+		-webkit-line-clamp: 3;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+	}
+	.featured .card-description {
+		font-size: 1rem;
+		-webkit-line-clamp: 4;
+	}
+	.card-author {
+		font-size: 0.8125rem;
+		font-weight: 650;
+		color: var(--sl-color-gray-1);
+	}
+	@media (max-width: 50rem) {
+		.featured {
+			grid-template-columns: 1fr;
+			gap: 1.125rem;
+		}
 	}
 </style>

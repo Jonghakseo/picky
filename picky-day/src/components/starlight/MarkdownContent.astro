@@ -1,11 +1,15 @@
 ---
 // Starlight MarkdownContent override: blog pages get the `picky-blog` wrapper
-// that src/styles/blog.css typesets. Every other page renders as before.
+// that src/styles/blog.css typesets, and posts end with the writer's note.
+// Every other page renders as before.
 import Default from "@astrojs/starlight/components/MarkdownContent.astro";
-import { isBlogId } from "../../blog";
+import AuthorNote from "../blog/AuthorNote.astro";
+import { isBlogId, isBlogIndexId } from "../../blog";
 import "../../styles/blog.css";
 
-const blog = isBlogId(Astro.locals.starlightRoute.id);
+const id = Astro.locals.starlightRoute.id;
+const blog = isBlogId(id);
+const post = blog && !isBlogIndexId(id);
 ---
 
 {
@@ -13,6 +17,7 @@ const blog = isBlogId(Astro.locals.starlightRoute.id);
 		<div class="picky-blog">
 			<Default>
 				<slot />
+				{post && <AuthorNote />}
 			</Default>
 		</div>
 	) : (

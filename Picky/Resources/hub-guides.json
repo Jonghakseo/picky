@@ -335,8 +335,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "When a Pickle is waiting for input, a dot appears at the end of its Dock row: blue while unread, then a status-colored dot once you've seen it. Click the Pickle to open its card.",
-          "ko" : "Pickle이 입력을 기다리면 Dock 줄 끝에 점이 붙어요. 아직 안 읽었으면 파란 점이고, 읽은 뒤에는 상태 색 점이 남아요. Pickle을 누르면 카드가 열려요."
+          "en" : "When a Pickle is waiting for your answer, click it in the Dock to open its conversation card.",
+          "ko" : "Pickle이 질문에 대한 답을 기다리면 도크에서 해당 Pickle을 눌러 대화 카드를 열어요."
         },
         "media" : {
           "en" : "guide-answer-question-1-en.gif",
@@ -345,8 +345,8 @@
       },
       {
         "caption" : {
-          "en" : "Click an option in the question bubble and your answer goes to the Pickle. The bubble collapses to “Answered”. To pass, click Skip.",
-          "ko" : "카드의 질문 말풍선에서 옵션을 누르면 답이 Pickle에게 가요. 답한 말풍선은 '답변 완료'로 접혀요. 답하고 싶지 않으면 건너뛰기를 눌러요."
+          "en" : "Read the question in the card and choose an option or type your answer. If a Next or Submit button appears, click it to proceed. If Skip is available, you can close the question without answering, but this does not stop the Pickle’s work.",
+          "ko" : "카드에 열린 질문을 읽고 선택지를 고르거나 답을 입력해요. ‘다음’이나 ‘제출’ 버튼이 있으면 눌러 진행해요. ‘건너뛰기’가 보이면 답하지 않고 질문을 닫을 수 있지만, Pickle 작업을 중지하는 것은 아니에요."
         },
         "media" : {
           "en" : "guide-answer-question-2-en.gif",

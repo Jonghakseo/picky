@@ -57,6 +57,23 @@ struct ContentDocuments: View {
     }
 }
 
+/// Blog scene: the month-end report document the writer keeps working on
+/// while a Pickle drafts the report. Sample text only.
+struct ContentReportNotes: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            HStack { TrafficLights(); Spacer(); Text("notes.example / monthly-report").font(.system(size: 13)).foregroundStyle(.secondary); Spacer() }
+            Divider()
+            Text(tr("10월 매출 보고서", "October sales report")).font(.system(size: 32, weight: .semibold))
+            Text(tr("거래처별 매출 합계 (피벗)\n지난달 대비 증감\n입금 대기 건 정리", "Sales by client (pivot)\nChange from last month\nPending payments")).font(.system(size: 21)).lineSpacing(22)
+            Text(tr("다음 달 목표…", "Next month's targets…")).font(.system(size: 21)).foregroundStyle(.secondary)
+            Spacer()
+        }.padding(30).frame(width: 1000, height: 650).foregroundStyle(Color.black.opacity(0.86)).background(Color.white)
+            .clipShape(RoundedRectangle(cornerRadius: 12)).shadow(color: .black.opacity(0.3), radius: 20, y: 10)
+            .padding(80).environment(\.colorScheme, .light)
+    }
+}
+
 @MainActor
 enum ContentRenderer {
     static let pageSize = ContentSaaSPage.size
@@ -106,6 +123,10 @@ enum ContentRenderer {
         try StageLayers.renderFixture("browser-setup", size: browserSize) { StageBrowser(contentLayer: "landing-setup") }
         try StageLayers.renderFixture("quotes", size: CGSize(width: 1160, height: 810)) { ContentDocuments(notes: false) }
         try StageLayers.renderFixture("notes", size: CGSize(width: 1160, height: 810)) { ContentDocuments(notes: true) }
+        try StageLayers.renderFixture("report-notes", size: CGSize(width: 1160, height: 810)) { ContentReportNotes() }
+        try StageLayers.render("dock-report", pad: 24) {
+            stageDockRail(sessions: ContentFixtures.reportDockSessions(), layout: ContentFixtures.reportDockLayout, openedSessionID: nil, expanded: true)
+        }
         try StageLayers.render("capture-border", size: DesktopState.size) {
             PickyCaptureContextBorderView(screenFrame: CGRect(origin: .zero, size: DesktopState.size))
         }
@@ -203,6 +224,12 @@ enum ContentRenderer {
         // window moves right with it; posters use their own camera and the original state.
         var guide = s; guide.windows = [StageOverlay(name: "notes", origin: CGPoint(x: 96, y: 10))]
         try frame("quote-background",tr("도크에 맡긴 일을 두고 문서 쓰기", "Keep writing while the Pickle works"),guide,camera:Camera(zoom:1.0,focus:CGPoint(x:880,y:450)),work:work)
+        // Blog-only scene (picky-day/public/images/blog/picky-vs-chatgpt-desktop/),
+        // framed like quote-background. Not listed in guide-scenes.json.
+        var report = guide; report.dock = "dock-report"
+        report.windows = [StageOverlay(name: "report-notes", origin: CGPoint(x: 96, y: 10))]
+        states["report-background"] = report
+        try frame("report-background",tr("보고서 초안을 맡기고 문서 쓰기", "Keep writing while a Pickle drafts the report"),report,camera:Camera(zoom:1.0,focus:CGPoint(x:880,y:450)),work:work)
         s = quoteScene("quote-done",done:true); s.showPointer = false
         s.aboveHUD = [StageOverlay(name: "quote-report", origin: CGPoint(x: 620,y: 40))]
         states["quote-report"] = s; try frame("quote-report",tr("Cmd + R로 보고서 열기", "Open the report with Cmd + R"),s,camera:Camera(zoom:1.26,focus:CGPoint(x:1110,y:395)),work:work)

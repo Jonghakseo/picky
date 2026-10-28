@@ -235,6 +235,25 @@ enum ContentFixtures {
         PickyDockLayout(entries: [.session(id: "quote"), .session(id: "files"), .session(id: "title")])
     }
 
+    /// Blog scene (picky.day ChatGPT comparison): a month-end report draft
+    /// running at the top of the Dock, above a finished folder Pickle and a
+    /// title Pickle waiting for a choice. Not used by the landing or guides.
+    static func reportDockSessions() -> [PickyHUDDockSession] {
+        let report = makeSession(
+            id: "report", title: tr("월말 보고서 초안", "Month-end report draft"), status: .running,
+            cwd: "/Users/you/Documents/Reports", summary: tr("거래처별 증감을 정리하고 있어요", "Summarizing changes by client"),
+            messages: [], artifacts: [], activity: PickyActivitySummary(bash: 2), createdAgo: 120)
+        let title = makeSession(
+            id: "title", title: tr("블로그 글 제목 정하기", "Pick a blog post title"), status: .waiting_for_input,
+            cwd: "/Users/you/Documents/Blog", summary: tr("제목 후보 중 하나를 골라 주세요", "Choose one of the title ideas"),
+            messages: [], artifacts: [], activity: .zero, createdAgo: 900)
+        return [report, fileSession(.done), title].map { PickyHUDDockSession(session: PickySessionCard.fromAgentSession($0)) }
+    }
+
+    static var reportDockLayout: PickyDockLayout {
+        PickyDockLayout(entries: [.session(id: "report"), .session(id: "files"), .session(id: "title")])
+    }
+
     // MARK: Builders
 
     private static func won(_ amount: Int) -> String {

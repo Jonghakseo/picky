@@ -79,8 +79,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Put two quote files in Documents/Quotes. Open Quick Input (double-tap Control by default) and send “Pickle: compare ~/Documents/Quotes.” Asking for a Pickle creates a separate conversation in the Dock. Replace the folder with the path to your own files.",
-          "ko" : "문서 폴더의 Quotes에 견적서 두 개를 준비해요. 빠른 입력 단축키(기본값 Control 두 번)를 누르고 “Pickle로 ~/Documents/Quotes 비교”라고 보내요. Pickle을 직접 요청하면 도크에 새 대화가 생겨요. 폴더 이름은 내 자료가 있는 경로로 바꿔요."
+          "en" : "Find the path to the folder containing the quotes you want to compare. For example, if you have two quote files in Documents/Quotes, open Quick Input (double-tap Control by default) and send “Pickle: compare ~/Documents/Quotes.” Asking for a Pickle creates a separate conversation in the Dock.",
+          "ko" : "비교할 견적서가 있는 폴더 경로를 확인해요. 예를 들어 문서 폴더의 Quotes에 견적서 두 개가 있다면, 빠른 입력 단축키(기본값 Control 두 번)를 누르고 “Pickle로 ~/Documents/Quotes 비교”라고 보내요. Pickle을 직접 요청하면 도크에 새 대화가 생겨요."
         },
         "media" : {
           "en" : "native-guide-pickle-1-en.png",
@@ -99,8 +99,8 @@
       },
       {
         "caption" : {
-          "en" : "Click the Pickle in the Dock to open its conversation card. Follow its reply comparing the quote terms and its tool runs to see how far along it is.",
-          "ko" : "도크에서 Pickle을 누르면 대화 카드가 열려요. 견적 조건을 비교하는 답변과 도구 실행 기록을 보면서 진행 상황을 확인해요."
+          "en" : "Click the Pickle in the Dock to open its conversation card. Follow its reply comparing the quote terms to see how far along it is.",
+          "ko" : "도크에서 Pickle을 누르면 대화 카드가 열려요. 견적 조건을 비교하는 답변을 보면서 진행 상황을 확인해요."
         },
         "media" : {
           "en" : "native-guide-pickle-3-en.png",

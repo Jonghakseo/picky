@@ -254,4 +254,31 @@ struct PickyMainThreadWatchdogTests {
         h.heartbeat()
         #expect(h.watchdog.heartbeatAge(at: h.currentTime) == 0)
     }
+
+    @Test("busy stretch는 깨어난 뒤 잠들기 전까지만 존재")
+    func busyStretchCoversOneRunLoopPassOnly() throws {
+        let h = TestHarness()
+        // Idle main: a heartbeat a second old must not read as busy.
+        h.advance(by: 1)
+        #expect(h.watchdog.mainThreadBusyStretch(at: h.currentTime) == nil)
+
+        let wokeAt = h.currentTime
+        h.watchdog.noteRunLoopActivity(.afterWaiting, at: wokeAt)
+        h.advance(by: 3)
+        let busy = try #require(h.watchdog.mainThreadBusyStretch(at: h.currentTime))
+        #expect(busy.since == wokeAt)
+        #expect(busy.age == 3)
+
+        h.watchdog.noteRunLoopActivity(.beforeWaiting, at: h.currentTime)
+        #expect(h.watchdog.mainThreadBusyStretch(at: h.currentTime) == nil)
+    }
+
+    @Test("display sleep 중에는 busy stretch를 보고하지 않음")
+    func busyStretchIsHiddenWhileMonitoringIsSuspended() {
+        let h = TestHarness()
+        h.watchdog.noteRunLoopActivity(.afterWaiting, at: h.currentTime)
+        h.suspend(.displaySleep)
+        h.advance(by: 5)
+        #expect(h.watchdog.mainThreadBusyStretch(at: h.currentTime) == nil)
+    }
 }

@@ -52,6 +52,25 @@ PickyPerf.event("name")                       // one-shot marker
 You may add or remove signposts freely while investigating — they cost
 nothing in Release.
 
+### Main-thread stall stacks
+
+When the main thread stays busy in one run-loop pass for at least a
+second, `Picky/Watchdog/PickyMainThreadStackSampler.swift` writes
+`~/Library/Application Support/Picky/Logs/stall-*.txt` after the stall
+ends. Starting 0.2 s into the stall, it reads main's stack in-process
+every 0.2 s (`Picky/Watchdog/PickyThreadBacktrace.c`), groups identical
+stacks, and lists the binary images for `atos`. Debug builds show Swift
+symbols directly; Release frames need `atos` with the listed base
+address. The newest 20 reports are kept.
+
+The `spin-*.txt` files beside them come from `/usr/bin/sample`, started
+at the 2 s soft-stall edge. A stall that ends within about a second
+after that leaves only the idle aftermath in the spin file
+(`stallOutlastedCapture: false`). Read the matching `stall-*.txt`
+first. On 2026-10-28 the spin file for a 3 s stall had no Picky frames;
+the cause, an AX tree walk on main, was found only by matching
+unified-log timestamps.
+
 ## Where to plant signposts
 
 Pick the smallest unit that brackets the suspected hot work, not the whole

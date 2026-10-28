@@ -92,6 +92,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     /// observer + helper lifecycle matches the app's.
     private var mainThreadWatchdog: PickyMainThreadWatchdog?
     private var mainThreadWatchdogResponder: PickyWatchdogResponder?
+    private var mainThreadStackSampler: PickyMainThreadStackSampler?
     private var mainThreadWatchdogWorkspaceObservers: [NSObjectProtocol] = []
     private var mainThreadWatchdogDistributedObservers: [NSObjectProtocol] = []
     private let mainThreadWatchdogNotificationQueue: OperationQueue = {
@@ -982,6 +983,20 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         mainThreadWatchdog = watchdog
         mainThreadWatchdogResponder = responder
 
+        // `sample` starts at the 2 s soft-stall edge and usually misses a stall
+        // that ends a second later; this reads main's stack in-process while the
+        // stall is still happening. Runs on main, so the port is main's.
+        let stallStore = PickyStallReportStore(directory: logsDir)
+        let sampler = PickyMainThreadStackSampler(
+            busyStretch: { [weak watchdog] date in watchdog?.mainThreadBusyStretch(at: date) },
+            captureStack: PickyMainThreadStackSampler.stackCapture(for: pthread_mach_thread_np(pthread_self())),
+            onStallFinished: { stall in
+                stallStore.save(stall, interval: PickyMainThreadStackSampler.defaultInterval)
+            }
+        )
+        sampler.start()
+        mainThreadStackSampler = sampler
+
         mainThreadWatchdogWorkspaceObservers = [
             NSWorkspace.shared.notificationCenter.addObserver(
                 forName: NSWorkspace.didWakeNotification,
@@ -1060,6 +1075,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         }
         mainThreadWatchdogDistributedObservers.removeAll()
 
+        mainThreadStackSampler?.stop()
+        mainThreadStackSampler = nil
         mainThreadWatchdog?.stop()
         mainThreadWatchdog = nil
         mainThreadWatchdogResponder = nil

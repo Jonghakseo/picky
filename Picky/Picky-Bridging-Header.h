@@ -8,3 +8,4 @@
 //
 
 #import "Companion/PickyObjCExceptionTrap.h"
+#import "Watchdog/PickyThreadBacktrace.h"

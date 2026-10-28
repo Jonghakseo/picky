@@ -17,12 +17,12 @@ enum PickyLog {
     /// Subsystem identifier shared by every Picky logger. Matches the app's
     /// bundle id so log filtering (`log show --predicate 'subsystem == ...'`)
     /// stays predictable.
-    static let subsystem = "com.jonghakseo.picky"
+    nonisolated static let subsystem = "com.jonghakseo.picky"
 
     /// Categories used by the existing log-helper sites. Adding a new category
     /// is fine — the diagnostics collector grabs every category from the
     /// current process, so the bundle automatically picks them up.
-    enum Category: String {
+    nonisolated enum Category: String {
         case agentClient = "agent-client"
         case daemonLauncher = "daemon-launcher"
         case sessionUI = "session-ui"
@@ -40,7 +40,7 @@ enum PickyLog {
     /// around `os_log` handles and is cheap to construct, so we avoid a
     /// global cache (which would need synchronization across concurrent log
     /// sites) and instantiate per call.
-    static func logger(_ category: Category) -> Logger {
+    nonisolated static func logger(_ category: Category) -> Logger {
         Logger(subsystem: subsystem, category: category.rawValue)
     }
 
@@ -52,7 +52,8 @@ enum PickyLog {
     /// emoji-prefixed developer console output) unless we are running inside a
     /// Swift Testing / XCTest process, where the noise would just clutter the
     /// test runner.
-    static func notice(_ category: Category, prefix: String, message: String) {
+    /// Safe from any thread: `Logger` is thread-safe and nothing here is shared state.
+    nonisolated static func notice(_ category: Category, prefix: String, message: String) {
         let composed = "\(prefix) \(message)"
         if !isRunningTests {
             print(composed)
@@ -83,7 +84,7 @@ enum PickyLog {
         return true
     }
 
-    private static let isRunningTests: Bool = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    nonisolated private static let isRunningTests: Bool = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
     private static let rateLimitedNoticeLock = NSLock()
     private static var rateLimitedNoticeLastEmittedAtByKey: [String: Date] = [:]
 }

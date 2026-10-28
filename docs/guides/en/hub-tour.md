@@ -12,12 +12,12 @@ Open Hub from the menu bar and look at Conversation and the Dashboard.
 
 ## 1
 
-Click the Picky icon in the menu bar to open Hub in its own window. Closing it does not quit Picky or stop your Pickles. Press Cmd + W to close it.
+Click the Picky icon in the menu bar to open Hub in its own window. Closing it does not quit Picky or stop your Pickles.
 
 ![Tour the Hub (1)](../../../Picky/Resources/HubGuides/guide-hub-tour-1-en.gif)
 
 ## 2
 
-Pick a page in the sidebar. The Dashboard shows your days with Picky, guides, and Quick Start; Conversation shows your chat with Picky. You can send a message right from the composer at the bottom.
+Choose the page you need from the sidebar. In Conversation, read your chat with Picky and send messages. In Dashboard, find guides and Quick Start. In Settings, change your shortcuts and voice settings.
 
 ![Tour the Hub (2)](../../../Picky/Resources/HubGuides/guide-hub-tour-2-en.gif)

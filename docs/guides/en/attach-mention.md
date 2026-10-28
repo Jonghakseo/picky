@@ -12,18 +12,18 @@ Drop in files, then pick files with @ and commands with /.
 
 ## 1
 
-Drop files or screenshots anywhere on a Pickle card and their names appear as attachment chips in the composer. You can remove a chip before sending, and the file paths are added to your message when you send.
+Drop files or screenshots onto a Pickle card to attach them in the composer. Check which files you are sending and remove any unwanted attachments before sending.
 
 ![Attach files, and use @ and / suggestions (1)](../../../Picky/Resources/HubGuides/guide-attach-mention-1-en.gif)
 
 ## 2
 
-Type @ in the composer to see files relative to the Pickle's working folder. Move with Up and Down, then press Tab or Return to insert one. File search needs fd.
+Type @ and a file name in the composer to search the Pickle's working folder. Choose a suggestion with Up and Down, then press Tab or Return to insert it. If you cannot find the file in suggestions, drag it onto the card instead.
 
 ![Attach files, and use @ and / suggestions (2)](../../../Picky/Resources/HubGuides/guide-attach-mention-2-en.gif)
 
 ## 3
 
-Type / to see slash commands from Pi and its extensions, plus Picky's own, such as /tree once the Pickle has a Pi session file. Choose with Up and Down, insert with Tab or Return, and dismiss with Escape.
+Type / at the start of the composer to see available commands. Choose with Up and Down, then press Tab or Return to insert one. Add any needed instructions, then press Return to run it. Press Escape to dismiss suggestions.
 
 ![Attach files, and use @ and / suggestions (3)](../../../Picky/Resources/HubGuides/guide-attach-mention-3-en.gif)

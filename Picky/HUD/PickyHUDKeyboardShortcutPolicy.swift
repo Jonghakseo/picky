@@ -147,6 +147,16 @@ enum PickyHUDKeyboardShortcutPolicy {
         modifiers == .command && keyCode == deleteKeyCode
     }
 
+    /// Cmd+Delete archives the open Pickle unless the focused editor has text
+    /// it could delete to line start. An empty Pickle composer has nothing to
+    /// delete, so the shortcut archives there too; other editors (title rename,
+    /// field editors) always keep the key.
+    static func archiveShortcutReachesCard(firstResponder: NSResponder?) -> Bool {
+        guard isEditableTextInputFocused(firstResponder) else { return true }
+        guard let composer = firstResponder as? PickyIMENSTextView else { return false }
+        return composer.string.isEmpty && !composer.hasMarkedText()
+    }
+
     static func cycleDirection(keyCode: UInt16, charactersIgnoringModifiers: String?) -> Int? {
         switch keyCode {
         case leftBracketKeyCode: return -1

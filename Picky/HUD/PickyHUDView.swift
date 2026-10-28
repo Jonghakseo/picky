@@ -1024,13 +1024,13 @@ struct PickyHUDView: View {
             return true
         }
 
-        // Text input owns Cmd+Delete as delete-to-line-start, and a focused
-        // terminal already consumed it above as a readline control byte.
+        // Text input with content owns Cmd+Delete as delete-to-line-start, and
+        // a focused terminal already consumed it above as a readline control byte.
         if PickyHUDKeyboardShortcutPolicy.isArchiveSessionShortcut(
             keyCode: event.keyCode,
             modifiers: flags
         ), let activeCard,
-           !isEditableTextInputFocused(in: keyWindow) {
+           PickyHUDKeyboardShortcutPolicy.archiveShortcutReachesCard(firstResponder: keyWindow.firstResponder) {
             archiveSession(activeCard.id)
             return true
         }

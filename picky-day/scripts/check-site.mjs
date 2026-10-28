@@ -6,7 +6,8 @@
 // - pages without a meta description, or with the site-wide default one,
 // - sitemap URLs that are missing, marked noindex, or are /ko/ fallbacks,
 // - hreflang links that point to a missing or noindex page,
-// - noindex on any page other than an untranslated /ko/ fallback.
+// - noindex on any page other than an untranslated /ko/ fallback,
+// - heading anchor labels that search snippets could quote (src/middleware.ts).
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
@@ -71,6 +72,10 @@ for (const [url, page] of pages) {
 	if (url !== "/404.html" && !description) report(url, "missing meta description");
 	if (description === DEFAULT_DESCRIPTION && !DEFAULT_DESCRIPTION_ALLOWED.has(url) && !page.noindex) {
 		report(url, "uses the site-wide default description; add `description` to its frontmatter");
+	}
+
+	for (const [, anchor] of html.matchAll(/<a class="sl-anchor-link"[^>]*>(.*?)<\/a>/gs)) {
+		if (!anchor.includes("data-nosnippet")) report(url, "heading anchor label without data-nosnippet (see src/middleware.ts)");
 	}
 
 	for (const [, lang, href] of html.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)"/g)) {

@@ -38,7 +38,13 @@ export default defineConfig({
 			title: "Picky",
 			description: "Ask about your screen by voice or text, read answers beside the spot you need, and hand off longer work such as comparing documents.",
 			logo: { src: "./public/images/logo.svg", alt: "Picky", replacesTitle: true },
-			favicon: "/images/logo.svg",
+			// Square app icon: search results crop favicons to a circle, and the
+			// wide wordmark (logo.svg) turned into an unreadable smudge there.
+			favicon: "/favicon-48.png",
+			head: [
+				{ tag: "link", attrs: { rel: "icon", href: "/favicon-192.png", type: "image/png", sizes: "192x192" } },
+				{ tag: "link", attrs: { rel: "apple-touch-icon", href: "/apple-touch-icon.png" } },
+			],
 			defaultLocale: "root",
 			locales: {
 				root: { label: "English", lang: "en" },

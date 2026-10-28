@@ -19,6 +19,7 @@ Picky · 제품 문구 · 한국어·영어
 | 헤드라인 | 캡처해서 붙여넣지 마세요. 그냥 물어보세요. | Skip the screenshot. Just ask. |
 | 대표 질문 | “여기서 뭘 눌러야 해?” | “Where do I click?” |
 | 카테고리 | 보고 있는 화면에서 바로 묻는 Mac 앱 | A Mac app for asking about what is on your screen |
+| 검색 제목(`<title>`) | Picky: 보고 있는 화면에서 바로 묻는 Mac AI 앱 | Picky: A Mac AI app for asking about what is on your screen |
 | 작업 위임 | 조사는 맡겨두고, 문서는 계속 쓰세요 | Let the research run. Keep writing. |
 | 코드 작업 | 간단한 질문부터 실제 코드 작업까지 | From a quick question to real code changes |
 

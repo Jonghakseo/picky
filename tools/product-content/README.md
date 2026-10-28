@@ -44,7 +44,7 @@ python3 tools/hub-guides/catalog.py --check        # catalog and media agree
 tools/hub-guides/render-hub-guides.sh --validate-catalog   # clips and native steps match the catalog
 ```
 
-`render.sh --hub-only` redraws only the Hub guide pages from earlier frames. Review `build/product-content/<lang>/screenshots/*.png`, `.../frames/*.png`, and `.../layers/hub-guides.png` before `--apply`.
+`render.sh --hub-only` redraws only the Hub guide pages from earlier frames. `render.sh --skip-dev` leaves out the coding scenes (09-review, 10-projects, 11-terminal): their review window and git chip now read the sample repository through the Host's repository queries, and this renderer starts no Host, so they currently stop at the sample-repository check. Export after it with `export.py --keep-missing`, which keeps the committed JPEGs for scenes that were not rendered. Review `build/product-content/<lang>/screenshots/*.png`, `.../frames/*.png`, and `.../layers/hub-guides.png` before `--apply`.
 
 Both captures use a throwaway Chrome profile. The sheet mockup loads only local files; the PWA capture serves from `127.0.0.1` and fails every non-local request. Both leave their manifests (`sheets/manifest.json`, `pwa/manifest.json`) with the checks that ran, and `render.sh` writes `render-provenance.json` with the source and Debug module hashes.
 

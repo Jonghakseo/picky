@@ -3,6 +3,7 @@
 
     python3 tools/product-content/export.py           # build the export tree and check it
     python3 tools/product-content/export.py --apply   # then copy it into the repository
+    python3 tools/product-content/export.py --keep-missing --apply   # after render.sh --skip-dev
 
 Reads build/product-content/<lang>/{screenshots,guides} (or $PICKY_PRODUCT_CONTENT_OUT) and writes
 build/product-content/export/ with the same layout as the repository:
@@ -43,6 +44,8 @@ def sips_size(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--apply", action="store_true", help="copy the export tree into the repository")
+    parser.add_argument("--keep-missing", action="store_true",
+                        help="skip screenshots that were not rendered (render.sh --skip-dev) and keep their committed files")
     args = parser.parse_args()
 
     copy = json.loads((ROOT / "assets/screenshots/copy.json").read_text())
@@ -67,6 +70,9 @@ def main():
         for image_id in copy:
             source = OUT / lang / "screenshots" / f"{image_id}.png"
             if not source.is_file():
+                if args.keep_missing:
+                    print(f"kept the committed {lang}/{image_id}.jpg; {source.name} was not rendered")
+                    continue
                 fail(f"missing {source}; run tools/product-content/render.sh")
             target = images / f"{image_id}.jpg"
             subprocess.run(["sips", "-Z", str(JPEG_SIZE[0]), "-s", "format", "jpeg", "-s", "formatOptions", "85", str(source), "--out", str(target)],

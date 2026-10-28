@@ -177,60 +177,88 @@
  * Narrow screens: each row puts its label on a line of its own and the
  * products side by side under it, so every column stays visible without
  * sideways scrolling. The header row stays pinned under the site header
- * while the table scrolls past. Works for two or three product columns.
+ * while the table scrolls past. Works for two or three product columns;
+ * tables with four or more scroll sideways instead (below).
  */
 @media (max-width: 40rem) {
-	.picky-blog .sl-markdown-content > table,
-	.picky-blog .sl-markdown-content > table :is(thead, tbody) {
+	.picky-blog .sl-markdown-content > table:not(:has(tr > :nth-child(5))),
+	.picky-blog .sl-markdown-content > table:not(:has(tr > :nth-child(5))) :is(thead, tbody) {
 		display: block;
 	}
 	/* Starlight's `overflow: auto` would make the table the sticky header's
 	   scroll container and push the header down over the first row. */
-	.picky-blog .sl-markdown-content > table {
+	.picky-blog .sl-markdown-content > table:not(:has(tr > :nth-child(5))) {
 		overflow: visible;
 	}
-	.picky-blog .sl-markdown-content > table tr {
+	.picky-blog .sl-markdown-content > table:not(:has(tr > :nth-child(5))) tr {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
-	.picky-blog .sl-markdown-content > table tr:has(> :nth-child(4)) {
+	.picky-blog .sl-markdown-content > table:not(:has(tr > :nth-child(5))) tr:has(> :nth-child(4)) {
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 	}
-	.picky-blog .sl-markdown-content > table thead {
+	.picky-blog .sl-markdown-content > table:not(:has(tr > :nth-child(5))) thead {
 		position: sticky;
 		top: var(--sl-nav-height, 3.5rem);
 		z-index: 1;
 		background: var(--sl-color-bg);
 	}
-	.picky-blog .sl-markdown-content > table thead th:first-child {
+	.picky-blog .sl-markdown-content > table:not(:has(tr > :nth-child(5))) thead th:first-child {
 		display: none;
 	}
 	/* Grid items: drop Starlight's gap between consecutive blocks. */
-	.picky-blog .sl-markdown-content > table :is(tbody, tr, th, td) {
+	.picky-blog .sl-markdown-content > table:not(:has(tr > :nth-child(5))) :is(tbody, tr, th, td) {
 		margin: 0;
 	}
-	.picky-blog .sl-markdown-content > table :is(th, td),
-	.picky-blog .sl-markdown-content > table :is(th, td):first-child {
+	.picky-blog .sl-markdown-content > table:not(:has(tr > :nth-child(5))) :is(th, td),
+	.picky-blog .sl-markdown-content > table:not(:has(tr > :nth-child(5))) :is(th, td):first-child {
 		width: auto;
 	}
-	.picky-blog .sl-markdown-content > table :is(th, td) {
+	.picky-blog .sl-markdown-content > table:not(:has(tr > :nth-child(5))) :is(th, td) {
 		padding: 0.625rem 0.75rem;
 		font-size: 0.875rem;
 	}
-	.picky-blog .sl-markdown-content > table td {
+	.picky-blog .sl-markdown-content > table:not(:has(tr > :nth-child(5))) td {
 		border-bottom: 0;
 	}
-	.picky-blog .sl-markdown-content > table td:first-child {
+	.picky-blog .sl-markdown-content > table:not(:has(tr > :nth-child(5))) td:first-child {
 		grid-column: 1 / -1;
 		padding: 1rem 0 0.375rem;
 		border-top: 1px solid var(--sl-color-hairline-light);
 		background: none;
 	}
-	.picky-blog .sl-markdown-content > table tbody tr:first-child td:first-child {
+	.picky-blog .sl-markdown-content > table:not(:has(tr > :nth-child(5))) tbody tr:first-child td:first-child {
 		border-top: 0;
 	}
-	.picky-blog .sl-markdown-content > table :is(th, td):last-child {
+	.picky-blog .sl-markdown-content > table:not(:has(tr > :nth-child(5))) :is(th, td):last-child {
 		border-radius: 0.5rem;
+	}
+}
+
+/*
+ * Narrow screens, four or more products: four columns side by side leave a
+ * few characters per line, so the table keeps its columns and scrolls
+ * sideways. The row labels stay pinned on the left.
+ */
+@media (max-width: 40rem) {
+	.picky-blog .sl-markdown-content > table:has(tr > :nth-child(5)) {
+		display: block;
+		overflow-x: auto;
+		overscroll-behavior-x: contain;
+	}
+	.picky-blog .sl-markdown-content > table:has(tr > :nth-child(5)) :is(th, td) {
+		min-width: 9.5rem;
+		padding: 0.625rem 0.75rem;
+		font-size: 0.875rem;
+	}
+	.picky-blog .sl-markdown-content > table:has(tr > :nth-child(5)) :is(th, td):first-child {
+		position: sticky;
+		left: 0;
+		z-index: 1;
+		width: 6.5rem;
+		min-width: 6.5rem;
+		padding-inline-end: 0.75rem;
+		background: var(--sl-color-bg);
 	}
 }
 

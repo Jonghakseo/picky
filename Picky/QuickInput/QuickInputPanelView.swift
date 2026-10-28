@@ -194,7 +194,6 @@ struct QuickInputPanelView: View {
                 if let screenCount = viewModel.screenContextIncludedCount {
                     QuickInputScreenContextButton(
                         includedCount: screenCount,
-                        presentationID: viewModel.presentationID,
                         toggle: { viewModel.toggleScreenContext() }
                     )
                     .padding(.leading, 6) // design-token-exception: centers the 28pt control in the 40pt capsule's leading cap.
@@ -313,17 +312,11 @@ struct QuickInputPanelView: View {
 
 }
 
-/// Leading screen-context button. Icon-only so the field keeps its width; a
-/// short label opens for a moment after each click to say what changed.
+/// Leading screen-context button. Icon-only: a click toggles whether the
+/// screen is sent, and the icon's slash and tint show the current state.
 struct QuickInputScreenContextButton: View {
-    static let labelRevealDuration: Duration = .milliseconds(1500)
-
     let includedCount: Int
-    let presentationID: Int
     let toggle: () -> Void
-    @State private var isLabelRevealed = false
-    @State private var revealGeneration = 0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isIncluded: Bool { includedCount > 0 }
     private var showsCountBadge: Bool { includedCount >= 2 }
@@ -331,42 +324,26 @@ struct QuickInputScreenContextButton: View {
     var body: some View {
         Button {
             toggle()
-            revealLabel()
         } label: {
-            HStack(spacing: showsCountBadge ? 9 : DS.Spacing.space1) { // 9: clears the badge that hangs past the icon.
-                icon
-                if isLabelRevealed {
-                    Text(Self.label(includedCount: includedCount))
-                        .font(PickyHUDTypography.statusSemibold)
-                        .lineLimit(1)
-                        .padding(.trailing, DS.Spacing.space1)
-                        .transition(.opacity)
-                }
-            }
-            .foregroundColor(isIncluded ? DS.Colors.accentText : DS.Colors.textTertiary)
-            .padding(.horizontal, isLabelRevealed ? 7 : 0) // 7: label inset that keeps the 28pt circle when collapsed.
-            .frame(minWidth: 28, minHeight: 28)
-            .background(
-                Capsule(style: .continuous)
-                    .fill(isIncluded ? DS.Colors.accent.opacity(0.18) : Color.clear)
-            )
-            .overlay(
-                Capsule(style: .continuous)
-                    .stroke(isIncluded ? Color.clear : DS.Colors.borderSubtle.opacity(0.8), lineWidth: 0.8)
-            )
-            .contentShape(Capsule(style: .continuous))
-            .fixedSize()
+            icon
+                .foregroundColor(isIncluded ? DS.Colors.accentText : DS.Colors.textTertiary)
+                .frame(minWidth: 28, minHeight: 28)
+                .background(
+                    Capsule(style: .continuous)
+                        .fill(isIncluded ? DS.Colors.accent.opacity(0.18) : Color.clear)
+                )
+                .overlay(
+                    Capsule(style: .continuous)
+                        .stroke(isIncluded ? Color.clear : DS.Colors.borderSubtle.opacity(0.8), lineWidth: 0.8)
+                )
+                .contentShape(Capsule(style: .continuous))
+                .fixedSize()
         }
         .buttonStyle(.plain)
         .hoverAffordance()
         .help(Self.help(includedCount: includedCount))
         .accessibilityLabel(L10n.t("quickInput.screenContext.accessibilityLabel"))
         .accessibilityValue(Self.help(includedCount: includedCount))
-        .animation(reduceMotion ? nil : .easeOut(duration: DS.Animation.fast), value: isLabelRevealed)
-        .onChange(of: presentationID) { _ in
-            revealGeneration &+= 1
-            isLabelRevealed = false
-        }
     }
 
     private var icon: some View {
@@ -396,25 +373,6 @@ struct QuickInputScreenContextButton: View {
             }
         }
         .accessibilityHidden(true)
-    }
-
-    private func revealLabel() {
-        revealGeneration &+= 1
-        let generation = revealGeneration
-        isLabelRevealed = true
-        Task { @MainActor in
-            try? await Task.sleep(for: Self.labelRevealDuration)
-            guard revealGeneration == generation else { return }
-            isLabelRevealed = false
-        }
-    }
-
-    static func label(includedCount: Int) -> String {
-        switch includedCount {
-        case 0: L10n.t("quickInput.screenContext.label.excluded")
-        case 1: L10n.t("quickInput.screenContext.label.included")
-        default: L10n.t("quickInput.screenContext.label.includedCount", includedCount)
-        }
     }
 
     static func help(includedCount: Int) -> String {

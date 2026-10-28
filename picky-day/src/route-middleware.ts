@@ -12,7 +12,7 @@
 //   first) instead of the docs navigation, and no docs prev/next links.
 import { defineRouteMiddleware, type StarlightRouteData } from "@astrojs/starlight/route-data";
 import { getCollection } from "astro:content";
-import { BLOG_FONT_STYLESHEET, isBlogId } from "./blog";
+import { BLOG_FONT_STYLESHEET, author as blogAuthor, isBlogId } from "./blog";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
@@ -84,7 +84,8 @@ export const onRequest = defineRouteMiddleware(async (context) => {
 		route.head.push({ tag: "link", attrs: { rel: "stylesheet", href: BLOG_FONT_STYLESHEET } });
 	}
 
-	const { publishedDate, title, description } = route.entry.data;
+	const { publishedDate, title, description, author } = route.entry.data;
+	const writer = blogAuthor(author, route.lang);
 	if (publishedDate) {
 		const url = new URL(context.url.pathname, "https://picky.day").href;
 		const lastUpdated = route.lastUpdated ?? publishedDate;
@@ -101,7 +102,9 @@ export const onRequest = defineRouteMiddleware(async (context) => {
 				dateModified: lastUpdated.toISOString().slice(0, 10),
 				image: image,
 				mainEntityOfPage: url,
-				author: { "@type": "Organization", name: "Picky", url: "https://picky.day/" },
+				author: writer
+					? { "@type": "Person", name: writer.name, jobTitle: writer.role, worksFor: { "@type": "Organization", name: "Picky" } }
+					: { "@type": "Organization", name: "Picky", url: "https://picky.day/" },
 				publisher: { "@type": "Organization", name: "Picky", url: "https://picky.day/" },
 			}),
 		});

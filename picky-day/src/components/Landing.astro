@@ -17,8 +17,8 @@ const webp = (file: string) => file.replace(/\.jpg$/, ".webp");
 
 const copy = {
 	en: {
-		title: "Picky | Skip the screenshot. Just ask.",
-		description: "Skip the screenshot and the paste into another window. Ask by voice or text where you are, read the answer next to what you need to click, and hand off longer work such as comparing documents.",
+		title: "Picky: A Mac AI app for asking about what is on your screen",
+		description: "Picky is a Mac AI app for asking about what is on your screen. Ask by voice or text, read the answer next to what you need to click, and hand off longer work such as comparing documents.",
 		headline: [
 			"Skip the screenshot.",
 			"Just ask."
@@ -96,8 +96,8 @@ const copy = {
 		privacyLink: "Privacy"
 	},
 	ko: {
-		title: "Picky | 캡처해서 붙여넣지 마세요. 그냥 물어보세요.",
-		description: "캡처해서 다른 창에 붙여넣지 말고, 보고 있는 화면에서 말이나 글로 물어보세요. 눌러야 할 곳 옆에서 답을 읽고, 자료 비교처럼 시간이 걸리는 일은 따로 맡길 수 있어요.",
+		title: "Picky: 보고 있는 화면에서 바로 묻는 Mac AI 앱",
+		description: "Picky는 보고 있는 화면에서 바로 묻는 Mac AI 앱이에요. 말이나 글로 물으면 눌러야 할 곳 옆에서 답을 읽고, 자료 비교처럼 시간이 걸리는 일은 따로 맡길 수 있어요.",
 		headline: [
 			"캡처해서 붙여넣지 마세요.",
 			"그냥 물어보세요."
@@ -184,7 +184,7 @@ const image = `https://picky.day${images}/01-hero.jpg`;
 const structuredData = {
 	"@context": "https://schema.org",
 	"@graph": [
-		{ "@type": "WebSite", "@id": "https://picky.day/#website", name: "Picky", url: "https://picky.day/", inLanguage: ["en", "ko"] },
+		{ "@type": "WebSite", "@id": "https://picky.day/#website", name: "Picky", alternateName: ["Picky for Mac", "picky.day"], url: "https://picky.day/", inLanguage: ["en", "ko"] },
 		{
 			"@type": "SoftwareApplication",
 			name: "Picky",
@@ -253,7 +253,9 @@ const structuredData = {
 		<link rel="alternate" hreflang="en" href="https://picky.day/" />
 		<link rel="alternate" hreflang="ko" href="https://picky.day/ko/" />
 		<link rel="alternate" hreflang="x-default" href="https://picky.day/" />
-		<link rel="icon" href="/images/logo.svg" type="image/svg+xml" />
+		<link rel="icon" href="/favicon-48.png" type="image/png" sizes="48x48" />
+		<link rel="icon" href="/favicon-192.png" type="image/png" sizes="192x192" />
+		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 	</head>
 	<body>
 		<nav class="site-nav" aria-label={lang === "ko" ? "사이트" : "Site"}>

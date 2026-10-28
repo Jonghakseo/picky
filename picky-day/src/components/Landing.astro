@@ -17,6 +17,14 @@ const images = lang === "ko" ? "/images/ko" : "/images";
 const webp = (file: string) => file.replace(/\.jpg$/, ".webp");
 // Blog links appear once the blog is published (always in `astro dev`).
 const blogLinks = showBlogLinks(import.meta.env.DEV);
+// Footer links, joined with " · " so optional entries keep even spacing.
+const footerLinks = [
+	[`${prefix}/docs/getting-started/`, "docs"],
+	[`${prefix}/guides/`, "guides"],
+	...(blogLinks ? [[`${prefix}/blog/`, "blog"]] : []),
+	[`${prefix}/changelog/`, "updates"],
+	[`${prefix}/privacy/`, "privacy"],
+] as const;
 
 const copy = {
 	en: {
@@ -337,9 +345,12 @@ const structuredData = {
 		<footer>
 			<a href="https://dl.picky.day/Picky.dmg" data-download="footer">{copy.footerDownload}</a>
 			<p class="footer-links">
-				<a href={`${prefix}/docs/getting-started/`}>{copy.nav.docs}</a> · <a href={`${prefix}/guides/`}>{copy.nav.guides}</a> ·
-				{blogLinks && <><a href={`${prefix}/blog/`}>{copy.nav.blog}</a> · </>}
-				<a href={`${prefix}/changelog/`}>{copy.nav.updates}</a> · <a href={`${prefix}/privacy/`}>{copy.privacyLink}</a>
+				{footerLinks.map(([href, key], index) => (
+					<>
+						{index > 0 && " · "}
+						<a href={href}>{key === "privacy" ? copy.privacyLink : copy.nav[key]}</a>
+					</>
+				))}
 			</p>
 		</footer>
 

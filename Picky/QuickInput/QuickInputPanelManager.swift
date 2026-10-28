@@ -53,6 +53,8 @@ final class QuickInputPanelManager {
     var onSubmit: (String, QuickInputRecipientProjection) -> Void = { _, _ in }
     var onStartNewSession: @MainActor () async -> String? = { nil }
     var onVisibilityChange: (Bool) -> Void = { _ in }
+    /// Quick Input's screen-context button. The host owns the display choices.
+    var onToggleScreenContext: () -> Void = {}
     /// Opens the Pickle an answered delegation question created ("Open Pickle").
     var pickleOpener: PickyPickleOpener? {
         get { viewModel.pickleOpener }
@@ -91,6 +93,9 @@ final class QuickInputPanelManager {
         viewModel.onStartNewSession = { [weak self] in
             guard let self else { return L10n.t("error.directMessage.fallback") }
             return await self.onStartNewSession()
+        }
+        viewModel.onToggleScreenContext = { [weak self] in
+            self?.onToggleScreenContext()
         }
         viewModel.onClose = { [weak self] in
             self?.dismiss()
@@ -172,6 +177,12 @@ final class QuickInputPanelManager {
     func updateRecentMessages(_ messages: [PickyMainAgentMessage]) {
         viewModel.recentMessages = Array(messages.suffix(100))
         scheduleRepositionForHistoryChangeIfNeeded()
+    }
+
+    /// Number of displays the next request attaches; nil hides the button.
+    func updateScreenContextIncludedCount(_ count: Int?) {
+        guard viewModel.screenContextIncludedCount != count else { return }
+        viewModel.screenContextIncludedCount = count
     }
 
     #if DEBUG

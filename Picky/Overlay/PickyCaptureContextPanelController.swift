@@ -104,12 +104,19 @@ private final class PickyCaptureContextControlHostingView: NSHostingView<Localiz
     }
 }
 
+private struct PickyCaptureContextPillPresentation: Equatable {
+    let isActive: Bool
+    let quickInputDisplayID: CGDirectDisplayID?
+}
+
 @MainActor
 final class PickyCaptureContextPanelController {
     private var panels: [PickyCaptureContextControlPanel] = []
     private var captureStateObservation: AnyCancellable?
     private weak var companionManager: CompanionManager?
     private var isCaptureActive = false
+    /// Quick Input's own button covers its display, so that display gets no pill.
+    private var quickInputDisplayID: CGDirectDisplayID?
 
     func bind(to companionManager: CompanionManager) {
         unbind()
@@ -118,15 +125,22 @@ final class PickyCaptureContextPanelController {
             self?.containsInteractiveGlobalPoint(point) == true
         }
         captureStateObservation = companionManager.$voiceState
-            .combineLatest(companionManager.$isQuickInputScreenContextControlsVisible)
-            .map { voiceState, isQuickInputControlsVisible in
-                voiceState == .listening || isQuickInputControlsVisible
+            .combineLatest(
+                companionManager.quickInputScreenContext.$isControlsVisible,
+                companionManager.quickInputScreenContext.$displayID
+            )
+            .map { voiceState, isQuickInputControlsVisible, quickInputDisplayID in
+                PickyCaptureContextPillPresentation(
+                    isActive: voiceState == .listening || isQuickInputControlsVisible,
+                    quickInputDisplayID: isQuickInputControlsVisible ? quickInputDisplayID : nil
+                )
             }
             .removeDuplicates()
-            .sink { [weak self] isActive in
+            .sink { [weak self] presentation in
                 guard let self else { return }
-                self.isCaptureActive = isActive
-                if isActive {
+                self.isCaptureActive = presentation.isActive
+                self.quickInputDisplayID = presentation.quickInputDisplayID
+                if presentation.isActive {
                     self.rebuildPanels(screens: NSScreen.screens)
                 } else {
                     self.dismissPanels()
@@ -157,6 +171,7 @@ final class PickyCaptureContextPanelController {
         companionManager?.setScreenContextControlHitTest(nil)
         companionManager = nil
         isCaptureActive = false
+        quickInputDisplayID = nil
         dismissPanels()
     }
 
@@ -168,7 +183,8 @@ final class PickyCaptureContextPanelController {
 
         dismissPanels()
         for screen in screens {
-            guard let displayID = screen.pickyDisplayID else { continue }
+            guard let displayID = screen.pickyDisplayID,
+                  displayID != quickInputDisplayID else { continue }
             let panel = makePanel(
                 screenFrame: screen.frame,
                 displayID: displayID,

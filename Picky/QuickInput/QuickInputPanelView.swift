@@ -96,10 +96,14 @@ final class QuickInputPanelViewModel: ObservableObject {
     /// next presentation (predictable, no fade-back).
     @Published private(set) var historyBackgroundMode: QuickInputHistoryBackgroundMode = .lightweight
     @Published private(set) var isStartingNewSession = false
+    /// Displays the next request attaches, pushed by the host while the
+    /// screen-context controls are live. Nil hides the button.
+    @Published var screenContextIncludedCount: Int?
 
     var onSubmit: (String, QuickInputRecipientProjection) -> Void = { _, _ in }
     var onStartNewSession: @MainActor () async -> String? = { nil }
     var onClose: () -> Void = {}
+    var onToggleScreenContext: () -> Void = {}
     /// Opens the Pickle an answered question created. Nil where nothing can open one.
     var pickleOpener: PickyPickleOpener?
     /// Lets the AppKit panel remeasure after the transcript's SwiftUI content
@@ -114,6 +118,11 @@ final class QuickInputPanelViewModel: ObservableObject {
 
     func close() {
         onClose()
+    }
+
+    func toggleScreenContext() {
+        guard screenContextIncludedCount != nil, !isSending else { return }
+        onToggleScreenContext()
     }
 
     /// The Pickle opens in the HUD, so Quick Input steps out of the way.
@@ -182,6 +191,15 @@ struct QuickInputPanelView: View {
             }
 
             HStack(spacing: 6) {
+                if let screenCount = viewModel.screenContextIncludedCount {
+                    QuickInputScreenContextButton(
+                        includedCount: screenCount,
+                        presentationID: viewModel.presentationID,
+                        toggle: { viewModel.toggleScreenContext() }
+                    )
+                    .padding(.leading, 6) // design-token-exception: centers the 28pt control in the 40pt capsule's leading cap.
+                }
+
                 TextField(viewModel.recipient.prompt(mainAgentName: identity.displayName), text: $viewModel.draftText, axis: .horizontal)
                     .textFieldStyle(.plain)
                     .font(PickyHUDTypography.bodyMedium)
@@ -189,7 +207,7 @@ struct QuickInputPanelView: View {
                     .focused($isFieldFocused)
                     .submitLabel(.send)
                     .onSubmit { viewModel.submit() }
-                    .padding(.leading, 16)
+                    .padding(.leading, viewModel.screenContextIncludedCount == nil ? 16 : 2)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                 sendButton
@@ -293,6 +311,128 @@ struct QuickInputPanelView: View {
             || viewModel.draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+}
+
+/// Leading screen-context button. Icon-only so the field keeps its width; a
+/// short label opens for a moment after each click to say what changed.
+struct QuickInputScreenContextButton: View {
+    static let labelRevealDuration: Duration = .milliseconds(1500)
+
+    let includedCount: Int
+    let presentationID: Int
+    let toggle: () -> Void
+    @State private var isLabelRevealed = false
+    @State private var revealGeneration = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var isIncluded: Bool { includedCount > 0 }
+    private var showsCountBadge: Bool { includedCount >= 2 }
+
+    var body: some View {
+        Button {
+            toggle()
+            revealLabel()
+        } label: {
+            HStack(spacing: showsCountBadge ? 9 : DS.Spacing.space1) { // 9: clears the badge that hangs past the icon.
+                icon
+                if isLabelRevealed {
+                    Text(Self.label(includedCount: includedCount))
+                        .font(PickyHUDTypography.statusSemibold)
+                        .lineLimit(1)
+                        .padding(.trailing, DS.Spacing.space1)
+                        .transition(.opacity)
+                }
+            }
+            .foregroundColor(isIncluded ? DS.Colors.accentText : DS.Colors.textTertiary)
+            .padding(.horizontal, isLabelRevealed ? 7 : 0) // 7: label inset that keeps the 28pt circle when collapsed.
+            .frame(minWidth: 28, minHeight: 28)
+            .background(
+                Capsule(style: .continuous)
+                    .fill(isIncluded ? DS.Colors.accent.opacity(0.18) : Color.clear)
+            )
+            .overlay(
+                Capsule(style: .continuous)
+                    .stroke(isIncluded ? Color.clear : DS.Colors.borderSubtle.opacity(0.8), lineWidth: 0.8)
+            )
+            .contentShape(Capsule(style: .continuous))
+            .fixedSize()
+        }
+        .buttonStyle(.plain)
+        .hoverAffordance()
+        .help(Self.help(includedCount: includedCount))
+        .accessibilityLabel(L10n.t("quickInput.screenContext.accessibilityLabel"))
+        .accessibilityValue(Self.help(includedCount: includedCount))
+        .animation(reduceMotion ? nil : .easeOut(duration: DS.Animation.fast), value: isLabelRevealed)
+        .onChange(of: presentationID) { _ in
+            revealGeneration &+= 1
+            isLabelRevealed = false
+        }
+    }
+
+    private var icon: some View {
+        ZStack {
+            Image(systemName: "display")
+                .pickyFont(size: 13, weight: .semibold)
+            if !isIncluded {
+                // SF Symbols has no display.slash; a surface-colored stroke cuts the glyph under the slash.
+                QuickInputSlashShape()
+                    .stroke(DS.Colors.surface1, style: StrokeStyle(lineWidth: 3.2, lineCap: .round))
+                    .frame(width: 15, height: 13)
+                QuickInputSlashShape()
+                    .stroke(DS.Colors.textTertiary, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
+                    .frame(width: 15, height: 13)
+            }
+        }
+        .frame(width: 18, height: 18)
+        .overlay(alignment: .bottomTrailing) {
+            if showsCountBadge {
+                Text(verbatim: "\(includedCount)")
+                    .pickyFont(size: 9, weight: .bold, design: .rounded)
+                    .foregroundColor(.white)
+                    .frame(minWidth: 13, minHeight: 13)
+                    .background(Circle().fill(DS.Colors.accent))
+                    .overlay(Circle().stroke(DS.Colors.surface1, lineWidth: 1.5))
+                    .offset(x: 6, y: 5) // Hangs off the icon's bottom-right corner.
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func revealLabel() {
+        revealGeneration &+= 1
+        let generation = revealGeneration
+        isLabelRevealed = true
+        Task { @MainActor in
+            try? await Task.sleep(for: Self.labelRevealDuration)
+            guard revealGeneration == generation else { return }
+            isLabelRevealed = false
+        }
+    }
+
+    static func label(includedCount: Int) -> String {
+        switch includedCount {
+        case 0: L10n.t("quickInput.screenContext.label.excluded")
+        case 1: L10n.t("quickInput.screenContext.label.included")
+        default: L10n.t("quickInput.screenContext.label.includedCount", includedCount)
+        }
+    }
+
+    static func help(includedCount: Int) -> String {
+        switch includedCount {
+        case 0: L10n.t("quickInput.screenContext.help.excluded")
+        case 1: L10n.t("overlay.captureBorder.contextLabel")
+        default: L10n.t("quickInput.screenContext.help.includedCount", includedCount)
+        }
+    }
+}
+
+private struct QuickInputSlashShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        return path
+    }
 }
 
 private struct QuickInputHistorySection: View {

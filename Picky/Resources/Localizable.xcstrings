@@ -34160,57 +34160,6 @@
         }
       }
     },
-    "quickInput.screenContext.label.excluded": {
-      "comment": "Label shown briefly after turning off Quick Input's screen-context button.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Screen excluded"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "화면 제외"
-          }
-        }
-      }
-    },
-    "quickInput.screenContext.label.included": {
-      "comment": "Label shown briefly after turning on Quick Input's screen-context button, one screen attached.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Screen included"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "화면 포함"
-          }
-        }
-      }
-    },
-    "quickInput.screenContext.label.includedCount": {
-      "comment": "Label shown briefly after a click when two or more screens are attached. Count is always 2 or more.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld screens included"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "화면 %lld개 포함"
-          }
-        }
-      }
-    },
     "quickInput.task.tierPrefix": {
       "comment": "Task level before its status in the Quick Input history, as in 'Balanced · 1:10 Running'. %@ is the level name.",
       "localizations": {

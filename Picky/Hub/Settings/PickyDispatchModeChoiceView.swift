@@ -46,7 +46,7 @@ struct PickyDispatchModeChoiceView: View {
                 VStack(alignment: .leading, spacing: DS.Spacing.space1) {
                     Text(mode.displayName)
                         .font(PickyHUDTypography.title)
-                    Text(detailKey(for: mode))
+                    Text(l10n: detailKey(for: mode))
                         .font(PickyHUDTypography.supporting)
                         .foregroundColor(DS.Colors.textSecondary)
                         .lineSpacing(DS.Spacing.space1)
@@ -70,7 +70,7 @@ struct PickyDispatchModeChoiceView: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    private func detailKey(for mode: PickyArmedPickleDispatchMode) -> LocalizedStringKey {
+    private func detailKey(for mode: PickyArmedPickleDispatchMode) -> PickyL10nKey {
         switch mode {
         case .followUp: "settings.dispatch.followUp.detail"
         case .steer: "settings.dispatch.steer.detail"

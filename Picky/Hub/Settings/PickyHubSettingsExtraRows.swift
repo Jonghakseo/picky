@@ -17,12 +17,12 @@ struct PickyHubLoginItemRow: View {
         VStack(alignment: .leading, spacing: 0) {
             PickyHubSettingsRow(
                 title: "settings.general.openAtLogin.toggle",
-                detail: LocalizedStringKey(controller.status == .requiresApproval
+                detail: PickyL10nKey(controller.status == .requiresApproval
                     ? "settings.general.openAtLogin.requiresApproval"
                     : "settings.general.openAtLogin.short"),
                 showsDivider: !hasFollowUp
             ) {
-                Toggle("settings.general.openAtLogin.toggle", isOn: Binding(
+                Toggle(L10n.t("settings.general.openAtLogin.toggle"), isOn: Binding(
                     get: { controller.isOn },
                     set: { controller.setOpenAtLogin($0) }
                 ))
@@ -78,7 +78,7 @@ struct PickyHubArchiveControls: View {
                 detail: "settings.pickle.archiveAutoDelete.note",
                 showsDivider: archivedCount > 0
             ) {
-                Toggle("settings.pickle.archiveAutoDelete.toggle", isOn: Binding(
+                Toggle(L10n.t("settings.pickle.archiveAutoDelete.toggle"), isOn: Binding(
                     get: { settingsViewModel.settings.archivedPickleAutoDeleteEnabled },
                     set: { enabled in
                         settingsViewModel.settings.archivedPickleAutoDeleteEnabled = enabled

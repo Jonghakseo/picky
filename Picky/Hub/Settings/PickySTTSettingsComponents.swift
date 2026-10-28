@@ -131,7 +131,7 @@ struct PickySTTKeyGuideView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-            Text("settings.voice.stt.keyGuide.title")
+            Text(l10n: "settings.voice.stt.keyGuide.title")
                 .font(PickyHUDTypography.labelSemibold)
                 .foregroundColor(PickyHubTheme.Colors.textPrimary)
             VStack(alignment: .leading, spacing: DS.Spacing.space1) {
@@ -143,7 +143,7 @@ struct PickySTTKeyGuideView: View {
                             .frame(width: 16, height: 16)
                             .background(Circle().fill(DS.Colors.surface3))
                             .accessibilityHidden(true)
-                        Text(LocalizedStringKey(key))
+                        Text(l10n: PickyL10nKey(key))
                             .font(PickyHUDTypography.supporting)
                             .foregroundColor(PickyHubTheme.Colors.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -152,7 +152,7 @@ struct PickySTTKeyGuideView: View {
                 }
             }
             PickyHubPillButton(
-                title: LocalizedStringKey(L10n.t("settings.voice.stt.keyGuide.open", provider.consoleName)),
+                localizedTitle: L10n.t("settings.voice.stt.keyGuide.open", provider.consoleName),
                 systemImage: "arrow.up.right"
             ) {
                 NSWorkspace.shared.open(provider.consoleURL)
@@ -181,7 +181,7 @@ struct PickySTTConsoleLinkView: View {
                 NSWorkspace.shared.open(provider.consoleURL)
             } label: {
                 HStack(spacing: 2) {
-                    Text("settings.voice.stt.consoleLink.action")
+                    Text(l10n: "settings.voice.stt.consoleLink.action")
                     Image(systemName: "arrow.up.right").accessibilityHidden(true)
                 }
                 .font(PickyHUDTypography.supportingMedium)
@@ -199,10 +199,10 @@ struct PickySTTSwitchToGroqView: View {
     var body: some View {
         HStack(alignment: .center, spacing: DS.Spacing.space3) {
             VStack(alignment: .leading, spacing: DS.Spacing.space1) {
-                Text("settings.voice.stt.upsell.title")
+                Text(l10n: "settings.voice.stt.upsell.title")
                     .font(PickyHUDTypography.labelSemibold)
                     .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                Text("settings.voice.stt.upsell.body")
+                Text(l10n: "settings.voice.stt.upsell.body")
                     .font(PickyHUDTypography.supporting)
                     .foregroundColor(PickyHubTheme.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -251,18 +251,18 @@ struct PickyGroqModelChoiceView: View {
         )
     }
 
-    private func choice(model: String, title: LocalizedStringKey, detail: LocalizedStringKey) -> some View {
+    private func choice(model: String, title: PickyL10nKey, detail: PickyL10nKey) -> some View {
         let isSelected = modelName == model
         return Button {
             modelName = model
         } label: {
             HStack(alignment: .top, spacing: DS.Spacing.space2) {
                 VStack(alignment: .leading, spacing: DS.Spacing.space1) {
-                    Text(title).font(PickyHUDTypography.title)
+                    Text(l10n: title).font(PickyHUDTypography.title)
                     Text(verbatim: model)
                         .font(PickyHUDTypography.supporting)
                         .foregroundColor(DS.Colors.textSecondary)
-                    Text(detail)
+                    Text(l10n: detail)
                         .font(PickyHUDTypography.supporting)
                         .foregroundColor(DS.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -303,8 +303,8 @@ struct PickyVoiceFieldStyle {
     /// True inside the Hub: fields use the shared Hub input frame.
     let usesHubChrome: Bool
 
-    func label(_ key: LocalizedStringKey) -> some View {
-        Text(key).font(labelFont).foregroundColor(labelColor)
+    func label(_ key: PickyL10nKey) -> some View {
+        Text(l10n: key).font(labelFont).foregroundColor(labelColor)
     }
 }
 
@@ -312,7 +312,7 @@ struct PickyVoiceFieldStyle {
 /// console link. The check result is shown only while the checked key remains.
 struct PickySTTKeySection: View {
     let provider: PickySTTKeyProvider
-    let label: LocalizedStringKey
+    let label: PickyL10nKey
     let placeholder: String
     @Binding var apiKey: String
     let style: PickyVoiceFieldStyle
@@ -442,17 +442,17 @@ struct PickySTTVocabularySection: View {
                 .pickySettingsFieldChrome(usesHubChrome: style.usesHubChrome, isMultiline: true)
                 .onChange(of: terms) { _, _ in onDraftChange() }
                 .onSubmit(onCommit)
-            Text("settings.voice.stt.vocabulary.note")
+            Text(l10n: "settings.voice.stt.vocabulary.note")
                 .font(PickyHUDTypography.supporting)
                 .foregroundColor(style.supportingColor)
                 .fixedSize(horizontal: false, vertical: true)
                 .pickyHubSelectableText()
             HStack {
-                Text("settings.voice.stt.vocabulary.context")
+                Text(l10n: "settings.voice.stt.vocabulary.context")
                     .font(PickyHUDTypography.labelMedium)
                     .foregroundColor(DS.Colors.textPrimary)
                 Spacer(minLength: 8)
-                Toggle("settings.voice.stt.vocabulary.context", isOn: $includesContextTerms)
+                Toggle(L10n.t("settings.voice.stt.vocabulary.context"), isOn: $includesContextTerms)
                     .labelsHidden()
                     .toggleStyle(.switch)
                     .tint(DS.Colors.accent)

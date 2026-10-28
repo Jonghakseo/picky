@@ -225,7 +225,7 @@ struct CompanionPanelExtensionsSection: View {
         let visibleRows = viewModel.rows.filter { $0.status != .bundleMissing }
         if !visibleRows.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Text("status.extensions.heading")
+                Text(l10n: "status.extensions.heading")
                     .pickyFont(size: 11, weight: .semibold)
                     .foregroundColor(DS.Colors.textSecondary)
                     .textCase(.uppercase)
@@ -341,14 +341,14 @@ struct CompanionPanelExtensionsSection: View {
         }
     }
 
-    private func buttonLabel(text: LocalizedStringKey, isBusy: Bool) -> some View {
+    private func buttonLabel(text: PickyL10nKey, isBusy: Bool) -> some View {
         HStack(spacing: 5) {
             if isBusy {
                 ProgressView()
                     .controlSize(.small)
                     .frame(width: 10, height: 10)
             }
-            Text(text)
+            Text(l10n: text)
         }
     }
 

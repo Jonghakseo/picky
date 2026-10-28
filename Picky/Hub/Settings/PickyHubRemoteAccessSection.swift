@@ -98,7 +98,7 @@ private struct PickyHubRemoteAccessControls: View {
 
     private var toggleRow: some View {
         PickyHubSettingsRow(title: "settings.remote.toggle", detail: "settings.remote.toggle.detail") {
-            Toggle("settings.remote.toggle", isOn: Binding(
+            Toggle(L10n.t("settings.remote.toggle"), isOn: Binding(
                 get: { remote.enabled },
                 set: { enabled in
                     settingsViewModel.settings.remoteAccess.enabled = enabled
@@ -113,7 +113,7 @@ private struct PickyHubRemoteAccessControls: View {
 
     private var keepAwakeRow: some View {
         PickyHubSettingsRow(title: "settings.remote.keepAwake", detail: "settings.remote.keepAwake.detail") {
-            Toggle("settings.remote.keepAwake", isOn: Binding(
+            Toggle(L10n.t("settings.remote.keepAwake"), isOn: Binding(
                 get: { remote.keepAwake },
                 set: { keepAwake in
                     settingsViewModel.settings.remoteAccess.keepAwake = keepAwake
@@ -277,7 +277,7 @@ private struct PickyHubRemoteTailscaleRows: View {
             }
             PickyHubSettingsRow(
                 title: "settings.remote.tailscale.serve",
-                detail: LocalizedStringKey(
+                detail: PickyL10nKey(
                     controller.tailscaleStatus?.isServing == true
                         ? "settings.remote.tailscale.serving"
                         : "settings.remote.tailscale.notServing"
@@ -299,7 +299,7 @@ private struct PickyHubRemoteTailscaleRows: View {
         case .notConnected:
             PickyHubSettingsRow(
                 title: "settings.remote.tailscale.name",
-                detail: LocalizedStringKey(
+                detail: PickyL10nKey(
                     controller.canOpenTailscaleApp
                         ? "settings.remote.tailscale.notConnected.detail"
                         : "settings.remote.tailscale.notConnected.cli.detail"
@@ -350,7 +350,7 @@ private struct PickyHubRemoteCloudflareRows: View {
     var body: some View {
         PickyHubSettingsRow(
             title: "settings.remote.cloudflare.mode",
-            detail: LocalizedStringKey(
+            detail: PickyL10nKey(
                 mode == .quick
                     ? "settings.remote.cloudflare.mode.quick.detail"
                     : "settings.remote.cloudflare.mode.custom.detail"
@@ -417,7 +417,7 @@ private struct PickyHubRemoteQuickTunnelRow: View {
         case .stopped:
             PickyHubSettingsRow(
                 title: "settings.remote.cloudflare.quick.address",
-                detail: LocalizedStringKey(
+                detail: PickyL10nKey(
                     isEnabled ? "settings.remote.cloudflare.quick.starting" : "settings.remote.cloudflare.quick.off"
                 )
             ) {

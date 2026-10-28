@@ -95,7 +95,6 @@ struct PickyHubPageScroll<Content: View>: View {
     let page: PickyHubPage
     var showsIndicators = false
     @ViewBuilder var content: () -> Content
-    @EnvironmentObject private var navigator: PickyHubNavigator
     @State private var scrollCoordinator = PickyHubPageScrollCoordinator()
 
     var body: some View {
@@ -114,7 +113,7 @@ struct PickyHubPageScroll<Content: View>: View {
                     }
                 }
         }
-        .onChange(of: navigator.pageScrollResetRequest, initial: true) { _, request in
+        .onPickyHubNavigatorChange(of: \.pageScrollResetRequest, initial: true) { navigator, request in
             guard let request, request.page == page, navigator.selectedPage == page else { return }
             scrollCoordinator.scrollToTop()
         }
@@ -192,17 +191,17 @@ struct PickyHubMenuPicker<Value: Hashable>: View {
 // MARK: - Headings
 
 struct PickyHubPageHeader: View {
-    let title: LocalizedStringKey
-    let subtitle: LocalizedStringKey
+    let title: PickyL10nKey
+    let subtitle: PickyL10nKey
 
     var body: some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-            Text(title)
+            Text(l10n: title)
                 .pickyFont(size: PickyHubTheme.Typography.pageTitle, weight: .semibold)
                 .tracking(-0.8)
                 .foregroundColor(PickyHubTheme.Colors.textPrimary)
                 .accessibilityAddTraits(.isHeader)
-            Text(subtitle)
+            Text(l10n: subtitle)
                 .pickyFont(size: PickyHubTheme.Typography.body, weight: .regular)
                 .foregroundColor(PickyHubTheme.Colors.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -218,10 +217,10 @@ struct PickyHubPageHeader: View {
 struct PickyHubSectionHeading: View {
     let systemImage: String?
     let title: LocalizedStringKey
-    var linkTitle: LocalizedStringKey?
+    var linkTitle: PickyL10nKey?
     var linkAction: (() -> Void)?
 
-    init(systemImage: String? = nil, title: LocalizedStringKey, linkTitle: LocalizedStringKey? = nil, linkAction: (() -> Void)? = nil) {
+    init(systemImage: String? = nil, title: LocalizedStringKey, linkTitle: PickyL10nKey? = nil, linkAction: (() -> Void)? = nil) {
         self.systemImage = systemImage
         self.title = title
         self.linkTitle = linkTitle
@@ -268,7 +267,7 @@ struct PickyHubSubsectionTitle: View {
 }
 
 struct PickyHubTextLink: View {
-    let title: LocalizedStringKey
+    let title: PickyL10nKey
     let action: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovering = false
@@ -276,7 +275,7 @@ struct PickyHubTextLink: View {
 
     var body: some View {
         Button(action: action) {
-            Text(title)
+            Text(l10n: title)
                 .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
                 .foregroundColor(PickyHubTheme.Colors.action)
                 .underline(isHovering)
@@ -374,10 +373,23 @@ extension View {
 
 /// Outline pill with Action Blue text (mockup `.action-button`).
 struct PickyHubPillButton: View {
-    let title: LocalizedStringKey
+    /// Localized copy shown on the button.
+    let label: String
     var systemImage: String?
     var isBusy = false
     let action: () -> Void
+
+    init(title: PickyL10nKey, systemImage: String? = nil, isBusy: Bool = false, action: @escaping () -> Void) {
+        self.init(localizedTitle: title.resolved, systemImage: systemImage, isBusy: isBusy, action: action)
+    }
+
+    /// For copy that is already localized, such as `L10n.t(key, args...)`.
+    init(localizedTitle: String, systemImage: String? = nil, isBusy: Bool = false, action: @escaping () -> Void) {
+        label = localizedTitle
+        self.systemImage = systemImage
+        self.isBusy = isBusy
+        self.action = action
+    }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovering = false
     @FocusState private var isFocused: Bool
@@ -391,7 +403,7 @@ struct PickyHubPillButton: View {
                     Image(systemName: systemImage)
                         .pickyFont(size: 10, weight: .medium)
                 }
-                Text(title)
+                Text(pickyLocalized: label)
                     .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -483,7 +495,7 @@ struct PickyHubButton: View {
     }
 
     private var titleText: Text {
-        titleIsLiteral ? Text(verbatim: title) : Text(LocalizedStringKey(title))
+        titleIsLiteral ? Text(verbatim: title) : Text(l10n: PickyL10nKey(title))
     }
 
     private var foreground: Color {
@@ -717,7 +729,7 @@ enum PickyHubInlineStatusTone {
 struct PickyHubInlineStatus: View {
     let tone: PickyHubInlineStatusTone
     let message: String
-    var actionTitle: LocalizedStringKey?
+    var actionTitle: PickyL10nKey?
     var action: (() -> Void)?
 
     var body: some View {

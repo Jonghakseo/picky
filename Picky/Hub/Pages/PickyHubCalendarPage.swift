@@ -5,7 +5,6 @@ import SwiftUI
 struct PickyHubCalendarPage: View {
     let dependencies: PickyHubDependencies
     @ObservedObject private var catalog: PickyHubPluginCatalogViewModel
-    @ObservedObject private var navigator: PickyHubNavigator
     @ObservedObject private var reloadController: PickyPluginReloadController
     @ObservedObject private var identity: PickyMainAgentIdentityStore
     @State private var result: PickyCronJobReadResult?
@@ -15,13 +14,13 @@ struct PickyHubCalendarPage: View {
     init(dependencies: PickyHubDependencies) {
         self.dependencies = dependencies
         _catalog = ObservedObject(wrappedValue: dependencies.pluginCatalog)
-        _navigator = ObservedObject(wrappedValue: dependencies.navigator)
         _reloadController = ObservedObject(wrappedValue: dependencies.pluginReloadController)
         _identity = ObservedObject(wrappedValue: dependencies.mainAgentIdentity)
     }
 
     private var plugin: PickyHubPluginItem? { catalog.item(id: "cron") }
-    private var isActive: Bool { navigator.isWindowVisible && navigator.selectedPage == .calendar }
+    /// Only called, never observed; see `pickyHubTaskWhileActive`.
+    private var navigator: PickyHubNavigator { dependencies.navigator }
 
     var body: some View {
         ScrollView {
@@ -59,8 +58,7 @@ struct PickyHubCalendarPage: View {
             .padding(.top, PickyHubTheme.Layout.contentTopPadding)
             .padding(.bottom, PickyHubTheme.Spacing.group)
         }
-        .task(id: isActive) {
-            guard isActive else { return }
+        .pickyHubTaskWhileActive(.calendar) {
             catalog.refresh()
             while !Task.isCancelled {
                 refreshJobs()

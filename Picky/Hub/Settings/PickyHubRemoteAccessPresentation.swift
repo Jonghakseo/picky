@@ -80,7 +80,7 @@ enum PickyHubRemoteAccessStatus: Equatable {
 
     /// Only a failure offers an action: the launcher's backoff can be up to 30
     /// seconds, and a resolve failure never retries on its own.
-    var retryTitle: LocalizedStringKey? {
+    var retryTitle: PickyL10nKey? {
         if case .failed = self { return "settings.remote.status.retry" }
         return nil
     }
@@ -113,7 +113,7 @@ enum PickyHubRemotePairingAvailability: Equatable {
 
     var isAvailable: Bool { self == .available }
 
-    /// The key, not the resolved string, so rows keep using `LocalizedStringKey`.
+    /// The key, not the resolved string, so rows keep using `PickyL10nKey`.
     var detailKey: String {
         switch self {
         case .available: "settings.remote.pair.detail"

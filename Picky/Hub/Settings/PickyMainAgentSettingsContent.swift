@@ -177,8 +177,8 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
 
             PickyHubSettingsSubheading("settings.models.section.conversation") { modelColumnLabels }
             PickyHubSettingsRow(
-                titleText: Text("settings.models.mainAgent"),
-                detailText: Text("settings.models.mainAgent.detail"),
+                titleText: Text(l10n: "settings.models.mainAgent"),
+                detailText: Text(l10n: "settings.models.mainAgent.detail"),
                 controlMaxWidth: PickyHubSettingsLayout.pairedControlWidth
             ) {
                 modelPair(
@@ -200,9 +200,9 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
             }
             PickyHubSettingsRow(
                 title: "settings.field.mainAgentFastMode",
-                detail: LocalizedStringKey(isFastModeUnavailable ? "settings.field.mainAgentFastMode.unsupported" : "settings.field.mainAgentFastMode.note")
+                detail: PickyL10nKey(isFastModeUnavailable ? "settings.field.mainAgentFastMode.unsupported" : "settings.field.mainAgentFastMode.note")
             ) {
-                Toggle("settings.field.mainAgentFastMode", isOn: $mainAgentFastMode)
+                Toggle(L10n.t("settings.field.mainAgentFastMode"), isOn: $mainAgentFastMode)
                     .labelsHidden()
                     .toggleStyle(.switch)
                     .tint(PickyHubTheme.Colors.action)
@@ -251,7 +251,7 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
     private var modelBundleRow: some View {
         let current = modelChoices.bundle
         let bundles = PickyModelBundle.selectable + (current == .custom ? [.custom] : [])
-        return PickyHubSettingsRow(titleText: Text("settings.taskModels.bundle"), detailText: Self.bundleDetail(current)) {
+        return PickyHubSettingsRow(titleText: Text(l10n: "settings.taskModels.bundle"), detailText: Self.bundleDetail(current)) {
             PickyHubMenuPicker(
                 title: L10n.t("settings.taskModels.bundle"),
                 selection: Binding(
@@ -285,10 +285,10 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
 
     private static func bundleDetail(_ bundle: PickyModelBundle) -> Text {
         switch bundle {
-        case .automatic: Text("settings.modelBundle.detail.automatic")
+        case .automatic: Text(l10n: "settings.modelBundle.detail.automatic")
         case .claudeSubscription, .openAISubscription:
             Text(verbatim: L10n.t("settings.modelBundle.detail.subscription", bundleTitle(bundle)))
-        case .custom: Text("settings.modelBundle.detail.custom")
+        case .custom: Text(l10n: "settings.modelBundle.detail.custom")
         }
     }
 
@@ -299,10 +299,10 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
             ?? L10n.t("settings.taskModels.option.automatic")
         let automaticThinkingTitle = automatic?.thinkingLevel.map { L10n.t("settings.taskModels.option.automaticValue", $0.displayName) }
             ?? L10n.t("settings.taskModels.option.automatic")
-        let label = LocalizedStringKey(PickyMainTaskPresentation.tierLabelKey(tier) ?? "")
+        let label = PickyL10nKey(PickyMainTaskPresentation.tierLabelKey(tier) ?? "")
         return PickyHubSettingsRow(
-            titleText: Text(label),
-            detailText: Text(LocalizedStringKey(Self.taskTierNoteKey(tier))),
+            titleText: Text(l10n: label),
+            detailText: Text(l10n: PickyL10nKey(Self.taskTierNoteKey(tier))),
             controlMaxWidth: PickyHubSettingsLayout.pairedControlWidth,
             showsDivider: tier != PickyTaskModelPresetSettings.tiers.last
         ) {
@@ -320,7 +320,7 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
                 )
             )
             .accessibilityElement(children: .contain)
-            .accessibilityLabel(Text(label))
+            .accessibilityLabel(Text(l10n: label))
         }
     }
 
@@ -365,7 +365,7 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
             .controlSize(.small)
             .scaleEffect(0.65)
             .frame(width: DS.Spacing.space4)
-            .accessibilityLabel(Text("hud.composer.runtime.picker.loading"))
+            .accessibilityLabel(Text(l10n: "hud.composer.runtime.picker.loading"))
     }
 
     /// Column names above the model and reasoning menus. Hidden when rows stack,
@@ -375,10 +375,10 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
         if !PickyHubSettingsLayout.stacksRows(contentWidth: contentWidth, fontScale: fontScale) {
             let inset = PickyHubSettingsLayout.nativeMenuBezelOutset + PickyHubTheme.Control.horizontalInset
             HStack(spacing: DS.Spacing.space1) {
-                Text("settings.taskModels.model")
+                Text(l10n: "settings.taskModels.model")
                     .padding(.leading, inset)
                     .frame(width: PickyHubSettingsLayout.modelMenuWidth, alignment: .leading)
-                Text("settings.field.reasoningLevel")
+                Text(l10n: "settings.field.reasoningLevel")
                     .padding(.leading, inset)
                     .frame(width: PickyHubSettingsLayout.reasoningMenuWidth, alignment: .leading)
             }
@@ -406,7 +406,7 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
                 .onChange(of: screenContextScope) { _, _ in save() }
             }
             PickyHubSettingsRow(title: "settings.screenCapture.inkedOnly", detail: "settings.screenCapture.inkedOnly.detail") {
-                Toggle("settings.screenCapture.inkedOnly", isOn: $attachScreenshotsOnlyWhenInked)
+                Toggle(L10n.t("settings.screenCapture.inkedOnly"), isOn: $attachScreenshotsOnlyWhenInked)
                     .labelsHidden()
                     .toggleStyle(.switch)
                     .tint(PickyHubTheme.Colors.action)

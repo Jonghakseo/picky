@@ -29,7 +29,7 @@ struct PickyHubRemoteDevicesSection: View {
             PickyHubSettingsList {
                 PickyHubSettingsRow(
                     title: "settings.remote.pair",
-                    detail: LocalizedStringKey(availability.detailKey)
+                    detail: PickyL10nKey(availability.detailKey)
                 ) {
                     PickyHubButton(
                         title: "settings.remote.pair.action",
@@ -186,7 +186,7 @@ private struct PickyHubRemotePairingSheet: View {
         HStack(alignment: .top, spacing: PickyHubTheme.Spacing.cardInset) {
             qrCode(session)
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-                Text("settings.remote.pair.code")
+                Text(l10n: "settings.remote.pair.code")
                     .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)
                 Text(PickyRemotePairingSession.formatted(code: session.code))
@@ -224,7 +224,7 @@ private struct PickyHubRemotePairingSheet: View {
                 .frame(width: PickyHubRemoteLayout.qrSide, height: PickyHubRemoteLayout.qrSide)
                 .background(Color.white)
                 .pickyHubCard(radius: PickyHubTheme.Radius.cardCompact, fill: Color.white)
-                .accessibilityLabel(Text("settings.remote.pair.qr.accessibility"))
+                .accessibilityLabel(Text(l10n: "settings.remote.pair.qr.accessibility"))
         } else {
             PickyHubInlineStatus(tone: .warning, message: L10n.t("settings.remote.pair.qrUnavailable"))
                 .frame(width: PickyHubRemoteLayout.qrSide)
@@ -235,7 +235,7 @@ private struct PickyHubRemotePairingSheet: View {
     private func countdown(_ session: PickyRemotePairingSession) -> some View {
         let now = Date()
         HStack(spacing: PickyHubTheme.Spacing.related) {
-            Text("settings.remote.pair.expiresIn")
+            Text(l10n: "settings.remote.pair.expiresIn")
                 .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                 .foregroundColor(PickyHubTheme.Colors.textTertiary)
             Text(timerInterval: now...max(session.expiresAt, now), countsDown: true)

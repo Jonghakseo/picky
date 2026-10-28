@@ -192,12 +192,12 @@ struct PickyMainAgentNameEditor: View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
             if style == .onboarding {
                 VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-                    Text("mainAgent.name.onboarding.title")
+                    Text(l10n: "mainAgent.name.onboarding.title")
                         .pickyFont(size: PickyHubTheme.Typography.cardTitle, weight: .semibold)
                         .tracking(-0.4)
                         .foregroundColor(PickyHubTheme.Colors.textPrimary)
                         .accessibilityAddTraits(.isHeader)
-                    Text("mainAgent.name.help")
+                    Text(l10n: "mainAgent.name.help")
                         .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
                         .foregroundColor(PickyHubTheme.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -246,7 +246,7 @@ struct PickyMainAgentNameEditor: View {
             .pickyFont(size: PickyHubTheme.Typography.body, weight: .regular)
             .foregroundColor(PickyHubTheme.Colors.textPrimary)
             .focused($isFieldFocused)
-            .accessibilityLabel(Text("mainAgent.name.field"))
+            .accessibilityLabel(Text(l10n: "mainAgent.name.field"))
             .onSubmit {
                 guard !hasMarkedText else { return }
                 Task { await model.save() }

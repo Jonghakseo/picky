@@ -43,7 +43,7 @@ struct CompanionPanelFooterView: View {
                 HStack(spacing: 6) {
                     Image(systemName: primaryActionIcon)
                         .pickyFont(size: 11, weight: .medium)
-                    Text(LocalizedStringKey(primaryActionTitleKey))
+                    Text(l10n: PickyL10nKey(primaryActionTitleKey))
                         .pickyFont(size: 12, weight: .medium)
                 }
                 .foregroundColor(primaryActionForeground)
@@ -73,7 +73,7 @@ struct CompanionPanelFooterView: View {
                 }
             }
         } message: {
-            Text(LocalizedStringKey(primaryActionRequiresRestart ? "footer.restart.body" : "footer.quit.body"))
+            Text(l10n: PickyL10nKey(primaryActionRequiresRestart ? "footer.restart.body" : "footer.quit.body"))
         }
     }
 }
@@ -145,14 +145,14 @@ private struct CompanionPanelDockVisibilityButton: View {
             HStack(spacing: 6) {
                 Image(systemName: presentation.systemImage)
                     .pickyFont(size: 11, weight: .medium)
-                Text(LocalizedStringKey(presentation.titleKey))
+                Text(l10n: PickyL10nKey(presentation.titleKey))
                     .pickyFont(size: 12, weight: .medium)
             }
             .foregroundColor(DS.Colors.textSecondary)
         }
         .buttonStyle(.plain)
         .hoverAffordance()
-        .accessibilityLabel(Text(LocalizedStringKey(presentation.titleKey)))
+        .accessibilityLabel(Text(l10n: PickyL10nKey(presentation.titleKey)))
     }
 }
 

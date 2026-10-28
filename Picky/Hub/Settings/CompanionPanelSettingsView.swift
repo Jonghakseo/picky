@@ -340,7 +340,7 @@ struct CompanionPanelSettingsView: View {
             }
 
             HStack(alignment: .center, spacing: PickyHubTheme.Spacing.field) {
-                Text("settings.oauth.fallback")
+                Text(l10n: "settings.oauth.fallback")
                     .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                     .foregroundColor(supportingTextColor)
                     .fixedSize(horizontal: false, vertical: true)
@@ -369,14 +369,14 @@ struct CompanionPanelSettingsView: View {
                     }
                 )
             ) {
-                Button("settings.oauth.cancel", role: .cancel) {
+                Button(L10n.t("settings.oauth.cancel"), role: .cancel) {
                     oauthLoginController.cancelSignOutConfirmation()
                 }
-                Button("settings.oauth.disconnect", role: .destructive) {
+                Button(L10n.t("settings.oauth.disconnect"), role: .destructive) {
                     oauthLoginController.confirmSignOut(provider: provider)
                 }
             } message: {
-                Text("settings.oauth.disconnect.confirmation.message")
+                Text(l10n: "settings.oauth.disconnect.confirmation.message")
             }
     }
 
@@ -428,7 +428,7 @@ struct CompanionPanelSettingsView: View {
                 let noteKey = PickySTTProviderNote.key(for: viewModel.settings.sttProvider)
                 providerRow(
                     title: "settings.voice.provider.stt",
-                    detail: noteKey.map { LocalizedStringKey($0) },
+                    detail: noteKey.map { PickyL10nKey($0) },
                     capability: .transcription,
                     selection: $viewModel.settings.sttProvider,
                     showsDivider: true
@@ -542,7 +542,7 @@ struct CompanionPanelSettingsView: View {
                     text: $openAISTTBaseURLDraft
                 )
 
-                Text("settings.voice.openaiBaseUrlNote")
+                Text(l10n: "settings.voice.openaiBaseUrlNote")
                     .font(PickyHUDTypography.supporting)
                     .foregroundColor(supportingTextColor)
                     .fixedSize(horizontal: false, vertical: true)
@@ -599,7 +599,7 @@ struct CompanionPanelSettingsView: View {
                     text: $azureTTSEndpointDraft
                 )
 
-                Text("settings.azure.ttsUrlNote")
+                Text(l10n: "settings.azure.ttsUrlNote")
                     .font(PickyHUDTypography.supporting)
                     .foregroundColor(supportingTextColor)
                     .fixedSize(horizontal: false, vertical: true)
@@ -681,7 +681,7 @@ struct CompanionPanelSettingsView: View {
                 Image(systemName: "checkmark.circle.fill")
                     .font(PickyHUDTypography.minimumSemibold)
                     .foregroundColor(DS.Colors.successText)
-                Text("common.saved")
+                Text(l10n: "common.saved")
                     .font(PickyHUDTypography.minimumMedium)
                     .foregroundColor(DS.Colors.successText)
             }
@@ -695,7 +695,7 @@ struct CompanionPanelSettingsView: View {
         }
     }
 
-    private func azureTextField(label: LocalizedStringKey, placeholder: String, text: Binding<String>) -> some View {
+    private func azureTextField(label: PickyL10nKey, placeholder: String, text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: DS.Spacing.space2) {
             fieldLabel(label)
             TextField(placeholder, text: text)
@@ -710,7 +710,7 @@ struct CompanionPanelSettingsView: View {
         }
     }
 
-    private func azureSecureField(label: LocalizedStringKey, placeholder: String, text: Binding<String>) -> some View {
+    private func azureSecureField(label: PickyL10nKey, placeholder: String, text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: DS.Spacing.space2) {
             fieldLabel(label)
             SecureField(placeholder, text: text)
@@ -735,7 +735,7 @@ struct CompanionPanelSettingsView: View {
         )
     }
 
-    private func voiceTextField(label: LocalizedStringKey, placeholder: String, text: Binding<String>) -> some View {
+    private func voiceTextField(label: PickyL10nKey, placeholder: String, text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: DS.Spacing.space2) {
             fieldLabel(label)
             TextField(placeholder, text: text)
@@ -750,7 +750,7 @@ struct CompanionPanelSettingsView: View {
         }
     }
 
-    private func voiceSecureField(label: LocalizedStringKey, placeholder: String, text: Binding<String>) -> some View {
+    private func voiceSecureField(label: PickyL10nKey, placeholder: String, text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: DS.Spacing.space2) {
             fieldLabel(label)
             SecureField(placeholder, text: text)
@@ -770,21 +770,21 @@ struct CompanionPanelSettingsView: View {
         updateDraftStatus(for: .voice, isDirty: isVoiceDraftDirty())
     }
 
-    private func fieldLabel(_ text: LocalizedStringKey) -> some View {
-        Text(text)
+    private func fieldLabel(_ text: PickyL10nKey) -> some View {
+        Text(l10n: text)
             .font(PickyHUDTypography.labelSemibold)
             .foregroundColor(PickyHubTheme.Colors.textPrimary)
     }
 
     private func toggleRow(
-        _ title: LocalizedStringKey,
-        detail: LocalizedStringKey? = nil,
+        _ title: PickyL10nKey,
+        detail: PickyL10nKey? = nil,
         isOn: Binding<Bool>,
         isEnabled: Bool = true,
         showsDivider: Bool = true
     ) -> some View {
         PickyHubSettingsRow(title: title, detail: detail, showsDivider: showsDivider) {
-            Toggle(title, isOn: isOn)
+            Toggle(title.resolved, isOn: isOn)
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .tint(PickyHubTheme.Colors.action)
@@ -841,7 +841,7 @@ struct CompanionPanelSettingsView: View {
 
     private func providerRow(
         title: String,
-        detail: LocalizedStringKey?,
+        detail: PickyL10nKey?,
         capability: PickyVoiceProviderCapability,
         selection: Binding<PickyVoiceProviderSelection>,
         isEnabled: Bool = true,
@@ -849,7 +849,7 @@ struct CompanionPanelSettingsView: View {
         accessory: AnyView? = nil
     ) -> some View {
         PickyHubSettingsRow(
-            title: LocalizedStringKey(title),
+            title: PickyL10nKey(title),
             detail: detail,
             controlMaxWidth: PickyHubSettingsLayout.pairedControlWidth + PickyHubTheme.Spacing.field * 4,
             showsDivider: showsDivider

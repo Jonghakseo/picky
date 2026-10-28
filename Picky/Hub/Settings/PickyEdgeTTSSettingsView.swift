@@ -15,7 +15,7 @@ struct PickyEdgeTTSSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Spacing.space4) {
-            Text("settings.voice.edge.disclosure")
+            Text(l10n: "settings.voice.edge.disclosure")
                 .font(PickyHUDTypography.supporting)
                 .foregroundColor(DS.Colors.warningText)
                 .fixedSize(horizontal: false, vertical: true)
@@ -25,7 +25,7 @@ struct PickyEdgeTTSSettingsView: View {
             case .idle, .loading:
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
-                    Text("settings.voice.edge.loading")
+                    Text(l10n: "settings.voice.edge.loading")
                         .font(PickyHUDTypography.supporting)
                         .foregroundColor(style.supportingColor)
                         .pickyHubSelectableText()
@@ -40,7 +40,7 @@ struct PickyEdgeTTSSettingsView: View {
                     .foregroundColor(DS.Colors.destructiveText)
                     .fixedSize(horizontal: false, vertical: true)
                     .pickyHubSelectableText()
-                Button("settings.voice.edge.retry") { catalog.refresh() }
+                Button(L10n.t("settings.voice.edge.retry")) { catalog.refresh() }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
             case .loaded:

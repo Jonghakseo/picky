@@ -18,18 +18,18 @@ struct CompanionPanelPrerequisitesCopyView: View {
     /// future entry point can share the same blurb without copy duplication.
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("prereq.copy.runsLocally")
+            Text(l10n: "prereq.copy.runsLocally")
                 .pickyFont(size: 12, weight: usesHubTypography ? .regular : .bold)
                 .foregroundColor(DS.Colors.textSecondary)
                 .pickyHubSelectableText()
 
-            Text("prereq.copy.contextHandoff")
+            Text(l10n: "prereq.copy.contextHandoff")
                 .pickyFont(size: 11)
                 .foregroundColor(DS.Colors.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
                 .pickyHubSelectableText()
 
-            Text("prereq.copy.noAccount")
+            Text(l10n: "prereq.copy.noAccount")
                 .pickyFont(size: 11)
                 .foregroundColor(DS.Colors.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -46,7 +46,7 @@ struct CompanionPanelPrerequisitesView: View {
     var body: some View {
         VStack(spacing: 2) {
             if !usesHubTypography {
-                Text("prereq.heading")
+                Text(l10n: "prereq.heading")
                     .pickyFont(size: 10, weight: .semibold, design: .rounded)
                     .foregroundColor(DS.Colors.textTertiary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -75,7 +75,7 @@ struct CompanionPanelPrerequisitesView: View {
                     .foregroundColor(isGranted ? DS.Colors.textTertiary : DS.Colors.warningText)
                     .frame(width: 16)
 
-                Text("prereq.accessibility.title")
+                Text(l10n: "prereq.accessibility.title")
                     .pickyFont(size: 13, weight: .medium)
                     .foregroundColor(DS.Colors.textSecondary)
             }
@@ -87,7 +87,7 @@ struct CompanionPanelPrerequisitesView: View {
                     Circle()
                         .fill(DS.Colors.success)
                         .frame(width: 6, height: 6)
-                    Text("common.granted")
+                    Text(l10n: "common.granted")
                         .pickyFont(size: 11, weight: .medium)
                         .foregroundColor(DS.Colors.successText)
                 }
@@ -98,7 +98,7 @@ struct CompanionPanelPrerequisitesView: View {
                         // on first attempt, then opens System Settings on subsequent attempts.
                         WindowPositionManager.requestAccessibilityPermission()
                     }) {
-                        Text("common.grant")
+                        Text(l10n: "common.grant")
                             .pickyFont(size: 11, weight: .semibold)
                             .foregroundColor(DS.Colors.textOnAccent)
                             .padding(.horizontal, 10)
@@ -118,7 +118,7 @@ struct CompanionPanelPrerequisitesView: View {
                         WindowPositionManager.revealAppInFinder()
                         WindowPositionManager.openAccessibilitySettings()
                     }) {
-                        Text("common.findApp")
+                        Text(l10n: "common.findApp")
                             .pickyFont(size: 11, weight: .semibold)
                             .foregroundColor(DS.Colors.textSecondary)
                             .padding(.horizontal, 10)
@@ -146,7 +146,7 @@ struct CompanionPanelPrerequisitesView: View {
                     .frame(width: 16)
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("prereq.screenRecording.title")
+                    Text(l10n: "prereq.screenRecording.title")
                         .pickyFont(size: 13, weight: .medium)
                         .foregroundColor(DS.Colors.textSecondary)
 
@@ -164,7 +164,7 @@ struct CompanionPanelPrerequisitesView: View {
                     Circle()
                         .fill(DS.Colors.success)
                         .frame(width: 6, height: 6)
-                    Text("common.granted")
+                    Text(l10n: "common.granted")
                         .pickyFont(size: 11, weight: .medium)
                         .foregroundColor(DS.Colors.successText)
                 }
@@ -175,7 +175,7 @@ struct CompanionPanelPrerequisitesView: View {
                     // on subsequent attempts.
                     WindowPositionManager.requestScreenRecordingPermission()
                 }) {
-                    Text("common.grant")
+                    Text(l10n: "common.grant")
                         .pickyFont(size: 11, weight: .semibold)
                         .foregroundColor(DS.Colors.textOnAccent)
                         .padding(.horizontal, 10)
@@ -201,7 +201,7 @@ struct CompanionPanelPrerequisitesView: View {
                     .foregroundColor(isGranted ? DS.Colors.textTertiary : DS.Colors.warningText)
                     .frame(width: 16)
 
-                Text("prereq.screenContent.title")
+                Text(l10n: "prereq.screenContent.title")
                     .pickyFont(size: 13, weight: .medium)
                     .foregroundColor(DS.Colors.textSecondary)
             }
@@ -213,7 +213,7 @@ struct CompanionPanelPrerequisitesView: View {
                     Circle()
                         .fill(DS.Colors.success)
                         .frame(width: 6, height: 6)
-                    Text("common.granted")
+                    Text(l10n: "common.granted")
                         .pickyFont(size: 11, weight: .medium)
                         .foregroundColor(DS.Colors.successText)
                 }
@@ -221,7 +221,7 @@ struct CompanionPanelPrerequisitesView: View {
                 Button(action: {
                     permissions.requestScreenContent()
                 }) {
-                    Text("common.grant")
+                    Text(l10n: "common.grant")
                         .pickyFont(size: 11, weight: .semibold)
                         .foregroundColor(DS.Colors.textOnAccent)
                         .padding(.horizontal, 10)
@@ -247,7 +247,7 @@ struct CompanionPanelPrerequisitesView: View {
                     .foregroundColor(isGranted ? DS.Colors.textTertiary : DS.Colors.warningText)
                     .frame(width: 16)
 
-                Text("prereq.microphone.title")
+                Text(l10n: "prereq.microphone.title")
                     .pickyFont(size: 13, weight: .medium)
                     .foregroundColor(DS.Colors.textSecondary)
             }
@@ -259,7 +259,7 @@ struct CompanionPanelPrerequisitesView: View {
                     Circle()
                         .fill(DS.Colors.success)
                         .frame(width: 6, height: 6)
-                    Text("common.granted")
+                    Text(l10n: "common.granted")
                         .pickyFont(size: 11, weight: .medium)
                         .foregroundColor(DS.Colors.successText)
                 }
@@ -286,7 +286,7 @@ struct CompanionPanelPrerequisitesView: View {
                         }
                     }
                 }) {
-                    Text("common.grant")
+                    Text(l10n: "common.grant")
                         .pickyFont(size: 11, weight: .semibold)
                         .foregroundColor(DS.Colors.textOnAccent)
                         .padding(.horizontal, 10)
@@ -328,7 +328,7 @@ struct CompanionPanelPrerequisitesView: View {
                     Circle()
                         .fill(DS.Colors.success)
                         .frame(width: 6, height: 6)
-                    Text("common.granted")
+                    Text(l10n: "common.granted")
                         .pickyFont(size: 11, weight: .medium)
                         .foregroundColor(DS.Colors.successText)
                 }
@@ -338,7 +338,7 @@ struct CompanionPanelPrerequisitesView: View {
                         NSWorkspace.shared.open(url)
                     }
                 }) {
-                    Text("common.grant")
+                    Text(l10n: "common.grant")
                         .pickyFont(size: 11, weight: .semibold)
                         .foregroundColor(DS.Colors.textOnAccent)
                         .padding(.horizontal, 10)
@@ -381,11 +381,11 @@ struct CompanionPanelAIAccountPrerequisiteRow: View {
                     .frame(width: 16)
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("prereq.aiAccount.title")
+                    Text(l10n: "prereq.aiAccount.title")
                         .pickyFont(size: 13, weight: .medium)
                         .foregroundColor(DS.Colors.textSecondary)
 
-                    Text("prereq.aiAccount.detail.missing")
+                    Text(l10n: "prereq.aiAccount.detail.missing")
                         .pickyFont(size: 10)
                         .foregroundColor(DS.Colors.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -396,7 +396,7 @@ struct CompanionPanelAIAccountPrerequisiteRow: View {
             Spacer()
 
             Button(action: connectAccount) {
-                Text("hud.error.connectAccount")
+                Text(l10n: "hud.error.connectAccount")
                     .pickyFont(size: 11, weight: .semibold)
                     .foregroundColor(DS.Colors.textOnAccent)
                     .padding(.horizontal, Metrics.actionHorizontalInset)
@@ -408,7 +408,7 @@ struct CompanionPanelAIAccountPrerequisiteRow: View {
             }
             .buttonStyle(.plain)
             .hoverAffordance()
-            .accessibilityLabel(Text("hud.error.connectAccount.accessibilityLabel"))
+            .accessibilityLabel(Text(l10n: "hud.error.connectAccount.accessibilityLabel"))
         }
         .padding(.vertical, Metrics.rowVerticalInset)
     }

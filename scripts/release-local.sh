@@ -11,7 +11,8 @@
 #
 # Usage:
 #   scripts/release-local.sh <tag> [--notes-file FILE] [--title TITLE]
-#                            [--ui-gate-run RUN_ID] [--publish-only | --build-only]
+#                            [--ui-gate-run RUN_ID | --local-ui-gate LOG]
+#                            [--publish-only | --build-only]
 #
 #   <tag>           Pushed tag: X.Y.Z (stable), X.Y.Z-beta.N, or X.Y.Z-alpha.N.
 #   --notes-file    Release notes for a GitHub Release that does not exist yet.
@@ -19,6 +20,11 @@
 #   --ui-gate-run   Reuse an existing isolated-ui-tests run for this tag
 #                   instead of dispatching a new one. On a beta/alpha tag it
 #                   opts into waiting for that run.
+#   --local-ui-gate Accept a passing UI-effect gate run on this Mac instead of
+#                   GitHub (see runbook/release.md "UI gate without GitHub").
+#                   Only when the user explicitly allows it for this release.
+#                   The log must name this tag's commit and end in a pass;
+#                   the release notes and Slack say the gate ran locally.
 #   --publish-only  Skip the build and publish the artifacts a previous run left
 #                   in the release worktree (after a publish-step failure).
 #   --build-only    Build, notarize, and sign the update zip, then stop. No UI
@@ -68,6 +74,7 @@ tag=""
 notes_file=""
 title=""
 ui_gate_run=""
+local_ui_gate=""
 publish_only=false
 build_only=false
 while [[ $# -gt 0 ]]; do
@@ -75,6 +82,7 @@ while [[ $# -gt 0 ]]; do
     --notes-file) notes_file="$2"; shift 2 ;;
     --title) title="$2"; shift 2 ;;
     --ui-gate-run) ui_gate_run="$2"; shift 2 ;;
+    --local-ui-gate) local_ui_gate="$2"; shift 2 ;;
     --publish-only) publish_only=true; shift ;;
     --build-only) build_only=true; shift ;;
     -h|--help) sed -n '2,34p' "$0"; exit 0 ;;
@@ -88,6 +96,10 @@ if [[ -n "${notes_file}" ]]; then
   notes_file="$(cd "$(dirname "${notes_file}")" && pwd)/$(basename "${notes_file}")"
 fi
 title="${title:-${tag}}"
+if [[ -n "${ui_gate_run}" && -n "${local_ui_gate}" ]]; then
+  die "--ui-gate-run and --local-ui-gate are mutually exclusive"
+fi
+[[ -z "${local_ui_gate}" || -f "${local_ui_gate}" ]] || die "local UI gate log not found: ${local_ui_gate}"
 if [[ "${publish_only}" == true && "${build_only}" == true ]]; then
   die "--publish-only and --build-only are mutually exclusive"
 fi
@@ -144,6 +156,8 @@ trap 'rm -rf "${LOCK_DIR}"' EXIT
 # --- UI gate (remote, runs while we build) ----------------------------------
 if [[ "${build_only}" == true ]]; then
   echo "build-only: skipping the UI gate" >&2
+elif [[ -n "${local_ui_gate}" ]]; then
+  echo "UI gate: using the local run in ${local_ui_gate}" >&2
 elif [[ "${channel}" != stable && -z "${ui_gate_run}" ]]; then
   echo "${channel}: skipping the UI gate (stable releases only)" >&2
 elif [[ -z "${ui_gate_run}" ]]; then
@@ -335,12 +349,25 @@ if [[ -n "${ui_gate_run}" ]]; then
     || die "isolated UI gate failed: https://github.com/${repo}/actions/runs/${ui_gate_run}"
   [[ "$(gh run view "${ui_gate_run}" -R "${repo}" --json conclusion --jq .conclusion)" == success ]] \
     || die "isolated UI gate did not succeed"
+elif [[ -n "${local_ui_gate}" ]]; then
+  # Written by the wrapper in runbook/release.md: the header names the tag and
+  # its commit, the footer records the gate's exit status.
+  tag_commit="$(git -C "${POLICY_ROOT}" rev-parse "${tag}^{commit}")"
+  grep -qF "local UI gate: tag ${tag} ${tag_commit}" "${local_ui_gate}" \
+    || die "${local_ui_gate} is not a local UI gate run of ${tag} (${tag_commit})"
+  grep -qF "isolated UI checks passed." "${local_ui_gate}" && grep -qE '^local UI gate exit=0 ' "${local_ui_gate}" \
+    || die "the local UI gate in ${local_ui_gate} did not pass"
 elif [[ "${channel}" == stable ]]; then
   die "stable releases need the isolated UI gate"
 fi
 gate_text="UI gate skipped (${channel})"
+gate_note="skipped (${channel})"
 if [[ -n "${ui_gate_run}" ]]; then
   gate_text="<https://github.com/${repo}/actions/runs/${ui_gate_run}|UI gate run>"
+  gate_note="https://github.com/${repo}/actions/runs/${ui_gate_run}"
+elif [[ -n "${local_ui_gate}" ]]; then
+  gate_text="UI gate ran locally on the release Mac, not on GitHub"
+  gate_note="ran locally on the release Mac, not on a GitHub-hosted VM"
 fi
 
 # --- Publish -----------------------------------------------------------------
@@ -419,6 +446,7 @@ cat > "${notes_dir}/block.md" <<EOF
 - Git SHA: $(m git_sha)
 - SHA256: \`$(m sha256)\`
 - Apple notary submission ID: \`$(m dmg_submission_id)\`
+- UI gate: ${gate_note}
 
 Install:
 1. Double-click the dmg to mount it.

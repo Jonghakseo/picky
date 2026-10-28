@@ -24,6 +24,7 @@ final class PickyAsyncOwnerControlCoordinator: PickyAsyncTaskControlling {
     private weak var router: PickyAgentClientRouter?
     private let asyncControlTransport: PickyAsyncControlTransport
     private let asyncControlState = PickyAsyncSessionControlState()
+    private var restoreWaiters: [String: [UUID: CheckedContinuation<Bool, Never>]] = [:]
     init(router: PickyAgentClientRouter, transport: PickyAsyncControlTransport) {
         self.router = router
         self.asyncControlTransport = transport
@@ -32,6 +33,27 @@ final class PickyAsyncOwnerControlCoordinator: PickyAsyncTaskControlling {
     func blocksInput(sessionID: String) -> Bool {
         asyncControlState.restoring.contains(sessionID) || asyncControlState.releases[sessionID] != nil
             || asyncControlState.deletions[sessionID] != nil
+    }
+
+    /// Input typed into a Pickle whose restore is still running waits for it instead of being refused: the dock shows
+    /// the card as soon as the user restores it, before the owner confirms. True when nothing is restoring or the
+    /// restore succeeded; false when it failed, was dropped, or did not settle within the control timeout.
+    func awaitRestore(sessionID: String) async -> Bool {
+        guard asyncControlState.restoring.contains(sessionID) else { return true }
+        let waiterID = UUID()
+        let timeout = asyncControlTransport.timeoutNanoseconds
+        return await withCheckedContinuation { continuation in
+            restoreWaiters[sessionID, default: [:]][waiterID] = continuation
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: timeout)
+                self?.restoreWaiters[sessionID]?.removeValue(forKey: waiterID)?.resume(returning: false)
+            }
+        }
+    }
+
+    private func settleRestore(sessionID: String, restored: Bool) {
+        asyncControlState.restoring.remove(sessionID)
+        restoreWaiters.removeValue(forKey: sessionID)?.values.forEach { $0.resume(returning: restored) }
     }
 
     func beginDeletion(sessionID: String) {
@@ -239,7 +261,7 @@ final class PickyAsyncOwnerControlCoordinator: PickyAsyncTaskControlling {
         asyncControlState.archiveChoices[sessionID] = nil
         asyncControlState.restores[sessionID] = nil
         for key in ["archive-prepare", "archive-execute", "release-cancel"] { asyncControlState.commands["\(key):\(sessionID)"] = nil }
-        asyncControlState.restoring.remove(sessionID)
+        settleRestore(sessionID: sessionID, restored: false)
     }
 
     func restoreAsyncSession(sessionID: String) async throws {
@@ -254,7 +276,7 @@ final class PickyAsyncOwnerControlCoordinator: PickyAsyncTaskControlling {
         catch {
             if !(error is CancellationError) {
                 // The failed restore is over. The archive stands, and the release that follows an archive runs again.
-                asyncControlState.restoring.remove(sessionID)
+                settleRestore(sessionID: sessionID, restored: false)
                 _ = try? await releaseArchivedAsyncSession(sessionID: sessionID)
             }
             throw error
@@ -296,7 +318,7 @@ final class PickyAsyncOwnerControlCoordinator: PickyAsyncTaskControlling {
             throw PickyAgentClientRouterError.bridgeCommandRejected(rejection.message)
         }
         asyncControlState.restores[sessionID] = nil
-        asyncControlState.restoring.remove(sessionID)
+        settleRestore(sessionID: sessionID, restored: true)
         return envelope.id
     }
 

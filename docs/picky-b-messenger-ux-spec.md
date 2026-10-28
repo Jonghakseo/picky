@@ -2,6 +2,7 @@
 
 - 버전: UX 명세 B.07, 2026-09-25 (KST). HTML 목업은 B.06 유지.
 - 기준: [기획서 B 0.8](./picky-grok-bot-port-prd-b.md), 기존 목업 피드백과 사용자 화면 맥락 전달 계약
+- B 0.9 범위: 이 명세는 B 0.8 기준으로 썼다. B 0.9가 보류한 화면(그룹 대화, 에이전트 간 대화, 스레드·반응, 대화 검색, 컴퓨터 환경의 Linux·browser 선택)은 다시 열 때의 참고로 남는다. 범위와 순서는 [기획서 B 0절](./picky-grok-bot-port-prd-b.md#0-b-09-범위를-줄이고-순서를-바꾼다)이 우선한다.
 - [에이전트 간 대화](./prototypes/picky-b-messenger/agent-conversation.html) · [대화 검색](./prototypes/picky-b-messenger/chat-picker.html)
 - [클릭 목업](./prototypes/picky-b-messenger/index.html) · [예약 전송 파트](./prototypes/picky-b-messenger/schedule-message.html) · [PR 링크 대상](./prototypes/picky-b-messenger/pull-request.html)
 - [피클 관리](./prototypes/picky-b-messenger/bot-overview.html) · [설정](./prototypes/picky-b-messenger/bot-settings.html) · [루틴 편집](./prototypes/picky-b-messenger/routine-editor.html) · [컴퓨터 환경](./prototypes/picky-b-messenger/computer-settings.html)

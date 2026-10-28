@@ -160,4 +160,4 @@ flowchart LR
 
 ## 8. 기획서 B와의 관계
 
-[기획서 B](./picky-grok-bot-port-prd-b.md)는 Picky 전용 내장 런타임과 Picky 인증을 전제로 한다. AI 티어의 Picky 모델 제공자는 그 전제의 첫 구현이다. 중계 서버는 B의 F25(모바일에서 같은 팀 제어)를 일반 사용자도 쓸 수 있게 한다. 분석의 `pickle_reused`, `request_sent`의 입구 속성은 B의 지속형 Pickle과 메신저 중심 화면이 실제로 쓰이는지 판단하는 근거다. 이 문서는 B의 범위나 일정을 정하지 않는다.
+[기획서 B](./picky-grok-bot-port-prd-b.md)는 Picky 전용 내장 런타임과 Picky 인증을 전제로 한다. AI 티어의 Picky 모델 제공자는 그 전제의 첫 구현이다. 중계 서버는 B의 F25(모바일에서 같은 팀 제어)를 일반 사용자도 쓸 수 있게 한다. 분석의 `pickle_reused`, `request_sent`의 입구 속성은 B의 지속형 Pickle과 메신저 중심 화면이 실제로 쓰이는지 판단하는 근거다. B 0.9는 이 문서의 단계와 B의 구현 단계를 맞췄다. 분석이 B의 단계 0, 앱 로그인과 AI 티어가 B의 단계 3(전용 런타임)과 같은 시기, 중계 서버가 B의 단계 4다([B §13.2](./picky-grok-bot-port-prd-b.md#132-구현-순서)). B의 기능 범위는 B가 정한다.

@@ -35,6 +35,12 @@ final class PickyAsyncOwnerControlCoordinator: PickyAsyncTaskControlling {
             || asyncControlState.deletions[sessionID] != nil
     }
 
+    /// Whether a follow-up or steer may go to this Pickle now. A restore shows the card before the owner confirms it,
+    /// so input typed meanwhile waits for that restore; a failed restore, release, or deletion refuses it.
+    func admitsInput(sessionID: String) async -> Bool {
+        await awaitRestore(sessionID: sessionID) && !blocksInput(sessionID: sessionID)
+    }
+
     /// Input typed into a Pickle whose restore is still running waits for it instead of being refused: the dock shows
     /// the card as soon as the user restores it, before the owner confirms. True when nothing is restoring or the
     /// restore succeeded; false when it failed, was dropped, or did not settle within the control timeout.

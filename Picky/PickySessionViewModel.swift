@@ -1463,21 +1463,13 @@ final class PickySessionListViewModel: ObservableObject {
         // session (1.5 to 2 seconds), so the card moves first and goes back only if the restore fails.
         archiveCoordinator.beginRestoreIntent(sessionID: sessionID)
         commitUnarchive(sessionID: sessionID, sendIntent: false)
-        Task { @MainActor in
-            do {
-                try await self.archiveCoordinator.restore(sessionID: sessionID, client: self.client)
-                self.archiveCoordinator.endRestoreIntent(sessionID: sessionID)
-            } catch {
-                self.archiveCoordinator.record(error, sessionID: sessionID)
-                self.revertFailedRestore(sessionID: sessionID)
-            }
+        archiveCoordinator.restoreShownSession(sessionID: sessionID, client: client) { [weak self] in
+            self?.revertFailedRestore(sessionID: sessionID)
         }
     }
 
-    /// Puts a Pickle whose restore failed back among the archived ones, unless a projection or a newer archive or
-    /// deletion already settled where it belongs.
+    /// Puts a Pickle whose restore failed back among the archived ones.
     private func revertFailedRestore(sessionID: String) {
-        guard archiveCoordinator.endRestoreIntent(sessionID: sessionID) else { return }
         beginDockStateMutation()
         defer { endDockStateMutation() }
 

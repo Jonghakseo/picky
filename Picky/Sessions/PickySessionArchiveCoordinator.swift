@@ -124,6 +124,19 @@ final class PickySessionArchiveCoordinator: ObservableObject {
         if tracked { client.asyncTaskControl?.invalidateAsyncArchiveIntent(sessionID: sessionID) }
     }
 
+    /// Restores a Pickle whose card already moved (`beginRestoreIntent`). `revert` runs only when the restore failed
+    /// and no projection or newer archive or deletion has settled where the card belongs.
+    func restoreShownSession(sessionID: String, client: any PickyAgentClient, revert: @escaping @MainActor () -> Void) {
+        Task { @MainActor in
+            do {
+                try await restore(sessionID: sessionID, client: client)
+                endRestoreIntent(sessionID: sessionID)
+            } catch {
+                if endRestoreIntent(sessionID: sessionID) { revert() }
+            }
+        }
+    }
+
     func restore(sessionID: String, client: any PickyAgentClient) async throws {
         guard let control = client.asyncTaskControl else { throw PickyAsyncControlError.unsupported }
         states[sessionID] = .pending

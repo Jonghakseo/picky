@@ -24,29 +24,29 @@ import TryPicky from "../../../../components/blog/TryPicky.astro";
 
 ## 피벗 테이블을 못 찾던 날, ChatGPT에 먼저 물었어요
 
-시트를 맨 앞에 두고 Command 키 두 개를 같이 누르면 ChatGPT가 그 창을 찍어 새 대화에 붙여요. 이게 Appshot이에요. 캡처 도구를 따로 열 필요가 없어서 처음 써 봤을 때 꽤 반가웠어요.
-
-{/* 촬영 규칙: .agents/skills/picky-blog/SKILL.md "경쟁 제품 화면". 찍은 날짜로 capturedOn을 바꿔요. */}
+시트를 맨 앞에 두고 Command 키 두 개를 같이 누르면 ChatGPT가 그 창을 찍어 Work 입력창에 붙여요. 이게 Appshot이에요. 캡처 도구를 따로 열 필요가 없어서 처음 써 봤을 때 꽤 반가웠어요.
 
 <Figure
-	src="/images/blog/picky-vs-chatgpt-desktop/chatgpt-appshot-ko.gif"
-	alt="매출표 창을 앞에 두고 Command 키 두 개를 누르자 ChatGPT 데스크톱 앱의 새 대화에 그 창이 Appshot으로 첨부되는 과정"
+	src="/images/blog/picky-vs-chatgpt-desktop/chatgpt-appshot.gif"
+	alt="매출표 창을 앞에 두고 Command 키 두 개를 누르자 화면이 ChatGPT 데스크톱 앱으로 바뀌고, Work 입력창에 매출표가 Appshot으로 첨부되는 과정"
 	capturedFrom="ChatGPT 데스크톱 앱"
 	capturedOn="2026-10-28"
 >
-	Command 키 두 개를 누르면 맨 앞 창이 대화에 붙어요.
+	Command 키 두 개를 누르면 맨 앞 창이 ChatGPT 입력창에 붙어요.
 </Figure>
 
-“거래처별 매출 합계는 어떻게 내?”라고 물으면 답은 ChatGPT 창에 와요. 답을 다 읽고 나면 시트로 돌아가 메뉴를 찾아야 해요. 메뉴 이름을 기억해 두고 창을 바꾸다 보면, 몇 번째 단계까지 했는지 헷갈려서 ChatGPT 창을 다시 열기도 했어요.
+“거래처별 매출 합계는 어떻게 내?”라고 물으면 답은 ChatGPT 창에 와요. 첨부한 시트를 보고 선택 범위까지 짚어 줘서 답 자체는 꼼꼼했어요. 다만 ChatGPT 창이 화면을 덮고 있으니, 답을 다 읽고 나면 시트로 돌아가 메뉴를 찾아야 해요. 메뉴 이름을 기억해 두고 창을 바꾸다 보면, 몇 번째 단계까지 했는지 헷갈려서 ChatGPT 창을 다시 열기도 했어요.
 
 <Figure
-	src="/images/blog/picky-vs-chatgpt-desktop/chatgpt-answer-ko.png"
-	alt="Appshot이 첨부된 ChatGPT 대화에 거래처별 합계를 내는 방법이 답으로 나와 있고, 뒤로 매출표 창이 보이는 화면"
+	src="/images/blog/picky-vs-chatgpt-desktop/chatgpt-answer.png"
+	alt="매출표 Appshot과 “거래처별 매출 합계는 어떻게 내?”라는 질문 아래, ChatGPT가 삽입, 피벗 테이블 순서와 행·값 설정을 단계별로 답한 화면"
 	capturedFrom="ChatGPT 데스크톱 앱"
 	capturedOn="2026-10-28"
 >
 	답은 ChatGPT 창에서 읽고, 메뉴는 시트로 돌아가서 찾아요.
 </Figure>
+
+Picky도 같이 쓰고 있다면 하나 미리 바꿔 두세요. 왼쪽과 오른쪽 Command를 같이 누르는 건 Picky에서도 Pickle을 여는 기본 단축키예요. 저는 Picky Hub의 설정에서 Pickle 열기 단축키를 다른 키로 바꿔 두고 썼어요.
 
 알아 둘 점도 하나 있어요. OpenAI 문서에 따르면 Google Sheets 같은 일부 웹 앱에서는 Appshot이 보이는 화면 이미지만 받고, 문서 전체나 화면 밖 내용은 받지 못할 수 있어요. 메뉴 위치를 물을 때는 보이는 화면으로 충분했어요. 시트 전체를 읽혀야 하는 질문이라면 이 점을 기억해 두는 게 좋아요.
 

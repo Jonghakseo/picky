@@ -12,6 +12,12 @@ export const collections = {
 				releaseDate: z.coerce.date().optional(),
 				// Blog posts (src/content/docs/blog/<slug>.md and ko/blog/<slug>.md).
 				publishedDate: z.coerce.date().optional(),
+				// Landing screenshot used as the page's og:image, such as "03-annotate.jpg"
+				// (taken from public/images/ or public/images/ko/). All are 1920x1200.
+				cover: z
+					.string()
+					.regex(/^[\w-]+\.jpg$/)
+					.optional(),
 			}),
 		}),
 	}),

@@ -98,9 +98,9 @@ GTM에 태그를 추가하는 일은 사이트 코드를 고치지 않아도 수
 
 ### 3.6.1 블로그 글
 
-형식과 frontmatter는 README "Writing a blog post"를 따른다.
+형식, frontmatter, 글에 쓰는 컴포넌트와 이미지 규칙은 README "Writing a blog post"를 따른다. 다른 제품의 화면은 캡처하거나 다시 그리지 않고, 공식 문서에 나온 흐름을 `FlowCompare`로 보여 준다.
 
-1. en(`src/content/docs/blog/<slug>.md`)과 ko(`src/content/docs/ko/blog/<slug>.md`)를 함께 쓰고 `draft: true`로 둔다. `pnpm dev`에서만 보이고 운영 빌드에서는 빠진다.
+1. en(`src/content/docs/blog/<slug>.mdx`)과 ko(`src/content/docs/ko/blog/<slug>.mdx`)를 함께 쓰고 `draft: true`로 둔다. `pnpm dev`에서만 보이고 운영 빌드에서는 빠진다.
 2. 다른 제품에 관한 문장은 그 제품의 공식 문서로 확인하고, 글 끝 출처 목록에 링크와 확인 날짜를 남긴다. 확인한 날짜는 frontmatter `lastUpdated`에도 쓴다. 비교 글에는 상대 제품이 더 맞는 경우를 함께 쓴다.
 3. Picky에 관한 문장은 사용 설명서와 [UX Writing Guide](../design/UX_WRITING.md)가 허용하는 범위만 쓴다. 버튼·메뉴 이름은 `Localizable.xcstrings`와 맞춘다.
 4. 사용자가 검토를 마치면 두 파일에서 `draft`를 지운다. 첫 글이면 `blog/index.mdx` 두 개에서도 지우고 랜딩 내비게이션에 블로그 링크를 추가한다. 그다음 2절 절차대로 점검하고 배포한다.

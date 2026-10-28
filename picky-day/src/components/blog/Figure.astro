@@ -1,0 +1,90 @@
+---
+// A screenshot or animation in a blog post, in the page's language. Give
+// exactly one source:
+//
+// - `guide`: a Hub guide media name without language or extension, such as
+//   "native-guide-voice-2" or "guide-screen-context-1". Served as WebP from
+//   /guides-media/ (generated from Picky/Resources/HubGuides at build time).
+// - `screenshot`: a landing screenshot such as "03-annotate.jpg", from
+//   /images/ (en) or /images/ko/ (ko).
+// - `src`: any other file under public/, such as /images/blog/<slug>/x.png
+//   (the same file for both languages). The build's WebP copy is used when it
+//   exists.
+//
+// The default slot becomes the caption. Width and height come from the file,
+// so the page does not shift while images load, and a missing file fails the
+// build instead of shipping a broken image.
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import sharp from "sharp";
+
+interface Props {
+	guide?: string;
+	screenshot?: string;
+	src?: string;
+	alt: string;
+	/** Load right away instead of lazily; use for an image near the top. */
+	eager?: boolean;
+}
+
+const { guide, screenshot, src, alt, eager = false } = Astro.props;
+const lang = Astro.locals.starlightRoute.lang === "ko" ? "ko" : "en";
+// Astro bundles components, so import.meta.url does not point into src/.
+// Every build and dev command runs from the site root.
+const publicDir = join(process.cwd(), "public");
+const exists = (path: string) => existsSync(join(publicDir, path));
+
+function resolve(): string {
+	if ([guide, screenshot, src].filter(Boolean).length !== 1) {
+		throw new Error(`Figure "${alt}": give exactly one of guide, screenshot, or src.`);
+	}
+	if (guide) {
+		const localized = `/guides-media/${guide}-${lang}.webp`;
+		return exists(localized) ? localized : `/guides-media/${guide}-en.webp`;
+	}
+	if (screenshot) return `/images/${lang === "ko" ? "ko/" : ""}${screenshot.replace(/\.jpe?g$/i, ".webp")}`;
+	const webp = src!.replace(/\.(gif|png|jpe?g)$/i, ".webp");
+	return exists(webp) ? webp : src!;
+}
+
+const file = resolve();
+if (!exists(file)) throw new Error(`Figure "${alt}": ${file} does not exist under public/.`);
+const meta = await sharp(join(publicDir, file)).metadata();
+// Animated images report every frame stacked in `height`; one frame is `pageHeight`.
+const width = meta.width;
+const height = meta.pageHeight ?? meta.height;
+---
+
+<figure class="blog-figure">
+	<a href={file} aria-label={lang === "ko" ? `${alt} 크게 보기` : `View larger: ${alt}`}>
+		<img src={file} alt={alt} width={width} height={height} loading={eager ? undefined : "lazy"} decoding="async" />
+	</a>
+	{
+		Astro.slots.has("default") && (
+			<figcaption>
+				<slot />
+			</figcaption>
+		)
+	}
+</figure>
+
+<style>
+	.blog-figure {
+		margin-block: 1.5rem;
+	}
+	.blog-figure img {
+		display: block;
+		width: 100%;
+		height: auto;
+		border-radius: 0.5rem;
+		border: 1px solid var(--sl-color-hairline);
+	}
+	.blog-figure figcaption {
+		margin-top: 0.5rem;
+		color: var(--sl-color-gray-3);
+		font-size: var(--sl-text-sm);
+	}
+	.blog-figure figcaption :global(p) {
+		margin: 0;
+	}
+</style>

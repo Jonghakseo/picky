@@ -1,0 +1,20 @@
+---
+// Puts two or three <Figure>s side by side on wide screens, stacked on narrow
+// ones. Use it for consecutive steps, such as asking and then the answer.
+---
+
+<div class="blog-figure-row">
+	<slot />
+</div>
+
+<style>
+	.blog-figure-row {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+		gap: 1rem;
+		margin-block: 1.5rem;
+	}
+	.blog-figure-row > :global(.blog-figure) {
+		margin: 0;
+	}
+</style>

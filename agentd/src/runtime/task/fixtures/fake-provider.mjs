@@ -169,6 +169,16 @@ export default function fakeProvider(pi) {
                 verification: ["poc fixture"],
               },
             });
+          } else if (parsed.verb === "CODEMODE") {
+            // Calls each named tool from a codemode script and returns their outputs joined.
+            const names = JSON.stringify(parsed.args);
+            emitToolCall({
+              id: `codemode-${Date.now()}`,
+              name: "codemode",
+              arguments: {
+                code: `const out = []; for (const name of ${names}) { try { out.push(JSON.stringify(await tools[name]({}))); } catch (error) { out.push("ERR " + name + ": " + error.message); } } return out.join(" | ");`,
+              },
+            });
           } else if (parsed.verb === "DELEGATE") {
             emitToolCall({ id: `delegate-${Date.now()}`, name: "subagent", arguments: { command: "subagent run" } });
           } else if (parsed.verb === "FAIL") {

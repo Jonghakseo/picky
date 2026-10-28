@@ -6,7 +6,8 @@
  * project), so a server configured for Pi works in Picky too.
  *
  * Picky adds one key of its own to a server entry: `"pickyScope": "main"` limits the server to
- * the main Picky agent. Without it, the main agent and every Pickle connect to the server. Pi
+ * the main Picky agent and the Tasks it runs. Without it, the main agent, its Tasks, and every
+ * Pickle connect to the server. Pi
  * validates server entries without rejecting unknown keys and keeps them when it edits the file.
  *
  * The config helpers and `pi mcp` command runner are not exported from the package root, so they
@@ -22,6 +23,7 @@ import {
   createMcpExtension,
   createToolSearchExtension,
   type ExtensionContext,
+  type ExtensionFactory,
   type InlineExtension,
   type LoadedMcpConfig,
   type McpServerConfig,
@@ -114,6 +116,18 @@ export function globalMcpConfigPath(agentDir: string): string {
  * conflicting. `codemode` and `tool_search` stay inactive until an MCP server needs them.
  */
 export async function pickyMcpExtensions(target: PickyMcpRuntimeTarget, agentDir: string): Promise<InlineExtension[]> {
+  return [
+    { name: "codemode", factory: createCodemodeExtension(), replaceable: true, hidden: true },
+    { name: "tool-search", factory: createToolSearchExtension(), replaceable: true, hidden: true },
+    { name: "mcp", factory: await pickyMcpServerExtension(target, agentDir), replaceable: true, hidden: true },
+  ];
+}
+
+/**
+ * The MCP extension alone, with the target's server scope and Picky's credential store. Task workers
+ * load it next to the Pi CLI's own codemode and tool_search, which it activates.
+ */
+export async function pickyMcpServerExtension(target: PickyMcpRuntimeTarget, agentDir: string): Promise<ExtensionFactory> {
   const internals = await loadPiMcpInternals();
   const { loadMcpConfig } = internals;
   const credentials = createPickyMcpCredentials(agentDir, internals);
@@ -121,9 +135,5 @@ export async function pickyMcpExtensions(target: PickyMcpRuntimeTarget, agentDir
     loadMcpConfig({ agentDir, cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted() }),
     target,
   );
-  return [
-    { name: "codemode", factory: createCodemodeExtension(), replaceable: true, hidden: true },
-    { name: "tool-search", factory: createToolSearchExtension(), replaceable: true, hidden: true },
-    { name: "mcp", factory: createMcpExtension({ loadConfig, credentials }), replaceable: true, hidden: true },
-  ];
+  return createMcpExtension({ loadConfig, credentials });
 }

@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { InlineExtension } from "@earendil-works/pi-coding-agent";
-import { createRpcWorker } from "./rpc-worker.js";
+import { createRpcWorker, resolveWorkerExtensionPath } from "./rpc-worker.js";
 import { buildTaskConfig, resolveDefaultPresets, type TaskPresetOverrides } from "./routing/config.js";
 import { evaluateTask } from "./routing/evaluate.js";
 import type { EvaluationContext, EvaluationResult, ModelSelection, TaskContextSnapshot, TaskRecord, TaskTier, WorkerFactory } from "./types.js";
@@ -35,9 +35,16 @@ export interface PickyTaskWorkerOptions {
 }
 
 /**
- * Workers run agentd's bundled Pi CLI with the same agent directory, credentials, and resources as
- * the main Picky agent. MCP stays off until per-server Picky scopes apply to workers: the CLI's
- * built-in MCP would otherwise connect every server regardless of the user's Picky scope.
+ * The worker's MCP: the CLI's built-in MCP is off and `worker-mcp` connects the main agent's
+ * servers with Picky's credential store instead.
+ */
+export function taskWorkerMcpArgs(): string[] {
+  return ["--no-mcp", "--extension", resolveWorkerExtensionPath("worker-mcp", "MCP")];
+}
+
+/**
+ * Workers run agentd's bundled Pi CLI with the same agent directory, credentials, resources, and
+ * MCP servers as the main Picky agent.
  */
 export function createPickyTaskWorkerFactory(options: PickyTaskWorkerOptions): WorkerFactory {
   return (workerOptions, events) => createRpcWorker({
@@ -45,7 +52,7 @@ export function createPickyTaskWorkerFactory(options: PickyTaskWorkerOptions): W
     env: taskWorkerEnvironment(options.env ?? process.env, options.internalBinDir),
     ...(options.nodePath ? { nodePath: options.nodePath } : {}),
     excludeTools: [...WORKER_UNATTENDED_EXCLUDED_TOOLS],
-    extraArgs: ["--no-mcp"],
+    extraArgs: taskWorkerMcpArgs(),
   }, events);
 }
 

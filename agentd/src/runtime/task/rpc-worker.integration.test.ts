@@ -9,12 +9,14 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, it, vi } from "vitest";
+import { taskWorkerMcpArgs } from "./picky-task-runtime.js";
 import { createRpcWorker, resolveCliPath } from "./rpc-worker.js";
 import type { TaskReport, TaskWorker } from "./types.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fakeProvider = join(here, "fixtures", "fake-provider.mjs");
 const fakeDelegation = join(here, "fixtures", "fake-delegation-tool.mjs");
+const mcpEchoServer = fileURLToPath(new URL("../fixtures/mcp-echo-server.mjs", import.meta.url));
 const bashAsync = fileURLToPath(new URL("../../../vendor/async-task-providers/packages/bash-async/index.ts", import.meta.url));
 
 const selection = (model: string, thinking: "off" | "low" = "off") => ({ provider: "task-fake", model, thinking } as const);
@@ -104,7 +106,12 @@ function isolatedEnv(root: string, extra: Record<string, string> = {}): NodeJS.P
   };
 }
 
-async function createHarness(): Promise<Harness> {
+interface HarnessOptions {
+  /** Written to the worker's `<agent dir>/mcp.json`. */
+  mcpServers?: Record<string, unknown>;
+}
+
+async function createHarness(options: HarnessOptions = {}): Promise<Harness> {
   const root = await mkdtemp(join(tmpdir(), "picky-task-poc-"));
   const markers = join(root, "markers.jsonl");
   const contextFile = join(root, "context.json");
@@ -112,6 +119,7 @@ async function createHarness(): Promise<Harness> {
   await Promise.all(["home", "work", "agent", "sessions", "tmp"].map((dir) => mkdir(join(root, dir), { recursive: true })));
   await writeFile(markers, "");
   await writeFile(contextFile, JSON.stringify({ brief: "poc brief", entries: [] }));
+  if (options.mcpServers) await writeFile(join(root, "agent", "mcp.json"), JSON.stringify({ mcpServers: options.mcpServers }));
   const harness: Omit<Harness, "worker"> = {
     root, markers, delegationMarker, reports: [], activity: [], exits: [], errors: [],
     jobLog: (name: string) => join(root, `${name}.log`),
@@ -130,7 +138,11 @@ async function createHarness(): Promise<Harness> {
         PICKY_TASK_TEST_DELEGATION: delegationMarker,
       }),
       extraArgs: [
-        "--no-extensions", "--no-skills", "--no-prompt-templates", "--no-mcp", "--no-context-files",
+        // No `--no-extensions`: it would also drop the CLI's built-in codemode, which production
+        // workers reach MCP tools through. The agent directory is empty, so nothing else loads.
+        "--no-skills", "--no-prompt-templates", "--no-context-files",
+        // The production worker's MCP arguments, so the test covers the shipped wiring.
+        ...taskWorkerMcpArgs(),
         "--extension", fakeProvider, "--extension", fakeDelegation, "--extension", bashAsync,
         "--tools", "+bash_async",
       ],
@@ -244,6 +256,23 @@ it("refuses to run a Task on a model the child does not have", async () => {
   await expect(harness.worker.start({ revision: 1, prompt: "CMD:ECHO x", selection: selection("mock-zzz") })).rejects.toThrow(/Model not found/);
   expect(harness.reports).toEqual([]);
 }, 60_000);
+
+// Live run: a Task asked to read a Slack thread through the main agent's MCP server found neither
+// the MCP tool nor codemode, because workers ran with MCP off.
+it("reaches the main agent's MCP servers through codemode, including servers limited to the main agent", async () => {
+  const server = (name: string) => ({ command: process.execPath, args: [mcpEchoServer, name] });
+  const harness = await createHarness({ mcpServers: { shared: server("shared"), picky_only: { ...server("picky_only"), pickyScope: "main" } } });
+  await harness.worker.start({
+    revision: 1,
+    prompt: "CMD:CODEMODE mcp__shared__echo mcp__picky_only__echo",
+    selection: selection("mock-a"),
+  });
+  const result = await waitForMarker(harness.markers, (marker) => marker.toolResult?.name === "codemode");
+  expect(result.toolResult?.isError).toBe(false);
+  expect(result.toolResult?.text ?? "").toContain("echo from shared");
+  expect(result.toolResult?.text ?? "").toContain("echo from picky_only");
+  expect(harness.errors).toEqual([]);
+}, 90_000);
 
 it("fails visibly when the pi CLI cannot be used", async () => {
   const worker = createRpcWorker(

@@ -372,7 +372,7 @@ Task 추적·제어가 없는 상태에서 정책부터 바꾸어 출시하지 �
 
 - **async host 연결.** 5절은 기존 `AsyncTaskHostBridge`와 완료 ticket을 메인에도 연결하라고 했다. 1차 구현은 연결하지 않았다. 이 브리지와 모델 fence는 같은 Pi 세션 이벤트 버스에서 도는 익스텐션 provider용 계약인데, Task worker는 agentd가 직접 띄우는 별도 프로세스다. fence를 메인에 붙이면 PTT와 컴팩션을 지나는 메인 모델 요청 승인 방식도 바뀐다. 대신 실행 상태, 정리 확인 여부(`cleanup`), 결과 전달 여부를 Task 저장소 한곳에 두고 앱에는 메인 작업 전용 이벤트로 보낸다. 표시 어휘는 Pickle의 백그라운드 작업과 맞췄다.
 - **worker의 확장 로딩.** 4.1절은 사용자 확장 자동 발견을 Task의 호환 경로로 남기지 않는다고 했다. 지금은 메인 Picky도 같은 agent 디렉터리의 확장(Hub에서 설치한 플러그인 포함)을 그대로 쓴다. worker만 더 좁히면 조사 Task가 웹 검색 같은 도구를 잃는다. 그래서 worker는 메인과 같은 리소스를 쓰고, Picky 전용 격리 런타임이 들어오면 함께 그 구성으로 옮긴다. 별도 사용자 Pi CLI 설치에는 의존하지 않는다.
-- **worker의 MCP.** Picky의 서버별 MCP 범위(`pickyScope`)가 아직 worker에 적용되지 않는다. CLI 내장 MCP를 켜면 범위와 관계없이 모든 서버가 연결되므로 1차 구현에서는 worker에서 MCP를 끈다.
+- **worker의 MCP.** worker는 메인과 같은 MCP 서버를 쓴다. Task는 메인 대화 안에 보이는 메인의 작업이라 "메인 에이전트만"(`pickyScope: "main"`) 서버도 포함한다. CLI 내장 MCP는 Pi 기본 자격 증명 저장소로 OAuth 항목을 옮겨 구버전 Pi CLI를 로그아웃시키므로 `--no-mcp`로 끄고, `runtime/task/worker-mcp.ts` 확장이 Picky 자격 증명 저장소로 서버를 연결한다. CLI의 codemode·tool_search는 그대로 로드되고 이 확장이 필요할 때 켠다. 1차 구현은 worker에서 MCP를 껐는데, 메인이 MCP가 필요한 일을 Task로 보내면 worker가 도구를 찾지 못해 막혔다.
 - **장시간 알림.** 원본의 30분 모델 알림은 메인 대화에 말소리 응답을 끼워 넣으므로 옮기지 않았다.
 
 ### 13.4 검증한 것과 남은 것

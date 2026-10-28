@@ -4,10 +4,13 @@
 //   (a "fallback" page). Those duplicates get `noindex`, are left out of the
 //   sitemap (see astro.config.mjs), and lose their hreflang pairs, so search
 //   engines index each text once, at its English URL.
-// - Every page gets an og:image in its own language.
+// - Every page gets an og:image in its own language: the hero screenshot, or
+//   the landing screenshot named by `cover`.
 // - Blog posts (pages with a `publishedDate`) get `BlogPosting` JSON-LD.
 import { defineRouteMiddleware } from "@astrojs/starlight/route-data";
 import { getCollection } from "astro:content";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 
 let translatedIds: Promise<Set<string>> | undefined;
 
@@ -34,7 +37,10 @@ export const onRequest = defineRouteMiddleware(async (context) => {
 		route.head = route.head.filter((tag) => !(tag.tag === "link" && tag.attrs?.rel === "alternate" && tag.attrs.hreflang));
 	}
 
-	const image = isKorean ? "https://picky.day/images/ko/01-hero.jpg" : "https://picky.day/images/01-hero.jpg";
+	const cover = route.entry.data.cover ?? "01-hero.jpg";
+	const coverPath = join(process.cwd(), "public/images", isKorean ? "ko" : "", cover);
+	if (!existsSync(coverPath)) throw new Error(`${route.id}: cover ${cover} is not in ${coverPath}`);
+	const image = `https://picky.day/images/${isKorean ? "ko/" : ""}${cover}`;
 	route.head.push(
 		{ tag: "meta", attrs: { property: "og:image", content: image } },
 		{ tag: "meta", attrs: { property: "og:image:width", content: "1920" } },

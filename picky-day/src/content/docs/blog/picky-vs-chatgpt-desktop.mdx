@@ -3,14 +3,24 @@ title: "Picky vs the ChatGPT desktop app: sending your screen vs getting answers
 description: Two ways to ask AI about your Mac screen. ChatGPT attaches a window to a chat; Picky shows the answer beside the spot you need. Here is which fits which job.
 publishedDate: 2026-10-28
 lastUpdated: 2026-10-28
+cover: 03-annotate.jpg
 draft: true
 sidebar:
   label: Picky vs ChatGPT desktop app
 ---
 
+import { Aside, Card, CardGrid } from "@astrojs/starlight/components";
+import Figure from "../../../components/blog/Figure.astro";
+import FigureRow from "../../../components/blog/FigureRow.astro";
+import FlowCompare from "../../../components/blog/FlowCompare.astro";
+
 Both apps let you show your Mac screen to AI and ask about it. The difference is where the answer appears. The ChatGPT desktop app attaches the front window to a chat and answers in the ChatGPT window. Picky shows the answer and its markers on the screen you are looking at, beside the spot you need.
 
+<Figure screenshot="03-annotate.jpg" alt="Picky on a Google Sheets-style sales sheet: a numbered card sits beside Pivot table in the Insert menu, and a bubble beside the cursor gives the next step" eager />
+
+<Aside type="note" title="When we checked">
 We checked everything here against both apps' official documentation on October 28, 2026. The ChatGPT desktop app changes often, so check the sources at the end before you decide.
+</Aside>
 
 ## At a glance
 
@@ -28,11 +38,45 @@ We checked everything here against both apps' official documentation on October 
 
 ## Where the answer appears
 
-Say you want client-by-client sales totals in Google Sheets and can't find the menu.
+Say you want client-by-client sales totals in Google Sheets and can't find the menu. Ask the same question in each app, and the flow goes like this.
 
-In the ChatGPT desktop app, you bring the sheet to the front and press both Command keys to take an appshot. With the sheet attached to a chat, you ask how to total by client and read the answer in the ChatGPT window. Then you go back to the sheet and look for the menu it described. OpenAI's documentation notes that for some web apps, including Google Sheets, ChatGPT may receive only the visible screenshot, not the full document or off-screen text.
+<FlowCompare
+	flows={[
+		{
+			name: "ChatGPT desktop app",
+			steps: [
+				"Bring the sheet to the front and press both Command keys to take an appshot.",
+				{ text: "In the chat with the appshot, ask how to total sales by client.", elsewhere: true },
+				{ text: "Read the answer in the ChatGPT window.", elsewhere: true },
+				"Go back to the sheet and find the menu it described.",
+			],
+		},
+		{
+			name: "Picky",
+			highlight: true,
+			steps: [
+				"Stay on the sheet, hold Control + Option, say \"where do I click to total sales by client?\", and let go.",
+				"Read the answer in the bubble beside your cursor.",
+				"Click the menu item with the numbered card.",
+			],
+		},
+	]}
+>
+The default flows in OpenAI's Appshots documentation and the Picky user manual.
+</FlowCompare>
 
-In Picky, you stay on the sheet, hold Control + Option, say "where do I click to total sales by client?", and let go. The answer appears in a bubble beside your cursor, and a numbered card sits next to the menu item to click. You don't switch windows to read the explanation.
+In the ChatGPT desktop app, you look at the ChatGPT window to read the answer, then go back to the sheet to find the menu it described. OpenAI's documentation notes that for some web apps, including Google Sheets, ChatGPT may receive only the visible screenshot, not the full document or off-screen text.
+
+In Picky, you ask from the sheet and read the answer on the sheet.
+
+<FigureRow>
+	<Figure guide="native-guide-voice-1" alt="A sales sheet with the Insert menu open and the spoken question “Where do I click to see total sales by client?” beside the cursor">
+		Hold the Push to Talk shortcut while you ask, and let go to send.
+	</Figure>
+	<Figure guide="native-guide-voice-2" alt="A numbered card beside Pivot table in the Insert menu, and a bubble beside the cursor saying to choose Insert, then Pivot table">
+		The answer appears beside the cursor, and a numbered card marks the menu item to click.
+	</Figure>
+</FigureRow>
 
 In short, ChatGPT brings your screen into the chat, and Picky brings the answer onto your screen. Some answers, like long text or code, read better in a chat window. For a question about where something is, an answer on the screen gets you there faster.
 
@@ -48,30 +92,46 @@ An appshot captures the front window only. The boundary is clear, so other windo
 
 Picky sends each screen you include, so with two displays it can send both. Before anything goes out, the edge of each included screen glows blue and shows **Include this screen with the next request**, so you can see what goes and leave a screen out. While you speak or type, you can also click or drag on the screen to mark the part you mean.
 
+<FigureRow>
+	<Figure guide="guide-screen-context-1" alt="Animation: the edge of the screen that goes with the request glows blue, and a capsule at the top reads Include this screen with the next request">
+		Screens that go with the request glow blue at the edge. Cancel in the capsule leaves one out of this request.
+	</Figure>
+	<Figure guide="native-guide-ink-mark-1" alt="A hand-drawn circle around the Client column heading of a sales sheet while a spoken question is shown beside the cursor">
+		Circle part of the screen while you ask, and the mark goes with your question.
+	</Figure>
+</FigureRow>
+
 ## Longer work
 
 Both apps are strong here. ChatGPT's Work researches and analyzes, and creates documents, spreadsheets, presentations, and sites. Codex works on code with local files and repositories.
 
 Picky answers quick questions right away and runs multi-step work as a background Task inside the conversation. Work you want to follow separately goes to a Pickle, and the dock floating above your current app shows whether it is running, waiting for your input, or done. While you work in another app, you can see which job is waiting on you.
 
+<Figure guide="native-guide-pickle-2" alt="A shoot-planning note being written while the dock at the top right lists Pickles for a quote comparison, a sample folder cleanup, and blog title ideas">
+	Hand a quote comparison to a Pickle and keep writing your note. Follow its progress in the dock at the top right.
+</Figure>
+
 ## Models and accounts
 
 The ChatGPT desktop app uses OpenAI models. Picky has no model of its own; you connect a ChatGPT or Claude account. You can connect the ChatGPT account you already have, or connect a Claude account as well and pick a different model for different work. You don't need a Picky account.
 
-## When the ChatGPT desktop app fits better
+## Which one to choose
 
-- You use Windows or an Intel Mac.
-- You want to continue a desktop chat on the web or your phone.
-- You often need finished documents, spreadsheets, or presentations.
-- You want one app for chat, research, and coding.
-
-## When Picky fits better
-
-- You often ask "where do I click?" in busy work screens.
-- You want to ask by voice without leaving what you are doing.
-- You use both ChatGPT and Claude.
-- You want your conversation history on your Mac.
-- You want to hand off longer work and follow its progress above the app you are using.
+<CardGrid>
+	<Card title="When the ChatGPT desktop app fits better">
+		- You use Windows or an Intel Mac.
+		- You want to continue a desktop chat on the web or your phone.
+		- You often need finished documents, spreadsheets, or presentations.
+		- You want one app for chat, research, and coding.
+	</Card>
+	<Card title="When Picky fits better">
+		- You often ask "where do I click?" in busy work screens.
+		- You want to ask by voice without leaving what you are doing.
+		- You use both ChatGPT and Claude.
+		- You want your conversation history on your Mac.
+		- You want to hand off longer work and follow its progress above the app you are using.
+	</Card>
+</CardGrid>
 
 You can also use both. Some people will ask Picky where things are on screen and use ChatGPT to produce documents.
 

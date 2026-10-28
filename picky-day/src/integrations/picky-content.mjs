@@ -4,7 +4,7 @@
 // - docs/user-manual.md            -> src/content/docs/docs/manual/*.md
 // - Picky/Resources/hub-guides.json -> src/content/docs/{,ko/}guides/**/*.md
 // - Picky/Resources/HubGuides/*     -> public/guides-media/*.webp
-// - public/images/**/*.jpg          -> public/images/**/*.webp (landing)
+// - public/images/**/*.{jpg,png,gif} -> public/images/**/*.webp (landing, blog)
 //
 // Every output path above is git-ignored and rewritten on each `astro dev` or
 // `astro build`. Edit the sources, not the generated files.
@@ -70,14 +70,17 @@ async function convertToWebp(jobs) {
 	return encoded;
 }
 
-/** WebP copies of the landing screenshots, written next to each JPG. */
+/**
+ * WebP copies of the landing screenshots and blog images (public/images/blog/),
+ * written next to each JPG, PNG, or GIF. GIFs stay animated.
+ */
 function landingImageJobs() {
 	const jobs = [];
 	const walk = (dir) => {
 		for (const entry of readdirSync(dir, { withFileTypes: true })) {
 			const full = join(dir, entry.name);
 			if (entry.isDirectory()) walk(full);
-			else if (/\.jpe?g$/i.test(entry.name)) jobs.push({ from: full, to: webpName(full) });
+			else if (/\.(jpe?g|png|gif)$/i.test(entry.name)) jobs.push({ from: full, to: webpName(full) });
 		}
 	};
 	walk(paths.landingImages);

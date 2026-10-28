@@ -80,24 +80,44 @@ Use `###` headings so they nest under the version heading on `/changelog/`. The 
 
 ### Writing a blog post
 
-Each post is a pair of files with the same name, `src/content/docs/blog/<slug>.md` and `src/content/docs/ko/blog/<slug>.md`. Write both before publishing: a post in one language only leaves the language switcher and the `hreflang` link pointing at a missing page.
+Each post is a pair of MDX files with the same name, `src/content/docs/blog/<slug>.mdx` and `src/content/docs/ko/blog/<slug>.mdx`. Write both before publishing: a post in one language only leaves the language switcher and the `hreflang` link pointing at a missing page.
 
-```markdown
+```mdx
 ---
 title: "Picky vs ..."
 description: One or two sentences that answer the search on their own.
 publishedDate: 2026-10-28
 lastUpdated: 2026-10-28
+cover: 03-annotate.jpg
 draft: true
 sidebar:
   label: Picky vs ...
 ---
+
+import { Aside, Card, CardGrid } from "@astrojs/starlight/components";
+import Figure from "../../../components/blog/Figure.astro"; // one more ../ under ko/
 ```
 
 - `publishedDate` puts the post on `/blog/` (newest first) and gives it `BlogPosting` JSON-LD (`src/route-middleware.ts`). `lastUpdated` is the day the facts were last checked; it shows at the bottom of the page and becomes `dateModified`.
-- `draft: true` keeps a post out of production builds while it is reviewed; `pnpm dev` still shows it. The blog index is also a draft until the first post is published, so the site never shows an empty blog. To publish, remove `draft` from the post pair (and, the first time, from both `blog/index.mdx` files, which also adds the Blog group to the sidebar), then link the blog from the landing navigation.
+- `cover` names the landing screenshot (`public/images/` and `public/images/ko/`, 1920x1200) used as the post's `og:image`. Without it the hero is used. A name that does not exist fails the build.
+- `draft: true` keeps a post out of production builds while it is reviewed; `pnpm dev` still shows it at its URL. The blog index is also a draft until the first post is published, so the site never shows an empty blog. To publish, remove `draft` from the post pair (and, the first time, from both `blog/index.mdx` files, which also adds the Blog group to the sidebar), then link the blog from the landing navigation.
 - Open with a two- or three-sentence answer, then a comparison table, then sections, an FAQ, and a dated list of sources. Claims about other products come only from their official documentation, cited in that list. Include an honest "when the other product fits better" section.
 - Picky claims follow [the UX Writing Guide](../design/UX_WRITING.md) and the user manual. Use the app's labels from `Picky/Resources/Localizable.xcstrings`.
+
+Components for posts, besides Starlight's own (`Aside`, `Card`, `CardGrid`, `Tabs`, `Steps`, `LinkCard`):
+
+| Component | Use |
+| --- | --- |
+| `blog/Figure.astro` | One image with an optional caption (the children). `guide="native-guide-voice-2"` takes Hub guide media, `screenshot="03-annotate.jpg"` a landing screenshot, both in the page's language; `src="/images/blog/<slug>/x.png"` any other file. Size comes from the file, and a missing file fails the build. |
+| `blog/FigureRow.astro` | Two or three `Figure`s side by side, stacked on narrow screens. |
+| `blog/FlowCompare.astro` | The same job in two or more products, one column of steps each. Steps marked `elsewhere: true` are labeled as happening in another window. |
+
+Images:
+
+- Prefer media that already exists: Hub guide stills and GIFs (`Picky/Resources/HubGuides/`) and landing screenshots. Both are rendered from production Picky components with sample data (`tools/product-content/README.md`).
+- Images made only for one post go in `public/images/blog/<slug>/` as JPG, PNG, or GIF. The build writes a WebP copy next to each (animated for GIFs, git-ignored) and `Figure` serves it.
+- Do not show screenshots or redrawn screens of other products. Describe their steps with `FlowCompare`, taken from their documentation.
+- Alt text says what the image shows. Captions say what the reader can do, not how the image was made.
 
 ## Search (SEO)
 

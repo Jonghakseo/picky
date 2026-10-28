@@ -7,7 +7,12 @@
 // - sitemap URLs that are missing, marked noindex, or are /ko/ fallbacks,
 // - hreflang links that point to a missing or noindex page,
 // - noindex on any page other than an untranslated /ko/ fallback,
-// - heading anchor labels that search snippets could quote (src/middleware.ts).
+// - heading anchor labels that search snippets could quote (src/middleware.ts),
+// - JSON-LD that does not parse, and blog pages whose metadata misses what
+//   src/blog-seo.ts promises (see README "Writing a blog post").
+//
+// Warns, without failing, when a blog title or description is longer or
+// shorter than search results show well.
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
@@ -87,6 +92,74 @@ for (const [url, page] of pages) {
 	if (page.noindex && !url.startsWith("/ko/") && url !== "/404.html") report(url, "unexpected noindex on a non-fallback page");
 }
 
+// ---------- Structured data and blog metadata ----------
+const warnings = [];
+const metaContent = (html, key) =>
+	html.match(new RegExp(`<meta (?:property|name)="${key}" content="([^"]*)"`))?.[1]?.replace(/&amp;/g, "&").replace(/&quot;/g, '"');
+const decode = (text) => text.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+const graphOf = (url, html) => {
+	const nodes = [];
+	for (const [, json] of html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)) {
+		try {
+			const data = JSON.parse(json);
+			nodes.push(...(data["@graph"] ?? [data]));
+		} catch (error) {
+			report(url, `JSON-LD does not parse: ${error.message}`);
+		}
+	}
+	return nodes;
+};
+const BLOG_POST = /^\/(ko\/)?blog\/[^/]+\/$/;
+const BLOG_INDEX = /^\/(ko\/)?blog\/$/;
+for (const [url, page] of pages) {
+	const nodes = graphOf(url, page.html);
+	if (!BLOG_POST.test(url) && !BLOG_INDEX.test(url)) continue;
+	const ko = url.startsWith("/ko/");
+	const has = (type) => nodes.find((node) => node["@type"] === type);
+	if (metaContent(page.html, "og:locale") !== (ko ? "ko_KR" : "en_US")) report(url, "og:locale is not ko_KR/en_US");
+	if (!has("BreadcrumbList")) report(url, "missing BreadcrumbList JSON-LD");
+	const feed = ko ? "/ko/blog/rss.xml" : "/blog/rss.xml";
+	if (!page.html.includes(`href="https://picky.day${feed}"`) || !existsSync(join(dist, feed))) report(url, `missing RSS link or ${feed}`);
+	if (BLOG_INDEX.test(url)) {
+		const blog = has("Blog");
+		const listed = [...page.html.matchAll(/class="post-card[^"]*"/g)].length;
+		if (!blog) report(url, "missing Blog JSON-LD");
+		else if ((blog.blogPost ?? []).length !== listed) report(url, `Blog JSON-LD lists ${(blog.blogPost ?? []).length} posts, page shows ${listed}`);
+		if (metaContent(page.html, "og:type") !== "website") report(url, "og:type is not website");
+		continue;
+	}
+	const post = has("BlogPosting");
+	if (!post) {
+		report(url, "missing BlogPosting JSON-LD");
+		continue;
+	}
+	for (const key of ["headline", "description", "datePublished", "dateModified", "author", "publisher", "image"]) {
+		if (!post[key]) report(url, `BlogPosting misses ${key}`);
+	}
+	if ((post.headline ?? "").length > 110) report(url, "BlogPosting headline is over 110 characters");
+	if (metaContent(page.html, "og:type") !== "article") report(url, "og:type is not article");
+	for (const key of ["article:published_time", "article:modified_time", "og:image:alt"]) {
+		if (!metaContent(page.html, key)) report(url, `missing ${key}`);
+	}
+	if (metaContent(page.html, "og:image:alt") === post.headline) report(url, "og:image:alt repeats the title; add coverAlt to the frontmatter");
+	const faqHeading = /<h2 id="(자주-묻는-질문|frequently-asked-questions)"/.test(page.html);
+	const faq = has("FAQPage");
+	if (faqHeading && !faq) report(url, "FAQ section without FAQPage JSON-LD");
+	if (faq) {
+		const visible = faq.mainEntity.filter((q) => page.html.includes(`>${q.name.replace(/&/g, "&amp;")}<`)).length;
+		if (visible !== faq.mainEntity.length) report(url, "FAQPage question that is not a visible heading");
+	}
+	const feedXml = existsSync(join(dist, feed)) ? readFileSync(join(dist, feed), "utf8") : "";
+	if (!feedXml.includes(`<link>https://picky.day${url}</link>`)) report(url, `not listed in ${feed}`);
+	// Lengths that search results show without cutting off.
+	const title = decode(page.html.match(/<title>([^<]*)<\/title>/)?.[1] ?? "").replace(/ \| Picky$/, "");
+	const description = metaContent(page.html, "description") ?? "";
+	const [titleMax, descMin, descMax] = ko ? [40, 50, 120] : [65, 70, 160];
+	if (title.length > titleMax) warnings.push(`${url}: title is ${title.length} characters (aim for ${titleMax} or fewer)`);
+	if (description.length < descMin || description.length > descMax)
+		warnings.push(`${url}: description is ${description.length} characters (aim for ${descMin}-${descMax})`);
+}
+
 const sitemap = readFileSync(join(dist, "sitemap-0.xml"), "utf8");
 const sitemapUrls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].replace(SITE, ""));
 for (const path of sitemapUrls) {
@@ -99,6 +172,7 @@ for (const url of indexable) if (!sitemapUrls.includes(url)) report("sitemap", `
 const robots = readFileSync(join(dist, "robots.txt"), "utf8");
 if (!robots.includes(`Sitemap: ${SITE}/sitemap-index.xml`)) report("robots.txt", "missing Sitemap line");
 
+for (const warning of warnings) console.warn(`warning: ${warning}`);
 console.log(`pages ${pages.size}, sitemap ${sitemapUrls.length}, noindex ${[...pages.values()].filter((p) => p.noindex).length}`);
 if (problems.length) {
 	console.error(`\n${problems.length} problem(s):\n${problems.map((p) => `- ${p}`).join("\n")}`);

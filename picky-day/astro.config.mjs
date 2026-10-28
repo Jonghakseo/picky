@@ -1,7 +1,7 @@
 import sitemap from "@astrojs/sitemap";
 import starlight from "@astrojs/starlight";
 import { defineConfig } from "astro/config";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { showBlogLinks } from "./src/blog-status.mjs";
 import cloudflareBuildOutput from "./src/integrations/cloudflare-build-output.mjs";
 import pickyContent, { GUIDE_LEVELS } from "./src/integrations/picky-content.mjs";
@@ -21,6 +21,15 @@ function hasKoreanSource(pathname) {
 // Blog group in the sidebar: once published, or in `astro dev` to review drafts
 // (src/blog-status.mjs). Starlight would otherwise draw an empty group.
 const blogInSidebar = showBlogLinks(process.argv.includes("dev"));
+
+/** A blog post's `lastUpdated` (YYYY-MM-DD) for the sitemap, read from its MDX file. */
+function blogLastUpdated(pathname) {
+	const match = pathname.match(/^\/(ko\/)?blog\/([^/]+)\/$/);
+	if (!match) return undefined;
+	const file = new URL(`./src/content/docs/${match[1] ?? ""}blog/${match[2]}.mdx`, import.meta.url);
+	if (!existsSync(file)) return undefined;
+	return readFileSync(file, "utf8").match(/^lastUpdated:\s*(\d{4}-\d{2}-\d{2})\s*$/m)?.[1];
+}
 
 const guideGroups = Object.entries(GUIDE_LEVELS).map(([level, label]) => ({
 	label: label.en,
@@ -103,6 +112,11 @@ export default defineConfig({
 		// can be filtered out. Same i18n settings Starlight would use.
 		sitemap({
 			i18n: { defaultLocale: "root", locales: { root: "en", ko: "ko" } },
+			// Blog posts report when their facts were last checked (`lastUpdated`).
+			serialize: (item) => {
+				const lastmod = blogLastUpdated(new URL(item.url).pathname);
+				return lastmod ? { ...item, lastmod } : item;
+			},
 			filter: (page) => {
 				const { pathname } = new URL(page);
 				return !pathname.startsWith("/ko/") || hasKoreanSource(pathname);

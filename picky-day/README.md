@@ -115,6 +115,17 @@ Components for posts, besides Starlight's own (`Aside`, `Card`, `CardGrid`, `Tab
 | `blog/FlowCompare.astro` | The same job in two or more products, one column of steps each. Steps marked `elsewhere: true` are labeled as happening in another window. |
 | `blog/TryPicky.astro` | The download call to action, under the post's own "Try it" heading. Its button records `download_click` with location `blog`; children add a line under it. |
 
+Search and sharing metadata comes from `src/blog-seo.ts` through `src/route-middleware.ts`; authoring rules (lengths, `coverAlt`, `mentions`, FAQ format, slugs) are in the picky-blog skill.
+
+| Page | Open Graph and meta | JSON-LD |
+| --- | --- | --- |
+| Post | `og:type=article`, `og:locale` (`ko_KR`/`en_US`) with the other language as `og:locale:alternate`, `og:image:alt` and `twitter:image:alt` from `coverAlt`, `article:published_time`/`modified_time`/`section`/`author` | `BlogPosting` (author Person who works for the Picky Organization, publisher, image, `isPartOf` the Blog, `about` Picky, `mentions` from frontmatter), `BreadcrumbList`, and `FAQPage` built from the visible FAQ section |
+| Index | `og:type=website`, `og:locale` | `Blog` listing its posts, `BreadcrumbList` |
+
+The Organization (`https://picky.day/#organization`) and SoftwareApplication (`#software`) ids are shared with the landing page's JSON-LD. Each language has an RSS feed (`/blog/rss.xml`, `/ko/blog/rss.xml`, `src/blog-feed.ts`) linked from every blog page; like the nav links it is built only once the blog is published (always in `astro dev`). The sitemap gives each post a `lastmod` from its `lastUpdated`.
+
+`pnpm check` fails when JSON-LD does not parse anywhere on the site, or when a blog page misses its `og:locale`, `BreadcrumbList`, RSS link or feed entry, `BlogPosting` fields, article tags, a `coverAlt`, or the `FAQPage` for its FAQ section, or when the index's `Blog` list differs from its cards. It warns when a title or description is outside the lengths in the skill.
+
 Typesetting: blog pages get their own article header (section link, title, standfirst from `description`, author, date, reading time; the index gets title and standfirst only, on Starlight's splash template) and typography from `src/components/starlight/PageTitle.astro`, `src/components/starlight/MarkdownContent.astro`, and `src/styles/blog.css`; other pages keep Starlight's. Pretendard (OFL) is copied from `node_modules/pretendard` to `public/fonts/pretendard/` at build time and linked only on blog pages, so no font request leaves picky.day.
 
 - A title with `": "` breaks after the colon (`Picky vs X: what differs`).

@@ -801,8 +801,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "With the Cron plugin installed, tell Picky a recurring schedule by voice or text. You create and manage scheduled jobs by talking to Picky.",
-          "ko" : "Cron 플러그인이 설치돼 있으면 Picky에게 반복 일정을 말이나 글로 알려 주세요. 예약 작업은 대화로 만들고 관리해요."
+          "en" : "If scheduling is not installed, open Schedule in Hub and choose “Install scheduling (Cron)”. Then ask Picky by voice or text, for example “Summarize my tasks every day at 9 AM.” Schedules remain active when Picky is closed and run through a background service on your Mac. The Mac must be on and awake for a job to run at its scheduled time.",
+          "ko" : "예약 기능이 없다면 Hub의 예약 캘린더에서 ‘예약 기능(Cron) 설치’를 눌러요. 설치한 뒤 Picky에게 “매일 오전 9시에 오늘 할 일을 정리해 줘”처럼 말이나 글로 부탁해요. 예약은 Picky를 닫아도 유지되고 Mac의 백그라운드 서비스가 실행해요. 예정 시각에 실행하려면 Mac이 켜져 있고 깨어 있어야 해요."
         },
         "media" : {
           "en" : "guide-scheduled-jobs-1-en.gif",
@@ -811,8 +811,8 @@
       },
       {
         "caption" : {
-          "en" : "Open Schedule in Hub. The default By job view shows one row per job. Recorded runs are colored on each day, the next scheduled run has a blue outline, and later estimated runs are dashed.",
-          "ko" : "Hub의 예약 캘린더를 열어요. 기본 화면 작업별은 작업마다 한 줄씩 보여줘요. 실행한 기록은 날짜 칸에 색으로 남고, 다음 예약은 파란 테두리, 그 뒤의 예상 실행은 점선 칸으로 보여요."
+          "en" : "In Schedule in Hub, choose “By job” to see one row per job. Check past run results by date, and distinguish the next scheduled run from later estimated runs.",
+          "ko" : "Hub의 예약 캘린더에서 ‘작업별’을 고르면 작업마다 한 줄씩 보여요. 날짜별로 지난 실행의 결과를 확인하고, 앞으로의 일정은 다음 실행과 그 뒤의 예상 실행을 구분해 볼 수 있어요."
         },
         "media" : {
           "en" : "guide-scheduled-jobs-2-en.png",

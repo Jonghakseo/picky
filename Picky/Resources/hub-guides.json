@@ -7,8 +7,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Select the sales data and open the Insert menu. Hold the Push-to-Talk shortcut (Control + Option by default), say “Where do I click to see total sales by client?”, then release to send. With screen context allowed, your app and window, selected text, and a screenshot go with the question.",
-          "ko" : "매출표에서 데이터 범위를 선택하고 삽입 메뉴를 열어요. 눌러서 말하기 단축키(기본값 Control + Option)를 누른 채 “거래처별 매출 합계를 보려면 어디 눌러?”라고 말하고, 손을 떼면 보내요. 화면 정보를 허용해 두면 보고 있는 앱과 창, 선택한 텍스트, 스크린샷이 질문과 함께 가요."
+          "en" : "Hold the Push-to-Talk shortcut (Control + Option by default) and ask, “Where do I click to see total sales by client?” Release to send. Depending on your permissions and settings, screen context goes with your question, so you don’t need to capture and paste a screenshot yourself.",
+          "ko" : "눌러서 말하기 단축키(기본값 Control + Option)를 누른 채 “거래처별 매출 합계를 보려면 어디 눌러?”라고 말해요. 손을 떼면 질문을 보내요. 권한과 설정에 따라 화면 정보도 함께 보내므로, 화면을 따로 캡처해 붙여 넣지 않아도 돼요."
         },
         "media" : {
           "en" : "native-guide-voice-1-en.png",
@@ -17,8 +17,8 @@
       },
       {
         "caption" : {
-          "en" : "The cursor reply gives the Insert → Pivot table path, and a numbered card marks the menu item. Follow it and click Pivot table.",
-          "ko" : "커서 옆 말풍선이 삽입 → 피벗 테이블 경로를 알려주고, 눌러야 할 메뉴 옆에 번호 카드가 붙어요. 안내를 따라 피벗 테이블을 눌러요."
+          "en" : "Read the reply beside your cursor. In this example, Picky points out the Pivot table menu item. Follow the on-screen marker and click it yourself.",
+          "ko" : "커서 옆에서 답을 확인해요. 이 예시에서는 피벗 테이블 메뉴를 안내해요. 화면에 표시된 위치를 보고 직접 눌러요."
         },
         "media" : {
           "en" : "native-guide-voice-2-en.png",
@@ -27,8 +27,8 @@
       },
       {
         "caption" : {
-          "en" : "After adding the fields in the pivot editor, ask again: “Is this set up right?” Check Client in Rows, Sales in Values, and SUM, alongside the client totals.",
-          "ko" : "피벗 편집기에 필드를 넣은 뒤 “이렇게 맞추면 돼?”라고 다시 물어봐요. 행은 거래처, 값은 매출액, 집계는 합계로 맞춘 설정과 거래처별 결과를 확인해요."
+          "en" : "After following the guidance, ask, “Is this set up right?” You can keep asking questions about the updated screen.",
+          "ko" : "안내대로 해 본 뒤 “이렇게 맞추면 돼?”라고 다시 물어봐요. 바뀐 화면을 보며 다음 질문을 이어갈 수 있어요."
         },
         "media" : {
           "en" : "native-guide-voice-3-en.png",
@@ -37,8 +37,8 @@
       }
     ],
     "summary" : {
-      "en" : "Ask where to click when you want to group a sales sheet by client.",
-      "ko" : "매출표에서 거래처별 합계를 만들고 싶을 때, 어디를 눌러야 하는지 물어봐요."
+      "en" : "Ask a question about what’s on your screen.",
+      "ko" : "보고 있는 화면에서 궁금한 점을 말로 물어봐요."
     },
     "title" : {
       "en" : "Ask by voice",

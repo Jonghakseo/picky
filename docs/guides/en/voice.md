@@ -8,22 +8,22 @@ order: 1
 
 # Ask by voice
 
-Ask where to click when you want to group a sales sheet by client.
+Ask a question about what’s on your screen.
 
 ## 1
 
-Select the sales data and open the Insert menu. Hold the Push-to-Talk shortcut (Control + Option by default), say “Where do I click to see total sales by client?”, then release to send. With screen context allowed, your app and window, selected text, and a screenshot go with the question.
+Hold the Push-to-Talk shortcut (Control + Option by default) and ask, “Where do I click to see total sales by client?” Release to send. Depending on your permissions and settings, screen context goes with your question, so you don’t need to capture and paste a screenshot yourself.
 
 ![A spreadsheet with sales data and the Insert menu open, plus a Picky voice bubble asking how to see total sales by client](../../../Picky/Resources/HubGuides/native-guide-voice-1-en.png)
 
 ## 2
 
-The cursor reply gives the Insert → Pivot table path, and a numbered card marks the menu item. Follow it and click Pivot table.
+Read the reply beside your cursor. In this example, Picky points out the Pivot table menu item. Follow the on-screen marker and click it yourself.
 
 ![A Picky numbered card beside Pivot table in the Insert menu and a reply explaining Client in Rows and Sales in Values](../../../Picky/Resources/HubGuides/native-guide-voice-2-en.png)
 
 ## 3
 
-After adding the fields in the pivot editor, ask again: “Is this set up right?” Check Client in Rows, Sales in Values, and SUM, alongside the client totals.
+After following the guidance, ask, “Is this set up right?” You can keep asking questions about the updated screen.
 
 ![Client totals and the pivot editor, with a Picky numbered card pointing to Client, Sales, and SUM settings](../../../Picky/Resources/HubGuides/native-guide-voice-3-en.png)

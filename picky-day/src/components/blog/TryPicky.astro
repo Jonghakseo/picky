@@ -1,0 +1,114 @@
+---
+// The download call to action at the end of a blog post, in the page's
+// language. Put it under the post's own section heading (such as "Try it");
+// the box has no title of its own. Clicks are recorded as `download_click`
+// with location `blog` (src/analytics.ts). Optional children add one line
+// under the buttons, such as a guide to try first.
+const ko = Astro.locals.starlightRoute.lang === "ko";
+const copy = ko
+	? {
+			label: "Picky 다운로드",
+			body: "권한을 허용하고 AI 계정을 연결하면 보던 화면에서 바로 물어볼 수 있어요.",
+			download: "macOS용 다운로드",
+			start: "시작하기",
+			startHref: "/ko/docs/getting-started/",
+			requirements: "Apple silicon, macOS 14.2 이상",
+		}
+	: {
+			label: "Download Picky",
+			body: "Allow the permissions and connect an AI account, then ask about the screen you are on.",
+			download: "Download for macOS",
+			start: "Getting started",
+			startHref: "/docs/getting-started/",
+			requirements: "Apple silicon, macOS 14.2 or later",
+		};
+---
+
+<aside class="try-picky not-content" aria-label={copy.label}>
+	<p class="try-body">{copy.body}</p>
+	<div class="try-actions">
+		<a class="try-download" href="https://dl.picky.day/Picky.dmg" data-download="blog">{copy.download}</a>
+		<a class="try-start" href={copy.startHref}>{copy.start}</a>
+	</div>
+	<p class="try-requirements">{copy.requirements}</p>
+	{
+		Astro.slots.has("default") && (
+			<div class="try-extra">
+				<slot />
+			</div>
+		)
+	}
+</aside>
+
+<style>
+	.try-picky {
+		margin-block: 1.75rem;
+		padding: 1.5rem;
+		border: 1px solid color-mix(in srgb, var(--sl-color-accent) 45%, transparent);
+		border-radius: 0.875rem;
+		background: color-mix(in srgb, var(--sl-color-accent) 8%, var(--sl-color-bg));
+	}
+	.try-body {
+		margin: 0;
+		font-size: 0.9375rem;
+		line-height: 1.7;
+		color: var(--sl-color-gray-2);
+	}
+	.try-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.625rem;
+		margin-top: 1.125rem;
+	}
+	.try-actions a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.5rem;
+		padding: 0 1.125rem;
+		border-radius: 999px;
+		font-size: 0.9375rem;
+		font-weight: 650;
+		text-decoration: none;
+		transition:
+			background-color 120ms ease,
+			border-color 120ms ease;
+	}
+	.try-download {
+		background: var(--sl-color-accent);
+		color: var(--sl-color-text-invert);
+	}
+	.try-download:hover {
+		background: var(--sl-color-accent-high);
+	}
+	.try-start {
+		border: 1px solid var(--sl-color-gray-4);
+		color: var(--sl-color-white);
+	}
+	.try-start:hover {
+		border-color: var(--sl-color-gray-3);
+	}
+	.try-actions a:focus-visible {
+		outline: 2px solid var(--sl-color-accent);
+		outline-offset: 2px;
+	}
+	.try-requirements {
+		margin: 0.75rem 0 0;
+		font-size: 0.8125rem;
+		color: var(--sl-color-gray-3);
+	}
+	.try-extra {
+		margin-top: 1rem;
+		padding-top: 1rem;
+		border-top: 1px solid var(--sl-color-hairline-light);
+		font-size: 0.9375rem;
+		line-height: 1.7;
+		color: var(--sl-color-gray-2);
+	}
+	.try-extra :global(p) {
+		margin: 0;
+	}
+	.try-extra :global(a) {
+		color: var(--sl-color-text-accent);
+		text-underline-offset: 0.24em;
+	}
+</style>

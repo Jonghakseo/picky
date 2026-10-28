@@ -111,6 +111,12 @@ Components for posts, besides Starlight's own (`Aside`, `Card`, `CardGrid`, `Tab
 | `blog/Figure.astro` | One image with an optional caption (the children). `guide="native-guide-voice-2"` takes Hub guide media, `screenshot="03-annotate.jpg"` a landing screenshot, both in the page's language; `src="/images/blog/<slug>/x.png"` any other file. Size comes from the file, and a missing file fails the build. |
 | `blog/FigureRow.astro` | Two or three `Figure`s side by side, stacked on narrow screens. |
 | `blog/FlowCompare.astro` | The same job in two or more products, one column of steps each. Steps marked `elsewhere: true` are labeled as happening in another window. |
+| `blog/TryPicky.astro` | The download call to action, under the post's own "Try it" heading. Its button records `download_click` with location `blog`; children add a line under it. |
+
+Typesetting: blog pages get their own article header (section link, title, standfirst from `description`, date, reading time) and typography from `src/components/starlight/PageTitle.astro`, `src/components/starlight/MarkdownContent.astro`, and `src/styles/blog.css`; other pages keep Starlight's. Pretendard (OFL) is copied from `node_modules/pretendard` to `public/fonts/pretendard/` at build time and linked only on blog pages, so no font request leaves picky.day.
+
+- A title with `": "` breaks after the colon (`Picky vs X: what differs`).
+- Comparison tables put row labels in the first column and Picky in the last one, which gets an accent tint. On narrow screens each row's label goes on its own line above the product cells; this works for two or three product columns.
 
 Images:
 

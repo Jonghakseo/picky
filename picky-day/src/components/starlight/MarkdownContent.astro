@@ -1,0 +1,23 @@
+---
+// Starlight MarkdownContent override: blog pages get the `picky-blog` wrapper
+// that src/styles/blog.css typesets. Every other page renders as before.
+import Default from "@astrojs/starlight/components/MarkdownContent.astro";
+import { isBlogId } from "../../blog";
+import "../../styles/blog.css";
+
+const blog = isBlogId(Astro.locals.starlightRoute.id);
+---
+
+{
+	blog ? (
+		<div class="picky-blog">
+			<Default>
+				<slot />
+			</Default>
+		</div>
+	) : (
+		<Default>
+			<slot />
+		</Default>
+	)
+}

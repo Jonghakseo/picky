@@ -1346,7 +1346,7 @@ struct PickyConversationCardViewTests {
 
     @Test func composerBorderStatePrioritizesDropBashRunningAndFocus() {
         #expect(
-            PickyConversationComposerView.composerBorderState(
+            PickyComposerPolicy.composerBorderState(
                 isDropTargeted: true,
                 bashMode: .visible,
                 isRunning: true,
@@ -1354,7 +1354,7 @@ struct PickyConversationCardViewTests {
             ) == .fileDrop
         )
         #expect(
-            PickyConversationComposerView.composerBorderState(
+            PickyComposerPolicy.composerBorderState(
                 isDropTargeted: false,
                 bashMode: .private,
                 isRunning: true,
@@ -1362,7 +1362,7 @@ struct PickyConversationCardViewTests {
             ) == .bash
         )
         #expect(
-            PickyConversationComposerView.composerBorderState(
+            PickyComposerPolicy.composerBorderState(
                 isDropTargeted: false,
                 bashMode: .none,
                 isRunning: true,
@@ -1370,7 +1370,7 @@ struct PickyConversationCardViewTests {
             ) == .running
         )
         #expect(
-            PickyConversationComposerView.composerBorderState(
+            PickyComposerPolicy.composerBorderState(
                 isDropTargeted: false,
                 bashMode: .none,
                 isRunning: false,
@@ -1378,7 +1378,7 @@ struct PickyConversationCardViewTests {
             ) == .focused
         )
         #expect(
-            PickyConversationComposerView.composerBorderState(
+            PickyComposerPolicy.composerBorderState(
                 isDropTargeted: false,
                 bashMode: .none,
                 isRunning: false,
@@ -1388,10 +1388,10 @@ struct PickyConversationCardViewTests {
     }
 
     @Test func composerReturnKeyMappingKeepsShiftReturnForNewlines() {
-        #expect(PickyConversationComposerView.returnKeyAction(for: []) == .submitDefault)
-        #expect(PickyConversationComposerView.returnKeyAction(for: [.option]) == .submitOptionReturn)
-        #expect(PickyConversationComposerView.returnKeyAction(for: [.shift]) == .insertNewline)
-        #expect(PickyConversationComposerView.returnKeyAction(for: [.shift, .option]) == .insertNewline)
+        #expect(PickyComposerPolicy.returnKeyAction(for: []) == .submitDefault)
+        #expect(PickyComposerPolicy.returnKeyAction(for: [.option]) == .submitOptionReturn)
+        #expect(PickyComposerPolicy.returnKeyAction(for: [.shift]) == .insertNewline)
+        #expect(PickyComposerPolicy.returnKeyAction(for: [.shift, .option]) == .insertNewline)
     }
 
     @Test func optionModifierMakesTheSendButtonTargetFollowUpWhileRunning() {
@@ -1408,16 +1408,16 @@ struct PickyConversationCardViewTests {
     }
 
     @Test func composerUpArrowMappingRestoresQueuedMessagesWithOption() {
-        #expect(PickyConversationComposerView.upArrowKeyAction(for: []) == .recallPreviousMessage)
-        #expect(PickyConversationComposerView.upArrowKeyAction(for: [.shift]) == .navigateAutocomplete)
-        #expect(PickyConversationComposerView.upArrowKeyAction(for: [.option]) == .restoreQueue)
-        #expect(PickyConversationComposerView.upArrowKeyAction(for: [.option, .shift]) == .restoreQueue)
+        #expect(PickyComposerPolicy.upArrowKeyAction(for: []) == .recallPreviousMessage)
+        #expect(PickyComposerPolicy.upArrowKeyAction(for: [.shift]) == .navigateAutocomplete)
+        #expect(PickyComposerPolicy.upArrowKeyAction(for: [.option]) == .restoreQueue)
+        #expect(PickyComposerPolicy.upArrowKeyAction(for: [.option, .shift]) == .restoreQueue)
     }
 
     @Test func composerDownArrowMappingRecallsNextMessageOnlyWithoutModifiers() {
-        #expect(PickyConversationComposerView.downArrowKeyAction(for: []) == .recallNextMessage)
-        #expect(PickyConversationComposerView.downArrowKeyAction(for: [.shift]) == .navigateAutocomplete)
-        #expect(PickyConversationComposerView.downArrowKeyAction(for: [.option]) == .navigateAutocomplete)
+        #expect(PickyComposerPolicy.downArrowKeyAction(for: []) == .recallNextMessage)
+        #expect(PickyComposerPolicy.downArrowKeyAction(for: [.shift]) == .navigateAutocomplete)
+        #expect(PickyComposerPolicy.downArrowKeyAction(for: [.option]) == .navigateAutocomplete)
     }
 
     @Test func composerHistorySkipsEmptyAndNonUserMessages() {
@@ -1521,27 +1521,27 @@ struct PickyConversationCardViewTests {
     }
 
     @Test func composerDroppedFilePathsAppendAsPlainDraftText() {
-        #expect(PickyConversationComposerView.draftText(afterAppendingDroppedFilePaths: ["/tmp/a.png"], to: "") == "/tmp/a.png")
-        #expect(PickyConversationComposerView.draftText(afterAppendingDroppedFilePaths: ["/tmp/a.png", "/tmp/b.txt"], to: "Please inspect") == "Please inspect\n/tmp/a.png\n/tmp/b.txt")
-        #expect(PickyConversationComposerView.draftText(afterAppendingDroppedFilePaths: ["  /tmp/c.log  "], to: "Existing\n") == "Existing\n/tmp/c.log")
-        #expect(PickyConversationComposerView.draftText(afterAppendingDroppedFilePaths: ["", "  "], to: "Existing") == "Existing")
+        #expect(PickyComposerPolicy.draftText(afterAppendingDroppedFilePaths: ["/tmp/a.png"], to: "") == "/tmp/a.png")
+        #expect(PickyComposerPolicy.draftText(afterAppendingDroppedFilePaths: ["/tmp/a.png", "/tmp/b.txt"], to: "Please inspect") == "Please inspect\n/tmp/a.png\n/tmp/b.txt")
+        #expect(PickyComposerPolicy.draftText(afterAppendingDroppedFilePaths: ["  /tmp/c.log  "], to: "Existing\n") == "Existing\n/tmp/c.log")
+        #expect(PickyComposerPolicy.draftText(afterAppendingDroppedFilePaths: ["", "  "], to: "Existing") == "Existing")
     }
 
     @Test func composerSubmissionTextMergesAttachmentsAtSendTime() {
         // No attachments → submission text is just the trimmed draft.
-        #expect(PickyConversationComposerView.submissionText(draft: "  hello  ", attachmentPaths: []) == "hello")
+        #expect(PickyComposerPolicy.submissionText(draft: "  hello  ", attachmentPaths: []) == "hello")
         // Draft + attachments → newline-joined paths after the draft (existing helper behavior).
         #expect(
-            PickyConversationComposerView.submissionText(
+            PickyComposerPolicy.submissionText(
                 draft: "Please inspect",
                 attachmentPaths: ["/tmp/a.png", "/tmp/b.txt"]
             ) == "Please inspect\n/tmp/a.png\n/tmp/b.txt"
         )
         // Attachments-only submit is allowed.
-        #expect(PickyConversationComposerView.submissionText(draft: "", attachmentPaths: ["/tmp/a.png"]) == "/tmp/a.png")
-        #expect(PickyConversationComposerView.submissionText(draft: "   ", attachmentPaths: ["/tmp/a.png"]) == "/tmp/a.png")
+        #expect(PickyComposerPolicy.submissionText(draft: "", attachmentPaths: ["/tmp/a.png"]) == "/tmp/a.png")
+        #expect(PickyComposerPolicy.submissionText(draft: "   ", attachmentPaths: ["/tmp/a.png"]) == "/tmp/a.png")
         // Empty draft + empty attachments → empty payload (caller treats as no-op).
-        #expect(PickyConversationComposerView.submissionText(draft: "   ", attachmentPaths: []).isEmpty)
+        #expect(PickyComposerPolicy.submissionText(draft: "   ", attachmentPaths: []).isEmpty)
     }
 
     @Test func composerFailedSendComesBackWithoutLosingTextTypedInFlight() {
@@ -1561,50 +1561,50 @@ struct PickyConversationCardViewTests {
 
     @Test func composerBashModeMirrorsAgentdParser() {
         // Plain text → no bash mode.
-        #expect(PickyConversationComposerView.bashMode(in: "") == .none)
-        #expect(PickyConversationComposerView.bashMode(in: "hello") == .none)
-        #expect(PickyConversationComposerView.bashMode(in: "   hello world") == .none)
+        #expect(PickyComposerPolicy.bashMode(in: "") == .none)
+        #expect(PickyComposerPolicy.bashMode(in: "hello") == .none)
+        #expect(PickyComposerPolicy.bashMode(in: "   hello world") == .none)
 
         // Bare `!` / `!!` without an actual command → still no bash mode
         // (agentd's parser treats them as regular messages).
-        #expect(PickyConversationComposerView.bashMode(in: "!") == .none)
-        #expect(PickyConversationComposerView.bashMode(in: "!!") == .none)
-        #expect(PickyConversationComposerView.bashMode(in: "!   ") == .none)
-        #expect(PickyConversationComposerView.bashMode(in: "!!   ") == .none)
+        #expect(PickyComposerPolicy.bashMode(in: "!") == .none)
+        #expect(PickyComposerPolicy.bashMode(in: "!!") == .none)
+        #expect(PickyComposerPolicy.bashMode(in: "!   ") == .none)
+        #expect(PickyComposerPolicy.bashMode(in: "!!   ") == .none)
 
         // `!` + command → visible bash. `!!` + command → private bash.
-        #expect(PickyConversationComposerView.bashMode(in: "!ls") == .visible)
-        #expect(PickyConversationComposerView.bashMode(in: "! ls -la") == .visible)
-        #expect(PickyConversationComposerView.bashMode(in: "  ! ls\n") == .visible)
-        #expect(PickyConversationComposerView.bashMode(in: "!!ls") == .private)
-        #expect(PickyConversationComposerView.bashMode(in: "!! ls -la") == .private)
-        #expect(PickyConversationComposerView.bashMode(in: "  !! pwd  ") == .private)
+        #expect(PickyComposerPolicy.bashMode(in: "!ls") == .visible)
+        #expect(PickyComposerPolicy.bashMode(in: "! ls -la") == .visible)
+        #expect(PickyComposerPolicy.bashMode(in: "  ! ls\n") == .visible)
+        #expect(PickyComposerPolicy.bashMode(in: "!!ls") == .private)
+        #expect(PickyComposerPolicy.bashMode(in: "!! ls -la") == .private)
+        #expect(PickyComposerPolicy.bashMode(in: "  !! pwd  ") == .private)
     }
 
     @Test func composerSubmissionTextEscapesBashPrefixWhenAttachmentsArePresent() {
         // Without attachments, the `!` prefix is preserved so agentd handles
         // it as a bash execution (this path is unchanged).
-        #expect(PickyConversationComposerView.submissionText(draft: "!ls", attachmentPaths: []) == "!ls")
-        #expect(PickyConversationComposerView.submissionText(draft: "!! pwd", attachmentPaths: []) == "!! pwd")
+        #expect(PickyComposerPolicy.submissionText(draft: "!ls", attachmentPaths: []) == "!ls")
+        #expect(PickyComposerPolicy.submissionText(draft: "!! pwd", attachmentPaths: []) == "!! pwd")
 
         // With attachments present, the appended file paths must not be
         // glued into a bash command. We prepend a single space so agentd's
         // `parseUserBashInput` no longer sees `!` at the start.
         #expect(
-            PickyConversationComposerView.submissionText(
+            PickyComposerPolicy.submissionText(
                 draft: "!ls",
                 attachmentPaths: ["/tmp/a.png"]
             ) == " !ls\n/tmp/a.png"
         )
         #expect(
-            PickyConversationComposerView.submissionText(
+            PickyComposerPolicy.submissionText(
                 draft: "!! rm -rf",
                 attachmentPaths: ["/tmp/a.png", "/tmp/b.txt"]
             ) == " !! rm -rf\n/tmp/a.png\n/tmp/b.txt"
         )
         // Attachments-only (no `!` prefix) submit is unchanged.
         #expect(
-            PickyConversationComposerView.submissionText(
+            PickyComposerPolicy.submissionText(
                 draft: "please look",
                 attachmentPaths: ["/tmp/a.png"]
             ) == "please look\n/tmp/a.png"

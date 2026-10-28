@@ -1,5 +1,5 @@
 //
-//  PickyConversationComposerView+Policy.swift
+//  PickyComposerPolicy.swift
 //  Picky
 //
 //  Pure composer policies: how a draft turns into a submission, which key
@@ -7,10 +7,9 @@
 //  outside the view so they remain directly testable.
 //
 
-import AppKit
 import SwiftUI
 
-extension PickyConversationComposerView {
+enum PickyComposerPolicy {
     static func composerBorderState(
         isDropTargeted: Bool,
         bashMode: PickyComposerBashMode,

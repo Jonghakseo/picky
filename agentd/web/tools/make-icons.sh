@@ -4,7 +4,7 @@
 #
 #   agentd/web/tools/make-icons.sh
 #
-# Plain sizes come from `sips`. The maskable icon needs the glyph composited on
+# Plain sizes come from `sips`; the notification badge needs python3 with Pillow. The maskable icon needs the glyph composited on
 # an opaque square (Android masks cut the rounded corners away), which `sips`
 # cannot do, so headless Chrome renders that one. The PNGs are committed.
 set -euo pipefail
@@ -22,7 +22,35 @@ for size in 192 512; do
   sips -s format png -z "$size" "$size" "$source_icon" --out "$out/icon-$size.png" >/dev/null
 done
 sips -s format png -z 180 180 "$source_icon" --out "$out/apple-touch-icon.png" >/dev/null
-sips -s format png -z 72 72 "$source_icon" --out "$out/badge-72.png" >/dev/null
+
+# Android draws the notification badge from its alpha channel alone, in the
+# system's status bar color. An opaque icon therefore shows as a solid white
+# square, so the badge is the icon's blue glyph cut out as a white silhouette.
+python3 - "$source_icon" "$out/badge-96.png" <<'PY'
+import sys
+from PIL import Image
+
+icon = Image.open(sys.argv[1]).convert("RGB")
+# Glyph pixels are blue, the backdrop is near white: blue minus red separates
+# them, and the 40..110 ramp keeps the antialiased edges soft.
+r, _, b = icon.split()
+px_b, px_r = b.load(), r.load()
+mask = Image.new("L", icon.size)
+m = mask.load()
+for y in range(icon.size[1]):
+    for x in range(icon.size[0]):
+        d = px_b[x, y] - px_r[x, y]
+        m[x, y] = 0 if d <= 40 else 255 if d >= 110 else (d - 40) * 255 // 70
+glyph = mask.crop(mask.getbbox())
+size = 96
+# The glyph spans about 84% of the badge, centered, like Android's own icons.
+scale = size * 0.84 / max(glyph.size)
+glyph = glyph.resize((round(glyph.width * scale), round(glyph.height * scale)), Image.LANCZOS)
+badge = Image.new("RGBA", (size, size), (255, 255, 255, 0))
+white = Image.new("RGBA", glyph.size, (255, 255, 255, 255))
+badge.paste(white, ((size - glyph.width) // 2, (size - glyph.height) // 2), glyph)
+badge.save(sys.argv[2], optimize=True)
+PY
 
 chrome="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 if [[ ! -x "$chrome" ]]; then

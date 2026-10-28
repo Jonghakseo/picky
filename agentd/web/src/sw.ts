@@ -63,7 +63,8 @@ self.addEventListener("push", (event) => {
         renotify: true,
         data: { roomId: payload.roomId },
         icon: "/icons/icon-192.png",
-        badge: "/icons/badge-72.png",
+        // Android draws the badge from its alpha channel: a white glyph on transparency.
+        badge: "/icons/badge-96.png",
       } as NotificationOptions);
       await setBadge(payload.badge);
     })(),

@@ -137,7 +137,7 @@ Push-to-Talk pauses scheduled messages to the main conversation until your next 
 The **MCP servers** tab on the Plugins page connects [Model Context Protocol](https://modelcontextprotocol.io) servers through Pi's built-in MCP support. Servers are stored in Pi's global `mcp.json` (`~/.pi/agent/mcp.json` by default), so a server added in Hub is also available to Pi terminals, and servers added with `pi mcp add` appear in Hub.
 
 - **Add server** accepts one server entry (`{"command": ..., "args": [...]}` for stdio or `{"url": ...}` for streamable HTTP) plus a name, or a whole `mcpServers` block pasted from Claude Desktop, Cursor, or VS Code.
-- **Available to** chooses which agents connect: **Main agent and Pickles** (default) or **Main agent only**. Picky stores the second choice as `"pickyScope": "main"` in the server entry; Pi ignores this key.
+- **Available to** chooses which agents connect: **Main agent and Pickles** (default) or **Main agent only**. Background tasks the main agent runs count as the main agent. Picky stores the second choice as `"pickyScope": "main"` in the server entry; Pi ignores this key.
 - Each row shows the connection state and tool count. HTTP servers that use OAuth show **Sign in**, which opens the authorization page in the browser; Pi stores the tokens in `~/.pi/agent/mcp-auth.json`.
 - The **Enabled** switch and **Remove** edit the shared `mcp.json`, so they affect Pi terminals too.
 

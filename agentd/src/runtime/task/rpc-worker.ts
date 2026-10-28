@@ -113,11 +113,16 @@ export function resolveCliPath(explicit?: string): string {
 
 /** The private bridge extension, shipped next to this file (TypeScript in development, compiled when packaged). */
 export function resolveBridgePath(): string {
-  for (const name of ["worker-bridge.js", "worker-bridge.ts"]) {
+  return resolveWorkerExtensionPath("worker-bridge", "bridge");
+}
+
+/** A private worker extension next to this file: compiled in a build, TypeScript source in tests. */
+export function resolveWorkerExtensionPath(baseName: string, label: string): string {
+  for (const name of [`${baseName}.js`, `${baseName}.ts`]) {
     const candidate = fileURLToPath(new URL(name, import.meta.url));
     if (existsSync(candidate)) return candidate;
   }
-  throw new Error("The Task worker bridge extension is missing from the agentd build.");
+  throw new Error(`The Task worker ${label} extension is missing from the agentd build.`);
 }
 
 class RpcWorker implements TaskWorker {

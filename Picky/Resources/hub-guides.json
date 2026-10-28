@@ -53,7 +53,7 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Open Quick Input with its shortcut (double-tap Control by default). Type “Total sales by client?” and press Return. Press Escape to close.",
+          "en" : "Open Quick Input with its shortcut (double-tap Control by default). Type “Where do I click to see total sales by client?” and press Return. Press Escape to close.",
           "ko" : "빠른 입력 단축키(기본값 Control 두 번)로 커서 옆 입력창을 열어요. “거래처별 매출 합계를 보려면 어디 눌러?”라고 쓰고 Return으로 보내요. 닫으려면 Esc를 눌러요."
         },
         "media" : {

@@ -12,6 +12,6 @@ When you can't talk, type your question in a box beside your cursor without swit
 
 ## 1
 
-Open Quick Input with its shortcut (double-tap Control by default). Type “Total sales by client?” and press Return. Press Escape to close.
+Open Quick Input with its shortcut (double-tap Control by default). Type “Where do I click to see total sales by client?” and press Return. Press Escape to close.
 
 ![Quick Input beside the cursor over the sales sheet, asking how to see total sales by client](../../../Picky/Resources/HubGuides/native-guide-quick-input-1-en.png)

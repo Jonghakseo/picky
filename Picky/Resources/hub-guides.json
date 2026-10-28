@@ -637,8 +637,8 @@
       },
       {
         "caption" : {
-          "en" : "A new Pickle opens and asks its questions one at a time. Answer by choosing an option, and it confirms where to save before it creates any files.",
-          "ko" : "새 Pickle이 열리고 질문을 하나씩 물어봐요. 선택지를 눌러 답하면 되고, 파일을 만들기 전에 저장할 폴더를 먼저 확인해요."
+          "en" : "Answer the questions one at a time in the conversation that opens. Choose an option or type your own answer. For tasks that create files, confirm where to save them. For file organizing, review the planned changes before proceeding.",
+          "ko" : "열린 대화에서 질문에 하나씩 답해요. 선택지를 고르거나 필요한 내용을 직접 적을 수 있어요. 파일을 만드는 작업은 저장할 폴더를 확인하고, 파일 정리는 변경 계획을 검토한 뒤 진행해요."
         },
         "media" : {
           "en" : "guide-quick-start-2-en.gif",

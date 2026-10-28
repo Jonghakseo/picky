@@ -18,6 +18,6 @@ In Hub Quick Start, choose a task and click Start. To pick the folder yourself, 
 
 ## 2
 
-A new Pickle opens and asks its questions one at a time. Answer by choosing an option, and it confirms where to save before it creates any files.
+Answer the questions one at a time in the conversation that opens. Choose an option or type your own answer. For tasks that create files, confirm where to save them. For file organizing, review the planned changes before proceeding.
 
 ![Start your first task from Quick Start (2)](../../../Picky/Resources/HubGuides/guide-quick-start-2-en.gif)

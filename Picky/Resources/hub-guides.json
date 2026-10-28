@@ -289,8 +289,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "While a Pickle is working, Return sends guidance into the current task right away. Your message stays dimmed until the Pickle takes it, and you can cancel the send, or edit it when no screen is attached.",
-          "ko" : "Pickle이 일하는 동안 Return을 누르면 진행 중인 작업에 바로 지시를 보내요. 보낸 말풍선은 Pickle이 받을 때까지 흐리게 보이고, 전송을 취소할 수 있어요. 화면이 함께 가지 않은 메시지는 수정도 할 수 있어요."
+          "en" : "While a Pickle is working, type an additional instruction and press Return. It does not immediately stop the current work; the Pickle incorporates it when it picks up and processes the instruction. Until then, the message stays dimmed and you can cancel the send. You can also edit it if no screen is attached.",
+          "ko" : "Pickle이 일하는 동안 추가할 지시를 입력하고 Return을 눌러요. 지시는 현재 작업을 즉시 멈추는 대신, Pickle이 받아 처리할 때 반영돼요. 받기 전에는 말풍선이 흐리게 보이고 전송을 취소할 수 있어요. 화면이 첨부되지 않은 메시지는 수정도 할 수 있어요."
         },
         "media" : {
           "en" : "guide-follow-up-steer-1-en.gif",
@@ -323,8 +323,8 @@
       "ko" : "맡긴 일이 진행 중이어도 추가 지시를 보낼 수 있어요. Return은 실행 중 지시를, Option + Return은 응답 뒤에 처리할 후속 요청을 보내요."
     },
     "title" : {
-      "en" : "Follow up or steer a running Pickle",
-      "ko" : "후속 요청과 끼어들기"
+      "en" : "Send guidance during work or follow up",
+      "ko" : "작업 중 지시와 후속 요청"
     }
   },
   {

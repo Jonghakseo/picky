@@ -39,7 +39,9 @@ protocol PickyAdvancedBrowserContextProviding {
 }
 
 protocol PickySelectedTextProviding {
-    func selectedTextResult() -> PickyContextCaptureResult<PickySelectedTextCapture>
+    /// Async so a provider can move blocking work (an AX tree walk) off the
+    /// main actor; providers that need AppKit state may stay synchronous.
+    func selectedTextResult() async -> PickyContextCaptureResult<PickySelectedTextCapture>
 }
 
 struct PickySelectedTextCapture: Codable, Equatable {
@@ -78,11 +80,11 @@ struct NullPickySelectedTextProvider: PickySelectedTextProviding {
 struct ChainedSelectedTextProvider: PickySelectedTextProviding {
     let providers: [PickySelectedTextProviding]
 
-    func selectedTextResult() -> PickyContextCaptureResult<PickySelectedTextCapture> {
+    func selectedTextResult() async -> PickyContextCaptureResult<PickySelectedTextCapture> {
         var accumulated: [String] = []
         for provider in providers {
             let providerName = String(describing: type(of: provider))
-            let result = provider.selectedTextResult()
+            let result = await provider.selectedTextResult()
             switch result {
             case .value(let value, let warnings):
                 PickyLog.notice(
@@ -104,17 +106,33 @@ struct ChainedSelectedTextProvider: PickySelectedTextProviding {
     }
 }
 
+/// What the AX walk found, plus the line to log once back on the main actor.
+nonisolated struct AccessibilitySelectedTextMatch: Sendable, Equatable {
+    let text: String
+    var diagnostics: String?
+}
+
 struct AccessibilitySelectedTextProvider: PickySelectedTextProviding {
+    typealias CandidateElementsProvider = @Sendable (pid_t) -> [AXUIElement]
+    typealias SelectedTextFinder = @Sendable ([AXUIElement], String?) -> AccessibilitySelectedTextMatch?
+
     var frontmostApplicationProvider: () -> NSRunningApplication? = { NSWorkspace.shared.frontmostApplication }
     var axTrustChecker: () -> Bool = {
         PickyRuntimeEnvironment.allowsUserEnvironmentEffects && AXIsProcessTrusted()
     }
     var ignoredBundleIds: Set<String> = Set([Bundle.main.bundleIdentifier].compactMap { $0 })
-    var candidateElementsProvider: (pid_t) -> [AXUIElement] = AccessibilitySelectedTextProvider.defaultCandidateElements
-    var selectedTextFinder: ([AXUIElement], String?) -> String? = AccessibilitySelectedTextProvider.firstSelectedText
+    var candidateElementsProvider: CandidateElementsProvider = AccessibilitySelectedTextProvider.defaultCandidateElements
+    var selectedTextFinder: SelectedTextFinder = { roots, bundleId in
+        AccessibilitySelectedTextProvider.firstSelectedText(in: roots, frontmostBundleId: bundleId)
+    }
     var truncator = PickySelectedTextTruncator()
 
-    func selectedTextResult() -> PickyContextCaptureResult<PickySelectedTextCapture> {
+    /// Every AX read is a synchronous IPC round trip to the target app; a large
+    /// Electron tree (Slack) took over 3 s to walk with nothing selected. The
+    /// walk runs off the main actor and stops at this wall-clock budget.
+    nonisolated static let walkTimeBudget: TimeInterval = 1.0
+
+    func selectedTextResult() async -> PickyContextCaptureResult<PickySelectedTextCapture> {
         guard let app = frontmostApplicationProvider() else { return .unavailable() }
         if let bundleId = app.bundleIdentifier, ignoredBundleIds.contains(bundleId) {
             return .unavailable()
@@ -122,10 +140,17 @@ struct AccessibilitySelectedTextProvider: PickySelectedTextProviding {
         guard axTrustChecker() else {
             return .unavailable(warnings: ["Selected text unavailable: Accessibility permission is required to read the focused element."])
         }
-        guard let capture = selectedTextFinder(
-            candidateElementsProvider(app.processIdentifier),
-            app.bundleIdentifier
-        ).flatMap(truncator.truncate) else {
+        let pid = app.processIdentifier
+        let bundleId = app.bundleIdentifier
+        let candidates = candidateElementsProvider
+        let finder = selectedTextFinder
+        let match = await Task.detached(priority: .userInitiated) {
+            finder(candidates(pid), bundleId)
+        }.value
+        if let diagnostics = match?.diagnostics {
+            PickyLog.notice(.contextCapture, prefix: "🧭 Picky context —", message: diagnostics)
+        }
+        guard let capture = match.flatMap({ truncator.truncate($0.text) }) else {
             return .unavailable()
         }
         var warnings: [String] = []
@@ -133,7 +158,7 @@ struct AccessibilitySelectedTextProvider: PickySelectedTextProviding {
         return .value(capture, warnings: warnings)
     }
 
-    static func defaultCandidateElements(pid: pid_t) -> [AXUIElement] {
+    nonisolated static func defaultCandidateElements(pid: pid_t) -> [AXUIElement] {
         let app = AXUIElementCreateApplication(pid)
         var candidates: [AXUIElement] = []
         for attribute in [kAXFocusedUIElementAttribute, kAXFocusedWindowAttribute] {
@@ -147,17 +172,22 @@ struct AccessibilitySelectedTextProvider: PickySelectedTextProviding {
         return candidates
     }
 
-    static func firstSelectedText(in roots: [AXUIElement], frontmostBundleId: String?) -> String? {
+    nonisolated static func firstSelectedText(
+        in roots: [AXUIElement],
+        frontmostBundleId: String?,
+        timeBudget: TimeInterval = walkTimeBudget
+    ) -> AccessibilitySelectedTextMatch? {
         var queue = roots
         var visited = 0
         let maxNodes = 2_000
-        while !queue.isEmpty && visited < maxNodes {
+        let deadline = Date().addingTimeInterval(timeBudget)
+        while !queue.isEmpty && visited < maxNodes && Date() < deadline {
             let element = queue.removeFirst()
             visited += 1
-            if let text = selectedText(in: element) {
+            if let match = selectedText(in: element) {
                 let snapshot = AccessibilityBrowserContextProvider.elementSnapshot(element)
                 if !shouldIgnoreSelectedText(from: snapshot, frontmostBundleId: frontmostBundleId) {
-                    return text
+                    return match
                 }
             }
             var childrenAny: AnyObject?
@@ -169,7 +199,7 @@ struct AccessibilitySelectedTextProvider: PickySelectedTextProviding {
         return nil
     }
 
-    static func shouldIgnoreSelectedText(
+    nonisolated static func shouldIgnoreSelectedText(
         from snapshot: AccessibilityBrowserContextProvider.ElementSnapshot,
         frontmostBundleId: String?
     ) -> Bool {
@@ -180,7 +210,7 @@ struct AccessibilitySelectedTextProvider: PickySelectedTextProviding {
         return AccessibilityBrowserContextProvider.isExplicitOmnibox(snapshot, target: target)
     }
 
-    private static func selectedText(in element: AXUIElement) -> String? {
+    nonisolated private static func selectedText(in element: AXUIElement) -> AccessibilitySelectedTextMatch? {
         let selected = stringAttribute(kAXSelectedTextAttribute as CFString, from: element)
         let value = stringAttribute(kAXValueAttribute as CFString, from: element)
         var rangeAny: AnyObject?
@@ -193,18 +223,16 @@ struct AccessibilitySelectedTextProvider: PickySelectedTextProviding {
         let role = stringAttribute(kAXRoleAttribute as CFString, from: element) ?? "none"
         let subrole = stringAttribute(kAXSubroleAttribute as CFString, from: element) ?? "none"
         let isFocused = boolAttribute(kAXFocusedAttribute as CFString, from: element)
-        PickyLog.notice(
-            .contextCapture,
-            prefix: "🧭 Picky context —",
-            message: "event=accessibilitySelectedTextMatch role=\(role) subrole=\(subrole) focused=\(isFocused.map(String.init) ?? "unknown") rangeLocation=\(range.location) rangeLength=\(range.length) selectedChars=\(selected?.count ?? 0) valueChars=\(value?.count ?? 0)"
+        return AccessibilitySelectedTextMatch(
+            text: resolved,
+            diagnostics: "event=accessibilitySelectedTextMatch role=\(role) subrole=\(subrole) focused=\(isFocused.map(String.init) ?? "unknown") rangeLocation=\(range.location) rangeLength=\(range.length) selectedChars=\(selected?.count ?? 0) valueChars=\(value?.count ?? 0)"
         )
-        return resolved
     }
 
     /// Some apps expose their focused field value as `AXSelectedText` even when
     /// the selected-text range is empty. The range is the authoritative signal
     /// that a user actually selected text.
-    static func resolvedSelectedText(selected: String?, value: String?, range: CFRange) -> String? {
+    nonisolated static func resolvedSelectedText(selected: String?, value: String?, range: CFRange) -> String? {
         guard range.location >= 0, range.length > 0 else { return nil }
         if let selected = selected?.trimmingCharacters(in: .whitespacesAndNewlines), !selected.isEmpty {
             return selected
@@ -216,13 +244,13 @@ struct AccessibilitySelectedTextProvider: PickySelectedTextProviding {
         return nsValue.substring(with: nsRange)
     }
 
-    private static func stringAttribute(_ attribute: CFString, from element: AXUIElement) -> String? {
+    nonisolated private static func stringAttribute(_ attribute: CFString, from element: AXUIElement) -> String? {
         var anyValue: AnyObject?
         guard AXUIElementCopyAttributeValue(element, attribute, &anyValue) == .success else { return nil }
         return anyValue as? String
     }
 
-    private static func boolAttribute(_ attribute: CFString, from element: AXUIElement) -> Bool? {
+    nonisolated private static func boolAttribute(_ attribute: CFString, from element: AXUIElement) -> Bool? {
         var anyValue: AnyObject?
         guard AXUIElementCopyAttributeValue(element, attribute, &anyValue) == .success else { return nil }
         return anyValue as? Bool

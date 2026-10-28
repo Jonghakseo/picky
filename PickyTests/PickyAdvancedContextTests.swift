@@ -154,7 +154,7 @@ struct PickyAdvancedContextTests {
         #expect(result.warnings.first?.contains("Accessibility permission") == true)
     }
 
-    @Test func accessibilitySelectedTextProviderReturnsFocusedSelectionWithoutClipboard() throws {
+    @Test func accessibilitySelectedTextProviderReturnsFocusedSelectionWithoutClipboard() async throws {
         let root = AXUIElementCreateSystemWide()
         var provider = AccessibilitySelectedTextProvider()
         provider.frontmostApplicationProvider = { NSRunningApplication.current }
@@ -162,12 +162,15 @@ struct PickyAdvancedContextTests {
         provider.axTrustChecker = { true }
         provider.candidateElementsProvider = { _ in [root] }
         provider.selectedTextFinder = { elements, bundleId in
+            // The walk is blocking AX IPC; on the main thread it froze the UI
+            // for seconds while sending from Slack.
+            #expect(pthread_main_np() == 0)
             #expect(elements.count == 1)
             #expect(bundleId == NSRunningApplication.current.bundleIdentifier)
-            return "AX selected text"
+            return AccessibilitySelectedTextMatch(text: "AX selected text")
         }
 
-        let result = provider.selectedTextResult()
+        let result = await provider.selectedTextResult()
 
         #expect(result.value?.text == "AX selected text")
         #expect(result.warnings.isEmpty)
@@ -235,7 +238,7 @@ struct PickyAdvancedContextTests {
         )
     }
 
-    @Test func chainedSelectedTextProviderFallsBackAfterAXMiss() throws {
+    @Test func chainedSelectedTextProviderFallsBackAfterAXMiss() async throws {
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("picky-chain-\(UUID().uuidString)"))
         pasteboard.clearContents()
         let provider = ChainedSelectedTextProvider(providers: [
@@ -251,7 +254,7 @@ struct PickyAdvancedContextTests {
             )
         ])
 
-        let result = provider.selectedTextResult()
+        let result = await provider.selectedTextResult()
 
         #expect(result.value?.text == "clipboard fallback text")
     }
@@ -526,7 +529,11 @@ struct PickyAccessibilityBrowserContextProviderTests {
         provider.axTrustChecker = { true }
         provider.supportedBundleIds = [NSRunningApplication.current.bundleIdentifier ?? ""]
         provider.titleExtractor = { _ in "GitHub" }
-        provider.urlExtractor = { _, _ in "https://github.com/settings/tokens" }
+        provider.urlExtractor = { _, _ in
+            // The omnibox search walks the AX tree; it must not block the UI.
+            #expect(pthread_main_np() == 0)
+            return "https://github.com/settings/tokens"
+        }
 
         let result = await provider.browserContextResult()
         let context = try #require(result.value)

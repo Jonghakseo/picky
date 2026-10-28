@@ -857,8 +857,8 @@
       },
       {
         "caption" : {
-          "en" : "The new server appears with its connection state and tool count. Set Available to → Main agent only and Pickles won't use it. Changes apply to live sessions automatically.",
-          "ko" : "추가한 서버는 연결 상태와 도구 수와 함께 목록에 나타나요. 사용 범위를 메인 에이전트만으로 바꾸면 Pickle에서는 이 서버를 쓰지 않아요. 변경은 실행 중인 세션에 자동으로 적용돼요."
+          "en" : "Check the new server's connection state. If it says “Sign-in required”, choose “Sign in” and approve access in your browser. If the connection fails, check the error on the card. Set Available to → Main agent only to keep Pickles from using this server. Changes apply automatically, after any in-progress reply or background task finishes.",
+          "ko" : "추가한 서버의 연결 상태를 확인해요. ‘로그인 필요’로 보이면 ‘로그인’을 눌러 브라우저에서 권한을 승인해요. 연결에 실패하면 카드에 표시된 오류를 확인해요. 사용 범위를 ‘메인 에이전트만’으로 바꾸면 Pickle에서는 이 서버를 쓰지 않아요. 변경은 자동으로 적용되며, 응답이나 백그라운드 작업이 진행 중이면 끝난 뒤 반영돼요."
         },
         "media" : {
           "en" : "guide-mcp-servers-2-en.png",

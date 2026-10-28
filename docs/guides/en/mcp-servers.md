@@ -18,6 +18,6 @@ In Hub, open Plugins, then the MCP servers tab, and press Add server. Enter one 
 
 ## 2
 
-The new server appears with its connection state and tool count. Set Available to → Main agent only and Pickles won't use it. Changes apply to live sessions automatically.
+Check the new server's connection state. If it says “Sign-in required”, choose “Sign in” and approve access in your browser. If the connection fails, check the error on the card. Set Available to → Main agent only to keep Pickles from using this server. Changes apply automatically, after any in-progress reply or background task finishes.
 
 ![Connect an MCP server (2)](../../../Picky/Resources/HubGuides/guide-mcp-servers-2-en.png)

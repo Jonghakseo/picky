@@ -371,8 +371,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Click the + slot at the bottom of the Dock and choose New Group… to name a group and pick which Pickles go in.",
-          "ko" : "Dock 아래쪽 + 슬롯을 눌러 새 그룹…을 고르면, 그룹 이름을 적고 함께 둘 Pickle을 고를 수 있어요."
+          "en" : "Click the + button at the bottom of the Dock and choose New Group… to name a group and pick which Pickles go in.",
+          "ko" : "도크 아래쪽 + 버튼을 눌러 ‘새 그룹…’을 고르면, 그룹 이름을 적고 함께 둘 Pickle을 고를 수 있어요."
         },
         "media" : {
           "en" : "guide-dock-organize-1-en.gif",
@@ -381,8 +381,8 @@
       },
       {
         "caption" : {
-          "en" : "Drag a Pickle onto a group and it moves in when you release. An empty group shows “Drop a Pickle here”.",
-          "ko" : "Pickle을 그룹으로 끌어다 놓으면 손을 떼는 순간 그룹으로 옮겨져요. 비어 있는 그룹에는 'Pickle을 끌어다 놓으세요'가 보여요."
+          "en" : "Drag related Pickles onto a group to move them into it.",
+          "ko" : "함께 둘 Pickle을 그룹으로 끌어다 놓아 옮겨요."
         },
         "media" : {
           "en" : "guide-dock-organize-2-en.gif",
@@ -391,8 +391,8 @@
       },
       {
         "caption" : {
-          "en" : "Press and hold a Pickle in the Dock for about 1.2 seconds to archive it. A toast appears at the bottom right; click Undo within 6 seconds to bring it back.",
-          "ko" : "Dock에서 Pickle을 1.2초쯤 꾹 누르고 있으면 보관돼요. 화면 오른쪽 아래에 알림이 뜨고, 6초 안에 되돌리기를 누르면 Dock으로 돌아와요."
+          "en" : "Press and hold a Pickle in the Dock to archive it. If it has unfinished work, choose Archive without stopping or Stop and archive. Archiving does not delete the Pickle. Click Undo while the notice is visible, or later open Archived Pickles from the Dock and click Restore to bring it back.",
+          "ko" : "도크에서 Pickle을 길게 눌러 보관해요. 끝나지 않은 작업이 있으면 ‘중지하지 않고 보관’할지, ‘중지한 뒤 보관’할지 선택해요. 보관은 삭제가 아니에요. 알림이 떠 있는 동안 ‘되돌리기’를 누르거나, 나중에 도크의 보관함을 열어 ‘복원’을 누르면 도크로 돌아와요."
         },
         "media" : {
           "en" : "guide-dock-organize-3-en.gif",
@@ -406,7 +406,7 @@
     },
     "title" : {
       "en" : "Organize your Dock",
-      "ko" : "Dock 정리하기"
+      "ko" : "도크 정리하기"
     }
   },
   {

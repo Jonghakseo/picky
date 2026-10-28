@@ -12,18 +12,18 @@ Group related Pickles, and press and hold one to archive it. Undo is one click a
 
 ## 1
 
-Click the + slot at the bottom of the Dock and choose New Group… to name a group and pick which Pickles go in.
+Click the + button at the bottom of the Dock and choose New Group… to name a group and pick which Pickles go in.
 
 ![Organize your Dock (1)](../../../Picky/Resources/HubGuides/guide-dock-organize-1-en.gif)
 
 ## 2
 
-Drag a Pickle onto a group and it moves in when you release. An empty group shows “Drop a Pickle here”.
+Drag related Pickles onto a group to move them into it.
 
 ![Organize your Dock (2)](../../../Picky/Resources/HubGuides/guide-dock-organize-2-en.gif)
 
 ## 3
 
-Press and hold a Pickle in the Dock for about 1.2 seconds to archive it. A toast appears at the bottom right; click Undo within 6 seconds to bring it back.
+Press and hold a Pickle in the Dock to archive it. If it has unfinished work, choose Archive without stopping or Stop and archive. Archiving does not delete the Pickle. Click Undo while the notice is visible, or later open Archived Pickles from the Dock and click Restore to bring it back.
 
 ![Organize your Dock (3)](../../../Picky/Resources/HubGuides/guide-dock-organize-3-en.gif)

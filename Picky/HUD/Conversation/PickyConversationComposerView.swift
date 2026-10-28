@@ -27,6 +27,11 @@ struct PickyConversationComposerView: View {
     @Binding private var droppedFilePaths: [String]
     let isFileDropTargeted: Bool
     let focusRequestID: Int
+    /// Set by the HUD when the user just opened this Pickle's card. The
+    /// composer takes focus once, then reports back so a later remount
+    /// (layout change, utility panel) does not pull focus again.
+    let focusOnOpen: Bool
+    var onFocusOnOpenHandled: () -> Void
     let stopRequestID: Int // bumped by the HUD when Esc outside the editor should stop
     let focusStackHeightTier: PickyConversationFocusStackHeightTier
     let isUtilityPanelOpen: Bool
@@ -89,6 +94,8 @@ struct PickyConversationComposerView: View {
         droppedFilePaths: Binding<[String]> = .constant([]),
         isFileDropTargeted: Bool = false,
         focusRequestID: Int = 0,
+        focusOnOpen: Bool = false,
+        onFocusOnOpenHandled: @escaping () -> Void = { },
         stopRequestID: Int = 0,
         focusStackHeightTier: PickyConversationFocusStackHeightTier = .regular,
         isUtilityPanelOpen: Bool = false,
@@ -109,6 +116,8 @@ struct PickyConversationComposerView: View {
         self._droppedFilePaths = droppedFilePaths
         self.isFileDropTargeted = isFileDropTargeted
         self.focusRequestID = focusRequestID
+        self.focusOnOpen = focusOnOpen
+        self.onFocusOnOpenHandled = onFocusOnOpenHandled
         self.stopRequestID = stopRequestID
         self.focusStackHeightTier = focusStackHeightTier
         self.isUtilityPanelOpen = isUtilityPanelOpen
@@ -217,6 +226,7 @@ struct PickyConversationComposerView: View {
             applyComposerDraftRequestIfNeeded(commands.composerDraftRequest(for: session.id))
             synchronizeAutocompleteInput(text: draft)
             runtimeControls.loadOptions(commands: commands, sessionID: session.id)
+            focusOnOpenIfRequested()
         }
         .onReceive(composerDictationTranscripts) { transcript in
             appendDictatedTranscript(transcript)
@@ -246,6 +256,9 @@ struct PickyConversationComposerView: View {
         .onChange(of: focusRequestID) { _, _ in
             focusComposerIfPossible()
         }
+        // Switching cards can reuse this composer, so the request may arrive
+        // as a change rather than at appear.
+        .onChange(of: focusOnOpen) { _, _ in focusOnOpenIfRequested() }
         .onChange(of: isFocused) { _, focused in
             if focused { commands.warmSession(sessionID: session.id) }
         }
@@ -1151,6 +1164,12 @@ struct PickyConversationComposerView: View {
     private func focusComposerIfPossible() {
         guard !isComposerInputDisabled else { return }
         isFocused = true
+    }
+
+    private func focusOnOpenIfRequested() {
+        guard focusOnOpen else { return }
+        focusComposerIfPossible()
+        onFocusOnOpenHandled()
     }
 
     var placeholderText: String { placeholder }

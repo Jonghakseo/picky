@@ -48,6 +48,9 @@ struct PickyConversationCardView: View {
     var fixedHeight: CGFloat?
     var isPreviewMode = false
     var focusRequestID = 0
+    /// The user just opened this card; the composer takes focus once.
+    var focusComposerOnOpen = false
+    var onComposerFocusOnOpenHandled: () -> Void = { }
     /// Bumped by the HUD when Esc outside the composer should stop the run.
     var stopRequestID = 0
     var isCommandShortcutHintVisible = false
@@ -79,6 +82,8 @@ struct PickyConversationCardView: View {
         fixedHeight: CGFloat? = nil,
         isPreviewMode: Bool = false,
         focusRequestID: Int = 0,
+        focusComposerOnOpen: Bool = false,
+        onComposerFocusOnOpenHandled: @escaping () -> Void = { },
         stopRequestID: Int = 0,
         isCommandShortcutHintVisible: Bool = false,
         isOptionModifierPressed: Bool = false,
@@ -97,6 +102,8 @@ struct PickyConversationCardView: View {
         self.fixedHeight = fixedHeight
         self.isPreviewMode = isPreviewMode
         self.focusRequestID = focusRequestID
+        self.focusComposerOnOpen = focusComposerOnOpen
+        self.onComposerFocusOnOpenHandled = onComposerFocusOnOpenHandled
         self.isCommandShortcutHintVisible = isCommandShortcutHintVisible
         self.isOptionModifierPressed = isOptionModifierPressed
         self.isUtilityPanelOpen = isUtilityPanelOpen
@@ -297,6 +304,8 @@ struct PickyConversationCardView: View {
                 droppedFilePaths: $droppedFilePaths,
                 isFileDropTargeted: isFileDropTargeted,
                 focusRequestID: focusRequestID &+ composerFocusRequestID,
+                focusOnOpen: focusComposerOnOpen,
+                onFocusOnOpenHandled: onComposerFocusOnOpenHandled,
                 stopRequestID: stopRequestID,
                 focusStackHeightTier: heightTier,
                 isUtilityPanelOpen: isUtilityPanelOpen,

@@ -15,14 +15,14 @@ export const BLOG_FONT_STYLESHEET = "/fonts/pretendard/pretendardvariable-dynami
  * two in step. The role names the Picky team, so readers know who is writing.
  */
 export const AUTHORS = {
-	seoyun: {
+	hyodol: {
 		ko: {
-			name: "서윤",
+			name: "효돌",
 			role: "Picky 팀 블로그 에디터",
 			bio: "온라인 마케팅 에디터로 일하며 구글 시트, 광고 관리자, GA4를 매일 오가요. 새로 나온 IT 제품은 직접 써 보고 비교하는 편이에요. Picky 팀에서 블로그를 맡고 있어요.",
 		},
 		en: {
-			name: "Seoyun",
+			name: "Hyodol",
 			role: "Blog editor on the Picky team",
 			bio: "I work as an online marketing editor, which means Google Sheets, ad managers, and GA4 every day. I like trying new tech products myself and comparing them. On the Picky team I write this blog.",
 		},

@@ -13,14 +13,19 @@ export const collections = {
 				releaseDate: z.coerce.date().optional(),
 				// Blog posts (src/content/docs/blog/<slug>.md and ko/blog/<slug>.md).
 				publishedDate: z.coerce.date().optional(),
-				// Landing screenshot used as the page's og:image, such as "03-annotate.jpg"
-				// (taken from public/images/ or public/images/ko/). All are 1920x1200.
 				// Who wrote the post, a key of AUTHORS in src/blog.ts.
 				author: z.enum(Object.keys(AUTHORS) as [keyof typeof AUTHORS]).optional(),
+				// Landing screenshot used as the page's og:image, such as "03-annotate.jpg"
+				// (taken from public/images/ or public/images/ko/). All are 1920x1200.
 				cover: z
 					.string()
 					.regex(/^[\w-]+\.jpg$/)
 					.optional(),
+				// What the cover shows, in the page's language: og:image:alt and the
+				// JSON-LD image caption. Required on blog posts (scripts/check-site.mjs).
+				coverAlt: z.string().optional(),
+				// Products a blog post compares Picky with, for JSON-LD `mentions`.
+				mentions: z.array(z.object({ name: z.string(), url: z.string().url() })).optional(),
 			}),
 		}),
 	}),

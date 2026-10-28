@@ -189,10 +189,20 @@ const image = `https://picky.day${images}/01-hero.jpg`;
 const structuredData = {
 	"@context": "https://schema.org",
 	"@graph": [
-		{ "@type": "WebSite", "@id": "https://picky.day/#website", name: "Picky", alternateName: ["Picky for Mac", "picky.day"], url: "https://picky.day/", inLanguage: ["en", "ko"] },
+		// Ids shared with blog JSON-LD (src/blog-seo.ts).
+		{ "@type": "WebSite", "@id": "https://picky.day/#website", name: "Picky", alternateName: ["Picky for Mac", "picky.day"], url: "https://picky.day/", inLanguage: ["en", "ko"], publisher: { "@id": "https://picky.day/#organization" } },
+		{
+			"@type": "Organization",
+			"@id": "https://picky.day/#organization",
+			name: "Picky",
+			url: "https://picky.day/",
+			logo: { "@type": "ImageObject", url: "https://picky.day/favicon-192.png", width: 192, height: 192 },
+		},
 		{
 			"@type": "SoftwareApplication",
+			"@id": "https://picky.day/#software",
 			name: "Picky",
+			publisher: { "@id": "https://picky.day/#organization" },
 			url,
 			description: copy.description,
 			applicationCategory: "ProductivityApplication",

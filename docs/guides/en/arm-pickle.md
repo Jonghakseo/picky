@@ -8,17 +8,17 @@ order: 13
 
 # Send your next input to one Pickle
 
-Send a voice or Quick Input request straight to the Pickle you choose instead of the main agent.
+Send voice or Quick Input requests to the Pickle you choose instead of the main agent.
 
 ## 1
 
-Click the Pickle badge in the card header once, or press Cmd + K. The composer says "The next voice or quick text input goes to this Pickle", and the first request you send with Push-to-Talk or Quick Input goes to that Pickle along with your screen context. The target clears after one delivery.
+Click the Pickle badge in the card header to send your next Push to Talk or Quick Input request to that Pickle. The target clears after one delivery. To cancel before sending, click the badge again. With the card active and focus outside a text field, Command + K also sets or clears the target.
 
 ![Send your next input to one Pickle (1)](../../../Picky/Resources/HubGuides/guide-arm-pickle-1-en.gif)
 
 ## 2
 
-To keep sending to this Pickle, press and hold the badge for about one second. A lock appears on the badge and a pin on its Dock row. Click the badge again to unpin.
+To keep sending to this Pickle, hold the badge until a lock appears. The input target stays pinned across requests. Click the badge again to unpin.
 
 ![Send your next input to one Pickle (2)](../../../Picky/Resources/HubGuides/guide-arm-pickle-2-en.gif)
 

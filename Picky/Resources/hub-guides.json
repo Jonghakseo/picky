@@ -509,8 +509,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Click the Pickle badge in the card header once, or press Cmd + K. The composer says \"The next voice or quick text input goes to this Pickle\", and the first request you send with Push-to-Talk or Quick Input goes to that Pickle along with your screen context. The target clears after one delivery.",
-          "ko" : "Pickle 카드 머리글의 Pickle 배지를 한 번 누르거나 Cmd + K를 눌러요. 입력창에 '다음 음성 또는 빠른 텍스트 입력을 이 Pickle로 보내요'가 뜨고, 눌러서 말하기나 빠른 입력으로 보낸 첫 요청이 화면 정보와 함께 그 Pickle로 가요. 한 번 보내면 대상은 풀려요."
+          "en" : "Click the Pickle badge in the card header to send your next Push to Talk or Quick Input request to that Pickle. The target clears after one delivery. To cancel before sending, click the badge again. With the card active and focus outside a text field, Command + K also sets or clears the target.",
+          "ko" : "Pickle 카드 머리글의 Pickle 배지를 누르면, 눌러서 말하기나 빠른 입력으로 보내는 다음 요청이 그 Pickle로 가요. 한 번 보내면 지정이 풀려요. 보내기 전에 취소하려면 배지를 다시 눌러요. 카드가 활성화되고 입력창 밖에 초점이 있을 때는 Command + K로도 지정하거나 해제할 수 있어요."
         },
         "media" : {
           "en" : "guide-arm-pickle-1-en.gif",
@@ -519,8 +519,8 @@
       },
       {
         "caption" : {
-          "en" : "To keep sending to this Pickle, press and hold the badge for about one second. A lock appears on the badge and a pin on its Dock row. Click the badge again to unpin.",
-          "ko" : "계속 이 Pickle로 보내려면 배지를 약 1초 길게 눌러요. 배지에 자물쇠가 붙고 Dock 행에 핀이 떠요. 배지를 다시 누르면 풀려요."
+          "en" : "To keep sending to this Pickle, hold the badge until a lock appears. The input target stays pinned across requests. Click the badge again to unpin.",
+          "ko" : "계속 이 Pickle로 보내려면 배지에 자물쇠가 표시될 때까지 길게 눌러요. 입력 대상이 고정되어 여러 번 보내도 유지돼요. 배지를 다시 누르면 고정이 풀려요."
         },
         "media" : {
           "en" : "guide-arm-pickle-2-en.gif",
@@ -530,7 +530,7 @@
       {
         "caption" : {
           "en" : "You can also right-click (or Control-click) a Pickle icon in the Dock. \"Pin Input to This Pickle\" keeps routing there, and \"Send Next Input to This Pickle\" does it once. To stop, choose \"Unpin Input\".",
-          "ko" : "Dock에서 Pickle 아이콘을 오른쪽 클릭(또는 Control-클릭)해도 돼요. '입력을 이 Pickle에 고정'은 계속, '다음 입력을 이 Pickle로 보내기'는 한 번만 보내요. 고정을 풀 땐 '입력 고정 해제'를 골라요."
+          "ko" : "도크에서 Pickle 아이콘을 오른쪽 클릭(또는 Control-클릭)해도 돼요. ‘입력을 이 Pickle에 고정’은 계속, ‘다음 입력을 이 Pickle로 보내기’는 한 번만 보내요. 고정을 풀 땐 ‘입력 고정 해제’를 골라요."
         },
         "media" : {
           "en" : "guide-arm-pickle-3-en.gif",
@@ -539,8 +539,8 @@
       }
     ],
     "summary" : {
-      "en" : "Send a voice or Quick Input request straight to the Pickle you choose instead of the main agent.",
-      "ko" : "음성이나 빠른 입력을 메인 에이전트 대신 내가 고른 Pickle에게 바로 보내요."
+      "en" : "Send voice or Quick Input requests to the Pickle you choose instead of the main agent.",
+      "ko" : "음성이나 빠른 입력을 메인 에이전트 대신 내가 고른 Pickle에게 보내요."
     },
     "title" : {
       "en" : "Send your next input to one Pickle",

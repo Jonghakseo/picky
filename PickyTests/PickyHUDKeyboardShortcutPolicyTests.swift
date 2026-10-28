@@ -107,4 +107,19 @@ struct PickyHUDKeyboardShortcutPolicyTests {
         #expect(PickyHUDKeyboardShortcutPolicy.isArchiveSessionShortcut(keyCode: 51, modifiers: [.command, .shift]) == false)
         #expect(PickyHUDKeyboardShortcutPolicy.isArchiveSessionShortcut(keyCode: 117, modifiers: .command) == false)
     }
+
+    @MainActor @Test func archiveShortcutArchivesFromEmptyComposerButKeepsLineDeleteWithText() {
+        let composer = PickyIMENSTextView()
+        composer.isEditable = true
+        #expect(PickyHUDKeyboardShortcutPolicy.archiveShortcutReachesCard(firstResponder: composer))
+
+        composer.string = "draft"
+        #expect(!PickyHUDKeyboardShortcutPolicy.archiveShortcutReachesCard(firstResponder: composer))
+
+        let titleEditor = NSTextView()
+        titleEditor.isEditable = true
+        #expect(!PickyHUDKeyboardShortcutPolicy.archiveShortcutReachesCard(firstResponder: titleEditor))
+
+        #expect(PickyHUDKeyboardShortcutPolicy.archiveShortcutReachesCard(firstResponder: nil))
+    }
 }

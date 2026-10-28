@@ -12,18 +12,18 @@ Hold Command to see numbers in the Dock. Open a Pickle by number, or jump to an 
 
 ## 1
 
-With the Dock or a Pickle card active, hold Command for about a second and each Dock row shows a number. Numbers cover the first 9 rows from the top, including Pickles inside expanded groups.
+With the Dock or a Pickle card active, hold Command to show numbers on the Pickles you can open by number.
 
 ![Move fast with shortcuts (1)](../../../Picky/Resources/HubGuides/guide-shortcuts-1-en.gif)
 
 ## 2
 
-Press Command + a number to open or close the Pickle in that row.
+Keep holding Command and press the displayed number to open that card. Press the same shortcut again to close it.
 
 ![Move fast with shortcuts (2)](../../../Picky/Resources/HubGuides/guide-shortcuts-2-en.gif)
 
 ## 3
 
-The Focus Pickle shortcut (Left Command + Right Command by default) opens the first unread Pickle in the Dock on the display your cursor is on. If none is unread, it opens the one you opened last, or the top one if there is none.
+While using another app, press the Focus Pickle shortcut (Left Command + Right Command by default). It opens an unread Pickle first on the display your cursor is on. If none is unread, it opens the Pickle you opened last. If you have not opened one before, it opens the first Pickle in the Dock.
 
 ![Move fast with shortcuts (3)](../../../Picky/Resources/HubGuides/guide-shortcuts-3-en.gif)

@@ -8,6 +8,7 @@
 #
 #   tools/product-content/render.sh              # ko and en: layers, frames, screenshots, guide stills
 #   tools/product-content/render.sh --hub-only   # only the Hub guide pages, reusing earlier frames
+#   tools/product-content/render.sh --skip-dev   # everything except the coding scenes (09-11)
 #
 # Prerequisites and the full sequence are in tools/product-content/README.md.
 set -euo pipefail

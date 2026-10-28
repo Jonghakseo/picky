@@ -86,11 +86,11 @@ enum DevContentFixtures {
             summary: tr("재시도 제한과 테스트 3개를 추가했어요", "Capped retries and added 3 tests"),
             messages: [
                 m("r-u1", .userText, 640, tr("결제가 실패하면 재시도가 끝나지 않아요. 고치고 테스트도 추가해줘.",
-                                              "Failed payments retry forever. Fix it and add tests."), nil, nil, nil),
-                m("r-act1", .agentActivity, 600, nil, PickyActivitySummary(edit: 2, bash: 4, read: 6), nil, nil),
+                                              "Failed payments retry forever. Fix it and add tests."), nil, nil, nil, nil),
+                m("r-act1", .agentActivity, 600, nil, PickyActivitySummary(edit: 2, bash: 4, read: 6), nil, nil, nil),
                 m("r-a1", .agentText, 40, tr(
                     "`chargeWithRetry`가 시도 횟수를 세지 않아서, 결제 서버가 계속 실패하면 끝없이 다시 호출되고 있었어요.\n\n- 최대 5번까지만 재시도하고, 시도 사이 대기 시간을 늘려요.\n- 카드 거절(402)처럼 다시 해도 안 되는 오류는 바로 멈춰요.\n- 테스트 3개를 새 파일 `retry.test.ts`에 추가했어요.\n\n`pnpm test`가 통과했어요.",
-                    "`chargeWithRetry` never counted attempts, so a failing payment server was called again and again.\n\n- Retries stop after five attempts, with a longer wait each time.\n- Errors a retry cannot fix, like a declined card (402), stop right away.\n- Added three tests in a new `retry.test.ts`.\n\n`pnpm test` passes."), nil, nil, nil),
+                    "`chargeWithRetry` never counted attempts, so a failing payment server was called again and again.\n\n- Retries stop after five attempts, with a longer wait each time.\n- Errors a retry cannot fix, like a declined card (402), stop right away.\n- Added three tests in a new `retry.test.ts`.\n\n`pnpm test` passes."), nil, nil, nil, nil),
             ],
             activity: PickyActivitySummary(edit: 2, bash: 4, read: 6))
     }
@@ -101,11 +101,11 @@ enum DevContentFixtures {
         let m = IntermediateStage.message
         var done = retryDone
         done.messages = [
-            m("v-u2", .userText, 30, reviewMessage, nil, nil, nil),
-            m("v-act2", .agentActivity, 22, nil, PickyActivitySummary(edit: 2, bash: 1, read: 2), nil, nil),
+            m("v-u2", .userText, 30, reviewMessage, nil, nil, nil, nil),
+            m("v-act2", .agentActivity, 22, nil, PickyActivitySummary(edit: 2, bash: 1, read: 2), nil, nil, nil),
             m("v-a2", .agentText, 8, tr(
                 "`MAX_ATTEMPTS`를 3으로 줄이고, 테스트도 3번 시도 기준으로 고쳤어요. `pnpm test`가 통과했어요.",
-                "Lowered `MAX_ATTEMPTS` to 3 and updated the test. `pnpm test` passes."), nil, nil, nil),
+                "Lowered `MAX_ATTEMPTS` to 3 and updated the test. `pnpm test` passes."), nil, nil, nil, nil),
         ]
         done.lastSummary = tr("재시도를 3번으로 줄였어요", "Capped retries at three")
         return done

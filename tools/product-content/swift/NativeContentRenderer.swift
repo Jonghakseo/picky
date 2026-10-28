@@ -118,6 +118,7 @@ enum ContentRenderer {
         try StageLayers.render("delegated", pad: 24) { PickyCursorResponseBubbleView(layout: .init(sourceText: ContentFixtures.delegateReply)) }
         for (name, text) in [("quick",ContentFixtures.quickPrompt),("quick-delegate",ContentFixtures.delegatePrompt)] {
             let quick = QuickInputPanelViewModel(); quick.draftText = text; quick.beginPresentation()
+            quick.screenContextIncludedCount = 1 // The screen button shows whenever Quick Input is open.
             try StageLayers.render(name, pad: 8) { QuickInputPanelView(viewModel: quick, tasks: PickyMainTaskStore()) }
         }
         let screen = CGRect(origin: .zero, size: pageSize)
@@ -353,7 +354,11 @@ struct ContentPoster<Content:View>: View {
             let states=try ContentRenderer.renderFrames(work:work)
             let copyFile=repo.appendingPathComponent("assets/screenshots/copy.json")
             try ContentRenderer.renderStills(states,copyFile:copyFile,work:work)
-            try await DevContentScenes.render(copyFile:copyFile,work:work)
+            // The coding scenes read their sample repository through the Host's repository
+            // queries, which this offscreen renderer has no Host for; --skip-dev leaves them out.
+            if !CommandLine.arguments.contains("--skip-dev") {
+                try await DevContentScenes.render(copyFile:copyFile,work:work)
+            }
         }
         do {
             try ContentRenderer.installGuideFrames(repo: repo, work: work, language: language)

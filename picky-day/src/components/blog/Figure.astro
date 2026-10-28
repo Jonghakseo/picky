@@ -11,9 +11,9 @@
 //   (the same file for both languages). The build's WebP copy is used when it
 //   exists.
 //
-// Screens of another product take `capturedFrom` and `capturedOn`, which add
-// a credit line under the caption. Rules for those captures are in
-// .agents/skills/picky-blog/SKILL.md.
+// Screens of another product take `capturedFrom` and `capturedOn`. They are a
+// record for the monthly re-check and are not shown on the page. Rules for
+// those captures are in .agents/skills/picky-blog/SKILL.md.
 //
 // The default slot becomes the caption. Width and height come from the file,
 // so the page does not shift while images load. A missing file fails the
@@ -73,11 +73,6 @@ if (!missing) {
 	height = meta.pageHeight ?? meta.height;
 }
 
-const credit =
-	capturedFrom &&
-	(lang === "ko"
-		? `${capturedFrom} 화면, ${new Intl.DateTimeFormat("ko", { dateStyle: "long", timeZone: "UTC" }).format(new Date(capturedOn!))} 캡처`
-		: `${capturedFrom}, captured ${new Intl.DateTimeFormat("en", { dateStyle: "long", timeZone: "UTC" }).format(new Date(capturedOn!))}`);
 ---
 
 <figure class="blog-figure">
@@ -95,10 +90,9 @@ const credit =
 		)
 	}
 	{
-		(Astro.slots.has("default") || credit) && (
+		Astro.slots.has("default") && (
 			<figcaption>
 				<slot />
-				{credit && <span class="credit">{credit}</span>}
 			</figcaption>
 		)
 	}
@@ -129,12 +123,6 @@ const credit =
 	}
 	.blog-figure figcaption :global(p) {
 		margin: 0;
-	}
-	.credit {
-		display: block;
-		margin-top: 0.25rem;
-		font-size: 0.8125rem;
-		color: var(--sl-color-gray-4);
 	}
 	.shot-needed {
 		display: grid;

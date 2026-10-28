@@ -110,7 +110,7 @@ Components for posts, besides Starlight's own (`Aside`, `Card`, `CardGrid`, `Tab
 
 | Component | Use |
 | --- | --- |
-| `blog/Figure.astro` | One image with an optional caption (the children). `guide="native-guide-voice-2"` takes Hub guide media, `screenshot="03-annotate.jpg"` a landing screenshot, both in the page's language; `src="/images/blog/<slug>/x.gif"` any other file. Captures of another product add `capturedFrom` and `capturedOn` (YYYY-MM-DD) for a credit line. Size comes from the file. A missing file fails the build; `astro dev` shows a "shot needed" box instead, so drafts can reserve a capture. |
+| `blog/Figure.astro` | One image with an optional caption (the children). `guide="native-guide-voice-2"` takes Hub guide media, `screenshot="03-annotate.jpg"` a landing screenshot, both in the page's language; `src="/images/blog/<slug>/x.gif"` any other file. Captures of another product add `capturedFrom` and `capturedOn` (YYYY-MM-DD), kept as a record for re-checks and not shown on the page. Size comes from the file. A missing file fails the build; `astro dev` shows a "shot needed" box instead, so drafts can reserve a capture. |
 | `blog/FigureRow.astro` | Two or three `Figure`s side by side, stacked on narrow screens. |
 | `blog/FlowCompare.astro` | The same job in two or more products, one column of steps each. Steps marked `elsewhere: true` are labeled as happening in another window. |
 | `blog/TryPicky.astro` | The download call to action, under the post's own "Try it" heading. Its button records `download_click` with location `blog`; children add a line under it. |

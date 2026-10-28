@@ -72,6 +72,8 @@ struct PickyHUDView: View {
     @State private var commandShortcutHintRevealTask: Task<Void, Never>?
     @State private var isOptionModifierPressed = false
     @State private var composerFocusRequestID = 0
+    /// The card the user just opened; its composer takes focus once on mount.
+    @State private var composerFocusOnOpenSessionID: String?
     @State private var composerStopRequestID = 0
     @State private var utilityPanelOpenSessionIDs: Set<String> = []
     @State private var utilityPanelResizeStartHeight: CGFloat?
@@ -409,6 +411,10 @@ struct PickyHUDView: View {
                     fixedHeight: placement.fixedCardHeight,
                     isPreviewMode: false,
                     focusRequestID: composerFocusRequestID,
+                    focusComposerOnOpen: composerFocusOnOpenSessionID == activeSession.id,
+                    onComposerFocusOnOpenHandled: {
+                        if composerFocusOnOpenSessionID == activeSession.id { composerFocusOnOpenSessionID = nil }
+                    },
                     stopRequestID: composerStopRequestID,
                     isCommandShortcutHintVisible: isCommandShortcutHintVisible,
                     isOptionModifierPressed: isOptionModifierPressed,
@@ -819,6 +825,7 @@ struct PickyHUDView: View {
             )
         }
         heldSession = nextHeldSession
+        composerFocusOnOpenSessionID = nextHeldSession?.sessionID
         if nextHeldSession != nil {
             // Record only after the held conversation card state is open.
             viewModel.markConversationCardOpened(sessionID: sessionID)
@@ -898,6 +905,7 @@ struct PickyHUDView: View {
     private func closeHeldSession() {
         pendingManualAutoOpenSessionID = nil
         pendingRequestedOpenSessionID = nil
+        composerFocusOnOpenSessionID = nil
         guard heldSession != nil else { return }
         heldSession = nil
     }
@@ -1065,6 +1073,7 @@ struct PickyHUDView: View {
         pendingRequestedOpenSessionID = nil
         cancelPendingClose()
         heldSession = next
+        composerFocusOnOpenSessionID = next.sessionID
         viewModel.markConversationCardOpened(sessionID: next.sessionID)
     }
 

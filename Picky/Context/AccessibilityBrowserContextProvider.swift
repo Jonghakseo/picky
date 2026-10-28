@@ -14,10 +14,10 @@ import ApplicationServices
 import Foundation
 
 struct AccessibilityBrowserContextProvider: PickyAdvancedBrowserContextProviding {
-    typealias TitleExtractor = (pid_t) -> String?
-    typealias URLExtractor = (pid_t, String) -> String?
+    typealias TitleExtractor = @Sendable (pid_t) -> String?
+    typealias URLExtractor = @Sendable (pid_t, String) -> String?
 
-    struct ElementSnapshot: Equatable {
+    nonisolated struct ElementSnapshot: Equatable {
         let role: String?
         let identifier: String?
         let title: String?
@@ -26,7 +26,7 @@ struct AccessibilityBrowserContextProvider: PickyAdvancedBrowserContextProviding
         let value: String?
     }
 
-    struct OmniboxTarget {
+    nonisolated struct OmniboxTarget {
         let identifiers: Set<String>
         let labelFragments: [String]
     }
@@ -59,9 +59,16 @@ struct AccessibilityBrowserContextProvider: PickyAdvancedBrowserContextProviding
             ])
         }
         let pid = app.processIdentifier
-        let title = titleExtractor(pid)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        // AX reads are synchronous IPC to the browser and the omnibox search
+        // walks up to 2,000 nodes, so both stay off the main actor.
+        let titleExtractor = titleExtractor
+        let urlExtractor = urlExtractor
+        let (rawTitle, rawURL) = await Task.detached(priority: .userInitiated) {
+            (titleExtractor(pid), urlExtractor(pid, bundleId))
+        }.value
+        let title = rawTitle?.trimmingCharacters(in: .whitespacesAndNewlines)
         let resolvedTitle = (title?.isEmpty == false) ? title : nil
-        let urlString = urlExtractor(pid, bundleId)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let urlString = rawURL?.trimmingCharacters(in: .whitespacesAndNewlines)
         let resolvedURL: URL? = {
             guard let urlString, !urlString.isEmpty else { return nil }
             if let url = URL(string: urlString), url.scheme != nil { return url }
@@ -75,7 +82,7 @@ struct AccessibilityBrowserContextProvider: PickyAdvancedBrowserContextProviding
         return .value(PickyBrowserContext(url: resolvedURL, title: resolvedTitle, selectedText: nil))
     }
 
-    private static func defaultTitleExtractor(pid: pid_t) -> String? {
+    nonisolated private static func defaultTitleExtractor(pid: pid_t) -> String? {
         guard let window = focusedWindow(forPID: pid) else { return nil }
         var titleAny: AnyObject?
         guard AXUIElementCopyAttributeValue(window, kAXTitleAttribute as CFString, &titleAny) == .success,
@@ -89,13 +96,13 @@ struct AccessibilityBrowserContextProvider: PickyAdvancedBrowserContextProviding
     /// versions/locales may only expose role/description/placeholder metadata.
     /// This provider targets the frontmost PID's focused window, so headless or
     /// background browser instances cannot be mistaken for the user's window.
-    static func defaultURLExtractor(pid: pid_t, bundleId: String) -> String? {
+    nonisolated static func defaultURLExtractor(pid: pid_t, bundleId: String) -> String? {
         guard let target = omniboxTarget(for: bundleId),
               let window = focusedWindow(forPID: pid) else { return nil }
         return findOmniboxValue(in: window, target: target)
     }
 
-    static func omniboxTarget(for bundleId: String) -> OmniboxTarget? {
+    nonisolated static func omniboxTarget(for bundleId: String) -> OmniboxTarget? {
         switch bundleId {
         case "com.google.Chrome", "com.brave.Browser", "com.microsoft.edgemac":
             return OmniboxTarget(
@@ -113,7 +120,7 @@ struct AccessibilityBrowserContextProvider: PickyAdvancedBrowserContextProviding
         }
     }
 
-    private static func focusedWindow(forPID pid: pid_t) -> AXUIElement? {
+    nonisolated private static func focusedWindow(forPID pid: pid_t) -> AXUIElement? {
         let app = AXUIElementCreateApplication(pid)
         var focused: AnyObject?
         let err = AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &focused)
@@ -125,13 +132,14 @@ struct AccessibilityBrowserContextProvider: PickyAdvancedBrowserContextProviding
     /// Prefer explicit omnibox metadata, then fall back to the first URL-like
     /// text field value. Bounded by `maxNodes` so we never wander into a runaway
     /// WebKit subtree.
-    private static func findOmniboxValue(in root: AXUIElement, target: OmniboxTarget) -> String? {
+    nonisolated private static func findOmniboxValue(in root: AXUIElement, target: OmniboxTarget) -> String? {
         var queue: [AXUIElement] = [root]
         var visited = 0
         let maxNodes = 2000
+        let deadline = Date().addingTimeInterval(AccessibilitySelectedTextProvider.walkTimeBudget)
         var firstURLLikeTextFieldValue: String?
 
-        while !queue.isEmpty && visited < maxNodes {
+        while !queue.isEmpty && visited < maxNodes && Date() < deadline {
             let element = queue.removeFirst()
             visited += 1
             let snapshot = elementSnapshot(element)
@@ -157,7 +165,7 @@ struct AccessibilityBrowserContextProvider: PickyAdvancedBrowserContextProviding
         return firstURLLikeTextFieldValue
     }
 
-    static func elementSnapshot(_ element: AXUIElement) -> ElementSnapshot {
+    nonisolated static func elementSnapshot(_ element: AXUIElement) -> ElementSnapshot {
         ElementSnapshot(
             role: stringAttribute(kAXRoleAttribute as CFString, from: element),
             identifier: stringAttribute(kAXIdentifierAttribute as CFString, from: element),
@@ -168,13 +176,13 @@ struct AccessibilityBrowserContextProvider: PickyAdvancedBrowserContextProviding
         )
     }
 
-    private static func stringAttribute(_ attribute: CFString, from element: AXUIElement) -> String? {
+    nonisolated private static func stringAttribute(_ attribute: CFString, from element: AXUIElement) -> String? {
         var anyValue: AnyObject?
         guard AXUIElementCopyAttributeValue(element, attribute, &anyValue) == .success else { return nil }
         return anyValue as? String
     }
 
-    static func isExplicitOmnibox(_ snapshot: ElementSnapshot, target: OmniboxTarget) -> Bool {
+    nonisolated static func isExplicitOmnibox(_ snapshot: ElementSnapshot, target: OmniboxTarget) -> Bool {
         if let identifier = snapshot.identifier, target.identifiers.contains(identifier) {
             return true
         }
@@ -186,7 +194,7 @@ struct AccessibilityBrowserContextProvider: PickyAdvancedBrowserContextProviding
         }
     }
 
-    static func isTextEntry(_ snapshot: ElementSnapshot) -> Bool {
+    nonisolated static func isTextEntry(_ snapshot: ElementSnapshot) -> Bool {
         switch snapshot.role {
         case kAXTextFieldRole, kAXComboBoxRole:
             return true
@@ -195,13 +203,13 @@ struct AccessibilityBrowserContextProvider: PickyAdvancedBrowserContextProviding
         }
     }
 
-    static func normalizedOmniboxValue(_ rawValue: String?) -> String? {
+    nonisolated static func normalizedOmniboxValue(_ rawValue: String?) -> String? {
         let value = rawValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !value.isEmpty else { return nil }
         return value
     }
 
-    static func looksLikeBrowserURL(_ value: String) -> Bool {
+    nonisolated static func looksLikeBrowserURL(_ value: String) -> Bool {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty,
               trimmed.count <= 4096,

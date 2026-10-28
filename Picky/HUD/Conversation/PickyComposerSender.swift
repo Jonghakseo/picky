@@ -61,7 +61,7 @@ struct PickyComposerSender {
 /// `!npm test` a failure and invite a duplicate resend.
 enum PickyComposerAcknowledgementPolicy {
     static func acknowledgesOnlyAfterRunning(_ text: String) -> Bool {
-        if PickyConversationComposerView.bashMode(in: text) != .none { return true }
+        if PickyComposerPolicy.bashMode(in: text) != .none { return true }
         return isNonSkillSlashCommand(text)
     }
 

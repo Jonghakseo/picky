@@ -3,7 +3,7 @@
 //  Picky
 //
 //  The composer's fill and border for its current state. The composer decides
-//  the state (`PickyConversationComposerView.composerBorderState`); this only
+//  the state (`PickyComposerPolicy.composerBorderState`); this only
 //  draws it.
 //
 

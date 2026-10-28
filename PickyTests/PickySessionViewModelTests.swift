@@ -5049,15 +5049,15 @@ struct PickySessionViewModelTests {
     @Test func slashCommandAcceptanceKeepsDismissalUntilTheNextDraftChange() {
         let acceptedDraft = "/deploy now"
 
-        #expect(!PickyConversationComposerView.shouldResetSlashCommandDismissal(
+        #expect(!PickyComposerPolicy.shouldResetSlashCommandDismissal(
             newDraft: acceptedDraft,
             acceptedDraft: acceptedDraft
         ))
-        #expect(PickyConversationComposerView.shouldResetSlashCommandDismissal(
+        #expect(PickyComposerPolicy.shouldResetSlashCommandDismissal(
             newDraft: "/deploy now!",
             acceptedDraft: nil
         ))
-        #expect(PickyConversationComposerView.shouldResetSlashCommandDismissal(
+        #expect(PickyComposerPolicy.shouldResetSlashCommandDismissal(
             newDraft: "/different",
             acceptedDraft: acceptedDraft
         ))

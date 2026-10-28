@@ -799,7 +799,7 @@ struct PickyConversationComposerView: View {
     }
 
     private func handleComposerReturnKey(_ modifiers: NSEvent.ModifierFlags) -> Bool {
-        switch Self.returnKeyAction(for: EventModifiers(nsEventFlags: modifiers)) {
+        switch PickyComposerPolicy.returnKeyAction(for: EventModifiers(nsEventFlags: modifiers)) {
         case .insertNewline:
             return false
         case .submitDefault:
@@ -812,7 +812,7 @@ struct PickyConversationComposerView: View {
     }
 
     private func handleComposerUpArrowKey(_ modifiers: NSEvent.ModifierFlags) -> Bool {
-        switch Self.upArrowKeyAction(for: EventModifiers(nsEventFlags: modifiers)) {
+        switch PickyComposerPolicy.upArrowKeyAction(for: EventModifiers(nsEventFlags: modifiers)) {
         case .restoreQueue:
             return restoreQueuedMessages()
         case .navigateAutocomplete:
@@ -824,7 +824,7 @@ struct PickyConversationComposerView: View {
     }
 
     private func handleComposerDownArrowKey(_ modifiers: NSEvent.ModifierFlags) -> Bool {
-        switch Self.downArrowKeyAction(for: EventModifiers(nsEventFlags: modifiers)) {
+        switch PickyComposerPolicy.downArrowKeyAction(for: EventModifiers(nsEventFlags: modifiers)) {
         case .navigateAutocomplete:
             return moveAutocompleteSelection(.down)
         case .recallNextMessage:
@@ -1063,7 +1063,7 @@ struct PickyConversationComposerView: View {
 
     private var composerBackground: some View {
         PickyComposerBackground(
-            borderState: Self.composerBorderState(
+            borderState: PickyComposerPolicy.composerBorderState(
                 isDropTargeted: isFileDropTargeted && !isComposerInputDisabled,
                 bashMode: effectiveBashMode,
                 isRunning: session.status == .running,
@@ -1082,7 +1082,7 @@ struct PickyConversationComposerView: View {
     /// can verify the prefix detection independently from attachment policy.
     var effectiveBashMode: PickyComposerBashMode {
         guard attachments.isEmpty else { return .none }
-        return Self.bashMode(in: draft)
+        return PickyComposerPolicy.bashMode(in: draft)
     }
 
     private var bashAccentColor: Color {
@@ -1236,7 +1236,7 @@ struct PickyConversationComposerView: View {
     /// Timed sends never carry the composer's screen attachments: delayed-action
     /// stores plain text, so the paths would be sent as text instead of images.
     private func submitScheduled(delayMs: Int) {
-        let text = Self.submissionText(draft: draft, attachmentPaths: attachments.map(\.path))
+        let text = PickyComposerPolicy.submissionText(draft: draft, attachmentPaths: attachments.map(\.path))
         guard !text.isEmpty, let submission = takeDraftOptimistically() else { return }
         sendError = nil
         sendRecovery = nil
@@ -1296,7 +1296,7 @@ struct PickyConversationComposerView: View {
     private func submit(_ kind: PickyConversationComposerSubmitKind?) {
         let submittedSessionID = session.id
         let attachmentPaths = attachments.map(\.path)
-        let text = Self.submissionText(draft: draft, attachmentPaths: attachmentPaths)
+        let text = PickyComposerPolicy.submissionText(draft: draft, attachmentPaths: attachmentPaths)
         if attachmentPaths.isEmpty && draft.trimmingCharacters(in: .whitespacesAndNewlines) == "/tree" {
             onRequestRewind()
             draft = ""

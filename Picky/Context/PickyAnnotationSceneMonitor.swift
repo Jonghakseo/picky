@@ -1133,6 +1133,14 @@ final class PickyScreenCaptureAnnotationSceneCapturer: PickyAnnotationSceneSnaps
         let configuration: SCStreamConfiguration
         let fingerprintSize: (width: Int, height: Int)
         let displayBounds: CGRect
+        /// Visible Picky windows the filter excludes. Annotation panels are capturable on
+        /// purpose (user screenshots should show them) and usually appear after the first
+        /// sample prepared this filter. A filter built before they were on screen would
+        /// compare Picky's own drawing against the baseline and hide the annotation it is
+        /// drawing, so the filter is rebuilt whenever this set changes. Only visible windows
+        /// count because the shareable content lists on-screen windows only: a panel that
+        /// was ordered out while the filter was built must trigger a rebuild when it returns.
+        let excludedWindowIDs: Set<CGWindowID>
     }
 
     private let maximumDimension: Int
@@ -1205,7 +1213,10 @@ final class PickyScreenCaptureAnnotationSceneCapturer: PickyAnnotationSceneSnaps
 
     private func preparedDisplay(for screenshot: PickyScreenshotContext) async throws -> PreparedDisplay {
         let key = screenshot.screenId ?? screenshot.id
-        if let cached = preparedDisplays[key] { return cached }
+        let excludedIDs = CompanionScreenCaptureUtility.contextCaptureExcludedWindowIDs(
+            in: NSApp.windows.filter(\.isVisible)
+        )
+        if let cached = preparedDisplays[key], cached.excludedWindowIDs == excludedIDs { return cached }
         guard let boundsValue = screenshot.bounds else { throw PickyAnnotationSceneCaptureError.missingDisplayBounds }
         let bounds = CGRect(x: boundsValue.x, y: boundsValue.y, width: boundsValue.width, height: boundsValue.height)
         let displayID = NSScreen.screens.first(where: { Self.framesMatch($0.frame, bounds) })
@@ -1216,7 +1227,6 @@ final class PickyScreenCaptureAnnotationSceneCapturer: PickyAnnotationSceneSnaps
         guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
             throw PickyAnnotationSceneCaptureError.displayUnavailable
         }
-        let excludedIDs = CompanionScreenCaptureUtility.contextCaptureExcludedWindowIDs(in: NSApp.windows)
         let excludedWindows = content.windows.filter { excludedIDs.contains($0.windowID) }
         let filter = SCContentFilter(display: display, excludingWindows: excludedWindows)
         let fingerprintSize = CompanionScreenCaptureUtility.capturePixelSize(
@@ -1245,7 +1255,8 @@ final class PickyScreenCaptureAnnotationSceneCapturer: PickyAnnotationSceneSnaps
             filter: filter,
             configuration: configuration,
             fingerprintSize: fingerprintSize,
-            displayBounds: bounds
+            displayBounds: bounds,
+            excludedWindowIDs: excludedIDs
         )
         preparedDisplays[key] = prepared
         return prepared

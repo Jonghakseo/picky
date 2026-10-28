@@ -663,8 +663,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Find a capability on the Plugins page in Hub. Search by name or command, or filter by category. Click \"View details\" on a card to see what it does and when to use it.",
-          "ko" : "Hub의 플러그인 페이지에서 필요한 기능을 찾아요. 이름이나 명령으로 검색하고 분류로 걸러낼 수 있어요. 카드의 '상세 보기'를 누르면 설명과 사용 예가 열려요."
+          "en" : "On the Plugins page in Hub, choose the Extensions or Skills tab to find a capability. Search and category filters apply to the selected tab. Open “View details” on a card for examples and any one-time setup.",
+          "ko" : "Hub의 플러그인 페이지에서 익스텐션이나 스킬 탭을 고르고 필요한 기능을 찾아요. 검색과 분류는 선택한 탭 안에서 적용돼요. 카드의 ‘상세 보기’에서 사용 예와 처음 한 번 준비할 내용을 확인해요."
         },
         "media" : {
           "en" : "guide-plugins-1-en.gif",
@@ -673,8 +673,8 @@
       },
       {
         "caption" : {
-          "en" : "Click Install. If a tool or skill with the same name already exists, Hub flags the duplicate and offers Remove duplicates instead of Install.",
-          "ko" : "'설치'를 누르면 설치돼요. 같은 이름의 도구나 스킬이 이미 있으면 설치 대신 '중복' 표시와 '중복 제거' 버튼이 떠요."
+          "en" : "Click Install. If you see Duplicate, check the listed paths to review the existing installation first. Remove duplicates uninstalls existing packages or moves local items to the Trash. Check whether you also use those items in Pi in your terminal. If you need the existing installation, you can keep it and skip the new install.",
+          "ko" : "‘설치’를 눌러요. ‘중복’이 보이면 표시된 경로에서 기존 설치를 먼저 확인해요. ‘중복 제거’는 기존 패키지를 삭제하거나 로컬 항목을 휴지통으로 옮기는 작업이에요. 터미널의 Pi에서도 쓰던 항목인지 확인해요. 기존 설치가 필요하다면 그대로 두고 새 설치를 진행하지 않아도 돼요."
         },
         "media" : {
           "en" : "guide-plugins-2-en.gif",
@@ -683,8 +683,8 @@
       },
       {
         "caption" : {
-          "en" : "When it finishes, the card shows \"Installed\". The change applies to Picky and every live Pickle automatically. A session that is working picks it up when its current turn ends, so no work is aborted.",
-          "ko" : "설치가 끝나면 카드에 '설치됨'이 떠요. 변경은 Picky와 실행 중인 모든 Pickle에 자동으로 적용돼요. 일하는 중인 세션은 현재 응답이 끝난 뒤에 적용돼서 작업이 끊기지 않아요."
+          "en" : "When installation finishes, the card shows “Installed”. Changes apply automatically to the main agent and live Pickles. If a reply or background task is in progress, the change waits until it finishes. If an apply error appears, use the retry button shown with it.",
+          "ko" : "설치가 끝나면 카드에 ‘설치됨’이 떠요. 변경은 메인 에이전트와 실행 중인 Pickle에 자동으로 적용돼요. 응답이나 백그라운드 작업이 진행 중이면 끝난 뒤 반영돼요. 적용 오류가 표시되면 함께 나온 재시도 버튼을 눌러요."
         },
         "media" : {
           "en" : "guide-plugins-3-en.png",
@@ -693,8 +693,8 @@
       }
     ],
     "summary" : {
-      "en" : "Find a capability in Hub and install it; live sessions pick it up right away.",
-      "ko" : "Hub에서 필요한 기능을 찾아 설치하면 실행 중인 세션에도 바로 적용돼요."
+      "en" : "Find a capability in Hub and add it to Picky and your Pickles.",
+      "ko" : "Hub에서 필요한 기능을 찾아 Picky와 Pickle에 추가해요."
     },
     "title" : {
       "en" : "Install a plugin",

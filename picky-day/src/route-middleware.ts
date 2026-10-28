@@ -5,6 +5,7 @@
 //   sitemap (see astro.config.mjs), and lose their hreflang pairs, so search
 //   engines index each text once, at its English URL.
 // - Every page gets an og:image in its own language.
+// - Blog posts (pages with a `publishedDate`) get `BlogPosting` JSON-LD.
 import { defineRouteMiddleware } from "@astrojs/starlight/route-data";
 import { getCollection } from "astro:content";
 
@@ -39,4 +40,27 @@ export const onRequest = defineRouteMiddleware(async (context) => {
 		{ tag: "meta", attrs: { property: "og:image:width", content: "1920" } },
 		{ tag: "meta", attrs: { property: "og:image:height", content: "1200" } },
 	);
+
+	const { publishedDate, title, description } = route.entry.data;
+	if (publishedDate) {
+		const url = new URL(context.url.pathname, "https://picky.day").href;
+		const lastUpdated = route.lastUpdated ?? publishedDate;
+		route.head.push({
+			tag: "script",
+			attrs: { type: "application/ld+json" },
+			content: JSON.stringify({
+				"@context": "https://schema.org",
+				"@type": "BlogPosting",
+				headline: title,
+				description,
+				inLanguage: route.lang,
+				datePublished: publishedDate.toISOString().slice(0, 10),
+				dateModified: lastUpdated.toISOString().slice(0, 10),
+				image: image,
+				mainEntityOfPage: url,
+				author: { "@type": "Organization", name: "Picky", url: "https://picky.day/" },
+				publisher: { "@type": "Organization", name: "Picky", url: "https://picky.day/" },
+			}),
+		});
+	}
 });

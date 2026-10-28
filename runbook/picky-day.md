@@ -96,6 +96,16 @@ GTM에 태그를 추가하는 일은 사이트 코드를 고치지 않아도 수
 3. 사이드바에 넣으려면 `astro.config.mjs`의 `sidebar`에 추가한다. 자동 생성 그룹(매뉴얼, 가이드 레벨) 안이면 따로 할 일이 없다.
 4. 랜딩이나 다른 페이지에서 링크할 때는 en은 `/경로/`, ko는 `/ko/경로/`로 각각 건다.
 
+### 3.6.1 블로그 글
+
+형식과 frontmatter는 README "Writing a blog post"를 따른다.
+
+1. en(`src/content/docs/blog/<slug>.md`)과 ko(`src/content/docs/ko/blog/<slug>.md`)를 함께 쓰고 `draft: true`로 둔다. `pnpm dev`에서만 보이고 운영 빌드에서는 빠진다.
+2. 다른 제품에 관한 문장은 그 제품의 공식 문서로 확인하고, 글 끝 출처 목록에 링크와 확인 날짜를 남긴다. 확인한 날짜는 frontmatter `lastUpdated`에도 쓴다. 비교 글에는 상대 제품이 더 맞는 경우를 함께 쓴다.
+3. Picky에 관한 문장은 사용 설명서와 [UX Writing Guide](../design/UX_WRITING.md)가 허용하는 범위만 쓴다. 버튼·메뉴 이름은 `Localizable.xcstrings`와 맞춘다.
+4. 사용자가 검토를 마치면 두 파일에서 `draft`를 지운다. 첫 글이면 `blog/index.mdx` 두 개에서도 지우고 랜딩 내비게이션에 블로그 링크를 추가한다. 그다음 2절 절차대로 점검하고 배포한다.
+5. 비교 글은 월 1회 정기 점검(6절) 때 출처를 다시 확인한다. 상대 제품 기능이 바뀌었으면 본문과 `lastUpdated`를 고친다.
+
 ### 3.7 페이지 이동·삭제
 
 - **URL은 계약이다.** 출시된 앱, 외부 글, 검색 결과가 옛 주소를 들고 있다. 옮기거나 지울 때 같은 커밋에서 `public/_redirects`에 `옛경로 새경로 301`을 추가한다. 지운 페이지는 가장 가까운 상위 페이지로 보낸다.
@@ -182,6 +192,7 @@ URL을 옮겼다면 옛 주소가 301로 새 주소를 가리키는지 `curl -sI
 | Search Console > 실적 | 노출·클릭이 많은 검색어. 찾는 내용이 문서에 없으면 매뉴얼이나 가이드 보강 후보 |
 | Search Console > 핵심 웹 지표 | 느린 URL. 대개 GIF가 많은 가이드 페이지 |
 | GA4 | `page_view`, `download_click`(주요 이벤트), `download_location`별 비율 |
+| 블로그 비교 글 | 출처 링크가 살아 있는지, 상대 제품 기능이 글과 같은지. 바뀌었으면 본문과 `lastUpdated` 수정 |
 
 ## 7. 알려진 함정
 

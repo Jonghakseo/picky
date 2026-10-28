@@ -24,7 +24,7 @@ enum PickyHubPage: String, CaseIterable, Identifiable, Codable {
 
     var id: String { rawValue }
 
-    var titleKey: LocalizedStringKey {
+    var titleKey: PickyL10nKey {
         switch self {
         case .dashboard: "hub.nav.dashboard"
         case .statistics: "hub.nav.statistics"

@@ -21,7 +21,7 @@ struct PickyCronJobsView: View {
         VStack(alignment: .leading, spacing: DS.Spacing.space4) {
             header
 
-            Text("extensions.cron.jobs.description")
+            Text(l10n: "extensions.cron.jobs.description")
                 .font(PickyHUDTypography.supporting)
                 .foregroundColor(DS.Colors.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -41,7 +41,7 @@ struct PickyCronJobsView: View {
             .buttonStyle(.plain)
             .help(L10n.t("extensions.cron.jobs.back"))
 
-            Text("extensions.cron.jobs.title")
+            Text(l10n: "extensions.cron.jobs.title")
                 .font(PickyHUDTypography.title)
                 .foregroundColor(DS.Colors.textPrimary)
 

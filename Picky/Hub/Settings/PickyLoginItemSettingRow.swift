@@ -24,10 +24,10 @@ struct PickyLoginItemSettingRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Spacing.space1) {
             HStack {
-                Text("settings.general.openAtLogin.toggle")
+                Text(l10n: "settings.general.openAtLogin.toggle")
                     .modifier(TitleStyle(style: style))
                 Spacer(minLength: 8)
-                Toggle("settings.general.openAtLogin.toggle", isOn: Binding(
+                Toggle(L10n.t("settings.general.openAtLogin.toggle"), isOn: Binding(
                     get: { controller.isOn },
                     set: { controller.setOpenAtLogin($0) }
                 ))
@@ -36,13 +36,13 @@ struct PickyLoginItemSettingRow: View {
                 .tint(DS.Colors.accent)
                 .controlSize(.small)
             }
-            Text(noteKey)
+            Text(l10n: noteKey)
                 .modifier(NoteStyle(style: style))
                 .foregroundColor(style == .hubChecklist ? PickyHubTheme.Colors.textSecondary : noteColor)
                 .fixedSize(horizontal: false, vertical: true)
                 .pickyHubSelectableText()
             if controller.status == .requiresApproval {
-                Button("settings.general.openAtLogin.openLoginItems") { controller.openSystemLoginItems() }
+                Button(L10n.t("settings.general.openAtLogin.openLoginItems")) { controller.openSystemLoginItems() }
                     .buttonStyle(.link)
                     .modifier(NoteStyle(style: style))
             }
@@ -84,7 +84,7 @@ struct PickyLoginItemSettingRow: View {
         }
     }
 
-    private var noteKey: LocalizedStringKey {
+    private var noteKey: PickyL10nKey {
         controller.status == .requiresApproval
             ? "settings.general.openAtLogin.requiresApproval"
             : "settings.general.openAtLogin.note"

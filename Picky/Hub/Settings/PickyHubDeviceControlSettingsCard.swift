@@ -65,10 +65,10 @@ struct PickyHubDeviceControlSettingsCard: View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
             HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.field) {
                 VStack(alignment: .leading, spacing: DS.Spacing.space1) {
-                    Text("settings.deviceControl.blocked.title")
+                    Text(l10n: "settings.deviceControl.blocked.title")
                         .pickyFont(size: PickyHubTheme.Typography.body, weight: .medium)
                         .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                    Text("settings.deviceControl.blocked.detail")
+                    Text(l10n: "settings.deviceControl.blocked.detail")
                         .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                         .foregroundColor(PickyHubTheme.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -77,7 +77,7 @@ struct PickyHubDeviceControlSettingsCard: View {
                 PickyHubButton(title: "settings.deviceControl.blocked.add", role: .secondary, systemImage: "plus", action: addApp)
             }
             if blockedIDs.isEmpty {
-                Text("settings.deviceControl.blocked.empty")
+                Text(l10n: "settings.deviceControl.blocked.empty")
                     .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)

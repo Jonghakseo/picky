@@ -97,10 +97,10 @@ struct CompanionPanelMessagesView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("messages.title")
+                    Text(l10n: "messages.title")
                         .pickyFont(size: 12, weight: .semibold)
                         .foregroundColor(DS.Colors.textPrimary)
-                    Text("messages.subtitle")
+                    Text(l10n: "messages.subtitle")
                         .pickyFont(size: 10.5, weight: .medium)
                         .foregroundColor(DS.Colors.textTertiary)
                 }
@@ -119,7 +119,7 @@ struct CompanionPanelMessagesView: View {
                             Image(systemName: "arrow.counterclockwise")
                                 .pickyFont(size: 9.5, weight: .semibold)
                         }
-                        Text("messages.newSession")
+                        Text(l10n: "messages.newSession")
                             .pickyFont(size: 11, weight: .medium)
                     }
                     .foregroundColor(companionManager.isResettingMainAgentSession ? DS.Colors.textTertiary : DS.Colors.textSecondary)
@@ -143,7 +143,7 @@ struct CompanionPanelMessagesView: View {
     private var mainAgentEscapeRow: some View {
         HStack(spacing: 12) {
             Button(action: copyMainAgentResumeCommand) {
-                Label(copyButtonLabelKey, systemImage: copyButtonIconName)
+                Label(copyButtonLabelKey.resolved, systemImage: copyButtonIconName)
                     .pickyFont(size: 10.5, weight: .medium)
                     .foregroundColor(DS.Colors.textSecondary)
             }
@@ -158,13 +158,13 @@ struct CompanionPanelMessagesView: View {
         didCopyResumeCommand ? "checkmark" : "doc.on.doc"
     }
 
-    private var copyButtonLabelKey: LocalizedStringKey {
+    private var copyButtonLabelKey: PickyL10nKey {
         didCopyResumeCommand ? "messages.mainAgent.copyResume.copied" : "messages.mainAgent.copyResume"
     }
 
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("messages.empty.title")
+            Text(l10n: "messages.empty.title")
                 .pickyFont(size: 12, weight: .semibold)
                 .foregroundColor(DS.Colors.textSecondary)
             Text(verbatim: L10n.t("messages.empty.body", identity.displayName))

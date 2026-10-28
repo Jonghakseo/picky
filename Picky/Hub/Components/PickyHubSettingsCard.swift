@@ -45,9 +45,9 @@ struct PickyHubSettingsCard<Content: View>: View {
     let summary: Text?
     @ViewBuilder let content: () -> Content
 
-    init(_ title: LocalizedStringKey? = nil, summary: LocalizedStringKey? = nil, @ViewBuilder content: @escaping () -> Content) {
-        self.title = title.map { Text($0) }
-        self.summary = summary.map { Text($0) }
+    init(_ title: PickyL10nKey? = nil, summary: PickyL10nKey? = nil, @ViewBuilder content: @escaping () -> Content) {
+        self.title = title.map { Text(l10n: $0) }
+        self.summary = summary.map { Text(l10n: $0) }
         self.content = content
     }
 
@@ -103,15 +103,15 @@ struct PickyHubSettingsRow<Control: View>: View {
     @Environment(\.pickyAppFontScale) private var fontScale
 
     init(
-        title: LocalizedStringKey,
-        detail: LocalizedStringKey? = nil,
+        title: PickyL10nKey,
+        detail: PickyL10nKey? = nil,
         controlMaxWidth: CGFloat = PickyHubTheme.Control.maximumFieldWidth,
         showsDivider: Bool = true,
         @ViewBuilder control: @escaping () -> Control
     ) {
         self.init(
-            titleText: Text(title),
-            detailText: detail.map { Text($0) },
+            titleText: Text(l10n: title),
+            detailText: detail.map { Text(l10n: $0) },
             controlMaxWidth: controlMaxWidth,
             showsDivider: showsDivider,
             control: control
@@ -195,11 +195,11 @@ struct PickyHubSettingsRowContent<Content: View>: View {
 
 /// Heading for one part of a card, such as the Task levels inside the model card.
 struct PickyHubSettingsSubheading<Trailing: View>: View {
-    let title: LocalizedStringKey
-    var summary: LocalizedStringKey?
+    let title: PickyL10nKey
+    var summary: PickyL10nKey?
     @ViewBuilder let trailing: () -> Trailing
 
-    init(_ title: LocalizedStringKey, summary: LocalizedStringKey? = nil, @ViewBuilder trailing: @escaping () -> Trailing) {
+    init(_ title: PickyL10nKey, summary: PickyL10nKey? = nil, @ViewBuilder trailing: @escaping () -> Trailing) {
         self.title = title
         self.summary = summary
         self.trailing = trailing
@@ -208,12 +208,12 @@ struct PickyHubSettingsSubheading<Trailing: View>: View {
     var body: some View {
         HStack(alignment: .lastTextBaseline, spacing: PickyHubTheme.Spacing.field) {
             VStack(alignment: .leading, spacing: DS.Spacing.space1) {
-                Text(title)
+                Text(l10n: title)
                     .pickyFont(size: PickyHubTheme.Typography.caption, weight: .semibold)
                     .foregroundColor(PickyHubTheme.Colors.textSecondary)
                     .accessibilityAddTraits(.isHeader)
                 if let summary {
-                    Text(summary)
+                    Text(l10n: summary)
                         .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                         .foregroundColor(PickyHubTheme.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -230,15 +230,15 @@ struct PickyHubSettingsSubheading<Trailing: View>: View {
 }
 
 extension PickyHubSettingsSubheading where Trailing == EmptyView {
-    init(_ title: LocalizedStringKey, summary: LocalizedStringKey? = nil) {
+    init(_ title: PickyL10nKey, summary: PickyL10nKey? = nil) {
         self.init(title, summary: summary) { EmptyView() }
     }
 }
 
 /// Collapsed explanation at the bottom of a card or under a row.
 struct PickyHubSettingsDetails: View {
-    var title: Text = Text("settings.mainAgent.details")
-    let details: [LocalizedStringKey]
+    var title: Text = Text(l10n: "settings.mainAgent.details")
+    let details: [PickyL10nKey]
     var showsDivider = false
     @State private var isExpanded = false
 
@@ -246,7 +246,7 @@ struct PickyHubSettingsDetails: View {
         PickyHubSettingsDisclosureRow(title: title, isExpanded: $isExpanded, showsDivider: showsDivider) {
             VStack(alignment: .leading, spacing: DS.Spacing.space3) {
                 ForEach(Array(details.enumerated()), id: \.offset) { _, detail in
-                    Text(detail)
+                    Text(l10n: detail)
                         .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                         .foregroundColor(PickyHubTheme.Colors.textSecondary)
                         .lineSpacing(DS.Spacing.space1)
@@ -303,11 +303,11 @@ struct PickyHubSettingsStatusText: View {
 
 /// Explanation that sits inside a card below its rows.
 struct PickyHubSettingsCardNote: View {
-    let text: LocalizedStringKey
+    let text: PickyL10nKey
     var tone: Color = PickyHubTheme.Colors.textSecondary
 
     var body: some View {
-        Text(text)
+        Text(l10n: text)
             .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
             .foregroundColor(tone)
             .fixedSize(horizontal: false, vertical: true)

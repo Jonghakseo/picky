@@ -11,7 +11,8 @@ struct PickyHubDashboardPage: View {
     @ObservedObject private var permissions: PickyPermissionMonitor
     @ObservedObject private var mainConversation: PickyMainAgentConversationStore
     @ObservedObject private var identity: PickyMainAgentIdentityStore
-    @EnvironmentObject private var navigator: PickyHubNavigator
+    /// Only called, never observed, so a hidden dashboard does not re-render on page switches.
+    private var navigator: PickyHubNavigator { dependencies.navigator }
     @EnvironmentObject private var modalHost: PickyHubModalHost
     @EnvironmentObject private var statisticsStore: PickyHubStatisticsStore
     @EnvironmentObject private var quickStartLauncher: PickyHubQuickStartLauncher

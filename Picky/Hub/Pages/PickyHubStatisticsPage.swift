@@ -7,9 +7,11 @@ import SwiftUI
 
 struct PickyHubStatisticsPage: View {
     let dependencies: PickyHubDependencies
-    @EnvironmentObject private var navigator: PickyHubNavigator
     @EnvironmentObject private var statisticsStore: PickyHubStatisticsStore
     @State private var selectedTab: PickyHubStatisticsTab = .rhythm
+
+    /// Not observed here; see `onPickyHubNavigatorChange`.
+    private var navigator: PickyHubNavigator { dependencies.navigator }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -24,10 +26,10 @@ struct PickyHubStatisticsPage: View {
                 statisticsStore.refreshIfNeeded()
                 consumeNavigation(proxy: proxy)
             }
-            .onChange(of: navigator.pendingStatisticsTab) { _, _ in
+            .onPickyHubNavigatorChange(of: \.pendingStatisticsTab) { _, _ in
                 consumeNavigation(proxy: proxy)
             }
-            .onChange(of: navigator.pendingStatisticsAnchor) { _, _ in
+            .onPickyHubNavigatorChange(of: \.pendingStatisticsAnchor) { _, _ in
                 consumeNavigation(proxy: proxy)
             }
         }

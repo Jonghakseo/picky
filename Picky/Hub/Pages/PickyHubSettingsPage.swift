@@ -10,7 +10,6 @@ struct PickyHubSettingsPage: View {
     let dependencies: PickyHubDependencies
     @ObservedObject private var settingsViewModel: PickySettingsViewModel
     @ObservedObject private var permissions: PickyPermissionMonitor
-    @EnvironmentObject private var navigator: PickyHubNavigator
     @EnvironmentObject private var modalHost: PickyHubModalHost
     @State private var statisticsResetState: PickyHubStatisticsResetState = .idle
     @State private var settingsNavigationState = PickyHubSettingsNavigationState()
@@ -21,6 +20,10 @@ struct PickyHubSettingsPage: View {
     @FocusState private var focusedSettingsControl: String?
 
     private static let scrollCoordinateSpace = "PickyHubSettingsScroll"
+
+    /// Read and called imperatively; navigator changes reach this page through
+    /// `onPickyHubNavigatorChange`, so a hidden Settings page does not re-render.
+    private var navigator: PickyHubNavigator { dependencies.navigator }
 
     init(dependencies: PickyHubDependencies) {
         self.dependencies = dependencies
@@ -108,10 +111,10 @@ struct PickyHubSettingsPage: View {
                 .coordinateSpace(name: Self.scrollCoordinateSpace)
                 .environment(\.pickyUsesSubtleMenuChrome, true)
                 .onAppear { consumePendingSettingsNavigation(with: proxy) }
-                .onChange(of: navigator.pendingSettingsNavigation) { _, _ in
+                .onPickyHubNavigatorChange(of: \.pendingSettingsNavigation) { _, _ in
                     consumePendingSettingsNavigation(with: proxy)
                 }
-                .onChange(of: navigator.pageScrollResetRequest, initial: true) { _, request in
+                .onPickyHubNavigatorChange(of: \.pageScrollResetRequest, initial: true) { _, request in
                     resetScrollIfRequested(request)
                 }
                 .onPreferenceChange(PickyHubSettingsGroupOffsetPreference.self) { offsets in
@@ -156,7 +159,7 @@ struct PickyHubSettingsPage: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text("hub.settings.groupLinks"))
+        .accessibilityLabel(Text(l10n: "hub.settings.groupLinks"))
     }
 
     @ViewBuilder
@@ -377,12 +380,12 @@ private struct PickyHubSettingsGroupSection<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-                Text(group.titleKey)
+                Text(l10n: group.titleKey)
                     .pickyFont(size: PickyHubTheme.Typography.greetingTitle, weight: .semibold)
                     .tracking(-0.5)
                     .foregroundColor(PickyHubTheme.Colors.textPrimary)
                     .accessibilityAddTraits(.isHeader)
-                Text(group.subtitleKey)
+                Text(l10n: group.subtitleKey)
                     .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                     .foregroundColor(PickyHubTheme.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -484,7 +487,7 @@ private struct PickyHubSettingsGroupBadge: View {
 
     var body: some View {
         Button(action: action) {
-            Text(group.titleKey)
+            Text(l10n: group.titleKey)
                 .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                 .fixedSize(horizontal: true, vertical: false)
                 .foregroundColor(isHovering ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.textSecondary)
@@ -508,7 +511,7 @@ private struct PickyHubSettingsGroupBadge: View {
         .pickyHubFocusRing(isFocused: isFocused, cornerRadius: PickyHubTheme.Radius.pill)
         .onHover { isHovering = $0 }
         .animation(reduceMotion ? nil : PickyHubTheme.Motion.hover, value: isHovering)
-        .accessibilityLabel(Text(group.titleKey))
+        .accessibilityLabel(Text(l10n: group.titleKey))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
@@ -629,7 +632,7 @@ private struct PickyHubGeneralControls: View {
                     .onChange(of: settingsViewModel.settings.updateChannel) { _, _ in settingsViewModel.save() }
                 }
                 PickyHubSettingsRow(title: "hub.settings.autoUpdates", detail: "hub.settings.autoUpdates.detail") {
-                    Toggle("hub.settings.autoUpdates", isOn: Binding(
+                    Toggle(L10n.t("hub.settings.autoUpdates"), isOn: Binding(
                         get: { settingsViewModel.settings.updatesAutomaticChecksEnabled },
                         set: { enabled in
                             settingsViewModel.settings.updatesAutomaticChecksEnabled = enabled
@@ -650,8 +653,8 @@ private struct PickyHubGeneralControls: View {
         NSLocalizedString(key, bundle: localeManager.stringsBundle, value: key, comment: "")
     }
 
-    private func fontScaleRow(title: String, detail: LocalizedStringKey, target: PickyHubFontScaleTarget, showsDivider: Bool = true) -> some View {
-        PickyHubSettingsRow(title: LocalizedStringKey(title), detail: detail, showsDivider: showsDivider) {
+    private func fontScaleRow(title: String, detail: PickyL10nKey, target: PickyHubFontScaleTarget, showsDivider: Bool = true) -> some View {
+        PickyHubSettingsRow(title: PickyL10nKey(title), detail: detail, showsDivider: showsDivider) {
             PickyHubMenuPicker(title: menuTitle(title), selection: Binding(
                 get: {
                     switch target {
@@ -697,23 +700,23 @@ private struct PickyHubPickleFolderControls: View {
     }
 
     private func folderRow(
-        title: LocalizedStringKey,
-        detail: LocalizedStringKey,
+        title: PickyL10nKey,
+        detail: PickyL10nKey,
         folders: [String],
-        actionTitle: LocalizedStringKey,
+        actionTitle: PickyL10nKey,
         action: @escaping (String) -> Void,
         showsDivider: Bool = true
     ) -> some View {
         PickyHubSettingsRow(title: title, detail: detail, showsDivider: showsDivider) {
             VStack(alignment: .trailing, spacing: DS.Spacing.space2) {
                 if folders.isEmpty {
-                    Text("hub.settings.folders.empty")
+                    Text(l10n: "hub.settings.folders.empty")
                         .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                         .foregroundColor(PickyHubTheme.Colors.textSecondary)
                         .pickyHubSelectableText()
                 } else {
                     ForEach(folders, id: \.self) { path in
-                        let contextualActionLabel = Text(actionTitle) + Text(": ") + Text(path)
+                        let contextualActionLabel = Text(l10n: actionTitle) + Text(": ") + Text(path)
                         HStack(spacing: DS.Spacing.space1) {
                             Text(path)
                                 .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium, design: .monospaced)
@@ -754,9 +757,9 @@ private struct PickyHubNotificationControls: View {
         }
     }
 
-    private func notificationRow(_ title: LocalizedStringKey, detail: LocalizedStringKey, binding: WritableKeyPath<PickyNotificationPreferences, Bool>, showsDivider: Bool = true) -> some View {
+    private func notificationRow(_ title: PickyL10nKey, detail: PickyL10nKey, binding: WritableKeyPath<PickyNotificationPreferences, Bool>, showsDivider: Bool = true) -> some View {
         PickyHubSettingsRow(title: title, detail: detail, showsDivider: showsDivider) {
-            Toggle(title, isOn: Binding(
+            Toggle(title.resolved, isOn: Binding(
                 get: { settingsViewModel.settings.notifications[keyPath: binding] },
                 set: { enabled in
                     settingsViewModel.settings.notifications[keyPath: binding] = enabled
@@ -807,8 +810,8 @@ private struct PickyHubPermissionRows: View {
     /// State and action stay apart: the status says whether macOS allows it,
     /// and the button appears only while there is something to do.
     private func permissionRow(
-        _ title: LocalizedStringKey,
-        purpose: LocalizedStringKey,
+        _ title: PickyL10nKey,
+        purpose: PickyL10nKey,
         target: PickyHubPermissionTarget,
         granted: Bool,
         isBusy: Bool = false,
@@ -859,7 +862,7 @@ private struct PickyHubAdvancedControls: View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
             PickyHubSettingsCard("hub.settings.diagnostics.title") {
                 PickyHubSettingsRow(title: "hub.settings.watchdog", detail: "hub.settings.watchdog.detail") {
-                    Toggle("hub.settings.watchdog", isOn: Binding(
+                    Toggle(L10n.t("hub.settings.watchdog"), isOn: Binding(
                         get: { settingsViewModel.settings.mainThreadWatchdogEnabled },
                         set: { enabled in settingsViewModel.settings.mainThreadWatchdogEnabled = enabled; settingsViewModel.save() }
                     ))
@@ -901,9 +904,9 @@ private struct PickyHubAdvancedControls: View {
 }
 
 struct PickyHubSettingsNotice: View {
-    let text: LocalizedStringKey
+    let text: PickyL10nKey
     var body: some View {
-        Text(text)
+        Text(l10n: text)
             .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
             .foregroundColor(PickyHubTheme.Colors.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
@@ -914,12 +917,6 @@ struct PickyHubSettingsNotice: View {
 }
 
 private extension PickyHubSettingsGroup {
-    var titleKey: LocalizedStringKey {
-        let key: String = "hub.settings.group.\(rawValue).title"
-        return LocalizedStringKey(key)
-    }
-    var subtitleKey: LocalizedStringKey {
-        let key: String = "hub.settings.group.\(rawValue).subtitle"
-        return LocalizedStringKey(key)
-    }
+    var titleKey: PickyL10nKey { PickyL10nKey("hub.settings.group.\(rawValue).title") }
+    var subtitleKey: PickyL10nKey { PickyL10nKey("hub.settings.group.\(rawValue).subtitle") }
 }

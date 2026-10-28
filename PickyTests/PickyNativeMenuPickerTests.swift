@@ -147,6 +147,26 @@ struct PickyNativeMenuPickerTests {
         #expect(PickyHubAccessibilityObservation.legacyValue(.role, of: accessible) as? String == NSAccessibility.Role.popUpButton.rawValue)
         #expect(PickyHubAccessibilityObservation.legacyValue(.value, of: accessible) as? String == fixture.options[0].title)
     }
+
+    /// The popup keeps its measured menu width between updates; a changed
+    /// option list or font must still resize it, or long model names would be
+    /// clipped to the width of the previous menu.
+    @Test(arguments: [false, true]) func menuWidthFollowsChangedOptionsAndFont(subtleChrome: Bool) throws {
+        let fixture = MenuFixture()
+        fixture.subtleMenuChrome = subtleChrome
+        fixture.render()
+        let button = try fixture.button()
+        let shortWidth = button.intrinsicContentSize.width
+
+        fixture.options.append(.init(value: 3, title: "An option whose title is much longer than the others"))
+        fixture.render()
+        let longWidth = button.intrinsicContentSize.width
+        #expect(longWidth > shortWidth + 100)
+
+        fixture.scale = 1.5
+        fixture.render()
+        #expect(button.intrinsicContentSize.width > longWidth)
+    }
 }
 
 @MainActor

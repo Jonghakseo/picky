@@ -100,6 +100,7 @@ struct PickyNativeMenuPicker<Value: Hashable>: NSViewRepresentable {
                         }
                     }
                 }
+                (button as? PickySubtleMenuPopUpButton)?.menuItemsDidChange()
                 appliedOptions = options
             }
             let index = options.firstIndex { $0.value == selection.wrappedValue } ?? -1
@@ -116,6 +117,7 @@ struct PickyNativeMenuPicker<Value: Hashable>: NSViewRepresentable {
                 let font = NSFont.systemFont(ofSize: NSFont.systemFontSize(for: controlSize) * fontScale)
                 button.font = font
                 button.menu?.font = font
+                (button as? PickySubtleMenuPopUpButton)?.menuItemsDidChange()
                 appliedControlSize = controlSize
                 appliedFontScale = fontScale
             }
@@ -146,6 +148,36 @@ private final class PickySubtleMenuPopUpButton: NSPopUpButton {
     private var fontScale: CGFloat = 1
     private var isHovered = false
     private var trackingArea: NSTrackingArea?
+    /// AppKit sizes a popup by measuring every menu item, and that call can
+    /// re-enter a pending SwiftUI layout. Hub settings hold menus with every
+    /// available model, and re-measuring them on each SwiftUI update showed up
+    /// as about 80 ms of a 390 ms hang when Settings was reopened
+    /// (docs/perf-profiling.md, 2026-10 Hub settings entry). The width depends
+    /// only on the items and font, so keep it until one of those changes.
+    private var measuredMenuSize: NSSize?
+
+    /// Call after changing menu items, their titles, the font, or the control size.
+    func menuItemsDidChange() {
+        measuredMenuSize = nil
+        invalidateIntrinsicContentSize()
+    }
+
+    private var menuSize: NSSize {
+        if let measuredMenuSize { return measuredMenuSize }
+        let size = super.intrinsicContentSize
+        measuredMenuSize = size
+        return size
+    }
+
+    private var selectedTitleWidth: CGFloat {
+        ((titleOfSelectedItem ?? "") as NSString)
+            .size(withAttributes: [.font: font ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)])
+            .width
+    }
+
+    private var subtleChromeTitleInset: CGFloat {
+        (DS.Spacing.space2 + DS.Spacing.space5) * fontScale
+    }
 
     func setUsesSubtleMenuChrome(_ enabled: Bool, fontScale: CGFloat) {
         let changed = usesSubtleMenuChrome != enabled || self.fontScale != fontScale
@@ -158,10 +190,9 @@ private final class PickySubtleMenuPopUpButton: NSPopUpButton {
     }
 
     override var intrinsicContentSize: NSSize {
-        let size = super.intrinsicContentSize
+        let size = menuSize
         guard usesSubtleMenuChrome else { return size }
-        let titleWidth = ((titleOfSelectedItem ?? "") as NSString).size(withAttributes: [.font: font ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)]).width
-        let contentWidth = titleWidth + (DS.Spacing.space2 + DS.Spacing.space5) * fontScale
+        let contentWidth = selectedTitleWidth + subtleChromeTitleInset
         return NSSize(width: max(size.width, ceil(contentWidth)), height: max(size.height, Self.baseControlHeight * fontScale))
     }
 
@@ -174,7 +205,10 @@ private final class PickySubtleMenuPopUpButton: NSPopUpButton {
     /// tooltip only when the row is too narrow to show it in full.
     func updateTruncationToolTip() {
         let title = titleOfSelectedItem ?? ""
-        let isTruncated = !title.isEmpty && bounds.width > 0 && intrinsicContentSize.width > bounds.width + 0.5
+        // Only the selected title has to fit; measuring the whole menu here ran
+        // on every SwiftUI update and every layout pass.
+        let neededWidth = usesSubtleMenuChrome ? selectedTitleWidth + subtleChromeTitleInset : menuSize.width
+        let isTruncated = !title.isEmpty && bounds.width > 0 && neededWidth > bounds.width + 0.5
         let tip = isTruncated ? title : nil
         if toolTip != tip { toolTip = tip }
     }

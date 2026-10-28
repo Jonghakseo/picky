@@ -85,7 +85,7 @@ struct PickySettingsOAuthProviderRow: View {
 
     private func deviceCodePanel(_ deviceCode: PickyPiOAuthDeviceCode) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("settings.oauth.deviceCode.instructions")
+            Text(l10n: "settings.oauth.deviceCode.instructions")
                 .font(PickyHUDTypography.supporting)
                 .foregroundColor(PickyHubTheme.Colors.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -118,7 +118,7 @@ struct PickySettingsOAuthProviderRow: View {
                 .hoverAffordance()
 
                 Button(action: { NSWorkspace.shared.open(deviceCode.verificationURL) }) {
-                    Label("settings.oauth.deviceCode.openPage", systemImage: "arrow.up.right.square")
+                    Label(L10n.t("settings.oauth.deviceCode.openPage"), systemImage: "arrow.up.right.square")
                         .font(PickyHUDTypography.statusSemibold)
                         .foregroundColor(DS.Colors.accentText)
                         .padding(.horizontal, DS.Spacing.space3)

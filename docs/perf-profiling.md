@@ -468,3 +468,51 @@ accessibility event still fires), and Settings stores raw scroll geometry in its
 existing non-observable coordinator. Only the derived active category remains
 rendered state. Settings deep links, pinned-header clearance, scroll reset, and
 retained-page identity remain covered by their existing runtime contracts.
+
+## Case study: 2026-10 Hub settings entry
+
+A Time Profiler attach to a running dev-signed build (2026-10-28, macOS
+27.0.1, no restart, 8 s) recorded two main-thread hangs while the user opened Hub
+**Settings** from the calendar page: 1.17 s on the first visit and 388 ms on a
+later visit. Main-thread samples inside each hang, assigned to the first
+matching category:
+
+| Cause | First visit | Later visit |
+|---|---:|---:|
+| `_copyStringTable` under `LocalizedStringKey.resolve` | 466 ms (40%) | 69 ms (17%) |
+| SwiftUI graph and body updates | 341 ms (29%) | 121 ms (31%) |
+| `NSPopUpButton` intrinsic size (`-[NSButton intrinsicContentSize]`) | 113 ms (9%) | 79 ms (20%) |
+| Layout and other | 231 ms | 117 ms |
+
+Instruments attributed most of these stacks to
+`PickyHubSettingsNavigationHeightPreference.reduce`. That trivial function
+shares its code with other symbols; read it as an alias, not as the cost.
+
+**Localized `Text`.** `LocalizedHostingRoot` injects `\.locale`, so SwiftUI
+resolves `Text(LocalizedStringKey)` through
+`-[NSBundle localizedAttributedStringForKey:value:table:localization:]` with an
+explicit localization. Called directly against the built app, that method took
+2.1 ms (`en`) and 2.9 ms (`ko`) per call, re-reading the roughly 0.5 MB
+`Localizable.strings` every time; with a nil localization it took 0.37 ms.
+`L10n.t` (`NSLocalizedString` on the selected `.lproj` bundle) and
+`String(localized:)` took 0.001-0.08 ms. The 2026-09 case fixed only the
+percentage menus. Hub components and settings views now take `PickyL10nKey`
+and render `Text(l10n:)`, which resolves through `L10n.t` and keeps inline
+markdown such as code spans. `PickyL10nKey` accepts plain literals only, so an
+interpolated key fails to compile instead of silently missing the catalog.
+
+**Popup sizing.** `PickySubtleMenuPopUpButton.updateTruncationToolTip()` read
+`intrinsicContentSize` on every `updateNSView` and `layout()`. AppKit measures
+every menu item for that value, and the call re-entered pending SwiftUI layout.
+The button now keeps the measured menu size until its items, titles, font, or
+control size change, and the tooltip compares only the selected title's width.
+
+**Hidden retained pages.** Retained pages observed `PickyHubNavigator`
+(directly or through `PickyHubPageScroll`), so every page switch re-rendered
+every mounted page. The hidden calendar re-ran `PickyCronCalendarLayout` this
+way. Pages now hold the navigator as a plain reference and receive its changes
+through `onPickyHubNavigatorChange` and `pickyHubTaskWhileActive`, which
+observe it in a modifier body.
+
+Compare a fresh attach trace after the user runs a build with these changes;
+the numbers above are the baseline, not the result.

@@ -86,7 +86,7 @@ private struct PickyHubNavRow: View {
                 Image(systemName: page.systemImage)
                     .pickyFont(size: 14, weight: .medium)
                     .frame(width: 18, height: 18)
-                Text(page.titleKey)
+                Text(l10n: page.titleKey)
                     .pickyFont(size: PickyHubTheme.Typography.nav, weight: isSelected ? .semibold : .regular)
                     .lineLimit(1)
                     // No minimumScaleFactor: rows must share one size. Labels are kept short
@@ -110,7 +110,7 @@ private struct PickyHubNavRow: View {
         .pickyHubFocusRing(isFocused: isFocused, cornerRadius: PickyHubTheme.Radius.nav)
         .onHover { isHovering = $0 }
         .animation(reduceMotion ? nil : PickyHubTheme.Motion.hover, value: isHovering)
-        .accessibilityLabel(Text(page.titleKey))
+        .accessibilityLabel(Text(l10n: page.titleKey))
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 }

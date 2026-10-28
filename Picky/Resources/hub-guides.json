@@ -883,8 +883,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "In Hub, open Web access, turn on Use web access, and choose how your phone reaches this Mac under Remote access. Only a path you set up yourself works: Tailscale Serve or Cloudflare Tunnel.",
-          "ko" : "Hub의 웹 접속에서 웹 접속 사용을 켜고, 원격 접속에서 폰이 Mac에 닿는 방법을 골라요. Tailscale Serve나 Cloudflare Tunnel처럼 직접 마련한 경로만 쓸 수 있어요."
+          "en" : "In Web access in Hub, turn on “Use web access” and choose “How your phone connects”. For Tailscale Serve, connect the Mac and phone to the same tailnet and choose “Turn Serve on” on the Mac. For Cloudflare Tunnel, enter the address of a tunnel you run, or install cloudflared and choose “Temporary address”. A temporary address needs no Cloudflare account. “Prevent sleep” stops the Mac from sleeping on its own, but closing the lid still puts it to sleep.",
+          "ko" : "Hub의 웹 접속에서 ‘웹 접속 사용’을 켜고 ‘접속 방법’을 골라요. Tailscale Serve를 쓰려면 Mac과 폰을 같은 테일넷에 연결하고 Mac에서 ‘Serve 켜기’를 눌러요. Cloudflare Tunnel은 직접 운영하는 주소를 넣거나, cloudflared를 설치하고 ‘임시 주소’를 골라요. 임시 주소는 Cloudflare 계정 없이 쓸 수 있어요. ‘잠자기 방지’를 켜면 Mac의 자동 잠자기를 막지만, 덮개를 닫으면 여전히 잠자기에 들어가요."
         },
         "media" : {
           "en" : "guide-phone-access-1-en.png",
@@ -893,8 +893,8 @@
       },
       {
         "caption" : {
-          "en" : "Press Connect a device to get a QR code and a pairing code. On the phone, open the address, add it to the Home Screen, then scan the QR code or type the code in that app. Paired devices are listed below.",
-          "ko" : "기기 연결을 누르면 QR 코드와 연결 코드가 나와요. 폰 브라우저에서 주소를 열어 홈 화면에 추가하고, 그 앱에서 QR 코드를 스캔하거나 코드를 입력해요. 연결한 기기는 목록에 보여요."
+          "en" : "A paired device can open this Mac's Pickles and main conversation, send instructions, and run work that includes shell commands. Pair only devices you trust. Choose “Connect a device”, open the displayed address in your phone browser, and add it to the Home Screen. Open that app to scan the QR code or enter the pairing code. One code pairs one device; create a new code if it expires.",
+          "ko" : "연결한 기기는 이 Mac의 Pickle과 메인 대화를 열고 지시를 보내며, 셸 명령이 포함된 작업도 실행할 수 있어요. 신뢰하는 기기만 연결해요. ‘기기 연결’을 누른 뒤 폰 브라우저에서 표시된 주소를 열어 홈 화면에 추가해요. 그 앱에서 QR 코드를 스캔하거나 연결 코드를 입력해요. 코드 하나로 기기 하나를 연결하며, 만료되면 새 코드를 만들어요."
         },
         "media" : {
           "en" : "guide-phone-access-2-en.png",
@@ -903,8 +903,8 @@
       },
       {
         "caption" : {
-          "en" : "Open the Pickle on your paired phone. The conversation is shared with your Mac. For the question “Include travel costs in the comparison?”, choose Include or Exclude in the question itself.",
-          "ko" : "연결한 폰에서 목록의 Pickle을 열면 Mac의 대화 카드와 비슷하게 보여요. 입력을 기다리는 질문에는 선택지에서 골라 답할 수 있어요. 예를 들어 견적 비교 중 '출장비도 포함해서 비교할까요?'에는 포함 또는 제외를 골라요."
+          "en" : "Open a Pickle from the list on your paired phone to continue the same conversation you see on the Mac. For a question such as “Include travel costs in the comparison?”, choose an option in the question itself. Revoke devices you no longer use from the paired-device list on the Mac. A temporary address changes when the tunnel opens again, so add the new address to the Home Screen and pair again.",
+          "ko" : "연결한 폰에서 목록의 Pickle을 열면 Mac과 같은 대화를 이어갈 수 있어요. ‘출장비도 포함해서 비교할까요?’ 같은 질문은 질문 안에서 선택지를 골라 답해요. 쓰지 않는 기기는 Mac의 연결된 기기 목록에서 ‘연결 해제’를 눌러요. 임시 주소는 터널을 다시 열 때 바뀌므로, 새 주소에서 홈 화면 추가와 기기 연결을 다시 해요."
         },
         "media" : {
           "en" : "native-guide-phone-access-3-en.png",
@@ -913,8 +913,8 @@
       }
     ],
     "summary" : {
-      "en" : "Turn on web access and pair your phone ahead of time to check on Pickles and answer them while you're away. The Mac must be awake with Picky running, and you need a path you set up yourself, Tailscale Serve or Cloudflare Tunnel.",
-      "ko" : "웹 접속을 켜고 폰을 미리 연결해 두면 자리를 비운 사이에도 Pickle을 확인하고 답할 수 있어요. Mac이 잠자기 상태가 아니고 Picky가 실행 중이어야 하며, 직접 마련한 Tailscale Serve나 Cloudflare Tunnel 경로가 필요해요."
+      "en" : "Turn on web access and pair your phone to continue the same conversations you see on your Mac. The Mac must be awake with Picky running.",
+      "ko" : "웹 접속을 켜고 폰을 연결해 두면 Mac과 같은 대화를 이어갈 수 있어요. Mac이 깨어 있고 Picky가 실행 중이어야 해요."
     },
     "title" : {
       "en" : "Continue on your phone",

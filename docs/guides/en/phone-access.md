@@ -8,22 +8,22 @@ order: 22
 
 # Continue on your phone
 
-Turn on web access and pair your phone ahead of time to check on Pickles and answer them while you're away. The Mac must be awake with Picky running, and you need a path you set up yourself, Tailscale Serve or Cloudflare Tunnel.
+Turn on web access and pair your phone to continue the same conversations you see on your Mac. The Mac must be awake with Picky running.
 
 ## 1
 
-In Hub, open Web access, turn on Use web access, and choose how your phone reaches this Mac under Remote access. Only a path you set up yourself works: Tailscale Serve or Cloudflare Tunnel.
+In Web access in Hub, turn on “Use web access” and choose “How your phone connects”. For Tailscale Serve, connect the Mac and phone to the same tailnet and choose “Turn Serve on” on the Mac. For Cloudflare Tunnel, enter the address of a tunnel you run, or install cloudflared and choose “Temporary address”. A temporary address needs no Cloudflare account. “Prevent sleep” stops the Mac from sleeping on its own, but closing the lid still puts it to sleep.
 
 ![The Web access settings in Hub](../../../Picky/Resources/HubGuides/guide-phone-access-1-en.png)
 
 ## 2
 
-Press Connect a device to get a QR code and a pairing code. On the phone, open the address, add it to the Home Screen, then scan the QR code or type the code in that app. Paired devices are listed below.
+A paired device can open this Mac's Pickles and main conversation, send instructions, and run work that includes shell commands. Pair only devices you trust. Choose “Connect a device”, open the displayed address in your phone browser, and add it to the Home Screen. Open that app to scan the QR code or enter the pairing code. One code pairs one device; create a new code if it expires.
 
 ![The Hub screen showing a pairing QR code, the pairing code, and the list of paired devices](../../../Picky/Resources/HubGuides/guide-phone-access-2-en.png)
 
 ## 3
 
-Open the Pickle on your paired phone. The conversation is shared with your Mac. For the question “Include travel costs in the comparison?”, choose Include or Exclude in the question itself.
+Open a Pickle from the list on your paired phone to continue the same conversation you see on the Mac. For a question such as “Include travel costs in the comparison?”, choose an option in the question itself. Revoke devices you no longer use from the paired-device list on the Mac. A temporary address changes when the tunnel opens again, so add the new address to the Home Screen and pair again.
 
 ![The Pickle list and a quote-comparison question, “Include travel costs in the comparison?”, with Include and Exclude options](../../../Picky/Resources/HubGuides/native-guide-phone-access-3-en.png)

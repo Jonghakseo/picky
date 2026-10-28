@@ -19,12 +19,12 @@ export const AUTHORS = {
 		ko: {
 			name: "효돌",
 			role: "Picky 팀 블로그 에디터",
-			bio: "온라인 마케팅 에디터로 일하며 구글 시트, 광고 관리자, GA4를 매일 오가요. 새로 나온 IT 제품은 직접 써 보고 비교하는 편이에요. Picky 팀에서 블로그를 맡고 있어요.",
+			bio: "온라인 마케팅 에디터입니다. 구글 시트, 광고 관리자, GA4 사이를 매일 오갑니다. 새 IT 제품은 일단 깔아 보고 비교부터 합니다. Picky 팀에서 블로그를 씁니다.",
 		},
 		en: {
 			name: "Hyodol",
 			role: "Blog editor on the Picky team",
-			bio: "I work as an online marketing editor, which means Google Sheets, ad managers, and GA4 every day. I like trying new tech products myself and comparing them. On the Picky team I write this blog.",
+			bio: "Online marketing editor. Lives between Google Sheets, ad managers, and GA4. Installs every new tech product first and compares it second. Writes this blog on the Picky team.",
 		},
 	},
 } as const;

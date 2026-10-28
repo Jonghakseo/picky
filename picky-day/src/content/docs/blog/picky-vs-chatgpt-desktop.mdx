@@ -1,6 +1,6 @@
 ---
-title: "Picky vs the ChatGPT desktop app: I tried both on one sheet"
-description: I asked the ChatGPT desktop app and Picky where the pivot table menu was. ChatGPT pulled my screen into a chat; Picky put the answer on my screen.
+title: "Picky vs the ChatGPT desktop app: asking AI about your screen"
+description: Two ways to ask AI about your Mac screen. I gave the ChatGPT desktop app and Picky the same questions and compared where the answers show up.
 publishedDate: 2026-10-28
 lastUpdated: 2026-10-28
 author: hyodol
@@ -20,9 +20,9 @@ import FigureRow from "../../../components/blog/FigureRow.astro";
 import FlowCompare from "../../../components/blog/FlowCompare.astro";
 import TryPicky from "../../../components/blog/TryPicky.astro";
 
-You know the feeling. It's not a feature you use every day, more like once a week or once a month. So every time you need it, it's "wait, how did I do this again?" For me, that's the pivot table I build at the end of each month to total sales by client.
+You know the feeling. The features you use every day live in your fingers. The ones you use once a week or once a month don't. Every time, it starts with "wait, how did I do this again?" For me, it's the pivot table I build at the end of each month to total sales by client. I make it every month. I forget it every month.
 
-Each time, I'd screenshot the sheet, paste it into ChatGPT, and ask. Appshots in the ChatGPT desktop app took care of the screenshot-and-paste part. Reading the answer and then hunting for the menu back in the sheet stayed the same. That back-and-forth is the first thing Picky changed for me.
+So every month, the same ritual: screenshot the sheet, paste it into ChatGPT, ask. Appshots in the ChatGPT desktop app retired the screenshot part. The homework stayed: read the answer, go back to the sheet, find the menu again. That homework is the first thing Picky took off my plate.
 
 <Figure screenshot="03-annotate.jpg" alt="Picky on a Google Sheets-style sales sheet: a numbered card sits beside Pivot table in the Insert menu, and a bubble beside the cursor gives the next step" eager />
 
@@ -39,7 +39,7 @@ With the sheet in front, press both Command keys and ChatGPT captures that windo
 	Both Command keys attach the front window to the ChatGPT composer.
 </Figure>
 
-Ask how to total sales by client, and the answer arrives in the ChatGPT window. It read the attached sheet down to the selected range, so the answer itself was thorough. But the ChatGPT window covers the screen, so once I've read it, I go back to the sheet and look for the menu. Somewhere between remembering the menu names and switching windows I'd lose my place and open ChatGPT again.
+I asked how to total sales by client. The answer was thorough; it even pointed out my selected range. The problem wasn't what the answer said but where it sat. The ChatGPT window covers the sheet, so you carry the steps in your head back to the sheet. Halfway through comes "what was next?", and back to ChatGPT you go. A small memory test, administered by window switching.
 
 <Figure
 	src="/images/blog/picky-vs-chatgpt-desktop/chatgpt-answer.png"
@@ -102,7 +102,7 @@ Some days there's no time to learn. Then I say "do this for me", and Picky click
 
 ## How much of my screen goes along
 
-An appshot captures the front window only. When I want to show the report on my left monitor and the sheet on my right together, it can't do that in one go.
+An appshot captures the front window only. To show the report on my left monitor and the sheet on my right, that's two appshots.
 
 Picky sends every screen I include. Before anything goes out, the screen's edge glows blue and **Include this screen with the next request** appears, so I can see what goes and leave a screen out. On two-monitor days, this is the part I like most.
 
@@ -119,7 +119,7 @@ I also circle a column heading while I talk. Then I don't have to describe which
 
 ## Hand off what comes after the pivot
 
-The pivot table isn't the end of month-end. I still need to flag which clients went up or down from last month, pull out the payments still pending, and write a report draft.
+It would be nice if month-end ended with the pivot table. It doesn't. I still need to flag which clients went up or down from last month, pull out the payments still pending, and write a report draft.
 
 That part goes to a Pickle. I download the sales sheet as a CSV and send "summarize each client's change from last month and the pending payments, then draft a report." A Pickle is a separate job that runs inside Picky. Meanwhile I fill in next month's targets in the report document and glance at the dock at the top right now and then. It shows whether the Pickle is running, waiting for me, or done.
 
@@ -146,7 +146,7 @@ When the draft is done, the answer and the files it made are together in the Pic
 	</Card>
 </CardGrid>
 
-You don't have to drop ChatGPT either. Picky has no model of its own, so I connected the ChatGPT account I already had. You can connect a Claude account as well and pick a model per job. I didn't need a Picky account.
+No need to break up with ChatGPT, either. Picky has no model of its own, so I connected the ChatGPT account I already had. You can connect a Claude account as well and pick a model per job. I didn't need a Picky account.
 
 ## At a glance
 

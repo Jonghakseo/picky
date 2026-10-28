@@ -463,8 +463,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "Open the settings chip (model and thinking level) under the card to find “When done”. Turn on “Send a macOS notification” and you get an alert when this Pickle finishes; “Report to the main agent” reports completion to the main agent instead. Both are off by default.",
-          "ko" : "카드 아래 설정 칩(모델·생각 수준)을 열면 '완료되면' 항목이 있어요. 'macOS 알림 보내기'를 켜면 이 Pickle이 끝날 때 알림이 와요. '메인 에이전트에 보고'는 완료를 메인 에이전트에게 전해요. 기본은 둘 다 꺼져 있어요."
+          "en" : "Open the settings chip (model and thinking level) under the card and turn on “Send a macOS notification” under “When done”. To also report completion to the main agent, turn on “Report to the main agent” as well.",
+          "ko" : "카드 아래 설정 칩(모델·생각 수준)을 열고 ‘완료되면’에서 ‘macOS 알림 보내기’를 켜요. 완료 사실을 메인 에이전트에게도 전하려면 ‘메인 에이전트에 보고’를 함께 켤 수 있어요."
         },
         "media" : {
           "en" : "guide-notify-done-1-en.gif",
@@ -473,8 +473,8 @@
       },
       {
         "caption" : {
-          "en" : "When a Pickle finishes, its Dock icon switches to the completed state with a blue unread dot. If macOS notifications are on for it, a banner also appears while its card is closed.",
-          "ko" : "Pickle이 끝나면 Dock 아이콘이 완료 상태로 바뀌고 읽지 않은 파란 점이 붙어요. macOS 알림을 켜 둔 Pickle은 카드가 닫혀 있을 때 알림 배너도 떠요."
+          "en" : "You receive a macOS notification when this Pickle finishes with its card closed. If no notification arrives, check that Picky is allowed to send notifications under Notifications in macOS System Settings.",
+          "ko" : "이 Pickle의 카드가 닫힌 상태에서 작업이 끝나면 macOS 알림을 받아요. 알림이 오지 않으면 macOS 시스템 설정의 알림에서 Picky의 알림 허용 여부를 확인해요."
         },
         "media" : {
           "en" : "guide-notify-done-2-en.gif",

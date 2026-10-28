@@ -12,7 +12,7 @@ See which screens will go with your next request and leave out any you don't wan
 
 ## 1
 
-While you hold Push-to-Talk or have Quick Input open, the edge of every screen that goes with your request glows blue. A capsule at the top reads “Include this screen with the next request.”
+While you hold Push-to-Talk or have Quick Input open, the edge of every screen that goes with your request glows blue. A capsule at the top reads “Include this screen with the next request.” On the screen where Quick Input is open, use the screen button at the left of the input field instead of a capsule.
 
 ![See which screen is shared (1)](../../../Picky/Resources/HubGuides/guide-screen-context-1-en.gif)
 

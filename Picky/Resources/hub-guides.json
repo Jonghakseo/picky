@@ -171,8 +171,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "While you hold Push-to-Talk or have Quick Input open, the edge of every screen that goes with your request glows blue. A capsule at the top reads “Include this screen with the next request.”",
-          "ko" : "눌러서 말하는 동안이나 빠른 입력을 열어 둔 동안, 요청에 담길 화면의 가장자리가 파랗게 빛나요. 위쪽 캡슐에는 ‘다음 요청에 이 화면을 포함해요’가 떠요."
+          "en" : "While you hold Push-to-Talk or have Quick Input open, the edge of every screen that goes with your request glows blue. A capsule at the top reads “Include this screen with the next request.” On the screen where Quick Input is open, use the screen button at the left of the input field instead of a capsule.",
+          "ko" : "눌러서 말하는 동안이나 빠른 입력을 열어 둔 동안, 요청에 담길 화면의 가장자리가 파랗게 빛나요. 위쪽 캡슐에는 ‘다음 요청에 이 화면을 포함해요’가 떠요. 빠른 입력을 연 화면에는 캡슐 대신 입력창 왼쪽의 화면 버튼으로 켜고 꺼요."
         },
         "media" : {
           "en" : "guide-screen-context-1-en.gif",

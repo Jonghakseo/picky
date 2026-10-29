@@ -55,6 +55,8 @@ struct PickyMemoryDreamUndo: Codable, Equatable {
     let changeCount: Int
     /// `auto` or `review`.
     let source: String
+    /// What the batch changed. A masked secret's original text is never included. Absent from older daemons.
+    var changes: [PickyMemoryDreamChange]? = nil
 }
 
 struct PickyMemoryDreamUndoResult: Codable, Equatable {

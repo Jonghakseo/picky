@@ -51,6 +51,8 @@ export const DreamUndoSchema = z.object({
   changeCount: z.number().int().nonnegative(),
   /** `auto`: applied by the cleanup itself; `review`: applied from the review. */
   source: z.enum(["auto", "review"]),
+  /** What the batch changed, for the Hub to show. A masked secret's original text is never included. */
+  changes: z.array(DreamChangeSchema).optional(),
 });
 
 export const MemoryDreamingStateSchema = z.object({

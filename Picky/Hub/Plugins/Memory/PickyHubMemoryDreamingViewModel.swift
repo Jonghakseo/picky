@@ -25,12 +25,15 @@ enum PickyMemoryDreamingStatus: Equatable {
         if let proposal = state.proposal, !proposal.changes.isEmpty {
             return .pending(count: proposal.changes.count, summary: summary(of: proposal.changes))
         }
-        if let undone = state.lastUndo {
+        // The latest event wins: a run that failed after an applied batch must not hide behind that batch.
+        // ISO 8601 UTC timestamps from the daemon compare in time order as strings.
+        let runAt = state.lastRun?.finishedAt ?? ""
+        if let undone = state.lastUndo, undone.at >= runAt, undone.at >= (state.undo?.appliedAt ?? "") {
             return .undone(text: undone.skipped > 0
                 ? L10n.t("hub.memory.dreaming.status.undonePartial", undone.skipped)
                 : L10n.t("hub.memory.dreaming.status.undone"))
         }
-        if let undo = state.undo {
+        if let undo = state.undo, !Self.isLaterOutcome(state.lastRun, than: undo) {
             let key = undo.source == "auto" ? "hub.memory.dreaming.status.autoApplied" : "hub.memory.dreaming.status.applied"
             return .undoable(text: L10n.t(key, undo.changeCount, displayDate(undo.appliedAt)))
         }
@@ -38,12 +41,21 @@ enum PickyMemoryDreamingStatus: Equatable {
         let date = displayDate(lastRun.finishedAt)
         switch lastRun.outcome {
         case "failed":
-            return .failed(text: L10n.t("hub.memory.dreaming.status.failed", lastRun.errorMessage ?? ""))
+            return .failed(text: L10n.t("hub.memory.dreaming.status.failed", displayDate(lastRun.finishedAt), lastRun.errorMessage ?? ""))
         case "cancelled":
             return .lastRun(text: L10n.t("hub.memory.dreaming.status.cancelled", date))
-        default:
+        case "noChanges":
             return .lastRun(text: L10n.t("hub.memory.dreaming.status.noChanges", date))
+        default:
+            // Its proposal was discarded, or the batch it applied was undone.
+            return .lastRun(text: L10n.t("hub.memory.dreaming.status.lastRun", date))
         }
+    }
+
+    /// A run that ended after the batch without applying anything of its own (an applying run ends just after its batch).
+    private static func isLaterOutcome(_ run: PickyMemoryDreamLastRun?, than undo: PickyMemoryDreamUndo) -> Bool {
+        guard let run, run.finishedAt > undo.appliedAt else { return false }
+        return ["failed", "cancelled", "noChanges"].contains(run.outcome)
     }
 
     /// "Merge 2 · Rewrite 1 · New 1", in a fixed order.

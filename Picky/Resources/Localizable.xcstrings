@@ -44797,6 +44797,86 @@
         }
       }
     },
+    "hub.memory.dreaming.status.lastRun": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last cleanup %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "마지막 정리 %@"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.status.earlier": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before that: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그 전에 %@"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.showApplied": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What changed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리한 내용"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.applied.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup changes"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리한 내용"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.redact.reason": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A value that looks like a secret was replaced with [redacted]. The original stays only in the backup and comes back if you undo."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비밀값으로 보이는 값을 [redacted]로 가렸어요. 원래 값은 백업에만 있고, 되돌리면 다시 들어가요."
+          }
+        }
+      }
+    },
     "settings.models.section.background": {
       "localizations": {
         "en": {
@@ -45090,13 +45170,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn't clean up memory. %@"
+            "value": "Couldn't clean up memory at %1$@. %2$@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "정리하지 못했어요. %@"
+            "value": "%1$@ 정리하지 못했어요. %2$@"
           }
         }
       }

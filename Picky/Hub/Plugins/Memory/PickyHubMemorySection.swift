@@ -105,7 +105,7 @@ struct PickyHubMemorySection: View {
     // MARK: Installed
 
     @ViewBuilder private var installedContent: some View {
-        PickyHubMemoryDreamingCard(model: dreaming, onReview: presentReview)
+        PickyHubMemoryDreamingCard(model: dreaming, onReview: presentReview, onShowApplied: presentApplied)
             .task {
                 dreaming.onMemoriesChanged = { [weak model] in await model?.refresh() }
                 await dreaming.observe()
@@ -235,6 +235,17 @@ struct PickyHubMemorySection: View {
             PickyHubMemoryDreamingReviewDialog(
                 model: dreaming,
                 proposal: proposal,
+                displayName: { model.displayName(forProject: $0) },
+                onClose: { modalHost.dismiss() }
+            )
+        }
+    }
+
+    private func presentApplied(_ undo: PickyMemoryDreamUndo) {
+        modalHost.present(width: 640, accessibilityLabel: L10n.t("hub.memory.dreaming.applied.title")) {
+            PickyHubMemoryDreamingAppliedDialog(
+                model: dreaming,
+                undo: undo,
                 displayName: { model.displayName(forProject: $0) },
                 onClose: { modalHost.dismiss() }
             )

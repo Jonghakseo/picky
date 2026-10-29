@@ -320,6 +320,7 @@ export class MemoryDreamingService {
     const removed: MemoryEntry[] = [];
     const added: MemoryEntry[] = [];
     const result: ApplyResult = { applied: 0, skipped: 0, failed: 0 };
+    const appliedChanges: DreamChange[] = [];
     for (const change of changes) {
       if (change.removes.some((entry) => !present.has(entry.memoryId))) { result.skipped += 1; continue; }
       try {
@@ -338,6 +339,7 @@ export class MemoryDreamingService {
         for (const entry of change.removes) present.delete(entry.memoryId);
         removed.push(...change.removes);
         added.push(...written);
+        appliedChanges.push(change.kind === "redact" ? withoutSecrets(change) : change);
         result.applied += 1;
       } catch (error) {
         result.failed += 1;
@@ -348,7 +350,7 @@ export class MemoryDreamingService {
       const createdAt = this.now().toISOString();
       const backupId = `${createdAt.replace(/[:.]/g, "-")}-${randomUUID().slice(0, 8)}`;
       await this.options.store.writeBackup({ id: backupId, createdAt, source, changeCount: result.applied, removed, added, before });
-      this.state.undo = { backupId, appliedAt: createdAt, changeCount: result.applied, source };
+      this.state.undo = { backupId, appliedAt: createdAt, changeCount: result.applied, source, changes: appliedChanges };
       this.state.lastUndo = null;
     }
     return result;
@@ -374,8 +376,32 @@ export class MemoryDreamingService {
   }
 
   private ensureLoaded(): Promise<void> {
-    this.loaded ??= this.options.store.load().then((state) => { this.state = state; });
+    this.loaded ??= this.options.store.load().then(async (state) => {
+      this.state = state;
+      await this.backfillUndoChanges();
+    });
     return this.loaded;
+  }
+
+  /**
+   * States saved before batches recorded their changes have only the backup. A backup that replaced memories one
+   * for one is shown as that many changes (a secret masked, or a rewrite); anything else stays without a list.
+   */
+  private async backfillUndoChanges(): Promise<void> {
+    const undo = this.state.undo;
+    if (!undo || undo.changes) return;
+    const backup = await this.options.store.readBackup(undo.backupId);
+    if (!backup || backup.removed.length !== backup.added.length || backup.removed.length === 0) return;
+    undo.changes = backup.removed.map((removed, index) => {
+      const added = backup.added[index]!;
+      const masked = redactSecrets(removed.content) === added.content && redactSecrets(removed.title) === added.title;
+      const change: DreamChange = {
+        id: randomUUID(), kind: masked ? "redact" : "update", principle: masked ? "secret" : "duplicate",
+        title: added.title, reason: "", evidence: "", removes: [removed], adds: [draftOf(added)], stale: false,
+      };
+      return masked ? withoutSecrets(change) : change;
+    });
+    await this.persist().catch(() => {});
   }
 
   private async persist(): Promise<void> {
@@ -397,6 +423,14 @@ export class MemoryDreamingService {
 }
 
 class CancelledRun extends Error {}
+
+/** A secret redaction as shown later: the replaced memory with its secrets masked too, so the value never leaves the backup. */
+function withoutSecrets(change: DreamChange): DreamChange {
+  return {
+    ...change,
+    removes: change.removes.map((entry) => ({ ...entry, title: redactSecrets(entry.title), content: redactSecrets(entry.content) })),
+  };
+}
 
 /**
  * Local checks decide what skips review: every secret redaction found here, and merges `isVerifiedDuplicateMerge`

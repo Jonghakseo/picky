@@ -19,6 +19,7 @@ import type { BuiltPrompt } from "../prompt-builder.js";
 import { type DialogMethod } from "../runtime/extension-ui-bridge.js";
 import type { AgentRuntime,RuntimeCreateOptions,RuntimeGlobalModelScopeChange,RuntimeModelOption,RuntimeSessionHandle,ThinkingLevel } from "./types.js";
 import { PiInputRewriteObserver } from "./pi-input-rewrite-observer.js";
+import { instrumentProviderStreamTiming } from "./provider-stream-timing.js";
 import { logAgentd } from "../local-log.js";
 import { RuntimeWorkingDirectoryMissingError } from "../domain/working-directory.js";
 import {
@@ -80,6 +81,12 @@ async function prepareAsyncProviderResources(paths: string[] | undefined, base: 
     extensionsOverride: (result: Parameters<NonNullable<typeof providerOptions.extensionsOverride>>[0]) =>
       providerOptions.extensionsOverride!(base?.extensionsOverride?.(result) ?? result),
   }, refresh };
+}
+
+/** Request-time adjustments Picky makes to each Pi session's services without touching the user's Pi settings. */
+function applyPickyServiceOverrides(services: AgentSessionServices, sessionId: string): void {
+  keepPickyImageInputEnabled(services.settingsManager);
+  instrumentProviderStreamTiming(services.modelRuntime, { sessionId });
 }
 
 export class PiSdkRuntime implements AgentRuntime {
@@ -250,7 +257,7 @@ export class PiSdkRuntime implements AgentRuntime {
         services.settingsManager = SettingsManager.create(runtimeCwd, agentDir);
         services.diagnostics.push(...ownedServices.diagnostics);
       }
-      keepPickyImageInputEnabled(services.settingsManager);
+      applyPickyServiceOverrides(services, sessionId);
       await refreshModelCatalog(services);
       // Picky defaults establish only a brand-new Pickle. Pi transcript restoration
       // is authoritative when resuming, including its model and thinking level.

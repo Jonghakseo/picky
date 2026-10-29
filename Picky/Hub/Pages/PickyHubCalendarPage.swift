@@ -10,6 +10,7 @@ struct PickyHubCalendarPage: View {
     @State private var result: PickyCronJobReadResult?
     @State private var loadedHistoryInterval: DateInterval?
     @State private var visibleInterval = Calendar.current.dateInterval(of: .weekOfYear, for: Date())!
+    @State private var recoveryStates: [String: PickyCronJobRecoveryState] = [:]
 
     init(dependencies: PickyHubDependencies) {
         self.dependencies = dependencies
@@ -121,7 +122,8 @@ struct PickyHubCalendarPage: View {
                     guard interval != visibleInterval else { return }
                     visibleInterval = interval
                     refreshJobs()
-                }
+                },
+                recovery: recovery
             )
         case .malformed:
             readError("extensions.cron.jobs.malformed.title", "extensions.cron.jobs.malformed.description")
@@ -146,6 +148,83 @@ struct PickyHubCalendarPage: View {
 
     private var reader: PickyCronJobReader {
         PickyCronJobReader(preferences: PickyPiInstallation.preferences(from: dependencies.settingsStore.load()))
+    }
+
+    private var recovery: PickyCronJobRecoveryActions {
+        PickyCronJobRecoveryActions(
+            agentName: identity.displayName, states: recoveryStates,
+            ask: askAgent, createFolder: confirmCreateFolder, delete: confirmDelete
+        )
+    }
+
+    /// Sends the job's facts to the main conversation, as if typed in the Hub composer, then opens it.
+    private func askAgent(_ job: PickyCronJobPresentation) {
+        let message = PickyCronJobRecovery.askMessage(for: job, cronDirectory: reader.jobsURL.deletingLastPathComponent())
+        recoveryStates[job.id] = nil
+        let companion = dependencies.companionManager
+        Task { @MainActor in
+            if await companion.sendDirectMessage(message) {
+                navigator.select(.conversation)
+            } else {
+                recoveryStates[job.id] = .failed(L10n.t("hub.calendar.blocked.askFailed", companion.directMessageError ?? ""))
+            }
+        }
+    }
+
+    private func confirmCreateFolder(_ job: PickyCronJobPresentation) {
+        guard let cwd = job.blocker?.cwd else { return }
+        let modalHost = dependencies.modalHost
+        let title = L10n.t("hub.calendar.blocked.createFolder.confirm.title")
+        modalHost.present(width: 420, accessibilityLabel: title) {
+            PickyHubConfirmDialog(
+                title: title,
+                message: L10n.t("hub.calendar.blocked.createFolder.confirm.message", cwd, job.name),
+                confirmTitle: "hub.calendar.blocked.createFolder.confirm.action", confirmRole: .primary,
+                onCancel: { modalHost.dismiss() },
+                onConfirm: {
+                    modalHost.dismiss()
+                    createFolder(job)
+                }
+            )
+        }
+    }
+
+    private func createFolder(_ job: PickyCronJobPresentation) {
+        switch PickyCronJobRecovery.createMissingFolder(for: job) {
+        case .success: recoveryStates[job.id] = .folderCreated(Date())
+        case .failure(.notMissing): recoveryStates[job.id] = nil
+        case .failure(.failed(let detail)): recoveryStates[job.id] = .failed(L10n.t("hub.calendar.blocked.folderFailed", detail))
+        }
+        refreshJobs()
+    }
+
+    private func confirmDelete(_ job: PickyCronJobPresentation) {
+        let modalHost = dependencies.modalHost
+        let title = L10n.t("hub.calendar.blocked.delete.confirm.title", job.name)
+        modalHost.present(width: 420, accessibilityLabel: title) {
+            PickyHubConfirmDialog(
+                title: title,
+                message: L10n.t("hub.calendar.blocked.delete.confirm.message"),
+                confirmTitle: "hub.calendar.blocked.delete",
+                onCancel: { modalHost.dismiss() },
+                onConfirm: {
+                    modalHost.dismiss()
+                    delete(job)
+                }
+            )
+        }
+    }
+
+    private func delete(_ job: PickyCronJobPresentation) {
+        recoveryStates[job.id] = .working
+        let client = dependencies.agentClient
+        Task { @MainActor in
+            switch await PickyCronJobClient.remove(id: job.id, client: client) {
+            case .success: recoveryStates[job.id] = nil
+            case .failure(let failure): recoveryStates[job.id] = .failed(PickyCronJobRecovery.deletionFailure(failure))
+            }
+            refreshJobs()
+        }
     }
 
     private func refreshJobs() {

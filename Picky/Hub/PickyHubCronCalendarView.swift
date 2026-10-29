@@ -12,6 +12,7 @@ struct PickyHubCronCalendarView: View {
     let readPrompt: (PickyCronCalendarOccurrence) -> PickyCronInstructions
     let loadedHistoryInterval: DateInterval?
     let onVisibleIntervalChange: (DateInterval) -> Void
+    let recovery: PickyCronJobRecoveryActions?
     @StateObject private var data: PickyCronCalendarData
     @State private var anchor: Date
     @State private var mode: PickyCronCalendarMode
@@ -30,7 +31,9 @@ struct PickyHubCronCalendarView: View {
     init(jobs: [PickyCronJobPresentation], now: Date = Date(), mode: PickyCronCalendarMode = .jobs,
          readPrompt: @escaping (PickyCronCalendarOccurrence) -> PickyCronInstructions = { _ in .init(result: .missing) },
          loadedHistoryInterval: DateInterval? = nil,
-         onVisibleIntervalChange: @escaping (DateInterval) -> Void = { _ in }) {
+         onVisibleIntervalChange: @escaping (DateInterval) -> Void = { _ in },
+         recovery: PickyCronJobRecoveryActions? = nil) {
+        self.recovery = recovery
         self.jobs = jobs
         self.now = now
         self.readPrompt = readPrompt
@@ -80,6 +83,9 @@ struct PickyHubCronCalendarView: View {
         let result = data.layout.result
         let events = data.layout.events
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+            if !blockedJobs.isEmpty {
+                PickyHubCronAttentionCard(jobs: blockedJobs, recovery: recovery, open: openJob)
+            }
             VStack(spacing: 0) {
                 toolbar(events)
                 summary(events)
@@ -90,7 +96,7 @@ struct PickyHubCronCalendarView: View {
                         switch mode {
                         case .jobs:
                             PickyHubCronCalendarJobsView(rows: data.layout.jobRows, days: days, month: anchor,
-                                                         now: now, calendar: calendar, open: openEvents)
+                                                         now: now, calendar: calendar, open: openEvents, openJob: openJob)
                         case .month: monthGrid()
                         case .week: weekGrid()
                         }
@@ -126,7 +132,8 @@ struct PickyHubCronCalendarView: View {
             return selectedDay.map(AnyHashable.init)
         }) {
             if let selection {
-                PickyHubCronOccurrenceDetail(occurrence: currentSelection(selection, events: events), prompt: prompt.result, isHistoricalPrompt: prompt.isHistorical)
+                PickyHubCronOccurrenceDetail(occurrence: currentSelection(selection, events: events), prompt: prompt.result,
+                                             isHistoricalPrompt: prompt.isHistorical, recovery: popoverRecovery)
             } else if let selectedDay {
                 dayList(selectedDay)
             }
@@ -147,7 +154,8 @@ struct PickyHubCronCalendarView: View {
                 selectedEventIDs = nil
             }
             if let selected = selection {
-                if data.layout.events.contains(where: { $0.id == selected.id }) {
+                if data.layout.events.contains(where: { $0.id == selected.id })
+                    || jobs.contains(where: { $0.id == selected.job.id && $0.blocker != nil }) {
                     prompt = readPrompt(currentSelection(selected, events: data.layout.events))
                 } else {
                     selection = nil
@@ -202,6 +210,12 @@ struct PickyHubCronCalendarView: View {
                         .foregroundColor(PickyHubTheme.Colors.textTertiary)
                 }
                 Spacer(minLength: PickyHubTheme.Spacing.related)
+                if !blockedJobs.isEmpty {
+                    Label(L10n.t("hub.calendar.blocked.count", Int64(blockedJobs.count)), systemImage: "exclamationmark.triangle.fill")
+                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .semibold)
+                        .foregroundColor(PickyHubTheme.Colors.danger)
+                        .lineLimit(1).fixedSize()
+                }
                 Text(L10n.t("hub.calendar.periodRuns", Int64(runs)))
                     .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)
@@ -218,7 +232,30 @@ struct PickyHubCronCalendarView: View {
     }
 
     private func currentSelection(_ selected: PickyCronCalendarOccurrence, events: [PickyCronCalendarOccurrence]) -> PickyCronCalendarOccurrence {
-        events.first { $0.id == selected.id } ?? selected
+        if let event = events.first(where: { $0.id == selected.id }) { return event }
+        // A blocked job opened from the attention card may have no occurrence in the shown period.
+        guard let job = jobs.first(where: { $0.id == selected.job.id }) else { return selected }
+        return PickyCronCalendarOccurrence(job: job, date: selected.date, kind: selected.kind, execution: selected.execution)
+    }
+
+    private var blockedJobs: [PickyCronJobPresentation] { jobs.filter { $0.blocker != nil } }
+
+    /// A blocked job's detail, opened from the attention card or from a failed day with no run of its own.
+    private func openJob(_ job: PickyCronJobPresentation) {
+        selectedDay = nil
+        select(PickyCronCalendarOccurrence(job: job, date: job.nextRunAt ?? now, kind: .next))
+    }
+
+    /// Every action closes the popover first: the confirmation dialog or the conversation replaces it.
+    private var popoverRecovery: PickyCronJobRecoveryActions? {
+        recovery.map { actions in
+            PickyCronJobRecoveryActions(
+                agentName: actions.agentName, states: actions.states,
+                ask: { job in selection = nil; actions.ask(job) },
+                createFolder: { job in selection = nil; actions.createFolder(job) },
+                delete: { job in selection = nil; actions.delete(job) }
+            )
+        }
     }
 
     private func select(_ event: PickyCronCalendarOccurrence) {
@@ -443,6 +480,7 @@ struct PickyHubCronCalendarView: View {
         case .mixed: DS.Colors.cautionText
         case .scheduled: PickyHubTheme.Colors.action
         case .executed, .projected: PickyHubTheme.Colors.textTertiary
+        case .blocked: PickyHubTheme.Colors.danger
         }
     }
 
@@ -478,6 +516,7 @@ struct PickyHubCronCalendarView: View {
         .accessibilityLabel(event.job.name + ", " + event.date.formatted(Date.FormatStyle(date: .complete, time: .shortened).locale(LocaleManager.nonisolatedEffectiveLocale)) + ", " + PickyCronCalendarPresentation.status(event))
     }
     private func eventColor(_ event: PickyCronCalendarOccurrence) -> Color {
+        if event.kind != .actual, event.job.blocker != nil { return PickyHubTheme.Colors.danger }
         if event.kind == .next { return PickyHubTheme.Colors.action }
         guard event.kind == .actual, let code = event.execution?.exitCode else { return PickyHubTheme.Colors.textSecondary }
         return code == 0 ? PickyHubTheme.Colors.success : DS.Colors.destructiveText
@@ -532,6 +571,8 @@ struct PickyHubCronCalendarView: View {
         }.frame(width: 400, height: 440)
     }
     private static let legendStatuses: [PickyCronCalendarDayStatus] = [.succeeded, .failed, .mixed, .executed, .scheduled, .projected]
+    /// The blocked mark joins the legend only while some job is blocked.
+    private var shownLegendStatuses: [PickyCronCalendarDayStatus] { Self.legendStatuses + (blockedJobs.isEmpty ? [] : [.blocked]) }
     private func legendRow(_ statuses: ArraySlice<PickyCronCalendarDayStatus>) -> some View {
         HStack(spacing: PickyHubTheme.Spacing.field) {
             ForEach(statuses, id: \.self) { status in
@@ -557,7 +598,7 @@ struct PickyHubCronCalendarView: View {
     }
     /// Drops the hint, then wraps the statuses into two rows, so a narrow pane never clips a label.
     private var legend: some View {
-        let all = Self.legendStatuses[...]
+        let all = shownLegendStatuses[...]
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: PickyHubTheme.Spacing.field) {
                 legendRow(all)

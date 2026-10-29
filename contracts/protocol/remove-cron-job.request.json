@@ -1,0 +1,6 @@
+{
+  "id": "cmd-remove-cron-job",
+  "protocolVersion": "2026-08-25",
+  "type": "removeCronJob",
+  "cronJobId": "pr6128-watch"
+}

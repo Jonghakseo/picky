@@ -9,6 +9,8 @@ struct PickyHubCronCalendarJobsView: View {
     let now: Date
     let calendar: Calendar
     let open: (Date, [PickyCronCalendarOccurrence]) -> Void
+    /// Opens a blocked job's detail from a failed day that has no run of its own to show.
+    var openJob: (PickyCronJobPresentation) -> Void = { _ in }
     @Environment(\.pickyAppFontScale) private var fontScale
 
     static func height(rows: [PickyCronCalendarJobRow], fontScale: CGFloat) -> CGFloat {
@@ -110,15 +112,24 @@ struct PickyHubCronCalendarJobsView: View {
     }
 
     private func jobRow(_ row: PickyCronCalendarJobRow, nameWidth: CGFloat) -> some View {
-        HStack(spacing: 0) {
+        let blocker = row.job.blocker
+        return HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(row.job.name)
-                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
-                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                    .lineLimit(1).truncationMode(.middle)
-                Text(subtitle(row))
-                    .pickyFont(size: 11, weight: .regular)
-                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                HStack(spacing: 4) {
+                    if blocker != nil {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .pickyFont(size: 11, weight: .semibold)
+                            .foregroundColor(PickyHubTheme.Colors.danger)
+                            .accessibilityHidden(true)
+                    }
+                    Text(row.job.name)
+                        .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
+                        .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                        .lineLimit(1).truncationMode(.middle)
+                }
+                Text(blocker.map(PickyCronBlockerPresentation.short) ?? subtitle(row))
+                    .pickyFont(size: 11, weight: blocker == nil ? .regular : .medium)
+                    .foregroundColor(blocker == nil ? PickyHubTheme.Colors.textTertiary : PickyHubTheme.Colors.danger)
                     .lineLimit(1)
             }
             .padding(.leading, PickyHubTheme.Spacing.field)
@@ -131,6 +142,7 @@ struct PickyHubCronCalendarJobsView: View {
             Color.clear.frame(width: DS.Spacing.space2)
         }
         .frame(height: Self.rowHeight * fontScale)
+        .background(blocker == nil ? Color.clear : PickyHubTheme.Colors.dangerTint)
         .overlay(alignment: .top) { Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 0.5) }
     }
 
@@ -143,12 +155,12 @@ struct PickyHubCronCalendarJobsView: View {
 
     @ViewBuilder private func cell(_ row: PickyCronCalendarJobRow, day: Date) -> some View {
         let events = row.occurrencesByDay[day] ?? []
-        if let status = PickyCronCalendarPresentation.dayStatus(events) {
+        if let status = PickyCronCalendarPresentation.jobDayStatus(row, day: day, now: now, calendar: calendar) {
             let label = row.job.name + ", "
                 + day.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted).locale(LocaleManager.nonisolatedEffectiveLocale))
                 + ", " + PickyCronCalendarPresentation.status(status)
                 + (events.count > 1 ? ", " + L10n.t("hub.calendar.runTimes", Int64(events.count)) : "")
-            Button { open(day, events) } label: {
+            Button { if events.isEmpty { openJob(row.job) } else { open(day, events) } } label: {
                 PickyCronCalendarStatusMark(status: status)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
@@ -181,6 +193,7 @@ struct PickyCronCalendarStatusMark: View {
             case .executed: shape.fill(PickyHubTheme.Colors.muted)
             case .scheduled: shape.stroke(PickyHubTheme.Colors.action, lineWidth: 1.5)
             case .projected: shape.stroke(PickyHubTheme.Colors.muted, style: StrokeStyle(lineWidth: 1, dash: [2, 1.5]))
+            case .blocked: shape.stroke(PickyHubTheme.Colors.danger, style: StrokeStyle(lineWidth: 1.5, dash: [2, 1.5]))
             }
         }
         .frame(width: 11 * fontScale, height: 11 * fontScale)

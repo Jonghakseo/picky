@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DefaultPackageManager, getAgentDir, SettingsManager, type ProgressEvent } from "@earendil-works/pi-coding-agent";
 import type { WebSocket } from "ws";
@@ -18,7 +18,8 @@ import {
 } from "./plugin-resources.js";
 import type { RuntimeLoadedResources } from "./types.js";
 import { logAgentd } from "../local-log.js";
-import { CronPackageLifecycle, isCronPackageSource, type CronLifecycleResult } from "../application/cron-package-lifecycle.js";
+import { CRON_PACKAGE_SOURCE, CronPackageLifecycle, isCronPackageSource, type CronLifecycleResult } from "../application/cron-package-lifecycle.js";
+import { loadCronStoreLock, removeCronJob, type CronJobRemovalOutcome } from "../features/cron-jobs/cron-job-store.js";
 import { CancellablePackageProcessController, installCancellablePackageCommands } from "../application/package-process-controller.js";
 
 /**
@@ -325,6 +326,25 @@ export class PackageOperations {
 
   async runSetup(ws: WebSocket, requestId: string, source: string): Promise<void> {
     await this.enqueueOperation(ws, requestId, "setup", source);
+  }
+
+  /**
+   * Deletes one Cron job through the installed Cron package's own store lock. It waits behind any
+   * package operation on the same agent directory, so a Cron update never swaps the lock module mid-change.
+   */
+  async removeCronJob(jobId: string): Promise<CronJobRemovalOutcome> {
+    if (this.stopping) throw new Error("Cron job change rejected because the daemon is stopping");
+    const agentDir = (this.dependencies.getAgentDir ?? getAgentDir)();
+    let outcome: CronJobRemovalOutcome | undefined;
+    await this.enqueue(agentDir, async () => {
+      const packageManager = this.createPackageManager(agentDir);
+      if (!packageManager.resolveInstalledExtension) throw new Error("Pi package manager cannot find the installed Cron package");
+      const extensionPath = await packageManager.resolveInstalledExtension(CRON_PACKAGE_SOURCE);
+      const lock = await loadCronStoreLock(dirname(extensionPath));
+      outcome = removeCronJob({ cronDir: join(agentDir, "cron"), jobId }, lock);
+    });
+    if (!outcome) throw new Error("Cron job change rejected because the daemon is stopping");
+    return outcome;
   }
 
   private async enqueueOperation(ws: WebSocket, requestId: string, operation: PackageOperation, source: string): Promise<void> {

@@ -6,6 +6,8 @@ struct PickyHubCronOccurrenceDetail: View {
     let occurrence: PickyCronCalendarOccurrence
     var prompt: PickyCronPromptReadResult = .missing
     var isHistoricalPrompt = false
+    /// Offered when the job cannot run (`job.blocker`). Absent where nothing can act.
+    var recovery: PickyCronJobRecoveryActions? = nil
     @Environment(\.pickyAppFontScale) private var fontScale
 
     var body: some View {
@@ -22,6 +24,9 @@ struct PickyHubCronOccurrenceDetail: View {
             }
             .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
             .foregroundColor(PickyHubTheme.Colors.textSecondary)
+            if let blocker = occurrence.job.blocker {
+                PickyHubCronBlockerDetail(job: occurrence.job, blocker: blocker, recovery: recovery)
+            }
             Divider()
             HStack {
                 Text(isHistoricalPrompt ? "hub.calendar.historicalInstructions" : "hub.calendar.instructions")

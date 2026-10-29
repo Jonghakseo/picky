@@ -15,6 +15,7 @@ import { usageLimitsCommandSchemas, usageLimitsEventSchemas } from "./features/u
 import { memoryCommandSchemas, memoryEventSchemas } from "./features/memory/schema.js";
 import { mainTasksCommandSchemas, mainTasksEventSchemas } from "./features/main-tasks/schema.js";
 import { alarmsCommandSchemas, alarmsEventSchemas } from "./features/alarms/schema.js";
+import { cronJobsCommandSchemas, cronJobsEventSchemas } from "./features/cron-jobs/schema.js";
 import { memoryDreamingCommandSchemas, memoryDreamingEventSchemas } from "./features/memory-dreaming/schema.js";
 import { debugCommandSchemas, debugEventSchemas, refineDebugCommand } from "./features/debug/schema.js";
 import { deviceControlCommandSchemas, deviceControlEventSchemas } from "./features/device-control/schema.js";
@@ -992,6 +993,7 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   ...memoryDreamingCommandSchemas,
   ...mainTasksCommandSchemas,
   ...alarmsCommandSchemas,
+  ...cronJobsCommandSchemas,
   ...debugCommandSchemas,
   ...deviceControlCommandSchemas,
 ]).superRefine((command, context) => {
@@ -1166,6 +1168,7 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
   ...memoryDreamingEventSchemas,
   ...mainTasksEventSchemas,
   ...alarmsEventSchemas,
+  ...cronJobsEventSchemas,
   ...packageEventSchemas,
   EventBaseSchema.extend({ type: z.literal("extensionUiRequest"), request: PickyExtensionUiRequestSchema }),
   EventBaseSchema.extend({ type: z.literal("pointerOverlayRequested"), request: PickyPointerOverlayRequestSchema }),

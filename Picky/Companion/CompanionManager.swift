@@ -2179,7 +2179,7 @@ final class CompanionManager: ObservableObject {
             mainActivity.clearPendingQuestion(id: requestId)
         case .mainTasksUpdated(let snapshot): mainTasks.apply(snapshot)
         case .alarmsUpdated(let list): alarms.apply(list)
-        case .alarmCommandResult: break
+        case .alarmCommandResult, .cronJobCommandResult: break
         case .pointerOverlayRequested(let request):
             applyPointerOverlayRequest(request)
         case .annotationOverlayRequested(let request):

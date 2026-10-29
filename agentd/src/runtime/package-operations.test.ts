@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SettingsManager } from "@earendil-works/pi-coding-agent";
@@ -343,5 +343,36 @@ describe("PackageOperations Cron lifecycle sequencing", () => {
 
     expect(events).toContainEqual(expect.objectContaining({ requestId: "install-other", ok: true }));
     expect(events.find((event) => event.requestId === "install-other")).not.toHaveProperty("packageChanged");
+  });
+});
+
+describe("Cron job removal", () => {
+  it("deletes the job with the installed Cron package's own store lock in Pi's agent directory", async () => {
+    const root = await mkdtemp(join(tmpdir(), "picky-cron-remove-"));
+    try {
+      const extensionDir = join(root, "pi-extension-cron");
+      const agentDir = join(root, "agent");
+      await mkdir(extensionDir, { recursive: true });
+      await mkdir(join(agentDir, "cron"), { recursive: true });
+      // Records which directory the package's lock guarded, as the real lock's owner file would.
+      await writeFile(join(extensionDir, "store-lock.mjs"), [
+        "import { writeFileSync } from 'node:fs';",
+        "export const withStoreLock = (dir, action) => { writeFileSync(dir + '/locked-by-package', '1'); return action(); };",
+        "export const writeAtomicFile = (path, content) => writeFileSync(path, content);",
+      ].join("\n"));
+      await writeFile(join(agentDir, "cron", "jobs.json"), JSON.stringify({ version: 2, jobs: [{ id: "orphan" }, { id: "keep" }], history: [] }));
+      const operations = new PackageOperations({
+        createPackageManager: () => packageManager({ resolveInstalledExtension: vi.fn(async () => join(extensionDir, "index.ts")) }),
+        getAgentDir: () => agentDir,
+        send: () => {},
+      });
+      operations.start();
+
+      await expect(operations.removeCronJob("orphan")).resolves.toEqual({ ok: true });
+      expect(existsSync(join(agentDir, "cron", "locked-by-package"))).toBe(true);
+      expect(JSON.parse(await readFile(join(agentDir, "cron", "jobs.json"), "utf8")).jobs).toEqual([{ id: "keep" }]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });

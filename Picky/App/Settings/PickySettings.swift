@@ -640,6 +640,8 @@ struct PickySettings: Codable, Equatable {
     var pickleAgentThinkingLevel: PickyPickleAgentThinkingLevel
     /// Models for Picky's Tasks, one per level. Automatic follows the main model's provider.
     var taskModelPresets: PickyTaskModelPresetSettings
+    /// Model for memory cleanup (`provider/id`). Empty follows the Task fast level.
+    var memoryCleanupModelPattern: String
     var screenContextScope: PickyScreenContextScope
     var armedPickleDispatchMode: PickyArmedPickleDispatchMode
     var screenshotQuality: PickyScreenshotQuality
@@ -826,6 +828,7 @@ struct PickySettings: Codable, Equatable {
         pickleAgentModelPattern: String = "",
         pickleAgentThinkingLevel: PickyPickleAgentThinkingLevel = .automatic,
         taskModelPresets: PickyTaskModelPresetSettings = .automatic,
+        memoryCleanupModelPattern: String = "",
         screenContextScope: PickyScreenContextScope = .focusedScreen,
         armedPickleDispatchMode: PickyArmedPickleDispatchMode = .followUp,
         screenshotQuality: PickyScreenshotQuality = .onePointFive,
@@ -911,6 +914,7 @@ struct PickySettings: Codable, Equatable {
         self.pickleAgentModelPattern = pickleAgentModelPattern
         self.pickleAgentThinkingLevel = pickleAgentThinkingLevel
         self.taskModelPresets = taskModelPresets
+        self.memoryCleanupModelPattern = memoryCleanupModelPattern
         self.screenContextScope = screenContextScope
         self.armedPickleDispatchMode = armedPickleDispatchMode
         self.screenshotQuality = screenshotQuality
@@ -1097,6 +1101,7 @@ struct PickySettings: Codable, Equatable {
         copy.mainAgentModelPattern = mainAgentModelPattern.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.pickleAgentModelPattern = pickleAgentModelPattern.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.taskModelPresets = taskModelPresets.normalized
+        copy.memoryCleanupModelPattern = memoryCleanupModelPattern.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.hudCardSizes = hudCardSizes.mapValues { $0.clamped() }
         copy.pinnedPickleCwds = Self.normalizedPinnedPickleCwds(pinnedPickleCwds)
         copy.recentPickleCwds = Self.normalizedRecentPickleCwds(recentPickleCwds, excluding: copy.pinnedPickleCwds)
@@ -1155,6 +1160,7 @@ struct PickySettings: Codable, Equatable {
         case pickleAgentModelPattern
         case pickleAgentThinkingLevel
         case taskModelPresets
+        case memoryCleanupModelPattern
         case screenContextScope
         case armedPickleDispatchMode
         case screenshotQuality
@@ -1245,6 +1251,7 @@ struct PickySettings: Codable, Equatable {
         pickleAgentModelPattern = try container.decodeIfPresent(String.self, forKey: .pickleAgentModelPattern) ?? defaults.pickleAgentModelPattern
         pickleAgentThinkingLevel = try container.decodeIfPresent(PickyPickleAgentThinkingLevel.self, forKey: .pickleAgentThinkingLevel) ?? defaults.pickleAgentThinkingLevel
         taskModelPresets = try container.decodeIfPresent(PickyTaskModelPresetSettings.self, forKey: .taskModelPresets) ?? defaults.taskModelPresets
+        memoryCleanupModelPattern = try container.decodeIfPresent(String.self, forKey: .memoryCleanupModelPattern) ?? defaults.memoryCleanupModelPattern
         screenContextScope = try container.decodeIfPresent(PickyScreenContextScope.self, forKey: .screenContextScope) ?? defaults.screenContextScope
         armedPickleDispatchMode = try container.decodeIfPresent(PickyArmedPickleDispatchMode.self, forKey: .armedPickleDispatchMode) ?? defaults.armedPickleDispatchMode
         screenshotQuality = try container.decodeIfPresent(PickyScreenshotQuality.self, forKey: .screenshotQuality) ?? defaults.screenshotQuality

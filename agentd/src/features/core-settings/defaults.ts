@@ -23,5 +23,6 @@ export function defaultCoreSettings(appSupportDir: string): CoreSettingsValues {
     "mainAgent.taskModelPresets": {},
     // The workspace the Mac app seeds (PickyWorkspaceSeeder.defaultWorkspacePath).
     "pickleAgent.defaultCwd": join(appSupportDir, "Workspace"),
+    "memory.cleanupModel": "",
   };
 }

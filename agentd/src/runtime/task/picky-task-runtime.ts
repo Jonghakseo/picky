@@ -95,6 +95,15 @@ export class MainTaskEvaluationContext {
     return model ? resolveDefaultPresets({ provider: model.provider, id: model.id }).presets : undefined;
   }
 
+  /**
+   * The model and thinking level the fast tier runs with right now: the user's choice for it, or its
+   * automatic preset for the current main model. Undefined until the main agent has started.
+   */
+  fastSelection(): ModelSelection | undefined {
+    const model = this.currentModel();
+    return model ? buildTaskConfig({ provider: model.provider, id: model.id }, this.presetOverrides).presets.fast : undefined;
+  }
+
   private currentModel(): EvaluationContext["model"] {
     try {
       return this.current?.model;

@@ -11,6 +11,7 @@
     "mainAgent.displayName": "Picky",
     "mainAgent.disabledBuiltinTools": [],
     "mainAgent.taskModelPresets": {},
-    "pickleAgent.defaultCwd": "/picky-contract/Application Support/Picky/Workspace"
+    "pickleAgent.defaultCwd": "/picky-contract/Application Support/Picky/Workspace",
+    "memory.cleanupModel": ""
   }
 }

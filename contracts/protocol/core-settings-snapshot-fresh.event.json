@@ -15,7 +15,8 @@
     "mainAgent.displayName": "Picky",
     "mainAgent.disabledBuiltinTools": [],
     "mainAgent.taskModelPresets": {},
-    "pickleAgent.defaultCwd": "/Users/me/Library/Application Support/Picky/Workspace"
+    "pickleAgent.defaultCwd": "/Users/me/Library/Application Support/Picky/Workspace",
+    "memory.cleanupModel": ""
   },
   "unsetKeys": [
     "mainAgent.model",
@@ -28,6 +29,7 @@
     "mainAgent.displayName",
     "mainAgent.disabledBuiltinTools",
     "mainAgent.taskModelPresets",
-    "pickleAgent.defaultCwd"
+    "pickleAgent.defaultCwd",
+    "memory.cleanupModel"
   ]
 }

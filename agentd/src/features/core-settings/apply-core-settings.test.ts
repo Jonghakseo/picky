@@ -14,6 +14,7 @@ const stored: CoreSettingsValues = {
   "mainAgent.disabledBuiltinTools": ["picky_screen_overlay"],
   "mainAgent.taskModelPresets": { fast: { thinking: "high" } },
   "pickleAgent.defaultCwd": "/tmp/pickles",
+  "memory.cleanupModel": "",
 };
 
 const everyValue = [

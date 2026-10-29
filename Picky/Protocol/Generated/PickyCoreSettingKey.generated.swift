@@ -18,4 +18,5 @@ enum PickyCoreSettingKey: String, CaseIterable, Sendable {
     case mainAgentDisabledBuiltinTools = "mainAgent.disabledBuiltinTools"
     case mainAgentTaskModelPresets = "mainAgent.taskModelPresets"
     case pickleAgentDefaultCwd = "pickleAgent.defaultCwd"
+    case memoryCleanupModel = "memory.cleanupModel"
 }

@@ -42,6 +42,7 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
     @Binding var mainAgentThinkingLevel: PickyMainAgentThinkingLevel
     @Binding var mainAgentFastMode: Bool
     @Binding var taskModelPresets: PickyTaskModelPresetSettings
+    @Binding var memoryCleanupModelPattern: String
     @Binding var pickleAgentModelPattern: String
     @Binding var pickleAgentThinkingLevel: PickyPickleAgentThinkingLevel
     @Binding var screenContextScope: PickyScreenContextScope
@@ -87,6 +88,7 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
         _mainAgentThinkingLevel = settings.mainAgentThinkingLevel
         _mainAgentFastMode = settings.mainAgentFastMode
         _taskModelPresets = settings.taskModelPresets
+        _memoryCleanupModelPattern = settings.memoryCleanupModelPattern
         _pickleAgentModelPattern = settings.pickleAgentModelPattern
         _pickleAgentThinkingLevel = settings.pickleAgentThinkingLevel
         _screenContextScope = settings.screenContextScope
@@ -238,12 +240,33 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
             }
             .onChange(of: taskModelPresets) { _, _ in save() }
 
+            PickyHubSettingsSubheading("settings.models.section.background")
+            memoryCleanupModelRow
+
             PickyHubSettingsDetails(details: [
                 "settings.taskModels.details.level",
                 "settings.taskModels.details.automatic",
                 "settings.taskModels.details.apply",
                 "settings.field.pickleModel.helpText"
             ])
+        }
+    }
+
+    /// Memory cleanup's model. Unset (and the preset) follows the Task fast level, which the
+    /// option names; Pi's own default model is never used for it.
+    private var memoryCleanupModelRow: some View {
+        let chosenFast = taskModelPresets[.fast].modelPattern.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fastPattern = chosenFast.isEmpty ? automaticTaskModels?[.fast]?.pattern : chosenFast
+        let presetTitle = fastPattern.map { L10n.t("settings.models.memoryCleanup.taskFastValue", $0) }
+            ?? L10n.t("settings.models.memoryCleanup.taskFast")
+        return PickyHubSettingsRow(
+            titleText: Text(l10n: "settings.models.memoryCleanup"),
+            detailText: Text(l10n: "settings.models.memoryCleanup.detail"),
+            controlMaxWidth: PickyHubSettingsLayout.pairedControlWidth
+        ) {
+            modelMenu(title: L10n.t("settings.models.memoryCleanup"), selection: $memoryCleanupModelPattern, automaticTitle: presetTitle)
+                .pickyHubSettingsMenuWidth(PickyHubSettingsLayout.modelMenuWidth)
+                .onChange(of: memoryCleanupModelPattern) { _, _ in save() }
         }
     }
 

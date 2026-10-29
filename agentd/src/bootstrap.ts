@@ -29,7 +29,7 @@ import { EdgeTTSService } from "./edge-tts-service.js";
 import { PiOAuthService } from "./runtime/pi-oauth-service.js";
 import { PiSubscriptionCredentials } from "./runtime/pi-subscription-credentials.js";
 import { UsageLimitsService } from "./application/usage-limits-service.js";
-import { PiTextCompleter } from "./runtime/pi-text-completer.js";
+import { PiTextCompleter, type TextCompletionModelChoice } from "./runtime/pi-text-completer.js";
 import { HubStatisticsService } from "./application/hub-statistics-service.js";
 import { PickleClassifier } from "./application/pickle-classifier.js";
 import { MemoryFileStore } from "./features/memory/memory-store.js";
@@ -334,15 +334,36 @@ const MEMORY_LAYER_PACKAGE = "@ryan_nookpi/pi-extension-memory-layer";
  * Primary daemon only, and never with the mock runtime: the memory files are the user's real `~/.pi/memory`, which a
  * mock smoke test must not edit. It reads conversations through the statistics loader the primary already has.
  */
-function createMemoryDreaming(config: AgentdConfig, memory: MemoryFileStore, hubStatistics: HubStatisticsService | undefined): MemoryDreamingService | undefined {
+function createMemoryDreaming(
+  config: AgentdConfig,
+  memory: MemoryFileStore,
+  hubStatistics: HubStatisticsService | undefined,
+  coreSettings: CoreSettingsStore | undefined,
+  mainTasks: MainTaskBundle | undefined,
+): MemoryDreamingService | undefined {
   if (config.mode !== "primary" || config.useMockRuntime || !hubStatistics) return undefined;
   return new MemoryDreamingService({
     memory,
     store: new MemoryDreamingStore(join(config.appSupportDir, "MemoryDreaming")),
-    completer: new PiTextCompleter({ cwd: config.mainAgentCwd, modelSelection: "default", maxTokensCap: 8_000 }),
+    completer: new PiTextCompleter({ cwd: config.mainAgentCwd, modelSelection: () => memoryCleanupModel(coreSettings, mainTasks), maxTokensCap: 8_000 }),
     conversations: fileConversationSources(config.appSupportDir, () => hubStatistics.loadSessions()),
     isMemoryLayerInstalled: () => isPiNpmPackageInstalled(MEMORY_LAYER_PACKAGE, { cwd: config.mainAgentCwd }),
   });
+}
+
+/**
+ * The model cleanup runs with: the one chosen in Picky's settings, or else the Task fast tier's model and thinking
+ * level. Never Pi's default model, which follows Pi's own settings rather than Picky's.
+ */
+export function memoryCleanupModel(
+  coreSettings: Pick<CoreSettingsStore, "snapshot"> | undefined,
+  mainTasks: { evaluation: Pick<MainTaskEvaluationContext, "fastSelection"> } | undefined,
+): TextCompletionModelChoice {
+  const chosen = coreSettings?.snapshot().settings["memory.cleanupModel"].trim();
+  if (chosen) return { pattern: chosen };
+  const fast = mainTasks?.evaluation.fastSelection();
+  if (!fast) throw new Error("Picky's main model is not ready yet, so the Task fast model for memory cleanup is unknown. Try again after the main agent starts.");
+  return { pattern: `${fast.provider}/${fast.model}`, thinking: fast.thinking };
 }
 
 function createAlarmService(config: AgentdConfig): AlarmService | undefined {
@@ -419,10 +440,9 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     : undefined;
   void pickleClassifier?.start();
 
-  const memory = new MemoryFileStore();
-  const memoryDreaming = createMemoryDreaming(config, memory, hubStatistics);
-
   const coreSettings = createCoreSettingsStore(config);
+  const memory = new MemoryFileStore();
+  const memoryDreaming = createMemoryDreaming(config, memory, hubStatistics, coreSettings, mainTaskBundle);
   const alarms = createAlarmService(config);
   const defaultCwdListeners: Array<(cwd: string) => void> = [];
   const setDefaultCwd = (cwd: string): void => {

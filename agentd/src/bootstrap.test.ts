@@ -8,7 +8,7 @@ import WebSocket from "ws";
 import { describe, expect, it, vi } from "vitest";
 
 
-import { composeAgentdServices as composeServices, createSingleUseSessionIdFactory, parseAgentdConfig, primeSessionIdFactoryForResume, type AgentdConfig } from "./bootstrap.js";
+import { composeAgentdServices as composeServices, createSingleUseSessionIdFactory, parseAgentdConfig, primeSessionIdFactoryForResume, type AgentdConfig, memoryCleanupModel } from "./bootstrap.js";
 import { SessionStore } from "./session-store.js";
 import { MockRuntime } from "./runtime/mock-runtime.js";
 import { PiSdkRuntime, type PiSdkRuntimeOptions } from "./runtime/pi-sdk-runtime.js";
@@ -538,5 +538,20 @@ describe("composeAgentdServices", () => {
     expect(session.id).toBe("pickle-fixed");
     // The scoped store should have written under sessions/<sessionId>/<sessionId>.json.
     expect(existsSync(join(appSupportDir, "sessions", "pickle-fixed", "pickle-fixed.json"))).toBe(true);
+  });
+});
+
+describe("memoryCleanupModel", () => {
+  const settings = (model: string) => ({ snapshot: () => ({ settings: { "memory.cleanupModel": model } }) }) as never;
+  const tasks = (fast?: { provider: string; model: string; thinking: "low" }) => ({ evaluation: { fastSelection: () => fast } });
+
+  it("follows the Task fast tier until a model is chosen in settings", () => {
+    const fast = { provider: "openai", model: "gpt-fast", thinking: "low" as const };
+    expect(memoryCleanupModel(settings(""), tasks(fast))).toEqual({ pattern: "openai/gpt-fast", thinking: "low" });
+    expect(memoryCleanupModel(settings(" anthropic/claude-x "), tasks(fast))).toEqual({ pattern: "anthropic/claude-x" });
+  });
+
+  it("names no model at all, rather than Pi's default, before the main agent has a model", () => {
+    expect(() => memoryCleanupModel(settings(""), tasks(undefined))).toThrow("main model is not ready");
   });
 });

@@ -18,6 +18,7 @@ const appValues: CoreSettingsValues = {
   "mainAgent.disabledBuiltinTools": [],
   "mainAgent.taskModelPresets": {},
   "pickleAgent.defaultCwd": "/tmp/pickles",
+  "memory.cleanupModel": "",
 };
 
 let dir: string;

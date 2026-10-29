@@ -25,7 +25,8 @@
         "thinking": "high"
       }
     },
-    "pickleAgent.defaultCwd": "/Users/me/Projects"
+    "pickleAgent.defaultCwd": "/Users/me/Projects",
+    "memory.cleanupModel": ""
   },
   "unsetKeys": [],
   "commandId": "cmd-update-core-settings-001"

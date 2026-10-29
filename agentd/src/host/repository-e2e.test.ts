@@ -140,13 +140,15 @@ describe("repository queries through a real Host", () => {
 
     // Renames keep the session producing frames for as long as the answer is on its way.
     let renaming = true;
+    const renames: string[] = [];
     const renamer = (async () => {
       for (let index = 0; renaming; index += 1) {
-        peer.fire({ type: "renameSession", sessionId: "pickle-1", title: `title ${index}` });
+        renames.push(peer.fire({ type: "renameSession", sessionId: "pickle-1", title: `title ${index}` }));
         await new Promise((resolve) => setTimeout(resolve, 2));
       }
     })();
     const from = peer.frames.length;
+    const renamesBeforeQuery = renames.length;
     const query: RepositoryQuery = { kind: "diff", scope: { kind: "uncommitted" }, repository: GIT };
     const answer = await ask(peer, repository.root, query);
     renaming = false;
@@ -154,12 +156,17 @@ describe("repository queries through a real Host", () => {
 
     const expected = await direct(repository.root, query);
     expect(answer.parts.length).toBeGreaterThan(2);
+    expect(answer.parts.map((part) => part.part)).toEqual(answer.parts.map((_, index) => index));
     expect(answer.text).toBe(expected.text);
-    const arrival = peer.frames.slice(from);
-    const firstPart = arrival.findIndex((frame) => frame.type === "repositoryResult" && frame.commandId === answer.commandId);
-    const lastPart = arrival.length - 1 - [...arrival].reverse().findIndex((frame) => frame.type === "repositoryResult" && frame.commandId === answer.commandId);
-    const between = arrival.slice(firstPart, lastPart).filter((frame) => frame.type !== "repositoryResult");
-    expect(between.length, "frames of other sessions between the first and the last part").toBeGreaterThan(0);
+    expect(renames.length, "renames sent while the answer was on its way").toBeGreaterThan(renamesBeforeQuery);
+
+    // Every one of them is answered on the same connection, in the order it was sent. Whether a
+    // frame lands between two parts depends on timing; that the Host lets one through while an
+    // answer waits is pinned down in session-relay-repository.test.ts.
+    await peer.waitFor((frame) => frame.type === "ack" && frame.commandId === renames.at(-1), from, 60_000);
+    const sent = new Set(renames);
+    const acked = peer.frames.filter((frame) => frame.type === "ack" && sent.has(String(frame.commandId))).map((frame) => frame.commandId);
+    expect(acked).toEqual(renames);
   }, 180_000);
 
   it("answers two clients asking at once, each with its own parts", async () => {

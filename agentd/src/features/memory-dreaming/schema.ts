@@ -1,0 +1,99 @@
+import { z } from "zod";
+import { CommandBaseSchema, EventBaseSchema, isoTimestamp } from "../../protocol-base.js";
+import { MemoryDraftSchema, MemoryEntrySchema } from "../memory/schema.js";
+import { DREAM_CHANGE_KINDS, DREAM_PRINCIPLES } from "./principles.js";
+
+/**
+ * Memory cleanup ("dreaming"): while Picky is quiet, the primary daemon reads
+ * recent conversations next to the memories, applies the changes it can verify
+ * (secrets, exact duplicates), and keeps the rest as a proposal the user reviews
+ * in the Hub. See docs/memory-dreaming.md.
+ */
+export const DreamChangeSchema = z.object({
+  id: z.string().min(1),
+  kind: z.enum(DREAM_CHANGE_KINDS),
+  principle: z.enum(DREAM_PRINCIPLES),
+  title: z.string(),
+  reason: z.string(),
+  evidence: z.string(),
+  /** The memories this change replaces or deletes, as they were when it was proposed. */
+  removes: z.array(MemoryEntrySchema),
+  /** The memories this change writes. */
+  adds: z.array(MemoryDraftSchema),
+  /** A memory it replaces changed or disappeared since; it can no longer be applied. */
+  stale: z.boolean(),
+});
+
+export const DreamProposalSchema = z.object({
+  id: z.string().min(1),
+  createdAt: isoTimestamp,
+  sessionsReviewed: z.number().int().nonnegative(),
+  memoriesReviewed: z.number().int().nonnegative(),
+  changes: z.array(DreamChangeSchema),
+});
+
+export const DreamRunOutcomeSchema = z.enum(["noChanges", "proposed", "autoApplied", "failed", "cancelled"]);
+
+export const DreamLastRunSchema = z.object({
+  finishedAt: isoTimestamp,
+  outcome: DreamRunOutcomeSchema,
+  sessionsReviewed: z.number().int().nonnegative(),
+  memoriesReviewed: z.number().int().nonnegative(),
+  /** Changes applied without review in this run (secrets, exact duplicates). */
+  autoAppliedCount: z.number().int().nonnegative(),
+  proposedCount: z.number().int().nonnegative(),
+  errorMessage: z.string().nullable(),
+});
+
+export const DreamUndoSchema = z.object({
+  backupId: z.string().min(1),
+  appliedAt: isoTimestamp,
+  changeCount: z.number().int().nonnegative(),
+  /** `auto`: applied by the cleanup itself; `review`: applied from the review. */
+  source: z.enum(["auto", "review"]),
+});
+
+export const MemoryDreamingStateSchema = z.object({
+  /** Memory Layer is installed. Cleanup never runs without it. */
+  available: z.boolean(),
+  /** Whether cleanup runs on its own. With no saved choice, on when Memory Layer is installed. */
+  enabled: z.boolean(),
+  running: z.object({ startedAt: isoTimestamp, sessionCount: z.number().int().nonnegative() }).nullable(),
+  lastRun: DreamLastRunSchema.nullable(),
+  proposal: DreamProposalSchema.nullable(),
+  /** The latest applied batch that can still be undone. */
+  undo: DreamUndoSchema.nullable(),
+  /** Result of the last undo, until the next run or apply. */
+  lastUndo: z.object({ at: isoTimestamp, restored: z.number().int().nonnegative(), skipped: z.number().int().nonnegative() }).nullable(),
+});
+
+export type DreamChange = z.infer<typeof DreamChangeSchema>;
+export type DreamProposal = z.infer<typeof DreamProposalSchema>;
+export type DreamLastRun = z.infer<typeof DreamLastRunSchema>;
+export type DreamUndo = z.infer<typeof DreamUndoSchema>;
+export type MemoryDreamingState = z.infer<typeof MemoryDreamingStateSchema>;
+
+export const memoryDreamingCommandSchemas = [
+  CommandBaseSchema.extend({ type: z.literal("getMemoryDreaming") }),
+  CommandBaseSchema.extend({ type: z.literal("setMemoryDreamingEnabled"), enabled: z.boolean() }),
+  /** Runs a cleanup now, without waiting for the quiet-time and new-conversation conditions. */
+  CommandBaseSchema.extend({ type: z.literal("runMemoryDreaming") }),
+  CommandBaseSchema.extend({ type: z.literal("cancelMemoryDreaming") }),
+  CommandBaseSchema.extend({ type: z.literal("applyMemoryDreamingProposal"), proposalId: z.string().min(1), changeIds: z.array(z.string().min(1)) }),
+  CommandBaseSchema.extend({ type: z.literal("discardMemoryDreamingProposal"), proposalId: z.string().min(1) }),
+  CommandBaseSchema.extend({ type: z.literal("undoMemoryDreaming"), backupId: z.string().min(1) }),
+] as const;
+
+export const memoryDreamingEventSchemas = [
+  /**
+   * The whole cleanup state. Answers every cleanup command (with its `commandId`) and is broadcast without one on
+   * every change. `ok: false` carries the command's error next to the unchanged state.
+   */
+  EventBaseSchema.extend({
+    type: z.literal("memoryDreamingState"),
+    commandId: z.string().nullable().optional(),
+    ok: z.boolean(),
+    errorMessage: z.string().nullable().optional(),
+    state: MemoryDreamingStateSchema,
+  }),
+] as const;

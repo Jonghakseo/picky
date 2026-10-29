@@ -1,0 +1,89 @@
+import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { z } from "zod";
+import { MemoryEntrySchema } from "../memory/schema.js";
+import { DreamLastRunSchema, DreamProposalSchema, DreamUndoSchema } from "./schema.js";
+
+const BACKUPS_KEPT = 10;
+
+/** What survives a restart. `enabledPreference: null` means the user never chose, so the default applies. */
+const PersistedStateSchema = z.object({
+  version: z.literal(1),
+  enabledPreference: z.boolean().nullable(),
+  /** Conversations updated after this were not read by any cleanup yet. */
+  reviewedThrough: z.string().nullable(),
+  lastRun: DreamLastRunSchema.nullable(),
+  /** Stored without `stale`; it is computed against the memories when the state is sent. */
+  proposal: DreamProposalSchema.nullable(),
+  undo: DreamUndoSchema.nullable(),
+  lastUndo: z.object({ at: z.string(), restored: z.number().int().nonnegative(), skipped: z.number().int().nonnegative() }).nullable(),
+});
+export type PersistedDreamingState = z.infer<typeof PersistedStateSchema>;
+
+export const DreamBackupSchema = z.object({
+  id: z.string().min(1),
+  createdAt: z.string(),
+  source: z.enum(["auto", "review"]),
+  changeCount: z.number().int().nonnegative(),
+  /** Memories the batch replaced or deleted, as they were. */
+  removed: z.array(MemoryEntrySchema),
+  /** Memories the batch wrote. */
+  added: z.array(MemoryEntrySchema),
+  /** Every memory before the batch, for recovery by hand. Undo uses `removed` and `added`. */
+  before: z.array(MemoryEntrySchema),
+});
+export type DreamBackup = z.infer<typeof DreamBackupSchema>;
+
+export const EMPTY_DREAMING_STATE: PersistedDreamingState = {
+  version: 1, enabledPreference: null, reviewedThrough: null, lastRun: null, proposal: null, undo: null, lastUndo: null,
+};
+
+export class MemoryDreamingStore {
+  constructor(private readonly directory: string) {}
+
+  private get statePath(): string { return path.join(this.directory, "state.json"); }
+  private get backupsDir(): string { return path.join(this.directory, "backups"); }
+
+  async load(): Promise<PersistedDreamingState> {
+    try {
+      return PersistedStateSchema.parse(JSON.parse(await readFile(this.statePath, "utf8")));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return structuredClone(EMPTY_DREAMING_STATE);
+      // An unreadable state must not keep cleanup from running forever; keep the file for inspection.
+      await rename(this.statePath, `${this.statePath}.unreadable-${Date.now()}`).catch(() => {});
+      return structuredClone(EMPTY_DREAMING_STATE);
+    }
+  }
+
+  async save(state: PersistedDreamingState): Promise<void> {
+    await writeAtomically(this.statePath, JSON.stringify(PersistedStateSchema.parse(state), null, 2));
+  }
+
+  async writeBackup(backup: DreamBackup): Promise<void> {
+    await writeAtomically(path.join(this.backupsDir, `${backup.id}.json`), JSON.stringify(backup, null, 2));
+    await this.pruneBackups();
+  }
+
+  async readBackup(id: string): Promise<DreamBackup | undefined> {
+    if (!/^[A-Za-z0-9_-]+$/.test(id)) return undefined;
+    try {
+      return DreamBackupSchema.parse(JSON.parse(await readFile(path.join(this.backupsDir, `${id}.json`), "utf8")));
+    } catch {
+      return undefined;
+    }
+  }
+
+  private async pruneBackups(): Promise<void> {
+    const names = (await readdir(this.backupsDir).catch(() => [] as string[])).filter((name) => name.endsWith(".json")).sort();
+    for (const name of names.slice(0, Math.max(0, names.length - BACKUPS_KEPT))) {
+      await rm(path.join(this.backupsDir, name), { force: true });
+    }
+  }
+}
+
+async function writeAtomically(target: string, contents: string): Promise<void> {
+  await mkdir(path.dirname(target), { recursive: true });
+  const temp = `${target}.${process.pid}.${Date.now()}.tmp`;
+  await writeFile(temp, contents, "utf8");
+  await rename(temp, target);
+}

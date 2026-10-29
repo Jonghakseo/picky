@@ -37,6 +37,8 @@ struct PickyHubMemorySection: View {
     static let pluginID = "memory-layer"
 
     @ObservedObject var model: PickyHubMemoryViewModel
+    /// Held, not observed: only the cleanup card and its dialog redraw when cleanup state changes.
+    let dreaming: PickyHubMemoryDreamingViewModel
     @ObservedObject var catalog: PickyHubPluginCatalogViewModel
     /// Held, not observed: observing the host re-rendered every memory row each time a dialog
     /// opened or closed, which made the dialogs lag with a long list.
@@ -103,6 +105,12 @@ struct PickyHubMemorySection: View {
     // MARK: Installed
 
     @ViewBuilder private var installedContent: some View {
+        PickyHubMemoryDreamingCard(model: dreaming, onReview: presentReview)
+            .task {
+                dreaming.onMemoriesChanged = { [weak model] in await model?.refresh() }
+                await dreaming.observe()
+            }
+
         toolbar
 
         if let loadError = model.loadError {
@@ -218,6 +226,17 @@ struct PickyHubMemorySection: View {
                 onClose: { modalHost.dismiss() },
                 onEdit: { presentEditor(for: entry) },
                 onDelete: { presentDeleteConfirmation(for: entry) }
+            )
+        }
+    }
+
+    private func presentReview(_ proposal: PickyMemoryDreamProposal) {
+        modalHost.present(width: 640, accessibilityLabel: L10n.t("hub.memory.dreaming.review.title")) {
+            PickyHubMemoryDreamingReviewDialog(
+                model: dreaming,
+                proposal: proposal,
+                displayName: { model.displayName(forProject: $0) },
+                onClose: { modalHost.dismiss() }
             )
         }
     }

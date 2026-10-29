@@ -1,0 +1,7 @@
+{
+  "id": "cmd-apply-memory-dreaming",
+  "protocolVersion": "2026-08-25",
+  "type": "applyMemoryDreamingProposal",
+  "proposalId": "7b0f2a4e-1c3d-4e5f-8a9b-0c1d2e3f4a5b",
+  "changeIds": ["change-merge", "change-add"]
+}

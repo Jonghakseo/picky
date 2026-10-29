@@ -140,7 +140,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
     var records: [PickyDebugTraceRecord]?
     /// `setPluginResourceEnabled` target. `listPluginResources` reuses `cwd` for the project folder.
     var resourceKind: PickyPluginResourceKind?
-    var resourceId: String?, memoryDraft: PickyMemoryDraft?, memoryId: String?, sourceSessionId: String? // memory*: PickyAgentMemoryProtocol.swift; sourceSessionId: `duplicatePickleSession` copies it into the new `sessionId`
+    var resourceId: String?, memoryDraft: PickyMemoryDraft?, memoryId: String?, sourceSessionId: String?, proposalId: String?, changeIds: [String]?, backupId: String? // proposalId/changeIds/backupId: memory cleanup // memory*: PickyAgentMemoryProtocol.swift; sourceSessionId: `duplicatePickleSession` copies it into the new `sessionId`
     /// `commitRuntimeRelease` carries the approval's token and the daemon and runtime it was issued by.
     var releaseToken: String?
     var daemonInstanceId: String?
@@ -225,7 +225,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
         callerContext: PickyCliCallerContext? = nil,
         records: [PickyDebugTraceRecord]? = nil,
         resourceKind: PickyPluginResourceKind? = nil,
-        resourceId: String? = nil, memoryDraft: PickyMemoryDraft? = nil, memoryId: String? = nil,
+        resourceId: String? = nil, memoryDraft: PickyMemoryDraft? = nil, memoryId: String? = nil, proposalId: String? = nil, changeIds: [String]? = nil, backupId: String? = nil,
         releaseToken: String? = nil,
         daemonInstanceId: String? = nil,
         runtimeInstanceId: String? = nil, sourceSessionId: String? = nil
@@ -306,7 +306,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
         self.callerContext = callerContext
         self.records = records
         self.resourceKind = resourceKind
-        (self.resourceId, self.memoryDraft, self.memoryId) = (resourceId, memoryDraft, memoryId)
+        (self.resourceId, self.memoryDraft, self.memoryId, self.proposalId, self.changeIds, self.backupId) = (resourceId, memoryDraft, memoryId, proposalId, changeIds, backupId)
         self.releaseToken = releaseToken
         self.daemonInstanceId = daemonInstanceId
         (self.runtimeInstanceId, self.sourceSessionId) = (runtimeInstanceId, sourceSessionId)
@@ -419,7 +419,7 @@ enum PickyCommandType: String, Codable, Equatable {
     case signOutMcpServer
     case listPluginResources
     case setPluginResourceEnabled
-    case getHubStatistics, resetHubStatistics, configureHubStatistics, getUsageLimits, listMemories, saveMemory, deleteMemory
+    case getHubStatistics, resetHubStatistics, configureHubStatistics, getUsageLimits, listMemories, saveMemory, deleteMemory, getMemoryDreaming, setMemoryDreamingEnabled, runMemoryDreaming, cancelMemoryDreaming, applyMemoryDreamingProposal, discardMemoryDreamingProposal, undoMemoryDreaming
     case controlMainTask, resolveMainDelegation
     case setMainTaskModelPresets, getMainTaskModelPresets
     case addAlarm, listAlarms, removeAlarm, snoozeAlarm // the app sends remove/snooze; add/list come from the CLI
@@ -493,7 +493,7 @@ enum PickyEvent: Equatable {
     case packageOperationProgress(PickyPackageOperationProgressEvent)
     case packageOperationCompleted(PickyPackageOperationCompletedEvent)
     case mcpServerList(PickyMcpServerListEvent), mcpServersChanged
-    case mcpServerOperationCompleted(PickyMcpServerOperationCompletedEvent), memoryList(PickyMemoryListEvent), memoryOperationCompleted(PickyMemoryOperationCompletedEvent)
+    case mcpServerOperationCompleted(PickyMcpServerOperationCompletedEvent), memoryList(PickyMemoryListEvent), memoryOperationCompleted(PickyMemoryOperationCompletedEvent), memoryDreamingState(PickyMemoryDreamingStateEvent)
     case pluginResourceList(PickyPluginResourceListEvent)
     case pluginResourceOperationCompleted(PickyPluginResourceOperationCompletedEvent)
     case extensionUiRequest(PickyExtensionUiRequest)
@@ -669,7 +669,7 @@ enum PickyEvent: Equatable {
         case "mcpServerList": return .mcpServerList(try PickyMcpServerListEvent(from: decoder))
         case "mcpServersChanged": return .mcpServersChanged
         case "mcpServerOperationCompleted": return .mcpServerOperationCompleted(try PickyMcpServerOperationCompletedEvent(from: decoder))
-        case "memoryList", "memoryOperationCompleted": return try Self.decodeMemoryEvent(type: type, decoder: decoder)
+        case "memoryList", "memoryOperationCompleted", "memoryDreamingState": return try Self.decodeMemoryEvent(type: type, decoder: decoder)
         case "pluginResourceList":
             return .pluginResourceList(try PickyPluginResourceListEvent(from: decoder))
         case "pluginResourceOperationCompleted":

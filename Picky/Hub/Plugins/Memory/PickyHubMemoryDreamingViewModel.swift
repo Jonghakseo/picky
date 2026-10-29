@@ -1,0 +1,187 @@
+//
+//  PickyHubMemoryDreamingViewModel.swift
+//  Picky
+//
+//  State of memory cleanup ("dreaming") for the Hub's Memory tab. The primary
+//  daemon runs cleanup and owns its state; this model mirrors it, sends the
+//  toggle and review commands, and reloads the memory list after changes.
+//
+
+import Combine
+import Foundation
+
+/// The one status line under the toggle. Pure, so the copy for each state can be checked without a view.
+enum PickyMemoryDreamingStatus: Equatable {
+    case neverRun
+    case running(conversations: Int)
+    case pending(count: Int, summary: String)
+    case undoable(text: String)
+    case undone(text: String)
+    case lastRun(text: String)
+    case failed(text: String)
+
+    static func of(_ state: PickyMemoryDreamingState) -> PickyMemoryDreamingStatus {
+        if let running = state.running { return .running(conversations: running.sessionCount) }
+        if let proposal = state.proposal, !proposal.changes.isEmpty {
+            return .pending(count: proposal.changes.count, summary: summary(of: proposal.changes))
+        }
+        if let undone = state.lastUndo {
+            return .undone(text: undone.skipped > 0
+                ? L10n.t("hub.memory.dreaming.status.undonePartial", undone.skipped)
+                : L10n.t("hub.memory.dreaming.status.undone"))
+        }
+        if let undo = state.undo {
+            let key = undo.source == "auto" ? "hub.memory.dreaming.status.autoApplied" : "hub.memory.dreaming.status.applied"
+            return .undoable(text: L10n.t(key, undo.changeCount, displayDate(undo.appliedAt)))
+        }
+        guard let lastRun = state.lastRun else { return .neverRun }
+        let date = displayDate(lastRun.finishedAt)
+        switch lastRun.outcome {
+        case "failed":
+            return .failed(text: L10n.t("hub.memory.dreaming.status.failed", lastRun.errorMessage ?? ""))
+        case "cancelled":
+            return .lastRun(text: L10n.t("hub.memory.dreaming.status.cancelled", date))
+        default:
+            return .lastRun(text: L10n.t("hub.memory.dreaming.status.noChanges", date))
+        }
+    }
+
+    /// "Merge 2 · Rewrite 1 · New 1", in a fixed order.
+    static func summary(of changes: [PickyMemoryDreamChange]) -> String {
+        let order: [PickyMemoryDreamChangeKind] = [.merge, .update, .add, .move, .delete, .redact]
+        return order.compactMap { kind in
+            let count = changes.filter { $0.changeKind == kind }.count
+            return count > 0 ? "\(kind.title) \(count)" : nil
+        }
+        .joined(separator: " · ")
+    }
+
+    static func displayDate(_ iso: String) -> String {
+        let parser = ISO8601DateFormatter()
+        parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let date = parser.date(from: iso) ?? ISO8601DateFormatter().date(from: iso)
+        guard let date else { return iso }
+        return date.formatted(.dateTime.month(.abbreviated).day().hour().minute().locale(LocaleManager.nonisolatedEffectiveLocale))
+    }
+}
+
+extension PickyMemoryDreamChangeKind {
+    var title: String {
+        switch self {
+        case .merge: L10n.t("hub.memory.dreaming.kind.merge")
+        case .update: L10n.t("hub.memory.dreaming.kind.update")
+        case .add: L10n.t("hub.memory.dreaming.kind.add")
+        case .move: L10n.t("hub.memory.dreaming.kind.move")
+        case .delete: L10n.t("hub.memory.dreaming.kind.delete")
+        case .redact: L10n.t("hub.memory.dreaming.kind.redact")
+        }
+    }
+}
+
+@MainActor
+final class PickyHubMemoryDreamingViewModel: ObservableObject {
+    @Published private(set) var state: PickyMemoryDreamingState?
+    @Published private(set) var isSending = false
+    @Published var feedback: PickyHubMemoryViewModel.Feedback?
+
+    private let client: any PickyAgentClient
+    /// Called after a change to the memories themselves (apply, undo, or a cleanup that applied something).
+    var onMemoriesChanged: () async -> Void = {}
+
+    init(client: any PickyAgentClient, state: PickyMemoryDreamingState? = nil) {
+        self.client = client
+        self.state = state
+    }
+
+    var status: PickyMemoryDreamingStatus? { state.map(PickyMemoryDreamingStatus.of) }
+
+    /// Follows broadcasts while the tab is visible. Returns when the view's task is cancelled.
+    func observe() async {
+        let stream = await client.events
+        await refresh()
+        for await clientEvent in stream {
+            guard case .protocolEvent(let envelope) = clientEvent,
+                  case .memoryDreamingState(let event) = envelope.event,
+                  event.commandId == nil else { continue }
+            await accept(event.state)
+        }
+    }
+
+    func refresh() async {
+        _ = await send(PickyCommandEnvelope(type: .getMemoryDreaming))
+    }
+
+    func setEnabled(_ enabled: Bool) async {
+        feedback = nil
+        _ = await send(PickyCommandEnvelope(type: .setMemoryDreamingEnabled, enabled: enabled))
+    }
+
+    func runNow() async {
+        feedback = nil
+        _ = await send(PickyCommandEnvelope(type: .runMemoryDreaming))
+    }
+
+    func cancel() async {
+        _ = await send(PickyCommandEnvelope(type: .cancelMemoryDreaming))
+    }
+
+    /// Returns true when the proposal was handled, so the review dialog can close.
+    func apply(_ proposal: PickyMemoryDreamProposal, changeIDs: [String]) async -> Bool {
+        feedback = nil
+        guard let state = await send(PickyCommandEnvelope(type: .applyMemoryDreamingProposal, proposalId: proposal.id, changeIds: changeIDs)) else { return false }
+        let applied = state.undo?.source == "review" ? state.undo?.changeCount ?? 0 : 0
+        let notApplied = changeIDs.count - applied
+        feedback = .init(
+            message: notApplied > 0
+                ? L10n.t("hub.memory.dreaming.feedback.appliedPartial", applied, notApplied)
+                : L10n.t("hub.memory.dreaming.feedback.applied", applied),
+            isError: false
+        )
+        await onMemoriesChanged()
+        return true
+    }
+
+    func discard(_ proposal: PickyMemoryDreamProposal) async -> Bool {
+        feedback = nil
+        return await send(PickyCommandEnvelope(type: .discardMemoryDreamingProposal, proposalId: proposal.id)) != nil
+    }
+
+    func undo() async {
+        guard let backupID = state?.undo?.backupId else { return }
+        feedback = nil
+        if await send(PickyCommandEnvelope(type: .undoMemoryDreaming, backupId: backupID)) != nil {
+            await onMemoriesChanged()
+        }
+    }
+
+    /// Sends one cleanup command and adopts the state it answers with. Nil on failure, with the error shown.
+    private func send(_ command: PickyCommandEnvelope) async -> PickyMemoryDreamingState? {
+        isSending = true
+        defer { isSending = false }
+        let result = await PickyMemoryClient.request(command, client: client, timeoutNanoseconds: 30_000_000_000) { (event, commandID) -> PickyMemoryDreamingStateEvent? in
+            guard case .memoryDreamingState(let result) = event, result.commandId == commandID else { return nil }
+            return result
+        }
+        switch result {
+        case .success(let event):
+            await accept(event.state)
+            guard event.ok else {
+                feedback = .init(message: L10n.t("hub.memory.dreaming.error", event.errorMessage ?? ""), isError: true)
+                return nil
+            }
+            return event.state
+        case .failure(let failure):
+            feedback = .init(message: L10n.t("hub.memory.dreaming.error", PickyHubMemoryViewModel.message(for: failure)), isError: true)
+            return nil
+        }
+    }
+
+    private func accept(_ next: PickyMemoryDreamingState) async {
+        let previous = state
+        state = next
+        // A cleanup that just finished and changed memories on its own: reload the list below.
+        if let previous, previous.running != nil, next.running == nil, next.undo != previous.undo, next.undo?.source == "auto" {
+            await onMemoriesChanged()
+        }
+    }
+}

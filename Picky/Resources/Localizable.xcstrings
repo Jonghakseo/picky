@@ -47826,6 +47826,125 @@
           }
         }
       }
+    },
+    "settings.cursorBubbles.textSize" : {
+      "comment" : "Settings row: text size of the reply bubble next to the cursor",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reply text size"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "응답 글자 크기"
+          }
+        }
+      }
+    },
+    "settings.cursorBubbles.textSize.detail" : {
+      "comment" : "Settings row detail for the cursor reply bubble text size",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Applies to the reply bubble next to the cursor."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "커서 옆에 뜨는 응답 말풍선에 적용해요."
+          }
+        }
+      }
+    },
+    "settings.cursorBubbles.textSize.extraLarge" : {
+      "comment" : "Cursor reply bubble text size option",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Extra large"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "아주 크게"
+          }
+        }
+      }
+    },
+    "settings.cursorBubbles.textSize.large" : {
+      "comment" : "Cursor reply bubble text size option",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Large"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "크게"
+          }
+        }
+      }
+    },
+    "settings.cursorBubbles.textSize.preview" : {
+      "comment" : "Sample reply shown in the settings preview of the cursor reply bubble",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I organized the meeting notes.\nChanges are highlighted in yellow."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "회의 자료를 정리했어요.\n수정할 부분은 노란색으로 표시해 뒀어요."
+          }
+        }
+      }
+    },
+    "settings.cursorBubbles.textSize.small" : {
+      "comment" : "Cursor reply bubble text size option",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Small"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "작게"
+          }
+        }
+      }
+    },
+    "settings.cursorBubbles.textSize.standard" : {
+      "comment" : "Cursor reply bubble text size option (default)",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기본"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

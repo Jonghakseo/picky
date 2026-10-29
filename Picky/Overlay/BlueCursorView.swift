@@ -693,7 +693,8 @@ struct BlueCursorView: View {
                !responseText.isEmpty,
                let responseBubbleLayout = responseBubbleLayoutCache.layout(
                    for: responseText,
-                   contentIdentity: companionManager.responseBubbleContentIdentity
+                   contentIdentity: companionManager.responseBubbleContentIdentity,
+                   textSize: overlayBubblePreferencesStore.preferences.responseTextSize
                ) {
                 PickyCursorBubblePlacementLayout(
                     cursorPosition: compactCursorChromePlacementIsPreferred ? systemCursorPosition : cursorPosition,
@@ -902,6 +903,9 @@ struct BlueCursorView: View {
         .onChange(of: overlayBubblePreferencesStore.preferences.showPickyResponseBubble) { _, _ in
             syncResponseBubbleLayout()
         }
+        .onChange(of: overlayBubblePreferencesStore.preferences.responseTextSize) { _, _ in
+            syncResponseBubbleLayout()
+        }
     }
 
     private var effectiveCursorGlobalPoint: CGPoint {
@@ -957,7 +961,8 @@ struct BlueCursorView: View {
         }
         responseBubbleLayoutCache.update(
             for: responseText,
-            contentIdentity: companionManager.responseBubbleContentIdentity
+            contentIdentity: companionManager.responseBubbleContentIdentity,
+            textSize: overlayBubblePreferencesStore.preferences.responseTextSize
         )
     }
 

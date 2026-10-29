@@ -583,6 +583,17 @@ struct PickySettingsPolishTests {
 
         #expect(settings.overlayBubbles.showUserSpeechRecognitionBubble)
         #expect(settings.overlayBubbles.showPickyResponseBubble)
+        #expect(settings.overlayBubbles.responseTextSize == .standard)
+    }
+
+    // A text size step this build does not know (written by a newer build) must not
+    // throw away the user's other bubble preferences.
+    @MainActor @Test func overlayBubblePreferencesFallBackToDefaultTextSizeForUnknownStep() throws {
+        let json = #"{"showUserSpeechRecognitionBubble": false, "showPickyResponseBubble": true, "responseTextSize": "huge"}"#
+        let preferences = try JSONDecoder().decode(PickyOverlayBubblePreferences.self, from: Data(json.utf8))
+
+        #expect(preferences.showUserSpeechRecognitionBubble == false)
+        #expect(preferences.responseTextSize == .standard)
     }
 
     @Test func settingsLoadDefaultsCursorFollowSpringToEnabledWhenLegacyFileLacksField() throws {
@@ -795,13 +806,15 @@ struct PickySettingsPolishTests {
         settings.worktreeParent = project.path
         settings.overlayBubbles = PickyOverlayBubblePreferences(
             showUserSpeechRecognitionBubble: false,
-            showPickyResponseBubble: true
+            showPickyResponseBubble: true,
+            responseTextSize: .extraLarge
         )
 
         try store.save(settings)
 
         #expect(store.load().overlayBubbles.showUserSpeechRecognitionBubble == false)
         #expect(store.load().overlayBubbles.showPickyResponseBubble == true)
+        #expect(store.load().overlayBubbles.responseTextSize == .extraLarge)
     }
 
     @Test func settingsRoundTripPreservesCursorFollowSpringPreference() throws {

@@ -274,7 +274,7 @@ private struct PickyHubMemoryDreamChangeRow: View {
         HStack(alignment: .top, spacing: PickyHubTheme.Spacing.related) {
             Button(action: onToggleSelected) {
                 PickyHubMemoryDreamCheckbox(isOn: isSelected, isEnabled: !change.stale)
-                    .padding(.top, 1)
+                    .padding(.top, 1) // design-token-exception: optical nudge aligning the checkbox with the first text line
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -364,7 +364,7 @@ private struct PickyHubMemoryDreamChangeRow: View {
             Image(systemName: isAdded ? "plus" : "minus")
                 .pickyFont(size: 10, weight: .bold)
                 .foregroundColor(tint)
-                .padding(.top, 3)
+                .padding(.top, 3) // design-token-exception: optical nudge aligning the 10pt sign with the first text line
                 .accessibilityLabel(Text(isAdded ? "hub.memory.dreaming.review.after" : "hub.memory.dreaming.review.before"))
             VStack(alignment: .leading, spacing: DS.Spacing.space1) {
                 HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.related) {

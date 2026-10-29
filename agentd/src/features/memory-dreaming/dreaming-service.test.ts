@@ -86,6 +86,9 @@ describe("MemoryDreamingService", () => {
     expect(state.lastRun).toMatchObject({ outcome: "autoApplied", autoAppliedCount: 1 });
     expect(state.proposal).toBeNull();
     expect(state.undo).toMatchObject({ source: "auto", changeCount: 1 });
+    // The Hub can list what changed, but the state it receives never carries the secret.
+    expect(state.undo?.changes?.map((change) => change.kind)).toEqual(["redact"]);
+    expect(JSON.stringify(state)).not.toContain(GITHUB_TOKEN);
   });
 
   it("applies a verified duplicate merge, but keeps a rewriting merge for review without touching memory", async () => {

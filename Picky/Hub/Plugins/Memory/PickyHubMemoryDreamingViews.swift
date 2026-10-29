@@ -11,6 +11,8 @@ import SwiftUI
 struct PickyHubMemoryDreamingCard: View {
     @ObservedObject var model: PickyHubMemoryDreamingViewModel
     let onReview: (PickyMemoryDreamProposal) -> Void
+    /// Opens the list of what the latest applied batch changed.
+    let onShowApplied: (PickyMemoryDreamUndo) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -68,20 +70,44 @@ struct PickyHubMemoryDreamingCard: View {
                 .fixedSize()
             }
         case .undoable(let text):
-            row(icon: "checkmark.circle.fill", tint: PickyHubTheme.Colors.success, title: text, link: ("hub.memory.dreaming.undo", { Task { await model.undo() } })) { runButton(state) }
-        case .undone(let text), .lastRun(let text):
+            row(icon: "checkmark.circle.fill", tint: PickyHubTheme.Colors.success, title: text, links: undoLinks(state)) { runButton(state) }
+        case .undone(let text):
             row(icon: "clock", tint: PickyHubTheme.Colors.textTertiary, title: text) { runButton(state) }
+        case .lastRun(let text):
+            row(icon: "clock", tint: PickyHubTheme.Colors.textTertiary, title: text, detail: appliedEarlier(state), links: undoLinks(state)) { runButton(state) }
         case .failed(let text):
-            row(icon: "exclamationmark.triangle.fill", tint: DS.Colors.destructiveText, title: text, isError: true) {
+            row(icon: "exclamationmark.triangle.fill", tint: DS.Colors.destructiveText, title: text, detail: appliedEarlier(state), isError: true, links: undoLinks(state)) {
                 PickyHubButton(title: "hub.memory.dreaming.retry", role: .secondary, isBusy: model.isSending, isEnabled: state.available) { Task { await model.runNow() } }
                     .fixedSize()
             }
         }
     }
 
+    /// "What changed" and "Undo" for the latest applied batch, wherever the status line mentions it.
+    private func undoLinks(_ state: PickyMemoryDreamingState) -> [(PickyL10nKey, () -> Void)] {
+        guard let undo = state.undo else { return [] }
+        var links: [(PickyL10nKey, () -> Void)] = []
+        if !(undo.changes ?? []).isEmpty { links.append(("hub.memory.dreaming.showApplied", { onShowApplied(undo) })) }
+        links.append(("hub.memory.dreaming.undo", { Task { await model.undo() } }))
+        return links
+    }
+
+    /// When a later run is shown, the batch that can still be undone is named below it.
+    private func appliedEarlier(_ state: PickyMemoryDreamingState) -> String? {
+        guard let undo = state.undo else { return nil }
+        let key = undo.source == "auto" ? "hub.memory.dreaming.status.autoApplied" : "hub.memory.dreaming.status.applied"
+        return L10n.t("hub.memory.dreaming.status.earlier", L10n.t(key, undo.changeCount, PickyMemoryDreamingStatus.displayDate(undo.appliedAt)))
+    }
+
     private func runButton(_ state: PickyMemoryDreamingState) -> some View {
         PickyHubButton(title: "hub.memory.dreaming.runNow", role: .secondary, isBusy: model.isSending, isEnabled: state.available) { Task { await model.runNow() } }
             .fixedSize()
+    }
+
+    private func linkViews(_ links: [(PickyL10nKey, () -> Void)]) -> some View {
+        ForEach(Array(links.enumerated()), id: \.offset) { _, link in
+            PickyHubTextLink(title: link.0, action: link.1)
+        }
     }
 
     private func row<Trailing: View>(
@@ -91,7 +117,7 @@ struct PickyHubMemoryDreamingCard: View {
         detail: String? = nil,
         emphasized: Bool = false,
         isError: Bool = false,
-        link: (PickyL10nKey, () -> Void)? = nil,
+        links: [(PickyL10nKey, () -> Void)] = [],
         @ViewBuilder trailing: () -> Trailing
     ) -> some View {
         HStack(alignment: .center, spacing: PickyHubTheme.Spacing.related) {
@@ -99,6 +125,7 @@ struct PickyHubMemoryDreamingCard: View {
                 .pickyFont(size: 13, weight: .semibold)
                 .foregroundColor(tint)
                 .accessibilityHidden(true)
+            // Links act on the applied batch, so they follow the line that names it: the detail when there is one.
             VStack(alignment: .leading, spacing: DS.Spacing.space1) {
                 HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.related) {
                     Text(verbatim: title)
@@ -106,15 +133,16 @@ struct PickyHubMemoryDreamingCard: View {
                         .foregroundColor(isError ? DS.Colors.destructiveText : (emphasized ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textSecondary))
                         .fixedSize(horizontal: false, vertical: true)
                         .pickyHubSelectableText()
-                    if let link {
-                        PickyHubTextLink(title: link.0, action: link.1)
-                    }
+                    if detail == nil { linkViews(links) }
                 }
                 if let detail {
-                    Text(verbatim: detail)
-                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
-                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.related) {
+                        Text(verbatim: detail)
+                            .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                            .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        linkViews(links)
+                    }
                 }
             }
             Spacer(minLength: PickyHubTheme.Spacing.related)
@@ -249,6 +277,69 @@ struct PickyHubMemoryDreamingReviewDialog: View {
     }
 }
 
+/// What the latest applied batch changed. Read-only; undo lives here and on the card.
+struct PickyHubMemoryDreamingAppliedDialog: View {
+    @ObservedObject var model: PickyHubMemoryDreamingViewModel
+    let undo: PickyMemoryDreamUndo
+    let displayName: (String?) -> String
+    let onClose: () -> Void
+    @State private var expanded: Set<String> = []
+    @State private var isWorking = false
+
+    private var changes: [PickyMemoryDreamChange] { undo.changes ?? [] }
+    /// Undo applies to the latest batch only; once another batch or an undo replaces it, this one is history.
+    private var canUndo: Bool { model.state?.undo?.backupId == undo.backupId }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+            PickyHubModalHeader(
+                meta: L10n.t(undo.source == "auto" ? "hub.memory.dreaming.status.autoApplied" : "hub.memory.dreaming.status.applied",
+                             undo.changeCount, PickyMemoryDreamingStatus.displayDate(undo.appliedAt)),
+                title: L10n.t("hub.memory.dreaming.applied.title"),
+                onClose: onClose
+            )
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(Array(changes.enumerated()), id: \.element.id) { index, change in
+                        if index > 0 { Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1) }
+                        PickyHubMemoryDreamChangeRow(
+                            change: change,
+                            isSelected: false,
+                            isExpanded: changes.count == 1 || expanded.contains(change.id),
+                            displayName: displayName,
+                            onToggleSelected: nil,
+                            onToggleExpanded: { if expanded.contains(change.id) { expanded.remove(change.id) } else { expanded.insert(change.id) } }
+                        )
+                    }
+                }
+            }
+            .frame(maxHeight: 440) // design-token-exception: same list viewport as the review dialog
+            .fixedSize(horizontal: false, vertical: true)
+            .pickyHubCard(fill: PickyHubTheme.Colors.canvas)
+            .clipShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous))
+            if let feedback = model.feedback, feedback.isError {
+                PickyHubInlineStatus(tone: .error, message: feedback.message)
+            }
+            HStack(spacing: PickyHubTheme.Spacing.related) {
+                if canUndo {
+                    PickyHubButton(title: "hub.memory.dreaming.undo", role: .secondary, isBusy: isWorking, isEnabled: !isWorking) {
+                        Task {
+                            isWorking = true
+                            await model.undo()
+                            isWorking = false
+                            if model.state?.undo?.backupId != undo.backupId { onClose() }
+                        }
+                    }
+                    .fixedSize()
+                }
+                Spacer(minLength: 0)
+                PickyHubButton(title: "common.close", role: .primary, action: onClose).fixedSize()
+            }
+        }
+        .padding(PickyHubTheme.Spacing.cardInset)
+    }
+}
+
 struct PickyHubMemoryDreamCheckbox: View {
     let isOn: Bool
     var isMixed = false
@@ -267,20 +358,23 @@ private struct PickyHubMemoryDreamChangeRow: View {
     let isSelected: Bool
     let isExpanded: Bool
     let displayName: (String?) -> String
-    let onToggleSelected: () -> Void
+    /// Nil for a change that was already applied: the row has no checkbox.
+    let onToggleSelected: (() -> Void)?
     let onToggleExpanded: () -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: PickyHubTheme.Spacing.related) {
-            Button(action: onToggleSelected) {
-                PickyHubMemoryDreamCheckbox(isOn: isSelected, isEnabled: !change.stale)
-                    .padding(.top, 1) // design-token-exception: optical nudge aligning the checkbox with the first text line
-                    .contentShape(Rectangle())
+            if let onToggleSelected {
+                Button(action: onToggleSelected) {
+                    PickyHubMemoryDreamCheckbox(isOn: isSelected, isEnabled: !change.stale)
+                        .padding(.top, 1) // design-token-exception: optical nudge aligning the checkbox with the first text line
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(change.stale)
+                .accessibilityLabel(Text(verbatim: "\(change.changeKind.title), \(change.title)"))
+                .accessibilityValue(Text(isSelected ? "hub.memory.dreaming.review.selected" : "hub.memory.dreaming.review.notSelected"))
             }
-            .buttonStyle(.plain)
-            .disabled(change.stale)
-            .accessibilityLabel(Text(verbatim: "\(change.changeKind.title), \(change.title)"))
-            .accessibilityValue(Text(isSelected ? "hub.memory.dreaming.review.selected" : "hub.memory.dreaming.review.notSelected"))
 
             VStack(alignment: .leading, spacing: DS.Spacing.space1) {
                 Button(action: onToggleExpanded) {
@@ -306,8 +400,8 @@ private struct PickyHubMemoryDreamChangeRow: View {
                         .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
                         .foregroundColor(PickyHubTheme.Colors.warning)
                         .fixedSize(horizontal: false, vertical: true)
-                } else if !change.reason.isEmpty {
-                    Text(verbatim: change.reason)
+                } else if !reason.isEmpty {
+                    Text(verbatim: reason)
                         .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
                         .foregroundColor(PickyHubTheme.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -321,9 +415,15 @@ private struct PickyHubMemoryDreamChangeRow: View {
         .opacity(change.stale ? 0.7 : 1)
     }
 
+    /// A masked secret has no model-written reason; before and after differ only where the value was.
+    private var reason: String {
+        change.reason.isEmpty && change.changeKind == .redact ? L10n.t("hub.memory.dreaming.redact.reason") : change.reason
+    }
+
     private var details: some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-            if !change.removes.isEmpty {
+            // The original of a masked secret is never sent, so only the result is worth showing.
+            if !change.removes.isEmpty, change.changeKind != .redact {
                 label(change.adds.isEmpty ? "hub.memory.dreaming.review.toDelete" : "hub.memory.dreaming.review.before")
                 ForEach(change.removes) { entry in
                     memoryBox(title: entry.title, content: entry.content, tier: entry.tier, place: place(entry.scope, entry.projectId, entry.topic), isAdded: false)

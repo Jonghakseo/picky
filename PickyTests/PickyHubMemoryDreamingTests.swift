@@ -47,7 +47,13 @@ struct PickyHubMemoryDreamingTests {
         let failed = Self.state(from: event.state, proposal: nil, undo: nil, lastRun: PickyMemoryDreamLastRun(
             finishedAt: "2026-10-18T03:14:02.000Z", outcome: "failed", sessionsReviewed: 0, memoriesReviewed: 3, autoAppliedCount: 0, proposedCount: 0, errorMessage: "model offline"
         ))
-        #expect(PickyMemoryDreamingStatus.of(failed) == .failed(text: L10n.t("hub.memory.dreaming.status.failed", "model offline")))
+        let failedAt = PickyMemoryDreamingStatus.displayDate("2026-10-18T03:14:02.000Z")
+        #expect(PickyMemoryDreamingStatus.of(failed) == .failed(text: L10n.t("hub.memory.dreaming.status.failed", failedAt, "model offline")))
+
+        // A run that failed after an applied batch is the news; the batch stays undoable but must not hide it.
+        let earlierBatch = PickyMemoryDreamUndo(backupId: "b0", appliedAt: "2026-10-18T01:20:32.961Z", changeCount: 1, source: "auto")
+        let failedAfterBatch = Self.state(from: event.state, proposal: nil, undo: earlierBatch, lastRun: failed.lastRun)
+        #expect(PickyMemoryDreamingStatus.of(failedAfterBatch) == .failed(text: L10n.t("hub.memory.dreaming.status.failed", failedAt, "model offline")))
     }
 
     @Test func applyingReportsChangesTheDaemonSkippedAndReloadsMemories() async throws {

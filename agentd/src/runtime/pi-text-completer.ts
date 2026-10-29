@@ -63,10 +63,18 @@ export class PiTextCompleter implements RuntimeTextCompleter {
       systemPrompt: input.system,
       messages: [{ role: "user", content: [{ type: "text", text: input.prompt }], timestamp: Date.now() }],
     }, { maxTokens, signal: input.signal, ...(reasoning ? { reasoning } : {}) });
-    return response.content
+    const text = response.content
       .filter((part) => part.type === "text")
       .map((part) => part.text)
       .join("");
+    // An error or cut-off reply arrives as a message with little or no text; say why instead of returning it.
+    if (response.stopReason === "error" || response.stopReason === "aborted") {
+      throw new Error(response.errorMessage?.trim() || `The model ${model.provider}/${model.id} returned an error.`);
+    }
+    if (response.stopReason === "length") {
+      throw new Error(`The model ${model.provider}/${model.id} reached its ${maxTokens}-token output limit before finishing.`);
+    }
+    return text;
   }
 
   private async createServices(): Promise<AgentSessionServices> {

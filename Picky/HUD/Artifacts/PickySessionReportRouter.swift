@@ -1,8 +1,11 @@
 import Foundation
 
-/// Decides where a Pickle report opens. It writes the Markdown copy under
-/// GeneratedReports, shows message reports in the HUD side panel when the panel
-/// can host them, and otherwise opens a tab in the Pickle's report window.
+/// Decides where a Pickle report opens. It shows message reports in the HUD
+/// side panel when the panel can host them, and otherwise opens a tab in the
+/// Pickle's report window. The Markdown copy under GeneratedReports is written
+/// off the main actor by `persist(_:)`: the viewer renders from memory and only
+/// "Show in Finder" needs the file, while a slow `rename(2)` once held the main
+/// thread for over ten seconds (2026-10-29 stall report).
 /// The session view model keeps the lookups and error reporting.
 @MainActor
 final class PickySessionReportRouter {
@@ -25,9 +28,9 @@ final class PickySessionReportRouter {
         return true
     }
 
-    func messageDocument(_ message: PickySessionMessage, sessionID: String, markdown: String) throws -> PickyReportDocument {
+    func messageDocument(_ message: PickySessionMessage, sessionID: String, markdown: String) -> PickyReportDocument {
         let (_, fileNamePrefix) = PickyGeneratedReportNaming.descriptor(for: message)
-        return try makeDocument(
+        return makeDocument(
             id: PickyReportDocumentID.message(sessionID: sessionID, messageID: message.id),
             sessionID: sessionID,
             title: PickyGeneratedReportNaming.documentTitle(for: message),
@@ -41,9 +44,9 @@ final class PickySessionReportRouter {
         invocationID: String,
         sessionID: String,
         markdown: String
-    ) throws -> PickyReportDocument {
+    ) -> PickyReportDocument {
         let runIdentity = PickyGeneratedReportNaming.fileComponent(invocationID)
-        return try makeDocument(
+        return makeDocument(
             id: PickyReportDocumentID.subagentRun(sessionID: sessionID, invocationID: invocationID, runId: run.runId),
             sessionID: sessionID,
             title: L10n.t("hud.report.document.subagentResponse", run.agent, Int64(run.runId)),
@@ -73,16 +76,30 @@ final class PickySessionReportRouter {
         try presenter.openReport(document, identity: identity)
     }
 
+    /// Writes the document's Markdown copy to GeneratedReports without blocking
+    /// the main actor.
+    func persist(_ document: PickyReportDocument) async throws {
+        let directory = directory
+        let fileURL = document.fileURL
+        let markdown = document.markdown
+        try await Task.detached(priority: .userInitiated) {
+            try Self.write(markdown, to: fileURL, creating: directory)
+        }.value
+    }
+
+    nonisolated private static func write(_ markdown: String, to fileURL: URL, creating directory: URL) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try markdown.write(to: fileURL, atomically: true, encoding: .utf8)
+    }
+
     private func makeDocument(
         id: String,
         sessionID: String,
         title: String,
         fileName: String,
         markdown: String
-    ) throws -> PickyReportDocument {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    ) -> PickyReportDocument {
         let fileURL = directory.appendingPathComponent(fileName, isDirectory: false)
-        try markdown.write(to: fileURL, atomically: true, encoding: .utf8)
         return PickyReportDocument(
             id: id,
             sessionID: sessionID,

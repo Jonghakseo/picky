@@ -6,6 +6,7 @@ import type { PickyAgentSession, PickySessionMessage } from "../../protocol.js";
 import { MemoryFileStore, type MemoryDraft, type MemoryEntry } from "../memory/memory-store.js";
 import { MIN_NEW_CONVERSATIONS, MemoryDreamingService, QUIET_MS, type MemoryDreamingCompleter } from "./dreaming-service.js";
 import { MemoryDreamingStore } from "./dreaming-store.js";
+import { MEMORY_CLEANUP_TOOL } from "./principles.js";
 import { parseProposedChanges } from "./proposal.js";
 import type { MemoryDreamingState } from "./schema.js";
 
@@ -20,9 +21,11 @@ let now: Date;
 
 class FakeModel implements MemoryDreamingCompleter {
   prompts: string[] = [];
+  tools: (string | undefined)[] = [];
   constructor(public reply: (entries: MemoryEntry[]) => string | Promise<string>) {}
-  async complete(input: { prompt: string }): Promise<string> {
+  async complete(input: { prompt: string; tool?: { name: string } }): Promise<string> {
     this.prompts.push(input.prompt);
+    this.tools.push(input.tool?.name);
     return this.reply((await memory.list()).entries);
   }
 }
@@ -83,6 +86,7 @@ describe("MemoryDreamingService", () => {
     const [entry] = (await memory.list()).entries;
     expect(entry?.content).toBe("배포 스크립트는 [redacted] 토큰을 써요.");
     expect(model.prompts.join("\n")).not.toContain(GITHUB_TOKEN);
+    expect(model.tools).toEqual(["submit_memory_changes"]);
     expect(state.lastRun).toMatchObject({ outcome: "autoApplied", autoAppliedCount: 1 });
     expect(state.proposal).toBeNull();
     expect(state.undo).toMatchObject({ source: "auto", changeCount: 1 });
@@ -187,6 +191,26 @@ describe("MemoryDreamingService", () => {
     sessions = sessions.map((entry, index) => session(entry.id, new Date(now.getTime() - QUIET_MS - index).toISOString(), "새 요청"));
     await dreaming.tick();
     expect(model.prompts).toHaveLength(1);
+  });
+});
+
+describe("MEMORY_CLEANUP_TOOL", () => {
+  // Providers enforce a strict tool only when every object lists all its properties as required and allows no others.
+  it("has a schema that strict tool use accepts", () => {
+    const objects: Record<string, unknown>[] = [];
+    const walk = (node: unknown) => {
+      if (Array.isArray(node)) { node.forEach(walk); return; }
+      if (!node || typeof node !== "object") return;
+      const record = node as Record<string, unknown>;
+      if (record.type === "object" && record.properties) objects.push(record);
+      Object.values(record).forEach(walk);
+    };
+    walk(MEMORY_CLEANUP_TOOL.parameters);
+    expect(objects.length).toBeGreaterThanOrEqual(3);
+    for (const object of objects) {
+      expect(object.additionalProperties).toBe(false);
+      expect([...(object.required as string[])].sort()).toEqual(Object.keys(object.properties as object).sort());
+    }
   });
 });
 

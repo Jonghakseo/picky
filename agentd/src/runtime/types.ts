@@ -99,6 +99,16 @@ export interface RuntimeModelOption {
   fastModeSupported?: boolean;
 }
 
+/**
+ * The one tool a completion may call. Its parameters are a plain JSON Schema (all properties required, no extra
+ * properties) so providers can enforce it as a strict tool.
+ */
+export interface RuntimeCompletionTool {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+}
+
 /** Small, non-session model call used by local background maintenance tasks. */
 export interface RuntimeTextCompleter {
   complete(input: { system: string; prompt: string; maxTokens?: number }): Promise<string>;

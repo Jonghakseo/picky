@@ -7,6 +7,8 @@ import { EMPTY_DREAMING_STATE, type MemoryDreamingStore, type PersistedDreamingS
 import {
   AUTO_APPLY_MAX_REMOVED_FRACTION,
   DREAM_SYSTEM_PROMPT,
+  MEMORY_CLEANUP_TOOL,
+  type MemoryCleanupTool,
   draftOf,
   isVerifiedDuplicateMerge,
   redactSecrets,
@@ -43,7 +45,8 @@ export interface MemoryDreamingMemory {
 }
 
 export interface MemoryDreamingCompleter {
-  complete(input: { system: string; prompt: string; maxTokens?: number; signal?: AbortSignal }): Promise<string>;
+  /** With `tool`, resolves to that tool call's arguments as JSON text. */
+  complete(input: { system: string; prompt: string; maxTokens?: number; signal?: AbortSignal; tool?: MemoryCleanupTool }): Promise<string>;
 }
 
 export interface MemoryDreamingConversations {
@@ -268,6 +271,7 @@ export class MemoryDreamingService {
           prompt: buildPrompt(snapshot, digest.text, startedAt),
           maxTokens: MAX_OUTPUT_TOKENS,
           signal: abort.signal,
+          tool: MEMORY_CLEANUP_TOOL,
         });
         if (abort.signal.aborted) throw new CancelledRun();
         candidates = parseProposedChanges(response, snapshot);

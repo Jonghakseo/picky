@@ -7,7 +7,7 @@
  * duplicate whose kept entry is one of the originals, unchanged. Everything
  * else waits for review. See docs/memory-dreaming.md.
  */
-import type { MemoryDraft, MemoryEntry, MemoryTier } from "../memory/memory-store.js";
+import type { MemoryDraft, MemoryEntry, MemoryTier } from "../memory/types.js";
 
 export const DREAM_PRINCIPLES = ["duplicate", "consolidate", "stale", "scope", "secret", "lowValue", "new"] as const;
 export type DreamPrinciple = (typeof DREAM_PRINCIPLES)[number];

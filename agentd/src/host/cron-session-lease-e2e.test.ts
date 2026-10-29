@@ -125,8 +125,14 @@ describe("a sleeping Pickle's cron session lease", () => {
     // The daemon delivers: nothing was accepted (it retries), and the Pickle wakes as generation 2 with the lease in its environment.
     expect(await deliver(held.endpoint)).toEqual({ ok: false, deferred: true, error: "session owner is waking" });
     await until(() => (hostLog(host, "cron session reservation handed over").length > 0 ? true : undefined), "the child to receive the lease");
-    expect((await children(control)).map((child) => child.generation)).toEqual([2]);
-    expect(lease(host)?.state).toBe("reserved");
+    // Generation 2 can already be asleep again here (its idle clock is 700 ms in this test, and a loaded machine takes longer than
+    // that to answer the next request), which also gives the lease back to the Host. So read what happened, not what is now:
+    // the Host reserved the lease for one child, and that child was generation 2, running or already exited.
+    expect(hostLog(host, "cron session lease reserved for child")).toHaveLength(1);
+    const exitedGenerations = control.frames.filter((frame) => frame.type === "pickleDaemonExited" && frame.sessionId === SESSION_ID).map((frame) => frame.generation as number);
+    const woken = new Set([...(await children(control)).map((child) => child.generation), ...exitedGenerations]);
+    woken.delete(1);
+    expect([...woken]).toEqual([2]);
     expect(existsSync(held.endpoint)).toBe(false);
 
     // The mock has no cron extension to adopt it. When generation 2 sleeps, its unadopted reservation goes and the Host holds the lease again.

@@ -240,7 +240,7 @@ struct PickyCursorResponseBubbleView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .font(.system(size: metrics.fontSize, weight: .medium))
+        .font(.system(size: metrics.fontSize, weight: .medium)) // design-token-exception: user-chosen reply text size step drives the bubble layout metrics
         .foregroundColor(.white)
         .multilineTextAlignment(.leading)
         .frame(width: layout.textWidth, alignment: .leading)

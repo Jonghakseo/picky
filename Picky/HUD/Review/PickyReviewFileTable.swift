@@ -131,6 +131,12 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
     private var handledRevealToken: Int
     private var pendingReveal: PickyReviewFindModel.Match?
 
+    /// The store generation of the window showing this table (nil outside a
+    /// review window). Once the window closes, a newer one owns the store and
+    /// this table neither redraws from it nor writes the reading position.
+    var viewerGeneration: Int?
+    private var isCurrentViewer: Bool { viewerGeneration.map { $0 == store.viewerGeneration } ?? true }
+
     init(store: PickyReviewStore) {
         self.store = store
         handledRevealToken = store.find.revealToken
@@ -172,7 +178,6 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
                 (self.tableView.view(atColumn: 0, row: row, makeIfNecessary: false) as? PickyReviewFileLineCell)?.isHovered = row == next
             }
         }
-        store.syntax.onFileReady = { [weak self] key in self?.applySyntax(fileKey: key) }
         scrollView.documentView = tableView
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
@@ -189,6 +194,10 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
     }
 
     func sync(fontScale: CGFloat, locale: String) {
+        guard isCurrentViewer else { return }
+        // Set here, not in init: a closed window still building tables must
+        // not take the colors meant for the open one.
+        store.syntax.onFileReady = { [weak self] key in self?.applySyntax(fileKey: key) }
         if store.fileRowsVersion != renderedVersion || fontScale != renderedFontScale || locale != renderedLocale {
             // The line the reviewer is reading stays where it is while an editor
             // or a comment opens or closes around it.
@@ -222,7 +231,7 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
             tableView.reloadData()
             if let anchor { restore(anchor) }
             DispatchQueue.main.async { [weak self] in
-                guard let self, !self.snapshot.rows.isEmpty else { return }
+                guard let self, self.isCurrentViewer, !self.snapshot.rows.isEmpty else { return }
                 if let anchor { self.restore(anchor) }
                 // Coming back from Changes rebuilds this viewer; return to where the reviewer was.
                 if !self.hasRestoredScroll, self.store.fileScrollRequest == nil {
@@ -248,7 +257,7 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
         if let request = store.fileScrollRequest, request.token != handledScrollToken, request.path == snapshot.path, !snapshot.rows.isEmpty {
             handledScrollToken = request.token
             DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
+                guard let self, self.isCurrentViewer else { return }
                 self.hasRestoredScroll = true
                 self.scroll(toLine: request.line ?? 1)
                 self.store.consumeScrollRequest(token: request.token)
@@ -319,7 +328,7 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
     }
 
     private func updateTopLine() {
-        guard hasRestoredScroll else { return }
+        guard hasRestoredScroll, isCurrentViewer else { return }
         let bounds = scrollView.contentView.bounds
         var row = tableView.row(at: NSPoint(x: bounds.minX + 1, y: bounds.minY + 1))
         while row >= 0, row < snapshot.rows.count {
@@ -506,9 +515,12 @@ struct PickyReviewFileTableRepresentable: NSViewRepresentable {
     /// Read so a runtime language switch reloads the AppKit-drawn rows.
     @Environment(\.locale) private var locale
 
+    @Environment(\.pickyReviewViewerGeneration) private var viewerGeneration
+
     func makeCoordinator() -> PickyReviewFileTableController { PickyReviewFileTableController(store: store) }
     func makeNSView(context: Context) -> PickyReviewCodeViewport { context.coordinator.viewport }
     func updateNSView(_ nsView: PickyReviewCodeViewport, context: Context) {
+        context.coordinator.viewerGeneration = viewerGeneration
         context.coordinator.sync(fontScale: fontScale, locale: locale.identifier)
     }
 }

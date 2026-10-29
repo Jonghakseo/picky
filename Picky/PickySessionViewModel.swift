@@ -1211,9 +1211,10 @@ final class PickySessionListViewModel: ObservableObject {
             throw PickySessionListViewModelError.missingReport
         }
         do {
-            let document = try reportRouter.messageDocument(message, sessionID: sessionID, markdown: markdown)
+            let document = reportRouter.messageDocument(message, sessionID: sessionID, markdown: markdown)
             lastOpenedArtifactPath = document.fileURL.path
             try reportRouter.present(document, pickleTitle: session.title, layout: dockLayout)
+            try await reportRouter.persist(document)
         } catch {
             lastError = error.localizedDescription
             throw error
@@ -1230,11 +1231,12 @@ final class PickySessionListViewModel: ObservableObject {
             throw PickySessionListViewModelError.missingReport
         }
         do {
-            let document = try reportRouter.subagentRunDocument(
+            let document = reportRouter.subagentRunDocument(
                 run, invocationID: invocationID, sessionID: sessionID, markdown: markdown
             )
             lastOpenedArtifactPath = document.fileURL.path
             try reportRouter.openWindow(document, pickleTitle: session.title, layout: dockLayout)
+            try await reportRouter.persist(document)
         } catch {
             lastError = error.localizedDescription
             throw error

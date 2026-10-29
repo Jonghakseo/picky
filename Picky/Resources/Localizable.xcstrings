@@ -18778,22 +18778,6 @@
         }
       }
     },
-    "hub.stats.usage.cache": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cache usage"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "캐시 사용량"
-          }
-        }
-      }
-    },
     "hub.stats.usage.chart.title": {
       "localizations": {
         "en": {
@@ -18806,6 +18790,118 @@
           "stringUnit": {
             "state": "translated",
             "value": "날짜별 사용량"
+          }
+        }
+      }
+    },
+    "hub.stats.usage.cacheHitRate": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cache hit rate"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "캐시 적중률"
+          }
+        }
+      }
+    },
+    "hub.stats.usage.cacheHitRate.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read %1$@ · Write %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "읽기 %1$@ · 쓰기 %2$@"
+          }
+        }
+      }
+    },
+    "hub.stats.usage.cacheHitRate.unsplitNotice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some usage recorded before this update does not separate cache reads and writes, so the hit rate leaves it out."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "업데이트 전에 기록된 사용량 일부는 캐시 읽기와 쓰기가 나뉘어 있지 않아 적중률에서 뺐어요."
+          }
+        }
+      }
+    },
+    "hub.stats.usage.cacheHitRate.footnote": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hit rate is the share of input tokens read from the cache. Models that do not report cache use show —."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "적중률은 입력 토큰 중 캐시에서 읽은 비율이에요. 캐시 기록을 보내지 않는 모델은 —로 표시해요."
+          }
+        }
+      }
+    },
+    "hub.stats.usage.cacheHitChart.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cache hit rate by date"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "날짜별 캐시 적중률"
+          }
+        }
+      }
+    },
+    "hub.stats.usage.models.cacheReadWrite": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cache read / write"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "캐시 읽기 / 쓰기"
+          }
+        }
+      }
+    },
+    "hub.stats.usage.models.hitRate": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hit rate"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "적중률"
           }
         }
       }
@@ -18934,22 +19030,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "출력·추론"
-          }
-        }
-      }
-    },
-    "hub.stats.usage.models.cache": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cache"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "캐시"
           }
         }
       }

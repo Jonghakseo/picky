@@ -43,6 +43,9 @@ const HistoryUsageSchema = z.object({
   inputTokens: nonnegativeInt,
   outputTokens: nonnegativeInt,
   cacheTokens: nonnegativeInt,
+  // Written since the cache hit rate shipped; older history omits both.
+  cacheReadTokens: nonnegativeInt.optional(),
+  cacheWriteTokens: nonnegativeInt.optional(),
 });
 const HistorySchema = z.object({
   version: z.literal(1),

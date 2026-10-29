@@ -36,7 +36,9 @@
         "project": "picky",
         "inputTokens": 100,
         "outputTokens": 30,
-        "cacheTokens": 20
+        "cacheTokens": 20,
+        "cacheReadTokens": 15,
+        "cacheWriteTokens": 5
       }
     ],
     "pendingClassificationCount": 0,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PickyAgentSessionSchema } from "../protocol.js";
-import { aggregateUsageSamples, pickleStatisticsRecord, projectNameForCwd } from "./pickle-statistics.js";
+import { aggregateUsageSamples, mergeUsageSamples, pickleStatisticsRecord, projectNameForCwd } from "./pickle-statistics.js";
 
 function session(overrides: Record<string, unknown> = {}) {
   return PickyAgentSessionSchema.parse({
@@ -159,6 +159,22 @@ describe("pickle statistics", () => {
       inputTokens: 11,
       outputTokens: 22,
       cacheTokens: 10,
+      cacheReadTokens: 4,
+      cacheWriteTokens: 6,
     }]);
+  });
+
+  it("keeps history without a cache read/write split apart from split usage", () => {
+    const base = { day: "2026-09-02", provider: "anthropic", model: "claude", project: "picky" };
+    const merged = mergeUsageSamples([
+      { ...base, inputTokens: 10, outputTokens: 1, cacheTokens: 9, cacheReadTokens: 8, cacheWriteTokens: 1 },
+      { ...base, inputTokens: 50, outputTokens: 5, cacheTokens: 40 },
+      { ...base, inputTokens: 5, outputTokens: 1, cacheTokens: 3, cacheReadTokens: 3, cacheWriteTokens: 0 },
+    ]);
+
+    expect(merged).toEqual([
+      { ...base, inputTokens: 50, outputTokens: 5, cacheTokens: 40 },
+      { ...base, inputTokens: 15, outputTokens: 2, cacheTokens: 12, cacheReadTokens: 11, cacheWriteTokens: 1 },
+    ]);
   });
 });

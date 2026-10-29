@@ -84,6 +84,43 @@ struct PickyHubStatisticsAggregatorTests {
         #expect(summary.models.count == 1)
     }
 
+    @Test func cacheHitRateCountsOnlyUsageThatReportsCacheReadsAndWrites() {
+        let now = date("2026-07-16T12:00:00Z")
+        func sample(_ day: String, _ model: String, input: Int, read: Int?, write: Int?, cache: Int? = nil) -> PickyHubUsageSample {
+            PickyHubUsageSample(
+                day: day, provider: "p", model: model, project: "picky",
+                inputTokens: input, outputTokens: 7,
+                cacheTokens: cache ?? ((read ?? 0) + (write ?? 0)),
+                cacheReadTokens: read, cacheWriteTokens: write
+            )
+        }
+        let snapshot = PickyHubStatisticsSnapshot(generatedAt: now, records: [], usageSamples: [
+            sample("2026-07-14", "claude", input: 10, read: 80, write: 10),
+            sample("2026-07-15", "claude", input: 20, read: 60, write: 20),
+            // Unsplit history: counted in totals, not in the hit rate.
+            sample("2026-07-15", "claude", input: 500, read: nil, write: nil, cache: 400),
+            // A model that never reports cache use has no rate and does not dilute the total.
+            sample("2026-07-15", "local", input: 300, read: 0, write: 0)
+        ], pendingClassificationCount: 0)
+
+        let summary = PickyHubStatisticsAggregator.usageSummary(
+            in: snapshot, filter: .init(period: .lastSevenDays, project: nil), now: now, calendar: calendar
+        )
+
+        #expect(summary.cacheTokens == 570)
+        #expect(summary.cache == PickyHubCacheUsage(inputTokens: 30, readTokens: 140, writeTokens: 30))
+        #expect(summary.cacheHitRate == 140.0 / 200.0)
+        #expect(summary.excludesUnsplitCache)
+        #expect(summary.cacheHitDays == [
+            PickyHubCacheHitDay(day: "2026-07-14", hitRate: 0.8),
+            PickyHubCacheHitDay(day: "2026-07-15", hitRate: 0.6)
+        ])
+        #expect(summary.models.first { $0.model == "local" }?.cache.hitRate == nil)
+        #expect(summary.models.first { $0.model == "claude" }?.cache.hitRate == 140.0 / 200.0)
+        #expect(PickyHubStatisticsPresentation.percent(summary.cacheHitRate) == "70%")
+        #expect(PickyHubStatisticsPresentation.percent(nil) == "\u{2014}")
+    }
+
     @Test func chartsTheLastSevenDaysEndingTodayEvenOnAMonday() {
         // 2026-07-13 is a Monday. A Monday-to-Sunday week would chart six empty future days.
         let now = date("2026-07-13T12:00:00Z")

@@ -193,8 +193,16 @@ private struct PickyHubStatisticsUsageTab: View {
                 )
             } else {
                 PickyHubUsageSummaryCards(summary: summary)
+                if summary.excludesUnsplitCache {
+                    PickyHubInlineStatus(tone: .neutral, message: L10n.t("hub.stats.usage.cacheHitRate.unsplitNotice"))
+                        .padding(.top, PickyHubTheme.Spacing.related)
+                }
                 usageChart(summary: summary)
                     .padding(.top, PickyHubTheme.Spacing.group)
+                if summary.cacheHitRate != nil {
+                    cacheHitChart(summary: summary)
+                        .padding(.top, PickyHubTheme.Spacing.group)
+                }
                 PickyHubModelUsageTable(models: summary.models)
                     .padding(.top, PickyHubTheme.Spacing.group)
             }
@@ -221,6 +229,25 @@ private struct PickyHubStatisticsUsageTab: View {
                 .padding(.top, PickyHubTheme.Spacing.related)
         }
     }
+
+    private func cacheHitChart(summary: PickyHubUsageSummary) -> some View {
+        let days = PickyHubStatisticsAggregator.continuousCacheHitDays(summary.cacheHitDays, start: start, now: now)
+        return VStack(alignment: .leading, spacing: 0) {
+            PickyHubSubsectionTitle(title: "hub.stats.usage.cacheHitChart.title")
+            VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+                HStack(spacing: PickyHubTheme.Spacing.related) {
+                    Circle().fill(PickyHubTheme.Colors.action).frame(width: 8, height: 8)
+                    Text("hub.stats.usage.cacheHitRate")
+                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                        .pickyHubSelectableText()
+                }
+                PickyHubCacheHitRateChart(days: days)
+            }
+            .padding(PickyHubTheme.Spacing.cardInset)
+            .pickyHubCard(radius: PickyHubTheme.Radius.card, fill: PickyHubTheme.Colors.canvas)
+        }
+    }
 }
 
 private struct PickyHubUsageSummaryCards: View {
@@ -236,25 +263,42 @@ private struct PickyHubUsageSummaryCards: View {
             itemCount: 4
         ))
         LazyVGrid(columns: columns, spacing: PickyHubTheme.Spacing.field) {
-            card("hub.stats.usage.total", summary.totalTokens)
-            card("hub.stats.usage.input", summary.inputTokens)
-            card("hub.stats.usage.output", summary.outputTokens)
-            card("hub.stats.usage.cache", summary.cacheTokens)
+            card("hub.stats.usage.total", PickyHubTokenFormatter.string(summary.totalTokens))
+            card("hub.stats.usage.input", PickyHubTokenFormatter.string(summary.inputTokens))
+            card("hub.stats.usage.output", PickyHubTokenFormatter.string(summary.outputTokens))
+            card(
+                "hub.stats.usage.cacheHitRate",
+                PickyHubStatisticsPresentation.percent(summary.cacheHitRate),
+                detail: summary.cacheHitRate == nil ? nil : L10n.t(
+                    "hub.stats.usage.cacheHitRate.detail",
+                    PickyHubTokenFormatter.string(summary.cache.readTokens),
+                    PickyHubTokenFormatter.string(summary.cache.writeTokens)
+                )
+            )
         }
     }
 
-    private func card(_ label: LocalizedStringKey, _ value: Int) -> some View {
+    private func card(_ label: LocalizedStringKey, _ value: String, detail: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
             Text(label)
                 .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                 .foregroundColor(PickyHubTheme.Colors.textSecondary)
                 .pickyHubSelectableText()
-            Text(PickyHubTokenFormatter.string(value))
+            Text(value)
                 .pickyFont(size: PickyHubTheme.Typography.cardTitle, weight: .semibold)
                 .tracking(-1)
                 .monospacedDigit()
                 .foregroundColor(PickyHubTheme.Colors.textPrimary)
                 .pickyHubSelectableText()
+            if let detail {
+                Text(detail)
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                    .monospacedDigit()
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .pickyHubSelectableText()
+            }
         }
         .frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
         .padding(PickyHubTheme.Spacing.cardInset)
@@ -266,6 +310,16 @@ private struct PickyHubModelUsageTable: View {
     let models: [PickyHubModelUsage]
     @State private var viewportHeight = PickyHubTheme.Layout.tableViewportMaxHeight
 
+    private enum Width {
+        static let model: CGFloat = 170
+        static let provider: CGFloat = 116
+        static let input: CGFloat = 80
+        static let output: CGFloat = 92
+        static let cache: CGFloat = 132
+        static let hitRate: CGFloat = 70
+        static let total = model + provider + input + output + cache + hitRate + DS.Spacing.space4 * 5
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PickyHubSubsectionTitle(title: "hub.stats.usage.models.title")
@@ -275,11 +329,17 @@ private struct PickyHubModelUsageTable: View {
                         ForEach(models) { model in
                             VStack(spacing: 0) {
                                 HStack(spacing: DS.Spacing.space4) {
-                                    cell(model.model, width: 180, primary: true)
-                                    cell(model.provider, width: 135)
-                                    cell(PickyHubTokenFormatter.string(model.inputTokens), width: 100, number: true)
-                                    cell(PickyHubTokenFormatter.string(model.outputTokens), width: 120, number: true)
-                                    cell(PickyHubTokenFormatter.string(model.cacheTokens), width: 100, number: true)
+                                    cell(model.model, width: Width.model, primary: true)
+                                    cell(model.provider, width: Width.provider)
+                                    cell(PickyHubTokenFormatter.string(model.inputTokens), width: Width.input, number: true)
+                                    cell(PickyHubTokenFormatter.string(model.outputTokens), width: Width.output, number: true)
+                                    cell(cacheReadWrite(model.cache), width: Width.cache, number: true)
+                                    cell(
+                                        PickyHubStatisticsPresentation.percent(model.cache.hitRate),
+                                        width: Width.hitRate,
+                                        number: true,
+                                        emphasized: model.cache.hitRate != nil
+                                    )
                                 }
                                 if model.id != models.last?.id { Divider().overlay(PickyHubTheme.Colors.borderSoft) }
                             }
@@ -287,18 +347,19 @@ private struct PickyHubModelUsageTable: View {
                     } header: {
                         VStack(spacing: 0) {
                             HStack(spacing: DS.Spacing.space4) {
-                                heading("hub.stats.usage.models.model", width: 180)
-                                heading("hub.stats.usage.models.provider", width: 135)
-                                heading("hub.stats.usage.models.input", width: 100, number: true)
-                                heading("hub.stats.usage.models.output", width: 120, number: true)
-                                heading("hub.stats.usage.models.cache", width: 100, number: true)
+                                heading("hub.stats.usage.models.model", width: Width.model)
+                                heading("hub.stats.usage.models.provider", width: Width.provider)
+                                heading("hub.stats.usage.models.input", width: Width.input, number: true)
+                                heading("hub.stats.usage.models.output", width: Width.output, number: true)
+                                heading("hub.stats.usage.models.cacheReadWrite", width: Width.cache, number: true)
+                                heading("hub.stats.usage.models.hitRate", width: Width.hitRate, number: true)
                             }
                             Divider().overlay(PickyHubTheme.Colors.borderSoft)
                         }
                         .background(PickyHubTheme.Colors.surface)
                     }
                 }
-                .frame(width: 180 + 135 + 100 + 120 + 100 + DS.Spacing.space4 * 4)
+                .frame(width: Width.total)
                 .padding(.horizontal, PickyHubTheme.Spacing.cardInset)
                 // Clamp before observing: lazy height estimates may change as
                 // rows mount, but a full viewport must not invalidate on scroll.
@@ -309,7 +370,14 @@ private struct PickyHubModelUsageTable: View {
             .frame(height: viewportHeight)
             .clipShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous))
             .pickyHubCard(radius: PickyHubTheme.Radius.card)
+            PickyHubInlineStatus(tone: .neutral, message: L10n.t("hub.stats.usage.cacheHitRate.footnote"))
+                .padding(.top, PickyHubTheme.Spacing.related)
         }
+    }
+
+    private func cacheReadWrite(_ cache: PickyHubCacheUsage) -> String {
+        guard cache.hitRate != nil else { return PickyHubStatisticsPresentation.percent(nil) }
+        return "\(PickyHubTokenFormatter.string(cache.readTokens)) / \(PickyHubTokenFormatter.string(cache.writeTokens))"
     }
 
     private func heading(_ title: LocalizedStringKey, width: CGFloat, number: Bool = false) -> some View {
@@ -320,10 +388,10 @@ private struct PickyHubModelUsageTable: View {
             .pickyHubSelectableText()
     }
 
-    private func cell(_ value: String, width: CGFloat, primary: Bool = false, number: Bool = false) -> some View {
+    private func cell(_ value: String, width: CGFloat, primary: Bool = false, number: Bool = false, emphasized: Bool = false) -> some View {
         Text(value)
-            .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: primary ? .medium : .regular)
-            .foregroundColor(primary ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textSecondary)
+            .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: primary || emphasized ? .medium : .regular)
+            .foregroundColor(primary || emphasized ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textSecondary)
             .monospacedDigit()
             .lineLimit(primary ? nil : 1)
             .fixedSize(horizontal: false, vertical: primary)

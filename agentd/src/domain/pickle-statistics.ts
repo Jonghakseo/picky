@@ -48,7 +48,15 @@ export interface PickleUsageSample {
   project?: string;
   inputTokens: number;
   outputTokens: number;
+  /** Cache read plus cache write tokens. */
   cacheTokens: number;
+  /**
+   * The two parts of `cacheTokens`. History written before the split was
+   * recorded omits both; such samples stay separate so the cache hit rate can
+   * leave them out instead of guessing.
+   */
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
 }
 
 /** An assistant entry's Pi JSONL ID is stable when Pi forks a transcript. */
@@ -203,11 +211,15 @@ export function aggregateUsageSamples(entries: readonly PiUsageEntry[], project:
       inputTokens: 0,
       outputTokens: 0,
       cacheTokens: 0,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
     };
     current.inputTokens += entry.inputTokens;
     // Pi's Usage.reasoning is a breakdown of output, not additional output.
     current.outputTokens += entry.outputTokens;
     current.cacheTokens += entry.cacheReadTokens + entry.cacheWriteTokens;
+    current.cacheReadTokens = (current.cacheReadTokens ?? 0) + entry.cacheReadTokens;
+    current.cacheWriteTokens = (current.cacheWriteTokens ?? 0) + entry.cacheWriteTokens;
     totals.set(key, current);
   }
   return sortedUsageSamples(totals.values());
@@ -216,11 +228,27 @@ export function aggregateUsageSamples(entries: readonly PiUsageEntry[], project:
 export function mergeUsageSamples(samples: readonly PickleUsageSample[]): PickleUsageSample[] {
   const totals = new Map<string, PickleUsageSample>();
   for (const sample of samples) {
-    const key = [sample.day, sample.provider, sample.model, sample.project ?? ""].join("\u0000");
-    const current = totals.get(key) ?? { ...sample, inputTokens: 0, outputTokens: 0, cacheTokens: 0 };
+    const split = hasCacheSplit(sample);
+    // Unsplit history never merges into split samples, or its input would
+    // silently join the hit-rate denominator.
+    const key = [sample.day, sample.provider, sample.model, sample.project ?? "", split ? "split" : "unsplit"].join("\u0000");
+    const current = totals.get(key) ?? {
+      day: sample.day,
+      provider: sample.provider,
+      model: sample.model,
+      ...(sample.project ? { project: sample.project } : {}),
+      inputTokens: 0,
+      outputTokens: 0,
+      cacheTokens: 0,
+      ...(split ? { cacheReadTokens: 0, cacheWriteTokens: 0 } : {}),
+    };
     current.inputTokens += sample.inputTokens;
     current.outputTokens += sample.outputTokens;
     current.cacheTokens += sample.cacheTokens;
+    if (split) {
+      current.cacheReadTokens = (current.cacheReadTokens ?? 0) + (sample.cacheReadTokens ?? 0);
+      current.cacheWriteTokens = (current.cacheWriteTokens ?? 0) + (sample.cacheWriteTokens ?? 0);
+    }
     totals.set(key, current);
   }
   return sortedUsageSamples(totals.values());
@@ -236,7 +264,12 @@ function sortedUsageSamples(samples: Iterable<PickleUsageSample>): PickleUsageSa
     || lhs.provider.localeCompare(rhs.provider)
     || lhs.model.localeCompare(rhs.model)
     || (lhs.project ?? "").localeCompare(rhs.project ?? "")
+    || Number(hasCacheSplit(lhs)) - Number(hasCacheSplit(rhs))
   ));
+}
+
+function hasCacheSplit(sample: PickleUsageSample): boolean {
+  return sample.cacheReadTokens !== undefined && sample.cacheWriteTokens !== undefined;
 }
 
 function localDay(timestamp: PiUsageEntry["timestamp"]): string | undefined {

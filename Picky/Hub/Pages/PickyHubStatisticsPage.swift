@@ -232,7 +232,8 @@ private struct PickyHubUsageSummaryCards: View {
         let columns = Array(repeating: GridItem(.flexible(), spacing: PickyHubTheme.Spacing.field), count: PickyHubGridPolicy.columnCount(
             for: contentWidth / fontScale,
             maximum: 4,
-            spacing: PickyHubTheme.Spacing.field
+            spacing: PickyHubTheme.Spacing.field,
+            itemCount: 4
         ))
         LazyVGrid(columns: columns, spacing: PickyHubTheme.Spacing.field) {
             card("hub.stats.usage.total", summary.totalTokens)

@@ -28,7 +28,7 @@ struct PickyHubStatisticsHallOfFameTab: View {
                 PickyHubSubsectionTitle(title: "hub.stats.fame.totals.title")
                 let columns = Array(
                     repeating: GridItem(.flexible(), spacing: PickyHubTheme.Spacing.field, alignment: .top),
-                    count: PickyHubGridPolicy.columnCount(for: contentWidth / fontScale, maximum: 4, spacing: PickyHubTheme.Spacing.field)
+                    count: PickyHubGridPolicy.columnCount(for: contentWidth / fontScale, maximum: 4, spacing: PickyHubTheme.Spacing.field, itemCount: 4)
                 )
                 LazyVGrid(columns: columns, spacing: PickyHubTheme.Spacing.field) {
                     total("hub.stats.fame.totals.changedFiles", fame.allTime.changedFiles, thisMonth: fame.thisMonth.changedFiles)

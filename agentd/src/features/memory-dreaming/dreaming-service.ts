@@ -28,7 +28,12 @@ export const QUIET_MS = 15 * 60_000;
 const FIRST_RUN_LOOKBACK_MS = 7 * 24 * HOUR_MS;
 const TICK_MS = 10 * 60_000;
 const FIRST_TICK_MS = 2 * 60_000;
-const MAX_OUTPUT_TOKENS = 8_000;
+/**
+ * Output ceiling for the cleanup reply. Models with adaptive thinking (Claude 5.5) spend their thinking from this same
+ * ceiling, so it leaves room for high-effort thinking on top of a reply of up to 20 changes (about 8,000 tokens).
+ * Only the tokens a model uses are billed.
+ */
+export const MAX_OUTPUT_TOKENS = 32_000;
 const MEMORY_PROMPT_CONTENT_CHARS = 1_500;
 
 export interface MemoryDreamingMemory {

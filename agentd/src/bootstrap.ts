@@ -33,7 +33,7 @@ import { PiTextCompleter, type TextCompletionModelChoice } from "./runtime/pi-te
 import { HubStatisticsService } from "./application/hub-statistics-service.js";
 import { PickleClassifier } from "./application/pickle-classifier.js";
 import { MemoryFileStore } from "./features/memory/memory-store.js";
-import { MemoryDreamingService } from "./features/memory-dreaming/dreaming-service.js";
+import { MAX_OUTPUT_TOKENS as MEMORY_CLEANUP_MAX_OUTPUT_TOKENS, MemoryDreamingService } from "./features/memory-dreaming/dreaming-service.js";
 import { MemoryDreamingStore } from "./features/memory-dreaming/dreaming-store.js";
 import { fileConversationSources } from "./features/memory-dreaming/conversation-sources.js";
 import { isPiNpmPackageInstalled } from "./runtime/pi-installed-packages.js";
@@ -345,7 +345,7 @@ function createMemoryDreaming(
   return new MemoryDreamingService({
     memory,
     store: new MemoryDreamingStore(join(config.appSupportDir, "MemoryDreaming")),
-    completer: new PiTextCompleter({ cwd: config.mainAgentCwd, modelSelection: () => memoryCleanupModel(coreSettings, mainTasks), maxTokensCap: 8_000 }),
+    completer: new PiTextCompleter({ cwd: config.mainAgentCwd, modelSelection: () => memoryCleanupModel(coreSettings, mainTasks), maxTokensCap: MEMORY_CLEANUP_MAX_OUTPUT_TOKENS }),
     conversations: fileConversationSources(config.appSupportDir, () => hubStatistics.loadSessions()),
     isMemoryLayerInstalled: () => isPiNpmPackageInstalled(MEMORY_LAYER_PACKAGE, { cwd: config.mainAgentCwd }),
   });

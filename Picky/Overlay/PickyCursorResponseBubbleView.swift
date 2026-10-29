@@ -13,50 +13,142 @@ import Combine
 import SwiftUI
 
 struct PickyCursorResponseBubbleLayout {
-    enum Metrics {
+    struct Metrics: Equatable {
         static let maxLines: Int = 16
-        static let fontSize: CGFloat = 11
-        static let maxTextWidth: CGFloat = 302
-        static let horizontalPadding: CGFloat = 9
-        static let verticalPadding: CGFloat = 6
         static let cornerRadius: CGFloat = DS.CornerRadius.medium
 
-        static var font: NSFont {
-            .systemFont(ofSize: fontSize, weight: .medium)
+        /// The 11pt bubble Picky shipped with wrapped at 302pt. Width and padding
+        /// grow with the font so a line holds the same number of characters at
+        /// every size and the wrap points do not move when the user changes it.
+        private static let referenceFontSize: CGFloat = 11
+        private static let referenceTextWidth: CGFloat = 302
+        private static let referenceHorizontalPadding: CGFloat = 9
+        private static let referenceVerticalPadding: CGFloat = 6
+        /// Pickle message body size that `PickyMarkdownBlockSpacing.bubble` is tuned for.
+        private static let pickleBodySize: CGFloat = 13
+
+        let fontSize: CGFloat
+        let maxTextWidth: CGFloat
+        let horizontalPadding: CGFloat
+        let verticalPadding: CGFloat
+        /// Extra space between wrapped lines. SwiftUI on macOS 14 has no line-height
+        /// multiple, so the Pickle message multiple is converted to the absolute gap
+        /// it adds on top of the font's natural line height.
+        let lineSpacing: CGFloat
+        /// Gap between paragraphs, the Pickle message paragraph gap scaled to this size.
+        /// Wrapped lines inside a paragraph are already `lineSpacing` apart, so the
+        /// stack between two paragraphs adds both.
+        let paragraphSpacing: CGFloat
+
+        var font: NSFont { .systemFont(ofSize: fontSize, weight: .medium) }
+
+        static func forTextSize(_ textSize: PickyCursorBubbleTextSize) -> Metrics {
+            table[textSize] ?? Metrics(textSize: textSize)
+        }
+
+        private static let table: [PickyCursorBubbleTextSize: Metrics] = Dictionary(
+            uniqueKeysWithValues: PickyCursorBubbleTextSize.allCases.map { ($0, Metrics(textSize: $0)) }
+        )
+
+        private init(textSize: PickyCursorBubbleTextSize) {
+            let size = textSize.fontSize
+            let scale = size / Self.referenceFontSize
+            fontSize = size
+            maxTextWidth = (Self.referenceTextWidth * scale).rounded()
+            horizontalPadding = (Self.referenceHorizontalPadding * scale).rounded()
+            verticalPadding = (Self.referenceVerticalPadding * scale).rounded()
+            let naturalLineHeight = NSLayoutManager().defaultLineHeight(
+                for: .systemFont(ofSize: size, weight: .medium)
+            )
+            lineSpacing = naturalLineHeight * (PickyMarkdownInlineTextView.bubbleLineHeightMultiple - 1)
+            paragraphSpacing = PickyMarkdownBlockSpacing.bubble.paragraph * size / Self.pickleBodySize
         }
     }
 
     let sourceText: String
-    let attributedText: AttributedString
+    let textSize: PickyCursorBubbleTextSize
+    let metrics: Metrics
+    /// Paragraphs split at blank lines, already cut to the shared 16-line budget.
+    /// A blank line would otherwise render as a full empty line, twice the gap a
+    /// Pickle message leaves between paragraphs.
+    let paragraphs: [AttributedString]
     let textWidth: CGFloat
-    /// Number of visual lines the truncated text wraps to at `textWidth`. Used by the
-    /// cache to reject transient renders that are shorter than what is already shown.
+    /// Number of visual lines the truncated paragraphs wrap to at `textWidth`. Used by
+    /// the cache to reject transient renders that are shorter than what is already shown.
     let lineCount: Int
 
-    init(sourceText: String) {
+    init(sourceText: String, textSize: PickyCursorBubbleTextSize = .standard) {
         self.sourceText = sourceText
-        let renderedText = PickyBubbleMarkdown.displayString(for: sourceText)
-        let rawAttributed = PickyBubbleMarkdown.attributedText(for: sourceText)
-        let measuredWidth = PickyBubbleLayout.textWidth(
-            for: renderedText,
-            font: Metrics.font,
-            maxWidth: Metrics.maxTextWidth
-        )
+        self.textSize = textSize
+        let metrics = Metrics.forTextSize(textSize)
+        self.metrics = metrics
+        let font = metrics.font
+        let sources = Self.paragraphSources(of: sourceText)
+        let measuredWidth = sources.map { source in
+            PickyBubbleLayout.textWidth(
+                for: PickyBubbleMarkdown.displayString(for: source),
+                font: font,
+                maxWidth: metrics.maxTextWidth
+            )
+        }.max() ?? 1
         textWidth = measuredWidth
-        let truncated = PickyBubbleLayout.truncatedAttributedText(
-            rawAttributed,
-            font: Metrics.font,
-            lineSpacing: 0,
-            width: measuredWidth,
-            maxLines: Metrics.maxLines
-        )
-        attributedText = truncated
-        lineCount = PickyBubbleLayout.visualLineCount(
-            truncated,
-            font: Metrics.font,
-            lineSpacing: 0,
-            width: measuredWidth
-        )
+
+        func lines(_ text: AttributedString) -> Int {
+            PickyBubbleLayout.visualLineCount(text, font: font, lineSpacing: metrics.lineSpacing, width: measuredWidth)
+        }
+        func truncated(_ source: String, maxLines: Int) -> (text: AttributedString, wasCut: Bool) {
+            let parsed = PickyBubbleMarkdown.attributedText(for: source)
+            let text = PickyBubbleLayout.truncatedAttributedText(
+                parsed,
+                font: font,
+                lineSpacing: metrics.lineSpacing,
+                width: measuredWidth,
+                maxLines: maxLines
+            )
+            return (text, text != parsed)
+        }
+
+        var kept: [AttributedString] = []
+        var keptLineCounts: [Int] = []
+        var usedLines = 0
+        for (index, source) in sources.enumerated() {
+            let remaining = Metrics.maxLines - usedLines
+            if remaining <= 0, let lastLines = keptLineCounts.last {
+                // The budget ran out exactly at a paragraph break. Re-cut the last kept
+                // paragraph together with the next one so the bubble still ends in an
+                // ellipsis instead of silently dropping the rest.
+                kept[kept.count - 1] = truncated(sources[index - 1] + "\n" + source, maxLines: lastLines).text
+                break
+            }
+            let paragraph = truncated(source, maxLines: remaining)
+            let paragraphLines = lines(paragraph.text)
+            kept.append(paragraph.text)
+            keptLineCounts.append(paragraphLines)
+            usedLines += paragraphLines
+            if paragraph.wasCut { break }
+        }
+        paragraphs = kept
+        lineCount = usedLines
+    }
+
+    /// Splits at lines that are empty or whitespace only. Text without a blank line
+    /// stays one paragraph, so single newlines (list items, short line breaks) keep
+    /// their place inside it.
+    static func paragraphSources(of text: String) -> [String] {
+        var result: [String] = []
+        var current: [Substring] = []
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            if line.allSatisfy(\.isWhitespace) {
+                if !current.isEmpty {
+                    result.append(current.joined(separator: "\n"))
+                    current = []
+                }
+            } else {
+                current.append(line)
+            }
+        }
+        if !current.isEmpty { result.append(current.joined(separator: "\n")) }
+        return result.isEmpty ? [text] : result
     }
 }
 
@@ -74,34 +166,41 @@ final class PickyCursorResponseBubbleLayoutCache: ObservableObject {
     /// cache so steady-state renders reuse the stored layout.
     func layout(
         for sourceText: String,
-        contentIdentity: String? = nil
+        contentIdentity: String? = nil,
+        textSize: PickyCursorBubbleTextSize = .standard
     ) -> PickyCursorResponseBubbleLayout? {
         guard !sourceText.isEmpty else { return nil }
         if let cachedLayout {
             if cachedContentIdentity == contentIdentity,
+               cachedLayout.textSize == textSize,
                cachedLayout.sourceText == sourceText {
                 return cachedLayout
             }
-            let candidate = PickyCursorResponseBubbleLayout(sourceText: sourceText)
-            guard cachedContentIdentity == contentIdentity else { return candidate }
+            let candidate = PickyCursorResponseBubbleLayout(sourceText: sourceText, textSize: textSize)
+            guard cachedContentIdentity == contentIdentity,
+                  cachedLayout.textSize == textSize else { return candidate }
             return stabilized(candidate, against: cachedLayout)
         }
-        return PickyCursorResponseBubbleLayout(sourceText: sourceText)
+        return PickyCursorResponseBubbleLayout(sourceText: sourceText, textSize: textSize)
     }
 
     func update(
         for sourceText: String,
-        contentIdentity: String? = nil
+        contentIdentity: String? = nil,
+        textSize: PickyCursorBubbleTextSize = .standard
     ) {
         guard !sourceText.isEmpty else {
             clear()
             return
         }
         guard cachedContentIdentity != contentIdentity
+                || cachedLayout?.textSize != textSize
                 || cachedLayout?.sourceText != sourceText else { return }
-        let candidate = PickyCursorResponseBubbleLayout(sourceText: sourceText)
+        let candidate = PickyCursorResponseBubbleLayout(sourceText: sourceText, textSize: textSize)
+        // Line counts are only comparable at the same size; a size change replaces the layout.
         if let current = cachedLayout,
-           cachedContentIdentity == contentIdentity {
+           cachedContentIdentity == contentIdentity,
+           current.textSize == textSize {
             cachedLayout = stabilized(candidate, against: current)
         } else {
             cachedLayout = candidate
@@ -132,25 +231,28 @@ struct PickyCursorResponseBubbleView: View {
     let layout: PickyCursorResponseBubbleLayout
 
     var body: some View {
-        Text(layout.attributedText)
-            .font(.system(size: PickyCursorResponseBubbleLayout.Metrics.fontSize, weight: .medium))
-            .foregroundColor(.white)
-            .multilineTextAlignment(.leading)
-            .lineLimit(PickyCursorResponseBubbleLayout.Metrics.maxLines)
-            .truncationMode(.tail)
-            .frame(width: layout.textWidth, alignment: .leading)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, PickyCursorResponseBubbleLayout.Metrics.horizontalPadding)
-            .padding(.vertical, PickyCursorResponseBubbleLayout.Metrics.verticalPadding)
-            .background(
-                RoundedRectangle(cornerRadius: PickyCursorResponseBubbleLayout.Metrics.cornerRadius, style: .continuous)
-                    .fill(DS.Colors.overlayCursorBlue)
-                    .shadow(color: Color.black.opacity(0.28), radius: 12, x: 0, y: 4)
-                    .shadow(color: DS.Colors.overlayCursorBlue.opacity(0.48), radius: 8, x: 0, y: 0)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: PickyCursorResponseBubbleLayout.Metrics.cornerRadius, style: .continuous)
-                    .stroke(Color.white.opacity(0.38), lineWidth: 0.8)
-            )
+        let metrics = layout.metrics
+        let shape = RoundedRectangle(cornerRadius: PickyCursorResponseBubbleLayout.Metrics.cornerRadius, style: .continuous)
+        VStack(alignment: .leading, spacing: metrics.lineSpacing + metrics.paragraphSpacing) {
+            ForEach(Array(layout.paragraphs.enumerated()), id: \.offset) { _, paragraph in
+                Text(paragraph)
+                    .lineSpacing(metrics.lineSpacing)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .font(.system(size: metrics.fontSize, weight: .medium))
+        .foregroundColor(.white)
+        .multilineTextAlignment(.leading)
+        .frame(width: layout.textWidth, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, metrics.horizontalPadding)
+        .padding(.vertical, metrics.verticalPadding)
+        .background(
+            shape
+                .fill(DS.Colors.overlayCursorBlue)
+                .shadow(color: Color.black.opacity(0.28), radius: 12, x: 0, y: 4)
+                .shadow(color: DS.Colors.overlayCursorBlue.opacity(0.48), radius: 8, x: 0, y: 0)
+        )
+        .overlay(shape.stroke(Color.white.opacity(0.38), lineWidth: 0.8))
     }
 }

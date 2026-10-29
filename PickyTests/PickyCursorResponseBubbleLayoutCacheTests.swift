@@ -102,4 +102,50 @@ struct PickyCursorResponseBubbleLayoutCacheTests {
         let cache = PickyCursorResponseBubbleLayoutCache()
         #expect(cache.layout(for: "") == nil)
     }
+
+    // Changing the text size in Settings while a reply is on screen must redraw it at the
+    // new size. Line counts at different sizes are not comparable, so the append-only
+    // stabilization must not keep the larger (more lines) layout of the old size.
+    @Test func textSizeChangeReplacesShownLayoutEvenWhenItWrapsToFewerLines() {
+        let cache = PickyCursorResponseBubbleLayoutCache()
+        cache.update(for: fourLineAnswer, contentIdentity: "reply-1", textSize: .extraLarge)
+
+        let layout = cache.layout(for: fourLineAnswer, contentIdentity: "reply-1", textSize: .small)
+        cache.update(for: fourLineAnswer, contentIdentity: "reply-1", textSize: .small)
+
+        #expect(layout?.textSize == .small)
+        #expect(cache.layout(for: fourLineAnswer, contentIdentity: "reply-1", textSize: .small)?.textSize == .small)
+    }
+
+    // Blank lines separate paragraphs; each paragraph renders on its own with the Pickle
+    // paragraph gap instead of an empty full-height line.
+    @Test func blankLinesSplitParagraphsWhileSingleNewlinesStayInside() {
+        let layout = PickyCursorResponseBubbleLayout(sourceText: "결과예요.\n\n- 빌드 통과\n- 테스트 통과\n \n진행할까요?")
+
+        #expect(layout.paragraphs.map { String($0.characters) } == ["결과예요.", "- 빌드 통과\n- 테스트 통과", "진행할까요?"])
+    }
+
+    // The 16-line cap applies to the whole bubble, not to each paragraph, and dropped
+    // content still ends in an ellipsis.
+    @Test func lineBudgetSpansParagraphs() {
+        let text = (1...30).map { "단락 \($0): 몇 줄로 넘어갈 수 있는 긴 한국어 문장이에요." }.joined(separator: "\n\n")
+
+        for textSize in PickyCursorBubbleTextSize.allCases {
+            let layout = PickyCursorResponseBubbleLayout(sourceText: text, textSize: textSize)
+
+            #expect(layout.lineCount <= PickyCursorResponseBubbleLayout.Metrics.maxLines)
+            #expect(layout.paragraphs.count < 30)
+            #expect(layout.paragraphs.last.map { String($0.characters).hasSuffix("\u{2026}") } == true)
+        }
+    }
+
+    // When the budget ends exactly at a paragraph break, the rest must still be signalled.
+    @Test func budgetEndingAtParagraphBreakStillEndsInEllipsis() {
+        let text = (1...20).map { "짧은 줄 \($0)" }.joined(separator: "\n\n")
+
+        let layout = PickyCursorResponseBubbleLayout(sourceText: text)
+
+        #expect(layout.lineCount <= PickyCursorResponseBubbleLayout.Metrics.maxLines)
+        #expect(layout.paragraphs.last.map { String($0.characters).hasSuffix("\u{2026}") } == true)
+    }
 }

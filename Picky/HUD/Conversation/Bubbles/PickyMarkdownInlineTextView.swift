@@ -479,7 +479,9 @@ extension PickyMarkdownInlineTextView {
     /// Hangul fills more of the em than Latin lowercase, so it needs extra
     /// leading to keep wrapped lines distinct. The 1.30x multiplier leaves
     /// more room between lines without changing font sizes or block gaps.
-    private static let bubbleLineHeightMultiple: CGFloat = 1.30
+    /// The cursor reply bubble reads with the same rhythm (see
+    /// `PickyCursorResponseBubbleLayout.Metrics`).
+    static let bubbleLineHeightMultiple: CGFloat = 1.30
 
     /// Break Hangul at spaces, the way Korean is read, instead of between any
     /// two syllables ("한곳에/서"). `boundingRect` honors this strategy, so the

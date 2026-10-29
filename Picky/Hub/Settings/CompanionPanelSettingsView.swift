@@ -219,9 +219,9 @@ struct CompanionPanelSettingsView: View {
                 )
                 toggleRow(
                     "settings.cursorBubbles.toggle.pickyReply",
-                    isOn: $viewModel.settings.overlayBubbles.showPickyResponseBubble,
-                    showsDivider: false
+                    isOn: $viewModel.settings.overlayBubbles.showPickyResponseBubble
                 )
+                responseBubbleTextSizeRow
             }
 
             if presentation.includesOverlayNotificationControls {
@@ -774,6 +774,45 @@ struct CompanionPanelSettingsView: View {
         Text(l10n: text)
             .font(PickyHUDTypography.labelSemibold)
             .foregroundColor(PickyHubTheme.Colors.textPrimary)
+    }
+
+    /// Text size of the cursor reply bubble, with the real bubble drawn below so a
+    /// change is visible without waiting for the next reply.
+    private var responseBubbleTextSizeRow: some View {
+        let isEnabled = viewModel.settings.overlayBubbles.showPickyResponseBubble
+        let textSize = viewModel.settings.overlayBubbles.responseTextSize
+        return VStack(alignment: .leading, spacing: 0) {
+            PickyHubSettingsRow(
+                title: "settings.cursorBubbles.textSize",
+                detail: "settings.cursorBubbles.textSize.detail",
+                showsDivider: false
+            ) {
+                PickyHubMenuPicker(
+                    title: L10n.t("settings.cursorBubbles.textSize"),
+                    selection: $viewModel.settings.overlayBubbles.responseTextSize,
+                    options: PickyCursorBubbleTextSize.allCases.map { .init(value: $0, title: L10n.t($0.titleKey)) }
+                )
+                .pickyHubSettingsMenuWidth()
+                .disabled(!isEnabled)
+            }
+            PickyCursorResponseBubbleView(
+                layout: PickyCursorResponseBubbleLayout(
+                    sourceText: L10n.t("settings.cursorBubbles.textSize.preview"),
+                    textSize: textSize
+                )
+            )
+            .padding(.vertical, PickyHubTheme.Spacing.field)
+            .padding(.horizontal, PickyHubTheme.Spacing.field)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous)
+                    .fill(Color.primary.opacity(0.05))
+            )
+            .padding(.horizontal, PickyHubTheme.Spacing.rowHorizontal)
+            .padding(.bottom, PickyHubTheme.Spacing.rowVertical)
+            .accessibilityHidden(true)
+        }
+        .opacity(isEnabled ? 1 : PickyHubTheme.Control.disabledOpacity)
     }
 
     private func toggleRow(

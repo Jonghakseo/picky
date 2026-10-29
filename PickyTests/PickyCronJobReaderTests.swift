@@ -33,6 +33,47 @@ struct PickyCronJobReaderTests {
         #expect(job.scheduleText == "0 9 * * *")
     }
 
+    /// The 2026-10 orphan case: a session job whose worktree was deleted kept failing its guard every
+    /// five minutes with no run log, and the calendar showed it as a healthy upcoming job.
+    @Test func flagsEnabledJobsThatCannotRunAndLeavesHealthyOnesAlone() throws {
+        let scratch = try ScratchCronStore()
+        let existing = scratch.root.appendingPathComponent("work", isDirectory: true)
+        try FileManager.default.createDirectory(at: existing, withIntermediateDirectories: true)
+        let missing = scratch.root.appendingPathComponent("deleted-worktree").path
+        func job(_ id: String, cwd: String, enabled: Bool = true, extra: String = "") -> String {
+            #"{"id":"\#(id)","name":"\#(id)","enabled":\#(enabled),"kind":"cron","schedule":"*/5 * * * *","cwd":"\#(cwd)","nextRunAt":"2026-10-29T06:30:00Z"\#(extra)}"#
+        }
+        let failingGuard = #","guard":"gh pr checks 6150","lastGuardAt":"2026-10-29T06:20:00Z","lastGuardError":"guard exited with code 4: gh auth login","guardErrorStreak":3,"guardErrorSince":"2026-10-29T06:00:00Z""#
+        try scratch.write("""
+            {"version":2,"jobs":[
+              \(job("orphan", cwd: missing, extra: #","scope":"session","guard":"/tmp/guard.sh","lastGuardAt":"2026-10-29T06:25:07.402Z","lastGuardError":"guard spawn failed: spawn /bin/sh ENOENT","guardErrorStreak":311,"guardErrorSince":"2026-10-28T04:10:23.084Z""#)),
+              \(job("guard-failing", cwd: existing.path, extra: failingGuard)),
+              \(job("guard-flaky", cwd: existing.path, extra: failingGuard.replacingOccurrences(of: "\"guardErrorStreak\":3", with: "\"guardErrorStreak\":2"))),
+              \(job("paused-orphan", cwd: missing, enabled: false)),
+              \(job("healthy", cwd: existing.path))
+            ],"history":[\(job("finished", cwd: missing, enabled: false))]}
+            """)
+
+        guard case .jobs(let jobs) = scratch.reader().read() else {
+            Issue.record("Expected decoded Cron jobs")
+            return
+        }
+        let blockers = Dictionary(uniqueKeysWithValues: jobs.map { ($0.id, $0.blocker) })
+        let orphan = try #require(blockers["orphan"] ?? nil)
+        #expect(orphan.reason == .missingFolder)
+        #expect(orphan.cwd == missing)
+        #expect(orphan.streak == 311)
+        #expect(orphan.lastError == "guard spawn failed: spawn /bin/sh ENOENT")
+        #expect(orphan.since == PickyCronJobReader.parseDate("2026-10-28T04:10:23.084Z"))
+        let failing = try #require(blockers["guard-failing"] ?? nil)
+        #expect(failing.reason == .failingGuard)
+        #expect(failing.guardCommand == "gh pr checks 6150")
+        #expect(failing.streak == 3)
+        for id in ["guard-flaky", "paused-orphan", "healthy", "finished"] {
+            #expect((blockers[id] ?? nil) == nil, "\(id) must not be flagged")
+        }
+    }
+
     @Test func readsV2ActiveJobsAndHistory() throws {
         let scratch = try ScratchCronStore()
         try scratch.write(

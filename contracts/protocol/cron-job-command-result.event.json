@@ -1,0 +1,10 @@
+{
+  "id": "event-cron-job-command-result",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-10-29T06:40:00.000Z",
+  "type": "cronJobCommandResult",
+  "commandId": "cmd-remove-cron-job",
+  "ok": false,
+  "errorCode": "running",
+  "errorMessage": "Cron job \"pr6128-watch\" is running; try again after it finishes"
+}

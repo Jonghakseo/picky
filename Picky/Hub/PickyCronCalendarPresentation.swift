@@ -12,6 +12,8 @@ struct PickyCronCalendarGroup: Identifiable {
 /// recurring-jobs line in the month grid or one cell of the job matrix.
 enum PickyCronCalendarDayStatus: Equatable {
     case succeeded, failed, mixed, executed, scheduled, projected
+    /// A planned run of a job whose working folder or guard keeps it from running.
+    case blocked
 }
 
 /// A job row in the job matrix with its occurrences keyed by start of day.
@@ -71,6 +73,7 @@ enum PickyCronCalendarPresentation {
         case .executed: "clock.arrow.circlepath"
         case .scheduled: "clock"
         case .projected: "repeat"
+        case .blocked: "exclamationmark.triangle"
         }
     }
 
@@ -82,6 +85,7 @@ enum PickyCronCalendarPresentation {
         case .executed: L10n.t("hub.calendar.executed")
         case .scheduled: L10n.t("hub.calendar.scheduled")
         case .projected: L10n.t("hub.calendar.estimated")
+        case .blocked: L10n.t("hub.calendar.blocked")
         }
     }
 
@@ -111,7 +115,20 @@ enum PickyCronCalendarPresentation {
         }
         .sorted { $0.order.precedes($1.order) }
         .map(\.row)
-        return rows.filter { isRepeating($0.job) } + rows.filter { !isRepeating($0.job) }
+        // A blocked job leads its section so the problem is the first thing in the matrix.
+        let ordered = rows.filter { $0.job.blocker != nil } + rows.filter { $0.job.blocker == nil }
+        return ordered.filter { isRepeating($0.job) } + ordered.filter { !isRepeating($0.job) }
+    }
+
+    /// One matrix cell. A blocked job's guard failures leave no run log, so the days its failure
+    /// streak covers show as failed and its planned runs as blocked instead of scheduled.
+    static func jobDayStatus(_ row: PickyCronCalendarJobRow, day: Date, now: Date, calendar: Calendar) -> PickyCronCalendarDayStatus? {
+        let events = row.occurrencesByDay[day] ?? []
+        guard let blocker = row.job.blocker else { return dayStatus(events) }
+        let today = calendar.startOfDay(for: now)
+        if let since = blocker.since, day >= calendar.startOfDay(for: since), day <= today { return .failed }
+        if events.contains(where: { $0.kind != .actual }) { return .blocked }
+        return dayStatus(events)
     }
 
     private struct RowOrder {
@@ -153,10 +170,10 @@ enum PickyCronCalendarPresentation {
     }
 
     /// The earliest planned run at or after `now` across enabled jobs, independent
-    /// of the visible period.
+    /// of the visible period. A blocked job is skipped: its next planned run will not happen.
     static func nextRun(jobs: [PickyCronJobPresentation], now: Date) -> (job: PickyCronJobPresentation, date: Date)? {
         jobs.compactMap { job -> (job: PickyCronJobPresentation, date: Date)? in
-            guard job.enabled else { return nil }
+            guard job.enabled, job.blocker == nil else { return nil }
             let date = job.nextRunAt ?? (job.schedule == nil ? PickyCronJobReader.parseDate(job.runAtText) : nil)
             guard let date, date >= now else { return nil }
             return (job, date)

@@ -1,6 +1,582 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "hub.calendar.blocked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blocked"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "실행 막힘"
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.count": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blocked · %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "실행 막힘 %lld개"
+          }
+        }
+      }
+    },
+    "hub.calendar.attention.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scheduled jobs that need attention · %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "확인이 필요한 예약 %lld개"
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.missingFolder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't run because its working folder is missing"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업 폴더가 없어 실행하지 못하고 있어요"
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.failingGuard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its pre-run check keeps failing"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "실행 전 확인 명령이 계속 실패하고 있어요"
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.short.missingFolder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder missing"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업 폴더 없음"
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.short.failingGuard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check failing"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "확인 명령 실패"
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.streakCount": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld failures in a row"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld번 연속 실패"
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.streak": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failing since %1$@ · %2$lld in a row"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@부터 %2$lld번 연속"
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.lastCheck": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last checked %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "마지막 확인 %@"
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.noRuns": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No runs recorded"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "실행 기록 없음"
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.folder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업 폴더"
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.missingBadge": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "없음"
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.error": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Error"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "오류"
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.command": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "확인 명령"
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.folderHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An empty folder lets the job run again from its next check. Deleted files and git worktrees are not restored."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "빈 폴더를 만들면 다음 확인부터 다시 실행해요. 지워진 파일과 git worktree는 복구되지 않아요."
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.guardHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once the cause is fixed, the job runs again at its next check."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원인을 고치면 다음 확인에서 자동으로 다시 실행해요."
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.askHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asking sends this job's settings and latest error to %1$@ in the conversation."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원인 묻기는 이 예약의 설정과 최근 오류를 %1$@ 대화로 보내요."
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.ask": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask %1$@ why"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@에게 원인 묻기"
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.createFolder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recreate folder and resume"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "빈 폴더 만들고 재개"
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.delete": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete job"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예약 삭제"
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.openDetail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show details"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자세히 보기"
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.folderCreated": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder created. Waiting for the next check."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "빈 폴더를 만들었어요. 다음 확인 결과를 기다리고 있어요."
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.folderIsFile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A file already exists at that path."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "같은 경로에 파일이 있어요."
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.folderFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't create the folder. %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "폴더를 만들지 못했어요. %@"
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.askFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't send the message. %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메시지를 보내지 못했어요. %@"
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.deleteFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't delete the job. %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예약을 삭제하지 못했어요. %@"
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.deleteRunning": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The job is running. Try again after it finishes."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예약이 실행 중이에요. 끝난 뒤 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.deleteGone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The job was already deleted."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미 삭제된 예약이에요."
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.daemonUnavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky's background service didn't respond. Try again shortly."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky 백그라운드 서비스가 응답하지 않았어요. 잠시 후 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.createFolder.confirm.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recreate the working folder?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업 폴더를 다시 만들까요?"
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.createFolder.confirm.message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creates an empty folder at %1$@ so “%2$@” can run again. Deleted files and git worktrees are not restored, so the job may fail again if its instructions rely on them."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 위치에 빈 폴더를 만들고 ‘%2$@’ 예약을 이어가요. 지워진 파일과 git worktree는 복구되지 않아서, 지침이 그 파일을 쓰면 다시 실패할 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.createFolder.confirm.action": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create folder"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "빈 폴더 만들기"
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.delete.confirm.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete “%@”?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘%@’ 예약을 삭제할까요?"
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.delete.confirm.message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The job will no longer run. Its linked conversation and past runs stay. You can't undo this."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 예약은 더 이상 실행되지 않아요. 연결된 대화와 지난 실행 기록은 남고, 삭제한 예약은 되돌릴 수 없어요."
+          }
+        }
+      }
+    },
+    "hub.calendar.blocked.ask.request": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Cron job in the Picky calendar keeps failing before it runs. Find out why and tell me how to fix it. Ask me before you change or delete the job."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky 예약 캘린더에서 실행되지 않는 Cron 예약의 원인을 확인해 줘. 원인과 고칠 방법을 알려 주고, 예약을 바꾸거나 지우기 전에는 먼저 물어봐 줘."
+          }
+        }
+      }
+    },
     "dock.pin.pin": {
       "localizations": {
         "en": {

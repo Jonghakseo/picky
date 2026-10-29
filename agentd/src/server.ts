@@ -43,6 +43,7 @@ import { DeviceControlBroker } from "./features/device-control/device-control-br
 import { deviceControlCommandHandlers } from "./features/device-control/handlers.js";
 import { mainQuestionCommandHandlers } from "./features/device-control/main-question-handlers.js";
 import { coreSettingsCommandHandlers } from "./features/core-settings/handlers.js";
+import { cronJobsCommandHandlers } from "./features/cron-jobs/handlers.js";
 import type { CoreSettingsStore } from "./features/core-settings/core-settings-store.js";
 import { CoreSettingsService } from "./features/core-settings/core-settings-service.js";
 import { isCliCoreSettingKey } from "./features/core-settings/cli-exposure.js";
@@ -997,6 +998,11 @@ export class AgentdServer {
       ...alarmsCommandHandlers({
         socket: ws,
         alarms: this.options.alarms,
+        send: (socket, event) => { this.send(socket, event); },
+      }),
+      ...cronJobsCommandHandlers({
+        socket: ws,
+        cronJobs: { remove: (jobId) => this.packageOperations.removeCronJob(jobId) },
         send: (socket, event) => { this.send(socket, event); },
       }),
     };

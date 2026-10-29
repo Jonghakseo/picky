@@ -42,11 +42,36 @@ struct PickyCronJobPresentation: Equatable, Identifiable {
     /// Session-scoped jobs deliver into one Pi session. `nil` for user and
     /// project jobs, which run in their own process.
     var sessionTarget: PickyCronSessionTarget? = nil
+    /// Why an enabled job keeps failing before it can run. `nil` when nothing blocks it.
+    var blocker: PickyCronJobBlocker? = nil
 
     var scheduleText: String? {
         if let schedule, !schedule.isEmpty { return schedule }
         return runAtText
     }
+}
+
+/// An enabled job that cannot run: its working folder is gone, or its guard keeps failing.
+/// Guard failures leave no run log, so without this the calendar shows such a job as merely scheduled.
+struct PickyCronJobBlocker: Equatable {
+    enum Reason: Equatable {
+        /// The job's `cwd` no longer exists, typically a git worktree removed after its PR merged.
+        case missingFolder
+        /// The guard command failed `guardFailureThreshold` times in a row.
+        case failingGuard
+    }
+
+    /// Matches the Cron extension's own session banner (`GUARD_ERROR_BANNER_STREAK`).
+    static let guardFailureThreshold = 3
+
+    let reason: Reason
+    let cwd: String?
+    let guardCommand: String?
+    let lastError: String?
+    /// Consecutive guard failures. 0 when the job has no guard or Cron did not count.
+    let streak: Int
+    let since: Date?
+    let lastCheck: Date?
 }
 
 /// The Pi session a `scope: "session"` job delivers into.
@@ -91,6 +116,12 @@ struct PickyCronJobReader {
         let scope: String?
         let sessionId: String?
         let sessionFile: String?
+        let cwd: String?
+        let `guard`: String?
+        let lastGuardAt: String?
+        let lastGuardError: String?
+        let guardErrorStreak: Int?
+        let guardErrorSince: String?
     }
 
     private let preferences: PickyPiInstallationPreferences?
@@ -159,8 +190,15 @@ struct PickyCronJobReader {
         }
 
         let root = url.deletingLastPathComponent()
+        let activeIDs = Set(store.jobs.map(\.id))
         let jobs = storedJobs.map { stored in
             var job = Self.project(stored)
+            if activeIDs.contains(stored.id) {
+                job.blocker = Self.blocker(stored, directoryExists: { path in
+                    var isDirectory: ObjCBool = false
+                    return fileManager.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
+                })
+            }
             if let path = job.lastRunLog {
                 let expected = root.appendingPathComponent("runs").appendingPathComponent(job.id)
                 if !path.hasPrefix("/") || path.contains("\0") || path.split(separator: "/").contains("..")
@@ -276,6 +314,26 @@ struct PickyCronJobReader {
             sessionTarget: job.scope == "session" && (job.sessionId != nil || job.sessionFile != nil)
                 ? PickyCronSessionTarget(sessionId: job.sessionId, sessionFile: job.sessionFile)
                 : nil
+        )
+    }
+
+    private static func blocker(_ job: Job, directoryExists: (String) -> Bool) -> PickyCronJobBlocker? {
+        guard job.enabled, job.running != true else { return nil }
+        let guardCommand = job.guard.flatMap { $0.isEmpty ? nil : $0 }
+        let streak = guardCommand == nil ? 0 : max(0, job.guardErrorStreak ?? 0)
+        let reason: PickyCronJobBlocker.Reason
+        if let cwd = job.cwd, cwd.hasPrefix("/"), !directoryExists(cwd) {
+            reason = .missingFolder
+        } else if streak >= PickyCronJobBlocker.guardFailureThreshold {
+            reason = .failingGuard
+        } else {
+            return nil
+        }
+        return PickyCronJobBlocker(
+            reason: reason, cwd: job.cwd, guardCommand: guardCommand,
+            lastError: streak > 0 ? job.lastGuardError : nil, streak: streak,
+            since: streak > 0 ? parseDate(job.guardErrorSince) : nil,
+            lastCheck: parseDate(job.lastGuardAt)
         )
     }
 

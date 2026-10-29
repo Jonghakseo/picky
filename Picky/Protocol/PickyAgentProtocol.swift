@@ -97,8 +97,8 @@ struct PickyCommandEnvelope: Codable, Equatable {
     var action: PickyCommandAction?
     /// `controlMainTask` / `resolveMainDelegation` targets. See PickyMainTaskProtocol.swift.
     var taskId: String?, decisionId: String?, choice: PickyMainDelegationChoice?
-    /// `setMainTaskModelPresets` payload; `removeAlarm` / `snoozeAlarm` target and length (PickyAlarmProtocol.swift).
-    var taskModelPresets: PickyMainTaskModelPresets?, alarmId: String?, minutes: Int?
+    /// `setMainTaskModelPresets` payload; `removeAlarm` / `snoozeAlarm` target and length (PickyAlarmProtocol.swift); `removeCronJob` target (PickyCronJobsProtocol.swift).
+    var taskModelPresets: PickyMainTaskModelPresets?, alarmId: String?, minutes: Int?, cronJobId: String?
     var pickleAction: PickyPickleCLIAction?
     var groupId: String?
     /// `createEmptyPickleSession`: the dock group the new Pickle joins; the Host places it before the Pickle exists.
@@ -422,7 +422,7 @@ enum PickyCommandType: String, Codable, Equatable {
     case getHubStatistics, resetHubStatistics, configureHubStatistics, getUsageLimits, listMemories, saveMemory, deleteMemory, getMemoryDreaming, setMemoryDreamingEnabled, runMemoryDreaming, cancelMemoryDreaming, applyMemoryDreamingProposal, discardMemoryDreamingProposal, undoMemoryDreaming
     case controlMainTask, resolveMainDelegation
     case setMainTaskModelPresets, getMainTaskModelPresets
-    case addAlarm, listAlarms, removeAlarm, snoozeAlarm // the app sends remove/snooze; add/list come from the CLI
+    case addAlarm, listAlarms, removeAlarm, snoozeAlarm, removeCronJob // alarms: the app sends remove/snooze, add/list come from the CLI
     /// `picky-debug` channel. `completeDebugApp` and `publishDebugTrace` are the
     /// only two the app sends; `debugApp` and `readDebugTrace` are CLI-originated
     /// and listed so shared protocol fixtures and logs decode on both ends.
@@ -477,7 +477,7 @@ enum PickyEvent: Equatable {
     case mainTasksUpdated(PickyMainTasksSnapshot)
     /// Answer to `getMainTaskModelPresets`. `automatic` is nil until the main agent starts.
     case mainTaskModelPresets(automatic: PickyMainTaskAutomaticModels?)
-    case alarmsUpdated([PickyAlarm]), alarmCommandResult(commandId: String) // the app reads the list from `alarmsUpdated`
+    case alarmsUpdated([PickyAlarm]), alarmCommandResult(commandId: String), cronJobCommandResult(PickyCronJobCommandResult) // alarms: the list comes from `alarmsUpdated`
     case sessionRuntimeOptionsSnapshot(sessionId: String, requestId: String, models: [PickySessionRuntimeModelOption], allModels: [PickySessionRuntimeModelOption]?, globalScope: PickyRuntimeModelScope?, projectScope: PickyRuntimeModelScope?, effectiveScope: PickyRuntimeModelScope?, thinkingLevels: [PickyMainAgentThinkingLevel], currentModel: PickySessionRuntimeModelIdentity?)
     case piOAuthStatus(PickyPiOAuthStatusEvent)
     case piOAuthUrlRequested(PickyPiOAuthUrlRequestEvent)
@@ -591,6 +591,7 @@ enum PickyEvent: Equatable {
         case "mainTasksUpdated": return .mainTasksUpdated(try PickyMainTasksSnapshot(from: decoder))
         case "alarmsUpdated": return .alarmsUpdated(try PickyAlarmsUpdatedPayload(from: decoder).alarms)
         case "alarmCommandResult": return .alarmCommandResult(commandId: try PickyAlarmCommandResultPayload(from: decoder).commandId)
+        case "cronJobCommandResult": return .cronJobCommandResult(try PickyCronJobCommandResult(from: decoder))
         case "mainTaskModelPresets":
             return .mainTaskModelPresets(automatic: try PickyMainTaskModelPresetsPayload(from: decoder).automatic)
         case "sessionRuntimeOptionsSnapshot":

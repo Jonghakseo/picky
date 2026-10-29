@@ -158,6 +158,7 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
       return { commandId: command.id, type: command.type, name: command.name, enabled: command.enabled === undefined ? undefined : (command.enabled ? 1 : 0), pickyScope: command.pickyScope };
     case "removeMcpServer": case "signInMcpServer": case "signOutMcpServer":
       return { commandId: command.id, type: command.type, name: command.name };
+    case "removeCronJob": return { commandId: command.id, type: command.type, cronJobId: command.cronJobId };
     case "inspectPackageConflicts": return { commandId: command.id, type: command.type, sources: command.sources.length };
     case "listPluginResources": return { commandId: command.id, type: command.type, hasFolder: command.cwd ? 1 : 0 };
     case "setPluginResourceEnabled":
@@ -296,6 +297,7 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
       return { eventId: event.id, type: event.type, commandId: event.commandId, automatic: event.automatic ? 1 : 0 };
     case "alarmsUpdated": case "alarmCommandResult": return { eventId: event.id, type: event.type, commandId: event.type === "alarmCommandResult" ? event.commandId : undefined, alarms: event.alarms.length };
     case "mcpServerList": return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, servers: event.servers.length, configErrors: event.configErrors.length };
+    case "cronJobCommandResult": return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, errorCode: event.errorCode };
     case "mcpServerOperationCompleted":
       return { eventId: event.id, type: event.type, requestId: event.requestId, operation: event.operation, name: event.name, ok: event.ok ? 1 : 0, errorCode: event.errorCode };
     case "packageUpdatesAvailable": return { eventId: event.id, type: event.type, commandId: event.commandId, sources: event.sources.length };

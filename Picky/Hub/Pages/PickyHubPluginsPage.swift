@@ -21,6 +21,7 @@ struct PickyHubPluginsPage: View {
     @State private var folderChoices: [String] = []
     @StateObject private var mcpServers: PickyHubMcpServersViewModel
     @StateObject private var memory: PickyHubMemoryViewModel
+    @StateObject private var memoryDreaming: PickyHubMemoryDreamingViewModel
 
     /// Extensions and skills: recommended catalog cards, then everything installed, then what one
     /// project folder adds. MCP servers come from Pi's `mcp.json`.
@@ -61,6 +62,7 @@ struct PickyHubPluginsPage: View {
         _catalog = ObservedObject(wrappedValue: dependencies.pluginCatalog)
         _mcpServers = StateObject(wrappedValue: PickyHubMcpServersViewModel(client: dependencies.agentClient))
         _memory = StateObject(wrappedValue: PickyHubMemoryViewModel(client: dependencies.agentClient))
+        _memoryDreaming = StateObject(wrappedValue: PickyHubMemoryDreamingViewModel(client: dependencies.agentClient))
     }
 
     private var gridColumns: [GridItem] {
@@ -122,7 +124,7 @@ struct PickyHubPluginsPage: View {
                     if let kind = section.installedKind {
                         pluginsSection(kind, scrollProxy: proxy)
                     } else if section == .memory {
-                        PickyHubMemorySection(model: memory, catalog: catalog, modalHost: modalHost)
+                        PickyHubMemorySection(model: memory, dreaming: memoryDreaming, catalog: catalog, modalHost: modalHost)
                     } else {
                         PickyHubMcpServersSection(model: mcpServers)
                     }

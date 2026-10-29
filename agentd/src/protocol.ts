@@ -15,6 +15,7 @@ import { usageLimitsCommandSchemas, usageLimitsEventSchemas } from "./features/u
 import { memoryCommandSchemas, memoryEventSchemas } from "./features/memory/schema.js";
 import { mainTasksCommandSchemas, mainTasksEventSchemas } from "./features/main-tasks/schema.js";
 import { alarmsCommandSchemas, alarmsEventSchemas } from "./features/alarms/schema.js";
+import { memoryDreamingCommandSchemas, memoryDreamingEventSchemas } from "./features/memory-dreaming/schema.js";
 import { debugCommandSchemas, debugEventSchemas, refineDebugCommand } from "./features/debug/schema.js";
 import { deviceControlCommandSchemas, deviceControlEventSchemas } from "./features/device-control/schema.js";
 
@@ -988,6 +989,7 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   ...hubCommandSchemas,
   ...usageLimitsCommandSchemas,
   ...memoryCommandSchemas,
+  ...memoryDreamingCommandSchemas,
   ...mainTasksCommandSchemas,
   ...alarmsCommandSchemas,
   ...debugCommandSchemas,
@@ -1161,6 +1163,7 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
   ...hubEventSchemas,
   ...usageLimitsEventSchemas,
   ...memoryEventSchemas,
+  ...memoryDreamingEventSchemas,
   ...mainTasksEventSchemas,
   ...alarmsEventSchemas,
   ...packageEventSchemas,

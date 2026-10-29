@@ -1,0 +1,90 @@
+//
+//  PickyHubMemoryDreamingTests.swift
+//  PickyTests
+//
+
+import Foundation
+import Testing
+@testable import Picky
+
+@MainActor
+struct PickyHubMemoryDreamingTests {
+    private func fixture(_ name: String) throws -> Data {
+        try Data(contentsOf: #require(fixtureURLs(in: "contracts/protocol").first { $0.lastPathComponent == name }))
+    }
+
+    @Test func cleanupWireMessagesMatchTheSharedFixtures() throws {
+        let decoder = JSONDecoder.pickyAgentProtocolDecoder()
+        let envelope = try decoder.decode(PickyEventEnvelope.self, from: fixture("memory-dreaming-state.event.json"))
+        guard case .memoryDreamingState(let event) = envelope.event else { Issue.record("memoryDreamingState did not decode"); return }
+        let proposal = try #require(event.state.proposal)
+        #expect(event.commandId == "cmd-get-memory-dreaming")
+        #expect(proposal.changes.map(\.changeKind) == [.merge, .add])
+        #expect(proposal.changes.map(\.stale) == [true, false])
+        #expect(proposal.changes.first?.removes.count == 2)
+        #expect(event.state.undo?.source == "auto")
+
+        for name in ["apply-memory-dreaming-proposal.request.json", "set-memory-dreaming-enabled.request.json", "undo-memory-dreaming.request.json"] {
+            let data = try fixture(name)
+            let command = try decoder.decode(PickyCommandEnvelope.self, from: data)
+            let reencoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(command)) as? NSDictionary
+            #expect(reencoded == (try JSONSerialization.jsonObject(with: data) as? NSDictionary), "\(name) must round-trip unchanged")
+        }
+    }
+
+    @Test func statusLineFollowsTheCleanupState() throws {
+        let decoder = JSONDecoder.pickyAgentProtocolDecoder()
+        guard case .memoryDreamingState(let event) = try decoder.decode(PickyEventEnvelope.self, from: fixture("memory-dreaming-state.event.json")).event else {
+            Issue.record("fixture did not decode"); return
+        }
+        let pending = PickyMemoryDreamingStatus.of(event.state)
+        let summary = "\(L10n.t("hub.memory.dreaming.kind.merge")) 1 · \(L10n.t("hub.memory.dreaming.kind.add")) 1"
+        #expect(pending == .pending(count: 2, summary: summary))
+
+        let afterReview = Self.state(from: event.state, proposal: nil)
+        guard case .undoable = PickyMemoryDreamingStatus.of(afterReview) else { Issue.record("an undoable batch must offer undo"); return }
+
+        let failed = Self.state(from: event.state, proposal: nil, undo: nil, lastRun: PickyMemoryDreamLastRun(
+            finishedAt: "2026-10-18T03:14:02.000Z", outcome: "failed", sessionsReviewed: 0, memoriesReviewed: 3, autoAppliedCount: 0, proposedCount: 0, errorMessage: "model offline"
+        ))
+        #expect(PickyMemoryDreamingStatus.of(failed) == .failed(text: L10n.t("hub.memory.dreaming.status.failed", "model offline")))
+    }
+
+    @Test func applyingReportsChangesTheDaemonSkippedAndReloadsMemories() async throws {
+        let client = FakePickyAgentClient()
+        let decoder = JSONDecoder.pickyAgentProtocolDecoder()
+        guard case .memoryDreamingState(let fixtureEvent) = try decoder.decode(PickyEventEnvelope.self, from: fixture("memory-dreaming-state.event.json")).event else {
+            Issue.record("fixture did not decode"); return
+        }
+        let proposal = try #require(fixtureEvent.state.proposal)
+        // The daemon applied one of the two selected changes: the other's memory changed meanwhile.
+        let applied = Self.state(from: fixtureEvent.state, proposal: nil, undo: PickyMemoryDreamUndo(backupId: "b1", appliedAt: "2026-10-18T03:20:00.000Z", changeCount: 1, source: "review"))
+        client.beforeSend = { command in
+            guard command.type == .applyMemoryDreamingProposal else { return }
+            let event = PickyMemoryDreamingStateEvent(commandId: command.id, ok: true, errorMessage: nil, state: applied)
+            client.emit(.protocolEvent(PickyEventEnvelope(id: "event-\(command.id)", protocolVersion: pickyAgentProtocolVersion, timestamp: Date(), event: .memoryDreamingState(event))))
+        }
+        let model = PickyHubMemoryDreamingViewModel(client: client, state: fixtureEvent.state)
+        var reloads = 0
+        model.onMemoriesChanged = { reloads += 1 }
+
+        let closed = await model.apply(proposal, changeIDs: ["change-merge", "change-add"])
+
+        #expect(closed)
+        #expect(reloads == 1)
+        #expect(model.state?.proposal == nil)
+        #expect(model.feedback == .init(message: L10n.t("hub.memory.dreaming.feedback.appliedPartial", 1, 1), isError: false))
+        let sent = try #require(client.sentCommands.last)
+        #expect(sent.proposalId == proposal.id)
+        #expect(sent.changeIds == ["change-merge", "change-add"])
+    }
+
+    private static func state(
+        from base: PickyMemoryDreamingState,
+        proposal: PickyMemoryDreamProposal?,
+        undo: PickyMemoryDreamUndo? = PickyMemoryDreamUndo(backupId: "b1", appliedAt: "2026-10-18T03:20:00.000Z", changeCount: 2, source: "review"),
+        lastRun: PickyMemoryDreamLastRun? = nil
+    ) -> PickyMemoryDreamingState {
+        PickyMemoryDreamingState(available: base.available, enabled: base.enabled, running: nil, lastRun: lastRun ?? base.lastRun, proposal: proposal, undo: undo, lastUndo: nil)
+    }
+}

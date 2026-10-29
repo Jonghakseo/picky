@@ -32,6 +32,11 @@ import { UsageLimitsService } from "./application/usage-limits-service.js";
 import { PiTextCompleter } from "./runtime/pi-text-completer.js";
 import { HubStatisticsService } from "./application/hub-statistics-service.js";
 import { PickleClassifier } from "./application/pickle-classifier.js";
+import { MemoryFileStore } from "./features/memory/memory-store.js";
+import { MemoryDreamingService } from "./features/memory-dreaming/dreaming-service.js";
+import { MemoryDreamingStore } from "./features/memory-dreaming/dreaming-store.js";
+import { fileConversationSources } from "./features/memory-dreaming/conversation-sources.js";
+import { isPiNpmPackageInstalled } from "./runtime/pi-installed-packages.js";
 import { MainTaskService } from "./application/main-task-service.js";
 import { MAIN_TASK_MAX_CONCURRENCY } from "./domain/main-task-policy.js";
 import { createPickyTaskWorkerFactory, MainTaskEvaluationContext } from "./runtime/task/picky-task-runtime.js";
@@ -125,6 +130,8 @@ interface ComposeResult {
   coreSettings?: CoreSettingsStore;
   /** Primary daemon only: alarms. Closed on shutdown so its clock check stops. */
   alarms?: AlarmService;
+  /** Primary daemon with a real runtime only: memory cleanup. `main.ts` starts it once the daemon serves and stops it at shutdown. */
+  memoryDreaming?: MemoryDreamingService;
   /** What the core settings drive, for startup and for every change. */
   coreSettingsTargets: CoreSettingsTargets;
   /** Called after the reply to `commitRuntimeRelease` is written (`committed`), or its error when the release failed after its fence. The child exits then. */
@@ -320,6 +327,24 @@ function createCoreSettingsStore(config: AgentdConfig): CoreSettingsStore | unde
 }
 
 /** One writer: child daemons share the app support folder but never own alarms. */
+/** The Memory Layer package; cleanup only runs while it is installed. */
+const MEMORY_LAYER_PACKAGE = "@ryan_nookpi/pi-extension-memory-layer";
+
+/**
+ * Primary daemon only, and never with the mock runtime: the memory files are the user's real `~/.pi/memory`, which a
+ * mock smoke test must not edit. It reads conversations through the statistics loader the primary already has.
+ */
+function createMemoryDreaming(config: AgentdConfig, memory: MemoryFileStore, hubStatistics: HubStatisticsService | undefined): MemoryDreamingService | undefined {
+  if (config.mode !== "primary" || config.useMockRuntime || !hubStatistics) return undefined;
+  return new MemoryDreamingService({
+    memory,
+    store: new MemoryDreamingStore(join(config.appSupportDir, "MemoryDreaming")),
+    completer: new PiTextCompleter({ cwd: config.mainAgentCwd, modelSelection: "default", maxTokensCap: 8_000 }),
+    conversations: fileConversationSources(config.appSupportDir, () => hubStatistics.loadSessions()),
+    isMemoryLayerInstalled: () => isPiNpmPackageInstalled(MEMORY_LAYER_PACKAGE, { cwd: config.mainAgentCwd }),
+  });
+}
+
 function createAlarmService(config: AgentdConfig): AlarmService | undefined {
   return config.mode === "primary" ? new AlarmService(join(config.appSupportDir, "Core", "alarms.json")) : undefined;
 }
@@ -394,6 +419,9 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     : undefined;
   void pickleClassifier?.start();
 
+  const memory = new MemoryFileStore();
+  const memoryDreaming = createMemoryDreaming(config, memory, hubStatistics);
+
   const coreSettings = createCoreSettingsStore(config);
   const alarms = createAlarmService(config);
   const defaultCwdListeners: Array<(cwd: string) => void> = [];
@@ -427,6 +455,8 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     usageLimits: createUsageLimitsService(config),
     coreSettings,
     alarms,
+    memory,
+    memoryDreaming,
     ...mainTaskServerOptions(mainTaskBundle),
   });
   pickleCompletionRef.current = (request) => server.requestPickleCompletion(request);
@@ -439,6 +469,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     server,
     coreSettings,
     alarms,
+    memoryDreaming,
     coreSettingsTargets,
     onDefaultCwdChange: (listener) => { defaultCwdListeners.push(listener); },
     onRuntimeReleaseReplied: (listener) => { releaseRepliedListeners.push(listener); },

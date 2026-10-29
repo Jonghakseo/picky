@@ -1,0 +1,423 @@
+//
+//  PickyHubMemoryDreamingViews.swift
+//  Picky
+//
+//  Memory tab: the cleanup card (toggle and one status line) and the dialog
+//  that reviews a cleanup proposal. State lives in PickyHubMemoryDreamingViewModel.
+//
+
+import SwiftUI
+
+struct PickyHubMemoryDreamingCard: View {
+    @ObservedObject var model: PickyHubMemoryDreamingViewModel
+    let onReview: (PickyMemoryDreamProposal) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PickyHubSettingsRow(
+                title: "hub.memory.dreaming.title",
+                detail: "hub.memory.dreaming.detail",
+                controlMaxWidth: 60,
+                showsDivider: true
+            ) {
+                Toggle(L10n.t("hub.memory.dreaming.title"), isOn: Binding(
+                    get: { model.state?.enabled ?? false },
+                    set: { enabled in Task { await model.setEnabled(enabled) } }
+                ))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .tint(PickyHubTheme.Colors.action)
+                .disabled(model.state == nil || model.isSending)
+            }
+            if let state = model.state, state.enabled || state.proposal != nil || state.undo != nil {
+                statusRow(state)
+            }
+            if let feedback = model.feedback {
+                PickyHubInlineStatus(tone: feedback.isError ? .error : .success, message: feedback.message)
+                    .padding(.horizontal, PickyHubTheme.Spacing.rowHorizontal)
+                    .padding(.top, PickyHubTheme.Spacing.rowVertical)
+            }
+            PickyHubSettingsCardNote(text: "hub.memory.dreaming.note", tone: PickyHubTheme.Colors.textTertiary)
+        }
+        .pickyHubCard(radius: PickyHubTheme.Radius.card)
+    }
+
+    @ViewBuilder private func statusRow(_ state: PickyMemoryDreamingState) -> some View {
+        switch PickyMemoryDreamingStatus.of(state) {
+        case .neverRun:
+            row(icon: "clock", tint: PickyHubTheme.Colors.textTertiary, title: L10n.t("hub.memory.dreaming.status.neverRun")) { runButton(state) }
+        case .running(let conversations):
+            HStack(spacing: PickyHubTheme.Spacing.related) {
+                ProgressView().controlSize(.small)
+                Text(verbatim: conversations > 0 ? L10n.t("hub.memory.dreaming.status.runningCount", conversations) : L10n.t("hub.memory.dreaming.status.running"))
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
+                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: PickyHubTheme.Spacing.related)
+                PickyHubButton(title: "hub.memory.dreaming.stop", role: .secondary) { Task { await model.cancel() } }
+                    .fixedSize()
+            }
+            .padding(.horizontal, PickyHubTheme.Spacing.rowHorizontal)
+            .padding(.vertical, PickyHubTheme.Spacing.rowVertical)
+            .overlay(alignment: .bottom) { PickyHubSettingsRowDivider() }
+        case .pending(let count, let summary):
+            row(icon: "sparkles", tint: PickyHubTheme.Colors.action, title: L10n.t("hub.memory.dreaming.status.pending", count), detail: summary, emphasized: true) {
+                PickyHubButton(title: "hub.memory.dreaming.review", role: .primary) {
+                    if let proposal = state.proposal { onReview(proposal) }
+                }
+                .fixedSize()
+            }
+        case .undoable(let text):
+            row(icon: "checkmark.circle.fill", tint: PickyHubTheme.Colors.success, title: text, link: ("hub.memory.dreaming.undo", { Task { await model.undo() } })) { runButton(state) }
+        case .undone(let text), .lastRun(let text):
+            row(icon: "clock", tint: PickyHubTheme.Colors.textTertiary, title: text) { runButton(state) }
+        case .failed(let text):
+            row(icon: "exclamationmark.triangle.fill", tint: DS.Colors.destructiveText, title: text, isError: true) {
+                PickyHubButton(title: "hub.memory.dreaming.retry", role: .secondary, isBusy: model.isSending, isEnabled: state.available) { Task { await model.runNow() } }
+                    .fixedSize()
+            }
+        }
+    }
+
+    private func runButton(_ state: PickyMemoryDreamingState) -> some View {
+        PickyHubButton(title: "hub.memory.dreaming.runNow", role: .secondary, isBusy: model.isSending, isEnabled: state.available) { Task { await model.runNow() } }
+            .fixedSize()
+    }
+
+    private func row<Trailing: View>(
+        icon: String,
+        tint: Color,
+        title: String,
+        detail: String? = nil,
+        emphasized: Bool = false,
+        isError: Bool = false,
+        link: (PickyL10nKey, () -> Void)? = nil,
+        @ViewBuilder trailing: () -> Trailing
+    ) -> some View {
+        HStack(alignment: .center, spacing: PickyHubTheme.Spacing.related) {
+            Image(systemName: icon)
+                .pickyFont(size: 13, weight: .semibold)
+                .foregroundColor(tint)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: DS.Spacing.space1) {
+                HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.related) {
+                    Text(verbatim: title)
+                        .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: emphasized ? .semibold : .medium)
+                        .foregroundColor(isError ? DS.Colors.destructiveText : (emphasized ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textSecondary))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .pickyHubSelectableText()
+                    if let link {
+                        PickyHubTextLink(title: link.0, action: link.1)
+                    }
+                }
+                if let detail {
+                    Text(verbatim: detail)
+                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: PickyHubTheme.Spacing.related)
+            trailing()
+        }
+        .padding(.horizontal, PickyHubTheme.Spacing.rowHorizontal)
+        .padding(.vertical, PickyHubTheme.Spacing.rowVertical)
+        .background(emphasized ? PickyHubTheme.Colors.actionTint : Color.clear)
+        .overlay(alignment: .bottom) { PickyHubSettingsRowDivider() }
+    }
+}
+
+// MARK: - Review
+
+struct PickyHubMemoryDreamingReviewDialog: View {
+    @ObservedObject var model: PickyHubMemoryDreamingViewModel
+    let proposal: PickyMemoryDreamProposal
+    let displayName: (String?) -> String
+    let onClose: () -> Void
+    @State private var selected: Set<String>
+    @State private var expanded: Set<String>
+    @State private var isWorking = false
+
+    init(model: PickyHubMemoryDreamingViewModel, proposal: PickyMemoryDreamProposal, displayName: @escaping (String?) -> String, onClose: @escaping () -> Void) {
+        self.model = model
+        self.proposal = proposal
+        self.displayName = displayName
+        self.onClose = onClose
+        _selected = State(initialValue: Set(proposal.changes.filter { !$0.stale }.map(\.id)))
+        _expanded = State(initialValue: Set(proposal.changes.prefix(1).map(\.id)))
+    }
+
+    /// The live copy of this proposal, so a memory edited while the dialog is open shows as no longer applicable.
+    private var changes: [PickyMemoryDreamChange] {
+        model.state?.proposal?.id == proposal.id ? model.state?.proposal?.changes ?? proposal.changes : proposal.changes
+    }
+    private var applicable: [PickyMemoryDreamChange] { changes.filter { !$0.stale } }
+    private var selectedIDs: [String] { applicable.map(\.id).filter(selected.contains) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+            PickyHubModalHeader(
+                meta: L10n.t("hub.memory.dreaming.review.meta", PickyMemoryDreamingStatus.displayDate(proposal.createdAt), proposal.sessionsReviewed, proposal.memoriesReviewed),
+                title: L10n.t("hub.memory.dreaming.review.title"),
+                onClose: onClose
+            )
+            selectAll
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(Array(changes.enumerated()), id: \.element.id) { index, change in
+                        if index > 0 { Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1) }
+                        PickyHubMemoryDreamChangeRow(
+                            change: change,
+                            isSelected: selected.contains(change.id) && !change.stale,
+                            isExpanded: expanded.contains(change.id),
+                            displayName: displayName,
+                            onToggleSelected: { toggle(&selected, change.id) },
+                            onToggleExpanded: { toggle(&expanded, change.id) }
+                        )
+                    }
+                }
+            }
+            .frame(maxHeight: 440)
+            .fixedSize(horizontal: false, vertical: true)
+            .pickyHubCard(fill: PickyHubTheme.Colors.canvas)
+            .clipShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous))
+            Text("hub.memory.dreaming.review.backupNote")
+                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let feedback = model.feedback, feedback.isError {
+                PickyHubInlineStatus(tone: .error, message: feedback.message)
+            }
+            HStack(spacing: PickyHubTheme.Spacing.related) {
+                PickyHubButton(title: "hub.memory.dreaming.review.discard", role: .danger, isEnabled: !isWorking) {
+                    Task { await finish { await model.discard(proposal) } }
+                }
+                .fixedSize()
+                Spacer(minLength: 0)
+                PickyHubButton(title: "hub.memory.dreaming.review.later", role: .secondary, isEnabled: !isWorking, action: onClose)
+                    .fixedSize()
+                PickyHubButton(
+                    title: L10n.t("hub.memory.dreaming.review.apply", selectedIDs.count),
+                    role: .primary,
+                    isBusy: isWorking,
+                    isEnabled: !selectedIDs.isEmpty && !isWorking,
+                    titleIsLiteral: true
+                ) {
+                    let ids = selectedIDs
+                    Task { await finish { await model.apply(proposal, changeIDs: ids) } }
+                }
+                .fixedSize()
+            }
+        }
+        .padding(PickyHubTheme.Spacing.cardInset)
+    }
+
+    private var selectAll: some View {
+        let all = !applicable.isEmpty && selectedIDs.count == applicable.count
+        let some = !selectedIDs.isEmpty && !all
+        return Button {
+            selected = all ? [] : Set(applicable.map(\.id))
+        } label: {
+            HStack(spacing: PickyHubTheme.Spacing.related) {
+                PickyHubMemoryDreamCheckbox(isOn: all, isMixed: some, isEnabled: !applicable.isEmpty)
+                Text("hub.memory.dreaming.review.selectAll")
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                Text(verbatim: "\(selectedIDs.count)/\(applicable.count)")
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                    .monospacedDigit()
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(applicable.isEmpty)
+        .padding(.horizontal, PickyHubTheme.Spacing.rowHorizontal)
+        .accessibilityValue(Text(verbatim: "\(selectedIDs.count)/\(applicable.count)"))
+    }
+
+    private func toggle(_ set: inout Set<String>, _ id: String) {
+        if set.contains(id) { set.remove(id) } else { set.insert(id) }
+    }
+
+    private func finish(_ work: () async -> Bool) async {
+        isWorking = true
+        let done = await work()
+        isWorking = false
+        if done { onClose() }
+    }
+}
+
+struct PickyHubMemoryDreamCheckbox: View {
+    let isOn: Bool
+    var isMixed = false
+    var isEnabled = true
+
+    var body: some View {
+        Image(systemName: isMixed ? "minus.square.fill" : (isOn ? "checkmark.square.fill" : "square"))
+            .pickyFont(size: 16, weight: .regular)
+            .foregroundColor(!isEnabled ? PickyHubTheme.Colors.textTertiary.opacity(0.5) : (isOn || isMixed ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.textTertiary))
+            .accessibilityHidden(true)
+    }
+}
+
+private struct PickyHubMemoryDreamChangeRow: View {
+    let change: PickyMemoryDreamChange
+    let isSelected: Bool
+    let isExpanded: Bool
+    let displayName: (String?) -> String
+    let onToggleSelected: () -> Void
+    let onToggleExpanded: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: PickyHubTheme.Spacing.related) {
+            Button(action: onToggleSelected) {
+                PickyHubMemoryDreamCheckbox(isOn: isSelected, isEnabled: !change.stale)
+                    .padding(.top, 1)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(change.stale)
+            .accessibilityLabel(Text(verbatim: "\(change.changeKind.title), \(change.title)"))
+            .accessibilityValue(Text(isSelected ? "hub.memory.dreaming.review.selected" : "hub.memory.dreaming.review.notSelected"))
+
+            VStack(alignment: .leading, spacing: DS.Spacing.space1) {
+                Button(action: onToggleExpanded) {
+                    HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.related) {
+                        PickyHubMemoryDreamKindBadge(kind: change.changeKind)
+                        Text(verbatim: change.title)
+                            .pickyFont(size: PickyHubTheme.Typography.body, weight: .semibold)
+                            .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                            .lineLimit(isExpanded ? nil : 1)
+                            .fixedSize(horizontal: false, vertical: isExpanded)
+                        Spacer(minLength: 0)
+                        Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                            .pickyFont(size: 11, weight: .semibold)
+                            .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                            .accessibilityHidden(true)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(Text("hub.memory.dreaming.review.expandHint"))
+                if change.stale {
+                    Text("hub.memory.dreaming.review.stale")
+                        .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
+                        .foregroundColor(PickyHubTheme.Colors.warning)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if !change.reason.isEmpty {
+                    Text(verbatim: change.reason)
+                        .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
+                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if isExpanded { details.padding(.top, PickyHubTheme.Spacing.related) }
+            }
+        }
+        .padding(.horizontal, PickyHubTheme.Spacing.rowHorizontal)
+        .padding(.vertical, PickyHubTheme.Spacing.rowVertical)
+        .background(isExpanded ? PickyHubTheme.Colors.surface : Color.clear)
+        .opacity(change.stale ? 0.7 : 1)
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+            if !change.removes.isEmpty {
+                label(change.adds.isEmpty ? "hub.memory.dreaming.review.toDelete" : "hub.memory.dreaming.review.before")
+                ForEach(change.removes) { entry in
+                    memoryBox(title: entry.title, content: entry.content, tier: entry.tier, place: place(entry.scope, entry.projectId, entry.topic), isAdded: false)
+                }
+            }
+            if !change.adds.isEmpty {
+                label("hub.memory.dreaming.review.after")
+                ForEach(Array(change.adds.enumerated()), id: \.offset) { _, draft in
+                    memoryBox(title: draft.title, content: draft.content, tier: draft.tier, place: place(draft.scope, draft.projectId, draft.topic), isAdded: true)
+                }
+            }
+            if !change.evidence.isEmpty {
+                HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.space1) {
+                    Image(systemName: "text.bubble").accessibilityHidden(true)
+                    Text(verbatim: L10n.t("hub.memory.dreaming.review.evidence", change.evidence))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .pickyHubSelectableText()
+                }
+                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+            }
+        }
+    }
+
+    private func place(_ scope: PickyMemoryScope, _ projectID: String?, _ topic: String) -> String {
+        "\(displayName(scope == .project ? projectID : nil)) · \(topic)"
+    }
+
+    private func label(_ key: LocalizedStringKey) -> some View {
+        Text(key)
+            .pickyFont(size: PickyHubTheme.Typography.caption, weight: .semibold)
+            .foregroundColor(PickyHubTheme.Colors.textSecondary)
+    }
+
+    private func memoryBox(title: String, content: String, tier: PickyMemoryTier, place: String, isAdded: Bool) -> some View {
+        let tint = isAdded ? PickyHubTheme.Colors.success : PickyHubTheme.Colors.danger
+        return HStack(alignment: .top, spacing: PickyHubTheme.Spacing.related) {
+            Image(systemName: isAdded ? "plus" : "minus")
+                .pickyFont(size: 10, weight: .bold)
+                .foregroundColor(tint)
+                .padding(.top, 3)
+                .accessibilityLabel(Text(isAdded ? "hub.memory.dreaming.review.after" : "hub.memory.dreaming.review.before"))
+            VStack(alignment: .leading, spacing: DS.Spacing.space1) {
+                HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.related) {
+                    Text(verbatim: title)
+                        .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
+                        .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    PickyHubMemoryTierBadge(tier: tier)
+                    Text(verbatim: place)
+                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                        .lineLimit(1)
+                }
+                Text(verbatim: content)
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
+                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .pickyHubSelectableText()
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(PickyHubTheme.Spacing.related)
+        .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(isAdded ? PickyHubTheme.Colors.successBackground.opacity(0.45) : PickyHubTheme.Colors.dangerTint))
+        .overlay(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).stroke(tint.opacity(0.25), lineWidth: 1))
+    }
+}
+
+private struct PickyHubMemoryDreamKindBadge: View {
+    let kind: PickyMemoryDreamChangeKind
+
+    var body: some View {
+        Text(verbatim: kind.title)
+            .pickyFont(size: 11, weight: .semibold)
+            .foregroundColor(foreground)
+            .padding(.horizontal, DS.Spacing.space2)
+            .padding(.vertical, DS.Spacing.space1 / 2)
+            .background(Capsule().fill(fill))
+            .fixedSize()
+    }
+
+    private var foreground: Color {
+        switch kind {
+        case .add: PickyHubTheme.Colors.success
+        case .delete, .redact: PickyHubTheme.Colors.danger
+        default: PickyHubTheme.Colors.action
+        }
+    }
+
+    private var fill: Color {
+        switch kind {
+        case .add: PickyHubTheme.Colors.successBackground
+        case .delete, .redact: PickyHubTheme.Colors.dangerTint
+        default: PickyHubTheme.Colors.actionTint
+        }
+    }
+}

@@ -44401,6 +44401,742 @@
         }
       }
     },
+    "hub.memory.dreaming.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After 5 or more new conversations, Picky rereads them with your memories while you aren't using it. It removes secrets and exact duplicates right away and leaves other changes for you to review."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 대화가 5개 이상 쌓이면 Picky를 쓰지 않는 동안 지난 대화와 메모리를 다시 읽어요. 비밀값과 완전히 겹치는 메모리는 바로 정리하고, 나머지는 검토할 제안으로 남겨요."
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.error": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't complete the memory cleanup request. %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모리 정리 요청을 처리하지 못했어요. %@"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.feedback.applied": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Applied %lld suggestion."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Applied %lld suggestions."
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "제안 %lld개를 적용했어요."
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.feedback.appliedPartial": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applied: %1$lld. Not applied because their memories changed: %2$lld."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "제안 %1$lld개를 적용했어요. %2$lld개는 그사이 메모리가 바뀌어 적용하지 않았어요."
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.kind.add": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 메모리"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.kind.delete": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "삭제"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.kind.merge": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "합치기"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.kind.move": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "옮기기"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.kind.redact": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mask secret"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비밀값 가리기"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.kind.update": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rewrite"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "내용 바꾸기"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup sends recent conversations and memories to your AI model, which uses model quota. Secrets are masked before sending."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리할 때 지난 대화와 메모리를 AI 모델에 보내고, 그만큼 모델 사용량이 생겨요. 보내기 전에 비밀값은 가려요."
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.retry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 시도"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.review": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "검토하기"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.review.after": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "바꾼 뒤"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.review.apply": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply %lld selected"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택한 %lld개 적용"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.review.backupNote": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your memories are backed up before applying. You can undo the latest cleanup from the Memory tab."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "적용하기 전에 지금 메모리를 백업해요. 가장 최근 정리는 메모리 화면에서 되돌릴 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.review.before": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Now"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.review.discard": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard suggestions"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "제안 버리기"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.review.evidence": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Based on: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "근거: %@"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.review.expandHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows or hides the before and after"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "바꾸기 전과 후의 내용을 펼치거나 접어요"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.review.later": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Later"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "나중에"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.review.meta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · Conversations checked: %2$lld · Memories checked: %3$lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · 대화 %2$lld개와 메모리 %3$lld개를 확인했어요"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.review.notSelected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not selected"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택 안 됨"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.review.selectAll": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select all"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모두 선택"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.review.selected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택됨"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.review.stale": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This memory changed after the suggestion was made, so it can't be applied."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "제안을 만든 뒤 이 메모리가 바뀌어 적용할 수 없어요."
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.review.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory cleanup suggestions"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모리 정리 제안"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.review.toDelete": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To delete"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "삭제할 메모리"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.runNow": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clean up now"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 정리"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.status.applied": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggestions applied: %1$lld · %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "제안 %1$lld개를 적용했어요 · %2$@"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.status.autoApplied": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleaned up right away: %1$lld · %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld개를 바로 정리했어요 · %2$@"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.status.cancelled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last cleanup %@ · Stopped"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "마지막 정리 %@ · 중지했어요"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.status.failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't clean up memory. %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리하지 못했어요. %@"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.status.neverRun": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No cleanup yet"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아직 정리한 적이 없어요"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.status.noChanges": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last cleanup %@ · Nothing to change"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "마지막 정리 %@ · 바꿀 내용이 없었어요"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.status.pending": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Review %lld cleanup suggestion"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Review %lld cleanup suggestions"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리 제안 %lld개를 검토해 주세요"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.status.running": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleaning up memory"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리하고 있어요"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.status.runningCount": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cleaning up · Reading %lld conversation"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cleaning up · Reading %lld conversations"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리하고 있어요 · 대화 %lld개 확인 중"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.status.undone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup undone"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리를 되돌렸어요"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.status.undonePartial": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cleanup undone. %lld memory that changed since was left as it is."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cleanup undone. %lld memories that changed since were left as they are."
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리를 되돌렸어요. 그사이 바뀐 메모리 %lld개는 그대로 두었어요."
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.stop": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "중지"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic memory cleanup"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모리 자동 정리"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.undo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "되돌리기"
+          }
+        }
+      }
+    },
     "hud.message.workingFolderMoved": {
       "comment": "Conversation notice after moving a Pickle to another folder. %1$@ is the new folder path, formatted as inline code.",
       "localizations": {

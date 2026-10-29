@@ -1,6 +1,6 @@
 import { createAgentSessionServices, getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { AgentSessionServices } from "@earendil-works/pi-coding-agent";
-import { scopedModelsFromServices } from "./pi-model-resolution.js";
+import { automaticModelFromServices, scopedModelsFromServices } from "./pi-model-resolution.js";
 import type { RuntimeTextCompleter } from "./types.js";
 
 const CLASSIFICATION_MAX_TOKENS = 300;
@@ -10,6 +10,13 @@ export interface PiTextCompleterOptions {
   agentDir?: string;
   createServices?: typeof createAgentSessionServices;
   getAgentDir?: typeof getAgentDir;
+  /**
+   * `lowCost` (the default) picks the cheapest authenticated model, for short background classification.
+   * `default` uses the model Pi would pick for a new session, for work whose quality matters more than its price.
+   */
+  modelSelection?: "lowCost" | "default";
+  /** Upper bound on `maxTokens`. Defaults to the classification budget. */
+  maxTokensCap?: number;
 }
 
 interface LowCostModel {
@@ -29,9 +36,11 @@ export class PiTextCompleter implements RuntimeTextCompleter {
 
   async complete(input: { system: string; prompt: string; maxTokens?: number; signal?: AbortSignal }): Promise<string> {
     const services = await this.createServices();
-    const model = await lowCostAuthenticatedModelFromServices(services);
-    if (!model) throw new Error("No authenticated text model is available for background classification");
-    const maxTokens = boundedMaxTokens(input.maxTokens);
+    const model = this.options.modelSelection === "default"
+      ? await automaticModelFromServices(services, await scopedModelsFromServices(services))
+      : await lowCostAuthenticatedModelFromServices(services);
+    if (!model) throw new Error("No authenticated text model is available for background work");
+    const maxTokens = boundedMaxTokens(input.maxTokens, this.options.maxTokensCap ?? CLASSIFICATION_MAX_TOKENS);
     const response = await services.modelRuntime.completeSimple(model, {
       systemPrompt: input.system,
       messages: [{ role: "user", content: [{ type: "text", text: input.prompt }], timestamp: Date.now() }],
@@ -76,9 +85,9 @@ export function selectLowCostAuthenticatedModel<T extends LowCostModel>(
     ))[0];
 }
 
-function boundedMaxTokens(requested: number | undefined): number {
-  if (!Number.isFinite(requested)) return CLASSIFICATION_MAX_TOKENS;
-  return Math.min(CLASSIFICATION_MAX_TOKENS, Math.max(1, Math.floor(requested!)));
+function boundedMaxTokens(requested: number | undefined, cap: number): number {
+  if (!Number.isFinite(requested)) return cap;
+  return Math.min(cap, Math.max(1, Math.floor(requested!)));
 }
 
 function totalRate(model: LowCostModel): string {

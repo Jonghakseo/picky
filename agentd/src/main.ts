@@ -75,6 +75,7 @@ primeSessionIdFactoryForResume(services);
 const boundPort = await services.server.start();
 // A child that serves starts its idle clock; the Host decides whether a quiet Pickle's child may go.
 services.childIdle?.start();
+services.memoryDreaming?.start();
 
 // The primary of an app launch with no Host (tests, a standalone daemon) writes the shared `agentd-connection.json` itself. Under a
 // Host the Host writes it, with its own endpoint in it, and the primary never touches it. Child daemons publish their bound port
@@ -166,6 +167,7 @@ async function shutdown(exitCode: number, options: { forceExitAfterMs?: number }
     new Promise((resolve) => setTimeout(resolve, 5_000).unref()),
   ]);
   services.alarms?.close();
+  services.memoryDreaming?.stop();
   await services.server.stop();
   if (forceExitTimer) clearTimeout(forceExitTimer);
   process.exit(exitCode);

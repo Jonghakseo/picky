@@ -57,6 +57,8 @@ import { HubStatisticsBroker } from "./features/hub/hub-statistics-broker.js";
 import { usageLimitsCommandHandlers, type UsageLimitsPort } from "./features/usage-limits/handlers.js";
 import { memoryCommandHandlers, type MemoryPort } from "./features/memory/handlers.js";
 import { MemoryFileStore } from "./features/memory/memory-store.js";
+import { memoryDreamingCommandHandlers, type MemoryDreamingPort } from "./features/memory-dreaming/handlers.js";
+import type { MemoryDreamingState } from "./features/memory-dreaming/schema.js";
 import { mainTasksCommandHandlers, type MainTaskModelsPort, type MainTasksPort } from "./features/main-tasks/handlers.js";
 import { alarmsCommandHandlers, type AlarmsPort } from "./features/alarms/handlers.js";
 import type { Alarm } from "./features/alarms/schema.js";
@@ -120,6 +122,8 @@ export interface AgentdServerOptions {
   mainTaskModels?: MainTaskModelsPort;
   /** Primary daemon only: alarms that ring on the daemon's clock. */
   alarms?: AlarmsPort & { onChange(listener: (alarms: Alarm[]) => void): () => void };
+  /** Primary daemon only: memory cleanup (docs/memory-dreaming.md). */
+  memoryDreaming?: MemoryDreamingPort & { onChange(listener: (state: MemoryDreamingState) => void): () => void };
   /** Child daemon only: the idle clock. It sees every command, and commits a release the Host approved. */
   childIdle?: ChildIdleReleasePort;
 }
@@ -289,6 +293,7 @@ export class AgentdServer {
     this.options.supervisor.on("sessionTurnInterrupted", (sessionId: string) => this.deviceControl.cancelSession(sessionId));
     this.options.mainTasks?.onChange((snapshot) => this.broadcast({ type: "mainTasksUpdated", ...snapshot }));
     this.options.alarms?.onChange((alarms) => this.broadcast({ type: "alarmsUpdated", alarms }));
+    this.options.memoryDreaming?.onChange((state) => this.broadcast({ type: "memoryDreamingState", commandId: null, ok: true, errorMessage: null, state }));
     this.options.supervisor.on("mainAgentSessionInfo", (info: { sessionFilePath?: string; cwd?: string }) => this.broadcast({
       type: "mainAgentSessionInfoUpdated",
       ...(info.sessionFilePath ? { sessionFilePath: info.sessionFilePath } : {}),
@@ -976,6 +981,11 @@ export class AgentdServer {
       ...memoryCommandHandlers({
         socket: ws,
         memory: this.memory,
+        send: (socket, event) => { this.send(socket, event); },
+      }),
+      ...memoryDreamingCommandHandlers({
+        socket: ws,
+        dreaming: this.options.memoryDreaming,
         send: (socket, event) => { this.send(socket, event); },
       }),
       ...mainTasksCommandHandlers({

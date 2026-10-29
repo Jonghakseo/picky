@@ -50,7 +50,7 @@ enum PickyMemoryClient {
     }
 
     /// Sends one command and waits for the event whose `match` returns a value.
-    private static func request<Value: Sendable>(
+    static func request<Value: Sendable>(
         _ command: PickyCommandEnvelope,
         client: any PickyAgentClient,
         timeoutNanoseconds: UInt64,

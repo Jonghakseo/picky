@@ -1,0 +1,62 @@
+{
+  "id": "event-memory-dreaming-state",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-10-18T03:14:03.000Z",
+  "type": "memoryDreamingState",
+  "commandId": "cmd-get-memory-dreaming",
+  "ok": true,
+  "errorMessage": null,
+  "state": {
+    "available": true,
+    "enabled": true,
+    "running": null,
+    "lastRun": {
+      "finishedAt": "2026-10-18T03:14:02.000Z",
+      "outcome": "proposed",
+      "sessionsReviewed": 12,
+      "memoriesReviewed": 64,
+      "autoAppliedCount": 1,
+      "proposedCount": 2,
+      "errorMessage": null
+    },
+    "proposal": {
+      "id": "7b0f2a4e-1c3d-4e5f-8a9b-0c1d2e3f4a5b",
+      "createdAt": "2026-10-18T03:14:02.000Z",
+      "sessionsReviewed": 12,
+      "memoriesReviewed": 64,
+      "changes": [
+        {
+          "id": "change-merge",
+          "kind": "merge",
+          "principle": "consolidate",
+          "title": "앱 재시작과 재빌드는 사용자가 지시할 때만",
+          "reason": "같은 규칙을 다룬 메모리 2개를 하나로 합쳐요.",
+          "evidence": "메모리 2개, 10월 16일 대화 ‘HUD 렉 조사’",
+          "removes": [
+            { "memoryId": "3f2a9c1b7d4e", "scope": "project", "projectId": "github-com-jonghakseo-picky", "topic": "general", "title": "Picky 앱 재실행은 매번 허락받기", "content": "실행 중인 Picky 앱은 사용자가 명시적으로 허락했을 때만 다시 실행해요.", "tier": "profile" },
+            { "memoryId": "9d1e2f3a4b5c", "scope": "project", "projectId": "github-com-jonghakseo-picky", "topic": "general", "title": "tmux 재빌드는 지시할 때만", "content": "tmux 세션에서 자동으로 재빌드하거나 재실행하지 않아요.", "tier": "profile" }
+          ],
+          "adds": [
+            { "scope": "project", "projectId": "github-com-jonghakseo-picky", "topic": "workflow", "title": "앱 재시작과 재빌드는 사용자가 지시할 때만", "content": "실행 중인 Picky 앱 재시작, tmux 재빌드·재실행은 사용자가 그때그때 지시할 때만 해요.", "tier": "profile" }
+          ],
+          "stale": true
+        },
+        {
+          "id": "change-add",
+          "kind": "add",
+          "principle": "new",
+          "title": "UI 변경은 SwiftUI 시안을 먼저 보여 주기",
+          "reason": "대화 3개에서 같은 요청을 했어요.",
+          "evidence": "10월 12일, 15일, 18일 대화",
+          "removes": [],
+          "adds": [
+            { "scope": "project", "projectId": "github-com-jonghakseo-picky", "topic": "workflow", "title": "UI 변경은 SwiftUI 시안을 먼저 보여 주기", "content": "화면을 바꾸기 전에 SwiftUI 목업을 먼저 보여 줘요.", "tier": "profile" }
+          ],
+          "stale": false
+        }
+      ]
+    },
+    "undo": { "backupId": "2026-10-18T03-14-02-118Z-1a2b3c4d", "appliedAt": "2026-10-18T03:14:02.118Z", "changeCount": 1, "source": "auto" },
+    "lastUndo": null
+  }
+}

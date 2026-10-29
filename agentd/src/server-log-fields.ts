@@ -6,6 +6,7 @@
 import { runtimeControlCommandLogFields } from "./domain/runtime-control-log-fields.js";
 import { pluginResourceEventLogFields } from "./features/package/log-fields.js";
 import { memoryEventLogFields } from "./features/memory/log-fields.js";
+import { memoryDreamingEventLogFields } from "./features/memory-dreaming/log-fields.js";
 import type { EventEnvelope, parseCommand } from "./protocol.js";
 
 // eslint-disable-next-line complexity, max-lines-per-function -- This exhaustive protocol projection intentionally mirrors every command variant without executing behavior.
@@ -178,6 +179,16 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
       return { commandId: command.id, type: command.type, scope: command.memoryDraft.scope, tier: command.memoryDraft.tier, replacing: command.memoryId ? 1 : 0, titleChars: command.memoryDraft.title.length, contentChars: command.memoryDraft.content.length };
     case "deleteMemory":
       return { commandId: command.id, type: command.type };
+    case "getMemoryDreaming": case "runMemoryDreaming": case "cancelMemoryDreaming":
+      return { commandId: command.id, type: command.type };
+    case "setMemoryDreamingEnabled":
+      return { commandId: command.id, type: command.type, enabled: command.enabled ? 1 : 0 };
+    case "applyMemoryDreamingProposal":
+      return { commandId: command.id, type: command.type, proposalId: command.proposalId, changes: command.changeIds.length };
+    case "discardMemoryDreamingProposal":
+      return { commandId: command.id, type: command.type, proposalId: command.proposalId };
+    case "undoMemoryDreaming":
+      return { commandId: command.id, type: command.type, backupId: command.backupId };
     case "controlMainTask":
       return { commandId: command.id, type: command.type, taskId: command.taskId, action: command.action };
     case "resolveMainDelegation":
@@ -295,6 +306,7 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
       return { eventId: event.id, type: event.type, requestId: event.requestId, operation: event.operation, sourceChars: event.source.length, ok: event.ok ? 1 : 0, errorChars: event.errorMessage?.length };
     case "pluginResourceList": case "pluginResourceOperationCompleted": return pluginResourceEventLogFields(event);
     case "memoryList": case "memoryOperationCompleted": return memoryEventLogFields(event);
+    case "memoryDreamingState": return memoryDreamingEventLogFields(event);
     case "toolHistoryDetailResult": return { eventId: event.id, type: event.type, sessionId: event.sessionId, requestId: event.requestId, status: event.status, textChars: event.text?.length };
     case "mainExtensionUiRequested": case "extensionUiRequest":
       return { eventId: event.id, type: event.type, sessionId: event.request.sessionId, requestId: event.request.id, method: event.request.method };

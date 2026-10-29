@@ -99,6 +99,7 @@ extension PickyEvent {
         switch type {
         case "memoryList": .memoryList(try PickyMemoryListEvent(from: decoder))
         case "memoryOperationCompleted": .memoryOperationCompleted(try PickyMemoryOperationCompletedEvent(from: decoder))
+        case "memoryDreamingState": .memoryDreamingState(try PickyMemoryDreamingStateEvent(from: decoder))
         default: nil
         }
     }

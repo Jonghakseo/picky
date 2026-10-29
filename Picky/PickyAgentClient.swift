@@ -639,6 +639,8 @@ private extension PickyEventEnvelope {
             return "type=memoryList id=\(id) command=\(result.commandId) ok=\(result.ok ? 1 : 0) entries=\(result.snapshot?.entries.count ?? 0) readErrors=\(result.snapshot?.readErrors.count ?? 0)"
         case .memoryOperationCompleted(let result):
             return "type=memoryOperationCompleted id=\(id) command=\(result.commandId) operation=\(result.operation.rawValue) ok=\(result.ok ? 1 : 0) code=\(result.errorCode ?? "none")"
+        case .memoryDreamingState(let result):
+            return "type=memoryDreamingState id=\(id) command=\(result.commandId ?? "none") ok=\(result.ok ? 1 : 0) enabled=\(result.state.enabled ? 1 : 0) running=\(result.state.running == nil ? 0 : 1) proposed=\(result.state.proposal?.changes.count ?? 0)"
         case .mcpServerList(let result):
             return "type=mcpServerList id=\(id) command=\(result.commandId) ok=\(result.ok ? 1 : 0) servers=\(result.servers.count) configErrors=\(result.configErrors.count)"
         case .mcpServersChanged:

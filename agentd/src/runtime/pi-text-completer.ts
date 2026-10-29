@@ -1,6 +1,7 @@
 import { createAgentSessionServices, getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { AgentSessionServices } from "@earendil-works/pi-coding-agent";
 import type { ThinkingLevel } from "../protocol-base.js";
+import { logAgentd } from "../local-log.js";
 import { modelFromServices, scopedModelsFromServices } from "./pi-model-resolution.js";
 import type { RuntimeTextCompleter } from "./types.js";
 
@@ -58,7 +59,9 @@ export class PiTextCompleter implements RuntimeTextCompleter {
       model = await lowCostAuthenticatedModelFromServices(services);
       if (!model) throw new Error("No authenticated text model is available for background classification");
     }
-    const maxTokens = boundedMaxTokens(input.maxTokens, this.options.maxTokensCap ?? CLASSIFICATION_MAX_TOKENS);
+    // Never ask for more than the model can write; providers reject a ceiling above it.
+    const maxTokens = Math.min(boundedMaxTokens(input.maxTokens, this.options.maxTokensCap ?? CLASSIFICATION_MAX_TOKENS), model.maxTokens || Number.MAX_SAFE_INTEGER);
+    const startedAt = Date.now();
     const response = await services.modelRuntime.completeSimple(model, {
       systemPrompt: input.system,
       messages: [{ role: "user", content: [{ type: "text", text: input.prompt }], timestamp: Date.now() }],
@@ -67,6 +70,12 @@ export class PiTextCompleter implements RuntimeTextCompleter {
       .filter((part) => part.type === "text")
       .map((part) => part.text)
       .join("");
+    // These calls open no session, so the session stream timing log never sees them. Record the outcome (no text).
+    logAgentd("pi text completion", {
+      provider: model.provider, model: model.id, reasoning: reasoning ?? "off", maxTokens,
+      stopReason: response.stopReason, outputTokens: response.usage?.output, reasoningTokens: response.usage?.reasoning,
+      textChars: text.length, durationMs: Date.now() - startedAt,
+    });
     // An error or cut-off reply arrives as a message with little or no text; say why instead of returning it.
     if (response.stopReason === "error" || response.stopReason === "aborted") {
       throw new Error(response.errorMessage?.trim() || `The model ${model.provider}/${model.id} returned an error.`);

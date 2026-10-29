@@ -74,7 +74,25 @@ enum PickyHubGridPolicy {
         max(0, min(PickyHubTheme.Layout.contentMaxWidth, width - PickyHubTheme.Layout.contentHorizontalPadding * 2))
     }
 
-    static func columnCount(for contentWidth: CGFloat, maximum: Int = 3, minimumCardWidth: CGFloat = 0, spacing: CGFloat = 0) -> Int {
+    /// Pass `itemCount` for a fixed set of cards (summary tiles) so the last row
+    /// is never left with a lone card when fewer columns fit the same number of
+    /// rows: 4 cards become 2+2, 5 become 3+2, 6 become 3+3. The row count never
+    /// grows, so a count that cannot be split evenly (7 in three columns) keeps
+    /// its short last row. Open-ended lists (plugins, guides) omit it.
+    static func columnCount(
+        for contentWidth: CGFloat,
+        maximum: Int = 3,
+        minimumCardWidth: CGFloat = 0,
+        spacing: CGFloat = 0,
+        itemCount: Int? = nil
+    ) -> Int {
+        let widest = widestColumnCount(for: contentWidth, maximum: maximum, minimumCardWidth: minimumCardWidth, spacing: spacing)
+        guard let itemCount, itemCount > 0 else { return widest }
+        let rows = (itemCount + widest - 1) / widest
+        return (itemCount + rows - 1) / rows
+    }
+
+    private static func widestColumnCount(for contentWidth: CGFloat, maximum: Int, minimumCardWidth: CGFloat, spacing: CGFloat) -> Int {
         let count: Int
         if contentWidth >= PickyHubTheme.Layout.threeColumnMinWidth {
             count = 3

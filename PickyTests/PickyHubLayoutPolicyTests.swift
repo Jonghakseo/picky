@@ -18,6 +18,20 @@ struct PickyHubLayoutPolicyTests {
         #expect(PickyHubGridPolicy.columnCount(for: 780, maximum: 2) == 2)
     }
 
+    @Test func fixedCardSetsNeverLeaveALoneCardOnTheLastRow() {
+        let threeColumns: CGFloat = 780
+        #expect(PickyHubGridPolicy.columnCount(for: threeColumns, maximum: 4, itemCount: 3) == 3)
+        #expect(PickyHubGridPolicy.columnCount(for: threeColumns, maximum: 4, itemCount: 4) == 2)
+        #expect(PickyHubGridPolicy.columnCount(for: threeColumns, maximum: 4, itemCount: 5) == 3)
+        #expect(PickyHubGridPolicy.columnCount(for: threeColumns, maximum: 4, itemCount: 6) == 3)
+        // Balancing never adds a row: 7 cards stay 3+3+1 rather than 2+2+2+1.
+        #expect(PickyHubGridPolicy.columnCount(for: threeColumns, maximum: 4, itemCount: 7) == 3)
+        // It never widens past what the content width allows.
+        #expect(PickyHubGridPolicy.columnCount(for: 500, maximum: 4, itemCount: 4) == 2)
+        #expect(PickyHubGridPolicy.columnCount(for: 400, maximum: 4, itemCount: 4) == 1)
+        #expect(PickyHubGridPolicy.columnCount(for: threeColumns, maximum: 4, itemCount: 2) == 2)
+    }
+
     @Test func minimumCardWidthNeverCreatesAnOverflowingQuickStartGrid() {
         let width = PickyHubGridPolicy.contentWidth(forViewportWidth: 760 - PickyHubTheme.Layout.sidebarWidth)
         #expect(PickyHubGridPolicy.columnCount(for: width, maximum: 2, minimumCardWidth: 280, spacing: 12) == 1)

@@ -256,6 +256,12 @@ final class PickyReviewStore: ObservableObject {
     /// over the same list (coming back from Files). A pixel offset only fits
     /// the rows it was measured on, so another list drops it (`loadDiff`).
     var diffScrollOffset: CGPoint?
+    /// Which window's viewers may read and write the reading position. A
+    /// closed window's SwiftUI tree lives on until AppKit frees it and still
+    /// observes this store; without the generation it kept writing its old
+    /// offset while the next window opened, which then started mid-list.
+    /// `releaseLoadedContent` starts a new generation.
+    private(set) var viewerGeneration = 0
     @Published private(set) var fileScrollRequest: ScrollRequest?
 
     /// What each viewer draws, rebuilt as one value. The tables keep the copy
@@ -1443,6 +1449,7 @@ final class PickyReviewStore: ObservableObject {
     /// Where the reviewer was reading does not: the next window starts both
     /// viewers at the top.
     func releaseLoadedContent() {
+        viewerGeneration += 1
         stopCheckingForChanges()
         loader.releaseRememberedAnswers()
         hasNewChanges = false
@@ -1468,6 +1475,7 @@ final class PickyReviewStore: ObservableObject {
         fileRowsVersion += 1
         currentDiffPath = nil
         fileTopLine = 1
+        diffScrollOffset = nil
         diffScrollRequest = nil
         fileScrollRequest = nil
         treeCache = [:]

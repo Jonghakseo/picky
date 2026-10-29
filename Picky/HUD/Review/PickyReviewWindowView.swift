@@ -9,8 +9,17 @@
 import AppKit
 import SwiftUI
 
+extension EnvironmentValues {
+    /// The store generation the enclosing review window was opened in
+    /// (`PickyReviewStore.viewerGeneration`); nil outside a review window.
+    @Entry var pickyReviewViewerGeneration: Int?
+}
+
 struct PickyReviewWindowView: View {
     @ObservedObject var store: PickyReviewStore
+    /// Fixed when this window's view first appears, so a closed window that
+    /// AppKit has not freed yet can tell that a newer window owns the store.
+    @State private var viewerGeneration: Int
     @State private var isSendSheetPresented = false
     /// Width while the divider is being dragged; saved to the store on release.
     @State private var draggedSidebarWidth: CGFloat?
@@ -20,6 +29,11 @@ struct PickyReviewWindowView: View {
     @State private var dragStartTimelineHeight: CGFloat?
     /// The area's laid-out height, where a drag from the fitted size starts.
     @State private var gitPanelHeight: CGFloat = 0
+
+    init(store: PickyReviewStore) {
+        self.store = store
+        _viewerGeneration = State(initialValue: store.viewerGeneration)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -100,6 +114,7 @@ struct PickyReviewWindowView: View {
         .sheet(isPresented: $isSendSheetPresented) {
             PickyReviewSendSheet(store: store, isPresented: $isSendSheetPresented)
         }
+        .environment(\.pickyReviewViewerGeneration, viewerGeneration)
     }
 }
 

@@ -595,6 +595,12 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
 
     private var isSplit: Bool { snapshot.layout == .split }
 
+    /// The store generation of the window showing this table (nil outside a
+    /// review window). Once the window closes, a newer one owns the store and
+    /// this table neither redraws from it nor writes the reading position.
+    var viewerGeneration: Int?
+    private var isCurrentViewer: Bool { viewerGeneration.map { $0 == store.viewerGeneration } ?? true }
+
     init(store: PickyReviewStore) {
         self.store = store
         handledRevealToken = store.find.revealToken
@@ -660,8 +666,6 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
                 (cell as? PickyReviewSplitLineCell)?.hoveredSide = row == next ? self.tableView.hoveredSide : nil
             }
         }
-        store.syntax.onHunkReady = { [weak self] key in self?.applySyntax(hunkKey: key) }
-
         scrollView.documentView = tableView
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
@@ -675,6 +679,10 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
     }
 
     func sync(fontScale: CGFloat, locale: String) {
+        guard isCurrentViewer else { return }
+        // Set here, not in init: a closed window still building tables must
+        // not take the colors meant for the open one.
+        store.syntax.onHunkReady = { [weak self] key in self?.applySyntax(hunkKey: key) }
         isApplyingUpdate = true
         defer { isApplyingUpdate = false }
         if store.diffRowsVersion != renderedVersion || fontScale != renderedFontScale || locale != renderedLocale {
@@ -710,7 +718,7 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
             tableView.reloadData()
             if let anchor { restore(anchor) }
             DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
+                guard let self, self.isCurrentViewer else { return }
                 // AppKit may settle the new rows after this pass; hold the anchor again.
                 if let anchor { self.restore(anchor) }
                 if scopeChanged || layoutChanged, self.store.diffScrollRequest == nil {
@@ -742,7 +750,7 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
         if let request = store.diffScrollRequest, request.token != handledScrollToken {
             handledScrollToken = request.token
             DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
+                guard let self, self.isCurrentViewer else { return }
                 self.hasRestoredScroll = true
                 self.scroll(to: request)
                 self.store.consumeScrollRequest(token: request.token)
@@ -776,7 +784,7 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
 
     private func codeOffsetChanged() {
         tableView.pickyReviewApplyCodeOffset(codeScroll.offset)
-        if hasRestoredScroll { store.diffScrollOffset = CGPoint(x: codeScroll.offset, y: scrollView.contentView.bounds.minY) }
+        if hasRestoredScroll, isCurrentViewer { store.diffScrollOffset = CGPoint(x: codeScroll.offset, y: scrollView.contentView.bounds.minY) }
     }
 
     private func scroll(to request: PickyReviewStore.ScrollRequest) {
@@ -857,6 +865,7 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
     }
 
     @objc private func clipBoundsChanged() {
+        guard isCurrentViewer else { return }
         let clip = scrollView.contentView.bounds
         if hasRestoredScroll { store.diffScrollOffset = CGPoint(x: codeScroll.offset, y: clip.minY) }
         if !isApplyingUpdate { updateCurrentPath() }
@@ -1362,9 +1371,12 @@ struct PickyReviewDiffTableRepresentable: NSViewRepresentable {
     /// Read so a runtime language switch reloads the AppKit-drawn rows.
     @Environment(\.locale) private var locale
 
+    @Environment(\.pickyReviewViewerGeneration) private var viewerGeneration
+
     func makeCoordinator() -> PickyReviewDiffTableController { PickyReviewDiffTableController(store: store) }
     func makeNSView(context: Context) -> PickyReviewCodeViewport { context.coordinator.viewport }
     func updateNSView(_ nsView: PickyReviewCodeViewport, context: Context) {
+        context.coordinator.viewerGeneration = viewerGeneration
         context.coordinator.sync(fontScale: fontScale, locale: locale.identifier)
     }
 }

@@ -292,6 +292,39 @@ struct PickyReviewDiffTableTests {
         #expect(abs(try Self.viewerClip(in: host).bounds.minY) < 1, "the open file starts at its top")
     }
 
+    /// AppKit frees a closed window whenever it gets to it, and until then the
+    /// window's SwiftUI tree still observes the store. Its late layout used to
+    /// write the old offset back after the next window had reset it, so the
+    /// full test run (where windows linger longest) reopened mid-list.
+    @Test func aClosedWindowStillInMemoryDoesNotMoveTheReopenedOne() async throws {
+        let store = Self.readingStore()
+        let (oldHost, oldWindow) = Self.openWindow(store)
+        await store.open(.changes(.uncommitted)).value
+        try await Self.settle(oldHost)
+        store.revealInChanges(path: Self.readingFiles[8].path)
+        try await Self.settle(oldHost)
+        store.releaseLoadedContent()
+        oldWindow.close()
+
+        let (host, window) = Self.openWindow(store)
+        defer { window.close() }
+        await store.open(.changes(.uncommitted)).value
+        try await Self.settle(host)
+        // The closed window, kept alive here, scrolls the way a late layout pass moves it.
+        let oldClip = try Self.viewerClip(in: oldHost)
+        oldClip.scroll(to: NSPoint(x: 0, y: 2_000))
+        oldHost.layoutSubtreeIfNeeded()
+        try await Self.settle(oldHost)
+
+        // Rebuilding the Changes view restores the reading position: it must be this window's.
+        store.select(mode: .files)
+        try await Self.settle(host)
+        store.select(mode: .changes)
+        try await Self.settle(host)
+        #expect(abs(try Self.viewerClip(in: host).bounds.minY) < 1, "the reopened diff stays at the top")
+        #expect(store.currentDiffPath == Self.readingFiles.first?.path, "the first file stays current")
+    }
+
     @Test func anotherScopeRequestedFromTheHUDStartsTheDiffAtTheTop() async throws {
         let store = Self.readingStore()
         let (host, window) = Self.openWindow(store)

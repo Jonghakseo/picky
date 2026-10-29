@@ -1,0 +1,89 @@
+import type { AgentSessionServices } from "@earendil-works/pi-coding-agent";
+import { logAgentd, type LogField } from "../local-log.js";
+
+/**
+ * Logs how long each model request waited for its first provider event and the longest silence between two
+ * events afterwards. Pi detects a dead provider stream only through its idle timeout, which restarts on every raw
+ * provider event, so the spread of these two numbers across real requests is what a safe timeout has to exceed.
+ *
+ * One line per `streamSimple` call, written when the request settles. Pi's cache warmer calls the same model
+ * runtime with the same callbacks, so the call's own options attribute each event to its request and warm-up
+ * calls are labelled rather than mixed into turn requests.
+ */
+
+type ModelRuntime = AgentSessionServices["modelRuntime"];
+type StreamSimple = ModelRuntime["streamSimple"];
+type StreamOptions = NonNullable<Parameters<StreamSimple>[2]>;
+type StreamModel = Parameters<StreamSimple>[0];
+
+const INSTRUMENTED = Symbol("picky.providerStreamTiming");
+/** Present on options this module already wraps: Pi routes a virtual model by calling `streamSimple` again. */
+const TRACKED_OPTIONS = Symbol("picky.providerStreamTiming.tracked");
+
+export interface ProviderStreamTimingOptions {
+  sessionId: string;
+  now?: () => number;
+  log?: (event: string, fields: Record<string, LogField>) => void;
+}
+
+export function instrumentProviderStreamTiming(runtime: ModelRuntime | undefined, options: ProviderStreamTimingOptions): void {
+  if (typeof runtime?.streamSimple !== "function") return;
+  const marked = runtime as ModelRuntime & { [INSTRUMENTED]?: true };
+  if (marked[INSTRUMENTED]) return;
+  marked[INSTRUMENTED] = true;
+  const now = options.now ?? Date.now;
+  const log = options.log ?? logAgentd;
+  const original: StreamSimple = runtime.streamSimple.bind(runtime);
+
+  runtime.streamSimple = ((model, context, callOptions) => {
+    if (callOptions && TRACKED_OPTIONS in callOptions) return original(model, context, callOptions);
+    const startedAt = now();
+    let lastEventAt: number | undefined;
+    let firstEventMs: number | undefined;
+    let maxGapMs = 0;
+    let events = 0;
+    let eventModel: StreamModel | undefined;
+    const callerCallback = callOptions?.onProviderStreamEvent;
+    const tracked: StreamOptions = {
+      ...callOptions,
+      [TRACKED_OPTIONS]: true,
+      onProviderStreamEvent: (data, streamModel) => {
+        const at = now();
+        if (lastEventAt === undefined) firstEventMs = at - startedAt;
+        else maxGapMs = Math.max(maxGapMs, at - lastEventAt);
+        lastEventAt = at;
+        events += 1;
+        eventModel = streamModel;
+        return callerCallback?.(data, streamModel);
+      },
+    } as StreamOptions;
+    const stream = original(model, context, tracked);
+    void stream.result().then(
+      (message) => report(message.stopReason),
+      () => report("rejected"),
+    );
+    return stream;
+
+    function report(stopReason: string): void {
+      const reported = eventModel ?? model;
+      log("pi provider stream timing", {
+        sessionId: options.sessionId,
+        purpose: isCacheWarmRequest(callOptions) ? "cacheWarm" : "request",
+        provider: reported.provider,
+        api: reported.api,
+        model: reported.id,
+        reasoning: callOptions?.reasoning ?? "off",
+        stopReason,
+        events,
+        firstEventMs,
+        maxGapMs: events > 1 ? maxGapMs : undefined,
+        durationMs: now() - startedAt,
+      });
+    }
+  }) as StreamSimple;
+}
+
+/** Pi's cache warmer asks for one token with retries off; turn and summary requests never do both. */
+function isCacheWarmRequest(options: StreamOptions | undefined): boolean {
+  return options?.maxTokens === 1 && options.maxRetries === 0;
+}

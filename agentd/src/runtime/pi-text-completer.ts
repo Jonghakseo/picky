@@ -1,6 +1,7 @@
 import { createAgentSessionServices, getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { AgentSessionServices } from "@earendil-works/pi-coding-agent";
-import { automaticModelFromServices, scopedModelsFromServices } from "./pi-model-resolution.js";
+import type { ThinkingLevel } from "../protocol-base.js";
+import { modelFromServices, scopedModelsFromServices } from "./pi-model-resolution.js";
 import type { RuntimeTextCompleter } from "./types.js";
 
 const CLASSIFICATION_MAX_TOKENS = 300;
@@ -12,9 +13,10 @@ export interface PiTextCompleterOptions {
   getAgentDir?: typeof getAgentDir;
   /**
    * `lowCost` (the default) picks the cheapest authenticated model, for short background classification.
-   * `default` uses the model Pi would pick for a new session, for work whose quality matters more than its price.
+   * A function names the model Picky chose for the work, read on every call. It never falls back to Pi's
+   * default model: Picky's model settings are its own. The function may throw to explain why no model is chosen.
    */
-  modelSelection?: "lowCost" | "default";
+  modelSelection?: "lowCost" | (() => TextCompletionModelChoice);
   /** Upper bound on `maxTokens`. Defaults to the classification budget. */
   maxTokensCap?: number;
 }
@@ -31,20 +33,36 @@ interface LowCostModel {
  * models and uses Pi's published per-million-token price metadata to avoid a
  * user's expensive default model for background classification.
  */
+/** A model pattern as Picky's settings store it (`provider/id`), and the thinking level to ask for. */
+export interface TextCompletionModelChoice {
+  pattern: string;
+  thinking?: ThinkingLevel;
+}
+
 export class PiTextCompleter implements RuntimeTextCompleter {
   constructor(private readonly options: PiTextCompleterOptions = {}) {}
 
   async complete(input: { system: string; prompt: string; maxTokens?: number; signal?: AbortSignal }): Promise<string> {
     const services = await this.createServices();
-    const model = this.options.modelSelection === "default"
-      ? await automaticModelFromServices(services, await scopedModelsFromServices(services))
-      : await lowCostAuthenticatedModelFromServices(services);
-    if (!model) throw new Error("No authenticated text model is available for background work");
+    const selection = this.options.modelSelection;
+    let model;
+    let reasoning: Exclude<ThinkingLevel, "off"> | undefined;
+    if (typeof selection === "function") {
+      const choice = selection();
+      model = await modelFromServices(services, choice.pattern);
+      if (!model || !services.modelRuntime.hasConfiguredAuth(model.provider)) {
+        throw new Error(`The model ${choice.pattern} is not available. Sign in to its provider or choose another model in Settings.`);
+      }
+      reasoning = choice.thinking === "off" ? undefined : choice.thinking;
+    } else {
+      model = await lowCostAuthenticatedModelFromServices(services);
+      if (!model) throw new Error("No authenticated text model is available for background classification");
+    }
     const maxTokens = boundedMaxTokens(input.maxTokens, this.options.maxTokensCap ?? CLASSIFICATION_MAX_TOKENS);
     const response = await services.modelRuntime.completeSimple(model, {
       systemPrompt: input.system,
       messages: [{ role: "user", content: [{ type: "text", text: input.prompt }], timestamp: Date.now() }],
-    }, { maxTokens, signal: input.signal });
+    }, { maxTokens, signal: input.signal, ...(reasoning ? { reasoning } : {}) });
     return response.content
       .filter((part) => part.type === "text")
       .map((part) => part.text)

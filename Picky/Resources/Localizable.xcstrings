@@ -44578,13 +44578,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cleanup sends recent conversations and memories to your AI model, which uses model quota. Secrets are masked before sending."
+            "value": "Cleanup sends recent conversations and memories to the memory cleanup model, which uses model quota. Change the model in the Models card in Settings. Secrets are masked before sending."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "정리할 때 지난 대화와 메모리를 AI 모델에 보내고, 그만큼 모델 사용량이 생겨요. 보내기 전에 비밀값은 가려요."
+            "value": "정리할 때 지난 대화와 메모리를 메모리 정리 모델에 보내고, 그만큼 모델 사용량이 생겨요. 모델은 설정의 모델 카드에서 바꿀 수 있고, 보내기 전에 비밀값은 가려요."
           }
         }
       }
@@ -44713,6 +44713,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "근거: %@"
+          }
+        }
+      }
+    },
+    "settings.models.section.background": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Background work"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "백그라운드 작업"
+          }
+        }
+      }
+    },
+    "settings.models.memoryCleanup": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic memory cleanup"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모리 자동 정리"
+          }
+        }
+      }
+    },
+    "settings.models.memoryCleanup.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follows the Fast task level unless you choose a model."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정해 두지 않으면 작업 모델의 빠름 단계를 따라가요."
+          }
+        }
+      }
+    },
+    "settings.models.memoryCleanup.taskFast": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow Fast level"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "빠름 단계 따르기"
+          }
+        }
+      }
+    },
+    "settings.models.memoryCleanup.taskFastValue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow Fast level (%@)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "빠름 단계 따르기 (%@)"
           }
         }
       }

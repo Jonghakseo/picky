@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AgentSessionServices } from "@earendil-works/pi-coding-agent";
-import { lowCostAuthenticatedModelFromServices, selectLowCostAuthenticatedModel } from "./pi-text-completer.js";
+import { lowCostAuthenticatedModelFromServices, PiTextCompleter, selectLowCostAuthenticatedModel } from "./pi-text-completer.js";
 
 const resolveNoScopedModels = async () => [];
 
@@ -56,5 +56,44 @@ describe("PiTextCompleter model selection", () => {
 
   it("returns no model when no text-capable candidate has configured authentication", () => {
     expect(selectLowCostAuthenticatedModel(models, () => false)).toBeUndefined();
+  });
+});
+
+describe("PiTextCompleter with a model Picky chose", () => {
+  function services(completeSimple: ReturnType<typeof vi.fn>) {
+    return {
+      settingsManager: { getDefaultModel: () => "anthropic/expensive-default", getEnabledModels: () => undefined },
+      modelRuntime: {
+        getAvailable: vi.fn().mockResolvedValue(models),
+        hasConfiguredAuth: (provider: string) => provider === "anthropic",
+        completeSimple,
+      },
+    } as unknown as AgentSessionServices;
+  }
+
+  it("calls the chosen model with its thinking level", async () => {
+    const completeSimple = vi.fn().mockResolvedValue({ content: [{ type: "text", text: "ok" }] });
+    const completer = new PiTextCompleter({
+      createServices: async () => services(completeSimple),
+      agentDir: "/tmp/agent",
+      modelSelection: () => ({ pattern: "anthropic/authenticated-low-cost", thinking: "low" }),
+      maxTokensCap: 8_000,
+    });
+
+    expect(await completer.complete({ system: "s", prompt: "p", maxTokens: 8_000 })).toBe("ok");
+    expect(completeSimple.mock.calls[0]?.[0]).toMatchObject({ provider: "anthropic", id: "authenticated-low-cost" });
+    expect(completeSimple.mock.calls[0]?.[2]).toMatchObject({ maxTokens: 8_000, reasoning: "low" });
+  });
+
+  it("fails instead of falling back to Pi's default model when the chosen one is unavailable", async () => {
+    const completeSimple = vi.fn();
+    const completer = new PiTextCompleter({
+      createServices: async () => services(completeSimple),
+      agentDir: "/tmp/agent",
+      modelSelection: () => ({ pattern: "openai/unconfigured-cheap" }),
+    });
+
+    await expect(completer.complete({ system: "s", prompt: "p" })).rejects.toThrow("openai/unconfigured-cheap is not available");
+    expect(completeSimple).not.toHaveBeenCalled();
   });
 });

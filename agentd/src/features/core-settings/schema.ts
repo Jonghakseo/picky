@@ -64,6 +64,8 @@ export const CoreSettingsValuesSchema = z.object({
   "mainAgent.taskModelPresets": TaskModelPresetsSchema,
   /** Where new Pickles start when nothing else picks a folder. Stored as given; the Mac app checks that it exists. */
   "pickleAgent.defaultCwd": z.string().trim().min(1).max(4096),
+  /** The model memory cleanup runs with (`provider/id`). Empty follows the Task fast tier's model and thinking level. */
+  "memory.cleanupModel": z.string().max(500),
 }).strict();
 export type CoreSettingsValues = z.infer<typeof CoreSettingsValuesSchema>;
 export type CoreSettingKey = keyof CoreSettingsValues;

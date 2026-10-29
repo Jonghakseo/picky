@@ -291,6 +291,10 @@ const USER_DEFAULTS_FILE_BASELINE = new Set([
 // or panel state; stays in Swift) or "core-pending" (product state that moves
 // to agentd; name the stage). Keys: "settings:<key>" or "userDefaults:<path>".
 const SWIFT_STATE_EXCEPTIONS = new Map([
+  ["settings:memoryCleanupModelPattern", {
+    owner: "core-pending",
+    reason: "Mirror of the core setting memory.cleanupModel, which the primary daemon already owns and memory cleanup reads (docs/memory-dreaming.md). The settings.json copy goes with the other core mirrors (taskModelPresets) when step 1c drops them.",
+  }],
   ["settings:deviceControlAlwaysAllow", {
     owner: "mac-app",
     reason: "Whether this Mac's main agent and Pickles may operate its apps without asking; device control runs only in the Mac app's executor (docs/device-control-design.md 8.8).",

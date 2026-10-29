@@ -2,6 +2,8 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { MEMORY_TIERS } from "./types.js";
+import type { MemoryDraft, MemoryEntry, MemoryProject, MemoryScope, MemorySnapshot, MemoryTier } from "./types.js";
 
 /**
  * Reads and edits the persistent memories of the curated Memory Layer
@@ -15,43 +17,8 @@ import path from "node:path";
  * are out of scope here.
  */
 
-export type MemoryScope = "user" | "project";
-export type MemoryTier = "profile" | "log" | "note";
-
-export const MEMORY_TIERS: readonly MemoryTier[] = ["profile", "log", "note"];
-
-export interface MemoryEntry {
-  /** Same 12-character ID that `memory_recall` reports, so both surfaces name one entry alike. */
-  memoryId: string;
-  scope: MemoryScope;
-  projectId: string | null;
-  topic: string;
-  title: string;
-  content: string;
-  tier: MemoryTier;
-}
-
-export interface MemoryProject {
-  projectId: string;
-  displayName: string;
-}
-
-export interface MemorySnapshot {
-  baseDir: string;
-  entries: MemoryEntry[];
-  projects: MemoryProject[];
-  /** Paths relative to `baseDir` that exist but could not be read. Readable entries are still listed. */
-  readErrors: string[];
-}
-
-export interface MemoryDraft {
-  scope: MemoryScope;
-  projectId?: string | null;
-  topic: string;
-  title: string;
-  content: string;
-  tier: MemoryTier;
-}
+export { MEMORY_TIERS } from "./types.js";
+export type { MemoryDraft, MemoryEntry, MemoryProject, MemoryScope, MemorySnapshot, MemoryTier } from "./types.js";
 
 export type MemoryStoreErrorCode = "notFound" | "duplicateTitle" | "invalid" | "busy";
 

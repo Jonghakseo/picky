@@ -18,6 +18,12 @@ enum PickyHubStatisticsPresentation {
         return indices
     }
 
+    /// Whole percent for a 0...1 ratio, or an em dash when there is no rate.
+    static func percent(_ ratio: Double?) -> String {
+        guard let ratio else { return "\u{2014}" }
+        return "\(Int((ratio * 100).rounded()))%"
+    }
+
     static func relativeActivity(_ date: Date, now: Date = Date(), locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String {
         let calendar = Calendar.current
         let time = timeFormatter(locale: locale).string(from: date)
@@ -107,6 +113,90 @@ struct PickyHubUsageLineChart: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("hub.stats.usage.chart.accessibility"))
         .accessibilityValue(days.map { "\($0.day): \(PickyHubTokenFormatter.string($0.totalTokens))" }.joined(separator: ", "))
+    }
+
+    private func axisLabel(_ day: String) -> String {
+        guard let date = PickyHubStatisticsAggregator.date(fromDay: day) else { return day }
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.dateFormat = "M/d"
+        return formatter.string(from: date)
+    }
+}
+
+/// Daily cache hit rate on a fixed 0-100% scale, so a drop reads as a drop
+/// rather than a rescaled wiggle. Days without a rate break the line.
+struct PickyHubCacheHitRateChart: View {
+    let days: [PickyHubCacheHitDay]
+    @Environment(\.locale) private var locale
+    @Environment(\.pickyAppFontScale) private var fontScale
+
+    private static let levels: [Double] = [1, 0.5, 0]
+
+    var body: some View {
+        GeometryReader { proxy in
+            // Fits "100%" in the caption face with room before the plot.
+            let axisWidth = DS.Spacing.space8 * 1.5 * fontScale
+            let labelWidth = DS.Spacing.space8 * 2 * fontScale
+            let chartHeight = max(proxy.size.height - 30, 1)
+            let plotStart = axisWidth + labelWidth / 2
+            let plotWidth = max(0, proxy.size.width - plotStart - labelWidth / 2)
+            let step = days.count > 1 ? plotWidth / CGFloat(days.count - 1) : 0
+            let x = { (index: Int) in plotStart + CGFloat(index) * step }
+            let y = { (rate: Double) in chartHeight * (1 - CGFloat(rate)) }
+            let labelIndices = PickyHubStatisticsPresentation.usageAxisIndices(
+                dayCount: days.count, availableWidth: plotWidth, minimumSpacing: labelWidth
+            )
+            ZStack(alignment: .topLeading) {
+                ForEach(Self.levels, id: \.self) { level in
+                    Text(PickyHubStatisticsPresentation.percent(level))
+                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                        .monospacedDigit()
+                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                        .lineLimit(1)
+                        .frame(width: axisWidth - DS.Spacing.space2, alignment: .trailing)
+                        .position(x: (axisWidth - DS.Spacing.space2) / 2, y: y(level))
+                    Rectangle()
+                        .fill(PickyHubTheme.Colors.borderSoft)
+                        .frame(width: max(0, proxy.size.width - axisWidth), height: 1)
+                        .position(x: axisWidth + (proxy.size.width - axisWidth) / 2, y: y(level))
+                }
+                Path { path in
+                    var drawing = false
+                    for (index, day) in days.enumerated() {
+                        guard let rate = day.hitRate else { drawing = false; continue }
+                        let point = CGPoint(x: x(index), y: y(rate))
+                        if drawing { path.addLine(to: point) } else { path.move(to: point) }
+                        drawing = true
+                    }
+                }
+                .stroke(PickyHubTheme.Colors.action, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                ForEach(Array(days.enumerated()), id: \.element.id) { index, day in
+                    if let rate = day.hitRate {
+                        Circle()
+                            .fill(PickyHubTheme.Colors.action)
+                            .overlay(Circle().stroke(PickyHubTheme.Colors.canvas, lineWidth: 2))
+                            .frame(width: 8, height: 8)
+                            .position(x: x(index), y: y(rate))
+                    }
+                }
+                ForEach(labelIndices, id: \.self) { index in
+                    Text(axisLabel(days[index].day))
+                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                        .lineLimit(1)
+                        .frame(width: labelWidth)
+                        .pickyHubSelectableText()
+                        .position(x: x(index), y: chartHeight + DS.Spacing.space5)
+                }
+            }
+        }
+        .frame(height: 140)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("hub.stats.usage.cacheHitChart.title"))
+        .accessibilityValue(days.compactMap { day in
+            day.hitRate.map { "\(day.day): \(PickyHubStatisticsPresentation.percent($0))" }
+        }.joined(separator: ", "))
     }
 
     private func axisLabel(_ day: String) -> String {

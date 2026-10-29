@@ -50,7 +50,8 @@ describe("hub statistics history", () => {
   });
 
   it("round-trips through the persisted schema and rejects malformed files", () => {
-    const merged = mergeHubStatisticsHistory(EMPTY_HUB_STATISTICS_HISTORY, [record("a")], new Map([["a", [sample(1)]]]));
+    const split = { ...sample(2), cacheTokens: 3, cacheReadTokens: 2, cacheWriteTokens: 1 };
+    const merged = mergeHubStatisticsHistory(EMPTY_HUB_STATISTICS_HISTORY, [record("a")], new Map([["a", [sample(1), split]]]));
     expect(parseHubStatisticsHistory(JSON.parse(JSON.stringify(merged.history)))).toEqual(merged.history);
     expect(() => parseHubStatisticsHistory({ version: 2, records: {}, usage: {} })).toThrow();
   });

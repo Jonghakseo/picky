@@ -46,6 +46,9 @@ const PickyHubUsageSampleSchema = z.object({
   inputTokens: z.number().int().nonnegative(),
   outputTokens: z.number().int().nonnegative(),
   cacheTokens: z.number().int().nonnegative(),
+  // Parts of cacheTokens. Omitted for history recorded before the split.
+  cacheReadTokens: z.number().int().nonnegative().optional(),
+  cacheWriteTokens: z.number().int().nonnegative().optional(),
 });
 export const PickyHubStatisticsSnapshotSchema = z.object({
   generatedAt: isoTimestamp,

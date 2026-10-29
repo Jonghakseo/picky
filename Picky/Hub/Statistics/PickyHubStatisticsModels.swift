@@ -130,9 +130,42 @@ struct PickyHubModelUsage: Codable, Equatable, Identifiable {
     let cacheTokens: Int
     /// `yyyy-MM-dd` of the newest message that contributed.
     let lastUsedDay: String?
+    /// Usage recorded with separate cache reads and writes; see `PickyHubCacheUsage`.
+    var cache = PickyHubCacheUsage()
 
     var id: String { "\(provider)/\(model)" }
     var totalTokens: Int { inputTokens + outputTokens + cacheTokens }
+}
+
+/// Cache reads and writes from samples that record them separately. Pi reports
+/// input without cached tokens for every provider, so the hit rate is
+/// read / (input + read + write) of those samples. History recorded before the
+/// split is not part of it.
+struct PickyHubCacheUsage: Codable, Equatable {
+    var inputTokens = 0
+    var readTokens = 0
+    var writeTokens = 0
+
+    /// `nil` when nothing was read from or written to the cache: the provider
+    /// does not report cache use, and 0% would claim it misses every time.
+    var hitRate: Double? {
+        guard readTokens + writeTokens > 0 else { return nil }
+        return Double(readTokens) / Double(inputTokens + readTokens + writeTokens)
+    }
+
+    mutating func add(_ other: PickyHubCacheUsage) {
+        inputTokens += other.inputTokens
+        readTokens += other.readTokens
+        writeTokens += other.writeTokens
+    }
+}
+
+/// One day's cache hit rate, `nil` on days without usage that reports cache.
+struct PickyHubCacheHitDay: Equatable, Identifiable {
+    let day: String
+    let hitRate: Double?
+
+    var id: String { day }
 }
 
 /// A single model turn's usage, day-stamped so the client can filter by period.
@@ -144,6 +177,14 @@ struct PickyHubUsageSample: Codable, Equatable {
     let inputTokens: Int
     let outputTokens: Int
     let cacheTokens: Int
+    /// Parts of `cacheTokens`. Both are missing from history recorded before the split.
+    var cacheReadTokens: Int? = nil
+    var cacheWriteTokens: Int? = nil
+
+    var cacheUsage: PickyHubCacheUsage? {
+        guard let cacheReadTokens, let cacheWriteTokens else { return nil }
+        return PickyHubCacheUsage(inputTokens: inputTokens, readTokens: cacheReadTokens, writeTokens: cacheWriteTokens)
+    }
 }
 
 struct PickyHubStatisticsSnapshot: Codable, Equatable {
@@ -267,6 +308,15 @@ struct PickyHubUsageSummary: Equatable {
     let cacheTokens: Int
     let days: [PickyHubUsageDay]
     let models: [PickyHubModelUsage]
+    /// Split usage of models that report cache use. Models without a hit rate
+    /// are left out so they do not dilute everyone else's.
+    var cache = PickyHubCacheUsage()
+    var cacheHitDays: [PickyHubCacheHitDay] = []
+    /// Cached tokens from history that predates the read/write split, which
+    /// the hit rate leaves out.
+    var excludesUnsplitCache = false
+
+    var cacheHitRate: Double? { cache.hitRate }
 }
 
 /// Pure filtering + aggregation shared by the dashboard and statistics page.
@@ -383,27 +433,75 @@ enum PickyHubStatisticsAggregator {
             return true
         }
         var input = 0, output = 0, cache = 0
+        var excludesUnsplitCache = false
         var byDay: [String: Int] = [:]
         var byModel: [String: PickyHubModelUsage] = [:]
         for sample in samples {
             input += sample.inputTokens
             output += sample.outputTokens
             cache += sample.cacheTokens
+            if sample.cacheUsage == nil, sample.cacheTokens > 0 { excludesUnsplitCache = true }
             byDay[sample.day, default: 0] += sample.inputTokens + sample.outputTokens + sample.cacheTokens
-            let key = "\(sample.provider)/\(sample.model)"
+            let key = modelKey(sample)
             let previous = byModel[key]
+            var modelCache = previous?.cache ?? PickyHubCacheUsage()
+            if let split = sample.cacheUsage { modelCache.add(split) }
             byModel[key] = PickyHubModelUsage(
                 provider: sample.provider,
                 model: sample.model,
                 inputTokens: (previous?.inputTokens ?? 0) + sample.inputTokens,
                 outputTokens: (previous?.outputTokens ?? 0) + sample.outputTokens,
                 cacheTokens: (previous?.cacheTokens ?? 0) + sample.cacheTokens,
-                lastUsedDay: max(previous?.lastUsedDay ?? sample.day, sample.day)
+                lastUsedDay: max(previous?.lastUsedDay ?? sample.day, sample.day),
+                cache: modelCache
             )
         }
         let days = byDay.keys.sorted().map { PickyHubUsageDay(day: $0, totalTokens: byDay[$0] ?? 0) }
         let models = byModel.values.sorted { $0.totalTokens > $1.totalTokens }
-        return PickyHubUsageSummary(totalTokens: input + output + cache, inputTokens: input, outputTokens: output, cacheTokens: cache, days: days, models: models)
+        let reportingModels = Set(byModel.filter { $0.value.cache.hitRate != nil }.keys)
+        var totalCache = PickyHubCacheUsage()
+        var cacheByDay: [String: PickyHubCacheUsage] = [:]
+        for sample in samples where reportingModels.contains(modelKey(sample)) {
+            guard let split = sample.cacheUsage else { continue }
+            totalCache.add(split)
+            cacheByDay[sample.day, default: PickyHubCacheUsage()].add(split)
+        }
+        let cacheHitDays = cacheByDay.keys.sorted().map { PickyHubCacheHitDay(day: $0, hitRate: cacheByDay[$0]?.hitRate) }
+        return PickyHubUsageSummary(
+            totalTokens: input + output + cache,
+            inputTokens: input,
+            outputTokens: output,
+            cacheTokens: cache,
+            days: days,
+            models: models,
+            cache: totalCache,
+            cacheHitDays: cacheHitDays,
+            excludesUnsplitCache: excludesUnsplitCache
+        )
+    }
+
+    private static func modelKey(_ sample: PickyHubUsageSample) -> String {
+        "\(sample.provider)/\(sample.model)"
+    }
+
+    /// Every day from `start` through `now`, with `nil` where no rate was recorded.
+    static func continuousCacheHitDays(
+        _ days: [PickyHubCacheHitDay],
+        start periodStart: Date,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> [PickyHubCacheHitDay] {
+        let byDay = Dictionary(days.map { ($0.day, $0.hitRate) }, uniquingKeysWith: { lhs, _ in lhs })
+        let end = calendar.startOfDay(for: now)
+        var cursor = calendar.startOfDay(for: periodStart)
+        var result: [PickyHubCacheHitDay] = []
+        while cursor <= end {
+            let key = dayString(cursor, calendar: calendar)
+            result.append(PickyHubCacheHitDay(day: key, hitRate: byDay[key] ?? nil))
+            guard let next = calendar.date(byAdding: .day, value: 1, to: cursor) else { break }
+            cursor = next
+        }
+        return result
     }
 
     /// Fills the gap days between `start` and `now` with zero so the line chart

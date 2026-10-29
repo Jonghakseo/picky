@@ -358,6 +358,22 @@ struct ProtocolContractTests {
         #expect(result.snapshot?.classificationEnabled == false)
     }
 
+    @Test func hubStatisticsUsageCarriesCacheReadsAndWritesWhenRecorded() throws {
+        let url = try #require(try fixtureURLs(in: "contracts/protocol").first { $0.lastPathComponent == "hub-statistics-result.event.json" })
+        let envelope = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: Data(contentsOf: url))
+        guard case .hubStatisticsResult(let result) = envelope.event else {
+            Issue.record("Expected hubStatisticsResult event")
+            return
+        }
+        let sample = try #require(result.snapshot?.usageSamples.first)
+        #expect(sample.cacheReadTokens == 15)
+        #expect(sample.cacheWriteTokens == 5)
+
+        let legacy = Data(#"{"day":"2026-09-01","provider":"anthropic","model":"m","inputTokens":1,"outputTokens":2,"cacheTokens":3}"#.utf8)
+        let unsplit = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyHubUsageSample.self, from: legacy)
+        #expect(unsplit.cacheUsage == nil)
+    }
+
     @Test func decodesArtifactWithRawBacktickURL() throws {
         let json = """
         {

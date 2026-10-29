@@ -51,8 +51,66 @@ export const DREAM_SYSTEM_PROMPT = [
   "A memory is {\"scope\": \"user\"|\"project\", \"projectId\": string|null, \"topic\": string, \"title\": string, \"content\": string, \"tier\": \"profile\"|\"log\"|\"note\"}.",
   "Topics are short lowercase slugs that group related memories (for example `workflow`, `release`, `tooling`). Tier: profile for lasting rules and preferences, log for decisions and history, note for tentative context.",
   "",
-  "Reply with only JSON: {\"changes\": [{\"kind\": ..., \"principle\": ..., \"removeIds\": [...], \"memory\": {...}|null, \"title\": ..., \"reason\": ..., \"evidence\": ...}]}. Reply {\"changes\": []} when nothing should change.",
+  "Submit the result by calling submit_memory_changes exactly once, with an empty `changes` list when nothing should change. Do not answer in text.",
 ].join("\n");
+
+/**
+ * Same shape as `RuntimeCompletionTool` in runtime/types.ts. Declared here because this file is part of the web app's
+ * typecheck (through schema.ts and protocol.ts), and runtime/types.ts imports the Pi SDK.
+ */
+export interface MemoryCleanupTool {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+}
+
+const MEMORY_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["scope", "projectId", "topic", "title", "content", "tier"],
+  properties: {
+    scope: { type: "string", enum: ["user", "project"] },
+    projectId: { type: ["string", "null"], description: "The project id for a project memory; null for a user memory." },
+    topic: { type: "string" },
+    title: { type: "string" },
+    content: { type: "string" },
+    tier: { type: "string", enum: ["profile", "log", "note"] },
+  },
+};
+
+/**
+ * The only tool a cleanup run gets. Its arguments are the proposal; strict where the provider supports it, so the
+ * reply is never prose. `proposal.ts` still checks every change against the current memories.
+ */
+export const MEMORY_CLEANUP_TOOL: MemoryCleanupTool = {
+  name: "submit_memory_changes",
+  description: "Submit the proposed memory changes, following the principles and kinds in the instructions. Call it once; an empty list means nothing should change.",
+  parameters: {
+    type: "object",
+    additionalProperties: false,
+    required: ["changes"],
+    properties: {
+      changes: {
+        type: "array",
+        maxItems: MAX_PROPOSED_CHANGES,
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["kind", "principle", "removeIds", "memory", "title", "reason", "evidence"],
+          properties: {
+            kind: { type: "string", enum: ["merge", "update", "add", "move", "delete"] },
+            principle: { type: "string", enum: ["duplicate", "consolidate", "stale", "scope", "lowValue", "new"] },
+            removeIds: { type: "array", items: { type: "string" }, description: "Ids of the memories this change replaces or deletes." },
+            memory: { anyOf: [MEMORY_SCHEMA, { type: "null" }], description: "The memory to write; null for a delete." },
+            title: { type: "string" },
+            reason: { type: "string" },
+            evidence: { type: "string" },
+          },
+        },
+      },
+    },
+  },
+};
 
 // MARK: Secrets
 

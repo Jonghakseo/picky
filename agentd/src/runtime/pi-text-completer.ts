@@ -1,9 +1,10 @@
 import { createAgentSessionServices, getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { AgentSessionServices } from "@earendil-works/pi-coding-agent";
+import { Type } from "typebox";
 import type { ThinkingLevel } from "../protocol-base.js";
 import { logAgentd } from "../local-log.js";
 import { modelFromServices, scopedModelsFromServices } from "./pi-model-resolution.js";
-import type { RuntimeTextCompleter } from "./types.js";
+import type { RuntimeCompletionTool, RuntimeTextCompleter } from "./types.js";
 
 const CLASSIFICATION_MAX_TOKENS = 300;
 
@@ -40,50 +41,95 @@ export interface TextCompletionModelChoice {
   thinking?: ThinkingLevel;
 }
 
+interface CompletionInput {
+  system: string;
+  prompt: string;
+  maxTokens?: number;
+  signal?: AbortSignal;
+  /** See `PiTextCompleter.complete`. */
+  tool?: RuntimeCompletionTool;
+}
+
+/** The one tool, strict where the provider supports it; Pi drops `strict` for a model that cannot take it. */
+function strictTool(tool: RuntimeCompletionTool) {
+  return {
+    name: tool.name,
+    description: tool.description,
+    parameters: Type.Unsafe(tool.parameters),
+    constrainedSampling: { type: "json_schema" as const, strict: "prefer" as const },
+  };
+}
+
+function readReply(response: Awaited<ReturnType<AgentSessionServices["modelRuntime"]["completeSimple"]>>, toolName: string | undefined) {
+  const text = response.content.filter((part) => part.type === "text").map((part) => part.text).join("");
+  const toolCall = toolName === undefined
+    ? undefined
+    : response.content.flatMap((part) => (part.type === "toolCall" && part.name === toolName ? [part] : []))[0];
+  return { text, toolCall };
+}
+
+/** An error or cut-off reply arrives as a message with little or no text; say why instead of returning it. */
+function replyOrThrow(
+  response: { stopReason: string; errorMessage?: string },
+  reply: ReturnType<typeof readReply>,
+  label: string,
+  maxTokens: number,
+  toolName: string | undefined,
+): string {
+  if (response.stopReason === "error" || response.stopReason === "aborted") {
+    throw new Error(response.errorMessage?.trim() || `The model ${label} returned an error.`);
+  }
+  if (response.stopReason === "length") throw new Error(`The model ${label} reached its ${maxTokens}-token output limit before finishing.`);
+  if (toolName === undefined) return reply.text;
+  if (!reply.toolCall) throw new Error(`The model ${label} answered without calling ${toolName}.`);
+  if (reply.toolCall.argumentsError) throw new Error(`The model ${label} sent invalid ${toolName} arguments: ${reply.toolCall.argumentsError}`);
+  return JSON.stringify(reply.toolCall.arguments);
+}
+
 export class PiTextCompleter implements RuntimeTextCompleter {
   constructor(private readonly options: PiTextCompleterOptions = {}) {}
 
-  async complete(input: { system: string; prompt: string; maxTokens?: number; signal?: AbortSignal }): Promise<string> {
+  /**
+   * With `tool`, the model gets that one tool and nothing else, as a strict tool so the provider holds its arguments
+   * to the schema, and the result is the tool call's arguments as JSON text. A reply that does not call it fails.
+   * The call is not forced (`tool_choice` stays automatic): some models reject a forced call, and a forced call on
+   * others skips thinking.
+   */
+  async complete(input: CompletionInput): Promise<string> {
     const services = await this.createServices();
-    const selection = this.options.modelSelection;
-    let model;
-    let reasoning: Exclude<ThinkingLevel, "off"> | undefined;
-    if (typeof selection === "function") {
-      const choice = selection();
-      model = await modelFromServices(services, choice.pattern);
-      if (!model || !services.modelRuntime.hasConfiguredAuth(model.provider)) {
-        throw new Error(`The model ${choice.pattern} is not available. Sign in to its provider or choose another model in Settings.`);
-      }
-      reasoning = choice.thinking === "off" ? undefined : choice.thinking;
-    } else {
-      model = await lowCostAuthenticatedModelFromServices(services);
-      if (!model) throw new Error("No authenticated text model is available for background classification");
-    }
+    const { model, reasoning } = await this.resolveModel(services);
     // Never ask for more than the model can write; providers reject a ceiling above it.
     const maxTokens = Math.min(boundedMaxTokens(input.maxTokens, this.options.maxTokensCap ?? CLASSIFICATION_MAX_TOKENS), model.maxTokens || Number.MAX_SAFE_INTEGER);
     const startedAt = Date.now();
     const response = await services.modelRuntime.completeSimple(model, {
       systemPrompt: input.system,
       messages: [{ role: "user", content: [{ type: "text", text: input.prompt }], timestamp: Date.now() }],
-    }, { maxTokens, signal: input.signal, ...(reasoning ? { reasoning } : {}) });
-    const text = response.content
-      .filter((part) => part.type === "text")
-      .map((part) => part.text)
-      .join("");
+      ...(input.tool ? { tools: [strictTool(input.tool)] } : {}),
+    }, { maxTokens, signal: input.signal, ...(reasoning ? { reasoning } : {}), ...(input.tool ? { toolChoice: "auto" as const } : {}) });
+    const reply = readReply(response, input.tool?.name);
     // These calls open no session, so the session stream timing log never sees them. Record the outcome (no text).
     logAgentd("pi text completion", {
       provider: model.provider, model: model.id, reasoning: reasoning ?? "off", maxTokens,
       stopReason: response.stopReason, outputTokens: response.usage?.output, reasoningTokens: response.usage?.reasoning,
-      textChars: text.length, durationMs: Date.now() - startedAt,
+      textChars: reply.text.length, toolCalled: input.tool ? (reply.toolCall ? 1 : 0) : undefined, durationMs: Date.now() - startedAt,
     });
-    // An error or cut-off reply arrives as a message with little or no text; say why instead of returning it.
-    if (response.stopReason === "error" || response.stopReason === "aborted") {
-      throw new Error(response.errorMessage?.trim() || `The model ${model.provider}/${model.id} returned an error.`);
+    return replyOrThrow(response, reply, `${model.provider}/${model.id}`, maxTokens, input.tool?.name);
+  }
+
+  private async resolveModel(services: AgentSessionServices) {
+    const selection = this.options.modelSelection;
+    if (typeof selection !== "function") {
+      const model = await lowCostAuthenticatedModelFromServices(services);
+      if (!model) throw new Error("No authenticated text model is available for background classification");
+      return { model, reasoning: undefined };
     }
-    if (response.stopReason === "length") {
-      throw new Error(`The model ${model.provider}/${model.id} reached its ${maxTokens}-token output limit before finishing.`);
+    const choice = selection();
+    const model = await modelFromServices(services, choice.pattern);
+    if (!model || !services.modelRuntime.hasConfiguredAuth(model.provider)) {
+      throw new Error(`The model ${choice.pattern} is not available. Sign in to its provider or choose another model in Settings.`);
     }
-    return text;
+    const reasoning: Exclude<ThinkingLevel, "off"> | undefined = choice.thinking === "off" ? undefined : choice.thinking;
+    return { model, reasoning };
   }
 
   private async createServices(): Promise<AgentSessionServices> {

@@ -85,6 +85,38 @@ describe("PiTextCompleter with a model Picky chose", () => {
     expect(completeSimple.mock.calls[0]?.[2]).toMatchObject({ maxTokens: 8_000, reasoning: "low" });
   });
 
+  it("offers only the given tool, unforced and strict, and returns its call's arguments", async () => {
+    const completeSimple = vi.fn().mockResolvedValue({
+      content: [{ type: "thinking", thinking: "..." }, { type: "toolCall", id: "t1", name: "submit", arguments: { changes: [] } }],
+      stopReason: "toolUse",
+    });
+    const completer = new PiTextCompleter({
+      createServices: async () => services(completeSimple),
+      agentDir: "/tmp/agent",
+      modelSelection: () => ({ pattern: "anthropic/authenticated-low-cost", thinking: "high" }),
+      maxTokensCap: 32_000,
+    });
+    const tool = { name: "submit", description: "Submit", parameters: { type: "object", properties: {}, required: [], additionalProperties: false } };
+
+    expect(await completer.complete({ system: "s", prompt: "p", tool })).toBe("{\"changes\":[]}");
+    const [, context, options] = completeSimple.mock.calls[0]!;
+    expect(context.tools).toEqual([expect.objectContaining({ name: "submit", constrainedSampling: { type: "json_schema", strict: "prefer" } })]);
+    // Forcing the call would be rejected by some Claude models and would skip thinking on others.
+    expect(options).toMatchObject({ toolChoice: "auto", reasoning: "high" });
+  });
+
+  it("fails when the model answers in text instead of calling the tool", async () => {
+    const completeSimple = vi.fn().mockResolvedValue({ content: [{ type: "text", text: "{\"changes\": []}" }], stopReason: "stop" });
+    const completer = new PiTextCompleter({
+      createServices: async () => services(completeSimple),
+      agentDir: "/tmp/agent",
+      modelSelection: () => ({ pattern: "anthropic/authenticated-low-cost" }),
+    });
+    const tool = { name: "submit", description: "Submit", parameters: { type: "object" } };
+
+    await expect(completer.complete({ system: "s", prompt: "p", tool })).rejects.toThrow("answered without calling submit");
+  });
+
   it("reports a reply cut off at the output limit instead of returning its partial text", async () => {
     const completeSimple = vi.fn().mockResolvedValue({ content: [{ type: "text", text: "{\"changes\": [" }], stopReason: "length" });
     const completer = new PiTextCompleter({

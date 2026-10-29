@@ -19,6 +19,7 @@ import type { PickyAgentSession } from "../protocol.js";
 import { REMOTE_PROTOCOL_VERSION } from "../remote/constants.js";
 import { HUB_PROTOCOL_VERSION } from "../remote/hub-protocol.js";
 import { parseGatewayConfig } from "./config.js";
+import { ROOM_REBUILD_DEBOUNCE_MS } from "./core.js";
 import { GatewayServer } from "./server.js";
 import { startDevHost, type DevHost } from "./dev/host-process.js";
 import { StandInHub } from "./dev/stand-in-hub.js";
@@ -365,12 +366,22 @@ describe("renaming the main agent while a phone is connected", () => {
         return 1;
       });
 
-      // A config that only moves the public address leaves the room list alone.
+      // A config that only moves the public address leaves the room list alone. Connecting and
+      // replacing the hub schedule rebuilds of their own, which a loaded machine can deliver late:
+      // count from a list that has stopped changing, so one of those is not taken for the config's.
       const roomsBefore = () => (client as TestClient).count((message) => message.type === "rooms");
-      const roomsSeen = roomsBefore();
+      let roomsSeen = roomsBefore();
+      for (;;) {
+        await delay(ROOM_REBUILD_DEBOUNCE_MS * 3);
+        if (roomsBefore() === roomsSeen) break;
+        roomsSeen = roomsBefore();
+      }
+      const macBefore = (client as TestClient).count((message) => message.type === "mac");
       sendFromMac(config({ publicUrl: "https://mac2.tail1234.ts.net" }));
       sendFromMac(config());
-      await delay(600);
+      // Each config is answered with the Mac state; after both, a rebuild they scheduled would fire within one debounce.
+      await until(() => (client as TestClient).count((message) => message.type === "mac") >= macBefore + 2, "the configs were not applied");
+      await delay(ROOM_REBUILD_DEBOUNCE_MS * 3);
       expect(roomsBefore()).toBe(roomsSeen);
 
       // A rename reaches the open phone as a new room list, with the room id unchanged.

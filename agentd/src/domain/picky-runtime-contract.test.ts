@@ -119,6 +119,7 @@ describe("buildPickyRuntimeContract", () => {
     expect(contract).toContain("That limit covers `picky device` only");
     expect(contract).toContain("reaches the user's own signed-in window");
     expect(contract).toContain("give `window` to reach the user's");
+    expect(contract).toContain("pass its browser title from the captured context as `window`");
     expect(contract).toContain("never `bash_async`");
     expect(contract).toContain("no bash timeout under 200 seconds");
     expect(contract).toContain("On `needs_approval` the user said no: do not retry");

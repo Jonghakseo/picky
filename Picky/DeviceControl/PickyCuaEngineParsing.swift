@@ -275,8 +275,12 @@ enum PickyDeviceControlWindowPicker {
     }
 
     /// With `window`, a title fragment (case-insensitive) or a window id; two matches refuse.
-    /// Without it, the frontmost visible window: on screen, normal layer, lowest stacking index.
-    static func pick(from windows: [PickyCuaWindowInfo], matching filter: String?) -> Pick {
+    /// Without it, the window the user works in: a process's main window (`mainWindowTitles`, by pid; the
+    /// accessibility title may carry a suffix such as " - Chrome - Profile"), the front app's process first; else the
+    /// frontmost visible titled window. Cua's `z_index` grows toward the front ("for the frontmost window take the maximum").
+    static func pick(
+        from windows: [PickyCuaWindowInfo], matching filter: String?, mainWindowTitles: [Int: String] = [:], frontPID: Int? = nil
+    ) -> Pick {
         if let filter = filter?.trimmingCharacters(in: .whitespacesAndNewlines), !filter.isEmpty {
             let matches = windows.filter {
                 String($0.windowID) == filter || $0.title.range(of: filter, options: [.caseInsensitive, .diacriticInsensitive]) != nil
@@ -287,9 +291,19 @@ enum PickyDeviceControlWindowPicker {
             default: return .ambiguous(matches)
             }
         }
+        let mains = windows.filter { window in
+            guard window.layer == 0, !window.title.isEmpty, let main = mainWindowTitles[window.pid] else { return false }
+            return main == window.title || main.hasPrefix(window.title + " - ")
+        }
+        if let front = mains.filter({ $0.pid == frontPID }).max(by: { $0.zIndex < $1.zIndex }) ?? mains.max(by: { $0.zIndex < $1.zIndex }) {
+            return .one(front)
+        }
         let candidates = windows.filter { $0.isOnScreen && $0.layer == 0 }
-        let pool = candidates.isEmpty ? windows.filter { $0.layer == 0 } : candidates
-        guard let front = pool.min(by: { $0.zIndex < $1.zIndex }) else { return .none }
+        let layered = candidates.isEmpty ? windows.filter { $0.layer == 0 } : candidates
+        // Untitled strips (a status bubble, an automation banner) are windows to the engine, not to the user.
+        let titled = layered.filter { !$0.title.isEmpty }
+        let pool = titled.isEmpty ? layered : titled
+        guard let front = pool.max(by: { $0.zIndex < $1.zIndex }) else { return .none }
         return .one(front)
     }
 }

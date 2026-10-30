@@ -103,8 +103,9 @@ struct PickyDeviceControlExecutorTests {
                 }
                 return ok(["windows": .array(listed)])
             case "list_windows":
-                var listed: [JSONValue] = [windowRecord(windowID, title: "Fixture window", zIndex: 1)]
-                if hasSecondWindow { listed.append(windowRecord(secondWindowID, title: "Second window", zIndex: 2)) }
+                // Cua's z_index grows toward the front: the second window is below the first.
+                var listed: [JSONValue] = [windowRecord(windowID, title: "Fixture window", zIndex: 2)]
+                if hasSecondWindow { listed.append(windowRecord(secondWindowID, title: "Second window", zIndex: 1)) }
                 return ok(["windows": .array(listed)])
             case "get_window_state":
                 snapshotCounter += 1
@@ -376,6 +377,7 @@ struct PickyDeviceControlExecutorTests {
                 mainAgentName: mainAgentName,
                 now: { clock.seconds },
                 frontApplication: { front.app },
+                mainWindowTitle: { _ in nil },
                 activateApplication: { front.activate($0) },
                 sleep: { clock.seconds += TimeInterval($0.components.seconds) + TimeInterval($0.components.attoseconds) / 1e18 }
             )

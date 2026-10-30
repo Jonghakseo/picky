@@ -321,11 +321,37 @@ struct PickyDeviceControlPolicyTests {
             PickyCuaWindowInfo(windowID: 2, pid: 5, title: "AXPOC Web", bounds: nil, isOnScreen: true, layer: 0, zIndex: 14),
             PickyCuaWindowInfo(windowID: 3, pid: 5, title: "Hidden", bounds: nil, isOnScreen: false, layer: 0, zIndex: 1),
         ]
-        #expect(PickyDeviceControlWindowPicker.pick(from: windows, matching: nil) == .one(windows[1]))
+        #expect(PickyDeviceControlWindowPicker.pick(from: windows, matching: nil) == .one(windows[0]))
         #expect(PickyDeviceControlWindowPicker.pick(from: windows, matching: "native") == .one(windows[0]))
         #expect(PickyDeviceControlWindowPicker.pick(from: windows, matching: "3") == .one(windows[2]))
         #expect(PickyDeviceControlWindowPicker.pick(from: windows, matching: "AXPOC") == .ambiguous([windows[0], windows[1]]))
         #expect(PickyDeviceControlWindowPicker.pick(from: windows, matching: "nope") == .none)
+    }
+
+    /// Measured 2026-10-30 on the user's Chrome (pid 160): a 22-point untitled strip was the visible window with the
+    /// lowest `z_index`, the picker took it for the front window, and the browser bind failed. Cua's front is the
+    /// maximum, and on two displays the maximum was the other display's window, so the main window decides first.
+    @Test func windowPickerTakesTheMainWindowThenTheFrontmostTitledOne() {
+        func window(_ id: Int, _ title: String, z: Int, on: Bool = true, height: Double = 1084) -> PickyCuaWindowInfo {
+            PickyCuaWindowInfo(windowID: id, pid: 160, title: title, bounds: CGRect(x: 0, y: 0, width: 1728, height: height), isOnScreen: on, layer: 0, zIndex: z)
+        }
+        let chrome = [
+            window(135729, "", z: 60, on: false, height: 84),
+            window(139993, "", z: 95, height: 22),
+            window(133136, "Notifications", z: 117),
+            window(140350, "관리자 고문 | Creatrip Inc. Slack", z: 284),
+            window(140412, "Creatrip Inc. - Calendar - October 2026", z: 288),
+        ]
+        let slack = "관리자 고문 | Creatrip Inc. Slack - Chrome - Jonghak (creatrip.com)"
+        #expect(PickyDeviceControlWindowPicker.pick(from: chrome, matching: nil, mainWindowTitles: [160: slack]) == .one(chrome[3]))
+        #expect(PickyDeviceControlWindowPicker.pick(from: chrome, matching: nil) == .one(chrome[4]))
+        #expect(PickyDeviceControlWindowPicker.pick(from: chrome, matching: nil, mainWindowTitles: [160: "Something else"]) == .one(chrome[4]))
+        // A second Chrome process (another tool's --user-data-dir) has its own main window; the front app's wins.
+        let other = PickyCuaWindowInfo(windowID: 139900, pid: 3412, title: "pr-6215.excalidraw · Excalidraw", bounds: nil, isOnScreen: true, layer: 0, zIndex: 300)
+        let both = chrome + [other]
+        let titles = [160: slack, 3412: "pr-6215.excalidraw · Excalidraw"]
+        #expect(PickyDeviceControlWindowPicker.pick(from: both, matching: nil, mainWindowTitles: titles, frontPID: 160) == .one(chrome[3]))
+        #expect(PickyDeviceControlWindowPicker.pick(from: both, matching: nil, mainWindowTitles: titles, frontPID: 3412) == .one(other))
     }
 
     // MARK: Launch plan and locator

@@ -100,8 +100,8 @@ export function pickyCliCallerTurn(context: PickyCliCallerContext): number | und
 /**
  * Injects the caller context into shell commands the session runs.
  *
- * `tool_call` is the only seam that reaches both Pi's built-in `bash` and the `bash_async`
- * extension tool, and it also fires for nested calls a codemode script issues through
+ * `tool_call` is the only seam that reaches Pi's built-in `bash`, the capsule's enhanced-bash `bash`,
+ * and a user-installed `bash_async`, and it also fires for nested calls a codemode script issues through
  * `ctx.executeTool()`. Mutating `event.input` patches the executed arguments only: Pi validates
  * tool arguments into a `structuredClone`, so the transcript, the HUD preview, and the nested
  * call record all keep the command the model actually wrote.
@@ -158,7 +158,11 @@ export function injectPickyCliCallerContext(
   return context;
 }
 
-/** `bash` always carries a command; `bash_async` only starts one for `action: "start"`. */
+/**
+ * `bash` always carries a command, whether it is Pi's built-in or Picky's enhanced-bash running it
+ * in the foreground or the background. `bash_async` comes from a user-installed bash-async (the main
+ * agent loads the user's extensions) and only starts one for `action: "start"`.
+ */
 function isShellCommandToolCall(event: ToolCallEvent): boolean {
   if (event.toolName === "bash") return true;
   if (event.toolName !== "bash_async") return false;

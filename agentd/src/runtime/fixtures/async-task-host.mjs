@@ -134,27 +134,30 @@ async function settlement(fenced) {
 }
 
 async function providers() {
-  const paths = ['bash-async', 'subagent'].map(name => join(root, 'packages', name, 'index.ts'));
+  // A background start returns at once, so the finite job reports through its completion message.
+  process.env.PI_ENHANCED_BASH_SYNC_WINDOW_MS = '0';
+  const paths = ['enhanced-bash', 'subagent'].map(name => join(root, 'packages', name, 'index.ts'));
   const f = await fixture({ providerPaths: paths });
   try {
     await f.session.prompt('LOAD ONLY; no tools');
     assert.equal(f.requests.length, 1, 'loaded providers must allow an actual offline response');
     const names = f.session.getAllTools().map(tool => tool.name);
-    assert.ok(names.includes('bash_async'));
+    assert.ok(names.includes('bash'));
+    assert.ok(names.includes('bash_stop'));
     assert.ok(names.includes('subagent'));
-    const bash = f.session.getToolDefinition('bash_async');
+    const bash = f.session.getToolDefinition('bash');
     const context = VERSION === '0.85.0'
       ? f.session.extensionRunner.createContext()
       : f.session.extensionRunner.createToolContext('w0-provider', undefined);
     const marker = join(root, 'must-not-start-' + VERSION);
-    const cancelled = await bash.execute('cancelled', { action: 'start', command: `touch '${marker}'` }, AbortSignal.abort(), undefined, context);
+    const cancelled = await bash.execute('cancelled', { runInBackground: true, title: 'cancelled', command: `touch '${marker}'` }, AbortSignal.abort(), undefined, context);
     assert.ok(cancelled.details.error?.includes('cancelled'));
     assert.equal(existsSync(marker), false);
     const completion = deferred();
     const unsubscribe = f.session.subscribe(event => {
       if (event.type === 'message_end' && event.message?.customType === 'bash-async-completion') completion.resolve(event.message);
     });
-    const started = await bash.execute('finite', { action: 'start', command: 'printf W0_REAL_BASH', timeout: 5 }, undefined, undefined, context);
+    const started = await bash.execute('finite', { runInBackground: true, title: 'finite', command: 'printf W0_REAL_BASH', timeout: 5 }, undefined, undefined, context);
     assert.ok(started.details.jobId);
     const message = await completion.promise;
     await f.session.waitForIdle(); unsubscribe();
@@ -162,7 +165,7 @@ async function providers() {
     assert.ok(message.details.jobIds.includes(started.details.jobId));
     assert.ok(JSON.stringify(f.requests.at(-1).messages).includes('W0_REAL_BASH'));
     record('real-bash', { cancelledBeforeAcceptance: true, completionConsumed: true, jobId: started.details.jobId });
-    record('providers-loaded', { version: VERSION, tools: ['bash_async', 'subagent'] });
+    record('providers-loaded', { version: VERSION, tools: ['bash', 'bash_stop', 'subagent'] });
   } finally { await f.close(); }
 }
 
@@ -325,7 +328,7 @@ socket.on('data', data => {
 }
 
 async function resourceExit() {
-  const { JobManager } = await import(join(root, 'packages/bash-async/job-manager.ts'));
+  const { JobManager } = await import(join(root, 'packages/enhanced-bash/background/job-manager.ts'));
   const f = await fixture();
   const ready = deferred(); const cancellation = deferred();
   let child; let closed = false; let resultResolved = false;

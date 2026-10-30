@@ -3,14 +3,29 @@ import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ASYNC_PROVIDER_IDS } from "./async-provider-ids.js";
 import { CONFIG_DIR_NAME, createExtensionRuntime, DefaultPackageManager, SettingsManager, type CreateAgentSessionServicesOptions, type EventBus, type ExtensionRuntime, type ResourceLoader } from "@earendil-works/pi-coding-agent";
 
-const providers = ["bash-async", "subagent"] as const;
-const toolNames = new Set(["bash_async", "subagent", "sub", "sub:isolate"]);
+const providers = ASYNC_PROVIDER_IDS;
+/**
+ * Async tools an ordinary extension must never register in a Pickle: a copy outside the capsule
+ * would run background work the host cannot track. `bash_async` is the tool of bash-async, the
+ * provider earlier Picky releases bundled; a user may still have it installed.
+ */
+const asyncToolNames = new Set(["bash_async", "bash_stop", "subagent", "sub", "sub:isolate"]);
+/** Only the capsule's enhanced-bash may own `bash` while it is loaded; Pi's built-in stays otherwise. */
+const CAPSULE_OWNED_TOOL_NAMES = ["bash"] as const;
 const packageNames = {
-  "bash-async": "@ryan_nookpi/pi-extension-bash-async",
+  "enhanced-bash": "@ryan_nookpi/pi-extension-enhanced-bash",
   subagent: "@ryan_nookpi/pi-extension-subagent",
 } as const;
+/** User-installed copies of these packages are skipped; the capsule's providers replace them. */
+const legacyPackageNames: ReadonlySet<string> = new Set([
+  packageNames["enhanced-bash"],
+  packageNames.subagent,
+  "@ryan_nookpi/pi-extension-bash-async",
+]);
+const legacyDirectoryNames = ["enhanced-bash", "bash-async", "subagent", "bash_async"];
 
 export interface AsyncProviderLock {
   packages: Record<(typeof providers)[number], { name: string; version: string; files: Record<string, string> }>;
@@ -99,13 +114,13 @@ function isLegacyProvider(path: string): boolean {
     if (existsSync(manifest)) {
       try {
         const name = (JSON.parse(readFileSync(manifest, "utf8")) as { name?: string }).name;
-        if (name === packageNames["bash-async"] || name === packageNames.subagent) return true;
+        if (name !== undefined && legacyPackageNames.has(name)) return true;
         break;
       } catch { break; }
     }
     if (dir === dirname(dir)) break;
   }
-  return ["bash-async", "subagent", "bash_async"].includes(basename(dirname(path))) || ["bash-async.ts", "subagent.ts", "bash_async.ts"].includes(basename(path));
+  return legacyDirectoryNames.includes(basename(dirname(path))) || legacyDirectoryNames.map(name => `${name}.ts`).includes(basename(path));
 }
 
 /** Resolve already installed extensions without installing or editing user Pi packages. */
@@ -119,6 +134,7 @@ export async function asyncProviderLoaderOptions(paths: string[], cwd: string, a
   const localPaths = additionalPaths.filter(path => (isAbsolute(path) || path.startsWith("./") || path.startsWith("../"))
     && existsSync(resolve(cwd, path)) && !isLegacyProvider(path));
   const extensionPaths = [...new Set([...metadata.keys(), ...localPaths])];
+  const reserved = new Set([...asyncToolNames, ...(paths.length > 0 ? CAPSULE_OWNED_TOOL_NAMES : [])]);
   return {
     noExtensions: true,
     additionalExtensionPaths: extensionPaths,
@@ -131,8 +147,8 @@ export async function asyncProviderLoaderOptions(paths: string[], cwd: string, a
           for (const tool of extension.tools.values()) tool.sourceInfo = extension.sourceInfo;
           for (const command of extension.commands.values()) command.sourceInfo = extension.sourceInfo;
         }
-        const tools = new Map([...extension.tools].filter(([name]) => !toolNames.has(name)));
-        const commands = new Map([...extension.commands].filter(([name]) => !toolNames.has(name)));
+        const tools = new Map([...extension.tools].filter(([name]) => !reserved.has(name)));
+        const commands = new Map([...extension.commands].filter(([name]) => !reserved.has(name)));
         if (tools.size === extension.tools.size && commands.size === extension.commands.size) return [extension];
         if (tools.size === 0 && commands.size === 0) return [];
         return [{ ...extension, tools, commands }];

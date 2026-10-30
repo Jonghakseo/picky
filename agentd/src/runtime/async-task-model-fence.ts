@@ -17,6 +17,14 @@ export class AsyncTaskModelFence {
   private originalStream?: AgentSession["agent"]["streamFunction"];
   private wrappedStream?: AgentSession["agent"]["streamFunction"];
   private wrappedSendUserMessage?: AgentSession["sendUserMessage"];
+  private wrappedSendCustomMessage?: AgentSession["sendCustomMessage"];
+  /**
+   * Completions that were already owed to the model when the user stopped the response. Until the
+   * user's next prompt they join the conversation without starting a turn: delivering them at once
+   * would resume the work the user just stopped. Completions of jobs that end after the stop are
+   * not in here and still wake the agent.
+   */
+  private heldAfterStop = new Set<string>();
   private cycle?: AgentCycle;
   private settlingCycleId?: string;
   /** Messages of an `agent_end` that Pi will auto-retry; the cycle settles on the final one. */
@@ -67,16 +75,30 @@ export class AsyncTaskModelFence {
   get currentCycleId(): string | undefined { return this.cycle?.cycleId; }
   runAuthorized<T>(work: () => T): T {
     const grant: PromptGrant = { generation: this.bridge.generation, active: true };
+    // The user's own prompt carries every held completion with it.
+    this.heldAfterStop.clear();
     const end = () => { grant.active = false; };
     let result: T;
     try { result = this.authorization.run(grant, work); } catch (error) { end(); throw error; }
     if (result instanceof Promise) void result.then(end, end); else end();
     return result;
   }
+  /** The user stopped the response: hold every completion still owed to the model until the next prompt. */
+  holdOwedCompletionsAfterUserStop(): void {
+    for (const ticket of this.bridge.snapshot().tickets) {
+      if (!["handled", "suppressed"].includes(ticket.state)) this.heldAfterStop.add(asyncIdentity(ticket, ticket.completionId));
+    }
+  }
+  private isHeldAfterStop(message: unknown): boolean {
+    if (this.heldAfterStop.size === 0) return false;
+    const parsed = AsyncCompletionDeliverySchema.safeParse((message as { details?: Record<string, unknown> } | undefined)?.details?.asyncTasks);
+    return parsed.success && parsed.data.completionIds.every((id) => this.heldAfterStop.has(asyncIdentity(parsed.data, id)));
+  }
   bind(session: AgentSession): void {
     if (this.session === session && session.agent.streamFunction === this.wrappedStream) return;
     if (this.session && this.originalStream && this.session.agent.streamFunction === this.wrappedStream) this.session.agent.streamFunction = this.originalStream;
     if (this.session && this.session.sendUserMessage === this.wrappedSendUserMessage) delete (this.session as { sendUserMessage?: unknown }).sendUserMessage;
+    if (this.session && this.session.sendCustomMessage === this.wrappedSendCustomMessage) delete (this.session as { sendCustomMessage?: unknown }).sendCustomMessage;
     this.session = session;
     // Pi routes an extension's `pi.sendUserMessage` through this method (Picky's own input calls `prompt`). Before the daemon
     // has decided its startup reopen, hold the prompt outside the agent loop: there it keeps the runtime idle, so the reopen
@@ -87,6 +109,13 @@ export class AsyncTaskModelFence {
       return sendUserMessage.call(session, content, options);
     };
     session.sendUserMessage = this.wrappedSendUserMessage;
+    // Extension `pi.sendMessage` and Pi's own deferred re-send after agent_settled both come through here.
+    const sendCustomMessage = session.sendCustomMessage;
+    this.wrappedSendCustomMessage = async (message, options) => {
+      const held = options?.triggerTurn === true && this.isHeldAfterStop(message);
+      return sendCustomMessage.call(session, message, held ? { ...options, triggerTurn: false } : options);
+    };
+    session.sendCustomMessage = this.wrappedSendCustomMessage;
     const original = session.agent.streamFunction;
     this.originalStream = original;
     session.agent.streamFunction = async (model, context, options) => {

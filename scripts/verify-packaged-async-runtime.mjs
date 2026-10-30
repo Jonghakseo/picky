@@ -69,8 +69,8 @@ export default function(pi) {
       if (text !== previous) { previous = text; issued = false; }
       let tool;
       if (!issued && text.includes('ORDINARY_TOOL')) tool = { name:'other_tool', arguments:{} };
-      if (!issued && text.includes('BASH_HOLD')) tool = { name:'bash_async', arguments: { action:'start', command:${JSON.stringify(`printf 'spawn\n' >> '${spawnFile}'; while [ ! -f '${releaseFile}' ]; do sleep 0.05; done; printf W8_HELD_RESULT`)}, timeout:25 } };
-      if (!issued && text.includes('BASH_AFTER')) tool = { name:'bash_async', arguments: { action:'start', command:${JSON.stringify(`printf 'spawn\n' >> '${spawnFile}'; printf W8_AFTER_RESULT`)}, timeout:10 } };
+      if (!issued && text.includes('BASH_HOLD')) tool = { name:'bash', arguments: { title:'W8 bash', runInBackground:true, command:${JSON.stringify(`printf 'spawn\n' >> '${spawnFile}'; while [ ! -f '${releaseFile}' ]; do sleep 0.05; done; printf W8_HELD_RESULT`)}, timeout:25 } };
+      if (!issued && text.includes('BASH_AFTER')) tool = { name:'bash', arguments: { title:'W8 bash', runInBackground:true, command:${JSON.stringify(`printf 'spawn\n' >> '${spawnFile}'; printf W8_AFTER_RESULT`)}, timeout:10 } };
       if (!issued && text.includes('SUBAGENT')) tool = { name:'subagent', arguments: { command:'subagent run finite --isolated -- finite' } };
       if (tool) issued = true;
       const stream = createAssistantMessageEventStream();
@@ -89,10 +89,10 @@ export default function(pi) {
     pi.events.emit('pi.async-tasks.v1', {
       contract:'pi.async-tasks.v1', type:'host-query', requestId:'mixed-shadow',
       sessionId:null, piSessionId:null, runtimeInstanceId:null,
-      providerId:'bash-async', providerInstanceId:'mixed-shadow', providerRevision:0, controlGeneration:0
+      providerId:'enhanced-bash', providerInstanceId:'mixed-shadow', providerRevision:0, controlGeneration:0
     });
   });
-  for (const name of ['bash_async', 'subagent', 'other_tool']) {
+  for (const name of ['bash', 'bash_stop', 'bash_async', 'subagent', 'other_tool']) {
     pi.registerTool({ name, label:name, description:name, parameters:{type:'object',properties:{}},
       execute:async () => { fs.appendFileSync(${JSON.stringify(unrelatedTool)}, name + '\\n'); return {content:[{type:'text',text:'mixed-' + name}]}; } });
   }
@@ -117,7 +117,9 @@ socket.on('end',()=>process.exit(0));setTimeout(()=>process.exit(70),25000);
       ...process.env, HOME: home, PI_CODING_AGENT_DIR: agentDir, PICKY_APP_SUPPORT_DIR: support,
       PICKY_AGENTD_MODE: "child", PICKY_AGENTD_TOKEN: `isolated-${name}`, PICKY_AGENTD_SESSION_ID: sessionId,
       PICKY_AGENTD_SESSION_CWD: root, PICKY_AGENTD_PORT: "0", PICKY_PICKLE_MODEL: "w8-offline/finite",
-      PICKY_AGENTD_RUNTIME: "pi", PI_OFFLINE: "1", PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin:/usr/sbin:/sbin`,
+      PICKY_AGENTD_RUNTIME: "pi", PI_OFFLINE: "1",
+      // Background starts return at once, so the held job is still running when the tool result lands.
+      PI_ENHANCED_BASH_SYNC_WINDOW_MS: "0", PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin:/usr/sbin:/sbin`,
     };
     daemon = spawn(process.execPath, [join(runtime, "dist/index.js")], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
     daemon.stdout.setEncoding("utf8"); daemon.stderr.setEncoding("utf8");
@@ -146,8 +148,8 @@ socket.on('end',()=>process.exit(0));setTimeout(()=>process.exit(70),25000);
       return await waitFor(() => frames.find((frame) => frame.type === "asyncControlContext" && frame.requestId === requestId), "coverage response", 1_000).then((frame) => frame.tracking === "ready" ? frame : undefined);
     }, "both real providers ready", 10_000);
     assert.equal(coverage.tracking, "ready", JSON.stringify(coverage));
-    assert.deepEqual([...coverage.expectedProviders].sort(), ["bash-async", "subagent"]);
-    assert.deepEqual([...coverage.readyProviders].sort(), ["bash-async", "subagent"]);
+    assert.deepEqual([...coverage.expectedProviders].sort(), ["enhanced-bash", "subagent"]);
+    assert.deepEqual([...coverage.readyProviders].sort(), ["enhanced-bash", "subagent"]);
     await waitFor(async () => (await readFile(ordinaryEvent, "utf8").catch(() => "")).includes("received"), "ordinary mixed extension event");
     assert.equal(await readFile(reservedLeak, "utf8").catch(() => ""), "", "mixed extension observed the reserved host channel");
     send("followUp", { sessionId, text: "ORDINARY_TOOL" });
@@ -162,7 +164,7 @@ socket.on('end',()=>process.exit(0));setTimeout(()=>process.exit(70),25000);
       }, "native held bash spawn and persisted active task");
       assert.equal(held.asyncWorkSummary?.canReleaseRuntime, false);
       await projected((frame) => frame.mutations?.some((mutation) => mutation.type === "asyncTaskDetailSet"), "v2 task detail");
-      await projected((frame) => frame.mutations?.some((mutation) => mutation.type === "toolUpsert" && mutation.tool?.name === "bash_async" && mutation.tool?.status === "succeeded"), "async tool returned while native job alive");
+      await projected((frame) => frame.mutations?.some((mutation) => mutation.type === "toolUpsert" && mutation.tool?.name === "bash" && mutation.tool?.status === "succeeded"), "async tool returned while native job alive");
       assert.equal((await disk()).asyncTasks[0].presence, "active");
       extra.push({ phase: "async-return-before-exit", task: (await disk()).asyncTasks[0], spawnCount: 1 });
       const firstTaskId = held.asyncTasks[0].taskId;
@@ -250,6 +252,6 @@ socket.on('end',()=>process.exit(0));setTimeout(()=>process.exit(70),25000);
 }
 
 assert.equal(protocol.PROTOCOL_VERSION, "2026-08-25");
-assert.deepEqual(Object.keys(lock.packages).sort(), ["bash-async", "subagent"]);
+assert.deepEqual(Object.keys(lock.packages).sort(), ["enhanced-bash", "subagent"]);
 for (const name of ["bash", "subagent"]) await scenario(name);
 console.log("Compiled production bootstrap, v2 socket, actual packed providers, drain/on: PASS");

@@ -8,6 +8,7 @@ import {
 	createLocalBashOperations,
 	type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
+import { resolveShellOptions } from "../platform.js";
 import type { AsyncTaskProvider, TaskTiming } from "./async-task-provider.js";
 import { JobLog } from "./job-log.js";
 import type { CompletedJob, NotificationBatcher } from "./notification-batcher.js";
@@ -21,11 +22,14 @@ import {
 	terminalStatusForCause,
 } from "./types.js";
 
-export const DEFAULT_MAX_CONCURRENCY = 4;
+/** Background jobs are not throttled by default; a finite limit exists only for tests that exercise the queue. */
+export const DEFAULT_MAX_CONCURRENCY = Number.POSITIVE_INFINITY;
 export const MAX_RETAINED_JOBS = 20;
 export const COMPLETED_JOB_TTL_MS = 24 * 60 * 60 * 1000;
 export const DEFAULT_KILL_GRACE_MS = 5_000;
 export const DEFAULT_MAX_CLOSED_LOG_BYTES = 1024 * 1024 * 1024;
+/** Budget for an inline tail. Larger than a paged output read because it replaces the follow-up. */
+export const MAX_TAIL_BYTES = 8 * 1024;
 const CLOSED_LOG_MARKER_SUFFIX = ".closed";
 
 export interface StartJobInput {
@@ -35,6 +39,13 @@ export interface StartJobInput {
 	timeoutSeconds: number;
 	context: ExtensionContext;
 	acceptanceSignal?: AbortSignal;
+	/**
+	 * Runs this job with its own adapter instead of spawning the command. Used to adopt a process that is
+	 * already running, such as a foreground bash command that outlived its wait.
+	 */
+	execute?: ExecutionAdapter;
+	/** Starts at once instead of waiting for a concurrency slot. An adopted process is already running. */
+	immediate?: boolean;
 }
 
 export interface StartJobResult {
@@ -51,6 +62,15 @@ export interface JobOutputResult {
 	nextOffset: number;
 	retainedFromOffset: number;
 	warning?: string;
+}
+
+export interface JobTailResult {
+	job: BashAsyncJob;
+	lines: string[];
+	startOffset: number;
+	nextOffset: number;
+	retainedFromOffset: number;
+	finalLineShortened: boolean;
 }
 
 export interface SessionEnvironment {
@@ -73,6 +93,8 @@ export interface ExecutionJob {
 	timeoutSeconds: number;
 	abortController: AbortController;
 	environment: SessionEnvironment;
+	/** Whether pi trusted the project when the job started, so its shell settings apply like pi's own. */
+	projectTrusted: boolean;
 }
 
 interface ExecutionBridge {
@@ -85,6 +107,7 @@ interface ManagedJob extends BashAsyncJob {
 	logWriter: JobLog;
 	abortController: AbortController;
 	environment: SessionEnvironment;
+	projectTrusted: boolean;
 	requestedCause?: JobTerminalCause;
 	execution?: Promise<void>;
 	executionBridge?: ExecutionBridge;
@@ -94,6 +117,7 @@ interface ManagedJob extends BashAsyncJob {
 	finalized: boolean;
 	settlementTimedOut?: boolean;
 	settlementTimer?: ReturnType<typeof setTimeout>;
+	execute?: ExecutionAdapter;
 }
 
 export interface ExecutionRequest {
@@ -123,7 +147,45 @@ interface ClosedLog {
 	mtimeMs: number;
 }
 
-type ExecutionAdapter = (request: ExecutionRequest) => Promise<{ exitCode: number | null }>;
+/** Only moments the job actually reached; a never-started job reports no start. */
+function timingFor(job: BashAsyncJob): TaskTiming {
+	return { startedAt: job.startedAt, finishedAt: job.endedAt };
+}
+
+export type ExecutionAdapter = (request: ExecutionRequest) => Promise<{ exitCode: number | null }>;
+
+/** Keeps the end of an oversized line; a tail that shows its head would hide the outcome it was read for. */
+function tailUtf8(value: string, maxBytes: number): string {
+	if (Buffer.byteLength(value) <= maxBytes) return value;
+	const characters = [...value];
+	let used = 0;
+	let start = characters.length;
+	for (let index = characters.length - 1; index >= 0; index--) {
+		const bytes = Buffer.byteLength(characters[index] ?? "");
+		if (used + bytes > maxBytes) break;
+		used += bytes;
+		start = index;
+	}
+	return characters.slice(start).join("");
+}
+
+/** Fills from the newest line backwards so a byte budget never costs the end of the output. */
+function tailWithinBytes(lines: string[], maxBytes: number): { lines: string[]; finalLineShortened: boolean } {
+	const selected: string[] = [];
+	let used = 0;
+	for (let index = lines.length - 1; index >= 0; index--) {
+		const line = lines[index] ?? "";
+		const lineBytes = Buffer.byteLength(line) + (selected.length === 0 ? 0 : 1);
+		if (used + lineBytes > maxBytes) {
+			// A single oversized final line still has to show the outcome, so shorten it instead of dropping it.
+			if (selected.length === 0) return { lines: [tailUtf8(line, maxBytes)], finalLineShortened: true };
+			break;
+		}
+		selected.unshift(line);
+		used += lineBytes;
+	}
+	return { lines: selected, finalLineShortened: false };
+}
 
 function titleFor(command: string, provided?: string): string {
 	if (provided?.trim()) return provided;
@@ -136,11 +198,6 @@ function safeSessionId(value: string | undefined): string {
 
 function errorSummary(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
-}
-
-/** Only moments the job actually reached; a never-started job reports no start. */
-function timingFor(job: BashAsyncJob): TaskTiming {
-	return { startedAt: job.startedAt, finishedAt: job.endedAt };
 }
 
 function causeForError(error: unknown, requested: JobTerminalCause | undefined): JobTerminalCause {
@@ -159,7 +216,7 @@ export function createBashAsyncOperations(
 		exec: async (command, cwd, options) => {
 			const result = await baseOperations.exec(command, cwd, {
 				...options,
-				// bash_async owns the bounded output log. Forwarding to options.onData
+				// The job owns the bounded output log. Forwarding to options.onData
 				// would make Pi's OutputAccumulator create a second unbounded temp file.
 				onData,
 			});
@@ -170,7 +227,10 @@ export function createBashAsyncOperations(
 
 async function executeWithPi({ job, onData }: ExecutionRequest): Promise<{ exitCode: number | null }> {
 	let executionResult: { exitCode: number | null } | undefined;
-	const operations = createBashAsyncOperations(createLocalBashOperations(), (data) => onData(data));
+	const shell = resolveShellOptions(job.cwd, {}, job.projectTrusted);
+	const operations = createBashAsyncOperations(createLocalBashOperations({ shellPath: shell.shellPath }), (data) =>
+		onData(data),
+	);
 	const capturingOperations: BashOperations = {
 		exec: async (command, cwd, options) => {
 			const result = await operations.exec(command, cwd, options);
@@ -180,6 +240,7 @@ async function executeWithPi({ job, onData }: ExecutionRequest): Promise<{ exitC
 	};
 	const definition = createBashToolDefinition(job.cwd, {
 		operations: capturingOperations,
+		commandPrefix: shell.commandPrefix,
 		exposeSessionEnvironment: false,
 		spawnHook: ({ command, cwd, env }) => ({ command, cwd, env: { ...env, ...job.environment } }),
 	});
@@ -190,7 +251,7 @@ async function executeWithPi({ job, onData }: ExecutionRequest): Promise<{ exitC
 		undefined,
 		undefined as never,
 	);
-	if (!executionResult) throw new Error("bash_async execution completed without an exit result");
+	if (!executionResult) throw new Error("background bash execution completed without an exit result");
 	return executionResult;
 }
 
@@ -225,9 +286,10 @@ export class JobManager {
 	private admissionClosed = false;
 
 	constructor(private readonly options: JobManagerOptions = {}) {
-		const configured = options.maxConcurrency ?? Number(process.env.PI_BASH_ASYNC_MAX_CONCURRENCY);
-		this.maxConcurrency = Number.isInteger(configured) && configured > 0 ? configured : DEFAULT_MAX_CONCURRENCY;
-		this.logsDirectory = options.logsDirectory ?? join(tmpdir(), "pi-bash-async");
+		const configured = options.maxConcurrency;
+		this.maxConcurrency =
+			configured !== undefined && Number.isInteger(configured) && configured > 0 ? configured : DEFAULT_MAX_CONCURRENCY;
+		this.logsDirectory = options.logsDirectory ?? join(tmpdir(), "pi-enhanced-bash");
 		this.now = options.now ?? Date.now;
 		this.executeAdapter = options.execute ?? executeWithPi;
 		this.createLog = options.createLog ?? ((path) => new JobLog({ path }));
@@ -242,9 +304,9 @@ export class JobManager {
 	}
 
 	async start(input: StartJobInput): Promise<StartJobResult | { ok: false; error: string }> {
-		if (this.shuttingDown) return { ok: false, error: "bash_async is shutting down and cannot accept new jobs." };
+		if (this.shuttingDown) return { ok: false, error: "background bash is shutting down and cannot accept new jobs." };
 		if (input.acceptanceSignal?.aborted)
-			return { ok: false, error: "bash_async start was cancelled before job acceptance." };
+			return { ok: false, error: "background bash start was cancelled before job acceptance." };
 		const provider = this.options.provider;
 		const sessionId = input.context.sessionManager.getSessionId();
 		if (provider) provider.bind(sessionId);
@@ -255,20 +317,20 @@ export class JobManager {
 			input.context.sessionManager.getSessionId() !== sessionId ||
 			(provider?.supported && !provider.accepting)
 		)
-			return { ok: false, error: "bash_async session changed before job acceptance." };
+			return { ok: false, error: "background bash session changed before job acceptance." };
 		if (!cwd.ok) return cwd;
 		if (input.acceptanceSignal?.aborted)
-			return { ok: false, error: "bash_async start was cancelled before job acceptance." };
-		if (this.shuttingDown) return { ok: false, error: "bash_async is shutting down and cannot accept new jobs." };
+			return { ok: false, error: "background bash start was cancelled before job acceptance." };
+		if (this.shuttingDown) return { ok: false, error: "background bash is shutting down and cannot accept new jobs." };
 		this.evictTerminalJobs();
 		if (this.jobs.size >= MAX_RETAINED_JOBS)
-			return { ok: false, error: `bash_async can retain at most ${MAX_RETAINED_JOBS} active or queued jobs.` };
+			return { ok: false, error: `background bash can retain at most ${MAX_RETAINED_JOBS} active or queued jobs.` };
 
 		const environment = snapshotEnvironment(input.context);
 		const id = randomUUID();
 		if (provider) await provider.whenDiscovered();
 		if (provider?.bindingToken !== binding || input.context.sessionManager.getSessionId() !== sessionId)
-			return { ok: false, error: "bash_async session changed before job acceptance." };
+			return { ok: false, error: "background bash session changed before job acceptance." };
 		if (provider?.supported) {
 			try {
 				await provider.reserve(
@@ -280,14 +342,14 @@ export class JobManager {
 			}
 			if (this.shuttingDown || input.acceptanceSignal?.aborted || !provider.canStart(id)) {
 				await provider.abandon(id);
-				return { ok: false, error: "bash_async admission closed before queue acceptance." };
+				return { ok: false, error: "background bash admission closed before queue acceptance." };
 			}
 		}
 		// Approval introduces an await; capacity and shutdown must be checked again.
 		this.evictTerminalJobs();
 		if (this.shuttingDown || input.acceptanceSignal?.aborted || this.jobs.size >= MAX_RETAINED_JOBS) {
 			if (provider?.supported) await provider.abandon(id);
-			return { ok: false, error: "bash_async cannot accept this job after registration." };
+			return { ok: false, error: "background bash cannot accept this job after registration." };
 		}
 		const queuedAt = this.now();
 		const logPath = join(this.logsDirectory, safeSessionId(environment.PI_SESSION_ID), `${queuedAt}-${id}.log`);
@@ -314,15 +376,22 @@ export class JobManager {
 			logWriter,
 			abortController: new AbortController(),
 			environment,
+			projectTrusted: input.context.isProjectTrusted?.() ?? false,
 			resolveSettlement,
 			settled,
 			slotAcquired: false,
 			finalized: false,
+			execute: input.execute,
 		};
 		this.jobs.set(id, job);
-		this.queue.push(id);
-		this.emitStateChange(job);
-		this.drain();
+		if (input.immediate) {
+			this.emitStateChange(job);
+			this.launch(job);
+		} else {
+			this.queue.push(id);
+			this.emitStateChange(job);
+			this.drain();
+		}
 		return {
 			ok: true,
 			details: {
@@ -373,6 +442,23 @@ export class JobManager {
 		return { job: this.publicJob(job), ...output };
 	}
 
+	/** Newest retained lines within a byte budget, for callers that must not lose the end of the output. */
+	tail(jobId: string, options: { lines?: number; maxBytes?: number } = {}): JobTailResult | undefined {
+		const job = this.jobs.get(jobId);
+		if (!job) return undefined;
+		const summary = job.logWriter.summary();
+		const bounded = tailWithinBytes(job.logWriter.tail(options.lines), options.maxBytes ?? MAX_TAIL_BYTES);
+		const nextOffset = summary.retainedFromOffset + summary.retainedLineCount;
+		return {
+			job: this.publicJob(job),
+			lines: bounded.lines,
+			startOffset: nextOffset - bounded.lines.length,
+			nextOffset,
+			retainedFromOffset: summary.retainedFromOffset,
+			finalLineShortened: bounded.finalLineShortened,
+		};
+	}
+
 	status(jobId: string): StatusResultDetails | undefined {
 		const job = this.jobs.get(jobId);
 		if (!job) return undefined;
@@ -390,6 +476,30 @@ export class JobManager {
 			logBytes: log.bytes,
 			logTruncated: log.truncated,
 		};
+	}
+
+	/**
+	 * Waits until the job reaches a terminal status, the window elapses, or the signal aborts.
+	 * Resolves true only when the job is terminal, so callers re-read state instead of trusting the race.
+	 */
+	async waitForTerminal(jobId: string, windowMs: number, signal?: AbortSignal): Promise<boolean> {
+		const job = this.jobs.get(jobId);
+		if (!job) return false;
+		if (isTerminalJobStatus(job.status)) return true;
+		if (windowMs <= 0 || signal?.aborted) return false;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		let onAbort: (() => void) | undefined;
+		await Promise.race([
+			job.settled,
+			new Promise<void>((resolve) => {
+				timer = setTimeout(resolve, windowMs);
+				onAbort = resolve;
+				signal?.addEventListener("abort", onAbort, { once: true });
+			}),
+		]);
+		if (timer) clearTimeout(timer);
+		if (onAbort) signal?.removeEventListener("abort", onAbort);
+		return isTerminalJobStatus(job.status);
 	}
 
 	async kill(jobId: string, graceMs = DEFAULT_KILL_GRACE_MS): Promise<KillResult> {
@@ -462,35 +572,41 @@ export class JobManager {
 			if (!id) continue;
 			const job = this.jobs.get(id);
 			if (job?.status !== "queued") continue;
-			// One reading for both the job and the task; the host must not see a different start.
-			const startedAt = this.now();
-			if (this.options.provider?.supported && !this.options.provider.start(id, startedAt)) {
-				void this.options.provider.abandon(id);
-				this.finalize(job, "shutdown");
-				continue;
-			}
-			job.status = "running";
-			job.startedAt = startedAt;
-			job.slotAcquired = true;
-			this.running++;
-			this.emitStateChange(job);
-			const executionJob: ExecutionJob = {
-				id: job.id,
-				command: job.command,
-				cwd: job.cwd,
-				timeoutSeconds: job.timeoutSeconds,
-				abortController: job.abortController,
-				environment: job.environment,
-			};
-			const bridge: ExecutionBridge = {
-				onData: (data) => this.appendJobData(job, bridge, data),
-				settle: (outcome) => this.settle(job, outcome),
-			};
-			job.executionBridge = bridge;
-			job.execution = runExecution(executionJob, this.executeAdapter, bridge);
-			if (!job.finalized) this.options.provider?.resource(id, "active");
-			void job.execution.catch(() => {});
+			this.launch(job);
 		}
+	}
+
+	private launch(job: ManagedJob): void {
+		const id = job.id;
+		// One reading for both the job and the task; the host must not see a different start.
+		const startedAt = this.now();
+		if (this.options.provider?.supported && !this.options.provider.start(id, startedAt)) {
+			void this.options.provider.abandon(id);
+			this.finalize(job, "shutdown");
+			return;
+		}
+		job.status = "running";
+		job.startedAt = startedAt;
+		job.slotAcquired = true;
+		this.running++;
+		this.emitStateChange(job);
+		const executionJob: ExecutionJob = {
+			id: job.id,
+			command: job.command,
+			cwd: job.cwd,
+			timeoutSeconds: job.timeoutSeconds,
+			abortController: job.abortController,
+			environment: job.environment,
+			projectTrusted: job.projectTrusted,
+		};
+		const bridge: ExecutionBridge = {
+			onData: (data) => this.appendJobData(job, bridge, data),
+			settle: (outcome) => this.settle(job, outcome),
+		};
+		job.executionBridge = bridge;
+		job.execution = runExecution(executionJob, job.execute ?? this.executeAdapter, bridge);
+		if (!job.finalized) this.options.provider?.resource(id, "active");
+		void job.execution.catch(() => {});
 	}
 
 	private settle(job: ManagedJob, outcome: ExecutionOutcome): void {
@@ -589,7 +705,7 @@ export class JobManager {
 		try {
 			job.logWriter.append(data);
 		} catch (error) {
-			bridge.logError = new Error(`bash_async log write failed: ${errorSummary(error)}`);
+			bridge.logError = new Error(`background bash log write failed: ${errorSummary(error)}`);
 			try {
 				job.logWriter.seal();
 			} catch {

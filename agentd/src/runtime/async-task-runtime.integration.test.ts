@@ -38,7 +38,7 @@ async function fixture(options: { onTool?: () => Promise<void>; onReloadStart?: 
     resourceLoaderOptions: { noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true, extensionFactories: [(pi) => {
       api = pi;
       pi.registerCommand("fixture-no-turn", { description: "Offline command", handler: async () => {} });
-      pi.registerTool({ name: "bash_async", label: "Finite fixture", description: "Finite fixture", parameters: Type.Object({}), async execute() { await options.onTool?.(); return { content: [{ type: "text", text: "fixture" }], details: {} }; } });
+      pi.registerTool({ name: "bash", label: "Finite fixture", description: "Finite fixture", parameters: Type.Object({}), async execute() { await options.onTool?.(); return { content: [{ type: "text", text: "fixture" }], details: {} }; } });
       pi.events.on(ASYNC_TASK_CONTRACT, (data) => {
         const frame = AsyncTaskHostMessageSchema.parse(data);
         frames.push(frame);
@@ -61,7 +61,7 @@ async function fixture(options: { onTool?: () => Promise<void>; onReloadStart?: 
       pi.on("session_start", (event, context) => {
         if (event.reason === "reload") options.onReloadStart?.(pi);
         options.onSessionStart?.(pi);
-        pi.events.emit(ASYNC_TASK_CONTRACT, { contract: ASYNC_TASK_CONTRACT, type: "host-query", requestId: "discover", sessionId: null, runtimeInstanceId: null, piSessionId: context.sessionManager.getSessionId(), providerId: "bash-async", providerInstanceId: "fixture-instance", providerRevision: 0, controlGeneration: 0 });
+        pi.events.emit(ASYNC_TASK_CONTRACT, { contract: ASYNC_TASK_CONTRACT, type: "host-query", requestId: "discover", sessionId: null, runtimeInstanceId: null, piSessionId: context.sessionManager.getSessionId(), providerId: "enhanced-bash", providerInstanceId: "fixture-instance", providerRevision: 0, controlGeneration: 0 });
       });
       pi.registerProvider("w3-offline", { baseUrl: "http://127.0.0.1:1", apiKey: "offline", api: "w3-offline", models: [{ id: "finite", name: "Finite", reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 100000, maxTokens: 1000 }], streamSimple(model, context) {
         requests.push(JSON.parse(JSON.stringify(context)));
@@ -69,7 +69,7 @@ async function fixture(options: { onTool?: () => Promise<void>; onReloadStart?: 
         const toolCall = options.onTool !== undefined && requests.length === 1;
         const failModel = options.failModel || requests.length <= rateLimitedRequests;
         const errorMessage = options.failModel ? "Finite model failure" : `429 {"type":"error","error":{"type":"rate_limit_error","message":"Usage credits are required for fast mode."},"request_id":"req_fixture"}`;
-        const message: AssistantMessage = { role: "assistant", content: toolCall ? [{ type: "toolCall", id: "fixture-tool", name: "bash_async", arguments: {} }] : [{ type: "text", text: "Finite reply" }], api: model.api, provider: model.provider, model: model.id, usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }, stopReason: failModel ? "error" : toolCall ? "toolUse" : "stop", ...(failModel ? { errorMessage } : {}), timestamp: Date.now() };
+        const message: AssistantMessage = { role: "assistant", content: toolCall ? [{ type: "toolCall", id: "fixture-tool", name: "bash", arguments: {} }] : [{ type: "text", text: "Finite reply" }], api: model.api, provider: model.provider, model: model.id, usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }, stopReason: failModel ? "error" : toolCall ? "toolUse" : "stop", ...(failModel ? { errorMessage } : {}), timestamp: Date.now() };
         stream.push({ type: "start", partial: message });
         if (failModel) stream.push({ type: "error", reason: "error", error: message });
         else stream.push({ type: "done", reason: toolCall ? "toolUse" : "stop", message });

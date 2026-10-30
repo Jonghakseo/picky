@@ -15,9 +15,9 @@
   "admissionState": "open",
   "tracking": "ready",
   "expectedProviders": [
-    "bash-async"
+    "enhanced-bash"
   ],
   "readyProviders": [
-    "bash-async"
+    "enhanced-bash"
   ]
 }

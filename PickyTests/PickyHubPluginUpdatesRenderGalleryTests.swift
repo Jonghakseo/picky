@@ -64,9 +64,9 @@ struct PickyHubPluginUpdatesRenderGalleryTests {
         )
     }
 
-    private static let bashAsync = item(.bashAsync, version: "0.3.0", latest: "0.3.1")
+    private static let bashAsync = item(.enhancedBash, version: "0.3.0", latest: "0.3.1")
     private static let excalidraw = item(.excalidraw, version: "1.2.0", latest: "1.3.0")
-    private static let bashAsyncUpdated = item(.bashAsync, version: "0.3.1", latest: nil, hasUpdate: false)
+    private static let bashAsyncUpdated = item(.enhancedBash, version: "0.3.1", latest: nil, hasUpdate: false)
 
     private static let ready = PickyHubPluginUpdates(phase: .ready, entries: [
         .init(item: bashAsync, state: .idle),

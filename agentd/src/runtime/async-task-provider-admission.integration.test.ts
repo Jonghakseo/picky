@@ -40,7 +40,7 @@ function completionText(request: unknown, taskId: string): string {
   const context = request as { messages: Array<{ role: string; content: unknown }> };
   const texts = context.messages.filter(message => message.role === "user").map(message =>
     typeof message.content === "string" ? message.content : (message.content as Array<{ type: string; text?: string }>).filter(part => part.type === "text").map(part => part.text).join("\n"));
-  const matching = texts.filter(text => text.includes(`[bash_async ${taskId}]`));
+  const matching = texts.filter(text => text.includes(`[bash job ${taskId}]`));
   expect(matching).toHaveLength(1);
   return matching[0]!;
 }
@@ -52,7 +52,7 @@ function providerPackageRoot(): string {
     ?? fileURLToPath(new URL("../../vendor/async-task-providers", import.meta.url));
 }
 
-// bash_async (0.2.3+) delivers a completion inside the same agent run when the job finishes
+// Background bash delivers a completion inside the same agent run when the job finishes
 // before the run's final turn. Scenarios that need a completion still pending after the run
 // goes idle must finish the job after the offline model's immediate final turn.
 const AFTER_IDLE = "sleep 0.3; ";
@@ -67,6 +67,8 @@ async function fixture(tool: ToolPlan, includeBuiltinTools = false, pausedReques
   cleanups.push(() => rm(root, { recursive: true, force: true }));
   const agentDir = join(root, "home/.pi/agent"); await mkdir(agentDir, { recursive: true });
   vi.stubEnv("HOME", join(root, "home")); vi.stubEnv("PI_CODING_AGENT_DIR", agentDir); vi.stubEnv("PI_OFFLINE", "1");
+  // Background starts return at once, as the scenarios below expect a job still running after its tool call.
+  vi.stubEnv("PI_ENHANCED_BASH_SYNC_WINDOW_MS", "0");
   let bus!: { emit(channel: string, data: unknown): void };
   let api!: ExtensionAPI;
   let session!: AgentSession;
@@ -74,7 +76,7 @@ async function fixture(tool: ToolPlan, includeBuiltinTools = false, pausedReques
 
   const requests: unknown[] = [];
   const frames: AsyncTaskHostMessage[] = [];
-  for (const name of ["bash-async", "subagent"]) {
+  for (const name of ["enhanced-bash", "subagent"]) {
     await cp(join(extensionRoot, "packages", name), join(root, "packages", name), { recursive: true, filter: path => !path.includes("/node_modules") });
     if (process.env.PICKY_TEST_EXTENSION_ARTIFACT === "1") {
       await symlink(join(extensionRoot, "node_modules"), join(root, "packages", name, "node_modules"));
@@ -113,7 +115,7 @@ setTimeout(() => process.exit(70), 15000);
   const runtime = new PiSdkRuntime({ agentDir, modelPattern: "w0b-offline/finite",
     createServices: (options) => { bus = options.resourceLoaderOptions!.eventBus!; return createAgentSessionServices({ ...options, settingsManager: SettingsManager.inMemory({ packages: [], retry: { enabled: false }, compaction: { enabled: false, keepRecentTokens: 1, reserveTokens: 100 } }) }); },
     createSessionFromServices: async (options) => { const result = await createAgentSessionFromServices({ ...options, noTools: includeBuiltinTools ? undefined : "builtin" }); session = result.session; return result; },
-    resourceLoaderOptions: { additionalExtensionPaths: ["bash-async", "subagent"].map(name => join(root, "packages", name, "index.ts")), noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true, extensionFactories: [(pi) => {
+    resourceLoaderOptions: { additionalExtensionPaths: ["enhanced-bash", "subagent"].map(name => join(root, "packages", name, "index.ts")), noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true, extensionFactories: [(pi) => {
       api = pi;
       pi.events.on(ASYNC_TASK_CONTRACT, (data) => { frames.push(structuredClone(data) as AsyncTaskHostMessage); });
       pi.registerProvider("w0b-offline", { baseUrl: "http://127.0.0.1:1", apiKey: "offline", api: "w0b-offline", models: [{ id: "finite", name: "Finite", reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 100000, maxTokens: 1000 }], streamSimple(model, context, options) {
@@ -171,8 +173,8 @@ setTimeout(() => process.exit(70), 15000);
     if (supervisor.get("session-sdk")) await supervisor.withSessionProjectionBarrier("session-sdk", async () => {});
   });
   await vi.waitFor(() => expect(handle.asyncTasks?.coverage().tracking).toBe("ready"));
-  expect(session.getAllTools().map(tool => tool.name)).toEqual(expect.arrayContaining(["bash_async", "subagent"]));
-  expect(handle.asyncTasks?.coverage().expectedProviders).toEqual(expect.arrayContaining(["bash-async", "subagent"]));
+  expect(session.getAllTools().map(tool => tool.name)).toEqual(expect.arrayContaining(["bash", "bash_stop", "subagent"]));
+  expect(handle.asyncTasks?.coverage().expectedProviders).toEqual(expect.arrayContaining(["enhanced-bash", "subagent"]));
   async function drainEvents() {
     while (pending.size) await Promise.allSettled([...pending]);
     await supervisor.withSessionProjectionBarrier("session-sdk", async () => {});
@@ -182,10 +184,10 @@ setTimeout(() => process.exit(70), 15000);
 }
 
 
-it.each(["bash", "bash_async"])("binds real %s execution to the hosted session and invalidates it on disposal", async (toolName) => {
+it.each(["foreground", "background"])("binds real %s bash execution to the hosted session and invalidates it on disposal", async (mode) => {
   const previousContext = process.env.PICKY_CLI_CONTEXT;
   const command = 'printf "%s" "$PICKY_CLI_CONTEXT" > caller-context.json; printf "%s" "$PI_SESSION_ID" > caller-pi-id';
-  const f = await fixture({ name: toolName, arguments: toolName === "bash" ? { command } : { action: "start", command, timeout: 5 } }, true);
+  const f = await fixture({ name: "bash", arguments: mode === "foreground" ? { command, title: "identity" } : { runInBackground: true, title: "identity", command, timeout: 5 } }, true);
   await f.supervisor.followUp("session-sdk", "Write the calling session identity");
   await vi.waitFor(() => expect(existsSync(join(f.root, "caller-pi-id"))).toBe(true));
   const rawContext = await readFile(join(f.root, "caller-context.json"), "utf8");
@@ -200,7 +202,7 @@ it.each(["bash", "bash_async"])("binds real %s execution to the hosted session a
 });
 
 it("holds actual bash admission until the approval is durable and consumes its real result", async () => {
-  const f = await fixture({ name: "bash_async", arguments: { action: "start", command: "printf W0B_REAL_RESULT; printf spawn >> actual-spawns", timeout: 5 } });
+  const f = await fixture({ name: "bash", arguments: { runInBackground: true, title: "job", command: "printf W0B_REAL_RESULT; printf spawn >> actual-spawns", timeout: 5 } });
   const entered = deferred<void>(), release = deferred<void>();
   const save = f.store.save.bind(f.store);
   let held = false;
@@ -292,7 +294,7 @@ it("retains a real subagent result until its original child exits, then settles 
 }, 20000);
 
 it("recovers a lost real registration reply by querying the same task without duplicate execution", async () => {
-  const f = await fixture({ name: "bash_async", arguments: { action: "start", command: "printf W0B_QUERY_RESULT; printf spawn >> query-spawns", timeout: 5 } });
+  const f = await fixture({ name: "bash", arguments: { runInBackground: true, title: "job", command: "printf W0B_QUERY_RESULT; printf spawn >> query-spawns", timeout: 5 } });
   const emit = f.bus.emit.bind(f.bus);
   let lost: AsyncTaskHostMessage | undefined;
   vi.spyOn(f.bus, "emit").mockImplementation((channel, data) => {
@@ -312,7 +314,7 @@ it("recovers a lost real registration reply by querying the same task without du
 }, 15000);
 
 it("abandons an actual bash registration when abort wins during its durable approval", async () => {
-  const f = await fixture({ name: "bash_async", arguments: { action: "start", command: "touch must-not-spawn", timeout: 5 } });
+  const f = await fixture({ name: "bash", arguments: { runInBackground: true, title: "job", command: "touch must-not-spawn", timeout: 5 } });
   const entered = deferred<void>(), release = deferred<void>();
   const save = f.store.save.bind(f.store); let held = false;
   vi.spyOn(f.store, "save").mockImplementation(async state => {
@@ -329,7 +331,7 @@ it("abandons an actual bash registration when abort wins during its durable appr
 }, 15000);
 
 it("retries a failed real-result settlement save without replaying model or execution", async () => {
-  const f = await fixture({ name: "bash_async", arguments: { action: "start", command: "printf W0B_SAVE_RESULT", timeout: 5 } });
+  const f = await fixture({ name: "bash", arguments: { runInBackground: true, title: "job", command: "printf W0B_SAVE_RESULT", timeout: 5 } });
   const save = f.store.save.bind(f.store);
   let failed = false;
   const fault = vi.spyOn(f.store, "save").mockImplementation(async state => {
@@ -360,17 +362,18 @@ it("retries a failed real-result settlement save without replaying model or exec
   console.log("W0B_SAVE_RETRY_TRACE", JSON.stringify({ before, after, requests }));
 }, 15000);
 
-it("keeps the real 500ms zero-execution gap retained and merges two completion IDs", async () => {
-  const f = await fixture(["A", "B"].map(value => ({ name: "bash_async", arguments: { action: "start", command: `printf W0B_BATCH_${value}`, timeout: 5 } })));
+// Background bash may batch both completions into one delivery or send each as it finishes; either
+// way every completion reaches the model and is observed exactly once.
+it("keeps the real 500ms zero-execution gap retained and observes each of two completions once", async () => {
+  const f = await fixture(["A", "B"].map(value => ({ name: "bash", arguments: { runInBackground: true, title: "job", command: `printf W0B_BATCH_${value}`, timeout: 5 } })));
   await f.supervisor.followUp("session-sdk", "Run both independent finite jobs");
   await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.completionTickets?.filter(ticket => ticket.state === "handled")).toHaveLength(2), { timeout: 10000 });
   await f.drainEvents();
   const gap = f.projections.find(state => state.asyncTasks?.length === 2 && state.asyncTasks.every(task => task.execution === "succeeded" && task.presence === "settled") && state.completionTickets?.every(ticket => ticket.state === "pending"));
   expect(gap).toMatchObject({ status: "running", asyncWorkSummary: { activeRootCount: 0, pendingCompletionCount: 2, canReleaseRuntime: false } });
   const disk = await f.store.loadReadOnly("session-sdk");
-  expect(new Set(disk?.completionTickets?.map(ticket => ticket.deliveryId)).size).toBe(1);
-  expect(f.frames.filter(frame => frame.type === "completion-observed")).toHaveLength(1);
-  expect(f.frames.find(frame => frame.type === "completion-observed")).toMatchObject({ completionIds: expect.arrayContaining(disk!.completionTickets!.map(ticket => ticket.completionId)) });
+  const observed = f.frames.flatMap(frame => frame.type === "completion-observed" ? frame.completionIds : []);
+  expect(observed.slice().sort()).toEqual(disk!.completionTickets!.map(ticket => ticket.completionId).sort());
   expect(JSON.stringify(f.requests.at(-1))).toContain("W0B_BATCH_A");
   expect(JSON.stringify(f.requests.at(-1))).toContain("W0B_BATCH_B");
   expect(f.notifications).toHaveLength(1);
@@ -379,7 +382,7 @@ it("keeps the real 500ms zero-execution gap retained and merges two completion I
 }, 15000);
 
 it.each(["before", "after"] as const)("does not revive actual provider completion payloads when admission closes and reopens (%s old continuation)", async ordering => {
-  const f = await fixture({ name: "bash_async", arguments: { action: "start", command: `${AFTER_IDLE}printf W0B_OLD_GENERATION`, timeout: 5 } });
+  const f = await fixture({ name: "bash", arguments: { runInBackground: true, title: "job", command: `${AFTER_IDLE}printf W0B_OLD_GENERATION`, timeout: 5 } });
   const entered = deferred<void>(), release = deferred<void>();
   let contexts = 0;
   f.api.on("context_with_system", async () => {
@@ -418,7 +421,7 @@ it.each(["before", "after"] as const)("does not revive actual provider completio
 }, 15000);
 
 it.each([0, 31_000])("automatically consumes an actual result after held compaction without new input (hold %ims)", async holdMs => {
-  const f = await fixture({ name: "bash_async", arguments: { action: "start", command: `${AFTER_IDLE}printf W0B_COMPACTION_RESULT; printf spawn >> compact-spawns`, timeout: 5 } });
+  const f = await fixture({ name: "bash", arguments: { runInBackground: true, title: "job", command: `${AFTER_IDLE}printf W0B_COMPACTION_RESULT; printf spawn >> compact-spawns`, timeout: 5 } });
   const entered = deferred<void>(), release = deferred<void>();
   f.api.on("session_before_compact", async event => {
     entered.resolve(); await release.promise;
@@ -457,7 +460,7 @@ it.each([0, 31_000])("automatically consumes an actual result after held compact
 }, 45000);
 
 it.each(["abort", "close-reopen"])("prevents a later model call when %s wins during held compaction", async action => {
-  const f = await fixture({ name: "bash_async", arguments: { action: "start", command: `${AFTER_IDLE}printf W0B_STOPPED_RESULT`, timeout: 5 } });
+  const f = await fixture({ name: "bash", arguments: { runInBackground: true, title: "job", command: `${AFTER_IDLE}printf W0B_STOPPED_RESULT`, timeout: 5 } });
   const entered = deferred<void>(), release = deferred<void>();
   f.api.on("session_before_compact", async event => {
     entered.resolve(); await release.promise;
@@ -497,7 +500,7 @@ it.each(["abort", "close-reopen"])("prevents a later model call when %s wins dur
 }, 15000);
 
 it("keeps a durably approved unknown registration non-releasable after owner loss and reload", async () => {
-  const f = await fixture({ name: "bash_async", arguments: { action: "start", command: "touch must-not-spawn", timeout: 5 } });
+  const f = await fixture({ name: "bash", arguments: { runInBackground: true, title: "job", command: "touch must-not-spawn", timeout: 5 } });
   const emit = f.bus.emit.bind(f.bus);
   let partitioned = false;
   vi.spyOn(f.bus, "emit").mockImplementation((channel, data) => {
@@ -523,7 +526,7 @@ it("keeps a durably approved unknown registration non-releasable after owner los
 }, 15000);
 
 it("W5 explicitly reopens actual providers after settled stop and executes a new-generation bash task", async () => {
-  const f = await fixture({ name: "bash_async", arguments: { action: "start", command: "printf W5_REOPEN_RESULT", timeout: 5 } });
+  const f = await fixture({ name: "bash", arguments: { runInBackground: true, title: "job", command: "printf W5_REOPEN_RESULT", timeout: 5 } });
   const stopped = await f.supervisor.asyncControls.stop("session-sdk", "w5-stop-empty");
   expect(stopped.outcome).toBe("settled");
   const closedGeneration = stopped.controlGeneration;
@@ -534,7 +537,7 @@ it("W5 explicitly reopens actual providers after settled stop and executes a new
   expect(disk?.asyncTasks?.[0]).toMatchObject({ execution: "succeeded", presence: "settled" });
   expect(disk!.asyncTasks![0]!.controlGeneration).toBeGreaterThan(closedGeneration);
   expect(completionText(f.requests.at(-1), disk!.asyncTasks![0]!.taskId)).toContain("W5_REOPEN_RESULT");
-  expect(f.frames.filter((frame) => frame.type === "host-state" && frame.admissionState === "open" && frame.controlGeneration > closedGeneration).map((frame) => frame.providerId)).toEqual(expect.arrayContaining(["bash-async", "subagent"]));
+  expect(f.frames.filter((frame) => frame.type === "host-state" && frame.admissionState === "open" && frame.controlGeneration > closedGeneration).map((frame) => frame.providerId)).toEqual(expect.arrayContaining(["enhanced-bash", "subagent"]));
   expect(f.projections.at(-1)?.asyncWorkSummary?.canReleaseRuntime).toBe(true);
 }, 15000);
 
@@ -790,12 +793,12 @@ async function replayRecorder(f: ProviderFixture, scenario: "bash" | "subagent")
     const providerRoot = providerPackageRoot();
     const hash = async (path: string) => createHash("sha256").update(await readFile(path)).digest("hex");
     const provenance = { scenario, sdkVersion: VERSION, nodeVersion: process.version, protocolVersion: PROTOCOL_VERSION,
-      providerEntrySha256: { bash: await hash(join(providerRoot, "packages/bash-async/index.ts")), subagent: await hash(join(providerRoot, "packages/subagent/index.ts")) },
+      providerEntrySha256: { bash: await hash(join(providerRoot, "packages/enhanced-bash/index.ts")), subagent: await hash(join(providerRoot, "packages/subagent/index.ts")) },
       runtimeSha256: await hash(fileURLToPath(new URL("./pi-sdk-runtime.ts", import.meta.url))),
       sdkEntrySha256: await hash(join(process.cwd(), "node_modules/@earendil-works/pi-coding-agent/dist/index.js")),
       providerPath: process.env.PICKY_TEST_EXTENSION_ARTIFACT === "1"
-        ? "extracted npm pack packages/{bash-async,subagent}/index.ts copied into isolated Pi resource loader"
-        : "actual checkout packages/{bash-async,subagent}/index.ts copied into isolated Pi resource loader",
+        ? "extracted npm pack packages/{enhanced-bash,subagent}/index.ts copied into isolated Pi resource loader"
+        : "actual checkout packages/{enhanced-bash,subagent}/index.ts copied into isolated Pi resource loader",
       inputPath: "supervisor.followUp -> offline model tool call -> real Pi SDK", sessionId: "session-sdk" };
     const raw = { provenance, frames, checkpoints };
     // Keep all frames and mutations. Replace only volatile string values, with one
@@ -833,7 +836,7 @@ async function replayRecorder(f: ProviderFixture, scenario: "bash" | "subagent")
 }
 
 it("records real bash v2 bootstrap, retained pending completion, and durable settlement", async () => {
-  const f = await fixture({ name: "bash_async", arguments: { action: "start", command: "sleep 0.4; printf W7_BASH_RESULT", timeout: 5 } });
+  const f = await fixture({ name: "bash", arguments: { runInBackground: true, title: "job", command: "sleep 0.4; printf W7_BASH_RESULT", timeout: 5 } });
   const recorder = await replayRecorder(f, "bash");
   await f.supervisor.followUp("session-sdk", "Run the finite bash job");
   await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.asyncTasks?.[0]).toMatchObject({ execution: "running", presence: "active" }), { timeout: 7000 });
@@ -948,8 +951,8 @@ async function verifyQueuedRegistration(mode: "continue" | undefined, f: Awaited
 }
 
 it.each([undefined, "continue"] as const)("commits %s archive before queued actual provider registration resolves", async mode => {
-  const f = await fixture({ name: "bash_async", arguments: { action: "list" } });
-  await f.supervisor.followUp("session-sdk", "Complete a list-only turn");
+  const f = await fixture({ name: "bash_stop", arguments: { jobId: "no-such-job" } });
+  await f.supervisor.followUp("session-sdk", "Complete a turn that starts no job");
   await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.status).toBe("completed"));
   await f.session.waitForIdle(); await f.drainEvents();
   expect(f.frames.filter(frame => frame.type === "task-register")).toHaveLength(0);
@@ -1019,7 +1022,7 @@ it.each([
   { pausedRequest: 2, beforeStop: "pending", afterStop: "submitted" },
   { pausedRequest: 3, beforeStop: "processing", afterStop: "pending" },
 ] as const)("waits for user input after stopping a response with a $beforeStop bash result", async ({ pausedRequest, beforeStop, afterStop }) => {
-  const f = await fixture({ name: "bash_async", arguments: { action: "start", command: `${AFTER_IDLE}printf RESUME_RESULT`, timeout: 5 } }, false, pausedRequest);
+  const f = await fixture({ name: "bash", arguments: { runInBackground: true, title: "job", command: `${AFTER_IDLE}printf RESUME_RESULT`, timeout: 5 } }, false, pausedRequest);
   await f.supervisor.followUp("session-sdk", "Run a finite job");
   await vi.waitFor(() => {
     expect(f.requests).toHaveLength(pausedRequest);
@@ -1059,8 +1062,8 @@ it.each([
 }, 15000);
 
 it("automatically delivers a still-running background job after stopping only the response", async () => {
-  const f = await fixture({ name: "bash_async", arguments: {
-    action: "start", command: "while [ ! -f release-job ]; do sleep 0.01; done; printf LATER_RESULT", timeout: 5,
+  const f = await fixture({ name: "bash", arguments: {
+    runInBackground: true, title: "job", command: "while [ ! -f release-job ]; do sleep 0.01; done; printf LATER_RESULT", timeout: 5,
   } }, false, 2);
   await f.supervisor.followUp("session-sdk", "Start a job that outlives this response");
   await vi.waitFor(() => {

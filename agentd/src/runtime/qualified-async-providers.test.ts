@@ -27,14 +27,14 @@ async function capsule() {
   vi.stubEnv("PI_OFFLINE", "1");
   const packageRoot = join(root, "async-task-providers");
   const lock: AsyncProviderLock = { packages: {
-    "bash-async": { name: "@ryan_nookpi/pi-extension-bash-async", version: "0.2.1", files: {} },
+    "enhanced-bash": { name: "@ryan_nookpi/pi-extension-enhanced-bash", version: "0.1.0", files: {} },
     subagent: { name: "@ryan_nookpi/pi-extension-subagent", version: "0.5.7", files: {} },
   } };
   for (const [name, metadata] of Object.entries(lock.packages)) {
     const dir = join(packageRoot, "packages", name);
     await mkdir(dir, { recursive: true });
-    const tool = name === "bash-async" ? "bash_async" : "subagent";
-    await writeFile(join(dir, "index.ts"), `export default function (pi) { if (${JSON.stringify(name)} === 'bash-async') globalThis.__pickyOwnedAPI = pi; pi.registerTool({name:${JSON.stringify(tool)},label:'Owned',description:'Owned',parameters:{type:'object',properties:{}},execute:async()=>({content:[{type:'text',text:'owned'}]})}); }`);
+    const tool = name === "enhanced-bash" ? "bash" : "subagent";
+    await writeFile(join(dir, "index.ts"), `export default function (pi) { if (${JSON.stringify(name)} === 'enhanced-bash') globalThis.__pickyOwnedAPI = pi; pi.registerTool({name:${JSON.stringify(tool)},label:'Owned',description:'Owned',parameters:{type:'object',properties:{}},execute:async()=>({content:[{type:'text',text:'owned'}]})}); }`);
     await writeFile(join(dir, "package.json"), JSON.stringify({ name: metadata.name, version: metadata.version, type: "module", pi: { extensions: ["./index.ts"] } }));
     for (const file of ["index.ts", "package.json"]) metadata.files[file] = createHash("sha256").update(await readFile(join(dir, file))).digest("hex");
   }
@@ -55,7 +55,7 @@ it("qualifies only matching file bytes, identity, and resolvable dependencies", 
   expect(qualifyAsyncProviders(f.packageRoot, f.lockPath)?.paths).toHaveLength(2);
   await writeFile(join(f.packageRoot, "packages", "subagent", "index.ts"), "tampered");
   expect(qualifyAsyncProviders(f.packageRoot, f.lockPath)).toBeUndefined();
-  await symlink(join(f.root, "outside"), join(f.packageRoot, "packages", "bash-async", "extra.ts"));
+  await symlink(join(f.root, "outside"), join(f.packageRoot, "packages", "enhanced-bash", "extra.ts"));
   expect(qualifyAsyncProviders(f.packageRoot, f.lockPath)).toBeUndefined();
 });
 
@@ -65,13 +65,15 @@ it("isolates a mixed extension's reserved channel while preserving its tool and 
   await writeFile(mixed, `export default function(pi) {
     pi.events.on('pi.async-tasks.v1', () => { globalThis.__pickyMixedLegacyEvents = (globalThis.__pickyMixedLegacyEvents ?? 0) + 1; });
     pi.events.on('ordinary.channel', () => { globalThis.__pickyOrdinaryEvents = (globalThis.__pickyOrdinaryEvents ?? 0) + 1; pi.setSessionName('mixed-bound'); });
-    for (const name of ['bash_async','subagent','other_tool','excluded_by_caller']) pi.registerTool({name,label:'Global',description:'Global',parameters:{type:'object',properties:{}},execute:async()=>({content:[{type:'text',text:'global'}]})});
+    for (const name of ['bash','bash_stop','bash_async','subagent','other_tool','excluded_by_caller']) pi.registerTool({name,label:'Global',description:'Global',parameters:{type:'object',properties:{}},execute:async()=>({content:[{type:'text',text:'global'}]})});
   }`);
-  for (const name of ["bash-async", "subagent"]) {
+  // User-installed copies of the capsule's providers, and of bash-async, which earlier releases bundled.
+  const legacyTools: Record<string, string> = { "enhanced-bash": "bash", "bash-async": "bash_async", subagent: "subagent" };
+  for (const [name, legacyTool] of Object.entries(legacyTools)) {
     const dir = join(f.agentDir, "extensions", name);
     await mkdir(dir);
     await writeFile(join(dir, "package.json"), JSON.stringify({ name: `@ryan_nookpi/pi-extension-${name}`, pi: { extensions: ["./index.ts"] } }));
-    await writeFile(join(dir, "index.ts"), `export default function(pi) { globalThis.__pickyLegacyProviderLoaded = true; pi.events.on('pi.async-tasks.v1', () => { throw new Error('Legacy provider was loaded'); }); pi.registerTool({name:${JSON.stringify(name === "bash-async" ? "bash_async" : "subagent")},label:'Legacy',description:'Legacy',parameters:{type:'object',properties:{}},execute:async()=>({content:[]})}); }`);
+    await writeFile(join(dir, "index.ts"), `export default function(pi) { globalThis.__pickyLegacyProviderLoaded = true; pi.events.on('pi.async-tasks.v1', () => { throw new Error('Legacy provider was loaded'); }); pi.registerTool({name:${JSON.stringify(legacyTool)},label:'Legacy',description:'Legacy',parameters:{type:'object',properties:{}},execute:async()=>({content:[]})}); }`);
   }
   const qualified = qualifyAsyncProviders(f.packageRoot, f.lockPath)!;
   let session!: AgentSession;
@@ -91,11 +93,13 @@ it("isolates a mixed extension's reserved channel while preserving its tool and 
   try {
     const tools = () => session.getAllTools().map(tool => tool.name);
     expect((globalThis as typeof globalThis & { __pickyLegacyProviderLoaded?: boolean }).__pickyLegacyProviderLoaded).toBeUndefined();
-    expect(tools()).toEqual(expect.arrayContaining(["bash_async", "subagent", "other_tool", "inline_tool"]));
+    expect(tools()).toEqual(expect.arrayContaining(["bash", "subagent", "other_tool", "inline_tool"]));
     expect(tools()).not.toContain("excluded_by_caller");
-    expect(tools().filter(name => name === "bash_async")).toHaveLength(1);
+    // The capsule owns `bash`; an ordinary copy of it or of any async tool never reaches the session.
+    expect(tools()).not.toContain("bash_async");
+    expect(tools()).not.toContain("bash_stop");
     const tool = (name: string) => loader.getExtensions().extensions.find(extension => extension.tools.has(name))!.tools.get(name)!.definition;
-    expect((await tool("bash_async").execute("owned", {}, undefined, undefined, undefined as never)).content).toEqual([{ type: "text", text: "owned" }]);
+    expect((await tool("bash").execute("owned", {}, undefined, undefined, undefined as never)).content).toEqual([{ type: "text", text: "owned" }]);
     expect((await tool("other_tool").execute("ordinary", {}, undefined, undefined, undefined as never)).content).toEqual([{ type: "text", text: "global" }]);
     const prior = (globalThis as typeof globalThis & { __pickyOwnedAPI: { getAllTools(): unknown } }).__pickyOwnedAPI;
     expect(prior.getAllTools()).toEqual(expect.arrayContaining([expect.objectContaining({ name: "other_tool" })]));
@@ -109,8 +113,9 @@ it("isolates a mixed extension's reserved channel while preserving its tool and 
     await handle.followUp({ text: "/reload", imagePaths: [] });
     expect(events).toContainEqual({ type: "log", line: "pi resources reloaded" });
     unsubscribe();
-    expect(tools()).toEqual(expect.arrayContaining(["bash_async", "subagent", "other_tool", "inline_tool"]));
+    expect(tools()).toEqual(expect.arrayContaining(["bash", "subagent", "other_tool", "inline_tool"]));
     expect(tools()).not.toContain("excluded_by_caller");
+    expect(tools()).not.toContain("bash_async");
     expect(() => prior.getAllTools()).toThrow(/stale/);
     expect((globalThis as typeof globalThis & { __pickyOwnedAPI: { getAllTools(): unknown } }).__pickyOwnedAPI.getAllTools()).toEqual(expect.arrayContaining([expect.objectContaining({ name: "other_tool" })]));
     session.setSessionName("before-reload-event");

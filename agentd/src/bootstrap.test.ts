@@ -203,7 +203,7 @@ describe("composeAgentdServices", () => {
   function qualifiedCapsule() {
     const root = tmpAppSupportDir();
     const lock: { packages: Record<string, { name: string; version: string; files: Record<string, string> }> } = { packages: {} };
-    for (const [id, version] of [["bash-async", "0.2.1"], ["subagent", "0.5.7"]]) {
+    for (const [id, version] of [["enhanced-bash", "0.1.0"], ["subagent", "0.5.7"]]) {
       const dir = join(root, "packages", id!);
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, "index.ts"), "export default function () {};");
@@ -239,11 +239,11 @@ describe("composeAgentdServices", () => {
     const capsule = qualifiedCapsule();
     const config = baseConfig({ mode: "child", sessionId: "pickle-async", sessionCwd: "/tmp", useMockRuntime: false });
     const real = composeAgentdServices(config, { asyncProviderCapsule: capsule, stabilizeCwd: () => ({ ok: true, cwd: "/tmp" }) });
-    expect(piSdkRuntimeOptions.at(-1)).toMatchObject({ asyncProvidersQualified: true, asyncProviderPaths: [expect.stringContaining("bash-async/index.ts"), expect.stringContaining("subagent/index.ts")] });
+    expect(piSdkRuntimeOptions.at(-1)).toMatchObject({ asyncProvidersQualified: true, asyncProviderPaths: [expect.stringContaining("enhanced-bash/index.ts"), expect.stringContaining("subagent/index.ts")] });
     const legacy = composeAgentdServices(config, { stabilizeCwd: () => ({ ok: true, cwd: "/tmp" }) });
     expect(piSdkRuntimeOptions.at(-1)).toMatchObject({ asyncProvidersQualified: false });
     expect(piSdkRuntimeOptions.at(-1)?.asyncProviderPaths).toEqual([]);
-    writeFileSync(join(capsule.root, "packages", "bash-async", "index.ts"), "tampered");
+    writeFileSync(join(capsule.root, "packages", "enhanced-bash", "index.ts"), "tampered");
     composeAgentdServices(config, { asyncProviderCapsule: capsule, stabilizeCwd: () => ({ ok: true, cwd: "/tmp" }) });
     expect(piSdkRuntimeOptions.at(-1)).toMatchObject({ asyncProvidersQualified: false, asyncProviderPaths: [] });
     composeAgentdServices(baseConfig({ useMockRuntime: true }), { asyncProviderCapsule: capsule });

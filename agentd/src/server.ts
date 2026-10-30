@@ -290,7 +290,7 @@ export class AgentdServer {
     this.options.supervisor.on("mainExtensionUiRequest", (request) => this.broadcast({ type: "mainExtensionUiRequested", request }));
     this.options.supervisor.on("mainExtensionUiCancelled", (requestId) => this.broadcast({ type: "mainExtensionUiCancelled", requestId }));
     // A device run belongs to the turn that started it: when that turn ends early (cancel, interrupt, reset, rewind) the run stops too,
-    // including one a killed shell cannot cancel because `bash_async` started it.
+    // including one a killed shell cannot cancel because it runs as a background bash job (`bash_async`, or `bash` moved to the background).
     this.options.supervisor.on("mainTurnInterrupted", () => this.deviceControl.cancelSession("picky"));
     this.options.supervisor.on("sessionTurnInterrupted", (sessionId: string) => this.deviceControl.cancelSession(sessionId));
     this.options.mainTasks?.onChange((snapshot) => this.broadcast({ type: "mainTasksUpdated", ...snapshot }));

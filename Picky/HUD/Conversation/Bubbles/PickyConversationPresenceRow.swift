@@ -155,12 +155,14 @@ struct PickyConversationPresencePresentation: Equatable {
 
     /// A finished tool that read as "working" while it ran. File tools keep
     /// their own titles. `bash_async` and `subagent` return as soon as they
-    /// launch background work, and a question tool ends with the user's answer,
-    /// so none of those reads as a completed step.
+    /// launch background work, as does a `bash` call that handed its command to
+    /// a background job, and a question tool ends with the user's answer, so
+    /// none of those reads as a completed step.
     static func finishedWork(for tool: PickyToolActivity) -> FinishedWork? {
         guard !tool.isActive, fileStep(for: tool) == nil else { return nil }
         let name = tool.name.lowercased()
         guard !["bash_async", "subagent", "ask_user_question"].contains(name) else { return nil }
+        guard !launchedBackgroundJob(tool) else { return nil }
         let failed = tool.didFail
         guard failed || tool.status == "succeeded" else { return nil }
         return FinishedWork(toolCallId: tool.toolCallId, failed: failed,
@@ -198,6 +200,17 @@ struct PickyConversationPresencePresentation: Equatable {
         let name = (path as NSString).lastPathComponent
         return name.isEmpty ? (phase, nil, nil) : (phase, name, path)
     }
+
+    /// Picky's `bash` (enhanced-bash) returns one of these when its command
+    /// keeps running as a background job: `runInBackground`, or a command that
+    /// outlived its timeout. A job that ended inside the call returns its status
+    /// instead, and that does read as done.
+    static func launchedBackgroundJob(_ tool: PickyToolActivity) -> Bool {
+        guard tool.name.lowercased() == "bash", let result = tool.resultPreview else { return false }
+        return backgroundJobResultPrefixes.contains { result.hasPrefix($0) }
+    }
+
+    private static let backgroundJobResultPrefixes = ["Started background job ", "Command is still running after "]
 
     /// Detail for other tools: bash/bash_async title, skill name, delegated
     /// subagent. Everything else shows the bare phase title.

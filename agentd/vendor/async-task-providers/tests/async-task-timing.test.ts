@@ -7,8 +7,8 @@ import {
 	ASYNC_TASK_CHANNEL,
 	AsyncTaskProvider,
 	type TrackedTask,
-} from "../packages/bash-async/async-task-provider.js";
-import { JobManager, type JobManagerOptions } from "../packages/bash-async/job-manager.js";
+} from "../packages/enhanced-bash/background/async-task-provider.js";
+import { JobManager, type JobManagerOptions } from "../packages/enhanced-bash/background/job-manager.js";
 import {
 	completeAsyncInvocation,
 	SubagentAsyncTasks,
@@ -110,7 +110,7 @@ function createProvider(providerId: string) {
 type JobManagerExecute = NonNullable<JobManagerOptions["execute"]>;
 
 async function createJobManager(options: { now: () => number; execute: JobManagerExecute; maxConcurrency?: number }) {
-	const { host, provider } = createProvider("bash-async");
+	const { host, provider } = createProvider("enhanced-bash");
 	const root = await mkdtemp(join(tmpdir(), "picky-async-timing-"));
 	const manager = new JobManager({
 		provider,

@@ -149,9 +149,19 @@ export function runningTool(tools: PickyToolActivity[] | undefined): PickyToolAc
 export const FINISHED_WORK_HOLD_MS = 5_000;
 
 /**
+ * Picky's `bash` (enhanced-bash) returns one of these when its command keeps running as a
+ * background job. `PickyConversationPresencePresentation.launchedBackgroundJob(_:)`.
+ */
+const BACKGROUND_JOB_RESULT_PREFIXES = ["Started background job ", "Command is still running after "];
+export function launchedBackgroundJob(tool: PickyToolActivity): boolean {
+  const result = tool.resultPreview;
+  return tool.name.toLowerCase() === "bash" && typeof result === "string" && BACKGROUND_JOB_RESULT_PREFIXES.some((prefix) => result.startsWith(prefix));
+}
+
+/**
  * The last tool when it is a "working" step that ended less than
- * `FINISHED_WORK_HOLD_MS` ago. File tools keep their own titles; `bash_async`
- * and `subagent` return once their background work launches, and a question
+ * `FINISHED_WORK_HOLD_MS` ago. File tools keep their own titles; `bash_async`,
+ * `subagent`, and a `bash` moved to a background job return once their background work launches, and a question
  * tool ends with the user's answer, so none of those reads as done.
  * `PickyConversationPresencePresentation.finishedWork(for:)`.
  */
@@ -159,6 +169,7 @@ function finishedWork(tools: PickyToolActivity[] | undefined, now: number): Pres
   const tool = tools?.[tools.length - 1];
   if (!tool || fileStep(tool)) return null;
   if (["bash_async", "subagent", "ask_user_question"].includes(tool.name.toLowerCase())) return null;
+  if (launchedBackgroundJob(tool)) return null;
   const failed = tool.status === "failed";
   if (!failed && tool.status !== "succeeded") return null;
   const ended = tool.endedAt ? Date.parse(tool.endedAt) : Number.NaN;

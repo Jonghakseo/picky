@@ -1,15 +1,22 @@
 Picky-owned async providers, extracted from the published npm registry tarballs.
 Source repository: https://github.com/Jonghakseo/pi-extension
-bash-async 0.2.4 tarball SHA256: ec26795d8403efd9eaa104dc5f8e762af6b2570b694d2556f16c6c703ff13c18
+enhanced-bash 0.1.0 tarball SHA256: 6d959f0b28254b5a60be5eaba3c17072cd1709e8c89644d008c433fdb54f243a
 subagent 0.6.1 tarball SHA256: f3657eb9455b0d75c8deb6f4747877dd0721ab1ecc5de9405acdc999123d8738
 subagent 0.6.1 upstream commit: 27a4e96 (adds PI_SUBAGENT_PI_BIN to choose the child Pi executable; 0.6.0 at 0119f42ff8a3 removed runtime: claude)
-Reproduce with: npm pack @ryan_nookpi/pi-extension-bash-async@0.2.4 @ryan_nookpi/pi-extension-subagent@0.6.1
+Reproduce with: npm pack @ryan_nookpi/pi-extension-enhanced-bash@0.1.0 @ryan_nookpi/pi-extension-subagent@0.6.1
 The checked-in async-task-providers.lock.json pins every extracted package file byte.
 Do not replace these with a developer checkout, version-only npm lookup, or an unqualified tarball.
 
+enhanced-bash replaced bash-async 0.2.4 (provider id `bash-async`, tool `bash_async`). It overrides Pi's
+`bash` tool: a foreground command still running at its timeout moves to a background job, `runInBackground`
+starts one directly, and `bash_stop` stops one. Its async-task-provider.ts is byte-identical upstream to
+bash-async 0.2.4's, and completions keep the `bash-async-completion` custom type, so the host wire contract
+is unchanged apart from the provider id.
+
 Local patch on top of those tarballs (re-apply or upstream it before re-vendoring):
 - Optional executor-measured task timing in details.startedAt / details.finishedAt / details.elapsedMs.
-  Files: bash-async/{async-task-provider.ts,job-manager.ts}, subagent/{async-task-provider.ts,async-task-lifecycle.ts}.
-  Not upstream as of subagent 0.6.1; those two files are byte-identical between 0.5.9 and 0.6.1,
-  so the 0.5.9 patch re-applied unchanged.
+  Files: enhanced-bash/background/{async-task-provider.ts,job-manager.ts}, subagent/{async-task-provider.ts,async-task-lifecycle.ts}.
+  Not upstream as of enhanced-bash 0.1.0 or subagent 0.6.1. The bash-async 0.2.4 patch of
+  async-task-provider.ts applied unchanged; job-manager.ts got the same three edits (one start reading,
+  timing on both finish paths, timing on the quarantine finish).
   Covered by tests/async-task-timing.test.ts; regenerate the lock with scripts/lock-async-task-providers.mjs after any edit.

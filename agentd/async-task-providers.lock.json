@@ -1,21 +1,28 @@
 {
   "packages": {
-    "bash-async": {
-      "name": "@ryan_nookpi/pi-extension-bash-async",
-      "version": "0.2.4",
+    "enhanced-bash": {
+      "name": "@ryan_nookpi/pi-extension-enhanced-bash",
+      "version": "0.1.0",
       "files": {
-        "README.md": "e3ab88a2db86e3963797879b84032e6fc53fb9f505512708cd6e8f9c29616d87",
-        "async-task-provider.ts": "dcbc7c3a63b36a277172898c1201a55f66a73ff59fe58637f37fc797b61ebb9c",
-        "index.ts": "056522a2699deedcbd98e4ffa2f368c5250708f40b1b9a5eea40216cc87a6dce",
-        "job-log.ts": "6f34bac430161ccfd08cbc36d88c88074ca4aed8282cc54d2c51d86051bbeb36",
-        "job-manager.ts": "3c2c7a5cfe5069b7966f6bd4a22aeab43c6e4f24004adad25e099bb2edf36278",
-        "notification-batcher.ts": "362b26def27229736763c2b685c522a458cfa831ada82df58f331c9732a8ec34",
-        "package.json": "ccd411a616358e81d2c5d502ce911c9f5645b5e45b35e11f3206c49563c84eb2",
-        "poll-guard.ts": "db9ff9a7ad9af7ea1af1c6720f992d5ed3845df897615a194b008bc22e063188",
-        "render.ts": "786424493fb447e4a20a7a9e0051e11d02287a6c7d593274294c089c1cd025c6",
-        "running-jobs-widget.ts": "698e347dc13f452b48a5cb921a4f183b9394996316f7ae4e86b4a5353cdda6e8",
-        "tool-schema.ts": "6ce5fd87fdf2646b98aebba7fb0bcbeeefdfa5682be7089c9437a256940fa970",
-        "types.ts": "b2552bf4ef1ab3870f0f811576dd8e82582414a2e41ca65627e1c8d8e5364181"
+        "LICENSE": "98e16fcc766bfadb58da83c0ca4b127f199300f407d97758cf0b31aa8ae0f829",
+        "README.md": "949ab4c95f8576ddc21472ab17937866c5ae1ed3a482f4d523cdccd57c252510",
+        "background/async-task-provider.ts": "dcbc7c3a63b36a277172898c1201a55f66a73ff59fe58637f37fc797b61ebb9c",
+        "background/delivery-guard.ts": "269b34b9af4b341282420e2ab98964cbb2e4cc02f806718bb8e0f6d4bddb56e3",
+        "background/job-log.ts": "f9088de6de4b4a676551d202510493c403972bbd7bf8b37a8e0f1335fd8b48ab",
+        "background/job-manager.ts": "162383583467665a83e36d7d4e67454d8d4671f51243710b01163699f66f8383",
+        "background/notification-batcher.ts": "d8ef412bbc7d61606c60b984ac40d5e8b60b8c673e8e2f7014e311291d3a3e64",
+        "background/render.ts": "8c44bf6eee871fb090f5c1745c4ccddca16e1b814eda256f7bb396ec4b903e52",
+        "background/running-jobs-widget.ts": "9da6d62cd76ba3f8d4aef455c7a60c8e268e05e90de17c43fcd08bec5124a227",
+        "background/running-reminder.ts": "083bddce10b16ccc81c696b4797e1081bcd49743d65d96e56367d6b5174525b8",
+        "background/runtime.ts": "2192a5f0e36f7ea04b72789d1d2846b577c32e6e1032b7ec7e5ae19c9b419df2",
+        "background/tool-schema.ts": "0033067256d484fd4f9c3dac2f1487b97577a8eafe3fee2068e303f11cdcfdce",
+        "background/types.ts": "0ede8c12a335cebcab184160abaad06fbe717ac51f8f3eb9abf8b7e9e4c8a7d1",
+        "bash-tool.ts": "97fbc32c75a752824e007b48b6a6a128b33c74db559a0fc1973c970fdd0dd039",
+        "bash-ui.ts": "bcb3c5dc5f238638e06eafa2632b6cdd1ddde1261c3dd15685a8d29ed99b7e9a",
+        "foreground.ts": "b9f5c39b7021093d778b6ac6b83456278846f5b83dc655f277aedc2235d6ee2e",
+        "index.ts": "acc9929a316d17aa89005e1b930585d973b047f219f10dfef2089ce25df67f93",
+        "package.json": "5c6301f915d52b3519c9e84c8f73034835a2d22365a14e37ca4ece2c733441a4",
+        "platform.ts": "2244902d8c556648dfea52542c98a9cc177badeac16a126c5e7dab935bafbc06"
       }
     },
     "subagent": {

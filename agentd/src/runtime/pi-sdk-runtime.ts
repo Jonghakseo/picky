@@ -1,5 +1,6 @@
 import { AsyncTaskHostBridge } from "./async-task-host-bridge.js";
 import { AsyncTaskModelFence } from "./async-task-model-fence.js";
+import { ASYNC_PROVIDER_IDS } from "./async-provider-ids.js";
 import { asyncProviderLoaderOptions, composeAsyncProviderLoader, noInstallProviderSettings, ordinaryExtensionBus } from "./qualified-async-providers.js";
 import {
 type AgentSessionServices,
@@ -70,7 +71,7 @@ export interface PiSdkRuntimeOptions {
   mcpTarget?: PickyMcpRuntimeTarget;
 }
 
-function requiredAsyncProviders(paths: string[] | undefined): string[] { return paths ? ["bash-async", "subagent"] : []; }
+function requiredAsyncProviders(paths: string[] | undefined): string[] { return paths ? [...ASYNC_PROVIDER_IDS] : []; }
 
 async function prepareAsyncProviderResources(paths: string[] | undefined, base: CreateAgentSessionServicesOptions["resourceLoaderOptions"], cwd: string, agentDir: string) {
   if (!paths) return { settingsManager: undefined, providerOptions: {}, refresh: undefined };

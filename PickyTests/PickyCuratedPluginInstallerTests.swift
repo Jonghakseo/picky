@@ -325,7 +325,7 @@ struct PickyCuratedPluginInstallerTests {
     }
 
     @Test @MainActor func updateAllRunsOneUpdateAtATimeAndContinuesPastAFailure() async throws {
-        let first = PickyCuratedPlugin.bashAsync
+        let first = PickyCuratedPlugin.enhancedBash
         let second = PickyCuratedPlugin.webAccess
         let client = FakeCuratedPluginAgentClient()
         let controller = PickyPluginReloadController(client: client)
@@ -386,7 +386,7 @@ struct PickyCuratedPluginInstallerTests {
     }
 
     @Test @MainActor func reopeningPluginsAfterTheFreshnessWindowFindsANewRelease() async throws {
-        let plugin = PickyCuratedPlugin.bashAsync
+        let plugin = PickyCuratedPlugin.enhancedBash
         let client = FakeCuratedPluginAgentClient()
         let controller = PickyPluginReloadController(client: client)
         var published: [String] = []

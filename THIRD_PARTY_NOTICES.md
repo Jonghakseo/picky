@@ -95,7 +95,7 @@ npm ships its own bundled dependencies under `agentd-runtime/lib/node_modules/np
 
 - The Pi SDK and CLI (`@earendil-works/pi-ai`, `pi-coding-agent`, `pi-tui` and their `@earendil-works` dependencies) are MIT, copyright (c) 2025 Mario Zechner (<https://github.com/earendil-works/pi>). The published packages carry no license file, so the text in `licenses/npm-packages.txt` is the upstream repository's `LICENSE`.
 - Picky applies `patches/pi-coding-agent@1.1.0.patch` to `@earendil-works/pi-coding-agent` 1.1.0. It makes an abort that arrives while the working-directory check is pending stop the bash tool instead of running the command.
-- `@ryan_nookpi/pi-extension-bash-async` 0.2.4 and `@ryan_nookpi/pi-extension-subagent` 0.6.0 are vendored under `agentd/vendor/async-task-providers/` with a local timing patch (see `PROVENANCE.txt` there). Both are MIT, copyright (c) 2026 Jonghak Seo.
+- `@ryan_nookpi/pi-extension-enhanced-bash` 0.1.0 and `@ryan_nookpi/pi-extension-subagent` 0.6.0 are vendored under `agentd/vendor/async-task-providers/` with a local timing patch (see `PROVENANCE.txt` there). Both are MIT, copyright (c) 2026 Jonghak Seo.
 - The built-in Task engine under `agentd/src/runtime/task/` is a port of `@ryan_nookpi/pi-extension-task` 0.0.1, MIT, copyright (c) 2026 Jonghak Seo. The license text is in `agentd/src/runtime/task/PROVENANCE.md`.
 
 ## 5. msedge-tts 2.0.7
@@ -113,7 +113,7 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 ### Other notes
 
 - `standardwebhooks` 1.1.1 declares MIT in its `package.json`, while its upstream repository `LICENSE` is Apache-2.0. Both texts are in `licenses/npm-packages.txt`.
-- Some published packages ship no license file: the `@earendil-works/*` packages, `@esbuild/darwin-arm64`, three `@aws-sdk/*` packages, `agent-base` 6.0.2, `https-proxy-agent` 5.0.1, `proxy-agent-negotiate` 1.1.0, `data-uri-to-buffer` 4.0.1, and the vendored `bash-async` provider. `licenses/npm-packages.txt` states for each which source the text came from.
+- Some published packages ship no license file: the `@earendil-works/*` packages, `@esbuild/darwin-arm64`, three `@aws-sdk/*` packages, `agent-base` 6.0.2, `https-proxy-agent` 5.0.1, `proxy-agent-negotiate` 1.1.0, and `data-uri-to-buffer` 4.0.1. `licenses/npm-packages.txt` states for each which source the text came from.
 - Packages that appear in more than one place (the main runtime, the provider capsule, the phone web app) are listed once, with every place named.
 
 ### Package list
@@ -163,7 +163,7 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 | @protobufjs/path | 1.1.2 | BSD-3-Clause | agentd runtime |
 | @protobufjs/pool | 1.1.0 | BSD-3-Clause | agentd runtime |
 | @protobufjs/utf8 | 1.1.2 | BSD-3-Clause | agentd runtime |
-| @ryan_nookpi/pi-extension-bash-async | 0.2.4 | MIT | async provider capsule (vendored source) |
+| @ryan_nookpi/pi-extension-enhanced-bash | 0.1.0 | MIT | async provider capsule (vendored source) |
 | @ryan_nookpi/pi-extension-subagent | 0.6.0 | MIT | async provider capsule (vendored source) |
 | @silvia-odwyer/photon-node | 0.3.4 | Apache-2.0 | agentd runtime |
 | @smithy/core | 3.34.1 | Apache-2.0 | agentd runtime |

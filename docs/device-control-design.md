@@ -463,17 +463,17 @@ picky device status [--json]                           # 앱 연결 여부(엔�
 **결정.** 조작은 메인 에이전트가 직접 하고(절차 수와 상관없이, 라우팅 규칙의 Task로 넘기지 않음), 긴 조작은 Pickle에 맡긴다. Task 워커는 여전히 쓸 수 없다. 모든 에이전트가 `picky device` CLI 하나를 쓴다. 기능은 기본 켜짐이고, 마스코트 연출은 기능이 마무리된 뒤에 한다. 모델 기준: "어떻게 해?", "어디야?"는 안내 모드, "해 줘"는 조작, 조작이 막히면(커서를 가져가야 하는데 사용자가 쓰는 중, 캔버스처럼 조작할 수 없는 화면) 안내 모드로 위치를 보여 준다. 파일·CLI·API로 되는 일은 화면 조작보다 먼저 쓴다.
 
 **CLI 통일이 성립하는 근거(2026-10-25 코드 확인).**
-- 메인 에이전트도 `bash`가 있고, 런타임이 세션마다 `PICKY_CLI_CONTEXT`(메인은 `sessionId: "picky"`)를 `bash`·`bash_async start` 명령에 넣는다(`runtime/picky-cli-context.ts`). Host는 `runDeviceControl`을 그 세션을 가진 데몬으로 보낸다(`host/command-routing.ts`).
-- 턴을 취소하면 Pi `bash`는 프로세스 그룹에 SIGKILL을 보낸다. CLI 프로세스가 죽으면 Host 릴레이가 그 클라이언트의 업스트림 연결을 닫고(`SessionRelay.stop`), 데몬 핸들러는 연결 종료를 보고 실행을 취소한다. `bash_async`로 띄운 실행과 짧은 `bash` 제한 시간은 이 사슬을 벗어나므로 아래 계약으로 막는다.
+- 메인 에이전트도 `bash`가 있고, 런타임이 세션마다 `PICKY_CLI_CONTEXT`(메인은 `sessionId: "picky"`)를 `bash`(포그라운드, 백그라운드 모두)와 사용자가 설치한 `bash_async start` 명령에 넣는다(`runtime/picky-cli-context.ts`). Host는 `runDeviceControl`을 그 세션을 가진 데몬으로 보낸다(`host/command-routing.ts`).
+- 턴을 취소하면 Pi `bash`는 프로세스 그룹에 SIGKILL을 보낸다. CLI 프로세스가 죽으면 Host 릴레이가 그 클라이언트의 업스트림 연결을 닫고(`SessionRelay.stop`), 데몬 핸들러는 연결 종료를 보고 실행을 취소한다. 백그라운드 작업으로 띄운 실행(`bash`의 `runInBackground`, 제한 시간이 지나 백그라운드로 넘어간 `bash`, `bash_async`)과 짧은 `bash` 제한 시간은 이 사슬을 벗어나므로 아래 계약으로 막는다.
 
 **계약.**
 - **호출자.** `picky device`는 `--from-main` 없이 메인에서도 쓴다. 데몬은 호출자 컨텍스트로 세션을 확인하고, 그 세션의 **현재 작업 번호**(`turn`)를 붙인다. 작업 번호는 런타임 바인딩이 Pi `agent_start`마다 하나씩 올리는 수이고 클라이언트가 보낸 값은 쓰지 않는다. `DeviceControlCaller`에 `turn`(양의 정수, 선택)을 더한다.
 - **원격(2026-10-25 수정).** 폰에서 시킨 메인 턴도 조작할 수 있다. 데몬은 메인의 현재 턴이 원격(맥락 경고 `remote=true`)이면 호출자에 `origin: "remote"`를 붙인다. 앱 실행기는 이런 실행의 승인(과 `CONFIRM`)을 앱 안 패널 대신 메인 에이전트의 질문으로 띄운다: 앱이 `askMainQuestion`으로 질문을 보내면 데몬이 그것을 메인의 대기 질문으로 올리고, 폰은 `ask_user_question`과 같은 질문 화면으로 그린다(질문이 생기면 푸시 알림도 같은 규칙으로 간다). 폰이나 Mac 어느 쪽 답이든 받는다. 이미 다른 메인 질문이 열려 있으면 묻지 않고 거절로 본다. 폰에서 Pickle에 보낸 후속 입력은 지금 프로토콜로 구별할 수 없어 데스크톱 호출로 다룬다.
-- **취소.** 데몬은 세션별로 진행 중인 실행을 기억하고, 그 세션의 턴이 취소되면(메인 취소, Pickle 중단) 실행을 취소한다. `bash_async`로 띄운 실행도 이것으로 멈춘다.
+- **취소.** 데몬은 세션별로 진행 중인 실행을 기억하고, 그 세션의 턴이 취소되면(메인 취소, Pickle 중단) 실행을 취소한다. 백그라운드 작업으로 띄운 실행도 이것으로 멈춘다.
 - **켜기.** 내장 도구 목록에 `picky_device_control`을 더한다(Hub 고급 도구, 기본 켜짐). 꺼지면 앱 실행기가 모든 실행을 `refused`, `next: "turned_off"`로 거부하고, 메인 상시 규칙은 `picky device`를 쓰지 말라는 한 줄로 바뀐다.
 - **승인.** 입력 동작이 처음 나올 때 묻는다. 호출자 세션이 있으면 카드는 `이번 작업 허용` / `항상 허용` / `거절`이고, `이번 작업 허용`은 같은 세션의 같은 `turn` 동안 다시 묻지 않는다(앱 메모리, 재시작하면 사라짐). `항상 허용`은 설정에 저장되고 그 뒤로는 세션 호출자에게 묻지 않는다. 외부 호출자는 지금처럼 `이번만 허용` / `거절`이고 `항상 허용`을 적용하지 않는다. `CONFIRM` 단계는 언제나 묻는다.
 - **차단 앱.** 설정의 사용자 차단 목록(번들 ID, 기본 비어 있음)에 있는 앱은 관찰을 포함해 `refused`, `next: "blocked_target"`이다. 고정 차단 목록(터미널, 비밀번호 관리자, 시스템 설정, Picky)은 사용자가 풀 수 없다.
-- **모델 규칙.** 메인 상시 규칙(`picky-runtime-contract.ts`)에 언제 조작하는지, 순서(`picky device snapshot` 뒤 `picky device run --stdin`에 따옴표 heredoc으로 JSON), 일반 `bash`로 부르고 `bash_async`나 200초 미만 제한 시간을 쓰지 않을 것, `needs_approval`이면 다시 시도하지 않을 것을 둔다. Pickle과 외부 Pi는 번들 스킬 `pi-skills/picky-device`로 같은 내용을 받는다.
+- **모델 규칙.** 메인 상시 규칙(`picky-runtime-contract.ts`)에 언제 조작하는지, 순서(`picky device snapshot` 뒤 `picky device run --stdin`에 따옴표 heredoc으로 JSON), 포그라운드 `bash`로 부르고 `runInBackground`, `bash_async`, 200초 미만 제한 시간을 쓰지 않을 것, `needs_approval`이면 다시 시도하지 않을 것을 둔다. Pickle과 외부 Pi는 번들 스킬 `pi-skills/picky-device`로 같은 내용을 받는다.
 
 ### 8.9 마스코트 연출 (3단계, 2026-10-25)
 

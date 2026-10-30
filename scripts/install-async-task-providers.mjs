@@ -18,7 +18,7 @@ const { qualifyAsyncProviders } = await import(pathToFileURL(join(runtime, "dist
 // No unresolved checkout link can enter the bundle. qualifyAsyncProviders
 // checks every regular file, package identity, and the subagent yaml import.
 if (process.env.PICKY_ASYNC_PROVIDER_VERIFY_ONLY !== "1") {
-  for (const name of ["bash-async", "subagent"]) {
+  for (const name of ["enhanced-bash", "subagent"]) {
     await mkdir(join(capsule, "packages"), { recursive: true });
     await cp(join(source, "packages", name), join(capsule, "packages", name), { recursive: true, force: false, errorOnExist: true });
   }
@@ -27,7 +27,7 @@ if (process.env.PICKY_ASYNC_PROVIDER_VERIFY_ONLY !== "1") {
   await cp(join(dependencies, "pnpm-lock.yaml"), join(capsule, "pnpm-lock.yaml"));
 }
 const pinned = JSON.parse(await readFile(lock, "utf8"));
-for (const name of ["bash-async", "subagent"]) {
+for (const name of ["enhanced-bash", "subagent"]) {
   if (!pinned.packages?.[name]?.files?.["index.ts"]) throw new Error(`Provider ${name} is not content-pinned`);
 }
 if (process.env.PICKY_ASYNC_PROVIDER_PREINSTALL_ONLY === "1") process.exit(0);

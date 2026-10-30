@@ -68,7 +68,7 @@ export class DeviceControlBroker {
   /**
    * The caller session's turn was cancelled (the main agent's cancel, a Pickle's abort): stop every run that session
    * still has in flight and tell the app. This reaches runs a killed shell can no longer cancel, such as one started
-   * by `bash_async`. Other sessions' runs and external callers' runs are untouched.
+   * by a background bash job. Other sessions' runs and external callers' runs are untouched.
    */
   cancelSession(sessionId: string): void {
     for (const [requestId, pending] of [...this.pendingRequests]) {

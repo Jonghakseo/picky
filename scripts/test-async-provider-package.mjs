@@ -17,11 +17,11 @@ const run = (file, args, env = {}) => execFileSync(file, args, { cwd: repo, env:
 try {
   await mkdir(join(root, "home/.pi/agent"), { recursive: true });
   const lock = { packages: {} };
-  for (const [id, version] of [["bash-async", "0.2.1"], ["subagent", "0.5.7"]]) {
+  for (const [id, version] of [["enhanced-bash", "0.1.0"], ["subagent", "0.5.7"]]) {
     const dir = join(source, "packages", id);
     await mkdir(dir, { recursive: true });
     const name = `@ryan_nookpi/pi-extension-${id}`;
-    const tool = id === "bash-async" ? "bash_async" : "subagent";
+    const tool = id === "enhanced-bash" ? "bash" : "subagent";
     const imports = id === "subagent" ? `import YAML from 'yaml'; if (!YAML) throw new Error('Dependency not loaded');\n` : "";
     await writeFile(join(dir, "index.ts"), `${imports}export default function(pi) { pi.registerTool({name:${JSON.stringify(tool)},label:'Packed',description:'Packed',parameters:{type:'object',properties:{}},execute:async()=>({content:[{type:'text',text:'packed-ready'}]})}); }\n`);
     await writeFile(join(dir, "package.json"), JSON.stringify({ name, version, type: "module", pi: { extensions: ["./index.ts"] } }));
@@ -44,13 +44,13 @@ try {
   const services = await sdk.createAgentSessionServices({ cwd: root, agentDir, settingsManager: sdk.SettingsManager.inMemory({ packages: [] }), resourceLoaderOptions: { noExtensions: true, additionalExtensionPaths: paths, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true } });
   const loaded = services.resourceLoader.getExtensions();
   assert.deepEqual(loaded.errors, [], "Standalone provider extensions must load without errors");
-  assert.deepEqual(loaded.extensions.flatMap((extension) => [...extension.tools.keys()]).sort(), ["bash_async", "subagent"]);
+  assert.deepEqual(loaded.extensions.flatMap((extension) => [...extension.tools.keys()]).sort(), ["bash", "subagent"]);
   for (const dep of ["yaml"]) {
     const path = await realpath(join(runtime, "async-task-providers/node_modules", dep));
     assert.ok(path.startsWith(runtime), `Dependency escaped standalone runtime: ${path}`);
   }
-  await cp(join(runtime, "async-task-providers", "packages", "bash-async", "index.ts"), join(root, "original.ts"));
-  await writeFile(join(runtime, "async-task-providers", "packages", "bash-async", "index.ts"), "tampered");
+  await cp(join(runtime, "async-task-providers", "packages", "enhanced-bash", "index.ts"), join(root, "original.ts"));
+  await writeFile(join(runtime, "async-task-providers", "packages", "enhanced-bash", "index.ts"), "tampered");
   assert.equal(qualifyAsyncProviders(join(runtime, "async-task-providers"), join(runtime, "async-task-providers.lock.json")), undefined);
   console.log("Standalone packaged provider dependency, extension load, and byte-tamper checks passed");
 } finally {

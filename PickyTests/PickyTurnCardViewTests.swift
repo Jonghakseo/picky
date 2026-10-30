@@ -801,6 +801,16 @@ struct PickyTurnCardViewTests {
         let launched = PickyToolActivity(toolCallId: "a", name: "bash_async", status: "succeeded",
                                          argsPreview: #"{"title":"빌드"}"#, endedAt: ended)
         #expect(live(active: nil, last: launched).finishedWork == nil)
+
+        // A bash call whose command keeps running as a background job is not done either,
+        // while one whose job finished inside the call is.
+        func backgroundBash(_ result: String) -> PickyToolActivity {
+            PickyToolActivity(toolCallId: "bg", name: "bash", status: "succeeded",
+                              argsPreview: #"{"command":"x","title":"빌드"}"#, resultPreview: result, endedAt: ended)
+        }
+        #expect(live(active: nil, last: backgroundBash("Started background job j1 (running): 빌드")).finishedWork == nil)
+        #expect(live(active: nil, last: backgroundBash("Command is still running after 300s and moved to background job j1: 빌드")).finishedWork == nil)
+        #expect(live(active: nil, last: backgroundBash("[j1] succeeded (exit 0) in 1.2s")).finishedWork != nil)
     }
 
     /// Back-to-back short tools used to swap the line several times a second,

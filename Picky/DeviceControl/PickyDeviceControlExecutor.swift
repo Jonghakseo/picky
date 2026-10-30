@@ -792,7 +792,7 @@ final class PickyDeviceControlExecutor {
         try checkNotBlocked(bundleID, run: run)
         if PickyDeviceControlSafetyPolicy.route(forBundleID: bundleID) == .browser {
             guard let browser, browser.label == run.browserSessionLabel else {
-                throw StepStop.refused(.correctRequest, "No Picky browser window is open. Use open with a url first; Picky does not operate your own browser windows.")
+                throw StepStop.refused(.correctRequest, "No Picky browser window is open in this run. Picky's browser window closes when each run ends, so put open with a url and the steps after it in one request. Picky does not operate your own browser windows.")
             }
             run.usedBrowser = true
             return LocatedWindow(pid: browser.pid, windowID: browser.windowID, title: "", bundleID: bundleID, route: .browser, frame: nil)

@@ -1,5 +1,6 @@
 import { ControlFailure, RuntimeReleaseCommitFailure } from "./application/async-control-coordinator.js";
 import { SessionQueueCommandError } from "./domain/session-queue-commands.js";
+import { PickleNotCreatedError } from "./domain/pickle-creation-outcome.js";
 import { ChildSessionRuntimeRefused, ExtensionUiQuestionExpired, NothingToStopError, SessionInputUnavailableError } from "./domain/session-input-errors.js";
 import { SessionLeaseLentError } from "./session-store.js";
 import { randomUUID } from "node:crypto";
@@ -415,7 +416,7 @@ export class AgentdServer {
   }
 
   private completePendingPickleCreation(ws: WebSocket, command: Extract<ReturnType<typeof parseCommand>, { type: "completePickleCreation" }>): void {
-    if (command.errorMessage) return this.pickleCreations.settle(ws, command.requestId, { error: new Error(command.errorMessage) });
+    if (command.errorMessage) return this.pickleCreations.settle(ws, command.requestId, { error: new PickleNotCreatedError(command.errorMessage) });
     if (!command.createdSessionId) return this.pickleCreations.settle(ws, command.requestId, { error: new Error(`Missing session id for Pickle creation request: ${command.requestId}`) });
     this.pickleCreations.settle(ws, command.requestId, { result: {
       sessionId: command.createdSessionId,

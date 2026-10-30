@@ -1020,9 +1020,10 @@ enum PickyWorkspaceSeeder {
       said or is looking at, and `none` for self-contained work.
     - When a Pickle should work on its own git branch, pass `worktree`
       (`repo`, with optional `branch` and `base`) instead of `cwd`. Picky
-      creates the worktree under `~/.worktrees/<repo name>/<branch>` only
-      when the Pickle is created; for `ask`, that is after the user chose a
-      Pickle. Do not run `git worktree add` yourself.
+      creates the worktree under
+      `~/.worktrees/<repo name>/<last branch segment>` only when the Pickle
+      is created; for `ask`, that is after the user chose a Pickle. Do not
+      run `git worktree add` yourself.
     - Never run `picky submit`, `picky ptt`, or any `--wait` option from the
       main agent because they target Picky itself and can recursively block
       or interrupt the current turn.

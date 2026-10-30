@@ -19,6 +19,7 @@ import {
   shouldPurgeSettledTask,
 } from "../domain/main-task-policy.js";
 import { createPickleWorktree, removePickleWorktree, type PickleWorktree, type PickleWorktreeRequest } from "./pickle-worktree.js";
+import { PickleNotCreatedError } from "../domain/pickle-creation-outcome.js";
 import { buildContextSnapshot, type TaskRequestContext } from "../runtime/task/context.js";
 import { TaskManager } from "../runtime/task/manager.js";
 import { TaskStore, writePrivateJson } from "../runtime/task/store.js";
@@ -454,10 +455,10 @@ export class MainTaskService {
       return this.updateDecision(decision, {
         state: "pickle",
         pickle: { state: "created", sessionId: created.sessionId },
-        ...(worktree ? { cwd: worktree.path, worktree: { ...decision.worktree, repo: worktree.repoRoot, branch: worktree.branch, path: worktree.path } } : {}),
+        ...(worktree ? { cwd: worktree.path, worktree: { ...decision.worktree, repo: worktree.repoRoot, branch: worktree.branch, path: worktree.path, baseRef: worktree.baseRef, ...(worktree.warnings.length > 0 ? { warnings: worktree.warnings } : {}) } } : {}),
       });
     } catch (error) {
-      const message = `${error instanceof Error ? error.message : String(error)}${await this.removeUnusedWorktree(worktree)}`;
+      const message = `${error instanceof Error ? error.message : String(error)}${await this.settleUnusedWorktree(worktree, error instanceof PickleNotCreatedError)}`;
       this.deps.log("delegation pickle creation failed", { decisionId: decision.id, error: message });
       return this.updateDecision(decision, { state: "pickle", pickle: { state: "failed", error: message } });
     }
@@ -467,9 +468,16 @@ export class MainTaskService {
     return this.deps.worktrees ?? gitWorktrees;
   }
 
-  /** The Pickle does not exist, so the worktree made for it goes too; a retry makes a fresh one. Returns a note for the error. */
-  private async removeUnusedWorktree(worktree: PickleWorktree | undefined): Promise<string> {
+  /**
+   * The worktree made for a Pickle goes only when the Pickle certainly does not exist (the Host refused it, or nothing was sent).
+   * After a timeout, a lost Host connection, or a later failure the Pickle may be using it, so it stays and the note says where.
+   * Returns a note for the error.
+   */
+  private async settleUnusedWorktree(worktree: PickleWorktree | undefined, pickleNotCreated: boolean): Promise<string> {
     if (!worktree) return "";
+    if (!pickleNotCreated) {
+      return ` The worktree ${worktree.path} (branch ${worktree.branch}) was kept because the Pickle may exist; check the Pickle list before removing it.`;
+    }
     try {
       await this.worktrees.remove(worktree);
       return ` The new worktree ${worktree.path} and branch ${worktree.branch} were removed.`;
@@ -622,7 +630,7 @@ function newDirectPickleDecision(input: NormalizedDirectPickleInput, origin: Tas
 function normalizeWorktree(worktree: DelegationWorktree | undefined, cwd: string | undefined): DelegationWorktree | undefined {
   if (!worktree) return undefined;
   if (cwd?.trim()) throw new Error("Pass either cwd or worktree: the Pickle starts in the new worktree");
-  const repo = requireWorkingFolder(worktree.repo.trim());
+  const repo = requireWorktreeRepository(worktree.repo.trim());
   const branch = worktree.branch?.trim();
   const base = worktree.base?.trim();
   return { repo, ...(branch ? { branch } : {}), ...(base ? { base } : {}) };
@@ -633,6 +641,18 @@ function optionalGroup(group: string | undefined): string | undefined {
   const name = group.trim();
   if (!name) throw new Error("group cannot be empty");
   return name;
+}
+
+function requireWorktreeRepository(repo: string): string {
+  if (!path.isAbsolute(repo)) throw new Error(`The worktree repository must be an absolute path: ${repo}`);
+  let isDirectory = false;
+  try {
+    isDirectory = statSync(repo).isDirectory();
+  } catch {
+    isDirectory = false;
+  }
+  if (!isDirectory) throw new Error(`The worktree repository does not exist: ${repo}`);
+  return repo;
 }
 
 /** A worker spawned in a missing folder would fail opaquely; reject the request with the reason instead. */

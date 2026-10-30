@@ -4,7 +4,7 @@ import { workingDirectoryProblem } from "../application/working-directory.js";
 import type { EventEnvelope } from "../protocol.js";
 import { loadCliConnection, type PickyCliConnection } from "./connection-loader.js";
 import { awaitTerminalAfterAck, matchExternalEntryAck, matchPickleFinalAnswerForSession, printAck, printWaitResult, type ExternalEntryAck } from "./external-entry.js";
-import { PickyCliServerError, sendCommand, sendCommandAndWaitForReply } from "./ws-client.js";
+import { PickyCliConnectionError, PickyCliServerError, sendCommand, sendCommandAndWaitForReply } from "./ws-client.js";
 
 /** `picky pickle-create`: validation, the optional new worktree, and creation through the external route. */
 
@@ -113,7 +113,7 @@ async function createNamedPickle(
     if (!options.wait) {
       const ack = await sendCommand(connection, command, { matchEvent: matchAckAndRecord });
       printAck(withWorktree(ack, worktree), options.json, "Created Pickle");
-      printWorktree(worktree, options.json);
+      for (const line of worktreeLines(worktree, options.json)) process.stdout.write(`${line}\n`);
       return;
     }
     const { ack, replyText } = await sendCommandAndWaitForReply<ExternalEntryAck>(connection, command, {
@@ -121,10 +121,12 @@ async function createNamedPickle(
       afterAck: awaitTerminalAfterAck,
       matchReply: matchPickleFinalAnswerForSession,
     });
-    printWorktree(worktree, options.json);
-    printWaitResult(withWorktree(ack, worktree), replyText, options.json, "Created Pickle");
+    printWaitResult(withWorktree(ack, worktree), replyText, options.json, "Created Pickle", worktreeLines(worktree, options.json));
   } catch (error) {
-    if (worktree && !acknowledged) await rollBackWorktree(worktree, error);
+    if (worktree) {
+      if (acknowledged) noteKeptWorktree(worktree, error, "The Pickle was created");
+      else await rollBackWorktree(worktree, error);
+    }
     throw error;
   }
 }
@@ -142,20 +144,23 @@ async function createWorktreeForCli(repo: string, title: string, options: Pickle
 }
 
 /**
- * A timeout or a dropped connection leaves it unknown whether the daemon created the Pickle, so the
- * worktree stays and the message names it. A refusal from the daemon means no Pickle exists.
+ * A refusal from the daemon, or a connection that failed before the command was sent, means no Pickle
+ * exists. A timeout or a connection dropped mid-flight leaves it unknown, so the worktree stays and
+ * the message names it.
  */
 async function rollBackWorktree(worktree: PickleWorktree, error: unknown): Promise<void> {
-  if (!(error instanceof PickyCliServerError)) {
-    if (error instanceof Error) error.message += `. The worktree ${worktree.path} (branch ${worktree.branch}) was kept because the Pickle may exist; check pickle-list before removing it.`;
-    return;
-  }
+  const notCreated = error instanceof PickyCliServerError || (error instanceof PickyCliConnectionError && !error.commandSent);
+  if (!notCreated) return noteKeptWorktree(worktree, error, "The Pickle may exist");
   try {
     await removePickleWorktree(worktree);
-    error.message += `. Removed the new worktree ${worktree.path} and branch ${worktree.branch}.`;
+    if (error instanceof Error) error.message += `. Removed the new worktree ${worktree.path} and branch ${worktree.branch}.`;
   } catch (cleanupError) {
-    error.message += `. ${(cleanupError as Error).message}`;
+    if (error instanceof Error) error.message += `. ${(cleanupError as Error).message}`;
   }
+}
+
+function noteKeptWorktree(worktree: PickleWorktree, error: unknown, reason: string): void {
+  if (error instanceof Error) error.message += `. ${reason}, so the worktree ${worktree.path} (branch ${worktree.branch}) was kept; check pickle-list before removing it.`;
 }
 
 function withWorktree(ack: ExternalEntryAck, worktree: PickleWorktree | undefined): ExternalEntryAck {
@@ -163,9 +168,9 @@ function withWorktree(ack: ExternalEntryAck, worktree: PickleWorktree | undefine
   return { ...ack, worktree: { path: worktree.path, branch: worktree.branch, base: worktree.baseRef } } as ExternalEntryAck;
 }
 
-function printWorktree(worktree: PickleWorktree | undefined, asJson: boolean | undefined): void {
-  if (!worktree || asJson) return;
-  process.stdout.write(`Worktree: ${worktree.path} (branch ${worktree.branch} from ${worktree.baseRef})\n`);
+function worktreeLines(worktree: PickleWorktree | undefined, asJson: boolean | undefined): string[] {
+  if (!worktree || asJson) return [];
+  return [`Worktree: ${worktree.path} (branch ${worktree.branch} from ${worktree.baseRef})`];
 }
 
 /**

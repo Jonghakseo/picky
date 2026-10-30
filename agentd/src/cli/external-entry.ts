@@ -60,7 +60,8 @@ export function printAck(ack: ExternalEntryAck | EventEnvelope, asJson: boolean 
   }
 }
 
-export function printWaitResult(ack: ExternalEntryAck, replyText: string, asJson: boolean | undefined, defaultMessage: string): void {
+/** `detailLines` print right under the headline, before the reply. */
+export function printWaitResult(ack: ExternalEntryAck, replyText: string, asJson: boolean | undefined, defaultMessage: string, detailLines: readonly string[] = []): void {
   if (asJson) {
     process.stdout.write(`${JSON.stringify({ ack, reply: replyText }, null, 2)}\n`);
     return;
@@ -68,5 +69,6 @@ export function printWaitResult(ack: ExternalEntryAck, replyText: string, asJson
   const sessionId = ack.sessionId;
   if (sessionId) process.stdout.write(`${defaultMessage} (session=${sessionId})\n`);
   else process.stdout.write(`${defaultMessage}\n`);
+  for (const line of detailLines) process.stdout.write(`${line}\n`);
   if (replyText.length > 0) process.stdout.write(`${replyText}\n`);
 }

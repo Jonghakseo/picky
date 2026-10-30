@@ -18,7 +18,11 @@ export class PickyCliServerError extends Error {
 }
 
 export class PickyCliConnectionError extends Error {
-  constructor(message: string, cause?: unknown) {
+  /**
+   * `false` when the command never left this process (the connection failed first), so the daemon
+   * cannot have acted on it. Defaults to `true`: when unsure, assume it may have.
+   */
+  constructor(message: string, cause?: unknown, readonly commandSent = true) {
     super(message);
     this.name = "PickyCliConnectionError";
     if (cause instanceof Error) (this as { cause?: unknown }).cause = cause;
@@ -50,6 +54,7 @@ export async function sendCommand<T extends EventEnvelope>(
 
   return await new Promise<T>((resolve, reject) => {
     let settled = false;
+    let sent = false;
     const finish = (action: () => void) => {
       if (settled) return;
       settled = true;
@@ -62,14 +67,15 @@ export async function sendCommand<T extends EventEnvelope>(
     }, timeoutMs);
 
     ws.on("error", (error) => {
-      finish(() => reject(new PickyCliConnectionError(`Failed to talk to picky-agentd at ${connection.url}: ${(error as Error).message}`, error)));
+      finish(() => reject(new PickyCliConnectionError(`Failed to talk to picky-agentd at ${connection.url}: ${(error as Error).message}`, error, sent)));
     });
 
     ws.on("open", () => {
       try {
         ws.send(JSON.stringify({ id: commandId, protocolVersion: PROTOCOL_VERSION, ...command }));
+        sent = true;
       } catch (error) {
-        finish(() => reject(new PickyCliConnectionError(`Failed to send command: ${(error as Error).message}`, error)));
+        finish(() => reject(new PickyCliConnectionError(`Failed to send command: ${(error as Error).message}`, error, false)));
       }
     });
 
@@ -131,6 +137,7 @@ export async function sendCommandAndWaitForReply<Ack>(
 
   return await new Promise<{ ack: Ack; replyText: string }>((resolve, reject) => {
     let settled = false;
+    let sent = false;
     let ackPayload: Ack | undefined;
     let followUpCommandId: string | undefined;
     let activeTimer = setTimeout(() => {
@@ -146,14 +153,15 @@ export async function sendCommandAndWaitForReply<Ack>(
     };
 
     ws.on("error", (error) => {
-      finish(() => reject(new PickyCliConnectionError(`Failed to talk to picky-agentd at ${connection.url}: ${(error as Error).message}`, error)));
+      finish(() => reject(new PickyCliConnectionError(`Failed to talk to picky-agentd at ${connection.url}: ${(error as Error).message}`, error, sent)));
     });
 
     ws.on("open", () => {
       try {
         ws.send(JSON.stringify({ id: commandId, protocolVersion: PROTOCOL_VERSION, ...command }));
+        sent = true;
       } catch (error) {
-        finish(() => reject(new PickyCliConnectionError(`Failed to send command: ${(error as Error).message}`, error)));
+        finish(() => reject(new PickyCliConnectionError(`Failed to send command: ${(error as Error).message}`, error, false)));
       }
     });
 

@@ -60,6 +60,7 @@ final class PickyDeviceControlExecutor {
     private let now: () -> TimeInterval
     private let frontApplication: () -> PickyDeviceControlFrontRestorePolicy.App?
     private let mainWindowTitle: (Int) -> String?
+    private let runningPIDs: (String) -> [Int]
     private let cookieImporter: PickyBrowserCookieImporting
     private let fileChooser: PickyBrowserFileChooserUploading
     private let activateApplication: (PickyDeviceControlFrontRestorePolicy.App) -> Void
@@ -119,6 +120,7 @@ final class PickyDeviceControlExecutor {
         now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         frontApplication: @escaping () -> PickyDeviceControlFrontRestorePolicy.App? = PickyDeviceControlSystem.frontApplication,
         mainWindowTitle: @escaping (Int) -> String? = PickyDeviceControlSystem.mainWindowTitle,
+        runningPIDs: @escaping (String) -> [Int] = PickyDeviceControlSystem.runningPIDs,
         cookieImporter: PickyBrowserCookieImporting? = nil,
         fileChooser: PickyBrowserFileChooserUploading? = nil,
         activateApplication: @escaping (PickyDeviceControlFrontRestorePolicy.App) -> Void = PickyDeviceControlSystem.activate,
@@ -138,6 +140,7 @@ final class PickyDeviceControlExecutor {
         self.now = now
         self.frontApplication = frontApplication
         self.mainWindowTitle = mainWindowTitle
+        self.runningPIDs = runningPIDs
         self.cookieImporter = cookieImporter ?? PickyChromeCookieImporter()
         self.fileChooser = fileChooser ?? PickyBrowserFileChooserUploader()
         self.activateApplication = activateApplication
@@ -762,19 +765,26 @@ final class PickyDeviceControlExecutor {
     }
 
     /// Every window of the app's running processes, leaving out the given ones (Picky's own browser windows).
+    /// Every window of the app's running processes, leaving out the given ones (Picky's own browser windows). The
+    /// processes are the engine's and macOS's together: the engine may list one process of a bundle only.
     private func windowCandidates(_ bundleID: String, excludingPIDs excluded: Set<Int>, run: Run) async throws -> [PickyCuaWindowInfo] {
-        var apps = knownApps.filter { $0.bundleID == bundleID && $0.isRunning && !excluded.contains($0.pid) }
-        if apps.isEmpty {
-            knownApps = (try? await call("list_apps", [:], run: run)).map(PickyCuaEngineParsing.apps(from:)) ?? knownApps
-            apps = knownApps.filter { $0.bundleID == bundleID && $0.isRunning && !excluded.contains($0.pid) }
+        func pids() -> [Int] {
+            let engine = knownApps.filter { $0.bundleID == bundleID && $0.isRunning }.map(\.pid)
+            var seen = Set<Int>()
+            return (engine + runningPIDs(bundleID)).filter { !excluded.contains($0) && seen.insert($0).inserted }
         }
-        guard !apps.isEmpty else {
+        var processes = pids()
+        if processes.isEmpty {
+            knownApps = (try? await call("list_apps", [:], run: run)).map(PickyCuaEngineParsing.apps(from:)) ?? knownApps
+            processes = pids()
+        }
+        guard !processes.isEmpty else {
             throw StepStop.refused(.appUnavailable, "\(displayName(forBundleID: bundleID)) is not running. Use open with app to launch it.")
         }
         var candidates: [PickyCuaWindowInfo] = []
-        for app in apps {
-            let listed = try await call("list_windows", ["pid": .number(Double(app.pid))], run: run)
-            candidates.append(contentsOf: PickyCuaEngineParsing.windows(from: listed).filter { $0.pid == app.pid })
+        for pid in processes {
+            let listed = try await call("list_windows", ["pid": .number(Double(pid))], run: run)
+            candidates.append(contentsOf: PickyCuaEngineParsing.windows(from: listed).filter { $0.pid == pid })
         }
         return candidates
     }
@@ -1464,8 +1474,8 @@ final class PickyDeviceControlExecutor {
     private func userChromeWindowTitle() -> String? {
         let pickyPIDs = Set(browserSessions.pickyPIDs)
         let front = frontApplication()?.pid
-        let pids = knownApps.filter { $0.bundleID == "com.google.Chrome" && $0.isRunning && !pickyPIDs.contains($0.pid) }
-            .map(\.pid).sorted { ($0 == front ? 0 : 1) < ($1 == front ? 0 : 1) }
+        let pids = Set(knownApps.filter { $0.bundleID == "com.google.Chrome" && $0.isRunning }.map(\.pid) + runningPIDs("com.google.Chrome"))
+            .subtracting(pickyPIDs).sorted { ($0 == front ? 0 : 1, $0) < ($1 == front ? 0 : 1, $1) }
         let titles = pids.compactMap { mainWindowTitle($0) }
         return titles.first { $0.contains(" - Chrome - ") } ?? titles.first
     }

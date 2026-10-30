@@ -50,6 +50,9 @@ struct PickyDeviceControlExecutorTests {
         let userChromePID = 5151
         let userChromeWindowID = 91
         private(set) var userChromeAttached = false
+        /// The engine lists only another Chrome process (one with its own profile and no window), not this one.
+        var engineListsOnlyOtherChrome = false
+        let otherChromePID = 6262
         /// How the engine answers the attachment to the user's Chrome.
         var userChromeAttachRefusal: String?
         /// Chrome asks "Allow remote debugging?" in a window of its own; the engine gives up before anyone answers.
@@ -98,10 +101,13 @@ struct PickyDeviceControlExecutorTests {
                 ])]
                 if hasUserChrome {
                     apps.append(.object([
-                        "bundle_id": .string("com.google.Chrome"), "name": .string("Google Chrome"), "pid": .number(Double(userChromePID)), "running": .bool(true),
+                        "bundle_id": .string("com.google.Chrome"), "name": .string("Google Chrome"),
+                        "pid": .number(Double(engineListsOnlyOtherChrome ? otherChromePID : userChromePID)), "running": .bool(true),
                     ]))
                 }
                 return ok(["apps": .array(apps)])
+            case "list_windows" where arguments["pid"]?.intValue == otherChromePID:
+                return ok(["windows": .array([])])
             case "list_windows" where arguments["pid"]?.intValue == userChromePID:
                 if consentPromptOpen {
                     looksWhilePromptOpen += 1
@@ -412,6 +418,10 @@ struct PickyDeviceControlExecutorTests {
         }
     }
 
+    final class RunningBox {
+        var pids: [String: [Int]] = [:]
+    }
+
     final class SettingsBox {
         var value = PickyDeviceControlUserSettings()
     }
@@ -433,6 +443,8 @@ struct PickyDeviceControlExecutorTests {
         let clock = FakeClock()
         let cookies = FakeCookieImporter()
         let fileChooser = FakeFileChooser()
+        /// What macOS reports as running, by bundle id.
+        let running = RunningBox()
         var trusted = true
         var engineAvailable = true
         var guideActive = false
@@ -465,6 +477,7 @@ struct PickyDeviceControlExecutorTests {
                 now: { clock.seconds },
                 frontApplication: { front.app },
                 mainWindowTitle: { _ in nil },
+                runningPIDs: { [running] bundleID in running.pids[bundleID] ?? [] },
                 cookieImporter: cookies,
                 fileChooser: fileChooser,
                 activateApplication: { front.activate($0) },
@@ -1664,6 +1677,19 @@ struct PickyDeviceControlExecutorTests {
         #expect(h.world.calls.contains { $0.tool == "browser_pointer" && $0.args["action"] == .string("hover") })
         let native = await executor.run(request([.init(op: .hover, target: button())]))
         #expect(native.steps[0].next == .correctRequest)
+    }
+
+    /// 2026-10-31: with a second Chrome open (another tool's `--app` window, its own profile, no window left), the
+    /// engine's app list named only that process, and "Google Chrome has no open window" came back while the user
+    /// looked at a Slack page. macOS lists every process of the bundle, so its list is read too.
+    @Test func theUsersChromeIsFoundWhenTheEngineListsOnlyAnotherChromeProcess() async throws {
+        let h = Harness()
+        h.world.hasUserChrome = true
+        h.world.engineListsOnlyOtherChrome = true
+        h.running.pids["com.google.Chrome"] = [h.world.otherChromePID, h.world.userChromePID]
+        let result = await h.makeExecutor().run(request([.init(op: .snapshot, app: "com.google.Chrome", window: "Bug reports")]))
+        #expect(result.status == .completed, "\(result.steps)")
+        #expect(result.steps[0].snapshot?.split(separator: "\n").first?.hasPrefix("window \(h.world.userChromeWindowID)") == true)
     }
 
     @Test func decliningTheAttachmentLeavesTheUsersBrowserUntouched() async throws {

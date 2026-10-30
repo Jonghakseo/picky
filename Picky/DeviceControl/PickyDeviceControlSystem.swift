@@ -28,6 +28,12 @@ nonisolated enum PickyDeviceControlSystem {
         return title as? String
     }
 
+    /// Every running process of an app. The engine's app list can name only one process per bundle id, and not
+    /// the one with the windows (measured 2026-10-31: a second Chrome another tool started with its own profile).
+    static func runningPIDs(bundleID: String) -> [Int] {
+        NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).map { Int($0.processIdentifier) }
+    }
+
     /// Brings one app forward without its other windows. Posts no keyboard or mouse event, so the intervention
     /// watcher cannot take it for the user.
     static func activate(_ app: PickyDeviceControlFrontRestorePolicy.App) {

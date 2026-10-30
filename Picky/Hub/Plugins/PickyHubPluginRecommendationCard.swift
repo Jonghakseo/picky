@@ -18,7 +18,7 @@ extension PickyHubPluginRecommendation {
     /// Only the replacement is being installed. Any other busy combination is
     /// reported as generic progress because the model cannot name the action.
     var isInstallingReplacement: Bool {
-        replacement.isBusy && !replacement.isInstalled && !current.isBusy
+        replacement.isBusy && !replacement.isInstalled && (!current.isBusy || recommendation.removesCurrentOnInstall)
     }
 
     /// Badge text under the replacement: the real status once it is installed or
@@ -67,7 +67,9 @@ struct PickyHubPluginRecommendationCard: View {
             return L10n.t("hub.plugins.recommendation.step.ready", change.replacement.title)
         }
         if !change.replacement.isInstalled, change.replacement.canInstall {
-            return L10n.t("hub.plugins.recommendation.step.install", change.replacement.title)
+            return change.recommendation.removesCurrentOnInstall
+                ? L10n.t("hub.plugins.recommendation.step.replace", change.current.title)
+                : L10n.t("hub.plugins.recommendation.step.install", change.replacement.title)
         }
         return nil
     }
@@ -126,7 +128,7 @@ struct PickyHubPluginRecommendationCard: View {
 
             actions
 
-            if change.isInstallingReplacement {
+            if change.isInstallingReplacement, !change.recommendation.removesCurrentOnInstall {
                 Text("hub.plugins.recommendation.installing.note")
                     .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)

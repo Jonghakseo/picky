@@ -683,6 +683,60 @@ struct PickyHubPluginCatalogTests {
         #expect(fixture.packageCommands.isEmpty)
     }
 
+    /// Enhanced Bash cannot be installed next to bash-async, so installing it removes bash-async
+    /// first instead of asking for a separate removal afterwards.
+    @Test func installingEnhancedBashRemovesBashAsyncThenInstalls() async throws {
+        let fixture = try BashAsyncSwapFixture()
+        defer { fixture.cleanUp() }
+        let catalog = fixture.catalog
+        catalog.refresh()
+        try await waitUntil { catalog.item(id: "enhanced-bash")?.conflicts.isEmpty == false }
+        let enhanced = try #require(catalog.item(id: "enhanced-bash"))
+        #expect(enhanced.canInstall)
+        #expect(!enhanced.canRemoveDuplicates)
+        #expect(enhanced.statusLabel != L10n.t("hub.plugins.duplicate.badge"))
+        #expect(enhanced.statusExplanation == L10n.t("hub.plugins.replace.explanation", L10n.t("extensions.curated.bashAsync.title")))
+        let change = try #require(catalog.recommendationChanges.first)
+        #expect(change.current.id == "bash-async")
+        #expect(change.canInstallReplacement)
+        #expect(!change.canRemoveCurrent)
+
+        catalog.installReplacement(for: change.id)
+        try await waitUntil { fixture.packageCommands.count == 1 }
+        #expect(fixture.packageCommands[0].type == .removePackage)
+        #expect(fixture.packageCommands[0].source == PickyCuratedPlugin.bashAsync.source)
+        fixture.installed.sources.remove(PickyCuratedPlugin.bashAsync.source)
+        fixture.reportedConflicts = []
+        fixture.client.complete(fixture.packageCommands[0], operation: .remove, ok: true)
+
+        try await waitUntil { fixture.packageCommands.count == 2 }
+        #expect(fixture.packageCommands[1].type == .installPackage)
+        #expect(fixture.packageCommands[1].source == PickyCuratedPlugin.enhancedBash.source)
+        fixture.installed.sources.insert(PickyCuratedPlugin.enhancedBash.source)
+        fixture.client.complete(fixture.packageCommands[1], operation: .install, ok: true)
+        try await waitUntil { catalog.item(id: "enhanced-bash")?.isInstalled == true && catalog.item(id: "enhanced-bash")?.isBusy == false }
+        #expect(catalog.recommendationChanges.isEmpty)
+        #expect(!catalog.filtered.contains { $0.id == "bash-async" })
+        #expect(catalog.item(id: "enhanced-bash")?.successMessage == L10n.t("hub.plugins.feedback.replaced", L10n.t("extensions.curated.enhancedBash.title")))
+    }
+
+    @Test func failedBashAsyncRemovalDoesNotInstallEnhancedBash() async throws {
+        let fixture = try BashAsyncSwapFixture()
+        defer { fixture.cleanUp() }
+        let catalog = fixture.catalog
+        catalog.refresh()
+        try await waitUntil { catalog.item(id: "enhanced-bash")?.conflicts.isEmpty == false }
+        let enhanced = try #require(catalog.item(id: "enhanced-bash"))
+        catalog.install(enhanced)
+        try await waitUntil { fixture.packageCommands.count == 1 }
+        fixture.client.complete(fixture.packageCommands[0], operation: .remove, ok: false)
+        try await waitUntil { catalog.item(id: "enhanced-bash")?.errorMessage != nil }
+        #expect(fixture.packageCommands.count == 1)
+        #expect(catalog.item(id: "bash-async")?.isInstalled == true)
+        #expect(catalog.item(id: "enhanced-bash")?.canInstall == true)
+        #expect(catalog.recommendationChanges.first?.canInstallReplacement == true)
+    }
+
     @Test func partialReplacementFailureDoesNotOfferOriginalRemoval() async throws {
         let fixture = try RecommendationCatalogFixture()
         defer { fixture.cleanUp() }
@@ -878,6 +932,32 @@ private final class RecommendationInstalledState {
     init(_ sources: Set<String>) { self.sources = sources }
 }
 
+/// bash-async installed, and agentd reporting it as the owner of a tool Enhanced Bash replaces.
+@MainActor
+private final class BashAsyncSwapFixture {
+    let base: RecommendationCatalogFixture
+    var catalog: PickyHubPluginCatalogViewModel { base.catalog }
+    var client: HubPluginFanoutClient { base.client }
+    var installed: RecommendationInstalledState { base.installed }
+    var packageCommands: [PickyCommandEnvelope] { base.packageCommands }
+    var reportedConflicts: [PickyPackageConflict] {
+        get { base.reportedConflicts }
+        set { base.reportedConflicts = newValue }
+    }
+
+    /// Call `catalog.refresh()` and wait for the conflict to arrive before using the catalog.
+    init() throws {
+        base = try RecommendationCatalogFixture(installed: [PickyCuratedPlugin.bashAsync.source], plugins: [.bashAsync, .enhancedBash])
+        base.reportedConflicts = [PickyPackageConflict(
+            source: PickyCuratedPlugin.enhancedBash.source, kind: .tool, name: "bash_async",
+            ownerPath: "/fixture/npm/node_modules/@ryan_nookpi/pi-extension-bash-async",
+            removal: .package(source: PickyCuratedPlugin.bashAsync.source)
+        )]
+    }
+
+    func cleanUp() { base.cleanUp() }
+}
+
 @MainActor
 private final class RecommendationCatalogFixture {
     let suite = "PickyRecommendationTests.\(UUID().uuidString)"
@@ -891,14 +971,20 @@ private final class RecommendationCatalogFixture {
         client.sentCommands.filter { [.installPackage, .removePackage, .updatePackage].contains($0.type) }
     }
 
-    init(installed sources: Set<String> = [PickyCuratedPlugin.generativeUI.source]) throws {
+    let plugins: [PickyCuratedPlugin]
+
+    init(
+        installed sources: Set<String> = [PickyCuratedPlugin.generativeUI.source],
+        plugins: [PickyCuratedPlugin] = [.generativeUI, .excalidraw]
+    ) throws {
+        self.plugins = plugins
         defaults = try #require(UserDefaults(suiteName: suite))
         let installed = RecommendationInstalledState(sources)
         self.installed = installed
         let client = HubPluginFanoutClient()
         self.client = client
         let curated = PickyCuratedPluginsViewModel(
-            plugins: [.generativeUI, .excalidraw],
+            plugins: plugins,
             statusForSource: { installed.sources.contains($0) ? .installed(isPinned: false) : .notInstalled },
             installedVersionForSource: { _ in nil }
         )
@@ -928,7 +1014,7 @@ private final class RecommendationCatalogFixture {
     func reopen(defaults: UserDefaults, recommendations: [PickyPluginRecommendation] = PickyPluginRecommendation.current) -> PickyHubPluginCatalogViewModel {
         let installed = installed
         let curated = PickyCuratedPluginsViewModel(
-            plugins: [.generativeUI, .excalidraw],
+            plugins: plugins,
             statusForSource: { installed.sources.contains($0) ? .installed(isPinned: false) : .notInstalled },
             installedVersionForSource: { _ in nil }
         )

@@ -65,6 +65,7 @@ struct PickyHubPluginMetadata: Equatable {
         "claude-hooks-bridge": .init(category: .development, provider: "@ryan_nookpi", systemImage: "link", useCaseKeys: ["hub.plugins.useCase.claudeHooksBridge.1", "hub.plugins.useCase.claudeHooksBridge.2"]),
         "web-access": .init(category: .research, provider: "@ryan_nookpi", systemImage: "globe", useCaseKeys: ["hub.plugins.useCase.webAccess.1", "hub.plugins.useCase.webAccess.2"]),
         "vcc-ko": .init(category: .taskManagement, provider: "@ryan_nookpi", systemImage: "archivebox", useCaseKeys: ["hub.plugins.useCase.vccKo.1", "hub.plugins.useCase.vccKo.2"]),
+        "bash-async": .init(category: .development, provider: "@ryan_nookpi", systemImage: "hourglass", useCaseKeys: ["hub.plugins.useCase.enhancedBash.1", "hub.plugins.useCase.enhancedBash.2"]),
         "enhanced-bash": .init(category: .development, provider: "@ryan_nookpi", systemImage: "hourglass", useCaseKeys: ["hub.plugins.useCase.enhancedBash.1", "hub.plugins.useCase.enhancedBash.2"]),
         "skill-creator": .init(category: .development, provider: "@ryan_nookpi", systemImage: "wand.and.stars", useCaseKeys: ["hub.plugins.useCase.skillCreator.1", "hub.plugins.useCase.skillCreator.2"]),
         "excalidraw": .init(category: .content, provider: "@ryan_nookpi", systemImage: "scribble.variable", useCaseKeys: ["hub.plugins.useCase.excalidraw.1", "hub.plugins.useCase.excalidraw.2"]),
@@ -109,9 +110,32 @@ struct PickyHubPluginItem: Identifiable, Equatable {
         return recommendation == nil || isInstalled || isBusy || errorMessage != nil
     }
 
+    /// Other copies that come from a package this plugin replaces. Installing removes them,
+    /// so they do not block the install. Once both are installed they are plain duplicates.
+    var replacedConflicts: [PickyPackageConflict] {
+        guard !isInstalled, !plugin.replacesSources.isEmpty else { return [] }
+        let replaced = Set(plugin.replacesSources.map(PickyCuratedPluginInstaller.npmPackageIdentity))
+        return conflicts.filter { conflict in
+            guard case .package(let source)? = conflict.removal else { return false }
+            return replaced.contains(PickyCuratedPluginInstaller.npmPackageIdentity(source))
+        }
+    }
+    /// Package sources the install removes first, in a stable order.
+    var replacedPackageSources: [String] {
+        Array(Set(replacedConflicts.compactMap { conflict -> String? in
+            if case .package(let source)? = conflict.removal { return source }
+            return nil
+        })).sorted()
+    }
+    /// Copies that stop the install or need the user to remove them.
+    var blockingConflicts: [PickyPackageConflict] {
+        let replaced = replacedConflicts
+        return replaced.isEmpty ? conflicts : conflicts.filter { !replaced.contains($0) }
+    }
+
     var canInstall: Bool {
         guard recommendation == nil, externalResourceID == nil else { return false }
-        guard let bundledStatus else { return !isInstalled && conflicts.isEmpty }
+        guard let bundledStatus else { return !isInstalled && blockingConflicts.isEmpty }
         return bundledStatus == .notInstalled || bundledStatus == .legacySymlink
     }
     var canRemove: Bool {
@@ -119,7 +143,7 @@ struct PickyHubPluginItem: Identifiable, Equatable {
         return bundledStatus == .installed || bundledStatus == .outdated
     }
     var statusLabel: String {
-        if !conflicts.isEmpty { return L10n.t("hub.plugins.duplicate.badge") }
+        if !blockingConflicts.isEmpty { return L10n.t("hub.plugins.duplicate.badge") }
         switch bundledStatus {
         case .outdated: return L10n.t("status.extensions.state.outdated")
         case .legacySymlink: return L10n.t("status.extensions.badge.legacySymlink")
@@ -129,7 +153,7 @@ struct PickyHubPluginItem: Identifiable, Equatable {
         }
     }
     var statusTone: PickyHubInlineStatusTone {
-        if !conflicts.isEmpty { return .warning }
+        if !blockingConflicts.isEmpty { return .warning }
         switch bundledStatus {
         case .conflict: return .error
         case .legacySymlink, .outdated: return .warning
@@ -137,16 +161,31 @@ struct PickyHubPluginItem: Identifiable, Equatable {
         }
     }
     var statusExplanation: String? {
-        if !conflicts.isEmpty {
+        if !blockingConflicts.isEmpty {
             // Owners are paths, not translatable text; one line per other copy.
-            let owners = Array(Set(conflicts.map(\.ownerPath))).sorted().joined(separator: "\n")
+            let owners = Array(Set(blockingConflicts.map(\.ownerPath))).sorted().joined(separator: "\n")
             return L10n.t(isInstalled ? "hub.plugins.duplicate.installed" : "hub.plugins.duplicate.blocked", owners)
         }
         switch bundledStatus {
         case .developerOverride(let target): return L10n.t("status.extensions.state.developerOverride", target)
         case .conflict(let reason): return L10n.t("status.extensions.state.conflict", reason)
         case .legacySymlink: return L10n.t("status.extensions.state.legacySymlink")
-        default: return nil
+        default: break
+        }
+        if let replaced = replacedPluginTitles.first {
+            return L10n.t("hub.plugins.replace.explanation", replaced)
+        }
+        return nil
+    }
+
+    /// Titles of the curated plugins this install removes, or their package names.
+    var replacedPluginTitles: [String] {
+        replacedPackageSources.map { source in
+            let identity = PickyCuratedPluginInstaller.npmPackageIdentity(source)
+            if let plugin = PickyCuratedPlugin.curatedDefaults.first(where: { PickyCuratedPluginInstaller.npmPackageIdentity($0.source) == identity }) {
+                return L10n.t(plugin.titleKey)
+            }
+            return String(identity.dropFirst("npm:".count))
         }
     }
 
@@ -156,7 +195,7 @@ struct PickyHubPluginItem: Identifiable, Equatable {
     var useCases: [String] { metadata.useCaseKeys.map { L10n.t($0) } }
     var setupInstructions: String? { plugin.setupKey.map { L10n.t($0) } }
     /// At least one other copy can be removed without a manual step.
-    var canRemoveDuplicates: Bool { bundledStatus == nil && conflicts.contains(where: \.isRemovable) }
+    var canRemoveDuplicates: Bool { bundledStatus == nil && blockingConflicts.contains(where: \.isRemovable) }
     var isInstalled: Bool { status.isInstalled }
     /// "카테고리 · 제공자" (version is appended by the page when known).
     var metaLine: String { "\(metadata.category.title) · \(metadata.provider)" }
@@ -554,7 +593,14 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
             )
             return
         }
-        guard item.bundledStatus == nil, self.item(id: item.id)?.canInstall == true else { return }
+        guard item.bundledStatus == nil, let current = self.item(id: item.id), current.canInstall else { return }
+        let replaced = current.replacedPackageSources
+        if !replaced.isEmpty {
+            beginMutation(item, successKey: "hub.plugins.feedback.replaced", retry: { [weak self] in self?.install(item) }) {
+                curated.replace(replaced, with: item.plugin, pluginReloadController: pluginReloadController)
+            }
+            return
+        }
         beginMutation(item, successKey: "hub.plugins.feedback.installed", retry: { [weak self] in self?.install(item) }) {
             curated.install(item.plugin, pluginReloadController: pluginReloadController)
         }

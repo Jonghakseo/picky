@@ -37,6 +37,9 @@ struct PickyCuratedPlugin: Identifiable {
     let setupKey: String?
     /// agentd knows which tools/skills this package provides and can detect other copies.
     let checksDuplicates: Bool
+    /// Package sources this plugin takes over. Installing it removes them first, since agentd
+    /// refuses to install next to them.
+    let replacesSources: [String]
 
     init(
         id: String,
@@ -47,7 +50,8 @@ struct PickyCuratedPlugin: Identifiable {
         kind: Kind = .standard,
         resourceKind: ResourceKind? = nil,
         setupKey: String? = nil,
-        checksDuplicates: Bool = false
+        checksDuplicates: Bool = false,
+        replacesSources: [String] = []
     ) {
         self.id = id
         self.titleKey = titleKey
@@ -59,6 +63,7 @@ struct PickyCuratedPlugin: Identifiable {
         self.resourceKind = resourceKind ?? (source.contains("/pi-skill-") ? .skill : .extension)
         self.setupKey = setupKey
         self.checksDuplicates = checksDuplicates
+        self.replacesSources = replacesSources
     }
 
     static let diffReview = PickyCuratedPlugin(
@@ -177,14 +182,24 @@ struct PickyCuratedPlugin: Identifiable {
         checksDuplicates: true
     )
 
-    /// Replaced bash-async; agentd reports an installed bash-async as a duplicate so it is removed first.
+    /// Retired: Enhanced Bash replaced it. Kept so existing installs see the replacement advice.
+    static let bashAsync = PickyCuratedPlugin(
+        id: "bash-async",
+        titleKey: "extensions.curated.bashAsync.title",
+        descriptionKey: "extensions.curated.bashAsync.description",
+        commandName: "bash_async",
+        source: "npm:@ryan_nookpi/pi-extension-bash-async"
+    )
+
+    /// agentd reports an installed bash-async as a duplicate; installing this removes it first.
     static let enhancedBash = PickyCuratedPlugin(
         id: "enhanced-bash",
         titleKey: "extensions.curated.enhancedBash.title",
         descriptionKey: "extensions.curated.enhancedBash.description",
         commandName: "bash",
         source: "npm:@ryan_nookpi/pi-extension-enhanced-bash",
-        checksDuplicates: true
+        checksDuplicates: true,
+        replacesSources: [PickyCuratedPlugin.bashAsync.source]
     )
 
     static let skillCreator = PickyCuratedPlugin(
@@ -262,6 +277,9 @@ struct PickyCuratedPlugin: Identifiable {
         .claudeHooksBridge,
         .webAccess,
         .vccKo,
+        // Retained for existing installations and the switch to Enhanced Bash.
+        // The Hub hides this entry when it is not installed.
+        .bashAsync,
         .enhancedBash,
         .skillCreator,
         .excalidraw,
@@ -449,6 +467,51 @@ final class PickyCuratedPluginsViewModel: ObservableObject {
                 : .failure(.failed(messages.joined(separator: "\n")))
             if case .failure(let error) = result { self.lastError = error.localizedDescription }
             self.mutationOutcome = MutationOutcome(pluginID: pluginID, result: result)
+        }
+        return true
+    }
+
+    /// Removes the packages `plugin` replaces, then installs it. agentd refuses the install
+    /// while they remain, so a failed removal stops before installing.
+    @discardableResult
+    func replace(_ sources: [String], with plugin: PickyCuratedPlugin, pluginReloadController: PickyPluginReloadController) -> Bool {
+        let pluginID = plugin.id
+        guard !sources.isEmpty,
+              let index = rows.firstIndex(where: { $0.plugin.id == pluginID }), !rows[index].isBusy else { return false }
+        let identities = Set(sources.map(PickyCuratedPluginInstaller.npmPackageIdentity))
+        let replacedIndices = rows.indices.filter { identities.contains(PickyCuratedPluginInstaller.npmPackageIdentity(rows[$0].plugin.source)) }
+        for busy in [index] + replacedIndices { rows[busy].isBusy = true }
+        lastError = nil
+
+        Task { [weak self] in
+            var removal: Result<Void, PickyCuratedPluginInstaller.CommandError> = .success(())
+            var changed = false
+            for source in sources {
+                let result = await pluginReloadController.removeCuratedPackage(source: source)
+                if case .failure(let error) = result {
+                    changed = changed || error.packageChanged
+                    removal = result
+                    break
+                }
+                changed = true
+            }
+            guard let self, !Task.isCancelled else { return }
+            if changed { self.onPluginStateChanged?() }
+            for replaced in replacedIndices where self.rows.indices.contains(replaced) {
+                let source = self.rows[replaced].plugin.source
+                self.rows[replaced].isBusy = false
+                self.rows[replaced].status = self.statusForSource(source)
+                self.rows[replaced].installedVersion = self.rows[replaced].status.isInstalled ? self.installedVersionForSource(source) : nil
+            }
+            let result: Result<Void, PickyCuratedPluginInstaller.CommandError>
+            if case .failure = removal {
+                result = removal
+            } else {
+                result = await pluginReloadController.installCuratedPackage(source: plugin.source)
+            }
+            guard !Task.isCancelled else { return }
+            self.applyMutationResult(pluginID: pluginID, source: plugin.source, operation: .install, result: result)
+            self.inspectConflicts(pluginReloadController: pluginReloadController)
         }
         return true
     }

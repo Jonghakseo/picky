@@ -731,6 +731,60 @@ struct PickyInteractionReducerTests {
         #expect(PickyInteractionProjection(state: startedB.state).latestDisplayText == "B 설명.")
     }
 
+    /// The model finishes long before TTS does: plain sentences, then visual segments, then the
+    /// final reply all arrive while the first sentence is still being read. The bubble follows the
+    /// voice, so the whole reply appears once, after the last sentence, and never mid-narration
+    /// only to shrink back to a segment caption.
+    @Test func finalReplyArrivingDuringVisualNarrationShowsOnlyAfterTheNarrationEnds() {
+        let proseSpeech = UUID(uuidString: "50000000-0000-0000-0000-000000000001")!
+        let secondProseSpeech = UUID(uuidString: "50000000-0000-0000-0000-000000000002")!
+        let segmentSpeech0 = UUID(uuidString: "50000000-0000-0000-0000-000000000003")!
+        let segmentSpeech1 = UUID(uuidString: "50000000-0000-0000-0000-000000000004")!
+        let seg0 = visualIdentity(segmentID: "seg-0", ordinal: 0)
+        let seg1 = visualIdentity(segmentID: "seg-1", ordinal: 1)
+        let finalText = "서두 첫 문장. 서두 둘째 문장. 세그먼트 0 설명. 세그먼트 1 설명.\n\n| 표 | 값 |"
+        var state = PickyInteractionState()
+        state.contextOwnership["visual-context"] = .quickInputText(inputID: inputA)
+        var displayed: [String?] = []
+        func step(_ event: PickyInteractionEvent, offset: TimeInterval, speechID: UUID? = nil) {
+            state = reduce(
+                state,
+                event,
+                id: UUID(),
+                offset: offset,
+                correlation: .init(contextID: "visual-context", speechID: speechID, source: .agent)
+            ).state
+            displayed.append(PickyInteractionProjection(state: state).latestDisplayText)
+        }
+
+        step(.narrationChunk(contextID: "visual-context", text: "서두 첫 문장.", originSource: .text, replyKind: .main, sessionID: nil, shouldSpeak: true, shouldSpeakFinalReply: false), offset: 0, speechID: proseSpeech)
+        step(.narrationChunk(contextID: "visual-context", text: "서두 둘째 문장.", originSource: .text, replyKind: .main, sessionID: nil, shouldSpeak: true, shouldSpeakFinalReply: false), offset: 0.1, speechID: secondProseSpeech)
+        step(.visualNarrationSegmentPrepared(identity: seg0, visual: .annotations([annotation(id: "rect-0")])), offset: 0.2)
+        step(.visualNarrationSegmentSentence(identity: seg0, index: 0, text: "세그먼트 0 설명.", originSource: .text, replyKind: .main, sessionID: nil, playbackMode: .incremental), offset: 0.3, speechID: segmentSpeech0)
+        step(.visualNarrationSegmentCommitted(identity: seg0, text: "세그먼트 0 설명.", sentenceCount: 1), offset: 0.3)
+        step(.visualNarrationSegmentPrepared(identity: seg1, visual: .annotations([annotation(id: "rect-1")])), offset: 0.4)
+        step(.visualNarrationSegmentSentence(identity: seg1, index: 0, text: "세그먼트 1 설명.", originSource: .text, replyKind: .main, sessionID: nil, playbackMode: .incremental), offset: 0.5, speechID: segmentSpeech1)
+        step(.visualNarrationSegmentCommitted(identity: seg1, text: "세그먼트 1 설명.", sentenceCount: 1), offset: 0.5)
+        step(.streamedQuickReplyFinal(contextID: "visual-context", text: finalText, originSource: .text, replyKind: .main, sessionID: nil, inputID: inputA), offset: 0.6)
+        #expect(displayed.last == "서두 첫 문장. 서두 둘째 문장.")
+
+        step(.speechFinished(speechID: proseSpeech), offset: 5)
+        step(.speechStarted(text: "서두 둘째 문장.", speechID: secondProseSpeech, sourceContextID: "visual-context"), offset: 5.1)
+        #expect(displayed.last == "서두 첫 문장. 서두 둘째 문장.")
+        step(.speechFinished(speechID: secondProseSpeech), offset: 10)
+        step(.speechStarted(text: "세그먼트 0 설명.", speechID: segmentSpeech0, sourceContextID: "visual-context"), offset: 10.1)
+        #expect(displayed.last == "세그먼트 0 설명.")
+        #expect(state.agentAnnotations.map(\.id) == ["rect-0"])
+        step(.speechFinished(speechID: segmentSpeech0), offset: 15)
+        step(.speechStarted(text: "세그먼트 1 설명.", speechID: segmentSpeech1, sourceContextID: "visual-context"), offset: 15.1)
+        #expect(displayed.last == "세그먼트 1 설명.")
+        #expect(state.agentAnnotations.map(\.id) == ["rect-0", "rect-1"])
+        step(.speechFinished(speechID: segmentSpeech1), offset: 20)
+
+        #expect(displayed.last == finalText)
+        #expect(displayed.firstIndex(of: finalText) == displayed.count - 1)
+    }
+
     @Test func incrementalSentenceThatStartedSpeakingBeforePrepareActivatesOnPrepare() {
         var state = PickyInteractionState()
         state.contextOwnership["visual-context"] = .voice(inputID: inputA)

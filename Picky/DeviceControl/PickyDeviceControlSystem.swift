@@ -1,0 +1,37 @@
+//
+//  PickyDeviceControlSystem.swift
+//  Picky
+//
+//  What the device control executor asks macOS directly, outside the engine: the front app, bringing one app
+//  forward, and an app's main window title. The executor takes each as an injectable closure.
+//
+
+import AppKit
+import ApplicationServices
+
+nonisolated enum PickyDeviceControlSystem {
+    static func frontApplication() -> PickyDeviceControlFrontRestorePolicy.App? {
+        NSWorkspace.shared.frontmostApplication.map {
+            PickyDeviceControlFrontRestorePolicy.App(pid: Int($0.processIdentifier), bundleID: $0.bundleIdentifier)
+        }
+    }
+
+    /// The title of the app's main window, the one its user works in. Bounded so an unresponsive app cannot hold the run.
+    static func mainWindowTitle(pid: Int) -> String? {
+        let app = AXUIElementCreateApplication(pid_t(pid))
+        AXUIElementSetMessagingTimeout(app, 0.5)
+        var window: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXMainWindowAttribute as CFString, &window) == .success,
+              let window, CFGetTypeID(window) == AXUIElementGetTypeID() else { return nil }
+        var title: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(window as! AXUIElement, kAXTitleAttribute as CFString, &title) == .success else { return nil }
+        return title as? String
+    }
+
+    /// Brings one app forward without its other windows. Posts no keyboard or mouse event, so the intervention
+    /// watcher cannot take it for the user.
+    static func activate(_ app: PickyDeviceControlFrontRestorePolicy.App) {
+        guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
+        _ = NSRunningApplication(processIdentifier: pid_t(app.pid))?.activate(options: [])
+    }
+}

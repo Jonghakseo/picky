@@ -43,7 +43,7 @@ private final class LiveFrontRecorder {
     init(restores: Bool) { self.restores = restores }
 
     func frontApplication() -> PickyDeviceControlFrontRestorePolicy.App? {
-        let app = PickyDeviceControlExecutor.currentFrontApplication()
+        let app = PickyDeviceControlSystem.frontApplication()
         reads.append(app?.bundleID ?? "?")
         return app
     }

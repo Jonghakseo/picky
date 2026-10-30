@@ -46,8 +46,13 @@ final class PickyDeviceControlExecutor {
         var pollInterval: Duration = .milliseconds(300)
         var callTimeout: TimeInterval = 30
         var browserWindowTimeout: TimeInterval = 8
-        /// A browser session no run has used for this long is ended when the next run starts.
+        /// A Picky browser session no run has used for this long is ended when the next run starts.
         var browserIdleLifetime: TimeInterval = 300
+        /// The same for the user's own browser. Matches the engine's connection lifetime: a new connection makes
+        /// Chrome ask the user again.
+        var userBrowserIdleLifetime: TimeInterval = PickyCuaDriverProcess.userBrowserIdleTimeout
+        /// How long to wait for the user to answer the browser's own remote-debugging prompt.
+        var browserPromptWait: TimeInterval = 60
     }
 
     private struct LocatedWindow {
@@ -1437,7 +1442,18 @@ final class PickyDeviceControlExecutor {
             var prepare = window
             prepare["strategy"] = .object(["kind": .string("existing_profile")])
             prepare["delivery_mode"] = .string("foreground")
-            let prepared = try await call("browser_prepare", prepare, run: run, session: label)
+            let before = try await windowIDs(ofPID: located.pid, run: run)
+            var prepared = try await call("browser_prepare", prepare, run: run, session: label)
+            if prepared.isError {
+                // Chrome asks "Allow remote debugging?" in a window of its own and the engine gives up after a few
+                // seconds, long before a person answers. A window that appeared with the attempt is that question:
+                // wait for it to close, then try once more. Trying again while it is open would stack another one.
+                let prompts = try await windowIDs(ofPID: located.pid, run: run).subtracting(before)
+                if !prompts.isEmpty {
+                    try await waitForBrowserPrompts(prompts, pid: located.pid, bundleID: located.bundleID, run: run)
+                    prepared = try await call("browser_prepare", prepare, run: run, session: label)
+                }
+            }
             if prepared.isError {
                 throw StepStop.refused(
                     PickyDeviceControlGrading.next(forEngineCode: prepared.code),
@@ -1457,10 +1473,36 @@ final class PickyDeviceControlExecutor {
         return session
     }
 
+    private func windowIDs(ofPID pid: Int, run: Run) async throws -> Set<Int> {
+        let listed = try await call("list_windows", ["pid": .number(Double(pid))], run: run)
+        return Set(PickyCuaEngineParsing.windows(from: listed).filter { $0.pid == pid }.map(\.windowID))
+    }
+
+    /// Waits for the user to answer the browser's own prompt. Like the approval card, the wait comes out of the
+    /// run's allowance for the user's answers, not out of its work budget.
+    private func waitForBrowserPrompts(_ prompts: Set<Int>, pid: Int, bundleID: String, run: Run) async throws {
+        let started = now()
+        defer {
+            let waited = max(0, now() - started)
+            run.approvalWaitRemaining = max(0, run.approvalWaitRemaining - waited)
+            run.deadline += waited
+        }
+        let limit = started + min(configuration.browserPromptWait, run.approvalWaitRemaining)
+        while true {
+            if let stop = interruptionStop(run), stop.next != .observeBeforeRetry { throw stop }
+            if try await windowIDs(ofPID: pid, run: run).isDisjoint(with: prompts) { return }
+            if now() >= limit {
+                throw StepStop.refused(.needsApproval, "\(displayName(forBundleID: bundleID)) is asking whether to allow remote debugging. Ask the user to press Allow in that window, then run this again.")
+            }
+            try await sleep(.milliseconds(500))
+        }
+    }
+
     /// Ends the browser sessions no run has used for `browserIdleLifetime`; a Picky window closes with its session.
     private func endIdleBrowserSessions(_ run: Run) async {
-        let cutoff = now() - configuration.browserIdleLifetime
-        for (label, used) in browserLabelsLastUsed where used < cutoff {
+        let userLabels = Set(browsers.values.filter { $0.kind == .user }.map(\.label))
+        for (label, used) in browserLabelsLastUsed
+        where used < now() - (userLabels.contains(label) ? configuration.userBrowserIdleLifetime : configuration.browserIdleLifetime) {
             await endBrowserSession(label: label, run: run)
         }
     }

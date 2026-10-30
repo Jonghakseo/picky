@@ -16,10 +16,13 @@ struct PickyCuaDriverProcessTests {
         private var stopped = false
         private var accepted = 0
         private var requests: [String] = []
+        /// When set, every request after the startup probe gets this reply line instead of a dropped connection.
+        private let reply: String?
 
-        init(path: String, startedMarker: String) {
+        init(path: String, startedMarker: String, reply: String? = nil) {
             self.path = path
             self.startedMarker = startedMarker
+            self.reply = reply
         }
 
         var connections: Int { lock.withLock { accepted } }
@@ -61,6 +64,7 @@ struct PickyCuaDriverProcessTests {
             var byte: UInt8 = 0
             while recv(client, &byte, 1, 0) == 1, byte != 0x0A { data.append(byte) }
             lock.withLock { requests.append(String(decoding: data, as: UTF8.self)) }
+            if let reply, !data.isEmpty { _ = Array((reply + "\n").utf8).withUnsafeBytes { send(client, $0.baseAddress, $0.count, 0) } }
             close(client)
         }
     }
@@ -92,6 +96,35 @@ struct PickyCuaDriverProcessTests {
         try await Task.sleep(for: .milliseconds(300))
         #expect(engine.connections == after)
         #expect(process.isRunning)
+    }
+
+    /// 2026-10-30: Chrome asked "Allow remote debugging?" again and again, because the engine stopped after five idle
+    /// minutes and every new engine is a new browser connection. Attached to the user's browser, it stays longer.
+    @Test func anEngineAttachedToTheUsersBrowserOutlivesTheShortIdleStop() async throws {
+        func runningAfterIdle(attachingTheUsersBrowser: Bool) async throws -> Bool {
+            let root = URL(fileURLWithPath: "/tmp/pcua-\(UUID().uuidString.prefix(8))", isDirectory: true)
+            let binary = root.appendingPathComponent("fake-engine")
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            let marker = root.appendingPathComponent("started").path
+            try "#!/bin/sh\ntouch '\(marker)'\nexec /bin/sleep 300\n".write(to: binary, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: binary.path)
+            defer { try? FileManager.default.removeItem(at: root) }
+            let plan = PickyCuaDriverLaunchPlan(executableURL: binary, supportRoot: root, hostBundleID: "com.example.picky")
+            let engine = DropsAfterOneLine(path: plan.socketPath, startedMarker: marker, reply: #"{"ok":true,"result":{"content":[],"structuredContent":{"status":"ok"}}}"#)
+            engine.start()
+            defer { engine.stop() }
+            let process = PickyCuaDriverProcess(
+                locate: { binary }, supportRoot: root, hostBundleID: "com.example.picky", idleTimeout: 0.3, userBrowserIdleTimeout: 30
+            )
+            defer { process.stop() }
+            var arguments: [String: JSONValue] = ["pid": .number(1), "window_id": .number(2)]
+            if attachingTheUsersBrowser { arguments["strategy"] = .object(["kind": .string("existing_profile")]) }
+            _ = try await process.call("browser_prepare", arguments: arguments, timeout: 5)
+            try await Task.sleep(for: .milliseconds(1200))
+            return process.isRunning
+        }
+        #expect(try await runningAfterIdle(attachingTheUsersBrowser: false) == false)
+        #expect(try await runningAfterIdle(attachingTheUsersBrowser: true) == true)
     }
 
     // MARK: Browser leftovers

@@ -88,6 +88,12 @@ describe("buildWorkerInstructions", () => {
     expect(text).not.toContain("This Task is readonly");
   });
 
+  it("tells the worker which picky CLI commands it may use and that Pickles answer the main assistant", () => {
+    const text = buildWorkerInstructions({ taskId: "task-1", revision: 1, readonly: false });
+    expect(text).toContain("pickle-followup");
+    expect(text).toContain("reports to the main assistant, not to you");
+  });
+
   it("tells the worker to wait for its own background job by ending the turn, not by reporting", () => {
     // Reporting shuts the worker down and stops its jobs, so an early blocked report kills the work.
     const text = buildWorkerInstructions({ taskId: "task-1", revision: 1, readonly: false });

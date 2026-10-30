@@ -1,20 +1,35 @@
 import { describe, expect, it } from "vitest";
 import { taskWorkerCliRefusal } from "./task-worker-cli-policy.js";
 
+const worker = { PICKY_TASK_WORKER: "1" };
+
 describe("taskWorkerCliRefusal", () => {
-  it("refuses delegation and control commands inside a Task worker", () => {
-    for (const command of ["pickle-create", "pickle-steer", "pickle-followup", "submit", "ptt", "settings-set", "pickle-archive"]) {
-      expect(taskWorkerCliRefusal(command, { PICKY_TASK_WORKER: "1" })).toMatch(/not available inside a Picky Task/);
+  it("refuses commands that start an agent, stop or regroup Pickles, reach the main agent, or change global state", () => {
+    for (const command of [
+      "pickle-create", "pickle-abort",
+      "pickle-group-create", "pickle-group-add", "pickle-group-remove", "pickle-group-remove-members", "pickle-group-delete",
+      "submit", "ptt", "press", "release", "status",
+      "settings-set", "mcp-add", "alarm-add", "alarm-cancel", "alarm-snooze",
+    ]) {
+      expect(taskWorkerCliRefusal(command, worker), command).toMatch(/not available inside a Picky Task/);
     }
   });
 
-  it("keeps read-only inspection available to the worker and leaves other callers alone", () => {
-    expect(taskWorkerCliRefusal("pickle-list", { PICKY_TASK_WORKER: "1" })).toBeUndefined();
-    expect(taskWorkerCliRefusal("whoami", { PICKY_TASK_WORKER: "1" })).toBeUndefined();
+  it("lets the worker inspect Picky and handle Pickles that already exist", () => {
+    for (const command of [
+      "whoami", "pickle-list", "pickle-group-list", "settings-list", "settings-get", "mcp-list", "alarm-list",
+      "pickle-followup", "pickle-steer", "pickle-rename", "pickle-notify", "pickle-archive", "pickle-unarchive",
+    ]) {
+      expect(taskWorkerCliRefusal(command, worker), command).toBeUndefined();
+    }
+  });
+
+  it("leaves callers outside a Task worker alone", () => {
     expect(taskWorkerCliRefusal("pickle-create", {})).toBeUndefined();
+    expect(taskWorkerCliRefusal("pickle-create", { PICKY_TASK_WORKER: "0" })).toBeUndefined();
   });
 
   it("refuses `picky device` inside a worker: its environment carries no caller identity, so the app would see an anonymous external caller", () => {
-    expect(taskWorkerCliRefusal("device", { PICKY_TASK_WORKER: "1" })).toMatch(/not available inside a Picky Task/);
+    expect(taskWorkerCliRefusal("device", worker)).toMatch(/not available inside a Picky Task/);
   });
 });

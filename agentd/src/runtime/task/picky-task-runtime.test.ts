@@ -4,7 +4,7 @@ import { MainTaskEvaluationContext, taskWorkerEnvironment } from "./picky-task-r
 import type { TaskRecord } from "./types.js";
 
 describe("taskWorkerEnvironment", () => {
-  it("keeps provider credentials but drops the daemon token, Picky pointers, and the internal picky CLI", () => {
+  it("keeps provider credentials, drops the daemon token and Picky pointers, and puts the internal picky CLI first on PATH once", () => {
     const bin = "/Users/me/Library/Application Support/Picky/bin";
     const env = taskWorkerEnvironment({
       HOME: "/Users/me",
@@ -18,8 +18,14 @@ describe("taskWorkerEnvironment", () => {
       HOME: "/Users/me",
       OPENAI_API_KEY: "sk-test",
       PI_CODING_AGENT_DIR: "/Users/me/.pi/agent",
-      PATH: ["/opt/homebrew/bin", "/usr/bin"].join(path.delimiter),
+      PATH: [bin, "/opt/homebrew/bin", "/usr/bin"].join(path.delimiter),
     });
+  });
+
+  it("adds the internal picky CLI even when the parent PATH lacks it or is unset", () => {
+    const bin = "/Users/me/Library/Application Support/Picky/bin";
+    expect(taskWorkerEnvironment({ PATH: "/usr/bin" }, bin).PATH).toBe([bin, "/usr/bin"].join(path.delimiter));
+    expect(taskWorkerEnvironment({}, bin).PATH).toBe(bin);
   });
 });
 

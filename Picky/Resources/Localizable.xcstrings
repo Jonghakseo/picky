@@ -4221,6 +4221,38 @@
         }
       }
     },
+    "dock.recentFolders.forgetFrequent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from frequent folders"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자주 사용에서 제거"
+          }
+        }
+      }
+    },
+    "dock.recentFolders.frequent.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frequent"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자주 사용"
+          }
+        }
+      }
+    },
     "dock.recentFolders.newGroup": {
       "localizations": {
         "en": {

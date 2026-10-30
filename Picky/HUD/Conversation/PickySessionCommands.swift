@@ -130,6 +130,7 @@ protocol PickySessionCommands: AnyObject {
     var pinnedPickleCwds: [String] { get }
     var recentPickleCwds: [String] { get }
     func removeRecentPickleFolder(_ cwd: String)
+    func forgetFrequentPickleFolder(_ cwd: String)
     func pinPickleFolder(_ cwd: String)
     func unpinPickleFolder(_ cwd: String)
     func reorderPinnedPickleFolders(_ cwds: [String])

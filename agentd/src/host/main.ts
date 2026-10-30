@@ -187,6 +187,8 @@ const pickleCreator = new PickleCreator({
     place: (sessionId, groupName) => sessions?.dockLayout?.placeNewSession(sessionId, { groupName }) ?? Promise.resolve(),
     cancel: (sessionId) => sessions?.dockLayout?.cancelNewSessionPlacement(sessionId),
   },
+  // The CLI, the main agent, and handoffs create Pickles here, so their folders are recorded here too.
+  folders: { recordStart: (cwd) => void sessions?.pickleFolders?.recordPickleStart(cwd) },
   log: logHost,
 });
 // The dock layout and the Pickle folders are the user's own data: sessions are served only once they are loaded, so the first snapshots are the stored ones.

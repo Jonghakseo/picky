@@ -403,7 +403,7 @@ enum PickyCommandType: String, Codable, Equatable {
     case setDisabledBuiltinTools, setMainAgentTTSEnabled
     case getCoreSettings, seedCoreSettings, updateCoreSettings
     case seedDockLayout, createDockGroup, renameDockGroup, setDockGroupColor, setDockGroupCollapsedDefault, removeDockGroup, addDockGroupMembers, removeDockGroupMembers, moveDockSession, moveDockGroup // Host-handled
-    case seedPickleFolders, recordPickleFolder, removeRecentPickleFolder, pinPickleFolder, unpinPickleFolder, reorderPinnedPickleFolders, queryRepository, cancelRepositoryQuery, runRepositoryRemote // Host-handled
+    case seedPickleFolders, recordPickleFolder, removeRecentPickleFolder, forgetFrequentPickleFolder, pinPickleFolder, unpinPickleFolder, reorderPinnedPickleFolders, queryRepository, cancelRepositoryQuery, runRepositoryRemote // Host-handled
     case installPackage
     case removePackage
     case checkPackageUpdates

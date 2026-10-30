@@ -8,7 +8,9 @@
 //
 //  Until the Host holds the lists the app shows the `settings.json` copy read at
 //  launch, and after the first bootstrap completion it hands that copy over once
-//  per connection. Recording a folder stays with the client that creates the Pickle.
+//  per connection. The app records the folders of the Pickles it creates; the Host
+//  records the ones it creates itself (CLI, main agent, handoff) and counts the
+//  starts behind the frequent folders.
 //
 
 import Foundation
@@ -38,6 +40,8 @@ final class PickyPickleFoldersHostCoordinator {
     private(set) var pinned: [String] { didSet { environment.didChange() } }
     /// Newest first.
     private(set) var recent: [String] { didSet { environment.didChange() } }
+    /// Most often started in the last 30 days first. Only the Host counts starts, so this stays empty until it holds the lists.
+    private(set) var frequent: [String] = [] { didSet { if frequent != oldValue { environment.didChange() } } }
 
     private let store: PickyRecentPickleFolderStoring
     private let environment: Environment
@@ -83,6 +87,7 @@ final class PickyPickleFoldersHostCoordinator {
         guard snapshot.seeded else { return }
         pinned = snapshot.pinned
         recent = snapshot.recent
+        frequent = snapshot.frequent
         let current = PickyPickleFoldersCopy(pinned: snapshot.pinned, recent: snapshot.recent)
         if lastMirrored != current {
             lastMirrored = current
@@ -101,6 +106,7 @@ final class PickyPickleFoldersHostCoordinator {
 
     func record(cwd: String) { submit(.record(cwd: Self.canonical(cwd)), label: "record folder", reportsFailure: false) }
     func removeRecent(cwd: String) { submit(.removeRecent(cwd: cwd), label: "remove recent folder", reportsFailure: true) }
+    func forgetFrequent(cwd: String) { submit(.forgetFrequent(cwd: cwd), label: "forget frequent folder", reportsFailure: true) }
     func pin(cwd: String) { submit(.pin(cwd: Self.canonical(cwd)), label: "pin folder", reportsFailure: true) }
     func unpin(cwd: String) { submit(.unpin(cwd: cwd), label: "unpin folder", reportsFailure: true) }
     func reorderPinned(cwds: [String]) { submit(.reorderPinned(cwds: cwds), label: "reorder pinned folders", reportsFailure: true) }

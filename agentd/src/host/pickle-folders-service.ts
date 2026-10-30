@@ -1,6 +1,6 @@
 import type { LogField } from "../local-log.js";
 import type { PickleFoldersCommand, PickleFoldersErrorCode } from "./pickle-folders-protocol.js";
-import { pinFolder, recordFolder, removeRecentFolder, reorderPinnedFolders, unpinFolder } from "./pickle-folders-policy.js";
+import { countFolderStart, forgetFolderStarts, pinFolder, recordFolder, removeRecentFolder, reorderPinnedFolders, unpinFolder } from "./pickle-folders-policy.js";
 import type { PickleFoldersSnapshot, PickleFoldersStore } from "./pickle-folders-store.js";
 
 /** One session connection that registered `pickleFolders`: what the service sends it. */
@@ -21,14 +21,17 @@ export interface PickleFoldersServiceOptions {
   store: PickleFoldersStore;
   /** The home folder `~` expands to; the store's by default. */
   home?: string;
+  /** The clock a Pickle start is stamped with. */
+  now?: () => number;
   log?: (event: string, fields?: Record<string, LogField>) => void;
 }
 
 /**
  * The Host's keeper of the recent and pinned Pickle folders (docs/multi-platform-plan.md step 2e): applies the commands
- * clients send and publishes every change to the clients that registered `pickleFolders`. Nothing here follows sessions:
- * a folder is recorded by the client that creates a Pickle in it. Until the app seeds the store no change is accepted,
- * since the seed replaces the lists wholesale.
+ * clients send and publishes every change to the clients that registered `pickleFolders`. A folder is recorded by whoever
+ * creates a Pickle in it: a client that creates it itself sends `recordPickleFolder`, and the Host's own creations (the CLI,
+ * the main agent, handoffs) call `recordPickleStart`. Until the app seeds the store no change is accepted, since the seed
+ * replaces the lists wholesale.
  *
  * Commands run one at a time, each published before the next starts, so no client sees revisions out of order.
  */
@@ -73,6 +76,27 @@ export class PickleFoldersService {
     });
   }
 
+  /**
+   * A Pickle the Host created started in this folder. Nobody asked, so nobody is answered: the change is published to every
+   * client, and a store the app has not seeded yet is left alone (the seed would replace it anyway).
+   */
+  recordPickleStart(cwd: string): Promise<void> {
+    return this.serialize(async () => {
+      const { store } = this.options;
+      if (!store.snapshot().seeded) return;
+      const home = this.options.home ?? store.home;
+      const now = (this.options.now ?? Date.now)();
+      let snapshot: PickleFoldersSnapshot;
+      try {
+        snapshot = await store.update((folders) => countFolderStart(recordFolder(folders, cwd, home), cwd, now, home));
+      } catch (error) {
+        this.options.log?.("pickle folders write failed", { command: "recordPickleStart", error: error instanceof Error ? error.message : String(error) });
+        return;
+      }
+      this.publish(snapshot);
+    });
+  }
+
   private async apply(command: PickleFoldersCommand): Promise<PickleFoldersSnapshot> {
     const { store } = this.options;
     const home = this.options.home ?? store.home;
@@ -80,7 +104,8 @@ export class PickleFoldersService {
     return store.update((folders) => {
       if (!store.snapshot().seeded) throw new PickleFoldersCommandError("pickleFoldersNotSeeded", "The Pickle folders have not been handed over yet.");
       switch (command.type) {
-        case "recordPickleFolder": return recordFolder(folders, command.cwd, home);
+        case "recordPickleFolder": return countFolderStart(recordFolder(folders, command.cwd, home), command.cwd, (this.options.now ?? Date.now)(), home);
+        case "forgetFrequentPickleFolder": return forgetFolderStarts(folders, command.cwd, home);
         case "removeRecentPickleFolder": return removeRecentFolder(folders, command.cwd, home);
         case "pinPickleFolder": return pinFolder(folders, command.cwd, home);
         case "unpinPickleFolder": return unpinFolder(folders, command.cwd, home);
@@ -90,11 +115,11 @@ export class PickleFoldersService {
   }
 
   /** Everyone attached gets a snapshot newer than the last they were given; the client that asked always gets its own copy. */
-  private publish(snapshot: PickleFoldersSnapshot, origin: { client: PickleFoldersClient; commandId: string }): void {
+  private publish(snapshot: PickleFoldersSnapshot, origin?: { client: PickleFoldersClient; commandId: string }): void {
     const newer = snapshot.revision > this.published;
     if (newer) this.published = snapshot.revision;
     for (const client of [...this.clients]) {
-      if (client === origin.client) client.sendPickleFoldersSnapshot(snapshot, origin.commandId);
+      if (origin && client === origin.client) client.sendPickleFoldersSnapshot(snapshot, origin.commandId);
       else if (newer) client.sendPickleFoldersSnapshot(snapshot);
     }
   }

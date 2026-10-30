@@ -6,5 +6,6 @@
   "revision": 4,
   "seeded": true,
   "pinned": ["/Users/example/work/picky"],
-  "recent": ["/Users/example/scratch", "/tmp/demo"]
+  "recent": ["/Users/example/scratch", "/tmp/demo"],
+  "frequent": ["/Users/example/work/site", "/Users/example/scratch"]
 }

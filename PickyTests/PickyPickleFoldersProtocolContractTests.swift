@@ -13,6 +13,7 @@ import Testing
 @testable import Picky
 
 private let commandFixtures = [
+    "forget-frequent-pickle-folder.command.json",
     "pin-pickle-folder.command.json",
     "record-pickle-folder.command.json",
     "remove-recent-pickle-folder.command.json",
@@ -49,6 +50,7 @@ struct PickyPickleFoldersProtocolContractTests {
             )),
             "record-pickle-folder.command.json": ("folders-cmd-record-001", .record(cwd: "/Users/example/work/picky")),
             "remove-recent-pickle-folder.command.json": ("folders-cmd-remove-001", .removeRecent(cwd: "/tmp/demo")),
+            "forget-frequent-pickle-folder.command.json": ("folders-cmd-forget-frequent-001", .forgetFrequent(cwd: "/Users/example/work/site")),
             "pin-pickle-folder.command.json": ("folders-cmd-pin-001", .pin(cwd: "/Users/example/scratch")),
             "unpin-pickle-folder.command.json": ("folders-cmd-unpin-001", .unpin(cwd: "/Users/example/work/site")),
             "reorder-pinned-pickle-folders.command.json": ("folders-cmd-reorder-001", .reorderPinned(cwds: ["/Users/example/work/site", "/Users/example/work/picky"])),
@@ -69,6 +71,7 @@ struct PickyPickleFoldersProtocolContractTests {
         #expect(snapshot.commandId == nil)
         #expect(snapshot.pinned == ["/Users/example/work/picky"])
         #expect(snapshot.recent == ["/Users/example/scratch", "/tmp/demo"])
+        #expect(snapshot.frequent == ["/Users/example/work/site", "/Users/example/scratch"])
 
         let echo = try decoder.decode(PickyEventEnvelope.self, from: fixtureData("pickle-folders-snapshot-for-command.event.json"))
         guard case .pickleFoldersSnapshot(let answer) = echo.event else { Issue.record("not a snapshot"); return }

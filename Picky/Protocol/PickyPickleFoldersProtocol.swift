@@ -23,14 +23,30 @@ struct PickyPickleFoldersSnapshot: Decodable, Equatable {
     let pinned: [String]
     /// Newest first.
     let recent: [String]
+    /// Most often started in the last 30 days first. Never pinned, but may also be recent.
+    /// Hosts from before this list existed send none.
+    let frequent: [String]
     let commandId: String?
 
-    init(revision: Int, seeded: Bool, pinned: [String], recent: [String], commandId: String? = nil) {
+    init(revision: Int, seeded: Bool, pinned: [String], recent: [String], frequent: [String] = [], commandId: String? = nil) {
         self.revision = revision
         self.seeded = seeded
         self.pinned = pinned
         self.recent = recent
+        self.frequent = frequent
         self.commandId = commandId
+    }
+
+    private enum CodingKeys: String, CodingKey { case revision, seeded, pinned, recent, frequent, commandId }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        revision = try container.decode(Int.self, forKey: .revision)
+        seeded = try container.decode(Bool.self, forKey: .seeded)
+        pinned = try container.decode([String].self, forKey: .pinned)
+        recent = try container.decode([String].self, forKey: .recent)
+        frequent = try container.decodeIfPresent([String].self, forKey: .frequent) ?? []
+        commandId = try container.decodeIfPresent(String.self, forKey: .commandId)
     }
 }
 
@@ -38,9 +54,11 @@ struct PickyPickleFoldersSnapshot: Decodable, Equatable {
 enum PickyPickleFoldersIntent: Equatable {
     /// Hands the app's copy over once; the Host normalizes it as it does every change.
     case seed(pinned: [String], recent: [String])
-    /// A Pickle was started in this folder. Recording stays with the client that creates the Pickle.
+    /// A Pickle was started in this folder. Sent for the Pickles the app creates; the Host records the ones it creates itself.
     case record(cwd: String)
     case removeRecent(cwd: String)
+    /// Takes a folder out of the frequent ones: the Host forgets how often Pickles were started there.
+    case forgetFrequent(cwd: String)
     case pin(cwd: String)
     case unpin(cwd: String)
     case reorderPinned(cwds: [String])
@@ -56,6 +74,7 @@ extension PickyCommandEnvelope {
             return command
         case .record(let cwd): return PickyCommandEnvelope(id: id, type: .recordPickleFolder, cwd: cwd)
         case .removeRecent(let cwd): return PickyCommandEnvelope(id: id, type: .removeRecentPickleFolder, cwd: cwd)
+        case .forgetFrequent(let cwd): return PickyCommandEnvelope(id: id, type: .forgetFrequentPickleFolder, cwd: cwd)
         case .pin(let cwd): return PickyCommandEnvelope(id: id, type: .pinPickleFolder, cwd: cwd)
         case .unpin(let cwd): return PickyCommandEnvelope(id: id, type: .unpinPickleFolder, cwd: cwd)
         case .reorderPinned(let cwds):

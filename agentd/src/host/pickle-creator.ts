@@ -26,6 +26,8 @@ export interface PickleCreatorOptions {
   awaitProjected: (sessionId: string, timeoutMs: number) => Promise<void>;
   /** The dock: where a Pickle that names a group is placed, before its child exists, and what undoes that when the creation fails. */
   dock?: { place(sessionId: string, groupName: string): Promise<void>; cancel(sessionId: string): void };
+  /** The recent and frequent Pickle folders: a created Pickle's folder is recorded there, as a client records the Pickles it creates. */
+  folders?: { recordStart(cwd: string): void };
   mintSessionId?: () => string;
   commandTimeoutMs?: number;
   projectionWaitMs?: number;
@@ -63,11 +65,13 @@ export class PickleCreator {
       throw error;
     }
     this.options.lifecycle.noteCreated(sessionId, started.generation);
+    const cwd = session?.cwd ?? request.cwd;
+    if (cwd) this.options.folders?.recordStart(cwd);
     await this.options.awaitProjected(sessionId, this.options.projectionWaitMs ?? DEFAULT_PROJECTION_WAIT_MS);
     return {
       sessionId,
       title: session?.title ?? request.title ?? sessionId,
-      ...(session?.cwd ?? request.cwd ? { cwd: (session?.cwd ?? request.cwd) as string } : {}),
+      ...(cwd ? { cwd } : {}),
       ...(session ? { session } : {}),
     };
   }

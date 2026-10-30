@@ -60,6 +60,7 @@ extension PickyHUDDockRailView {
             arrowEdge: recentPickleFolderPickerArrowEdge,
             pinnedPickleCwds: pinnedPickleCwds,
             recentPickleCwds: recentPickleCwds,
+            frequentPickleCwds: frequentPickleCwds,
             onCreatePickleInRecentFolder: { cwd in
                 createPickleInRecentFolder(cwd)
             },
@@ -67,6 +68,7 @@ extension PickyHUDDockRailView {
                 chooseFolderForNewPickle()
             },
             onRemoveRecentPickleFolder: onRemoveRecentPickleFolder,
+            onForgetFrequentPickleFolder: onForgetFrequentPickleFolder,
             onPinPickleFolder: onPinPickleFolder,
             onUnpinPickleFolder: onUnpinPickleFolder,
             onReorderPinnedPickleFolders: onReorderPinnedPickleFolders,

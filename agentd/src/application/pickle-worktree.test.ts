@@ -66,6 +66,13 @@ describe("createPickleWorktree", () => {
     expect(git(offline.path, "rev-parse", "HEAD")).toBe(local);
   });
 
+  it("warns when origin has no known default branch and HEAD is used instead", async () => {
+    git(repo, "remote", "set-head", "origin", "-d");
+    const worktree = await createPickleWorktree({ repo, branch: "no-default" }, { worktreesRoot });
+    expect(worktree.baseRef).toBe("HEAD");
+    expect(worktree.warnings.join(" ")).toContain("default branch is unknown");
+  });
+
   it("refuses an existing branch, an existing folder, a missing base, and a folder that is not a repository", async () => {
     git(repo, "branch", "taken");
     await expect(createPickleWorktree({ repo, branch: "taken" }, { worktreesRoot })).rejects.toMatchObject({ code: "branch_exists" });

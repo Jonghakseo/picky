@@ -60,7 +60,7 @@ const FETCH_TIMEOUT_MS = 30_000;
 const GIT_TIMEOUT_MS = 60_000;
 const SLUG_MAX = 48;
 
-export function defaultWorktreesRoot(): string {
+function defaultWorktreesRoot(): string {
   return path.join(homedir(), ".worktrees");
 }
 
@@ -95,7 +95,7 @@ export async function createPickleWorktree(request: PickleWorktreeRequest, optio
   }
   const worktreePath = pickleWorktreePath(options.worktreesRoot ?? defaultWorktreesRoot(), repoRoot, branch);
   if (await pathExists(worktreePath)) {
-    throw new PickleWorktreeError("path_exists", `Worktree folder already exists: ${worktreePath}. Pass a different branch name.`);
+    throw new PickleWorktreeError("path_exists", `Worktree folder already exists: ${worktreePath}. Pass a different branch name, or remove the folder if it is left over (another repository with the same folder name also uses it).`);
   }
 
   const warnings: string[] = [];
@@ -158,6 +158,9 @@ async function resolveStartPoint(repoRoot: string, base: string | undefined, war
     if (defaultBranch) {
       await fetch(repoRoot, defaultBranch, warnings, fetchTimeoutMs);
       if (await isCommit(repoRoot, `origin/${defaultBranch}`)) return `origin/${defaultBranch}`;
+      warnings.push(`origin/${defaultBranch} was not found, so HEAD was used.`);
+    } else {
+      warnings.push("origin's default branch is unknown (refs/remotes/origin/HEAD is not set), so HEAD was used.");
     }
   }
   if (await isCommit(repoRoot, "HEAD")) return "HEAD";

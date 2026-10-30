@@ -372,6 +372,16 @@ describe("picky cli", () => {
       expect(git(repo, "branch", "--list", "login-fix")).toBe("");
     });
 
+    it("removes the new worktree when the daemon cannot be reached, since nothing was sent", async () => {
+      await server.stop();
+      const result = await runCli(["pickle-create", "Login fix", "--instructions", "Fix it", "--worktree", repo, "--no-context"], { HOME: home });
+
+      expect(result.code).toBe(2);
+      expect(result.stderr).toContain("Removed the new worktree");
+      expect(existsSync(join(home, ".worktrees", "product", "login-fix"))).toBe(false);
+      expect(git(repo, "branch", "--list", "login-fix")).toBe("");
+    });
+
     it.each([
       [["--cwd", "/tmp"], "--worktree cannot be combined with --cwd"],
       [["--empty"], "--worktree cannot be combined with --empty"],

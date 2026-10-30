@@ -130,7 +130,7 @@ const DelegationParams = Type.Object({
     repo: Type.String({ description: "Absolute path of the git repository (or any worktree of it)." }),
     branch: Type.Optional(Type.String({ description: "New branch name. Defaults to a slug of the title. An existing branch is an error." })),
     base: Type.Optional(Type.String({ description: "Start point. Defaults to origin's default branch after a fetch, else HEAD." })),
-  }, { description: "For create or ask, instead of cwd: Picky creates a new git worktree of repo at ~/.worktrees/<repository name>/<last branch segment> when the Pickle is created (for ask, only after the user picks a Pickle) and starts the Pickle there. If the Pickle cannot be created, the worktree and branch are removed." })),
+  }, { description: "For create or ask, instead of cwd: Picky creates a new git worktree of repo at ~/.worktrees/<repository name>/<last branch segment> when the Pickle is created (for ask, only after the user picks a Pickle) and starts the Pickle there. If the Pickle was certainly not created, the worktree and branch are removed; if that is unknown (a timeout), they are kept and the error says so." })),
   decisionId: Type.Optional(Type.String()),
   choice: Type.Optional(Type.Union([Type.Literal("pickle"), Type.Literal("task")])),
 });
@@ -156,7 +156,10 @@ function describeDirectPickle(decision: DelegationDecisionRecord): string {
 
 function worktreeNote(decision: DelegationDecisionRecord): string {
   const worktree = decision.worktree;
-  return worktree?.path ? ` It works in the new worktree ${worktree.path} on branch ${worktree.branch ?? "(unknown)"}.` : "";
+  if (!worktree?.path) return "";
+  const base = worktree.baseRef ? ` from ${worktree.baseRef}` : "";
+  const warnings = worktree.warnings?.length ? ` Tell the user: ${worktree.warnings.join(" ")}` : "";
+  return ` It works in the new worktree ${worktree.path} on branch ${worktree.branch ?? "(unknown)"}${base}.${warnings}`;
 }
 
 function choiceFrom(answer: unknown): "pickle" | "task" | undefined {

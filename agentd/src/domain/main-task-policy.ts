@@ -48,6 +48,9 @@ export interface DelegationWorktree {
   branch?: string;
   base?: string;
   path?: string;
+  /** The ref the new branch started from, and notes such as a failed fetch, recorded once the worktree exists. */
+  baseRef?: string;
+  warnings?: string[];
 }
 
 /**

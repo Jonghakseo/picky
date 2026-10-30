@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { MainTaskService } from "../application/main-task-service.js";
-import { createPickleWorktree, removePickleWorktree } from "../application/pickle-worktree.js";
+import { createPickleWorktree, findPickleWorktree, removePickleWorktree } from "../application/pickle-worktree.js";
 import { createMainTaskTool, createPickleDelegationTool, delegationChoiceLabels } from "./main-task-tools.js";
 import { MainTaskEvaluationContext } from "./task/picky-task-runtime.js";
 import type { TaskWorker, WorkerEvents, WorkerInput, WorkerOptions } from "./task/types.js";
@@ -47,7 +47,7 @@ function setup(answer: Answer, worktreesRoot?: string) {
     createPickle,
     defaultCwd: () => root,
     log: () => {},
-    ...(worktreesRoot ? { worktrees: { create: (request) => createPickleWorktree(request, { worktreesRoot }), remove: removePickleWorktree } } : {}),
+    ...(worktreesRoot ? { worktrees: { create: (request) => createPickleWorktree(request, { worktreesRoot }), find: findPickleWorktree, remove: removePickleWorktree } } : {}),
   });
   service.attachMainAgent({ currentContext: () => undefined, turnOrigin: () => "user" });
   services.push(service);

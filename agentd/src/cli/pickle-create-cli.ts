@@ -1,5 +1,5 @@
 import { resolve as resolvePath } from "node:path";
-import { createPickleWorktree, removePickleWorktree, type PickleWorktree } from "../application/pickle-worktree.js";
+import { createPickleWorktree, PickleWorktreeError, removePickleWorktree, type PickleWorktree, type PickleWorktreeErrorCode } from "../application/pickle-worktree.js";
 import { workingDirectoryProblem } from "../application/working-directory.js";
 import type { EventEnvelope } from "../protocol.js";
 import { loadCliConnection, type PickyCliConnection } from "./connection-loader.js";
@@ -137,11 +137,18 @@ async function createWorktreeForCli(repo: string, title: string, options: Pickle
     for (const warning of worktree.warnings) process.stderr.write(`picky: ${warning}\n`);
     return worktree;
   } catch (error) {
-    const code = (error as { code?: string }).code;
-    const exit = code === "not_a_repository" || code === "base_not_found" ? 66 : code === "branch_exists" || code === "path_exists" ? 73 : code === "invalid_branch" ? 64 : 1;
-    fail(`--worktree: ${(error as Error).message}`, exit);
+    fail(`--worktree: ${error instanceof Error ? error.message : String(error)}`, error instanceof PickleWorktreeError ? WORKTREE_EXIT_CODES[error.code] : 1);
   }
 }
+
+const WORKTREE_EXIT_CODES: Record<PickleWorktreeErrorCode, number> = {
+  not_a_repository: 66,
+  base_not_found: 66,
+  branch_exists: 73,
+  path_exists: 73,
+  invalid_branch: 64,
+  git_failed: 1,
+};
 
 /**
  * A refusal from the daemon, or a connection that failed before the command was sent, means no Pickle

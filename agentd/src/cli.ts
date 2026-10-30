@@ -225,7 +225,9 @@ Worktree:
   \`git worktree add --no-track -b <branch> <path> <base>\`. The folder is
   ~/.worktrees/<repository name>/<last segment of the branch>, for example
   ~/.worktrees/product/login for fix/login. An existing branch or folder is an error.
-  If the Pickle is not created, the new worktree and branch are removed again.
+  If the daemon refuses the Pickle (or cannot be reached), the new worktree and branch
+  are removed again. If it is unknown whether the Pickle exists (a timeout, a dropped
+  connection), the worktree is kept and its path is in the error.
 
 Caller and context:
   Ordinary Pi, resumed sessions, Pickles, and subagents must omit --from-main.

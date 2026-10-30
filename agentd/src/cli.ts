@@ -1,13 +1,12 @@
 import { Command, Option } from "commander";
-import { resolve as resolvePath } from "node:path";
-import { workingDirectoryProblem } from "./application/working-directory.js";
 import { PickyCliIdentitySchema, type DockGroup, type EventEnvelope, type PickyAgentSession } from "./protocol.js";
 import { loadCliConnection, PickyCliDaemonNotRunningError } from "./cli/connection-loader.js";
 import { readCliCallerContext } from "./cli/caller-context.js";
+import { awaitTerminalAfterAck, matchExternalEntryAck, matchMainReplyForContext, printAck, printWaitResult, type ExternalEntryAck } from "./cli/external-entry.js";
+import { PickyCliExitError, resolveCwdOption, runPickleCreate, type PickleCreateOptions } from "./cli/pickle-create-cli.js";
 import { DEVICE_EXIT, DeviceControlInputError, executeDeviceRun, executeDeviceStatus, loadDeviceRunInput, snapshotRunInput } from "./cli/device-control-cli.js";
 import { sendCommand, sendCommandAndWaitForReply, PickyCliConnectionError, PickyCliServerError, PickyCliTimeoutError } from "./cli/ws-client.js";
 import { sliceUtf16Safe } from "./domain/safe-truncate.js";
-import { isFinalSessionStatus } from "./domain/session-status.js";
 import { normalizePickleRenameTitle } from "./domain/session-rename-policy.js";
 import { taskWorkerCliRefusal } from "./domain/task-worker-cli-policy.js";
 import { AlarmTimeError, formatAlarmTime, parseAlarmAt, parseAlarmDuration } from "./cli/alarm-time.js";
@@ -87,15 +86,6 @@ interface PickleNotifyOptions {
 interface PickleNotificationState {
   main: boolean;
   macos: boolean;
-}
-
-interface PickleCreateOptions extends SharedOptions {
-  instructions?: string;
-  empty?: boolean;
-  context?: boolean;
-  cwd?: string;
-  group?: string;
-  wait?: boolean;
 }
 
 type PickleSessionsSnapshotEvent = Extract<EventEnvelope, { type: "pickleSessionsSnapshot" }>;
@@ -216,6 +206,9 @@ const pickleCreate = program
   .option("--instructions <text>", "Instructions to seed the new Pickle's prompt")
   .option("--empty", "Create an empty Pickle session (no title or instructions required)")
   .option("--cwd <path>", "Workspace cwd for the Pickle session (defaults to the captured context cwd)")
+  .option("--worktree <repo>", "Create a new git worktree of this repository and start the Pickle in it (not with --cwd or --empty)")
+  .option("--branch <name>", "With --worktree: new branch name (default: a slug of the title)")
+  .option("--base <ref>", "With --worktree: start point (default: origin's default branch after a fetch, else HEAD)")
   .option("--group <name>", "Assign the new Pickle to a dock group by name (created if it doesn't exist; first match wins on duplicate names)")
   .option("--no-context", "Use for self-contained handoffs: skip desktop context (omit --from-main, which currently overrides this option)")
   .option("--json", "Emit the raw ack JSON to stdout")
@@ -225,6 +218,14 @@ Examples:
   $ picky pickle-create --empty
   $ picky pickle-create "release audit" --instructions "지난 주 머지 PR QA" --cwd "$PWD" --no-context
   $ picky pickle-create "리서치" --instructions "경쟁사 조사" --group "Research" --no-context
+  $ picky pickle-create "login fix" --instructions "로그인 버그 수정" --worktree ~/Documents/product --branch fix/login --no-context
+
+Worktree:
+  --worktree runs plain git: it fetches the base when it lives on origin, then
+  \`git worktree add --no-track -b <branch> <path> <base>\`. The folder is
+  ~/.worktrees/<repository name>/<last segment of the branch>, for example
+  ~/.worktrees/product/login for fix/login. An existing branch or folder is an error.
+  If the Pickle is not created, the new worktree and branch are removed again.
 
 Caller and context:
   Ordinary Pi, resumed sessions, Pickles, and subagents must omit --from-main.
@@ -235,70 +236,9 @@ Caller and context:
 `)
   .option("--wait", "Keep the connection open until the Pickle finishes, then print its final answer (default: fire-and-forget)")
   .action(async (title: string | undefined, options: PickleCreateOptions) => {
-    await runWithErrorHandling(() => runPickleCreate(title, options));
+    await runWithErrorHandling(() => runPickleCreate(title, options, { isMainAgent: isMainAgentCaller }));
   });
 void pickleCreate;
-
-async function runPickleCreate(title: string | undefined, options: PickleCreateOptions): Promise<void> {
-  if (isMainAgentCaller) fail("The Picky main agent creates Pickles with its pickle_delegation tool (action create), not `picky pickle-create`, so the request stays in the conversation.", 64);
-  const group = options.group?.trim();
-  if (options.group !== undefined && !group) fail("--group cannot be empty", 64);
-  options.cwd = await resolveCwdOption(options.cwd);
-  const connection = await loadCliConnection();
-  if (options.empty) return await createEmptyPickle(connection, title, options, group);
-  return await createNamedPickle(connection, title, options, group);
-}
-
-async function createEmptyPickle(
-  connection: Awaited<ReturnType<typeof loadCliConnection>>,
-  title: string | undefined,
-  options: PickleCreateOptions,
-  group: string | undefined,
-): Promise<void> {
-  if (title || options.instructions) fail("--empty cannot be combined with a title or --instructions", 64);
-  const command = {
-    type: "createPickleFromExternal" as const,
-    title: "Untitled Pickle",
-    instructions: "(empty pickle session)",
-    captureContext: options.context !== false,
-    ...(options.cwd ? { cwd: options.cwd } : {}),
-    ...(group ? { group } : {}),
-  };
-  if (!options.wait) {
-    const ack = await sendCommand(connection, command, { matchEvent: matchExternalEntryAck("createPickle") });
-    printAck(ack, options.json, "Created empty Pickle");
-    return;
-  }
-  const { ack, replyText } = await sendCommandAndWaitForReply<ExternalEntryAck>(connection, command, {
-    matchAck: matchExternalEntryAck("createPickle"),
-    afterAck: awaitTerminalAfterAck,
-    matchReply: matchPickleFinalAnswerForSession,
-  });
-  printWaitResult(ack, replyText, options.json, "Created empty Pickle");
-}
-
-async function createNamedPickle(
-  connection: Awaited<ReturnType<typeof loadCliConnection>>,
-  title: string | undefined,
-  options: PickleCreateOptions,
-  group: string | undefined,
-): Promise<void> {
-  if (!title) fail("Missing required <title>. Use `picky pickle-create --help` for usage, or pass --empty.", 64);
-  const instructions = options.instructions?.trim();
-  if (!instructions) fail("Missing required --instructions. Use `picky pickle-create --help` for usage, or pass --empty.", 64);
-  const command = { type: "createPickleFromExternal" as const, title, instructions, captureContext: options.context !== false, ...(options.cwd ? { cwd: options.cwd } : {}), ...(group ? { group } : {}) };
-  if (!options.wait) {
-    const ack = await sendCommand(connection, command, { matchEvent: matchExternalEntryAck("createPickle") });
-    printAck(ack, options.json, "Created Pickle");
-    return;
-  }
-  const { ack, replyText } = await sendCommandAndWaitForReply<ExternalEntryAck>(connection, command, {
-    matchAck: matchExternalEntryAck("createPickle"),
-    afterAck: awaitTerminalAfterAck,
-    matchReply: matchPickleFinalAnswerForSession,
-  });
-  printWaitResult(ack, replyText, options.json, "Created Pickle");
-}
 
 program
   .command("whoami")
@@ -1273,6 +1213,7 @@ async function runWithErrorHandling(action: () => Promise<void>): Promise<void> 
   try {
     await action();
   } catch (error) {
+    if (error instanceof PickyCliExitError) fail(error.message, error.exitCode);
     if (error instanceof PickyCliDaemonNotRunningError) {
       process.stderr.write(`picky: ${error.message}\n`);
       process.exit(2);
@@ -1292,20 +1233,6 @@ async function runWithErrorHandling(action: () => Promise<void>): Promise<void> 
     process.stderr.write(`picky: ${(error as Error).message ?? String(error)}\n`);
     process.exit(1);
   }
-}
-
-/**
- * Resolves `--cwd` against the caller's directory (the daemon runs elsewhere, so
- * a relative path must not reach it) and rejects missing folders before any
- * session is created.
- */
-async function resolveCwdOption(raw: string | undefined): Promise<string | undefined> {
-  const trimmed = raw?.trim();
-  if (!trimmed) return undefined;
-  const cwd = resolvePath(trimmed);
-  const problem = await workingDirectoryProblem(cwd);
-  if (problem) fail(`--cwd: ${problem}`, 66);
-  return cwd;
 }
 
 type McpServerListEvent = Extract<EventEnvelope, { type: "mcpServerList" }>;
@@ -1340,8 +1267,6 @@ function fail(message: string, code: number): never {
   process.stderr.write(`picky: ${message}\n`);
   process.exit(code);
 }
-
-type ExternalEntryAck = Extract<EventEnvelope, { type: "externalEntryAck" }>;
 
 type PushToTalkControlAction = "press" | "release";
 
@@ -1398,71 +1323,6 @@ function matchPushToTalkControlAck(action: PushToTalkControlAction): (event: Eve
     if (event.action !== action) return null;
     return event;
   };
-}
-
-function matchExternalEntryAck(kind: "submitMain" | "createPickle"): (event: EventEnvelope, commandId: string) => ExternalEntryAck | null {
-  return (event, commandId) => {
-    if (event.type !== "externalEntryAck") return null;
-    if (event.commandId !== commandId) return null;
-    if (event.kind !== kind) return null;
-    if (event.errorMessage) {
-      throw new PickyCliServerError("external_entry_failed", event.errorMessage, commandId);
-    }
-    return event;
-  };
-}
-
-/**
- * Reply matcher for `submit --wait`: the route may have taken the quick_reply path
- * (main agent answers without opening a Pickle) or the create path (a new Pickle
- * session whose first message is the assistant reply). Match whichever lands.
- */
-function matchMainReplyForContext(event: EventEnvelope, ack: ExternalEntryAck): string | null {
-  if (event.type === "quickReply" && (event as { contextId?: string }).contextId === ack.contextId) {
-    return (event as { text?: string }).text ?? "";
-  }
-  return matchPickleFinalAnswerForSession(event, ack);
-}
-
-/** Second command for `--wait`: the daemon replies once the acked Pickle reaches a terminal status. */
-function awaitTerminalAfterAck(ack: ExternalEntryAck): { type: "awaitPickleSessionTerminal"; sessionId: string } | undefined {
-  return ack.sessionId ? { type: "awaitPickleSessionTerminal", sessionId: ack.sessionId } : undefined;
-}
-
-/**
- * Reply matcher for `pickle-create --wait`: hang on until the Pickle session
- * reaches a terminal status and surface its final answer.
- */
-function matchPickleFinalAnswerForSession(event: EventEnvelope, ack: ExternalEntryAck): string | null {
-  if (!ack.sessionId || event.type !== "pickleSessionUpdated") return null;
-  const session = event.session;
-  if (session.id !== ack.sessionId) return null;
-  if (isFinalSessionStatus(session.status)) return session.finalAnswer ?? session.lastSummary ?? "";
-  return null;
-}
-
-function printAck(ack: ExternalEntryAck | EventEnvelope, asJson: boolean | undefined, defaultMessage: string): void {
-  if (asJson) {
-    process.stdout.write(`${JSON.stringify(ack, null, 2)}\n`);
-    return;
-  }
-  const sessionId = (ack as { sessionId?: string }).sessionId;
-  if (sessionId) {
-    process.stdout.write(`${defaultMessage} (session=${sessionId})\n`);
-  } else {
-    process.stdout.write(`${defaultMessage}\n`);
-  }
-}
-
-function printWaitResult(ack: ExternalEntryAck, replyText: string, asJson: boolean | undefined, defaultMessage: string): void {
-  if (asJson) {
-    process.stdout.write(`${JSON.stringify({ ack, reply: replyText }, null, 2)}\n`);
-    return;
-  }
-  const sessionId = ack.sessionId;
-  if (sessionId) process.stdout.write(`${defaultMessage} (session=${sessionId})\n`);
-  else process.stdout.write(`${defaultMessage}\n`);
-  if (replyText.length > 0) process.stdout.write(`${replyText}\n`);
 }
 
 // Use `Option`'s default fallback so commander's auto-help / --help / help <cmd> work

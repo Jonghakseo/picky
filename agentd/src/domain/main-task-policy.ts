@@ -36,6 +36,18 @@ export interface DelegationDecisionRecord {
   contextFree?: true;
   /** A blank Pickle that waits for the user's first message; nothing is sent to it. */
   empty?: true;
+  /**
+   * Start the Pickle in a new git worktree of `repo`, created only when the Pickle is created (never
+   * while a question is pending). `path` and the final `branch` are recorded once it exists.
+   */
+  worktree?: DelegationWorktree;
+}
+
+export interface DelegationWorktree {
+  repo: string;
+  branch?: string;
+  base?: string;
+  path?: string;
 }
 
 /**

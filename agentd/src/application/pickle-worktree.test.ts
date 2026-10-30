@@ -1,0 +1,96 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createPickleWorktree, pickleWorktreeSlug, PickleWorktreeError, removePickleWorktree } from "./pickle-worktree.js";
+
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "init.defaultBranch=main", ...args], { encoding: "utf8" }).trim();
+
+let root: string;
+let origin: string;
+let repo: string;
+let worktreesRoot: string;
+
+function commit(cwd: string, file: string): string {
+  writeFileSync(path.join(cwd, file), file);
+  git(cwd, "add", file);
+  git(cwd, "commit", "-qm", file);
+  return git(cwd, "rev-parse", "HEAD");
+}
+
+beforeEach(() => {
+  root = realpathSync(mkdtempSync(path.join(tmpdir(), "pickle-worktree-")));
+  origin = path.join(root, "origin");
+  mkdirSync(origin);
+  git(origin, "init", "-q");
+  commit(origin, "a.txt");
+  repo = path.join(root, "product");
+  execFileSync("git", ["clone", "-q", origin, repo]);
+  worktreesRoot = path.join(root, "worktrees");
+});
+
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+describe("createPickleWorktree", () => {
+  it("files the worktree under the repository name and the last branch segment, from origin's fresh default branch", async () => {
+    const latest = commit(origin, "b.txt");
+
+    const worktree = await createPickleWorktree({ repo, branch: "fix/long-token-hardening" }, { worktreesRoot });
+
+    expect(worktree.path).toBe(path.join(worktreesRoot, "product", "long-token-hardening"));
+    expect(worktree.branch).toBe("fix/long-token-hardening");
+    expect(worktree.baseRef).toBe("origin/main");
+    expect(git(worktree.path, "rev-parse", "HEAD")).toBe(latest);
+    expect(git(worktree.path, "branch", "--show-current")).toBe("fix/long-token-hardening");
+  });
+
+  it("names the branch after the title and files a worktree of a worktree under the main repository", async () => {
+    const first = await createPickleWorktree({ repo, title: "Sentry 에러 정리 (Login)" }, { worktreesRoot });
+    expect(first.branch).toBe("sentry-login");
+
+    const second = await createPickleWorktree({ repo: first.path, title: "다음 작업" }, { worktreesRoot, now: () => new Date(2026, 9, 30, 10, 15, 30) });
+    expect(second.branch).toBe("pickle-20261030-101530");
+    expect(second.path).toBe(path.join(worktreesRoot, "product", "pickle-20261030-101530"));
+  });
+
+  it("uses an explicit base as given, and falls back to the local ref when there is no remote", async () => {
+    const local = commit(repo, "local.txt");
+    const fromLocal = await createPickleWorktree({ repo, branch: "from-local", base: "main" }, { worktreesRoot });
+    expect(git(fromLocal.path, "rev-parse", "HEAD")).toBe(local);
+
+    git(repo, "remote", "remove", "origin");
+    const offline = await createPickleWorktree({ repo, branch: "offline" }, { worktreesRoot });
+    expect(offline.baseRef).toBe("HEAD");
+    expect(git(offline.path, "rev-parse", "HEAD")).toBe(local);
+  });
+
+  it("refuses an existing branch, an existing folder, a missing base, and a folder that is not a repository", async () => {
+    git(repo, "branch", "taken");
+    await expect(createPickleWorktree({ repo, branch: "taken" }, { worktreesRoot })).rejects.toMatchObject({ code: "branch_exists" });
+
+    mkdirSync(path.join(worktreesRoot, "product", "busy"), { recursive: true });
+    await expect(createPickleWorktree({ repo, branch: "feat/busy" }, { worktreesRoot })).rejects.toMatchObject({ code: "path_exists" });
+    await expect(createPickleWorktree({ repo, branch: "x", base: "no-such-ref" }, { worktreesRoot })).rejects.toMatchObject({ code: "base_not_found" });
+    await expect(createPickleWorktree({ repo: root, branch: "x" }, { worktreesRoot })).rejects.toBeInstanceOf(PickleWorktreeError);
+    expect(existsSync(path.join(worktreesRoot, "product", "x"))).toBe(false);
+  });
+
+  it("rollback removes the folder and the branch, so the same request works again", async () => {
+    const worktree = await createPickleWorktree({ repo, branch: "retry-me" }, { worktreesRoot });
+    writeFileSync(path.join(worktree.path, "scratch.txt"), "uncommitted");
+
+    await removePickleWorktree(worktree);
+
+    expect(existsSync(worktree.path)).toBe(false);
+    expect(git(repo, "branch", "--list", "retry-me")).toBe("");
+    await expect(createPickleWorktree({ repo, branch: "retry-me" }, { worktreesRoot })).resolves.toMatchObject({ path: worktree.path });
+  });
+});
+
+describe("pickleWorktreeSlug", () => {
+  it("keeps Latin words and digits only", () => {
+    expect(pickleWorktreeSlug("Fix: Café login #42")).toBe("fix-cafe-login-42");
+  });
+});

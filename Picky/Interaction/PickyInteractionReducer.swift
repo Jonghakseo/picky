@@ -665,8 +665,16 @@ struct PickyInteractionReducing {
         }
         let owner = state.contextOwnership[contextID] ?? ownerFromMetadata(originSource)
         let source = displaySource(replyKind: replyKind, owner: owner)
-        state.streamedResponseContextID = contextID
-        state.streamedResponseText = text
+        // A visual segment still waiting to be read takes the bubble over with its own caption
+        // when its speech starts. Showing the whole text now would make the bubble jump ahead of
+        // the voice and then shrink back to that caption, so the whole text waits in
+        // `lastDisplayMessage`, which the bubble shows once the last sentence ends
+        // (`concludeProgressiveNarrationSpeech`). Plain narration has no caption to come back to
+        // and keeps showing the whole reply as soon as it arrives.
+        if !hasQueuedVisualNarrationSpeech(contextID: contextID) {
+            state.streamedResponseContextID = contextID
+            state.streamedResponseText = text
+        }
         state.lastDisplayMessage = PickyDisplayMessage(id: contextID, contextID: contextID, text: text, source: source, updatedAt: envelope.occurredAt)
         state = state.removingOverlayReason(.waitingForVoiceResponse)
         markAnnotationTurnSettled()
@@ -1197,6 +1205,11 @@ struct PickyInteractionReducing {
 
     func presentsReplyAtCursor(owner: PickyContextOwner, replyKind: PickyQuickReplyKind?) -> Bool {
         owner.isVoiceOwned || owner.usesCursorResponsePresentation || replyKind?.announcesCompletion(for: owner) == true
+    }
+
+    /// True while a visual narration sentence of `contextID` waits in the speech queue.
+    private func hasQueuedVisualNarrationSpeech(contextID: String) -> Bool {
+        state.queuedSpeechReplies.contains { $0.contextID == contextID && $0.visualNarrationMarker != nil }
     }
 
     /// True while the reply being heard belongs to a different request. Text for `contextID` then

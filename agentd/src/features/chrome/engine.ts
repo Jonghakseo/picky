@@ -22,17 +22,46 @@ export function chromeSessionID(env: NodeJS.ProcessEnv = process.env): string {
 export const CHROME_BUNDLE_ID = "com.google.Chrome";
 
 /**
- * The engine commands `picky chrome` offers. Picky does not ask before any of them (design 8.10): the app only
- * applies the turned-off setting and the block lists first. evaluate_script is offered (the user's decision,
- * 2026-10-31): it runs JavaScript in a signed-in tab, for what the snapshot and the input commands cannot do. Left
- * out: the performance, memory, emulation, and extension tools, and wait_for and fill_form, which the engine's CLI
- * does not have.
+ * The engine commands `picky chrome` offers: every command of the pinned engine's CLI that works in the user's own
+ * Chrome (the user's decision, 2026-10-31: everything but raw DevTools protocol, which the engine has no command
+ * for). Picky does not ask before any of them (design 8.10): the app only applies the turned-off setting and the
+ * block lists first. The list is spelled out rather than read from the engine, so that a new engine version's
+ * commands are added on purpose; the engine test fails until each one is offered or listed in LEFT_OUT_COMMANDS.
  */
 export const CHROME_COMMANDS: ReadonlySet<string> = new Set([
-  "list_pages", "take_snapshot", "take_screenshot", "list_console_messages", "get_console_message",
+  // Tabs and navigation
+  "list_pages", "select_page", "new_page", "navigate_page", "close_page",
+  // Input
+  "click", "click_at", "hover", "fill", "type_text", "press_key", "drag", "handle_dialog", "upload_file",
+  // Reading the page, scripts, console, and recording
+  "take_snapshot", "take_screenshot", "evaluate_script", "get_css_styles", "list_console_messages",
+  "get_console_message", "screencast_start", "screencast_stop", "lighthouse_audit",
+  // Network
   "list_network_requests", "get_network_request",
-  "select_page", "hover", "new_page", "navigate_page", "close_page", "click", "fill", "type_text", "press_key",
-  "drag", "handle_dialog", "upload_file", "evaluate_script",
+  // Emulation
+  "emulate", "resize_page",
+  // Performance
+  "performance_start_trace", "performance_stop_trace", "performance_analyze_insight",
+  // Memory
+  "take_heapsnapshot", "close_heapsnapshot", "compare_heapsnapshots", "analyze_heapsnapshot_contexts",
+  "get_heapsnapshot_summary", "get_heapsnapshot_details", "get_heapsnapshot_class_nodes",
+  "get_heapsnapshot_object_details", "get_heapsnapshot_edges", "get_heapsnapshot_retainers",
+  "get_heapsnapshot_retaining_paths", "get_heapsnapshot_dominators", "get_heapsnapshot_duplicate_strings",
+  "query_heapsnapshot_objects",
+  // Tools a page exposes itself (WebMCP, or the page's own developer tools)
+  "list_webmcp_tools", "execute_webmcp_tool", "list_3p_developer_tools", "execute_3p_developer_tool",
+]);
+
+/**
+ * Engine commands that cannot work in the user's own Chrome, with why. Chrome offers its Extensions domain and PWA
+ * installs only to a browser started through a pipe with extension debugging on; Picky attaches to the running
+ * Chrome (`--autoConnect`), and the engine itself turns these tools off for an attached browser.
+ */
+export const LEFT_OUT_COMMANDS: ReadonlyMap<string, string> = new Map([
+  ...["install_extension", "uninstall_extension", "reload_extension", "list_extensions", "trigger_extension_action"]
+    .map((name): [string, string] => [name, "Chrome allows extension tools only for a browser the engine launched, not for your running Chrome."]),
+  ...["install_pwa", "launch_pwa", "uninstall_pwa", "get_os_app_state"]
+    .map((name): [string, string] => [name, "Chrome allows web app installs only for a browser the engine launched, not for your running Chrome."]),
 ]);
 
 /** The one command that sends files from this Mac to a page: Picky checks their paths before it runs. */
@@ -41,10 +70,17 @@ export const UPLOAD_COMMAND = "upload_file";
 /** The engine's own daemon commands, run with Picky's settings. */
 export const DAEMON_COMMANDS: ReadonlySet<string> = new Set(["status", "stop", "start"]);
 
-/** Tools the daemon leaves out: performance (it may send trace URLs to Google's CrUX API), memory, emulation, extensions. */
+/**
+ * The switches Picky's daemon runs with. Every tool category that works in an attached Chrome is on, set explicitly
+ * so an engine default changing does not take a tool away: memory tools, coordinate clicks (`click_at`), and the
+ * tools a page exposes. Performance traces stay local (`--performanceCrux=false`: the engine would otherwise send
+ * the trace's addresses to Google's CrUX API), usage statistics stay off, and network answers hide sensitive headers
+ * as chrome-cdp did. Extension tools are off: they cannot work in an attached Chrome (LEFT_OUT_COMMANDS).
+ */
 export const CHROME_DAEMON_ARGS = [
-  "--autoConnect", "--usageStatistics=false", "--redactNetworkHeaders",
-  "--categoryPerformance=false", "--categoryMemory=false", "--categoryEmulation=false", "--categoryExtensions=false",
+  "--autoConnect", "--usageStatistics=false", "--redactNetworkHeaders", "--performanceCrux=false",
+  "--memoryDebugging=true", "--experimentalVision=true",
+  "--categoryExperimentalWebmcp=true", "--categoryExperimentalThirdParty=true", "--categoryExtensions=false",
 ];
 
 /** Google's usage statistics and the npm update check stay off (AGENTS.md: no remote analytics). */
@@ -114,8 +150,8 @@ export function isChromeConnectFailure(run: { code: number; stdout: string; stde
 }
 
 /**
- * Starts Picky's daemon when it is not running, or restarts one that does not carry Picky's switches (usage
- * statistics on, performance tools on). The first connection may make Chrome ask to allow remote debugging.
+ * Starts Picky's daemon when it is not running, or restarts one that does not carry Picky's switches (another
+ * agent's, or one started by an earlier Picky with other switches). The first connection may make Chrome ask to allow remote debugging.
  * `started` tells the caller that the daemon is new in this call: page ids restart at 1 in a new daemon, so ids
  * the caller holds came from an earlier one.
  */

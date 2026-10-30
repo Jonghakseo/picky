@@ -293,11 +293,22 @@ describe("picky chrome", () => {
     expect(calls).toEqual([["status"], ["stop"], ["start", ...CHROME_DAEMON_ARGS], ["take_snapshot"], ["status"]]);
   });
 
-  it("refuses arguments to start, status, and stop, and JSON output, as input mistakes", async () => {
+  it("refuses arguments to start, status, and stop as input mistakes", async () => {
     await connectApp("completed");
     expect((await runChrome(["status", "--verbose"])).code).toBe(64);
-    expect((await runChrome(["list_pages", "--output-format", "json"])).code).toBe(64);
     expect(await engineCalls()).toEqual([]);
+  });
+
+  it("passes JSON output to the engine and still shows only the tab the answer is about", async () => {
+    await connectApp("completed");
+    await writeEngine({ output: JSON.stringify({ pages: [
+      { id: 1, url: "https://mail.example.com/", title: "Inbox - Mail", selected: false },
+      { id: 2, url: "https://example.com/", title: "Example Domain", selected: true },
+    ] }) });
+    const result = await runChrome(["new_page", "https://example.com/", "--output-format", "json"]);
+    expect(result.code, result.stderr).toBe(0);
+    expect(await lastCommand()).toEqual(["new_page", "https://example.com/", "--output-format", "json", "--sessionId", expect.any(String)]);
+    expect(JSON.parse(result.stdout)).toEqual({ pages: [{ id: 2, url: "https://example.com/", title: "Example Domain", selected: true }], pagesNotShown: 1 });
   });
 
   it("refuses a command it does not offer without running the engine", async () => {

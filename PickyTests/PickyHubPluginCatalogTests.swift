@@ -60,8 +60,9 @@ struct PickyHubPluginCatalogTests {
             pluginReloadController: PickyPluginReloadController(client: HubPluginFanoutClient())
         )
 
-        // Not-installed pool items in declared order; diff-review is outside the pool.
-        #expect(catalog.recommended.map(\.id) == ["auto-name", "web-access", "chrome-cdp", "subagent"])
+        // Not-installed pool items in declared order, then installed ones; diff-review is outside the pool, and
+        // Chrome DevTools left it when Picky started operating Chrome pages itself.
+        #expect(catalog.recommended.map(\.id) == ["auto-name", "web-access", "subagent", "ask-user-question"])
     }
 
     @Test func recommendedFillsWithInstalledWhenFewAreLeft() {
@@ -353,6 +354,24 @@ struct PickyHubPluginCatalogTests {
         #expect(catalog.filtered.allSatisfy { $0.metadata.provider == "Picky" && $0.canInstall })
         catalog.clearFilters()
         #expect(catalog.filtered.count == 3)
+    }
+
+    @Test func chromeDevToolsIsNoLongerOfferedAndInstalledCopiesPointToPickyChrome() throws {
+        let fresh = try BundledCatalogFixture(plugins: [.chromeCDP, .webAccess], bundledSkills: ["picky-chrome"])
+        defer { fresh.cleanUp() }
+        #expect(!fresh.catalog.filtered.contains { $0.id == "chrome-cdp" })
+        #expect(!fresh.catalog.recommendedItems.contains { $0.id == "chrome-cdp" })
+        #expect(!fresh.catalog.recommended.contains { $0.id == "chrome-cdp" })
+        #expect(fresh.catalog.recommendationChanges.isEmpty)
+
+        let existing = try BundledCatalogFixture(
+            plugins: [.chromeCDP], bundledSkills: ["picky-chrome"], installedSources: [PickyCuratedPlugin.chromeCDP.source]
+        )
+        defer { existing.cleanUp() }
+        let change = try #require(existing.catalog.recommendationChanges.first)
+        #expect(change.current.id == "chrome-cdp")
+        #expect(change.replacement.id == "picky-chrome")
+        #expect(existing.catalog.filtered.contains { $0.id == "chrome-cdp" }, "An installed copy stays manageable")
     }
 
     @Test func eachBundledSkillKeepsItsOwnTitleCommandAndSearch() throws {
@@ -892,7 +911,10 @@ private struct BundledCatalogFixture {
     let bundled: PickyExtensionsSectionViewModel
     let catalog: PickyHubPluginCatalogViewModel
 
-    init(plugins: [PickyCuratedPlugin] = [.diffReview], bundledSkills: [String] = ["picky-cli"]) throws {
+    init(
+        plugins: [PickyCuratedPlugin] = [.diffReview], bundledSkills: [String] = ["picky-cli"],
+        installedSources: Set<String> = []
+    ) throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("picky-catalog-\(UUID().uuidString)")
         let resources = root.appendingPathComponent("Resources")
         for path in ["pi-extensions/picky-handoff/index.ts"] + bundledSkills.map({ "pi-skills/\($0)/SKILL.md" }) {
@@ -908,7 +930,10 @@ private struct BundledCatalogFixture {
             bundleResourceURL: resources, homeURL: root.appendingPathComponent("home")
         )
         catalog = PickyHubPluginCatalogViewModel(
-            curated: PickyCuratedPluginsViewModel(plugins: plugins, statusForSource: { _ in .notInstalled }),
+            curated: PickyCuratedPluginsViewModel(
+                plugins: plugins,
+                statusForSource: { installedSources.contains($0) ? .installed(isPinned: false) : .notInstalled }
+            ),
             pluginReloadController: reload, bundled: bundled
         )
     }

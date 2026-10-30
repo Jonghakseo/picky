@@ -81,6 +81,7 @@ extension PickySessionListViewModel: PickyRemoteOverlaySource {
             dockLayout: dock.dockLayout,
             pinnedFolders: dock.pinnedPickleCwds,
             recentFolders: dock.recentPickleCwds,
+            frequentFolders: dock.frequentPickleCwds,
             cronSchedules: cronSchedules
         )
     }

@@ -1,5 +1,5 @@
 /**
- * New Pickle: pick a folder the Mac already knows (pinned or recent). The phone
+ * New Pickle: pick a folder the Mac already knows (pinned, frequent, or recent). The phone
  * never browses the Mac's file system (docs/remote-pwa-plan.md "방 목록").
  */
 import { useSignal } from "@preact/signals";
@@ -10,13 +10,12 @@ import type { AppStore } from "../app/store";
 import { FolderIcon, Spinner } from "../ui/icons";
 import { fileName } from "../app/format";
 import { useDialog } from "../ui/use-dialog";
+import { folderSections } from "../app/folder-sections";
 
 export function NewPickleSheet({ store, onClose }: { store: AppStore; onClose: () => void }): JSX.Element {
   const busyPath = useSignal<string | undefined>(undefined);
   const error = useSignal<string | undefined>(undefined);
-  const folders = store.folders.value;
-  const pinned = folders.pinned;
-  const recent = folders.recent.filter((path) => !pinned.includes(path));
+  const { pinned, frequent, recent } = folderSections(store.folders.value);
   const dialog = useDialog<HTMLDivElement>({ onDismiss: onClose });
 
   async function create(cwd: string): Promise<void> {
@@ -52,7 +51,7 @@ export function NewPickleSheet({ store, onClose }: { store: AppStore; onClose: (
         </div>
         <div class="sheet-body">
           {error.value && <div class="notice error" role="alert">{error.value}</div>}
-          {pinned.length === 0 && recent.length === 0 && (
+          {pinned.length === 0 && frequent.length === 0 && recent.length === 0 && (
             <div class="app-empty">
               <span class="app-empty-title">{t("remote.newPickle.empty")}</span>
             </div>
@@ -61,6 +60,14 @@ export function NewPickleSheet({ store, onClose }: { store: AppStore; onClose: (
             <>
               <div class="folder-section-title">{t("remote.newPickle.pinned")}</div>
               {pinned.map((path) => (
+                <FolderRow key={path} path={path} busy={busyPath.value === path} onSelect={() => void create(path)} />
+              ))}
+            </>
+          )}
+          {frequent.length > 0 && (
+            <>
+              <div class="folder-section-title">{t("remote.newPickle.frequent")}</div>
+              {frequent.map((path) => (
                 <FolderRow key={path} path={path} busy={busyPath.value === path} onSelect={() => void create(path)} />
               ))}
             </>

@@ -72,7 +72,12 @@ const HubEventSchema = z.discriminatedUnion("type", [
     /** Sessions in the HUD archive. */
     archivedSessionIds: z.array(IdSchema).max(5000),
     groups: z.array(z.object({ id: IdSchema, name: z.string().max(200), color: z.string().max(40), memberIds: z.array(IdSchema).max(2000) })).max(200),
-    folders: z.object({ pinned: z.array(PathSchema).max(100), recent: z.array(PathSchema).max(100) }),
+    folders: z.object({
+      pinned: z.array(PathSchema).max(100),
+      recent: z.array(PathSchema).max(100),
+      /** Folders Pickles were started in most often lately, never pinned; absent from an app that predates it. */
+      frequent: z.array(PathSchema).max(100).optional(),
+    }),
     /**
      * Upcoming runs of session-scoped Cron jobs, by Pickle id. The app reads Cron's jobs.json and
      * matches each job to a Pickle through its Pi session; absent from an app that predates it.

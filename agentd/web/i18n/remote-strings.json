@@ -14,6 +14,7 @@
   "remote.roomList.empty.title": { "ko": "아직 Pickle이 없어요", "en": "No Pickles yet" },
 
   "remote.newPickle.pinned": { "ko": "고정한 폴더", "en": "Pinned folders" },
+  "remote.newPickle.frequent": { "ko": "자주 사용한 폴더", "en": "Frequent folders" },
   "remote.newPickle.recent": { "ko": "최근 폴더", "en": "Recent folders" },
   "remote.newPickle.empty": { "ko": "Mac에서 Pickle을 한 번 만들면 그 폴더가 여기 나와요", "en": "Create a Pickle on your Mac once and its folder appears here" },
   "remote.newPickle.failed": { "ko": "Pickle을 만들지 못했어요. 잠시 뒤 다시 해 주세요", "en": "Couldn't create the Pickle. Try again in a moment." },

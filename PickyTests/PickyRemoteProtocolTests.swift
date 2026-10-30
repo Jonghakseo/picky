@@ -187,12 +187,13 @@ struct PickyRemoteOverlayBuilderTests {
             archivedSessionIDs: ["s2", "s3"],
             dockLayout: layout,
             pinnedFolders: ["/a", "/a"],
-            recentFolders: ["/b"]
+            recentFolders: ["/b"],
+            frequentFolders: ["/c", "/c"]
         )
 
         #expect(overlay.activeSessionIds == ["s1"])
         #expect(overlay.archivedSessionIds == ["s2", "s3"])
-        #expect(overlay.folders == PickyRemoteOverlayFolders(pinned: ["/a"], recent: ["/b"]))
+        #expect(overlay.folders == PickyRemoteOverlayFolders(pinned: ["/a"], recent: ["/b"], frequent: ["/c"]))
         let group = try? #require(overlay.groups.first)
         #expect(group?.memberIds == ["s1"])
         #expect(group?.name == "Untitled")

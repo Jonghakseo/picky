@@ -79,6 +79,8 @@ export interface RemoteDockGroup {
 export interface RemoteFolders {
   pinned: string[];
   recent: string[];
+  /** Most often started in lately first, never pinned. Absent when the Mac app predates it. */
+  frequent?: string[];
 }
 
 export type RemoteDictationUnavailableReason = "macPermission" | "macService" | "macUnavailable";

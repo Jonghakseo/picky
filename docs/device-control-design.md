@@ -455,6 +455,8 @@ Step   = { op: "snapshot", app: string, window?: string, query?: string, max?: n
 - **탭과 주소 실측(2026-10-30 22:50, 재실행한 앱).** Slack 관리자 페이지에서 세 가지가 드러났다. (1) `target=_blank` 링크를 누르면 새 탭이 열렸는데, 다시 읽기가 입력했던 예전 탭을 읽어 `suspected_noop`으로 멈췄다. 로컬 페이지로 같은 결과를 재현했다. 이제 입력 뒤 사용자 창을 읽을 때마다 다시 바인딩해 앞 탭을 읽고, 탭이 바뀌었으면 `changed`로 판정하면서 그 사실을 `detail`에 적는다. (2) 그 뒤 모든 실행이 "cannot attach to tab target …: No target with given id found"로 실패했다. 로컬에서 탭 닫기와 다른 출처 새 탭으로는 재현되지 않았다. 사용자 창 읽기가 실패하면 그 호출자의 `-chrome` 세션을 끝내고 새 세션으로 한 번 다시 바인딩해 읽는다. 오늘 측정상 세션을 새로 열어도 브라우저 연결은 남아 있어서 Chrome이 다시 묻지 않는다. (3) 로그인된 창에서 주소로 이동할 방법이 없어 에이전트가 `open url`(Picky 창, 로그인 없음)을 썼다. `open`에 `url`과 브라우저 `app`(필요하면 `window`)을 함께 주면 사용자 창의 앞 탭을 `browser_navigate`로 그 주소에 보낸다. Cua에는 새 탭을 여는 도구가 없어서, 주소창에 입력하는 것과 같은 동작이다. 입력 단계라 승인 규칙을 따른다. 덧붙여 캡처된 전체 제목(" - Chrome - 프로필" 포함)을 `window`에 넘기면 맞는 창이 없었는데, 이제 suffix가 붙은 제목도 그 창으로 인정한다.
 
 
+- **프로세스 목록 실측(2026-10-31 00:29, 재실행한 앱).** Slack 사용자 그룹 페이지를 보던 중 `open`(url+app+window)이 "No window matches", `snapshot --app com.google.Chrome`이 "Google Chrome has no open window"로 실패했다. 엔진의 `list_apps`가 Chrome을 pid 3412 하나로만 알려 줬기 때문이다. 3412는 excalidraw 스킬이 `--app`과 별도 `--user-data-dir`로 띄운 Chrome이고, 창이 0개였다. 사용자가 쓰는 Chrome(pid 160)은 목록에 없었지만, 엔진에 `list_windows`로 직접 물으면 그 창이 나왔다. `NSRunningApplication`은 두 프로세스를 모두 알려 준다. 그래서 창 후보는 엔진의 앱 목록과 macOS의 실행 목록을 합친 모든 프로세스에서 모은다(`PickyDeviceControlSystem.runningPIDs`). 이 수정은 모든 앱에 적용된다.
+
 ### 8.5.3 Picky 창에 사용자 Chrome 로그인 가져오기 (2026-10-30)
 
 계기: 사용자가 Slack 관리 작업을 맡겼는데, 에이전트가 연 Picky 창(격리 프로필)에는 로그인이 없었다. 사용자는 기존 브라우저 프로필의 쿠키를 가져와서 열기를 원했다(sweet-cookie 참고).

@@ -54,6 +54,7 @@ final class PickyDeviceControlExecutor {
     private let mainAgentName: () -> String
     private let now: () -> TimeInterval
     private let frontApplication: () -> PickyDeviceControlFrontRestorePolicy.App?
+    private let mainWindowTitle: (Int) -> String?
     private let activateApplication: (PickyDeviceControlFrontRestorePolicy.App) -> Void
     private let sleep: (Duration) async throws -> Void
 
@@ -90,6 +91,7 @@ final class PickyDeviceControlExecutor {
         mainAgentName: @escaping () -> String = { PickyMainAgentNamePolicy.defaultName },
         now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         frontApplication: @escaping () -> PickyDeviceControlFrontRestorePolicy.App? = PickyDeviceControlExecutor.currentFrontApplication,
+        mainWindowTitle: @escaping (Int) -> String? = PickyDeviceControlExecutor.accessibilityMainWindowTitle,
         activateApplication: @escaping (PickyDeviceControlFrontRestorePolicy.App) -> Void = PickyDeviceControlExecutor.activate,
         sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
@@ -106,6 +108,7 @@ final class PickyDeviceControlExecutor {
         self.mainAgentName = mainAgentName
         self.now = now
         self.frontApplication = frontApplication
+        self.mainWindowTitle = mainWindowTitle
         self.activateApplication = activateApplication
         self.sleep = sleep
     }
@@ -114,6 +117,18 @@ final class PickyDeviceControlExecutor {
         NSWorkspace.shared.frontmostApplication.map {
             PickyDeviceControlFrontRestorePolicy.App(pid: Int($0.processIdentifier), bundleID: $0.bundleIdentifier)
         }
+    }
+
+    /// The title of the app's main window, the one its user works in. Bounded so an unresponsive app cannot hold the run.
+    nonisolated static func accessibilityMainWindowTitle(pid: Int) -> String? {
+        let app = AXUIElementCreateApplication(pid_t(pid))
+        AXUIElementSetMessagingTimeout(app, 0.5)
+        var window: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXMainWindowAttribute as CFString, &window) == .success,
+              let window, CFGetTypeID(window) == AXUIElementGetTypeID() else { return nil }
+        var title: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(window as! AXUIElement, kAXTitleAttribute as CFString, &title) == .success else { return nil }
+        return title as? String
     }
 
     /// Brings one app forward without its other windows. Posts no keyboard or mouse event, so the intervention
@@ -757,7 +772,9 @@ final class PickyDeviceControlExecutor {
     }
 
     private func pickWindow(_ candidates: [PickyCuaWindowInfo], matching filter: String?, bundleID: String) throws -> PickyCuaWindowInfo {
-        switch PickyDeviceControlWindowPicker.pick(from: candidates, matching: filter) {
+        var mains: [Int: String] = [:]
+        if filter == nil { for pid in Set(candidates.map(\.pid)) { mains[pid] = mainWindowTitle(pid) } }
+        switch PickyDeviceControlWindowPicker.pick(from: candidates, matching: filter, mainWindowTitles: mains, frontPID: frontApplication()?.pid) {
         case .one(let window):
             return window
         case .none:
@@ -1285,7 +1302,7 @@ final class PickyDeviceControlExecutor {
         var lastFailure = "The Picky browser did not open a window in time."
         while target == nil || tab == nil {
             let listed = try await call("list_windows", ["pid": .number(Double(pid))], run: run, session: label)
-            let candidates = PickyCuaEngineParsing.windows(from: listed).filter { $0.pid == pid }.sorted { $0.zIndex < $1.zIndex }
+            let candidates = PickyCuaEngineParsing.windows(from: listed).filter { $0.pid == pid }.sorted { $0.zIndex > $1.zIndex }
             for window in candidates {
                 let attempt = try await call("get_browser_state", ["pid": .number(Double(pid)), "window_id": .number(Double(window.windowID))], run: run, session: label)
                 if attempt.isError { lastFailure = attempt.message; continue }

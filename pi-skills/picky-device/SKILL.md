@@ -14,15 +14,15 @@ description: Use when the user asks you to operate, click, or type in a Mac app 
 - Prefer files, CLIs, and APIs over operating the screen. Reach for `picky device` when no such path exists.
 - If operating is blocked (`needs_takeover`, `user_took_over`, a canvas or a game), stop and tell the user what you would have done.
 - Never use it from a Picky Task worker. Do not pass `--from-main`; the session context identifies you. This limit covers `picky device` only; APIs and CLIs stay available.
-- A web page in Chrome, Edge, or Brave: `--app com.google.Chrome` (or that browser's bundle id) reaches the user's own signed-in window, the front one or the one `--window` names, on the tab it shows. For the page the user has open, pass its title as `--window`. To go to an address there, use `open` with `url`, `app`, and `window`: the tab in front goes to it. The first time, Picky asks the user, and the browser comes to the front once for its own remote-debugging prompt.
-- `open` with only a url opens Picky's own browser window instead: a separate profile that receives the user's Chrome cookies for that address's site, so it is usually signed in there; the result says whether it is. While it is open (until 5 minutes unused), Chromium targets without `window` mean that window; give `window` to reach the user's.
+- Work on a website (go somewhere, change something there): use `open` with its url. It opens Picky's own browser window, which first receives the user's Chrome cookies for that site, so it is usually signed in, and the user's own tabs stay as they are. The step waits for the page and prints it with its address; the result says whether it carries the sign-in. While that window is open (until 5 minutes unused), Chromium targets without `window` mean it.
+- Reach the user's own browser window only when the task is about the page they have open now (the captured context's browser page): `--app com.google.Chrome` (or Edge's or Brave's bundle id) with that page's browser title as `--window`. To send that tab to another address, use `open` with `url`, `app`, and `window`. The first time, Picky asks the user, and the browser comes to the front once for its own remote-debugging prompt.
 
 ## How to run it
 
 1. Look first. This prints the window as compact text, each row with a ref:
 
    ```bash
-   picky device snapshot --app <bundle-id> [--window <title>] [--query <text>]
+   picky device snapshot --app <bundle-id> [--window <title-or-id>] [--query <text>] [--max <rows>]
    ```
 
 2. Act. Give the JSON request through a quoted heredoc:
@@ -42,7 +42,9 @@ description: Use when the user asks you to operate, click, or type in a Mac app 
 
 Prefer `--query <text>`: it keeps only the matching rows, so the output is shorter and carries less of the user's screen text. A row with no name of its own (a chat in a list, for example) is named by the text inside it, joined with ` · `, such as `cell "Room · 4 · 4:58 PM"`; target it with `nameContains`. A row that has its own name shows its text as `text="a · b"` after the name.
 
-A run that ends with an input prints the window's new state after the step lines. Read that instead of taking another snapshot to check the result.
+A snapshot's first line names the window: `window <id> "<title>"`, and a web page's address. A title follows the tab in front, so once you have the id, give it as `--window` (or `"window"`) to keep naming the same window.
+
+A run that ends with an input prints the window's new state after the step lines, and `open` with a url prints the page it opened. Read that instead of taking another snapshot to check the result.
 
 Refs come from a snapshot and are single-use after an input in that window: snapshot again before using one after a click, type, or key press. Check the app for a bundle id with `osascript -e 'id of app "TextEdit"'`.
 

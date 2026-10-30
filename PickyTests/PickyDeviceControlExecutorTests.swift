@@ -65,6 +65,9 @@ struct PickyDeviceControlExecutorTests {
         var clickOpensNewTab = false
         /// The engine keeps a tab target that is gone until the session is ended (measured 2026-10-30).
         var userChromeTargetStale = false
+        /// The address the page shows; a navigation goes there, or to `navigationLandsAt` (a sign-in redirect).
+        private(set) var pageURL = "https://example.com/"
+        var navigationLandsAt: String?
 
         func count(_ tool: String) -> Int { calls.filter { $0.tool == tool }.count }
 
@@ -171,13 +174,16 @@ struct PickyDeviceControlExecutorTests {
                     "target_id": .string("target-1"),
                     "tabs": .array([.object(["tab_id": .string("tab-1"), "active": .bool(true)])]),
                     "snapshot": .object(["id": .string("p1"), "complete": .bool(true)]),
-                    "page": .object(["title": .string("Page"), "url": .string("https://example.com/")]),
+                    "page": .object(["title": .string("Page"), "url": .string(pageURL)]),
                     "refs": .array([.object(["ref": .string("p1:1"), "role": .string("button"), "name": .string("Go")])]),
                 ])
             case "browser_click" where clickOpensNewTab && arguments["tab_id"] == .string("tab-1"):
                 userChromeActiveTab = "tab-2"
                 return ok(["effect": .string("unverifiable")])
-            case "browser_navigate", "browser_click":
+            case "browser_navigate":
+                pageURL = navigationLandsAt ?? arguments["url"]?.stringValue ?? pageURL
+                return ok(["effect": .string("unverifiable")])
+            case "browser_click":
                 return ok(["effect": .string("unverifiable")])
             case "press_key", "hotkey":
                 counter += 1
@@ -1464,6 +1470,27 @@ struct PickyDeviceControlExecutorTests {
         _ = await h.makeExecutor().run(request([.init(op: .open, app: "com.google.Chrome", url: "https://app.slack.com/")]))
         #expect(h.world.count("browser_navigate") == 1)
         #expect(h.cookies.imports.isEmpty)
+    }
+
+    /// Every `open` used to end "unverifiable, use wait_for", and agents could not know what to wait for on a page they
+    /// had not seen: each one took another snapshot. The step now waits for the page and ends with it.
+    @Test func openWaitsForThePageAndEndsWithItsSnapshotAndAddress() async throws {
+        let h = Harness()
+        let result = await h.makeExecutor().run(request([.init(op: .open, url: "https://app.slack.com/apps-manage")]))
+        #expect(result.status == .completed)
+        #expect(result.steps[0].effect == .confirmed, "\(result.steps)")
+        let snapshot = try #require(result.steps[0].snapshot)
+        #expect(snapshot.split(separator: "\n").first?.contains("https://app.slack.com/apps-manage") == true)
+        #expect(snapshot.contains("button \"Go\""))
+    }
+
+    @Test func openSaysWhereTheTabWentWhenTheSiteSentItElsewhere() async throws {
+        let h = Harness()
+        h.world.navigationLandsAt = "https://accounts.example.org/signin"
+        let result = await h.makeExecutor().run(request([.init(op: .open, url: "https://app.slack.com/apps-manage")]))
+        #expect(result.steps[0].effect == .unverifiable)
+        #expect(result.steps[0].detail?.contains("The tab is at https://accounts.example.org/signin") == true)
+        #expect(result.steps[0].snapshot?.contains("accounts.example.org") == true)
     }
 
     @Test func decliningTheAttachmentLeavesTheUsersBrowserUntouched() async throws {

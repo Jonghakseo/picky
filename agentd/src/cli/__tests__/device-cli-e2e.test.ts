@@ -172,10 +172,11 @@ describe("picky device", () => {
   it("builds a one-step snapshot request from its options", async () => {
     const requests = await connectApp(() => completed);
 
-    const result = await runCli(["device", "snapshot", "--app", "com.apple.TextEdit", "--window", "Untitled", "--query", "Save"]);
+    const result = await runCli(["device", "snapshot", "--app", "com.apple.TextEdit", "--window", "Untitled", "--query", "Save", "--max", "120"]);
 
     expect(result.code, result.stderr).toBe(0);
-    expect(requests[0]?.steps).toEqual([{ op: "snapshot", app: "com.apple.TextEdit", window: "Untitled", query: "Save" }]);
+    // 2026-10-30: an agent asked for `--max`, which the request had but the command did not take.
+    expect(requests[0]?.steps).toEqual([{ op: "snapshot", app: "com.apple.TextEdit", window: "Untitled", query: "Save", max: 120 }]);
   });
 
   it("exits 64 without contacting the app when the request is not valid", async () => {
@@ -188,9 +189,10 @@ describe("picky device", () => {
       ["no source", ["device", "run"]],
       ["two sources", ["device", "run", "--file", await writeSteps(snapshotAndClick), "--stdin"]],
       ["a blank app", ["device", "snapshot", "--app", " "]],
+      ["a max that is not a row count", ["device", "snapshot", "--app", "com.apple.TextEdit", "--max", "lots"]],
     ];
 
-    // Seven CLI processes: about 2 s on an idle Mac, past vitest's 5 s default under a loaded full run. They are independent, so
+    // Eight CLI processes: about 2 s on an idle Mac, past vitest's 5 s default under a loaded full run. They are independent, so
     // they run together, and the budget follows runCli's own 30 s limit per process.
     const results = await Promise.all(cases.map(async ([label, args]) => [label, await runCli(args)] as const));
     for (const [label, result] of results) {

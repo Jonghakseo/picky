@@ -117,12 +117,14 @@ describe("buildPickyRuntimeContract", () => {
     expect(contract).toContain("Do not hand it to a Task");
     // 2026-10-30: the main agent read the Task ban as "no UI at all" and forbade the user's browser skill in a Task.
     expect(contract).toContain("That limit covers `picky device` only");
-    expect(contract).toContain("reaches the user's own signed-in window");
-    expect(contract).toContain("give `window` to reach the user's");
-    expect(contract).toContain("receives the user's Chrome cookies for that address's site");
-    expect(contract).toContain("pass its browser title from the captured context as `window`");
-    // 2026-10-30: with no way to go to an address in the signed-in window, the agent opened Picky's own window instead.
+    // 2026-10-30: site work goes to Picky's own window, which carries the user's Chrome cookies; the user's window is
+    // for the page they have open, named by the captured title and then by its id.
+    expect(contract).toContain("Work on a website (go somewhere, change something there): use `open` with its url");
+    expect(contract).toContain("first receives the user's Chrome cookies for that site");
+    expect(contract).toContain("only when the task is about the page they have open now");
     expect(contract).toContain("use `open` with `url`, `app`, and `window`");
+    expect(contract).toContain("once you have the id, give it as `window`");
+    expect(contract).toContain("`open` with a url prints the page it opened");
     expect(contract).toContain("never `bash_async`");
     expect(contract).toContain("no bash timeout under 200 seconds");
     expect(contract).toContain("On `needs_approval` the user said no: do not retry");

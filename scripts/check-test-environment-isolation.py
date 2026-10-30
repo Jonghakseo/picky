@@ -20,6 +20,7 @@ UI_EFFECT_TESTS = {
     ("PickyTests/PickyHUDUnreadFocusRoutingTests.swift", "sessionFocusedFromAnotherWindowClosesOnFirstCommandW"),
     ("PickyTests/PickyHubFocusPerformanceTests.swift", "productionHubFocusTransitionsMeetTheLocalLatencyBudget"),
     ("PickyTests/PickySecureSurfaceWindowCoordinatorTests.swift", "secureSuppressionAndRestorationUpdateTheHUDActualVisibilityStore"),
+    ("PickyTests/PickyInstantPopoverTests.swift", "contentUpdatesOfAnUnchangedSizeLeaveTheShownPopoverWindowInPlace"),
 }
 UI_EFFECT_HELPERS: set[tuple[str, str]] = set()
 UI_EFFECT_CALLERS = {
@@ -28,6 +29,7 @@ UI_EFFECT_CALLERS = {
     ("PickyTests/PickyHUDUnreadFocusRoutingTests.swift", "sessionFocusedFromAnotherWindowClosesOnFirstCommandW"),
     ("PickyTests/PickyHubFocusPerformanceTests.swift", "productionHubFocusTransitionsMeetTheLocalLatencyBudget"),
     ("PickyTests/PickySecureSurfaceWindowCoordinatorTests.swift", "secureSuppressionAndRestorationUpdateTheHUDActualVisibilityStore"),
+    ("PickyTests/PickyInstantPopoverTests.swift", "contentUpdatesOfAnUnchangedSizeLeaveTheShownPopoverWindowInPlace"),
 } | UI_EFFECT_HELPERS
 UI_EFFECT_CALL = re.compile(
     r"\.(?:makeKeyAndOrderFront|orderFrontRegardless|orderFront|makeKey)\s*\(|"

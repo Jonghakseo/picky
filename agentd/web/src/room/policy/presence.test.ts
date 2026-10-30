@@ -99,9 +99,14 @@ describe("presence right after a step finishes (HUD parity)", () => {
     expect(derivePresence({ ...session, tools: [...(session.tools ?? []), next] }, at(1))?.phase).toBe("readingFile");
     expect(derivePresence(finished("bash_async", "succeeded"), at(1))?.phase).toBe("thinking");
     expect(derivePresence(finished("subagent", "succeeded"), at(1))?.phase).toBe("thinking");
+    // The real wire shape: `resultPreview` is the JSON-serialized tool result.
+    const wire = (text: string, details: Record<string, unknown>) => JSON.stringify({ content: [{ type: "text", text }], details });
     const background = (resultPreview: string) => running({ name: "bash", status: "succeeded", argsPreview: '{"command":"x","title":"빌드"}', resultPreview, endedAt: ended } as Partial<PickyToolActivity> & { name: string });
-    expect(derivePresence(background("Started background job j1 (running): 빌드"), at(1))?.phase).toBe("thinking");
-    expect(derivePresence(background("Command is still running after 300s and moved to background job j1: 빌드"), at(1))?.phase).toBe("thinking");
-    expect(derivePresence(background("[j1] succeeded (exit 0) in 1.2s"), at(1))?.phase).toBe("workCompleted");
+    const jobId = "00000000-0000-4000-8000-000000000010";
+    expect(derivePresence(background(wire(`Started background job ${jobId} (running): 빌드`, { jobId, status: "running", title: "빌드" })), at(1))?.phase).toBe("thinking");
+    expect(derivePresence(background(wire(`Command is still running after 300s and moved to background job ${jobId}: 빌드`, { jobId, status: "running", title: "빌드" })), at(1))?.phase).toBe("thinking");
+    expect(derivePresence(background(wire(`Command finished while bash was waiting`, { jobId, title: "빌드" })), at(1))?.phase).toBe("thinking");
+    expect(derivePresence(background(wire(`[${jobId}] succeeded (exit 0) in 1.2s`, { jobId, status: "succeeded", exitCode: 0, title: "빌드" })), at(1))?.phase).toBe("workCompleted");
+    expect(derivePresence(background(wire("plain output", { exitCode: 0 })), at(1))?.phase).toBe("workCompleted");
   });
 });

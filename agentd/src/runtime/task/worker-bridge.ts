@@ -141,19 +141,26 @@ const LIVE_JOB_STATUSES: ReadonlySet<string> = new Set(["queued", "running"]);
 interface JobFact { id: string; status: string; title?: string }
 interface LiveJob { title: string; source: JobSource }
 
-function jobFact(value: unknown, idKey: "id" | "jobId"): JobFact | undefined {
+/**
+ * enhanced-bash answers a start whose job ended while it waited, and was already evicted, with only
+ * `jobId` and `logPath`: the job's completion is still owed, so it counts as running until it arrives.
+ */
+const OWED_JOB_STATUS = "running";
+
+function jobFact(value: unknown, idKey: "id" | "jobId", statusless?: string): JobFact | undefined {
   if (!value || typeof value !== "object") return undefined;
   const record = value as Record<string, unknown>;
   const id = record[idKey];
-  if (typeof id !== "string" || typeof record.status !== "string") return undefined;
-  return { id, status: record.status, ...(typeof record.title === "string" ? { title: record.title } : {}) };
+  const status = typeof record.status === "string" ? record.status : statusless;
+  if (typeof id !== "string" || status === undefined) return undefined;
+  return { id, status, ...(typeof record.title === "string" ? { title: record.title } : {}) };
 }
 
 /** A list is the whole set (`all`); other results describe only the job they name. Errors and rate limits describe nothing. */
-function readJobs(details: unknown): { all: boolean; jobs: JobFact[] } {
+function readJobs(source: JobSource, details: unknown): { all: boolean; jobs: JobFact[] } {
   const jobs = details && typeof details === "object" ? (details as Record<string, unknown>).jobs : undefined;
   if (Array.isArray(jobs)) return { all: true, jobs: jobs.flatMap((job) => jobFact(job, "id") ?? []) };
-  const single = jobFact(details, "jobId");
+  const single = jobFact(details, "jobId", source === "enhanced-bash" ? OWED_JOB_STATUS : undefined);
   return { all: false, jobs: single ? [single] : [] };
 }
 
@@ -199,7 +206,7 @@ export default function taskWorkerBridge(pi: ExtensionAPI): void {
    */
   const liveJobs = new Map<string, LiveJob>();
   const noteJobs = (source: JobSource, details: unknown, startTitle = ""): void => {
-    const { all, jobs } = readJobs(details);
+    const { all, jobs } = readJobs(source, details);
     const known = new Map(liveJobs);
     // A list is the whole set of the package that answered; the other package's jobs stay tracked.
     if (all) for (const [id, job] of known) if (job.source === source) liveJobs.delete(id);

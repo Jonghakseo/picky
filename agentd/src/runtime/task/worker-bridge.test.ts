@@ -232,6 +232,15 @@ describe("task worker bridge", () => {
     await expect(harness.report(report)).resolves.toBeDefined();
   });
 
+  it("holds a report for a background bash job that ended while bash waited but whose completion is still owed", async () => {
+    const harness = load({ [ENV_TASK_ID]: "task-7", [ENV_TASK_REVISION]: "1" });
+    harness.toolResult({ toolName: "bash", input: { command: "make", title: "Make", runInBackground: true }, details: { jobId: "job-3", logPath: "/tmp/job-3.log" } });
+    const report = { revision: 1, status: "success", summary: "done" };
+    await expect(harness.report(report)).rejects.toThrow(/"Make" \(job-3\)/);
+    harness.messageEnd({ role: "custom", customType: "bash-async-completion", details: { jobIds: ["job-3"] } });
+    await expect(harness.report(report)).resolves.toBeDefined();
+  });
+
   it("keeps a background bash job tracked when the legacy bash_async list answers", async () => {
     const harness = load({ [ENV_TASK_ID]: "task-7", [ENV_TASK_REVISION]: "1" });
     harness.toolResult({ toolName: "bash", details: { jobId: "job-1", status: "running", title: "Build" } });

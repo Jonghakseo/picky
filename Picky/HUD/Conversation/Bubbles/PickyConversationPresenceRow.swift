@@ -201,16 +201,25 @@ struct PickyConversationPresencePresentation: Equatable {
         return name.isEmpty ? (phase, nil, nil) : (phase, name, path)
     }
 
-    /// Picky's `bash` (enhanced-bash) returns one of these when its command
-    /// keeps running as a background job: `runInBackground`, or a command that
-    /// outlived its timeout. A job that ended inside the call returns its status
-    /// instead, and that does read as done.
+    /// A `bash` (enhanced-bash) result launched background work when its `details` carry a
+    /// `jobId` and a `status` that is absent or still `queued`/`running`: `runInBackground`, or a
+    /// command that outlived its timeout. A terminal status means the job ended inside the call,
+    /// which reads as done. An absent status still counts: the "finished while bash was waiting"
+    /// result owes a completion.
+    ///
+    /// Read from the structured result, not its English text. The preview is cut at 500
+    /// characters and `details` follows `content`, so a long adopted result (recent output) can
+    /// lose `details` and then reads as done; a status cut mid-word is matched as a prefix. Keep
+    /// in step with `launchedBackgroundJob` in `agentd/web/src/room/policy/presence.ts`.
     static func launchedBackgroundJob(_ tool: PickyToolActivity) -> Bool {
-        guard tool.name.lowercased() == "bash", let result = tool.resultPreview else { return false }
-        return backgroundJobResultPrefixes.contains { result.hasPrefix($0) }
+        guard tool.name.lowercased() == "bash",
+              let result = tool.resultJSONPreview ?? tool.resultPreview,
+              let detailsRange = result.range(of: "\"details\"") else { return false }
+        let details = String(result[detailsRange.lowerBound...])
+        guard PickyToolHistoryRenderer.recoverStringValue(from: details, key: "jobId") != nil else { return false }
+        guard let status = PickyToolHistoryRenderer.recoverStringValue(from: details, key: "status") else { return true }
+        return ["queued", "running"].contains { $0.hasPrefix(status) }
     }
-
-    private static let backgroundJobResultPrefixes = ["Started background job ", "Command is still running after "]
 
     /// Detail for other tools: bash/bash_async title, skill name, delegated
     /// subagent. Everything else shows the bare phase title.

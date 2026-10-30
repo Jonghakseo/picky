@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import WebSocket from "ws";
@@ -16,6 +16,8 @@ import { SessionStore } from "../../session-store.js";
 import { SessionSupervisor } from "../../session-supervisor.js";
 import { createPickyCliCallerBinding, type PickyCliCallerBinding } from "../../runtime/picky-cli-context.js";
 import { attachCreationHost, type CreationHost } from "../../__tests__/creation-host.js";
+import { taskWorkerEnvironment } from "../../runtime/task/picky-task-runtime.js";
+import { ENV_WORKER_MARKER } from "../../runtime/task/protocol.js";
 import { applySessionProjectionSnapshot, applySessionProjectionTransaction, emptySessionProjectionState, materializeSessionProjection } from "../../domain/session-projection-reducer.js";
 
 const execFileAsync = promisify(execFile);
@@ -429,5 +431,61 @@ describe("picky CLI against a real agentd server", () => {
       id: ack.sessionId,
       title: "Wrapped Pickle",
     });
+  });
+
+  it("lets a Task worker find picky on its PATH and handle existing Pickles, but not create, stop, or regroup them", async () => {
+    await installInternalPickyCli({
+      appSupportDir,
+      env: { ...process.env },
+      execPath: process.execPath,
+      execArgv: ["--import", tsxLoader],
+      moduleUrl: internalCliModuleUrl,
+    });
+    // The worker's environment as the Task runtime builds it. The parent's PATH lacks the wrapper
+    // folder and its PICKY_* pointers lead elsewhere; only the wrapper the runtime puts first on
+    // PATH can bring the worker back to this Picky. The PATH holds system folders only, so a
+    // `picky` installed on this machine can never answer for the test and reach the user's Picky.
+    const workerEnv: NodeJS.ProcessEnv = {
+      ...taskWorkerEnvironment({ ...process.env, PATH: ["/usr/bin", "/bin"].join(delimiter), PICKY_APP_SUPPORT_DIR: join(appSupportDir, "elsewhere"), PICKY_AGENTD_TOKEN: "daemon-only" }, join(appSupportDir, "bin")),
+      [ENV_WORKER_MARKER]: "1",
+    };
+    const picky = (...args: string[]) => runExecutable("/bin/sh", ["-c", 'picky "$@"', "sh", ...args], workerEnv);
+    const target = await supervisor.createEmptyPickleSession(context("worker target"));
+
+    const listed = await picky("pickle-list", "--json");
+    expect(listed, listed.stderr).toMatchObject({ code: 0 });
+    expect(listed.stdout).toContain(target.id);
+
+    const followed = await picky("pickle-followup", target.id, "Check the failing test again");
+    expect(followed, followed.stderr).toMatchObject({ code: 0 });
+    await waitUntil(() => (supervisor.get(target.id)?.logs ?? []).some((line) => line.includes("Check the failing test again")));
+
+    const renamed = await picky("pickle-rename", target.id, "Worker renamed");
+    expect(renamed, renamed.stderr).toMatchObject({ code: 0 });
+    expect(supervisor.get(target.id)?.title).toBe("Worker renamed");
+
+    const notified = await picky("pickle-notify", target.id, "--macos", "on");
+    expect(notified, notified.stderr).toMatchObject({ code: 0 });
+    expect(supervisor.get(target.id)?.notifyMacOSOnCompletion).toBe(true);
+
+    const pickleCount = supervisor.list().length;
+    for (const refused of [
+      ["pickle-create", "Nested", "--instructions", "Do it for me", "--no-context"],
+      ["pickle-abort", target.id],
+      ["pickle-group-create", "Worker group", target.id],
+      ["submit", "Tell the main agent"],
+      ["settings-set", "some-key", "value"],
+    ]) {
+      const result = await picky(...refused);
+      expect(result.code, `${refused[0]}: ${result.stderr}`).toBe(77);
+      expect(result.stderr).toContain(`picky ${refused[0]}\` is not available inside a Picky Task`);
+    }
+    expect(supervisor.list()).toHaveLength(pickleCount);
+    expect(supervisor.get(target.id)?.status).not.toBe("aborted");
+
+    // Archiving last: an archived Pickle refuses further input.
+    const archived = await picky("pickle-archive", target.id);
+    expect(archived, archived.stderr).toMatchObject({ code: 0 });
+    expect(supervisor.get(target.id)?.archived).toBe(true);
   });
 });

@@ -13,8 +13,11 @@ export const WORKER_UNATTENDED_EXCLUDED_TOOLS = ["ask_user_question"] as const;
 
 /**
  * The worker's environment: the daemon's own, minus every `PICKY_*` variable (the daemon token,
- * app-support pointers, launcher flags) and the internal `picky` CLI folder on PATH. Provider
- * credentials the user configured through the environment stay available to the worker's Pi.
+ * app-support pointers, launcher flags), with the internal `picky` CLI folder first on PATH. The
+ * wrapper there carries its own app-support pointer, so the worker reaches this Picky without the
+ * daemon's variables; the CLI then refuses everything outside the worker's allowance
+ * (`domain/task-worker-cli-policy.ts`). Provider credentials the user configured through the
+ * environment stay available to the worker's Pi.
  */
 export function taskWorkerEnvironment(env: NodeJS.ProcessEnv, internalBinDir: string): NodeJS.ProcessEnv {
   const result: NodeJS.ProcessEnv = {};
@@ -22,8 +25,9 @@ export function taskWorkerEnvironment(env: NodeJS.ProcessEnv, internalBinDir: st
     if (value === undefined || key.startsWith("PICKY_")) continue;
     result[key] = value;
   }
-  const blocked = path.resolve(internalBinDir);
-  if (result.PATH) result.PATH = result.PATH.split(path.delimiter).filter((entry) => entry && path.resolve(entry) !== blocked).join(path.delimiter);
+  const bin = path.resolve(internalBinDir);
+  const others = (result.PATH ?? "").split(path.delimiter).filter((entry) => entry && path.resolve(entry) !== bin);
+  result.PATH = [bin, ...others].join(path.delimiter);
   return result;
 }
 

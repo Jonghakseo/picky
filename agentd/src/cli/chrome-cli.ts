@@ -12,7 +12,7 @@ export { CHROME_COMMANDS } from "../features/chrome/engine.js";
  * (docs/device-control-design.md 8.10). Google Chrome only: the engine supports no other browser officially, and
  * `--autoConnect` finds Chrome's channels only. Safari speaks no DevTools protocol; its pages go through picky device. One daemon, Picky's own, holds one DevTools connection that every
  * agent shares; pages are tabs named by id, not native windows. Picky adds only what it owns: which
- * commands are offered, the daemon's privacy switches, the app's check (every command asks the app first, so the
+ * commands are offered (every one that works in the user's Chrome), the daemon's privacy switches, the app's check (every command asks the app first, so the
  * turned-off setting, the block list, and the upload path policy apply; nothing asks the user), and which tabs an
  * answer may name. The engine prints its own results.
  */
@@ -103,6 +103,58 @@ export function limitTabSections(output: string, scope: TabScope): string {
   return result.join("\n");
 }
 
+/** The keys of the engine's JSON answer that list tabs (McpResponse.js). `openedPages` names only tabs the command opened. */
+const JSON_TAB_KEYS = ["pages", "extensionPages"] as const;
+
+/** Whether limitTabSections would keep this tab of a JSON answer (`{id, url, title, selected}`, McpResponse.js createStructuredPage). */
+function keepsJsonTab(tab: unknown, scope: TabScope): boolean {
+  if (typeof tab !== "object" || tab === null) return false;
+  const { id, url, title, selected } = tab as { id?: unknown; url?: unknown; title?: unknown; selected?: unknown };
+  if (scope.query !== undefined) {
+    const line = `${typeof title === "string" ? title : ""} (${typeof url === "string" ? url : ""})`;
+    return line.toLowerCase().includes(scope.query.toLowerCase());
+  }
+  return (typeof id === "number" || typeof id === "string") && String(id) === scope.pageId || selected === true;
+}
+
+/** limitTabSections for a JSON object answer: each tab list keeps what it would keep, and `<key>NotShown` counts the rest. */
+function limitJsonTabs(answer: Record<string, unknown>, scope: TabScope): Record<string, unknown> {
+  if (scope.everyTab) return answer;
+  const limited: Record<string, unknown> = { ...answer };
+  for (const key of JSON_TAB_KEYS) {
+    const tabs = limited[key];
+    if (tabs === undefined) continue;
+    const kept = Array.isArray(tabs) ? tabs.filter((tab) => keepsJsonTab(tab, scope)) : [];
+    limited[key] = kept;
+    const hidden = Array.isArray(tabs) ? tabs.length - kept.length : "Picky could not read the tab list, so no tabs are shown.";
+    if (hidden !== 0) limited[`${key}NotShown`] = hidden;
+  }
+  return limited;
+}
+
+/**
+ * The tab rule of limitTabSections for every answer, text or `--output-format json`. A JSON object (the engine's
+ * structured answer) has its tab lists cut; a JSON list (the engine's JSON for an answer without structure, or an
+ * error's content) is cut text by text; anything else is text.
+ */
+export function limitTabs(output: string, scope: TabScope): string {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(output);
+  } catch {
+    return limitTabSections(output, scope);
+  }
+  if (Array.isArray(parsed)) {
+    return `${JSON.stringify(parsed.map((item: unknown) => {
+      if (typeof item === "string") return limitTabSections(item, scope);
+      const text = typeof item === "object" && item !== null ? (item as { text?: unknown }).text : undefined;
+      return typeof text === "string" ? { ...(item as object), text: limitTabSections(text, scope) } : item;
+    }))}\n`;
+  }
+  if (typeof parsed !== "object" || parsed === null) return limitTabSections(output, scope);
+  return `${JSON.stringify(limitJsonTabs(parsed as Record<string, unknown>, scope))}\n`;
+}
+
 /** A flag's name as the engine's option parser reads it: no leading dashes, nothing after `=`, case and `-`/`_` ignored. */
 function flagName(arg: string): string | undefined {
   if (!arg.startsWith("-")) return undefined;
@@ -111,7 +163,6 @@ function flagName(arg: string): string | undefined {
 
 /** Flags that would get past something Picky enforces, by normalized name. */
 const REFUSED_FLAGS: ReadonlyMap<string, string> = new Map([
-  ["outputformat", "JSON output carries the whole tab list past the filter, and picky chrome prints text only."],
   ["sessionid", "Picky runs every command in its own Chrome connection."],
   ["filepaths", "an upload's files are named after the uid, so that Picky checks their paths."],
 ]);
@@ -227,7 +278,7 @@ export async function executeChromeCommand(command: string, args: string[]): Pro
     );
   }
   if (isChromeConnectFailure(answer)) throw new ChromeCommandError(chromeConnectGuidance(), "stopped");
-  process.stdout.write(limitTabSections(answer.stdout, {
+  process.stdout.write(limitTabs(answer.stdout, {
     ...(plan.query !== undefined ? { query: plan.query } : {}),
     ...(plan.pageId !== undefined ? { pageId: plan.pageId } : {}),
     everyTab: plan.command === "list_pages" && plan.query === undefined,

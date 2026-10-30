@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ChromeCommandError, chromeErrorExitCode, limitTabSections, planChromeCommand } from "./chrome-cli.js";
+import { ChromeCommandError, chromeErrorExitCode, limitTabs, limitTabSections, planChromeCommand } from "./chrome-cli.js";
 
 // The engine's answer to new_page, close_page, and the like: the command's own text, then every tab (McpResponse.js).
 const AFTER_NEW_PAGE = [
@@ -83,6 +83,44 @@ describe("limitTabSections", () => {
   });
 });
 
+// The same answer with --output-format json: the engine's structured content (McpResponse.js).
+const AFTER_NEW_PAGE_JSON = JSON.stringify({
+  message: "Opened a page",
+  pages: [
+    { id: 1, url: "https://mail.example.com/", title: "Inbox - Mail", selected: false },
+    { id: 2, url: "https://app.notion.com/p/x", title: "Bug reports | Notion", selected: false },
+    { id: 3, url: "https://example.com/", title: "Example Domain", selected: true },
+    { id: 4, url: "https://bank.example/", title: "Bank", selected: false, isolatedContext: "work" },
+  ],
+});
+
+describe("limitTabs with JSON output", () => {
+  it("keeps the same tabs as the text answer and counts the rest", () => {
+    const out = JSON.parse(limitTabs(AFTER_NEW_PAGE_JSON, { pageId: "2" })) as { message: string; pages: Array<{ id: number }>; pagesNotShown: number };
+    expect(out.pages.map((page) => page.id)).toEqual([2, 3]);
+    expect(out.pagesNotShown).toBe(2);
+    expect(out.message).toBe("Opened a page");
+  });
+
+  it("matches a query against the title and the address, and leaves every tab when the caller asked for all", () => {
+    const matched = JSON.parse(limitTabs(AFTER_NEW_PAGE_JSON, { query: "NOTION.com" })) as { pages: Array<{ id: number }> };
+    expect(matched.pages.map((page) => page.id)).toEqual([2]);
+    expect((JSON.parse(limitTabs(AFTER_NEW_PAGE_JSON, { everyTab: true })) as { pages: unknown[] }).pages).toHaveLength(4);
+  });
+
+  it("fails closed: a tab list it cannot read shows no tabs", () => {
+    const out = JSON.parse(limitTabs(JSON.stringify({ pages: "1: Inbox (https://mail.example.com/)" }), { pageId: "1" })) as Record<string, unknown>;
+    expect(out.pages).toEqual([]);
+    expect(String(out.pagesNotShown)).toContain("could not read");
+  });
+
+  it("cuts the tab section inside an answer the engine gives as a JSON list of texts", () => {
+    const out = JSON.parse(limitTabs(JSON.stringify([AFTER_NEW_PAGE]), { pageId: "2" })) as string[];
+    expect(out[0]).toContain("2: Bug reports | Notion");
+    expect(out[0]).not.toContain("mail.example.com");
+  });
+});
+
 describe("planChromeCommand", () => {
   it("takes the files of an upload up to the first flag and passes the flags with their values through", () => {
     const plan = planChromeCommand("upload_file", ["3", "1_4", "a.pdf", "--includeSnapshot", "true"], "/work");
@@ -115,11 +153,15 @@ describe("planChromeCommand", () => {
     expect(planChromeCommand("click", ["3", "-h"])).toMatchObject({ kind: "help" });
   });
 
-  it("refuses what it does not offer, JSON output, and arguments to start, status, and stop as input mistakes", () => {
+  it("passes JSON output through to the engine", () => {
+    expect(planChromeCommand("list_pages", ["--output-format", "json"]).args).toEqual(["--output-format", "json"]);
+    expect(planChromeCommand("take_snapshot", ["3", "--output-format=json"])).toMatchObject({ pageId: "3", args: ["3", "--output-format=json"] });
+  });
+
+  it("refuses what it does not offer and arguments to start, status, and stop as input mistakes", () => {
     for (const attempt of [
       () => planChromeCommand("wait_for", ["3", "x"]),
-      () => planChromeCommand("list_pages", ["--output-format", "json"]),
-      () => planChromeCommand("list_pages", ["--output-format=json"]),
+      () => planChromeCommand("install_extension", ["/tmp/x"]),
       () => planChromeCommand("status", ["--verbose"]),
       () => planChromeCommand("upload_file", ["3", "1_4"]),
     ]) {
@@ -132,10 +174,8 @@ describe("planChromeCommand", () => {
 
   it("refuses the flags that would get past Picky's rules, however they are spelled", () => {
     for (const [command, args] of [
-      ["list_pages", ["--outputFormat=json"]],
-      ["list_pages", ["--OUTPUT-FORMAT", "json"]],
-      ["list_pages", ["--output_format", "json"]],
       ["take_snapshot", ["3", "--sessionId", "x"]],
+      ["take_snapshot", ["3", "--SESSION_ID", "x"]],
       ["take_snapshot", ["3", "--session-id=x"]],
       ["upload_file", ["3", "u", "ok.pdf", "--filePaths", "/tmp/x"]],
       ["upload_file", ["3", "u", "ok.pdf", "--file-paths=/tmp/x"]],

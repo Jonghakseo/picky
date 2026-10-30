@@ -123,6 +123,8 @@ describe("buildPickyRuntimeContract", () => {
     expect(contract).toContain("Do other work in a new tab");
     // 2026-10-31: the user kept evaluate_script; the page goes in --pageId, after the function.
     expect(contract).toContain("`evaluate_script '<function>' --pageId <pageId>`");
+    // Chrome pages go through picky chrome even when another Chrome skill is installed (chrome-cdp left the catalog).
+    expect(contract).toContain("Use `picky chrome` for Chrome pages rather than another Chrome skill");
     expect(contract).toContain("so the user's other tabs stay out of the conversation");
     // 2026-10-31 (design 8.10): Picky does not ask before acting; only the setting, the block lists, and `confirm` remain.
     expect(contract).toContain("Picky does not ask the user before it operates an app or a page");

@@ -1596,6 +1596,22 @@
         }
       }
     },
+    "hub.plugins.recommendation.chromeCDP.reason": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We used to recommend Chrome DevTools. Picky now operates Google Chrome pages itself with the same engine, so nothing else needs to be installed, and the Operate apps setting and Apps Picky won't operate apply. Keep Chrome DevTools only if you send DevTools protocol commands directly."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이전에는 Chrome DevTools를 추천했지만, 이제는 Picky가 같은 엔진으로 Google Chrome 페이지를 직접 조작해요. 따로 설치할 것이 없고, 앱 조작 설정과 조작하지 않을 앱도 적용돼요. DevTools 프로토콜 명령을 직접 보낼 때만 Chrome DevTools를 계속 쓰세요."
+          }
+        }
+      }
+    },
     "hub.plugins.recommendation.step.replace": {
       "localizations": {
         "en": {
@@ -48469,13 +48485,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Adds guidance for reading and operating pages in your Google Chrome through Picky from Pickles and Pi terminals. Picky asks before a page is changed."
+            "value" : "Adds guidance for reading and operating pages in your Google Chrome through Picky from Pickles and Pi terminals. Picky doesn't ask before it acts. It refuses requests when Operate apps is off or Chrome is in Apps Picky won't operate."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pickle과 Pi 터미널이 Picky를 통해 Google Chrome 페이지를 읽고 조작하는 방법을 Pi에 추가해요. 페이지를 바꾸기 전에는 Picky가 물어봐요."
+            "value" : "Pickle과 Pi 터미널이 Picky를 통해 Google Chrome 페이지를 읽고 조작하는 방법을 Pi에 추가해요. Picky는 조작하기 전에 묻지 않아요. 앱 조작이 꺼져 있거나 Chrome을 조작하지 않을 앱에 추가했으면 요청을 거절해요."
           }
         }
       }
@@ -48505,13 +48521,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Adds guidance for operating Mac apps through Picky from Pickles and Pi terminals. Picky still asks before it acts."
+            "value" : "Adds guidance for operating Mac apps through Picky from Pickles and Pi terminals. Picky doesn't ask before it acts. It refuses requests when Operate apps is off or the app is in Apps Picky won't operate."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pickle과 Pi 터미널이 Picky를 통해 Mac 앱을 조작하는 방법을 Pi에 추가해요. 조작하기 전에는 Picky가 물어봐요."
+            "value" : "Pickle과 Pi 터미널이 Picky를 통해 Mac 앱을 조작하는 방법을 Pi에 추가해요. Picky는 조작하기 전에 묻지 않아요. 앱 조작이 꺼져 있거나 조작하지 않을 앱에 추가한 앱이면 요청을 거절해요."
           }
         }
       }

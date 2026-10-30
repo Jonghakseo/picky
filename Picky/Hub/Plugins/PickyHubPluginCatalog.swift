@@ -269,7 +269,7 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
     }
     /// Dashboard recommendation pool, in priority order.
     static let recommendedIDs = [
-        "ask-user-question", "auto-name", "memory-layer", "web-access", "chrome-cdp",
+        "ask-user-question", "auto-name", "memory-layer", "web-access",
         "excalidraw", "enhanced-bash", "vcc-ko", "clipboard", "subagent",
     ]
 

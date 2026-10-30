@@ -880,7 +880,7 @@ Commands (picky chrome <command> --help prints its own options):
   upload_file <pageId> <uid> <files..> sends files from this Mac to the page; paths in hidden folders, key stores, and browser profiles are refused.
   status, stop, start (reconnect to Chrome)
 Start with list_pages --query <text> (only the matching tabs are printed), then take_snapshot <pageId>; act on uids from the newest snapshot. new_page <url> [--background] opens a tab.
-To wait for a page to change, take a new snapshot. To fill several fields, repeat fill. Other answers show only the tab they are about.
+To wait for a page to change, take a new snapshot. To fill several fields, repeat fill. Other answers show only the tab they are about, in text or with --output-format json.
 The first connection needs Chrome 144+ with chrome://inspect/#remote-debugging turned on, and the user presses Allow once.
 Run it in the foreground (not bash_async) with a bash timeout of at least 200 seconds: the first connection waits for the user to press Allow in Chrome.
 `)

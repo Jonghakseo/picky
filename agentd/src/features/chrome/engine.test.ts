@@ -2,14 +2,21 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
-import { CHROME_COMMANDS, DAEMON_COMMANDS, daemonHasPickysSwitches, requiredDaemonSwitches, UPLOAD_COMMAND } from "./engine.js";
+import {
+  CHROME_COMMANDS, CHROME_DAEMON_ARGS, DAEMON_COMMANDS, daemonHasPickysSwitches, LEFT_OUT_COMMANDS, requiredDaemonSwitches,
+  UPLOAD_COMMAND,
+} from "./engine.js";
+
+/** A module of the pinned chrome-devtools-mcp build, by its path under build/src. */
+async function engineModule<T>(path: string): Promise<T> {
+  const require = createRequire(import.meta.url);
+  const entry = join(dirname(require.resolve("chrome-devtools-mcp/package.json")), "build", "src", path);
+  return await import(pathToFileURL(entry).href) as T;
+}
 
 /** The CLI commands the pinned chrome-devtools-mcp really has (its generated CLI table). */
 async function engineCliCommands(): Promise<string[]> {
-  const require = createRequire(import.meta.url);
-  const entry = join(dirname(require.resolve("chrome-devtools-mcp/package.json")), "build", "src", "config", "cli-options.js");
-  const loaded = await import(pathToFileURL(entry).href) as { commands: Record<string, unknown> };
-  return Object.keys(loaded.commands);
+  return Object.keys((await engineModule<{ commands: Record<string, unknown> }>("config/cli-options.js")).commands);
 }
 
 describe("picky chrome's command list", () => {
@@ -20,10 +27,30 @@ describe("picky chrome's command list", () => {
     for (const name of DAEMON_COMMANDS) expect(CHROME_COMMANDS.has(name)).toBe(false);
   });
 
-  it("offers JavaScript in a page, and the commands agents use most", () => {
-    expect(CHROME_COMMANDS.has("evaluate_script")).toBe(true);
-    expect(CHROME_COMMANDS.has("hover") && CHROME_COMMANDS.has("select_page") && CHROME_COMMANDS.has("list_pages")).toBe(true);
-    expect(CHROME_COMMANDS.has(UPLOAD_COMMAND)).toBe(true);
+  it("offers every engine command but the extension and web app tools, which cannot work in the user's running Chrome", async () => {
+    const notOffered = (await engineCliCommands()).filter((name) => !CHROME_COMMANDS.has(name)).sort();
+    // A new engine version's command fails here until it is offered or left out with a reason.
+    expect(notOffered).toEqual([...LEFT_OUT_COMMANDS.keys()].sort());
+    expect(notOffered.every((name) => /extension|pwa|os_app_state/.test(name))).toBe(true);
+    expect(CHROME_COMMANDS.has(UPLOAD_COMMAND) && CHROME_COMMANDS.has("evaluate_script")).toBe(true);
+  });
+});
+
+describe("the daemon Picky starts", () => {
+  it("is one the engine accepts and then reports as Picky's, so commands do not restart it each time", async () => {
+    // The engine's start: strict yargs over its CLI options, then the switches the daemon is started with (bin/chrome-devtools.js).
+    const { yargs } = await engineModule<{ yargs: (args: string[]) => { options: (o: unknown) => { strict: () => { parseSync: () => Record<string, unknown> } } } }>("third_party/cli.js");
+    const { getCliOptions } = await engineModule<{ getCliOptions: () => Record<string, unknown> }>("config/mcp-options.js");
+    const { serializeArgs } = await engineModule<{ serializeArgs: (options: unknown, argv: unknown) => string[] }>("daemon/utils.js");
+    const { ConfigParser } = await engineModule<{ ConfigParser: new (version: string, argv: string[]) => { parse: () => Record<string, unknown> } }>("config/ConfigParser.js");
+    const started = ["--viaCli", ...serializeArgs(getCliOptions(), yargs(CHROME_DAEMON_ARGS).options(getCliOptions()).strict().parseSync())];
+    const config = new ConfigParser("1.12.0", [process.execPath, "chrome-devtools", ...started]).parse();
+    expect(daemonHasPickysSwitches(`chrome-devtools-mcp daemon is running.\nargs=${JSON.stringify(started)}\n`)).toBe(true);
+    // Every tool the offered commands need is on, and traces keep their addresses on this Mac.
+    expect(config).toMatchObject({
+      autoConnect: true, usageStatistics: false, performanceCrux: false, categoryPerformance: true, categoryEmulation: true,
+      memoryDebugging: true, experimentalVision: true, categoryExperimentalWebmcp: true, categoryExperimentalThirdParty: true,
+    });
   });
 });
 

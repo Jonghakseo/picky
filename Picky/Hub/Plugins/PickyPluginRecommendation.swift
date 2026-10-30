@@ -24,7 +24,15 @@ struct PickyPluginRecommendation: Equatable, Identifiable {
         reasonKey: "hub.plugins.recommendation.bashAsync.reason",
         removesCurrentOnInstall: true
     )
-    static let current: [PickyPluginRecommendation] = [.generativeUI, .bashAsync]
+    /// Picky operates Chrome pages itself with the same engine (bundled `picky-chrome` skill), so Chrome DevTools
+    /// left the catalog. It stays manageable where it is installed, with this advice to remove it.
+    static let chromeCDP = PickyPluginRecommendation(
+        id: "chrome-cdp-to-picky-chrome-v1",
+        pluginID: "chrome-cdp",
+        replacementID: "picky-chrome",
+        reasonKey: "hub.plugins.recommendation.chromeCDP.reason"
+    )
+    static let current: [PickyPluginRecommendation] = [.generativeUI, .bashAsync, .chromeCDP]
 }
 
 /// Rendered from the same catalog items used by installation and removal.

@@ -284,6 +284,8 @@ struct PickyCuratedPlugin: Identifiable {
         .skillCreator,
         .excalidraw,
         .tmuxTerminal,
+        // Retained for existing installations; Picky's bundled Picky Chrome skill replaces it.
+        // The Hub hides this entry when it is not installed.
         .chromeCDP,
         .a4,
         .hairline

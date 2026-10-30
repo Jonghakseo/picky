@@ -1023,6 +1023,9 @@ final class CompanionManager: ObservableObject {
         mainCancelPillPanelManager.onCancellationAttemptResolved = { [weak self] in
             self?.updateMainCancelPillPresentation()
         }
+        mainCancelPillPanelManager.onDismissReply = { [weak self] in
+            self?.dismissMainTurnReply()
+        }
         let center = NotificationCenter.default
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
             mainCancelPillKeyWindowObservers.append(
@@ -1057,7 +1060,8 @@ final class CompanionManager: ObservableObject {
             || mainQuestionPanelManager.visiblyOwnsKeyWindow
         mainCancelPillPanelManager.update(
             isMainTurnInFlight: isMainTurnInFlight,
-            isPickyPanelKeyWindow: escOwningPanelIsKey
+            isPickyPanelKeyWindow: escOwningPanelIsKey,
+            isReplyDismissed: isMainTurnReplyDismissed
         )
     }
 
@@ -2238,6 +2242,10 @@ final class CompanionManager: ObservableObject {
                 ),
                 correlation: PickyInteractionCorrelation(contextID: reply.contextId, sessionID: reply.sessionId, source: .agent)
             )
+        } else if isReplyDismissed(contextID: reply.contextId) {
+            // An unowned reply bypasses the reducer, so honor the dismissal here: release the
+            // wait without showing or speaking anything.
+            releaseAwaitingAgentResponseWithoutReply()
         } else {
             let spoken = sanitizedTextForSpeech(reply.displayText)
             finishAwaitingAgentResponse(visibleText: reply.displayText, spokenText: spoken, enforceMinimumProcessingDuration: true)

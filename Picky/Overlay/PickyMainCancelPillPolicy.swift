@@ -16,6 +16,14 @@ enum PickyMainCancelPillState: Equatable {
     case cancelled
 }
 
+/// The control beside the stop button that closes the reply while the work keeps running.
+enum PickyMainCancelReplyControl: Equatable {
+    case available
+    /// Briefly confirms the close in place of the control.
+    case dismissedConfirmation
+    case hidden
+}
+
 enum PickyMainTurnCancellationSource: String {
     case escapeDoubleTap
     case stopButton
@@ -83,6 +91,18 @@ enum PickyMainCancelPillPolicy {
     ) -> String? {
         activeMainTurnFollowUpSessionID
             ?? (shouldAbortVoiceFollowUpPickle ? voiceFollowUpSessionID : nil)
+    }
+
+    /// A stopped turn has nothing left to close. After the brief confirmation the control stays
+    /// away for the rest of the turn, so only the stop button remains while the work runs.
+    static func replyControl(
+        pillState: PickyMainCancelPillState,
+        isShowingDismissedConfirmation: Bool,
+        isReplyDismissed: Bool
+    ) -> PickyMainCancelReplyControl {
+        if pillState == .cancelled { return .hidden }
+        if isShowingDismissedConfirmation { return .dismissedConfirmation }
+        return isReplyDismissed ? .hidden : .available
     }
 
     static func stateAfterCancellationAttempt(succeeded: Bool) -> PickyMainCancelPillState {

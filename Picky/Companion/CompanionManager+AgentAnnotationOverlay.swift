@@ -205,6 +205,8 @@ extension CompanionManager {
         annotationSceneMonitor?.stop()
         activeAnnotationSceneIdentity = nil
         latestOverlayContextID = context.id
+        // A new main turn brings its own reply; the pill's close control follows it.
+        updateMainCancelPillPresentation()
         guideMode.noteMainContext(context)
         latestOverlayContextGeneration = 0
         latestAnnotationSceneBaseline = PickyAnnotationSceneBaseline.capture(from: context)
@@ -296,6 +298,10 @@ extension CompanionManager {
     }
 
     func shouldApplyOverlay(contextID: String?, generation: Int?) -> Bool {
+        if let contextID, isReplyDismissed(contextID: contextID) {
+            PickyLog.logger(.agentClient).debug("Dropping overlay for a dismissed reply context=\(contextID, privacy: .public)")
+            return false
+        }
         guard let contextID, let generation else {
             if latestOverlayContextID != nil {
                 PickyLog.logger(.agentClient).debug("Dropping overlay without a capture generation after a newer context was submitted")

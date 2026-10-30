@@ -10686,13 +10686,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stop main-agent response"
+            "value": "Stop main-agent work"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "메인 에이전트 응답 중지"
+            "value": "메인 에이전트 작업 중지"
           }
         }
       }
@@ -10702,13 +10702,29 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Main-agent response stopped"
+            "value": "Main-agent work stopped"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "메인 에이전트 응답이 중지됨"
+            "value": "메인 에이전트 작업이 중지됨"
+          }
+        }
+      }
+    },
+    "overlay.mainCancel.accessibility.dismissReply": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss reply. Work continues."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "응답 닫기. 작업은 계속 진행돼요"
           }
         }
       }
@@ -10718,13 +10734,29 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Press Escape again to stop main-agent response"
+            "value": "Press Escape again to stop main-agent work"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "메인 에이전트 응답을 중지하려면 esc를 한 번 더 누르세요"
+            "value": "메인 에이전트 작업을 중지하려면 esc를 한 번 더 누르세요"
+          }
+        }
+      }
+    },
+    "overlay.mainCancel.accessibility.replyDismissed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reply dismissed. Work continues."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "응답을 닫았어요. 작업은 계속 진행 중이에요"
           }
         }
       }
@@ -10745,18 +10777,34 @@
         }
       }
     },
-    "overlay.mainCancel.clickToStop": {
+    "overlay.mainCancel.dismissReply": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Click to stop"
+            "value": "Dismiss"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "클릭해서 응답 중지"
+            "value": "응답 닫기"
+          }
+        }
+      }
+    },
+    "overlay.mainCancel.dismissReplyHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hides voice and bubble. Work continues."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "음성과 말풍선만 닫고, 작업은 계속해요"
           }
         }
       }
@@ -10825,6 +10873,22 @@
         }
       }
     },
+    "overlay.mainCancel.replyDismissed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismissed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "응답 닫음"
+          }
+        }
+      }
+    },
     "overlay.mainCancel.stop": {
       "localizations": {
         "en": {
@@ -10836,7 +10900,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "응답 중지"
+            "value": "작업 중지"
           }
         }
       }

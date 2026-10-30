@@ -83,6 +83,10 @@ struct PickyInteractionState: Equatable, Codable {
     /// for the same sessionID and on `.sessionTerminated`. Codable with a default so older
     /// on-disk journals stay loadable.
     var pendingAgentRequestsBySession: [String: PickyPendingAgentRequest]
+    /// Main-turn contexts whose reply the user closed from the cancel pill, oldest first and
+    /// bounded. Reply, narration, and visual narration events for these contexts present
+    /// nothing; the turn itself still runs and settles normally.
+    var dismissedReplyContextIDs: [String]
 
     init(
         input: PickyInputPhase = .idle,
@@ -124,7 +128,8 @@ struct PickyInteractionState: Equatable, Codable {
         annotationTurnSettled: Bool = false,
         annotationArrivalSequence: Int = 0,
         lastDisplayMessage: PickyDisplayMessage? = nil,
-        pendingAgentRequestsBySession: [String: PickyPendingAgentRequest] = [:]
+        pendingAgentRequestsBySession: [String: PickyPendingAgentRequest] = [:],
+        dismissedReplyContextIDs: [String] = []
     ) {
         self.input = input
         self.output = output
@@ -166,6 +171,7 @@ struct PickyInteractionState: Equatable, Codable {
         self.annotationArrivalSequence = annotationArrivalSequence
         self.lastDisplayMessage = lastDisplayMessage
         self.pendingAgentRequestsBySession = pendingAgentRequestsBySession
+        self.dismissedReplyContextIDs = dismissedReplyContextIDs
     }
 
     init(from decoder: Decoder) throws {
@@ -211,6 +217,7 @@ struct PickyInteractionState: Equatable, Codable {
         self.lastDisplayMessage = try container.decodeIfPresent(PickyDisplayMessage.self, forKey: .lastDisplayMessage)
         // Older journals do not encode this field; treat absence as an empty map.
         self.pendingAgentRequestsBySession = try container.decodeIfPresent([String: PickyPendingAgentRequest].self, forKey: .pendingAgentRequestsBySession) ?? [:]
+        self.dismissedReplyContextIDs = try container.decodeIfPresent([String].self, forKey: .dismissedReplyContextIDs) ?? []
     }
 }
 

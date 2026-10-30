@@ -65,6 +65,14 @@ struct PickyDeviceControlExecutorTests {
         var clickOpensNewTab = false
         /// The engine keeps a tab target that is gone until the session is ended (measured 2026-10-30).
         var userChromeTargetStale = false
+        /// A click on "Go" opens a JavaScript confirm: the engine answers refused (measured 2026-10-30), the dialog stays.
+        var clickOpensDialog = false
+        private(set) var openDialog: String?
+        private(set) var dialogAnswers: [String] = []
+        /// Page reads while a dialog is open: a real one waits a minute, so the executor must never send one.
+        private(set) var readsDuringDialog = 0
+        /// The page also has a file input, a button that opens a file picker, and a scrollable list.
+        var pageHasFileInputAndList = false
         /// The address the page shows; a navigation goes there, or to `navigationLandsAt` (a sign-in redirect).
         private(set) var pageURL = "https://example.com/"
         var navigationLandsAt: String?
@@ -169,14 +177,38 @@ struct PickyDeviceControlExecutorTests {
                     "page": .object(["title": .string("Second page"), "url": .string("https://example.com/second")]),
                     "refs": .array([.object(["ref": .string("p7:1"), "role": .string("heading"), "name": .string("Second page")])]),
                 ])
+            case "get_browser_state" where arguments["tab_id"] != nil && openDialog != nil:
+                readsDuringDialog += 1
+                return refusal("page_unresponsive")
             case "get_browser_state":
+                var refs: [JSONValue] = [.object(["ref": .string("p1:1"), "role": .string("button"), "name": .string("Go"), "actions": .array([.string("click"), .string("pointer")])])]
+                if pageHasFileInputAndList {
+                    refs.append(.object(["ref": .string("p1:2"), "role": .string("button"), "name": .string("Choose file"), "actions": .array([.string("click"), .string("upload"), .string("pointer")])]))
+                    refs.append(.object(["ref": .string("p1:3"), "role": .string("button"), "name": .string("Attach"), "actions": .array([.string("click"), .string("pointer")])]))
+                    refs.append(.object(["ref": .string("p1:4"), "role": .string("generic"), "name": .string("Messages"), "actions": .array([.string("scroll")])]))
+                }
                 return ok([
                     "target_id": .string("target-1"),
                     "tabs": .array([.object(["tab_id": .string("tab-1"), "active": .bool(true)])]),
                     "snapshot": .object(["id": .string("p1"), "complete": .bool(true)]),
                     "page": .object(["title": .string("Page"), "url": .string(pageURL)]),
-                    "refs": .array([.object(["ref": .string("p1:1"), "role": .string("button"), "name": .string("Go")])]),
+                    "refs": .array(refs),
                 ])
+            case "browser_dialog" where arguments["action"] == .string("inspect"):
+                guard let openDialog else { return ok(["present": .bool(false)]) }
+                return ok(["present": .bool(true), "dialog_id": .string(openDialog), "kind": .string("confirm")])
+            case "browser_dialog":
+                guard let openDialog, arguments["dialog_id"] == .string(openDialog) else { return refusal("browser_action_unavailable") }
+                dialogAnswers.append(arguments["action"]?.stringValue ?? "")
+                self.openDialog = nil
+                return ok(["status": .string("ok")])
+            case "browser_click" where clickOpensDialog && arguments["ref"] == .string("p1:1"):
+                openDialog = "dialog-1"
+                return refusal("browser_input_trust_unavailable")
+            case "browser_set_input_files", "browser_pointer":
+                return ok(["effect": .string("unverifiable")])
+            case "scroll":
+                return ok(["effect": .string("unverifiable")])
             case "browser_click" where clickOpensNewTab && arguments["tab_id"] == .string("tab-1"):
                 userChromeActiveTab = "tab-2"
                 return ok(["effect": .string("unverifiable")])
@@ -369,6 +401,17 @@ struct PickyDeviceControlExecutorTests {
         }
     }
 
+    /// Stands in for the intercepted file picker of a Picky window: it runs the click and says what happened.
+    final class FakeFileChooser: PickyBrowserFileChooserUploading {
+        var opensPicker = true
+        private(set) var uploads: [(files: [String], pid: Int)] = []
+        func upload(_ files: [String], intoBrowserPID pid: Int, pageURL: String?, click: @escaping () async throws -> PickyCuaToolResult) async -> PickyBrowserFileChooserOutcome {
+            uploads.append((files, pid))
+            guard let clicked = try? await click() else { return .failed("click failed") }
+            return opensPicker ? .uploaded(click: clicked) : .noPicker
+        }
+    }
+
     final class SettingsBox {
         var value = PickyDeviceControlUserSettings()
     }
@@ -389,6 +432,7 @@ struct PickyDeviceControlExecutorTests {
         let front = FakeFront()
         let clock = FakeClock()
         let cookies = FakeCookieImporter()
+        let fileChooser = FakeFileChooser()
         var trusted = true
         var engineAvailable = true
         var guideActive = false
@@ -422,6 +466,7 @@ struct PickyDeviceControlExecutorTests {
                 frontApplication: { front.app },
                 mainWindowTitle: { _ in nil },
                 cookieImporter: cookies,
+                fileChooser: fileChooser,
                 activateApplication: { front.activate($0) },
                 sleep: { clock.seconds += TimeInterval($0.components.seconds) + TimeInterval($0.components.attoseconds) / 1e18 }
             )
@@ -1491,6 +1536,134 @@ struct PickyDeviceControlExecutorTests {
         #expect(result.steps[0].effect == .unverifiable)
         #expect(result.steps[0].detail?.contains("The tab is at https://accounts.example.org/signin") == true)
         #expect(result.steps[0].snapshot?.contains("accounts.example.org") == true)
+    }
+
+    // MARK: Page dialogs, files, scrolling, hovering
+
+    private var go: PickyDeviceControlTarget { .selector(.init(app: "com.google.Chrome", role: .button, name: "Go")) }
+
+    private func uploadFile() throws -> String {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("picky-upload-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent("report.pdf")
+        try Data("pdf".utf8).write(to: file)
+        return file.path
+    }
+
+    /// Measured 2026-10-30: a click that opens a JavaScript confirm comes back refused after 40 s, the dialog stays
+    /// open, and every page read waits a minute behind it. The executor reports the click as gone through, never
+    /// reads the stopped page, and answers the dialog with a dialog step.
+    @Test func aClickThatOpensAPageDialogSaysSoAndTheDialogStepAnswersIt() async throws {
+        let h = Harness()
+        h.world.clickOpensDialog = true
+        let executor = h.makeExecutor()
+        let clicked = await executor.run(request([.init(op: .open, url: "https://example.com/"), .init(op: .click, target: go)]))
+        #expect(clicked.steps[1].dispatched && clicked.steps[1].effect == .changed, "\(clicked.steps)")
+        #expect(clicked.steps[1].retrySafe == false)
+        #expect(clicked.steps[1].detail?.contains("JavaScript confirm dialog") == true)
+
+        let looked = await executor.run(request([.init(op: .snapshot, app: "com.google.Chrome")]))
+        #expect(looked.steps[0].next == .correctRequest && looked.steps[0].detail?.contains("\"op\":\"dialog\"") == true)
+        #expect(h.world.readsDuringDialog == 0)
+
+        let answered = await executor.run(request([.init(op: .dialog, app: "com.google.Chrome", action: .accept)]))
+        #expect(answered.steps[0].effect == .confirmed, "\(answered.steps)")
+        #expect(h.world.dialogAnswers == ["accept"])
+        #expect(answered.steps[0].snapshot?.contains("Go") == true)
+    }
+
+    @Test func theDialogStepRefusesWhenNoDialogIsOpen() async throws {
+        let h = Harness()
+        let executor = h.makeExecutor()
+        _ = await executor.run(request([.init(op: .open, url: "https://example.com/")]))
+        let result = await executor.run(request([.init(op: .dialog, app: "com.google.Chrome", action: .dismiss)]))
+        #expect(result.steps[0].next == .observeBeforeRetry)
+        #expect(h.world.dialogAnswers.isEmpty)
+    }
+
+    /// Files leave the Mac, so an upload asks with the files' names every time, even with Always allow on.
+    @Test func anUploadAsksWithTheFileNamesEveryTimeThenFillsTheFileInput() async throws {
+        let h = Harness()
+        h.world.pageHasFileInputAndList = true
+        h.userSettings = .init(alwaysAllow: true)
+        let file = try uploadFile()
+        let input = PickyDeviceControlTarget.selector(.init(app: "com.google.Chrome", role: .button, name: "Choose file"))
+        let result = await h.makeExecutor().run(request([.init(op: .open, url: "https://example.com/"), .init(op: .upload, target: input, files: [file])]))
+        #expect(result.status == .completed, "\(result.steps)")
+        #expect(h.approver.requests.map(\.kind) == [.upload(appName: "Chrome", fileNames: ["report.pdf"])])
+        let sent = try #require(h.world.calls.first { $0.tool == "browser_set_input_files" })
+        #expect(sent.args["files"] == .array([.string(file)]) && sent.args["ref"] == .string("p1:2"))
+    }
+
+    @Test func aDeclinedUploadSendsNoFile() async throws {
+        let h = Harness()
+        h.world.pageHasFileInputAndList = true
+        let file = try uploadFile()
+        let executor = h.makeExecutor()
+        _ = await executor.run(request([.init(op: .open, url: "https://example.com/")]))
+        h.approver.allow = false
+        let input = PickyDeviceControlTarget.selector(.init(app: "com.google.Chrome", role: .button, name: "Choose file"))
+        let result = await executor.run(request([.init(op: .upload, target: input, files: [file])]))
+        #expect(result.steps[0].next == .needsApproval)
+        #expect(h.world.count("browser_set_input_files") == 0)
+    }
+
+    @Test func anUploadFromAHiddenOrKeyFolderIsRefusedBeforeAsking() async throws {
+        let h = Harness()
+        h.world.pageHasFileInputAndList = true
+        let input = PickyDeviceControlTarget.selector(.init(app: "com.google.Chrome", role: .button, name: "Choose file"))
+        let result = await h.makeExecutor().run(request([.init(op: .upload, target: input, files: [NSHomeDirectory() + "/.ssh/id_ed25519"])]))
+        #expect(result.steps[0].next == .blockedTarget)
+        #expect(h.approver.requests.isEmpty && h.world.count("browser_set_input_files") == 0)
+    }
+
+    /// Slack and Notion attach through a hidden file input behind a button. In Picky's own window the button's
+    /// file picker is intercepted; in the user's window Picky holds no DevTools endpoint, so it is refused.
+    @Test func aButtonThatOpensAFilePickerUploadsInThePickyWindowOnly() async throws {
+        let h = Harness()
+        h.world.pageHasFileInputAndList = true
+        h.world.hasUserChrome = true
+        let file = try uploadFile()
+        let executor = h.makeExecutor()
+        let attach = PickyDeviceControlTarget.selector(.init(app: "com.google.Chrome", role: .button, name: "Attach"))
+        let picky = await executor.run(request([.init(op: .open, url: "https://example.com/"), .init(op: .upload, target: attach, files: [file])]))
+        #expect(picky.status == .completed, "\(picky.steps)")
+        #expect(h.fileChooser.uploads.map(\.files) == [[file]] && h.world.count("browser_click") == 1)
+
+        let userAttach = PickyDeviceControlTarget.selector(.init(app: "com.google.Chrome", window: "Bug reports", role: .button, name: "Attach"))
+        let user = await executor.run(request([.init(op: .upload, target: userAttach, files: [file])]))
+        #expect(user.steps[0].next == .correctRequest)
+        #expect(h.fileChooser.uploads.count == 1 && h.world.count("browser_click") == 1)
+    }
+
+    @Test func scrollingAWebAreaRunsWithoutAskingAndSaysWhenNothingMoved() async throws {
+        let h = Harness()
+        h.world.pageHasFileInputAndList = true
+        let list = PickyDeviceControlTarget.selector(.init(app: "com.google.Chrome", role: .other, name: "Messages"))
+        let result = await h.makeExecutor().run(request([.init(op: .open, url: "https://example.com/"), .init(op: .scroll, target: list, direction: .down)]))
+        let scroll = try #require(h.world.calls.first { $0.tool == "browser_pointer" })
+        #expect(scroll.args["action"] == .string("scroll") && scroll.args["delta_y"] == .number(600) && scroll.args["ref"] == .string("p1:4"))
+        // The fake list loads nothing more: the step says so and the run goes on.
+        #expect(result.status == .completed && result.steps[1].effect == .unverifiable)
+        #expect(result.steps[1].detail?.contains("Nothing new came into view") == true)
+        #expect(h.approver.requests.count == 1, "only the open asked")
+    }
+
+    @Test func scrollingAnAppWindowWithoutATargetScrollsByPages() async throws {
+        let h = Harness()
+        _ = await h.makeExecutor().run(request([.init(op: .scroll, app: FakeCuaWorld.bundleID, direction: .up, amount: 2)]))
+        let scroll = try #require(h.world.calls.first { $0.tool == "scroll" })
+        #expect(scroll.args["direction"] == .string("up") && scroll.args["by"] == .string("page") && scroll.args["amount"] == .number(2))
+        #expect(h.approver.requests.isEmpty)
+    }
+
+    @Test func hoverRestsOnAWebButtonAndIsRefusedElsewhere() async throws {
+        let h = Harness()
+        let executor = h.makeExecutor()
+        _ = await executor.run(request([.init(op: .open, url: "https://example.com/"), .init(op: .hover, target: go)]))
+        #expect(h.world.calls.contains { $0.tool == "browser_pointer" && $0.args["action"] == .string("hover") })
+        let native = await executor.run(request([.init(op: .hover, target: button())]))
+        #expect(native.steps[0].next == .correctRequest)
     }
 
     @Test func decliningTheAttachmentLeavesTheUsersBrowserUntouched() async throws {

@@ -26,6 +26,27 @@ enum PickyDeviceControlSafetyPolicy {
         "com.apple.systempreferences", "com.apple.keychainaccess", "com.apple.SecurityAgent", "com.apple.loginwindow",
     ]
 
+    /// Why these files may not be uploaded, or nil. Each must be an absolute path to a regular file (not a folder or
+    /// a link). Nothing hidden (a path part starting with "."), and nothing from keychains, browser profiles and
+    /// cookies, or Picky's and the engine's own data: those hold sign-ins and keys, not documents a page asks for.
+    static func uploadRefusal(_ files: [String], home: String = NSHomeDirectory(), fileManager: FileManager = .default) -> String? {
+        let guarded = [
+            "Library/Keychains", "Library/Cookies", "Library/Application Support/Google/Chrome",
+            "Library/Application Support/BraveSoftware", "Library/Application Support/Microsoft Edge",
+            "Library/Application Support/Picky", "Library/Application Support/CuaDriver",
+        ].map { (home as NSString).appendingPathComponent($0) + "/" }
+        for file in files {
+            guard file.hasPrefix("/") else { return "\(file) is not an absolute path." }
+            let path = (file as NSString).standardizingPath
+            if path.split(separator: "/").contains(where: { $0.hasPrefix(".") }) || guarded.contains(where: { path.hasPrefix($0) }) {
+                return "Picky does not upload \(path): it is hidden, or holds sign-ins or keys (keychains, browser profiles, Picky's own data)."
+            }
+            guard let type = try? fileManager.attributesOfItem(atPath: path)[.type] as? FileAttributeType else { return "\(path) does not exist." }
+            guard type == .typeRegular else { return "\(path) is not a regular file (a folder or a link)." }
+        }
+        return nil
+    }
+
     static func route(forBundleID bundleID: String) -> PickyDeviceControlRoute {
         browserBundleIDs.contains(bundleID) ? .browser : .accessibility
     }

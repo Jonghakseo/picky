@@ -824,7 +824,7 @@ device
 The request body is JSON: { "steps": [ ... ], "limits": { "maxDurationMs": 60000 } } (limits is optional, at most 300000).
   { "steps": [ { "op": "snapshot", "app": "com.apple.TextEdit" },
                { "op": "click", "target": { "app": "com.apple.TextEdit", "role": "button", "name": "Save" } } ] }
-Steps (at most 32), with their fields (? is optional; unknown fields are rejected):
+Steps (at most 32), with their fields (? is optional; unknown fields are rejected). scroll and hover run without asking:
   snapshot  app, window?, query?, max?
   read      target
   wait_for  target, gone?, value?, timeoutMs?
@@ -837,6 +837,11 @@ Steps (at most 32), with their fields (? is optional; unknown fields are rejecte
   open      url (Picky's own browser window), app (launch it), or url with a browser app and window? (the
             tab in front of the user's signed-in window goes to the address)
   confirm   label
+  dialog    app, window?, action (accept | dismiss), text? (answers a web page's alert, confirm, or prompt)
+  upload    target, files (absolute paths; a row marked [upload], or in Picky's window a button that opens a
+            file picker; asks the user with the file names every time)
+  scroll    target (a row marked [scroll]) or app and window?, direction (up | down | left | right), amount?
+  hover     target (a web button or link)
 A target is a ref copied from a snapshot ({ "ref": "w<window>:s<snapshot>:<row>" }) or
 { "app", "window"?, "role"?, "name"?, "nameContains"?, "id"?, "index"? }. A row with no name of its own is named by the text
 inside it, so target it with nameContains. To open a list item, click it and then send key enter; use "action": "open" only if that does not work.

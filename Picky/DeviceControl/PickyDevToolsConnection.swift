@@ -3,7 +3,7 @@
 //  Picky
 //
 //  A minimal Chrome DevTools Protocol client for the one thing Cua has no tool for: the DevTools endpoint of a
-//  browser Picky itself launched (design 8.5.3). It sends a command and waits for its answer, and keeps
+//  browser Picky itself launched (design 8.5.3 and 8.5.5). It sends a command and waits for its answer, and keeps
 //  the events that arrive meanwhile for `waitForEvent`. Never used on the user's own browser.
 //
 
@@ -97,6 +97,71 @@ final class PickyDevToolsConnection {
             if let closedReason { throw Failure(message: "DevTools closed the connection: \(closedReason)") }
             if Date() >= limit { return nil }
             try await Task.sleep(for: .milliseconds(20))
+        }
+    }
+}
+
+// MARK: - File pickers
+
+enum PickyBrowserFileChooserOutcome: Equatable {
+    /// The picker opened for the click and took the files; the click's own answer, for grading.
+    case uploaded(click: PickyCuaToolResult)
+    /// The click went through but opened no file picker.
+    case noPicker
+    case clickRefused(PickyCuaToolResult)
+    /// Not a Picky window: Picky holds no DevTools endpoint of the user's own browser.
+    case unsupported
+    case failed(String)
+}
+
+/// Clicks an element with the page's file picker intercepted, and gives the files to the input the picker was for.
+@MainActor
+protocol PickyBrowserFileChooserUploading: AnyObject {
+    func upload(_ files: [String], intoBrowserPID pid: Int, pageURL: String?, click: @escaping () async throws -> PickyCuaToolResult) async -> PickyBrowserFileChooserOutcome
+}
+
+/// `Page.setInterceptFileChooserDialog`, the click, `Page.fileChooserOpened`, then `DOM.setFileInputFiles` on the
+/// input it names. Measured 2026-10-30 on a hidden `<input type=file>` behind a button: no panel opened, the click
+/// answered in 0.13 s, and the page received the file.
+@MainActor
+final class PickyBrowserFileChooserUploader: PickyBrowserFileChooserUploading {
+    var pickerWait: TimeInterval = 5
+
+    func upload(_ files: [String], intoBrowserPID pid: Int, pageURL: String?, click: @escaping () async throws -> PickyCuaToolResult) async -> PickyBrowserFileChooserOutcome {
+        guard let endpoint = PickyChromeCookieImporter.devToolsEndpoint(ofPID: pid) else { return .failed("The Picky browser window has no DevTools endpoint.") }
+        let connection = PickyDevToolsConnection(endpoint: endpoint)
+        defer { connection.close() }
+        do {
+            let targets = (try await connection.send("Target.getTargets")["targetInfos"] as? [[String: Any]] ?? []).filter { $0["type"] as? String == "page" }
+            guard let page = targets.first(where: { $0["url"] as? String == pageURL }) ?? (targets.count == 1 ? targets.first : nil),
+                  let targetID = page["targetId"] as? String else { return .failed("The page could not be found in the Picky browser window.") }
+            guard let session = try await connection.send("Target.attachToTarget", ["targetId": targetID, "flatten": true])["sessionId"] as? String else {
+                return .failed("The page could not be reached through DevTools.")
+            }
+            try await connection.send("Page.enable", sessionId: session)
+            try await connection.send("Page.setInterceptFileChooserDialog", ["enabled": true], sessionId: session)
+            let outcome: PickyBrowserFileChooserOutcome
+            let clicked = try await click()
+            if clicked.isError {
+                outcome = .clickRefused(clicked)
+            } else if let opened = try await connection.waitForEvent("Page.fileChooserOpened", sessionId: session, timeout: pickerWait),
+                      let node = opened["backendNodeId"] as? Int {
+                if opened["mode"] as? String == "selectSingle", files.count > 1 {
+                    outcome = .failed("This file input takes one file at a time.")
+                } else {
+                    try await connection.send("DOM.setFileInputFiles", ["files": files, "backendNodeId": node], sessionId: session)
+                    outcome = .uploaded(click: clicked)
+                }
+            } else {
+                outcome = .noPicker
+            }
+            try? await connection.send("Page.setInterceptFileChooserDialog", ["enabled": false], sessionId: session)
+            try? await connection.send("Target.detachFromTarget", ["sessionId": session])
+            return outcome
+        } catch let failure as PickyDevToolsConnection.Failure {
+            return .failed(failure.message)
+        } catch {
+            return .failed("DevTools refused the upload (\(error.localizedDescription))")
         }
     }
 }

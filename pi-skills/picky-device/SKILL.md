@@ -69,6 +69,10 @@ A **target** is `{ "ref": "w<window>:s<snapshot>:<row>" }` copied from a snapsho
 | `menu` | `app`, `path` (for example `["File","Export as PDF…"]`) |
 | `open` | `url` (Picky's own browser window), `app` (launch it), or `url` with a browser `app` and `window?` (the tab in front of the user's window goes there) |
 | `confirm` | `label` (always asks the user, even when input is always allowed) |
+| `dialog` | `app`, `window?`, `action` (accept, dismiss), `text?` (a prompt's answer): answers a web page's own alert, confirm, or prompt. While one is open the page is stopped and every other step in that tab says so. A confirm usually guards a delete or a send: accept only what the user asked for |
+| `upload` | `target`, `files` (1 to 10 absolute paths): a row marked `[upload]`, or in Picky's own window the button that opens a file picker. Asks the user with the file names every time; files from hidden folders, keychains, browser profiles, or Picky's data are refused |
+| `scroll` | `target` (a row marked `[scroll]`) or `app` (and `window?`), `direction` (up, down, left, right), `amount?` (1 to 20 steps, default 3). Runs without asking; "Nothing new came into view" means the end |
+| `hover` | `target`: rests the pointer on a web button or link (web pages only). Runs without asking |
 
 Unknown fields are rejected. Add an `expect` or `read` after an input when the outcome matters.
 

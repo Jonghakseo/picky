@@ -41,3 +41,5 @@ python3 tools/ax-control-poc/cua-compare.py --cua <cua-driver> --socket /tmp/cua
 - `cua-compare.py`: 픽스처(네이티브, WKWebView), 숨긴 앱, `--chrome`이면 임시 프로필 Chrome까지 같은 시나리오를 돌리고, 단계마다 "실제로 적용됐는가, Cua가 뭐라고 보고했는가, 맨 앞 앱·커서가 그대로였는가, 사용자 입력이 섞였는가"를 표로 낸다.
 - Chrome 브라우저 도구(CDP) 경로는 `browser_navigate`가 `file://`을 받지 않아 픽스처를 `python3 -m http.server`로 띄워 손으로 돌렸다(2.6절 표의 마지막 열).
 - 끝나면 `end_session`, 데몬 종료, 픽스처와 HTTP 서버 종료를 확인한다. Cua는 `~/.cua-driver`와 `~/Library/{Caches,Application Support}/CuaDriver`를 남긴다.
+
+`ops.html`은 웹 페이지 동작(confirm 대화상자, 보이는/숨은 파일 입력, 스크롤하면 더 불러오는 목록) 실측용이다. `python3 -m http.server`로 띄우고 `PickyDeviceControlLiveTests`의 `PICKY_LIVE_OPS_URL`로 넘긴다(design 8.5.5).

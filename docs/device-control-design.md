@@ -477,6 +477,19 @@ Step   = { op: "snapshot", app: string, window?: string, query?: string, max?: n
 - **브라우저 사용 구분.** 규칙은 이제 사이트 작업을 `open url`(Picky 창, 그 사이트의 Chrome 쿠키를 받음)로 하게 한다. 사용자 창 연결은 작업 대상이 사용자가 지금 보는 페이지일 때만 쓴다. Picky 창에는 허용 창, 창 고르기, 탭 꼬임이 없고 사용자 탭도 건드리지 않는다.
 - **아직 없는 것(근거가 생기면 다룬다).** 스크롤 동작(대상 요소는 실행기가 알아서 보이게 한다), 페이지가 띄우는 JavaScript `alert`/`confirm` 처리(Cua `browser_dialog`), 마우스 올리기와 끌기(Cua `browser_pointer`), 파일 올리기(`browser_set_input_files`)가 없다. 이번 기록에서는 이 기능이 없어서 막힌 호출이 없었다.
 
+### 8.5.5 페이지 대화상자, 파일 올리기, 스크롤, 마우스 올리기 (2026-10-30)
+
+계기: 8.5.4 검토 뒤 사용자가 곧 필요해질 기능을 미리 만들어 두라고 했다. 웹 작업에서 흔한 네 가지를 넣었다. 끌기(칸반 보드)는 뺐다. 모두 Cua 0.38.0 별도 데몬과 격리 Chrome, `tools/ax-control-poc/ops.html`(confirm 버튼, 보이는/숨은 파일 입력, 마우스를 올려야 나타나는 버튼, 스크롤하면 더 불러오는 목록)로 실측했다.
+
+- **`dialog`(app, window?, action accept|dismiss, text?).** 웹 페이지의 alert, confirm, prompt, 떠나기 확인에 답한다(Cua `browser_dialog`). 실측해 보니 confirm을 여는 클릭은 Cua가 브라우저를 20~40초 붙잡은 뒤 `effect:"refused"`, `error.code: browser_input_trust_unavailable`로 답한다. 클릭은 실제로 들어가 대화상자가 떠 있다. 그 동안에는 다른 세션의 호출도 줄을 서고, `dom_event` 경로도 20초가 걸린다. 대화상자가 떠 있으면 페이지 읽기는 60초 넘게 멈춘다. 그래서 브라우저 입력이 거절로 끝나면 대화상자를 조회하고, 떠 있으면 "클릭은 들어갔고 대화상자가 답을 기다린다"(`changed`, `retrySafe` false)로 보고한다. 페이지를 읽기 전에도 늘 대화상자를 먼저 조회하고(0.1초), 떠 있으면 `correct_request`로 `dialog` 단계를 안내한다. 조회는 대화상자 종류만 주고 메시지는 주지 않는다. 브라우저 호출의 시간 제한은 이 대기를 넘기도록 45초다(`browserInputTimeout`). 답하기는 입력이라 실행 승인을 따른다.
+- **`upload`(target, files 1~10개 절대 경로).** `[upload]`가 붙은 행(파일 입력)은 Cua `browser_set_input_files`로 넣는다. `display:none`인 숨은 입력은 스냅샷에 나오지 않고, 그 입력을 여는 버튼에는 `upload`가 없다. Slack, Notion의 첨부가 이 방식이다. Picky 창에서는 Picky가 DevTools 엔드포인트를 갖고 있으므로, `Page.setInterceptFileChooserDialog`를 켠 채 버튼을 누르고, `Page.fileChooserOpened`가 가리키는 입력에 `DOM.setFileInputFiles`로 넣는다. macOS 파일 패널은 뜨지 않고 클릭은 0.13초에 끝났다. 사용자 창에서는 그 엔드포인트가 없어서 `[upload]` 행만 받는다. 파일은 Mac 밖으로 나가므로 "항상 허용"이나 작업 허용과 상관없이 매번 파일 이름을 보여 주며 묻는다(승인 종류 `.upload`). 숨긴 경로(마디가 `.`으로 시작), 키체인, 쿠키, 브라우저 프로필, Picky와 엔진 데이터, 폴더, 링크, 없는 파일은 묻기 전에 거절한다(`PickyDeviceControlSafetyPolicy.uploadRefusal`).
+- **`scroll`(target 또는 app·window?, direction, amount? 1~20).** 웹 페이지에서는 `[scroll]`이 붙은 행에 Cua `browser_pointer` scroll(한 단계 200px)을 보낸다. 대상이 없으면 페이지 자체, 아니면 하나뿐인 스크롤 영역에 보낸다. 앱 창에서는 Cua `scroll`을 쓴다(대상이 있으면 그 요소 위의 휠, 없으면 페이지 단위 키). 보기를 옮길 뿐이라 승인 없이 돈다(`needsApproval` false). 아무 것도 새로 보이지 않으면 `unverifiable`과 "the area may be at its end"를 주고 실행은 계속된다. 이름 없는 스크롤 영역도 `[scroll]`로 스냅샷에 나온다.
+- **`hover`(target).** 웹 페이지의 버튼과 링크(`pointer` 동작이 있는 행) 위에 Cua `browser_pointer` hover를 보낸다. 다른 앱에서는 사용자 포인터를 움직이게 되므로 거절한다. Cua는 일반 텍스트나 div 행에는 hover를 허용하지 않고 좌표도 주지 않는다. 그래서 메시지 행에 마우스를 올려야 나타나는 버튼은 아직 다룰 수 없다. 승인 없이 돈다.
+- **포커스는 원인이 아니었다.** 같은 클릭을 격리 Chrome이 맨 앞일 때, Finder가 맨 앞일 때 각각 0.1초 만에 성공했다. 40초 대기는 대화상자 때문이다.
+- **DevTools 연결(`PickyDevToolsConnection`).** 쿠키 넣기(8.5.3)와 파일 선택 가로채기가 같이 쓴다. 앱 안에서 실측하며 세 가지를 고쳤다. (1) 명령은 텍스트 프레임으로 보낸다. 바이너리 프레임을 받으면 Chrome이 연결을 닫는다. 8.5.3의 쿠키 넣기는 이 문제로 앱에서 실패했을 것이다. (2) 받기는 첫 보내기 뒤에 시작한다. 핸드셰이크 전 `receive()`는 "socket is not connected"로 바로 끝난다. (3) 받기는 하나의 읽기 작업이 계속하며 편지함에 쌓는다. `receive()`는 Swift 작업을 취소해도 끝나지 않아서, 시간 제한과 경쟁시키면 대기가 걸린다. 앱 안에서 테스트 쿠키를 넣고 다시 읽는 확인을 라이브 테스트에 넣었다.
+- **구조.** 브라우저 세션 관리(Picky 창, 사용자 창 연결, 허용 창 대기, 쿠키, 유휴 정리, 대화상자, 파일 선택)는 `PickyDeviceControlBrowserSessions`로 옮겼다. 실행기는 단계, 승인, 판정, 엔진 연결을 갖고, 필요한 것만 의존성으로 넘긴다. 이름만 바꾼 확장 파일로 파일 크기 규칙을 피하지 않았다.
+- **라이브 테스트.** `PickyDeviceControlLiveTests.answersDialogsUploadsAndScrollsInThePickyBrowserThroughARealDaemon`. 데몬 소켓과 `PICKY_LIVE_OPS_URL`(`ops.html`을 로컬 HTTP로 띄운 주소), `PICKY_LIVE_UPLOAD_FILE`을 넘긴다.
+
 ### 8.6 CLI (2단계)
 
 ```

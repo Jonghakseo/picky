@@ -125,6 +125,10 @@ describe("buildPickyRuntimeContract", () => {
     expect(contract).toContain("use `open` with `url`, `app`, and `window`");
     expect(contract).toContain("once you have the id, give it as `window`");
     expect(contract).toContain("`open` with a url prints the page it opened");
+    // 2026-10-30: page dialogs stop the page; uploads ask every time; scroll and hover run without asking.
+    expect(contract).toContain("nothing else works in that tab until a `dialog` step answers it");
+    expect(contract).toContain("Picky asks the user every time and names the files");
+    expect(contract).toContain("`scroll` moves a list or page without asking the user");
     expect(contract).toContain("never `bash_async`");
     expect(contract).toContain("no bash timeout under 200 seconds");
     expect(contract).toContain("On `needs_approval` the user said no: do not retry");

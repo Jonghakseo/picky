@@ -16,6 +16,8 @@ struct PickyDeviceControlApprovalRequest: Equatable, Sendable {
         case operate
         /// A `confirm` step: stop here until the user says go.
         case confirm(label: String)
+        /// An `upload` step: these files leave the Mac for the web page in that app. Asked every time.
+        case upload(appName: String, fileNames: [String])
     }
 
     /// Longest the user is given to answer, summed over every ask of one run. The daemon's own wait
@@ -186,7 +188,7 @@ enum PickyDeviceControlFrontRestorePolicy {
     /// `open` is excluded on purpose: its purpose is to bring something up.
     static func restores(op: PickyDeviceControlOp) -> Bool {
         switch op {
-        case .click, .set, .type, .key, .menu: true
+        case .click, .set, .type, .key, .menu, .dialog, .upload, .scroll, .hover: true
         case .open, .snapshot, .read, .waitFor, .expect, .confirm: false
         }
     }

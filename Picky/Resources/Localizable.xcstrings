@@ -47524,6 +47524,40 @@
         }
       }
     },
+    "deviceControl.upload.description": {
+      "comment": "Approval panel description for uploading files to a web page; the file names follow on their own lines.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you allow, these files are sent to the web page open in that window:"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "허용하면 아래 파일이 그 창에 열린 웹 페이지로 전송돼요."
+          }
+        }
+      }
+    },
+    "deviceControl.upload.title": {
+      "comment": "Approval panel title when something asks Picky to upload files to a web page. Asked for every upload. %1$@ is who asked (a Pickle name or 'Pi terminal'), %2$@ the browser.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ asked to upload files to %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@에서 %2$@에 파일 업로드를 요청했어요"
+          }
+        }
+      }
+    },
     "deviceControl.confirm.continue": {
       "comment": "Option: let the paused step run.",
       "localizations": {

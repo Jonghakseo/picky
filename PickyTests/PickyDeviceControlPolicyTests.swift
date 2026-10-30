@@ -270,6 +270,43 @@ struct PickyDeviceControlPolicyTests {
         ], matching: "140350") != .none)
     }
 
+    @Test func uploadsTakeOnlyRegularFilesOutsideHiddenAndKeyFolders() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("picky-home-\(UUID().uuidString)", isDirectory: true).path
+        defer { try? FileManager.default.removeItem(atPath: home) }
+        func make(_ relative: String) throws -> String {
+            let path = (home as NSString).appendingPathComponent(relative)
+            try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: URL(fileURLWithPath: path))
+            return path
+        }
+        let refusal = { (files: [String]) in PickyDeviceControlSafetyPolicy.uploadRefusal(files, home: home) }
+        #expect(refusal([try make("Documents/report.pdf")]) == nil)
+        #expect(refusal([try make(".ssh/id_ed25519")]) != nil)
+        #expect(refusal([try make("Documents/.env")]) != nil)
+        #expect(refusal([try make("Library/Application Support/Google/Chrome/Default/Cookies")]) != nil)
+        #expect(refusal([try make("Library/Keychains/login.keychain-db")]) != nil)
+        #expect(refusal([home + "/Documents"]) != nil, "a folder")
+        #expect(refusal([home + "/missing.pdf"]) != nil)
+        #expect(refusal(["Documents/report.pdf"]) != nil, "relative")
+        let link = home + "/link.pdf"
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: home + "/Documents/report.pdf")
+        #expect(refusal([link]) != nil, "a link")
+    }
+
+    @Test func snapshotRowsShowWhatAWebRowTakesBesidesAClick() {
+        let rows = [
+            PickyDeviceControlElement(row: 1, nativeRole: "button", role: .button, name: "Choose file", actions: ["click", "upload", "pointer"]),
+            PickyDeviceControlElement(row: 2, nativeRole: "generic", role: .other, name: "Messages", actions: ["scroll"]),
+            // Measured 2026-10-30: a page's scrollable list is an unnamed group, and it was left out.
+            PickyDeviceControlElement(row: 3, nativeRole: "generic", role: .other, actions: ["scroll"]),
+            PickyDeviceControlElement(row: 4, nativeRole: "generic", role: .other),
+        ]
+        let text = PickyDeviceControlSnapshotRenderer.render(windowID: 3, snapshotID: "s00000001", title: nil, elements: rows, query: nil, max: nil, truncated: false)
+        #expect(text.contains("w3:s00000001:1 button \"Choose file\" [upload]"))
+        #expect(text.contains("w3:s00000001:2 other \"Messages\" [scroll]"))
+        #expect(text.contains("w3:s00000001:3 other [scroll]") && !text.contains(":4 "))
+    }
+
     @Test func aPageHasArrivedOnlyOnTheRequestedSite() {
         let arrived = PickyDeviceControlGrading.pageArrived
         #expect(arrived("https://app.slack.com/a", "https://app.slack.com/a", nil, false))
@@ -336,6 +373,12 @@ struct PickyDeviceControlPolicyTests {
         "refusal":{"code":"browser_consent_required","message":"Cua is not attached to this browser window yet."}}}}
         """)
         #expect(unflagged.isError && unflagged.code == "browser_consent_required")
+        // Measured 2026-10-30: a click that opened a page dialog came back with only `effect` and `error`.
+        let unfinished = try result("""
+        {"ok":true,"result":{"content":[],"structuredContent":{"effect":"refused","error":{"code":"browser_input_trust_unavailable",
+        "hint":"trusted Input route failed (CDP Input.dispatchMouseEvent timed out after 20s)"}}}}
+        """)
+        #expect(unfinished.isError && unfinished.code == "browser_input_trust_unavailable" && unfinished.message.contains("timed out"))
         let plain = try result(#"{"ok":true,"result":{"content":[],"isError":true,"structuredContent":{"code":"window_id_not_found"}}}"#)
         #expect(plain.code == "window_id_not_found")
         #expect(throws: PickyCuaDriverError.engineError("boom")) { try PickyCuaDriverClient.decodeReply(Data(#"{"ok":false,"error":"boom"}"#.utf8)) }

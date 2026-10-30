@@ -45,12 +45,13 @@ enum PickyDeviceControlGrading {
     }
 
     /// The words a step's `detail` adds for an effect the caller should know about.
-    static func detail(for effect: PickyDeviceControlEffect) -> String? {
+    static func detail(for effect: PickyDeviceControlEffect, op: PickyDeviceControlOp? = nil) -> String? {
         switch effect {
-        case .suspectedNoop: "The window did not change after the action."
-        case .unverifiable: "The action was sent; its effect could not be checked from the window."
-        case .partial: "The action may have been applied only in part."
-        default: nil
+        case .suspectedNoop: return "The window did not change after the action."
+        case .unverifiable where op == .scroll: return "Nothing new came into view; the area may be at its end."
+        case .unverifiable: return "The action was sent; its effect could not be checked from the window."
+        case .partial: return "The action may have been applied only in part."
+        default: return nil
         }
     }
 
@@ -71,7 +72,7 @@ enum PickyDeviceControlGrading {
     /// Operations whose repetition leaves the same state: writing a value, replacing text.
     static func isIdempotent(_ op: PickyDeviceControlOp, replace: Bool?) -> Bool {
         switch op {
-        case .set: true
+        case .set, .hover, .upload: true
         case .type: replace == true
         default: false
         }
@@ -80,7 +81,9 @@ enum PickyDeviceControlGrading {
     /// Effects of these operations often live outside the window tree (a saved file, a changed
     /// setting), so "no visible change" does not mean nothing happened.
     static func effectMayBeInvisible(_ op: PickyDeviceControlOp) -> Bool {
-        op == .key || op == .menu
+        // A scroll at the end of its area, a hover over a plain button, and files in a hidden input change nothing
+        // the window shows.
+        op == .key || op == .menu || op == .scroll || op == .hover || op == .upload
     }
 
     static func grade(

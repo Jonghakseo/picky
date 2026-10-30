@@ -156,7 +156,6 @@ private struct PickyInstantPopoverAnchor<Content: View>: NSViewRepresentable {
                 activeIdentity = options.presentationIdentity()
                 popover.appearance = view.effectiveAppearance
                 host?.rootView = content()
-                resizeToFit()
             } else {
                 showIfNeeded(in: view)
             }
@@ -168,22 +167,19 @@ private struct PickyInstantPopoverAnchor<Content: View>: NSViewRepresentable {
             generation += 1
             activeIdentity = presentationIdentity?()
             let host = PickyInstantPopoverHostingController(rootView: content())
+            // The hosting controller's preferred size is the popover's only
+            // size source. Do not also assign `popover.contentSize` from a
+            // separate measurement: a fixed proposal such as `sizeThatFits`
+            // lets a `ScrollView` with `maxHeight` grow past its ideal height,
+            // so every content update grew the window and AppKit shrank it
+            // back. The anchor-centred window moved under a still pointer and
+            // hover jumped to a row the pointer was not on.
             host.sizingOptions = [.preferredContentSize]
             host.onCancel = { [weak self] in self?.popover.close() }
             self.host = host
             popover.appearance = view.effectiveAppearance
             popover.contentViewController = host
-            resizeToFit()
             popover.show(relativeTo: view.bounds, of: view, preferredEdge: arrowEdge.nsRectEdge)
-        }
-
-        private func resizeToFit() {
-            guard let host else { return }
-            let size = host.sizeThatFits(in: CGSize(width: 640, height: 700))
-            if size.width.isFinite, size.height.isFinite,
-               size.width > 0, size.height > 0, popover.contentSize != size {
-                popover.contentSize = size
-            }
         }
 
         func popoverDidClose(_ notification: Notification) {

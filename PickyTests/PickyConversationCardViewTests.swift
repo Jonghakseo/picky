@@ -1070,18 +1070,13 @@ struct PickyConversationCardViewTests {
         #expect(PickyConversationLiveStepPresentation(projection: projection) == nil)
     }
 
-    @Test func focusStackNavigationUsesTheCanonicalQuestionAndOneExternalLatestAction() {
+    @Test func focusStackNavigationUsesTheCanonicalQuestionAndOneLatestAction() {
         let request = extensionUiRequest()
         let messages = [
             message("old-question", kind: .agentQuestion, question: extensionUiRequest()),
             message("pending-question", kind: .agentQuestion, question: request),
         ]
-        let unpinned = PickyConversationViewportState(isPinnedToBottom: false, hasUnreadContent: false)
-
         #expect(PickyConversationLiveStepNavigationPolicy.questionMessageID(messages: messages, requestID: request.id) == "pending-question")
-        #expect(PickyConversationLiveStepNavigationPolicy.showsExternalLatest(status: .running, viewport: unpinned))
-        #expect(!PickyConversationLiveStepNavigationPolicy.showsExternalLatest(status: .waiting_for_input, viewport: unpinned))
-        #expect(!PickyConversationLiveStepNavigationPolicy.showsExternalLatest(status: .running, viewport: .pinned))
 
         var navigation = PickyConversationNavigationRequest()
         navigation.request(.question(requestID: request.id))
@@ -1255,6 +1250,255 @@ struct PickyConversationCardViewTests {
             distanceFromBottom <= PickyConversationScrollPolicy.bottomPinThreshold,
             "first frame showed offset \(visible) of \(documentHeight)"
         )
+    }
+
+    /// A reader following the end must be able to read a long reply from its
+    /// first line. The list follows a new message only until its top reaches
+    /// the viewport top; it used to jump straight to the reply's last line.
+    /// Stopping there must not move the transcript either: a "running below"
+    /// row above it would push the text down under the reader.
+    @Test func longArrivingReplyStopsAtItsFirstLineWithoutShiftingTheTranscript() async throws {
+        guard #available(macOS 15.0, *) else { return }
+        let viewModel = makeViewModel()
+        let earlier = [
+            message("u-read", kind: .userText, text: "Question"),
+            message("a-read", kind: .agentText, text: String(repeating: "Already read line\n", count: 40)),
+        ]
+        var viewportHeights: [CGFloat] = []
+        func card(_ messages: [PickySessionMessage]) -> PickyConversationCardView {
+            PickyConversationCardView(
+                viewModel: viewModel,
+                session: makeConversationSession(status: .running, messages: messages),
+                maxHeight: 900,
+                fixedHeight: 640,
+                onConversationViewportHeightChange: { viewportHeights.append($0) }
+            )
+        }
+        let host = NSHostingView(rootView: card(earlier))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: PickyHUDDockLayout.detailWidth, height: 640),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.close() }
+
+        // Yield the main actor instead of spinning a nested run loop: the list
+        // defers its scrolls with `DispatchQueue.main.async`, which a nested
+        // loop inside this main-queue test job never drains.
+        func settle() async throws {
+            for _ in 0..<40 {
+                host.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(20))
+            }
+        }
+        func transcript() throws -> (fromTop: CGFloat, fromBottom: CGFloat, document: CGFloat, viewport: CGFloat, frameInWindow: NSRect) {
+            let scrollView = try #require(descendantScrollViews(in: host).max {
+                ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0)
+            })
+            let document = try #require(scrollView.documentView)
+            let visible = scrollView.documentVisibleRect
+            let height = document.frame.height
+            let fromTop = document.isFlipped ? visible.minY : height - visible.maxY
+            return (fromTop, height - visible.height - fromTop, height, visible.height,
+                    scrollView.convert(scrollView.bounds, to: nil))
+        }
+
+        try await settle()
+        let before = try transcript()
+        #expect(before.document > before.viewport, "fixture must overflow the viewport")
+        #expect(before.fromBottom <= PickyConversationScrollPolicy.bottomPinThreshold)
+        let viewportBefore = try #require(viewportHeights.last)
+        let heightReportsBefore = viewportHeights.count
+
+        host.rootView = card(earlier + [
+            message("a-new", kind: .agentText, text: String(repeating: "New reply line\n", count: 200)),
+        ])
+        try await settle()
+        let after = try transcript()
+
+        // The reply begins just below what was on screen, so landing on its
+        // first line moves forward by less than one viewport. Jumping to its
+        // last line moved thousands of points.
+        #expect(after.fromTop > before.fromTop, "did not advance: \(before.fromTop) -> \(after.fromTop)")
+        #expect(after.fromTop <= before.fromTop + before.viewport, "skipped the reply's start: \(before.fromTop) -> \(after.fromTop)")
+        #expect(after.fromBottom > after.viewport, "jumped to the reply's end")
+        #expect(abs(after.frameInWindow.minY - before.frameInWindow.minY) <= 0.5
+            && abs(after.frameInWindow.height - before.frameInWindow.height) <= 0.5,
+            "transcript moved from \(before.frameInWindow) to \(after.frameInWindow)")
+        let heightsAfter = viewportHeights[heightReportsBefore...]
+        #expect(heightsAfter.allSatisfy { abs($0 - viewportBefore) <= 0.5 }, "viewport heights after reply \(Array(heightsAfter))")
+    }
+
+    /// A reader who scrolled up keeps their place when a reply arrives, and
+    /// the transcript keeps its frame: the "running below" action is an
+    /// overlay, not a row inserted above the text being read.
+    @Test func scrolledUpReaderKeepsTheirPlaceWhenAReplyArrives() async throws {
+        guard #available(macOS 15.0, *) else { return }
+        let viewModel = makeViewModel()
+        let earlier = [
+            message("u-read", kind: .userText, text: "Question"),
+            message("a-read", kind: .agentText, text: String(repeating: "Already read line\n", count: 40)),
+        ]
+        func card(_ messages: [PickySessionMessage]) -> PickyConversationCardView {
+            PickyConversationCardView(
+                viewModel: viewModel,
+                session: makeConversationSession(status: .running, messages: messages),
+                maxHeight: 900,
+                fixedHeight: 640
+            )
+        }
+        let host = NSHostingView(rootView: card(earlier))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: PickyHUDDockLayout.detailWidth, height: 640),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.close() }
+        func settle() async throws {
+            for _ in 0..<40 {
+                host.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(20))
+            }
+        }
+        func transcript() throws -> (fromTop: CGFloat, frameInWindow: NSRect) {
+            let scrollView = try #require(descendantScrollViews(in: host).max {
+                ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0)
+            })
+            let document = try #require(scrollView.documentView)
+            let visible = scrollView.documentVisibleRect
+            let fromTop = document.isFlipped ? visible.minY : document.frame.height - visible.maxY
+            return (fromTop, scrollView.convert(scrollView.bounds, to: nil))
+        }
+
+        try await settle()
+        let pinned = try transcript()
+        // A real wheel event, so SwiftUI treats it as the reader scrolling.
+        let wheel = try #require(CGEvent(
+            scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 200, wheel2: 0, wheel3: 0
+        ))
+        let scrollView = try #require(descendantScrollViews(in: host).max {
+            ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0)
+        })
+        scrollView.scrollWheel(with: try #require(NSEvent(cgEvent: wheel)))
+        try await settle()
+        let scrolledUp = try transcript()
+        #expect(scrolledUp.fromTop < pinned.fromTop - 100, "fixture did not scroll up: \(pinned.fromTop) -> \(scrolledUp.fromTop)")
+        #expect(scrolledUp.frameInWindow == pinned.frameInWindow, "transcript moved from \(pinned.frameInWindow) to \(scrolledUp.frameInWindow)")
+
+        host.rootView = card(earlier + [
+            message("a-new", kind: .agentText, text: String(repeating: "New reply line\n", count: 200)),
+        ])
+        try await settle()
+        let afterReply = try transcript()
+        #expect(abs(afterReply.fromTop - scrolledUp.fromTop) <= 0.5, "reader moved: \(scrolledUp.fromTop) -> \(afterReply.fromTop)")
+        #expect(afterReply.frameInWindow == pinned.frameInWindow)
+    }
+
+    /// Reopening a Pickle resumes where reading stopped: a long reply that
+    /// arrived while the card was closed opens on its first line, and only
+    /// reaching the end records it as read.
+    @Test func reopenedCardResumesAtTheFirstUnreadReply() async throws {
+        guard #available(macOS 15.0, *) else { return }
+        let readPositions = PickyInMemoryConversationReadPositionStore(positions: ["session-1": "a-read"])
+        let viewModel = makeViewModel(readPositions: readPositions)
+        let messages = [
+            message("u-read", kind: .userText, text: "Question"),
+            message("a-read", kind: .agentText, text: String(repeating: "Already read line\n", count: 40)),
+            message("a-new", kind: .agentText, text: String(repeating: "Unread reply line\n", count: 200)),
+        ]
+        let host = NSHostingView(rootView: PickyConversationCardView(
+            viewModel: viewModel,
+            session: makeConversationSession(status: .completed, messages: messages),
+            maxHeight: 900,
+            fixedHeight: 640
+        ))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: PickyHUDDockLayout.detailWidth, height: 640),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.close() }
+        func settle() async throws {
+            for _ in 0..<40 {
+                host.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(20))
+            }
+        }
+        func scrollView() throws -> NSScrollView {
+            try #require(descendantScrollViews(in: host).max {
+                ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0)
+            })
+        }
+        func offsets() throws -> (fromTop: CGFloat, fromBottom: CGFloat, viewport: CGFloat) {
+            let scrollView = try scrollView()
+            let document = try #require(scrollView.documentView)
+            let visible = scrollView.documentVisibleRect
+            let fromTop = document.isFlipped ? visible.minY : document.frame.height - visible.maxY
+            return (fromTop, document.frame.height - visible.height - fromTop, visible.height)
+        }
+
+        try await settle()
+        let opened = try offsets()
+        // The unread reply starts below the 40 read lines, well short of the
+        // end; opening at the end would leave fromBottom near zero.
+        #expect(opened.fromBottom > opened.viewport * 2, "opened at the end: \(opened)")
+        #expect(opened.fromTop > 200, "opened at the start of the transcript: \(opened)")
+        #expect(readPositions.lastReadMessageID(for: "session-1") == "a-read", "an unread reply on screen only from its first line was marked read")
+
+        // Reading on to the end records the reply as read.
+        let wheel = try #require(CGEvent(
+            scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -100_000, wheel2: 0, wheel3: 0
+        ))
+        try scrollView().scrollWheel(with: try #require(NSEvent(cgEvent: wheel)))
+        try await settle()
+        #expect(try offsets().fromBottom <= PickyConversationScrollPolicy.bottomPinThreshold)
+        #expect(readPositions.lastReadMessageID(for: "session-1") == "a-new")
+    }
+
+    @Test func cardWithNothingUnreadOpensAtTheEndAndRecordsIt() async throws {
+        guard #available(macOS 15.0, *) else { return }
+        let readPositions = PickyInMemoryConversationReadPositionStore()
+        let viewModel = makeViewModel(readPositions: readPositions)
+        let host = NSHostingView(rootView: PickyConversationCardView(
+            viewModel: viewModel,
+            session: makeConversationSession(status: .completed, messages: [
+                message("u-read", kind: .userText, text: "Question"),
+                message("a-last", kind: .agentText, text: String(repeating: "Answer line\n", count: 200)),
+            ]),
+            maxHeight: 900,
+            fixedHeight: 640
+        ))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: PickyHUDDockLayout.detailWidth, height: 640),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.close() }
+        for _ in 0..<40 {
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let scrollView = try #require(descendantScrollViews(in: host).max {
+            ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0)
+        })
+        let document = try #require(scrollView.documentView)
+        let visible = scrollView.documentVisibleRect
+        let fromBottom = document.isFlipped ? document.frame.height - visible.maxY : visible.minY
+        // No stored position: the first open behaves as before this change.
+        #expect(fromBottom <= PickyConversationScrollPolicy.bottomPinThreshold)
+        #expect(readPositions.lastReadMessageID(for: "session-1") == "a-last")
     }
 
     @Test func renderedConversationCardHeightDoesNotFollowTranscriptContentHeight() {
@@ -2380,6 +2624,85 @@ struct PickyConversationCardViewTests {
         ) == .pinned)
     }
 
+    /// Following a new message stops once its first line reaches the viewport
+    /// top, even mid-scroll, and never re-engages for a reader who left.
+    @Test func conversationScrollPolicyStopsFollowingAtTheReadingAnchor() {
+        #expect(PickyConversationScrollPolicy.pinGeometryOutcome(
+            isAnchorPinned: false, wasPinned: true, isAwaitingProgrammaticPin: true,
+            contentTopShift: 400, readingAnchorTopY: 0.5
+        ) == .reachedReadingAnchor)
+        // Still below the top: the reply fits so far, keep following it.
+        #expect(PickyConversationScrollPolicy.pinGeometryOutcome(
+            isAnchorPinned: false, wasPinned: true, isAwaitingProgrammaticPin: false,
+            contentTopShift: 0, readingAnchorTopY: 120
+        ) == .followGrowth)
+        #expect(PickyConversationScrollPolicy.pinGeometryOutcome(
+            isAnchorPinned: false, wasPinned: false, isAwaitingProgrammaticPin: false,
+            contentTopShift: 0, readingAnchorTopY: 0
+        ) == .unpinned)
+        // A reopened card starts at the end, above an unread long reply: an
+        // end already in view is not where the scroll was headed.
+        #expect(PickyConversationScrollPolicy.pinGeometryOutcome(
+            isAnchorPinned: true, wasPinned: true, isAwaitingProgrammaticPin: true,
+            contentTopShift: 0, hasReadingAnchor: true, readingAnchorTopY: -3_000
+        ) == .unchanged)
+        #expect(PickyConversationScrollPolicy.pinGeometryOutcome(
+            isAnchorPinned: true, wasPinned: true, isAwaitingProgrammaticPin: true,
+            contentTopShift: 0, hasReadingAnchor: true, readingAnchorTopY: 40
+        ) == .pinned)
+        // Holding: the reply keeps growing below while its top stays put.
+        #expect(PickyConversationScrollPolicy.pinGeometryOutcome(
+            isAnchorPinned: false, wasPinned: false, isAwaitingProgrammaticPin: false,
+            contentTopShift: 0, readingAnchorTopY: 0, isHoldingAtReadingAnchor: true
+        ) == .unchanged)
+        // The reader scrolling either way moves the anchor and ends the hold.
+        #expect(PickyConversationScrollPolicy.pinGeometryOutcome(
+            isAnchorPinned: false, wasPinned: false, isAwaitingProgrammaticPin: false,
+            contentTopShift: 60, readingAnchorTopY: 60, isHoldingAtReadingAnchor: true
+        ) == .unpinned)
+        #expect(PickyConversationScrollPolicy.pinGeometryOutcome(
+            isAnchorPinned: false, wasPinned: false, isAwaitingProgrammaticPin: false,
+            contentTopShift: -60, readingAnchorTopY: -60, isHoldingAtReadingAnchor: true
+        ) == .unpinned)
+
+        // Scrolling down past the anchor's start retires it; an unmeasured new
+        // anchor survives until its row lays out.
+        #expect(PickyConversationScrollPolicy.keepsReadingAnchorWhilePinned(anchorTopY: 40))
+        #expect(PickyConversationScrollPolicy.keepsReadingAnchorWhilePinned(anchorTopY: nil))
+        #expect(!PickyConversationScrollPolicy.keepsReadingAnchorWhilePinned(anchorTopY: -200))
+
+        // "Jump to latest" never pulls the reader back above unread content
+        // they already scrolled into.
+        #expect(PickyConversationScrollPolicy.jumpToLatestAnchorID(firstUnreadID: "a2", firstUnreadTopY: 300) == "a2")
+        #expect(PickyConversationScrollPolicy.jumpToLatestAnchorID(firstUnreadID: "a2", firstUnreadTopY: nil) == "a2")
+        #expect(PickyConversationScrollPolicy.jumpToLatestAnchorID(firstUnreadID: "a2", firstUnreadTopY: -80) == nil)
+        #expect(PickyConversationScrollPolicy.jumpToLatestAnchorID(firstUnreadID: nil, firstUnreadTopY: nil) == nil)
+    }
+
+    @Test func conversationScrollPolicyAnchorsOnTheFirstNewReadableMessage() {
+        let messages = [
+            message("u1", kind: .userText, text: "Question"),
+            message("a1", kind: .agentText, text: "Seen"),
+            message("thinking", kind: .agentThinking, text: "hmm"),
+            message("a2", kind: .agentText, text: "New"),
+            message("a3", kind: .agentText, text: "Newer"),
+        ]
+        #expect(PickyConversationScrollPolicy.firstReadableMessageID(in: messages, after: "a1") == "a2")
+        // The user's own request is never the place reading resumes.
+        let afterRequest = messages + [
+            message("u2", kind: .userText, text: String(repeating: "pasted\n", count: 100)),
+            message("a4", kind: .agentText, text: "Reply"),
+        ]
+        #expect(PickyConversationScrollPolicy.firstReadableMessageID(in: afterRequest, after: "a3") == "a4")
+        #expect(PickyConversationScrollPolicy.firstReadableMessageID(in: Array(afterRequest.dropLast()), after: "a3") == nil)
+        #expect(PickyConversationScrollPolicy.firstReadableMessageID(in: messages, after: "a3") == nil)
+        #expect(PickyConversationScrollPolicy.firstReadableMessageID(in: messages, after: nil) == nil)
+        // Reopening: no stored position, or one a rewind removed, opens at the end.
+        #expect(PickyConversationScrollPolicy.openingReadingAnchorID(in: messages, lastReadMessageID: "a1") == "a2")
+        #expect(PickyConversationScrollPolicy.openingReadingAnchorID(in: messages, lastReadMessageID: nil) == nil)
+        #expect(PickyConversationScrollPolicy.openingReadingAnchorID(in: messages, lastReadMessageID: "rewound") == nil)
+    }
+
     @Test func conversationScrollPolicyTreatsOnlyNearViewportBottomAsPinned() {
         let viewportHeight: CGFloat = 320
         let threshold = PickyConversationScrollPolicy.bottomPinThreshold
@@ -2431,9 +2754,25 @@ struct PickyConversationCardViewTests {
 
         #expect(PickyConversationScrollPolicy.shouldMarkContentUnread(from: current, to: remoteMessage, isPinnedToBottom: false))
         #expect(!PickyConversationScrollPolicy.shouldMarkContentUnread(from: current, to: remoteMessage, isPinnedToBottom: true))
-        #expect(PickyConversationScrollPolicy.shouldShowJumpToLatest(isPinnedToBottom: false, hasUnreadContent: true))
-        #expect(!PickyConversationScrollPolicy.shouldShowJumpToLatest(isPinnedToBottom: true, hasUnreadContent: true))
-        #expect(!PickyConversationScrollPolicy.shouldShowJumpToLatest(isPinnedToBottom: false, hasUnreadContent: false))
+        func action(pinned: Bool = false, holding: Bool = false, unread: Bool = false, running: Bool = false)
+            -> PickyConversationScrollPolicy.LatestAction {
+            PickyConversationScrollPolicy.latestAction(
+                isPinnedToBottom: pinned,
+                isHoldingAtReadingAnchor: holding,
+                hasUnreadContent: unread,
+                isRunning: running
+            )
+        }
+        #expect(action(unread: true) == .latest)
+        #expect(action(pinned: true, unread: true, running: true) == .hidden)
+        #expect(action() == .hidden)
+        // A reader who scrolled away hears that work continues below.
+        #expect(action(running: true) == .runningBelow)
+        #expect(action(unread: true, running: true) == .runningBelow)
+        // Holding at the newest reply's first line is not "away".
+        #expect(action(holding: true, running: true) == .hidden)
+        #expect(action(holding: true, unread: true, running: true) == .runningBelow)
+        #expect(action(holding: true, unread: true) == .latest)
     }
 
     @Test func visibleMessagesContainsLastTwoUserTurnsOnward() {
@@ -2807,12 +3146,15 @@ private extension PickyEventEnvelope {
 }
 
 @MainActor
-private func makeViewModel() -> PickySessionListViewModel {
+private func makeViewModel(
+    readPositions: PickyConversationReadPositionStoring = PickyInMemoryConversationReadPositionStore()
+) -> PickySessionListViewModel {
     PickySessionListViewModel(
         client: ConversationCardFakeClient(),
         notificationCenter: PickyNoopNotificationCenter(),
         composerDraftStore: ConversationCardComposerDraftStore(),
-        composerAttachmentDraftStore: ConversationCardComposerAttachmentStore()
+        composerAttachmentDraftStore: ConversationCardComposerAttachmentStore(),
+        conversationReadPositionStore: readPositions
     )
 }
 

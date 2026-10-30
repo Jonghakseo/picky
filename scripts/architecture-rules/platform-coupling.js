@@ -315,6 +315,10 @@ const SWIFT_STATE_EXCEPTIONS = new Map([
     owner: "mac-app",
     reason: "Branches pinned in this Mac's review branch picker; a presentation preference with no other client.",
   }],
+  ["userDefaults:Picky/Sessions/PickyConversationReadPositionStore.swift", {
+    owner: "mac-app",
+    reason: "Where this Mac's Pickle card was last scrolled to the end, so reopening resumes at the first unread message. A per-device reading position: the phone keeps its own scroll.",
+  }],
 ]);
 const SWIFT_STATE_OWNERS = new Set(["mac-app", "core-pending"]);
 

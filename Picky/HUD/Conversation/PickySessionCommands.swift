@@ -48,6 +48,10 @@ protocol PickySessionCommands: AnyObject {
     func optimisticComposerMessages(for sessionID: String) -> [PickyComposerOptimisticMessage]
     func optimisticComposerMessagesPublisher(for sessionID: String) -> AnyPublisher<[PickyComposerOptimisticMessage], Never>
     func copyMessageText(_ text: String)
+    /// Last message that was on screen with the transcript at its end; the
+    /// card reopens at the first message after it.
+    func conversationLastReadMessageID(sessionID: String) -> String?
+    func markConversationRead(throughMessageID messageID: String, sessionID: String)
     func persistedComposerDraft(for sessionID: String) -> String
     func updateComposerDraft(_ draft: String, sessionID: String)
     func clearComposerDraft(sessionID: String)

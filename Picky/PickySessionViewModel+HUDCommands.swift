@@ -19,6 +19,20 @@ extension PickySessionListViewModel: PickySessionCommands, PickyHUDSessionLifecy
         activeSessionCard(sessionID: sessionID)
     }
 
+    func copyMessageText(_ text: String) {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        clipboardWriter.copy(text)
+        lastError = nil
+    }
+
+    func conversationLastReadMessageID(sessionID: String) -> String? {
+        conversationReadPositionStore.lastReadMessageID(for: sessionID)
+    }
+
+    func markConversationRead(throughMessageID messageID: String, sessionID: String) {
+        conversationReadPositionStore.setLastReadMessageID(messageID, for: sessionID)
+    }
+
     func otherPickleFolders(excluding sessionID: String) -> [PickyReviewPickleFolder] {
         sessions.compactMap { card in
             guard card.id != sessionID, let cwd = card.cwd else { return nil }

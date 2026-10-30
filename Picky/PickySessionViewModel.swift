@@ -115,9 +115,10 @@ final class PickySessionListViewModel: ObservableObject {
     /// The app's side of the Host's dock layout: its snapshots, the drops waiting for an answer, the seed.
     private(set) var dockCoordinator: PickyDockLayoutHostCoordinator!
     let composerDraftController: PickySessionComposerDraftController
+    let conversationReadPositionStore: PickyConversationReadPositionStoring
     private var slashCommandController: PickySessionSlashCommandController!
     private let artifactPathValidator: PickyArtifactPathValidator
-    private let clipboardWriter: PickyClipboardWriting
+    let clipboardWriter: PickyClipboardWriting
     private let reportRouter: PickySessionReportRouter
     var reportSidePanelHost: PickyReportSidePanelHosting? {
         get { reportRouter.sidePanelHost }
@@ -173,6 +174,7 @@ final class PickySessionListViewModel: ObservableObject {
         manualOrderStore: PickySessionManualOrderStoring = PickyUserDefaultsSessionManualOrderStore.shared,
         composerDraftStore: PickyComposerDraftStoring = PickyUserDefaultsComposerDraftStore.shared,
         composerAttachmentDraftStore: PickyComposerAttachmentDraftStoring = PickyUserDefaultsComposerAttachmentDraftStore.shared,
+        conversationReadPositionStore: PickyConversationReadPositionStoring = PickyUserDefaultsConversationReadPositionStore.shared,
         recentPickleFolderStore: PickyRecentPickleFolderStoring = PickyNoopRecentPickleFolderStore(),
         dockLayoutStore: PickyDockLayoutStoring = PickyNoopDockLayoutStore(),
         artifactPathValidator: PickyArtifactPathValidator = PickyArtifactPathValidator(appSupportRoot: PickyAppSupport.defaultRoot()),
@@ -210,6 +212,7 @@ final class PickySessionListViewModel: ObservableObject {
             draftStore: composerDraftStore,
             attachmentStore: composerAttachmentDraftStore
         )
+        self.conversationReadPositionStore = conversationReadPositionStore
         self.artifactPathValidator = artifactPathValidator
         self.clipboardWriter = clipboardWriter
         self.reportRouter = PickySessionReportRouter(
@@ -828,12 +831,6 @@ final class PickySessionListViewModel: ObservableObject {
         let commandsBySessionID = slashCommandController.commandsBySessionID
         guard slashCommandsBySessionID != commandsBySessionID else { return }
         slashCommandsBySessionID = commandsBySessionID
-    }
-
-    func copyMessageText(_ text: String) {
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        clipboardWriter.copy(text)
-        lastError = nil
     }
 
     func isTodoProgressExpanded(sessionID: String, isComplete: Bool) -> Bool {
@@ -1901,6 +1898,7 @@ final class PickySessionListViewModel: ObservableObject {
         slashCommandController.prune(knownSessionIDs: knownSessionIDs)
         syncSlashCommands()
         composerDraftController.prune(knownSessionIDs: knownSessionIDs)
+        conversationReadPositionStore.prune(knownSessionIDs: knownSessionIDs)
         mutateDisclosureState { $0.prune(knownSessionIDs: knownSessionIDs) }
         pendingDoneFlashSessionIDs = pendingDoneFlashSessionIDs.filter { knownSessionIDs.contains($0) }
         unreadController.retain(knownSessionIDs: knownSessionIDs)

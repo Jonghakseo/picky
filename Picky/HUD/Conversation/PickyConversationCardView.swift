@@ -70,7 +70,6 @@ struct PickyConversationCardView: View {
     @State private var transientComposerHeightGrowth: CGFloat = 0
     @State private var backgroundStopError: String?
     @State private var navigationRequest = PickyConversationNavigationRequest()
-    @State private var viewportState = PickyConversationViewportState.pinned
 
     init(
         viewModel: any PickySessionCommands,
@@ -232,10 +231,8 @@ struct PickyConversationCardView: View {
                     todoStore: sessionStore.todoStore,
                     extensionUiStore: sessionStore.extensionUiStore,
                     isTodoExpanded: $isTodoExpanded,
-                    viewport: viewportState,
                     onToggleTodo: { toggleTodo(plan) },
-                    onGoToQuestion: { requestNavigation(.question(requestID: $0)) },
-                    onGoToLatest: { requestNavigation(.latest) }
+                    onGoToQuestion: { requestNavigation(.question(requestID: $0)) }
                 )
             }
             // The 4pt header/context gap forms one chrome group. A 12pt break
@@ -252,11 +249,6 @@ struct PickyConversationCardView: View {
                 fillsAvailableHeight: fillsAvailableHeight,
                 hasProgressOverlay: false,
                 navigationRequest: navigationRequest,
-                suppressesInternalLatestAction: PickyConversationLiveStepNavigationPolicy.showsExternalLatest(
-                    status: plan.status,
-                    viewport: viewportState
-                ),
-                onViewportStateChanged: { viewportState = $0 },
                 onViewportHeightChanged: onConversationViewportHeightChange,
                 onInitialBottomPinReady: onInitialContentReady
             )
@@ -331,7 +323,6 @@ struct PickyConversationCardView: View {
         .onAppear { synchronizePlanExpansion(plan) }
         .onChange(of: plan) { _, nextPlan in synchronizePlanExpansion(nextPlan) }
         .onChange(of: plan.sessionID) { _, _ in
-            viewportState = .pinned
             transientComposerHeightGrowth = 0
             backgroundStopError = nil
         }

@@ -228,6 +228,26 @@ enum PickyAnnotationSceneVisualPolicy {
     static let initialHardMismatchGlobalChangedFraction = 0.70
     static let initialHardMismatchGlobalMeanDifference = 40.0
 
+    /// Returns `current` with the pixels under Picky's own chrome replaced by the baseline's, so
+    /// opening the HUD dock does not read as a scene change. Pixels inside annotation regions keep
+    /// their live values: chrome covering the very thing an annotation points at still hides it.
+    static func ignoringPickyChrome(
+        current: PickyAnnotationSceneFingerprint,
+        baseline: PickyAnnotationSceneFingerprint,
+        chromeRegions: [CGRect],
+        annotationRegions: [CGRect]
+    ) -> PickyAnnotationSceneFingerprint {
+        guard !chromeRegions.isEmpty,
+              baseline.width == current.width,
+              baseline.height == current.height else { return current }
+        let chrome = pixelIndexes(normalizedRegions: chromeRegions, width: current.width, height: current.height)
+            .subtracting(pixelIndexes(normalizedRegions: annotationRegions, width: current.width, height: current.height))
+        guard !chrome.isEmpty else { return current }
+        var luminance = current.luminance
+        for index in chrome { luminance[index] = baseline.luminance[index] }
+        return PickyAnnotationSceneFingerprint(width: current.width, height: current.height, luminance: luminance) ?? current
+    }
+
     static func isInitialHardMismatch(_ metrics: PickyAnnotationSceneDifferenceMetrics) -> Bool {
         metrics.globalChangedFraction >= initialHardMismatchGlobalChangedFraction
             || metrics.globalMeanDifference >= initialHardMismatchGlobalMeanDifference

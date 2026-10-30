@@ -1186,6 +1186,83 @@ struct PickyAnnotationScenePolicyTests {
         monitor.stop()
     }
 
+    /// Opening the HUD dock over part of the screen is Picky's own chrome, not a new scene, so
+    /// annotations on the rest of the screen stay drawn.
+    @Test func pickyChromeOpeningOverTheSceneKeepsAnnotationsVisible() async throws {
+        let outputs = try await sceneOutputsWhenDockOpens(
+            annotationRect: CGRect(x: 10, y: 40, width: 20, height: 20)
+        )
+        #expect(outputs.values == [.matched(outputs.identity)])
+    }
+
+    /// Chrome that covers the very thing an annotation points at hides that thing, so the
+    /// annotation still suspends instead of floating over the dock.
+    @Test func pickyChromeCoveringTheAnnotationAnchorStillSuspends() async throws {
+        let outputs = try await sceneOutputsWhenDockOpens(
+            annotationRect: CGRect(x: 80, y: 40, width: 15, height: 20)
+        )
+        #expect(outputs.values.last == .mismatched(outputs.identity, .visual))
+    }
+
+    /// AppKit frames are bottom-left based and may sit on a display that does not start at the
+    /// origin; the fingerprint is top-left based per display.
+    @Test func chromeFramesMapToTheDisplaysTopLeftFingerprintSpace() {
+        let display = CGRect(x: 1440, y: -200, width: 1000, height: 500)
+        let regions = PickyScreenCaptureAnnotationSceneCapturer.normalizedChromeRegions(
+            windowFrames: [
+                CGRect(x: 2140, y: 50, width: 300, height: 250), // dock: right edge, top half
+                CGRect(x: 0, y: 0, width: 400, height: 400), // on another display
+            ],
+            displayBounds: display
+        )
+        #expect(regions == [CGRect(x: 0.7, y: 0, width: 0.3, height: 0.5)])
+    }
+
+    private func sceneOutputsWhenDockOpens(
+        annotationRect: CGRect
+    ) async throws -> (values: [PickyAnnotationSceneMonitorOutput], identity: PickyAnnotationSceneIdentity) {
+        let baselineFingerprint = try #require(fingerprint(width: 10, height: 10))
+        // The dock covers the right 30% of the display.
+        let dockOpen = try #require(fingerprint(width: 10, height: 10) { pixels, width, height in
+            for y in 0..<height {
+                for x in 7..<width { pixels[y * width + x] = 255 }
+            }
+        })
+        let capturer = FakeAnnotationSceneCapturer(
+            baseline: baselineFingerprint,
+            current: [baselineFingerprint, baselineFingerprint, dockOpen, dockOpen, dockOpen],
+            chromeRegions: [CGRect(x: 0.7, y: 0, width: 0.3, height: 1)]
+        )
+        let monitor = PickyAnnotationSceneMonitor(capturer: capturer, automaticallySchedulesSamples: false)
+        let identity = PickyAnnotationSceneIdentity(
+            contextID: "context",
+            generation: 12,
+            token: UUID(uuidString: "A0000000-0000-0000-0000-000000000012")!
+        )
+        var outputs: [PickyAnnotationSceneMonitorOutput] = []
+        monitor.onOutput = { outputs.append($0) }
+        monitor.start(identity: identity, baseline: sceneBaseline(contextID: "context"))
+        monitor.updateTarget(
+            screenshot: screenshot(),
+            annotations: [PickyAgentAnnotation(
+                id: "rect",
+                shape: .rect,
+                displayFrame: CGRect(x: 0, y: 0, width: 100, height: 100),
+                rect: annotationRect,
+                label: nil
+            )],
+            mode: .append
+        )
+        await monitor.sampleNow()
+        await monitor.sampleNow()
+        #expect(outputs == [.matched(identity)])
+
+        monitor.setNarrationActive(true)
+        for _ in 0..<3 { await monitor.sampleNow() }
+        monitor.stop()
+        return (outputs, identity)
+    }
+
     @Test func monitorSuspendsAnInitialHardMismatchInsteadOfValidatingForever() async throws {
         let baselineFingerprint = try #require(fingerprint(width: 10, height: 10))
         let changedFingerprint = try #require(PickyAnnotationSceneFingerprint(
@@ -1695,17 +1772,24 @@ private final class FakeAnnotationSceneCapturer: PickyAnnotationSceneSnapshotCap
     var current: [PickyAnnotationSceneFingerprint]
     let regionBaseline: PickyAnnotationSceneFingerprint
     var regionCurrent: [PickyAnnotationSceneFingerprint]
+    var chromeRegions: [CGRect]
 
     init(
         baseline: PickyAnnotationSceneFingerprint,
         current: [PickyAnnotationSceneFingerprint],
         regionBaseline: PickyAnnotationSceneFingerprint? = nil,
-        regionCurrent: [PickyAnnotationSceneFingerprint] = []
+        regionCurrent: [PickyAnnotationSceneFingerprint] = [],
+        chromeRegions: [CGRect] = []
     ) {
         self.baseline = baseline
         self.current = current
         self.regionBaseline = regionBaseline ?? baseline
         self.regionCurrent = regionCurrent
+        self.chromeRegions = chromeRegions
+    }
+
+    func pickyChromeRegions(for screenshot: PickyScreenshotContext) -> [CGRect] {
+        chromeRegions
     }
 
     func baselineFingerprint(for screenshot: PickyScreenshotContext) async throws -> PickyAnnotationSceneFingerprint {

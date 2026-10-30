@@ -50,6 +50,14 @@ protocol PickyAnnotationSceneSnapshotCapturing: AnyObject {
         normalizedRegion: CGRect
     ) async throws -> PickyAnnotationSceneFingerprint
     func reset()
+    /// Normalized (top-left origin) display regions covered right now by Picky's own floating
+    /// chrome that the live capture still contains, such as the HUD dock. Opening that chrome is
+    /// not a change to the user's scene, so the comparison ignores it.
+    func pickyChromeRegions(for screenshot: PickyScreenshotContext) -> [CGRect]
+}
+
+extension PickyAnnotationSceneSnapshotCapturing {
+    func pickyChromeRegions(for screenshot: PickyScreenshotContext) -> [CGRect] { [] }
 }
 
 @MainActor
@@ -446,7 +454,8 @@ final class PickyAnnotationSceneMonitor {
                 target.regionBaselineFingerprints[annotationID] = regionBaseline
             }
             let captureStartedAt = CFAbsoluteTimeGetCurrent()
-            let current = try await capturer.currentFingerprint(for: target.screenshot)
+            let captured = try await capturer.currentFingerprint(for: target.screenshot)
+            let chromeRegions = capturer.pickyChromeRegions(for: target.screenshot)
             captureMilliseconds += (CFAbsoluteTimeGetCurrent() - captureStartedAt) * 1_000
             guard self.session?.identity == identity,
                   session.captureEpoch == captureEpoch,
@@ -459,7 +468,13 @@ final class PickyAnnotationSceneMonitor {
             let comparisonStartedAt = CFAbsoluteTimeGetCurrent()
             let result = await Task.detached(priority: .utility) {
                 PickyPerf.interval("annotation_scene_compare") {
-                    PickyAnnotationSceneVisualPolicy.evaluate(
+                    let current = PickyAnnotationSceneVisualPolicy.ignoringPickyChrome(
+                        current: captured,
+                        baseline: baselineFingerprint,
+                        chromeRegions: chromeRegions,
+                        annotationRegions: regions
+                    )
+                    return PickyAnnotationSceneVisualPolicy.evaluate(
                         baseline: baselineFingerprint,
                         current: current,
                         normalizedRegions: regions,
@@ -1209,6 +1224,39 @@ final class PickyScreenCaptureAnnotationSceneCapturer: PickyAnnotationSceneSnaps
     func reset() {
         preparedDisplays = [:]
         baselineFingerprints = [:]
+    }
+
+    /// Picky's floating panels (HUD dock, toasts) that the capture filter keeps. Ordinary-level
+    /// windows such as the Hub are left out: the user switched to them, so they do replace the
+    /// scene the annotations belong to.
+    func pickyChromeRegions(for screenshot: PickyScreenshotContext) -> [CGRect] {
+        guard let boundsValue = screenshot.bounds else { return [] }
+        let bounds = CGRect(x: boundsValue.x, y: boundsValue.y, width: boundsValue.width, height: boundsValue.height)
+        let frames = NSApp.windows
+            .filter {
+                $0.isVisible
+                    && $0.alphaValue > 0
+                    && $0.level > .normal
+                    && !CompanionScreenCaptureUtility.shouldExcludeWindowFromContextCapture($0)
+            }
+            .map(\.frame)
+        return Self.normalizedChromeRegions(windowFrames: frames, displayBounds: bounds)
+    }
+
+    /// Converts AppKit window frames (bottom-left origin) to the top-left normalized space of
+    /// the display's fingerprint, dropping frames that miss the display.
+    nonisolated static func normalizedChromeRegions(windowFrames: [CGRect], displayBounds bounds: CGRect) -> [CGRect] {
+        guard bounds.width > 0, bounds.height > 0 else { return [] }
+        return windowFrames.compactMap { frame in
+            let visible = frame.intersection(bounds)
+            guard !visible.isNull, !visible.isEmpty else { return nil }
+            return CGRect(
+                x: (visible.minX - bounds.minX) / bounds.width,
+                y: (bounds.maxY - visible.maxY) / bounds.height,
+                width: visible.width / bounds.width,
+                height: visible.height / bounds.height
+            )
+        }
     }
 
     private func preparedDisplay(for screenshot: PickyScreenshotContext) async throws -> PreparedDisplay {

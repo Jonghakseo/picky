@@ -267,8 +267,8 @@ const SETTINGS_KEY_BASELINE_SIZE = 81;
 // Swift files that read or write UserDefaults at step 0. A new key inside one
 // of these files is not caught; a new file is.
 const USER_DEFAULTS_FILE_BASELINE = new Set([
+  "Picky/App/Settings/PickyLegacyCursorPreferenceMigration.swift",
   "Picky/App/WindowPositionManager.swift",
-  "Picky/Companion/CompanionManager.swift",
   "Picky/Companion/PickyPermissionMonitor.swift",
   "Picky/Context/PickyAppSupport.swift",
   "Picky/HUD/Conversation/PickyComposerFastModeNotice.swift",

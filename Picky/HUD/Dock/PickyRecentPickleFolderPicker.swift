@@ -302,7 +302,7 @@ struct PickyRecentPickleFolderPickerView: View {
 
                 if !(pinnedPickleCwds.isEmpty && frequentPickleCwds.isEmpty), !recentPickleCwds.isEmpty {
                     Divider()
-                        .padding(.vertical, 2)
+                        .padding(.vertical, 2) // design-token-exception: same 2pt gap as the divider above the frequent folders
                 }
 
                 if !recentPickleCwds.isEmpty {

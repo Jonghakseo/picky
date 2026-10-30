@@ -49,31 +49,16 @@ extension CompanionManager {
         screenContextDisplayOverrides = [:]
     }
 
-    /// Freezes the effective display IDs while topology and AppKit pointer state
-    /// are still synchronous. ScreenCaptureKit may enumerate later, but it must
-    /// not widen this submitted turn's context.
     func captureScreenContextDisplaySelectionSnapshot(
         inkCapture: PickyInkCapture?,
         displayOverrides: PickyScreenContextDisplayOverrides
     ) -> PickyScreenContextDisplaySelectionSnapshot {
-        let pointerLocation = NSEvent.mouseLocation
-        let screens = NSScreen.screens
-        let pointerDisplayID = screens.first(where: { $0.frame.contains(pointerLocation) })?.pickyDisplayID
-        let displays = screens.compactMap { screen -> PickyScreenContextDisplaySelectionSnapshot.Display? in
-            guard let id = screen.pickyDisplayID else { return nil }
-            return .init(id: id, frame: screen.frame)
-        }
-        let inkGlobalPoints = (inkCapture?.strokes ?? []).flatMap { stroke in
-            stroke.points.map { CGPoint(x: $0.x, y: $0.y) }
-        }
-        return .capture(
+        .captureCurrentScreens(
             scope: screenContextScope,
             onlyWhenInked: attachScreenshotsOnlyWhenInked,
-            displays: displays,
-            pointerLocation: pointerLocation,
-            focusedDisplayID: pointerDisplayID ?? screenContextFocusedDisplayID,
-            inkGlobalPoints: inkGlobalPoints,
-            displayOverrides: displayOverrides
+            inkCapture: inkCapture,
+            displayOverrides: displayOverrides,
+            fallbackFocusedDisplayID: screenContextFocusedDisplayID
         )
     }
 

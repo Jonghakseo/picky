@@ -275,8 +275,7 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
     // A full abort also cancels input held for a plugin reload or compaction (main agent PTT abort).
     if (this.promptQueue.discardCompactionPrompts()) this.emitCombinedQueueUpdate();
     this.uiBridge.cancelAll();
-    // Only a stopped response is work the user interrupted; an abort while idle holds nothing back.
-    if (hadActiveTurn) this.asyncFence?.holdOwedCompletionsAfterUserStop();
+    if (hadActiveTurn) this.asyncFence?.holdOwedCompletionsAfterUserStop(); // Only a stopped response is work the user interrupted.
     this.runtime.session.abortCompaction();
     await this.runtime.session.abort();
     if (hadActiveTurn) this.emit({ type: "status", status: "cancelled", summary: "Cancelled" });

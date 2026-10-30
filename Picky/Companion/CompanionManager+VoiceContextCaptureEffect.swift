@@ -61,7 +61,7 @@ extension CompanionManager {
                     .transcriptFailed(message: message, inputID: inputID),
                     correlation: PickyInteractionCorrelation(inputID: inputID, source: .voice)
                 )
-                let captureFailureMessage = screenCaptureFailureMessage(for: error)
+                let captureFailureMessage = permissions.screenCaptureFailureMessage(for: error)
                 if completeVoiceInteractionIfCurrent(inputID: inputID) {
                     // This block only captures and assembles context, so the
                     // reply names that failure, not the agent connection.
@@ -81,20 +81,4 @@ extension CompanionManager {
         guard invalidatedVoiceInputIDs.contains(inputID) else { return }
         _ = completeVoiceInteractionIfCurrent(inputID: inputID)
     }
-
-    /// Names a screen-capture failure the user can fix, and forgets a refused
-    /// screen-content grant so Picky Hub asks for it again. Nil for any other
-    /// capture or context error, whose callers keep their existing message.
-    func screenCaptureFailureMessage(for error: Error) -> String? {
-        guard let failure = PickyScreenCaptureFailure(
-            error: error,
-            hasScreenRecordingPermission: permissions.hasScreenRecording
-        ) else { return nil }
-        if failure == .permissionDenied {
-            permissions.invalidateScreenContentGrant()
-        }
-        return failure.userMessage
-    }
-
-
 }

@@ -57,6 +57,8 @@
       ]
     },
     "undo": { "backupId": "2026-10-18T03-14-02-118Z-1a2b3c4d", "appliedAt": "2026-10-18T03:14:02.118Z", "changeCount": 1, "source": "auto" },
-    "lastUndo": null
+    "lastUndo": null,
+    "pendingCompactions": 2,
+    "paused": false
   }
 }

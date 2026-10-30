@@ -23,6 +23,8 @@ struct PickyHubMemoryDreamingTests {
         #expect(proposal.changes.map(\.stale) == [true, false])
         #expect(proposal.changes.first?.removes.count == 2)
         #expect(event.state.undo?.source == "auto")
+        #expect(event.state.pendingCompactions == 2)
+        #expect(event.state.paused == false)
 
         for name in ["apply-memory-dreaming-proposal.request.json", "set-memory-dreaming-enabled.request.json", "undo-memory-dreaming.request.json"] {
             let data = try fixture(name)

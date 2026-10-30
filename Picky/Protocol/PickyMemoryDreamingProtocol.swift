@@ -79,6 +79,10 @@ struct PickyMemoryDreamingState: Codable, Equatable {
     let proposal: PickyMemoryDreamProposal?
     let undo: PickyMemoryDreamUndo?
     let lastUndo: PickyMemoryDreamUndoResult?
+    /// Conversation compactions waiting for the next cleanup. Absent from older daemons.
+    var pendingCompactions: Int? = nil
+    /// Automatic cleanup stopped after repeated failures; a manual run resumes it.
+    var paused: Bool? = nil
 }
 
 struct PickyMemoryDreamingStateEvent: Decodable, Equatable {

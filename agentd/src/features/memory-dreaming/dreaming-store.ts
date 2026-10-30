@@ -10,8 +10,16 @@ const BACKUPS_KEPT = 10;
 const PersistedStateSchema = z.object({
   version: z.literal(1),
   enabledPreference: z.boolean().nullable(),
-  /** Conversations updated after this were not read by any cleanup yet. */
-  reviewedThrough: z.string().nullable(),
+  /** No longer used: cleanup is driven by compactions now. Kept so older state files still load. */
+  reviewedThrough: z.string().nullable().optional(),
+  /** Compactions found and not yet cleaned up after, newest last, at most `MAX_PENDING_COMPACTIONS`. */
+  pendingCompactions: z.array(z.object({
+    id: z.string().min(1), sessionTitle: z.string(), cwd: z.string().optional(), at: z.string(), summary: z.string(),
+  })).default([]),
+  /** Compactions at or before this were already queued, so a scan only picks up new ones. Null before the first scan. */
+  compactionCursor: z.string().nullable().default(null),
+  /** Automatic runs that failed in a row; the wait grows with it, and automatic cleanup stops at the limit. */
+  consecutiveFailures: z.number().int().nonnegative().default(0),
   lastRun: DreamLastRunSchema.nullable(),
   /** Stored without `stale`; it is computed against the memories when the state is sent. */
   proposal: DreamProposalSchema.nullable(),
@@ -35,7 +43,8 @@ export const DreamBackupSchema = z.object({
 export type DreamBackup = z.infer<typeof DreamBackupSchema>;
 
 export const EMPTY_DREAMING_STATE: PersistedDreamingState = {
-  version: 1, enabledPreference: null, reviewedThrough: null, lastRun: null, proposal: null, undo: null, lastUndo: null,
+  version: 1, enabledPreference: null, lastRun: null, proposal: null, undo: null, lastUndo: null,
+  pendingCompactions: [], compactionCursor: null, consecutiveFailures: 0,
 };
 
 export class MemoryDreamingStore {

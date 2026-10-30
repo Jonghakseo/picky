@@ -47,7 +47,7 @@ struct PickyHubMemoryDreamingCard: View {
     @ViewBuilder private func statusRow(_ state: PickyMemoryDreamingState) -> some View {
         switch PickyMemoryDreamingStatus.of(state) {
         case .neverRun:
-            row(icon: "clock", tint: PickyHubTheme.Colors.textTertiary, title: L10n.t("hub.memory.dreaming.status.neverRun")) { runButton(state) }
+            row(icon: "clock", tint: PickyHubTheme.Colors.textTertiary, title: L10n.t("hub.memory.dreaming.status.neverRun"), detail: pendingText(state)) { runButton(state) }
         case .running(let conversations):
             HStack(spacing: PickyHubTheme.Spacing.related) {
                 ProgressView().controlSize(.small)
@@ -74,9 +74,9 @@ struct PickyHubMemoryDreamingCard: View {
         case .undone(let text):
             row(icon: "clock", tint: PickyHubTheme.Colors.textTertiary, title: text) { runButton(state) }
         case .lastRun(let text):
-            row(icon: "clock", tint: PickyHubTheme.Colors.textTertiary, title: text, detail: appliedEarlier(state), links: undoLinks(state)) { runButton(state) }
+            row(icon: "clock", tint: PickyHubTheme.Colors.textTertiary, title: text, detail: appliedEarlier(state) ?? pendingText(state), links: undoLinks(state)) { runButton(state) }
         case .failed(let text):
-            row(icon: "exclamationmark.triangle.fill", tint: DS.Colors.destructiveText, title: text, detail: appliedEarlier(state), isError: true, links: undoLinks(state)) {
+            row(icon: "exclamationmark.triangle.fill", tint: DS.Colors.destructiveText, title: text, detail: state.paused == true ? L10n.t("hub.memory.dreaming.status.paused") : appliedEarlier(state), isError: true, links: state.paused == true ? [] : undoLinks(state)) {
                 PickyHubButton(title: "hub.memory.dreaming.retry", role: .secondary, isBusy: model.isSending, isEnabled: state.available) { Task { await model.runNow() } }
                     .fixedSize()
             }
@@ -90,6 +90,12 @@ struct PickyHubMemoryDreamingCard: View {
         if !(undo.changes ?? []).isEmpty { links.append(("hub.memory.dreaming.showApplied", { onShowApplied(undo) })) }
         links.append(("hub.memory.dreaming.undo", { Task { await model.undo() } }))
         return links
+    }
+
+    /// Compactions the next idle cleanup will use, when there are any.
+    private func pendingText(_ state: PickyMemoryDreamingState) -> String? {
+        guard let count = state.pendingCompactions, count > 0 else { return nil }
+        return L10n.t("hub.memory.dreaming.status.pending.compactions", count)
     }
 
     /// When a later run is shown, the batch that can still be undone is named below it.

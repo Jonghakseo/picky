@@ -2,9 +2,11 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { PickyAgentSession, PickySessionMessage } from "../../protocol.js";
+import type { PickyAgentSession } from "../../protocol.js";
 import { MemoryFileStore, type MemoryDraft, type MemoryEntry } from "../memory/memory-store.js";
-import { MIN_NEW_CONVERSATIONS, MemoryDreamingService, QUIET_MS, type MemoryDreamingCompleter } from "./dreaming-service.js";
+import { MAX_PENDING_COMPACTIONS } from "./cleanup-plan.js";
+import { compactionsIn, type CompactionRecord } from "./compaction-sources.js";
+import { IDLE_MS, MAX_CONSECUTIVE_FAILURES, MemoryDreamingService, RUN_INTERVAL_MS, type MemoryDreamingCompleter } from "./dreaming-service.js";
 import { MemoryDreamingStore } from "./dreaming-store.js";
 import { MEMORY_CLEANUP_TOOL } from "./principles.js";
 import { parseProposedChanges } from "./proposal.js";
@@ -15,38 +17,43 @@ const GITHUB_TOKEN = `ghp_${"A".repeat(36)}`;
 
 let root: string;
 let memory: MemoryFileStore;
-let sessions: PickyAgentSession[];
+let compactions: CompactionRecord[];
+let activity: { lastActivityAt: number; anyRunning: boolean };
 let installed: boolean;
 let now: Date;
+/** Working folder → Memory Layer project id, as git would resolve it. */
+const PROJECTS: Record<string, string> = { "/work/site": "github-com-x-site", "/work/app": "github-com-x-app" };
 
 class FakeModel implements MemoryDreamingCompleter {
   prompts: string[] = [];
   tools: (string | undefined)[] = [];
-  constructor(public reply: (entries: MemoryEntry[]) => string | Promise<string>) {}
-  async complete(input: { prompt: string; tool?: { name: string } }): Promise<string> {
+  maxTokens: (number | undefined)[] = [];
+  constructor(public reply: (entries: MemoryEntry[], prompt: string) => string | Promise<string>) {}
+  async complete(input: { prompt: string; maxTokens?: number; tool?: { name: string } }): Promise<string> {
     this.prompts.push(input.prompt);
     this.tools.push(input.tool?.name);
-    return this.reply((await memory.list()).entries);
+    this.maxTokens.push(input.maxTokens);
+    return this.reply((await memory.list()).entries, input.prompt);
   }
 }
+
+function compaction(id: string, at: string, cwd?: string, summary = `summary ${id}`): CompactionRecord {
+  return { id: `${id}:m`, sessionTitle: `Pickle ${id}`, ...(cwd ? { cwd } : {}), at, summary };
+}
+
+const idle = () => ({ lastActivityAt: now.getTime() - IDLE_MS - 1_000, anyRunning: false });
 
 function draft(title: string, content: string, overrides: Partial<MemoryDraft> = {}): MemoryDraft {
   return { scope: "user", projectId: null, topic: "general", title, content, tier: "profile", ...overrides };
 }
 
-function session(id: string, updatedAt: string, text: string): PickyAgentSession {
-  return {
-    id, title: `Pickle ${id}`, cwd: "/tmp/project", status: "completed", createdAt: updatedAt, updatedAt,
-    messages: [{ id: `${id}-m`, kind: "user_text", originatedBy: "user", createdAt: updatedAt, text }],
-  } as unknown as PickyAgentSession;
-}
-
-function service(model: MemoryDreamingCompleter, mainMessages: PickySessionMessage[] = []): MemoryDreamingService {
+function service(model: MemoryDreamingCompleter): MemoryDreamingService {
   return new MemoryDreamingService({
     memory,
     store: new MemoryDreamingStore(path.join(root, "state")),
     completer: model,
-    conversations: { sessions: async () => sessions, mainMessages: async () => mainMessages },
+    compactions: { compactions: async () => compactions, activity: async () => activity },
+    projectIdOf: async (cwd) => PROJECTS[cwd] ?? "local-0000",
     isMemoryLayerInstalled: () => installed,
     now: () => now,
     logger: () => {},
@@ -65,9 +72,10 @@ async function settled(dreaming: MemoryDreamingService): Promise<MemoryDreamingS
 beforeEach(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), "picky-dreaming-"));
   memory = new MemoryFileStore({ baseDir: () => path.join(root, "memory") });
-  sessions = [];
+  compactions = [];
   installed = true;
   now = NOW;
+  activity = idle();
 });
 
 afterEach(async () => {
@@ -157,40 +165,152 @@ describe("MemoryDreamingService", () => {
     expect((await memory.list()).entries[0]?.content).toContain("[redacted]");
   });
 
-  it("runs on its own only when enabled by default, after enough new conversations and a quiet period", async () => {
+  it("runs on its own only after a compaction, once Picky is idle and the interval has passed", async () => {
     await memory.save(draft("규칙", "내용"));
     const model = new FakeModel(() => "{\"changes\": []}");
-    const quietAt = new Date(NOW.getTime() - QUIET_MS - 1_000).toISOString();
-    sessions = Array.from({ length: MIN_NEW_CONVERSATIONS - 1 }, (_, index) => session(`s${index}`, quietAt, "작업 요청"));
-
-    installed = false;
-    const notInstalled = service(model);
-    sessions.push(session("extra", quietAt, "하나 더"));
-    await notInstalled.tick();
-    expect(model.prompts).toHaveLength(0);
-    expect((await notInstalled.snapshot()).enabled).toBe(false);
-
-    installed = true;
-    sessions.pop();
     const dreaming = service(model);
     expect((await dreaming.snapshot()).enabled).toBe(true);
-    await dreaming.tick(); // one conversation short
+
+    await dreaming.tick(); // nothing compacted yet
     expect(model.prompts).toHaveLength(0);
 
-    sessions.push(session("busy", new Date(NOW.getTime() - 60_000).toISOString(), "방금 한 일"));
-    await dreaming.tick(); // enough conversations, but one was active a minute ago
+    compactions = [compaction("a", "2026-10-18T02:00:00.000Z")];
+    activity = { lastActivityAt: now.getTime() - 60_000, anyRunning: false };
+    await dreaming.tick(); // queued, but a conversation was active a minute ago
+    expect(model.prompts).toHaveLength(0);
+    expect((await dreaming.snapshot()).pendingCompactions).toBe(1);
+
+    activity = { ...idle(), anyRunning: true };
+    await dreaming.tick(); // a Pickle is still working
     expect(model.prompts).toHaveLength(0);
 
-    sessions[sessions.length - 1] = session("busy", quietAt, "방금 한 일");
+    activity = idle();
     await dreaming.tick();
     expect(model.prompts).toHaveLength(1);
-    expect((await dreaming.snapshot()).lastRun?.sessionsReviewed).toBe(MIN_NEW_CONVERSATIONS);
+    expect(model.prompts[0]).toContain("summary a");
+    expect(model.maxTokens).toEqual([undefined]); // no ceiling of Picky's own
+    const after = await dreaming.snapshot();
+    expect(after.pendingCompactions).toBe(0);
 
-    await dreaming.setEnabled(false);
-    now = new Date(NOW.getTime() + 48 * 60 * 60_000);
-    sessions = sessions.map((entry, index) => session(entry.id, new Date(now.getTime() - QUIET_MS - index).toISOString(), "새 요청"));
-    await dreaming.tick();
+    compactions.push(compaction("b", "2026-10-18T02:30:00.000Z"));
+    now = new Date(NOW.getTime() + RUN_INTERVAL_MS - 60_000);
+    activity = idle();
+    await dreaming.tick(); // queued, but within the interval
     expect(model.prompts).toHaveLength(1);
+    now = new Date(NOW.getTime() + RUN_INTERVAL_MS + 60_000);
+    activity = idle();
+    await dreaming.tick();
+    expect(model.prompts).toHaveLength(2);
+    expect(model.prompts[1]).toContain("summary b");
+    expect(model.prompts[1]).not.toContain("summary a"); // already cleaned up after
+  });
+
+  it("reviews a project with the user memories above it, and the main conversation with user memories only", async () => {
+    await memory.save(draft("공통 규칙", "모든 곳에서"));
+    await memory.save(draft("사이트 규칙", "사이트에서만", { scope: "project", projectId: "github-com-x-site" }));
+    await memory.save(draft("앱 규칙", "앱에서만", { scope: "project", projectId: "github-com-x-app" }));
+    compactions = [compaction("main", "2026-10-18T01:00:00.000Z"), compaction("site", "2026-10-18T02:00:00.000Z", "/work/site")];
+    const model = new FakeModel(() => "{\"changes\": []}");
+    const dreaming = service(model);
+
+    await dreaming.tick();
+
+    expect(model.prompts).toHaveLength(2);
+    const [userPass, sitePass] = model.prompts;
+    expect(userPass).toContain("공통 규칙");
+    expect(userPass).not.toContain("사이트 규칙");
+    expect(userPass).toContain("summary main");
+    expect(sitePass).toContain("공통 규칙");
+    expect(sitePass).toContain("사이트 규칙");
+    expect(sitePass).not.toContain("앱 규칙");
+    expect(sitePass).toContain("summary site");
+    expect(sitePass).not.toContain("summary main");
+  });
+
+  it("keeps the later pass's change when two passes change the same user memory", async () => {
+    const shared = await memory.save(draft("배포 규칙", "금요일엔 배포하지 않는다"));
+    compactions = [compaction("app", "2026-10-18T01:00:00.000Z", "/work/app"), compaction("site", "2026-10-18T02:00:00.000Z", "/work/site")];
+    const rewrite = (content: string, title: string) => JSON.stringify({ changes: [
+      { kind: "update", principle: "stale", removeIds: [shared.memoryId], memory: draft("배포 규칙", content), title, reason: "", evidence: "" },
+    ] });
+    const model = new FakeModel((_entries, prompt) => (prompt.includes("summary app") ? rewrite("목요일 오후부터 배포 금지", "앱에서 바뀐 규칙") : rewrite("금요일 배포 허용", "사이트에서 바뀐 규칙")));
+    const dreaming = service(model);
+
+    await dreaming.tick();
+
+    expect((await dreaming.snapshot()).proposal?.changes.map((change) => change.title)).toEqual(["사이트에서 바뀐 규칙"]);
+  });
+
+  it("splits a pass cut off at the output limit, and keeps a failed pass's compactions queued without blocking others", async () => {
+    await memory.save(draft("규칙", "내용"));
+    compactions = [
+      compaction("s1", "2026-10-18T01:00:00.000Z", "/work/site"),
+      compaction("s2", "2026-10-18T01:10:00.000Z", "/work/site"),
+      compaction("app", "2026-10-18T02:00:00.000Z", "/work/app"),
+    ];
+    const tooLong = Object.assign(new Error("The model x reached its 128000-token output limit before finishing."), { name: "OutputLimitError" });
+    const model = new FakeModel((_entries, prompt) => {
+      if (prompt.includes("summary s1") && prompt.includes("summary s2")) throw tooLong;
+      if (prompt.includes("summary app")) throw new Error("provider overloaded");
+      return "{\"changes\": []}";
+    });
+    const dreaming = service(model);
+
+    await dreaming.tick();
+
+    // site: one call over both summaries, then one per half. app: one failed call.
+    expect(model.prompts).toHaveLength(4);
+    const state = await dreaming.snapshot();
+    expect(state.lastRun).toMatchObject({ outcome: "noChanges", errorMessage: "provider overloaded" });
+    expect(state.pendingCompactions).toBe(1);
+  });
+
+  it("stops automatic cleanup after repeated failures until a manual run", async () => {
+    await memory.save(draft("규칙", "내용"));
+    compactions = [compaction("a", "2026-10-18T01:00:00.000Z")];
+    let failing = true;
+    const model = new FakeModel(() => { if (failing) throw new Error("offline"); return "{\"changes\": []}"; });
+    const dreaming = service(model);
+
+    for (let attempt = 0; attempt < MAX_CONSECUTIVE_FAILURES + 1; attempt += 1) {
+      now = new Date(NOW.getTime() + attempt * 2 * 24 * 60 * 60_000);
+      activity = idle();
+      await dreaming.tick();
+    }
+    expect(model.prompts).toHaveLength(MAX_CONSECUTIVE_FAILURES);
+    expect(await dreaming.snapshot()).toMatchObject({ paused: true, pendingCompactions: 1 });
+
+    failing = false;
+    await dreaming.runNow();
+    expect(await settled(dreaming)).toMatchObject({ paused: false, pendingCompactions: 0 });
+  });
+
+  it("queues only the newest compactions", async () => {
+    compactions = Array.from({ length: MAX_PENDING_COMPACTIONS + 3 }, (_, index) => compaction(`c${index}`, new Date(NOW.getTime() - (20 - index) * 60_000).toISOString()));
+    const model = new FakeModel(() => "{\"changes\": []}");
+    activity = { lastActivityAt: now.getTime(), anyRunning: false };
+    const dreaming = service(model);
+
+    await dreaming.tick();
+
+    expect((await dreaming.snapshot()).pendingCompactions).toBe(MAX_PENDING_COMPACTIONS);
+  });
+});
+
+describe("compactionsIn", () => {
+  it("collects Pickle compaction summaries and the main conversation's, oldest first, with secrets masked", () => {
+    const sessions = [{
+      id: "s1", title: "배포", cwd: "/work/site", status: "completed", createdAt: "2026-10-18T00:00:00.000Z", updatedAt: "2026-10-18T02:00:00.000Z",
+      messages: [
+        { id: "m1", kind: "user_text", createdAt: "2026-10-18T00:10:00.000Z", text: "hi" },
+        { id: "m2", kind: "system", createdAt: "2026-10-18T02:00:00.000Z", compaction: { tokensBefore: 1, summary: `토큰 ${GITHUB_TOKEN} 사용` } },
+      ],
+    }] as unknown as PickyAgentSession[];
+
+    const records = compactionsIn(sessions, { compactSummary: "메인 요약", lastRolloverAt: "2026-10-18T01:00:00.000Z" });
+
+    expect(records.map((record) => [record.id, record.cwd])).toEqual([["main:2026-10-18T01:00:00.000Z", undefined], ["s1:m2", "/work/site"]]);
+    expect(records[1]?.summary).toBe("토큰 [redacted] 사용");
   });
 });
 

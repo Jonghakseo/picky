@@ -66,6 +66,10 @@ export const MemoryDreamingStateSchema = z.object({
   /** The latest applied batch that can still be undone. */
   undo: DreamUndoSchema.nullable(),
   /** Result of the last undo, until the next run or apply. */
+  /** Compactions waiting for the next cleanup. */
+  pendingCompactions: z.number().int().nonnegative().default(0),
+  /** Automatic cleanup stopped after repeated failures; a manual run resumes it. */
+  paused: z.boolean().default(false),
   lastUndo: z.object({ at: isoTimestamp, restored: z.number().int().nonnegative(), skipped: z.number().int().nonnegative() }).nullable(),
 });
 

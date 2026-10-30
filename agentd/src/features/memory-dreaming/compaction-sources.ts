@@ -1,0 +1,73 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import type { PickyAgentSession } from "../../protocol.js";
+import { redactSecrets } from "./principles.js";
+
+/** One compaction a cleanup can learn from. `cwd` is absent for the main conversation, which covers user memories only. */
+export interface CompactionRecord {
+  /** Stable across scans: the session and the compaction message, or the main conversation's compaction time. */
+  id: string;
+  sessionTitle: string;
+  cwd?: string;
+  at: string;
+  summary: string;
+}
+
+/** What a run reads of one summary; a Pickle's runs about 6,500 characters. */
+const SUMMARY_MAX_CHARS = 12_000;
+
+/** Every compaction with a summary in the Pickle sessions and the main conversation, oldest first. Secrets are masked. */
+export function compactionsIn(sessions: readonly PickyAgentSession[], main: { compactSummary?: string; lastRolloverAt?: string } | undefined): CompactionRecord[] {
+  const records: CompactionRecord[] = [];
+  for (const session of sessions) {
+    for (const message of session.messageJournalAvailable === false ? [] : session.messages ?? []) {
+      const summary = message.compaction?.summary?.trim();
+      if (!summary) continue;
+      records.push({ id: `${session.id}:${message.id}`, sessionTitle: session.title, cwd: session.cwd, at: message.createdAt, summary: clip(summary) });
+    }
+  }
+  const mainSummary = main?.compactSummary?.trim();
+  if (mainSummary && main?.lastRolloverAt) {
+    records.push({ id: `main:${main.lastRolloverAt}`, sessionTitle: "Picky main conversation", at: main.lastRolloverAt, summary: clip(mainSummary) });
+  }
+  return records.sort((lhs, rhs) => lhs.at.localeCompare(rhs.at));
+}
+
+function clip(summary: string): string {
+  const masked = redactSecrets(summary);
+  return masked.length > SUMMARY_MAX_CHARS ? `${masked.slice(0, SUMMARY_MAX_CHARS - 1)}…` : masked;
+}
+
+export interface CompactionSources {
+  compactions(): Promise<CompactionRecord[]>;
+  /** The latest moment anything happened in any conversation, and whether a Pickle is still working. */
+  activity(): Promise<{ lastActivityAt: number; anyRunning: boolean }>;
+}
+
+/**
+ * Reads the primary's own files without taking part in their lifecycle: Pickle sessions through the statistics loader
+ * (children write their sessions there too), and the main conversation from `picky.json`. Unreadable files read as nothing.
+ */
+export function fileCompactionSources(appSupportDir: string, loadSessions: () => Promise<PickyAgentSession[]>): CompactionSources {
+  const readMain = async (): Promise<{ compactSummary?: string; lastRolloverAt?: string; messages?: { createdAt?: string }[] } | undefined> => {
+    try {
+      return JSON.parse(await readFile(join(appSupportDir, "picky.json"), "utf8"));
+    } catch {
+      return undefined;
+    }
+  };
+  return {
+    compactions: async () => compactionsIn(await loadSessions().catch(() => []), await readMain()),
+    activity: async () => {
+      const [sessions, main] = await Promise.all([loadSessions().catch(() => [] as PickyAgentSession[]), readMain()]);
+      const times = sessions.map((session) => Date.parse(session.updatedAt));
+      const lastMain = main?.messages?.at(-1)?.createdAt;
+      if (lastMain) times.push(Date.parse(lastMain));
+      const valid = times.filter(Number.isFinite);
+      return {
+        lastActivityAt: valid.length > 0 ? Math.max(...valid) : 0,
+        anyRunning: sessions.some((session) => (session.status === "running" || session.status === "queued") && !session.archived),
+      };
+    },
+  };
+}

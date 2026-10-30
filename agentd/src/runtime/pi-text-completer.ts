@@ -19,8 +19,8 @@ export interface PiTextCompleterOptions {
    * default model: Picky's model settings are its own. The function may throw to explain why no model is chosen.
    */
   modelSelection?: "lowCost" | (() => TextCompletionModelChoice);
-  /** Upper bound on `maxTokens`. Defaults to the classification budget. */
-  maxTokensCap?: number;
+  /** Upper bound on `maxTokens`. Defaults to the classification budget. `"model"` sets no bound of Picky's own: the model's maximum. */
+  maxTokensCap?: number | "model";
 }
 
 interface LowCostModel {
@@ -79,7 +79,11 @@ function replyOrThrow(
   if (response.stopReason === "error" || response.stopReason === "aborted") {
     throw new Error(response.errorMessage?.trim() || `The model ${label} returned an error.`);
   }
-  if (response.stopReason === "length") throw new Error(`The model ${label} reached its ${maxTokens}-token output limit before finishing.`);
+  if (response.stopReason === "length") {
+    const error = new Error(`The model ${label} reached its ${maxTokens}-token output limit before finishing.`);
+    error.name = "OutputLimitError"; // memory cleanup splits its input and retries on this
+    throw error;
+  }
   if (toolName === undefined) return reply.text;
   if (!reply.toolCall) throw new Error(`The model ${label} answered without calling ${toolName}.`);
   if (reply.toolCall.argumentsError) throw new Error(`The model ${label} sent invalid ${toolName} arguments: ${reply.toolCall.argumentsError}`);
@@ -99,7 +103,9 @@ export class PiTextCompleter implements RuntimeTextCompleter {
     const services = await this.createServices();
     const { model, reasoning } = await this.resolveModel(services);
     // Never ask for more than the model can write; providers reject a ceiling above it.
-    const maxTokens = Math.min(boundedMaxTokens(input.maxTokens, this.options.maxTokensCap ?? CLASSIFICATION_MAX_TOKENS), model.maxTokens || Number.MAX_SAFE_INTEGER);
+    const cap = this.options.maxTokensCap ?? CLASSIFICATION_MAX_TOKENS;
+    const modelMax = model.maxTokens || Number.MAX_SAFE_INTEGER;
+    const maxTokens = cap === "model" ? modelMax : Math.min(boundedMaxTokens(input.maxTokens, cap), modelMax);
     const startedAt = Date.now();
     const response = await services.modelRuntime.completeSimple(model, {
       systemPrompt: input.system,

@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import type { PickyAgentSession, PickySessionMessage } from "../../protocol.js";
 import { logAgentd } from "../../local-log.js";
 import { MemoryStoreError, type MemoryDraft, type MemoryEntry, type MemorySnapshot } from "../memory/memory-store.js";
-import { buildConversationDigest, conversationsSince, DIGEST_MAX_CONVERSATIONS } from "./conversation-digest.js";
+import { enqueueCompactions, everyScope, groupSnapshot, laterWins, planGroups, type CleanupGroup } from "./cleanup-plan.js";
+import type { CompactionRecord, CompactionSources } from "./compaction-sources.js";
 import { EMPTY_DREAMING_STATE, type MemoryDreamingStore, type PersistedDreamingState } from "./dreaming-store.js";
 import {
   AUTO_APPLY_MAX_REMOVED_FRACTION,
@@ -19,23 +19,14 @@ import { parseProposedChanges, type CandidateChange } from "./proposal.js";
 import type { DreamChange, DreamProposal, MemoryDreamingState } from "./schema.js";
 
 const HOUR_MS = 60 * 60_000;
-/** A successful cleanup runs at most once a day. */
-const RUN_INTERVAL_MS = 24 * HOUR_MS;
-const RETRY_AFTER_FAILURE_MS = 6 * HOUR_MS;
-/** Automatic cleanup waits for this many conversations it has not read yet. */
-export const MIN_NEW_CONVERSATIONS = 5;
-/** ...and for this long without any conversation activity. */
-export const QUIET_MS = 15 * 60_000;
-/** The first cleanup reads conversations from this far back. */
-const FIRST_RUN_LOOKBACK_MS = 7 * 24 * HOUR_MS;
+/** Automatic cleanup runs at most this often; after failures the wait doubles (6h, 12h, 24h). */
+export const RUN_INTERVAL_MS = 6 * HOUR_MS;
+/** Automatic cleanup waits until nothing happened in any conversation for this long and no Pickle is working. */
+export const IDLE_MS = 30 * 60_000;
+/** After this many automatic failures in a row, automatic cleanup stops until a manual run. */
+export const MAX_CONSECUTIVE_FAILURES = 3;
 const TICK_MS = 10 * 60_000;
 const FIRST_TICK_MS = 2 * 60_000;
-/**
- * Output ceiling for the cleanup reply. Models with adaptive thinking (Claude 5.5) spend their thinking from this same
- * ceiling, so it leaves room for high-effort thinking on top of a reply of up to 20 changes (about 8,000 tokens).
- * Only the tokens a model uses are billed.
- */
-export const MAX_OUTPUT_TOKENS = 32_000;
 const MEMORY_PROMPT_CONTENT_CHARS = 1_500;
 
 export interface MemoryDreamingMemory {
@@ -49,16 +40,15 @@ export interface MemoryDreamingCompleter {
   complete(input: { system: string; prompt: string; maxTokens?: number; signal?: AbortSignal; tool?: MemoryCleanupTool }): Promise<string>;
 }
 
-export interface MemoryDreamingConversations {
-  sessions(): Promise<PickyAgentSession[]>;
-  mainMessages(): Promise<PickySessionMessage[]>;
-}
 
 export interface MemoryDreamingServiceOptions {
   memory: MemoryDreamingMemory;
   store: MemoryDreamingStore;
   completer: MemoryDreamingCompleter;
-  conversations: MemoryDreamingConversations;
+  /** Compactions and conversation activity, read from files every check. */
+  compactions: CompactionSources;
+  /** The Memory Layer project id of a working folder. */
+  projectIdOf: (cwd: string) => Promise<string>;
   /** Whether Memory Layer is installed. Read on every check, so an install or removal applies right away. */
   isMemoryLayerInstalled: () => boolean;
   now?: () => Date;
@@ -138,6 +128,8 @@ export class MemoryDreamingService {
       proposal,
       undo: this.state.undo,
       lastUndo: this.state.lastUndo,
+      pendingCompactions: this.state.pendingCompactions.length,
+      paused: this.state.consecutiveFailures >= MAX_CONSECUTIVE_FAILURES,
     };
   }
 
@@ -156,6 +148,7 @@ export class MemoryDreamingService {
     if (!this.isAvailable()) throw new MemoryDreamingError("Memory Layer is not installed.");
     if (this.running) throw new MemoryDreamingError("A memory cleanup is already running.");
     if (this.state.proposal) throw new MemoryDreamingError("Review the current cleanup proposal first.");
+    await this.serial(() => this.scanCompactions());
     void this.run("manual");
   }
 
@@ -221,63 +214,78 @@ export class MemoryDreamingService {
     return result;
   }
 
-  /** Runs a cleanup when every automatic condition holds. Exposed for tests. */
+  /**
+   * Queues new compactions, then runs a cleanup when every automatic condition holds: something queued, Picky idle
+   * for `IDLE_MS`, `RUN_INTERVAL_MS` (doubled per failure) since the last run, and fewer than
+   * `MAX_CONSECUTIVE_FAILURES` failures in a row. Exposed for tests.
+   */
   async tick(): Promise<void> {
     try {
       await this.ensureLoaded();
-      if (this.running || this.state.proposal || !this.isAvailable()) return;
-      if (!(this.state.enabledPreference ?? true)) return;
+      if (!this.isAvailable() || !(this.state.enabledPreference ?? true)) return;
+      await this.serial(() => this.scanCompactions());
+      if (this.running || this.state.proposal || this.state.pendingCompactions.length === 0) return;
+      if (this.state.consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) return;
       const now = this.now().getTime();
       const last = this.state.lastRun;
-      if (last) {
-        const wait = last.outcome === "failed" ? RETRY_AFTER_FAILURE_MS : RUN_INTERVAL_MS;
-        if (now - Date.parse(last.finishedAt) < wait) return;
-      }
-      const conversations = await this.loadConversations();
-      if (conversations.length < MIN_NEW_CONVERSATIONS) return;
-      const latestActivity = Math.max(...conversations.map((conversation) => Date.parse(conversation.updatedAt)));
-      if (now - latestActivity < QUIET_MS) return;
+      const wait = RUN_INTERVAL_MS * 2 ** Math.min(this.state.consecutiveFailures, MAX_CONSECUTIVE_FAILURES - 1);
+      if (last && now - Date.parse(last.finishedAt) < wait) return;
+      const activity = await this.options.compactions.activity();
+      if (activity.anyRunning || now - activity.lastActivityAt < IDLE_MS) return;
       await this.run("automatic");
     } catch (error) {
       this.logger("memory dreaming check failed", { error: messageOf(error) });
     }
   }
 
+  /** Adds compactions written since the last scan to the queue. Call inside `serial`. */
+  private async scanCompactions(): Promise<void> {
+    const found = await this.options.compactions.compactions();
+    const next = enqueueCompactions(this.state.pendingCompactions, found, this.state.compactionCursor);
+    if (next.cursor === this.state.compactionCursor && next.pending.length === this.state.pendingCompactions.length) return;
+    this.state.pendingCompactions = next.pending;
+    this.state.compactionCursor = next.cursor;
+    await this.persist();
+  }
+
   // MARK: Run
 
+  /**
+   * One cleanup: a model call per scope group, in order, then one batch of verified changes and one proposal. A group
+   * that fails keeps its compactions queued and does not stop the others. With nothing queued (manual only) it
+   * reviews every scope without summaries.
+   */
   private async run(trigger: "automatic" | "manual"): Promise<void> {
     if (this.running) return;
     const abort = new AbortController();
-    const startedAt = this.now();
-    this.running = { startedAt: startedAt.toISOString(), sessionCount: 0, abort };
+    const queued = [...this.state.pendingCompactions];
+    this.running = { startedAt: this.now().toISOString(), sessionCount: queued.length, abort };
     await this.emit();
-    let sessionsReviewed = 0;
     let memoriesReviewed = 0;
     let redactions: LocalChange[] = [];
+    const sessionsReviewed = new Set(queued.map((record) => record.id.split(":")[0])).size;
     try {
-      const conversations = await this.loadConversations();
-      const digest = buildConversationDigest(conversations);
-      sessionsReviewed = digest.count;
-      this.running.sessionCount = Math.min(conversations.length, DIGEST_MAX_CONVERSATIONS);
-      await this.emit();
-
       const snapshot = await this.options.memory.list();
       memoriesReviewed = snapshot.entries.length;
       redactions = secretRedactions(snapshot.entries);
-      let candidates: CandidateChange[] = [];
-      if (snapshot.entries.length > 0 || digest.count > 0) {
-        const response = await this.options.completer.complete({
-          system: DREAM_SYSTEM_PROMPT,
-          prompt: buildPrompt(snapshot, digest.text, startedAt),
-          maxTokens: MAX_OUTPUT_TOKENS,
-          signal: abort.signal,
-          tool: MEMORY_CLEANUP_TOOL,
-        });
+      const groups = queued.length > 0 ? await planGroups(queued, this.options.projectIdOf) : everyScope(snapshot);
+      const changesByGroup: CandidateChange[][] = [];
+      const done = new Set<string>();
+      const failures: string[] = [];
+      for (const group of groups) {
         if (abort.signal.aborted) throw new CancelledRun();
-        candidates = parseProposedChanges(response, snapshot);
+        try {
+          changesByGroup.push(await this.runGroup(snapshot, group, abort.signal));
+          for (const record of group.compactions) done.add(record.id);
+        } catch (error) {
+          if (abort.signal.aborted) throw new CancelledRun();
+          failures.push(messageOf(error));
+          this.logger("memory dreaming group failed", { trigger, project: group.projectId ?? "user", compactions: group.compactions.length, error: messageOf(error) });
+        }
       }
+      if (failures.length === groups.length && groups.length > 0) throw new Error(failures[failures.length - 1]);
       const redactedIds = new Set(redactions.flatMap((change) => change.removes.map((entry) => entry.memoryId)));
-      candidates = candidates.filter((change) => !change.removes.some((entry) => redactedIds.has(entry.memoryId)));
+      const candidates = laterWins(changesByGroup).filter((change) => !change.removes.some((entry) => redactedIds.has(entry.memoryId)));
       const { automatic, review } = splitByVerification(candidates, redactions, snapshot.entries.length);
 
       await this.serial(async () => {
@@ -285,23 +293,26 @@ export class MemoryDreamingService {
         this.state.proposal = review.length > 0
           ? { id: randomUUID(), createdAt: this.now().toISOString(), sessionsReviewed, memoriesReviewed, changes: review.map(toDreamChange) }
           : null;
-        this.state.reviewedThrough = startedAt.toISOString();
+        this.state.pendingCompactions = this.state.pendingCompactions.filter((record) => !done.has(record.id));
+        this.state.consecutiveFailures = 0;
         this.state.lastRun = {
           finishedAt: this.now().toISOString(),
           outcome: review.length > 0 ? "proposed" : applied.applied > 0 ? "autoApplied" : "noChanges",
           sessionsReviewed, memoriesReviewed,
           autoAppliedCount: applied.applied,
           proposedCount: review.length,
-          errorMessage: null,
+          errorMessage: failures.length > 0 ? failures.join(" ") : null,
         };
         await this.persist();
       });
-      this.logger("memory dreaming finished", { trigger, sessions: sessionsReviewed, memories: memoriesReviewed, automatic: automatic.length, proposed: review.length });
+      this.logger("memory dreaming finished", { trigger, groups: groups.length, failedGroups: failures.length, compactions: done.size, memories: memoriesReviewed, automatic: automatic.length, proposed: review.length });
     } catch (error) {
       const cancelled = error instanceof CancelledRun || abort.signal.aborted;
       await this.serial(async () => {
         // Secrets are removed even when the model failed: they were found locally and need no model.
         const applied = !cancelled && redactions.length > 0 ? await this.applyBatch(redactions.map(toDreamChange), "auto") : { applied: 0, skipped: 0, failed: 0 };
+        // A failed manual run does not count toward pausing automatic cleanup; a cancel counts for nothing.
+        if (!cancelled && trigger === "automatic") this.state.consecutiveFailures += 1;
         this.state.lastRun = {
           finishedAt: this.now().toISOString(),
           outcome: cancelled ? "cancelled" : "failed",
@@ -316,6 +327,31 @@ export class MemoryDreamingService {
     } finally {
       this.running = undefined;
       await this.emit();
+    }
+  }
+
+  /**
+   * One model call for one scope. A reply cut off at the model's output limit is retried as two calls over halves of
+   * the summaries, down to one summary per call.
+   */
+  private async runGroup(snapshot: MemorySnapshot, group: CleanupGroup, signal: AbortSignal): Promise<CandidateChange[]> {
+    const scoped = groupSnapshot(snapshot, group.projectId);
+    try {
+      const response = await this.options.completer.complete({
+        system: DREAM_SYSTEM_PROMPT,
+        prompt: buildPrompt(scoped, group, this.now()),
+        signal,
+        tool: MEMORY_CLEANUP_TOOL,
+      });
+      if (signal.aborted) throw new CancelledRun();
+      return parseProposedChanges(response, scoped);
+    } catch (error) {
+      if (!(error instanceof Error && error.name === "OutputLimitError") || group.compactions.length < 2) throw error;
+      const half = Math.ceil(group.compactions.length / 2);
+      this.logger("memory dreaming group split", { project: group.projectId ?? "user", compactions: group.compactions.length });
+      const first = await this.runGroup(snapshot, { ...group, compactions: group.compactions.slice(0, half) }, signal);
+      const second = await this.runGroup(snapshot, { ...group, compactions: group.compactions.slice(half) }, signal);
+      return laterWins([first, second]);
     }
   }
 
@@ -373,15 +409,6 @@ export class MemoryDreamingService {
     } catch {
       return false;
     }
-  }
-
-  private async loadConversations() {
-    const since = this.state.reviewedThrough ? new Date(this.state.reviewedThrough) : new Date(this.now().getTime() - FIRST_RUN_LOOKBACK_MS);
-    const [sessions, mainMessages] = await Promise.all([
-      this.options.conversations.sessions().catch(() => [] as PickyAgentSession[]),
-      this.options.conversations.mainMessages().catch(() => [] as PickySessionMessage[]),
-    ]);
-    return conversationsSince(sessions, mainMessages, since, "Picky main conversation");
   }
 
   private ensureLoaded(): Promise<void> {
@@ -472,7 +499,7 @@ function toDreamChange(change: CandidateChange | LocalChange): DreamChange {
   };
 }
 
-function buildPrompt(snapshot: MemorySnapshot, digest: string, now: Date): string {
+function buildPrompt(snapshot: MemorySnapshot, group: CleanupGroup, now: Date): string {
   const memories = snapshot.entries.map((entry) => JSON.stringify({
     id: entry.memoryId,
     scope: entry.scope,
@@ -482,15 +509,19 @@ function buildPrompt(snapshot: MemorySnapshot, digest: string, now: Date): strin
     title: redactSecrets(entry.title),
     content: redactSecrets(entry.content.length > MEMORY_PROMPT_CONTENT_CHARS ? `${entry.content.slice(0, MEMORY_PROMPT_CONTENT_CHARS)}…` : entry.content),
   }));
+  const summaries = group.compactions.map((record: CompactionRecord) => `## ${record.sessionTitle} (${record.at.slice(0, 16).replace("T", " ")} UTC)\n${record.summary}`);
+  const scope = group.projectId === null
+    ? "This pass covers user memories only. Do not create project memories."
+    : `This pass covers user memories and the project \`${group.projectId}\`. A new or moved project memory uses projectId \`${group.projectId}\`.`;
   return [
     `Today is ${now.toISOString().slice(0, 10)}.`,
-    `Projects: ${snapshot.projects.map((project) => project.projectId).join(", ") || "none"}.`,
+    scope,
     "",
     "# Memories (one JSON object per line)",
     memories.join("\n") || "(none)",
     "",
-    "# Recent conversations",
-    digest || "(none)",
+    "# Compaction summaries (oldest first)",
+    summaries.join("\n\n") || "(none: review the memories on their own)",
   ].join("\n");
 }
 

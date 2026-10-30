@@ -45094,13 +45094,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "After 5 or more new conversations, Picky rereads them with your memories while you aren't using it. It removes secrets and exact duplicates right away and leaves other changes for you to review."
+            "value": "When a long conversation is compacted, Picky cleans up the related memories after 30 minutes without use. A project conversation covers that project's memories and your shared memories; the main conversation covers shared memories. Secrets and exact duplicates are cleaned up right away; other changes wait for your review."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "새 대화가 5개 이상 쌓이면 Picky를 쓰지 않는 동안 지난 대화와 메모리를 다시 읽어요. 비밀값과 완전히 겹치는 메모리는 바로 정리하고, 나머지는 검토할 제안으로 남겨요."
+            "value": "대화가 길어져 압축되면, Picky를 30분 이상 쓰지 않을 때 그 대화와 관련된 메모리를 다시 정리해요. 프로젝트 대화는 그 프로젝트 메모리와 공통 메모리를, 메인 대화는 공통 메모리를 봐요. 비밀값과 완전히 겹치는 메모리는 바로 정리하고, 나머지는 검토할 제안으로 남겨요."
           }
         }
       }
@@ -45266,13 +45266,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cleanup sends recent conversations and memories to the memory cleanup model, which uses model quota. Change the model in the Models card in Settings. Secrets are masked before sending."
+            "value": "Cleanup sends compaction summaries and memories to the memory cleanup model, which uses model quota. Change the model in the Models card in Settings. Secrets are masked before sending."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "정리할 때 지난 대화와 메모리를 메모리 정리 모델에 보내고, 그만큼 모델 사용량이 생겨요. 모델은 설정의 모델 카드에서 바꿀 수 있고, 보내기 전에 비밀값은 가려요."
+            "value": "정리할 때 대화 압축 요약과 메모리를 메모리 정리 모델에 보내고, 그만큼 모델 사용량이 생겨요. 모델은 설정의 모델 카드에서 바꿀 수 있고, 보내기 전에 비밀값은 가려요."
           }
         }
       }
@@ -45401,6 +45401,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "근거: %@"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.status.pending.compactions": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld compaction waiting for the next cleanup"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld compactions waiting for the next cleanup"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음 정리를 기다리는 대화 압축 %lld개"
+          }
+        }
+      }
+    },
+    "hub.memory.dreaming.status.paused": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic cleanup stopped after repeated failures. Try again to resume it."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연속으로 실패해 자동 정리를 멈췄어요. 다시 시도하면 이어서 해요."
           }
         }
       }
@@ -45873,13 +45917,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Cleaning up · Reading %lld conversation"
+                  "value": "Cleaning up · Using %lld compaction"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Cleaning up · Reading %lld conversations"
+                  "value": "Cleaning up · Using %lld compactions"
                 }
               }
             }
@@ -45888,7 +45932,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "정리하고 있어요 · 대화 %lld개 확인 중"
+            "value": "정리하고 있어요 · 대화 압축 %lld개 반영 중"
           }
         }
       }

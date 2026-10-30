@@ -117,6 +117,23 @@ describe("PiTextCompleter with a model Picky chose", () => {
     await expect(completer.complete({ system: "s", prompt: "p", tool })).rejects.toThrow("answered without calling submit");
   });
 
+  it("asks for the model's own output maximum when Picky sets no ceiling", async () => {
+    const completeSimple = vi.fn().mockResolvedValue({ content: [{ type: "text", text: "ok" }], stopReason: "stop" });
+    const catalogue = models.map((model) => ({ ...model, maxTokens: 128_000 }));
+    const completer = new PiTextCompleter({
+      createServices: async () => ({
+        settingsManager: { getEnabledModels: () => undefined },
+        modelRuntime: { getAvailable: vi.fn().mockResolvedValue(catalogue), hasConfiguredAuth: () => true, completeSimple },
+      }) as unknown as AgentSessionServices,
+      agentDir: "/tmp/agent",
+      modelSelection: () => ({ pattern: "anthropic/authenticated-low-cost" }),
+      maxTokensCap: "model",
+    });
+
+    await completer.complete({ system: "s", prompt: "p" });
+    expect(completeSimple.mock.calls[0]?.[2]).toMatchObject({ maxTokens: 128_000 });
+  });
+
   it("reports a reply cut off at the output limit instead of returning its partial text", async () => {
     const completeSimple = vi.fn().mockResolvedValue({ content: [{ type: "text", text: "{\"changes\": [" }], stopReason: "length" });
     const completer = new PiTextCompleter({

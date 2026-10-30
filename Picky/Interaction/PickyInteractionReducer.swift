@@ -114,9 +114,7 @@ struct PickyInteractionReducing {
     mutating func apply(_ event: PickyInteractionEvent) {
         if let contextID = Self.replyPresentationContextID(of: event),
            state.dismissedReplyContextIDs.contains(contextID) {
-            // The turn keeps running and settles through `.mainTurnSettled`; only its
-            // presentation is gone. A still-waiting cursor is released by that settle.
-            record(.accepted, "Reply event for a dismissed reply presented nothing")
+            absorbDismissedReplyEvent(event, contextID: contextID)
             return
         }
         switch event {
@@ -814,6 +812,24 @@ struct PickyInteractionReducing {
             return identity.contextId
         default:
             return nil
+        }
+    }
+
+    /// Presents nothing for a dismissed reply but keeps what its arrival means for the turn.
+    /// agentd ends a turn that answers with its final `quickReply`, not `.mainTurnSettled`
+    /// (that event is only for turns without a reply), so a reply event must still release the
+    /// cursor's wait exactly as a presented reply would.
+    private mutating func absorbDismissedReplyEvent(_ event: PickyInteractionEvent, contextID: String) {
+        switch event {
+        case .quickReply(_, _, _, _, let sessionID, _), .streamedQuickReplyFinal(_, _, _, _, let sessionID, _):
+            if let sessionID { state.pendingAgentRequestsBySession[sessionID] = nil }
+            if case .waitingForAgent(_, let waitingContextID, _) = state.output, waitingContextID == contextID {
+                state.output = .idle
+                state = state.removingOverlayReason(.waitingForVoiceResponse)
+            }
+            record(.stateChanged, "Reply for a dismissed reply released the wait and presented nothing")
+        default:
+            record(.accepted, "Reply event for a dismissed reply presented nothing")
         }
     }
 

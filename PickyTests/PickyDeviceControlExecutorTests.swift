@@ -52,6 +52,14 @@ struct PickyDeviceControlExecutorTests {
         private(set) var userChromeAttached = false
         /// How the engine answers the attachment to the user's Chrome.
         var userChromeAttachRefusal: String?
+        /// Chrome asks "Allow remote debugging?" in a window of its own; the engine gives up before anyone answers.
+        var userChromeAsksConsent = false
+        /// The user answers after this many looks at Chrome's windows; nil never answers.
+        var consentAnsweredAfterLooks: Int?
+        let consentPromptWindowID = 92
+        private(set) var consentPromptOpen = false
+        private var looksWhilePromptOpen = 0
+        private var consentGranted = false
 
         func count(_ tool: String) -> Int { calls.filter { $0.tool == tool }.count }
 
@@ -76,10 +84,24 @@ struct PickyDeviceControlExecutorTests {
                 }
                 return ok(["apps": .array(apps)])
             case "list_windows" where arguments["pid"]?.intValue == userChromePID:
-                return ok(["windows": .array([.object([
+                if consentPromptOpen {
+                    looksWhilePromptOpen += 1
+                    if let after = consentAnsweredAfterLooks, looksWhilePromptOpen > after {
+                        consentPromptOpen = false
+                        consentGranted = true
+                    }
+                }
+                var listed: [JSONValue] = [.object([
                     "window_id": .number(Double(userChromeWindowID)), "pid": .number(Double(userChromePID)), "title": .string("Bug reports | Notion"),
                     "is_on_screen": .bool(true), "layer": .number(0), "z_index": .number(1),
-                ])])])
+                ])]
+                if consentPromptOpen {
+                    listed.append(.object([
+                        "window_id": .number(Double(consentPromptWindowID)), "pid": .number(Double(userChromePID)), "title": .string("Allow remote debugging?"),
+                        "is_on_screen": .bool(true), "layer": .number(0), "z_index": .number(0),
+                    ]))
+                }
+                return ok(["windows": .array(listed)])
             case "list_windows":
                 var listed: [JSONValue] = [windowRecord(windowID, title: "Fixture window", zIndex: 1)]
                 if hasSecondWindow { listed.append(windowRecord(secondWindowID, title: "Second window", zIndex: 2)) }
@@ -112,6 +134,10 @@ struct PickyDeviceControlExecutorTests {
                 return ok(["pid": .number(Double(pid))])
             case "browser_prepare" where arguments["strategy"] != nil:
                 if let code = userChromeAttachRefusal { return refusal(code) }
+                if userChromeAsksConsent, !consentGranted {
+                    consentPromptOpen = true
+                    return refusal("browser_wrong_target_refused")
+                }
                 userChromeAttached = true
                 return ok(["action": .string("attached_existing_profile"), "prepared_pid": .number(Double(userChromePID))])
             case "browser_prepare":
@@ -1275,6 +1301,29 @@ struct PickyDeviceControlExecutorTests {
         let again = await executor.run(request([.init(op: .snapshot, app: "com.google.Chrome")]))
         #expect(again.status == .completed)
         #expect(h.approver.requests.count == 1)
+        #expect(h.world.count("browser_prepare") == 1)
+    }
+
+    /// Measured 2026-10-30 in the app: Chrome's own "Allow remote debugging?" window outlived the engine's few-second
+    /// attempt, and every new attempt stacked another one. Picky now waits for the user's answer and tries once more.
+    @Test func theAttachmentWaitsForTheUserToAnswerTheBrowsersOwnPromptAndTriesOnceMore() async throws {
+        let h = Harness()
+        h.world.hasUserChrome = true
+        h.world.userChromeAsksConsent = true
+        h.world.consentAnsweredAfterLooks = 3
+        let result = await h.makeExecutor().run(request([.init(op: .snapshot, app: "com.google.Chrome")]))
+        #expect(result.status == .completed, "\(result.steps)")
+        #expect(h.world.count("browser_prepare") == 2)
+    }
+
+    @Test func anUnansweredBrowserPromptStopsWithoutStackingAnotherOne() async throws {
+        let h = Harness()
+        h.world.hasUserChrome = true
+        h.world.userChromeAsksConsent = true
+        let result = await h.makeExecutor().run(request([.init(op: .snapshot, app: "com.google.Chrome")]))
+        #expect(result.status == .stopped)
+        #expect(result.steps[0].next == .needsApproval)
+        #expect(result.steps[0].detail?.contains("press Allow") == true)
         #expect(h.world.count("browser_prepare") == 1)
     }
 

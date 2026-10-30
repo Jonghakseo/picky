@@ -4,6 +4,6 @@
   "timestamp": "2026-05-01T00:00:03.000Z",
   "type": "mainQuestionAnswered",
   "commandId": "cmd-ask-main-question-001",
-  "requestId": "device-approval-001",
-  "value": { "value": { "decision": "allowTask" } }
+  "requestId": "device-confirm-001",
+  "value": { "value": { "decision": "allow" } }
 }

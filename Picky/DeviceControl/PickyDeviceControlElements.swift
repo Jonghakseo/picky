@@ -169,8 +169,8 @@ enum PickyDeviceControlSnapshotRenderer {
     private static let maxNameLength = 80
 
     /// A header that names the window, then one line per row: `w123:s00000001:4 button "Save" value="x" [checked]`.
-    /// The header always shows, whatever the query: `window 123 "Title"`, and for a web page its address. A title
-    /// follows the tab in front, so the id is how a caller names the same window again (`"window": "123"`).
+    /// The header always shows, whatever the query: `window 123 "Title"`. A title can change, so the id is how a
+    /// caller names the same window again (`"window": "123"`).
     /// Rows with neither a name nor a value are skipped unless they are controls the model can act on.
     static func render(
         windowID: Int,
@@ -180,8 +180,7 @@ enum PickyDeviceControlSnapshotRenderer {
         query: String?,
         max: Int?,
         truncated: Bool,
-        textRows: [PickyDeviceControlElement] = [],
-        url: String? = nil
+        textRows: [PickyDeviceControlElement] = []
     ) -> String {
         let limit = Swift.max(1, max ?? defaultMax)
         var lines: [String] = []
@@ -209,7 +208,6 @@ enum PickyDeviceControlSnapshotRenderer {
         if lines.isEmpty { lines.append("(no matching rows)") }
         var header = "window \(windowID)"
         if let title, !title.isEmpty { header += " \"\(clip(title))\"" }
-        if let url, !url.isEmpty { header += " \(url)" }
         lines.insert(header, at: 0)
         return lines.joined(separator: "\n")
     }
@@ -220,8 +218,7 @@ enum PickyDeviceControlSnapshotRenderer {
 
     private static func isVisibleRow(_ element: PickyDeviceControlElement) -> Bool {
         if PickyDeviceControlRoleMap.isMenuBar(nativeRole: element.nativeRole) { return false }
-        // An unnamed group is noise, unless it is what a page scrolls or takes files through.
-        if element.role == .other { return !(element.name ?? "").isEmpty || element.actions.contains("scroll") || element.actions.contains("upload") }
+        if element.role == .other { return element.name != nil && !(element.name ?? "").isEmpty }
         if element.role == .window { return true }
         return element.matchName != nil || element.value != nil || !element.actions.isEmpty
     }
@@ -242,8 +239,6 @@ enum PickyDeviceControlSnapshotRenderer {
             parts.append(isChecked ? "[checked]" : "[unchecked]")
         }
         if !element.isEnabled { parts.append("[disabled]") }
-        // What a web page row can take besides a click: files (`upload`) and scrolling (`scroll`).
-        for capability in ["upload", "scroll"] where element.actions.contains(capability) { parts.append("[\(capability)]") }
         return parts.joined(separator: " ")
     }
 

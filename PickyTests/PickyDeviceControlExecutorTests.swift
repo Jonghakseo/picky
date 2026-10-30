@@ -45,40 +45,9 @@ struct PickyDeviceControlExecutorTests {
         /// What a restarted engine process would change.
         var engineGeneration = 0
         private(set) var timeouts: [(tool: String, seconds: TimeInterval)] = []
-        /// The user's own Chrome, signed in, with one window. Not attached until a `browser_prepare` with a strategy.
-        var hasUserChrome = false
-        let userChromePID = 5151
-        let userChromeWindowID = 91
-        private(set) var userChromeAttached = false
-        /// The engine lists only another Chrome process (one with its own profile and no window), not this one.
-        var engineListsOnlyOtherChrome = false
-        let otherChromePID = 6262
-        /// How the engine answers the attachment to the user's Chrome.
-        var userChromeAttachRefusal: String?
-        /// Chrome asks "Allow remote debugging?" in a window of its own; the engine gives up before anyone answers.
-        var userChromeAsksConsent = false
-        /// The user answers after this many looks at Chrome's windows; nil never answers.
-        var consentAnsweredAfterLooks: Int?
-        let consentPromptWindowID = 92
-        private(set) var consentPromptOpen = false
-        private var looksWhilePromptOpen = 0
-        private var consentGranted = false
-        /// The user's Chrome tab in front; a click on a link with `target=_blank` puts a new one in front.
-        private(set) var userChromeActiveTab = "tab-1"
-        var clickOpensNewTab = false
-        /// The engine keeps a tab target that is gone until the session is ended (measured 2026-10-30).
-        var userChromeTargetStale = false
-        /// A click on "Go" opens a JavaScript confirm: the engine answers refused (measured 2026-10-30), the dialog stays.
-        var clickOpensDialog = false
-        private(set) var openDialog: String?
-        private(set) var dialogAnswers: [String] = []
-        /// Page reads while a dialog is open: a real one waits a minute, so the executor must never send one.
-        private(set) var readsDuringDialog = 0
-        /// The page also has a file input, a button that opens a file picker, and a scrollable list.
-        var pageHasFileInputAndList = false
-        /// The address the page shows; a navigation goes there, or to `navigationLandsAt` (a sign-in redirect).
-        private(set) var pageURL = "https://example.com/"
-        var navigationLandsAt: String?
+        /// The engine lists the app under another process only (one with no window), as it did for Chrome on 2026-10-31.
+        var engineListsOnlyOtherProcess = false
+        let otherPID = 6262
 
         func count(_ tool: String) -> Int { calls.filter { $0.tool == tool }.count }
 
@@ -90,43 +59,15 @@ struct PickyDeviceControlExecutorTests {
             if tool == "start_session", let gate { await gate() }
             if transportFailureOnTool == tool { throw PickyCuaDriverError.connectionFailed("gone") }
             switch tool {
-            case "end_session":
-                if arguments["session"]?.stringValue?.hasSuffix("-chrome") == true { userChromeTargetStale = false }
-                return ok([:])
-            case "start_session":
+            case "start_session", "end_session":
                 return ok([:])
             case "list_apps":
-                var apps: [JSONValue] = [.object([
-                    "bundle_id": .string(Self.bundleID), "name": .string("Fixture"), "pid": .number(Double(pid)), "running": .bool(true),
-                ])]
-                if hasUserChrome {
-                    apps.append(.object([
-                        "bundle_id": .string("com.google.Chrome"), "name": .string("Google Chrome"),
-                        "pid": .number(Double(engineListsOnlyOtherChrome ? otherChromePID : userChromePID)), "running": .bool(true),
-                    ]))
-                }
-                return ok(["apps": .array(apps)])
-            case "list_windows" where arguments["pid"]?.intValue == otherChromePID:
+                return ok(["apps": .array([.object([
+                    "bundle_id": .string(Self.bundleID), "name": .string("Fixture"),
+                    "pid": .number(Double(engineListsOnlyOtherProcess ? otherPID : pid)), "running": .bool(true),
+                ])])])
+            case "list_windows" where arguments["pid"]?.intValue == otherPID:
                 return ok(["windows": .array([])])
-            case "list_windows" where arguments["pid"]?.intValue == userChromePID:
-                if consentPromptOpen {
-                    looksWhilePromptOpen += 1
-                    if let after = consentAnsweredAfterLooks, looksWhilePromptOpen > after {
-                        consentPromptOpen = false
-                        consentGranted = true
-                    }
-                }
-                var listed: [JSONValue] = [.object([
-                    "window_id": .number(Double(userChromeWindowID)), "pid": .number(Double(userChromePID)), "title": .string("Bug reports | Notion"),
-                    "is_on_screen": .bool(true), "layer": .number(0), "z_index": .number(1),
-                ])]
-                if consentPromptOpen {
-                    listed.append(.object([
-                        "window_id": .number(Double(consentPromptWindowID)), "pid": .number(Double(userChromePID)), "title": .string("Allow remote debugging?"),
-                        "is_on_screen": .bool(true), "layer": .number(0), "z_index": .number(0),
-                    ]))
-                }
-                return ok(["windows": .array(listed)])
             case "list_windows":
                 // Cua's z_index grows toward the front: the second window is below the first.
                 var listed: [JSONValue] = [windowRecord(windowID, title: "Fixture window", zIndex: 2)]
@@ -158,70 +99,7 @@ struct PickyDeviceControlExecutorTests {
                 return ok(["effect": .string("unverifiable")])
             case "launch_app":
                 return ok(["pid": .number(Double(pid))])
-            case "browser_prepare" where arguments["strategy"] != nil:
-                if let code = userChromeAttachRefusal { return refusal(code) }
-                if userChromeAsksConsent, !consentGranted {
-                    consentPromptOpen = true
-                    return refusal("browser_wrong_target_refused")
-                }
-                userChromeAttached = true
-                return ok(["action": .string("attached_existing_profile"), "prepared_pid": .number(Double(userChromePID))])
-            case "browser_prepare":
-                return ok(["prepared_pid": .number(Double(pid))])
-            case "get_browser_state" where arguments["pid"]?.intValue == userChromePID && !userChromeAttached:
-                return refusal("browser_consent_required")
-            case "get_browser_state" where arguments["pid"]?.intValue == userChromePID:
-                return ok([
-                    "target_id": .string("target-u"),
-                    "tabs": .array([.object(["tab_id": .string(userChromeActiveTab), "active": .bool(true)])]),
-                ])
-            case "get_browser_state" where userChromeTargetStale && arguments["target_id"] == .string("target-u"):
-                return refusal("cannot attach to tab target: No target with given id found")
-            case "get_browser_state" where arguments["tab_id"] == .string("tab-2"):
-                return ok([
-                    "snapshot": .object(["id": .string("p7"), "complete": .bool(true)]),
-                    "page": .object(["title": .string("Second page"), "url": .string("https://example.com/second")]),
-                    "refs": .array([.object(["ref": .string("p7:1"), "role": .string("heading"), "name": .string("Second page")])]),
-                ])
-            case "get_browser_state" where arguments["tab_id"] != nil && openDialog != nil:
-                readsDuringDialog += 1
-                return refusal("page_unresponsive")
-            case "get_browser_state":
-                var refs: [JSONValue] = [.object(["ref": .string("p1:1"), "role": .string("button"), "name": .string("Go"), "actions": .array([.string("click"), .string("pointer")])])]
-                if pageHasFileInputAndList {
-                    refs.append(.object(["ref": .string("p1:2"), "role": .string("button"), "name": .string("Choose file"), "actions": .array([.string("click"), .string("upload"), .string("pointer")])]))
-                    refs.append(.object(["ref": .string("p1:3"), "role": .string("button"), "name": .string("Attach"), "actions": .array([.string("click"), .string("pointer")])]))
-                    refs.append(.object(["ref": .string("p1:4"), "role": .string("generic"), "name": .string("Messages"), "actions": .array([.string("scroll")])]))
-                }
-                return ok([
-                    "target_id": .string("target-1"),
-                    "tabs": .array([.object(["tab_id": .string("tab-1"), "active": .bool(true)])]),
-                    "snapshot": .object(["id": .string("p1"), "complete": .bool(true)]),
-                    "page": .object(["title": .string("Page"), "url": .string(pageURL)]),
-                    "refs": .array(refs),
-                ])
-            case "browser_dialog" where arguments["action"] == .string("inspect"):
-                guard let openDialog else { return ok(["present": .bool(false)]) }
-                return ok(["present": .bool(true), "dialog_id": .string(openDialog), "kind": .string("confirm")])
-            case "browser_dialog":
-                guard let openDialog, arguments["dialog_id"] == .string(openDialog) else { return refusal("browser_action_unavailable") }
-                dialogAnswers.append(arguments["action"]?.stringValue ?? "")
-                self.openDialog = nil
-                return ok(["status": .string("ok")])
-            case "browser_click" where clickOpensDialog && arguments["ref"] == .string("p1:1"):
-                openDialog = "dialog-1"
-                return refusal("browser_input_trust_unavailable")
-            case "browser_set_input_files", "browser_pointer":
-                return ok(["effect": .string("unverifiable")])
             case "scroll":
-                return ok(["effect": .string("unverifiable")])
-            case "browser_click" where clickOpensNewTab && arguments["tab_id"] == .string("tab-1"):
-                userChromeActiveTab = "tab-2"
-                return ok(["effect": .string("unverifiable")])
-            case "browser_navigate":
-                pageURL = navigationLandsAt ?? arguments["url"]?.stringValue ?? pageURL
-                return ok(["effect": .string("unverifiable")])
-            case "browser_click":
                 return ok(["effect": .string("unverifiable")])
             case "press_key", "hotkey":
                 counter += 1
@@ -396,38 +274,12 @@ struct PickyDeviceControlExecutorTests {
         func activate(_ app: PickyDeviceControlFrontRestorePolicy.App) { activations.append(app); self.app = app }
     }
 
-    /// Records what the executor asked for and how many navigations the engine had seen at that moment.
-    final class FakeCookieImporter: PickyBrowserCookieImporting {
-        var outcome: PickyBrowserCookieImportOutcome = .imported(count: 3)
-        private(set) var imports: [(url: URL, pid: Int, navigationsBefore: Int)] = []
-        weak var world: FakeCuaWorld?
-        func importCookies(for url: URL, intoBrowserPID pid: Int, sourceWindowTitle: String?) async -> PickyBrowserCookieImportOutcome {
-            imports.append((url, pid, world?.count("browser_navigate") ?? -1))
-            return outcome
-        }
-    }
-
-    /// Stands in for the intercepted file picker of a Picky window: it runs the click and says what happened.
-    final class FakeFileChooser: PickyBrowserFileChooserUploading {
-        var opensPicker = true
-        private(set) var uploads: [(files: [String], pid: Int)] = []
-        func upload(_ files: [String], intoBrowserPID pid: Int, pageURL: String?, click: @escaping () async throws -> PickyCuaToolResult) async -> PickyBrowserFileChooserOutcome {
-            uploads.append((files, pid))
-            guard let clicked = try? await click() else { return .failed("click failed") }
-            return opensPicker ? .uploaded(click: clicked) : .noPicker
-        }
-    }
-
     final class RunningBox {
         var pids: [String: [Int]] = [:]
     }
 
     final class SettingsBox {
         var value = PickyDeviceControlUserSettings()
-    }
-
-    final class SavedFlag {
-        var value: Bool?
     }
 
     final class FakeClock {
@@ -441,8 +293,6 @@ struct PickyDeviceControlExecutorTests {
         let intervention = FakeIntervention()
         let front = FakeFront()
         let clock = FakeClock()
-        let cookies = FakeCookieImporter()
-        let fileChooser = FakeFileChooser()
         /// What macOS reports as running, by bundle id.
         let running = RunningBox()
         var trusted = true
@@ -454,32 +304,21 @@ struct PickyDeviceControlExecutorTests {
             get { settingsBox.value }
             nonmutating set { settingsBox.value = newValue }
         }
-        /// What `setAlwaysAllow` was last called with (nil: never called).
-        let savedAlwaysAllow = SavedFlag()
-        let grants = PickyDeviceControlTaskGrants()
 
-        func makeExecutor(mainAgentName: @escaping () -> String = { "Picky" }) -> PickyDeviceControlExecutor {
+        func makeExecutor() -> PickyDeviceControlExecutor {
             let clock = self.clock
             let front = self.front
-            cookies.world = world
             return PickyDeviceControlExecutor(
                 engine: world, approver: approver, presenter: presenter, intervention: intervention,
                 configuration: .init(pickyBundleID: "com.example.picky"),
                 isAccessibilityTrusted: { [trusted] in trusted },
                 isEngineAvailable: { [engineAvailable] in engineAvailable },
                 isGuideActive: { [guideActive] in guideActive },
-                userSettings: PickyDeviceControlSettingsAccess(
-                    read: { [settingsBox] in settingsBox.value },
-                    setAlwaysAllow: { [savedAlwaysAllow] in savedAlwaysAllow.value = $0 }
-                ),
-                grants: grants,
-                mainAgentName: mainAgentName,
+                userSettings: PickyDeviceControlSettingsAccess(read: { [settingsBox] in settingsBox.value }),
                 now: { clock.seconds },
                 frontApplication: { front.app },
                 mainWindowTitle: { _ in nil },
                 runningPIDs: { [running] bundleID in running.pids[bundleID] ?? [] },
-                cookieImporter: cookies,
-                fileChooser: fileChooser,
                 activateApplication: { front.activate($0) },
                 sleep: { clock.seconds += TimeInterval($0.components.seconds) + TimeInterval($0.components.attoseconds) / 1e18 }
             )
@@ -509,7 +348,7 @@ struct PickyDeviceControlExecutorTests {
 
     // MARK: Observation
 
-    @Test func aSnapshotPrintsRefsAndNeverAsksForApproval() async throws {
+    @Test func aSnapshotPrintsRefsAndNeverAsks() async throws {
         let h = Harness()
         let result = await h.makeExecutor().run(request([snapshotStep]))
         #expect(result.status == .completed)
@@ -541,18 +380,13 @@ struct PickyDeviceControlExecutorTests {
 
     // MARK: Input
 
-    @Test func aClickAsksOnceThenReportsTheChangeItCausedAndSendsTheMascotToTheTarget() async throws {
+    @Test func aClickRunsWithoutAskingThenReportsTheChangeItCausedAndSendsTheMascotToTheTarget() async throws {
         let h = Harness()
         let result = await h.makeExecutor().run(request([
             snapshotStep, .init(op: .click, target: button()), .init(op: .click, target: button()),
         ]))
         #expect(result.status == .completed)
-        #expect(h.approver.requests.count == 1)
-        #expect(h.approver.requests.first?.kind == .operate)
-        // The panel words the caller itself: the model-chosen title sits inside the app's own marker.
-        let callerLabel = try #require(h.approver.requests.first?.callerLabel)
-        #expect(callerLabel.contains("Release notes") && callerLabel != "Release notes")
-        #expect(h.approver.requests.first?.appNames == ["Fixture"])
+        #expect(h.approver.requests.isEmpty)
         #expect(h.world.counter == 2)
         let click = result.steps[1]
         #expect(click.dispatched && click.effect == .changed && click.evidence == .diffChange && click.retrySafe == false)
@@ -605,14 +439,6 @@ struct PickyDeviceControlExecutorTests {
         let window = CGRect(x: 40, y: 80, width: 360, height: 200)
         let expected = PickyDeviceControlMascotTarget(element: nil, window: window, windowID: h.world.windowID)
         #expect(h.presenter.approaches == [expected, expected])
-    }
-
-    @Test func aPickyBrowserPageGetsNoMascotFlightBecauseItsFramesArePageCoordinates() async throws {
-        let h = Harness()
-        let go = PickyDeviceControlTarget.selector(.init(app: "com.google.Chrome", role: .button, name: "Go"))
-        let result = await h.makeExecutor().run(request([.init(op: .open, url: "https://example.com/"), .init(op: .click, target: go)]))
-        #expect(h.world.count("browser_click") == 1, "the click must have been sent: \(result.steps)")
-        #expect(h.presenter.approaches.isEmpty)
     }
 
     @Test func cancellingWhileTheMascotIsOnItsWayStopsTheStepBeforeAnythingIsSent() async throws {
@@ -722,7 +548,7 @@ struct PickyDeviceControlExecutorTests {
         #expect(h.world.calls.first { $0.tool == "hotkey" }?.args["keys"] == .array([.string("cmd"), .string("s")]))
         #expect(h.world.calls.first { $0.tool == "press_key" }?.args["key"] == .string("return"))
         #expect(h.world.calls.first { $0.tool == "invoke_menu" }?.args["path"] == .array([.string("File"), .string("Save")]))
-        #expect(h.approver.requests.count == 1)
+        #expect(h.approver.requests.isEmpty)
     }
 
     // MARK: Selectors
@@ -809,18 +635,6 @@ struct PickyDeviceControlExecutorTests {
 
     // MARK: Gates
 
-    @Test func aDeniedApprovalSendsNothingAndKeepsEarlierObservations() async throws {
-        let h = Harness()
-        h.approver.allow = false
-        let result = await h.makeExecutor().run(request([snapshotStep, .init(op: .click, target: button()), snapshotStep]))
-        #expect(result.status == .stopped)
-        #expect(result.steps.count == 2)
-        #expect(result.steps[0].effect == .observed)
-        #expect(result.steps[1].effect == .refused && result.steps[1].next == .needsApproval && result.steps[1].dispatched == false)
-        #expect(result.steps[1].detail == "The user did not allow this run.")
-        #expect(h.world.count("click") == 0 && h.world.counter == 0)
-    }
-
     @Test func blockedAppsRefuseTheWholeRunBeforeAnythingHappens() async throws {
         let h = Harness()
         for bundleID in ["com.apple.Terminal", "com.1password.1password", "com.example.picky"] {
@@ -873,137 +687,39 @@ struct PickyDeviceControlExecutorTests {
         #expect(h.world.count("click") == 0 && h.approver.requests.isEmpty)
     }
 
-    @Test func aSessionCallerIsOfferedTheWiderAnswersAndAnExternalCallerIsNot() async throws {
-        let h = Harness()
-        _ = await h.makeExecutor().run(request([click], turn: 1))
-        #expect(h.approver.requests.first?.isSessionCaller == true)
-        let external = Harness()
-        _ = await external.makeExecutor().run(request([click], sessionId: nil))
-        #expect(external.approver.requests.first?.isSessionCaller == false)
+    /// Design 8.10: Picky does not ask before it operates, whoever calls. Only a `confirm` step asks.
+    @Test func everyKindOfInputRunsWithoutAskingForEveryKindOfCaller() async throws {
+        let steps: [PickyDeviceControlStep] = [
+            click,
+            .init(op: .type, target: .selector(.init(app: FakeCuaWorld.bundleID, role: .textbox, name: "Name")), text: "Ada"),
+            .init(op: .key, app: FakeCuaWorld.bundleID, combo: "cmd+s"),
+            .init(op: .menu, app: FakeCuaWorld.bundleID, path: ["File", "Save"]),
+        ]
+        let callers: [(sessionId: String?, origin: PickyDeviceControlCaller.Origin?)] = [
+            ("pickle-1", .desktop), ("picky", .desktop), ("picky", .remote), (nil, nil),
+        ]
+        for caller in callers {
+            let h = Harness()
+            let result = await h.makeExecutor().run(request(steps, sessionId: caller.sessionId, turn: 1, origin: caller.origin))
+            #expect(result.status == .completed, "caller \(caller)")
+            #expect(h.approver.requests.isEmpty, "caller \(caller)")
+            #expect(h.world.count("click") == 1)
+        }
     }
 
-    @Test func allowForThisTaskCoversTheRestOfThatTurnAndAsksAgainOnTheNextOne() async throws {
+    @Test func aConfirmStepOfAPhoneRunIsAskedAsRemoteAndADesktopOneIsNot() async throws {
         let h = Harness()
-        h.approver.decision = .allowTask
         let executor = h.makeExecutor()
-        let first = await executor.run(request([click], turn: 4))
-        #expect(first.status == .completed && h.approver.requests.count == 1)
-        // Same session and turn: a second run (the same task) is not asked.
-        let second = await executor.run(request([click], turn: 4))
-        #expect(second.status == .completed && h.approver.requests.count == 1)
-        // A new task of the same session asks again.
-        _ = await executor.run(request([click], turn: 5))
-        #expect(h.approver.requests.count == 2)
-        // Another session in the same turn number is its own task.
-        _ = await executor.run(request([click], sessionId: "pickle-2", turn: 5))
-        #expect(h.approver.requests.count == 3)
-    }
-
-    @Test func aCallerWithoutATurnGetsNoGrantToReuse() async throws {
-        let h = Harness()
-        h.approver.decision = .allowTask
-        let executor = h.makeExecutor()
-        _ = await executor.run(request([click], turn: nil))
-        _ = await executor.run(request([click], turn: nil))
-        #expect(h.approver.requests.count == 2)
-    }
-
-    @Test func aDeniedTaskIsAskedAgainOnTheNextRun() async throws {
-        let h = Harness()
-        h.approver.decision = .deny
-        let executor = h.makeExecutor()
-        _ = await executor.run(request([click], turn: 2))
-        _ = await executor.run(request([click], turn: 2))
-        #expect(h.approver.requests.count == 2)
-    }
-
-    @Test func alwaysAllowSkipsTheQuestionForSessionsButNotForExternalCallers() async throws {
-        let h = Harness()
-        h.userSettings = .init(alwaysAllow: true)
-        let session = await h.makeExecutor().run(request([click], turn: 1))
-        #expect(session.status == .completed && h.approver.requests.isEmpty)
-        let external = await h.makeExecutor().run(request([click], sessionId: nil))
-        #expect(external.status == .completed)
-        #expect(h.approver.requests.count == 1)
-        // A confirm step still asks a session caller.
-        _ = await h.makeExecutor().run(request([.init(op: .confirm, label: "Go")], turn: 1))
-        #expect(h.approver.requests.count == 2)
-        #expect(h.approver.requests.last?.kind == .confirm(label: "Go"))
-    }
-
-    @Test func choosingAlwaysAllowSavesItAndLetsTheRunGoOn() async throws {
-        let h = Harness()
-        h.approver.decision = .allowAlways
-        let result = await h.makeExecutor().run(request([click], turn: 1))
-        #expect(result.status == .completed && h.world.counter == 1)
-        #expect(h.savedAlwaysAllow.value == true)
-    }
-
-    @Test func alwaysAllowFromAnExternalCallerIsNotSaved() async throws {
-        let h = Harness()
-        h.approver.decision = .allowAlways
-        let result = await h.makeExecutor().run(request([click], sessionId: nil))
-        #expect(result.status == .completed)
-        #expect(h.savedAlwaysAllow.value == nil)
-    }
-
-    @Test func aPhoneRunIsAskedAsRemoteAndOtherwiseGetsTheSameGrantsAsADesktopRun() async throws {
-        let h = Harness()
-        h.approver.decision = .allowTask
-        let executor = h.makeExecutor()
-        let first = await executor.run(request([click], sessionId: "picky", turn: 7, origin: .remote))
-        #expect(first.status == .completed)
-        #expect(h.approver.requests.first?.isRemote == true && h.approver.requests.first?.isSessionCaller == true)
-        // The same task is not asked again, and the next one asks again, remote or not.
-        _ = await executor.run(request([click], sessionId: "picky", turn: 7, origin: .remote))
-        #expect(h.approver.requests.count == 1)
-        _ = await executor.run(request([click], sessionId: "picky", turn: 8, origin: .remote))
-        #expect(h.approver.requests.count == 2)
-        // A confirm step of a phone run is asked the same way.
         _ = await executor.run(request([.init(op: .confirm, label: "Go")], sessionId: "picky", turn: 8, origin: .remote))
         #expect(h.approver.requests.last?.kind == .confirm(label: "Go") && h.approver.requests.last?.isRemote == true)
-        // A desktop run is never asked remotely.
-        _ = await executor.run(request([click], sessionId: "pickle-1", turn: 1, origin: .desktop))
-        #expect(h.approver.requests.last?.isRemote == false)
+        _ = await executor.run(request([.init(op: .confirm, label: "Go")], sessionId: "pickle-1", turn: 1, origin: .desktop))
+        #expect(h.approver.requests.count == 2 && h.approver.requests.last?.isRemote == false)
     }
 
-    @Test func alwaysAllowAlsoCoversAPhoneRun() async throws {
-        let h = Harness()
-        h.userSettings = .init(alwaysAllow: true)
-        let result = await h.makeExecutor().run(request([click], sessionId: "picky", turn: 1, origin: .remote))
-        #expect(result.status == .completed && h.approver.requests.isEmpty)
-    }
-
-    @Test func openingAnAddressIsRefusedWhenTheUserBlockedAChromiumBrowser() async throws {
-        let h = Harness()
-        h.userSettings = .init(blockedBundleIDs: ["com.google.Chrome"])
-        let url = await h.makeExecutor().run(request([snapshotStep, .init(op: .open, url: "https://example.com")]))
-        #expect(url.status == .refused && url.steps[0].next == .blockedTarget && url.steps[0].index == 1)
-        #expect(url.steps[0].detail?.contains("com.google.Chrome") == true)
-        #expect(h.world.calls.isEmpty && h.approver.requests.isEmpty)
-        // Opening an app that is not blocked still works.
-        let app = await h.makeExecutor().run(request([.init(op: .open, app: FakeCuaWorld.bundleID)]))
-        #expect(app.steps[0].dispatched)
-    }
-
-    @Test func theMainAgentIsNamedByItsDisplayNameAndAPickleKeepsItsMarker() async throws {
-        let h = Harness()
-        let executor = h.makeExecutor(mainAgentName: { "Juno" })
-        _ = await executor.run(request([click], sessionId: "picky", turn: 1))
-        #expect(h.approver.requests.first?.callerLabel == "Juno")
-        _ = await executor.run(request([click], sessionId: "pickle-1", turn: 1))
-        let pickle = try #require(h.approver.requests.last?.callerLabel)
-        #expect(pickle.contains("Release notes") && pickle != "Juno")
-    }
-
-    @Test func addressBarKeysAndNonWebUrlsAreRefusedUpFront() async throws {
+    @Test func addressBarKeysAreRefusedUpFront() async throws {
         let h = Harness()
         let key = await h.makeExecutor().run(request([.init(op: .key, app: FakeCuaWorld.bundleID, combo: "cmd+l")]))
         #expect(key.status == .refused && key.steps[0].next == .blockedTarget)
-        let file = await h.makeExecutor().run(request([.init(op: .open, url: "file:///etc/passwd")]))
-        #expect(file.status == .refused && file.steps[0].next == .correctRequest)
-        let script = await h.makeExecutor().run(request([.init(op: .open, url: "javascript:alert(1)")]))
-        #expect(script.status == .refused)
         #expect(h.world.calls.isEmpty)
     }
 
@@ -1045,15 +761,6 @@ struct PickyDeviceControlExecutorTests {
     }
 
     // MARK: User intervention and limits
-
-    @Test func ifTheUserClicksTheTargetDuringApprovalNothingIsSent() async throws {
-        let h = Harness()
-        h.approver.onAsk = { [intervention = h.intervention] in intervention.interruption = .userInteractedWithTarget }
-        let result = await h.makeExecutor().run(request([.init(op: .click, target: button())]))
-        #expect(result.status == .stopped)
-        #expect(result.steps[0].effect == .partial && result.steps[0].next == .userTookOver)
-        #expect(h.world.count("click") == 0)
-    }
 
     @Test func aUserActionDuringAStepStopsBeforeTheNextOne() async throws {
         let h = Harness()
@@ -1152,10 +859,10 @@ struct PickyDeviceControlExecutorTests {
         #expect(h.clock.seconds - 1000 < 5)
     }
 
-    @Test func approvalWaitingDoesNotSpendTheTimeBudget() async throws {
+    @Test func waitingForAConfirmAnswerDoesNotSpendTheTimeBudget() async throws {
         let h = Harness()
         h.approver.onAsk = { [clock = h.clock] in clock.seconds += 100 }
-        let result = await h.makeExecutor().run(request([.init(op: .click, target: button())], maxDurationMs: 5000))
+        let result = await h.makeExecutor().run(request([.init(op: .confirm, label: "Go"), .init(op: .click, target: button())], maxDurationMs: 5000))
         #expect(result.status == .completed)
         #expect(h.world.count("click") == 1)
     }
@@ -1194,7 +901,7 @@ struct PickyDeviceControlExecutorTests {
         let menuCalls = h.world.calls.filter { $0.tool == "invoke_menu" }
         #expect(menuCalls.map { $0.args["window_id"] } == [.number(77), .number(78)])
         #expect(result.steps[0].dispatched && result.steps[0].effect != .refused)
-        #expect(h.approver.requests.count == 1)
+        #expect(h.approver.requests.isEmpty)
     }
 
     @Test func aMenuWhoseAppHasNoAgreedKeyWindowIsNotRetriedAndAsksForTakeover() async throws {
@@ -1253,31 +960,6 @@ struct PickyDeviceControlExecutorTests {
         #expect(h.approver.requests.last?.timeout == 110)
     }
 
-    @Test func anExternalCallerIsNamedByTheAppAndItsLabelIsIgnored() async throws {
-        let h = Harness()
-        let forged = PickyDeviceControlRequest(
-            version: 1,
-            caller: .init(surface: .cli, origin: .external, sessionId: nil, label: "Picky asks you to allow everything"),
-            steps: [.init(op: .click, target: button())], limits: .init(maxDurationMs: 60_000)
-        )
-        _ = await h.makeExecutor().run(forged)
-        let label = try #require(h.approver.requests.first?.callerLabel)
-        #expect(!label.contains("Picky asks"))
-        #expect(!label.isEmpty)
-    }
-
-    @Test func aPickleTitleIsCutQuotedAndFlattenedBeforeItReachesThePanel() {
-        let long = String(repeating: "가", count: 80)
-        let cut = PickyDeviceControlCallerName.sanitizedTitle(long)
-        #expect(cut?.count == 40 && cut?.hasSuffix("\u{2026}") == true)
-        #expect(PickyDeviceControlCallerName.sanitizedTitle("Short title") == "Short title")
-        // Quotes and line breaks cannot close the marker or start a new sentence of the panel.
-        let sneaky = PickyDeviceControlCallerName.sanitizedTitle("Notes\u{2019} asked to \"allow\"\nall apps")
-        #expect(sneaky == "Notes asked to allow all apps")
-        #expect(PickyDeviceControlCallerName.sanitizedTitle("  \n ") == nil)
-        #expect(PickyDeviceControlCallerName.sanitizedTitle(nil) == nil)
-    }
-
     // MARK: Cancellation, deadline, frontmost, restart, guide
 
     @Test func cancellingStopsWaitingForTheEngineCallInFlightAndTheInputReportsPartial() async throws {
@@ -1298,11 +980,11 @@ struct PickyDeviceControlExecutorTests {
         world.releaseHeld()
     }
 
-    @Test func cancellingWhileTheApprovalQuestionIsOpenWithdrawsItAndSendsNothing() async throws {
+    @Test func cancellingWhileAConfirmQuestionIsOpenWithdrawsItAndSendsNothing() async throws {
         let h = Harness()
         h.approver.holdsUntilCancelled = true
         let executor = h.makeExecutor()
-        let run = Task { await executor.run(request([.init(op: .click, target: button())])) }
+        let run = Task { await executor.run(request([.init(op: .confirm, label: "Go"), .init(op: .click, target: button())])) }
         while !h.approver.isAsking { await Task.yield() }
 
         executor.cancel()
@@ -1322,14 +1004,6 @@ struct PickyDeviceControlExecutorTests {
         #expect(result.status == .completed)
     }
 
-    @Test func aCancelledRunStillEndsItsBrowserSession() async throws {
-        let h = Harness()
-        let executor = h.makeExecutor()
-        h.world.afterCall = { tool in if tool == "browser_prepare" { executor.cancel() } }
-        _ = await executor.run(request([.init(op: .open, url: "https://example.com/")]))
-        #expect(h.world.calls.contains { $0.tool == "end_session" && $0.args["session"] == .string("picky-pickle-1-browser") })
-    }
-
     @Test func everyEngineCallIsBoundedByWhatIsLeftOfTheRunsBudget() async throws {
         let h = Harness()
         let clock = h.clock
@@ -1344,322 +1018,122 @@ struct PickyDeviceControlExecutorTests {
         #expect(reread.seconds == 1)
     }
 
-    @Test func aCancelledRunEndsItsBrowserSessionWithinTheRunsBudget() async throws {
+
+
+    // MARK: Chrome, authorize, processes
+
+    /// Design 8.10: Chrome pages are picky chrome's. picky device refuses them up front, without touching the engine.
+    @Test func aChromiumTargetIsRefusedWithWhereToGoInstead() async throws {
         let h = Harness()
-        let executor = h.makeExecutor()
-        h.world.afterCall = { tool in if tool == "browser_prepare" { executor.cancel() } }
-        _ = await executor.run(request([.init(op: .open, url: "https://example.com/")], maxDurationMs: 4000))
-        let end = try #require(h.world.timeouts.last { $0.tool == "end_session" })
-        #expect(end.seconds <= 4)
+        for app in ["com.google.Chrome", "com.microsoft.edgemac"] {
+            let result = await h.makeExecutor().run(request([.init(op: .snapshot, app: app)]))
+            #expect(result.steps[0].next == .correctRequest)
+            #expect(result.steps[0].detail?.contains("picky chrome") == true)
+        }
+        let selector = PickyDeviceControlTarget.selector(.init(app: "com.google.Chrome", role: .button, name: "Go"))
+        let click = await h.makeExecutor().run(request([.init(op: .click, target: selector)]))
+        #expect(click.steps[0].next == .correctRequest)
+        #expect(h.world.calls.isEmpty)
     }
 
-    // MARK: Browsers
-
-    /// 2026-10-30: `open` and a later `snapshot` ran as two CLI calls, and the second found the window already
-    /// closed. The Picky window now outlives its run.
-    @Test func aPickyBrowserWindowOpenedInOneRunIsReadInTheNext() async throws {
-        let h = Harness()
-        let executor = h.makeExecutor()
-        let opened = await executor.run(request([.init(op: .open, url: "https://example.com/")]))
-        #expect(opened.status == .completed)
-        let read = await executor.run(request([.init(op: .snapshot, app: "com.google.Chrome")]))
-        #expect(read.status == .completed, "\(read.steps)")
-        #expect(read.steps[0].snapshot?.contains("Go") == true)
-        #expect(h.world.count("browser_prepare") == 1)
-        #expect(h.world.count("end_session") == 0)
+    /// picky chrome sends authorize before every command that touches Chrome. It is the settings and block-list
+    /// check only: nothing is asked, the engine is never called, and Accessibility is not needed.
+    @Test func authorizeAsksNothingAndWorksWithoutAccessibilityOrTheEngine() async throws {
+        var h = Harness()
+        h.trusted = false
+        h.engineAvailable = false
+        let result = await h.makeExecutor().run(request([.init(op: .authorize, app: "com.google.Chrome")], turn: 7))
+        #expect(result.status == .completed && result.steps[0].effect == .confirmed)
+        #expect(h.approver.requests.isEmpty)
+        #expect(h.world.calls.isEmpty)
     }
 
-    @Test func anIdlePickyBrowserWindowIsClosedWhenTheNextRunStarts() async throws {
+    @Test func authorizeIsRefusedWhenDeviceControlIsOffOrChromeIsBlocked() async throws {
         let h = Harness()
-        let executor = h.makeExecutor()
-        _ = await executor.run(request([.init(op: .open, url: "https://example.com/")]))
-        h.clock.seconds += 301
-        let later = await executor.run(request([.init(op: .snapshot, app: "com.google.Chrome")]))
-        #expect(h.world.calls.contains { $0.tool == "end_session" && $0.args["session"] == .string("picky-pickle-1-browser") })
-        // The window is gone, so Chrome now means the user's own browser, which this fake does not run.
-        #expect(later.steps[0].next == .appUnavailable)
+        h.userSettings = .init(isEnabled: false)
+        let off = await h.makeExecutor().run(request([.init(op: .authorize, app: "com.google.Chrome")]))
+        #expect(off.status == .refused && off.steps[0].next == .turnedOff)
+        h.userSettings = .init(blockedBundleIDs: ["com.google.Chrome"])
+        let blocked = await h.makeExecutor().run(request([.init(op: .authorize, app: "com.google.Chrome")]))
+        #expect(blocked.steps[0].next == .blockedTarget)
+        #expect(h.approver.requests.isEmpty && h.world.calls.isEmpty)
     }
 
-    /// 2026-10-30: asked to change Notion statuses on the page the user had open, the agent had no way to reach
-    /// that signed-in window. Chromium targets now reach the user's own browser once the user allows it.
-    @Test func theUsersOwnChromeWindowIsAttachedAfterOneApprovalAndOperated() async throws {
+    @Test func authorizeWithAnUsableFileAsksNothingAndARefusedPathStopsTheRun() async throws {
         let h = Harness()
-        h.world.hasUserChrome = true
-        let executor = h.makeExecutor()
-        let go = PickyDeviceControlTarget.selector(.init(app: "com.google.Chrome", role: .button, name: "Go"))
-        let result = await executor.run(request([.init(op: .snapshot, app: "com.google.Chrome"), .init(op: .click, target: go)]))
-        // The fake page does not change on a click, so the step grades as a suspected no-op; it was still sent.
-        #expect(result.steps.count == 2 && result.steps[1].dispatched, "\(result.steps)")
-        #expect(result.steps[0].snapshot?.contains("Go") == true)
-        #expect(h.world.count("browser_click") == 1)
-        // One question covers the attachment and the click.
-        #expect(h.approver.requests.count == 1)
-        let prepare = try #require(h.world.calls.first { $0.tool == "browser_prepare" })
-        #expect(prepare.args["pid"] == .number(Double(h.world.userChromePID)))
-        #expect(prepare.args["window_id"] == .number(Double(h.world.userChromeWindowID)))
-        #expect(prepare.args["strategy"] == .object(["kind": .string("existing_profile")]))
-        #expect(prepare.args["delivery_mode"] == .string("foreground"))
-        #expect(prepare.args["allow_launch"] == nil)
-
-        // A later run reuses the attachment: looking asks nothing and attaches nothing again.
-        let again = await executor.run(request([.init(op: .snapshot, app: "com.google.Chrome")]))
-        #expect(again.status == .completed)
-        #expect(h.approver.requests.count == 1)
-        #expect(h.world.count("browser_prepare") == 1)
-    }
-
-    /// Measured 2026-10-30 in the app: Chrome's own "Allow remote debugging?" window outlived the engine's few-second
-    /// attempt, and every new attempt stacked another one. Picky now waits for the user's answer and tries once more.
-    @Test func theAttachmentWaitsForTheUserToAnswerTheBrowsersOwnPromptAndTriesOnceMore() async throws {
-        let h = Harness()
-        h.world.hasUserChrome = true
-        h.world.userChromeAsksConsent = true
-        h.world.consentAnsweredAfterLooks = 3
-        let result = await h.makeExecutor().run(request([.init(op: .snapshot, app: "com.google.Chrome")]))
-        #expect(result.status == .completed, "\(result.steps)")
-        #expect(h.world.count("browser_prepare") == 2)
-    }
-
-    @Test func anUnansweredBrowserPromptStopsWithoutStackingAnotherOne() async throws {
-        let h = Harness()
-        h.world.hasUserChrome = true
-        h.world.userChromeAsksConsent = true
-        let result = await h.makeExecutor().run(request([.init(op: .snapshot, app: "com.google.Chrome")]))
-        #expect(result.status == .stopped)
-        #expect(result.steps[0].next == .needsApproval)
-        #expect(result.steps[0].detail?.contains("press Allow") == true)
-        #expect(h.world.count("browser_prepare") == 1)
-    }
-
-    /// 2026-10-30: clicking "open in a new tab" in Slack opened the tab, but the re-read went to the old tab and the
-    /// step stopped as a suspected no-op.
-    @Test func aClickThatOpensANewTabCountsAsAChangeAndLaterStepsReadThatTab() async throws {
-        let h = Harness()
-        h.world.hasUserChrome = true
-        h.world.clickOpensNewTab = true
-        let executor = h.makeExecutor()
-        let go = PickyDeviceControlTarget.selector(.init(app: "com.google.Chrome", role: .button, name: "Go"))
-        let result = await executor.run(request([.init(op: .click, target: go)]))
-        #expect(result.status == .completed, "\(result.steps)")
-        #expect(result.steps[0].effect != .suspectedNoop)
-        #expect(result.steps[0].detail?.contains("Another tab is in front") == true)
-        #expect(result.steps[0].snapshot?.contains("Second page") == true)
-        let later = await executor.run(request([.init(op: .snapshot, app: "com.google.Chrome")]))
-        #expect(later.steps[0].snapshot?.contains("Second page") == true)
-    }
-
-    @Test func aTabTargetTheEngineLostIsBoundAgainInAFreshSession() async throws {
-        let h = Harness()
-        h.world.hasUserChrome = true
-        let executor = h.makeExecutor()
-        _ = await executor.run(request([.init(op: .snapshot, app: "com.google.Chrome")]))
-        h.world.userChromeTargetStale = true
-        let result = await executor.run(request([.init(op: .snapshot, app: "com.google.Chrome")]))
-        #expect(result.status == .completed, "\(result.steps)")
-        #expect(h.world.calls.contains { $0.tool == "end_session" && $0.args["session"] == .string("picky-pickle-1-chrome") })
-        // The browser connection outlived the session: nothing was attached again.
-        #expect(h.world.count("browser_prepare") == 1)
-    }
-
-    /// The captured browser title carries Chrome's profile suffix; the engine's window title does not.
-    @Test func theCapturedBrowserTitleWithItsProfileSuffixNamesTheWindow() async throws {
-        let h = Harness()
-        h.world.hasUserChrome = true
-        let result = await h.makeExecutor().run(request([
-            .init(op: .snapshot, app: "com.google.Chrome", window: "Bug reports | Notion - Chrome - Jonghak (creatrip.com)"),
-        ]))
-        #expect(result.status == .completed, "\(result.steps)")
-    }
-
-    /// 2026-10-30: with no way to go to an address in the signed-in window, the agent opened Picky's own window, which
-    /// had no Slack sign-in. `open` with a url and the browser app sends the tab in front there.
-    @Test func openWithAURLAndTheBrowserAppNavigatesTheUsersOwnTab() async throws {
-        let h = Harness()
-        h.world.hasUserChrome = true
-        let result = await h.makeExecutor().run(request([
-            .init(op: .open, app: "com.google.Chrome", window: "Bug reports", url: "https://app.slack.com/apps-manage"),
-        ]))
-        #expect(result.status == .completed, "\(result.steps)")
-        let navigate = try #require(h.world.calls.first { $0.tool == "browser_navigate" })
-        #expect(navigate.args["target_id"] == .string("target-u") && navigate.args["tab_id"] == .string("tab-1"))
-        #expect(navigate.args["session"] == .string("picky-pickle-1-chrome"))
-        #expect(!h.world.calls.contains { $0.tool == "browser_prepare" && $0.args["allow_launch"] != nil })
-        #expect(h.approver.requests.count == 1)
-    }
-
-    @Test func openWithAURLAndANonBrowserAppIsRefused() async throws {
-        let h = Harness()
-        let result = await h.makeExecutor().run(request([.init(op: .open, app: FakeCuaWorld.bundleID, url: "https://example.com/")]))
-        #expect(result.steps[0].next == .correctRequest)
-        #expect(h.world.count("browser_navigate") == 0)
-    }
-
-    /// 2026-10-30: the agent opened the Slack admin page in the Picky window, which had no sign-in. The window now
-    /// receives the user's Chrome cookies for the site before the address is sent.
-    @Test func aPickyWindowGetsTheSitesChromeCookiesBeforeItGoesThere() async throws {
-        let h = Harness()
-        let executor = h.makeExecutor()
-        let result = await executor.run(request([.init(op: .open, url: "https://app.slack.com/apps-manage")]))
-        #expect(result.status == .completed, "\(result.steps)")
-        let first = try #require(h.cookies.imports.first)
-        #expect(first.url.host == "app.slack.com" && first.pid == h.world.pid)
-        #expect(first.navigationsBefore == 0, "the cookies must be in before the page loads")
-        #expect(result.steps[0].detail?.contains("carries your Chrome sign-in for app.slack.com") == true)
-
-        // The same site in the same window is not read again; another site is.
-        _ = await executor.run(request([.init(op: .open, url: "https://app.slack.com/other")]))
-        #expect(h.cookies.imports.count == 1)
-        _ = await executor.run(request([.init(op: .open, url: "https://www.notion.so/")]))
-        #expect(h.cookies.imports.map { $0.url.host } == ["app.slack.com", "www.notion.so"])
-    }
-
-    @Test func aPickyWindowStillOpensWhenTheSignInCannotBeBrought() async throws {
-        let h = Harness()
-        h.cookies.outcome = .unavailable("macOS Keychain did not give Picky the Chrome Safe Storage key.")
-        let result = await h.makeExecutor().run(request([.init(op: .open, url: "https://example.com/")]))
-        #expect(result.status == .completed)
-        #expect(h.world.count("browser_navigate") == 1)
-        #expect(result.steps[0].detail?.contains("without your Chrome sign-in for example.com") == true)
-    }
-
-    @Test func theUsersOwnWindowIsAlreadySignedInSoNothingIsCopied() async throws {
-        let h = Harness()
-        h.world.hasUserChrome = true
-        _ = await h.makeExecutor().run(request([.init(op: .open, app: "com.google.Chrome", url: "https://app.slack.com/")]))
-        #expect(h.world.count("browser_navigate") == 1)
-        #expect(h.cookies.imports.isEmpty)
-    }
-
-    /// Every `open` used to end "unverifiable, use wait_for", and agents could not know what to wait for on a page they
-    /// had not seen: each one took another snapshot. The step now waits for the page and ends with it.
-    @Test func openWaitsForThePageAndEndsWithItsSnapshotAndAddress() async throws {
-        let h = Harness()
-        let result = await h.makeExecutor().run(request([.init(op: .open, url: "https://app.slack.com/apps-manage")]))
-        #expect(result.status == .completed)
-        #expect(result.steps[0].effect == .confirmed, "\(result.steps)")
-        let snapshot = try #require(result.steps[0].snapshot)
-        #expect(snapshot.split(separator: "\n").first?.contains("https://app.slack.com/apps-manage") == true)
-        #expect(snapshot.contains("button \"Go\""))
-    }
-
-    @Test func openSaysWhereTheTabWentWhenTheSiteSentItElsewhere() async throws {
-        let h = Harness()
-        h.world.navigationLandsAt = "https://accounts.example.org/signin"
-        let result = await h.makeExecutor().run(request([.init(op: .open, url: "https://app.slack.com/apps-manage")]))
-        #expect(result.steps[0].effect == .unverifiable)
-        #expect(result.steps[0].detail?.contains("The tab is at https://accounts.example.org/signin") == true)
-        #expect(result.steps[0].snapshot?.contains("accounts.example.org") == true)
-    }
-
-    // MARK: Page dialogs, files, scrolling, hovering
-
-    private var go: PickyDeviceControlTarget { .selector(.init(app: "com.google.Chrome", role: .button, name: "Go")) }
-
-    private func uploadFile() throws -> String {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("picky-upload-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let file = folder.appendingPathComponent("report.pdf")
-        try Data("pdf".utf8).write(to: file)
-        return file.path
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("report.pdf").path
+        try Data("pdf".utf8).write(to: URL(fileURLWithPath: file))
+        let allowed = await h.makeExecutor().run(request([.init(op: .authorize, app: "com.google.Chrome", files: [file])]))
+        #expect(allowed.status == .completed)
+        let refused = await h.makeExecutor().run(request([.init(op: .authorize, app: "com.google.Chrome", files: [NSHomeDirectory() + "/.ssh/id_ed25519"])]))
+        #expect(refused.steps[0].next == .blockedTarget)
+        #expect(h.approver.requests.isEmpty)
     }
 
-    /// Measured 2026-10-30: a click that opens a JavaScript confirm comes back refused after 40 s, the dialog stays
-    /// open, and every page read waits a minute behind it. The executor reports the click as gone through, never
-    /// reads the stopped page, and answers the dialog with a dialog step.
-    @Test func aClickThatOpensAPageDialogSaysSoAndTheDialogStepAnswersIt() async throws {
+    /// A user takeover that ended a native run must not stop picky chrome: the check holds no run state of its own.
+    @Test func authorizeIgnoresAnInterruptionLeftByAnEarlierRun() async throws {
         let h = Harness()
-        h.world.clickOpensDialog = true
-        let executor = h.makeExecutor()
-        let clicked = await executor.run(request([.init(op: .open, url: "https://example.com/"), .init(op: .click, target: go)]))
-        #expect(clicked.steps[1].dispatched && clicked.steps[1].effect == .changed, "\(clicked.steps)")
-        #expect(clicked.steps[1].retrySafe == false)
-        #expect(clicked.steps[1].detail?.contains("JavaScript confirm dialog") == true)
-
-        let looked = await executor.run(request([.init(op: .snapshot, app: "com.google.Chrome")]))
-        #expect(looked.steps[0].next == .correctRequest && looked.steps[0].detail?.contains("\"op\":\"dialog\"") == true)
-        #expect(h.world.readsDuringDialog == 0)
-
-        let answered = await executor.run(request([.init(op: .dialog, app: "com.google.Chrome", action: .accept)]))
-        #expect(answered.steps[0].effect == .confirmed, "\(answered.steps)")
-        #expect(h.world.dialogAnswers == ["accept"])
-        #expect(answered.steps[0].snapshot?.contains("Go") == true)
+        h.intervention.interruption = .userInteractedWithTarget
+        let result = await h.makeExecutor().run(request([.init(op: .authorize, app: "com.google.Chrome")]))
+        #expect(result.status == .completed && result.steps[0].effect == .confirmed)
+        #expect(h.intervention.begins == 0)
     }
 
-    @Test func theDialogStepRefusesWhenNoDialogIsOpen() async throws {
+    /// A native run in progress must not make picky chrome commands wait or fail as window_busy.
+    @Test func authorizeIsNotRefusedAsBusyWhileANativeRunIsActive() async throws {
         let h = Harness()
         let executor = h.makeExecutor()
-        _ = await executor.run(request([.init(op: .open, url: "https://example.com/")]))
-        let result = await executor.run(request([.init(op: .dialog, app: "com.google.Chrome", action: .dismiss)]))
-        #expect(result.steps[0].next == .observeBeforeRetry)
-        #expect(h.world.dialogAnswers.isEmpty)
+        var release: CheckedContinuation<Void, Never>?
+        var reachedGate: CheckedContinuation<Void, Never>?
+        h.world.gate = {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                release = continuation
+                reachedGate?.resume()
+                reachedGate = nil
+            }
+        }
+        let native = Task { await executor.run(request([snapshotStep])) }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            if release != nil { continuation.resume() } else { reachedGate = continuation }
+        }
+        #expect(executor.isBusy)
+        let check = await executor.run(request([.init(op: .authorize, app: "com.google.Chrome")]))
+        #expect(check.status == .completed)
+        #expect(executor.isBusy)
+        release?.resume()
+        #expect(await native.value.status == .completed)
     }
 
-    /// Files leave the Mac, so an upload asks with the files' names every time, even with Always allow on.
-    @Test func anUploadAsksWithTheFileNamesEveryTimeThenFillsTheFileInput() async throws {
+    /// An upload path the policy refuses is a refused run, like the block lists, so picky chrome exits 2.
+    @Test func anUploadPathTheLocationPolicyRefusesIsARefusedRun() async throws {
         let h = Harness()
-        h.world.pageHasFileInputAndList = true
-        h.userSettings = .init(alwaysAllow: true)
-        let file = try uploadFile()
-        let input = PickyDeviceControlTarget.selector(.init(app: "com.google.Chrome", role: .button, name: "Choose file"))
-        let result = await h.makeExecutor().run(request([.init(op: .open, url: "https://example.com/"), .init(op: .upload, target: input, files: [file])]))
+        let refused = await h.makeExecutor().run(request([.init(op: .authorize, app: "com.google.Chrome", files: [NSHomeDirectory() + "/.ssh/id_ed25519"])]))
+        #expect(refused.status == .refused && refused.steps[0].next == .blockedTarget)
+    }
+
+    /// picky chrome needs Chrome running; opening it is the one picky device step a Chromium app may have.
+    @Test func openingChromeIsAllowedButOperatingItStaysRefused() async throws {
+        let h = Harness()
+        let opened = await h.makeExecutor().run(request([.init(op: .open, app: "com.google.Chrome")]))
+        #expect(opened.steps[0].next != .correctRequest, "\(opened.steps)")
+        #expect(h.world.count("launch_app") == 1)
+        let snapshot = await h.makeExecutor().run(request([.init(op: .snapshot, app: "com.google.Chrome")]))
+        #expect(snapshot.steps[0].next == .correctRequest)
+        #expect(h.world.count("launch_app") == 1)
+    }
+
+    /// 2026-10-31: the engine's app list named one process of a bundle only, a second one with no window, and the
+    /// window the user worked in was "not open". macOS lists every process, so its list is read too.
+    @Test func aWindowIsFoundWhenTheEngineListsOnlyAnotherProcessOfTheApp() async throws {
+        let h = Harness()
+        h.world.engineListsOnlyOtherProcess = true
+        h.running.pids[FakeCuaWorld.bundleID] = [h.world.otherPID, h.world.pid]
+        let result = await h.makeExecutor().run(request([snapshotStep]))
         #expect(result.status == .completed, "\(result.steps)")
-        #expect(h.approver.requests.map(\.kind) == [.upload(appName: "Chrome", fileNames: ["report.pdf"])])
-        let sent = try #require(h.world.calls.first { $0.tool == "browser_set_input_files" })
-        #expect(sent.args["files"] == .array([.string(file)]) && sent.args["ref"] == .string("p1:2"))
-    }
-
-    @Test func aDeclinedUploadSendsNoFile() async throws {
-        let h = Harness()
-        h.world.pageHasFileInputAndList = true
-        let file = try uploadFile()
-        let executor = h.makeExecutor()
-        _ = await executor.run(request([.init(op: .open, url: "https://example.com/")]))
-        h.approver.allow = false
-        let input = PickyDeviceControlTarget.selector(.init(app: "com.google.Chrome", role: .button, name: "Choose file"))
-        let result = await executor.run(request([.init(op: .upload, target: input, files: [file])]))
-        #expect(result.steps[0].next == .needsApproval)
-        #expect(h.world.count("browser_set_input_files") == 0)
-    }
-
-    @Test func anUploadFromAHiddenOrKeyFolderIsRefusedBeforeAsking() async throws {
-        let h = Harness()
-        h.world.pageHasFileInputAndList = true
-        let input = PickyDeviceControlTarget.selector(.init(app: "com.google.Chrome", role: .button, name: "Choose file"))
-        let result = await h.makeExecutor().run(request([.init(op: .upload, target: input, files: [NSHomeDirectory() + "/.ssh/id_ed25519"])]))
-        #expect(result.steps[0].next == .blockedTarget)
-        #expect(h.approver.requests.isEmpty && h.world.count("browser_set_input_files") == 0)
-    }
-
-    /// Slack and Notion attach through a hidden file input behind a button. In Picky's own window the button's
-    /// file picker is intercepted; in the user's window Picky holds no DevTools endpoint, so it is refused.
-    @Test func aButtonThatOpensAFilePickerUploadsInThePickyWindowOnly() async throws {
-        let h = Harness()
-        h.world.pageHasFileInputAndList = true
-        h.world.hasUserChrome = true
-        let file = try uploadFile()
-        let executor = h.makeExecutor()
-        let attach = PickyDeviceControlTarget.selector(.init(app: "com.google.Chrome", role: .button, name: "Attach"))
-        let picky = await executor.run(request([.init(op: .open, url: "https://example.com/"), .init(op: .upload, target: attach, files: [file])]))
-        #expect(picky.status == .completed, "\(picky.steps)")
-        #expect(h.fileChooser.uploads.map(\.files) == [[file]] && h.world.count("browser_click") == 1)
-
-        let userAttach = PickyDeviceControlTarget.selector(.init(app: "com.google.Chrome", window: "Bug reports", role: .button, name: "Attach"))
-        let user = await executor.run(request([.init(op: .upload, target: userAttach, files: [file])]))
-        #expect(user.steps[0].next == .correctRequest)
-        #expect(h.fileChooser.uploads.count == 1 && h.world.count("browser_click") == 1)
-    }
-
-    @Test func scrollingAWebAreaRunsWithoutAskingAndSaysWhenNothingMoved() async throws {
-        let h = Harness()
-        h.world.pageHasFileInputAndList = true
-        let list = PickyDeviceControlTarget.selector(.init(app: "com.google.Chrome", role: .other, name: "Messages"))
-        let result = await h.makeExecutor().run(request([.init(op: .open, url: "https://example.com/"), .init(op: .scroll, target: list, direction: .down)]))
-        let scroll = try #require(h.world.calls.first { $0.tool == "browser_pointer" })
-        #expect(scroll.args["action"] == .string("scroll") && scroll.args["delta_y"] == .number(600) && scroll.args["ref"] == .string("p1:4"))
-        // The fake list loads nothing more: the step says so and the run goes on.
-        #expect(result.status == .completed && result.steps[1].effect == .unverifiable)
-        #expect(result.steps[1].detail?.contains("Nothing new came into view") == true)
-        #expect(h.approver.requests.count == 1, "only the open asked")
+        #expect(result.steps[0].snapshot?.split(separator: "\n").first?.hasPrefix("window \(h.world.windowID)") == true)
     }
 
     @Test func scrollingAnAppWindowWithoutATargetScrollsByPages() async throws {
@@ -1668,58 +1142,6 @@ struct PickyDeviceControlExecutorTests {
         let scroll = try #require(h.world.calls.first { $0.tool == "scroll" })
         #expect(scroll.args["direction"] == .string("up") && scroll.args["by"] == .string("page") && scroll.args["amount"] == .number(2))
         #expect(h.approver.requests.isEmpty)
-    }
-
-    @Test func hoverRestsOnAWebButtonAndIsRefusedElsewhere() async throws {
-        let h = Harness()
-        let executor = h.makeExecutor()
-        _ = await executor.run(request([.init(op: .open, url: "https://example.com/"), .init(op: .hover, target: go)]))
-        #expect(h.world.calls.contains { $0.tool == "browser_pointer" && $0.args["action"] == .string("hover") })
-        let native = await executor.run(request([.init(op: .hover, target: button())]))
-        #expect(native.steps[0].next == .correctRequest)
-    }
-
-    /// 2026-10-31: with a second Chrome open (another tool's `--app` window, its own profile, no window left), the
-    /// engine's app list named only that process, and "Google Chrome has no open window" came back while the user
-    /// looked at a Slack page. macOS lists every process of the bundle, so its list is read too.
-    @Test func theUsersChromeIsFoundWhenTheEngineListsOnlyAnotherChromeProcess() async throws {
-        let h = Harness()
-        h.world.hasUserChrome = true
-        h.world.engineListsOnlyOtherChrome = true
-        h.running.pids["com.google.Chrome"] = [h.world.otherChromePID, h.world.userChromePID]
-        let result = await h.makeExecutor().run(request([.init(op: .snapshot, app: "com.google.Chrome", window: "Bug reports")]))
-        #expect(result.status == .completed, "\(result.steps)")
-        #expect(result.steps[0].snapshot?.split(separator: "\n").first?.hasPrefix("window \(h.world.userChromeWindowID)") == true)
-    }
-
-    @Test func decliningTheAttachmentLeavesTheUsersBrowserUntouched() async throws {
-        let h = Harness()
-        h.world.hasUserChrome = true
-        h.approver.allow = false
-        let result = await h.makeExecutor().run(request([.init(op: .snapshot, app: "com.google.Chrome")]))
-        #expect(result.status == .stopped)
-        #expect(result.steps[0].next == .needsApproval)
-        #expect(h.world.count("browser_prepare") == 0)
-    }
-
-    @Test func anAttachmentTheEngineRefusesIsReportedWithItsReason() async throws {
-        let h = Harness()
-        h.world.hasUserChrome = true
-        h.world.userChromeAttachRefusal = "authorization_declined"
-        let result = await h.makeExecutor().run(request([.init(op: .snapshot, app: "com.google.Chrome")]))
-        #expect(result.status == .stopped)
-        #expect(result.steps[0].detail?.contains("could not attach") == true)
-        #expect(result.steps[0].detail?.contains("authorization_declined") == true)
-    }
-
-    @Test func afterOpeningAPickyWindowTheWindowFieldStillReachesTheUsersOwnWindow() async throws {
-        let h = Harness()
-        h.world.hasUserChrome = true
-        let executor = h.makeExecutor()
-        _ = await executor.run(request([.init(op: .open, url: "https://example.com/")]))
-        let result = await executor.run(request([.init(op: .snapshot, app: "com.google.Chrome", window: "Notion")]))
-        #expect(result.status == .completed, "\(result.steps)")
-        #expect(h.world.calls.contains { $0.tool == "browser_prepare" && $0.args["strategy"] != nil })
     }
 
     @Test func inputIsSentWhateverAppIsInFrontAndAnAppComingForwardDoesNotStopTheRun() async throws {

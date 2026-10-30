@@ -47,7 +47,7 @@ export function snapshotRunInput(options: { app: string; window?: string; query?
   };
 }
 
-/** How long the CLI waits: the run's own budget, the app's approval wait, and a margin for the round trips. */
+/** How long the CLI waits: the run's own budget, the wait for a `confirm` answer, and a margin for the round trips. */
 export function deviceRunTimeoutMs(input: DeviceControlRunInput): number {
   return (input.limits?.maxDurationMs ?? DEVICE_CONTROL_DEFAULT_DURATION_MS) + DEVICE_CONTROL_APPROVAL_WAIT_MS + 15_000;
 }
@@ -97,8 +97,8 @@ async function readStdin(): Promise<string> {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-/** Sends one run to the daemon, prints its result, and leaves the exit code for the process to end with. */
-export async function executeDeviceRun(input: DeviceControlRunInput, asJson: boolean | undefined): Promise<void> {
+/** Sends one run to the daemon and returns its result. Who is calling comes from the injected session context. */
+export async function sendDeviceRun(input: DeviceControlRunInput): Promise<DeviceControlRunResult> {
   const callerContext = readOptionalCliCallerContext();
   const connection = await loadCliConnection();
   const event = await sendCommand(connection, {
@@ -109,8 +109,14 @@ export async function executeDeviceRun(input: DeviceControlRunInput, asJson: boo
     timeoutMs: deviceRunTimeoutMs(input),
     matchEvent: (event, id) => event.type === "deviceControlResult" && event.commandId === id ? event : null,
   });
-  process.stdout.write(asJson ? `${JSON.stringify(event.result, null, 2)}\n` : formatDeviceRunResult(event.result));
-  process.exitCode = deviceExitCode(event.result);
+  return event.result;
+}
+
+/** Sends one run to the daemon, prints its result, and leaves the exit code for the process to end with. */
+export async function executeDeviceRun(input: DeviceControlRunInput, asJson: boolean | undefined): Promise<void> {
+  const result = await sendDeviceRun(input);
+  process.stdout.write(asJson ? `${JSON.stringify(result, null, 2)}\n` : formatDeviceRunResult(result));
+  process.exitCode = deviceExitCode(result);
 }
 
 export async function executeDeviceStatus(asJson: boolean | undefined): Promise<void> {

@@ -47422,91 +47422,6 @@
         }
       }
     },
-    "deviceControl.approval.title": {
-      "comment": "Approval panel title when something asks Picky to operate other apps. %1$@ is who asked (a Pickle name or 'Pi terminal'), %2$@ the apps, comma separated.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ asked to operate %2$@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@에서 %2$@ 조작을 요청했어요"
-          }
-        }
-      }
-    },
-    "deviceControl.approval.titleAnonymous": {
-      "comment": "Approval panel title when the apps are not known yet. %@ is who asked.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ asked to operate apps"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@에서 앱 조작을 요청했어요"
-          }
-        }
-      }
-    },
-    "deviceControl.approval.description": {
-      "comment": "Approval panel description: how the operation runs.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Picky operates the app in the background and does not bring it to the front."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Picky는 앱을 앞으로 가져오지 않고 백그라운드에서 조작해요."
-          }
-        }
-      }
-    },
-    "deviceControl.approval.allow": {
-      "comment": "Approval panel option: allow this run once.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Allow once"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이번만 허용"
-          }
-        }
-      }
-    },
-    "deviceControl.approval.deny": {
-      "comment": "Approval panel option: refuse this run.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deny"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "거절"
-          }
-        }
-      }
-    },
     "deviceControl.confirm.title": {
       "comment": "Panel title for a step that waits for the user's go-ahead.",
       "localizations": {
@@ -47520,40 +47435,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 단계를 진행할까요?"
-          }
-        }
-      }
-    },
-    "deviceControl.upload.description": {
-      "comment": "Approval panel description for uploading files to a web page; the file names follow on their own lines.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "If you allow, these files are sent to the web page open in that window:"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "허용하면 아래 파일이 그 창에 열린 웹 페이지로 전송돼요."
-          }
-        }
-      }
-    },
-    "deviceControl.upload.title": {
-      "comment": "Approval panel title when something asks Picky to upload files to a web page. Asked for every upload. %1$@ is who asked (a Pickle name or 'Pi terminal'), %2$@ the browser.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ asked to upload files to %2$@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@에서 %2$@에 파일 업로드를 요청했어요"
           }
         }
       }
@@ -47622,57 +47503,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "앱 조작 중"
-          }
-        }
-      }
-    },
-    "deviceControl.caller.external": {
-      "comment": "Who asked, in the device control approval title, when the request came from a terminal outside Picky (an external Pi or a shell).",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pi terminal"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pi 터미널"
-          }
-        }
-      }
-    },
-    "deviceControl.caller.pickle": {
-      "comment": "Who asked, in the device control approval title, when a Pickle asked. %@ is the Pickle's title, shortened and stripped of quotes by the app; the quotes and the word Pickle are Picky's own so the title cannot pose as Picky's wording.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pickle “%@”"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pickle ‘%@’"
-          }
-        }
-      }
-    },
-    "deviceControl.caller.pickleUntitled": {
-      "comment": "Who asked, in the device control approval title, when a Pickle asked and has no title yet.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A Pickle"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pickle"
           }
         }
       }
@@ -48445,57 +48275,6 @@
         }
       }
     },
-    "deviceControl.approval.allowAlways" : {
-      "comment" : "Approval panel option for the main agent or a Pickle: allow operating apps from now on without asking. Saved in settings.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Always allow"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "항상 허용"
-          }
-        }
-      }
-    },
-    "deviceControl.approval.allowTask" : {
-      "comment" : "Approval panel option for the main agent or a Pickle: allow operating apps until the caller's current task ends.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Allow for this task"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이번 작업 허용"
-          }
-        }
-      }
-    },
-    "deviceControl.approval.descriptionSession" : {
-      "comment" : "Approval panel description when the main agent or a Pickle asks: how the operation runs, how long 'Allow for this task' lasts, and where Always allow is turned off.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Picky operates the app in the background and does not bring it to the front. Allow for this task lasts until this request finishes. You can turn off Always allow in Settings."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Picky는 앱을 앞으로 가져오지 않고 백그라운드에서 조작해요. 이번 작업 허용은 이 요청이 끝날 때까지 유지돼요. 항상 허용은 설정에서 끌 수 있어요."
-          }
-        }
-      }
-    },
     "settings.builtinTools.tool.deviceControl.description" : {
       "comment" : "Built-in tool description in Settings.",
       "localizations" : {
@@ -48526,40 +48305,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "앱 조작"
-          }
-        }
-      }
-    },
-    "settings.deviceControl.alwaysAllow.detail" : {
-      "comment" : "Explains what the toggle skips and what still asks.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Allow the main agent and Pickles to operate apps without asking. Steps that need your confirmation and requests from a Pi terminal still ask."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "메인 에이전트와 Pickle의 앱 조작을 묻지 않고 허용해요. 확인이 필요한 단계와 Pi 터미널의 요청은 계속 물어봐요."
-          }
-        }
-      }
-    },
-    "settings.deviceControl.alwaysAllow.title" : {
-      "comment" : "Settings toggle: skip the approval question when the main agent or a Pickle operates apps.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Operate without asking"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "묻지 않고 조작하기"
           }
         }
       }
@@ -48713,6 +48458,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "앱 조작"
+          }
+        }
+      }
+    },
+    "status.extensions.pickyChrome.description" : {
+      "comment" : "Hub plugin description for the bundled Picky Chrome skill.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adds guidance for reading and operating pages in your Google Chrome through Picky from Pickles and Pi terminals. Picky asks before a page is changed."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pickle과 Pi 터미널이 Picky를 통해 Google Chrome 페이지를 읽고 조작하는 방법을 Pi에 추가해요. 페이지를 바꾸기 전에는 Picky가 물어봐요."
+          }
+        }
+      }
+    },
+    "status.extensions.pickyChrome.title" : {
+      "comment" : "Hub plugin title for the bundled Picky Chrome skill.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Picky Chrome skill"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Picky Chrome 스킬"
           }
         }
       }

@@ -8,14 +8,8 @@
 
 import Foundation
 
-enum PickyDeviceControlRoute: Equatable, Sendable {
-    /// Accessibility tools: `get_window_state`, `click`, `set_value`, `type_text`, ...
-    case accessibility
-    /// Chromium page tools over CDP: `get_browser_state`, `browser_click`, ...
-    case browser
-}
-
 enum PickyDeviceControlSafetyPolicy {
+    /// Chromium browsers. Their pages do not answer accessibility input (plan 2.6); Chrome's go through picky chrome.
     static let browserBundleIDs: Set<String> = ["com.google.Chrome", "com.microsoft.edgemac", "com.brave.Browser"]
 
     /// Terminals, password managers, and system authentication or permission surfaces.
@@ -45,10 +39,6 @@ enum PickyDeviceControlSafetyPolicy {
             guard type == .typeRegular else { return "\(path) is not a regular file (a folder or a link)." }
         }
         return nil
-    }
-
-    static func route(forBundleID bundleID: String) -> PickyDeviceControlRoute {
-        browserBundleIDs.contains(bundleID) ? .browser : .accessibility
     }
 
     /// Picky itself is always blocked, whatever its bundle identifier is in this build.

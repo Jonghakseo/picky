@@ -15,7 +15,7 @@ import { CommandBaseSchema, EventBaseSchema, PickyCliCallerContextSchema } from 
 export const DEVICE_CONTROL_MAX_STEPS = 32;
 export const DEVICE_CONTROL_DEFAULT_DURATION_MS = 60_000;
 export const DEVICE_CONTROL_MAX_DURATION_MS = 300_000;
-/** The app asks the user before it operates anything, so a run waits this much longer than its own work budget. */
+/** A `confirm` step may wait for the user (the only time a run asks), so a run waits this much longer than its own work budget. */
 export const DEVICE_CONTROL_APPROVAL_WAIT_MS = 120_000;
 
 /** Neutral ARIA-style role names; the executor maps them to AX and CDP roles. */
@@ -46,7 +46,6 @@ export const DeviceControlTargetSchema = z.union([
 export type DeviceControlTarget = z.infer<typeof DeviceControlTargetSchema>;
 
 const ClickActionSchema = z.enum(["press", "open", "confirm", "show_menu"]);
-const DialogActionSchema = z.enum(["accept", "dismiss"]);
 const ScrollDirectionSchema = z.enum(["up", "down", "left", "right"]);
 /** At most this many files in one upload step. */
 export const DEVICE_CONTROL_MAX_UPLOAD_FILES = 10;
@@ -63,20 +62,16 @@ export const DeviceControlStepSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("type"), target: DeviceControlTargetSchema, text: z.string(), replace: z.boolean().optional(), timeoutMs: TimeoutMs.optional(), optional: z.boolean().optional() }).strict(),
   z.object({ op: z.literal("key"), app: nonEmpty, window: nonEmpty.optional(), combo: nonEmpty }).strict(),
   z.object({ op: z.literal("menu"), app: nonEmpty, path: z.array(nonEmpty).min(1) }).strict(),
-  // url alone opens Picky's own browser window; app alone launches the app; url with a browser app (and window)
-  // sends the address to the tab in front of the user's own browser window.
-  z.object({ op: z.literal("open"), url: nonEmpty.optional(), app: nonEmpty.optional(), window: nonEmpty.optional() }).strict()
-    .refine((step) => step.url !== undefined || step.app !== undefined, "open needs a url or an app")
-    .refine((step) => step.window === undefined || (step.url !== undefined && step.app !== undefined), "open takes window only with a url and an app"),
+  // Launches an app. Web pages are picky chrome's (design 8.10).
+  z.object({ op: z.literal("open"), app: nonEmpty }).strict(),
   z.object({ op: z.literal("confirm"), label: nonEmpty }).strict(),
-  // A web page's own alert, confirm, prompt, or leave-page dialog in a browser window; text answers a prompt.
-  z.object({ op: z.literal("dialog"), app: nonEmpty, window: nonEmpty.optional(), action: DialogActionSchema, text: z.string().optional() }).strict(),
-  // Files into a web page: a file input row, or (in Picky's own browser window) the button that opens a file picker.
-  z.object({ op: z.literal("upload"), target: DeviceControlTargetSchema, files: z.array(AbsolutePath).min(1).max(DEVICE_CONTROL_MAX_UPLOAD_FILES), timeoutMs: TimeoutMs.optional() }).strict(),
-  // A target scrolls the area it is in; without one, the window (or the web page) scrolls. amount is wheel steps.
+  // The settings check for an action another Picky surface takes (picky chrome): the app applies the turned-off
+  // setting and the block lists, and with files the upload path policy, then answers. It never asks the user
+  // (design 8.10).
+  z.object({ op: z.literal("authorize"), app: nonEmpty, files: z.array(AbsolutePath).min(1).max(DEVICE_CONTROL_MAX_UPLOAD_FILES).optional() }).strict(),
+  // A target scrolls the area it is in; without one, the window scrolls by pages. amount is wheel steps.
   z.object({ op: z.literal("scroll"), target: DeviceControlTargetSchema.optional(), app: nonEmpty.optional(), window: nonEmpty.optional(), direction: ScrollDirectionSchema, amount: z.number().int().min(1).max(20).optional() }).strict()
     .refine((step) => step.target !== undefined || step.app !== undefined, "scroll needs a target or an app"),
-  z.object({ op: z.literal("hover"), target: DeviceControlTargetSchema, timeoutMs: TimeoutMs.optional() }).strict(),
 ]);
 export type DeviceControlStep = z.infer<typeof DeviceControlStepSchema>;
 
@@ -94,19 +89,21 @@ export const DeviceControlCallerSchema = z.object({
   surface: z.enum(["cli", "tool"]),
   /**
    * `remote`: the main agent's current turn came from the phone. Only the main agent can tell today (a phone follow-up
-   * to a Pickle looks like a desktop one). The app treats it like `desktop` for grants and asks approval through the
-   * main agent's pending question, which the phone renders.
+   * to a Pickle looks like a desktop one). The app poses a `confirm` question through the main agent's pending
+   * question, which the phone renders.
    */
   origin: z.enum(["desktop", "remote", "external"]),
   sessionId: nonEmpty.optional(),
   /**
-   * A Pickle session's title, as the daemon knows it. Never free text from a client: external callers
-   * carry none, and the app words them (and marks a title as a Pickle's) in its approval panel.
+   * A Pickle session's title, as the daemon knows it. Never free text from a client: external callers carry none.
+   * The app no longer words an approval card with it (Picky does not ask before acting, design 8.10); it stays on
+   * the wire for the run's log and a future caller line.
    */
   label: nonEmpty.optional(),
   /**
    * The caller session's current task (agent run) number, stamped by the daemon from its runtime binding.
-   * Never taken from a client; external callers carry none. The app keys "allow for this task" on it.
+   * Never taken from a client; external callers carry none. The app once keyed "allow for this task" on it; nothing
+   * reads it now (design 8.10).
    */
   turn: z.number().int().positive().optional(),
 });

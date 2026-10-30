@@ -132,7 +132,8 @@ struct PickySettingsPolishTests {
         #expect(!encoded.contains("picky_manage_pickle_groups"))
     }
 
-    @Test func deviceControlSettingsDefaultToAskingAndKeepWhatTheUserChose() throws {
+    @Test func deviceControlSettingsKeepWhatTheUserChoseAndIgnoreTheRemovedAlwaysAllow() throws {
+        // A settings file written before Picky stopped asking still carries the old switch; it must load and be dropped.
         let legacyJSON = """
         {
           "defaultCwd": "/tmp",
@@ -140,22 +141,22 @@ struct PickySettingsPolishTests {
           "preferredToolVisibility": "visible in context only",
           "readOnlyInvestigationPreference": true,
           "daemonPath": "/tmp/agentd",
-          "logPath": "/tmp/logs"
+          "logPath": "/tmp/logs",
+          "deviceControlAlwaysAllow": true
         }
         """.data(using: .utf8)!
 
         var settings = try JSONDecoder().decode(PickySettings.self, from: legacyJSON)
-        #expect(settings.deviceControlAlwaysAllow == false)
         #expect(settings.deviceControlBlockedBundleIDs.isEmpty)
         #expect(!settings.disabledBuiltinTools.contains(.deviceControl))
 
-        settings.deviceControlAlwaysAllow = true
         settings.deviceControlBlockedBundleIDs = ["com.example.Bank"]
         settings.disabledBuiltinTools = [.deviceControl]
-        let reloaded = try JSONDecoder().decode(PickySettings.self, from: JSONEncoder().encode(settings))
-        #expect(reloaded.deviceControlAlwaysAllow)
+        let encoded = try JSONEncoder().encode(settings)
+        #expect(!String(decoding: encoded, as: UTF8.self).contains("deviceControlAlwaysAllow"))
+        let reloaded = try JSONDecoder().decode(PickySettings.self, from: encoded)
         #expect(reloaded.deviceControlBlockedBundleIDs == ["com.example.Bank"])
-        #expect(PickyDeviceControlUserSettings(reloaded) == .init(isEnabled: false, alwaysAllow: true, blockedBundleIDs: ["com.example.Bank"]))
+        #expect(PickyDeviceControlUserSettings(reloaded) == .init(isEnabled: false, blockedBundleIDs: ["com.example.Bank"]))
     }
 
     @Test func settingsNoLongerPersistPerPickleRuntimeAndIgnoreLegacyField() throws {

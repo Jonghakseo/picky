@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Picky
 
-/// A phone-run device control approval is posed as the main agent's question and answered by anyone
+/// A phone-run device control `confirm` question is posed as the main agent's question and answered by anyone
 /// who answers it: the presenter's routing and the broker's wait, against a fake connection.
 @MainActor
 struct PickyDeviceControlMainQuestionTests {
@@ -30,30 +30,30 @@ struct PickyDeviceControlMainQuestionTests {
     }
 
     private func approval(remote: Bool, timeout: TimeInterval = 110) -> PickyDeviceControlApprovalRequest {
-        PickyDeviceControlApprovalRequest(
-            kind: .operate, callerLabel: "Picky", appNames: ["Notes"], isSessionCaller: true, isRemote: remote, timeout: timeout
-        )
+        PickyDeviceControlApprovalRequest(kind: .confirm(label: "Press Sign up"), isRemote: remote, timeout: timeout)
     }
 
     // MARK: Presenter
 
     @Test func aPhoneRunApprovalIsAskedAsTheMainAgentsQuestionAndNotInTheLocalPanel() async throws {
         let asker = FakeAsker()
-        asker.answer = answer("allowTask")
+        asker.answer = answer("allow")
         // No local panel exists here: a local ask would be denied, so an allow proves the question went to the connection.
         let presenter = PickyDeviceControlApprovalPresenter(panel: { nil }, mainQuestions: asker)
         let decision = await presenter.requestApproval(approval(remote: true))
-        #expect(decision == .allowTask)
+        #expect(decision == .allowOnce)
         let request = try #require(asker.asked.first)
         #expect(request.sessionId == "picky" && request.method == "askUserQuestion")
-        #expect(request.questions?.first?.options?.map(\.value) == ["allowTask", "allowAlways", "deny"])
+        #expect(request.questions?.first?.options?.map(\.value) == ["allow", "deny"])
     }
 
     @Test func everyAnswerThePhoneCanGiveMapsToTheMatchingDecision() async throws {
         let cases: [(JSONValue, PickyDeviceControlApprovalDecision)] = [
-            (answer("allowTask"), .allowTask),
-            (answer("allowAlways"), .allowAlways),
+            (answer("allow"), .allowOnce),
             (answer("deny"), .deny),
+            // The removed approval answers are no longer offered, so they are no.
+            (answer("allowTask"), .deny),
+            (answer("allowAlways"), .deny),
             (PickyDeviceControlMainQuestionBroker.cancelled, .deny),
             (answer("something else"), .deny),
         ]
@@ -72,7 +72,7 @@ struct PickyDeviceControlMainQuestionTests {
 
     @Test func aMacRunApprovalNeverGoesToTheMainQuestion() async throws {
         let asker = FakeAsker()
-        asker.answer = answer("allowTask")
+        asker.answer = answer("allow")
         let presenter = PickyDeviceControlApprovalPresenter(panel: { nil }, mainQuestions: asker)
         #expect(await presenter.requestApproval(approval(remote: false)) == .deny)
         #expect(asker.asked.isEmpty)
@@ -131,10 +131,10 @@ struct PickyDeviceControlMainQuestionTests {
         #expect(command.id.hasPrefix(PickyDeviceControlMainQuestionBroker.commandIDPrefix))
 
         // Another command's answer is not ours.
-        broker.receive(.init(commandId: "other", requestId: "q-1", value: answer("allowAlways")))
+        broker.receive(.init(commandId: "other", requestId: "q-1", value: answer("deny")))
         #expect(broker.pendingCount == 1)
-        broker.receive(.init(commandId: command.id, requestId: "q-1", value: answer("allowTask")))
-        #expect(await waiting.value == answer("allowTask"))
+        broker.receive(.init(commandId: command.id, requestId: "q-1", value: answer("allow")))
+        #expect(await waiting.value == answer("allow"))
         #expect(broker.pendingCount == 0)
     }
 
@@ -148,7 +148,7 @@ struct PickyDeviceControlMainQuestionTests {
         await waitForSent(wire, 2)
         #expect(wire.sent[1].type == .withdrawMainQuestion && wire.sent[1].requestId == "q-1")
         // The daemon's late answer to the withdrawn ask has no listener and changes nothing.
-        broker.receive(.init(commandId: wire.sent[0].id, requestId: "q-1", value: answer("allowTask")))
+        broker.receive(.init(commandId: wire.sent[0].id, requestId: "q-1", value: answer("allow")))
         #expect(broker.pendingCount == 0)
     }
 

@@ -3,21 +3,19 @@
 //  Picky
 //
 //  The seams between the executor and everything the user sees or does while a run is active:
-//  approval, presentation, and detecting that the user took the target back (design 8.5,
+//  the `confirm` question, presentation, and detecting that the user took the target back (design 8.5,
 //  plan 7 item 9). The executor knows only these protocols.
 //
 
 import CoreGraphics
 import Foundation
 
+/// The question a `confirm` step puts to the user. It is the only thing Picky asks while operating: it does not
+/// ask before an input or an upload (design 8.10), only when the agent itself marks a step for the user to decide.
 struct PickyDeviceControlApprovalRequest: Equatable, Sendable {
     enum Kind: Equatable, Sendable {
-        /// The run is about to change something in other apps.
-        case operate
         /// A `confirm` step: stop here until the user says go.
         case confirm(label: String)
-        /// An `upload` step: these files leave the Mac for the web page in that app. Asked every time.
-        case upload(appName: String, fileNames: [String])
     }
 
     /// Longest the user is given to answer, summed over every ask of one run. The daemon's own wait
@@ -26,47 +24,11 @@ struct PickyDeviceControlApprovalRequest: Equatable, Sendable {
     static let runWaitBudget: TimeInterval = 110
 
     var kind: Kind
-    /// Who asked, already worded for the panel (`PickyDeviceControlCallerName`).
-    var callerLabel: String
-    /// Display names of the apps the run operates.
-    var appNames: [String]
-    /// True when the caller is a session (the main agent or a Pickle): the question then offers the
-    /// task-wide and standing answers. Callers outside Picky only get allow once and deny.
-    var isSessionCaller = false
     /// True when the caller's task came from the phone: the question is then posed as the main agent's
     /// own question, which the phone draws, instead of in the Mac's local panel.
     var isRemote = false
     /// How long this ask may wait before it counts as a no.
     var timeout: TimeInterval = PickyDeviceControlApprovalRequest.runWaitBudget
-}
-
-/// Words the caller for the approval panel. The app adds the wording itself: a Pickle's title is
-/// model-chosen text, so it is trimmed, cut, and quoted after a "Pickle" marker and can never pose as
-/// the panel's own sentence.
-enum PickyDeviceControlCallerName {
-    static let maxTitleCharacters = 40
-
-    /// The session id the daemon gives the main agent's own calls.
-    static let mainAgentSessionID = "picky"
-
-    static func display(for caller: PickyDeviceControlCaller, mainAgentName: String = PickyMainAgentNamePolicy.defaultName) -> String {
-        guard caller.origin != .external else { return L10n.t("deviceControl.caller.external") }
-        if caller.sessionId == mainAgentSessionID { return sanitizedTitle(mainAgentName) ?? PickyMainAgentNamePolicy.defaultName }
-        guard let title = sanitizedTitle(caller.label) else { return L10n.t("deviceControl.caller.pickleUntitled") }
-        return L10n.t("deviceControl.caller.pickle", title)
-    }
-
-    static func sanitizedTitle(_ raw: String?) -> String? {
-        guard let raw else { return nil }
-        let quotes: Set<Character> = ["\"", "'", "\u{2018}", "\u{2019}", "\u{201C}", "\u{201D}"]
-        let flattened = raw.unicodeScalars
-            .map { CharacterSet.controlCharacters.contains($0) || CharacterSet.newlines.contains($0) ? " " : Character($0) }
-            .filter { !quotes.contains($0) }
-        let collapsed = String(flattened).split(separator: " ", omittingEmptySubsequences: true).joined(separator: " ")
-        guard !collapsed.isEmpty else { return nil }
-        guard collapsed.count > maxTitleCharacters else { return collapsed }
-        return String(collapsed.prefix(maxTitleCharacters - 1)) + "\u{2026}"
-    }
 }
 
 @MainActor
@@ -188,8 +150,8 @@ enum PickyDeviceControlFrontRestorePolicy {
     /// `open` is excluded on purpose: its purpose is to bring something up.
     static func restores(op: PickyDeviceControlOp) -> Bool {
         switch op {
-        case .click, .set, .type, .key, .menu, .dialog, .upload, .scroll, .hover: true
-        case .open, .snapshot, .read, .waitFor, .expect, .confirm: false
+        case .click, .set, .type, .key, .menu, .scroll: true
+        case .open, .snapshot, .read, .waitFor, .expect, .confirm, .authorize: false
         }
     }
 

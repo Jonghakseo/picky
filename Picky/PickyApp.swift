@@ -254,16 +254,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         mascot: companionManager.mainActivity.deviceControlMascot,
         questionPanel: { [weak self] in self?.companionManager.mainQuestionPanelManager },
         isGuideActive: { [weak self] in self?.companionManager.guideMode.isActive ?? false },
-        userSettings: PickyDeviceControlSettingsAccess(
-            read: { [settingsStore] in PickyDeviceControlUserSettings(settingsStore.load()) },
-            // Through the Hub's view model, so an open Settings page shows the switch the user just chose.
-            setAlwaysAllow: { [weak self] allow in
-                guard let model = self?.hubSettingsViewModel else { return }
-                model.settings.deviceControlAlwaysAllow = allow
-                model.save()
-            }
-        ),
-        mainAgentName: { [weak self] in self?.mainAgentIdentity.displayName ?? PickyMainAgentNamePolicy.defaultName },
+        userSettings: PickyDeviceControlSettingsAccess(read: { [settingsStore] in PickyDeviceControlUserSettings(settingsStore.load()) }),
         mainQuestions: hudAgentClientRouter.mainQuestions
     )
     /// Bounded, redacted `picky-debug` trace buffer. Always on: it records

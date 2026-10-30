@@ -2,7 +2,7 @@
 //  PickyDeviceControlApprovalPresenter.swift
 //  Picky
 //
-//  Asks for approval in the existing main question panel with an app-local question: it never
+//  Asks a `confirm` step's question in the existing main question panel with an app-local question: it never
 //  goes to agentd (design 8.5). Closing the panel, denying, and waiting too long all mean no.
 //
 
@@ -11,8 +11,6 @@ import Foundation
 @MainActor
 final class PickyDeviceControlApprovalPresenter: PickyDeviceControlApproving {
     static let allowValue = "allow"
-    static let allowTaskValue = "allowTask"
-    static let allowAlwaysValue = "allowAlways"
     static let denyValue = "deny"
     private static let questionID = "decision"
 
@@ -33,29 +31,6 @@ final class PickyDeviceControlApprovalPresenter: PickyDeviceControlApproving {
         let description: String?
         let options: [PickyExtensionUiQuestionOption]
         switch approval.kind {
-        case .operate:
-            title = approval.appNames.isEmpty
-                ? L10n.t("deviceControl.approval.titleAnonymous", approval.callerLabel)
-                : L10n.t("deviceControl.approval.title", approval.callerLabel, approval.appNames.joined(separator: ", "))
-            let deny = PickyExtensionUiQuestionOption(value: denyValue, label: L10n.t("deviceControl.approval.deny"))
-            if approval.isSessionCaller {
-                description = L10n.t("deviceControl.approval.descriptionSession")
-                options = [
-                    PickyExtensionUiQuestionOption(value: allowTaskValue, label: L10n.t("deviceControl.approval.allowTask")),
-                    PickyExtensionUiQuestionOption(value: allowAlwaysValue, label: L10n.t("deviceControl.approval.allowAlways")),
-                    deny,
-                ]
-            } else {
-                description = L10n.t("deviceControl.approval.description")
-                options = [PickyExtensionUiQuestionOption(value: allowValue, label: L10n.t("deviceControl.approval.allow")), deny]
-            }
-        case .upload(let appName, let fileNames):
-            title = L10n.t("deviceControl.upload.title", approval.callerLabel, appName)
-            description = ([L10n.t("deviceControl.upload.description")] + fileNames.map { "• \($0)" }).joined(separator: "\n")
-            options = [
-                PickyExtensionUiQuestionOption(value: allowValue, label: L10n.t("deviceControl.approval.allow")),
-                PickyExtensionUiQuestionOption(value: denyValue, label: L10n.t("deviceControl.approval.deny")),
-            ]
         case .confirm(let label):
             title = L10n.t("deviceControl.confirm.title")
             description = label.isEmpty ? nil : label
@@ -84,8 +59,6 @@ final class PickyDeviceControlApprovalPresenter: PickyDeviceControlApproving {
               case .string(let picked)? = values[questionID] else { return .deny }
         switch picked {
         case allowValue: return .allowOnce
-        case allowTaskValue: return .allowTask
-        case allowAlwaysValue: return .allowAlways
         default: return .deny
         }
     }
@@ -96,7 +69,7 @@ final class PickyDeviceControlApprovalPresenter: PickyDeviceControlApproving {
             guard let mainQuestions else { return .deny }
             // A fresh id each time: the daemon keys the pending main question by it, and the counter restarts with the app.
             let id = "device-control-remote-\(UUID().uuidString)"
-            let request = Self.request(for: approval, id: id, sessionId: PickyDeviceControlCallerName.mainAgentSessionID)
+            let request = Self.request(for: approval, id: id, sessionId: PickyCliCallerContext.mainAgentSessionID)
             return await ask(timeout: approval.timeout, id: id, withdraw: { mainQuestions.withdraw(requestID: id) }) { finish in
                 Task { @MainActor in finish(Self.decision(from: await mainQuestions.ask(request))) }
             }

@@ -16,8 +16,10 @@ describe("device control IR", () => {
       { op: "type", target: { app: "a", role: "textbox" }, text: "", replace: true },
       { op: "key", app: "a", combo: "cmd+s" },
       { op: "menu", app: "a", path: ["File", "Export…"] },
-      { op: "open", url: "https://example.com" },
       { op: "open", app: "com.apple.TextEdit" },
+      { op: "scroll", target: { ref: "w1:s0000000a:2" }, direction: "down" },
+      { op: "authorize", app: "com.google.Chrome", files: ["/Users/me/report.pdf"] },
+      { op: "authorize", app: "com.google.Chrome" },
       { op: "confirm", label: "Go" },
     ];
     for (const step of steps) expect(DeviceControlStepSchema.safeParse(step).success, JSON.stringify(step)).toBe(true);
@@ -39,20 +41,17 @@ describe("device control IR", () => {
   it("requires what each step cannot do without", () => {
     expect(DeviceControlStepSchema.safeParse({ op: "set", target: { app: "a" } }).success).toBe(false);
     expect(DeviceControlStepSchema.safeParse({ op: "open" }).success).toBe(false);
-    // url with a browser app sends the address to the user's own window; window needs both.
-    expect(DeviceControlStepSchema.safeParse({ op: "open", url: "https://a.example", app: "com.google.Chrome", window: "Slack" }).success).toBe(true);
-    expect(DeviceControlStepSchema.safeParse({ op: "open", url: "https://a.example", window: "Slack" }).success).toBe(false);
-    expect(DeviceControlStepSchema.safeParse({ op: "open", app: "com.google.Chrome", window: "Slack" }).success).toBe(false);
-    // Page dialogs, uploads, scrolling, and hovering (design 8.5.5).
-    expect(DeviceControlStepSchema.safeParse({ op: "dialog", app: "com.google.Chrome", action: "accept" }).success).toBe(true);
-    expect(DeviceControlStepSchema.safeParse({ op: "dialog", app: "com.google.Chrome", action: "press" }).success).toBe(false);
-    expect(DeviceControlStepSchema.safeParse({ op: "upload", target: { ref: "w1:s00000001:2" }, files: ["/Users/me/a.pdf"] }).success).toBe(true);
-    expect(DeviceControlStepSchema.safeParse({ op: "upload", target: { ref: "w1:s00000001:2" }, files: ["a.pdf"] }).success).toBe(false);
-    expect(DeviceControlStepSchema.safeParse({ op: "upload", target: { ref: "w1:s00000001:2" }, files: [] }).success).toBe(false);
+    // open launches an app; web addresses are picky chrome's.
+    expect(DeviceControlStepSchema.safeParse({ op: "open", url: "https://a.example" }).success).toBe(false);
+    // authorize carries only the app and, for an upload, its absolute files.
+    expect(DeviceControlStepSchema.safeParse({ op: "authorize", app: "com.google.Chrome" }).success).toBe(true);
+    expect(DeviceControlStepSchema.safeParse({ op: "authorize", app: "com.google.Chrome", files: ["/Users/me/a.pdf"] }).success).toBe(true);
+    expect(DeviceControlStepSchema.safeParse({ op: "authorize", app: "com.google.Chrome", files: ["a.pdf"] }).success).toBe(false);
+    // The old read-only marker is gone: authorize never asks, so there is nothing for it to opt out of.
+    expect(DeviceControlStepSchema.safeParse({ op: "authorize", app: "com.google.Chrome", look: true }).success).toBe(false);
     expect(DeviceControlStepSchema.safeParse({ op: "scroll", app: "com.apple.Notes", direction: "down", amount: 2 }).success).toBe(true);
     expect(DeviceControlStepSchema.safeParse({ op: "scroll", direction: "down" }).success).toBe(false);
     expect(DeviceControlStepSchema.safeParse({ op: "scroll", app: "a", direction: "sideways" }).success).toBe(false);
-    expect(DeviceControlStepSchema.safeParse({ op: "hover", target: { ref: "w1:s00000001:2" } }).success).toBe(true);
     expect(DeviceControlStepSchema.safeParse({ op: "menu", app: "a", path: [] }).success).toBe(false);
     expect(DeviceControlStepSchema.safeParse({ op: "type", target: { app: "a" } }).success).toBe(false);
     expect(DeviceControlStepSchema.safeParse({ op: "click", target: { role: "button", name: "Save" } }).success).toBe(false);

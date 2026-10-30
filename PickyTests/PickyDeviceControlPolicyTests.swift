@@ -10,11 +10,7 @@ struct PickyDeviceControlPolicyTests {
     // MARK: Route and deny list
 
     @Test func chromiumBrowsersTakeTheBrowserRouteAndEverythingElseAccessibility() {
-        #expect(PickyDeviceControlSafetyPolicy.route(forBundleID: "com.google.Chrome") == .browser)
-        #expect(PickyDeviceControlSafetyPolicy.route(forBundleID: "com.microsoft.edgemac") == .browser)
-        #expect(PickyDeviceControlSafetyPolicy.route(forBundleID: "com.brave.Browser") == .browser)
-        #expect(PickyDeviceControlSafetyPolicy.route(forBundleID: "com.apple.Safari") == .accessibility)
-        #expect(PickyDeviceControlSafetyPolicy.route(forBundleID: "com.apple.TextEdit") == .accessibility)
+        #expect(PickyDeviceControlSafetyPolicy.browserBundleIDs == ["com.google.Chrome", "com.microsoft.edgemac", "com.brave.Browser"])
     }
 
     @Test(arguments: [
@@ -254,19 +250,16 @@ struct PickyDeviceControlPolicyTests {
         #expect(filtered.contains("Agree") && !filtered.contains("Increment"))
     }
 
-    /// 2026-10-30: a Chrome window's title followed the new tab, and the agent could not name the window again. The
-    /// first line now always carries the window id (and a page's address), query or not.
-    @Test func snapshotTextStartsWithTheWindowIdTitleAndAddress() {
-        let rows = [PickyDeviceControlElement(row: 1, nativeRole: "link", role: .link, name: "Apps", actions: ["click"])]
-        let page = PickyDeviceControlSnapshotRenderer.render(
-            windowID: 140350, snapshotID: "s00000008", title: "Admin | Slack", elements: rows, query: "nothing matches", max: nil, truncated: false,
-            url: "https://creatrip.slack.com/admin"
-        )
-        #expect(page.split(separator: "\n").first == "window 140350 \"Admin | Slack\" https://creatrip.slack.com/admin")
-        let native = PickyDeviceControlSnapshotRenderer.render(windowID: 9, snapshotID: "s00000003", title: nil, elements: rows, query: nil, max: nil, truncated: false)
-        #expect(native.split(separator: "\n").first == "window 9")
+    /// 2026-10-30: a window title changed under the agent (Chrome's followed its tab) and it could not name the window again. The
+    /// first line now always carries the window id, query or not.
+    @Test func snapshotTextStartsWithTheWindowIdAndTitle() {
+        let rows = [PickyDeviceControlElement(row: 1, nativeRole: "AXButton", role: .button, name: "Apps", actions: ["AXPress"])]
+        let titled = PickyDeviceControlSnapshotRenderer.render(windowID: 140350, snapshotID: "s00000008", title: "Admin", elements: rows, query: "nothing matches", max: nil, truncated: false)
+        #expect(titled.split(separator: "\n").first == "window 140350 \"Admin\"")
+        let untitled = PickyDeviceControlSnapshotRenderer.render(windowID: 9, snapshotID: "s00000003", title: nil, elements: rows, query: nil, max: nil, truncated: false)
+        #expect(untitled.split(separator: "\n").first == "window 9")
         #expect(PickyDeviceControlWindowPicker.pick(from: [
-            PickyCuaWindowInfo(windowID: 140350, pid: 1, title: "Apps | Slack", bounds: nil, isOnScreen: true, layer: 0, zIndex: 1),
+            PickyCuaWindowInfo(windowID: 140350, pid: 1, title: "Apps", bounds: nil, isOnScreen: true, layer: 0, zIndex: 1),
         ], matching: "140350") != .none)
     }
 
@@ -293,31 +286,6 @@ struct PickyDeviceControlPolicyTests {
         #expect(refusal([link]) != nil, "a link")
     }
 
-    @Test func snapshotRowsShowWhatAWebRowTakesBesidesAClick() {
-        let rows = [
-            PickyDeviceControlElement(row: 1, nativeRole: "button", role: .button, name: "Choose file", actions: ["click", "upload", "pointer"]),
-            PickyDeviceControlElement(row: 2, nativeRole: "generic", role: .other, name: "Messages", actions: ["scroll"]),
-            // Measured 2026-10-30: a page's scrollable list is an unnamed group, and it was left out.
-            PickyDeviceControlElement(row: 3, nativeRole: "generic", role: .other, actions: ["scroll"]),
-            PickyDeviceControlElement(row: 4, nativeRole: "generic", role: .other),
-        ]
-        let text = PickyDeviceControlSnapshotRenderer.render(windowID: 3, snapshotID: "s00000001", title: nil, elements: rows, query: nil, max: nil, truncated: false)
-        #expect(text.contains("w3:s00000001:1 button \"Choose file\" [upload]"))
-        #expect(text.contains("w3:s00000001:2 other \"Messages\" [scroll]"))
-        #expect(text.contains("w3:s00000001:3 other [scroll]") && !text.contains(":4 "))
-    }
-
-    @Test func aPageHasArrivedOnlyOnTheRequestedSite() {
-        let arrived = PickyDeviceControlGrading.pageArrived
-        #expect(arrived("https://app.slack.com/a", "https://app.slack.com/a", nil, false))
-        #expect(arrived("https://slack.com/apps", "https://app.slack.com/apps-manage/T0", "about:blank", true))
-        // Still the page from before the navigation, a page with nothing on it yet, and a sign-in elsewhere.
-        #expect(!arrived("https://app.slack.com/b", "https://app.slack.com/a", "https://app.slack.com/a", true))
-        #expect(!arrived("https://app.slack.com/b", "https://app.slack.com/c", nil, false))
-        #expect(!arrived("https://app.slack.com/b", "https://accounts.google.com/signin", nil, true))
-        #expect(!arrived("https://app.slack.com/b", nil, nil, true))
-    }
-
     // MARK: Engine answers measured in docs/device-control-plan.md 2.6
 
     private func result(_ json: String) throws -> PickyCuaToolResult {
@@ -340,25 +308,6 @@ struct PickyDeviceControlPolicyTests {
         #expect(state.elements[1].frame == CGRect(x: 51, y: 872, width: 83, height: 22))
         #expect(state.elements[2].role == .checkbox && state.elements[2].isChecked == false && state.elements[2].value == nil)
         #expect(state.elements[3].role == .other)
-    }
-
-    @Test func readsBrowserStateRefsIntoOneRowSpace() throws {
-        let reply = try result("""
-        {"ok":true,"result":{"content":[],"structuredContent":{"status":"ok","page":{"title":"AXPOC","url":"http://127.0.0.1/f.html"},
-        "snapshot":{"id":"p3","complete":true},
-        "refs":[{"ref":"p3:0","role":"button","name":"Increment","actions":["click"],"states":{"focusable":true}},
-                {"ref":"p3:2","role":"checkbox","name":"Agree","actions":["click"],"states":{"checked":"false"}},
-                {"ref":"p3:3","role":"combobox","name":"Plan","value":"Free","actions":["click"],"states":{}}],
-        "content_refs":[{"ref":"p3:8","role":"heading","name":"AX PoC fixture","actions":[],"states":{}}]}}}
-        """)
-        let state = try #require(PickyCuaEngineParsing.browserState(from: reply))
-        #expect(state.snapshotNumber == 3)
-        #expect(state.elements.map(\.row) == [0, 2, 3, 8])
-        #expect(state.elements[1].isChecked == false)
-        #expect(state.elements[2].value == "Free" && state.elements[2].role == .combobox)
-        #expect(state.elements[3].role == .heading)
-        #expect(PickyCuaEngineParsing.browserSnapshotID(number: 3) == "s00000003")
-        #expect(PickyDeviceControlReceiptStore.parse("w1:\(PickyCuaEngineParsing.browserSnapshotID(number: 3)):2") != nil)
     }
 
     @Test func toolRefusalsExposeTheirCodeAndMessage() throws {
@@ -435,7 +384,7 @@ struct PickyDeviceControlPolicyTests {
         #expect(plan.arguments == [
             "serve", "--embedded", "--socket", "/Users/me/Library/Application Support/Picky/cua/cua.sock",
             "--no-overlay", "--no-permissions-gate", "--host-bundle-id", "com.example.picky",
-            "--grant", "existing-profile", "--parent-liveness-stdio",
+            "--parent-liveness-stdio",
         ])
         // The flag alone is undocumented and an engine ignores a flag it does not know; the variable is the documented switch.
         #expect(plan.environment["CUA_DRIVER_PARENT_LIVENESS_STDIN"] == "1")

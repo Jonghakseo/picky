@@ -2050,7 +2050,7 @@ describe("AgentdServer", () => {
     app.ws.send(JSON.stringify({ protocolVersion: PROTOCOL_VERSION, id: "cmd-ask-main", type: "askMainQuestion", request }));
     await expect(waitForEvent(phone.ws, "mainExtensionUiRequested")).resolves.toMatchObject({ request: { id: "app-q-1", method: "askUserQuestion" } });
 
-    const answer = { answers: [{ choice: "allowTask" }] };
+    const answer = { answers: [{ choice: "allow" }] };
     phone.ws.send(JSON.stringify({ protocolVersion: PROTOCOL_VERSION, id: "cmd-phone-answer", type: "answerMainExtensionUi", requestId: "app-q-1", value: answer }));
 
     await expect(waitForEvent(app.ws, "mainQuestionAnswered")).resolves.toMatchObject({ commandId: "cmd-ask-main", requestId: "app-q-1", value: answer });

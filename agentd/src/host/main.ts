@@ -25,6 +25,7 @@ import { HostServer } from "./server.js";
 import { SessionDirectory } from "./session-directory.js";
 import { SessionEndpoint } from "./session-endpoint.js";
 import { HostSupervisor } from "./supervisor.js";
+import { stopChromeEngine } from "../features/chrome/engine.js";
 import { createWsUpstreamConnector } from "./ws-upstream-connector.js";
 
 /**
@@ -307,10 +308,13 @@ async function shutdown(): Promise<void> {
   completionLinks?.stop();
   // Ends every git process group the repository worker started (bounded), alongside the daemons' own shutdown below.
   const repositoryStopped = repositoryWorker.shutdown();
+  // picky chrome's daemon is a detached process holding a connection to the user's Chrome; it ends with Picky (bounded).
+  const chromeStopped = stopChromeEngine();
   // First: a CLI that reads the file after this point is told the Host is not running, not sent to a port about to close.
   await connectionFile?.remove();
   await supervisor.shutdown();
   await repositoryStopped;
+  await chromeStopped;
   await cronLeasesReleased;
   await server?.stop();
   process.exit(0);

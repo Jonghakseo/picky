@@ -28,22 +28,6 @@ enum PickyEngineEffect: Equatable, Sendable {
 
 enum PickyDeviceControlGrading {
     /// What a re-read of the target window found compared with the read before the step.
-    /// Whether a tab shows the address `open` sent it to: exactly that address, or a new one (not `before`) on the
-    /// requested host or a subdomain, with rows to act on. A redirect to another site, such as a sign-in page, is not.
-    static func pageArrived(requested: String, at current: String?, before: String?, hasRows: Bool) -> Bool {
-        guard let current else { return false }
-        if current == requested { return true }
-        guard let wanted = URL(string: requested)?.host?.lowercased(), let host = URL(string: current)?.host?.lowercased() else { return false }
-        return (host == wanted || host.hasSuffix("." + wanted)) && current != before && hasRows
-    }
-
-    /// The effect and words of an `open` step once its page was waited for.
-    static func pageArrival(arrived: Bool, at url: String?, sentTo target: String) -> (PickyDeviceControlEffect, PickyDeviceControlEvidence, String) {
-        if arrived { return (.confirmed, .verifiedChange, "The address opened in \(target).") }
-        let at = url.map { " The tab is at \($0)." } ?? ""
-        return (.unverifiable, .deliveryAccepted, "The address was sent to \(target), but the page did not arrive there in time.\(at)")
-    }
-
     /// The words a step's `detail` adds for an effect the caller should know about.
     static func detail(for effect: PickyDeviceControlEffect, op: PickyDeviceControlOp? = nil) -> String? {
         switch effect {
@@ -72,7 +56,7 @@ enum PickyDeviceControlGrading {
     /// Operations whose repetition leaves the same state: writing a value, replacing text.
     static func isIdempotent(_ op: PickyDeviceControlOp, replace: Bool?) -> Bool {
         switch op {
-        case .set, .hover, .upload: true
+        case .set: true
         case .type: replace == true
         default: false
         }
@@ -81,9 +65,8 @@ enum PickyDeviceControlGrading {
     /// Effects of these operations often live outside the window tree (a saved file, a changed
     /// setting), so "no visible change" does not mean nothing happened.
     static func effectMayBeInvisible(_ op: PickyDeviceControlOp) -> Bool {
-        // A scroll at the end of its area, a hover over a plain button, and files in a hidden input change nothing
-        // the window shows.
-        op == .key || op == .menu || op == .scroll || op == .hover || op == .upload
+        // A scroll at the end of its area changes nothing the window shows.
+        op == .key || op == .menu || op == .scroll
     }
 
     static func grade(

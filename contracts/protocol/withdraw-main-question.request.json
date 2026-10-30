@@ -2,5 +2,5 @@
   "id": "cmd-withdraw-main-question-001",
   "protocolVersion": "2026-08-25",
   "type": "withdrawMainQuestion",
-  "requestId": "device-approval-001"
+  "requestId": "device-confirm-001"
 }

@@ -42,6 +42,9 @@ struct PickyCuaDriverLaunchPlan: Equatable {
         arguments = [
             "serve", "--embedded", "--socket", socketPath, "--no-overlay", "--no-permissions-gate",
             "--host-bundle-id", hostBundleID,
+            // Picky is the trusted launcher: the executor asks the user before it attaches to a signed-in
+            // Chromium window (plan decision 11), so the engine may attach to an existing profile.
+            "--grant", "existing-profile",
             // The daemon reads its stdin and exits on EOF, so it ends with Picky even if Picky crashes.
             "--parent-liveness-stdio",
         ]
@@ -129,16 +132,17 @@ final class PickyCuaDriverProcess: PickyCuaDriverCalling {
             logger.error("Cua driver was not running at call time (\(detail, privacy: .public)); restarting once")
             let restarted = try await ensureRunning()
             result = try await PickyCuaDriverClient(socketPath: restarted.socketPath).call(tool, arguments: arguments, timeout: timeout)
-            noteBrowser(from: result, tool: tool, plan: restarted)
+            noteBrowser(from: result, tool: tool, arguments: arguments, plan: restarted)
             return result
         }
-        noteBrowser(from: result, tool: tool, plan: plan)
+        noteBrowser(from: result, tool: tool, arguments: arguments, plan: plan)
         return result
     }
 
     /// A browser the engine launched outlives a killed engine, so its pid is kept until it is known gone.
-    private func noteBrowser(from result: PickyCuaToolResult, tool: String, plan: PickyCuaDriverLaunchPlan) {
-        guard tool == "browser_prepare", !result.isError, let pid = result.int("prepared_pid") else { return }
+    /// An attachment to the user's own browser (`strategy`) launched nothing, and its pid is the user's browser.
+    private func noteBrowser(from result: PickyCuaToolResult, tool: String, arguments: [String: JSONValue], plan: PickyCuaDriverLaunchPlan) {
+        guard tool == "browser_prepare", arguments["strategy"] == nil, !result.isError, let pid = result.int("prepared_pid") else { return }
         orphanReaper(for: plan).record(pid: pid)
     }
 

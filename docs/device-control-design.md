@@ -417,7 +417,7 @@ Step   = { op: "snapshot", app: string, window?: string, query?: string, max?: n
 ### 8.5 실행기 (1단계, `Picky/DeviceControl/`)
 
 - **엔진 위치.** `PICKY_CUA_DRIVER_PATH` → 번들 `Contents/Helpers/cua-driver` 순으로 찾는다. 없으면 모든 요청을 `refused`, `next: "engine_unavailable"`로 끝낸다.
-- **프로세스.** `Process`로 직접 띄운다(LaunchServices 금지). 인자 `serve --embedded --socket <socket> --no-overlay --no-permissions-gate --host-bundle-id <번들 ID>`. 환경 변수 `CUA_DRIVER_EMBEDDED=1`, `DO_NOT_TRACK=1`, `CUA_DRIVER_RS_TELEMETRY_ENABLED=false`, `CUA_DRIVER_RS_UPDATE_CHECK=false`, `CUA_DRIVER_TELEMETRY_HOME=<앱 지원 폴더>/cua`, `CUA_DRIVER_PARENT_LIVENESS_STDIN=1`(인자 `--parent-liveness-stdio`만으로는 문서화되지 않았고 모르는 플래그는 무시되므로 환경 변수도 준다). 띄우기 전에 그 폴더의 `config.json`에 `telemetry_enabled: false`를 쓴다. 소켓은 같은 폴더 안 `cua.sock`이다(경로 길이 104바이트 제한을 넘으면 `/tmp/picky-cua-<uid>.sock`). 첫 요청 때 띄우고, 5분 동안 요청이 없거나 앱이 끝날 때 멈춘다. 엔진이 SIGKILL로 죽으면 격리 Chromium과 그 프로필 폴더(`~/Library/Application Support/CuaDriver/BrowserProfiles/isolated-*`)가 남는 것을 0.38.0에서 확인했다(실측). 그래서 앱은 `browser_prepare`가 돌려준 `prepared_pid`를 `<앱 지원 폴더>/cua/browser-pids.json`에 적어 두고, 다음 엔진 시작과 앱 종료 때 아직 살아 있으면서 명령줄에 그 프로필 경로가 있는 것만 끝내고 프로필 폴더를 지운다(재활용된 pid는 건드리지 않는다).
+- **프로세스.** `Process`로 직접 띄운다(LaunchServices 금지). 인자 `serve --embedded --socket <socket> --no-overlay --no-permissions-gate --host-bundle-id <번들 ID> --grant existing-profile`(마지막 인자는 8.5.2절). 환경 변수 `CUA_DRIVER_EMBEDDED=1`, `DO_NOT_TRACK=1`, `CUA_DRIVER_RS_TELEMETRY_ENABLED=false`, `CUA_DRIVER_RS_UPDATE_CHECK=false`, `CUA_DRIVER_TELEMETRY_HOME=<앱 지원 폴더>/cua`, `CUA_DRIVER_PARENT_LIVENESS_STDIN=1`(인자 `--parent-liveness-stdio`만으로는 문서화되지 않았고 모르는 플래그는 무시되므로 환경 변수도 준다). 띄우기 전에 그 폴더의 `config.json`에 `telemetry_enabled: false`를 쓴다. 소켓은 같은 폴더 안 `cua.sock`이다(경로 길이 104바이트 제한을 넘으면 `/tmp/picky-cua-<uid>.sock`). 첫 요청 때 띄우고, 5분 동안 요청이 없거나 앱이 끝날 때 멈춘다. 엔진이 SIGKILL로 죽으면 격리 Chromium과 그 프로필 폴더(`~/Library/Application Support/CuaDriver/BrowserProfiles/isolated-*`)가 남는 것을 0.38.0에서 확인했다(실측). 그래서 앱은 `browser_prepare`가 돌려준 `prepared_pid`를 `<앱 지원 폴더>/cua/browser-pids.json`에 적어 두고, 다음 엔진 시작과 앱 종료 때 아직 살아 있으면서 명령줄에 그 프로필 경로가 있는 것만 끝내고 프로필 폴더를 지운다(재활용된 pid는 건드리지 않는다).
 - **소켓.** 호출마다 연결 하나를 열고 `{"method":"call","name":<tool>,"args":<json>}\n`을 보내 응답 한 줄 `{"ok":bool,"result"?,"error"?,"exit_code"?}`을 읽는다. 모든 호출에 `args.session = "picky-<sessionId 또는 external>"`을 넣는다.
 - **경로.** 대상 앱이 `com.google.Chrome`, `com.microsoft.edgemac`, `com.brave.Browser`면 브라우저 도구(`browser_prepare` 격리 프로필 → `get_browser_state` → `browser_click`/`browser_type`/`browser_select`/`browser_navigate`)를 쓰고, 나머지는 AX 도구(`get_window_state`, `click`, `set_value`, `type_text`, `press_key`/`hotkey`, `invoke_menu`, `launch_app`)를 쓴다. `open url`은 격리 Chrome에서 연다. 포그라운드 전달은 쓰지 않는다. 엔진이 포그라운드를 권하면 `refused`, `next: "needs_takeover"`다.
 - **시간 제한.** 엔진 호출 하나하나(재읽기와 브라우저 세션 종료 포함)의 시간 제한은 실행의 남은 시간을 넘지 않는다(최소 1초). 승인 대기 시간은 실행 시간에서 빼 주고, 사용자 응답 대기 총량은 110초다. 사용자가 거절한 경우와 질문할 시간이 다 된 경우는 같은 `needs_approval`이지만 `detail`이 다르다.
@@ -438,6 +438,17 @@ Step   = { op: "snapshot", app: string, window?: string, query?: string, max?: n
 - **승인 카드 범위.** 카드는 호출자와 대상 앱 이름만 보여 준다. 단계 내용(입력할 글자, 메뉴 경로)은 넣지 않는다. 한 번 허용하면 그 실행의 입력 단계 전체(최대 32개)에 적용된다.
 - **브라우저 외 웹 표면.** Safari, Arc, Firefox처럼 브라우저 도구가 지원하지 않는 앱은 AX 경로로 사용자의 실제 창을 조작하는 것을 허용한다. 피키 전용 격리 창 규칙은 Chromium 계열(결정 11)에만 적용된다.
 - **안내 모드 화면 전송 표시.** 별도 문구를 붙이지 않는다. 안내 후속 턴의 사용자 줄에는 실제로 보낸 화면의 썸네일이 붙는다(`PickyUserBubbleView`의 화면 첨부). 문구를 따로 두면 같은 정보가 두 번 나오고, 캡처가 실패해도 남아 사실과 어긋날 수 있다.
+
+### 8.5.2 사용자 브라우저 연결과 브라우저 창 수명 (2026-10-30)
+
+계기: 사용자가 보고 있던 Notion 페이지에서 상태 변경을 맡겼는데, Chromium 대상이 로그인 없는 격리 창만 가리켜서 할 수 없었다. 격리 창은 실행 하나가 끝나면 닫혀서 `open`과 그다음 `snapshot`을 따로 부르면 창이 이미 없었다. 그 결과 에이전트가 별도 CDP 스킬로 돌아갔고, 승인 카드·마스코트·차단 목록을 거치지 않는 경로가 생겼다. 결정 11의 뒷부분(로그인된 프로필은 승인 뒤 붙는다)을 구현해 브라우저도 이 실행기 한곳으로 모은다.
+
+- **엔진 권한.** Picky가 신뢰된 실행자로 `--grant existing-profile`을 넘긴다. 사용자 동의는 엔진이 아니라 실행기의 승인 카드가 받는다.
+- **대상.** Chromium 번들 ID 대상은 이 호출자가 연 Picky 창이 있으면 그 창, 없거나 `window`가 다른 창을 가리키면 사용자의 창이다. 사용자 창은 일반 앱처럼 `list_windows`와 창 선택 규칙(맨 앞 창 또는 `window` 제목)으로 고르고, Picky 창의 pid는 후보에서 뺀다. 탭은 그 창이 지금 보여 주는 탭이며, 실행마다 다시 바인딩해서 사용자가 탭을 바꾼 결과를 따른다.
+- **연결.** 바인딩(`get_browser_state` pid+window_id)이 `browser_consent_required`나 `browser_requires_setup`으로 거절되면 승인 카드를 띄운 뒤 `browser_prepare {pid, window_id, strategy:{kind:"existing_profile"}, delivery_mode:"foreground"}`를 부른다. 이때 Chrome이 자기 원격 디버깅 허용 창 때문에 한 번 앞으로 나오고, 엔진이 원래 앞 앱을 되돌린다. 사용자도 이 동작을 받아들였다. 엔진은 같은 브라우저 연결을 30분 유휴, 최대 8시간까지 공유하므로 이후 실행은 보기만 할 때 다시 묻지 않는다. 입력은 평소처럼 실행마다 승인 규칙을 따른다.
+- **수명.** 브라우저 세션(Picky 창 `picky-<id>-browser`, 사용자 창 `picky-<id>-chrome`)은 실행이 끝나도 남고, 5분 동안 어떤 실행도 쓰지 않으면 다음 실행이 시작할 때 끝낸다. Picky 창을 띄우다 실패하거나 취소되면 그 자리에서 끝낸다. 엔진이 다시 뜨면 모두 버린다.
+- **실측(2026-10-30, Cua 0.38.0).** 별도 소켓의 임베드 데몬으로 확인했다. 연결 전 바인딩은 `browser_consent_required`와 `next_call`을 돌려주고, 백그라운드 `browser_prepare`는 `background_unavailable`(변화 없음)이며, foreground는 `attached_existing_profile`로 붙었다(원격 디버깅이 이미 켜져 있어 허용 창 없음). 다시 바인딩하면 활성 탭 하나가 나오고 `semantic_v2` 스냅샷을 읽을 수 있었다.
+
 
 ### 8.6 CLI (2단계)
 

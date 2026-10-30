@@ -13,8 +13,9 @@ description: Use when the user asks you to operate, click, or type in a Mac app 
 - The user asks how or where to do something: do not operate the app. Explain, or point at the spot if your host can.
 - Prefer files, CLIs, and APIs over operating the screen. Reach for `picky device` when no such path exists.
 - If operating is blocked (`needs_takeover`, `user_took_over`, a canvas or a game), stop and tell the user what you would have done.
-- Never use it from a Picky Task worker. Do not pass `--from-main`; the session context identifies you. This limit covers `picky device` only; APIs, CLIs, and skills that attach to the user's own browser stay available.
-- A browser `open` uses Picky's own browser window: a separate profile without the user's sign-ins, closed when that run ends. Put `open`, `wait_for`, and the steps after them in one `picky device run`. For a page in the user's own signed-in browser, use a tool or skill that attaches to that browser if you have one.
+- Never use it from a Picky Task worker. Do not pass `--from-main`; the session context identifies you. This limit covers `picky device` only; APIs and CLIs stay available.
+- A web page in Chrome, Edge, or Brave: `--app com.google.Chrome` (or that browser's bundle id) reaches the user's own signed-in window, the front one or the one `--window` names, on the tab it shows. The first time, Picky asks the user, and the browser comes to the front once for its own remote-debugging prompt.
+- `open` with a url opens Picky's own browser window instead: a separate profile without the user's sign-ins. While it is open (until 5 minutes unused), Chromium targets without `window` mean that window; give `window` to reach the user's.
 
 ## How to run it
 

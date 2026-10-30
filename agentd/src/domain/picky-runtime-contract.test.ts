@@ -117,7 +117,8 @@ describe("buildPickyRuntimeContract", () => {
     expect(contract).toContain("Do not hand it to a Task");
     // 2026-10-30: the main agent read the Task ban as "no UI at all" and forbade the user's browser skill in a Task.
     expect(contract).toContain("That limit covers `picky device` only");
-    expect(contract).toContain("put `open`, `wait_for`, and the steps after them in one `picky device run`");
+    expect(contract).toContain("reaches the user's own signed-in window");
+    expect(contract).toContain("give `window` to reach the user's");
     expect(contract).toContain("never `bash_async`");
     expect(contract).toContain("no bash timeout under 200 seconds");
     expect(contract).toContain("On `needs_approval` the user said no: do not retry");

@@ -7,6 +7,9 @@ struct PickyPluginRecommendation: Equatable, Identifiable {
     let pluginID: String
     let replacementID: String
     let reasonKey: String
+    /// The replacement takes over the old plugin's job and cannot be installed next to it:
+    /// installing it removes the old plugin first, so there is no separate removal step.
+    var removesCurrentOnInstall = false
 
     static let generativeUI = PickyPluginRecommendation(
         id: "generative-ui-to-excalidraw-v1",
@@ -14,7 +17,14 @@ struct PickyPluginRecommendation: Equatable, Identifiable {
         replacementID: "excalidraw",
         reasonKey: "hub.plugins.recommendation.generativeUI.reason"
     )
-    static let current: [PickyPluginRecommendation] = [.generativeUI]
+    static let bashAsync = PickyPluginRecommendation(
+        id: "bash-async-to-enhanced-bash-v1",
+        pluginID: "bash-async",
+        replacementID: "enhanced-bash",
+        reasonKey: "hub.plugins.recommendation.bashAsync.reason",
+        removesCurrentOnInstall: true
+    )
+    static let current: [PickyPluginRecommendation] = [.generativeUI, .bashAsync]
 }
 
 /// Rendered from the same catalog items used by installation and removal.
@@ -30,7 +40,8 @@ struct PickyHubPluginRecommendation: Identifiable, Equatable {
         current.isInstalled && !isBusy && replacement.canInstall
     }
     var canRemoveCurrent: Bool {
-        current.canRemove && replacement.isInstalled && !isBusy
+        !recommendation.removesCurrentOnInstall
+            && current.canRemove && replacement.isInstalled && !isBusy
             && replacement.errorMessage == nil && replacement.conflicts.isEmpty
     }
     var needsReplacementAttention: Bool {

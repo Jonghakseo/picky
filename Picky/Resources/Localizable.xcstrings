@@ -1548,6 +1548,102 @@
         }
       }
     },
+    "extensions.curated.bashAsync.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bash Async"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bash Async"
+          }
+        }
+      }
+    },
+    "extensions.curated.bashAsync.description": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run long shell commands such as builds and tests in the background, and get the result in the conversation when they finish. Enhanced Bash replaces it."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "빌드·테스트처럼 오래 걸리는 셸 명령을 백그라운드에서 실행하고, 끝나면 결과를 대화로 알려줘요. 지금은 Enhanced Bash가 이 플러그인을 대신해요."
+          }
+        }
+      }
+    },
+    "hub.plugins.recommendation.bashAsync.reason": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We used to recommend Bash Async. We now recommend Enhanced Bash, which replaces Pi's bash tool: a long command that reaches its time limit moves to the background instead of stopping."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이전에는 Bash Async를 추천했지만, 이제는 Pi의 bash 도구를 대신하는 Enhanced Bash를 권장해요. 오래 걸리는 명령이 시간 제한에 걸려도 멈추지 않고 백그라운드로 넘어가요."
+          }
+        }
+      }
+    },
+    "hub.plugins.recommendation.step.replace": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installing it removes %1$@ automatically."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설치하면 기존 %1$@ 플러그인은 자동으로 삭제돼요."
+          }
+        }
+      }
+    },
+    "hub.plugins.replace.explanation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installing removes %1$@ first, which this plugin replaces."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설치하면 이 플러그인이 대신하는 %1$@ 플러그인을 먼저 삭제해요."
+          }
+        }
+      }
+    },
+    "hub.plugins.feedback.replaced": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installed %1$@ and removed the plugin it replaces."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 설치를 완료했어요. 대신하던 기존 플러그인은 삭제했어요."
+          }
+        }
+      }
+    },
     "extensions.curated.enhancedBash.title": {
       "localizations": {
         "en": {

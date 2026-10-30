@@ -65,7 +65,7 @@ struct PickyCuaBrowserOrphanReaper {
 
     /// `--user-data-dir=<path>`, where the path may hold spaces; it ends at the next ` --` flag. Only a
     /// driver-owned isolated profile is returned.
-    static func profilePath(inCommandLine line: String) -> String? {
+    nonisolated static func profilePath(inCommandLine line: String) -> String? {
         guard let flag = line.range(of: "--user-data-dir=") else { return nil }
         let rest = line[flag.upperBound...]
         let path = rest.range(of: " --").map { String(rest[..<$0.lowerBound]) } ?? String(rest)
@@ -80,7 +80,7 @@ struct PickyCuaBrowserOrphanReaper {
         try? data.write(to: recordURL, options: .atomic)
     }
 
-    private static func commandLine(ofProcess pid: Int) -> String? {
+    nonisolated static func commandLine(ofProcess pid: Int) -> String? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/ps")
         process.arguments = ["-p", String(pid), "-o", "command="]

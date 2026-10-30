@@ -55,6 +55,7 @@ final class PickyDeviceControlExecutor {
     private let now: () -> TimeInterval
     private let frontApplication: () -> PickyDeviceControlFrontRestorePolicy.App?
     private let mainWindowTitle: (Int) -> String?
+    private let cookieImporter: PickyBrowserCookieImporting
     private let activateApplication: (PickyDeviceControlFrontRestorePolicy.App) -> Void
     private let sleep: (Duration) async throws -> Void
 
@@ -66,6 +67,8 @@ final class PickyDeviceControlExecutor {
     private var browsers: [Int: BrowserSession] = [:]
     /// When each browser session label was last used, for `browserIdleLifetime`.
     private var browserLabelsLastUsed: [String: TimeInterval] = [:]
+    /// The hosts whose Chrome cookies each Picky browser session already received.
+    private var cookieHostsByLabel: [String: Set<String>] = [:]
     private var activeRun: Run?
     private var cancelRequested = false
     /// Ends the engine call in flight, if any, so a cancel does not wait for it.
@@ -90,9 +93,10 @@ final class PickyDeviceControlExecutor {
         grants: PickyDeviceControlTaskGrants? = nil,
         mainAgentName: @escaping () -> String = { PickyMainAgentNamePolicy.defaultName },
         now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
-        frontApplication: @escaping () -> PickyDeviceControlFrontRestorePolicy.App? = PickyDeviceControlExecutor.currentFrontApplication,
-        mainWindowTitle: @escaping (Int) -> String? = PickyDeviceControlExecutor.accessibilityMainWindowTitle,
-        activateApplication: @escaping (PickyDeviceControlFrontRestorePolicy.App) -> Void = PickyDeviceControlExecutor.activate,
+        frontApplication: @escaping () -> PickyDeviceControlFrontRestorePolicy.App? = PickyDeviceControlSystem.frontApplication,
+        mainWindowTitle: @escaping (Int) -> String? = PickyDeviceControlSystem.mainWindowTitle,
+        cookieImporter: PickyBrowserCookieImporting? = nil,
+        activateApplication: @escaping (PickyDeviceControlFrontRestorePolicy.App) -> Void = PickyDeviceControlSystem.activate,
         sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.engine = engine
@@ -109,33 +113,9 @@ final class PickyDeviceControlExecutor {
         self.now = now
         self.frontApplication = frontApplication
         self.mainWindowTitle = mainWindowTitle
+        self.cookieImporter = cookieImporter ?? PickyChromeCookieImporter()
         self.activateApplication = activateApplication
         self.sleep = sleep
-    }
-
-    nonisolated static func currentFrontApplication() -> PickyDeviceControlFrontRestorePolicy.App? {
-        NSWorkspace.shared.frontmostApplication.map {
-            PickyDeviceControlFrontRestorePolicy.App(pid: Int($0.processIdentifier), bundleID: $0.bundleIdentifier)
-        }
-    }
-
-    /// The title of the app's main window, the one its user works in. Bounded so an unresponsive app cannot hold the run.
-    nonisolated static func accessibilityMainWindowTitle(pid: Int) -> String? {
-        let app = AXUIElementCreateApplication(pid_t(pid))
-        AXUIElementSetMessagingTimeout(app, 0.5)
-        var window: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(app, kAXMainWindowAttribute as CFString, &window) == .success,
-              let window, CFGetTypeID(window) == AXUIElementGetTypeID() else { return nil }
-        var title: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(window as! AXUIElement, kAXTitleAttribute as CFString, &title) == .success else { return nil }
-        return title as? String
-    }
-
-    /// Brings one app forward without its other windows. Posts no keyboard or mouse event, so the intervention
-    /// watcher cannot take it for the user.
-    nonisolated static func activate(_ app: PickyDeviceControlFrontRestorePolicy.App) {
-        guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
-        _ = NSRunningApplication(processIdentifier: pid_t(app.pid))?.activate(options: [])
     }
 
     /// Stops the active run: the engine call in flight is abandoned (an input already sent may still land,
@@ -489,6 +469,7 @@ final class PickyDeviceControlExecutor {
         knownApps = []
         browsers = [:]
         browserLabelsLastUsed = [:]
+        cookieHostsByLabel = [:]
         run.boundUserWindows = []
         run.startedUserBrowserSession = false
         intervention.watch(pids: [], frames: [])
@@ -726,7 +707,7 @@ final class PickyDeviceControlExecutor {
             // The Picky window this caller opened comes first, unless `window` names another one.
             if let picky = pickyBrowser(run) {
                 let title = windows[picky.windowID]?.located.title ?? ""
-                if filter == nil || Self.windowMatches(filter, windowID: picky.windowID, title: title) {
+                if filter == nil || PickyDeviceControlWindowPicker.matches(filter, windowID: picky.windowID, title: title) {
                     return LocatedWindow(pid: picky.pid, windowID: picky.windowID, title: title, bundleID: bundleID, route: .browser, frame: nil)
                 }
             }
@@ -750,12 +731,6 @@ final class PickyDeviceControlExecutor {
         let located = LocatedWindow(pid: window.pid, windowID: window.windowID, title: window.title, bundleID: bundleID, route: .browser, frame: window.bounds, isUserBrowser: true)
         _ = try await userBrowserSession(for: located, run: run)
         return located
-    }
-
-    private static func windowMatches(_ filter: String?, windowID: Int, title: String) -> Bool {
-        guard let filter = filter?.trimmingCharacters(in: .whitespacesAndNewlines), !filter.isEmpty else { return true }
-        return String(windowID) == filter || title.range(of: filter, options: [.caseInsensitive, .diacriticInsensitive]) != nil
-            || PickyDeviceControlWindowPicker.isAccessibilityTitle(filter, of: title)
     }
 
     /// Every window of the app's running processes, leaving out the given ones (Picky's own browser windows).
@@ -1137,19 +1112,10 @@ final class PickyDeviceControlExecutor {
         result.evidence = grade.evidence
         result.retrySafe = grade.retrySafe
         result.next = grade.next
-        result.detail = [note, detail(for: grade.effect)].compactMap { $0 }.joined(separator: " ")
+        result.detail = [note, PickyDeviceControlGrading.detail(for: grade.effect)].compactMap { $0 }.joined(separator: " ")
         if result.detail?.isEmpty == true { result.detail = nil }
         if !result.allowsContinuing, let after { result.snapshot = render(after, query: nil, max: nil) }
         return result
-    }
-
-    private func detail(for effect: PickyDeviceControlEffect) -> String? {
-        switch effect {
-        case .suspectedNoop: "The window did not change after the action."
-        case .unverifiable: "The action was sent; its effect could not be checked from the window."
-        case .partial: "The action may have been applied only in part."
-        default: nil
-        }
     }
 
     /// The same control after a re-read: same row when the layout held, else the unique same-role, same-name element.
@@ -1247,10 +1213,12 @@ final class PickyDeviceControlExecutor {
             // A Picky window left from an earlier run may have been closed by the engine meanwhile: one fresh try.
             let reused = pickyBrowser(run) != nil
             var session = try await ensurePickyBrowser(run)
+            var signIn = await bringSignIn(for: url, into: session, run: run)
             var result = try await navigate(session, to: url, run: run)
             if result.isError, reused {
                 await endBrowserSession(label: session.label, run: run)
                 session = try await ensurePickyBrowser(run)
+                signIn = await bringSignIn(for: url, into: session, run: run)
                 result = try await navigate(session, to: url, run: run)
             }
             var out = base(step, index)
@@ -1265,7 +1233,10 @@ final class PickyDeviceControlExecutor {
             out.dispatched = true
             out.effect = .unverifiable
             out.evidence = .deliveryAccepted
-            out.detail = "The address was sent to the Picky browser window, a separate profile without your sign-ins that stays open for later runs. Use wait_for to confirm the page."
+            out.detail = [
+                "The address was sent to the Picky browser window, a separate profile that stays open for later runs.", signIn,
+                "Use wait_for to confirm the page.",
+            ].compactMap { $0 }.joined(separator: " ")
             return out
         }
         guard let bundleID = step.app else { throw StepStop.refused(.correctRequest, "open needs a url or an app.") }
@@ -1317,6 +1288,29 @@ final class PickyDeviceControlExecutor {
         try await call("get_browser_state", [
             "target_id": .string(session.targetID), "tab_id": .string(session.tabID), "snapshot_format": .string("semantic_v2"),
         ], run: run, session: session.label)
+    }
+
+    /// Copies the user's Chrome cookies for the address's site into the Picky window before it goes there, once per
+    /// site and window (design 8.5.3). Never stops the step: the window opens signed out when this cannot be done.
+    /// The time counts like the approval card's, because macOS may be asking the user about the keychain.
+    private func bringSignIn(for url: String, into session: BrowserSession, run: Run) async -> String? {
+        guard let address = URL(string: url), let host = address.host?.lowercased(), !host.isEmpty,
+              cookieHostsByLabel[session.label]?.contains(host) != true else { return nil }
+        let started = now()
+        let outcome = await cookieImporter.importCookies(for: address, intoBrowserPID: session.pid, sourceWindowTitle: userChromeWindowTitle())
+        run.deadline += max(0, now() - started)
+        if outcome.isSettled { cookieHostsByLabel[session.label, default: []].insert(host) }
+        return outcome.note(host: host)
+    }
+
+    /// The title of the user's own Chrome main window, which names the profile in use; the front app's process first.
+    private func userChromeWindowTitle() -> String? {
+        let pickyPIDs = Set(browsers.values.filter { $0.kind == .picky }.map(\.pid))
+        let front = frontApplication()?.pid
+        let pids = knownApps.filter { $0.bundleID == "com.google.Chrome" && $0.isRunning && !pickyPIDs.contains($0.pid) }
+            .map(\.pid).sorted { ($0 == front ? 0 : 1) < ($1 == front ? 0 : 1) }
+        let titles = pids.compactMap { mainWindowTitle($0) }
+        return titles.first { $0.contains(" - Chrome - ") } ?? titles.first
     }
 
     private func navigate(_ session: BrowserSession, to url: String, run: Run) async throws -> PickyCuaToolResult {
@@ -1476,6 +1470,7 @@ final class PickyDeviceControlExecutor {
         // Not through `call`: this must still go out after a cancel. It is bounded by the run's own budget like any call.
         _ = try? await engine.call("end_session", arguments: ["session": .string(label)], timeout: boundedTimeout(10, run: run))
         browserLabelsLastUsed[label] = nil
+        cookieHostsByLabel[label] = nil
         for (windowID, session) in browsers where session.label == label {
             browsers[windowID] = nil
             receipts.forget(windowID: windowID)

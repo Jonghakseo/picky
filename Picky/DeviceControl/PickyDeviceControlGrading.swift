@@ -28,6 +28,16 @@ enum PickyEngineEffect: Equatable, Sendable {
 
 enum PickyDeviceControlGrading {
     /// What a re-read of the target window found compared with the read before the step.
+    /// The words a step's `detail` adds for an effect the caller should know about.
+    static func detail(for effect: PickyDeviceControlEffect) -> String? {
+        switch effect {
+        case .suspectedNoop: "The window did not change after the action."
+        case .unverifiable: "The action was sent; its effect could not be checked from the window."
+        case .partial: "The action may have been applied only in part."
+        default: nil
+        }
+    }
+
     enum Diff: Equatable, Sendable {
         case changed
         case unchanged

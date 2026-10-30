@@ -352,6 +352,17 @@ struct PickyDeviceControlExecutorTests {
         func activate(_ app: PickyDeviceControlFrontRestorePolicy.App) { activations.append(app); self.app = app }
     }
 
+    /// Records what the executor asked for and how many navigations the engine had seen at that moment.
+    final class FakeCookieImporter: PickyBrowserCookieImporting {
+        var outcome: PickyBrowserCookieImportOutcome = .imported(count: 3)
+        private(set) var imports: [(url: URL, pid: Int, navigationsBefore: Int)] = []
+        weak var world: FakeCuaWorld?
+        func importCookies(for url: URL, intoBrowserPID pid: Int, sourceWindowTitle: String?) async -> PickyBrowserCookieImportOutcome {
+            imports.append((url, pid, world?.count("browser_navigate") ?? -1))
+            return outcome
+        }
+    }
+
     final class SettingsBox {
         var value = PickyDeviceControlUserSettings()
     }
@@ -371,6 +382,7 @@ struct PickyDeviceControlExecutorTests {
         let intervention = FakeIntervention()
         let front = FakeFront()
         let clock = FakeClock()
+        let cookies = FakeCookieImporter()
         var trusted = true
         var engineAvailable = true
         var guideActive = false
@@ -387,6 +399,7 @@ struct PickyDeviceControlExecutorTests {
         func makeExecutor(mainAgentName: @escaping () -> String = { "Picky" }) -> PickyDeviceControlExecutor {
             let clock = self.clock
             let front = self.front
+            cookies.world = world
             return PickyDeviceControlExecutor(
                 engine: world, approver: approver, presenter: presenter, intervention: intervention,
                 configuration: .init(pickyBundleID: "com.example.picky"),
@@ -402,6 +415,7 @@ struct PickyDeviceControlExecutorTests {
                 now: { clock.seconds },
                 frontApplication: { front.app },
                 mainWindowTitle: { _ in nil },
+                cookieImporter: cookies,
                 activateApplication: { front.activate($0) },
                 sleep: { clock.seconds += TimeInterval($0.components.seconds) + TimeInterval($0.components.attoseconds) / 1e18 }
             )
@@ -1414,6 +1428,42 @@ struct PickyDeviceControlExecutorTests {
         let result = await h.makeExecutor().run(request([.init(op: .open, app: FakeCuaWorld.bundleID, url: "https://example.com/")]))
         #expect(result.steps[0].next == .correctRequest)
         #expect(h.world.count("browser_navigate") == 0)
+    }
+
+    /// 2026-10-30: the agent opened the Slack admin page in the Picky window, which had no sign-in. The window now
+    /// receives the user's Chrome cookies for the site before the address is sent.
+    @Test func aPickyWindowGetsTheSitesChromeCookiesBeforeItGoesThere() async throws {
+        let h = Harness()
+        let executor = h.makeExecutor()
+        let result = await executor.run(request([.init(op: .open, url: "https://app.slack.com/apps-manage")]))
+        #expect(result.status == .completed, "\(result.steps)")
+        let first = try #require(h.cookies.imports.first)
+        #expect(first.url.host == "app.slack.com" && first.pid == h.world.pid)
+        #expect(first.navigationsBefore == 0, "the cookies must be in before the page loads")
+        #expect(result.steps[0].detail?.contains("carries your Chrome sign-in for app.slack.com") == true)
+
+        // The same site in the same window is not read again; another site is.
+        _ = await executor.run(request([.init(op: .open, url: "https://app.slack.com/other")]))
+        #expect(h.cookies.imports.count == 1)
+        _ = await executor.run(request([.init(op: .open, url: "https://www.notion.so/")]))
+        #expect(h.cookies.imports.map { $0.url.host } == ["app.slack.com", "www.notion.so"])
+    }
+
+    @Test func aPickyWindowStillOpensWhenTheSignInCannotBeBrought() async throws {
+        let h = Harness()
+        h.cookies.outcome = .unavailable("macOS Keychain did not give Picky the Chrome Safe Storage key.")
+        let result = await h.makeExecutor().run(request([.init(op: .open, url: "https://example.com/")]))
+        #expect(result.status == .completed)
+        #expect(h.world.count("browser_navigate") == 1)
+        #expect(result.steps[0].detail?.contains("without your Chrome sign-in for example.com") == true)
+    }
+
+    @Test func theUsersOwnWindowIsAlreadySignedInSoNothingIsCopied() async throws {
+        let h = Harness()
+        h.world.hasUserChrome = true
+        _ = await h.makeExecutor().run(request([.init(op: .open, app: "com.google.Chrome", url: "https://app.slack.com/")]))
+        #expect(h.world.count("browser_navigate") == 1)
+        #expect(h.cookies.imports.isEmpty)
     }
 
     @Test func decliningTheAttachmentLeavesTheUsersBrowserUntouched() async throws {

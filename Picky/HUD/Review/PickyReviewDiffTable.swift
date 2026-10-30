@@ -373,6 +373,12 @@ final class PickyReviewFileHeaderCell: PickyReviewInteractiveCell {
     var onToggleCollapsed: (() -> Void)?
     var onToggleViewed: (() -> Void)?
     var onOpenFile: (() -> Void)?
+    /// Builds the right-click menu (open in the default app, Finder, copy path).
+    var makeContextMenu: (() -> NSMenu?)?
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        makeContextMenu?() ?? super.menu(for: event)
+    }
 
     func configure(file: PickyReviewFileDiff, collapsed: Bool, viewed: Bool, comments: Int) {
         self.file = file
@@ -1267,6 +1273,11 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
             cell.onToggleCollapsed = { [weak self] in self?.store.toggleCollapsed(path: path) }
             cell.onToggleViewed = { [weak self] in self?.store.toggleViewed(path: path) }
             cell.onOpenFile = { [weak self] in self?.store.openFile(path: path, line: nil) }
+            let isDeleted = file.status == .deleted
+            cell.makeContextMenu = { [weak self] in
+                guard let root = self?.store.loadedRepository?.root else { return nil }
+                return PickyReviewFileNSMenu.make(root: root, path: path, isKnownMissing: isDeleted)
+            }
             return cell
         case .notice(let fileIndex):
             let file = snapshot.files[fileIndex]

@@ -331,6 +331,10 @@ struct PickyReviewSidebar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PickyReviewSidebarRowStyle(isSelected: false))
+        .contextMenu {
+            // A compacted chain (`agentd/src/domain`) carries the deepest folder's id.
+            PickyReviewFileContextMenu(root: store.loadedRepository?.root, path: String(node.id.dropFirst("dir:".count)), isFolder: true)
+        }
         .help(node.name)
         .accessibilityLabel(node.name)
         .accessibilityValue(L10n.t(model.isCollapsed ? "hud.review.file.collapsed" : "hud.review.file.expanded"))
@@ -368,6 +372,9 @@ struct PickyReviewSidebar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PickyReviewSidebarRowStyle(isSelected: isSelected))
+        .contextMenu {
+            PickyReviewFileContextMenu(root: store.loadedRepository?.root, path: path, isKnownMissing: diffFile?.status == .deleted)
+        }
         .help(diffFile.map { "\(path)  +\($0.additions) \u{2212}\($0.deletions)" } ?? path)
         .accessibilityLabel(path)
     }

@@ -494,6 +494,9 @@ struct PickyReviewFileHeader: View {
                 .truncationMode(.head)
                 .textSelection(.enabled)
                 .help(path)
+                .contextMenu {
+                    PickyReviewFileContextMenu(root: store.loadedRepository?.root, path: path)
+                }
             if case .loaded(.text(let lines, _)) = store.openFile {
                 Text(L10n.t("hud.review.file.lineCount", Int64(lines.count)))
                     .font(PickyHUDTypography.meta)
@@ -516,9 +519,20 @@ struct PickyReviewFileHeader: View {
                 }
                 .buttonStyle(PickyReviewTextButtonStyle())
             }
-            // The default app opens the working-tree file, not the commit's version shown here.
-            if store.filesRevision == .workingTree {
-                headerButton("arrow.up.forward.app", help: L10n.t("hud.review.file.openInDefaultApp")) { openInDefaultApp() }
+            if let root = store.loadedRepository?.root {
+                Rectangle()
+                    .fill(DS.Colors.borderSubtle)
+                    .frame(width: 1, height: DS.Spacing.space4)
+                // Both act on the file on disk now, so a commit's older version says so.
+                let openHelp = store.filesRevision == .workingTree
+                    ? L10n.t("hud.review.file.openInDefaultApp")
+                    : L10n.t("hud.review.file.openCurrentInDefaultApp")
+                headerButton("arrow.up.forward.app", help: openHelp) {
+                    PickyReviewLocalFile.perform(.openInDefaultApp, root: root, relativePath: path)
+                }
+                headerButton("folder", help: L10n.t("hud.review.file.revealInFinder")) {
+                    PickyReviewLocalFile.perform(.revealInFinder, root: root, relativePath: path)
+                }
             }
         }
         .padding(.horizontal, DS.Spacing.space3)
@@ -539,11 +553,6 @@ struct PickyReviewFileHeader: View {
         .accessibilityLabel(help)
     }
 
-    private func openInDefaultApp() {
-        guard let root = store.loadedRepository?.root,
-              let url = PickyReviewLocalFile.resolvedURL(root: root, relativePath: path) else { return }
-        NSWorkspace.shared.open(url)
-    }
 }
 
 struct PickyReviewTextButtonStyle: ButtonStyle {

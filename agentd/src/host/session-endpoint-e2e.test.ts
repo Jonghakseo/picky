@@ -81,7 +81,9 @@ describe("Host session endpoint with real daemons", () => {
     expect(client.hello).not.toHaveProperty("instance");
     const registered = await client.request({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"], profile: "core" }, 60_000);
     expect(registered.type).toBe("ack");
-    const completion = client.frames.find((frame) => frame.type === "sessionProjectionBootstrapComplete") as Frame;
+    // The ack is the primary's answer; the completion waits for every daemon, the child included. The Host promises no order
+    // between them (session-relay.ts, handleReply and checkFanout), so wait for the completion instead of expecting it already here.
+    const completion = await client.waitFor((frame) => frame.type === "sessionProjectionBootstrapComplete", 0, 60_000);
     expect(completion.bootstrapId).toBe(registered.commandId);
     const listed = completion.sessionIds as string[];
     expect(listed).toHaveLength(2);
@@ -111,7 +113,7 @@ describe("Host session endpoint with real daemons", () => {
     expect(released.type).toBe("pickleDaemonReleased");
     const later = await Peer.open(`ws://127.0.0.1:${hostPort}`);
     await later.request({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"], profile: "core" }, 60_000);
-    const laterCompletion = later.frames.find((frame) => frame.type === "sessionProjectionBootstrapComplete") as Frame;
+    const laterCompletion = await later.waitFor((frame) => frame.type === "sessionProjectionBootstrapComplete", 0, 60_000);
     expect(laterCompletion.sessionIds as string[]).toContain(childSessionId);
     expect(laterCompletion.sessionIds as string[]).toContain(primarySessionId);
     expect(laterCompletion.epoch).toBe(completion.epoch);
@@ -129,7 +131,7 @@ describe("Host session endpoint with real daemons", () => {
     expect((await later.request({ type: "listMainMessages" })).type).toBe("ack");
     const afterDelete = await Peer.open(`ws://127.0.0.1:${hostPort}`);
     await afterDelete.request({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"], profile: "core" }, 60_000);
-    const afterCompletion = afterDelete.frames.find((frame) => frame.type === "sessionProjectionBootstrapComplete") as Frame;
+    const afterCompletion = await afterDelete.waitFor((frame) => frame.type === "sessionProjectionBootstrapComplete", 0, 60_000);
     expect(afterCompletion.sessionIds).toEqual([childSessionId]);
   }, 300_000);
 });

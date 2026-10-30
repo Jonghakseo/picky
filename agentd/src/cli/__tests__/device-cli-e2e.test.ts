@@ -190,14 +190,16 @@ describe("picky device", () => {
       ["a blank app", ["device", "snapshot", "--app", " "]],
     ];
 
-    for (const [label, args] of cases) {
-      const result = await runCli(args);
+    // Seven CLI processes: about 2 s on an idle Mac, past vitest's 5 s default under a loaded full run. They are independent, so
+    // they run together, and the budget follows runCli's own 30 s limit per process.
+    const results = await Promise.all(cases.map(async ([label, args]) => [label, await runCli(args)] as const));
+    for (const [label, result] of results) {
       expect(result.code, label).toBe(64);
       expect(result.stdout, label).toBe("");
       expect(result.stderr, label).toContain("picky:");
     }
     expect(requests).toEqual([]);
-  });
+  }, 60_000);
 
   it("lets the main agent run it, with or without --from-main, and stamps its task number", async () => {
     const binding = createPickyCliCallerBinding("picky");

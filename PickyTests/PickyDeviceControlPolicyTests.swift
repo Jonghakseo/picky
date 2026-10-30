@@ -303,6 +303,12 @@ struct PickyDeviceControlPolicyTests {
         "refusal":{"code":"stale_element_token","message":"element_token is stale"}}}}
         """)
         #expect(refused.isError && refused.code == "stale_element_token" && refused.message == "element_token is stale")
+        // Measured 2026-10-30: a browser bind refusal without `isError`. Read as a success, the executor found no tab.
+        let unflagged = try result("""
+        {"ok":true,"result":{"content":[],"structuredContent":{"status":"refused",
+        "refusal":{"code":"browser_consent_required","message":"Cua is not attached to this browser window yet."}}}}
+        """)
+        #expect(unflagged.isError && unflagged.code == "browser_consent_required")
         let plain = try result(#"{"ok":true,"result":{"content":[],"isError":true,"structuredContent":{"code":"window_id_not_found"}}}"#)
         #expect(plain.code == "window_id_not_found")
         #expect(throws: PickyCuaDriverError.engineError("boom")) { try PickyCuaDriverClient.decodeReply(Data(#"{"ok":false,"error":"boom"}"#.utf8)) }
@@ -332,7 +338,8 @@ struct PickyDeviceControlPolicyTests {
         )
         #expect(plan.arguments == [
             "serve", "--embedded", "--socket", "/Users/me/Library/Application Support/Picky/cua/cua.sock",
-            "--no-overlay", "--no-permissions-gate", "--host-bundle-id", "com.example.picky", "--parent-liveness-stdio",
+            "--no-overlay", "--no-permissions-gate", "--host-bundle-id", "com.example.picky",
+            "--grant", "existing-profile", "--parent-liveness-stdio",
         ])
         // The flag alone is undocumented and an engine ignores a flag it does not know; the variable is the documented switch.
         #expect(plan.environment["CUA_DRIVER_PARENT_LIVENESS_STDIN"] == "1")

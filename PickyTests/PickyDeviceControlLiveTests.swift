@@ -16,6 +16,21 @@ private final class ExternalDaemonEngine: PickyCuaDriverCalling {
     }
 }
 
+/// Passes every call through and remembers which tools were called, and what each `browser_prepare` answered.
+@MainActor
+private final class RecordingEngine: PickyCuaDriverCalling {
+    let inner: PickyCuaDriverCalling
+    var tools: [String] = []
+    var prepareResults: [String] = []
+    init(_ inner: PickyCuaDriverCalling) { self.inner = inner }
+    func call(_ tool: String, arguments: [String: JSONValue], timeout: TimeInterval) async throws -> PickyCuaToolResult {
+        tools.append(tool)
+        let result = try await inner.call(tool, arguments: arguments, timeout: timeout)
+        if tool == "browser_prepare" { prepareResults.append(String(result.text.prefix(600))) }
+        return result
+    }
+}
+
 /// Records who is in front each time the executor looks, and every restore it asks for. With `restores` the
 /// activation is real (what production does outside tests), so the test can read the front app afterwards.
 @MainActor
@@ -198,6 +213,53 @@ struct PickyDeviceControlLiveTests {
         #expect(result.status == .completed)
         #expect(result.steps.suffix(3).map(\.value) == ["true", "Pro", "me@picky.day"])
         #expect(approver.requests.count == 1)
+    }
+
+    /// The user's own signed-in Chrome (design 8.5.2): the shell opens fixture.html in a new window of the user's Chrome
+    /// and names it in `PICKY_LIVE_USER_CHROME_WINDOW`. The first run attaches after one approval and operates the page;
+    /// a second run reads it again without asking or attaching again.
+    @Test(.enabled(if: PickyDeviceControlLiveTests.socketPath != nil && PickyDeviceControlLiveTests.environment["PICKY_LIVE_USER_CHROME_WINDOW"] != nil))
+    func operatesAPageInTheUsersOwnChromeThroughARealDaemon() async throws {
+        let engine = RecordingEngine(ExternalDaemonEngine(socketPath: try #require(Self.socketPath)))
+        let windowTitle = try #require(Self.environment["PICKY_LIVE_USER_CHROME_WINDOW"])
+        let approver = PickyDeviceControlExecutorTests.FakeApprover()
+        let executor = PickyDeviceControlExecutor(
+            engine: engine, approver: approver, presenter: PickyDeviceControlExecutorTests.FakePresenter(),
+            intervention: PickyDeviceControlExecutorTests.FakeIntervention(),
+            isAccessibilityTrusted: { true }, isEngineAvailable: { true }
+        )
+        let chrome = "com.google.Chrome"
+        let page = { (role: PickyDeviceControlRole, name: String) in
+            PickyDeviceControlTarget.selector(.init(app: chrome, window: windowTitle, role: role, name: name))
+        }
+        let frontBefore = frontBundleID()
+        let first = await executor.run(request([
+            .init(op: .snapshot, app: chrome, window: windowTitle),
+            .init(op: .click, target: page(.button, "Increment")),
+            .init(op: .set, target: page(.checkbox, "Agree"), checked: true),
+            .init(op: .set, target: page(.combobox, "Plan"), value: "Pro"),
+            .init(op: .type, target: page(.textbox, "Email"), text: "me@picky.day", replace: true),
+            .init(op: .read, target: page(.checkbox, "Agree")),
+            .init(op: .read, target: page(.combobox, "Plan")),
+            .init(op: .read, target: page(.textbox, "Email")),
+        ]))
+        let firstTools = engine.tools
+        let frontAfterFirst = frontBundleID()
+        let second = await executor.run(request([.init(op: .snapshot, app: chrome, window: windowTitle)]))
+        let secondTools = Array(engine.tools.dropFirst(firstTools.count))
+        var report: [String: Any] = [
+            "first": try first.jsonValue().foundationObject, "second": try second.jsonValue().foundationObject,
+            "approvalRequests": approver.requests.count, "firstTools": firstTools, "secondTools": secondTools,
+            "frontBefore": frontBefore, "frontAfterFirst": frontAfterFirst, "frontAfterSecond": frontBundleID(),
+        ]
+        report["prepareResults"] = engine.prepareResults
+        try writeReport(report, suffix: "-user-chrome")
+        #expect(first.status == .completed)
+        #expect(first.steps.suffix(3).map(\.value) == ["true", "Pro", "me@picky.day"])
+        #expect(second.status == .completed)
+        #expect(second.steps.first?.snapshot?.contains("count=1") == true)
+        #expect(approver.requests.count == 1)
+        #expect(!secondTools.contains("browser_prepare"))
     }
 
     private func frontBundleID() -> String { NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?" }

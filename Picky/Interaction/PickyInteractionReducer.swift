@@ -81,6 +81,7 @@ enum PickyInteractionReducer {
     static let minimumDisplayDuration: TimeInterval = 0.35
     static let maximumAgentAnnotationCount = 24
     static let maximumInvalidatedVisualNarrationTurnCount = 16
+    static let maximumDismissedReplyContextCount = 16
     /// After narration ends, annotations stay recoverable (hide on scene change, restore
     /// when the original pixels return) for this window before the next mismatch clears
     /// them permanently. Covers a brief context switch without leaving stale drawings.
@@ -111,6 +112,13 @@ struct PickyInteractionReducing {
     private var minimumDisplayDuration: TimeInterval { PickyInteractionReducer.minimumDisplayDuration }
 
     mutating func apply(_ event: PickyInteractionEvent) {
+        if let contextID = Self.replyPresentationContextID(of: event),
+           state.dismissedReplyContextIDs.contains(contextID) {
+            // The turn keeps running and settles through `.mainTurnSettled`; only its
+            // presentation is gone. A still-waiting cursor is released by that settle.
+            record(.accepted, "Reply event for a dismissed reply presented nothing")
+            return
+        }
         switch event {
         case .appStarted:
             record(.accepted, "App interaction model started")
@@ -168,6 +176,8 @@ struct PickyInteractionReducing {
             applyPickleCompleted(sessionID: sessionID, summary: summary)
         case .mainTurnSettled(let contextID):
             applyMainTurnSettled(contextID: contextID)
+        case .replyDismissed(let contextID):
+            applyReplyDismissed(contextID: contextID)
         case .mainAgentSessionReset:
             applyMainAgentSessionReset()
         case .sessionTerminated(let sessionID):
@@ -780,6 +790,69 @@ struct PickyInteractionReducing {
         state.output = .idle
         state = state.removingOverlayReason(.waitingForVoiceResponse)
         record(.stateChanged, "Main turn settled; released cursor waitingForAgent for \(contextID)")
+    }
+
+    /// Context of the reply events that put something on screen or in the speaker.
+    /// Settlement and termination events are deliberately absent: they must still run.
+    private static func replyPresentationContextID(of event: PickyInteractionEvent) -> String? {
+        switch event {
+        case .quickReply(let contextID, _, _, _, _, _),
+             .narrationChunk(let contextID, _, _, _, _, _, _),
+             .streamedQuickReplyFinal(let contextID, _, _, _, _, _):
+            return contextID
+        case .visualNarrationSegmentPrepared(let identity, _),
+             .visualNarrationSegmentSentence(let identity, _, _, _, _, _, _),
+             .visualNarrationSegmentCommitted(let identity, _, _):
+            return identity.contextId
+        default:
+            return nil
+        }
+    }
+
+    /// The reply the cursor is presenting or waiting on, for a dismissal that names no context.
+    private var presentedReplyContextID: String? {
+        switch state.output {
+        case .waitingForAgent(_, let contextID?, _), .speaking(let contextID?, _, _, _, _, _):
+            return contextID
+        case .showingTextReply(let contextID, _, _, _), .suppressedReply(let contextID, _, _, _, _):
+            return contextID
+        case .idle, .waitingForAgent, .speaking:
+            break
+        }
+        return state.streamedResponseContextID
+            ?? state.activeVisualNarrationIdentity?.contextId
+            ?? state.lastDisplayMessage?.contextID
+    }
+
+    /// Closes the reply without touching the turn: speech stops, the bubble and drawings
+    /// leave, and the context is remembered so the rest of its reply stays silent and off
+    /// screen. A `.waitingForAgent` output is kept because the work is still running.
+    private mutating func applyReplyDismissed(contextID: String?) {
+        guard let target = contextID ?? presentedReplyContextID else {
+            record(.staleEvent, "Reply dismissal had no reply to close")
+            return
+        }
+        if !state.dismissedReplyContextIDs.contains(target) {
+            state.dismissedReplyContextIDs.append(target)
+            let overflow = state.dismissedReplyContextIDs.count - PickyInteractionReducer.maximumDismissedReplyContextCount
+            if overflow > 0 { state.dismissedReplyContextIDs.removeFirst(overflow) }
+        }
+        clearAgentAnnotationsForUserInput()
+        state.queuedSpeechReplies.removeAll()
+        switch state.output {
+        case .speaking(_, let speechID, _, _, _, _):
+            state.output = .idle
+            state = state.removingOverlayReason(.speakingResponse)
+            effects.append(.stopSpeech(reason: .userInterrupted, speechID: speechID))
+        case .showingTextReply, .suppressedReply:
+            state.output = .idle
+        case .idle, .waitingForAgent:
+            break
+        }
+        if state.lastDisplayMessage?.contextID == target {
+            state.lastDisplayMessage = nil
+        }
+        record(.stateChanged, "Reply dismissed; its work keeps running")
     }
 
     private mutating func applyMainAgentSessionReset() {

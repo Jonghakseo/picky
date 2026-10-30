@@ -209,6 +209,11 @@ enum PickyInteractionEvent: Equatable, Codable {
     case pickleCompleted(sessionID: String, summary: String?)
     /// Main agent finished without a quick reply (for example, a DSL-only overlay turn).
     case mainTurnSettled(contextID: String)
+    /// The user closed the main turn's reply from the cancel pill while its work keeps running.
+    /// Speech, the cursor bubble, and visual narration for that context end now, and later
+    /// reply events for the same context present nothing. `contextID` is the app's main turn
+    /// context; nil falls back to the context the reducer is presenting.
+    case replyDismissed(contextID: String?)
     /// Explicit Messages-session reset. Clears local speech/visual lifecycle state after
     /// agentd accepts the reset so late events from the previous turn remain tombstoned.
     case mainAgentSessionReset
@@ -254,7 +259,7 @@ enum PickyInteractionEvent: Equatable, Codable {
         case textSubmitted, textContextCaptured, textSubmissionAccepted, textSubmissionFailed, pickleInputSubmitted, guideStepCompleted
         case voiceContextCaptured, externalContextCaptured, guideContextCaptured, remoteContextCaptured, agentSubmissionAccepted, quickReply, narrationChunk
         case visualNarrationSegmentPrepared, visualNarrationSegmentSentence, visualNarrationSegmentCommitted
-        case streamedQuickReplyFinal, passiveAgentSummary, pickleCompleted, mainTurnSettled, mainAgentSessionReset, sessionTerminated
+        case streamedQuickReplyFinal, passiveAgentSummary, pickleCompleted, mainTurnSettled, replyDismissed, mainAgentSessionReset, sessionTerminated
         case pointerRequested, pointerCancelled, pointerAnimationParked, pointerAnimationFinished
         case agentAnnotationsRequested, agentAnnotationScenePrepared, agentAnnotationSceneMatched, agentAnnotationSceneMismatched
         case agentAnnotationRecoveryExpired
@@ -392,6 +397,9 @@ enum PickyInteractionEvent: Equatable, Codable {
         case .mainTurnSettled:
             let payload = try container.nestedContainer(keyedBy: FieldKey.self, forKey: key)
             self = .mainTurnSettled(contextID: try payload.decodeFlexibleString(primary: .contextID, fallback: .contextId))
+        case .replyDismissed:
+            let payload = try container.nestedContainer(keyedBy: FieldKey.self, forKey: key)
+            self = .replyDismissed(contextID: try payload.decodeIfPresent(String.self, forKey: .contextID))
         case .mainAgentSessionReset:
             self = .mainAgentSessionReset
         case .sessionTerminated:
@@ -575,6 +583,9 @@ enum PickyInteractionEvent: Equatable, Codable {
         case .mainTurnSettled(let contextID):
             var payload = container.nestedContainer(keyedBy: FieldKey.self, forKey: .mainTurnSettled)
             try payload.encode(contextID, forKey: .contextID)
+        case .replyDismissed(let contextID):
+            var payload = container.nestedContainer(keyedBy: FieldKey.self, forKey: .replyDismissed)
+            try payload.encodeIfPresent(contextID, forKey: .contextID)
         case .mainAgentSessionReset:
             try container.encode([String: String](), forKey: .mainAgentSessionReset)
         case .sessionTerminated(let sessionID):

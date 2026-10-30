@@ -472,6 +472,94 @@ struct PickyInteractionReducerTests {
         #expect(roundTripped == .mainAgentSessionReset)
     }
 
+    /// The cancel pill's "Dismiss" closes a reply that is being read aloud while the turn keeps
+    /// calling tools. Narration that arrives after those tool calls belongs to the same turn and
+    /// must stay silent and off screen; a stop (abort) would have cancelled the tools instead.
+    @Test func dismissedReplyStaysSilentForTheRestOfItsTurnWhileTheNextTurnSpeaks() throws {
+        var state = PickyInteractionState()
+        state.contextOwnership["turn"] = .quickInputText(inputID: inputA)
+        for (id, sentence) in [(speechA, "로그를 확인해 볼게요."), (inputB, "잠금 파일도 볼게요.")] {
+            state = reduce(
+                state,
+                .narrationChunk(contextID: "turn", text: sentence, originSource: .text, replyKind: .main, sessionID: nil, shouldSpeak: true, shouldSpeakFinalReply: false),
+                id: UUID(),
+                correlation: .init(contextID: "turn", speechID: id, source: .agent)
+            ).state
+        }
+
+        let dismissed = reduce(state, .replyDismissed(contextID: "turn"), id: UUID(), correlation: .init(contextID: "turn", source: .system))
+        #expect(dismissed.effects.contains(.stopSpeech(reason: .userInterrupted, speechID: speechA)))
+        #expect(dismissed.state.output == .idle)
+        #expect(dismissed.state.queuedSpeechReplies.isEmpty)
+        #expect(PickyInteractionProjection(state: dismissed.state).latestDisplayText == nil)
+
+        // The stopped sentence's late completion must not start the dropped one.
+        state = reduce(dismissed.state, .speechFinished(speechID: speechA), id: UUID(), offset: 1).state
+        #expect(state.output == .idle)
+
+        // The turn runs its tools, then narrates and finishes.
+        let laterNarration = reduce(
+            state,
+            .narrationChunk(contextID: "turn", text: "원인을 찾았어요.", originSource: .text, replyKind: .main, sessionID: nil, shouldSpeak: true, shouldSpeakFinalReply: false),
+            id: UUID(),
+            offset: 5,
+            correlation: .init(contextID: "turn", speechID: UUID(), source: .agent)
+        )
+        let final = reduce(
+            laterNarration.state,
+            .streamedQuickReplyFinal(contextID: "turn", text: "원인을 찾았어요.", originSource: .text, replyKind: .main, sessionID: nil, inputID: inputA),
+            id: UUID(),
+            offset: 6
+        )
+        for transition in [laterNarration, final] {
+            #expect(transition.effects.isEmpty)
+            #expect(transition.state.output == .idle)
+            #expect(PickyInteractionProjection(state: transition.state).latestDisplayText == nil)
+        }
+
+        // The next request is presented normally.
+        let nextSpeech = UUID()
+        state = final.state
+        state.contextOwnership["next"] = .quickInputText(inputID: inputB)
+        let next = reduce(
+            state,
+            .narrationChunk(contextID: "next", text: "다음 답변.", originSource: .text, replyKind: .main, sessionID: nil, shouldSpeak: true, shouldSpeakFinalReply: false),
+            id: UUID(),
+            offset: 10,
+            correlation: .init(contextID: "next", speechID: nextSpeech, source: .agent)
+        )
+        #expect(next.effects.contains { if case .speak = $0 { return true } else { return false } })
+        #expect(PickyInteractionProjection(state: next.state).latestDisplayText == "다음 답변.")
+
+        let event = PickyInteractionEvent.replyDismissed(contextID: "turn")
+        #expect(try JSONDecoder().decode(PickyInteractionEvent.self, from: JSONEncoder().encode(event)) == event)
+    }
+
+    /// Dismissed before any reply: the cursor keeps showing that work is running, the reply that
+    /// eventually arrives shows nothing, and the turn's settle still releases the cursor.
+    @Test func replyDismissedWhileWaitingKeepsTheWaitUntilTheTurnSettles() {
+        var state = PickyInteractionState()
+        state.contextOwnership["turn"] = .quickInputText(inputID: inputA)
+        state.output = .waitingForAgent(inputID: inputA, contextID: "turn", promptPreview: "로그 봐줘")
+
+        state = reduce(state, .replyDismissed(contextID: nil), id: UUID()).state
+        #expect(state.dismissedReplyContextIDs == ["turn"])
+        #expect(state.output == .waitingForAgent(inputID: inputA, contextID: "turn", promptPreview: "로그 봐줘"))
+
+        let reply = reduce(
+            state,
+            .quickReply(contextID: "turn", text: "다 봤어요.", originSource: .text, replyKind: .main, sessionID: nil, inputID: inputA),
+            id: UUID(),
+            correlation: .init(contextID: "turn", source: .agent)
+        )
+        #expect(reply.effects.isEmpty)
+        #expect(PickyInteractionProjection(state: reply.state).isWaitingForCursorResponse)
+
+        let settled = reduce(reply.state, .mainTurnSettled(contextID: "turn"), id: UUID())
+        #expect(settled.state.output == .idle)
+        #expect(!PickyInteractionProjection(state: settled.state).isWaitingForCursorResponse)
+    }
+
     @Test func ordinaryNarrationAfterVisualBarrierClearsVisualAtMatchingSpeechStart() {
         var state = PickyInteractionState()
         state.contextOwnership["visual-context"] = .voice(inputID: inputA)

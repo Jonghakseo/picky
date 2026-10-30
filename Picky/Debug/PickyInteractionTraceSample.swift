@@ -106,7 +106,7 @@ enum PickyInteractionTraceMapper {
              .agentSubmissionAccepted:
             return inputFacts(event)
         case .quickReply, .narrationChunk, .streamedQuickReplyFinal, .passiveAgentSummary,
-             .pickleCompleted, .mainTurnSettled, .mainAgentSessionReset, .sessionTerminated:
+             .pickleCompleted, .mainTurnSettled, .replyDismissed, .mainAgentSessionReset, .sessionTerminated:
             return replyFacts(event)
         case .visualNarrationSegmentPrepared, .visualNarrationSegmentSentence,
              .visualNarrationSegmentCommitted, .agentAnnotationsRequested,
@@ -245,6 +245,8 @@ enum PickyInteractionTraceMapper {
             )
         case .mainTurnSettled(let contextID):
             return .init(name: "mainTurnSettled", contextID: contextID, outcome: "settled")
+        case .replyDismissed(let contextID):
+            return .init(name: "replyDismissed", contextID: contextID, outcome: "dismissed")
         case .sessionTerminated(let sessionID):
             return .init(name: "sessionTerminated", sessionID: sessionID, outcome: "terminated")
         default:

@@ -62,6 +62,50 @@ extension CompanionManager {
         reduceVoiceInteraction(.abort)
     }
 
+    /// Closes the main turn's reply from the cancel pill and lets its work continue: speech
+    /// stops, the cursor bubble and drawings leave, and the rest of this turn's reply stays
+    /// silent and off screen. The final answer remains in the main conversation.
+    func dismissMainTurnReply() {
+        let contextID = latestOverlayContextID
+        PickyLog.notice(
+            .sessionUI,
+            prefix: "Picky cancellation",
+            message: "event=mainTurnReplyDismissed contextID=\(contextID ?? "none") generation=\(mainTurnGeneration)"
+        )
+        interactionCoordinator.accept(
+            .replyDismissed(contextID: contextID),
+            correlation: PickyInteractionCorrelation(contextID: contextID, source: .system)
+        )
+        // System messages and unowned replies speak through the voice machine, not the reducer.
+        stopCurrentSpeech()
+        updateMainCancelPillPresentation()
+    }
+
+    var isMainTurnReplyDismissed: Bool {
+        latestOverlayContextID.map(isReplyDismissed(contextID:)) ?? false
+    }
+
+    func isReplyDismissed(contextID: String) -> Bool {
+        interactionCoordinator.projection.state.dismissedReplyContextIDs.contains(contextID)
+    }
+
+    /// Ends a voice wait whose reply was dismissed, the way a delivered reply would, minus the reply.
+    func releaseAwaitingAgentResponseWithoutReply() {
+        deferredFinishAwaitingAgentResponseTask?.cancel()
+        deferredFinishAwaitingAgentResponseTask = nil
+        deferredFinishAwaitingAgentResponseSessionID = nil
+        responseStateTask?.cancel()
+        responseStateTask = nil
+        pendingAgentResponseStartedAt = nil
+        activeMainTurnFollowUpSessionID = nil
+        currentVoicePromptPreview = nil
+        if voiceInteractionState.phase == .loading {
+            reduceVoiceInteraction(.reset)
+        } else {
+            updateVoicePresentation()
+        }
+    }
+
     /// Stops the main turn and any pending Pickle delivery. A successfully
     /// handed-off Pickle runs independently.
     @discardableResult

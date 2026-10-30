@@ -52,6 +52,8 @@ private final class PickyMainCancelPillHostingView: NSHostingView<LocalizedHosti
 @MainActor
 final class PickyMainCancelPillViewModel: ObservableObject {
     @Published var state: PickyMainCancelPillState = .rest
+    @Published var replyControl: PickyMainCancelReplyControl = .available
+    @Published var isDismissReplyHovered = false
     /// SwiftUI reports its rendered pill/caption geometry in the hosting view's
     /// coordinate space so transparent panel margins remain click-through.
     @Published var visibleContentFrame = CGRect.null
@@ -59,7 +61,9 @@ final class PickyMainCancelPillViewModel: ObservableObject {
 
 @MainActor
 final class PickyMainCancelPillPanelManager {
-    private static let panelSize = CGSize(width: 260, height: 82)
+    /// Wide enough for the stop control, the reply close control, and the English captions on one
+    /// line; the transparent margin stays click-through.
+    private static let panelSize = CGSize(width: 360, height: 82)
     /// Distance from the top of the cursor screen to the pill; the guide pill uses the same inset.
     static let topInset: CGFloat = 64
 
@@ -68,6 +72,9 @@ final class PickyMainCancelPillPanelManager {
     private var escapeResetTask: Task<Void, Never>?
     private var cancelledDismissTask: Task<Void, Never>?
     private var cancellationAttemptID: UUID?
+    private var replyDismissedConfirmationTask: Task<Void, Never>?
+    private var isShowingReplyDismissedConfirmation = false
+    private var isReplyDismissed = false
     /// Invalidates an in-flight fade-out when the pill is re-presented before
     /// the animation completes, so the completion handler cannot hide a panel
     /// that should be visible again.
@@ -81,6 +88,8 @@ final class PickyMainCancelPillPanelManager {
     /// restored its visual state, so the panel converges against current
     /// in-flight and key-window state rather than a stale pre-attempt snapshot.
     var onCancellationAttemptResolved: () -> Void = {}
+    /// Closes the current reply (speech, bubble, drawings) while the turn keeps running.
+    var onDismissReply: () -> Void = {}
     /// Called when the pill appears, disappears, or its visible content changes size, so a control that
     /// shares its spot (the guide pill) can move out of the way.
     var onPresentationChanged: () -> Void = {}
@@ -101,9 +110,12 @@ final class PickyMainCancelPillPanelManager {
     deinit {
         escapeResetTask?.cancel()
         cancelledDismissTask?.cancel()
+        replyDismissedConfirmationTask?.cancel()
     }
 
-    func update(isMainTurnInFlight: Bool, isPickyPanelKeyWindow: Bool) {
+    func update(isMainTurnInFlight: Bool, isPickyPanelKeyWindow: Bool, isReplyDismissed: Bool = false) {
+        self.isReplyDismissed = isReplyDismissed
+        refreshReplyControl()
         guard PickyMainCancelPillPolicy.shouldPresent(
             isMainTurnInFlight: isMainTurnInFlight,
             isPickyPanelKeyWindow: isPickyPanelKeyWindow
@@ -139,6 +151,9 @@ final class PickyMainCancelPillPanelManager {
         cancelledDismissTask?.cancel()
         cancelledDismissTask = nil
         cancellationAttemptID = nil
+        replyDismissedConfirmationTask?.cancel()
+        replyDismissedConfirmationTask = nil
+        isShowingReplyDismissedConfirmation = false
         dismissGeneration += 1
         let generation = dismissGeneration
         guard let panel, panel.isVisible else {
@@ -157,6 +172,8 @@ final class PickyMainCancelPillPanelManager {
                 panel?.orderOut(nil)
                 panel?.alphaValue = 1
                 self.viewModel.state = .rest
+                self.viewModel.isDismissReplyHovered = false
+                self.refreshReplyControl()
                 self.onPresentationChanged()
             }
         }
@@ -179,6 +196,7 @@ final class PickyMainCancelPillPanelManager {
             cancelledDismissTask?.cancel()
             cancelledDismissTask = nil
             viewModel.state = .rest
+            refreshReplyControl()
         }
         dismissGeneration += 1
         if panel == nil { createPanel() }
@@ -198,7 +216,11 @@ final class PickyMainCancelPillPanelManager {
                     currentState: self.viewModel.state
                 )
             },
-            onCancel: { [weak self] in self?.cancel(source: .stopButton) }
+            onCancel: { [weak self] in self?.cancel(source: .stopButton) },
+            onDismissReplyHoverChanged: { [weak self] isHovering in
+                self?.viewModel.isDismissReplyHovered = isHovering && self?.viewModel.replyControl == .available
+            },
+            onDismissReply: { [weak self] in self?.dismissReply() }
         )
         let host = PickyMainCancelPillHostingView(
             rootView: LocalizedHostingRoot { view },
@@ -272,10 +294,39 @@ final class PickyMainCancelPillPanelManager {
             guard self.cancellationAttemptID == attemptID else { return }
             self.cancellationAttemptID = nil
             self.viewModel.state = PickyMainCancelPillPolicy.stateAfterCancellationAttempt(succeeded: succeeded)
+            self.refreshReplyControl()
             self.onCancellationAttemptResolved()
             guard succeeded else { return }
             self.scheduleCancelledDismissal()
         }
+    }
+
+    private func dismissReply() {
+        guard viewModel.replyControl == .available, cancellationAttemptID == nil else { return }
+        viewModel.isDismissReplyHovered = false
+        isShowingReplyDismissedConfirmation = true
+        refreshReplyControl()
+        onDismissReply()
+        replyDismissedConfirmationTask?.cancel()
+        replyDismissedConfirmationTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(PickyMainCancelPillPolicy.cancellationConfirmationDuration * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                self?.isShowingReplyDismissedConfirmation = false
+                self?.refreshReplyControl()
+            }
+        }
+    }
+
+    private func refreshReplyControl() {
+        let control = PickyMainCancelPillPolicy.replyControl(
+            pillState: viewModel.state,
+            isShowingDismissedConfirmation: isShowingReplyDismissedConfirmation,
+            isReplyDismissed: isReplyDismissed
+        )
+        guard viewModel.replyControl != control else { return }
+        viewModel.replyControl = control
+        if control != .available { viewModel.isDismissReplyHovered = false }
     }
 
     private func scheduleCancelledDismissal() {

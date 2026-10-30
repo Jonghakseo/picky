@@ -116,6 +116,9 @@ struct PickyCuaDriverClient: Sendable {
         if case .object(let value)? = result["structuredContent"] { structured = value }
         var isError = false
         if case .bool(let flag)? = result["isError"] { isError = flag }
+        // Cua 0.38 can leave `isError` out of a refusal (seen on a browser bind in a session that already had
+        // calls, 2026-10-30); its `status` still says it, so a refusal is never read as a success.
+        if case .string("refused")? = structured["status"] { isError = true }
         return PickyCuaToolResult(isError: isError, text: text, structured: structured)
     }
 

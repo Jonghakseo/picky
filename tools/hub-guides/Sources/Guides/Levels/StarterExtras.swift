@@ -23,6 +23,7 @@ extension StarterGuides {
                 .init(clip: clearDrawing),
                 .init(clip: stopClick),
                 .init(clip: stopEsc),
+                .init(clip: dismissReplyClick),
             ]
         ),
         GuideDefinition(
@@ -67,14 +68,25 @@ extension StarterGuides {
         try StageLayers.render("clear-btn", pad: 24) { StageClearDrawingButton(isHovered: false) }
         try StageLayers.render("clear-btn-hover", pad: 24) { StageClearDrawingButton(isHovered: true) }
 
-        // Main-turn Stop pill states and the Escape keycaps (frame chrome, placed in frame points).
-        for (name, state) in [("rest", PickyMainCancelPillState.rest), ("hover", .hover),
-                              ("armed", .escapeArmed), ("cancelled", .cancelled)] {
+        // Main-turn pill states (Stop and Dismiss) and the Escape keycaps (frame chrome, placed in frame points).
+        let pillStates: [(String, PickyMainCancelPillState, PickyMainCancelReplyControl, Bool)] = [
+            ("rest", .rest, .available, false), ("hover", .hover, .available, false),
+            ("armed", .escapeArmed, .available, false), ("cancelled", .cancelled, .hidden, false),
+            ("dismiss-hover", .rest, .available, true), ("dismissed", .rest, .dismissedConfirmation, false),
+            ("stop-only", .rest, .hidden, false),
+        ]
+        for (name, state, replyControl, dismissHovered) in pillStates {
             let model = PickyMainCancelPillViewModel()
             model.state = state
+            model.replyControl = replyControl
+            model.isDismissReplyHovered = dismissHovered
             try StageLayers.render("stop-pill-\(name)", size: stopPillSize) {
-                PickyMainCancelPillView(viewModel: model, onHoverChanged: { _ in }, onCancel: {})
+                PickyMainCancelPillView(viewModel: model, onHoverChanged: { _ in }, onCancel: {},
+                                        onDismissReplyHoverChanged: { _ in }, onDismissReply: {})
             }
+        }
+        try StageLayers.render("stop-reply", pad: 24) {
+            PickyCursorResponseBubbleView(layout: PickyCursorResponseBubbleLayout(sourceText: stopReplyText))
         }
         for (name, pressed) in [("up", false), ("down", true)] {
             try StageLayers.render("esc-keys-\(name)", pad: 24) {
@@ -145,9 +157,13 @@ extension StarterGuides {
     }
     static let inkCrop = CGRect(x: billingCenter.x - 288, y: billingCenter.y - 64, width: 580, height: 130)
 
-    static let stopPillSize = CGSize(width: 260, height: 82)
+    static let stopPillSize = CGSize(width: 360, height: 82)
     /// `PickyMainCancelPillPanelManager`: centered on the cursor's display, 64 pt below its top edge.
-    static let stopPillOrigin = CGPoint(x: (DesktopState.size.width - 260) / 2, y: 64)
+    static let stopPillOrigin = CGPoint(x: (DesktopState.size.width - stopPillSize.width) / 2, y: 64)
+    static var stopReplyText: String {
+        tr("로그를 보니 재시작할 때 잠금 파일이 남아 있어요. 내용을 확인해 볼게요.",
+           "The logs show a lock file left after the restart. Let me check what is inside it.")
+    }
     static let hubWindowFrameSize = CGSize(width: PickyHubTheme.Layout.defaultWindowSize.width + 80,
                                            height: PickyHubTheme.Layout.defaultWindowSize.height + 80)
     /// Hub window top-left, centered on the desktop.
@@ -236,7 +252,9 @@ extension StarterGuides {
     // MARK: Stop the main turn
 
     static let stopPointerStart = CGPoint(x: 780, y: 250)
-    static let stopPillTip = CGPoint(x: DesktopState.size.width / 2, y: 78)
+    /// The Stop and Dismiss controls sit side by side, centered: Stop left of center, Dismiss right.
+    static let stopPillTip = CGPoint(x: DesktopState.size.width / 2 - 35, y: 78)
+    static let dismissPillTip = CGPoint(x: DesktopState.size.width / 2 + 38, y: 78)
     static let stopCamera = Camera(zoom: 2.0, focus: CGPoint(x: 800, y: 160))
 
     static func stopScene(t: Double, pill: String, pointer: CGPoint, stopped: Double?, fadeOut: Double) -> DesktopState {
@@ -255,6 +273,8 @@ extension StarterGuides {
         let pointer = pointerPath(t, from: stopPointerStart, to: stopPillTip, start: 0.8, duration: 0.9)
         let pill = t >= 2.5 ? "stop-pill-cancelled" : (t >= 1.7 ? "stop-pill-hover" : "stop-pill-rest")
         var s = stopScene(t: t, pill: pill, pointer: pointer, stopped: 2.5, fadeOut: 3.9)
+        // Below the pointer, so the chips do not cover Dismiss beside the Stop control.
+        s.chipsSide = [.bottomRight, .bottomLeft, .topRight, .topLeft]
         if t >= 2.4 && t < 2.85 { s.clickRipple = (stopPillTip, prog(t, 2.4, 0.45)) }
         return GuideFrame(desktop: s, camera: stopCamera)
     }
@@ -267,6 +287,20 @@ extension StarterGuides {
         let origin = CGPoint(x: (GuideFrameView.size.width - keys.width) / 2, y: GuideFrameView.size.height - keys.height - 36)
         let cap = overlay(pressed ? "esc-keys-down" : "esc-keys-up", at: origin, opacity: window(t, 0.3, 3.4, fade: 0.2))
         return GuideFrame(desktop: s, camera: stopCamera, overlays: [cap])
+    }
+
+    /// Dismiss closes the reply being read aloud; the work (thinking chips, processing mascot) goes on.
+    static let dismissReplyClick = GuideClip(duration: 5.4) { t in
+        let pointer = pointerPath(t, from: stopPointerStart, to: dismissPillTip, start: 0.9, duration: 0.9)
+        let pill = t >= 3.9 ? "stop-pill-stop-only" : (t >= 2.6 ? "stop-pill-dismissed" : (t >= 1.8 ? "stop-pill-dismiss-hover" : "stop-pill-rest"))
+        var s = stopScene(t: t, pill: pill, pointer: pointer, stopped: nil, fadeOut: 4.9)
+        let dismissed = t >= 2.6
+        s.mascot = dismissed ? .processing : .responding
+        s.reply = "stop-reply"
+        s.replyOpacity = min(prog(t, 0.1, 0.25), 1 - prog(t, 2.6, 0.2))
+        if t >= 2.5 && t < 2.95 { s.clickRipple = (dismissPillTip, prog(t, 2.5, 0.45)) }
+        // Wider than the Stop clips so the whole reply bubble beside the mascot stays in view.
+        return GuideFrame(desktop: s, camera: Camera(zoom: 1.6, focus: CGPoint(x: 880, y: 200)))
     }
 
     // MARK: Hub tour

@@ -6,24 +6,30 @@ publishedOn: 2026-10-12
 order: 6
 ---
 
-# Clear annotations or stop a reply
+# Clear annotations or stop work
 
-Clear annotations left on screen, or stop an answer while it is in progress.
+Clear annotations left on screen, stop work in progress, or dismiss just the reply.
 
 ## 1
 
 If annotations stay on screen after the reply, “Clear annotations” appears at the lower center. Click it to remove them.
 
-![Clear annotations or stop a reply (1)](../../../Picky/Resources/HubGuides/guide-clear-stop-1-en.gif)
+![Clear annotations or stop work (1)](../../../Picky/Resources/HubGuides/guide-clear-stop-1-en.gif)
 
 ## 2
 
-While Picky is answering, “Stop” appears at the top of the screen. Click it to stop the current answer. Work delegated to a separate Pickle keeps going.
+While Picky is working, “Stop” appears at the top of the screen. Click it to stop the current work, including tools it was about to run. Work delegated to a separate Pickle keeps going.
 
-![Clear annotations or stop a reply (2)](../../../Picky/Resources/HubGuides/guide-clear-stop-2-en.gif)
+![Clear annotations or stop work (2)](../../../Picky/Resources/HubGuides/guide-clear-stop-2-en.gif)
 
 ## 3
 
-While “Stop” is visible at the top of the screen, press Escape twice quickly to stop the reply.
+While “Stop” is visible at the top of the screen, press Escape twice quickly to stop the work.
 
-![Clear annotations or stop a reply (3)](../../../Picky/Resources/HubGuides/guide-clear-stop-3-en.gif)
+![Clear annotations or stop work (3)](../../../Picky/Resources/HubGuides/guide-clear-stop-3-en.gif)
+
+## 4
+
+To clear only the voice and the bubble, click “Dismiss” next to it. The work keeps going, and this request's answer stays in the conversation without appearing on screen again.
+
+![Clear annotations or stop work (4)](../../../Picky/Resources/HubGuides/guide-clear-stop-4-en.gif)

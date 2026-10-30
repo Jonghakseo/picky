@@ -1,4 +1,5 @@
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, realpathSync, rmSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -327,6 +328,77 @@ describe("picky cli", () => {
     expect(server.received[0]).toMatchObject({
       type: "createPickleFromExternal",
       group: "Research",
+    });
+  });
+
+  describe("pickle-create --worktree", () => {
+    let home: string;
+    let repo: string;
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8" }).trim();
+
+    beforeEach(async () => {
+      home = realpathSync(await mkdtemp(join(tmpdir(), "picky-cli-home-")));
+      repo = join(home, "product");
+      mkdirSync(repo);
+      git(repo, "init", "-q", "-b", "main");
+      git(repo, "commit", "-q", "--allow-empty", "-m", "init");
+    });
+    afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+    it("starts the Pickle in a new worktree under ~/.worktrees and reports it", async () => {
+      server.onCommand("createPickleFromExternal", (command, send) => {
+        send({ type: "externalEntryAck", commandId: (command as { id: string }).id, kind: "createPickle", sessionId: "pickle-wt" });
+      });
+      const result = await runCli(["pickle-create", "Login fix", "--instructions", "Fix it", "--worktree", repo, "--branch", "fix/login", "--no-context", "--json"], { HOME: home });
+
+      const worktreePath = join(home, ".worktrees", "product", "login");
+      expect(result.code).toBe(0);
+      expect(server.received[0]).toMatchObject({ type: "createPickleFromExternal", cwd: worktreePath });
+      expect(JSON.parse(result.stdout)).toMatchObject({ sessionId: "pickle-wt", worktree: { path: worktreePath, branch: "fix/login", base: "HEAD" } });
+      expect(git(worktreePath, "branch", "--show-current")).toBe("fix/login");
+    });
+
+    it("removes the new worktree and branch when the daemon refuses the Pickle", async () => {
+      server.onCommand("createPickleFromExternal", (command, send) => {
+        send({ type: "externalEntryAck", commandId: (command as { id: string }).id, kind: "createPickle", errorMessage: "creation refused" });
+      });
+      const result = await runCli(["pickle-create", "Login fix", "--instructions", "Fix it", "--worktree", repo, "--no-context"], { HOME: home });
+
+      expect(result.code).toBe(1);
+      expect(result.stderr).toContain("creation refused");
+      expect(result.stderr).toContain("Removed the new worktree");
+      expect(existsSync(join(home, ".worktrees", "product", "login-fix"))).toBe(false);
+      expect(git(repo, "branch", "--list", "login-fix")).toBe("");
+    });
+
+    it("removes the new worktree when the daemon cannot be reached, since nothing was sent", async () => {
+      await server.stop();
+      const result = await runCli(["pickle-create", "Login fix", "--instructions", "Fix it", "--worktree", repo, "--no-context"], { HOME: home });
+
+      expect(result.code).toBe(2);
+      expect(result.stderr).toContain("Removed the new worktree");
+      expect(existsSync(join(home, ".worktrees", "product", "login-fix"))).toBe(false);
+      expect(git(repo, "branch", "--list", "login-fix")).toBe("");
+    });
+
+    it.each([
+      [["--cwd", "/tmp"], "--worktree cannot be combined with --cwd"],
+      [["--empty"], "--worktree cannot be combined with --empty"],
+    ])("rejects %j before contacting the daemon", async (extra, message) => {
+      const result = await runCli(["pickle-create", ...(extra[0] === "--empty" ? [] : ["Audit", "--instructions", "Check"]), "--worktree", repo, ...extra], { HOME: home });
+      expect(result.code).toBe(64);
+      expect(result.stderr).toContain(message);
+      expect(server.received).toHaveLength(0);
+    });
+
+    it("refuses an existing branch without creating anything", async () => {
+      git(repo, "branch", "taken");
+      const result = await runCli(["pickle-create", "Audit", "--instructions", "Check", "--worktree", repo, "--branch", "taken"], { HOME: home });
+      expect(result.code).toBe(73);
+      expect(result.stderr).toContain("Branch taken already exists");
+      expect(server.received).toHaveLength(0);
+      expect(existsSync(join(home, ".worktrees"))).toBe(false);
     });
   });
 

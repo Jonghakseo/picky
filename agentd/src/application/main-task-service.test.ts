@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { MainTaskService, type MainTaskServiceDependencies, type MainTurnOrigin } from "./main-task-service.js";
+import { PickleNotCreatedError } from "../domain/pickle-creation-outcome.js";
 import { MainTasksSnapshotSchema } from "../features/main-tasks/schema.js";
 import type { PickyContextPacket } from "../protocol.js";
 import type { EvaluationResult, TaskReport, TaskWorker, WorkerEvents, WorkerInput, WorkerOptions } from "../runtime/task/types.js";
@@ -44,7 +45,7 @@ const defaultFolder = path.join(folders, "default");
 const product = path.join(folders, "product");
 for (const folder of [desktop, defaultFolder, product]) mkdirSync(folder, { recursive: true });
 
-function fixture(options: { root?: string; createPickle?: MainTaskServiceDependencies["createPickle"]; turnOrigin?: () => MainTurnOrigin } = {}) {
+function fixture(options: { root?: string; createPickle?: MainTaskServiceDependencies["createPickle"]; turnOrigin?: () => MainTurnOrigin; worktrees?: MainTaskServiceDependencies["worktrees"] } = {}) {
   const root = options.root ?? mkdtempSync(path.join(os.tmpdir(), "main-task-service-"));
   if (!options.root) roots.push(root);
   const workers: FakeWorker[] = [];
@@ -61,6 +62,7 @@ function fixture(options: { root?: string; createPickle?: MainTaskServiceDepende
     createPickle,
     defaultCwd: () => defaultFolder,
     log: () => {},
+    ...(options.worktrees ? { worktrees: options.worktrees } : {}),
   });
   service.attachMainAgent({ currentContext: () => voiceContext, turnOrigin: options.turnOrigin ?? (() => "user") });
   services.push(service);
@@ -195,6 +197,180 @@ describe("Pickle delegation decisions", () => {
     expect(restored.service.getDecision(decision.id).pickle).toMatchObject({ state: "failed" });
     expect(restored.createPickle).not.toHaveBeenCalled();
     release?.();
+  });
+});
+
+describe("Pickles in a new worktree", () => {
+  function fakeWorktrees() {
+    const created: string[] = [];
+    const removed: string[] = [];
+    /** Folders `find` still reports; a test deletes one to model a worktree removed by hand. */
+    const present = new Set<string>();
+    return {
+      created,
+      removed,
+      present,
+      port: {
+        create: vi.fn(async (request: { repo: string; branch?: string; title?: string }) => {
+          const branch = request.branch ?? "csv-export";
+          const worktreePath = path.join(folders, "worktrees", branch);
+          created.push(worktreePath);
+          present.add(worktreePath);
+          return { repoRoot: request.repo, path: worktreePath, branch, baseRef: "origin/main", warnings: [] };
+        }),
+        find: vi.fn(async (args: { repoRoot: string; path: string; branch: string }) => (present.has(args.path) ? { ...args, baseRef: args.branch, warnings: [] } : undefined)),
+        remove: vi.fn(async (worktree: { path: string }) => { removed.push(worktree.path); present.delete(worktree.path); }),
+      },
+    };
+  }
+  const ask = { title: "CSV export", instructions: "Add CSV export to billing", worktree: { repo: product, branch: "feat/csv" } };
+
+  it("an ask creates no worktree until the user picks a Pickle, then starts the Pickle in it", async () => {
+    const worktrees = fakeWorktrees();
+    const { service, createPickle } = fixture({ worktrees: worktrees.port });
+    const decision = service.createDecision(ask);
+    expect(worktrees.created).toEqual([]);
+
+    const resolved = await service.resolveDecision(decision.id, "pickle", "form");
+
+    expect(worktrees.port.create).toHaveBeenCalledWith(expect.objectContaining({ repo: product, branch: "feat/csv", title: "CSV export" }));
+    expect(createPickle.mock.calls[0][0]).toMatchObject({ cwd: path.join(folders, "worktrees", "feat/csv") });
+    expect(resolved).toMatchObject({ cwd: path.join(folders, "worktrees", "feat/csv"), worktree: { branch: "feat/csv", path: path.join(folders, "worktrees", "feat/csv") } });
+    expect(service.snapshot().decisions[0].cwd).toBe(path.join(folders, "worktrees", "feat/csv"));
+  });
+
+  it("choosing a Task runs in the repository and makes no worktree", async () => {
+    const worktrees = fakeWorktrees();
+    const { service, workers } = fixture({ worktrees: worktrees.port });
+    const decision = service.createDecision(ask);
+    await service.resolveDecision(decision.id, "task", "form");
+    await launched(workers, 1);
+    expect(workers[0].options).toMatchObject({ cwd: product });
+    expect(worktrees.port.create).not.toHaveBeenCalled();
+  });
+
+  it("removes the worktree when the Pickle was certainly not created, and a retry makes a fresh one", async () => {
+    const worktrees = fakeWorktrees();
+    let attempts = 0;
+    const { service } = fixture({
+      worktrees: worktrees.port,
+      createPickle: async () => {
+        attempts += 1;
+        if (attempts === 1) throw new PickleNotCreatedError("app unavailable");
+        return { sessionId: "pickle-wt" };
+      },
+    });
+    const failed = await service.createDirectPickle({ title: "CSV export", instructions: "Add CSV export", worktree: { repo: product } });
+    expect(failed.pickle?.state).toBe("failed");
+    expect(failed.pickle?.error).toContain("were removed");
+    expect(worktrees.removed).toEqual(worktrees.created);
+
+    const retried = await service.resolveDecision(failed.id, "pickle", "app");
+    expect(retried.pickle).toEqual({ state: "created", sessionId: "pickle-wt" });
+    expect(worktrees.created).toHaveLength(2);
+    expect(worktrees.removed).toHaveLength(1);
+  });
+
+  it("keeps the worktree when it is unknown whether the Pickle exists, and says where it is", async () => {
+    const worktrees = fakeWorktrees();
+    const { service } = fixture({
+      worktrees: worktrees.port,
+      createPickle: async () => { throw new Error("Creating the Pickle timed out"); },
+    });
+    const failed = await service.createDirectPickle({ title: "CSV export", instructions: "Add CSV export", worktree: { repo: product, branch: "feat/csv" } });
+
+    expect(failed.pickle?.state).toBe("failed");
+    expect(worktrees.port.remove).not.toHaveBeenCalled();
+    expect(failed.pickle?.error).toContain("timed out");
+    expect(failed.pickle?.error).toContain(worktrees.created[0]);
+    expect(failed.pickle?.error).toContain("was kept");
+  });
+
+  it("a retry after a kept worktree reuses it instead of failing on the existing branch", async () => {
+    const worktrees = fakeWorktrees();
+    let attempts = 0;
+    const { service, createPickle } = fixture({
+      worktrees: worktrees.port,
+      createPickle: async () => {
+        attempts += 1;
+        if (attempts === 1) throw new Error("Creating the Pickle timed out");
+        return { sessionId: "pickle-wt" };
+      },
+    });
+    const failed = await service.createDirectPickle({ title: "CSV export", instructions: "Add CSV export", worktree: { repo: product } });
+    expect(failed.worktree?.path).toBe(worktrees.created[0]);
+
+    const retried = await service.resolveDecision(failed.id, "pickle", "app");
+
+    expect(retried.pickle).toEqual({ state: "created", sessionId: "pickle-wt" });
+    expect(worktrees.created).toHaveLength(1);
+    expect(createPickle.mock.calls[1][0]).toMatchObject({ cwd: worktrees.created[0] });
+    expect(retried.cwd).toBe(worktrees.created[0]);
+  });
+
+  it("a retry makes a new worktree when the kept one is gone", async () => {
+    const worktrees = fakeWorktrees();
+    let attempts = 0;
+    const { service } = fixture({
+      worktrees: worktrees.port,
+      createPickle: async () => {
+        attempts += 1;
+        if (attempts === 1) throw new Error("Creating the Pickle timed out");
+        return { sessionId: "pickle-wt" };
+      },
+    });
+    const failed = await service.createDirectPickle({ title: "CSV export", instructions: "Add CSV export", worktree: { repo: product, branch: "feat/csv" } });
+    worktrees.present.clear();
+
+    const retried = await service.resolveDecision(failed.id, "pickle", "app");
+
+    expect(retried.pickle?.state).toBe("created");
+    expect(worktrees.created).toHaveLength(2);
+  });
+
+  it("does not remove a reused worktree when the retry is refused", async () => {
+    const worktrees = fakeWorktrees();
+    let attempts = 0;
+    const { service } = fixture({
+      worktrees: worktrees.port,
+      createPickle: async () => {
+        attempts += 1;
+        if (attempts === 1) throw new Error("Creating the Pickle timed out");
+        if (attempts === 2) throw new PickleNotCreatedError("app unavailable");
+        return { sessionId: "pickle-wt" };
+      },
+    });
+    const failed = await service.createDirectPickle({ title: "CSV export", instructions: "Add CSV export", worktree: { repo: product } });
+
+    const refused = await service.resolveDecision(failed.id, "pickle", "app");
+    expect(refused.pickle?.state).toBe("failed");
+    expect(worktrees.port.remove).not.toHaveBeenCalled();
+    expect(refused.pickle?.error).toContain("kept");
+
+    const retried = await service.resolveDecision(failed.id, "pickle", "app");
+    expect(retried.pickle?.state).toBe("created");
+    expect(worktrees.created).toHaveLength(1);
+  });
+
+  it("records the base and fetch warnings so the model can pass them on", async () => {
+    const warnings = ["git fetch origin main failed, so the local ref was used: offline"];
+    const port = {
+      create: vi.fn(async (request: { repo: string; branch?: string }) => ({ repoRoot: request.repo, path: path.join(folders, "worktrees", "wt"), branch: "wt", baseRef: "HEAD", warnings })),
+      find: vi.fn(async () => undefined),
+      remove: vi.fn(async () => {}),
+    };
+    const { service } = fixture({ worktrees: port });
+    const created = await service.createDirectPickle({ title: "CSV export", instructions: "Add CSV export", worktree: { repo: product } });
+    expect(created.worktree).toMatchObject({ baseRef: "HEAD", warnings });
+  });
+
+  it("rejects cwd together with worktree, and a worktree for an empty Pickle", async () => {
+    const { service, createPickle } = fixture({ worktrees: fakeWorktrees().port });
+    await expect(service.createDirectPickle({ title: "x", instructions: "y", cwd: product, worktree: { repo: product } })).rejects.toThrow(/either cwd or worktree/);
+    await expect(service.createDirectPickle({ empty: true, worktree: { repo: product } })).rejects.toThrow(/empty Pickle/);
+    expect(() => service.createDecision({ ...ask, cwd: product })).toThrow(/either cwd or worktree/);
+    await expect(service.createDirectPickle({ title: "x", instructions: "y", worktree: { repo: path.join(folders, "missing") } })).rejects.toThrow(/worktree repository does not exist/);
+    expect(createPickle).not.toHaveBeenCalled();
   });
 });
 

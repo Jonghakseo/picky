@@ -23,6 +23,7 @@ import { ThinkingLevelSchema, type ThinkingLevel } from "./protocol.js";
 import type { AgentRuntime, RuntimeTextCompleter } from "./runtime/types.js";
 import { logAgentd } from "./local-log.js";
 import { buildPickyRuntimeContract } from "./domain/picky-runtime-contract.js";
+import { PickleNotCreatedError } from "./domain/pickle-creation-outcome.js";
 import { DEFAULT_MAIN_AGENT_DISPLAY_NAME, mainAgentDisplayName } from "./domain/main-agent-name.js";
 import { createPickyRuntimeContractExtension } from "./runtime/picky-runtime-contract-extension.js";
 import { EdgeTTSService } from "./edge-tts-service.js";
@@ -583,7 +584,7 @@ function createMainTaskBundle(
     createWorker: createPickyTaskWorkerFactory({ internalBinDir: join(config.appSupportDir, "bin") }),
     evaluate: (record, snapshot, signal) => evaluation.evaluate(record, snapshot, signal),
     createPickle: async (request) => {
-      if (!pickleCreationRef.current) throw new Error(PICKLE_CREATION_UNAVAILABLE);
+      if (!pickleCreationRef.current) throw new PickleNotCreatedError(PICKLE_CREATION_UNAVAILABLE);
       const cwd = request.cwd ?? currentDefaultCwd.value;
       const result = await pickleCreationRef.current({
         // Without a request context nothing from the desktop reaches the Pickle.

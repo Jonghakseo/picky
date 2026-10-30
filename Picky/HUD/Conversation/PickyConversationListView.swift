@@ -1315,11 +1315,9 @@ struct PickyConversationListView: View {
             let target: (id: String, anchor: UnitPoint) = readingAnchorID.map { (Self.readingAnchorLeadID($0), .top) }
                 ?? (Self.bottomAnchorID, .bottom)
             if animated {
-                // Completion-tracked so each programmatic scroll is its own logically complete animation. With the
-                // plain form, PickyConversationCardViewTests' final-reply case failed in 5 of 9 full suite runs:
-                // a scroll to the reading anchor was overtaken by a slide to the list's end after a long reply
-                // landed, which marked the reply read. With this form it passed 10 of 10. In an offscreen window an
-                // animated scroll stayed unfinished until the next update, which is where the runs diverged.
+                // Completion-tracked so each programmatic scroll is its own animation. With the plain form, a scroll
+                // to the reading anchor was sometimes overtaken by a slide to the end once a long reply landed
+                // (46640ca3c: 5 of 9 full test runs failed; 10 of 10 passed with this form).
                 withAnimation(PickyConversationScrollPolicy.liveUpdateAnimation, completionCriteria: .logicallyComplete) {
                     PickyPerf.interval("conversation_scroll_proxy_scroll_to") {
                         proxy.scrollTo(target.id, anchor: target.anchor)

@@ -39,7 +39,10 @@ describe("device control IR", () => {
   it("requires what each step cannot do without", () => {
     expect(DeviceControlStepSchema.safeParse({ op: "set", target: { app: "a" } }).success).toBe(false);
     expect(DeviceControlStepSchema.safeParse({ op: "open" }).success).toBe(false);
-    expect(DeviceControlStepSchema.safeParse({ op: "open", url: "https://a.example", app: "b" }).success).toBe(false);
+    // url with a browser app sends the address to the user's own window; window needs both.
+    expect(DeviceControlStepSchema.safeParse({ op: "open", url: "https://a.example", app: "com.google.Chrome", window: "Slack" }).success).toBe(true);
+    expect(DeviceControlStepSchema.safeParse({ op: "open", url: "https://a.example", window: "Slack" }).success).toBe(false);
+    expect(DeviceControlStepSchema.safeParse({ op: "open", app: "com.google.Chrome", window: "Slack" }).success).toBe(false);
     expect(DeviceControlStepSchema.safeParse({ op: "menu", app: "a", path: [] }).success).toBe(false);
     expect(DeviceControlStepSchema.safeParse({ op: "type", target: { app: "a" } }).success).toBe(false);
     expect(DeviceControlStepSchema.safeParse({ op: "click", target: { role: "button", name: "Save" } }).success).toBe(false);

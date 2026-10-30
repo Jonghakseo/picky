@@ -274,6 +274,12 @@ enum PickyDeviceControlWindowPicker {
         case ambiguous([PickyCuaWindowInfo])
     }
 
+    /// Whether `text` is the window's title as accessibility and Picky's captured context give it: the engine's title,
+    /// alone or followed by a suffix such as " - Chrome - Jonghak (creatrip.com)".
+    static func isAccessibilityTitle(_ text: String, of title: String) -> Bool {
+        !title.isEmpty && (text == title || text.hasPrefix(title + " - "))
+    }
+
     /// With `window`, a title fragment (case-insensitive) or a window id; two matches refuse.
     /// Without it, the window the user works in: a process's main window (`mainWindowTitles`, by pid; the
     /// accessibility title may carry a suffix such as " - Chrome - Profile"), the front app's process first; else the
@@ -284,6 +290,7 @@ enum PickyDeviceControlWindowPicker {
         if let filter = filter?.trimmingCharacters(in: .whitespacesAndNewlines), !filter.isEmpty {
             let matches = windows.filter {
                 String($0.windowID) == filter || $0.title.range(of: filter, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+                    || isAccessibilityTitle(filter, of: $0.title)
             }
             switch matches.count {
             case 0: return .none
@@ -293,7 +300,7 @@ enum PickyDeviceControlWindowPicker {
         }
         let mains = windows.filter { window in
             guard window.layer == 0, !window.title.isEmpty, let main = mainWindowTitles[window.pid] else { return false }
-            return main == window.title || main.hasPrefix(window.title + " - ")
+            return isAccessibilityTitle(main, of: window.title)
         }
         if let front = mains.filter({ $0.pid == frontPID }).max(by: { $0.zIndex < $1.zIndex }) ?? mains.max(by: { $0.zIndex < $1.zIndex }) {
             return .one(front)

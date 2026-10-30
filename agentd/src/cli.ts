@@ -834,7 +834,8 @@ Steps (at most 32), with their fields (? is optional; unknown fields are rejecte
   type      target, text, replace?, timeoutMs?, optional?
   key       app, window?, combo (for example enter, cmd+s)
   menu      app, path (for example ["File", "Export as PDF\u2026"])
-  open      url or app (exactly one)
+  open      url (Picky's own browser window), app (launch it), or url with a browser app and window? (the
+            tab in front of the user's signed-in window goes to the address)
   confirm   label
 A target is a ref copied from a snapshot ({ "ref": "w<window>:s<snapshot>:<row>" }) or
 { "app", "window"?, "role"?, "name"?, "nameContains"?, "id"?, "index"? }. A row with no name of its own is named by the text

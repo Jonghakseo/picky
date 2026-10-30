@@ -1,6 +1,6 @@
 import { defineTool, type ExtensionContext, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
-import type { DelegationDecisionRecord } from "../domain/main-task-policy.js";
+import type { DelegationDecisionRecord, DelegationWorktree } from "../domain/main-task-policy.js";
 import type { TaskRecord } from "./task/types.js";
 import type { MainTaskEvaluationContext } from "./task/picky-task-runtime.js";
 import { resolveAskUserQuestion } from "./extension-ui-bridge.js";
@@ -13,8 +13,8 @@ export interface MainTaskToolPort {
   stopTask(taskId: string): Promise<TaskRecord>;
   listTasks(): TaskRecord[];
   getTask(taskId: string): TaskRecord;
-  createDecision(input: { title: string; instructions: string; cwd?: string; question?: string; fromTaskId?: string; group?: string; contextFree?: boolean; branch?: readonly unknown[] }): DelegationDecisionRecord;
-  createDirectPickle(input: { title?: string; instructions?: string; cwd?: string; group?: string; empty?: boolean; contextFree?: boolean; fromTaskId?: string; branch?: readonly unknown[]; callId?: string }): Promise<DelegationDecisionRecord>;
+  createDecision(input: { title: string; instructions: string; cwd?: string; question?: string; fromTaskId?: string; group?: string; contextFree?: boolean; branch?: readonly unknown[]; worktree?: DelegationWorktree }): DelegationDecisionRecord;
+  createDirectPickle(input: { title?: string; instructions?: string; cwd?: string; group?: string; empty?: boolean; contextFree?: boolean; fromTaskId?: string; branch?: readonly unknown[]; callId?: string; worktree?: DelegationWorktree }): Promise<DelegationDecisionRecord>;
   resolveDecision(decisionId: string, choice: "pickle" | "task" | "cancel", actor: "form" | "model"): Promise<DelegationDecisionRecord>;
   getDecision(decisionId: string): DelegationDecisionRecord;
   listDecisions(): DelegationDecisionRecord[];
@@ -126,6 +126,11 @@ const DelegationParams = Type.Object({
     description: "current (default): the Pickle receives the user's current request and the desktop context captured with it. none: the Pickle gets only your instructions; use it for self-contained work or when the current desktop is unrelated.",
   })),
   empty: Type.Optional(Type.Boolean({ description: "create only: a blank Pickle that waits for the user's first message. Give no instructions; nothing is run." })),
+  worktree: Type.Optional(Type.Object({
+    repo: Type.String({ description: "Absolute path of the git repository (or any worktree of it)." }),
+    branch: Type.Optional(Type.String({ description: "New branch name. Defaults to a slug of the title. An existing branch is an error." })),
+    base: Type.Optional(Type.String({ description: "Start point. Defaults to origin's default branch after a fetch, else HEAD." })),
+  }, { description: "For create or ask, instead of cwd: Picky creates a new git worktree of repo at ~/.worktrees/<repository name>/<last branch segment> when the Pickle is created (for ask, only after the user picks a Pickle) and starts the Pickle there. If the Pickle cannot be created, the worktree and branch are removed." })),
   decisionId: Type.Optional(Type.String()),
   choice: Type.Optional(Type.Union([Type.Literal("pickle"), Type.Literal("task")])),
 });
@@ -136,7 +141,7 @@ function describeDecision(decision: DelegationDecisionRecord): string {
   if (decision.state === "cancelled") return `Decision ${decision.id} "${decision.title}" was cancelled. Nothing runs.`;
   if (decision.state === "task") return `Decision ${decision.id}: the user chose a Task. Task ${decision.taskId} runs this scope; do not ask about a Pickle again for it.`;
   const pickle = decision.pickle;
-  if (pickle?.state === "created") return `Decision ${decision.id}: handed to Pickle ${pickle.sessionId}. Progress is in the Picky dock.`;
+  if (pickle?.state === "created") return `Decision ${decision.id}: handed to Pickle ${pickle.sessionId}.${worktreeNote(decision)} Progress is in the Picky dock.`;
   if (pickle?.state === "failed") return `Decision ${decision.id}: creating the Pickle failed (${pickle.error ?? "unknown error"}). Nothing else started. The user can retry or choose a Task.`;
   return `Decision ${decision.id}: the Pickle is being created.`;
 }
@@ -144,9 +149,14 @@ function describeDecision(decision: DelegationDecisionRecord): string {
 function describeDirectPickle(decision: DelegationDecisionRecord): string {
   const pickle = decision.pickle;
   if (decision.state === "cancelled") return `Request ${decision.id} was cancelled. Nothing runs.`;
-  if (pickle?.state === "created") return `Created Pickle ${pickle.sessionId} for request ${decision.id}. It is shown in this conversation and the Picky dock. Do not create it again.`;
+  if (pickle?.state === "created") return `Created Pickle ${pickle.sessionId} for request ${decision.id}.${worktreeNote(decision)} It is shown in this conversation and the Picky dock. Do not create it again.`;
   if (pickle?.state === "failed") return `Creating the Pickle failed (${pickle.error ?? "unknown error"}). Nothing else started. Tell the user; they can retry from the card in Picky. Do not call create again for the same request.`;
   return `The Pickle for request ${decision.id} is being created. Do not create it again.`;
+}
+
+function worktreeNote(decision: DelegationDecisionRecord): string {
+  const worktree = decision.worktree;
+  return worktree?.path ? ` It works in the new worktree ${worktree.path} on branch ${worktree.branch ?? "(unknown)"}.` : "";
 }
 
 function choiceFrom(answer: unknown): "pickle" | "task" | undefined {
@@ -170,10 +180,11 @@ export function createPickleDelegationTool(port: MainTaskToolPort): ToolDefiniti
     promptSnippet: "pickle_delegation: create a Pickle the user asked for, or ask Pickle-or-Task before production-level code work.",
     promptGuidelines: [
       "This is the only way to create a Pickle. Do not run `picky pickle-create` for your own Pickles.",
-      "Call action create, without asking, when the user's own message explicitly asks for a Pickle or a separate session. It needs title and instructions (or empty for a blank Pickle that waits for the user), and optionally cwd, group, and context none. Create a Pickle once per request; if the result says it is created, being created, or failed, do not call create again.",
+      "Call action create, without asking, when the user's own message explicitly asks for a Pickle or a separate session. It needs title and instructions (or empty for a blank Pickle that waits for the user), and optionally cwd (or worktree), group, and context none. Create a Pickle once per request; if the result says it is created, being created, or failed, do not call create again.",
       "Call action ask before production-level code work: product bug fixes, features, refactors of maintained code, or builds and integration checks of a product. One-off scripts and everyday work are not production code work.",
       "Do not ask again for a scope the user already placed in a Task or a Pickle.",
       "Users do not know the term Task. The form offers only Hand to Pickle or Don't hand off; Don't hand off means you continue the work here as a Task.",
+      "For code changes in a git repository, pass worktree { repo, branch?, base? } instead of cwd so the Pickle works on its own branch. Do not run git worktree add yourself.",
       "Use context current when the Pickle continues what the user is looking at or just said. Use context none for self-contained work, putting everything it needs in instructions.",
     ],
     parameters: DelegationParams,
@@ -209,6 +220,7 @@ async function createPickle(port: MainTaskToolPort, params: DelegationInput, too
     contextFree: params.context === "none",
     branch: branchOf(ctx),
     callId: toolCallId,
+    ...(params.worktree ? { worktree: params.worktree } : {}),
   });
   return result(describeDecision(decision), { decisionId: decision.id, state: decision.state, ...(decision.pickle?.sessionId ? { sessionId: decision.pickle.sessionId } : {}) });
 }
@@ -227,6 +239,7 @@ async function askDecision(port: MainTaskToolPort, params: DelegationInput, ctx:
   const decision = port.createDecision({
     title: params.title, instructions: params.instructions, cwd: params.cwd, question: params.question, fromTaskId: params.fromTaskId,
     group: params.group, contextFree: params.context === "none", branch: branchOf(ctx),
+    ...(params.worktree ? { worktree: params.worktree } : {}),
   });
   // A repeated ask about the same Task returns the decision it already holds.
   if (decision.state !== "pending") return result(describeDecision(decision), { decisionId: decision.id, state: decision.state });

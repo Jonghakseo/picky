@@ -88,7 +88,14 @@ export async function sendCommand<T extends EventEnvelope>(
         )));
         return;
       }
-      const matched = options.matchEvent(event, commandId);
+      // A matcher may reject the event (an ack carrying an error); that must reach the caller.
+      let matched: T | null;
+      try {
+        matched = options.matchEvent(event, commandId);
+      } catch (error) {
+        finish(() => reject(error));
+        return;
+      }
       if (matched) finish(() => resolve(matched));
     });
   });
@@ -163,7 +170,13 @@ export async function sendCommandAndWaitForReply<Ack>(
         return;
       }
       if (ackPayload === undefined) {
-        const matched = options.matchAck(event, commandId);
+        let matched: Ack | null;
+        try {
+          matched = options.matchAck(event, commandId);
+        } catch (error) {
+          finish(() => reject(error));
+          return;
+        }
         if (matched !== null) {
           ackPayload = matched;
           clearTimeout(activeTimer);

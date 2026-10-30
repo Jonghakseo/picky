@@ -1,0 +1,183 @@
+import { resolve as resolvePath } from "node:path";
+import { createPickleWorktree, removePickleWorktree, type PickleWorktree } from "../application/pickle-worktree.js";
+import { workingDirectoryProblem } from "../application/working-directory.js";
+import type { EventEnvelope } from "../protocol.js";
+import { loadCliConnection, type PickyCliConnection } from "./connection-loader.js";
+import { awaitTerminalAfterAck, matchExternalEntryAck, matchPickleFinalAnswerForSession, printAck, printWaitResult, type ExternalEntryAck } from "./external-entry.js";
+import { PickyCliServerError, sendCommand, sendCommandAndWaitForReply } from "./ws-client.js";
+
+/** `picky pickle-create`: validation, the optional new worktree, and creation through the external route. */
+
+/** A usage or input problem: `cli.ts` prints the message and exits with `exitCode`. */
+export class PickyCliExitError extends Error {
+  constructor(message: string, readonly exitCode: number) {
+    super(message);
+    this.name = "PickyCliExitError";
+  }
+}
+
+function fail(message: string, code: number): never {
+  throw new PickyCliExitError(message, code);
+}
+
+export interface PickleCreateOptions {
+  json?: boolean;
+  instructions?: string;
+  empty?: boolean;
+  context?: boolean;
+  cwd?: string;
+  group?: string;
+  wait?: boolean;
+  worktree?: string;
+  branch?: string;
+  base?: string;
+}
+
+export async function runPickleCreate(title: string | undefined, options: PickleCreateOptions, caller: { isMainAgent: boolean }): Promise<void> {
+  if (caller.isMainAgent) fail("The Picky main agent creates Pickles with its pickle_delegation tool (action create), not `picky pickle-create`, so the request stays in the conversation.", 64);
+  const group = options.group?.trim();
+  if (options.group !== undefined && !group) fail("--group cannot be empty", 64);
+  const worktreeRepo = resolveWorktreeOptions(options);
+  options.cwd = await resolveCwdOption(options.cwd);
+  const connection = await loadCliConnection();
+  if (options.empty) return await createEmptyPickle(connection, title, options, group);
+  return await createNamedPickle(connection, title, options, group, worktreeRepo);
+}
+
+/** Validates the worktree flags together and returns the absolute repository path, if any. */
+function resolveWorktreeOptions(options: PickleCreateOptions): string | undefined {
+  const repo = options.worktree?.trim();
+  if (options.worktree !== undefined && !repo) fail("--worktree cannot be empty", 64);
+  if (!repo) {
+    if (options.branch !== undefined || options.base !== undefined) fail("--branch and --base need --worktree", 64);
+    return undefined;
+  }
+  if (options.cwd !== undefined) fail("--worktree cannot be combined with --cwd: the Pickle starts in the new worktree", 64);
+  if (options.empty) fail("--worktree cannot be combined with --empty", 64);
+  if (options.branch !== undefined && !options.branch.trim()) fail("--branch cannot be empty", 64);
+  if (options.base !== undefined && !options.base.trim()) fail("--base cannot be empty", 64);
+  return resolvePath(repo);
+}
+
+async function createEmptyPickle(
+  connection: PickyCliConnection,
+  title: string | undefined,
+  options: PickleCreateOptions,
+  group: string | undefined,
+): Promise<void> {
+  if (title || options.instructions) fail("--empty cannot be combined with a title or --instructions", 64);
+  const command = {
+    type: "createPickleFromExternal" as const,
+    title: "Untitled Pickle",
+    instructions: "(empty pickle session)",
+    captureContext: options.context !== false,
+    ...(options.cwd ? { cwd: options.cwd } : {}),
+    ...(group ? { group } : {}),
+  };
+  if (!options.wait) {
+    const ack = await sendCommand(connection, command, { matchEvent: matchExternalEntryAck("createPickle") });
+    printAck(ack, options.json, "Created empty Pickle");
+    return;
+  }
+  const { ack, replyText } = await sendCommandAndWaitForReply<ExternalEntryAck>(connection, command, {
+    matchAck: matchExternalEntryAck("createPickle"),
+    afterAck: awaitTerminalAfterAck,
+    matchReply: matchPickleFinalAnswerForSession,
+  });
+  printWaitResult(ack, replyText, options.json, "Created empty Pickle");
+}
+
+async function createNamedPickle(
+  connection: PickyCliConnection,
+  title: string | undefined,
+  options: PickleCreateOptions,
+  group: string | undefined,
+  worktreeRepo: string | undefined,
+): Promise<void> {
+  if (!title) fail("Missing required <title>. Use `picky pickle-create --help` for usage, or pass --empty.", 64);
+  const instructions = options.instructions?.trim();
+  if (!instructions) fail("Missing required --instructions. Use `picky pickle-create --help` for usage, or pass --empty.", 64);
+  const worktree = worktreeRepo ? await createWorktreeForCli(worktreeRepo, title, options) : undefined;
+  const cwd = worktree?.path ?? options.cwd;
+  const command = { type: "createPickleFromExternal" as const, title, instructions, captureContext: options.context !== false, ...(cwd ? { cwd } : {}), ...(group ? { group } : {}) };
+  // Until the daemon acknowledges the Pickle, a failure means it was not created and the new
+  // worktree is removed again. Once acknowledged, the worktree belongs to the Pickle.
+  let acknowledged = false;
+  const matchAck = matchExternalEntryAck("createPickle");
+  const matchAckAndRecord = (event: EventEnvelope, commandId: string) => {
+    const ack = matchAck(event, commandId);
+    if (ack) acknowledged = true;
+    return ack;
+  };
+  try {
+    if (!options.wait) {
+      const ack = await sendCommand(connection, command, { matchEvent: matchAckAndRecord });
+      printAck(withWorktree(ack, worktree), options.json, "Created Pickle");
+      printWorktree(worktree, options.json);
+      return;
+    }
+    const { ack, replyText } = await sendCommandAndWaitForReply<ExternalEntryAck>(connection, command, {
+      matchAck: matchAckAndRecord,
+      afterAck: awaitTerminalAfterAck,
+      matchReply: matchPickleFinalAnswerForSession,
+    });
+    printWorktree(worktree, options.json);
+    printWaitResult(withWorktree(ack, worktree), replyText, options.json, "Created Pickle");
+  } catch (error) {
+    if (worktree && !acknowledged) await rollBackWorktree(worktree, error);
+    throw error;
+  }
+}
+
+async function createWorktreeForCli(repo: string, title: string, options: PickleCreateOptions): Promise<PickleWorktree> {
+  try {
+    const worktree = await createPickleWorktree({ repo, title, branch: options.branch?.trim(), base: options.base?.trim() });
+    for (const warning of worktree.warnings) process.stderr.write(`picky: ${warning}\n`);
+    return worktree;
+  } catch (error) {
+    const code = (error as { code?: string }).code;
+    const exit = code === "not_a_repository" || code === "base_not_found" ? 66 : code === "branch_exists" || code === "path_exists" ? 73 : code === "invalid_branch" ? 64 : 1;
+    fail(`--worktree: ${(error as Error).message}`, exit);
+  }
+}
+
+/**
+ * A timeout or a dropped connection leaves it unknown whether the daemon created the Pickle, so the
+ * worktree stays and the message names it. A refusal from the daemon means no Pickle exists.
+ */
+async function rollBackWorktree(worktree: PickleWorktree, error: unknown): Promise<void> {
+  if (!(error instanceof PickyCliServerError)) {
+    if (error instanceof Error) error.message += `. The worktree ${worktree.path} (branch ${worktree.branch}) was kept because the Pickle may exist; check pickle-list before removing it.`;
+    return;
+  }
+  try {
+    await removePickleWorktree(worktree);
+    error.message += `. Removed the new worktree ${worktree.path} and branch ${worktree.branch}.`;
+  } catch (cleanupError) {
+    error.message += `. ${(cleanupError as Error).message}`;
+  }
+}
+
+function withWorktree(ack: ExternalEntryAck, worktree: PickleWorktree | undefined): ExternalEntryAck {
+  if (!worktree) return ack;
+  return { ...ack, worktree: { path: worktree.path, branch: worktree.branch, base: worktree.baseRef } } as ExternalEntryAck;
+}
+
+function printWorktree(worktree: PickleWorktree | undefined, asJson: boolean | undefined): void {
+  if (!worktree || asJson) return;
+  process.stdout.write(`Worktree: ${worktree.path} (branch ${worktree.branch} from ${worktree.baseRef})\n`);
+}
+
+/**
+ * Resolves `--cwd` against the caller's directory (the daemon runs elsewhere, so
+ * a relative path must not reach it) and rejects missing folders before any
+ * session is created.
+ */
+export async function resolveCwdOption(raw: string | undefined): Promise<string | undefined> {
+  const trimmed = raw?.trim();
+  if (!trimmed) return undefined;
+  const cwd = resolvePath(trimmed);
+  const problem = await workingDirectoryProblem(cwd);
+  if (problem) fail(`--cwd: ${problem}`, 66);
+  return cwd;
+}

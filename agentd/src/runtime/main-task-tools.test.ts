@@ -1,8 +1,10 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { MainTaskService } from "../application/main-task-service.js";
+import { createPickleWorktree, removePickleWorktree } from "../application/pickle-worktree.js";
 import { createMainTaskTool, createPickleDelegationTool, delegationChoiceLabels } from "./main-task-tools.js";
 import { MainTaskEvaluationContext } from "./task/picky-task-runtime.js";
 import type { TaskWorker, WorkerEvents, WorkerInput, WorkerOptions } from "./task/types.js";
@@ -28,7 +30,7 @@ class Worker implements TaskWorker {
 
 type Answer = unknown | ((signal: AbortSignal | undefined) => Promise<unknown>);
 
-function setup(answer: Answer) {
+function setup(answer: Answer, worktreesRoot?: string) {
   const root = mkdtempSync(path.join(os.tmpdir(), "main-task-tools-"));
   roots.push(root);
   const workers: Worker[] = [];
@@ -45,6 +47,7 @@ function setup(answer: Answer) {
     createPickle,
     defaultCwd: () => root,
     log: () => {},
+    ...(worktreesRoot ? { worktrees: { create: (request) => createPickleWorktree(request, { worktreesRoot }), remove: removePickleWorktree } } : {}),
   });
   service.attachMainAgent({ currentContext: () => undefined, turnOrigin: () => "user" });
   services.push(service);
@@ -96,6 +99,28 @@ describe("pickle_delegation", () => {
     expect(outcome.details.state).toBe("pickle");
     expect(outcome.content[0].text).toContain("pickle-9");
     expect(createPickle).toHaveBeenCalledTimes(1);
+  });
+
+  it("makes the worktree only after the user picks a Pickle, then starts the Pickle in it", async () => {
+    const home = realpathSync(mkdtempSync(path.join(os.tmpdir(), "main-task-tools-wt-")));
+    roots.push(home);
+    const gitRepo = path.join(home, "billing");
+    execFileSync("git", ["init", "-q", "-b", "main", gitRepo]);
+    execFileSync("git", ["-C", gitRepo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init"]);
+    const worktreesRoot = path.join(home, "worktrees");
+    const worktreePath = path.join(worktreesRoot, "billing", "csv");
+    let existedWhileAsking: boolean | undefined;
+    const { createPickle, delegate } = setup(async () => {
+      existedWhileAsking = existsSync(worktreePath);
+      return { choice: "pickle" };
+    }, worktreesRoot);
+
+    const outcome = await delegate({ ...ask, cwd: undefined, worktree: { repo: gitRepo, branch: "feat/csv" } });
+
+    expect(existedWhileAsking).toBe(false);
+    expect(createPickle.mock.calls[0][0]).toMatchObject({ cwd: worktreePath });
+    expect(outcome.content[0].text).toContain(`new worktree ${worktreePath} on branch feat/csv`);
+    expect(execFileSync("git", ["-C", worktreePath, "branch", "--show-current"], { encoding: "utf8" }).trim()).toBe("feat/csv");
   });
 
   it("runs the scope as an approved Task when the user declines the Pickle", async () => {

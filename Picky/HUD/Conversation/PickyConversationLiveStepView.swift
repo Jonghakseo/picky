@@ -107,13 +107,6 @@ struct PickyConversationPlanProgressDisclosurePresentation: Equatable {
     }
 }
 
-struct PickyConversationViewportState: Equatable {
-    var isPinnedToBottom: Bool
-    var hasUnreadContent: Bool
-
-    static let pinned = Self(isPinnedToBottom: true, hasUnreadContent: false)
-}
-
 enum PickyConversationNavigationTarget: Equatable {
     case none
     case latest
@@ -131,10 +124,6 @@ struct PickyConversationNavigationRequest: Equatable {
 }
 
 enum PickyConversationLiveStepNavigationPolicy {
-    static func showsExternalLatest(status: PickySessionStatus, viewport: PickyConversationViewportState) -> Bool {
-        status == .running && !viewport.isPinnedToBottom
-    }
-
     static func questionMessageID(messages: [PickySessionMessage], requestID: String) -> String? {
         messages.last(where: { $0.question?.id == requestID })?.id
     }
@@ -394,10 +383,8 @@ struct PickyConversationLiveStepZone: View {
     let todoStore: PickySessionTodoStore
     let extensionUiStore: PickySessionExtensionUiStore
     @Binding var isTodoExpanded: Bool
-    let viewport: PickyConversationViewportState
     let onToggleTodo: () -> Void
     let onGoToQuestion: (String) -> Void
-    let onGoToLatest: () -> Void
 
     var body: some View {
         let projection = PickyConversationLiveStepProjection(
@@ -405,19 +392,9 @@ struct PickyConversationLiveStepZone: View {
             todoStore: todoStore,
             extensionUiStore: extensionUiStore
         )
-        if PickyConversationLiveStepNavigationPolicy.showsExternalLatest(status: projection.status, viewport: viewport) {
-            Button(L10n.t("hud.liveStep.runningBelowLatest"), action: onGoToLatest)
-                .buttonStyle(.plain)
-                .font(PickyHUDTypography.statusSemibold)
-                .foregroundStyle(DS.Colors.accentText)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, DS.Spacing.sm)
-                .padding(.vertical, DS.Spacing.sm)
-                .background(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous).fill(DS.Colors.surface2))
-                .help(L10n.t("hud.liveStep.runningBelowLatest.help"))
-                .accessibilityLabel(L10n.t("hud.liveStep.runningBelowLatest.accessibilityLabel"))
-                .hoverAffordance()
-        } else if let presentation = PickyConversationLiveStepPresentation(projection: projection) {
+        // "Running below" lives in the transcript overlay: a row here would
+        // change the header height whenever the reader scrolls.
+        if let presentation = PickyConversationLiveStepPresentation(projection: projection) {
             PickyConversationLiveStepView(
                 projection: projection,
                 isTodoExpanded: isTodoExpanded,

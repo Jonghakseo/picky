@@ -155,6 +155,15 @@ enum PickyConversationScrollPolicy {
         firstReadableMessageID(in: messages, after: lastReadMessageID)
     }
 
+    /// Last message that outlives its turn. Thinking rows are appended while
+    /// the agent works and removed when the turn commits, in the same
+    /// transaction that adds the reply. A position measured from one cannot be
+    /// found afterwards, which sent the list to the end and marked the reply
+    /// read before anyone saw its first line.
+    static func lastDurableMessageID(in messages: [PickySessionMessage]) -> String? {
+        messages.last { $0.kind != .agentThinking }?.id
+    }
+
     /// "Jump to latest" resumes at the first unread message, unless the reader
     /// already scrolled past its start; then only the end is left to show.
     static func jumpToLatestAnchorID(firstUnreadID: String?, firstUnreadTopY: CGFloat?) -> String? {
@@ -254,6 +263,9 @@ enum PickyConversationScrollPolicy {
 
 struct PickyConversationBottomScrollTrigger: Equatable {
     let latestMessageID: String?
+    /// `PickyConversationScrollPolicy.lastDurableMessageID`: where reading
+    /// resumes is measured from this, never from a thinking row.
+    var latestDurableMessageID: String? = nil
     let queuedSteers: [PickyQueueItem]
     let queuedFollowUps: [PickyQueueItem]
     let steeringMode: PickyQueueMode

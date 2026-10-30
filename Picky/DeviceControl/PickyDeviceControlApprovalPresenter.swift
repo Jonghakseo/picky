@@ -49,6 +49,13 @@ final class PickyDeviceControlApprovalPresenter: PickyDeviceControlApproving {
                 description = L10n.t("deviceControl.approval.description")
                 options = [PickyExtensionUiQuestionOption(value: allowValue, label: L10n.t("deviceControl.approval.allow")), deny]
             }
+        case .upload(let appName, let fileNames):
+            title = L10n.t("deviceControl.upload.title", approval.callerLabel, appName)
+            description = ([L10n.t("deviceControl.upload.description")] + fileNames.map { "• \($0)" }).joined(separator: "\n")
+            options = [
+                PickyExtensionUiQuestionOption(value: allowValue, label: L10n.t("deviceControl.approval.allow")),
+                PickyExtensionUiQuestionOption(value: denyValue, label: L10n.t("deviceControl.approval.deny")),
+            ]
         case .confirm(let label):
             title = L10n.t("deviceControl.confirm.title")
             description = label.isEmpty ? nil : label

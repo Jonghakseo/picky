@@ -16,6 +16,12 @@ private final class ExternalDaemonEngine: PickyCuaDriverCalling {
     }
 }
 
+/// Leaves the Picky window signed out, so a live run never asks macOS for the keychain.
+@MainActor
+private final class NoCookies: PickyBrowserCookieImporting {
+    func importCookies(for url: URL, intoBrowserPID pid: Int, sourceWindowTitle: String?) async -> PickyBrowserCookieImportOutcome { .nothingToImport }
+}
+
 /// Passes every call through and remembers which tools were called, and what each `browser_prepare` answered.
 @MainActor
 private final class RecordingEngine: PickyCuaDriverCalling {
@@ -260,6 +266,63 @@ struct PickyDeviceControlLiveTests {
         #expect(second.steps.first?.snapshot?.contains("count=1") == true)
         #expect(approver.requests.count == 1)
         #expect(!secondTools.contains("browser_prepare"))
+    }
+
+    /// Page dialogs, uploads, and scrolling in Picky's own window (design 8.5.5), on tools/ax-control-poc's ops page
+    /// served at `PICKY_LIVE_OPS_URL`: a confirm behind "Ask", a visible file input, a hidden one behind "Attach", and
+    /// a list that loads more when scrolled. `PICKY_LIVE_UPLOAD_FILE` is the file to upload.
+    @Test(.enabled(if: PickyDeviceControlLiveTests.socketPath != nil && PickyDeviceControlLiveTests.environment["PICKY_LIVE_OPS_URL"] != nil))
+    func answersDialogsUploadsAndScrollsInThePickyBrowserThroughARealDaemon() async throws {
+        let engine = ExternalDaemonEngine(socketPath: try #require(Self.socketPath))
+        let url = try #require(Self.environment["PICKY_LIVE_OPS_URL"])
+        let file = try #require(Self.environment["PICKY_LIVE_UPLOAD_FILE"])
+        let executor = PickyDeviceControlExecutor(
+            engine: engine, approver: PickyDeviceControlExecutorTests.FakeApprover(), presenter: PickyDeviceControlExecutorTests.FakePresenter(),
+            intervention: PickyDeviceControlExecutorTests.FakeIntervention(),
+            isAccessibilityTrusted: { true }, isEngineAvailable: { true }, cookieImporter: NoCookies()
+        )
+        let chrome = "com.google.Chrome"
+        let page = { (role: PickyDeviceControlRole, name: String) in PickyDeviceControlTarget.selector(.init(app: chrome, role: role, name: name)) }
+        let long = { (steps: [PickyDeviceControlStep]) in
+            PickyDeviceControlRequest(version: 1, caller: .init(surface: .cli, origin: .desktop, sessionId: "live-smoke", label: "Live smoke"), steps: steps, limits: .init(maxDurationMs: 120_000))
+        }
+        let opened = await executor.run(long([.init(op: .open, url: url)]))
+        let clicked = await executor.run(long([.init(op: .click, target: page(.button, "Ask"))]))
+        let blocked = await executor.run(long([.init(op: .snapshot, app: chrome)]))
+        let answered = await executor.run(long([.init(op: .dialog, app: chrome, action: .accept)]))
+        let visible = await executor.run(long([.init(op: .upload, target: page(.button, "Visible file"), files: [file])]))
+        let hidden = await executor.run(long([.init(op: .upload, target: page(.button, "Attach"), files: [file])]))
+        // As an agent would: the snapshot marks the list [scroll], and its ref names it.
+        let listed = await executor.run(long([.init(op: .snapshot, app: chrome, max: 200)]))
+        let listRef = listed.steps[0].snapshot?.split(separator: "\n").first { $0.hasSuffix("[scroll]") }?.split(separator: " ").first.map(String.init) ?? "w0:s00000000:0"
+        let scrolled = await executor.run(long([.init(op: .scroll, target: .ref(listRef), direction: .down), .init(op: .snapshot, app: chrome, query: "Item 2", max: 200)]))
+        let after = await executor.run(long([.init(op: .snapshot, app: chrome, query: ":")]))
+        var report: [String: Any] = [:]
+        for (key, run) in [("opened", opened), ("clicked", clicked), ("blocked", blocked), ("answered", answered), ("visible", visible), ("hidden", hidden), ("listed", listed), ("scrolled", scrolled), ("after", after)] {
+            report[key] = try run.jsonValue().foundationObject
+        }
+        try writeReport(report, suffix: "-ops")
+        #expect(clicked.steps[0].effect == .changed && clicked.steps[0].detail?.contains("dialog") == true)
+        #expect(blocked.steps[0].next == .correctRequest)
+        #expect(answered.steps[0].effect == .confirmed && answered.steps[0].snapshot?.contains("accepted") == true)
+        #expect(visible.status == .completed && hidden.status == .completed)
+        #expect(after.steps[0].snapshot?.contains("hidden:1") == true)
+        #expect(scrolled.steps[0].effect == .changed && scrolled.steps[1].snapshot?.contains("Item 20") == true)
+
+        // The cookie path's own transport, from inside the app: a test cookie set in the Picky window reads back.
+        let profiles = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/CuaDriver/BrowserProfiles")
+        let newest = try FileManager.default.contentsOfDirectory(at: profiles, includingPropertiesForKeys: [.contentModificationDateKey])
+            .filter { $0.lastPathComponent.hasPrefix("isolated-") }
+            .max { (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate ?? .distantPast) ?? .distantPast < (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate ?? .distantPast) ?? .distantPast }
+        let profile = try #require(newest)
+        let activePort = try String(contentsOf: profile.appendingPathComponent("DevToolsActivePort"), encoding: .utf8)
+        let endpoint = try #require(PickyChromeCookieImporter.devToolsEndpoint(activePortFile: activePort))
+        let cookie = PickyChromiumCookie(hostKey: ".example.com", name: "picky_live", value: "v1", path: "/", expiresUTC: 0, isSecure: true, isHTTPOnly: true, sameSite: 1)
+        try await PickyChromeCookieImporter.setCookies([PickyChromiumCookies.devToolsParameter(cookie)], at: endpoint)
+        let connection = PickyDevToolsConnection(endpoint: endpoint)
+        defer { connection.close() }
+        let stored = try await connection.send("Storage.getCookies")["cookies"] as? [[String: Any]] ?? []
+        #expect(stored.contains { $0["name"] as? String == "picky_live" && $0["domain"] as? String == ".example.com" && $0["httpOnly"] as? Bool == true })
     }
 
     private func frontBundleID() -> String { NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?" }

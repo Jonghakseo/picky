@@ -1,0 +1,15 @@
+<!doctype html><html><head><title>OPSFIX</title>
+<style>#list{height:160px;overflow:auto;border:1px solid #999} .row{height:30px} .hov button{display:none} .hov.on button{display:inline}</style></head>
+<body><h1>Ops fixture</h1>
+<button id="ask" onclick="document.getElementById('out').textContent = confirm('Delete it?') ? 'accepted' : 'dismissed'">Ask</button>
+<span id="out">none</span> <button id="count" onclick="this.textContent='Count '+(++window.c||(window.c=1))">Count</button>
+<p><label>Visible file <input type="file" id="vf" onchange="document.getElementById('files').textContent='visible:'+this.files.length+':'+(this.files[0]||{}).name"></label></p>
+<p><button onclick="document.getElementById('hf').click()">Attach</button><input type="file" id="hf" style="display:none" aria-label="Hidden file" onchange="document.getElementById('files').textContent='hidden:'+this.files.length"></p>
+<span id="files">nofiles</span>
+<div class="hov" id="hov" onmouseenter="this.classList.add('on')" onmouseleave="this.classList.remove('on')">Message row <button>Reply</button></div>
+<div id="list"></div>
+<script>
+let n=0; const list=document.getElementById('list');
+function more(){ for(let i=0;i<10;i++){ const d=document.createElement('div'); d.className='row'; d.textContent='Item '+(++n); list.appendChild(d);} }
+more(); list.addEventListener('scroll',()=>{ if(list.scrollTop+list.clientHeight>=list.scrollHeight-5 && n<50) more(); });
+</script></body></html>

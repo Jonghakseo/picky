@@ -33,7 +33,7 @@ describe("device control IR", () => {
     expect(DeviceControlStepSchema.safeParse({ ...click, timeout: 5000 }).success).toBe(false);
     expect(DeviceControlStepSchema.safeParse({ op: "click", target: { ref: "w1:s00000001:1", app: "a" } }).success).toBe(false);
     expect(DeviceControlStepSchema.safeParse({ op: "click", target: { app: "a", role: "slider" } }).success).toBe(false);
-    expect(DeviceControlStepSchema.safeParse({ op: "hover", target: { app: "a" } }).success).toBe(false);
+    expect(DeviceControlStepSchema.safeParse({ op: "drag", target: { app: "a" } }).success).toBe(false);
   });
 
   it("requires what each step cannot do without", () => {
@@ -43,6 +43,16 @@ describe("device control IR", () => {
     expect(DeviceControlStepSchema.safeParse({ op: "open", url: "https://a.example", app: "com.google.Chrome", window: "Slack" }).success).toBe(true);
     expect(DeviceControlStepSchema.safeParse({ op: "open", url: "https://a.example", window: "Slack" }).success).toBe(false);
     expect(DeviceControlStepSchema.safeParse({ op: "open", app: "com.google.Chrome", window: "Slack" }).success).toBe(false);
+    // Page dialogs, uploads, scrolling, and hovering (design 8.5.5).
+    expect(DeviceControlStepSchema.safeParse({ op: "dialog", app: "com.google.Chrome", action: "accept" }).success).toBe(true);
+    expect(DeviceControlStepSchema.safeParse({ op: "dialog", app: "com.google.Chrome", action: "press" }).success).toBe(false);
+    expect(DeviceControlStepSchema.safeParse({ op: "upload", target: { ref: "w1:s00000001:2" }, files: ["/Users/me/a.pdf"] }).success).toBe(true);
+    expect(DeviceControlStepSchema.safeParse({ op: "upload", target: { ref: "w1:s00000001:2" }, files: ["a.pdf"] }).success).toBe(false);
+    expect(DeviceControlStepSchema.safeParse({ op: "upload", target: { ref: "w1:s00000001:2" }, files: [] }).success).toBe(false);
+    expect(DeviceControlStepSchema.safeParse({ op: "scroll", app: "com.apple.Notes", direction: "down", amount: 2 }).success).toBe(true);
+    expect(DeviceControlStepSchema.safeParse({ op: "scroll", direction: "down" }).success).toBe(false);
+    expect(DeviceControlStepSchema.safeParse({ op: "scroll", app: "a", direction: "sideways" }).success).toBe(false);
+    expect(DeviceControlStepSchema.safeParse({ op: "hover", target: { ref: "w1:s00000001:2" } }).success).toBe(true);
     expect(DeviceControlStepSchema.safeParse({ op: "menu", app: "a", path: [] }).success).toBe(false);
     expect(DeviceControlStepSchema.safeParse({ op: "type", target: { app: "a" } }).success).toBe(false);
     expect(DeviceControlStepSchema.safeParse({ op: "click", target: { role: "button", name: "Save" } }).success).toBe(false);

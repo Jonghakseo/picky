@@ -71,19 +71,29 @@ enum PickyDeviceControlTarget: Codable, Equatable, Sendable {
 }
 
 enum PickyDeviceControlOp: String, Codable, Equatable, Sendable {
-    case snapshot, read, waitFor = "wait_for", expect, click, set, type, key, menu, open, confirm
+    case snapshot, read, waitFor = "wait_for", expect, click, set, type, key, menu, open, confirm, dialog, upload, scroll, hover
 
-    /// Operations that change something in another app. Everything else only looks.
+    /// Operations that send something into another app. Everything else only looks.
     var isInput: Bool {
         switch self {
-        case .click, .set, .type, .key, .menu, .open: true
+        case .click, .set, .type, .key, .menu, .open, .dialog, .upload, .scroll, .hover: true
         case .snapshot, .read, .waitFor, .expect, .confirm: false
         }
     }
+
+    /// Inputs that only move the view (scroll, hover) change nothing the user keeps, so they run without asking,
+    /// like looking. Every other input waits for the run's approval.
+    var needsApproval: Bool { isInput && self != .scroll && self != .hover }
 }
 
+/// `click` takes press, open, confirm, or show_menu; `dialog` takes accept or dismiss. The daemon checks which op
+/// may carry which.
 enum PickyDeviceControlClickAction: String, Codable, Equatable, Sendable {
-    case press, open, confirm, showMenu = "show_menu"
+    case press, open, confirm, showMenu = "show_menu", accept, dismiss
+}
+
+enum PickyDeviceControlScrollDirection: String, Codable, Equatable, Sendable {
+    case up, down, left, right
 }
 
 /// One step of the IR. A flat shape keeps the wire form identical to the TypeScript union:
@@ -107,6 +117,9 @@ struct PickyDeviceControlStep: Codable, Equatable, Sendable {
     var path: [String]?
     var url: String?
     var label: String?
+    var files: [String]?
+    var direction: PickyDeviceControlScrollDirection?
+    var amount: Int?
 
     init(
         op: PickyDeviceControlOp,
@@ -126,7 +139,10 @@ struct PickyDeviceControlStep: Codable, Equatable, Sendable {
         combo: String? = nil,
         path: [String]? = nil,
         url: String? = nil,
-        label: String? = nil
+        label: String? = nil,
+        files: [String]? = nil,
+        direction: PickyDeviceControlScrollDirection? = nil,
+        amount: Int? = nil
     ) {
         self.op = op
         self.app = app
@@ -146,6 +162,9 @@ struct PickyDeviceControlStep: Codable, Equatable, Sendable {
         self.path = path
         self.url = url
         self.label = label
+        self.files = files
+        self.direction = direction
+        self.amount = amount
     }
 }
 

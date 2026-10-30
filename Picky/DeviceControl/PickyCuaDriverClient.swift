@@ -18,13 +18,16 @@ struct PickyCuaToolResult: Equatable {
 
     /// The refusal or error code Cua put in `structuredContent` (`refusal.code`, then `code`).
     var code: String? {
-        if case .object(let refusal)? = structured["refusal"], case .string(let code)? = refusal["code"] { return code }
+        for key in ["refusal", "error"] {
+            if case .object(let object)? = structured[key], case .string(let code)? = object["code"] { return code }
+        }
         if case .string(let code)? = structured["code"] { return code }
         return nil
     }
 
     var message: String {
         if case .object(let refusal)? = structured["refusal"], case .string(let message)? = refusal["message"] { return message }
+        if case .object(let error)? = structured["error"], case .string(let hint)? = error["hint"] ?? error["message"] { return hint }
         if case .string(let hint)? = structured["hint"], isError { return hint }
         return text
     }
@@ -119,6 +122,9 @@ struct PickyCuaDriverClient: Sendable {
         // Cua 0.38 can leave `isError` out of a refusal (seen on a browser bind in a session that already had
         // calls, 2026-10-30); its `status` still says it, so a refusal is never read as a success.
         if case .string("refused")? = structured["status"] { isError = true }
+        // A browser input the engine could not finish answers with only `effect: "refused"` and an `error` object
+        // (measured 2026-10-30 on a click that opened a page dialog).
+        if case .string("refused")? = structured["effect"], case .object? = structured["error"] { isError = true }
         return PickyCuaToolResult(isError: isError, text: text, structured: structured)
     }
 

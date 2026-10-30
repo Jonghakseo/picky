@@ -46,6 +46,11 @@ export const DeviceControlTargetSchema = z.union([
 export type DeviceControlTarget = z.infer<typeof DeviceControlTargetSchema>;
 
 const ClickActionSchema = z.enum(["press", "open", "confirm", "show_menu"]);
+const DialogActionSchema = z.enum(["accept", "dismiss"]);
+const ScrollDirectionSchema = z.enum(["up", "down", "left", "right"]);
+/** At most this many files in one upload step. */
+export const DEVICE_CONTROL_MAX_UPLOAD_FILES = 10;
+const AbsolutePath = nonEmpty.refine((path) => path.startsWith("/"), "files must be absolute paths");
 
 export const DeviceControlStepSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("snapshot"), app: nonEmpty, window: nonEmpty.optional(), query: nonEmpty.optional(), max: z.number().int().positive().optional() }).strict(),
@@ -64,6 +69,14 @@ export const DeviceControlStepSchema = z.discriminatedUnion("op", [
     .refine((step) => step.url !== undefined || step.app !== undefined, "open needs a url or an app")
     .refine((step) => step.window === undefined || (step.url !== undefined && step.app !== undefined), "open takes window only with a url and an app"),
   z.object({ op: z.literal("confirm"), label: nonEmpty }).strict(),
+  // A web page's own alert, confirm, prompt, or leave-page dialog in a browser window; text answers a prompt.
+  z.object({ op: z.literal("dialog"), app: nonEmpty, window: nonEmpty.optional(), action: DialogActionSchema, text: z.string().optional() }).strict(),
+  // Files into a web page: a file input row, or (in Picky's own browser window) the button that opens a file picker.
+  z.object({ op: z.literal("upload"), target: DeviceControlTargetSchema, files: z.array(AbsolutePath).min(1).max(DEVICE_CONTROL_MAX_UPLOAD_FILES), timeoutMs: TimeoutMs.optional() }).strict(),
+  // A target scrolls the area it is in; without one, the window (or the web page) scrolls. amount is wheel steps.
+  z.object({ op: z.literal("scroll"), target: DeviceControlTargetSchema.optional(), app: nonEmpty.optional(), window: nonEmpty.optional(), direction: ScrollDirectionSchema, amount: z.number().int().min(1).max(20).optional() }).strict()
+    .refine((step) => step.target !== undefined || step.app !== undefined, "scroll needs a target or an app"),
+  z.object({ op: z.literal("hover"), target: DeviceControlTargetSchema, timeoutMs: TimeoutMs.optional() }).strict(),
 ]);
 export type DeviceControlStep = z.infer<typeof DeviceControlStepSchema>;
 

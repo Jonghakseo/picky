@@ -220,7 +220,8 @@ enum PickyDeviceControlSnapshotRenderer {
 
     private static func isVisibleRow(_ element: PickyDeviceControlElement) -> Bool {
         if PickyDeviceControlRoleMap.isMenuBar(nativeRole: element.nativeRole) { return false }
-        if element.role == .other { return element.name != nil && !(element.name ?? "").isEmpty }
+        // An unnamed group is noise, unless it is what a page scrolls or takes files through.
+        if element.role == .other { return !(element.name ?? "").isEmpty || element.actions.contains("scroll") || element.actions.contains("upload") }
         if element.role == .window { return true }
         return element.matchName != nil || element.value != nil || !element.actions.isEmpty
     }
@@ -241,6 +242,8 @@ enum PickyDeviceControlSnapshotRenderer {
             parts.append(isChecked ? "[checked]" : "[unchecked]")
         }
         if !element.isEnabled { parts.append("[disabled]") }
+        // What a web page row can take besides a click: files (`upload`) and scrolling (`scroll`).
+        for capability in ["upload", "scroll"] where element.actions.contains(capability) { parts.append("[\(capability)]") }
         return parts.joined(separator: " ")
     }
 

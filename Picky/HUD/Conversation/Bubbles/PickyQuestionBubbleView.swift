@@ -20,6 +20,8 @@ struct PickyQuestionBubbleView: View {
     /// Live Step navigation request.
     var focusRequestID = 0
     var onFocusConsumed: () -> Void = { }
+    /// Holds unsent picks and text while this bubble is off screen.
+    var draftStore: PickyQuestionDraftStore = .shared
     @Environment(\.pickyHUDDetailWidth) private var pickyHUDDetailWidth
     @State private var textValue = ""
     @State private var formState = PickyAskUserQuestionFormState()
@@ -122,6 +124,7 @@ struct PickyQuestionBubbleView: View {
         }
         .onAppear {
             requestQuestionFocusIfNeeded()
+            restoreDraftIfNeeded()
             seedFormDefaultsIfNeeded()
             if !didInitCollapse {
                 isCollapsed = startsCollapsed
@@ -133,6 +136,7 @@ struct PickyQuestionBubbleView: View {
             formState = PickyAskUserQuestionFormState()
             stepper = PickyAskUserQuestionStepper()
             seededFormRequestID = nil
+            restoreDraftIfNeeded()
             seedFormDefaultsIfNeeded()
             isCollapsed = startsCollapsed
             isSubmitting = false
@@ -140,8 +144,17 @@ struct PickyQuestionBubbleView: View {
             failedSubmission = nil
             submittedRequestID = nil
         }
-        .onChange(of: isActiveRequest) { _, _ in autoCollapseIfClosed() }
-        .onChange(of: cancelledAt) { _, _ in autoCollapseIfClosed() }
+        .onChange(of: isActiveRequest) { _, _ in
+            dropDraftIfClosed()
+            autoCollapseIfClosed()
+        }
+        .onChange(of: cancelledAt) { _, _ in
+            dropDraftIfClosed()
+            autoCollapseIfClosed()
+        }
+        .onChange(of: textValue) { _, _ in saveDraft() }
+        .onChange(of: formState) { _, _ in saveDraft() }
+        .onChange(of: stepper) { _, _ in saveDraft() }
     }
 
     // MARK: Header
@@ -518,6 +531,35 @@ struct PickyQuestionBubbleView: View {
         answer(.object(["value": .object(formState.answerObject(for: questions))]))
     }
 
+    // MARK: Draft
+
+    /// Brings back what the user picked or typed before this bubble left the screen.
+    private func restoreDraftIfNeeded() {
+        guard !isClosed else {
+            draftStore.removeDraft(for: request.id)
+            return
+        }
+        guard let draft = draftStore.draft(for: request.id) else { return }
+        textValue = draft.textValue
+        formState = draft.formState
+        stepper = draft.stepper
+        // The draft already carries the seeded defaults and any edits to them.
+        seededFormRequestID = request.id
+    }
+
+    private func saveDraft() {
+        guard !isClosed, !didSubmit else { return }
+        draftStore.setDraft(
+            PickyQuestionDraft(textValue: textValue, formState: formState, stepper: stepper),
+            for: request.id
+        )
+    }
+
+    private func dropDraftIfClosed() {
+        guard isClosed else { return }
+        draftStore.removeDraft(for: request.id)
+    }
+
     private func seedFormDefaultsIfNeeded() {
         guard request.method == "askUserQuestion", seededFormRequestID != request.id else { return }
         formState.seedDefaults(for: questions)
@@ -549,6 +591,7 @@ struct PickyQuestionBubbleView: View {
                 }
                 guard submittedRequestID == requestID else { return }
                 didSubmit = true
+                draftStore.removeDraft(for: requestID)
             } catch {
                 guard submittedRequestID == requestID else { return }
                 failedSubmission = submission

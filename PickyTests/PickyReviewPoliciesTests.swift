@@ -453,4 +453,29 @@ struct PickyReviewPoliciesTests {
         #expect(!collapsed.contains(picky.id))
         #expect(PickyReviewTreeBuilder.ancestorFolderIDs(of: "Picky/HUD/Review/A.swift").contains(picky.children[0].id))
     }
+
+    // MARK: Opening files on disk
+
+    @Test func aDeletedFileCannotBeOpenedAndRevealsItsFolderInstead() {
+        let present = PickyReviewFileMenuPolicy.entries(isFolder: false, isKnownMissing: false)
+        #expect(present.map(\.action) == [.openInDefaultApp, .revealInFinder, .copyPath])
+        #expect(present.map(\.isEnabled) == [true, true, true])
+
+        let deleted = PickyReviewFileMenuPolicy.entries(isFolder: false, isKnownMissing: true)
+        #expect(deleted.map(\.action) == [.openInDefaultApp, .revealFolderInFinder, .copyPath])
+        #expect(deleted.first?.isEnabled == false)
+
+        // A folder has no default app to open in.
+        #expect(PickyReviewFileMenuPolicy.entries(isFolder: true, isKnownMissing: false).map(\.action) == [.revealInFinder, .copyPath])
+    }
+
+    @Test func aMissingPathRevealsTheClosestFolderButNeverLeavesTheRoot() {
+        let existing: Set<String> = ["/repo", "/repo/Sources", "/"]
+        let exists = { existing.contains($0) }
+        let gone = URL(fileURLWithPath: "/repo/Sources/Old/Gone.swift")
+        #expect(PickyReviewLocalFile.closestExisting(gone, root: "/repo", exists: exists)?.path == "/repo/Sources")
+        // With the root gone too, nothing above it is offered.
+        #expect(PickyReviewLocalFile.closestExisting(gone, root: "/repo", exists: { $0 == "/" }) == nil)
+        #expect(PickyReviewLocalFile.closestExisting(URL(fileURLWithPath: "/other"), root: "/repo", exists: exists) == nil)
+    }
 }

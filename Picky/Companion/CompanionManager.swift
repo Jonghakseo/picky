@@ -2212,6 +2212,23 @@ final class CompanionManager: ObservableObject {
         let owner = interactionOwner(for: reply.contextId)
         let originSource = reply.originSource ?? owner.map { $0.isVoiceOwned ? .voice : .text }
         let replyKind = reply.replyKind ?? .main
+        if isReplyDismissed(contextID: reply.contextId) {
+            // The reply was closed from the cancel pill. Its arrival still ends the wait (the
+            // reducer releases the cursor, this releases voice timing) but nothing is shown or said.
+            interactionCoordinator.accept(
+                .quickReply(
+                    contextID: reply.contextId,
+                    text: reply.displayText,
+                    originSource: originSource,
+                    replyKind: replyKind,
+                    sessionID: reply.sessionId,
+                    inputID: reply.inputId
+                ),
+                correlation: PickyInteractionCorrelation(contextID: reply.contextId, sessionID: reply.sessionId, source: .agent)
+            )
+            releaseAwaitingAgentResponseWithoutReply()
+            return
+        }
         if reply.didStreamNarration == true {
             interactionCoordinator.accept(
                 .streamedQuickReplyFinal(
@@ -2242,10 +2259,6 @@ final class CompanionManager: ObservableObject {
                 ),
                 correlation: PickyInteractionCorrelation(contextID: reply.contextId, sessionID: reply.sessionId, source: .agent)
             )
-        } else if isReplyDismissed(contextID: reply.contextId) {
-            // An unowned reply bypasses the reducer, so honor the dismissal here: release the
-            // wait without showing or speaking anything.
-            releaseAwaitingAgentResponseWithoutReply()
         } else {
             let spoken = sanitizedTextForSpeech(reply.displayText)
             finishAwaitingAgentResponse(visibleText: reply.displayText, spokenText: spoken, enforceMinimumProcessingDuration: true)

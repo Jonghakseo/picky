@@ -1542,6 +1542,42 @@ struct PickyCompanionManagerTests {
         manager.stop()
     }
 
+    /// Regression: after "Dismiss" on the cancel pill, a Quick Input turn that went on to answer
+    /// left the cursor loading and the pill up. agentd ends an answering turn with its final
+    /// quickReply and sends no mainTurnSettled, and the dismissed reply was dropped whole.
+    @Test func dismissedQuickInputReplyStillEndsTheWaitWithoutShowingIt() async throws {
+        let speechProvider = FakeSpeechPlaybackProvider()
+        speechProvider.supportsIncrementalPlayback = true
+        let client = FakeVoiceClient()
+        let manager = CompanionManager(
+            agentClient: client,
+            selectionStore: FakeVoiceSelectionStore(),
+            speechPlaybackProvider: speechProvider,
+            voiceContextCaptureCoordinator: fakeContextCaptureCoordinator(),
+            permissions: grantedPermissionMonitor()
+        )
+        defer { manager.stop() }
+        #expect(await manager.sendDirectMessage("로그 확인해줘", source: .quickInput))
+        let contextID = try #require(client.submissions.first?.context.id)
+        #expect(manager.isWaitingForCursorResponse)
+
+        manager.dismissMainTurnReply()
+        manager.applyAgentEvent(.mainNarrationChunk(PickyMainNarrationChunkEvent(
+            contextId: contextID, text: "로그를 확인해 볼게요.", originSource: .text, replyKind: .main, sessionId: nil
+        )))
+        manager.applyAgentEvent(.quickReply(PickyQuickReplyEvent(
+            contextId: contextID, text: "로그를 확인해 볼게요. 원인을 찾았어요.", originSource: .text, replyKind: .main,
+            didStreamNarration: true, isFinal: true
+        )))
+        try await settle()
+
+        #expect(!manager.isWaitingForCursorResponse)
+        #expect(manager.voiceState == .idle)
+        #expect(manager.pendingAgentResponseStartedAt == nil)
+        #expect(speechProvider.spokenUtterances.isEmpty)
+        #expect(!manager.isProgressiveResponseVisible)
+    }
+
     @Test func armedPickleTextWhoseScreenCaptureIsRefusedNamesThePermission() async throws {
         let client = FakeVoiceClient()
         let selection = FakeVoiceSelectionStore()

@@ -535,9 +535,10 @@ struct PickyInteractionReducerTests {
         #expect(try JSONDecoder().decode(PickyInteractionEvent.self, from: JSONEncoder().encode(event)) == event)
     }
 
-    /// Dismissed before any reply: the cursor keeps showing that work is running, the reply that
-    /// eventually arrives shows nothing, and the turn's settle still releases the cursor.
-    @Test func replyDismissedWhileWaitingKeepsTheWaitUntilTheTurnSettles() {
+    /// Dismissed before any reply: the cursor keeps showing that work is running until the reply
+    /// arrives. agentd ends an answering turn with that reply (no `.mainTurnSettled`), so the reply
+    /// must release the wait while showing and saying nothing.
+    @Test func replyDismissedWhileWaitingIsReleasedByItsSilentReply() {
         var state = PickyInteractionState()
         state.contextOwnership["turn"] = .quickInputText(inputID: inputA)
         state.output = .waitingForAgent(inputID: inputA, contextID: "turn", promptPreview: "로그 봐줘")
@@ -553,11 +554,9 @@ struct PickyInteractionReducerTests {
             correlation: .init(contextID: "turn", source: .agent)
         )
         #expect(reply.effects.isEmpty)
-        #expect(PickyInteractionProjection(state: reply.state).isWaitingForCursorResponse)
-
-        let settled = reduce(reply.state, .mainTurnSettled(contextID: "turn"), id: UUID())
-        #expect(settled.state.output == .idle)
-        #expect(!PickyInteractionProjection(state: settled.state).isWaitingForCursorResponse)
+        #expect(reply.state.output == .idle)
+        #expect(!PickyInteractionProjection(state: reply.state).isWaitingForCursorResponse)
+        #expect(PickyInteractionProjection(state: reply.state).latestDisplayText == nil)
     }
 
     @Test func ordinaryNarrationAfterVisualBarrierClearsVisualAtMatchingSpeechStart() {

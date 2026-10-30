@@ -217,7 +217,7 @@ final class CompanionManager: ObservableObject {
     ) {
         self.permissions = permissions ?? PickyPermissionMonitor()
         let resolvedInitialSettings = initialSettings
-            ?? Self.migrateLegacyCursorPreferenceIfNeeded(store: PickySettingsStore())
+            ?? PickyLegacyCursorPreferenceMigration.applyIfNeeded(store: PickySettingsStore())
         self.mainAgentIdentity = mainAgentIdentity ?? PickyMainAgentIdentityStore(initialSettings: resolvedInitialSettings)
         self.isCursorPreferenceEnabled = resolvedInitialSettings.cursor.showPiCursor
         let resolvedTranscriptionProviderFactory = transcriptionProviderFactory
@@ -468,36 +468,6 @@ final class CompanionManager: ObservableObject {
     /// same key the rendering layer (`BlueCursorView`) reads — so the window
     /// lifecycle and rendering can never disagree. Refreshed on settings save.
     var isCursorPreferenceEnabled: Bool
-
-    /// One-shot migration: older builds gated the overlay *windows* behind a
-    /// separate `isPickyCursorEnabled` UserDefaults key while Settings'
-    /// `cursor.showPiCursor` only gated the *rendering*. Fold a legacy
-    /// "disabled" value into the settings file (preserving what the user
-    /// actually saw) and delete the key so `cursor.showPiCursor` becomes the
-    /// single source of truth.
-    static func migrateLegacyCursorPreferenceIfNeeded(
-        store: PickySettingsStore,
-        defaults: UserDefaults = PickyRuntimeEnvironment.userDefaults
-    ) -> PickySettings {
-        var settings = store.load()
-        guard defaults.object(forKey: "isPickyCursorEnabled") != nil else {
-            return settings
-        }
-        if !defaults.bool(forKey: "isPickyCursorEnabled") && settings.cursor.showPiCursor {
-            settings.cursor.showPiCursor = false
-            PickySettingsPersistenceCoordinator.shared(for: store).enqueue(
-                mutation: { $0.cursor.showPiCursor = false },
-                completion: { result in
-                    if case .success = result {
-                        defaults.removeObject(forKey: "isPickyCursorEnabled")
-                    }
-                }
-            )
-        } else {
-            defaults.removeObject(forKey: "isPickyCursorEnabled")
-        }
-        return settings
-    }
 
     func makePiOAuthLoginRunner() -> PickyPiOAuthLoginRunning {
         PickyPiOAuthLoginAgentRunner(client: agentClient)
@@ -1578,7 +1548,7 @@ final class CompanionManager: ObservableObject {
             finishArmedPickleDispatch(dispatch)
             return true
         } catch {
-            let captureFailureMessage = screenCaptureFailureMessage(for: error)
+            let captureFailureMessage = permissions.screenCaptureFailureMessage(for: error)
             guard isCurrentArmedPickleDispatch(dispatch) else { return false }
             let message = error.localizedDescription
             directMessageError = captureFailureMessage ?? L10n.t("error.directMessage.sendFailed", message)
@@ -2168,7 +2138,7 @@ final class CompanionManager: ObservableObject {
                 correlation: PickyInteractionCorrelation(contextID: accepted.contextId, sessionID: sessionId, source: .agent)
             )
         case .mainMessagesSnapshot(let messages): onboarding?.restoreReply(from: messages)
-        case .mainMessageAppended(let message): autoDispatchPickyDeepLinkIfPresent(in: message)
+        case .mainMessageAppended(let message): PickyDeepLinkDispatcher.shared.handleFirstLink(inAssistantMessage: message)
         case .mainAgentSessionInfoUpdated, .mainAgentModelsSnapshot, .mainTaskModelPresets:
             break // The conversation owner applies these; snapshots never dispatch links.
         case .mainActivityUpdated(let activity):
@@ -2212,10 +2182,8 @@ final class CompanionManager: ObservableObject {
         let owner = interactionOwner(for: reply.contextId)
         let originSource = reply.originSource ?? owner.map { $0.isVoiceOwned ? .voice : .text }
         let replyKind = reply.replyKind ?? .main
-        if isReplyDismissed(contextID: reply.contextId) {
-            // The reply was closed from the cancel pill. Its arrival still ends the wait (the
-            // reducer releases the cursor, this releases voice timing) but nothing is shown or said.
-            interactionCoordinator.accept(
+        let acceptQuickReply = {
+            self.interactionCoordinator.accept(
                 .quickReply(
                     contextID: reply.contextId,
                     text: reply.displayText,
@@ -2226,6 +2194,11 @@ final class CompanionManager: ObservableObject {
                 ),
                 correlation: PickyInteractionCorrelation(contextID: reply.contextId, sessionID: reply.sessionId, source: .agent)
             )
+        }
+        if isReplyDismissed(contextID: reply.contextId) {
+            // The reply was closed from the cancel pill. Its arrival still ends the wait (the
+            // reducer releases the cursor, this releases voice timing) but nothing is shown or said.
+            acceptQuickReply()
             releaseAwaitingAgentResponseWithoutReply()
             return
         }
@@ -2248,17 +2221,7 @@ final class CompanionManager: ObservableObject {
             return
         }
         if owner != nil || originSource != nil || reply.replyKind != nil {
-            interactionCoordinator.accept(
-                .quickReply(
-                    contextID: reply.contextId,
-                    text: reply.displayText,
-                    originSource: originSource,
-                    replyKind: replyKind,
-                    sessionID: reply.sessionId,
-                    inputID: reply.inputId
-                ),
-                correlation: PickyInteractionCorrelation(contextID: reply.contextId, sessionID: reply.sessionId, source: .agent)
-            )
+            acceptQuickReply()
         } else {
             let spoken = sanitizedTextForSpeech(reply.displayText)
             finishAwaitingAgentResponse(visibleText: reply.displayText, spokenText: spoken, enforceMinimumProcessingDuration: true)
@@ -2340,18 +2303,5 @@ final class CompanionManager: ObservableObject {
     func updatePassiveAgentSummary(_ summary: String) {
         guard voiceState != .responding else { return }
         latestAgentSessionSummary = summary
-    }
-
-    /// Scans an assistant reply for the first `[label](picky://...)` link
-    /// and asks `PickyDeepLinkDispatcher` to open that screen. The link is
-    /// treated as a side-effect of the reply (no click needed): as soon as
-    /// the message lands on the messages tab, the panel auto-routes to the
-    /// matching settings/tab. The LLM is told (in the user-guide tool
-    /// description) to emit at most one such link per response, so we just
-    /// take the first match here.
-    private func autoDispatchPickyDeepLinkIfPresent(in message: PickyMainAgentMessage) {
-        guard message.role == .assistant else { return }
-        guard let url = PickyDeepLink.firstMarkdownLinkURL(in: message.text) else { return }
-        PickyDeepLinkDispatcher.shared.handle(url)
     }
 }

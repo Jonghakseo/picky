@@ -189,6 +189,15 @@ final class PickyPermissionMonitor: ObservableObject {
         }
     }
 
+    /// Names a screen-capture failure the user can fix, and forgets a refused
+    /// screen-content grant so Picky Hub asks for it again. Nil for any other
+    /// capture or context error, whose callers keep their existing message.
+    func screenCaptureFailureMessage(for error: Error) -> String? {
+        guard let failure = PickyScreenCaptureFailure(error: error, hasScreenRecordingPermission: hasScreenRecording) else { return nil }
+        if failure == .permissionDenied { invalidateScreenContentGrant() }
+        return failure.userMessage
+    }
+
     func markScreenContentGranted() {
         let previouslyHadAll = allGranted
         hasScreenContent = true

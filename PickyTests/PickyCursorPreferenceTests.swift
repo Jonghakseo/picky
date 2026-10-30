@@ -79,7 +79,7 @@ struct PickyCursorPreferenceTests {
         let defaults = makeDefaults()
         defaults.set(false, forKey: "isPickyCursorEnabled")
 
-        let migrated = CompanionManager.migrateLegacyCursorPreferenceIfNeeded(store: store, defaults: defaults)
+        let migrated = PickyLegacyCursorPreferenceMigration.applyIfNeeded(store: store, defaults: defaults)
         await PickySettingsPersistenceCoordinator.shared(for: store).flush()
 
         #expect(!migrated.cursor.showPiCursor)
@@ -94,7 +94,7 @@ struct PickyCursorPreferenceTests {
         let defaults = makeDefaults()
         defaults.set(false, forKey: "isPickyCursorEnabled")
 
-        _ = CompanionManager.migrateLegacyCursorPreferenceIfNeeded(store: store, defaults: defaults)
+        _ = PickyLegacyCursorPreferenceMigration.applyIfNeeded(store: store, defaults: defaults)
         await PickySettingsPersistenceCoordinator.shared(for: store).flush()
 
         #expect(defaults.object(forKey: "isPickyCursorEnabled") != nil)
@@ -105,7 +105,7 @@ struct PickyCursorPreferenceTests {
         let defaults = makeDefaults()
         defaults.set(true, forKey: "isPickyCursorEnabled")
 
-        let migrated = CompanionManager.migrateLegacyCursorPreferenceIfNeeded(store: store, defaults: defaults)
+        let migrated = PickyLegacyCursorPreferenceMigration.applyIfNeeded(store: store, defaults: defaults)
 
         #expect(migrated.cursor.showPiCursor)
         #expect(defaults.object(forKey: "isPickyCursorEnabled") == nil)
@@ -115,7 +115,7 @@ struct PickyCursorPreferenceTests {
         let store = makeTempStore()
         let defaults = makeDefaults()
 
-        let migrated = CompanionManager.migrateLegacyCursorPreferenceIfNeeded(store: store, defaults: defaults)
+        let migrated = PickyLegacyCursorPreferenceMigration.applyIfNeeded(store: store, defaults: defaults)
 
         #expect(migrated.cursor.showPiCursor)
         #expect(defaults.object(forKey: "isPickyCursorEnabled") == nil)

@@ -88,7 +88,7 @@ struct PickyMainCancelPillView: View {
                     .fixedSize()
                     .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(.white.opacity(viewModel.isDismissReplyHovered ? 1 : 0.86))
-                    .padding(.horizontal, 11)
+                    .padding(.horizontal, 11) // design-token-exception: same fixed inset as the stop pill beside it; the cursor overlay does not follow HUD text scale
                     .frame(minHeight: 26)
                     .background(
                         // Neutral, unlike the blue stop control: closing the reply leaves the work alone.
@@ -112,14 +112,14 @@ struct PickyMainCancelPillView: View {
         case .dismissedConfirmation:
             HStack(spacing: 5) {
                 Image(systemName: "checkmark")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.system(size: 9, weight: .semibold)) // design-token-exception: checkmark glyph sized to the 11.5pt pill label, as in the stop pill
                 Text(L10n.t("overlay.mainCancel.replyDismissed"))
                     .lineLimit(1)
                     .fixedSize()
             }
             .font(.system(size: 11.5, weight: .medium))
             .foregroundStyle(Color(hex: "#CFE1FF").opacity(0.75))
-            .padding(.horizontal, 11)
+            .padding(.horizontal, 11) // design-token-exception: same fixed inset as the stop pill beside it; the cursor overlay does not follow HUD text scale
             .frame(minHeight: 26)
             .background(Capsule(style: .continuous).fill(Color(hex: "#0A1423").opacity(0.55)))
             .overlay(Capsule(style: .continuous).strokeBorder(Color(hex: "#CFE1FF").opacity(0.22), lineWidth: 0.8))
@@ -163,7 +163,7 @@ struct PickyMainCancelPillView: View {
                     .lineLimit(1)
                     .fixedSize()
             }
-            .font(.system(size: 11.5, weight: .medium))
+            .font(.system(size: 11.5, weight: .medium)) // design-token-exception: same fixed 11.5pt label as the stop pill; the cursor overlay does not follow HUD text scale
             .foregroundStyle(Color(hex: "#CFE1FF").opacity(0.75))
         }
     }

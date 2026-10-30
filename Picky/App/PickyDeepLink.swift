@@ -159,4 +159,14 @@ final class PickyDeepLinkDispatcher {
         }
         return true
     }
+
+    /// Opens the first `[label](picky://...)` link of an assistant reply as a
+    /// side effect of the reply (no click needed): as soon as the message lands,
+    /// the panel routes to the matching settings or tab. The agent is told to
+    /// emit at most one such link per response, so only the first is taken.
+    func handleFirstLink(inAssistantMessage message: PickyMainAgentMessage) {
+        guard message.role == .assistant,
+              let url = PickyDeepLink.firstMarkdownLinkURL(in: message.text) else { return }
+        handle(url)
+    }
 }

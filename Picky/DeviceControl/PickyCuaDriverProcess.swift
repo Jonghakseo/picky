@@ -42,9 +42,6 @@ struct PickyCuaDriverLaunchPlan: Equatable {
         arguments = [
             "serve", "--embedded", "--socket", socketPath, "--no-overlay", "--no-permissions-gate",
             "--host-bundle-id", hostBundleID,
-            // Picky is the trusted launcher: the executor asks the user before it attaches to a signed-in
-            // Chromium window (plan decision 11), so the engine may attach to an existing profile.
-            "--grant", "existing-profile",
             // The daemon reads its stdin and exits on EOF, so it ends with Picky even if Picky crashes.
             "--parent-liveness-stdio",
         ]
@@ -70,9 +67,6 @@ struct PickyCuaDriverLaunchPlan: Equatable {
 @MainActor
 final class PickyCuaDriverProcess: PickyCuaDriverCalling {
     nonisolated static let defaultIdleTimeout: TimeInterval = 5 * 60
-    /// While the engine holds a connection to the user's own browser it stays this long, the time Cua keeps that
-    /// connection idle. Chrome asks the user again for every new connection, and a new child is a new connection.
-    nonisolated static let userBrowserIdleTimeout: TimeInterval = 30 * 60
     private static let startupTimeout: TimeInterval = 8
     private static let startupPollInterval: Duration = .milliseconds(100)
 
@@ -80,7 +74,6 @@ final class PickyCuaDriverProcess: PickyCuaDriverCalling {
     private let supportRoot: URL
     private let hostBundleID: String
     private let idleTimeout: TimeInterval
-    private let userBrowserIdleTimeout: TimeInterval
     private let logger = PickyLog.logger(.agentClient)
 
     private var process: Process?
@@ -91,8 +84,6 @@ final class PickyCuaDriverProcess: PickyCuaDriverCalling {
     private var idleTask: Task<Void, Never>?
     private var startTask: Task<PickyCuaDriverLaunchPlan, Error>?
     private var inFlightCalls = 0
-    /// The running child attached to the user's own browser (`browser_prepare` with a strategy).
-    private var holdsUserBrowser = false
     /// Counts child starts. A new child has none of the old one's sessions, windows, or snapshots, so a
     /// run that sees this change knows everything it learned from the engine is gone.
     private(set) var engineGeneration = 0
@@ -101,14 +92,12 @@ final class PickyCuaDriverProcess: PickyCuaDriverCalling {
         locate: @escaping () -> URL? = { PickyCuaDriverLocator.locate() },
         supportRoot: URL = PickyAppSupport.defaultRoot(),
         hostBundleID: String = Bundle.main.bundleIdentifier ?? "com.jonghakseo.picky",
-        idleTimeout: TimeInterval = PickyCuaDriverProcess.defaultIdleTimeout,
-        userBrowserIdleTimeout: TimeInterval = PickyCuaDriverProcess.userBrowserIdleTimeout
+        idleTimeout: TimeInterval = PickyCuaDriverProcess.defaultIdleTimeout
     ) {
         self.locate = locate
         self.supportRoot = supportRoot
         self.hostBundleID = hostBundleID
         self.idleTimeout = idleTimeout
-        self.userBrowserIdleTimeout = userBrowserIdleTimeout
     }
 
     var isEngineAvailable: Bool { locate() != nil }
@@ -140,21 +129,12 @@ final class PickyCuaDriverProcess: PickyCuaDriverCalling {
             logger.error("Cua driver was not running at call time (\(detail, privacy: .public)); restarting once")
             let restarted = try await ensureRunning()
             result = try await PickyCuaDriverClient(socketPath: restarted.socketPath).call(tool, arguments: arguments, timeout: timeout)
-            noteBrowser(from: result, tool: tool, arguments: arguments, plan: restarted)
             return result
         }
-        noteBrowser(from: result, tool: tool, arguments: arguments, plan: plan)
         return result
     }
 
-    /// A browser the engine launched outlives a killed engine, so its pid is kept until it is known gone.
-    /// An attachment to the user's own browser (`strategy`) launched nothing, and its pid is the user's browser.
-    private func noteBrowser(from result: PickyCuaToolResult, tool: String, arguments: [String: JSONValue], plan: PickyCuaDriverLaunchPlan) {
-        if tool == "browser_prepare", arguments["strategy"] != nil, !result.isError { holdsUserBrowser = true }
-        guard tool == "browser_prepare", arguments["strategy"] == nil, !result.isError, let pid = result.int("prepared_pid") else { return }
-        orphanReaper(for: plan).record(pid: pid)
-    }
-
+    /// Isolated Chromes an older Picky launched outlive a killed engine; their recorded pids are cleared at start and stop.
     private func orphanReaper(for plan: PickyCuaDriverLaunchPlan) -> PickyCuaBrowserOrphanReaper {
         PickyCuaBrowserOrphanReaper(recordURL: plan.telemetryHome.appendingPathComponent(PickyCuaDriverLaunchPlan.browserRecordFileName))
     }
@@ -231,8 +211,7 @@ final class PickyCuaDriverProcess: PickyCuaDriverCalling {
     private func scheduleIdleStop() {
         idleTask?.cancel()
         guard isRunning else { return }
-        let timeout = holdsUserBrowser ? max(idleTimeout, userBrowserIdleTimeout) : idleTimeout
-        idleTask = Task { @MainActor [weak self] in
+        idleTask = Task { @MainActor [weak self, timeout = idleTimeout] in
             try? await Task.sleep(for: .seconds(timeout))
             guard !Task.isCancelled, let self, self.inFlightCalls == 0 else { return }
             self.logger.notice("Cua driver idle for \(Int(timeout), privacy: .public)s; stopping")
@@ -271,7 +250,6 @@ final class PickyCuaDriverProcess: PickyCuaDriverCalling {
         idleTask = nil
         guard let child = process else { return nil }
         process = nil
-        holdsUserBrowser = false
         // Closing the pipe is the engine's own "parent gone" signal; SIGTERM covers a build that predates it.
         try? livenessPipe?.fileHandleForWriting.close()
         livenessPipe = nil

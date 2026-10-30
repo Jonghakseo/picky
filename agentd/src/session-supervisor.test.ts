@@ -5236,9 +5236,9 @@ describe("SessionSupervisor", () => {
       expect(requested).toEqual(["app-q-1"]);
       expect(supervisor.mainPendingExtensionUi()).toMatchObject({ id: "app-q-1" });
 
-      await supervisor.answerMainExtensionUi("app-q-1", { answers: [{ choice: "allowTask" }] });
+      await supervisor.answerMainExtensionUi("app-q-1", { answers: [{ choice: "allow" }] });
 
-      await expect(answer).resolves.toEqual({ answers: [{ choice: "allowTask" }] });
+      await expect(answer).resolves.toEqual({ answers: [{ choice: "allow" }] });
       expect(settled).toEqual(["app-q-1"]);
       expect(supervisor.mainPendingExtensionUi()).toBeUndefined();
       expect(mainRuntime.handle?.extensionUiAnswers).toEqual([]);

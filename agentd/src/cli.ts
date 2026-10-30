@@ -5,6 +5,7 @@ import { readCliCallerContext } from "./cli/caller-context.js";
 import { awaitTerminalAfterAck, matchExternalEntryAck, matchMainReplyForContext, printAck, printWaitResult, type ExternalEntryAck } from "./cli/external-entry.js";
 import { PickyCliExitError, resolveCwdOption, runPickleCreate, type PickleCreateOptions } from "./cli/pickle-create-cli.js";
 import { DEVICE_EXIT, DeviceControlInputError, executeDeviceRun, executeDeviceStatus, loadDeviceRunInput, snapshotRunInput } from "./cli/device-control-cli.js";
+import { CHROME_COMMANDS, ChromeCommandError, chromeErrorExitCode, executeChromeCommand } from "./cli/chrome-cli.js";
 import { sendCommand, sendCommandAndWaitForReply, PickyCliConnectionError, PickyCliServerError, PickyCliTimeoutError } from "./cli/ws-client.js";
 import { sliceUtf16Safe } from "./domain/safe-truncate.js";
 import { normalizePickleRenameTitle } from "./domain/session-rename-policy.js";
@@ -158,7 +159,7 @@ Exit codes:
 \`picky device run\` and \`picky device snapshot\` use their own exit codes:
   0   completed
   1   stopped (a step did not do what was asked, or the run could not go on)
-  2   refused (not approved, blocked, or the Picky app is unavailable)
+  2   refused (declined, blocked, turned off, or the Picky app is unavailable)
   64  the request itself is invalid
 `);
 
@@ -812,7 +813,7 @@ Examples:
 
 const device = program
   .command("device")
-  .description("Operate other Mac apps through the running Picky app (accessibility and browser controls). Picky asks the user before it does anything but read.");
+  .description("Operate other Mac apps through the running Picky app, through accessibility. Picky does not ask before it acts; the Operate apps setting and blocked apps still refuse. Google Chrome pages: use picky chrome.");
 
 device
   .command("run")
@@ -824,7 +825,7 @@ device
 The request body is JSON: { "steps": [ ... ], "limits": { "maxDurationMs": 60000 } } (limits is optional, at most 300000).
   { "steps": [ { "op": "snapshot", "app": "com.apple.TextEdit" },
                { "op": "click", "target": { "app": "com.apple.TextEdit", "role": "button", "name": "Save" } } ] }
-Steps (at most 32), with their fields (? is optional; unknown fields are rejected). scroll and hover run without asking:
+Steps (at most 32), with their fields (? is optional; unknown fields are rejected). Only confirm asks the user:
   snapshot  app, window?, query?, max?
   read      target
   wait_for  target, gone?, value?, timeoutMs?
@@ -834,23 +835,17 @@ Steps (at most 32), with their fields (? is optional; unknown fields are rejecte
   type      target, text, replace?, timeoutMs?, optional?
   key       app, window?, combo (for example enter, cmd+s)
   menu      app, path (for example ["File", "Export as PDF\u2026"])
-  open      url (Picky's own browser window), app (launch it), or url with a browser app and window? (the
-            tab in front of the user's signed-in window goes to the address)
+  open      app (launch it)
   confirm   label
-  dialog    app, window?, action (accept | dismiss), text? (answers a web page's alert, confirm, or prompt)
-  upload    target, files (absolute paths; a row marked [upload], or in Picky's window a button that opens a
-            file picker; asks the user with the file names every time)
-  scroll    target (a row marked [scroll]) or app and window?, direction (up | down | left | right), amount?
-  hover     target (a web button or link)
+  scroll    target (the area to scroll) or app and window?, direction (up | down | left | right), amount?
 A target is a ref copied from a snapshot ({ "ref": "w<window>:s<snapshot>:<row>" }) or
 { "app", "window"?, "role"?, "name"?, "nameContains"?, "id"?, "index"? }. A row with no name of its own is named by the text
 inside it, so target it with nameContains. To open a list item, click it and then send key enter; use "action": "open" only if that does not work.
-A snapshot's first line names the window: window <id> "<title>" and, for a web page, its address. A window field takes
-that id too, which keeps naming the same window when its title changes with the tab in front.
-A run that ends with an input prints the window's new state, and open with a url waits for the page and prints it:
-do not snapshot again just to check.
-Inside a Picky session (PICKY_CLI_CONTEXT set), the main agent included, the approval names that session; elsewhere every run asks.
-Run it in the foreground (bash without runInBackground, not bash_async) with a bash timeout of at least 200 seconds: the user may be asked first.
+A snapshot's first line names the window: window <id> "<title>". A window field takes that id too, which keeps naming
+the same window when its title changes.
+A run that ends with an input prints the window's new state: do not snapshot again just to check.
+Picky does not ask before a step runs. It refuses when Operate apps is turned off (turned_off) or the app is blocked (blocked_target); a confirm step stops the run until the user answers (needs_approval means they declined).
+Run it in the foreground (bash without runInBackground, not bash_async) with a bash timeout of at least 200 seconds: a confirm step may wait for the user.
 `)
   .action((options: { file?: string; stdin?: boolean; json?: boolean }) => runDeviceCommand(async () => {
     await executeDeviceRun(await loadDeviceRunInput(options), options.json);
@@ -860,7 +855,7 @@ device
   .command("snapshot")
   .description("Read one window of an app as compact text with refs, without changing anything.")
   .requiredOption("--app <bundle-id>", "Bundle id of the app, for example com.apple.TextEdit")
-  .option("--window <title-or-id>", "Part of the window title, or the window id a snapshot's first line shows (titles follow the tab in front; the id does not)")
+  .option("--window <title-or-id>", "Part of the window title, or the window id a snapshot's first line shows (a title can change; the id does not)")
   .option("--query <text>", "Keep only the rows that match this text (prefer it: the output is shorter and carries less of the user's screen text)")
   .option("--max <rows>", "Show at most this many rows (default 80)")
   .option("--json", "Print the run result as JSON instead of one line per step")
@@ -873,6 +868,35 @@ device
   .description("Show whether the Picky app is connected for device control. The app reports the engine's state during a run.")
   .option("--json", "Print the status as JSON")
   .action((options: SharedOptions) => runDeviceCommand(() => executeDeviceStatus(options.json)));
+
+const chrome = program
+  .command("chrome [command] [args...]")
+  .description("Operate web pages in the user's own Google Chrome (tabs by page id) through Picky's Chrome connection. Picky does not ask before a command runs; the Operate apps setting and blocked apps still refuse. Not for Safari or other browsers: use picky device there.")
+  .allowUnknownOption(true)
+  .helpOption(false)
+  .addHelpText("after", `
+Commands (picky chrome <command> --help prints its own options):
+  ${[...CHROME_COMMANDS].join(", ")}
+  upload_file <pageId> <uid> <files..> sends files from this Mac to the page; paths in hidden folders, key stores, and browser profiles are refused.
+  status, stop, start (reconnect to Chrome)
+Start with list_pages --query <text> (only the matching tabs are printed), then take_snapshot <pageId>; act on uids from the newest snapshot. new_page <url> [--background] opens a tab.
+To wait for a page to change, take a new snapshot. To fill several fields, repeat fill. Other answers show only the tab they are about.
+The first connection needs Chrome 144+ with chrome://inspect/#remote-debugging turned on, and the user presses Allow once.
+Run it in the foreground (not bash_async) with a bash timeout of at least 200 seconds: the first connection waits for the user to press Allow in Chrome.
+`)
+  .action((command: string | undefined, args: string[]) => runWithErrorHandling(async () => {
+    // The help option is off so that `picky chrome <command> --help` reaches the engine; the command's own help is here.
+    if (command === undefined || ["--help", "-h", "help"].includes(command)) {
+      chrome.outputHelp();
+      return;
+    }
+    try {
+      await executeChromeCommand(command, args);
+    } catch (error) {
+      if (error instanceof ChromeCommandError) fail(error.message, chromeErrorExitCode(error));
+      throw error;
+    }
+  }));
 
 program
   .command("pickle-steer <session-id> <text>")

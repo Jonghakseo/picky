@@ -2,10 +2,10 @@
 //  PickyHubDeviceControlSettingsCard.swift
 //  Picky
 //
-//  The two device control choices that belong to the user (docs/device-control-design.md 8.8):
-//  whether the main agent and Pickles may operate apps without asking, and which apps Picky
-//  never operates. The card is hidden while the built-in tool is off, because nothing here
-//  would apply.
+//  The device control choice that belongs to the user (docs/device-control-design.md 8.8, 8.10):
+//  which apps Picky never operates. Picky does not ask before it operates an app or a Chrome
+//  page, so this block list is the only per-app control. The card is hidden while the built-in
+//  tool is off, because nothing here would apply.
 //
 
 import AppKit
@@ -37,21 +37,6 @@ struct PickyHubDeviceControlSettingsCard: View {
     var body: some View {
         if !settingsViewModel.settings.disabledBuiltinTools.contains(.deviceControl) {
             PickyHubSettingsCard("settings.deviceControl.title") {
-                PickyHubSettingsRow(
-                    title: "settings.deviceControl.alwaysAllow.title",
-                    detail: "settings.deviceControl.alwaysAllow.detail"
-                ) {
-                    Toggle(L10n.t("settings.deviceControl.alwaysAllow.title"), isOn: Binding(
-                        get: { settingsViewModel.settings.deviceControlAlwaysAllow },
-                        set: { allowed in
-                            settingsViewModel.settings.deviceControlAlwaysAllow = allowed
-                            settingsViewModel.save()
-                        }
-                    ))
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .tint(PickyHubTheme.Colors.action)
-                }
                 PickyHubSettingsRowContent(showsDivider: false) {
                     blockedApps
                 }

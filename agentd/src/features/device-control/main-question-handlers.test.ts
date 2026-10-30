@@ -33,10 +33,10 @@ describe("main question command handlers", () => {
     const { handlers, sent, answer } = harness();
 
     const pending = handlers.askMainQuestion(ask());
-    answer({ answers: [{ choice: "allowAlways" }] });
+    answer({ answers: [{ choice: "allow" }] });
     await pending;
 
-    expect(sent).toEqual([{ type: "mainQuestionAnswered", commandId: "cmd-ask", requestId: "q-1", value: { answers: [{ choice: "allowAlways" }] } }]);
+    expect(sent).toEqual([{ type: "mainQuestionAnswered", commandId: "cmd-ask", requestId: "q-1", value: { answers: [{ choice: "allow" }] } }]);
   });
 
   it("withdraws the question when the asking socket closes, and stops listening once it is answered", async () => {

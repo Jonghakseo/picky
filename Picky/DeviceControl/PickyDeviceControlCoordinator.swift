@@ -3,7 +3,7 @@
 //  Picky
 //
 //  Composition root for device control in the app: the engine process, the executor, and the
-//  approval, presentation, and intervention pieces it needs. The router hands requests to
+//  `confirm` question, presentation, and intervention pieces it needs. The router hands requests to
 //  `handle`; the coordinator never talks to agentd itself.
 //
 
@@ -15,8 +15,6 @@ final class PickyDeviceControlCoordinator {
     let process: PickyCuaDriverProcess
     let executor: PickyDeviceControlExecutor
     private let approvalPresenter: PickyDeviceControlApprovalPresenter
-    /// "Allow for this task" answers live here, so they outlast one executor run and vanish with the app.
-    private let grants = PickyDeviceControlTaskGrants()
 
     init(
         activity: PickyMainAgentActivityStore,
@@ -24,7 +22,6 @@ final class PickyDeviceControlCoordinator {
         questionPanel: @escaping () -> PickyMainQuestionPanelManager?,
         isGuideActive: @escaping () -> Bool = { false },
         userSettings: PickyDeviceControlSettingsAccess = .standard,
-        mainAgentName: @escaping () -> String = { PickyMainAgentNamePolicy.defaultName },
         mainQuestions: PickyDeviceControlMainQuestionAsking? = nil,
         process: PickyCuaDriverProcess? = nil
     ) {
@@ -39,9 +36,7 @@ final class PickyDeviceControlCoordinator {
             intervention: PickyDeviceControlInterventionMonitor(),
             isEngineAvailable: { [process] in process.isEngineAvailable },
             isGuideActive: isGuideActive,
-            userSettings: userSettings,
-            grants: grants,
-            mainAgentName: mainAgentName
+            userSettings: userSettings
         )
     }
 

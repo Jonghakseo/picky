@@ -39,10 +39,7 @@ struct PickyDeviceControlLocatedWindow {
     var windowID: Int
     var title: String
     var bundleID: String
-    var route: PickyDeviceControlRoute
     var frame: CGRect?
-    /// A window of the user's own Chromium browser, reached by attaching to its signed-in profile.
-    var isUserBrowser = false
 }
 
 struct PickyDeviceControlTrackedWindow {
@@ -50,14 +47,10 @@ struct PickyDeviceControlTrackedWindow {
     var snapshotID: String
     var elements: [PickyDeviceControlElement]
     var truncated: Bool
-    /// Whole-tree text for change detection (accessibility route only).
+    /// Whole-tree text for change detection.
     var contentSignature: String? = nil
     /// Unnumbered text rows; readable and waitable, never a target for input.
     var textRows: [PickyDeviceControlElement] = []
-    /// `p<n>` for a browser read; the ref the engine wants is `p<n>:<row>`.
-    var browserSnapshotNumber: Int?
-    /// The page's address, for a browser read.
-    var url: String? = nil
 }
 
 /// The window state an input step's grading re-read ended with, kept so a run that ends on that step can show it.
@@ -65,18 +58,6 @@ struct PickyDeviceControlLastInput {
     var index: Int
     var located: PickyDeviceControlLocatedWindow
     var after: PickyDeviceControlTrackedWindow?
-}
-
-/// One bound browser window. A Picky window is the isolated profile `open url` launches; a user window is
-/// the user's own signed-in browser window. Both outlive the run that bound them (`browserIdleLifetime`).
-struct PickyDeviceControlBrowserSession {
-    enum Kind { case picky, user }
-    var kind: Kind
-    var label: String
-    var pid: Int
-    var windowID: Int
-    var targetID: String
-    var tabID: String
 }
 
 /// The front app recorded just before an input step was dispatched, when that step's target was not in front.
@@ -92,14 +73,7 @@ struct PickyDeviceControlPendingFront {
 final class PickyDeviceControlRun {
     let request: PickyDeviceControlRequest
     let nativeSession: String
-    let browserSessionLabel: String
-    /// The engine session the caller's windows of the user's own browser are bound in.
-    let userBrowserLabel: String
-    var startedUserBrowserSession = false
-    /// User browser windows bound in this run, so each run reads the tab the user has in front now.
-    var boundUserWindows: Set<Int> = []
     var deadline: TimeInterval
-    var approved = false
     /// The user's settings as they were when the run began.
     let settings: PickyDeviceControlUserSettings
     /// What is left of the whole run's allowance for waiting on the user's answers.
@@ -122,8 +96,6 @@ final class PickyDeviceControlRun {
         self.settings = settings
         let id = request.caller.sessionId ?? "external"
         nativeSession = "picky-\(id)"
-        browserSessionLabel = "picky-\(id)-browser"
-        userBrowserLabel = "picky-\(id)-chrome"
         deadline = started + TimeInterval(request.limits.maxDurationMs) / 1000
     }
 }

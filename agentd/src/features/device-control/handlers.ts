@@ -17,7 +17,7 @@ export interface DeviceControlFeatureContext {
   deviceControl: Pick<DeviceControlBroker, "request" | "complete" | "appConnected">;
   /** Throws when the context does not name a live session of this daemon (`validatePickyCliContext`). */
   validateCallerContext: (context: PickyCliCallerContext) => void;
-  /** The session's title, when this daemon knows it. The app words and shortens it for the approval panel. */
+  /** The session's title, when this daemon knows it. Sent with the request; the app no longer shows it in a card (design 8.10). */
   sessionLabel: (sessionId: string) => string | undefined;
   /** The caller session's current task number (`pickyCliCallerTurn`); `undefined` before its first run. */
   callerTurn: (context: PickyCliCallerContext) => number | undefined;
@@ -60,8 +60,8 @@ export function deviceControlCommandHandlers(ctx: DeviceControlFeatureContext): 
 /**
  * The caller is decided here, never by the client. A CLI run that carries a context this daemon
  * confirms is a desktop caller named after its session, or a remote one while that session's current turn came
- * from the phone (the app then asks its approval through the main agent's question instead of its own panel);
- * anything else is external and carries no label or turn, so the app words it in the user's language. The turn is the session's own count of agent
+ * from the phone (the app then poses a `confirm` question through the main agent's question instead of its own panel);
+ * anything else is external and carries no label or turn. The turn is the session's own count of agent
  * runs, never a client's claim.
  */
 function resolveCaller(ctx: DeviceControlFeatureContext, callerContext: PickyCliCallerContext | undefined): DeviceControlCaller {

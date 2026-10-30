@@ -18,8 +18,10 @@
       { "op": "read", "target": { "ref": "w123:s00000002:9" } },
       { "op": "key", "app": "com.apple.TextEdit", "window": "Untitled", "combo": "cmd+s" },
       { "op": "menu", "app": "com.apple.TextEdit", "path": ["File", "Export as PDF…"] },
-      { "op": "open", "url": "https://example.com/signup" },
+      { "op": "scroll", "target": { "ref": "w123:s00000001:4" }, "direction": "down", "amount": 2 },
       { "op": "open", "app": "com.apple.TextEdit" },
+      { "op": "authorize", "app": "com.google.Chrome", "files": ["/Users/me/report.pdf"] },
+      { "op": "authorize", "app": "com.google.Chrome" },
       { "op": "confirm", "label": "Press Sign up" }
     ],
     "limits": { "maxDurationMs": 60000 }

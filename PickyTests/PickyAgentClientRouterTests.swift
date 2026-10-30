@@ -826,7 +826,7 @@ struct PickyAgentClientRouterTests {
         var observed: PickyDeviceControlRequestedEvent?
         router.deviceControlHandler = { event in
             observed = event
-            return .refused(next: .needsApproval, detail: "The user did not allow this run.")
+            return .refused(next: .turnedOff, detail: "Device control is turned off in Picky settings.")
         }
 
         await router.connect()
@@ -839,7 +839,7 @@ struct PickyAgentClientRouterTests {
         #expect(observed?.requestId == "device-control-7")
         #expect(completion.requestId == "device-control-7")
         let result = try JSONDecoder().decode(PickyDeviceControlRunResult.self, from: JSONEncoder().encode(try #require(completion.result)))
-        #expect(result.status == .refused && result.steps.first?.next == .needsApproval)
+        #expect(result.status == .refused && result.steps.first?.next == .turnedOff)
         #expect(primary.sentCommands.first { $0.type == .registerAppCapabilities }?.capabilities?.contains("deviceControl") == true)
     }
 
@@ -853,7 +853,7 @@ struct PickyAgentClientRouterTests {
         defer { listener.cancel() }
 
         let question = PickyDeviceControlApprovalPresenter.request(
-            for: PickyDeviceControlApprovalRequest(kind: .operate, callerLabel: "Picky", appNames: [], isSessionCaller: true, isRemote: true),
+            for: PickyDeviceControlApprovalRequest(kind: .confirm(label: "Go"), isRemote: true),
             id: "q-9", sessionId: "picky"
         )
         let waiting = Task { await router.mainQuestions.ask(question) }
@@ -863,11 +863,11 @@ struct PickyAgentClientRouterTests {
         let payload: [String: Any] = [
             "protocolVersion": pickyAgentProtocolVersion, "id": "event-1", "type": "mainQuestionAnswered",
             "timestamp": "2026-10-25T00:00:00.000Z", "commandId": command.id, "requestId": "q-9",
-            "value": ["value": ["decision": "allowTask"]],
+            "value": ["value": ["decision": "allow"]],
         ]
         let envelope = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: JSONSerialization.data(withJSONObject: payload))
         primary.emit(.protocolEvent(envelope))
-        #expect(await waiting.value == .object(["value": .object(["decision": .string("allowTask")])]))
+        #expect(await waiting.value == .object(["value": .object(["decision": .string("allow")])]))
         #expect(!broadcast.contains { if case .mainQuestionAnswered = $0 { true } else { false } })
     }
 

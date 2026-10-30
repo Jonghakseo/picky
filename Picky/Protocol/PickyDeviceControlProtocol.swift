@@ -71,25 +71,19 @@ enum PickyDeviceControlTarget: Codable, Equatable, Sendable {
 }
 
 enum PickyDeviceControlOp: String, Codable, Equatable, Sendable {
-    case snapshot, read, waitFor = "wait_for", expect, click, set, type, key, menu, open, confirm, dialog, upload, scroll, hover
+    case snapshot, read, waitFor = "wait_for", expect, click, set, type, key, menu, open, confirm, scroll, authorize
 
-    /// Operations that send something into another app. Everything else only looks.
+    /// Operations that send something into another app. Everything else only looks; `authorize` only checks.
     var isInput: Bool {
         switch self {
-        case .click, .set, .type, .key, .menu, .open, .dialog, .upload, .scroll, .hover: true
-        case .snapshot, .read, .waitFor, .expect, .confirm: false
+        case .click, .set, .type, .key, .menu, .open, .scroll: true
+        case .snapshot, .read, .waitFor, .expect, .confirm, .authorize: false
         }
     }
-
-    /// Inputs that only move the view (scroll, hover) change nothing the user keeps, so they run without asking,
-    /// like looking. Every other input waits for the run's approval.
-    var needsApproval: Bool { isInput && self != .scroll && self != .hover }
 }
 
-/// `click` takes press, open, confirm, or show_menu; `dialog` takes accept or dismiss. The daemon checks which op
-/// may carry which.
 enum PickyDeviceControlClickAction: String, Codable, Equatable, Sendable {
-    case press, open, confirm, showMenu = "show_menu", accept, dismiss
+    case press, open, confirm, showMenu = "show_menu"
 }
 
 enum PickyDeviceControlScrollDirection: String, Codable, Equatable, Sendable {
@@ -115,7 +109,6 @@ struct PickyDeviceControlStep: Codable, Equatable, Sendable {
     var replace: Bool?
     var combo: String?
     var path: [String]?
-    var url: String?
     var label: String?
     var files: [String]?
     var direction: PickyDeviceControlScrollDirection?
@@ -138,7 +131,6 @@ struct PickyDeviceControlStep: Codable, Equatable, Sendable {
         replace: Bool? = nil,
         combo: String? = nil,
         path: [String]? = nil,
-        url: String? = nil,
         label: String? = nil,
         files: [String]? = nil,
         direction: PickyDeviceControlScrollDirection? = nil,
@@ -160,7 +152,6 @@ struct PickyDeviceControlStep: Codable, Equatable, Sendable {
         self.replace = replace
         self.combo = combo
         self.path = path
-        self.url = url
         self.label = label
         self.files = files
         self.direction = direction

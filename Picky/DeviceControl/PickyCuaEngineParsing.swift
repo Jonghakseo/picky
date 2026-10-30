@@ -53,15 +53,6 @@ struct PickyCuaWindowState: Equatable, Sendable {
     var textRows: [PickyDeviceControlElement] = []
 }
 
-struct PickyCuaBrowserState: Equatable, Sendable {
-    /// `p<n>` snapshot number; rows are the indices after the colon.
-    var snapshotNumber: Int
-    var elements: [PickyDeviceControlElement]
-    var complete: Bool
-    var title: String?
-    var url: String?
-}
-
 enum PickyCuaEngineParsing {
     static func windows(from result: PickyCuaToolResult) -> [PickyCuaWindowInfo] {
         (result.structured["windows"]?.arrayValue ?? []).compactMap { item in
@@ -199,45 +190,6 @@ enum PickyCuaEngineParsing {
         )
     }
 
-    /// `get_browser_state` with `snapshot_format: "semantic_v2"`: action refs and content refs, one row space.
-    static func browserState(from result: PickyCuaToolResult) -> PickyCuaBrowserState? {
-        let snapshot = result.structured["snapshot"]
-        guard let id = snapshot?["id"]?.stringValue, id.hasPrefix("p"), let number = Int(id.dropFirst()) else { return nil }
-        var elements: [PickyDeviceControlElement] = []
-        for key in ["refs", "content_refs"] {
-            for item in result.structured[key]?.arrayValue ?? [] {
-                guard let ref = item["ref"]?.stringValue, let colon = ref.lastIndex(of: ":"),
-                      let row = Int(ref[ref.index(after: colon)...]) else { continue }
-                let native = item["role"]?.stringValue ?? ""
-                let role = PickyDeviceControlRoleMap.role(forNative: native)
-                let states = item["states"]
-                var isChecked: Bool?
-                if let checked = states?["checked"] {
-                    isChecked = checked.boolValue ?? (checked.stringValue == "true")
-                }
-                if role == .menuitem, let selected = states?["selected"]?.boolValue { isChecked = selected }
-                elements.append(PickyDeviceControlElement(
-                    row: row,
-                    nativeRole: native,
-                    role: role,
-                    name: nonEmpty(item["name"]?.stringValue),
-                    value: nonEmpty(item["value"]?.stringValue),
-                    isEnabled: states?["disabled"]?.boolValue != true,
-                    isChecked: role == .checkbox || role == .radio ? isChecked : nil,
-                    actions: (item["actions"]?.arrayValue ?? []).compactMap(\.stringValue)
-                ))
-            }
-        }
-        elements.sort { $0.row < $1.row }
-        let page = result.structured["page"]
-        return PickyCuaBrowserState(
-            snapshotNumber: number,
-            elements: elements,
-            complete: snapshot?["complete"]?.boolValue ?? true,
-            title: page?["title"]?.stringValue,
-            url: page?["url"]?.stringValue
-        )
-    }
 
     static let windowNotKeyCode = "window_not_key"
 
@@ -256,10 +208,6 @@ enum PickyCuaEngineParsing {
         return focused
     }
 
-    /// Snapshot ids in refs follow the contract's `s` plus eight hex digits; browser snapshots reuse the page number.
-    static func browserSnapshotID(number: Int) -> String {
-        "s" + String(format: "%08x", number)
-    }
 
     private static func nonEmpty(_ text: String?) -> String? {
         guard let text, !text.isEmpty else { return nil }

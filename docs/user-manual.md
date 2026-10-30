@@ -1303,7 +1303,7 @@ Alpha builds do not expose Sparkle updates; install the next trusted alpha packa
 
 When a saved change needs a fresh process (currently the effective `PI_CODING_AGENT_DIR` for running Picky/Pi sessions), Settings shows **Restart Picky to apply these changes.** with **Restart**, so you don't have to reopen Picky yourself.
 
-**Operate apps** appears while the **Operate apps** built-in tool is on. It holds **Operate without asking** and **Apps Picky won't operate** ([16.3](#163-settings)).
+**Operate apps** appears while the **Operate apps** built-in tool is on. It holds **Apps Picky won't operate** ([16.3](#163-settings)).
 
 **Diagnostics** holds **Main-thread watchdog** (records a diagnostic signal when the app becomes unresponsive), **Manage picky command** (see [Picky shell command](#picky-shell-command-advanced-and-diagnostics)), and **Reset work classifications**. Resetting classifications asks for confirmation and affects only the locally stored work-classification data; it does not delete Pickles or their conversation history.
 
@@ -1455,29 +1455,31 @@ To find what to press, Picky reads the app's window as text, such as button name
 ### 16.1 Who operates apps
 
 - **Picky** (the main agent) operates apps itself when you ask it to do something in one, even when that takes several steps. It doesn't hand this to a Task, and Tasks can't operate apps. When you ask how or where to do something instead, Picky guides you through it ([6.2](#62-step-by-step-guides)). When a file, a command-line tool, or a web API can do the job, Picky uses that first.
-- **Pickles** and **Pi in your terminal** use the same `picky device` command. They learn how from the **Picky app control skill**; install it from **Hub → Plugins → Skills**.
-- Web pages open in a separate Chrome window that Picky starts with an empty profile, without your Chrome sign-ins, cookies, or extensions; it closes when that operation finishes. Picky does not use your own Chrome, Edge, or Brave windows. Other apps, including browsers such as Safari, are operated in your own windows.
+- **Pickles** and **Pi in your terminal** use the same `picky device` and `picky chrome` commands. They learn how from the **Picky app control skill** and the **Picky Chrome skill**; install them from **Hub → Plugins → Skills**.
+- Pages in Google Chrome are operated in your own Chrome, signed in as you are, through Chrome's remote debugging. Turn it on once at `chrome://inspect/#remote-debugging`. The first time Picky connects, Chrome asks you to allow it; the connection stays while Picky runs. Picky does other work in a new tab and leaves the tab you are on alone, unless the task is about that page.
+- To find the right page, Picky reads the titles and addresses of the matching tabs and the page as text, and sends them to your AI service, the same way it sends screen context.
+- Pages in Microsoft Edge and Brave are not operated. Other apps, including Safari, are operated in your own windows.
 - Picky can operate the app in front too. Bringing that app forward yourself, or an app coming forward on its own (opening a chat window, for example), does not stop Picky.
 - If one of Picky's clicks or keys brings the app it is operating in front of the app you were using, Picky puts your app back in front, unless you clicked, typed, or switched apps in the meantime. Opening an app or a web page on purpose is left as it is.
 - Picky runs one operation at a time on this Mac. A request that arrives meanwhile is turned away, and the agent can try again later.
 
-### 16.2 Asking first
+### 16.2 What stops Picky
 
-Reading an app never asks. The first click, typing, or menu choice in a request asks first, in the question panel on the Mac, with a title such as **Picky asked to operate TextEdit**:
+Picky does not ask before it operates an app or a Chrome page. A click, typing, a menu choice, going to an address, and uploading a file all run as soon as the agent sends them, for Picky, Pickles, Pi in your terminal, and requests you sent from your phone. The agent is the one who decides, so ask for what you want done.
 
-- For Picky and Pickles, the choices are **Allow for this task**, **Always allow**, and **Deny**. **Allow for this task** lasts until the current request finishes, and the next request asks again. **Always allow** turns on **Operate without asking** ([16.3](#163-settings)).
-- For Pi in a terminal, the choices are **Allow once** and **Deny**, every time. **Always allow** does not apply to it.
-- For a request you sent from your phone, Picky asks in the Picky room on the phone, the same way it asks its other questions, and the Mac shows the same question; answer on either. If another question from Picky is already waiting, the request is treated as declined.
-- Picky waits up to about two minutes for an answer. No answer, closing the question, or **Deny** all mean no, and the agent is told not to try again.
-- A step the agent marks for confirmation, such as the final **Submit**, asks **Continue with this step?** with **Continue** and **Cancel**, even when **Operate without asking** is on.
+Four things still stop it:
+
+- **Operate apps** turned off. Every request is refused and the agents are told so ([16.3](#163-settings)).
+- An app on **Apps Picky won't operate**, and the apps that are always off limits ([16.3](#163-settings)).
+- Files Picky never uploads: files in hidden folders, keychains, browser profiles, and Picky's own data.
+- A step the agent marks for confirmation, such as the final **Submit**. It asks **Continue with this step?** with **Continue** and **Cancel**. For a request you sent from your phone, the question appears in the Picky room on the phone like Picky's other questions, and the Mac shows it too; answer on either. Picky waits up to about two minutes. No answer, closing the question, or **Cancel** all mean no, and the agent is told not to try again.
 
 ### 16.3 Settings
 
 | Setting | Where | Default | Behavior |
 | --- | --- | --- | --- |
 | Operate apps | **Advanced and diagnostics → Pi runtime → Built-in tools** | On | When off, every request to operate an app is refused and the agents are told so. |
-| Operate without asking | **Advanced and diagnostics → Operate apps** | Off | When on, Picky and Pickles operate apps without asking. Steps marked for confirmation and requests from a Pi terminal still ask. |
-| Apps Picky won't operate | **Advanced and diagnostics → Operate apps** | Empty | **Add app…** picks an app from Applications. Picky refuses every request that touches a listed app, even one that only reads it. Listing Google Chrome, Microsoft Edge, or Brave also stops Picky from opening web pages. |
+| Apps Picky won't operate | **Advanced and diagnostics → Operate apps** | Empty | **Add app…** picks an app from Applications. Picky refuses every request that touches a listed app, even one that only reads it. Listing Google Chrome also stops Picky from operating Chrome pages. |
 
 Terminals, password managers, System Settings, Keychain Access, and Picky itself are always off limits, whatever this list says. Picky also refuses keyboard shortcuts that would change the address bar or switch tabs.
 
@@ -1485,7 +1487,7 @@ Terminals, password managers, System Settings, Keychain Access, and Picky itself
 
 - The activity chip near the cursor shows **Operating** with the app's name and the step, such as **Operating TextEdit 4/7**.
 - Before each click, typing, or menu choice, a blue ring marks the element and Picky's cursor flies beside it and presses it; then the action happens. A small ripple spreads from the element when the step worked, and the cursor shakes its head when it didn't. Over several steps the cursor moves from one target to the next, then returns beside your pointer when Picky is done. It appears even when **Show Picky Cursor** is off.
-- Picky never brings a covered window forward. When something else covers the element, the cursor waits at a visible part of that window without a ring; when the window can't be seen at all (minimized, on another Space), nothing moves on screen. Steps in Picky's Chrome window are not shown this way.
+- Picky never brings a covered window forward. When something else covers the element, the cursor waits at a visible part of that window without a ring; when the window can't be seen at all (minimized, on another Space), nothing moves on screen. Steps in Chrome pages are not shown this way.
 - With Reduce Motion on, only the ring appears.
 - If you click in the window Picky is operating, or type while that app is in front, Picky stops before its next step and tells the agent you took over. Picky tells your own clicks and keys apart from the input it sends. Clicking and typing in other apps does not stop it.
 - To stop Picky's own work, use the main agent's **Stop** pill or press Escape twice ([5.1](#51-main-agent-activity-questions-and-cancellation)). To stop a Pickle's work, stop that Pickle.

@@ -3,20 +3,18 @@
   "protocolVersion": "2026-08-25",
   "type": "askMainQuestion",
   "request": {
-    "id": "device-approval-001",
+    "id": "device-confirm-001",
     "sessionId": "picky",
     "method": "askUserQuestion",
-    "title": "Allow Picky to operate Notes?",
+    "title": "Continue with this step?",
     "questions": [
       {
         "id": "decision",
         "type": "radio",
-        "prompt": "Picky wants to type into Notes.",
+        "prompt": "Press Sign up",
         "options": [
-          { "value": "allowOnce", "label": "Allow once" },
-          { "value": "allowTask", "label": "Allow for this task" },
-          { "value": "allowAlways", "label": "Always allow" },
-          { "value": "deny", "label": "Don't allow" }
+          { "value": "allow", "label": "Continue" },
+          { "value": "deny", "label": "Cancel" }
         ],
         "required": true
       }

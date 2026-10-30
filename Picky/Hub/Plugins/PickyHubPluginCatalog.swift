@@ -51,6 +51,7 @@ struct PickyHubPluginMetadata: Equatable {
         ),
         "picky-cli": .init(category: .taskManagement, provider: "Picky", systemImage: "terminal", useCaseKeys: []),
         "picky-device": .init(category: .taskManagement, provider: "Picky", systemImage: "cursorarrow.click", useCaseKeys: []),
+        "picky-chrome": .init(category: .taskManagement, provider: "Picky", systemImage: "globe", useCaseKeys: []),
         "diff-review": .init(category: .development, provider: "@ryan_nookpi", systemImage: "arrow.left.arrow.right.square", useCaseKeys: ["hub.plugins.useCase.diffReview.1", "hub.plugins.useCase.diffReview.2"]),
         "ask-user-question": .init(category: .taskManagement, provider: "@ryan_nookpi", systemImage: "questionmark.bubble", useCaseKeys: ["hub.plugins.useCase.askUserQuestion.1", "hub.plugins.useCase.askUserQuestion.2"]),
         "generative-ui": .init(category: .content, provider: "@ryan_nookpi", systemImage: "rectangle.3.group", useCaseKeys: ["hub.plugins.useCase.generativeUI.1", "hub.plugins.useCase.generativeUI.2"]),
@@ -424,6 +425,7 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
         switch (kind, name) {
         case (.extension, _): ("pickyHandoff", "/handoff-to-picky")
         case (.skill, "picky-device"): ("pickyDevice", "/skill:picky-device")
+        case (.skill, "picky-chrome"): ("pickyChrome", "/skill:picky-chrome")
         default: ("pickyCLI", "/skill:\(name)")
         }
     }

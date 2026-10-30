@@ -45,6 +45,13 @@ struct PickyDeviceControlExecutorTests {
         /// What a restarted engine process would change.
         var engineGeneration = 0
         private(set) var timeouts: [(tool: String, seconds: TimeInterval)] = []
+        /// The user's own Chrome, signed in, with one window. Not attached until a `browser_prepare` with a strategy.
+        var hasUserChrome = false
+        let userChromePID = 5151
+        let userChromeWindowID = 91
+        private(set) var userChromeAttached = false
+        /// How the engine answers the attachment to the user's Chrome.
+        var userChromeAttachRefusal: String?
 
         func count(_ tool: String) -> Int { calls.filter { $0.tool == tool }.count }
 
@@ -59,8 +66,19 @@ struct PickyDeviceControlExecutorTests {
             case "start_session", "end_session":
                 return ok([:])
             case "list_apps":
-                return ok(["apps": .array([.object([
+                var apps: [JSONValue] = [.object([
                     "bundle_id": .string(Self.bundleID), "name": .string("Fixture"), "pid": .number(Double(pid)), "running": .bool(true),
+                ])]
+                if hasUserChrome {
+                    apps.append(.object([
+                        "bundle_id": .string("com.google.Chrome"), "name": .string("Google Chrome"), "pid": .number(Double(userChromePID)), "running": .bool(true),
+                    ]))
+                }
+                return ok(["apps": .array(apps)])
+            case "list_windows" where arguments["pid"]?.intValue == userChromePID:
+                return ok(["windows": .array([.object([
+                    "window_id": .number(Double(userChromeWindowID)), "pid": .number(Double(userChromePID)), "title": .string("Bug reports | Notion"),
+                    "is_on_screen": .bool(true), "layer": .number(0), "z_index": .number(1),
                 ])])])
             case "list_windows":
                 var listed: [JSONValue] = [windowRecord(windowID, title: "Fixture window", zIndex: 1)]
@@ -92,8 +110,14 @@ struct PickyDeviceControlExecutorTests {
                 return ok(["effect": .string("unverifiable")])
             case "launch_app":
                 return ok(["pid": .number(Double(pid))])
+            case "browser_prepare" where arguments["strategy"] != nil:
+                if let code = userChromeAttachRefusal { return refusal(code) }
+                userChromeAttached = true
+                return ok(["action": .string("attached_existing_profile"), "prepared_pid": .number(Double(userChromePID))])
             case "browser_prepare":
                 return ok(["prepared_pid": .number(Double(pid))])
+            case "get_browser_state" where arguments["pid"]?.intValue == userChromePID && !userChromeAttached:
+                return refusal("browser_consent_required")
             case "get_browser_state":
                 return ok([
                     "target_id": .string("target-1"),
@@ -1190,11 +1214,98 @@ struct PickyDeviceControlExecutorTests {
         #expect(reread.seconds == 1)
     }
 
-    @Test func aBrowserSessionIsEndedWithinTheRunsBudgetToo() async throws {
+    @Test func aCancelledRunEndsItsBrowserSessionWithinTheRunsBudget() async throws {
         let h = Harness()
-        _ = await h.makeExecutor().run(request([.init(op: .open, url: "https://example.com/")], maxDurationMs: 4000))
+        let executor = h.makeExecutor()
+        h.world.afterCall = { tool in if tool == "browser_prepare" { executor.cancel() } }
+        _ = await executor.run(request([.init(op: .open, url: "https://example.com/")], maxDurationMs: 4000))
         let end = try #require(h.world.timeouts.last { $0.tool == "end_session" })
         #expect(end.seconds <= 4)
+    }
+
+    // MARK: Browsers
+
+    /// 2026-10-30: `open` and a later `snapshot` ran as two CLI calls, and the second found the window already
+    /// closed. The Picky window now outlives its run.
+    @Test func aPickyBrowserWindowOpenedInOneRunIsReadInTheNext() async throws {
+        let h = Harness()
+        let executor = h.makeExecutor()
+        let opened = await executor.run(request([.init(op: .open, url: "https://example.com/")]))
+        #expect(opened.status == .completed)
+        let read = await executor.run(request([.init(op: .snapshot, app: "com.google.Chrome")]))
+        #expect(read.status == .completed, "\(read.steps)")
+        #expect(read.steps[0].snapshot?.contains("Go") == true)
+        #expect(h.world.count("browser_prepare") == 1)
+        #expect(h.world.count("end_session") == 0)
+    }
+
+    @Test func anIdlePickyBrowserWindowIsClosedWhenTheNextRunStarts() async throws {
+        let h = Harness()
+        let executor = h.makeExecutor()
+        _ = await executor.run(request([.init(op: .open, url: "https://example.com/")]))
+        h.clock.seconds += 301
+        let later = await executor.run(request([.init(op: .snapshot, app: "com.google.Chrome")]))
+        #expect(h.world.calls.contains { $0.tool == "end_session" && $0.args["session"] == .string("picky-pickle-1-browser") })
+        // The window is gone, so Chrome now means the user's own browser, which this fake does not run.
+        #expect(later.steps[0].next == .appUnavailable)
+    }
+
+    /// 2026-10-30: asked to change Notion statuses on the page the user had open, the agent had no way to reach
+    /// that signed-in window. Chromium targets now reach the user's own browser once the user allows it.
+    @Test func theUsersOwnChromeWindowIsAttachedAfterOneApprovalAndOperated() async throws {
+        let h = Harness()
+        h.world.hasUserChrome = true
+        let executor = h.makeExecutor()
+        let go = PickyDeviceControlTarget.selector(.init(app: "com.google.Chrome", role: .button, name: "Go"))
+        let result = await executor.run(request([.init(op: .snapshot, app: "com.google.Chrome"), .init(op: .click, target: go)]))
+        // The fake page does not change on a click, so the step grades as a suspected no-op; it was still sent.
+        #expect(result.steps.count == 2 && result.steps[1].dispatched, "\(result.steps)")
+        #expect(result.steps[0].snapshot?.contains("Go") == true)
+        #expect(h.world.count("browser_click") == 1)
+        // One question covers the attachment and the click.
+        #expect(h.approver.requests.count == 1)
+        let prepare = try #require(h.world.calls.first { $0.tool == "browser_prepare" })
+        #expect(prepare.args["pid"] == .number(Double(h.world.userChromePID)))
+        #expect(prepare.args["window_id"] == .number(Double(h.world.userChromeWindowID)))
+        #expect(prepare.args["strategy"] == .object(["kind": .string("existing_profile")]))
+        #expect(prepare.args["delivery_mode"] == .string("foreground"))
+        #expect(prepare.args["allow_launch"] == nil)
+
+        // A later run reuses the attachment: looking asks nothing and attaches nothing again.
+        let again = await executor.run(request([.init(op: .snapshot, app: "com.google.Chrome")]))
+        #expect(again.status == .completed)
+        #expect(h.approver.requests.count == 1)
+        #expect(h.world.count("browser_prepare") == 1)
+    }
+
+    @Test func decliningTheAttachmentLeavesTheUsersBrowserUntouched() async throws {
+        let h = Harness()
+        h.world.hasUserChrome = true
+        h.approver.allow = false
+        let result = await h.makeExecutor().run(request([.init(op: .snapshot, app: "com.google.Chrome")]))
+        #expect(result.status == .stopped)
+        #expect(result.steps[0].next == .needsApproval)
+        #expect(h.world.count("browser_prepare") == 0)
+    }
+
+    @Test func anAttachmentTheEngineRefusesIsReportedWithItsReason() async throws {
+        let h = Harness()
+        h.world.hasUserChrome = true
+        h.world.userChromeAttachRefusal = "authorization_declined"
+        let result = await h.makeExecutor().run(request([.init(op: .snapshot, app: "com.google.Chrome")]))
+        #expect(result.status == .stopped)
+        #expect(result.steps[0].detail?.contains("could not attach") == true)
+        #expect(result.steps[0].detail?.contains("authorization_declined") == true)
+    }
+
+    @Test func afterOpeningAPickyWindowTheWindowFieldStillReachesTheUsersOwnWindow() async throws {
+        let h = Harness()
+        h.world.hasUserChrome = true
+        let executor = h.makeExecutor()
+        _ = await executor.run(request([.init(op: .open, url: "https://example.com/")]))
+        let result = await executor.run(request([.init(op: .snapshot, app: "com.google.Chrome", window: "Notion")]))
+        #expect(result.status == .completed, "\(result.steps)")
+        #expect(h.world.calls.contains { $0.tool == "browser_prepare" && $0.args["strategy"] != nil })
     }
 
     @Test func inputIsSentWhateverAppIsInFrontAndAnAppComingForwardDoesNotStopTheRun() async throws {

@@ -166,7 +166,7 @@ struct PickyDeviceControlLiveTests {
     }
 
     /// The Picky browser route: `open url` launches an isolated throwaway Chromium profile, and the
-    /// page fixture is operated through CDP. The user's own Chrome is never touched.
+    /// page fixture is operated through CDP. Once that window is open, Chromium targets mean it.
     @Test(.enabled(if: PickyDeviceControlLiveTests.socketPath != nil && PickyDeviceControlLiveTests.environment["PICKY_LIVE_BROWSER_URL"] != nil))
     func operatesAPageInThePickyBrowserThroughARealDaemon() async throws {
         let engine = ExternalDaemonEngine(socketPath: try #require(Self.socketPath))
@@ -181,10 +181,6 @@ struct PickyDeviceControlLiveTests {
         let page = { (role: PickyDeviceControlRole, name: String) in
             PickyDeviceControlTarget.selector(.init(app: chrome, role: role, name: name))
         }
-        // Without an open page the browser route refuses instead of reaching for the user's own Chrome.
-        let noPage = await executor.run(request([.init(op: .snapshot, app: chrome)]))
-        #expect(noPage.steps.first?.next == .correctRequest)
-
         let result = await executor.run(request([
             .init(op: .open, url: url),
             .init(op: .waitFor, target: page(.button, "Increment"), timeoutMs: 8000),
@@ -196,7 +192,7 @@ struct PickyDeviceControlLiveTests {
             .init(op: .read, target: page(.combobox, "Plan")),
             .init(op: .read, target: page(.textbox, "Email")),
         ]))
-        var report: [String: Any] = ["noPage": try noPage.jsonValue().foundationObject, "run": try result.jsonValue().foundationObject]
+        var report: [String: Any] = ["run": try result.jsonValue().foundationObject]
         report["approvalRequests"] = approver.requests.count
         try writeReport(report, suffix: "-browser")
         #expect(result.status == .completed)

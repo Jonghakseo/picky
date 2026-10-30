@@ -195,7 +195,7 @@ struct PickyConversationListView: View {
                                 value: PickyConversationContentEdges(
                                     topY: frame.minY,
                                     bottomY: frame.maxY,
-                                    lastMessageID: orderedMessages.last?.id
+                                    lastMessageID: PickyConversationScrollPolicy.lastDurableMessageID(in: orderedMessages)
                                 )
                             )
                         }
@@ -343,7 +343,7 @@ struct PickyConversationListView: View {
                         // Without a readable newcomer the end itself is the target.
                         setReadingAnchor(PickyConversationScrollPolicy.firstReadableMessageID(
                             in: orderedMessages,
-                            after: oldValue.latestMessageID
+                            after: oldValue.latestDurableMessageID
                         ))
                     }
                     firstUnreadMessageID = nil
@@ -364,7 +364,7 @@ struct PickyConversationListView: View {
                         firstUnreadTopY = nil
                         firstUnreadMessageID = PickyConversationScrollPolicy.firstReadableMessageID(
                             in: orderedMessages,
-                            after: oldValue.latestMessageID
+                            after: oldValue.latestDurableMessageID
                         )
                     }
                 }
@@ -398,6 +398,7 @@ struct PickyConversationListView: View {
     var bottomScrollTrigger: PickyConversationBottomScrollTrigger {
         PickyConversationBottomScrollTrigger(
             latestMessageID: orderedMessages.last?.id,
+            latestDurableMessageID: PickyConversationScrollPolicy.lastDurableMessageID(in: orderedMessages),
             queuedSteers: session.queuedSteers,
             queuedFollowUps: session.queuedFollowUps,
             steeringMode: session.steeringMode,

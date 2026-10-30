@@ -1501,6 +1501,84 @@ struct PickyConversationCardViewTests {
         #expect(readPositions.lastReadMessageID(for: "session-1") == "a-last")
     }
 
+    /// A Pickle turn adds a thinking row while it works and removes it in the
+    /// commit that adds the reply. Measuring "what is new" from the thinking
+    /// row lost the position: the list jumped to the reply's end and recorded
+    /// it read, so every later open landed on the end too.
+    @Test func replyCommittedWithItsThinkingRowRemovedStaysUnreadFromItsFirstLine() async throws {
+        guard #available(macOS 15.0, *) else { return }
+        let readPositions = PickyInMemoryConversationReadPositionStore()
+        let viewModel = makeViewModel(readPositions: readPositions)
+        let events = PickyProjectionEventFixtures()
+        let session = PickyAgentSession(
+            id: "session-thinking", title: "Thinking turn", status: .running, cwd: "/tmp/picky",
+            createdAt: baseDate, updatedAt: baseDate, logs: [], tools: [], artifacts: [], changedFiles: [],
+            messages: [
+                message("u-read", kind: .userText, text: "Question"),
+                message("a-read", kind: .agentText, text: String(repeating: "Already read line\n", count: 40)),
+                message("u-ask", kind: .userText, text: "Follow-up question"),
+            ]
+        )
+        viewModel.apply(.protocolEvent(events.snapshotEnvelope(session: session)))
+        let store = try #require(viewModel.sessionStore(sessionID: session.id))
+        func mountCard() -> (NSView, NSWindow) {
+            let host = NSHostingView(rootView: PickyConversationCardView(
+                viewModel: viewModel, sessionStore: store, maxHeight: 900, fixedHeight: 640))
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: PickyHUDDockLayout.detailWidth, height: 640),
+                styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            return (host, window)
+        }
+        func settle(_ host: NSView) async throws {
+            for _ in 0..<40 {
+                host.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(20))
+            }
+        }
+        func offsets(_ host: NSView) throws -> (fromTop: CGFloat, fromBottom: CGFloat, viewport: CGFloat) {
+            let scrollView = try #require(descendantScrollViews(in: host).max {
+                ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0)
+            })
+            let document = try #require(scrollView.documentView)
+            let visible = scrollView.documentVisibleRect
+            let fromTop = document.isFlipped ? visible.minY : document.frame.height - visible.maxY
+            return (fromTop, document.frame.height - visible.height - fromTop, visible.height)
+        }
+
+        var (host, window) = mountCard()
+        try await settle(host)
+        #expect(readPositions.lastReadMessageID(for: session.id) == "u-ask")
+
+        let thinking = message("t-1", kind: .agentThinking, text: "Working it out")
+        viewModel.apply(.protocolEvent(events.transactionEnvelope(sessionID: session.id, mutations: [
+            PickyProjectionEventFixtures.messageAppendMutation(thinking),
+        ])))
+        try await settle(host)
+
+        let reply = message("a-new", kind: .agentText, text: String(repeating: "New reply line\n", count: 200))
+        let activity = message("act-new", kind: .agentActivity)
+        viewModel.apply(.protocolEvent(events.transactionEnvelope(sessionID: session.id, mutations: [
+            PickyProjectionEventFixtures.messageRemoveMutation(messageID: thinking.id),
+            PickyProjectionEventFixtures.messagesImportMutation([reply, activity]),
+            PickyProjectionEventFixtures.metaPatchMutation("\"status\":\"completed\""),
+        ])))
+        try await settle(host)
+        let open = try offsets(host)
+        #expect(open.fromBottom > open.viewport, "jumped to the reply's end: \(open)")
+        #expect(readPositions.lastReadMessageID(for: session.id) == "u-ask", "reply recorded read before its end was shown")
+
+        // Closing and reopening the card resumes on the same first line.
+        window.close()
+        (host, window) = mountCard()
+        defer { window.close() }
+        try await settle(host)
+        let reopened = try offsets(host)
+        #expect(abs(reopened.fromTop - open.fromTop) <= 24, "reopened at \(reopened), first open at \(open)")
+        #expect(reopened.fromBottom > reopened.viewport)
+    }
+
     @Test func renderedConversationCardHeightDoesNotFollowTranscriptContentHeight() {
         let viewModel = makeViewModel()
         let shortSession = makeConversationSession(status: .completed, messages: [
@@ -2697,6 +2775,10 @@ struct PickyConversationCardViewTests {
         #expect(PickyConversationScrollPolicy.firstReadableMessageID(in: Array(afterRequest.dropLast()), after: "a3") == nil)
         #expect(PickyConversationScrollPolicy.firstReadableMessageID(in: messages, after: "a3") == nil)
         #expect(PickyConversationScrollPolicy.firstReadableMessageID(in: messages, after: nil) == nil)
+        // A thinking row is never the reference point; it disappears at commit.
+        #expect(PickyConversationScrollPolicy.lastDurableMessageID(in: messages + [
+            message("thinking-tail", kind: .agentThinking, text: "hmm"),
+        ]) == "a3")
         // Reopening: no stored position, or one a rewind removed, opens at the end.
         #expect(PickyConversationScrollPolicy.openingReadingAnchorID(in: messages, lastReadMessageID: "a1") == "a2")
         #expect(PickyConversationScrollPolicy.openingReadingAnchorID(in: messages, lastReadMessageID: nil) == nil)

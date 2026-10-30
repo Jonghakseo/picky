@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createPickleWorktree, pickleWorktreeSlug, PickleWorktreeError, removePickleWorktree } from "./pickle-worktree.js";
+import { createPickleWorktree, findPickleWorktree, pickleWorktreeSlug, PickleWorktreeError, removePickleWorktree } from "./pickle-worktree.js";
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "init.defaultBranch=main", ...args], { encoding: "utf8" }).trim();
@@ -99,5 +99,31 @@ describe("createPickleWorktree", () => {
 describe("pickleWorktreeSlug", () => {
   it("keeps Latin words and digits only", () => {
     expect(pickleWorktreeSlug("Fix: Café login #42")).toBe("fix-cafe-login-42");
+  });
+});
+
+describe("findPickleWorktree", () => {
+  it("finds a kept worktree, and not one that is gone or on another branch", async () => {
+    const made = await createPickleWorktree({ repo, branch: "fix/kept" }, { worktreesRoot });
+    const found = await findPickleWorktree({ repoRoot: made.repoRoot, path: made.path, branch: made.branch });
+    expect(found).toMatchObject({ repoRoot: made.repoRoot, path: made.path, branch: "fix/kept" });
+
+    expect(await findPickleWorktree({ repoRoot: made.repoRoot, path: made.path, branch: "other" })).toBeUndefined();
+    expect(await findPickleWorktree({ repoRoot: path.join(root, "elsewhere"), path: made.path, branch: made.branch })).toBeUndefined();
+    await removePickleWorktree(made);
+    expect(await findPickleWorktree({ repoRoot: made.repoRoot, path: made.path, branch: made.branch })).toBeUndefined();
+  });
+});
+
+describe("a force-pushed base", () => {
+  it("starts from the rewritten origin commit, not the stale remote-tracking ref", async () => {
+    await createPickleWorktree({ repo, branch: "warmup" }, { worktreesRoot });
+    git(origin, "commit", "--amend", "-qm", "rewritten");
+    const rewritten = git(origin, "rev-parse", "HEAD");
+
+    const worktree = await createPickleWorktree({ repo, branch: "after-force-push" }, { worktreesRoot });
+
+    expect(git(worktree.path, "rev-parse", "HEAD")).toBe(rewritten);
+    expect(worktree.warnings).toEqual([]);
   });
 });

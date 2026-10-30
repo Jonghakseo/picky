@@ -204,17 +204,22 @@ describe("Pickles in a new worktree", () => {
   function fakeWorktrees() {
     const created: string[] = [];
     const removed: string[] = [];
+    /** Folders `find` still reports; a test deletes one to model a worktree removed by hand. */
+    const present = new Set<string>();
     return {
       created,
       removed,
+      present,
       port: {
         create: vi.fn(async (request: { repo: string; branch?: string; title?: string }) => {
           const branch = request.branch ?? "csv-export";
           const worktreePath = path.join(folders, "worktrees", branch);
           created.push(worktreePath);
+          present.add(worktreePath);
           return { repoRoot: request.repo, path: worktreePath, branch, baseRef: "origin/main", warnings: [] };
         }),
-        remove: vi.fn(async (worktree: { path: string }) => { removed.push(worktree.path); }),
+        find: vi.fn(async (args: { repoRoot: string; path: string; branch: string }) => (present.has(args.path) ? { ...args, baseRef: args.branch, warnings: [] } : undefined)),
+        remove: vi.fn(async (worktree: { path: string }) => { removed.push(worktree.path); present.delete(worktree.path); }),
       },
     };
   }
@@ -281,10 +286,77 @@ describe("Pickles in a new worktree", () => {
     expect(failed.pickle?.error).toContain("was kept");
   });
 
+  it("a retry after a kept worktree reuses it instead of failing on the existing branch", async () => {
+    const worktrees = fakeWorktrees();
+    let attempts = 0;
+    const { service, createPickle } = fixture({
+      worktrees: worktrees.port,
+      createPickle: async () => {
+        attempts += 1;
+        if (attempts === 1) throw new Error("Creating the Pickle timed out");
+        return { sessionId: "pickle-wt" };
+      },
+    });
+    const failed = await service.createDirectPickle({ title: "CSV export", instructions: "Add CSV export", worktree: { repo: product } });
+    expect(failed.worktree?.path).toBe(worktrees.created[0]);
+
+    const retried = await service.resolveDecision(failed.id, "pickle", "app");
+
+    expect(retried.pickle).toEqual({ state: "created", sessionId: "pickle-wt" });
+    expect(worktrees.created).toHaveLength(1);
+    expect(createPickle.mock.calls[1][0]).toMatchObject({ cwd: worktrees.created[0] });
+    expect(retried.cwd).toBe(worktrees.created[0]);
+  });
+
+  it("a retry makes a new worktree when the kept one is gone", async () => {
+    const worktrees = fakeWorktrees();
+    let attempts = 0;
+    const { service } = fixture({
+      worktrees: worktrees.port,
+      createPickle: async () => {
+        attempts += 1;
+        if (attempts === 1) throw new Error("Creating the Pickle timed out");
+        return { sessionId: "pickle-wt" };
+      },
+    });
+    const failed = await service.createDirectPickle({ title: "CSV export", instructions: "Add CSV export", worktree: { repo: product, branch: "feat/csv" } });
+    worktrees.present.clear();
+
+    const retried = await service.resolveDecision(failed.id, "pickle", "app");
+
+    expect(retried.pickle?.state).toBe("created");
+    expect(worktrees.created).toHaveLength(2);
+  });
+
+  it("does not remove a reused worktree when the retry is refused", async () => {
+    const worktrees = fakeWorktrees();
+    let attempts = 0;
+    const { service } = fixture({
+      worktrees: worktrees.port,
+      createPickle: async () => {
+        attempts += 1;
+        if (attempts === 1) throw new Error("Creating the Pickle timed out");
+        if (attempts === 2) throw new PickleNotCreatedError("app unavailable");
+        return { sessionId: "pickle-wt" };
+      },
+    });
+    const failed = await service.createDirectPickle({ title: "CSV export", instructions: "Add CSV export", worktree: { repo: product } });
+
+    const refused = await service.resolveDecision(failed.id, "pickle", "app");
+    expect(refused.pickle?.state).toBe("failed");
+    expect(worktrees.port.remove).not.toHaveBeenCalled();
+    expect(refused.pickle?.error).toContain("kept");
+
+    const retried = await service.resolveDecision(failed.id, "pickle", "app");
+    expect(retried.pickle?.state).toBe("created");
+    expect(worktrees.created).toHaveLength(1);
+  });
+
   it("records the base and fetch warnings so the model can pass them on", async () => {
     const warnings = ["git fetch origin main failed, so the local ref was used: offline"];
     const port = {
       create: vi.fn(async (request: { repo: string; branch?: string }) => ({ repoRoot: request.repo, path: path.join(folders, "worktrees", "wt"), branch: "wt", baseRef: "HEAD", warnings })),
+      find: vi.fn(async () => undefined),
       remove: vi.fn(async () => {}),
     };
     const { service } = fixture({ worktrees: port });

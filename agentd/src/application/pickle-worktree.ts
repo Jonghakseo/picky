@@ -80,7 +80,7 @@ export function pickleWorktreeSlug(title: string | undefined, now: Date = new Da
 }
 
 /** `~/.worktrees/<repository name>/<last branch segment>`. */
-export function pickleWorktreePath(worktreesRoot: string, repoRoot: string, branch: string): string {
+function pickleWorktreePath(worktreesRoot: string, repoRoot: string, branch: string): string {
   const leaf = branch.split("/").filter(Boolean).at(-1) ?? branch;
   return path.join(worktreesRoot, path.basename(repoRoot), leaf);
 }
@@ -108,6 +108,22 @@ export async function createPickleWorktree(request: PickleWorktreeRequest, optio
     throw new PickleWorktreeError("git_failed", `git worktree add failed: ${gitMessage(error)}`);
   }
   return { repoRoot, path: worktreePath, branch, baseRef, warnings };
+}
+
+/**
+ * A worktree an earlier attempt kept: it must still exist at `path`, belong to the repository, and have
+ * `branch` checked out. Returns undefined otherwise, so the caller makes a fresh one.
+ */
+export async function findPickleWorktree(args: { repoRoot: string; path: string; branch: string }): Promise<PickleWorktree | undefined> {
+  if (!path.isAbsolute(args.path) || !(await pathExists(args.path))) return undefined;
+  try {
+    const root = await mainRepositoryRoot(args.path);
+    const checkedOut = (await git(args.path, ["rev-parse", "--abbrev-ref", "HEAD"])).trim();
+    if (root !== args.repoRoot || checkedOut !== args.branch) return undefined;
+  } catch {
+    return undefined;
+  }
+  return { repoRoot: args.repoRoot, path: args.path, branch: args.branch, baseRef: args.branch, warnings: [] };
 }
 
 /**
@@ -169,7 +185,7 @@ async function resolveStartPoint(repoRoot: string, base: string | undefined, war
 
 async function fetch(repoRoot: string, branch: string, warnings: string[], timeoutMs: number): Promise<void> {
   try {
-    await git(repoRoot, ["fetch", "--quiet", "origin", `refs/heads/${branch}:refs/remotes/origin/${branch}`], timeoutMs);
+    await git(repoRoot, ["fetch", "--quiet", "origin", `+refs/heads/${branch}:refs/remotes/origin/${branch}`], timeoutMs);
   } catch (error) {
     warnings.push(`git fetch origin ${branch} failed, so the local ref was used: ${gitMessage(error)}`);
   }

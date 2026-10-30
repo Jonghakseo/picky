@@ -18,7 +18,7 @@ import {
   SETTLED_TASK_RETENTION_DAYS,
   shouldPurgeSettledTask,
 } from "../domain/main-task-policy.js";
-import { createPickleWorktree, removePickleWorktree, type PickleWorktree, type PickleWorktreeRequest } from "./pickle-worktree.js";
+import { createPickleWorktree, findPickleWorktree, removePickleWorktree, type PickleWorktree, type PickleWorktreeRequest } from "./pickle-worktree.js";
 import { PickleNotCreatedError } from "../domain/pickle-creation-outcome.js";
 import { buildContextSnapshot, type TaskRequestContext } from "../runtime/task/context.js";
 import { TaskManager } from "../runtime/task/manager.js";
@@ -65,11 +65,14 @@ export interface MainTaskServiceDependencies {
 
 export interface PickleWorktreePort {
   create(request: PickleWorktreeRequest): Promise<PickleWorktree>;
+  /** A worktree an earlier attempt kept, if it is still there with its branch checked out. */
+  find(args: { repoRoot: string; path: string; branch: string }): Promise<PickleWorktree | undefined>;
   remove(worktree: PickleWorktree): Promise<void>;
 }
 
 const gitWorktrees: PickleWorktreePort = {
   create: (request) => createPickleWorktree(request),
+  find: (args) => findPickleWorktree(args),
   remove: (worktree) => removePickleWorktree(worktree),
 };
 
@@ -442,8 +445,14 @@ export class MainTaskService {
     await this.updateDecision(decision, { state: "pickle", pickle: { state: "creating" } });
     const stored = this.readDecisionContext(decision.id);
     let worktree: PickleWorktree | undefined;
+    let madeHere = false;
+    const requested = decision.worktree ? structuredClone(decision.worktree) : undefined;
     try {
-      if (decision.worktree) worktree = await this.worktrees.create({ ...decision.worktree, title: decision.title });
+      if (decision.worktree) {
+        ({ worktree, madeHere } = await this.worktreeForDecision(decision.worktree, decision.title));
+        // Recorded before the Pickle is asked for, so a failure or restart still knows where it is and a retry reuses it.
+        await this.updateDecision(decision, { worktree: recordedWorktree(decision.worktree, worktree) });
+      }
       const cwd = worktree?.path ?? decision.cwd ?? task?.cwd;
       const created = await this.deps.createPickle({
         ...(decision.empty ? { empty: true as const } : { title: decision.title, instructions: buildPickleHandoffInstructions(decision, task) }),
@@ -455,13 +464,25 @@ export class MainTaskService {
       return this.updateDecision(decision, {
         state: "pickle",
         pickle: { state: "created", sessionId: created.sessionId },
-        ...(worktree ? { cwd: worktree.path, worktree: { ...decision.worktree, repo: worktree.repoRoot, branch: worktree.branch, path: worktree.path, baseRef: worktree.baseRef, ...(worktree.warnings.length > 0 ? { warnings: worktree.warnings } : {}) } } : {}),
+        ...(worktree ? { cwd: worktree.path } : {}),
       });
     } catch (error) {
-      const message = `${error instanceof Error ? error.message : String(error)}${await this.settleUnusedWorktree(worktree, error instanceof PickleNotCreatedError)}`;
+      const settled = await this.settleUnusedWorktree(worktree, error instanceof PickleNotCreatedError, madeHere);
+      const message = `${error instanceof Error ? error.message : String(error)}${settled.note}`;
       this.deps.log("delegation pickle creation failed", { decisionId: decision.id, error: message });
-      return this.updateDecision(decision, { state: "pickle", pickle: { state: "failed", error: message } });
+      // A removed worktree is forgotten, so a retry starts from what was asked for.
+      return this.updateDecision(decision, { state: "pickle", pickle: { state: "failed", error: message }, ...(settled.removed && requested ? { worktree: requested } : {}) });
     }
+  }
+
+  /** The worktree an earlier attempt kept when it is still there, else a new one. Only a new one may be removed again. */
+  private async worktreeForDecision(requested: DelegationWorktree, title: string | undefined): Promise<{ worktree: PickleWorktree; madeHere: boolean }> {
+    const { path: keptPath, baseRef, warnings, ...request } = requested;
+    if (keptPath && request.branch) {
+      const kept = await this.worktrees.find({ repoRoot: request.repo, path: keptPath, branch: request.branch });
+      if (kept) return { worktree: { ...kept, baseRef: baseRef ?? kept.baseRef, warnings: warnings ?? [] }, madeHere: false };
+    }
+    return { worktree: await this.worktrees.create({ ...request, title }), madeHere: true };
   }
 
   private get worktrees(): PickleWorktreePort {
@@ -469,20 +490,23 @@ export class MainTaskService {
   }
 
   /**
-   * The worktree made for a Pickle goes only when the Pickle certainly does not exist (the Host refused it, or nothing was sent).
-   * After a timeout, a lost Host connection, or a later failure the Pickle may be using it, so it stays and the note says where.
-   * Returns a note for the error.
+   * The worktree made for a Pickle goes only when this attempt made it and the Pickle certainly does not exist (the Host
+   * refused it, or nothing was sent). After a timeout, a lost Host connection, or a later failure the Pickle may be using it,
+   * and a reused one was not made by this attempt, so it stays and the note says where. Returns the note for the error.
    */
-  private async settleUnusedWorktree(worktree: PickleWorktree | undefined, pickleNotCreated: boolean): Promise<string> {
-    if (!worktree) return "";
+  private async settleUnusedWorktree(worktree: PickleWorktree | undefined, pickleNotCreated: boolean, madeHere: boolean): Promise<{ note: string; removed: boolean }> {
+    if (!worktree) return { note: "", removed: false };
+    if (pickleNotCreated && !madeHere) {
+      return { note: ` The worktree ${worktree.path} (branch ${worktree.branch}) was kept for a retry.`, removed: false };
+    }
     if (!pickleNotCreated) {
-      return ` The worktree ${worktree.path} (branch ${worktree.branch}) was kept because the Pickle may exist; check the Pickle list before removing it.`;
+      return { note: ` The worktree ${worktree.path} (branch ${worktree.branch}) was kept because the Pickle may exist; check the Pickle list before removing it. Retrying reuses it.`, removed: false };
     }
     try {
       await this.worktrees.remove(worktree);
-      return ` The new worktree ${worktree.path} and branch ${worktree.branch} were removed.`;
+      return { note: ` The new worktree ${worktree.path} and branch ${worktree.branch} were removed.`, removed: true };
     } catch (cleanupError) {
-      return ` ${cleanupError instanceof Error ? cleanupError.message : String(cleanupError)}`;
+      return { note: ` ${cleanupError instanceof Error ? cleanupError.message : String(cleanupError)}`, removed: false };
     }
   }
 
@@ -539,7 +563,9 @@ export class MainTaskService {
       if (!["pending", "pickle", "task", "cancelled"].includes(item.state)) continue;
       if (item.pickle?.state === "creating") {
         // The previous process ended before the app confirmed the Pickle. Never retry silently.
-        const worktreeNote = item.worktree ? ` A worktree of ${item.worktree.repo} may have been left behind; remove it or retry with another branch.` : "";
+        const worktreeNote = item.worktree?.path
+          ? ` The worktree ${item.worktree.path} (branch ${item.worktree.branch}) was kept because the Pickle may exist; retrying reuses it.`
+          : item.worktree ? ` A worktree of ${item.worktree.repo} may have been created before the restart; check it before retrying.` : "";
         item.pickle = { state: "failed", error: `Picky stopped before the Pickle was confirmed. Check the Pickle list before trying again.${worktreeNote}` };
         repaired = true;
       }
@@ -624,6 +650,11 @@ function newDirectPickleDecision(input: NormalizedDirectPickleInput, origin: Tas
     ...(input.empty ? { empty: true as const } : {}),
     ...(input.worktree ? { worktree: input.worktree } : {}),
   };
+}
+
+/** The worktree as the decision keeps it: what was asked for, plus where it is and what it started from. */
+function recordedWorktree(requested: DelegationWorktree, worktree: PickleWorktree): DelegationWorktree {
+  return { ...requested, repo: worktree.repoRoot, branch: worktree.branch, path: worktree.path, baseRef: worktree.baseRef, ...(worktree.warnings.length > 0 ? { warnings: worktree.warnings } : {}) };
 }
 
 /** The repository must exist now; whether it is a git repository is checked when the worktree is made. */

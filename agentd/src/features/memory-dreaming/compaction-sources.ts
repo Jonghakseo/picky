@@ -40,6 +40,8 @@ function clip(summary: string): string {
 
 export interface CompactionSources {
   compactions(): Promise<CompactionRecord[]>;
+  /** Pickle working folders, most recently active first, so a project id can be traced back to a folder on disk. */
+  workingFolders(): Promise<string[]>;
   /** The latest moment anything happened in any conversation, and whether a Pickle is still working. */
   activity(): Promise<{ lastActivityAt: number; anyRunning: boolean }>;
 }
@@ -58,6 +60,11 @@ export function fileCompactionSources(appSupportDir: string, loadSessions: () =>
   };
   return {
     compactions: async () => compactionsIn(await loadSessions().catch(() => []), await readMain()),
+    workingFolders: async () => {
+      const sessions = await loadSessions().catch(() => [] as PickyAgentSession[]);
+      const sorted = [...sessions].sort((lhs, rhs) => rhs.updatedAt.localeCompare(lhs.updatedAt));
+      return [...new Set(sorted.flatMap((session) => (session.cwd ? [session.cwd] : [])))];
+    },
     activity: async () => {
       const [sessions, main] = await Promise.all([loadSessions().catch(() => [] as PickyAgentSession[]), readMain()]);
       const times = sessions.map((session) => Date.parse(session.updatedAt));

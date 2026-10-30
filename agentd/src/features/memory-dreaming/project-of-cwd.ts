@@ -14,6 +14,11 @@ export async function memoryProjectIdOfCwd(cwd: string, git: (args: string[], cw
   return `local-${crypto.createHash("sha256").update(cwd).digest("hex").slice(0, 8)}`;
 }
 
+/** The top folder of the git checkout holding `cwd`, or `cwd` itself outside git. Cleanup reads the documents under it. */
+export async function repositoryRootOf(cwd: string, git: (args: string[], cwd: string) => Promise<string | null> = runGit): Promise<string> {
+  return (await git(["rev-parse", "--show-toplevel"], cwd)) ?? cwd;
+}
+
 /** `git@github.com:org/repo.git` and `https://github.com/org/repo` → `github-com-org-repo`. */
 export function normalizeRemoteUrl(url: string): string {
   let normalized = url.trim();

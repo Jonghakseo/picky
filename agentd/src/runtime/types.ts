@@ -109,6 +109,11 @@ export interface RuntimeCompletionTool {
   parameters: Record<string, unknown>;
 }
 
+/** A read-only tool the model may call before it answers. `execute` returns the text the model sees; a throw reads as an error result. */
+export interface RuntimeHelperTool extends RuntimeCompletionTool {
+  execute(args: Record<string, unknown>, signal: AbortSignal | undefined): Promise<string>;
+}
+
 /** Small, non-session model call used by local background maintenance tasks. */
 export interface RuntimeTextCompleter {
   complete(input: { system: string; prompt: string; maxTokens?: number }): Promise<string>;

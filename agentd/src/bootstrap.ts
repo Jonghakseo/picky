@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { LoadExtensionsResult, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { AgentdServer, PICKLE_COMPLETION_UNAVAILABLE, PICKLE_CREATION_UNAVAILABLE, type PickleCreationRequest, type PickleCreationResult } from "./server.js";
 import type { PickleCompletionForwardRequest } from "./application/pickle-completion-coordinator.js";
@@ -350,6 +351,7 @@ function createMemoryDreaming(
     completer: new PiTextCompleter({ cwd: config.mainAgentCwd, modelSelection: () => memoryCleanupModel(coreSettings, mainTasks), maxTokensCap: "model" }),
     compactions: fileCompactionSources(config.appSupportDir, () => hubStatistics.loadSessions()),
     projectIdOf: (cwd) => memoryProjectIdOfCwd(cwd),
+    globalDocFolders: [getAgentDir()],
     isMemoryLayerInstalled: () => isPiNpmPackageInstalled(MEMORY_LAYER_PACKAGE, { cwd: config.mainAgentCwd }),
   });
 }

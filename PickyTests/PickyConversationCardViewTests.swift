@@ -1342,12 +1342,14 @@ struct PickyConversationCardViewTests {
             message("u-read", kind: .userText, text: "Question"),
             message("a-read", kind: .agentText, text: String(repeating: "Already read line\n", count: 40)),
         ]
-        func card(_ messages: [PickySessionMessage]) -> PickyConversationCardView {
-            PickyConversationCardView(
-                viewModel: viewModel,
+        func card(
+            _ messages: [PickySessionMessage],
+            navigation: PickyConversationNavigationRequest = .init()
+        ) -> PickyConversationListView {
+            PickyConversationListView(
                 session: makeConversationSession(status: .running, messages: messages),
-                maxHeight: 900,
-                fixedHeight: 640
+                viewModel: viewModel,
+                navigationRequest: navigation
             )
         }
         let host = NSHostingView(rootView: card(earlier))
@@ -1392,18 +1394,33 @@ struct PickyConversationCardViewTests {
         #expect(scrolledUp.frameInWindow == pinned.frameInWindow, "transcript moved from \(pinned.frameInWindow) to \(scrolledUp.frameInWindow)")
 
         host.rootView = card(earlier + [
+            message("a-note", kind: .agentText, text: "Checking the files first."),
             message("a-new", kind: .agentText, text: String(repeating: "New reply line\n", count: 200)),
         ])
         try await settle()
         let afterReply = try transcript()
         #expect(abs(afterReply.fromTop - scrolledUp.fromTop) <= 0.5, "reader moved: \(scrolledUp.fromTop) -> \(afterReply.fromTop)")
         #expect(afterReply.frameInWindow == pinned.frameInWindow)
+
+        // The reader scrolled moments ago, so the newest reply waits behind
+        // "Latest", which lands on its start rather than the first note. The
+        // action and this request run the same jump.
+        var navigation = PickyConversationNavigationRequest()
+        navigation.request(.latest)
+        host.rootView = card(earlier + [
+            message("a-note", kind: .agentText, text: "Checking the files first."),
+            message("a-new", kind: .agentText, text: String(repeating: "New reply line\n", count: 200)),
+        ], navigation: navigation)
+        try await settle()
+        let gap = try textTopBelowViewportTop(host, containing: "New reply line")
+        #expect(gap >= PickyConversationScrollPolicy.readingAnchorLeadInset && gap <= PickyConversationScrollPolicy.readingAnchorLeadInset + 30,
+                "reply starts \(gap)pt below the viewport top")
     }
 
     /// Reopening a Pickle resumes where reading stopped: a long reply that
     /// arrived while the card was closed opens on its first line, and only
     /// reaching the end records it as read.
-    @Test func reopenedCardResumesAtTheFirstUnreadReply() async throws {
+    @Test func reopenedCardResumesAtTheNewestUnreadReply() async throws {
         guard #available(macOS 15.0, *) else { return }
         let readPositions = PickyInMemoryConversationReadPositionStore(positions: ["session-1": "a-read"])
         let viewModel = makeViewModel(readPositions: readPositions)
@@ -1501,11 +1518,13 @@ struct PickyConversationCardViewTests {
         #expect(readPositions.lastReadMessageID(for: "session-1") == "a-last")
     }
 
-    /// A Pickle turn adds a thinking row while it works and removes it in the
-    /// commit that adds the reply. Measuring "what is new" from the thinking
-    /// row lost the position: the list jumped to the reply's end and recorded
-    /// it read, so every later open landed on the end too.
-    @Test func replyCommittedWithItsThinkingRowRemovedStaysUnreadFromItsFirstLine() async throws {
+    /// A Pickle turn sends short progress notes, adds a thinking row while it
+    /// works, and removes that row in the commit that adds the final reply.
+    /// The list stops on the final reply, not the first note, with the end of
+    /// the message above still in view, and reopening returns there.
+    /// Measuring "what is new" from the thinking row once lost the position
+    /// entirely: the list jumped to the reply's end and recorded it read.
+    @Test func pickleTurnStopsAtItsFinalReplyWithTheMessageAboveInView() async throws {
         guard #available(macOS 15.0, *) else { return }
         let readPositions = PickyInMemoryConversationReadPositionStore()
         let viewModel = makeViewModel(readPositions: readPositions)
@@ -1552,6 +1571,12 @@ struct PickyConversationCardViewTests {
         #expect(readPositions.lastReadMessageID(for: session.id) == "u-ask")
 
         let thinking = message("t-1", kind: .agentThinking, text: "Working it out")
+        for (index, note) in ["Looking at the proposals first.", "Comparing them with the stored memories.\nTwo look like duplicates."].enumerated() {
+            viewModel.apply(.protocolEvent(events.transactionEnvelope(sessionID: session.id, mutations: [
+                PickyProjectionEventFixtures.messageAppendMutation(message("a-note-\(index)", kind: .agentText, text: note)),
+            ])))
+            try await settle(host)
+        }
         viewModel.apply(.protocolEvent(events.transactionEnvelope(sessionID: session.id, mutations: [
             PickyProjectionEventFixtures.messageAppendMutation(thinking),
         ])))
@@ -1566,8 +1591,12 @@ struct PickyConversationCardViewTests {
         ])))
         try await settle(host)
         let open = try offsets(host)
+        let lead = PickyConversationScrollPolicy.readingAnchorLeadInset
+        let openGap = try textTopBelowViewportTop(host, containing: "New reply line")
+        #expect(openGap >= lead && openGap <= lead + 30, "reply starts \(openGap)pt below the viewport top")
+        #expect(try textTopBelowViewportTop(host, containing: "Two look like duplicates") > 0, "the note above left the view")
         #expect(open.fromBottom > open.viewport, "jumped to the reply's end: \(open)")
-        #expect(readPositions.lastReadMessageID(for: session.id) == "u-ask", "reply recorded read before its end was shown")
+        #expect(!["a-new", "act-new"].contains(readPositions.lastReadMessageID(for: session.id)), "reply recorded read before its end was shown")
 
         // Closing and reopening the card resumes on the same first line.
         window.close()
@@ -1575,7 +1604,8 @@ struct PickyConversationCardViewTests {
         defer { window.close() }
         try await settle(host)
         let reopened = try offsets(host)
-        #expect(abs(reopened.fromTop - open.fromTop) <= 24, "reopened at \(reopened), first open at \(open)")
+        let reopenedGap = try textTopBelowViewportTop(host, containing: "New reply line")
+        #expect(reopenedGap >= lead && reopenedGap <= lead + 30, "reopened with the reply \(reopenedGap)pt below the top")
         #expect(reopened.fromBottom > reopened.viewport)
     }
 
@@ -2751,38 +2781,53 @@ struct PickyConversationCardViewTests {
 
         // "Jump to latest" never pulls the reader back above unread content
         // they already scrolled into.
-        #expect(PickyConversationScrollPolicy.jumpToLatestAnchorID(firstUnreadID: "a2", firstUnreadTopY: 300) == "a2")
-        #expect(PickyConversationScrollPolicy.jumpToLatestAnchorID(firstUnreadID: "a2", firstUnreadTopY: nil) == "a2")
-        #expect(PickyConversationScrollPolicy.jumpToLatestAnchorID(firstUnreadID: "a2", firstUnreadTopY: -80) == nil)
-        #expect(PickyConversationScrollPolicy.jumpToLatestAnchorID(firstUnreadID: nil, firstUnreadTopY: nil) == nil)
+        #expect(PickyConversationScrollPolicy.jumpToLatestAnchorID(unreadAnchorID: "a2", unreadAnchorTopY: 300) == "a2")
+        #expect(PickyConversationScrollPolicy.jumpToLatestAnchorID(unreadAnchorID: "a2", unreadAnchorTopY: nil) == "a2")
+        #expect(PickyConversationScrollPolicy.jumpToLatestAnchorID(unreadAnchorID: "a2", unreadAnchorTopY: -80) == nil)
+        #expect(PickyConversationScrollPolicy.jumpToLatestAnchorID(unreadAnchorID: nil, unreadAnchorTopY: nil) == nil)
     }
 
-    @Test func conversationScrollPolicyAnchorsOnTheFirstNewReadableMessage() {
+    @Test func conversationScrollPolicyAnchorsOnTheNewestReadableMessage() {
         let messages = [
             message("u1", kind: .userText, text: "Question"),
             message("a1", kind: .agentText, text: "Seen"),
+            message("a2", kind: .agentText, text: "Progress note"),
             message("thinking", kind: .agentThinking, text: "hmm"),
-            message("a2", kind: .agentText, text: "New"),
-            message("a3", kind: .agentText, text: "Newer"),
+            message("a3", kind: .agentText, text: "Final reply"),
         ]
-        #expect(PickyConversationScrollPolicy.firstReadableMessageID(in: messages, after: "a1") == "a2")
+        // A turn's progress notes come before its reply; reading resumes at the reply.
+        #expect(PickyConversationScrollPolicy.lastReadableMessageID(in: messages, after: "a1") == "a3")
+        // The tool summary that closes a turn is not the reply.
+        let withActivity = messages + [message("act", kind: .agentActivity, activitySnapshot: PickyActivitySummary(bash: 2))]
+        #expect(PickyConversationScrollPolicy.lastReadableMessageID(in: withActivity, after: "a1") == "a3")
+        #expect(PickyConversationScrollPolicy.lastReadableMessageID(in: withActivity, after: "a3") == "act")
         // The user's own request is never the place reading resumes.
         let afterRequest = messages + [
             message("u2", kind: .userText, text: String(repeating: "pasted\n", count: 100)),
-            message("a4", kind: .agentText, text: "Reply"),
         ]
-        #expect(PickyConversationScrollPolicy.firstReadableMessageID(in: afterRequest, after: "a3") == "a4")
-        #expect(PickyConversationScrollPolicy.firstReadableMessageID(in: Array(afterRequest.dropLast()), after: "a3") == nil)
-        #expect(PickyConversationScrollPolicy.firstReadableMessageID(in: messages, after: "a3") == nil)
-        #expect(PickyConversationScrollPolicy.firstReadableMessageID(in: messages, after: nil) == nil)
+        #expect(PickyConversationScrollPolicy.lastReadableMessageID(in: afterRequest, after: "a3") == nil)
+        #expect(PickyConversationScrollPolicy.lastReadableMessageID(in: messages, after: "a3") == nil)
+        #expect(PickyConversationScrollPolicy.lastReadableMessageID(in: messages, after: nil) == nil)
         // A thinking row is never the reference point; it disappears at commit.
         #expect(PickyConversationScrollPolicy.lastDurableMessageID(in: messages + [
             message("thinking-tail", kind: .agentThinking, text: "hmm"),
         ]) == "a3")
         // Reopening: no stored position, or one a rewind removed, opens at the end.
-        #expect(PickyConversationScrollPolicy.openingReadingAnchorID(in: messages, lastReadMessageID: "a1") == "a2")
+        #expect(PickyConversationScrollPolicy.openingReadingAnchorID(in: messages, lastReadMessageID: "a1") == "a3")
         #expect(PickyConversationScrollPolicy.openingReadingAnchorID(in: messages, lastReadMessageID: nil) == nil)
         #expect(PickyConversationScrollPolicy.openingReadingAnchorID(in: messages, lastReadMessageID: "rewound") == nil)
+    }
+
+    @Test func arrivingMessagesMoveTheListOnlyAfterTwentyQuietSeconds() {
+        let now = Date(timeIntervalSince1970: 1_000)
+        #expect(PickyConversationScrollPolicy.followsArrivingMessage(
+            isUserScrolling: false, lastUserScrollEndedAt: nil, now: now))
+        #expect(PickyConversationScrollPolicy.followsArrivingMessage(
+            isUserScrolling: false, lastUserScrollEndedAt: now.addingTimeInterval(-20), now: now))
+        #expect(!PickyConversationScrollPolicy.followsArrivingMessage(
+            isUserScrolling: false, lastUserScrollEndedAt: now.addingTimeInterval(-19), now: now))
+        #expect(!PickyConversationScrollPolicy.followsArrivingMessage(
+            isUserScrolling: true, lastUserScrollEndedAt: nil, now: now))
     }
 
     @Test func conversationScrollPolicyTreatsOnlyNearViewportBottomAsPinned() {
@@ -3323,6 +3368,27 @@ private func message(
 
 private func descendantScrollViews(in root: NSView) -> [NSScrollView] {
     ((root as? NSScrollView).map { [$0] } ?? []) + root.subviews.flatMap(descendantScrollViews(in:))
+}
+
+/// Distance from the transcript viewport's top to the top of the first text
+/// view containing `marker`; negative once that text scrolled above it.
+@MainActor
+private func textTopBelowViewportTop(_ host: NSView, containing marker: String) throws -> CGFloat {
+    let scrollView = try #require(descendantScrollViews(in: host).max {
+        ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0)
+    })
+    let textView = try #require(descendantTextViews(in: host).first { $0.string.contains(marker) })
+    return scrollView.convert(scrollView.bounds, to: nil).maxY - textView.convert(textView.bounds, to: nil).maxY
+}
+
+@MainActor
+private func accessibilityElement(in root: Any, label: String) -> NSAccessibilityProtocol? {
+    guard let element = root as? NSAccessibilityProtocol else { return nil }
+    if element.accessibilityLabel() == label { return element }
+    for child in element.accessibilityChildren() ?? [] {
+        if let match = accessibilityElement(in: child, label: label) { return match }
+    }
+    return nil
 }
 
 private func descendantTextViews(in root: NSView) -> [NSTextView] {

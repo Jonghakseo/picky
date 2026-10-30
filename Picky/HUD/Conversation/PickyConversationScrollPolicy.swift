@@ -3,9 +3,10 @@
 //  Picky
 //
 //  When the conversation list follows new content, where it stops, and the
-//  geometry it reads to decide. `PickyConversationListView` owns the state and
-//  the scroll effects; this file holds the pure decisions and the preference
-//  keys that carry viewport and row geometry back to it.
+//  geometry and scroll phases it reads to decide. `PickyConversationListView`
+//  owns the state and the scroll effects; this file holds the pure decisions,
+//  the preference keys that carry viewport and row geometry back to it, and
+//  the observer that reports the reader's scrolling.
 //
 
 import SwiftUI
@@ -28,7 +29,7 @@ struct PickyConversationContentEdges: Equatable {
     var topY: CGFloat?
     var bottomY: CGFloat?
     var readingAnchorTopY: CGFloat?
-    var firstUnreadTopY: CGFloat?
+    var unreadAnchorTopY: CGFloat?
     var lastMessageID: String?
 }
 
@@ -40,8 +41,32 @@ struct PickyConversationContentEdgesPreferenceKey: PreferenceKey {
         value.topY = next.topY ?? value.topY
         value.bottomY = next.bottomY ?? value.bottomY
         value.readingAnchorTopY = next.readingAnchorTopY ?? value.readingAnchorTopY
-        value.firstUnreadTopY = next.firstUnreadTopY ?? value.firstUnreadTopY
+        value.unreadAnchorTopY = next.unreadAnchorTopY ?? value.unreadAnchorTopY
         value.lastMessageID = next.lastMessageID ?? value.lastMessageID
+    }
+}
+
+/// Reports whether the reader is scrolling the list. Programmatic scrolls
+/// (`.animating`) are not the reader's. Scroll phases need macOS 15; earlier
+/// systems never report scrolling, so arriving messages always move the list.
+struct PickyConversationUserScrollObserver: ViewModifier {
+    let onChange: (Bool) -> Void
+
+    func body(content: Content) -> some View {
+        if #available(macOS 15.0, *) {
+            content.onScrollPhaseChange { _, phase in
+                switch phase {
+                case .tracking, .interacting, .decelerating:
+                    onChange(true)
+                case .idle, .animating:
+                    onChange(false)
+                @unknown default:
+                    onChange(false)
+                }
+            }
+        } else {
+            content
+        }
     }
 }
 
@@ -121,29 +146,57 @@ enum PickyConversationScrollPolicy {
     /// as landed. `scrollTo(_, anchor: .top)` lands exactly; this absorbs rounding.
     static let readingAnchorTopTolerance: CGFloat = 2
 
-    /// First arriving message worth reading from its top. Thinking rows and
-    /// empty activity draw nothing, so they cannot be a scroll target. Request
-    /// bubbles are excluded: the user wrote them, and pulling the view up to
-    /// the start of a long pasted request would move away from the reply.
-    static func firstReadableMessageID(
+    /// Room left above a reading anchor when the list stops on it. The end of
+    /// the previous message stays in view, so the reader sees where the new
+    /// message starts instead of landing on a line with no context.
+    static let readingAnchorLeadInset: CGFloat = 60
+
+    /// Newest arriving message worth reading from its top. A Pickle turn sends
+    /// short progress notes before its final reply, and stopping on the first
+    /// of them left the reply far below. Thinking rows and empty activity draw
+    /// nothing, so they cannot be a scroll target. Request bubbles are
+    /// excluded: the user wrote them, and pulling the view up to the start of a
+    /// long pasted request would move away from the reply. A tool activity
+    /// summary closes a turn after its reply, so it is the target only when
+    /// nothing else arrived.
+    static func lastReadableMessageID(
         in messages: [PickySessionMessage],
         after previousLatestID: String?
     ) -> String? {
         guard let previousLatestID,
               let index = messages.lastIndex(where: { $0.id == previousLatestID })
         else { return nil }
-        return messages[messages.index(after: index)...].first { message in
+        var activityFallback: String?
+        for message in messages[messages.index(after: index)...].reversed() {
             switch PickyConversationBubbleKind(message: message) {
             case .typing, .hiddenActivity, .userText, .commandReceipt:
-                return false
+                continue
+            case .activitySummary:
+                if activityFallback == nil { activityFallback = message.id }
             default:
-                return true
+                return message.id
             }
-        }?.id
+        }
+        return activityFallback
+    }
+
+    /// A reader who scrolled the list less than this long ago is reading on
+    /// their own; arriving messages offer "Latest" instead of moving the view.
+    static let arrivalFollowQuietInterval: TimeInterval = 20
+
+    /// Whether an arriving message may move the list to its first line.
+    static func followsArrivingMessage(
+        isUserScrolling: Bool,
+        lastUserScrollEndedAt: Date?,
+        now: Date
+    ) -> Bool {
+        if isUserScrolling { return false }
+        guard let lastUserScrollEndedAt else { return true }
+        return now.timeIntervalSince(lastUserScrollEndedAt) >= arrivalFollowQuietInterval
     }
 
     /// Bounds how long a reopened card may stay transparent while it scrolls to
-    /// the first unread message.
+    /// the newest unread message.
     static let openingRevealFallbackNanoseconds: UInt64 = 500_000_000
 
     /// Without a stored position (first open, or the message is gone after a
@@ -152,7 +205,7 @@ enum PickyConversationScrollPolicy {
         in messages: [PickySessionMessage],
         lastReadMessageID: String?
     ) -> String? {
-        firstReadableMessageID(in: messages, after: lastReadMessageID)
+        lastReadableMessageID(in: messages, after: lastReadMessageID)
     }
 
     /// Last message that outlives its turn. Thinking rows are appended while
@@ -164,12 +217,12 @@ enum PickyConversationScrollPolicy {
         messages.last { $0.kind != .agentThinking }?.id
     }
 
-    /// "Jump to latest" resumes at the first unread message, unless the reader
+    /// "Jump to latest" resumes at the newest unread message, unless the reader
     /// already scrolled past its start; then only the end is left to show.
-    static func jumpToLatestAnchorID(firstUnreadID: String?, firstUnreadTopY: CGFloat?) -> String? {
-        guard let firstUnreadID else { return nil }
-        if let firstUnreadTopY, firstUnreadTopY < -readingAnchorTopTolerance { return nil }
-        return firstUnreadID
+    static func jumpToLatestAnchorID(unreadAnchorID: String?, unreadAnchorTopY: CGFloat?) -> String? {
+        guard let unreadAnchorID else { return nil }
+        if let unreadAnchorTopY, unreadAnchorTopY < -readingAnchorTopTolerance { return nil }
+        return unreadAnchorID
     }
 
     /// Own submissions and a closed question return to the very end; only

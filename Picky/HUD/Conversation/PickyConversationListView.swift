@@ -78,21 +78,22 @@ struct PickyConversationListView: View {
     /// Suppresses an unpin caused by the short layout interval between a
     /// streaming update growing the content and its requested bottom scroll.
     @State private var isAwaitingProgrammaticBottomPin = false
-    /// First message that arrived while the reader was following the end of
-    /// the transcript. Following scrolls to its top instead of the bottom, so a
-    /// long reply stops with its first line at the top of the viewport.
+    /// Newest readable message that arrived while the list was free to follow.
+    /// Following scrolls to its top instead of the bottom, so a long reply
+    /// stops with its first line near the top of the viewport.
     @State private var readingAnchorID: String?
-    /// Top edge of the `readingAnchorID` row in the viewport, nil when that
-    /// row is not laid out.
+    /// Top edge of the `readingAnchorID` row, measured from the line
+    /// `readingAnchorLeadInset` below the viewport top, where the list stops
+    /// it. nil when that row is not laid out.
     @State private var readingAnchorTopY: CGFloat?
     /// The list stopped following because the reading anchor's first line
     /// reached the viewport top. Unlike a reader who scrolled away, a held
     /// reader is on the newest reply, so "running below" is not offered.
     @State private var isHoldingAtReadingAnchor = false
-    /// First readable message that arrived after the reader left the end.
-    /// "Jump to latest" lands on its top so reading resumes there.
-    @State private var firstUnreadMessageID: String?
-    @State private var firstUnreadTopY: CGFloat?
+    /// Newest readable message that arrived while the list held still for the
+    /// reader. "Jump to latest" lands on its top so reading resumes there.
+    @State private var unreadAnchorID: String?
+    @State private var unreadAnchorTopY: CGFloat?
     /// Last message laid out in the transcript, read from the same geometry
     /// pass as the content edges. A message the body already holds but has not
     /// laid out yet must not be recorded as read.
@@ -100,11 +101,15 @@ struct PickyConversationListView: View {
     /// The opening position has been chosen. Until then nothing is recorded as
     /// read: the first frame always sits at the end.
     @State private var hasResolvedOpeningPosition = false
-    /// Reopening at the first unread message: the transcript stays transparent
+    /// Reopening at the newest unread message: the transcript stays transparent
     /// until it gets there, so the end never flashes first.
     @State private var isSettlingOpeningAnchor = false
     @State private var openingRevealFallbackTask: Task<Void, Never>?
     @State private var delayedQuestionCollapseScrollTask: Task<Void, Never>?
+    /// The reader is scrolling the list, and when they last stopped. An
+    /// arriving message moves the list only after a quiet interval.
+    @State private var isUserScrolling = false
+    @State private var lastUserScrollEndedAt: Date?
     /// Oldest visible `userText` message id. Pinned to the default window's
     /// first turn when the Pickle opens and moved back by "load earlier turns".
     /// Absolute id so newly streamed turns never push shown history out of view
@@ -220,6 +225,14 @@ struct PickyConversationListView: View {
                     anchor: .top
                 )
                 .coordinateSpace(name: Self.scrollCoordinateSpace)
+                .modifier(PickyConversationUserScrollObserver { scrolling in
+                    if scrolling {
+                        isUserScrolling = true
+                    } else if isUserScrolling {
+                        isUserScrolling = false
+                        lastUserScrollEndedAt = Date()
+                    }
+                })
                 .background {
                     GeometryReader { proxy in
                         Color.clear.preference(
@@ -269,7 +282,7 @@ struct PickyConversationListView: View {
                 bottomAnchorMaxY = edges.bottomY ?? .infinity
                 contentTopY = edges.topY ?? 0
                 readingAnchorTopY = edges.readingAnchorTopY
-                firstUnreadTopY = edges.firstUnreadTopY
+                unreadAnchorTopY = edges.unreadAnchorTopY
                 laidOutLastMessageID = edges.lastMessageID
                 updatePinnedStateFromViewportGeometry(proxy: proxy)
             }
@@ -282,7 +295,7 @@ struct PickyConversationListView: View {
                 pendingNavigationRequest = nil
                 activeNavigationRequestToken = 0
                 historyScrollTargetID = nil
-                firstUnreadMessageID = nil
+                unreadAnchorID = nil
                 hasReportedInitialBottomPinReady = false
                 let openingAnchor = openingReadingAnchorCandidate
                 if let openingAnchor, !visibleMessages.contains(where: { $0.id == openingAnchor }) {
@@ -324,29 +337,39 @@ struct PickyConversationListView: View {
                 if let anchorID = readingAnchorID, !orderedMessages.contains(where: { $0.id == anchorID }) {
                     setReadingAnchor(nil)
                 }
-                let shouldAutoScroll = PickyConversationScrollPolicy.shouldAutoScroll(
+                let returnsToEnd = PickyConversationScrollPolicy.returnsToConversationEnd(from: oldValue, to: newValue)
+                // The newest message worth reading from its first line, among
+                // those that arrived with this change.
+                let arrivingAnchorID = returnsToEnd || oldValue.latestDurableMessageID == newValue.latestDurableMessageID
+                    ? nil
+                    : PickyConversationScrollPolicy.lastReadableMessageID(
+                        in: orderedMessages,
+                        after: oldValue.latestDurableMessageID
+                    )
+                let followsArrival = arrivingAnchorID != nil && PickyConversationScrollPolicy.followsArrivingMessage(
+                    isUserScrolling: isUserScrolling,
+                    lastUserScrollEndedAt: lastUserScrollEndedAt,
+                    now: Date()
+                )
+
+                if returnsToEnd || followsArrival || (arrivingAnchorID == nil && PickyConversationScrollPolicy.shouldAutoScroll(
                     from: oldValue,
                     to: newValue,
                     isPinnedToBottom: isPinnedToBottom
-                )
-
-                if shouldAutoScroll {
+                )) {
                     // Local submissions and question completion deliberately return
                     // the user to the active end of the conversation. Mark this
                     // before the deferred ScrollViewProxy action so the jump pill
                     // does not flash while the sentinel comes back into view.
-                    if PickyConversationScrollPolicy.returnsToConversationEnd(from: oldValue, to: newValue) {
+                    if returnsToEnd {
                         setReadingAnchor(nil)
+                    } else if let arrivingAnchorID {
+                        setReadingAnchor(arrivingAnchorID)
                     } else if oldValue.latestMessageID != newValue.latestMessageID {
-                        // A reader following the end has seen everything up to the
-                        // previous last message; the new one is where reading resumes.
-                        // Without a readable newcomer the end itself is the target.
-                        setReadingAnchor(PickyConversationScrollPolicy.firstReadableMessageID(
-                            in: orderedMessages,
-                            after: oldValue.latestDurableMessageID
-                        ))
+                        // Nothing readable arrived: the end itself is the target.
+                        setReadingAnchor(nil)
                     }
-                    firstUnreadMessageID = nil
+                    unreadAnchorID = nil
                     isPinnedToBottom = true
                     isHoldingAtReadingAnchor = false
                     hasUnreadContentSinceUnpinning = false
@@ -354,19 +377,19 @@ struct PickyConversationListView: View {
                     if PickyConversationScrollPolicy.shouldRepinAfterQuestionCollapse(from: oldValue, to: newValue) {
                         scheduleQuestionCollapseScrollToBottom(proxy: proxy)
                     }
+                } else if let arrivingAnchorID {
+                    // The reader scrolled moments ago: hold the view still,
+                    // even at the end, and offer the new message instead.
+                    isPinnedToBottom = false
+                    hasUnreadContentSinceUnpinning = true
+                    unreadAnchorTopY = nil
+                    unreadAnchorID = arrivingAnchorID
                 } else if PickyConversationScrollPolicy.shouldMarkContentUnread(
                     from: oldValue,
                     to: newValue,
                     isPinnedToBottom: isPinnedToBottom
                 ) {
                     hasUnreadContentSinceUnpinning = true
-                    if firstUnreadMessageID == nil {
-                        firstUnreadTopY = nil
-                        firstUnreadMessageID = PickyConversationScrollPolicy.firstReadableMessageID(
-                            in: orderedMessages,
-                            after: oldValue.latestDurableMessageID
-                        )
-                    }
                 }
 
                 if let pendingNavigationRequest {
@@ -513,23 +536,38 @@ struct PickyConversationListView: View {
 
     /// Message row addressable by `ScrollViewProxy`. Only the reading anchor's
     /// row measures itself, so the rest of the transcript adds no geometry work.
+    ///
+    /// Every row carries a scroll target just above it, overlapping the
+    /// previous row through the negative padding, so the list stops on the
+    /// reading anchor with that row's end still in view and nothing moves.
+    /// The target is always present: added only once a row became the anchor,
+    /// the deferred scroll could run before it rendered and find nothing. A
+    /// background view with an id is not a reliable `scrollTo` target.
     private func scrollableMessageRow(_ message: PickySessionMessage, in group: PickyTurnGroup) -> some View {
-        messageLeafView(message, in: group)
-            .id(message.id)
-            .background {
-                if message.id == readingAnchorID || message.id == firstUnreadMessageID {
-                    GeometryReader { proxy in
-                        let topY = proxy.frame(in: .named(Self.scrollCoordinateSpace)).minY
-                        Color.clear.preference(
-                            key: PickyConversationContentEdgesPreferenceKey.self,
-                            value: PickyConversationContentEdges(
-                                readingAnchorTopY: message.id == readingAnchorID ? topY : nil,
-                                firstUnreadTopY: message.id == firstUnreadMessageID ? topY : nil
+        let isReadingAnchor = message.id == readingAnchorID
+        return VStack(alignment: .leading, spacing: 0) {
+            Color.clear
+                .frame(height: PickyConversationScrollPolicy.readingAnchorLeadInset)
+                .id(Self.readingAnchorLeadID(message.id))
+            messageLeafView(message, in: group)
+                .id(message.id)
+                .background {
+                    if isReadingAnchor || message.id == unreadAnchorID {
+                        GeometryReader { proxy in
+                            let topY = proxy.frame(in: .named(Self.scrollCoordinateSpace)).minY
+                                - PickyConversationScrollPolicy.readingAnchorLeadInset
+                            Color.clear.preference(
+                                key: PickyConversationContentEdgesPreferenceKey.self,
+                                value: PickyConversationContentEdges(
+                                    readingAnchorTopY: isReadingAnchor ? topY : nil,
+                                    unreadAnchorTopY: message.id == unreadAnchorID ? topY : nil
+                                )
                             )
-                        )
+                        }
                     }
                 }
-            }
+        }
+        .padding(.top, -PickyConversationScrollPolicy.readingAnchorLeadInset)
     }
 
     @ViewBuilder
@@ -1067,14 +1105,14 @@ struct PickyConversationListView: View {
     }
 
     /// Brings the reader back to where unread content starts: the top of the
-    /// first message that arrived while they were away, or the end when
+    /// newest message that arrived while they were away, or the end when
     /// nothing new arrived. A short unread tail still ends at the bottom.
     private func jumpToLatest(proxy: ScrollViewProxy) {
         setReadingAnchor(PickyConversationScrollPolicy.jumpToLatestAnchorID(
-            firstUnreadID: firstUnreadMessageID,
-            firstUnreadTopY: firstUnreadTopY
+            unreadAnchorID: unreadAnchorID,
+            unreadAnchorTopY: unreadAnchorTopY
         ))
-        firstUnreadMessageID = nil
+        unreadAnchorID = nil
         isPinnedToBottom = true
         isHoldingAtReadingAnchor = false
         hasUnreadContentSinceUnpinning = false
@@ -1133,7 +1171,7 @@ struct PickyConversationListView: View {
                 viewModel.markConversationRead(throughMessageID: laidOutLastMessageID, sessionID: session.id)
             }
             hasUnreadContentSinceUnpinning = false
-            firstUnreadMessageID = nil
+            unreadAnchorID = nil
             isAwaitingProgrammaticBottomPin = false
             pinnedContentTopY = contentTopY
             if readingAnchorID != nil,
@@ -1274,7 +1312,7 @@ struct PickyConversationListView: View {
             // Read the anchor when the scroll runs, not when it was requested:
             // a geometry callback can request it before the trigger change that
             // names the new anchor has been applied.
-            let target: (id: String, anchor: UnitPoint) = readingAnchorID.map { ($0, .top) }
+            let target: (id: String, anchor: UnitPoint) = readingAnchorID.map { (Self.readingAnchorLeadID($0), .top) }
                 ?? (Self.bottomAnchorID, .bottom)
             if animated {
                 withAnimation(PickyConversationScrollPolicy.liveUpdateAnimation) {
@@ -1307,6 +1345,9 @@ struct PickyConversationListView: View {
     }
 
     private static let bottomAnchorID = "__picky_conversation_bottom_anchor__"
+    private static func readingAnchorLeadID(_ messageID: String) -> String {
+        "__picky_reading_anchor_lead__\(messageID)"
+    }
     private static let scrollCoordinateSpace = "PickyConversationScrollViewport"
 }
 

@@ -3,8 +3,9 @@
  * that session's child, holds the command until the child is ready, and delivers it there (docs/multi-platform-plan.md 6.7,
  * step 2f). Nobody spawns a child first, and the primary never creates a Pickle for a client.
  */
-import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
+import { execFile, execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -269,12 +270,12 @@ describe("creating a Pickle through the primary, as the CLI and the Pi handoff e
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 /** Starts the CLI's own entry point against the connection file the primary wrote, the way `picky` runs in a terminal. */
-function startPickyCli(real: RealHost, args: string[]): Promise<{ stdout: string; stderr: string; code: number }> {
+function startPickyCli(real: RealHost, args: string[], env: NodeJS.ProcessEnv = {}): Promise<{ stdout: string; stderr: string; code: number }> {
   return new Promise((done) => {
     execFile("node", ["--import", "tsx", join(packageRoot, "src", "cli.ts"), ...args], {
       cwd: packageRoot,
       // Not a Pickle's shell and not the main agent, whatever shell runs the tests.
-      env: { ...process.env, PICKY_APP_SUPPORT_DIR: real.supportDir, PICKY_CLI_CONTEXT: "", PI_SESSION_ID: "" },
+      env: { ...process.env, PICKY_APP_SUPPORT_DIR: real.supportDir, PICKY_CLI_CONTEXT: "", PI_SESSION_ID: "", ...env },
       timeout: 120_000,
     }, (error, stdout, stderr) => done({ stdout, stderr, code: error ? (typeof error.code === "number" ? error.code : 1) : 0 }));
   });
@@ -306,5 +307,28 @@ describe("`picky pickle-create --wait` for a Pickle that lives in a child", () =
     expect(result.stderr).toBe("");
     expect(result.code).toBe(0);
     expect(JSON.parse(result.stdout)).toMatchObject({ ack: { sessionId }, reply: expect.stringContaining("Cancelled") });
+  }, 300_000);
+});
+
+describe("`picky pickle-create --worktree`", () => {
+  it("starts the Pickle's child in the new worktree", async () => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), "picky-e2e-worktree-")));
+    try {
+      const repo = join(home, "product");
+      execFileSync("git", ["init", "-q", "-b", "main", repo]);
+      execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init"]);
+      host = await startRealHost();
+
+      const result = await startPickyCli(host, ["pickle-create", "Login fix", "--instructions", "fix it", "--no-context", "--worktree", repo, "--branch", "fix/login", "--json"], { HOME: home });
+
+      const worktreePath = join(home, ".worktrees", "product", "login");
+      expect(result.code).toBe(0);
+      const ack = JSON.parse(result.stdout) as { sessionId: string; worktree: { path: string; branch: string } };
+      expect(ack.worktree).toMatchObject({ path: worktreePath, branch: "fix/login" });
+      const file = join(host.supportDir, "sessions", ack.sessionId, `${ack.sessionId}.json`);
+      await expect.poll(async () => existsSync(file) && (JSON.parse(await readFile(file, "utf8")) as { cwd?: string }).cwd, { timeout: 60_000 }).toBe(worktreePath);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   }, 300_000);
 });

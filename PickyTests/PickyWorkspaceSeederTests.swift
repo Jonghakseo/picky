@@ -19,6 +19,8 @@ struct PickyWorkspaceSeederTests {
         ("legacy-default-before-agent-name.md", 5194, "4c5e336c32a0f6edffcd344045bf0829b6927e0ba12b84c7eed5fc7253bfe302"),
         // The Task-routing default that told the main agent to create Pickles with `picky pickle-create`.
         ("legacy-default-pickle-create-cli.md", 5272, "a15d22c311587b7ea9ecb3f6d05a02c7c59c43a1b42ef51192a0d70fa65b784a"),
+        // The pickle_delegation default that told the main agent to run `git worktree add` itself.
+        ("legacy-default-pickle-worktree-bash.md", 6002, "2d7be196dd3b294a25359713605caaa81b70579e84c3b7a7aa79f02e7c6c5a53"),
     ]
 
     @Test func defaultWorkspacePathLivesUnderAppSupport() {

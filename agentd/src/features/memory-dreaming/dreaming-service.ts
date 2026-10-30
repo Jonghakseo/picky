@@ -3,6 +3,9 @@ import { logAgentd } from "../../local-log.js";
 import { MemoryStoreError, type MemoryDraft, type MemoryEntry, type MemorySnapshot } from "../memory/memory-store.js";
 import { enqueueCompactions, everyScope, groupSnapshot, laterWins, planGroups, type CleanupGroup } from "./cleanup-plan.js";
 import type { CompactionRecord, CompactionSources } from "./compaction-sources.js";
+import { docFoldersFor } from "./doc-folders.js";
+import { docsTools, type DocsTool } from "./docs-tools.js";
+import { repositoryRootOf } from "./project-of-cwd.js";
 import { EMPTY_DREAMING_STATE, type MemoryDreamingStore, type PersistedDreamingState } from "./dreaming-store.js";
 import {
   AUTO_APPLY_MAX_REMOVED_FRACTION,
@@ -28,6 +31,8 @@ export const MAX_CONSECUTIVE_FAILURES = 3;
 const TICK_MS = 10 * 60_000;
 const FIRST_TICK_MS = 2 * 60_000;
 const MEMORY_PROMPT_CONTENT_CHARS = 1_500;
+/** Model turns one pass may spend reading documents before it must submit. */
+export const MAX_DOC_TURNS = 8;
 
 export interface MemoryDreamingMemory {
   list(): Promise<MemorySnapshot>;
@@ -37,7 +42,11 @@ export interface MemoryDreamingMemory {
 
 export interface MemoryDreamingCompleter {
   /** With `tool`, resolves to that tool call's arguments as JSON text. */
-  complete(input: { system: string; prompt: string; maxTokens?: number; signal?: AbortSignal; tool?: MemoryCleanupTool }): Promise<string>;
+  complete(input: {
+    system: string; prompt: string; maxTokens?: number; signal?: AbortSignal; tool?: MemoryCleanupTool;
+    /** Read-only document tools the model may call before `tool`, for at most `maxTurns` turns. */
+    helpers?: readonly DocsTool[]; maxTurns?: number;
+  }): Promise<string>;
 }
 
 
@@ -49,6 +58,10 @@ export interface MemoryDreamingServiceOptions {
   compactions: CompactionSources;
   /** The Memory Layer project id of a working folder. */
   projectIdOf: (cwd: string) => Promise<string>;
+  /** Folders whose documents every pass may read (the user's Pi folder). A project pass adds the project's checkout. */
+  globalDocFolders?: readonly string[];
+  /** The checkout root of a working folder. Defaults to `git rev-parse --show-toplevel`. */
+  repositoryRootOf?: (cwd: string) => Promise<string>;
   /** Whether Memory Layer is installed. Read on every check, so an install or removal applies right away. */
   isMemoryLayerInstalled: () => boolean;
   now?: () => Date;
@@ -336,15 +349,28 @@ export class MemoryDreamingService {
    */
   private async runGroup(snapshot: MemorySnapshot, group: CleanupGroup, signal: AbortSignal): Promise<CandidateChange[]> {
     const scoped = groupSnapshot(snapshot, group.projectId);
+    const folders = await docFoldersFor(group, {
+      projectIdOf: this.options.projectIdOf,
+      repositoryRootOf: this.options.repositoryRootOf ?? ((cwd) => repositoryRootOf(cwd)),
+      workingFolders: () => this.options.compactions.workingFolders(),
+      globalFolders: this.options.globalDocFolders ?? [],
+    });
+    const docs = await docsTools(folders);
     try {
       const response = await this.options.completer.complete({
         system: DREAM_SYSTEM_PROMPT,
-        prompt: buildPrompt(scoped, group, this.now()),
+        prompt: buildPrompt(scoped, group, this.now(), docs ? folders : []),
         signal,
         tool: MEMORY_CLEANUP_TOOL,
+        ...(docs ? { helpers: docs.tools, maxTurns: MAX_DOC_TURNS } : {}),
       });
       if (signal.aborted) throw new CancelledRun();
-      return parseProposedChanges(response, scoped);
+      const changes = parseProposedChanges(response, scoped);
+      // A memory proposed as missing must have been checked against the documents first.
+      if (!docs || docs.checked()) return changes;
+      const kept = changes.filter((change) => change.kind !== "add");
+      if (kept.length < changes.length) this.logger("memory dreaming unchecked additions dropped", { project: group.projectId ?? "user", dropped: changes.length - kept.length });
+      return kept;
     } catch (error) {
       if (!(error instanceof Error && error.name === "OutputLimitError") || group.compactions.length < 2) throw error;
       const half = Math.ceil(group.compactions.length / 2);
@@ -499,7 +525,7 @@ function toDreamChange(change: CandidateChange | LocalChange): DreamChange {
   };
 }
 
-function buildPrompt(snapshot: MemorySnapshot, group: CleanupGroup, now: Date): string {
+function buildPrompt(snapshot: MemorySnapshot, group: CleanupGroup, now: Date, docFolders: readonly string[]): string {
   const memories = snapshot.entries.map((entry) => JSON.stringify({
     id: entry.memoryId,
     scope: entry.scope,
@@ -516,6 +542,9 @@ function buildPrompt(snapshot: MemorySnapshot, group: CleanupGroup, now: Date): 
   return [
     `Today is ${now.toISOString().slice(0, 10)}.`,
     scope,
+    docFolders.length > 0
+      ? `Documents you can read with the docs tools: ${docFolders.join(", ")}.`
+      : "No documents are available in this pass.",
     "",
     "# Memories (one JSON object per line)",
     memories.join("\n") || "(none)",

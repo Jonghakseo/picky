@@ -6,6 +6,7 @@ import type { PickyAgentSession } from "../../protocol.js";
 import { MemoryFileStore, type MemoryDraft, type MemoryEntry } from "../memory/memory-store.js";
 import { MAX_PENDING_COMPACTIONS } from "./cleanup-plan.js";
 import { compactionsIn, type CompactionRecord } from "./compaction-sources.js";
+import type { DocsTool } from "./docs-tools.js";
 import { IDLE_MS, MAX_CONSECUTIVE_FAILURES, MemoryDreamingService, RUN_INTERVAL_MS, type MemoryDreamingCompleter } from "./dreaming-service.js";
 import { MemoryDreamingStore } from "./dreaming-store.js";
 import { MEMORY_CLEANUP_TOOL } from "./principles.js";
@@ -21,6 +22,8 @@ let compactions: CompactionRecord[];
 let activity: { lastActivityAt: number; anyRunning: boolean };
 let installed: boolean;
 let now: Date;
+let globalDocs: string[];
+let workingFolders: string[];
 /** Working folder → Memory Layer project id, as git would resolve it. */
 const PROJECTS: Record<string, string> = { "/work/site": "github-com-x-site", "/work/app": "github-com-x-app" };
 
@@ -28,12 +31,14 @@ class FakeModel implements MemoryDreamingCompleter {
   prompts: string[] = [];
   tools: (string | undefined)[] = [];
   maxTokens: (number | undefined)[] = [];
-  constructor(public reply: (entries: MemoryEntry[], prompt: string) => string | Promise<string>) {}
-  async complete(input: { prompt: string; maxTokens?: number; tool?: { name: string } }): Promise<string> {
+  helperNames: string[][] = [];
+  constructor(public reply: (entries: MemoryEntry[], prompt: string, helpers: readonly DocsTool[]) => string | Promise<string>) {}
+  async complete(input: { prompt: string; maxTokens?: number; tool?: { name: string }; helpers?: readonly DocsTool[] }): Promise<string> {
     this.prompts.push(input.prompt);
     this.tools.push(input.tool?.name);
     this.maxTokens.push(input.maxTokens);
-    return this.reply((await memory.list()).entries, input.prompt);
+    this.helperNames.push((input.helpers ?? []).map((helper) => helper.name));
+    return this.reply((await memory.list()).entries, input.prompt, input.helpers ?? []);
   }
 }
 
@@ -52,8 +57,10 @@ function service(model: MemoryDreamingCompleter): MemoryDreamingService {
     memory,
     store: new MemoryDreamingStore(path.join(root, "state")),
     completer: model,
-    compactions: { compactions: async () => compactions, activity: async () => activity },
+    compactions: { compactions: async () => compactions, activity: async () => activity, workingFolders: async () => workingFolders },
     projectIdOf: async (cwd) => PROJECTS[cwd] ?? "local-0000",
+    globalDocFolders: globalDocs,
+    repositoryRootOf: async (cwd) => cwd,
     isMemoryLayerInstalled: () => installed,
     now: () => now,
     logger: () => {},
@@ -73,6 +80,8 @@ beforeEach(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), "picky-dreaming-"));
   memory = new MemoryFileStore({ baseDir: () => path.join(root, "memory") });
   compactions = [];
+  globalDocs = [];
+  workingFolders = [];
   installed = true;
   now = NOW;
   activity = idle();
@@ -283,6 +292,36 @@ describe("MemoryDreamingService", () => {
     failing = false;
     await dreaming.runNow();
     expect(await settled(dreaming)).toMatchObject({ paused: false, pendingCompactions: 0 });
+  });
+
+  it("lets a pass read the project's checkout and the Pi folder, and drops an addition it proposed without searching", async () => {
+    const pi = path.join(root, "pi-agent");
+    const site = path.join(root, "site");
+    await fs.mkdir(pi, { recursive: true });
+    await fs.mkdir(site, { recursive: true });
+    await fs.writeFile(path.join(pi, "AGENTS.md"), "항상 한국어로 답한다\n");
+    await fs.writeFile(path.join(site, "AGENTS.md"), "배포는 금요일 금지\n");
+    PROJECTS[site] = "github-com-x-site";
+    globalDocs = [pi];
+    compactions = [compaction("main", "2026-10-18T01:00:00.000Z"), compaction("site", "2026-10-18T02:00:00.000Z", site)];
+    const add = (title: string, projectId: string | null) => JSON.stringify({ changes: [
+      { kind: "add", principle: "new", removeIds: [], memory: draft(title, title, projectId ? { scope: "project", projectId } : {}), title, reason: "", evidence: "" },
+    ] });
+    const searches: string[] = [];
+    const model = new FakeModel(async (_entries, prompt, helpers) => {
+      if (prompt.includes("summary main")) return add("검색 없이 추가", null); // never searched
+      searches.push(await helpers.find((helper) => helper.name === "docs_search")!.execute({ pattern: "금요일|한국어" }, undefined));
+      return add("검색 후 추가", "github-com-x-site");
+    });
+    const dreaming = service(model);
+
+    await dreaming.tick();
+
+    expect(model.helperNames[1]).toEqual(["docs_search", "docs_read", "docs_list"]);
+    expect(searches[0]).toContain(`${await fs.realpath(site)}/AGENTS.md:1: 배포는 금요일 금지`);
+    expect(searches[0]).toContain(`${await fs.realpath(pi)}/AGENTS.md:1: 항상 한국어로 답한다`);
+    expect((await dreaming.snapshot()).proposal?.changes.map((change) => change.title)).toEqual(["검색 후 추가"]);
+    delete PROJECTS[site];
   });
 
   it("queues only the newest compactions", async () => {

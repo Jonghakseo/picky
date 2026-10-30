@@ -1,10 +1,10 @@
-import { createAgentSessionServices, getAgentDir } from "@earendil-works/pi-coding-agent";
-import type { AgentSessionServices } from "@earendil-works/pi-coding-agent";
+import { createAgentSessionFromServices, createAgentSessionServices, getAgentDir, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
+import type { AgentSessionServices, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import type { ThinkingLevel } from "../protocol-base.js";
 import { logAgentd } from "../local-log.js";
 import { modelFromServices, scopedModelsFromServices } from "./pi-model-resolution.js";
-import type { RuntimeCompletionTool, RuntimeTextCompleter } from "./types.js";
+import type { RuntimeCompletionTool, RuntimeHelperTool, RuntimeTextCompleter } from "./types.js";
 
 const CLASSIFICATION_MAX_TOKENS = 300;
 
@@ -48,7 +48,15 @@ interface CompletionInput {
   signal?: AbortSignal;
   /** See `PiTextCompleter.complete`. */
   tool?: RuntimeCompletionTool;
+  /** Read-only tools the model may use before calling `tool`. Requires `tool`. See `PiTextCompleter.completeWithHelpers`. */
+  helpers?: readonly RuntimeHelperTool[];
+  /** Model turns allowed with `helpers`; after them the helpers refuse and ask for `tool`. Default 8. */
+  maxTurns?: number;
 }
+
+const DEFAULT_MAX_TURNS = 8;
+/** Turns past `maxTurns` the model gets to call `tool` before the run is stopped. */
+const SUBMIT_GRACE_TURNS = 2;
 
 /** The one tool, strict where the provider supports it; Pi drops `strict` for a model that cannot take it. */
 function strictTool(tool: RuntimeCompletionTool) {
@@ -100,6 +108,7 @@ export class PiTextCompleter implements RuntimeTextCompleter {
    * others skips thinking.
    */
   async complete(input: CompletionInput): Promise<string> {
+    if (input.helpers?.length && input.tool) return await this.completeWithHelpers(input, input.tool, input.helpers);
     const services = await this.createServices();
     const { model, reasoning } = await this.resolveModel(services);
     // Never ask for more than the model can write; providers reject a ceiling above it.
@@ -120,6 +129,88 @@ export class PiTextCompleter implements RuntimeTextCompleter {
       textChars: reply.text.length, toolCalled: input.tool ? (reply.toolCall ? 1 : 0) : undefined, durationMs: Date.now() - startedAt,
     });
     return replyOrThrow(response, reply, `${model.provider}/${model.id}`, maxTokens, input.tool?.name);
+  }
+
+  /**
+   * A short Pi agent run in memory: the same agent loop as a Pickle or Task, but with Pi's built-in tools, extensions,
+   * skills, MCP, prompt templates, and context files all off, so the model can call only `helpers` and `tool`. Calling
+   * `tool` ends the run and its arguments are the result. Nothing is written: the session lives in memory and settings
+   * are an in-memory copy, so the run cannot change the user's Pi defaults.
+   */
+  private async completeWithHelpers(input: CompletionInput, tool: RuntimeCompletionTool, helpers: readonly RuntimeHelperTool[]): Promise<string> {
+    const cwd = this.options.cwd ?? process.cwd();
+    const agentDir = this.options.agentDir ?? (this.options.getAgentDir ?? getAgentDir)();
+    const createServices = this.options.createServices ?? createAgentSessionServices;
+    const services = await createServices({
+      cwd, agentDir,
+      settingsManager: SettingsManager.inMemory({}),
+      resourceLoaderOptions: {
+        noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true,
+        systemPrompt: input.system,
+      },
+    });
+    const { model, reasoning } = await this.resolveModel(services);
+    const maxTurns = input.maxTurns ?? DEFAULT_MAX_TURNS;
+    let turns = 0;
+    let helperCalls = 0;
+    let submitted: string | undefined;
+    const helperTools: ToolDefinition[] = helpers.map((helper) => ({
+      name: helper.name,
+      label: helper.name,
+      description: helper.description,
+      parameters: Type.Unsafe(helper.parameters),
+      execute: async (_id, params, signal) => {
+        helperCalls += 1;
+        const text = turns >= maxTurns
+          ? `No turns left. Call ${tool.name} now with what you have verified.`
+          : await helper.execute(params as Record<string, unknown>, signal);
+        return { content: [{ type: "text" as const, text }], details: {} };
+      },
+    }));
+    const submitTool: ToolDefinition = {
+      name: tool.name,
+      label: tool.name,
+      description: tool.description,
+      parameters: Type.Unsafe(tool.parameters),
+      constrainedSampling: { type: "json_schema", strict: "prefer" },
+      execute: async (_id, params) => {
+        submitted = JSON.stringify(params);
+        return { content: [{ type: "text" as const, text: "Submitted." }], details: {}, terminate: true };
+      },
+    };
+    const { session } = await createAgentSessionFromServices({
+      services,
+      sessionManager: SessionManager.inMemory(cwd),
+      model,
+      thinkingLevel: reasoning ?? "off",
+      tools: [...helpers.map((helper) => helper.name), tool.name],
+      customTools: [...helperTools, submitTool],
+    });
+    const startedAt = Date.now();
+    let lastStop: { stopReason: string; errorMessage?: string } | undefined;
+    const unsubscribe = session.subscribe((event) => {
+      if (event.type !== "turn_end") return;
+      turns += 1;
+      const message = event.message as { role?: string; stopReason?: string; errorMessage?: string };
+      if (message.role === "assistant") lastStop = { stopReason: message.stopReason ?? "", errorMessage: message.errorMessage };
+      if (submitted === undefined && turns > maxTurns + SUBMIT_GRACE_TURNS) void session.abort();
+    });
+    const onAbort = () => { void session.abort(); };
+    input.signal?.addEventListener("abort", onAbort, { once: true });
+    try {
+      await session.prompt(input.prompt);
+    } finally {
+      input.signal?.removeEventListener("abort", onAbort);
+      unsubscribe();
+      session.dispose();
+    }
+    const label = `${model.provider}/${model.id}`;
+    logAgentd("pi agent completion", {
+      provider: model.provider, model: model.id, reasoning: reasoning ?? "off", turns, helperCalls,
+      submitted: submitted === undefined ? 0 : 1, stopReason: lastStop?.stopReason, durationMs: Date.now() - startedAt,
+    });
+    if (submitted !== undefined) return submitted;
+    throw unsubmittedError({ aborted: input.signal?.aborted === true, overTurns: turns > maxTurns + SUBMIT_GRACE_TURNS, lastStop, label, maxTokens: model.maxTokens, maxTurns, toolName: tool.name });
   }
 
   private async resolveModel(services: AgentSessionServices) {
@@ -170,6 +261,21 @@ export function selectLowCostAuthenticatedModel<T extends LowCostModel>(
       || lhs.provider.localeCompare(rhs.provider)
       || lhs.id.localeCompare(rhs.id)
     ))[0];
+}
+
+/** Why an agent run ended without calling its submit tool. */
+function unsubmittedError(run: {
+  aborted: boolean; overTurns: boolean; lastStop: { stopReason: string; errorMessage?: string } | undefined;
+  label: string; maxTokens: number; maxTurns: number; toolName: string;
+}): Error {
+  if (run.aborted) return new Error("The run was cancelled.");
+  if (run.overTurns) return new Error(`The model ${run.label} did not call ${run.toolName} within ${run.maxTurns + SUBMIT_GRACE_TURNS} turns.`);
+  try {
+    replyOrThrow({ stopReason: run.lastStop?.stopReason ?? "stop", errorMessage: run.lastStop?.errorMessage }, { text: "", toolCall: undefined }, run.label, run.maxTokens, run.toolName);
+    return new Error(`The model ${run.label} answered without calling ${run.toolName}.`);
+  } catch (error) {
+    return error as Error;
+  }
 }
 
 function boundedMaxTokens(requested: number | undefined, cap: number): number {

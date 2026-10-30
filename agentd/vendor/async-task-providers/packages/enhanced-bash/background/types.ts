@@ -1,6 +1,3 @@
-export const BASH_ASYNC_ACTIONS = ["start", "status", "output", "kill", "list"] as const;
-export type BashAsyncAction = (typeof BASH_ASYNC_ACTIONS)[number];
-
 export const JOB_STATUSES = ["queued", "running", "succeeded", "failed", "timed_out", "killed", "shutdown"] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
 
@@ -17,28 +14,6 @@ export const JOB_TERMINAL_CAUSES = [
 	"cleanup_error",
 ] as const;
 export type JobTerminalCause = (typeof JOB_TERMINAL_CAUSES)[number];
-
-export interface BashAsyncStartParams {
-	action: "start";
-	command: string;
-	title?: string;
-	cwd?: string;
-	timeoutSeconds: number;
-}
-
-export interface BashAsyncJobParams {
-	action: "status" | "output" | "kill";
-	jobId: string;
-	lines?: number;
-	outputOffset?: number;
-	incremental?: boolean;
-}
-
-export interface BashAsyncListParams {
-	action: "list";
-}
-
-export type NormalizedBashAsyncParams = BashAsyncStartParams | BashAsyncJobParams | BashAsyncListParams;
 
 export interface JobLogSummary {
 	path: string;

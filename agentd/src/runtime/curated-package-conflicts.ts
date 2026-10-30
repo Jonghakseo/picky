@@ -2,7 +2,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSyn
 import { homedir } from "node:os";
 import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 import { DefaultPackageManager, parseFrontmatter, SettingsManager, type ResolvedResource } from "@earendil-works/pi-coding-agent";
-import { curatedPackageResources, npmPackageName, type CuratedConflictRemoval, type CuratedPackageConflict } from "../domain/curated-package-resources.js";
+import { curatedPackageResources, npmPackageName, type CuratedConflictRemoval, type CuratedPackageConflict, type CuratedPackageResources } from "../domain/curated-package-resources.js";
 
 export interface CuratedConflictInspectionInput {
   cwd: string;
@@ -64,23 +64,32 @@ export async function inspectCuratedPackageConflicts(
       }
     }
 
-    if (target.resources.tools.length === 0) continue;
+    if (target.resources.tools.length === 0 && !target.resources.replaces) continue;
     for (const extension of resolved.extensions) {
       if (!extension.enabled || ownedBy(extension)) continue;
       const root = extensionScanRoot(extension.path, input.agentDir);
-      let texts = toolScanCache.get(root);
-      if (!texts) {
-        texts = readSourceTexts(root);
-        toolScanCache.set(root, texts);
-      }
-      for (const tool of target.resources.tools) {
-        if (texts.some((text) => registersTool(text, tool))) {
-          add({ source: target.source, kind: "tool", name: tool, ownerPath: root, removal: extensionRemoval(extension, root, roots) });
-        }
+      for (const tool of conflictingTools(target.resources, extension, root, toolScanCache)) {
+        add({ source: target.source, kind: "tool", name: tool, ownerPath: root, removal: extensionRemoval(extension, root, roots) });
       }
     }
   }
   return conflicts;
+}
+
+/**
+ * Tools of `resources` that `extension` would load a second copy of. A package the curated one
+ * replaces conflicts by identity; anything else by a `name: "<tool>"` registration in its source.
+ */
+function conflictingTools(resources: CuratedPackageResources, extension: ResolvedResource, root: string, cache: Map<string, string[]>): readonly string[] {
+  const replaced = extension.metadata.origin === "package" ? resources.replaces?.[npmPackageName(extension.metadata.source) ?? ""] : undefined;
+  if (replaced) return replaced;
+  if (resources.tools.length === 0) return [];
+  let texts = cache.get(root);
+  if (!texts) {
+    texts = readSourceTexts(root);
+    cache.set(root, texts);
+  }
+  return resources.tools.filter((tool) => texts.some((text) => registersTool(text, tool)));
 }
 
 interface RemovableRoots {

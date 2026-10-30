@@ -10,7 +10,7 @@ const root = resolve(process.argv[2] ?? "");
 if (!process.argv[2]) throw new Error("Usage: lock-async-task-providers.mjs <qualified-extracted-root>");
 const packages = {};
 for (const [id, expectedName, expectedVersion] of [
-  ["bash-async", "@ryan_nookpi/pi-extension-bash-async", "0.2.4"],
+  ["enhanced-bash", "@ryan_nookpi/pi-extension-enhanced-bash", "0.1.0"],
   ["subagent", "@ryan_nookpi/pi-extension-subagent", "0.6.1"],
 ]) {
   const dir = join(root, "packages", id);

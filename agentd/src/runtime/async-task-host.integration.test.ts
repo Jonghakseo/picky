@@ -51,7 +51,7 @@ for (const sdk of ["picky", "extension"] as const) {
       await mkdir(join(root, "home/.pi/agent"), { recursive: true });
       await writeFile(join(root, "package.json"), JSON.stringify({ type: "module" }));
       await cp(join(repositoryRoot, "agentd/src/runtime/fixtures/async-task-host.mjs"), join(root, "harness.mjs"));
-      for (const name of ["bash-async", "subagent"]) {
+      for (const name of ["enhanced-bash", "subagent"]) {
         await cp(join(extensionRoot!, "packages", name), join(root, "packages", name), {
           recursive: true, filter: path => !path.includes("/node_modules"),
         });

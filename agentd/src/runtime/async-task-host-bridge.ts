@@ -1,6 +1,7 @@
 import { hasAsyncExecutionObligations, isPreviousOwnerAsyncTask } from "../domain/async-work-aggregate.js";
 import { randomUUID } from "node:crypto";
 import { ASYNC_TASK_CONTRACT, AsyncTaskHostMessageSchema, type AsyncTaskHostMessage, type AsyncTaskOwner } from "../domain/async-task-contract.js";
+import { asyncProviderForToolName } from "./async-provider-ids.js";
 import type { RuntimeAsyncTaskControl, RuntimeAsyncTaskCoverage, RuntimeAsyncTaskEvent, RuntimeAsyncTaskOwner, RuntimeAsyncTaskState } from "./async-task-types.js";
 import { mergeAsyncDetail, registerAsyncTask, rejectAsyncTaskRegistration, registrationState, registrationTaskId, sameAsyncOwner, type RegistrationRequest } from "./async-task-state.js";
 
@@ -57,7 +58,7 @@ export class AsyncTaskHostBridge implements RuntimeAsyncTaskControl {
       for (const pending of this.pending.values()) { clearTimeout(pending.timer); pending.reject(new Error("Async runtime replaced")); }
       this.pending.clear();
     }
-    this.expected = this.providersQualified && toolNames ? [...new Set([...this.requiredProviders, ...toolNames.flatMap((name) => name === "bash_async" ? ["bash-async"] : name === "subagent" || name === "sub" || name === "sub:isolate" ? ["subagent"] : [])])] : undefined;
+    this.expected = this.providersQualified && toolNames ? [...new Set([...this.requiredProviders, ...toolNames.flatMap((name) => asyncProviderForToolName(name) ?? [])])] : undefined;
     await this.owner.transact((state) => ({ ...state, control: state.control ? { ...state.control, controlGeneration: state.control.controlGeneration + (replacing ? 1 : 0) } : { controlGeneration: 0, admissionState: "open", operations: [] } }));
     this.piSessionId = piSessionId;
     this.bindingIdentity = bindingIdentity;

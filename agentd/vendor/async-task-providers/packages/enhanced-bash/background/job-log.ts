@@ -8,8 +8,8 @@ export const MAX_RETURNED_LINES = 200;
 export const MAX_RETURNED_BYTES = 5 * 1024;
 export const MAX_RETAINED_LINE_BYTES = 64 * 1024;
 export const MAX_RETAINED_TEXT_BYTES = 1024 * 1024;
-export const TRUNCATION_MARKER = "\n[bash_async log truncated after 20 MiB]\n";
-export const IN_MEMORY_LINE_TRUNCATION_MARKER = "[bash_async in-memory line truncated]";
+export const TRUNCATION_MARKER = "\n[background bash log truncated after 20 MiB]\n";
+export const IN_MEMORY_LINE_TRUNCATION_MARKER = "[background bash in-memory line truncated]";
 
 export interface JobLogOptions {
 	path: string;
@@ -57,7 +57,7 @@ function clampOffset(value: number): number {
 	return Math.max(0, Math.floor(value));
 }
 
-function truncateUtf8(value: string, maxBytes: number): string {
+export function truncateUtf8(value: string, maxBytes: number): string {
 	if (Buffer.byteLength(value) <= maxBytes) return value;
 	let result = "";
 	let used = 0;

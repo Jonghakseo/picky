@@ -138,7 +138,7 @@ function buildDeviceControlSection(disabledBuiltinTools: ReadonlySet<string>): s
     "- To open a list item (a chat in a chat list), click it and then send key `enter`; use `\"action\":\"open\"` only if that does not work. An element that has no such action is refused with `correct_request`.",
     "- A run that ends with an input prints the window's new state. Do not take another snapshot just to check the result.",
     "- Unknown fields are rejected, so use the names above exactly.",
-    "- Run it with plain `bash`, never `bash_async`, and with no bash timeout under 200 seconds: Picky may ask the user before it acts (on their phone when the request came from there). `--from-main` is not needed.",
+    "- Run it in the foreground: `bash` without `runInBackground` (never `bash_async`), with no bash timeout under 200 seconds: Picky may ask the user before it acts (on their phone when the request came from there). `--from-main` is not needed.",
     "- The result is one line per step and a final `status=` line. On `needs_approval` the user said no: do not retry, tell them. On `turned_off`, explain that nothing was done. On `observe_before_retry`, take a new snapshot before anything else.",
     "- Never use `picky device` from Task workers.",
   ];

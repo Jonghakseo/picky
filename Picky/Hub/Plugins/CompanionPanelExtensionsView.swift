@@ -177,12 +177,13 @@ struct PickyCuratedPlugin: Identifiable {
         checksDuplicates: true
     )
 
-    static let bashAsync = PickyCuratedPlugin(
-        id: "bash-async",
-        titleKey: "extensions.curated.bashAsync.title",
-        descriptionKey: "extensions.curated.bashAsync.description",
-        commandName: "bash_async",
-        source: "npm:@ryan_nookpi/pi-extension-bash-async",
+    /// Replaced bash-async; agentd reports an installed bash-async as a duplicate so it is removed first.
+    static let enhancedBash = PickyCuratedPlugin(
+        id: "enhanced-bash",
+        titleKey: "extensions.curated.enhancedBash.title",
+        descriptionKey: "extensions.curated.enhancedBash.description",
+        commandName: "bash",
+        source: "npm:@ryan_nookpi/pi-extension-enhanced-bash",
         checksDuplicates: true
     )
 
@@ -261,7 +262,7 @@ struct PickyCuratedPlugin: Identifiable {
         .claudeHooksBridge,
         .webAccess,
         .vccKo,
-        .bashAsync,
+        .enhancedBash,
         .skillCreator,
         .excalidraw,
         .tmuxTerminal,

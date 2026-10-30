@@ -11,9 +11,10 @@ import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 
 
 const MARKERS = process.env.PICKY_TASK_TEST_MARKERS ?? "";
-/** bash-async nudges the model with this while a job runs; it is not a new instruction. */
+/** Background bash nudges the model with this while a job runs; it is not a new instruction. */
 const REMINDER = "Still running or awaiting delivery";
-const COMPLETION = "bash_async";
+/** Completion text of enhanced-bash (`[bash job <id>]`) and of the bash-async it replaced (`[bash_async <id>]`). */
+const COMPLETION = /\[bash(?:_async| job) /;
 
 function textOf(message) {
   if (!message) return "";
@@ -45,7 +46,7 @@ function isCompletion(message) {
   if (message?.role !== "user") return false;
   if (message.customType === "bash-async-completion") return true;
   const text = textOf(message);
-  return text.includes(COMPLETION) && /exit \d/.test(text) && !text.includes(REMINDER);
+  return COMPLETION.test(text) && /exit \d/.test(text) && !text.includes(REMINDER);
 }
 
 function parseDirective(text) {
@@ -149,9 +150,9 @@ export default function fakeProvider(pi) {
             );
             emitToolCall({
               id: `job-${Date.now()}`,
-              name: "bash_async",
+              name: "bash",
               arguments: {
-                action: "start",
+                runInBackground: true,
                 command: `'${process.execPath}' '${scriptPath}' '${logFile}' ${Number(seconds ?? 2)}`,
                 title: "task-poc-job",
                 timeout: 300,

@@ -1,6 +1,6 @@
 /**
  * Proof against a real Pi RPC child process started from agentd's bundled Pi CLI, the vendored
- * bash-async extension, and a fake provider. No network, no user configuration: the child runs with
+ * enhanced-bash extension, and a fake provider. No network, no user configuration: the child runs with
  * an exact environment and a throwaway HOME. Ported from the Task extension's runtime PoC.
  */
 import { existsSync, watch } from "node:fs";
@@ -17,7 +17,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const fakeProvider = join(here, "fixtures", "fake-provider.mjs");
 const fakeDelegation = join(here, "fixtures", "fake-delegation-tool.mjs");
 const mcpEchoServer = fileURLToPath(new URL("../fixtures/mcp-echo-server.mjs", import.meta.url));
-const bashAsync = fileURLToPath(new URL("../../../vendor/async-task-providers/packages/bash-async/index.ts", import.meta.url));
+const enhancedBash = fileURLToPath(new URL("../../../vendor/async-task-providers/packages/enhanced-bash/index.ts", import.meta.url));
 
 const selection = (model: string, thinking: "off" | "low" = "off") => ({ provider: "task-fake", model, thinking } as const);
 
@@ -133,7 +133,7 @@ async function createHarness(options: HarnessOptions = {}): Promise<Harness> {
       readonly: false,
       requestTimeoutMs: 45_000,
       env: isolatedEnv(root, {
-        PI_BASH_ASYNC_SYNC_WINDOW_MS: "0",
+        PI_ENHANCED_BASH_SYNC_WINDOW_MS: "0",
         PICKY_TASK_TEST_MARKERS: markers,
         PICKY_TASK_TEST_DELEGATION: delegationMarker,
       }),
@@ -143,8 +143,8 @@ async function createHarness(options: HarnessOptions = {}): Promise<Harness> {
         "--no-skills", "--no-prompt-templates", "--no-context-files",
         // The production worker's MCP arguments, so the test covers the shipped wiring.
         ...taskWorkerMcpArgs(),
-        "--extension", fakeProvider, "--extension", fakeDelegation, "--extension", bashAsync,
-        "--tools", "+bash_async",
+        "--extension", fakeProvider, "--extension", fakeDelegation, "--extension", enhancedBash,
+        "--tools", "+bash_stop",
       ],
     },
     {

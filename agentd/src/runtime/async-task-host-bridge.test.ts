@@ -27,7 +27,7 @@ async function fixture(fixtureOptions: { early?: boolean; missing?: boolean; dra
     prewarm: async (options: RuntimeCreateOptions) => {
       bridge = new AsyncTaskHostBridge(bus, options.sessionId!, options.asyncTaskHost!, () => {}, 15, fixtureOptions.drain, fixtureOptions.qualified);
       if (optionsEarly) bus.emit(ASYNC_TASK_CONTRACT, { ...base, sessionId: null, runtimeInstanceId: null, type: "host-query" });
-      await bridge.bind("pi-1", optionsMissing ? ["bash_async", "subagent"] : ["bash_async"]);
+      await bridge.bind("pi-1", optionsMissing ? ["bash", "bash_stop", "subagent"] : ["bash", "bash_stop"]);
       return mock.prewarm();
     },
   };
@@ -46,7 +46,7 @@ async function fixture(fixtureOptions: { early?: boolean; missing?: boolean; dra
   const task = (id = "task-1"): AsyncTask => ({ sessionId: owner.sessionId, piSessionId: owner.piSessionId, runtimeInstanceId: owner.runtimeInstanceId, providerId: owner.providerId, providerInstanceId: owner.providerInstanceId, taskId: id, rootTaskId: id, kind: "bash", title: "Finite", execution: "queued", presence: "settled", registration: "reserved", providerRevision: 1, controlGeneration: 0, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
   return { store, supervisor, bridge, frames, send, task };
 }
-const base = { contract: ASYNC_TASK_CONTRACT, requestId: "request-1", sessionId: "session-1", piSessionId: "pi-1", runtimeInstanceId: "runtime-1", providerId: "bash-async", providerInstanceId: "provider-1", providerRevision: 0, controlGeneration: 0 };
+const base = { contract: ASYNC_TASK_CONTRACT, requestId: "request-1", sessionId: "session-1", piSessionId: "pi-1", runtimeInstanceId: "runtime-1", providerId: "enhanced-bash", providerInstanceId: "provider-1", providerRevision: 0, controlGeneration: 0 };
 
 describe("durable async task host", () => {
   it.each(["close", "replace", "dispose"] as const)("invalidates admission before %s persistence and never revives its signal", async action => {
@@ -58,7 +58,7 @@ describe("durable async task host", () => {
     vi.spyOn(f.store, "save").mockImplementationOnce(async state => {
       entered.resolve(); await release.promise; return save(state);
     });
-    const work = action === "close" ? f.bridge.closeAdmission() : action === "replace" ? f.bridge.bind("pi-2", ["bash_async"]) : f.bridge.dispose();
+    const work = action === "close" ? f.bridge.closeAdmission() : action === "replace" ? f.bridge.bind("pi-2", ["bash", "bash_stop"]) : f.bridge.dispose();
     try {
       expect(signal.aborted).toBe(true);
       await entered.promise;
@@ -88,7 +88,7 @@ describe("durable async task host", () => {
     const f = await fixture();
     f.send({ type: "task-register", task: f.task(), providerRevision: 1 }); await f.bridge.drain();
     const task = f.bridge.snapshot().tasks[0]!;
-    await f.bridge.bind("pi-2", ["bash_async"]);
+    await f.bridge.bind("pi-2", ["bash", "bash_stop"]);
     expect(f.bridge.runtimeInstanceId).not.toBe(task.runtimeInstanceId);
     expect(f.bridge.coverage().tracking).toBe("reconciling");
     f.send({ type: "task-update", providerRevision: 2, detail: { tasks: [{ ...task, execution: "succeeded", presence: "settled", registration: "spawned", providerRevision: 2 }], tickets: [] } });
@@ -135,7 +135,7 @@ describe("durable async task host", () => {
   it("buffers construction-time discovery and leaves missing producer coverage reconciling", async () => {
     const f = await fixture({ early: true, missing: true });
     expect(f.frames.some((frame) => frame.type === "host-state" && frame.supported)).toBe(true);
-    expect(f.bridge.coverage()).toMatchObject({ tracking: "reconciling", expectedProviders: ["bash-async", "subagent"], readyProviders: ["bash-async"] });
+    expect(f.bridge.coverage()).toMatchObject({ tracking: "reconciling", expectedProviders: ["enhanced-bash", "subagent"], readyProviders: ["enhanced-bash"] });
   });
   it("waits for the real supervisor save before granting, then recovers the same grant by query", async () => {
     const f = await fixture();

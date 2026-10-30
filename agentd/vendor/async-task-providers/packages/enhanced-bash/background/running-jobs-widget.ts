@@ -3,7 +3,7 @@ import { type Component, type TUI, truncateToWidth, visibleWidth } from "@earend
 import type { BashAsyncJob } from "./types.js";
 
 const MAX_TITLE_WIDTH = 80;
-const WIDGET_LABEL = "bash_async";
+const WIDGET_LABEL = "bash &";
 // biome-ignore lint/suspicious/noControlCharactersInRegex: Strip ANSI control sequences from user-provided titles.
 const ANSI_ESCAPE_SEQUENCE = /\x1B\[[0-?]*[ -/]*[@-~]/g;
 

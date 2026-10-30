@@ -14,11 +14,11 @@
   "admissionState": "closed",
   "tracking": "ready",
   "expectedProviders": [
-    "bash-async",
+    "enhanced-bash",
     "subagent"
   ],
   "readyProviders": [
-    "bash-async",
+    "enhanced-bash",
     "subagent"
   ],
   "archiveIntentId": "archive-intent-1",

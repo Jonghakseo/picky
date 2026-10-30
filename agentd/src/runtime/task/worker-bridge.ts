@@ -116,15 +116,30 @@ async function readSnapshot(file: string): Promise<TaskContextSnapshot> {
 
 /**
  * A report shuts the worker down, which stops every job it still runs, so a report while one of
- * its jobs runs throws that job's result away. bash_async results name a job and its status, and a
- * list names every job this process keeps. Reading a finished job's output carries no status, so
- * before refusing, the bridge asks bash_async for the list instead of trusting what it last saw.
+ * its jobs runs throws that job's result away. A worker runs the user's own Pi extensions, so its
+ * background jobs come from one of two packages:
+ *
+ * - enhanced-bash: a `bash` result names a job and its status when the command ran in the
+ *   background (`runInBackground`, or it outlived its timeout), `bash_stop` names the job it
+ *   stopped, and the `bash-async-completion` message lists the jobs that ended. It has no list.
+ * - bash-async (earlier releases): `bash_async` results name a job and its status, and its list
+ *   names every job it keeps. Reading a finished job's output carries no status, so before refusing,
+ *   the bridge asks bash_async for the list instead of trusting what it last saw.
  */
-const BACKGROUND_JOB_TOOL = "bash_async";
-/** Any other status, including one a newer bash_async adds, counts as ended so a report is never held forever. */
+type JobSource = "enhanced-bash" | "bash-async";
+const JOB_SOURCE_BY_TOOL: ReadonlyMap<string, JobSource> = new Map([
+  ["bash", "enhanced-bash"],
+  ["bash_stop", "enhanced-bash"],
+  ["bash_async", "bash-async"],
+]);
+const LEGACY_JOB_TOOL = "bash_async";
+/** Both packages send their completions with this custom type. */
+const JOB_COMPLETION_CUSTOM_TYPE = "bash-async-completion";
+/** Any other status, including one a newer package adds, counts as ended so a report is never held forever. */
 const LIVE_JOB_STATUSES: ReadonlySet<string> = new Set(["queued", "running"]);
 
 interface JobFact { id: string; status: string; title?: string }
+interface LiveJob { title: string; source: JobSource }
 
 function jobFact(value: unknown, idKey: "id" | "jobId"): JobFact | undefined {
   if (!value || typeof value !== "object") return undefined;
@@ -142,13 +157,26 @@ function readJobs(details: unknown): { all: boolean; jobs: JobFact[] } {
   return { all: false, jobs: single ? [single] : [] };
 }
 
-function reportWhileJobsRunReason(jobs: ReadonlyArray<{ id: string; title: string }>): string {
+/** Job ids a completion message reports as ended. */
+function completedJobIds(message: unknown): string[] {
+  if (!message || typeof message !== "object") return [];
+  const record = message as { customType?: unknown; details?: unknown };
+  if (record.customType !== JOB_COMPLETION_CUSTOM_TYPE || !record.details || typeof record.details !== "object") return [];
+  const ids = (record.details as { jobIds?: unknown }).jobIds;
+  return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
+}
+
+function reportWhileJobsRunReason(jobs: ReadonlyArray<{ id: string } & LiveJob>): string {
   const list = jobs.map((job) => (job.title ? `"${job.title}" (${job.id})` : job.id)).join(", ");
+  const stop = [
+    ...(jobs.some((job) => job.source === "enhanced-bash") ? ["bash_stop"] : []),
+    ...(jobs.some((job) => job.source === "bash-async") ? [`${LEGACY_JOB_TOOL} kill`] : []),
+  ].join(" or ");
   return [
     `${TASK_REPORT_TOOL} is refused while background jobs you started are still running: ${list}.`,
     "Reporting now would stop them before you have their result.",
     `End your turn without ${TASK_REPORT_TOOL}; each job's completion message wakes you in this session.`,
-    `If you no longer need a job, stop it with ${BACKGROUND_JOB_TOOL} kill first.`,
+    `If you no longer need a job, stop it with ${stop} first.`,
   ].join(" ");
 }
 
@@ -169,22 +197,27 @@ export default function taskWorkerBridge(pi: ExtensionAPI): void {
    * Jobs this worker process started and has not seen end, with their titles. A resumed Task runs
    * in a new process whose old jobs died with the previous one, so they are never carried over.
    */
-  const liveJobs = new Map<string, string>();
-  const noteJobs = (details: unknown, startTitle = ""): void => {
+  const liveJobs = new Map<string, LiveJob>();
+  const noteJobs = (source: JobSource, details: unknown, startTitle = ""): void => {
     const { all, jobs } = readJobs(details);
-    const titles = new Map(liveJobs);
-    if (all) liveJobs.clear();
+    const known = new Map(liveJobs);
+    // A list is the whole set of the package that answered; the other package's jobs stay tracked.
+    if (all) for (const [id, job] of known) if (job.source === source) liveJobs.delete(id);
     for (const job of jobs) {
-      if (LIVE_JOB_STATUSES.has(job.status)) liveJobs.set(job.id, job.title ?? titles.get(job.id) ?? startTitle);
+      if (LIVE_JOB_STATUSES.has(job.status)) liveJobs.set(job.id, { title: job.title ?? known.get(job.id)?.title ?? startTitle, source });
       else liveJobs.delete(job.id);
     }
   };
-  /** Settles which tracked jobs still run. A rate-limited list returns no jobs and leaves the last answer standing. */
+  /**
+   * Settles which bash-async jobs still run. A rate-limited list returns no jobs and leaves the last
+   * answer standing. enhanced-bash has no list; its jobs end through results and completion messages.
+   */
   const confirmLiveJobs = async (ctx: ExtensionToolContext | undefined): Promise<void> => {
     if (typeof ctx?.executeTool !== "function") return;
+    if (![...liveJobs.values()].some((job) => job.source === "bash-async")) return;
     try {
-      const outcome = await ctx.executeTool(BACKGROUND_JOB_TOOL, { action: "list" });
-      if (!outcome.isError) noteJobs(outcome.result.details);
+      const outcome = await ctx.executeTool(LEGACY_JOB_TOOL, { action: "list" });
+      if (!outcome.isError) noteJobs("bash-async", outcome.result.details);
     } catch {
       // executeTool reports tool failures as isError; anything else leaves the tracked jobs in charge.
     }
@@ -216,7 +249,7 @@ export default function taskWorkerBridge(pi: ExtensionAPI): void {
         );
       }
       if (liveJobs.size > 0) await confirmLiveJobs(ctx);
-      if (liveJobs.size > 0) throw new Error(reportWhileJobsRunReason([...liveJobs].map(([id, title]) => ({ id, title }))));
+      if (liveJobs.size > 0) throw new Error(reportWhileJobsRunReason([...liveJobs].map(([id, job]) => ({ id, ...job }))));
       const report = buildTaskReport(state.taskId, { ...params });
       return {
         content: [
@@ -255,8 +288,15 @@ export default function taskWorkerBridge(pi: ExtensionAPI): void {
   });
 
   pi.on("tool_result", (event) => {
-    if (event.toolName !== BACKGROUND_JOB_TOOL || event.isError) return undefined;
-    noteJobs(event.details, typeof event.input.title === "string" ? event.input.title : "");
+    const source = JOB_SOURCE_BY_TOOL.get(event.toolName);
+    if (!source || event.isError) return undefined;
+    // A foreground `bash` result carries no job id, so it leaves the tracked jobs alone.
+    noteJobs(source, event.details, typeof event.input.title === "string" ? event.input.title : "");
+    return undefined;
+  });
+
+  pi.on("message_end", (event) => {
+    for (const id of completedJobIds(event.message)) liveJobs.delete(id);
     return undefined;
   });
 

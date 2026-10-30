@@ -19,8 +19,8 @@ import Foundation
 /// (`FALLBACK_PREVIEW_LINES` in `tool-execution.js`).
 ///
 /// Preferring block heads over "the first N lines" is what keeps a batched
-/// notification honest. The `bash_async` extension joins one entry per job with
-/// a blank line, so a batch where job 1 succeeded and job 2 failed shows both
+/// notification honest. The background bash extension (enhanced-bash, and
+/// bash-async before it) joins one entry per job with a blank line, so a batch where job 1 succeeded and job 2 failed shows both
 /// status headers while collapsed instead of hiding the failure behind the
 /// first job's output tail.
 ///

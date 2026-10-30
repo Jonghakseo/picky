@@ -36,7 +36,7 @@ description: Use when the user asks you to operate, click, or type in a Mac app 
 
    `--file <path>` reads the request from a file instead. `--json` prints the result as JSON.
 
-3. Run it with plain `bash`, never `bash_async`, and with no bash timeout under 200 seconds. Picky may ask the user first, and a shorter timeout kills the run while the question is open.
+3. Run it in the foreground: `bash` without `runInBackground`, never `bash_async`, and with no bash timeout under 200 seconds. Picky may ask the user first, and a shorter timeout ends the wait while the question is open (Pi's plain `bash` kills the run; Picky's `bash` moves it to the background, so the result arrives in a later turn).
 
 Prefer `--query <text>`: it keeps only the matching rows, so the output is shorter and carries less of the user's screen text. A row with no name of its own (a chat in a list, for example) is named by the text inside it, joined with ` · `, such as `cell "Room · 4 · 4:58 PM"`; target it with `nameContains`. A row that has its own name shows its text as `text="a · b"` after the name.
 

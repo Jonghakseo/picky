@@ -99,5 +99,9 @@ describe("presence right after a step finishes (HUD parity)", () => {
     expect(derivePresence({ ...session, tools: [...(session.tools ?? []), next] }, at(1))?.phase).toBe("readingFile");
     expect(derivePresence(finished("bash_async", "succeeded"), at(1))?.phase).toBe("thinking");
     expect(derivePresence(finished("subagent", "succeeded"), at(1))?.phase).toBe("thinking");
+    const background = (resultPreview: string) => running({ name: "bash", status: "succeeded", argsPreview: '{"command":"x","title":"빌드"}', resultPreview, endedAt: ended } as Partial<PickyToolActivity> & { name: string });
+    expect(derivePresence(background("Started background job j1 (running): 빌드"), at(1))?.phase).toBe("thinking");
+    expect(derivePresence(background("Command is still running after 300s and moved to background job j1: 빌드"), at(1))?.phase).toBe("thinking");
+    expect(derivePresence(background("[j1] succeeded (exit 0) in 1.2s"), at(1))?.phase).toBe("workCompleted");
   });
 });

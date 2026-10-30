@@ -153,7 +153,7 @@ scripts/release-local.sh <X.Y.Z> --notes-file <release-notes-file>
 
 - 채널은 태그 형식으로 정해진다: `X.Y.Z` stable(GitHub Latest), `-beta.N` beta, `-alpha.N` alpha(둘 다 Pre-release).
 - GitHub Release는 스크립트가 게이트(stable은 UI 게이트 포함) 통과 후에 만든다. 미리 `gh release create`하지 않는다. 이미 있으면 prerelease 상태가 태그와 맞는지만 확인하고 노트를 유지한다.
-- 30~40분 걸리므로 에이전트는 `bash_async`로 실행하고 완료 알림을 기다린다. 다른 `xcodebuild`가 돌고 있으면 끝난 뒤 실행한다.
+- 30~40분 걸리므로 에이전트는 백그라운드 bash(`bash`의 `runInBackground` 또는 `bash_async`)로 실행하고 완료 알림을 기다린다. 다른 `xcodebuild`가 돌고 있으면 끝난 뒤 실행한다.
 - `git push origin <tag>`의 pre-push hook이 실패하면 로그를 확인한다. **`--no-verify` 사용 금지.**
 - 필요한 로컬 입력(레포 밖): `~/.config/picky/release.env`(서명 identity, 팀, notarytool 키체인 프로필 `picky-notary`, Slack 토큰·채널), `~/.config/picky/r2-release-credentials.env`, 키체인의 Developer ID 인증서와 Sparkle EdDSA 키(계정 `ed25519`). 처음 실행하면 `sign_update`의 키체인 접근 허용 창이 뜰 수 있다.
 - 태그 소스는 전용 worktree(`~/Library/Caches/Picky/release-worktree`, `PICKY_RELEASE_WORKTREE`로 변경)에서 빌드한다. 작업 중인 체크아웃은 건드리지 않는다. 버전 정책 헬퍼는 현재 체크아웃의 것을 쓴다.

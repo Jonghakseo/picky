@@ -8,6 +8,7 @@ import { PackageOperations, type PackageManager } from "./package-operations.js"
 const WEB_ACCESS = "npm:@ryan_nookpi/pi-extension-web-access";
 const EXCALIDRAW = "npm:@ryan_nookpi/pi-skill-excalidraw";
 const VCC_KO = "npm:@ryan_nookpi/pi-extension-vcc-ko";
+const ENHANCED_BASH = "npm:@ryan_nookpi/pi-extension-enhanced-bash";
 
 let root: string;
 let agentDir: string;
@@ -164,6 +165,25 @@ describe("curated package duplicate protection", () => {
       ]),
     });
     expect((events.at(-1) as { conflicts: unknown[] }).conflicts).toHaveLength(2);
+  });
+
+  // bash-async registers `bash_async` through a constant, so only its package name shows it would
+  // run background jobs next to enhanced-bash.
+  it("blocks installing enhanced-bash next to the bash-async package it replaces and offers removing it", async () => {
+    await installNpmPackage("npm:@ryan_nookpi/pi-extension-bash-async", { pi: { extensions: ["./index.ts"] } }, {
+      "index.ts": `const TOOL_NAME = "bash_async";\nexport default (pi) => pi.registerTool({ name: TOOL_NAME, execute() {} });`,
+    });
+    const bashAsync = join(agentDir, "npm", "node_modules", "@ryan_nookpi", "pi-extension-bash-async");
+
+    const { operations, events } = subject();
+    await operations.runConflictInspection({} as WebSocket, "inspect", [ENHANCED_BASH]);
+    expect(events.at(-1)).toEqual({
+      type: "packageConflicts",
+      commandId: "inspect",
+      conflicts: [
+        { source: ENHANCED_BASH, kind: "tool", name: "bash_async", ownerPath: bashAsync, removal: { kind: "package", source: "npm:@ryan_nookpi/pi-extension-bash-async" } },
+      ],
+    });
   });
 
   it("fails closed when the duplicate check itself fails", async () => {

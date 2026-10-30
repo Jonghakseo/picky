@@ -8,6 +8,12 @@
 export interface CuratedPackageResources {
   tools: readonly string[];
   skills: readonly string[];
+  /**
+   * Packages this one replaces, with the tools each registers. Their tool names differ, so the
+   * name scan cannot see them (bash-async also registers through a constant); the package name
+   * identifies them instead.
+   */
+  replaces?: Readonly<Record<string, readonly string[]>>;
 }
 
 const resourcesByPackage: Readonly<Record<string, CuratedPackageResources>> = {
@@ -15,7 +21,13 @@ const resourcesByPackage: Readonly<Record<string, CuratedPackageResources>> = {
   // 0.2.0 renamed `vcc_recall` to `session_recall`. A copy that still registers the old name
   // (vcc-ko 0.1.0 or upstream pi-vcc) also replaces compaction, so both names count as duplicates.
   "@ryan_nookpi/pi-extension-vcc-ko": { tools: ["session_recall", "vcc_recall"], skills: [] },
-  "@ryan_nookpi/pi-extension-bash-async": { tools: ["bash_async"], skills: [] },
+  // enhanced-bash replaced bash-async as the curated background-bash package. Both run background
+  // jobs and override nothing in common, so Pi would load both without complaint.
+  "@ryan_nookpi/pi-extension-enhanced-bash": {
+    tools: ["bash", "bash_stop"],
+    skills: [],
+    replaces: { "@ryan_nookpi/pi-extension-bash-async": ["bash_async"] },
+  },
   "@ryan_nookpi/pi-skill-skill-creator": { tools: [], skills: ["skill-creator"] },
   "@ryan_nookpi/pi-skill-excalidraw": { tools: [], skills: ["excalidraw"] },
   "@ryan_nookpi/pi-skill-tmux-terminal": { tools: [], skills: ["tmux-terminal"] },

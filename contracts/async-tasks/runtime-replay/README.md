@@ -24,3 +24,7 @@ printf 'Replay output: %s\n' "$OUT"
 ```
 
 This uses the current SDK/provider inputs and records their provenance; it does not recreate the old dependency versions above. Confirm both named tests executed, inspect the raw and normalized envelopes, and review any contract change before replacing committed fixtures. Do not replace a recording merely to make a failing test pass. The integration harness uses temporary session storage and a port-0 daemon, not the running Picky app.
+
+## Provider rename
+
+These recordings predate enhanced-bash, which replaced bash-async in the Picky capsule. They keep `providerId: "bash-async"` and tool `bash_async` on purpose: sessions saved by earlier releases carry exactly that data, and the Swift replay path must keep reading it. enhanced-bash changes only the provider id, the tool names (`bash` with `runInBackground`, `bash_stop`), and the completion text prefix (`[bash job <id>]`); the wire shape and the `bash-async-completion` custom type are unchanged.

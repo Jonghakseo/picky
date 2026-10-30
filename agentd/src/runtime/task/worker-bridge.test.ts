@@ -32,6 +32,7 @@ interface Harness {
   control(args: string): Promise<void>;
   toolCall(toolName: string): unknown;
   toolResult(event: Record<string, unknown>): void;
+  messageEnd(message: Record<string, unknown>): void;
   beforeAgentStart(options: { selectedTools: string[]; sections: Record<string, string> }): void;
 }
 
@@ -97,6 +98,9 @@ function load(env: Record<string, string>, tools: string[] = ["bash", "subagent"
     toolCall: (toolName) => handlers.get("tool_call")?.[0]?.({ toolName }, {}),
     toolResult: (event) => {
       handlers.get("tool_result")?.[0]?.({ type: "tool_result", isError: false, input: {}, content: [], ...event }, {});
+    },
+    messageEnd: (message) => {
+      handlers.get("message_end")?.[0]?.({ type: "message_end", message }, {});
     },
     beforeAgentStart: (options) => {
       handlers.get("before_agent_start")?.[0]?.({ systemPromptOptions: options }, {});
@@ -205,8 +209,36 @@ describe("task worker bridge", () => {
     const harness = load({ [ENV_TASK_ID]: "task-7", [ENV_TASK_REVISION]: "1" });
     harness.toolResult({ toolName: "bash_async", details: { jobId: "job-4", status: "succeeded", exitCode: 0 } });
     harness.toolResult({ toolName: "bash_async", isError: true, details: { jobId: "job-5", status: "running" } });
-    harness.toolResult({ toolName: "bash", details: { jobId: "job-6", status: "running" } });
+    harness.toolResult({ toolName: "bash", details: { jobId: "job-6", status: "succeeded", exitCode: 0 } });
+    harness.toolResult({ toolName: "bash", input: { command: "ls", title: "List" }, details: { truncation: undefined } });
     await expect(harness.report({ revision: 1, status: "success", summary: "done" })).resolves.toBeDefined();
+  });
+
+  // enhanced-bash: `bash` names the job when a command runs in the background, and has no list to ask.
+  it("refuses a report while a background bash job runs and takes it once its completion arrives", async () => {
+    const harness = load({ [ENV_TASK_ID]: "task-7", [ENV_TASK_REVISION]: "1" });
+    harness.toolResult({
+      toolName: "bash",
+      input: { command: "npm test", title: "Run tests", runInBackground: true },
+      details: { jobId: "job-1", status: "running", title: "Run tests" },
+    });
+    harness.toolResult({ toolName: "bash", input: { command: "sleep 600", title: "Wait" }, details: { jobId: "job-2", status: "running" } });
+    const report = { revision: 1, status: "success", summary: "done" };
+    await expect(harness.report(report)).rejects.toThrow(/"Run tests" \(job-1\), "Wait" \(job-2\)\. .*stop it with bash_stop first/);
+
+    harness.messageEnd({ role: "custom", customType: "bash-async-completion", content: "[bash job job-1] ...", details: { jobIds: ["job-1"] } });
+    await expect(harness.report(report)).rejects.toThrow(/job-2/);
+    harness.toolResult({ toolName: "bash_stop", input: { jobId: "job-2" }, details: { jobId: "job-2", status: "killed" } });
+    await expect(harness.report(report)).resolves.toBeDefined();
+  });
+
+  it("keeps a background bash job tracked when the legacy bash_async list answers", async () => {
+    const harness = load({ [ENV_TASK_ID]: "task-7", [ENV_TASK_REVISION]: "1" });
+    harness.toolResult({ toolName: "bash", details: { jobId: "job-1", status: "running", title: "Build" } });
+    harness.toolResult({ toolName: "bash_async", details: { jobId: "job-9", status: "running", title: "Seed" } });
+    await expect(harness.report({ revision: 1, status: "success", summary: "done" }, [])).rejects.toThrow(
+      /still running: "Build" \(job-1\)\. .*stop it with bash_stop first/,
+    );
   });
 
   // A stale revision is the error worth reading first: the report is ignored either way.

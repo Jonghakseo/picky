@@ -29,7 +29,7 @@ async function fixture(options: { missing?: boolean; fail?: "suppressDelivery" |
   let bridge!: AsyncTaskHostBridge;
   const runtime: AgentRuntime = { create: new MockRuntime().create, prewarm: async (input) => {
     bridge = new AsyncTaskHostBridge(bus, input.sessionId!, input.asyncTaskHost!, () => {}, 40);
-    await bridge.bind("pi-1", options.missing ? ["bash_async", "subagent"] : ["bash_async"]);
+    await bridge.bind("pi-1", options.missing ? ["bash", "bash_stop", "subagent"] : ["bash", "bash_stop"]);
     return Object.assign(handle, { asyncTasks: bridge });
   } };
   const supervisor = new SessionSupervisor(runtime, store, { sessionIdFactory: () => "session-1", enableAsyncTasksForSession: () => true });
@@ -37,7 +37,7 @@ async function fixture(options: { missing?: boolean; fail?: "suppressDelivery" |
   supervisor.on("sessionProjectionTransaction", (_id, _before, after) => projected.push(after));
   await supervisor.load();
   await supervisor.createEmptyPickleSession({ id: "context-1", source: "text", capturedAt: new Date().toISOString(), cwd: root, screenshots: [], inkMarks: [], warnings: [] });
-  const owner = { sessionId: "session-1", piSessionId: "pi-1", runtimeInstanceId: bridge.runtimeInstanceId, providerId: "bash-async", providerInstanceId: "provider-1" };
+  const owner = { sessionId: "session-1", piSessionId: "pi-1", runtimeInstanceId: bridge.runtimeInstanceId, providerId: "enhanced-bash", providerInstanceId: "provider-1" };
   let revision = 0;
   let tasks: AsyncTask[] = [];
   let tickets: NonNullable<PickyAgentSession["completionTickets"]> = [];

@@ -841,7 +841,7 @@ A target is a ref copied from a snapshot ({ "ref": "w<window>:s<snapshot>:<row>"
 inside it, so target it with nameContains. To open a list item, click it and then send key enter; use "action": "open" only if that does not work.
 A run that ends with an input prints the window's new state: do not snapshot again just to check.
 Inside a Picky session (PICKY_CLI_CONTEXT set), the main agent included, the approval names that session; elsewhere every run asks.
-Run it with plain bash (not bash_async) and a bash timeout of at least 200 seconds: the user may be asked first.
+Run it in the foreground (bash without runInBackground, not bash_async) with a bash timeout of at least 200 seconds: the user may be asked first.
 `)
   .action((options: { file?: string; stdin?: boolean; json?: boolean }) => runDeviceCommand(async () => {
     await executeDeviceRun(await loadDeviceRunInput(options), options.json);

@@ -1548,39 +1548,39 @@
         }
       }
     },
-    "extensions.curated.bashAsync.title": {
+    "extensions.curated.enhancedBash.title": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bash Async"
+            "value": "Enhanced Bash"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bash Async"
+            "value": "Enhanced Bash"
           }
         }
       }
     },
-    "extensions.curated.bashAsync.description": {
+    "extensions.curated.enhancedBash.description": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Run long shell commands such as builds and tests in the background, and get the result in the conversation when they finish. Pickles use the version built into Picky; installing adds it to the main agent and Pi terminals."
+            "value": "Replaces Pi's bash tool. A long command such as a build or test moves to the background instead of being stopped, and its result arrives in the conversation when it finishes. Pickles use the version built into Picky; installing adds it to the main agent and Pi terminals."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "빌드·테스트처럼 오래 걸리는 셸 명령을 백그라운드에서 실행하고, 끝나면 결과를 대화로 알려줘요. Pickle에는 Picky에 들어 있는 버전이 쓰이고, 설치하면 메인 에이전트와 Pi 터미널에서도 쓸 수 있어요."
+            "value": "Pi의 bash 도구를 대신해요. 빌드·테스트처럼 오래 걸리는 명령은 중간에 멈추지 않고 백그라운드로 넘어가고, 끝나면 결과를 대화로 알려줘요. Pickle에는 Picky에 들어 있는 버전이 쓰이고, 설치하면 메인 에이전트와 Pi 터미널에서도 쓸 수 있어요."
           }
         }
       }
     },
-    "hub.plugins.useCase.bashAsync.1": {
+    "hub.plugins.useCase.enhancedBash.1": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1596,7 +1596,7 @@
         }
       }
     },
-    "hub.plugins.useCase.bashAsync.2": {
+    "hub.plugins.useCase.enhancedBash.2": {
       "localizations": {
         "en": {
           "stringUnit": {

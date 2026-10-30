@@ -33,7 +33,10 @@ enum PickyToolDescriptorRegistry {
         if let mcp = mcpDescriptor(name: name, args: args) { return mcp }
         switch lowered {
         case "bash_async":
+            // Recorded by bash-async, which earlier releases bundled; old transcripts still hold it.
             return .init(displayName: name, glyph: .shell, summary: bashAsyncSummary(args))
+        case "bash_stop":
+            return .init(displayName: name, glyph: .shell, summary: args.string("jobId"))
         case "grep", "find":
             return .init(displayName: name, glyph: .search, summary: patternSummary(args))
         case "ls":

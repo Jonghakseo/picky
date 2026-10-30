@@ -69,7 +69,8 @@ describe("a Node-only client of the Host", () => {
     // 4. The session is still projected, as archived, to a client that connects afterwards: the primary took the lease back.
     const later = await host.open();
     await later.request({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"], profile: "core" }, 60_000);
-    const completion = later.frames.find((frame) => frame.type === "sessionProjectionBootstrapComplete");
+    // The ack is the primary's answer; the completion waits for every daemon, so it can arrive after the ack.
+    const completion = await later.waitFor((frame) => frame.type === "sessionProjectionBootstrapComplete", 0, 60_000);
     expect(completion?.sessionIds).toContain(SESSION_ID);
     const archivedSnapshot = later.frames.find((frame) => frame.type === "sessionProjectionSnapshot" && frame.sessionId === SESSION_ID);
     expect((archivedSnapshot?.projection as { archived?: boolean } | undefined)?.archived).toBe(true);

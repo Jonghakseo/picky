@@ -86,6 +86,8 @@ describe("Host dock layout with a real primary", () => {
 
     const app = await Peer.open(url);
     await app.request(REGISTER_WITH_LAYOUT, 60_000);
+    // The ack is the primary's answer; the completion waits for every daemon, so it can arrive after the ack.
+    await app.waitFor((frame) => frame.type === "sessionProjectionBootstrapComplete", 0, 60_000);
     const types = app.frames.map((frame) => frame.type);
     const firstSessionFrame = Math.min(...["sessionProjectionSnapshot", "sessionProjectionBootstrapComplete"].map((type) => types.indexOf(type)).filter((index) => index >= 0));
     expect(types.indexOf("dockLayoutSnapshot")).toBeGreaterThan(-1);
@@ -118,7 +120,7 @@ describe("Host dock layout with a real primary", () => {
     // A client that registers now completes a bootstrap, which is a complete view: the daemon still lists the archived Pickle.
     const late = await Peer.open(url);
     await late.request({ ...REGISTER_WITH_LAYOUT, capabilities: ["sessionProjectionV2"] }, 60_000);
-    expect(((late.frames.find((frame) => frame.type === "sessionProjectionBootstrapComplete") as Frame).sessionIds as string[]).sort()).toEqual([firstId, secondId, thirdId].sort());
+    expect(((await late.waitFor((frame) => frame.type === "sessionProjectionBootstrapComplete", 0, 60_000)).sessionIds as string[]).sort()).toEqual([firstId, secondId, thirdId].sort());
     await delay(300);
     expect(shape(app)).toEqual([secondId, firstId, `G[${thirdId}]`]);
     expect((await app.request({ type: "setSessionArchived", sessionId: thirdId, archived: false })).type).toBe("ack");

@@ -215,7 +215,9 @@ struct PickyConversationComposerView: View {
                     autocompletePanel
                 }
             }
-            .zIndex(1)
+            // The popup grows upward over the rows above the composer, so it has
+            // to sit above the scheduled summary line (zIndex 2) as well.
+            .zIndex(3)
         }
         .onAppear {
             commands.ensureSlashCommandsLoaded(sessionID: session.id)

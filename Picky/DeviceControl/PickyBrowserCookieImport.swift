@@ -306,7 +306,7 @@ final class PickyChromeCookieImporter: PickyBrowserCookieImporting {
             return .unavailable("The Picky browser window has no DevTools endpoint.")
         }
         do {
-            try await Self.send(cookies.map(PickyChromiumCookies.devToolsParameter), to: endpoint)
+            try await Self.setCookies(cookies.map(PickyChromiumCookies.devToolsParameter), at: endpoint)
         } catch {
             return .unavailable("The cookies could not be set in the Picky browser window.")
         }
@@ -355,36 +355,11 @@ final class PickyChromeCookieImporter: PickyBrowserCookieImporting {
         return URL(string: "ws://127.0.0.1:\(port)\(lines[1])")
     }
 
-    private struct DevToolsError: Error {}
-
-    private static func send(_ cookies: [JSONValue], to endpoint: URL) async throws {
-        let task = URLSession.shared.webSocketTask(with: endpoint)
-        task.resume()
-        defer { task.cancel(with: .normalClosure, reason: nil) }
-        let message = JSONValue.object([
-            "id": .number(1), "method": .string("Storage.setCookies"), "params": .object(["cookies": .array(cookies)]),
-        ])
-        try await task.send(.data(try JSONEncoder().encode(message)))
-        let answer = try await withThrowingTaskGroup(of: Data?.self) { group in
-            group.addTask {
-                while true {
-                    let data: Data
-                    switch try await task.receive() {
-                    case .data(let value): data = value
-                    case .string(let value): data = Data(value.utf8)
-                    @unknown default: continue
-                    }
-                    if case .object(let reply)? = try? JSONDecoder().decode(JSONValue.self, from: data), reply["id"] == .number(1) { return data }
-                }
-            }
-            group.addTask { try await Task.sleep(for: .seconds(5)); return nil }
-            let first = try await group.next() ?? nil
-            group.cancelAll()
-            return first
-        }
-        guard let answer, case .object(let reply)? = try? JSONDecoder().decode(JSONValue.self, from: answer), reply["error"] == nil else {
-            throw DevToolsError()
-        }
+    static func setCookies(_ cookies: [JSONValue], at endpoint: URL) async throws {
+        let connection = PickyDevToolsConnection(endpoint: endpoint)
+        defer { connection.close() }
+        let parameters = try JSONSerialization.jsonObject(with: JSONEncoder().encode(JSONValue.array(cookies)))
+        try await connection.send("Storage.setCookies", ["cookies": parameters])
     }
 }
 

@@ -33,6 +33,7 @@ enum PickyRemoteOverlayBuilder {
         dockLayout: PickyDockLayout,
         pinnedFolders: [String],
         recentFolders: [String],
+        frequentFolders: [String] = [],
         cronSchedules: [String: [PickyCronSessionSchedule]] = [:]
     ) -> PickyRemoteOverlaySnapshot {
         // Mac Dock order, not the registry's: the phone list keeps rows where the
@@ -80,7 +81,8 @@ enum PickyRemoteOverlayBuilder {
             groups: Array(groups),
             folders: PickyRemoteOverlayFolders(
                 pinned: Array(deduplicated(pinnedFolders).prefix(Limits.folders)),
-                recent: Array(deduplicated(recentFolders).prefix(Limits.folders))
+                recent: Array(deduplicated(recentFolders).prefix(Limits.folders)),
+                frequent: Array(deduplicated(frequentFolders).prefix(Limits.folders))
             ),
             cronSchedules: remoteCron
         )

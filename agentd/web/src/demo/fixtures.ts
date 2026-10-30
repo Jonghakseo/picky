@@ -545,6 +545,7 @@ const groupMembership: Record<string, string[]> = {
 export const demoFolders: RemoteFolders = {
   pinned: ["/Users/you/Pickles/picky", "/Users/you/Pickles/orbitlab-web"],
   recent: ["/Users/you/Pickles/picky-docs", "/Users/you/Pickles/agentd-sandbox", "/Users/you/Pickles/picky"],
+  frequent: ["/Users/you/Pickles/agentd-sandbox"],
 };
 
 export const demoMac: RemoteMacState = {

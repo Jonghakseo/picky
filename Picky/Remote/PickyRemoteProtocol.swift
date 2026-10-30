@@ -71,6 +71,8 @@ struct PickyRemoteOverlayGroup: Equatable, Codable {
 struct PickyRemoteOverlayFolders: Equatable, Codable {
     var pinned: [String]
     var recent: [String]
+    /// Most often started in lately first, never pinned (the Host's frequent folders).
+    var frequent: [String] = []
 
     static let empty = PickyRemoteOverlayFolders(pinned: [], recent: [])
 }

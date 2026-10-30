@@ -840,7 +840,10 @@ Steps (at most 32), with their fields (? is optional; unknown fields are rejecte
 A target is a ref copied from a snapshot ({ "ref": "w<window>:s<snapshot>:<row>" }) or
 { "app", "window"?, "role"?, "name"?, "nameContains"?, "id"?, "index"? }. A row with no name of its own is named by the text
 inside it, so target it with nameContains. To open a list item, click it and then send key enter; use "action": "open" only if that does not work.
-A run that ends with an input prints the window's new state: do not snapshot again just to check.
+A snapshot's first line names the window: window <id> "<title>" and, for a web page, its address. A window field takes
+that id too, which keeps naming the same window when its title changes with the tab in front.
+A run that ends with an input prints the window's new state, and open with a url waits for the page and prints it:
+do not snapshot again just to check.
 Inside a Picky session (PICKY_CLI_CONTEXT set), the main agent included, the approval names that session; elsewhere every run asks.
 Run it in the foreground (bash without runInBackground, not bash_async) with a bash timeout of at least 200 seconds: the user may be asked first.
 `)
@@ -852,10 +855,11 @@ device
   .command("snapshot")
   .description("Read one window of an app as compact text with refs, without changing anything.")
   .requiredOption("--app <bundle-id>", "Bundle id of the app, for example com.apple.TextEdit")
-  .option("--window <title>", "Part of the window title, when the app has more than one window")
+  .option("--window <title-or-id>", "Part of the window title, or the window id a snapshot's first line shows (titles follow the tab in front; the id does not)")
   .option("--query <text>", "Keep only the rows that match this text (prefer it: the output is shorter and carries less of the user's screen text)")
+  .option("--max <rows>", "Show at most this many rows (default 80)")
   .option("--json", "Print the run result as JSON instead of one line per step")
-  .action((options: { app: string; window?: string; query?: string; json?: boolean }) => runDeviceCommand(async () => {
+  .action((options: { app: string; window?: string; query?: string; max?: string; json?: boolean }) => runDeviceCommand(async () => {
     await executeDeviceRun(snapshotRunInput(options), options.json);
   }));
 

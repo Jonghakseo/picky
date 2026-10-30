@@ -168,7 +168,9 @@ enum PickyDeviceControlSnapshotRenderer {
     static let defaultMax = 80
     private static let maxNameLength = 80
 
-    /// One line per row: `w123:s00000001:4 button "Save" value="x" [checked] [disabled]`.
+    /// A header that names the window, then one line per row: `w123:s00000001:4 button "Save" value="x" [checked]`.
+    /// The header always shows, whatever the query: `window 123 "Title"`, and for a web page its address. A title
+    /// follows the tab in front, so the id is how a caller names the same window again (`"window": "123"`).
     /// Rows with neither a name nor a value are skipped unless they are controls the model can act on.
     static func render(
         windowID: Int,
@@ -178,7 +180,8 @@ enum PickyDeviceControlSnapshotRenderer {
         query: String?,
         max: Int?,
         truncated: Bool,
-        textRows: [PickyDeviceControlElement] = []
+        textRows: [PickyDeviceControlElement] = [],
+        url: String? = nil
     ) -> String {
         let limit = Swift.max(1, max ?? defaultMax)
         var lines: [String] = []
@@ -204,9 +207,10 @@ enum PickyDeviceControlSnapshotRenderer {
         if omitted > 0 { lines.append("… \(omitted) more rows (narrow with query or raise max)") }
         if truncated { lines.append("… the window has more elements than were read") }
         if lines.isEmpty { lines.append("(no matching rows)") }
-        if let title, !title.isEmpty, !lines.contains(where: { $0.contains(" window ") }) {
-            lines.insert("window \"\(clip(title))\"", at: 0)
-        }
+        var header = "window \(windowID)"
+        if let title, !title.isEmpty { header += " \"\(clip(title))\"" }
+        if let url, !url.isEmpty { header += " \(url)" }
+        lines.insert(header, at: 0)
         return lines.joined(separator: "\n")
     }
 

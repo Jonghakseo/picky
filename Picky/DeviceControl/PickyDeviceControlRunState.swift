@@ -56,6 +56,8 @@ struct PickyDeviceControlTrackedWindow {
     var textRows: [PickyDeviceControlElement] = []
     /// `p<n>` for a browser read; the ref the engine wants is `p<n>:<row>`.
     var browserSnapshotNumber: Int?
+    /// The page's address, for a browser read.
+    var url: String? = nil
 }
 
 /// The window state an input step's grading re-read ended with, kept so a run that ends on that step can show it.

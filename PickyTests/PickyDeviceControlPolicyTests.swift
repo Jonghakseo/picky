@@ -254,6 +254,33 @@ struct PickyDeviceControlPolicyTests {
         #expect(filtered.contains("Agree") && !filtered.contains("Increment"))
     }
 
+    /// 2026-10-30: a Chrome window's title followed the new tab, and the agent could not name the window again. The
+    /// first line now always carries the window id (and a page's address), query or not.
+    @Test func snapshotTextStartsWithTheWindowIdTitleAndAddress() {
+        let rows = [PickyDeviceControlElement(row: 1, nativeRole: "link", role: .link, name: "Apps", actions: ["click"])]
+        let page = PickyDeviceControlSnapshotRenderer.render(
+            windowID: 140350, snapshotID: "s00000008", title: "Admin | Slack", elements: rows, query: "nothing matches", max: nil, truncated: false,
+            url: "https://orbitlab.slack.com/admin"
+        )
+        #expect(page.split(separator: "\n").first == "window 140350 \"Admin | Slack\" https://orbitlab.slack.com/admin")
+        let native = PickyDeviceControlSnapshotRenderer.render(windowID: 9, snapshotID: "s00000003", title: nil, elements: rows, query: nil, max: nil, truncated: false)
+        #expect(native.split(separator: "\n").first == "window 9")
+        #expect(PickyDeviceControlWindowPicker.pick(from: [
+            PickyCuaWindowInfo(windowID: 140350, pid: 1, title: "Apps | Slack", bounds: nil, isOnScreen: true, layer: 0, zIndex: 1),
+        ], matching: "140350") != .none)
+    }
+
+    @Test func aPageHasArrivedOnlyOnTheRequestedSite() {
+        let arrived = PickyDeviceControlGrading.pageArrived
+        #expect(arrived("https://app.slack.com/a", "https://app.slack.com/a", nil, false))
+        #expect(arrived("https://slack.com/apps", "https://app.slack.com/apps-manage/T0", "about:blank", true))
+        // Still the page from before the navigation, a page with nothing on it yet, and a sign-in elsewhere.
+        #expect(!arrived("https://app.slack.com/b", "https://app.slack.com/a", "https://app.slack.com/a", true))
+        #expect(!arrived("https://app.slack.com/b", "https://app.slack.com/c", nil, false))
+        #expect(!arrived("https://app.slack.com/b", "https://accounts.google.com/signin", nil, true))
+        #expect(!arrived("https://app.slack.com/b", nil, nil, true))
+    }
+
     // MARK: Engine answers measured in docs/device-control-plan.md 2.6
 
     private func result(_ json: String) throws -> PickyCuaToolResult {

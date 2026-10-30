@@ -32,13 +32,18 @@ export function parseDeviceRunInput(text: string): DeviceControlRunInput {
 }
 
 /** The one-step body of `picky device snapshot`. */
-export function snapshotRunInput(options: { app: string; window?: string; query?: string }): DeviceControlRunInput {
+export function snapshotRunInput(options: { app: string; window?: string; query?: string; max?: string }): DeviceControlRunInput {
   const app = options.app.trim();
   if (!app) throw new DeviceControlInputError("--app needs a bundle id, for example com.apple.TextEdit.");
   const window = options.window?.trim();
   const query = options.query?.trim();
+  let max: number | undefined;
+  if (options.max !== undefined) {
+    max = Number(options.max);
+    if (!Number.isInteger(max) || max < 1) throw new DeviceControlInputError("--max needs a whole number of rows, 1 or more.");
+  }
   return {
-    steps: [{ op: "snapshot", app, ...(window ? { window } : {}), ...(query ? { query } : {}) }],
+    steps: [{ op: "snapshot", app, ...(window ? { window } : {}), ...(query ? { query } : {}), ...(max !== undefined ? { max } : {}) }],
   };
 }
 

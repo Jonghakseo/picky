@@ -22,6 +22,8 @@ final class PickyDeviceControlExecutor {
         var pollInterval: Duration = .milliseconds(300)
         var callTimeout: TimeInterval = 30
         var browserWindowTimeout: TimeInterval = 8
+        /// How long `open` with a url waits for the page before it reports where the tab is.
+        var pageLoadTimeout: TimeInterval = 10
         /// A Picky browser session no run has used for this long is ended when the next run starts.
         var browserIdleLifetime: TimeInterval = 300
         /// The same for the user's own browser. Matches the engine's connection lifetime: a new connection makes
@@ -694,7 +696,7 @@ final class PickyDeviceControlExecutor {
     private func render(_ tracked: TrackedWindow, query: String?, max: Int?) -> String {
         PickyDeviceControlSnapshotRenderer.render(
             windowID: tracked.located.windowID, snapshotID: tracked.snapshotID, title: tracked.located.title,
-            elements: tracked.elements, query: query, max: max, truncated: tracked.truncated, textRows: tracked.textRows
+            elements: tracked.elements, query: query, max: max, truncated: tracked.truncated, textRows: tracked.textRows, url: tracked.url
         )
     }
 
@@ -837,7 +839,7 @@ final class PickyDeviceControlExecutor {
             located.title = state.title ?? ""
             return TrackedWindow(
                 located: located, snapshotID: PickyCuaEngineParsing.browserSnapshotID(number: state.snapshotNumber),
-                elements: state.elements, truncated: !state.complete, browserSnapshotNumber: state.snapshotNumber
+                elements: state.elements, truncated: !state.complete, browserSnapshotNumber: state.snapshotNumber, url: state.url
             )
         }
     }
@@ -1183,75 +1185,14 @@ final class PickyDeviceControlExecutor {
     // MARK: - Open and confirm
 
     private func executeOpen(_ step: PickyDeviceControlStep, index: Int, run: Run) async throws -> PickyDeviceControlStepResult {
-        if let url = step.url, let app = step.app {
-            // An address in the user's own signed-in window: the tab in front goes there, like typing it in its address bar.
-            guard PickyDeviceControlSafetyPolicy.route(forBundleID: app) == .browser else {
-                throw StepStop.refused(.correctRequest, "open with a url and an app works for Chrome, Edge, or Brave. Give only url to open the address in Picky's own browser window.")
-            }
-            try checkNotBlocked(app, run: run)
-            try await requireApproval(run, extraBundleID: app)
-            let located = try await locateUserBrowser(app, window: step.window, run: run)
-            let session = try await userBrowserSession(for: located, run: run)
-            let result = try await navigate(session, to: url, run: run)
-            var out = base(step, index)
-            if result.isError {
-                out.effect = .refused
-                out.evidence = .requestRefused
-                out.next = PickyDeviceControlGrading.next(forEngineCode: result.code)
-                out.detail = result.message
-                return out
-            }
-            receipts.invalidate(windowID: located.windowID)
-            out.dispatched = true
-            out.effect = .unverifiable
-            out.evidence = .deliveryAccepted
-            out.detail = "The address was sent to the tab in front of your \(displayName(forBundleID: app)) window. Use wait_for to confirm the page."
-            return out
-        }
-        if let url = step.url {
-            try await requireApproval(run, extraBundleID: "com.google.Chrome")
-            // A Picky window left from an earlier run may have been closed by the engine meanwhile: one fresh try.
-            let reused = pickyBrowser(run) != nil
-            var session = try await ensurePickyBrowser(run)
-            var signIn = await bringSignIn(for: url, into: session, run: run)
-            var result = try await navigate(session, to: url, run: run)
-            if result.isError, reused {
-                await endBrowserSession(label: session.label, run: run)
-                session = try await ensurePickyBrowser(run)
-                signIn = await bringSignIn(for: url, into: session, run: run)
-                result = try await navigate(session, to: url, run: run)
-            }
-            var out = base(step, index)
-            if result.isError {
-                out.effect = .refused
-                out.evidence = .requestRefused
-                out.next = PickyDeviceControlGrading.next(forEngineCode: result.code)
-                out.detail = result.message
-                return out
-            }
-            receipts.invalidate(windowID: session.windowID)
-            out.dispatched = true
-            out.effect = .unverifiable
-            out.evidence = .deliveryAccepted
-            out.detail = [
-                "The address was sent to the Picky browser window, a separate profile that stays open for later runs.", signIn,
-                "Use wait_for to confirm the page.",
-            ].compactMap { $0 }.joined(separator: " ")
-            return out
-        }
+        if let url = step.url { return try await openAddress(url, step: step, index: index, run: run) }
         guard let bundleID = step.app else { throw StepStop.refused(.correctRequest, "open needs a url or an app.") }
         if step.window != nil { throw StepStop.refused(.correctRequest, "open takes window only with a url and an app.") }
         try checkNotBlocked(bundleID, run: run)
         try await requireApproval(run)
         let result = try await call("launch_app", ["bundle_id": .string(bundleID)], run: run)
         var out = base(step, index)
-        if result.isError {
-            out.effect = .refused
-            out.evidence = .requestRefused
-            out.next = PickyDeviceControlGrading.next(forEngineCode: result.code)
-            out.detail = result.message
-            return out
-        }
+        if result.isError { return refused(out, by: result) }
         out.dispatched = true
         knownApps = (try? await call("list_apps", [:], run: run)).map(PickyCuaEngineParsing.apps(from:)) ?? knownApps
         if knownApps.contains(where: { $0.bundleID == bundleID && $0.isRunning }) {
@@ -1263,6 +1204,60 @@ final class PickyDeviceControlExecutor {
             out.evidence = .deliveryAccepted
             out.detail = "The app was asked to launch but is not listed as running yet."
         }
+        return out
+    }
+
+    /// `open` with a url: alone, in Picky's own window, which first receives the site's Chrome cookies; with a browser
+    /// app, in the tab in front of the user's own window, like typing it in its address bar. Either way the step waits
+    /// for the page and ends with it, so the caller acts on it without a snapshot of its own.
+    private func openAddress(_ url: String, step: PickyDeviceControlStep, index: Int, run: Run) async throws -> PickyDeviceControlStepResult {
+        if let app = step.app {
+            guard PickyDeviceControlSafetyPolicy.route(forBundleID: app) == .browser else {
+                throw StepStop.refused(.correctRequest, "open with a url and an app works for Chrome, Edge, or Brave. Give only url to open the address in Picky's own browser window.")
+            }
+            try checkNotBlocked(app, run: run)
+        }
+        try await requireApproval(run, extraBundleID: step.app ?? "com.google.Chrome")
+        let reused = step.app == nil && pickyBrowser(run) != nil
+        var (located, session, signIn) = try await openTarget(for: url, app: step.app, window: step.window, run: run)
+        var urlBefore = windows[located.windowID]?.url
+        var result = try await navigate(session, to: url, run: run)
+        if result.isError, reused {
+            // A Picky window left from an earlier run may have been closed by the engine meanwhile: one fresh try.
+            await endBrowserSession(label: session.label, run: run)
+            (located, session, signIn) = try await openTarget(for: url, app: nil, window: nil, run: run)
+            urlBefore = nil
+            result = try await navigate(session, to: url, run: run)
+        }
+        var out = base(step, index)
+        if result.isError { return refused(out, by: result) }
+        receipts.invalidate(windowID: located.windowID)
+        out.dispatched = true
+        let page = await waitForPage(located, url: url, before: urlBefore, run: run)
+        let target = step.app.map { "the tab in front of your \(displayName(forBundleID: $0)) window" }
+            ?? "the Picky browser window, a separate profile that stays open for later runs"
+        (out.effect, out.evidence, out.detail) = PickyDeviceControlGrading.pageArrival(arrived: page.arrived, at: page.page?.url, sentTo: target)
+        out.detail = [out.detail, signIn].compactMap { $0 }.joined(separator: " ")
+        out.snapshot = page.page.map { render($0, query: nil, max: nil) }
+        return out
+    }
+
+    private func openTarget(for url: String, app: String?, window: String?, run: Run) async throws -> (LocatedWindow, BrowserSession, String?) {
+        if let app {
+            let located = try await locateUserBrowser(app, window: window, run: run)
+            return (located, try await userBrowserSession(for: located, run: run), nil)
+        }
+        let session = try await ensurePickyBrowser(run)
+        let located = LocatedWindow(pid: session.pid, windowID: session.windowID, title: "", bundleID: "com.google.Chrome", route: .browser, frame: nil)
+        return (located, session, await bringSignIn(for: url, into: session, run: run))
+    }
+
+    private func refused(_ out: PickyDeviceControlStepResult, by result: PickyCuaToolResult) -> PickyDeviceControlStepResult {
+        var out = out
+        out.effect = .refused
+        out.evidence = .requestRefused
+        out.next = PickyDeviceControlGrading.next(forEngineCode: result.code)
+        out.detail = result.message
         return out
     }
 
@@ -1288,6 +1283,20 @@ final class PickyDeviceControlExecutor {
         try await call("get_browser_state", [
             "target_id": .string(session.targetID), "tab_id": .string(session.tabID), "snapshot_format": .string("semantic_v2"),
         ], run: run, session: session.label)
+    }
+
+    /// Reads the tab until the page is there (`PickyDeviceControlGrading.pageArrived`) or `pageLoadTimeout` passes.
+    private func waitForPage(_ located: LocatedWindow, url: String, before: String?, run: Run) async -> (page: TrackedWindow?, arrived: Bool) {
+        let limit = min(now() + configuration.pageLoadTimeout, run.deadline)
+        var last: TrackedWindow?
+        while true {
+            if let page = try? await readWindow(located, run: run, settle: false) {
+                last = page
+                if PickyDeviceControlGrading.pageArrived(requested: url, at: page.url, before: before, hasRows: !page.elements.isEmpty) { return (page, true) }
+            }
+            if now() >= limit || interruptionStop(run) != nil { return (last, false) }
+            try? await sleep(.milliseconds(400))
+        }
     }
 
     /// Copies the user's Chrome cookies for the address's site into the Picky window before it goes there, once per

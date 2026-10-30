@@ -804,13 +804,22 @@ struct PickyTurnCardViewTests {
 
         // A bash call whose command keeps running as a background job is not done either,
         // while one whose job finished inside the call is.
-        func backgroundBash(_ result: String) -> PickyToolActivity {
-            PickyToolActivity(toolCallId: "bg", name: "bash", status: "succeeded",
-                              argsPreview: #"{"command":"x","title":"빌드"}"#, resultPreview: result, endedAt: ended)
+        // `resultPreview` is the JSON-serialized tool result in production.
+        func backgroundBash(_ text: String, details: String) -> PickyToolActivity {
+            let result = #"{"content":[{"type":"text","text":"\#(text)"}],"details":\#(details)}"#
+            return PickyToolActivity(toolCallId: "bg", name: "bash", status: "succeeded",
+                                     argsPreview: #"{"command":"x","title":"빌드"}"#, resultPreview: result, endedAt: ended)
         }
-        #expect(live(active: nil, last: backgroundBash("Started background job j1 (running): 빌드")).finishedWork == nil)
-        #expect(live(active: nil, last: backgroundBash("Command is still running after 300s and moved to background job j1: 빌드")).finishedWork == nil)
-        #expect(live(active: nil, last: backgroundBash("[j1] succeeded (exit 0) in 1.2s")).finishedWork != nil)
+        let jobId = "00000000-0000-4000-8000-000000000010"
+        #expect(live(active: nil, last: backgroundBash("Started background job \(jobId) (running): 빌드",
+                                                       details: #"{"jobId":"\#(jobId)","status":"running","title":"빌드"}"#)).finishedWork == nil)
+        #expect(live(active: nil, last: backgroundBash("Command is still running after 300s and moved to background job \(jobId): 빌드",
+                                                       details: #"{"jobId":"\#(jobId)","status":"running","title":"빌드"}"#)).finishedWork == nil)
+        #expect(live(active: nil, last: backgroundBash("Command finished while bash was waiting",
+                                                       details: #"{"jobId":"\#(jobId)","title":"빌드"}"#)).finishedWork == nil)
+        #expect(live(active: nil, last: backgroundBash("[\(jobId)] succeeded (exit 0) in 1.2s",
+                                                       details: #"{"jobId":"\#(jobId)","status":"succeeded","exitCode":0}"#)).finishedWork != nil)
+        #expect(live(active: nil, last: backgroundBash("plain output", details: #"{"exitCode":0}"#)).finishedWork != nil)
     }
 
     /// Back-to-back short tools used to swap the line several times a second,

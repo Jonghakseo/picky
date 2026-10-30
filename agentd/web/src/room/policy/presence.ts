@@ -149,13 +149,25 @@ export function runningTool(tools: PickyToolActivity[] | undefined): PickyToolAc
 export const FINISHED_WORK_HOLD_MS = 5_000;
 
 /**
- * Picky's `bash` (enhanced-bash) returns one of these when its command keeps running as a
- * background job. `PickyConversationPresencePresentation.launchedBackgroundJob(_:)`.
+ * A `bash` (enhanced-bash) result launched background work when its `details` carry a `jobId` and
+ * a `status` that is absent or still `queued`/`running`: `runInBackground`, or a command that
+ * outlived its timeout. A terminal status means the job ended inside the call, which reads as done.
+ * An absent status still counts: the "finished while bash was waiting" result owes a completion.
+ *
+ * Read from the structured result, not its English text. The preview is cut at 500 characters
+ * and `details` follows `content`, so a long adopted result (recent output) can lose `details`
+ * and then reads as done; a status cut mid-word is matched as a prefix. Keep in step with
+ * `PickyConversationPresencePresentation.launchedBackgroundJob(_:)`.
  */
-const BACKGROUND_JOB_RESULT_PREFIXES = ["Started background job ", "Command is still running after "];
 export function launchedBackgroundJob(tool: PickyToolActivity): boolean {
-  const result = tool.resultPreview;
-  return tool.name.toLowerCase() === "bash" && typeof result === "string" && BACKGROUND_JOB_RESULT_PREFIXES.some((prefix) => result.startsWith(prefix));
+  if (tool.name.toLowerCase() !== "bash") return false;
+  const result = tool.resultJSONPreview ?? tool.resultPreview;
+  const detailsAt = result?.indexOf('"details"') ?? -1;
+  if (!result || detailsAt < 0) return false;
+  const details = result.slice(detailsAt);
+  if (!recoverStringValue(details, "jobId")) return false;
+  const status = recoverStringValue(details, "status");
+  return status === undefined || ["queued", "running"].some((live) => live.startsWith(status));
 }
 
 /**

@@ -568,6 +568,20 @@ struct PickySessionViewModelTests {
         #expect(visibleRecent == ["/tmp/p1", "/tmp/p2", "/tmp/p3"])
     }
 
+    @Test func pickerShowsEachFolderOnceAcrossPinnedFrequentAndRecent() {
+        let pinned = ["/tmp/pinned"]
+        let frequent = ["/tmp/pinned", "/tmp/f1", "/tmp/missing", "/tmp/f2", "/tmp/f3", "/tmp/f4"]
+        let recent = ["/tmp/f1", "/tmp/r1", "/tmp/f4", "/tmp/r2"]
+        let existing: Set<String> = ["/tmp/pinned", "/tmp/f1", "/tmp/f2", "/tmp/f3", "/tmp/f4", "/tmp/r1", "/tmp/r2"]
+
+        let visibleFrequent = PickyRecentPickleFolderPolicy.visibleFrequentCwds(frequent, pinned: pinned) { existing.contains($0) }
+        let visibleRecent = PickyRecentPickleFolderPolicy.visibleRecentCwds(recent, pinned: pinned, frequent: visibleFrequent) { existing.contains($0) }
+
+        #expect(visibleFrequent == ["/tmp/f1", "/tmp/f2", "/tmp/f3"])
+        // A frequent folder past the cap still shows up as recent.
+        #expect(visibleRecent == ["/tmp/r1", "/tmp/f4", "/tmp/r2"])
+    }
+
     @Test func duplicateNamesTheCopyAndTheSourceAndWaitsForTheHostsAnswer() async throws {
         let client = FakePickyAgentClient()
         let viewModel = PickySessionListViewModel(client: client, notificationCenter: PickyNoopNotificationCenter(), manualPickleSessionIdFactory: { "pickle-copy" })

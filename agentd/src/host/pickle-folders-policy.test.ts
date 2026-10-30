@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  countFolderStart,
   EMPTY_PICKLE_FOLDERS,
+  forgetFolderStarts,
+  FREQUENT_PICKLE_FOLDER_WINDOW_MS,
+  frequentFolders,
   MAX_RECENT_PICKLE_FOLDERS,
   normalizeFolders,
   normalizePickleFolder,
@@ -98,5 +102,36 @@ describe("reordering the pinned folders", () => {
     const start = folders(["/p/a", "/p/b", "/p/c"], ["/r/1"]);
     const result = reorderPinnedFolders(start, ["/p/b", "/p/unknown", "/p/b", "/p/a", "/p/c"], HOME);
     expect(result).toEqual(folders(["/p/b", "/p/a", "/p/c"], ["/r/1"]));
+  });
+});
+
+describe("frequent folders", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const startAll = (initial: PickleFolders, cwds: string[], at: number): PickleFolders =>
+    cwds.reduce((current, cwd, index) => countFolderStart(current, cwd, at + index, HOME), initial);
+
+  it("names folders with at least three starts in the window, most starts first, the latest start breaking ties", () => {
+    const now = 100 * DAY;
+    const result = startAll(EMPTY_PICKLE_FOLDERS, ["/a", "/b", "/a", "/c", "/b", "/a", "/c", "/b", "/c", "/d", "/d", "/a"], now);
+    expect(frequentFolders(result, now + 100)).toEqual(["/a", "/c", "/b"]);
+  });
+
+  it("stops counting starts older than 30 days", () => {
+    const old = startAll(EMPTY_PICKLE_FOLDERS, ["/a", "/a"], 0);
+    const later = countFolderStart(old, "/a", FREQUENT_PICKLE_FOLDER_WINDOW_MS + 10, HOME);
+    expect(frequentFolders(later, FREQUENT_PICKLE_FOLDER_WINDOW_MS + 10)).toEqual([]);
+    expect(later.starts).toEqual({ "/a": [FREQUENT_PICKLE_FOLDER_WINDOW_MS + 10] });
+  });
+
+  it("leaves pinned folders out, and keeps the starts through pin, unpin, and remove", () => {
+    const started = startAll(folders(["/p"], []), ["/p", "/p", "/p", "/a", "/a", "/a"], 1);
+    expect(frequentFolders(started, 10)).toEqual(["/a"]);
+    const unpinned = removeRecentFolder(unpinFolder(pinFolder(started, "/a", HOME), "/p", HOME), "/p", HOME);
+    expect(frequentFolders(unpinned, 10)).toEqual(["/p"]);
+  });
+
+  it("forgets a folder's starts so it leaves the frequent ones", () => {
+    const started = startAll(EMPTY_PICKLE_FOLDERS, ["/a", "/a", "/a"], 1);
+    expect(frequentFolders(forgetFolderStarts(started, "/a/", HOME), 10)).toEqual([]);
   });
 });

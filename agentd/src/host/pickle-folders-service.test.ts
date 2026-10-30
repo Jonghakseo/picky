@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { PickleFoldersCommand, PickleFoldersErrorCode } from "./pickle-folders-protocol.js";
+import { frequentFolders } from "./pickle-folders-policy.js";
 import { PickleFoldersService, type PickleFoldersClient } from "./pickle-folders-service.js";
 import { PickleFoldersStore, pickleFoldersPath, type PickleFoldersSnapshot } from "./pickle-folders-store.js";
 
@@ -20,7 +21,10 @@ class Recorder implements PickleFoldersClient {
   ackPickleFoldersCommand(commandId: string): void { this.sent.push({ kind: "ack", commandId }); }
   failPickleFoldersCommand(commandId: string, code: PickleFoldersErrorCode): void { this.sent.push({ kind: "error", commandId, code }); }
   snapshots(): PickleFoldersSnapshot[] { return this.sent.flatMap((item) => (item.kind === "snapshot" ? [item.snapshot] : [])); }
-  latest(): { pinned: readonly string[]; recent: readonly string[] } | undefined { return this.snapshots().at(-1)?.folders; }
+  latest(): { pinned: readonly string[]; recent: readonly string[] } | undefined {
+    const folders = this.snapshots().at(-1)?.folders;
+    return folders && { pinned: folders.pinned, recent: folders.recent };
+  }
 }
 
 let root: string;
@@ -96,7 +100,7 @@ describe("pickle folders service", () => {
     service.attach(actor);
     service.attach(watcher);
     await service.handle(actor, command("seedPickleFolders", { pinned: [], recent: ["/r"] }));
-    const noop = command("recordPickleFolder", { cwd: "/r" });
+    const noop = command("removeRecentPickleFolder", { cwd: "/not-recent" });
     await service.handle(actor, noop);
     expect(actor.sent.slice(-2)).toMatchObject([{ kind: "snapshot", commandId: noop.id }, { kind: "ack", commandId: noop.id }]);
     expect(store.snapshot().revision).toBe(1);
@@ -115,5 +119,37 @@ describe("pickle folders service", () => {
       const revisions = recorder.snapshots().map((snapshot) => snapshot.revision);
       expect(revisions).toEqual([...revisions].sort((x, y) => x - y));
     }
+  });
+
+  it("makes a folder frequent once Pickles were started in it three times, whoever created them", async () => {
+    let now = 1_000_000;
+    service = new PickleFoldersService({ store, home: HOME, now: () => now });
+    const app = new Recorder();
+    service.attach(app);
+    await service.handle(app, command("seedPickleFolders", { pinned: [], recent: [] }));
+    await service.handle(app, command("recordPickleFolder", { cwd: "/work" }));
+    now += 1;
+    await service.recordPickleStart("/work");
+    expect(frequentFolders(store.snapshot().folders, now)).toEqual([]);
+    now += 1;
+    await service.recordPickleStart("/work/");
+    expect(frequentFolders(store.snapshot().folders, now)).toEqual(["/work"]);
+    // A start the Host recorded reaches the app as an unprompted change.
+    expect(app.sent.at(-1)).toEqual({ kind: "snapshot", snapshot: store.snapshot() });
+    expect(app.latest()).toEqual({ pinned: [], recent: ["/work"] });
+
+    await service.handle(app, command("forgetFrequentPickleFolder", { cwd: "/work" }));
+    expect(frequentFolders(store.snapshot().folders, now)).toEqual([]);
+    expect(store.snapshot().folders.recent).toEqual(["/work"]);
+  });
+
+  it("records a Host-created Pickle as recent, and records nothing before the app seeded the lists", async () => {
+    const app = new Recorder();
+    service.attach(app);
+    await service.recordPickleStart("/early");
+    expect(store.snapshot()).toEqual({ revision: 0, seeded: false, folders: { pinned: [], recent: [] } });
+    await service.handle(app, command("seedPickleFolders", { pinned: [], recent: ["/r"] }));
+    await service.recordPickleStart("/cli");
+    expect(app.latest()).toEqual({ pinned: [], recent: ["/cli", "/r"] });
   });
 });

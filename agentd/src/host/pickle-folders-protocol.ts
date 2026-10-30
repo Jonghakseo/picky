@@ -17,9 +17,11 @@ const FolderSchema = z.string().min(1);
 export const PickleFoldersCommandSchema = z.discriminatedUnion("type", [
   /** Hands over the app's own lists. Accepted once; later offers change nothing and are answered with the current snapshot. */
   CommandBaseSchema.extend({ type: z.literal("seedPickleFolders"), pinned: z.array(z.string()), recent: z.array(z.string()) }),
-  /** A Pickle was started in this folder. Recording stays with the client that creates the Pickle. */
+  /** A Pickle was started in this folder. Sent by a client that creates the Pickle itself; the Pickles the Host creates are recorded by the Host. */
   CommandBaseSchema.extend({ type: z.literal("recordPickleFolder"), cwd: FolderSchema }),
   CommandBaseSchema.extend({ type: z.literal("removeRecentPickleFolder"), cwd: FolderSchema }),
+  /** Takes a folder out of the frequent ones: the Host forgets how often Pickles were started there. */
+  CommandBaseSchema.extend({ type: z.literal("forgetFrequentPickleFolder"), cwd: FolderSchema }),
   CommandBaseSchema.extend({ type: z.literal("pinPickleFolder"), cwd: FolderSchema }),
   CommandBaseSchema.extend({ type: z.literal("unpinPickleFolder"), cwd: FolderSchema }),
   /** The pinned folders in the order given; pinned folders it leaves out stay at the end. */
@@ -39,6 +41,8 @@ export const PickleFoldersSnapshotEventSchema = EventBaseSchema.extend({
   seeded: z.boolean(),
   pinned: z.array(z.string()),
   recent: z.array(z.string()),
+  /** Most often started in the last 30 days first; never a pinned folder. May also be recent: the picker shows each folder once. */
+  frequent: z.array(z.string()),
 });
 export type PickleFoldersSnapshotEvent = z.infer<typeof PickleFoldersSnapshotEventSchema>;
 

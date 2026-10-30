@@ -56,14 +56,28 @@ struct PickyRecentPickleFolderPolicy {
         pinnedCwds.filter(exists)
     }
 
-    static func visibleRecentCwds(_ recentCwds: [String], pinned pinnedCwds: [String], exists: (String) -> Bool) -> [String] {
-        let visiblePinned = visiblePinnedCwds(pinnedCwds, exists: exists)
+    /// The frequent folders the Host named, minus pinned or missing ones, at most `maxVisibleFrequentPickleCwds`.
+    static func visibleFrequentCwds(_ frequentCwds: [String], pinned pinnedCwds: [String], exists: (String) -> Bool) -> [String] {
         let pinned = Set(pinnedCwds)
+        return Array(frequentCwds.filter { exists($0) && !pinned.contains($0) }.prefix(maxVisibleFrequentPickleCwds))
+    }
+
+    /// Recent folders not already shown as pinned or frequent: each folder appears once in the picker.
+    static func visibleRecentCwds(
+        _ recentCwds: [String],
+        pinned pinnedCwds: [String],
+        frequent visibleFrequent: [String] = [],
+        exists: (String) -> Bool
+    ) -> [String] {
+        let visiblePinned = visiblePinnedCwds(pinnedCwds, exists: exists)
+        let shown = Set(pinnedCwds).union(visibleFrequent)
         let limit = visiblePinned.isEmpty
             ? PickySettings.maxVisibleRecentPickleCwds
             : PickySettings.maxVisibleRecentPickleCwdsWhenPinned
-        return Array(recentCwds.filter { exists($0) && !pinned.contains($0) }.prefix(limit))
+        return Array(recentCwds.filter { exists($0) && !shown.contains($0) }.prefix(limit))
     }
+
+    static let maxVisibleFrequentPickleCwds = 3
 }
 
 extension View {
@@ -73,9 +87,11 @@ extension View {
         arrowEdge: Edge,
         pinnedPickleCwds: [String],
         recentPickleCwds: [String],
+        frequentPickleCwds: [String] = [],
         onCreatePickleInRecentFolder: @escaping (String) -> Void,
         onChooseFolder: @escaping () -> Void,
         onRemoveRecentPickleFolder: @escaping (String) -> Void,
+        onForgetFrequentPickleFolder: @escaping (String) -> Void = { _ in },
         onPinPickleFolder: @escaping (String) -> Void,
         onUnpinPickleFolder: @escaping (String) -> Void,
         onReorderPinnedPickleFolders: @escaping ([String]) -> Void = { _ in },
@@ -90,9 +106,11 @@ extension View {
                 isPresented: isPresented,
                 pinnedPickleCwds: pinnedPickleCwds,
                 recentPickleCwds: recentPickleCwds,
+                frequentPickleCwds: frequentPickleCwds,
                 onCreatePickleInRecentFolder: onCreatePickleInRecentFolder,
                 onChooseFolder: onChooseFolder,
                 onRemoveRecentPickleFolder: onRemoveRecentPickleFolder,
+                onForgetFrequentPickleFolder: onForgetFrequentPickleFolder,
                 onPinPickleFolder: onPinPickleFolder,
                 onUnpinPickleFolder: onUnpinPickleFolder,
                 onReorderPinnedPickleFolders: onReorderPinnedPickleFolders,
@@ -113,9 +131,11 @@ struct PickyRecentPickleFolderPickerView: View {
     @Binding var isPresented: Bool
     let pinnedPickleCwds: [String]
     let recentPickleCwds: [String]
+    var frequentPickleCwds: [String] = []
     let onCreatePickleInRecentFolder: (String) -> Void
     let onChooseFolder: () -> Void
     let onRemoveRecentPickleFolder: (String) -> Void
+    var onForgetFrequentPickleFolder: (String) -> Void = { _ in }
     let onPinPickleFolder: (String) -> Void
     let onUnpinPickleFolder: (String) -> Void
     let onReorderPinnedPickleFolders: ([String]) -> Void
@@ -160,7 +180,7 @@ struct PickyRecentPickleFolderPickerView: View {
     private var folderPickerContent: some View {
         VStack(alignment: .leading, spacing: 10) {
             header
-            if pinnedPickleCwds.isEmpty, recentPickleCwds.isEmpty {
+            if pinnedPickleCwds.isEmpty, frequentPickleCwds.isEmpty, recentPickleCwds.isEmpty {
                 emptyState
             } else {
                 folderList
@@ -248,13 +268,45 @@ struct PickyRecentPickleFolderPickerView: View {
                     }
                 }
 
-                if !pinnedPickleCwds.isEmpty, !recentPickleCwds.isEmpty {
+                if !pinnedPickleCwds.isEmpty, !frequentPickleCwds.isEmpty {
+                    Divider()
+                        .padding(.vertical, 2)
+                }
+
+                if !frequentPickleCwds.isEmpty {
+                    sectionTitle(L10n.t("dock.recentFolders.frequent.title"), systemImage: "chart.bar")
+                    VStack(spacing: 2) {
+                        ForEach(frequentPickleCwds, id: \.self) { cwd in
+                            PickyRecentPickleFolderRow(
+                                cwd: cwd,
+                                purpose: purpose,
+                                isPinned: false,
+                                removeAccessibilityLabel: L10n.t("dock.recentFolders.forgetFrequent"),
+                                onCreate: {
+                                    PickyRecentPickleFolderPickerSelection.perform(
+                                        action: { onCreatePickleInRecentFolder(cwd) },
+                                        dismiss: { isPresented = false }
+                                    )
+                                },
+                                onPin: {
+                                    onPinPickleFolder(cwd)
+                                },
+                                onUnpin: {},
+                                onRemove: {
+                                    onForgetFrequentPickleFolder(cwd)
+                                }
+                            )
+                        }
+                    }
+                }
+
+                if !(pinnedPickleCwds.isEmpty && frequentPickleCwds.isEmpty), !recentPickleCwds.isEmpty {
                     Divider()
                         .padding(.vertical, 2)
                 }
 
                 if !recentPickleCwds.isEmpty {
-                    if !pinnedPickleCwds.isEmpty {
+                    if !(pinnedPickleCwds.isEmpty && frequentPickleCwds.isEmpty) {
                         sectionTitle(L10n.t("dock.recentFolders.recent.title"), systemImage: "clock")
                     }
                     VStack(spacing: 2) {
@@ -282,7 +334,8 @@ struct PickyRecentPickleFolderPickerView: View {
                 }
             }
         }
-        .frame(maxHeight: 320)
+        // Fits three pinned, three frequent, and three recent rows with their headers without scrolling.
+        .frame(maxHeight: 560)
         .onAppear { pinnedOrder = pinnedPickleCwds }
         .onChange(of: pinnedPickleCwds) { _, newValue in
             if draggingPinnedCwd == nil { pinnedOrder = newValue }
@@ -311,6 +364,7 @@ private struct PickyRecentPickleFolderRow: View {
     let cwd: String
     let purpose: PickyRecentPickleFolderPickerPurpose
     let isPinned: Bool
+    var removeAccessibilityLabel: String = L10n.t("dock.recentFolders.remove")
     var isReorderable: Bool = false
     var isDragging: Bool = false
     let onCreate: () -> Void
@@ -366,7 +420,7 @@ private struct PickyRecentPickleFolderRow: View {
                 )
                 rowActionButton(
                     systemImage: "xmark",
-                    accessibilityLabel: L10n.t("dock.recentFolders.remove"),
+                    accessibilityLabel: removeAccessibilityLabel,
                     accessibilityHint: L10n.t("dock.recentFolders.remove.hint"),
                     action: onRemove
                 )

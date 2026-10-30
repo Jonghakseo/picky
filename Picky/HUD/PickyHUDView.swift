@@ -610,10 +610,12 @@ struct PickyHUDView: View {
                 },
                 pinnedPickleCwds: visiblePinnedPickleCwds,
                 recentPickleCwds: visibleRecentPickleCwds,
+                frequentPickleCwds: visibleFrequentPickleCwds,
                 onCreatePickleInRecentFolder: { cwd, targetGroupID in
                     startEmptyPickle(cwd: cwd, targetGroupID: targetGroupID)
                 },
                 onRemoveRecentPickleFolder: viewModel.removeRecentPickleFolder,
+                onForgetFrequentPickleFolder: viewModel.forgetFrequentPickleFolder,
                 onPinPickleFolder: viewModel.pinPickleFolder,
                 onUnpinPickleFolder: viewModel.unpinPickleFolder,
                 onReorderPinnedPickleFolders: viewModel.reorderPinnedPickleFolders,
@@ -721,10 +723,19 @@ struct PickyHUDView: View {
         PickyRecentPickleFolderPolicy.visiblePinnedCwds(dockSnapshot.pinnedPickleCwds, exists: Self.isExistingDirectory)
     }
 
+    private var visibleFrequentPickleCwds: [String] {
+        PickyRecentPickleFolderPolicy.visibleFrequentCwds(
+            dockSnapshot.frequentPickleCwds,
+            pinned: dockSnapshot.pinnedPickleCwds,
+            exists: Self.isExistingDirectory
+        )
+    }
+
     private var visibleRecentPickleCwds: [String] {
         PickyRecentPickleFolderPolicy.visibleRecentCwds(
             dockSnapshot.recentPickleCwds,
             pinned: dockSnapshot.pinnedPickleCwds,
+            frequent: visibleFrequentPickleCwds,
             exists: Self.isExistingDirectory
         )
     }

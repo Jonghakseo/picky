@@ -340,6 +340,7 @@ final class PickySessionListViewModel: ObservableObject {
             unreadSessionIDs: unreadSessionIDs,
             pinnedPickleCwds: pinnedPickleCwds,
             recentPickleCwds: recentPickleCwds,
+            frequentPickleCwds: foldersCoordinator.frequent,
             isLoadingInitialSessionSnapshot: isLoadingInitialSessionSnapshot,
             openSessionRequest: openSessionRequest,
             authoritativeRemovalEvent: authoritativeDockRemovalEvent
@@ -482,6 +483,7 @@ final class PickySessionListViewModel: ObservableObject {
     private static let creationAcknowledgementTimeout: TimeInterval = 60
 
     func removeRecentPickleFolder(_ cwd: String) { foldersCoordinator.removeRecent(cwd: cwd) }
+    func forgetFrequentPickleFolder(_ cwd: String) { foldersCoordinator.forgetFrequent(cwd: cwd) }
     func pinPickleFolder(_ cwd: String) { foldersCoordinator.pin(cwd: cwd) }
     func unpinPickleFolder(_ cwd: String) { foldersCoordinator.unpin(cwd: cwd) }
     func reorderPinnedPickleFolders(_ cwds: [String]) { foldersCoordinator.reorderPinned(cwds: cwds) }

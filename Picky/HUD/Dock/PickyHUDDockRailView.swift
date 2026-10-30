@@ -36,8 +36,10 @@ struct PickyHUDDockRailView: View {
     let onCreatePickle: (_ targetGroupID: String?) -> Void
     let pinnedPickleCwds: [String]
     let recentPickleCwds: [String]
+    var frequentPickleCwds: [String] = []
     let onCreatePickleInRecentFolder: (_ cwd: String, _ targetGroupID: String?) -> Void
     let onRemoveRecentPickleFolder: (String) -> Void
+    var onForgetFrequentPickleFolder: (String) -> Void = { _ in }
     let onPinPickleFolder: (String) -> Void
     let onUnpinPickleFolder: (String) -> Void
     let onReorderPinnedPickleFolders: ([String]) -> Void

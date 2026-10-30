@@ -7,6 +7,7 @@ import { CliGroupError, type CliGroupRequest, type CreationPlacement, type DockL
 import type { DockLayoutCommand } from "./dock-layout-protocol.js";
 import { DOCK_LAYOUT_CAPABILITY, DOCK_LAYOUT_COMMAND_TYPES, DockLayoutCommandSchema } from "./dock-layout-protocol.js";
 import { PICKLE_FOLDERS_CAPABILITY, PICKLE_FOLDERS_COMMAND_TYPES, PickleFoldersCommandSchema, type PickleFoldersCommand } from "./pickle-folders-protocol.js";
+import { frequentFolders } from "./pickle-folders-policy.js";
 import type { PickleFoldersClient, PickleFoldersService } from "./pickle-folders-service.js";
 import { RepositoryClientQueries } from "./repository-queries.js";
 import { REPOSITORY_CAPABILITY, REPOSITORY_COMMAND_TYPES, RepositoryCommandSchema, type RepositoryCommand } from "./repository-protocol.js";
@@ -313,6 +314,7 @@ export class SessionRelay {
       seeded: snapshot.seeded,
       pinned: snapshot.folders.pinned,
       recent: snapshot.folders.recent,
+      frequent: frequentFolders(snapshot.folders, Date.now()),
     })),
     ackPickleFoldersCommand: (commandId) => this.sendToClient(hostEvent({ type: "ack", commandId })),
     failPickleFoldersCommand: (commandId, code, message) => this.sendError(commandId, code, message),

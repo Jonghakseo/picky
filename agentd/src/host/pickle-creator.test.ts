@@ -45,8 +45,10 @@ function setup(options: { projectionWait?: (sessionId: string, timeoutMs: number
     behavior.react(connection, frame);
   };
   const dockCalls: string[] = [];
+  const recordedFolders: string[] = [];
   const creator = new PickleCreator({
     lifecycle,
+    folders: { recordStart: (cwd) => recordedFolders.push(cwd) },
     ...(options.dock ? { dock: { place: async (sessionId, groupName) => { dockCalls.push(`place ${sessionId} ${groupName}`); }, cancel: (sessionId) => { dockCalls.push(`cancel ${sessionId}`); } } } : {}),
     topology: { childFor: (sessionId) => ({ sessionId, generation: 1, port: 2000 }) },
     connector: network.connector,
@@ -58,7 +60,7 @@ function setup(options: { projectionWait?: (sessionId: string, timeoutMs: number
     ...(options.commandTimeoutMs ? { commandTimeoutMs: options.commandTimeoutMs } : {}),
     log: () => {},
   });
-  return { creator, lifecycle, network, child, received, projectionWaits, behavior, dockCalls };
+  return { creator, lifecycle, network, child, received, projectionWaits, behavior, dockCalls, recordedFolders };
 }
 
 afterEach(() => {
@@ -135,6 +137,21 @@ describe("a Pickle the primary asked the Host to create", () => {
     behavior.react = (connection) => connection.drop();
 
     await expect(creator.create(request)).rejects.toThrow("closed the connection");
+  });
+
+  it("records the folder the child reported for the Pickle as a started one, and no folder when the creation fails", async () => {
+    const created = setup();
+    created.behavior.react = (connection, frame) => {
+      connection.emit({ type: "pickleSessionUpdated", commandId: frame.id, session: { id: "session-minted", title: "Review", status: "running", cwd: "/work/resolved" } });
+      connection.emit({ type: "ack", commandId: frame.id });
+    };
+    await created.creator.create(request);
+    expect(created.recordedFolders).toEqual(["/work/resolved"]);
+
+    const rejected = setup();
+    rejected.behavior.react = (connection, frame) => connection.emit({ type: "error", code: "bad_message", message: "no", commandId: frame.id });
+    await expect(rejected.creator.create(request)).rejects.toThrow();
+    expect(rejected.recordedFolders).toEqual([]);
   });
 
   it("sends nothing and fails when the child cannot be started: the lifecycle already cleaned up after the start", async () => {

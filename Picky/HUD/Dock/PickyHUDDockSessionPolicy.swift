@@ -92,6 +92,7 @@ struct PickyHUDDockSnapshot: Equatable {
     let unreadSessionIDs: Set<String>
     let pinnedPickleCwds: [String]
     let recentPickleCwds: [String]
+    var frequentPickleCwds: [String] = []
     let isLoadingInitialSessionSnapshot: Bool
     let openSessionRequest: PickyHUDOpenSessionRequest?
     /// Router-validated authoritative removals for HUD-local owners.

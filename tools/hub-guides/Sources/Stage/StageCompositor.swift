@@ -71,6 +71,8 @@ struct DesktopState {
     var voiceOpacity: Double = 1
     var chips: String? = nil
     var chipsOpacity: Double = 1
+    /// Where the activity chips sit around the mascot, in order of preference.
+    var chipsSide: [PickyCursorBubblePlacement.Side] = [.topRight, .topLeft, .bottomRight, .bottomLeft]
     var reply: String? = nil
     var replyOpacity: Double = 1
     var annotations: String? = nil
@@ -169,7 +171,7 @@ struct StageDesktopView: View {
         let s = state
         if let chips = s.chips {
             LayerImage(name: chips).opacity(s.chipsOpacity)
-                .at(s.bubbleOrigin(layer: chips, side: [.topRight, .topLeft, .bottomRight, .bottomLeft], pad: 16))
+                .at(s.bubbleOrigin(layer: chips, side: s.chipsSide, pad: 16))
         }
         if let voice = s.voice {
             LayerImage(name: voice).opacity(s.voiceOpacity).at(s.bubbleOrigin(layer: voice))

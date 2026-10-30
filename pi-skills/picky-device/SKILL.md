@@ -14,8 +14,8 @@ description: Use when the user asks you to operate, click, or type in a Mac app 
 - Prefer files, CLIs, and APIs over operating the screen. Reach for `picky device` when no such path exists.
 - If operating is blocked (`needs_takeover`, `user_took_over`, a canvas or a game), stop and tell the user what you would have done.
 - Never use it from a Picky Task worker. Do not pass `--from-main`; the session context identifies you. This limit covers `picky device` only; APIs and CLIs stay available.
-- A web page in Chrome, Edge, or Brave: `--app com.google.Chrome` (or that browser's bundle id) reaches the user's own signed-in window, the front one or the one `--window` names, on the tab it shows. For the page the user has open, pass its title as `--window`. The first time, Picky asks the user, and the browser comes to the front once for its own remote-debugging prompt.
-- `open` with a url opens Picky's own browser window instead: a separate profile without the user's sign-ins. While it is open (until 5 minutes unused), Chromium targets without `window` mean that window; give `window` to reach the user's.
+- A web page in Chrome, Edge, or Brave: `--app com.google.Chrome` (or that browser's bundle id) reaches the user's own signed-in window, the front one or the one `--window` names, on the tab it shows. For the page the user has open, pass its title as `--window`. To go to an address there, use `open` with `url`, `app`, and `window`: the tab in front goes to it. The first time, Picky asks the user, and the browser comes to the front once for its own remote-debugging prompt.
+- `open` with only a url opens Picky's own browser window instead: a separate profile without the user's sign-ins. While it is open (until 5 minutes unused), Chromium targets without `window` mean that window; give `window` to reach the user's.
 
 ## How to run it
 
@@ -65,7 +65,7 @@ A **target** is `{ "ref": "w<window>:s<snapshot>:<row>" }` copied from a snapsho
 | `type` | `target`, `text`, `replace?`, `timeoutMs?`, `optional?` |
 | `key` | `app`, `window?`, `combo` (for example `enter` or `cmd+s`) |
 | `menu` | `app`, `path` (for example `["File","Export as PDF…"]`) |
-| `open` | exactly one of `url` or `app` |
+| `open` | `url` (Picky's own browser window), `app` (launch it), or `url` with a browser `app` and `window?` (the tab in front of the user's window goes there) |
 | `confirm` | `label` (always asks the user, even when input is always allowed) |
 
 Unknown fields are rejected. Add an `expect` or `read` after an input when the outcome matters.

@@ -60,6 +60,11 @@ struct PickyDeviceControlExecutorTests {
         private(set) var consentPromptOpen = false
         private var looksWhilePromptOpen = 0
         private var consentGranted = false
+        /// The user's Chrome tab in front; a click on a link with `target=_blank` puts a new one in front.
+        private(set) var userChromeActiveTab = "tab-1"
+        var clickOpensNewTab = false
+        /// The engine keeps a tab target that is gone until the session is ended (measured 2026-10-30).
+        var userChromeTargetStale = false
 
         func count(_ tool: String) -> Int { calls.filter { $0.tool == tool }.count }
 
@@ -71,7 +76,10 @@ struct PickyDeviceControlExecutorTests {
             if tool == "start_session", let gate { await gate() }
             if transportFailureOnTool == tool { throw PickyCuaDriverError.connectionFailed("gone") }
             switch tool {
-            case "start_session", "end_session":
+            case "end_session":
+                if arguments["session"]?.stringValue?.hasSuffix("-chrome") == true { userChromeTargetStale = false }
+                return ok([:])
+            case "start_session":
                 return ok([:])
             case "list_apps":
                 var apps: [JSONValue] = [.object([
@@ -145,6 +153,19 @@ struct PickyDeviceControlExecutorTests {
                 return ok(["prepared_pid": .number(Double(pid))])
             case "get_browser_state" where arguments["pid"]?.intValue == userChromePID && !userChromeAttached:
                 return refusal("browser_consent_required")
+            case "get_browser_state" where arguments["pid"]?.intValue == userChromePID:
+                return ok([
+                    "target_id": .string("target-u"),
+                    "tabs": .array([.object(["tab_id": .string(userChromeActiveTab), "active": .bool(true)])]),
+                ])
+            case "get_browser_state" where userChromeTargetStale && arguments["target_id"] == .string("target-u"):
+                return refusal("cannot attach to tab target: No target with given id found")
+            case "get_browser_state" where arguments["tab_id"] == .string("tab-2"):
+                return ok([
+                    "snapshot": .object(["id": .string("p7"), "complete": .bool(true)]),
+                    "page": .object(["title": .string("Second page"), "url": .string("https://example.com/second")]),
+                    "refs": .array([.object(["ref": .string("p7:1"), "role": .string("heading"), "name": .string("Second page")])]),
+                ])
             case "get_browser_state":
                 return ok([
                     "target_id": .string("target-1"),
@@ -153,6 +174,9 @@ struct PickyDeviceControlExecutorTests {
                     "page": .object(["title": .string("Page"), "url": .string("https://example.com/")]),
                     "refs": .array([.object(["ref": .string("p1:1"), "role": .string("button"), "name": .string("Go")])]),
                 ])
+            case "browser_click" where clickOpensNewTab && arguments["tab_id"] == .string("tab-1"):
+                userChromeActiveTab = "tab-2"
+                return ok(["effect": .string("unverifiable")])
             case "browser_navigate", "browser_click":
                 return ok(["effect": .string("unverifiable")])
             case "press_key", "hotkey":
@@ -1327,6 +1351,69 @@ struct PickyDeviceControlExecutorTests {
         #expect(result.steps[0].next == .needsApproval)
         #expect(result.steps[0].detail?.contains("press Allow") == true)
         #expect(h.world.count("browser_prepare") == 1)
+    }
+
+    /// 2026-10-30: clicking "open in a new tab" in Slack opened the tab, but the re-read went to the old tab and the
+    /// step stopped as a suspected no-op.
+    @Test func aClickThatOpensANewTabCountsAsAChangeAndLaterStepsReadThatTab() async throws {
+        let h = Harness()
+        h.world.hasUserChrome = true
+        h.world.clickOpensNewTab = true
+        let executor = h.makeExecutor()
+        let go = PickyDeviceControlTarget.selector(.init(app: "com.google.Chrome", role: .button, name: "Go"))
+        let result = await executor.run(request([.init(op: .click, target: go)]))
+        #expect(result.status == .completed, "\(result.steps)")
+        #expect(result.steps[0].effect != .suspectedNoop)
+        #expect(result.steps[0].detail?.contains("Another tab is in front") == true)
+        #expect(result.steps[0].snapshot?.contains("Second page") == true)
+        let later = await executor.run(request([.init(op: .snapshot, app: "com.google.Chrome")]))
+        #expect(later.steps[0].snapshot?.contains("Second page") == true)
+    }
+
+    @Test func aTabTargetTheEngineLostIsBoundAgainInAFreshSession() async throws {
+        let h = Harness()
+        h.world.hasUserChrome = true
+        let executor = h.makeExecutor()
+        _ = await executor.run(request([.init(op: .snapshot, app: "com.google.Chrome")]))
+        h.world.userChromeTargetStale = true
+        let result = await executor.run(request([.init(op: .snapshot, app: "com.google.Chrome")]))
+        #expect(result.status == .completed, "\(result.steps)")
+        #expect(h.world.calls.contains { $0.tool == "end_session" && $0.args["session"] == .string("picky-pickle-1-chrome") })
+        // The browser connection outlived the session: nothing was attached again.
+        #expect(h.world.count("browser_prepare") == 1)
+    }
+
+    /// The captured browser title carries Chrome's profile suffix; the engine's window title does not.
+    @Test func theCapturedBrowserTitleWithItsProfileSuffixNamesTheWindow() async throws {
+        let h = Harness()
+        h.world.hasUserChrome = true
+        let result = await h.makeExecutor().run(request([
+            .init(op: .snapshot, app: "com.google.Chrome", window: "Bug reports | Notion - Chrome - Alex (orbitlab.example)"),
+        ]))
+        #expect(result.status == .completed, "\(result.steps)")
+    }
+
+    /// 2026-10-30: with no way to go to an address in the signed-in window, the agent opened Picky's own window, which
+    /// had no Slack sign-in. `open` with a url and the browser app sends the tab in front there.
+    @Test func openWithAURLAndTheBrowserAppNavigatesTheUsersOwnTab() async throws {
+        let h = Harness()
+        h.world.hasUserChrome = true
+        let result = await h.makeExecutor().run(request([
+            .init(op: .open, app: "com.google.Chrome", window: "Bug reports", url: "https://app.slack.com/apps-manage"),
+        ]))
+        #expect(result.status == .completed, "\(result.steps)")
+        let navigate = try #require(h.world.calls.first { $0.tool == "browser_navigate" })
+        #expect(navigate.args["target_id"] == .string("target-u") && navigate.args["tab_id"] == .string("tab-1"))
+        #expect(navigate.args["session"] == .string("picky-pickle-1-chrome"))
+        #expect(!h.world.calls.contains { $0.tool == "browser_prepare" && $0.args["allow_launch"] != nil })
+        #expect(h.approver.requests.count == 1)
+    }
+
+    @Test func openWithAURLAndANonBrowserAppIsRefused() async throws {
+        let h = Harness()
+        let result = await h.makeExecutor().run(request([.init(op: .open, app: FakeCuaWorld.bundleID, url: "https://example.com/")]))
+        #expect(result.steps[0].next == .correctRequest)
+        #expect(h.world.count("browser_navigate") == 0)
     }
 
     @Test func decliningTheAttachmentLeavesTheUsersBrowserUntouched() async throws {

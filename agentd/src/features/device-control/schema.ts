@@ -58,8 +58,11 @@ export const DeviceControlStepSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("type"), target: DeviceControlTargetSchema, text: z.string(), replace: z.boolean().optional(), timeoutMs: TimeoutMs.optional(), optional: z.boolean().optional() }).strict(),
   z.object({ op: z.literal("key"), app: nonEmpty, window: nonEmpty.optional(), combo: nonEmpty }).strict(),
   z.object({ op: z.literal("menu"), app: nonEmpty, path: z.array(nonEmpty).min(1) }).strict(),
-  z.object({ op: z.literal("open"), url: nonEmpty.optional(), app: nonEmpty.optional() }).strict()
-    .refine((step) => (step.url === undefined) !== (step.app === undefined), "open needs exactly one of url or app"),
+  // url alone opens Picky's own browser window; app alone launches the app; url with a browser app (and window)
+  // sends the address to the tab in front of the user's own browser window.
+  z.object({ op: z.literal("open"), url: nonEmpty.optional(), app: nonEmpty.optional(), window: nonEmpty.optional() }).strict()
+    .refine((step) => step.url !== undefined || step.app !== undefined, "open needs a url or an app")
+    .refine((step) => step.window === undefined || (step.url !== undefined && step.app !== undefined), "open takes window only with a url and an app"),
   z.object({ op: z.literal("confirm"), label: nonEmpty }).strict(),
 ]);
 export type DeviceControlStep = z.infer<typeof DeviceControlStepSchema>;

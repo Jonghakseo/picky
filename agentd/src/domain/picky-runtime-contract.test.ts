@@ -120,6 +120,8 @@ describe("buildPickyRuntimeContract", () => {
     expect(contract).toContain("reaches the user's own signed-in window");
     expect(contract).toContain("give `window` to reach the user's");
     expect(contract).toContain("pass its browser title from the captured context as `window`");
+    // 2026-10-30: with no way to go to an address in the signed-in window, the agent opened Picky's own window instead.
+    expect(contract).toContain("use `open` with `url`, `app`, and `window`");
     expect(contract).toContain("never `bash_async`");
     expect(contract).toContain("no bash timeout under 200 seconds");
     expect(contract).toContain("On `needs_approval` the user said no: do not retry");

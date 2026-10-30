@@ -286,7 +286,7 @@ final class PickyDeviceControlExecutor {
                 }
             }
             // An address opens in the Picky browser, which is a Chromium browser the user may have blocked.
-            if step.op == .open, step.url != nil,
+            if step.op == .open, step.url != nil, step.app == nil,
                let blocked = PickyDeviceControlSafetyPolicy.browserBundleIDs.sorted().first(where: settings.blockedBundleIDs.contains) {
                 return refusedAt(index, step, .blockedTarget, "You blocked \(blocked) in Picky settings, and Picky opens addresses in a Chromium browser, so it does not open this address.")
             }
@@ -730,12 +730,7 @@ final class PickyDeviceControlExecutor {
                     return LocatedWindow(pid: picky.pid, windowID: picky.windowID, title: title, bundleID: bundleID, route: .browser, frame: nil)
                 }
             }
-            let pickyPIDs = Set(browsers.values.filter { $0.kind == .picky }.map(\.pid))
-            let window = try pickWindow(try await windowCandidates(bundleID, excludingPIDs: pickyPIDs, run: run), matching: filter, bundleID: bundleID)
-            var located = LocatedWindow(pid: window.pid, windowID: window.windowID, title: window.title, bundleID: bundleID, route: .browser, frame: window.bounds, isUserBrowser: true)
-            _ = try await userBrowserSession(for: located, run: run)
-            located.title = window.title
-            return located
+            return try await locateUserBrowser(bundleID, window: filter, run: run)
         }
         let candidates = try await windowCandidates(bundleID, excludingPIDs: [], run: run)
         if let exactID {
@@ -748,9 +743,19 @@ final class PickyDeviceControlExecutor {
         return LocatedWindow(pid: window.pid, windowID: window.windowID, title: window.title, bundleID: bundleID, route: .accessibility, frame: window.bounds)
     }
 
+    /// A window of the user's own browser, never a Picky window, bound to the tab it shows.
+    private func locateUserBrowser(_ bundleID: String, window filter: String?, run: Run) async throws -> LocatedWindow {
+        let pickyPIDs = Set(browsers.values.filter { $0.kind == .picky }.map(\.pid))
+        let window = try pickWindow(try await windowCandidates(bundleID, excludingPIDs: pickyPIDs, run: run), matching: filter, bundleID: bundleID)
+        let located = LocatedWindow(pid: window.pid, windowID: window.windowID, title: window.title, bundleID: bundleID, route: .browser, frame: window.bounds, isUserBrowser: true)
+        _ = try await userBrowserSession(for: located, run: run)
+        return located
+    }
+
     private static func windowMatches(_ filter: String?, windowID: Int, title: String) -> Bool {
         guard let filter = filter?.trimmingCharacters(in: .whitespacesAndNewlines), !filter.isEmpty else { return true }
         return String(windowID) == filter || title.range(of: filter, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+            || PickyDeviceControlWindowPicker.isAccessibilityTitle(filter, of: title)
     }
 
     /// Every window of the app's running processes, leaving out the given ones (Picky's own browser windows).
@@ -841,11 +846,15 @@ final class PickyDeviceControlExecutor {
                 }
                 session = picky
             }
-            let result = try await call("get_browser_state", [
-                "target_id": .string(session.targetID), "tab_id": .string(session.tabID), "snapshot_format": .string("semantic_v2"),
-            ], run: run, session: session.label)
+            var result = try await readPage(session, run: run)
+            if result.isError, located.isUserBrowser {
+                // The engine can keep a tab target that no longer exists (measured 2026-10-30 after a page opened a new
+                // tab: "No target with given id found", on every later run). A fresh session binds the window anew;
+                // the browser connection outlives the session, so this does not make the browser ask again.
+                await endBrowserSession(label: session.label, run: run)
+                result = try await readPage(try await userBrowserSession(for: located, run: run), run: run)
+            }
             guard !result.isError, let state = PickyCuaEngineParsing.browserState(from: result) else {
-                // A user window binds again on the next read: its tab or connection may have changed.
                 if result.isError, located.isUserBrowser { run.boundUserWindows.remove(located.windowID) }
                 throw StepStop.refused(.observeBeforeRetry, result.isError ? result.message : "The engine returned a page state this build cannot read.")
             }
@@ -1088,15 +1097,29 @@ final class PickyDeviceControlExecutor {
                 contentBefore: tracked.contentSignature, contentAfter: after.contentSignature
             )
         }
-        var after = try? await readWindow(tracked.located, run: run, settle: false)
+        // A user browser window binds again for each re-read, so a page that opened or switched to another tab is
+        // read on the tab now in front, not on the one the input went to.
+        let windowID = tracked.located.windowID
+        let tabBefore = browsers[windowID]?.tabID
+        func reread() async -> TrackedWindow? {
+            if tracked.located.isUserBrowser { run.boundUserWindows.remove(windowID) }
+            return try? await readWindow(tracked.located, run: run, settle: false)
+        }
+        func tabChanged() -> Bool { tracked.located.isUserBrowser && tabBefore != nil && browsers[windowID]?.tabID != tabBefore }
+        var after = await reread()
         var diff: PickyDeviceControlGrading.Diff = after.map(compare) ?? .unavailable
         if diff == .unchanged {
             // Apps can apply an action a moment after it is delivered; read once more before calling it a no-op.
             try? await sleep(.milliseconds(350))
-            if let again = try? await readWindow(tracked.located, run: run, settle: false) {
+            if let again = await reread() {
                 after = again
                 diff = compare(again)
             }
+        }
+        var note = outcome.note
+        if tabChanged() {
+            diff = .changed
+            note = [note, "Another tab is in front of this window now (the page opened or switched to it); later steps act on it."].compactMap { $0 }.joined(separator: " ")
         }
 
         run.lastInput = LastInput(index: index, located: tracked.located, after: after)
@@ -1114,7 +1137,7 @@ final class PickyDeviceControlExecutor {
         result.evidence = grade.evidence
         result.retrySafe = grade.retrySafe
         result.next = grade.next
-        result.detail = [outcome.note, detail(for: grade.effect)].compactMap { $0 }.joined(separator: " ")
+        result.detail = [note, detail(for: grade.effect)].compactMap { $0 }.joined(separator: " ")
         if result.detail?.isEmpty == true { result.detail = nil }
         if !result.allowsContinuing, let after { result.snapshot = render(after, query: nil, max: nil) }
         return result
@@ -1194,6 +1217,31 @@ final class PickyDeviceControlExecutor {
     // MARK: - Open and confirm
 
     private func executeOpen(_ step: PickyDeviceControlStep, index: Int, run: Run) async throws -> PickyDeviceControlStepResult {
+        if let url = step.url, let app = step.app {
+            // An address in the user's own signed-in window: the tab in front goes there, like typing it in its address bar.
+            guard PickyDeviceControlSafetyPolicy.route(forBundleID: app) == .browser else {
+                throw StepStop.refused(.correctRequest, "open with a url and an app works for Chrome, Edge, or Brave. Give only url to open the address in Picky's own browser window.")
+            }
+            try checkNotBlocked(app, run: run)
+            try await requireApproval(run, extraBundleID: app)
+            let located = try await locateUserBrowser(app, window: step.window, run: run)
+            let session = try await userBrowserSession(for: located, run: run)
+            let result = try await navigate(session, to: url, run: run)
+            var out = base(step, index)
+            if result.isError {
+                out.effect = .refused
+                out.evidence = .requestRefused
+                out.next = PickyDeviceControlGrading.next(forEngineCode: result.code)
+                out.detail = result.message
+                return out
+            }
+            receipts.invalidate(windowID: located.windowID)
+            out.dispatched = true
+            out.effect = .unverifiable
+            out.evidence = .deliveryAccepted
+            out.detail = "The address was sent to the tab in front of your \(displayName(forBundleID: app)) window. Use wait_for to confirm the page."
+            return out
+        }
         if let url = step.url {
             try await requireApproval(run, extraBundleID: "com.google.Chrome")
             // A Picky window left from an earlier run may have been closed by the engine meanwhile: one fresh try.
@@ -1221,6 +1269,7 @@ final class PickyDeviceControlExecutor {
             return out
         }
         guard let bundleID = step.app else { throw StepStop.refused(.correctRequest, "open needs a url or an app.") }
+        if step.window != nil { throw StepStop.refused(.correctRequest, "open takes window only with a url and an app.") }
         try checkNotBlocked(bundleID, run: run)
         try await requireApproval(run)
         let result = try await call("launch_app", ["bundle_id": .string(bundleID)], run: run)
@@ -1262,6 +1311,12 @@ final class PickyDeviceControlExecutor {
 
     private func pickyBrowser(_ run: Run) -> BrowserSession? {
         browsers.values.first { $0.kind == .picky && $0.label == run.browserSessionLabel }
+    }
+
+    private func readPage(_ session: BrowserSession, run: Run) async throws -> PickyCuaToolResult {
+        try await call("get_browser_state", [
+            "target_id": .string(session.targetID), "tab_id": .string(session.tabID), "snapshot_format": .string("semantic_v2"),
+        ], run: run, session: session.label)
     }
 
     private func navigate(_ session: BrowserSession, to url: String, run: Run) async throws -> PickyCuaToolResult {

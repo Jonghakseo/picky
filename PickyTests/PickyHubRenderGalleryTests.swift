@@ -166,9 +166,9 @@ struct PickyHubRenderGalleryTests {
             let change = try #require(fixture.dependencies.pluginCatalog.recommendationChanges.first,
                                       "The actual Plugins page must mount the notice")
             #expect(change.current.title == "Generative UI")
-            #expect(change.replacement.title == "Excalidraw")
+            #expect(change.replacement?.title == "Excalidraw")
             #expect(change.current.isInstalled)
-            #expect(change.replacement.isInstalled == replacementInstalled)
+            #expect(change.replacement?.isInstalled == replacementInstalled)
             #expect(change.replacementIsReady == replacementInstalled, "Ready means the old plugin can be removed")
             #expect(change.canInstallReplacement == !replacementInstalled, "Otherwise the next action is installing the replacement")
             #expect(!change.needsReplacementAttention && change.errorMessage == nil)
@@ -1249,7 +1249,7 @@ final class PickyHubRenderGalleryFixture {
             try packageSettings.write(to: directory.appendingPathComponent("settings.json"))
         }
         let curated = PickyCuratedPluginsViewModel(
-            plugins: packageSettings == nil ? [.diffReview, .askUserQuestion, .cron] : PickyCuratedPlugin.curatedDefaults,
+            plugins: packageSettings == nil ? [.diffReview, .autoName, .cron] : PickyCuratedPlugin.curatedDefaults,
             statusForSource: { source in
                 if packageSettings != nil {
                     return PickyCuratedPluginInstaller.status(source: source, homeURL: packageHome)

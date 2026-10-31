@@ -132,40 +132,42 @@ struct PickyHubPluginDetailDialog: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .pickyHubSelectableText()
 
-            HStack(spacing: PickyHubTheme.Spacing.related) {
-                Image(systemName: change.replacement.metadata.systemImage)
-                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                    .accessibilityHidden(true)
-                Text(change.replacement.title)
-                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
-                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                PickyHubBadgePill(text: change.replacementStateLabel)
-            }
-            .accessibilityElement(children: .combine)
+            if let replacement = change.replacement, let replacementState = change.replacementStateLabel {
+                HStack(spacing: PickyHubTheme.Spacing.related) {
+                    Image(systemName: replacement.metadata.systemImage)
+                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                        .accessibilityHidden(true)
+                    Text(replacement.title)
+                        .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
+                        .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                    PickyHubBadgePill(text: replacementState)
+                }
+                .accessibilityElement(children: .combine)
 
-            Text(change.replacement.summary)
-                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
-                .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                .fixedSize(horizontal: false, vertical: true)
-                .pickyHubSelectableText()
+                Text(replacement.summary)
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .pickyHubSelectableText()
 
-            if let error = change.replacement.errorMessage {
-                PickyHubInlineStatus(tone: .error, message: error)
-            } else if let explanation = change.replacement.statusExplanation {
-                PickyHubInlineStatus(tone: change.replacement.statusTone, message: explanation)
-            }
+                if let error = replacement.errorMessage {
+                    PickyHubInlineStatus(tone: .error, message: error)
+                } else if let explanation = replacement.statusExplanation {
+                    PickyHubInlineStatus(tone: replacement.statusTone, message: explanation)
+                }
 
-            if change.isInstallingReplacement {
-                PickyHubButton(
-                    title: L10n.t("hub.plugins.recommendation.action.installing", change.replacement.title),
-                    role: .secondary, isBusy: true, action: {}
-                )
-            } else if change.canInstallReplacement {
-                PickyHubButton(
-                    title: L10n.t("hub.plugins.recommendation.action.install", change.replacement.title),
-                    role: .secondary,
-                    action: { pluginCatalog.installReplacement(for: change.id) }
-                )
+                if change.isInstallingReplacement {
+                    PickyHubButton(
+                        title: L10n.t("hub.plugins.recommendation.action.installing", replacement.title),
+                        role: .secondary, isBusy: true, action: {}
+                    )
+                } else if change.canInstallReplacement {
+                    PickyHubButton(
+                        title: L10n.t("hub.plugins.recommendation.action.install", replacement.title),
+                        role: .secondary,
+                        action: { pluginCatalog.installReplacement(for: change.id) }
+                    )
+                }
             }
         }
         .padding(PickyHubTheme.Spacing.field)

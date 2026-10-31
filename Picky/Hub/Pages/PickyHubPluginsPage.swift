@@ -97,8 +97,9 @@ struct PickyHubPluginsPage: View {
                                     onRemove: { presentRecommendationRemoval(change) },
                                     onKeepUsing: { catalog.keepUsing(change.id) },
                                     onReplacementDetail: {
+                                        guard let replacement = change.replacement else { return }
                                         presentDetail(
-                                            for: change.replacement,
+                                            for: replacement,
                                             restoreControl: PickyHubPluginRecommendationCard.primaryControlID(for: change.id)
                                         )
                                     },

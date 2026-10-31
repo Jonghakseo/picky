@@ -10,7 +10,7 @@
 import SwiftUI
 
 extension PickyHubPluginRecommendation {
-    /// The replacement is installed cleanly and the old plugin can be removed.
+    /// The old plugin can be removed: its replacement is installed cleanly, or there is none to install.
     var replacementIsReady: Bool {
         canRemoveCurrent
     }
@@ -18,13 +18,15 @@ extension PickyHubPluginRecommendation {
     /// Only the replacement is being installed. Any other busy combination is
     /// reported as generic progress because the model cannot name the action.
     var isInstallingReplacement: Bool {
-        replacement.isBusy && !replacement.isInstalled && (!current.isBusy || recommendation.removesCurrentOnInstall)
+        guard let replacement else { return false }
+        return replacement.isBusy && !replacement.isInstalled && !current.isBusy
     }
 
     /// Badge text under the replacement: the real status once it is installed or
-    /// blocked, otherwise the recommendation itself.
-    var replacementStateLabel: String {
-        replacement.canInstall ? L10n.t("hub.plugins.recommendation.pair.recommended") : replacement.statusLabel
+    /// blocked, otherwise the recommendation itself. `nil` when nothing replaces the plugin.
+    var replacementStateLabel: String? {
+        guard let replacement else { return nil }
+        return replacement.canInstall ? L10n.t("hub.plugins.recommendation.pair.recommended") : replacement.statusLabel
     }
 }
 
@@ -49,27 +51,30 @@ struct PickyHubPluginRecommendationCard: View {
         case busy, install, retryInstall, remove, retryRemove, review
     }
 
-    private var primaryAction: PrimaryAction {
+    private var primaryAction: PrimaryAction? {
         if change.isBusy { return .busy }
         if change.canRemoveCurrent { return change.current.errorMessage == nil ? .remove : .retryRemove }
-        if change.canInstallReplacement { return change.replacement.errorMessage == nil ? .install : .retryInstall }
-        return .review
+        if let replacement = change.replacement {
+            if change.canInstallReplacement { return replacement.errorMessage == nil ? .install : .retryInstall }
+            return .review
+        }
+        return nil
     }
 
     private var heading: String {
-        change.replacementIsReady
-            ? L10n.t("hub.plugins.recommendation.heading.ready", change.current.title)
-            : L10n.t("hub.plugins.recommendation.heading.recommend", change.current.title, change.replacement.title)
+        guard let replacement = change.replacement, !change.replacementIsReady else {
+            return L10n.t("hub.plugins.recommendation.heading.ready", change.current.title)
+        }
+        return L10n.t("hub.plugins.recommendation.heading.recommend", change.current.title, replacement.title)
     }
 
     private var step: String? {
+        guard let replacement = change.replacement else { return nil }
         if change.replacementIsReady {
-            return L10n.t("hub.plugins.recommendation.step.ready", change.replacement.title)
+            return L10n.t("hub.plugins.recommendation.step.ready", replacement.title)
         }
-        if !change.replacement.isInstalled, change.replacement.canInstall {
-            return change.recommendation.removesCurrentOnInstall
-                ? L10n.t("hub.plugins.recommendation.step.replace", change.current.title)
-                : L10n.t("hub.plugins.recommendation.step.install", change.replacement.title)
+        if !replacement.isInstalled, replacement.canInstall {
+            return L10n.t("hub.plugins.recommendation.step.install", replacement.title)
         }
         return nil
     }
@@ -78,11 +83,12 @@ struct PickyHubPluginRecommendationCard: View {
     /// real status instead of pretending install or removal is ready.
     private var attentionMessage: String? {
         guard change.needsReplacementAttention else { return nil }
-        return change.replacement.statusExplanation ?? change.current.statusExplanation
+        return change.replacement?.statusExplanation ?? change.current.statusExplanation
     }
 
     private var attentionTone: PickyHubInlineStatusTone {
-        change.replacement.statusExplanation != nil ? change.replacement.statusTone : change.current.statusTone
+        if let replacement = change.replacement, replacement.statusExplanation != nil { return replacement.statusTone }
+        return change.current.statusTone
     }
 
     var body: some View {
@@ -116,19 +122,19 @@ struct PickyHubPluginRecommendationCard: View {
                 }
             }
 
-            packagePair
+            packages
 
             if let error = change.errorMessage {
                 PickyHubInlineStatus(tone: .error, message: error)
             } else if let attentionMessage {
                 PickyHubInlineStatus(tone: attentionTone, message: attentionMessage)
-            } else if change.isBusy, let progress = change.replacement.progressMessage ?? change.current.progressMessage {
+            } else if change.isBusy, let progress = change.replacement?.progressMessage ?? change.current.progressMessage {
                 PickyHubInlineStatus(tone: .neutral, message: progress)
             }
 
             actions
 
-            if change.isInstallingReplacement, !change.recommendation.removesCurrentOnInstall {
+            if change.isInstallingReplacement {
                 Text("hub.plugins.recommendation.installing.note")
                     .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)
@@ -143,14 +149,29 @@ struct PickyHubPluginRecommendationCard: View {
 
     // MARK: - Package pair
 
-    private var packagePair: some View {
+    @ViewBuilder
+    private var packages: some View {
+        if let replacement = change.replacement, let replacementState = change.replacementStateLabel {
+            packagePair(replacement, replacementState: replacementState)
+        } else {
+            package(change.current, state: change.current.statusLabel)
+                .padding(PickyHubTheme.Spacing.field)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)
+                        .fill(PickyHubTheme.Colors.canvas)
+                )
+        }
+    }
+
+    private func packagePair(_ replacement: PickyHubPluginItem, replacementState: String) -> some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: PickyHubTheme.Spacing.field) {
                 package(change.current, state: change.current.statusLabel)
                 Image(systemName: "arrow.right")
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)
                     .accessibilityHidden(true)
-                package(change.replacement, state: change.replacementStateLabel)
+                package(replacement, state: replacementState)
             }
             .fixedSize(horizontal: true, vertical: false)
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
@@ -158,7 +179,7 @@ struct PickyHubPluginRecommendationCard: View {
                 Image(systemName: "arrow.down")
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)
                     .accessibilityHidden(true)
-                package(change.replacement, state: change.replacementStateLabel)
+                package(replacement, state: replacementState)
             }
         }
         .padding(PickyHubTheme.Spacing.field)
@@ -206,10 +227,12 @@ struct PickyHubPluginRecommendationCard: View {
     @ViewBuilder
     private var primaryButton: some View {
         switch primaryAction {
+        case nil:
+            EmptyView()
         case .busy:
-            if change.isInstallingReplacement {
+            if change.isInstallingReplacement, let replacement = change.replacement {
                 PickyHubButton(
-                    title: L10n.t("hub.plugins.recommendation.action.installing", change.replacement.title),
+                    title: L10n.t("hub.plugins.recommendation.action.installing", replacement.title),
                     isBusy: true,
                     action: {}
                 )
@@ -220,13 +243,13 @@ struct PickyHubPluginRecommendationCard: View {
             }
         case .install:
             PickyHubButton(
-                title: L10n.t("hub.plugins.recommendation.action.install", change.replacement.title),
+                title: L10n.t("hub.plugins.recommendation.action.install", change.replacement?.title ?? ""),
                 action: onInstall
             )
             .focused($focusedControl, equals: primaryControlID)
         case .retryInstall:
             PickyHubButton(
-                title: L10n.t("hub.plugins.recommendation.action.retryInstall", change.replacement.title),
+                title: L10n.t("hub.plugins.recommendation.action.retryInstall", change.replacement?.title ?? ""),
                 action: onInstall
             )
             .focused($focusedControl, equals: primaryControlID)
@@ -250,7 +273,7 @@ struct PickyHubPluginRecommendationCard: View {
                 role: .secondary,
                 action: onReplacementDetail
             )
-            .accessibilityLabel(Text(L10n.t("hub.plugins.recommendation.action.review.accessibility", change.replacement.title)))
+            .accessibilityLabel(Text(L10n.t("hub.plugins.recommendation.action.review.accessibility", change.replacement?.title ?? "")))
             .focused($focusedControl, equals: primaryControlID)
         }
     }

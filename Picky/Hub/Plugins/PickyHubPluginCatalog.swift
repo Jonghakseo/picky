@@ -47,11 +47,11 @@ struct PickyHubPluginMetadata: Equatable {
 
     static let byPluginID: [String: PickyHubPluginMetadata] = [
         "picky-handoff": .init(
-            category: .taskManagement, provider: "Picky", systemImage: "arrow.up.forward.app", useCaseKeys: []
+            category: .taskManagement, provider: "Picky", systemImage: "arrow.up.forward.app", useCaseKeys: ["hub.plugins.useCase.pickyHandoff.1", "hub.plugins.useCase.pickyHandoff.2"]
         ),
-        "picky-cli": .init(category: .taskManagement, provider: "Picky", systemImage: "terminal", useCaseKeys: []),
-        "picky-device": .init(category: .taskManagement, provider: "Picky", systemImage: "cursorarrow.click", useCaseKeys: []),
-        "picky-chrome": .init(category: .taskManagement, provider: "Picky", systemImage: "globe", useCaseKeys: []),
+        "picky-cli": .init(category: .taskManagement, provider: "Picky", systemImage: "terminal", useCaseKeys: ["hub.plugins.useCase.pickyCLI.1", "hub.plugins.useCase.pickyCLI.2"]),
+        "picky-device": .init(category: .taskManagement, provider: "Picky", systemImage: "cursorarrow.click", useCaseKeys: ["hub.plugins.useCase.pickyDevice.1", "hub.plugins.useCase.pickyDevice.2"]),
+        "picky-chrome": .init(category: .taskManagement, provider: "Picky", systemImage: "globe", useCaseKeys: ["hub.plugins.useCase.pickyChrome.1", "hub.plugins.useCase.pickyChrome.2"]),
         "diff-review": .init(category: .development, provider: "@ryan_nookpi", systemImage: "arrow.left.arrow.right.square", useCaseKeys: ["hub.plugins.useCase.diffReview.1", "hub.plugins.useCase.diffReview.2"]),
         "ask-user-question": .init(category: .taskManagement, provider: "@ryan_nookpi", systemImage: "questionmark.bubble", useCaseKeys: ["hub.plugins.useCase.askUserQuestion.1", "hub.plugins.useCase.askUserQuestion.2"]),
         "generative-ui": .init(category: .content, provider: "@ryan_nookpi", systemImage: "rectangle.3.group", useCaseKeys: ["hub.plugins.useCase.generativeUI.1", "hub.plugins.useCase.generativeUI.2"]),
@@ -267,10 +267,9 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
         let title: String
         let retry: () -> Void
     }
-    /// Dashboard recommendation pool, in priority order.
+    /// Dashboard recommendation pool, in priority order. Plugins Picky already ships stay out of it.
     static let recommendedIDs = [
-        "ask-user-question", "auto-name", "memory-layer", "web-access",
-        "excalidraw", "enhanced-bash", "vcc-ko", "clipboard", "subagent",
+        "auto-name", "memory-layer", "web-access", "excalidraw", "vcc-ko", "clipboard",
     ]
 
     init(curated: PickyCuratedPluginsViewModel, pluginReloadController: PickyPluginReloadController,
@@ -494,8 +493,12 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
     func recommendationChange(for pluginID: String) -> PickyHubPluginRecommendation? {
         guard let recommendation = recommendations.first(where: { $0.pluginID == pluginID }),
               let current = item(id: pluginID),
-              current.isInstalled || current.isBusy || current.errorMessage != nil,
-              let replacement = item(id: recommendation.replacementID) else { return nil }
+              current.isInstalled || current.isBusy || current.errorMessage != nil else { return nil }
+        var replacement: PickyHubPluginItem?
+        if let replacementID = recommendation.replacementID {
+            guard let item = item(id: replacementID) else { return nil }
+            replacement = item
+        }
         return PickyHubPluginRecommendation(recommendation: recommendation, current: current, replacement: replacement)
     }
 
@@ -509,11 +512,12 @@ final class PickyHubPluginCatalogViewModel: ObservableObject {
 
     func installReplacement(for recommendationID: String) {
         guard let definition = recommendations.first(where: { $0.id == recommendationID }),
-              let change = recommendationChange(for: definition.pluginID), change.canInstallReplacement else { return }
-        install(change.replacement)
+              let change = recommendationChange(for: definition.pluginID), change.canInstallReplacement,
+              let replacement = change.replacement else { return }
+        install(replacement)
     }
 
-    /// Revalidate after the confirmation dialog. The replacement may have been
+    /// Revalidate after the confirmation dialog. The replacement (when there is one) may have been
     /// removed or started another operation while the dialog was open.
     func removeReplacedPlugin(for recommendationID: String) {
         guard let definition = recommendations.first(where: { $0.id == recommendationID }),

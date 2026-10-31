@@ -1580,18 +1580,66 @@
         }
       }
     },
-    "hub.plugins.recommendation.bashAsync.reason": {
+    "hub.plugins.recommendation.builtIn.enhancedBash.reason": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "We used to recommend Bash Async. We now recommend Enhanced Bash, which replaces Pi's bash tool: a long command that reaches its time limit moves to the background instead of stopping."
+            "value": "Enhanced Bash now comes built into Pickles. You can keep using it there without installing it, so it's safe to remove."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이전에는 Bash Async를 추천했지만, 이제는 Pi의 bash 도구를 대신하는 Enhanced Bash를 권장해요. 오래 걸리는 명령이 시간 제한에 걸려도 멈추지 않고 백그라운드로 넘어가요."
+            "value": "Enhanced Bash는 이제 Pickle에 기본으로 들어 있어요. 설치하지 않아도 Pickle에서 그대로 쓸 수 있으니 삭제해도 괜찮아요."
+          }
+        }
+      }
+    },
+    "hub.plugins.recommendation.builtIn.subagent.reason": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subagents now come built into Pickles. You can keep using them there without installing anything, so it's safe to remove."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서브에이전트는 이제 Pickle에 기본으로 들어 있어요. 설치하지 않아도 Pickle에서 그대로 쓸 수 있으니 삭제해도 괜찮아요."
+          }
+        }
+      }
+    },
+    "hub.plugins.recommendation.builtIn.bashAsync.reason": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What Bash Async did now comes built into Pickles. You don't need it installed, so it's safe to remove."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bash Async가 하던 일은 이제 Pickle에 기본으로 들어 있어요. 설치하지 않아도 되니 삭제해도 괜찮아요."
+          }
+        }
+      }
+    },
+    "hub.plugins.recommendation.builtIn.askUserQuestion.reason": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The question form now comes built into Picky. You can remove this and keep the same feature."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "질문 폼은 이제 Picky에 기본으로 들어 있어요. 삭제해도 같은 기능을 그대로 쓸 수 있어요."
           }
         }
       }
@@ -1608,22 +1656,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "이전에는 Chrome DevTools를 추천했지만, 이제는 Picky가 같은 엔진으로 Google Chrome 페이지를 직접 조작해요. 따로 설치할 것이 없고, 앱 조작 설정과 조작하지 않을 앱도 적용돼요. DevTools 프로토콜 명령을 직접 보낼 때만 Chrome DevTools를 계속 쓰세요."
-          }
-        }
-      }
-    },
-    "hub.plugins.recommendation.step.replace": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Installing it removes %1$@ automatically."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "설치하면 기존 %1$@ 플러그인은 자동으로 삭제돼요."
           }
         }
       }
@@ -1681,13 +1713,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Replaces Pi's bash tool. A long command such as a build or test moves to the background instead of being stopped, and its result arrives in the conversation when it finishes. Pickles use the version built into Picky; installing adds it to the main agent and Pi terminals."
+            "value": "Keeps long commands like builds and tests running in the background and reports the result when they finish. It comes built into Pickles."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pi의 bash 도구를 대신해요. 빌드·테스트처럼 오래 걸리는 명령은 중간에 멈추지 않고 백그라운드로 넘어가고, 끝나면 결과를 대화로 알려줘요. Pickle에는 Picky에 들어 있는 버전이 쓰이고, 설치하면 메인 에이전트와 Pi 터미널에서도 쓸 수 있어요."
+            "value": "빌드·테스트처럼 오래 걸리는 명령을 끊지 않고 뒤에서 계속 돌리고, 끝나면 결과를 알려 줘요. Pickle에는 기본으로 들어 있어요."
           }
         }
       }
@@ -1956,13 +1988,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compact long conversations with a rule-based summary instead of a model call. Once installed, conversation compaction in both Picky and Pi terminals uses this method, and earlier content stays searchable with session_recall."
+            "value": "Compacts long conversations without a model call, so it's faster and costs nothing. What came before stays searchable."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "긴 대화를 압축할 때 모델을 부르지 않고 규칙으로 요약해요. 설치하면 Picky와 Pi 터미널의 대화 압축이 모두 이 방식으로 바뀌고, 압축 전 내용은 session_recall로 다시 찾을 수 있어요."
+            "value": "긴 대화를 정리할 때 모델을 쓰지 않아 더 빠르고, 정리하는 데 비용이 들지 않아요. 정리 전에 나눈 내용도 나중에 다시 찾아볼 수 있어요."
           }
         }
       }
@@ -2020,13 +2052,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Let Pi search the web and read web pages, PDFs, GitHub repositories, and YouTube videos. Search works without an API key."
+            "value": "Finds and reads current docs, release notes, and linked pages, PDFs, and videos to answer you. Works without an API key; search queries go to an external search service."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pi가 웹을 검색하고 웹 페이지·PDF·GitHub 저장소·YouTube 영상의 내용을 가져와 읽을 수 있어요. API 키 없이도 검색돼요."
+            "value": "최신 문서와 릴리스 노트, 링크 속 페이지·PDF·영상까지 찾아 읽고 답해요. API 키 없이 바로 쓸 수 있고, 검색어는 외부 검색 서비스로 보내져요."
           }
         }
       }
@@ -2100,13 +2132,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Create or edit Pi skills (SKILL.md) and check their format."
+            "value": "Turn a way of working you repeat into a skill, and next time it works that way without a long explanation."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pi 스킬(SKILL.md)을 새로 만들거나 고치고, 형식을 검사해요."
+            "value": "자주 하는 작업 방식을 스킬로 만들어 두면, 다음부터는 길게 설명하지 않아도 같은 방식으로 일해요."
           }
         }
       }
@@ -2180,13 +2212,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Draw diagrams such as flowcharts and architecture maps as .excalidraw files and open them in an editor window on this Mac. Edits in the window are saved to the same file."
+            "value": "Draws flows and structures as diagrams you can open and edit yourself."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "플로우차트·아키텍처도 같은 다이어그램을 .excalidraw 파일로 그리고, 이 Mac에서 편집 창으로 열어요. 창에서 고친 내용은 같은 파일에 저장돼요."
+            "value": "흐름이나 구조를 다이어그램으로 그려 주고, 직접 열어 고칠 수도 있어요."
           }
         }
       }
@@ -2260,13 +2292,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Let Pi read the screen and type into terminal programs that wait for input, such as REPLs, interactive installers, and selection menus."
+            "value": "Sees the screen and carries interactive programs, like installers that ask questions, through to the end."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "REPL, 대화형 설치 프로그램, 선택 메뉴처럼 입력을 기다리는 터미널 프로그램을 Pi가 화면을 보며 조작해요."
+            "value": "설치 중에 질문을 던지는 프로그램도 화면을 보며 끝까지 진행해요."
           }
         }
       }
@@ -2420,13 +2452,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Convert a Markdown document into an A4 print-ready Word (.docx) file without changing its content."
+            "value": "Turns a Markdown report into a print-ready A4 Word file, content unchanged."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Markdown 문서를 내용은 그대로 두고 A4 인쇄용 Word(.docx) 파일로 바꿔요."
+            "value": "Markdown으로 쓴 보고서를 바로 인쇄할 수 있는 A4 Word 파일로 바꿔 줘요. 내용은 그대로예요."
           }
         }
       }
@@ -2500,13 +2532,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Adds isometric line illustrations that move with the pointer to web pages and HTML files. Choose from 33 included figures."
+            "value": "Adds line illustrations that follow the pointer to plain web pages and HTML files."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "웹 페이지나 HTML 결과물에 포인터를 따라 움직이는 등각 선 도형 일러스트를 넣어요. 포함된 33가지 도형 중에서 골라요."
+            "value": "웹 페이지나 HTML 결과물에 마우스를 따라 움직이는 선 일러스트를 넣어 밋밋한 화면을 꾸며요."
           }
         }
       }
@@ -5526,13 +5558,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schedule local Pi jobs using a macOS background service. Installing Cron sets up the service; removing Cron removes it too."
+            "value": "Set up recurring work, like a morning check, and it runs on schedule by itself."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mac의 백그라운드 서비스로 Pi 작업을 예약해요. Cron을 설치하면 서비스가 설정되고, Cron을 제거하면 서비스도 제거돼요."
+            "value": "매일 아침 점검처럼 반복할 일을 정해 두면 정해진 시간마다 알아서 실행해요."
           }
         }
       }
@@ -5558,13 +5590,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Save, recall, list, and forget durable local memories that Pi can reuse across sessions."
+            "value": "Remembers rules and decisions you share once, so you don't have to explain them again in a new conversation. Memories stay on this Mac."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pi가 다른 대화에서도 참고할 수 있도록 이 Mac에 기억을 저장하고, 검색·조회·삭제해요."
+            "value": "한 번 알려 준 규칙이나 결정을 기억해서, 새 대화에서도 다시 설명할 필요가 없어요. 기억은 이 Mac에만 저장돼요."
           }
         }
       }
@@ -5590,13 +5622,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ask structured radio, checkbox, and text questions in one form when Pi needs clarification."
+            "value": "Asks what it needs to know in one form with choices and text fields. It comes built into Picky."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pi가 확인할 내용이 있으면 단일 선택·복수 선택·텍스트 입력 질문을 한 화면에 보여줘요."
+            "value": "확인할 게 있으면 선택지와 입력칸을 한 화면에 모아 물어봐요. Picky에는 기본으로 들어 있어요."
           }
         }
       }
@@ -5612,7 +5644,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ask user question"
+            "value": "질문 폼"
           }
         }
       }
@@ -5622,13 +5654,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatically name Pi sessions from the first user message so many open tasks stay easy to recognize."
+            "value": "Names each conversation from its first message, so you can tell many tasks apart at a glance. Naming uses one extra model call."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "첫 메시지를 바탕으로 Pi 대화 이름을 자동으로 정해 여러 작업을 쉽게 구분할 수 있어요."
+            "value": "첫 메시지를 보고 대화 이름을 지어 줘서, 작업이 많아도 바로 구분돼요. 이름을 지을 때 모델을 한 번 더 써요."
           }
         }
       }
@@ -5644,7 +5676,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auto name"
+            "value": "대화 이름 자동 짓기"
           }
         }
       }
@@ -5654,13 +5686,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Run Claude Code hooks from .claude/settings.json on Pi session events like PreToolUse and Stop."
+            "value": "The checks and notifications you set up as Claude Code hooks run here too."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude Code 훅(.claude/settings.json)을 Pi 세션 이벤트(PreToolUse·Stop 등)에서 그대로 실행해요."
+            "value": "Claude Code에 걸어 둔 자동 검사와 알림이 여기서도 그대로 동작해요."
           }
         }
       }
@@ -5686,13 +5718,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copy generated text to your clipboard and paste clipboard contents back into Pi."
+            "value": "Puts generated text on your clipboard and reads what you copied without pasting it."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "생성한 텍스트를 클립보드에 복사하고, 클립보드 내용을 Pi 대화로 가져올 수 있어요."
+            "value": "만든 글을 바로 클립보드에 넣어 주고, 복사해 둔 글은 붙여 넣지 않아도 읽어 와요."
           }
         }
       }
@@ -5734,13 +5766,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Load slash commands from other agents' .claude/, .gemini/, and .codex/ directories into Pi."
+            "value": "Reuse the slash commands you made in Claude Code, Gemini CLI, or Codex."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다른 코딩 에이전트(.claude·.gemini·.codex) 디렉토리의 슬래시 커맨드를 Pi에서도 그대로 쓸 수 있어요."
+            "value": "Claude Code·Gemini CLI·Codex에서 만들어 둔 슬래시 명령을 그대로 다시 쓸 수 있어요."
           }
         }
       }
@@ -5766,13 +5798,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schedule delayed follow-up prompts with `/delay` or the `delay` tool."
+            "value": "Leave a follow-up like “check the results in 30 minutes,” and it picks the work back up then."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "`/delay` 명령어 또는 `delay` 도구로 지정한 시간 뒤 보낼 후속 메시지를 예약해요."
+            "value": "“30분 뒤에 결과 확인해 줘”처럼 맡겨 두면 그 시간에 알아서 이어서 해요."
           }
         }
       }
@@ -5788,7 +5820,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Delayed action"
+            "value": "예약 메시지"
           }
         }
       }
@@ -5798,13 +5830,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open a native review window for branch, commit, and file diffs, then send collected feedback back into Pi."
+            "value": "See your code changes in one review window and send line comments straight back as change requests."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "브랜치·커밋·파일 diff를 네이티브 리뷰 창에서 확인하고, 남긴 피드백을 Pi로 다시 보낼 수 있어요."
+            "value": "바뀐 코드를 리뷰 창에서 한눈에 보고, 줄마다 남긴 코멘트를 그대로 수정 요청으로 보낼 수 있어요."
           }
         }
       }
@@ -5820,7 +5852,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diff review"
+            "value": "Diff 리뷰"
           }
         }
       }
@@ -5878,13 +5910,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Delegate coding and research tasks to asynchronous subagents with run, batch, and chain workflows."
+            "value": "Splits big tasks across several agents working at once. It comes built into Pickles."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "run·batch·chain 방식으로 코딩·조사 작업을 서브에이전트에 맡겨요."
+            "value": "큰 작업을 여러 에이전트에게 나눠 동시에 맡겨요. Pickle에는 기본으로 들어 있어요."
           }
         }
       }
@@ -5910,13 +5942,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Create and update structured session todos with the `todo_write` tool and track progress in a passive top-right overlay."
+            "value": "Shows multi-step work as a to-do list, so you can see how far along it is."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "`todo_write` 도구로 대화별 할 일을 만들고 수정하며, 화면 오른쪽 위에서 진행 상황을 확인해요."
+            "value": "여러 단계로 된 작업을 할 일 목록으로 보여 줘서, 지금 어디까지 왔는지 한눈에 알 수 있어요."
           }
         }
       }
@@ -5932,7 +5964,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "TODO write"
+            "value": "할 일 목록"
           }
         }
       }
@@ -14764,13 +14796,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Adds guidance for using the local Picky CLI to submit to Picky, create Pickles, and control push-to-talk."
+            "value": "Send Picky a message or create a Pickle with one command."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "로컬 Picky CLI로 메시지를 보내고, Pickle을 만들고, 눌러서 말하기를 제어하는 가이드를 Pi에 추가해요."
+            "value": "명령 한 줄로 Picky에 메시지를 보내거나 Pickle을 만들 수 있어요."
           }
         }
       }
@@ -14796,13 +14828,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Adds /handoff-to-picky to local Pi. Active work continues in a new Pickle; idle conversations appear as completed Pickles."
+            "value": "Hand a Pi conversation to Picky to keep it going, or pin finished work to the dock."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "로컬 Pi에 /handoff-to-picky 명령을 추가해요. 작업 중인 대화는 새 Pickle에서 이어가고, 작업 중이 아닌 대화는 완료된 Pickle로 표시해요."
+            "value": "Pi에서 하던 대화를 Picky로 넘겨 이어서 맡기고, 끝난 작업은 독에 남겨 둘 수 있어요."
           }
         }
       }
@@ -18515,13 +18547,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Handing copied text or images to Picky"
+            "value": "Asking for a summary or translation of text you copied"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "복사한 텍스트나 이미지를 Picky에 전달할 때"
+            "value": "복사한 글을 요약하거나 번역해 달라고 할 때"
           }
         }
       }
@@ -18542,18 +18574,146 @@
         }
       }
     },
+    "hub.plugins.useCase.pickyHandoff.1" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Handing off an investigation from Pi and moving on"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pi에서 하던 조사를 넘기고 다른 일을 할 때"
+          }
+        }
+      }
+    },
+    "hub.plugins.useCase.pickyHandoff.2" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keeping finished work in the dock"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "끝난 작업을 독에 남겨 둘 때"
+          }
+        }
+      }
+    },
+    "hub.plugins.useCase.pickyCLI.1" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starting another Pickle alongside the work in progress"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "하던 일과 별개로 Pickle을 하나 더 맡길 때"
+          }
+        }
+      }
+    },
+    "hub.plugins.useCase.pickyCLI.2" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sending Picky a message from a script"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스크립트에서 Picky로 메시지를 보낼 때"
+          }
+        }
+      }
+    },
+    "hub.plugins.useCase.pickyDevice.1" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leaving app input to a Pickle while you do something else"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pickle에게 앱 입력을 맡겨 두고 다른 일을 할 때"
+          }
+        }
+      }
+    },
+    "hub.plugins.useCase.pickyDevice.2" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letting a Pickle get past system dialogs to finish the job"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pickle이 시스템 대화상자까지 넘기며 일을 끝내야 할 때"
+          }
+        }
+      }
+    },
+    "hub.plugins.useCase.pickyChrome.1" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Having a Pickle read pages that need your sign-in"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "로그인해야 보이는 페이지를 Pickle에게 읽게 할 때"
+          }
+        }
+      }
+    },
+    "hub.plugins.useCase.pickyChrome.2" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leaving form filling in an open tab to a Pickle"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pickle에게 열린 탭의 양식 입력을 맡길 때"
+          }
+        }
+      }
+    },
     "hub.plugins.useCase.crossAgent.1": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Delegating a sub-task to another coding agent"
+            "value": "Using the commands you made in Claude Code here too"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다른 코딩 에이전트에 하위 작업을 맡길 때"
+            "value": "Claude Code에서 쓰던 명령을 여기서도 쓰고 싶을 때"
           }
         }
       }
@@ -18563,13 +18723,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Comparing answers from multiple agents"
+            "value": "Reusing commands your team has collected"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "여러 에이전트의 답을 비교할 때"
+            "value": "팀이 모아 둔 명령을 그대로 쓸 때"
           }
         }
       }
@@ -48553,13 +48713,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Adds guidance for reading and operating pages in your Google Chrome through Picky from Pickles and Pi terminals. Picky doesn't ask before it acts. It refuses requests when Operate apps is off or Chrome is in Apps Picky won't operate."
+            "value" : "Lets Pickles read and operate pages in your signed-in Chrome the way Picky does. Picky doesn't ask first, and refuses when Operate apps is off or Chrome is in Apps Picky won't operate."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pickle과 Pi 터미널이 Picky를 통해 Google Chrome 페이지를 읽고 조작하는 방법을 Pi에 추가해요. Picky는 조작하기 전에 묻지 않아요. 앱 조작이 꺼져 있거나 Chrome을 조작하지 않을 앱에 추가했으면 요청을 거절해요."
+            "value" : "Picky처럼 Pickle도 로그인된 Chrome 페이지를 읽고 직접 조작해요. 조작 전에 묻지 않고, 앱 조작을 끄거나 Chrome을 조작하지 않을 앱에 넣으면 거절해요."
           }
         }
       }
@@ -48589,13 +48749,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Adds guidance for operating Mac apps through Picky from Pickles and Pi terminals. Picky doesn't ask before it acts. It refuses requests when Operate apps is off or the app is in Apps Picky won't operate."
+            "value" : "Lets Pickles click and type in Mac apps the way Picky does, to finish the job. Picky doesn't ask first, and refuses when Operate apps is off or the app is in Apps Picky won't operate."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pickle과 Pi 터미널이 Picky를 통해 Mac 앱을 조작하는 방법을 Pi에 추가해요. Picky는 조작하기 전에 묻지 않아요. 앱 조작이 꺼져 있거나 조작하지 않을 앱에 추가한 앱이면 요청을 거절해요."
+            "value" : "Picky처럼 Pickle도 Mac 앱을 직접 누르고 입력하며 일을 끝까지 처리해요. 조작 전에 묻지 않고, 앱 조작을 끄거나 조작하지 않을 앱에 넣으면 거절해요."
           }
         }
       }

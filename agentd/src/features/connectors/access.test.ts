@@ -20,6 +20,11 @@ describe("RemoteConnectorsAccess", () => {
     expect(send.mock.calls[0]![1]).toEqual({ type: "getConnectorAccess", connectorId: "google", withToken: false });
   });
 
+  it("treats a primary that cannot answer as a failed lookup, not as nothing granted", async () => {
+    const { access } = remote({ ok: false, state: "unavailable", grantedServices: [], errorCode: "notConnected", errorMessage: "Connectors are not available here." });
+    await expect(access.grantedGoogleServices()).rejects.toBeInstanceOf(GoogleAccessError);
+  });
+
   it("returns the token the primary hands out", async () => {
     const { access, send } = remote({ ok: true, state: "connected", grantedServices: ["calendar"], accessToken: "ya29.x" });
     expect(await access.googleAccessToken()).toBe("ya29.x");
@@ -49,6 +54,13 @@ describe("RemoteConnectorsAccess", () => {
     await access.googleAccessToken({ forceRefresh: true, rejectedToken: "ya29.x" });
     expect(send).toHaveBeenCalledTimes(2);
     expect(send.mock.calls[1]![1]).toEqual({ type: "getConnectorAccess", connectorId: "google", withToken: true, forceRefresh: true, rejectedToken: "ya29.x" });
+  });
+
+  it("asks the primary for a forced refresh even when the caller names no rejected token", async () => {
+    const { access, send } = remote({ ok: true, state: "connected", grantedServices: ["calendar"], accessToken: "ya29.x", expiresAt: 9e12 });
+    await access.googleAccessToken();
+    await access.googleAccessToken({ forceRefresh: true });
+    expect(send).toHaveBeenCalledTimes(2);
   });
 
   it("does not ask again when another call already replaced the rejected token", async () => {

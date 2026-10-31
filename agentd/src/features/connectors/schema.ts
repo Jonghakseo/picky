@@ -23,6 +23,8 @@ export const ConnectorStatusSchema = z.object({
   /** Notion: how many tools the MCP server offers while connected. */
   toolCount: z.number().int().nonnegative().optional(),
   unavailableReason: z.enum(["clientNotConfigured", "secretStoreUnavailable"]).optional(),
+  /** With `needsReauth`: `servicesChanged` when the user changed the Google items and Picky ended the old sign-in first. Absent when the sign-in expired. */
+  needsReauthReason: z.enum(["servicesChanged"]).optional(),
   error: z.string().optional(),
 });
 export type ConnectorStatus = z.infer<typeof ConnectorStatusSchema>;

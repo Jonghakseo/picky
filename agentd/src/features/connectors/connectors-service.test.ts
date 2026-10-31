@@ -7,7 +7,7 @@ import { InMemoryConnectorMemory } from "./connector-state-file.js";
 import { ConnectorsService, NOTION_MCP_URL, type NotionMcpAdminPort } from "./connectors-service.js";
 import { GoogleAccount } from "./google-account.js";
 import { scopesForServices } from "./google-services.js";
-import { GoogleOAuthCancelledError, type GoogleSignInRequest, type GoogleSignInResult } from "./google-oauth.js";
+import { GoogleInvalidGrantError, GoogleOAuthCancelledError, type GoogleSignInRequest, type GoogleSignInResult } from "./google-oauth.js";
 import { connectorsCommandHandlers } from "./handlers.js";
 
 interface FakeServer { name: string; enabled: boolean; transport: string; state: string; tools: string[]; error?: string }
@@ -223,6 +223,26 @@ describe("connect Google", () => {
     expect(await service.googleAccessState()).toEqual({ state: "connected", grantedServices: ["calendar"] });
   });
 
+  it("a narrowing connect that is cancelled leaves a card that says the items changed and offers the new choice", async () => {
+    let first = true;
+    const { service } = setup({
+      signIn: async (request) => {
+        if (first) { first = false; return { accessToken: "a", refreshToken: "r1", expiresAt: 9e12, scope: scopesForServices(request.services).join(" "), email: "user@example.com" }; }
+        throw new GoogleOAuthCancelledError();
+      },
+    });
+    await service.connect({ connectorId: "google", owner: {}, googleServices: ["calendar", "gmail"], onAuthUrl: () => {} });
+    await expect(service.connect({ connectorId: "google", owner: {}, googleServices: ["calendar"], onAuthUrl: () => {} })).rejects.toMatchObject({ code: "cancelled" });
+    expect(await googleStatus(service)).toMatchObject({ state: "needsReauth", needsReauthReason: "servicesChanged", requestedServices: ["calendar"], account: "user@example.com" });
+  });
+
+  it("reports a sign-in the secret store cannot keep as failed, and revokes the grant it just made", async () => {
+    const { service, broker, secrets } = setup();
+    secrets.write = async () => { throw new Error("Keychain write failed (exit 1)"); };
+    await expect(service.connect({ connectorId: "google", owner: {}, onAuthUrl: () => {} })).rejects.toMatchObject({ code: "failed" });
+    expect(broker.revoke).toHaveBeenCalledWith("r");
+  });
+
   it("adding a service does not revoke anything", async () => {
     const { service, broker } = setup({
       signIn: async (request) => ({ accessToken: "a", refreshToken: "r", expiresAt: 9e12, scope: scopesForServices(request.services).join(" ") }),
@@ -303,7 +323,8 @@ describe("connector commands", () => {
     broker.refresh.mockResolvedValueOnce({ accessToken: "b", expiresAt: 9e12, scope: "" });
     await handlers.getConnectorAccess({ ...base, id: "f1", type: "getConnectorAccess", connectorId: "google", withToken: true, forceRefresh: true, rejectedToken: "a" });
     expect(sent.at(-1)).toMatchObject({ ok: true, accessToken: "b" });
-    // The fresh token was rejected too.
+    // The fresh token was rejected too, and Google no longer accepts the refresh token either.
+    broker.refresh.mockRejectedValueOnce(new GoogleInvalidGrantError());
     await handlers.getConnectorAccess({ ...base, id: "f2", type: "getConnectorAccess", connectorId: "google", withToken: true, forceRefresh: true, rejectedToken: "b" });
     expect(sent.at(-1)).toMatchObject({ ok: false, state: "needsReauth", grantedServices: [], errorCode: "needsReauth" });
     expect((await googleStatus(service)).state).toBe("needsReauth");

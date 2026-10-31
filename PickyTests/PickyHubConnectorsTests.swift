@@ -58,6 +58,12 @@ struct PickyHubConnectorsTests {
         #expect(unavailable.connectors[1].state == .unavailable)
         #expect(unavailable.connectors[1].reason == .clientNotConfigured)
 
+        guard case .connectorList(let changed) = try event("connector-list-services-changed.event.json") else { Issue.record("not a connectorList"); return }
+        #expect(changed.connectors[1].state == .needsReauth)
+        #expect(changed.connectors[1].needsReauthChangedServices)
+        #expect(changed.connectors[1].requested == [.calendar])
+        #expect(list.connectors[1].needsReauthChangedServices == false)
+
         guard case .connectorOperationCompleted(let failed) = try event("connector-operation-failed.event.json") else { Issue.record("not an operation"); return }
         #expect(failed.ok == false)
         #expect(failed.code == .timeout)
@@ -144,6 +150,25 @@ struct PickyHubConnectorsTests {
         }
     }
 
+    @Test func endingTheSignInToChangeItemsSaysSoInsteadOfExpired() {
+        let changed = PickyConnectorCardPresentation.make(
+            Self.status(.google, .needsReauth, account: "me@example.com", granted: ["calendar", "gmail"], requested: ["calendar"], needsReauthReason: "servicesChanged"),
+            isConnecting: false
+        )
+        let expired = PickyConnectorCardPresentation.make(Self.status(.google, .needsReauth, account: "me@example.com"), isConnecting: false)
+
+        #expect(changed.statusLine?.message == L10n.t("hub.connectors.status.needsReauth.servicesChanged"))
+        #expect(expired.statusLine?.message == L10n.t("hub.connectors.status.needsReauth", "Google Workspace"))
+        #expect(changed.actions == [.reconnect, .disconnect])
+    }
+
+    @Test func theDialogWarnsOnlyWhenAConnectedItemIsDropped() {
+        typealias Dialog = PickyHubGoogleConnectDialog
+        #expect(Dialog.dropsConnectedService(connected: [.calendar, .gmail], selection: [.calendar]))
+        #expect(!Dialog.dropsConnectedService(connected: [.calendar], selection: [.calendar, .docs]))
+        #expect(!Dialog.dropsConnectedService(connected: [], selection: [.calendar]))
+    }
+
     @Test func aFailedOperationShowsItsMessageInsteadOfTheStateNotice() {
         let card = PickyConnectorCardPresentation.make(Self.status(.notion, .needsReauth), isConnecting: false, feedbackError: "boom")
 
@@ -215,6 +240,20 @@ struct PickyHubConnectorsTests {
 
             #expect(model.errors[.google] == L10n.t(key))
             #expect(model.presentation(for: .google).statusLine?.tone == .error)
+        }
+    }
+
+    @Test func anUnexplainedFailureNeverShowsTheDaemonsEnglishDetail() async {
+        for code in ["failed", "somethingNewer"] {
+            let client = ConnectorFakeClient(statuses: [Self.status(.notion, .disconnected), Self.status(.google, .disconnected)])
+            client.connectResult = .failure(code: code, message: "ECONNRESET at token endpoint")
+            let model = PickyHubConnectorsViewModel(client: client, openURL: { _ in })
+            await model.refresh()
+
+            await model.connect(.google)
+
+            #expect(model.errors[.google] == L10n.t("hub.connectors.error.connect"))
+            #expect(model.errors[.google]?.contains("ECONNRESET") == false)
         }
     }
 
@@ -305,7 +344,8 @@ struct PickyHubConnectorsTests {
         granted: [String]? = nil,
         requested: [String]? = nil,
         toolCount: Int? = nil,
-        reason: String? = nil
+        reason: String? = nil,
+        needsReauthReason: String? = nil
     ) -> PickyConnectorStatus {
         PickyConnectorStatus(
             id: id,
@@ -315,7 +355,8 @@ struct PickyHubConnectorsTests {
             requestedServices: requested ?? granted,
             toolCount: toolCount,
             unavailableReason: reason,
-            error: nil
+            error: nil,
+            needsReauthReason: needsReauthReason
         )
     }
 }

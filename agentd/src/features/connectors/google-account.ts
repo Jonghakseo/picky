@@ -25,13 +25,30 @@ export interface GoogleAccountRecord {
   email?: string;
   /** Removed when Google rejects it; the record then stays only to remember that the user must sign in again. */
   refreshToken?: string;
+  /**
+   * Older builds stored the access token here. It is ignored when read and never written: the record has to stay small
+   * enough for the Keychain, and a restart only costs one refresh.
+   */
   accessToken?: string;
-  /** Epoch milliseconds. */
   expiresAt?: number;
   scope: string;
   requestedServices: GoogleService[];
   grantedServices: GoogleService[];
   needsReauth?: boolean;
+  /** Why the sign-in has to be redone, when it was not Google's doing. */
+  needsReauthReason?: NeedsReauthReason;
+}
+
+export type NeedsReauthReason = "servicesChanged";
+
+/** The access token and its expiry, kept in this process only. */
+interface CachedAccess {
+  accessToken: string;
+  /** Epoch milliseconds. */
+  expiresAt: number;
+  /** The refresh token the access token came from. */
+  refreshToken: string;
+  grantedServices: GoogleService[];
 }
 
 /** What a caller may ask of `getAccess`. */
@@ -65,9 +82,8 @@ export interface GoogleAccountOptions {
 
 export class GoogleAccount {
   private readonly now: () => number;
-  private refreshing: Promise<GoogleAccountRecord> | undefined;
-  /** The access token the last forced refresh produced. */
-  private lastForcedToken: string | undefined;
+  private refreshing: Promise<CachedAccess> | undefined;
+  private cached: CachedAccess | undefined;
 
   constructor(private readonly options: GoogleAccountOptions) {
     this.now = options.now ?? Date.now;
@@ -84,19 +100,29 @@ export class GoogleAccount {
     }
   }
 
+  /**
+   * Stores the sign-in. When the store refuses, the refresh token that was just issued is revoked (best effort) so no grant
+   * is left behind that Picky cannot use or remove, and the failure is rethrown.
+   */
   async saveSignIn(result: GoogleSignInResult, clientId: string, requestedServices: readonly GoogleService[]): Promise<GoogleAccountRecord> {
     const record: GoogleAccountRecord = {
       version: 1,
       clientId,
       ...(result.email ? { email: result.email } : {}),
       refreshToken: result.refreshToken,
-      accessToken: result.accessToken,
-      expiresAt: result.expiresAt,
       scope: result.scope,
       requestedServices: [...requestedServices],
       grantedServices: grantedFor(result.scope, requestedServices),
     };
-    await this.options.secrets().write(JSON.stringify(record));
+    try {
+      await this.options.secrets().write(JSON.stringify(record));
+    } catch (error) {
+      await this.options.broker.revoke(result.refreshToken).catch((revokeError: unknown) => {
+        logAgentd("google revoke after failed save failed", { errorName: revokeError instanceof Error ? revokeError.name : "unknown" });
+      });
+      throw error;
+    }
+    this.cached = { accessToken: result.accessToken, expiresAt: result.expiresAt, refreshToken: result.refreshToken, grantedServices: record.grantedServices };
     return record;
   }
 
@@ -116,7 +142,10 @@ export class GoogleAccount {
       grantedServices: record.grantedServices,
       requestedServices: record.requestedServices,
     };
-    if (record.needsReauth) return { ...base, state: "needsReauth" };
+    if (record.needsReauth) return { ...base, state: "needsReauth", ...(record.needsReauthReason ? { needsReauthReason: record.needsReauthReason } : {}) };
+    // Tokens only work with the client that issued them.
+    const client = this.options.client();
+    if (client && record.clientId !== client.clientId) return { ...base, state: "needsReauth" };
     const missing = record.requestedServices.some((service) => !record.grantedServices.includes(service));
     return { ...base, state: missing ? "partial" : "connected" };
   }
@@ -128,34 +157,33 @@ export class GoogleAccount {
   async getAccess(request: GoogleAccessRequest = {}): Promise<{ accessToken: string; expiresAt: number; grantedServices: GoogleService[] }> {
     const client = this.options.client();
     if (!client) throw new GoogleAccessError("clientNotConfigured", "Google sign-in is not configured in this build.");
-    let record = await this.load();
+    const record = await this.load();
     if (!record) throw new GoogleAccessError("notConnected", "Google is not connected.");
     if (record.needsReauth || !record.refreshToken) throw new GoogleAccessError("needsReauth", "Google needs to be connected again.");
     if (record.clientId !== client.clientId) {
       await this.markNeedsReauth(record);
       throw new GoogleAccessError("needsReauth", "Google needs to be connected again.");
     }
-    if (request.forceRefresh) {
-      record = await this.forceRefresh(client, record, request.rejectedToken);
-    } else if (!record.accessToken || record.expiresAt === undefined || record.expiresAt - this.now() < GOOGLE_REFRESH_MARGIN_MS) {
-      record = await this.refresh(client, record);
-    }
-    return { accessToken: record.accessToken as string, expiresAt: record.expiresAt as number, grantedServices: record.grantedServices };
+    const access = request.forceRefresh
+      ? await this.forceRefresh(client, record, request.rejectedToken)
+      : this.usable(record) ?? await this.refresh(client, record);
+    return { accessToken: access.accessToken, expiresAt: access.expiresAt, grantedServices: access.grantedServices };
   }
 
-  private async forceRefresh(client: GoogleOAuthClient, record: GoogleAccountRecord, rejectedToken: string | undefined): Promise<GoogleAccountRecord> {
-    if (rejectedToken !== undefined) {
-      // Someone else already replaced the rejected token.
-      if (record.accessToken !== undefined && record.accessToken !== rejectedToken) return record;
-      // A fresh token Google rejected as well: the grant is gone even though the refresh token still answered.
-      if (rejectedToken === this.lastForcedToken) {
-        await this.markNeedsReauth(record);
-        throw new GoogleAccessError("needsReauth", "Google needs to be connected again.");
-      }
-    }
-    const next = await this.refresh(client, record);
-    this.lastForcedToken = next.accessToken;
-    return next;
+  /** The cached access token, when it came from this record's refresh token and is not about to expire. */
+  private usable(record: GoogleAccountRecord): CachedAccess | undefined {
+    const cached = this.cached;
+    if (!cached || cached.refreshToken !== record.refreshToken) return undefined;
+    return cached.expiresAt - this.now() < GOOGLE_REFRESH_MARGIN_MS ? undefined : cached;
+  }
+
+  private async forceRefresh(client: GoogleOAuthClient, record: GoogleAccountRecord, rejectedToken: string | undefined): Promise<CachedAccess> {
+    // Someone else already replaced the rejected token.
+    const cached = this.cached;
+    if (rejectedToken !== undefined && cached && cached.refreshToken === record.refreshToken && cached.accessToken !== rejectedToken) return cached;
+    // Even a fresh token Google rejected gets one real refresh: only `invalid_grant` proves the sign-in is gone. The caller
+    // retries a bounded number of times, so this cannot loop.
+    return await this.refresh(client, record);
   }
 
   /**
@@ -171,7 +199,8 @@ export class GoogleAccount {
     } catch (error) {
       logAgentd("google revoke before narrowing failed", { errorName: error instanceof Error ? error.name : "unknown" });
     }
-    await this.markNeedsReauth(record);
+    // The card then offers "connect again" with the new choice, and says why the sign-in has to be redone.
+    await this.markNeedsReauth({ ...record, requestedServices: [...services] }, "servicesChanged");
   }
 
   /** The services granted right now, without touching tokens. Empty when not connected or the sign-in expired. */
@@ -193,14 +222,15 @@ export class GoogleAccount {
       }
     }
     await this.options.secrets().delete();
+    this.cached = undefined;
   }
 
-  private refresh(client: GoogleOAuthClient, record: GoogleAccountRecord): Promise<GoogleAccountRecord> {
+  private refresh(client: GoogleOAuthClient, record: GoogleAccountRecord): Promise<CachedAccess> {
     this.refreshing ??= this.refreshOnce(client, record).finally(() => { this.refreshing = undefined; });
     return this.refreshing;
   }
 
-  private async refreshOnce(client: GoogleOAuthClient, record: GoogleAccountRecord): Promise<GoogleAccountRecord> {
+  private async refreshOnce(client: GoogleOAuthClient, record: GoogleAccountRecord): Promise<CachedAccess> {
     let refreshed;
     try {
       refreshed = await this.options.broker.refresh(client, record.refreshToken as string);
@@ -211,21 +241,32 @@ export class GoogleAccount {
       }
       throw new GoogleAccessError("refreshFailed", errorText(error));
     }
+    const refreshToken = refreshed.refreshToken ?? (record.refreshToken as string);
     const next: GoogleAccountRecord = {
       ...record,
-      accessToken: refreshed.accessToken,
-      expiresAt: refreshed.expiresAt,
-      ...(refreshed.refreshToken ? { refreshToken: refreshed.refreshToken } : {}),
+      refreshToken,
       ...(refreshed.scope ? { scope: refreshed.scope, grantedServices: grantedFor(refreshed.scope, record.requestedServices) } : {}),
     };
-    await this.options.secrets().write(JSON.stringify(next));
-    return next;
+    // Google usually answers a refresh with a new access token only; the record changes when the refresh token rotated
+    // or the scope did. An old record that still carries an access token is rewritten without it.
+    if (refreshToken !== record.refreshToken || next.scope !== record.scope || record.accessToken !== undefined || record.expiresAt !== undefined) {
+      const { accessToken: _access, expiresAt: _expires, ...stored } = next;
+      try {
+        await this.options.secrets().write(JSON.stringify(stored));
+      } catch (error) {
+        throw new GoogleAccessError("refreshFailed", `Could not save the refreshed Google sign-in: ${errorText(error)}`);
+      }
+    }
+    const access: CachedAccess = { accessToken: refreshed.accessToken, expiresAt: refreshed.expiresAt, refreshToken, grantedServices: next.grantedServices };
+    this.cached = access;
+    return access;
   }
 
   /** Drops the tokens and keeps the account's name and choices, so the card can offer "connect again". */
-  private async markNeedsReauth(record: GoogleAccountRecord): Promise<void> {
+  private async markNeedsReauth(record: GoogleAccountRecord, reason?: NeedsReauthReason): Promise<void> {
     const { refreshToken: _refresh, accessToken: _access, expiresAt: _expires, ...rest } = record;
-    await this.options.secrets().write(JSON.stringify({ ...rest, needsReauth: true } satisfies GoogleAccountRecord));
+    this.cached = undefined;
+    await this.options.secrets().write(JSON.stringify({ ...rest, needsReauth: true, ...(reason ? { needsReauthReason: reason } : {}) } satisfies GoogleAccountRecord));
     this.options.onChange?.();
   }
 }

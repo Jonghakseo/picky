@@ -180,7 +180,7 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
     case "cancelConnectorSignIn": case "disconnectConnector":
       return { commandId: command.id, type: command.type, connectorId: command.connectorId };
     case "getConnectorAccess":
-      return { commandId: command.id, type: command.type, connectorId: command.connectorId, withToken: command.withToken ? 1 : 0 };
+      return { commandId: command.id, type: command.type, connectorId: command.connectorId, withToken: command.withToken ? 1 : 0, forceRefresh: command.forceRefresh ? 1 : 0 };
     // Memory text is private; log only its shape.
     case "listMemories":
       return { commandId: command.id, type: command.type };

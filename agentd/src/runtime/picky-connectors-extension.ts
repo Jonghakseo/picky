@@ -34,7 +34,7 @@ export function createPickyConnectorsExtension(access: ConnectorsAccess, options
 }
 
 export async function registerGoogleTools(pi: Pick<ExtensionAPI, "registerTool" | "on">, access: ConnectorsAccess, options: PickyConnectorsExtensionOptions = {}): Promise<void> {
-  const api = new GoogleApi(() => access.googleAccessToken(), options.fetch);
+  const api = new GoogleApi((request) => access.googleAccessToken(request), options.fetch);
   const registered = new Set<string>();
   const sync = async (): Promise<void> => {
     const services = await withTimeout(access.grantedGoogleServices(), GRANT_LOOKUP_TIMEOUT_MS).catch((): GoogleService[] => []);
@@ -56,7 +56,13 @@ function toTool(spec: GoogleToolSpec, access: ConnectorsAccess, api: GoogleApi):
     promptSnippet: spec.promptSnippet,
     parameters: spec.parameters,
     execute: async (_toolCallId, params, signal, _onUpdate, ctx) => {
-      const granted = await access.grantedGoogleServices().catch((): GoogleService[] => []);
+      // A failed lookup is not an answer: it must not send the user to Hub to connect something that may be connected.
+      let granted: GoogleService[];
+      try {
+        granted = await access.grantedGoogleServices();
+      } catch {
+        throw new Error("Could not check the Google connection right now. Try again in a moment.");
+      }
       if (!granted.includes(spec.service)) {
         throw new Error(`Google ${spec.service} is not connected. The user can connect it in Picky's Hub under Plugins, Services.`);
       }

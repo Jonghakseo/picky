@@ -1,0 +1,9 @@
+{
+  "id": "cmd-connector-access-003",
+  "protocolVersion": "2026-08-25",
+  "type": "getConnectorAccess",
+  "connectorId": "google",
+  "withToken": true,
+  "forceRefresh": true,
+  "rejectedToken": "ya29.example-rejected-token"
+}

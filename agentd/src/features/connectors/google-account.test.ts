@@ -49,6 +49,81 @@ describe("GoogleAccount status", () => {
   });
 });
 
+describe("GoogleAccount sign-in scope", () => {
+  it("counts only the services asked for in this sign-in, even if Google also reports an older grant", async () => {
+    const { account } = setup();
+    await account.saveSignIn(signIn([...CAL, "https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.compose"]), "client-1", ["calendar"]);
+    expect(await account.status()).toMatchObject({ state: "connected", grantedServices: ["calendar"] });
+  });
+
+  it("revokes the old grant before a narrower choice and asks for a new sign-in", async () => {
+    const { account, revoke, onChange } = setup();
+    const GMAIL = ["https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.compose"];
+    await account.saveSignIn(signIn([...CAL, ...GMAIL]), "client-1", ["calendar", "gmail"]);
+    await account.releaseNarrowedGrant(["calendar"]);
+    expect(revoke).toHaveBeenCalledWith("refresh-1");
+    expect((await account.status()).state).toBe("needsReauth");
+    expect(onChange).toHaveBeenCalled();
+  });
+
+  it("leaves the grant alone when the new choice keeps or adds services", async () => {
+    const { account, revoke } = setup();
+    await account.saveSignIn(signIn(CAL), "client-1", ["calendar"]);
+    await account.releaseNarrowedGrant(["calendar", "docs"]);
+    await account.releaseNarrowedGrant(["calendar"]);
+    expect(revoke).not.toHaveBeenCalled();
+    expect((await account.status()).state).toBe("connected");
+  });
+});
+
+describe("GoogleAccount forced refresh", () => {
+  const rotating = () => {
+    let n = 1;
+    return vi.fn(async () => ({ accessToken: `fresh-${++n}`, expiresAt: 20_000_000, scope: "" }));
+  };
+
+  it("refreshes a token that is still fresh when the caller says Google rejected it", async () => {
+    const refresh = rotating();
+    const { account } = setup({ refresh });
+    await account.saveSignIn(signIn(CAL), "client-1", ["calendar"]);
+    expect((await account.getAccess({ forceRefresh: true, rejectedToken: "access-1" })).accessToken).toBe("fresh-2");
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("hands a caller that lost the race the newer token instead of refreshing again", async () => {
+    const refresh = rotating();
+    const { account } = setup({ refresh });
+    await account.saveSignIn(signIn(CAL), "client-1", ["calendar"]);
+    const [first, second] = await Promise.all([
+      account.getAccess({ forceRefresh: true, rejectedToken: "access-1" }),
+      account.getAccess({ forceRefresh: true, rejectedToken: "access-1" }),
+    ]);
+    expect(first.accessToken).toBe(second.accessToken);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect((await account.getAccess({ forceRefresh: true, rejectedToken: "access-1" })).accessToken).toBe("fresh-2");
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("ends the sign-in when the token a forced refresh produced is rejected as well", async () => {
+    const { account, secrets, onChange } = setup({ refresh: rotating() });
+    await account.saveSignIn(signIn(CAL), "client-1", ["calendar"]);
+    const fresh = (await account.getAccess({ forceRefresh: true, rejectedToken: "access-1" })).accessToken;
+    await expect(account.getAccess({ forceRefresh: true, rejectedToken: fresh })).rejects.toMatchObject({ code: "needsReauth" });
+    expect(await secrets.read()).not.toContain("refresh-1");
+    expect((await account.status()).state).toBe("needsReauth");
+    expect(onChange).toHaveBeenCalled();
+  });
+
+  it("reports needsReauth when Google rejects the refresh token during a forced refresh", async () => {
+    const refresh = vi.fn(async () => { throw new GoogleInvalidGrantError(); });
+    const { account, onChange } = setup({ refresh });
+    await account.saveSignIn(signIn(CAL), "client-1", ["calendar"]);
+    await expect(account.getAccess({ forceRefresh: true, rejectedToken: "access-1" })).rejects.toMatchObject({ code: "needsReauth" });
+    expect((await account.status()).state).toBe("needsReauth");
+    expect(onChange).toHaveBeenCalled();
+  });
+});
+
 describe("GoogleAccount access", () => {
   it("returns the stored token while it is fresh, without calling Google", async () => {
     const { account, refresh } = setup({ now: 1_000_000 });

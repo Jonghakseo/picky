@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   GoogleInvalidGrantError,
   GoogleOAuthBroker,
@@ -16,6 +16,8 @@ class FakeGoogle {
   readonly tokenRequests: URLSearchParams[] = [];
   readonly revoked: string[] = [];
   tokenResponse: { status: number; body: Record<string, unknown> } = { status: 200, body: {} };
+  /** How long the token endpoint takes to answer. */
+  tokenDelayMs = 0;
   private server!: Server;
   endpoints!: GoogleOAuthEndpoints;
 
@@ -27,7 +29,7 @@ class FakeGoogle {
         const form = new URLSearchParams(raw);
         if (req.url === "/token") {
           this.tokenRequests.push(form);
-          res.writeHead(this.tokenResponse.status, { "content-type": "application/json" }).end(JSON.stringify(this.tokenResponse.body));
+          setTimeout(() => res.writeHead(this.tokenResponse.status, { "content-type": "application/json" }).end(JSON.stringify(this.tokenResponse.body)), this.tokenDelayMs);
         } else if (req.url === "/revoke") {
           this.revoked.push(form.get("token") ?? "");
           res.writeHead(200).end("{}");
@@ -80,7 +82,8 @@ describe("GoogleOAuthBroker", () => {
     expect(authUrl.searchParams.get("code_challenge_method")).toBe("S256");
     expect(authUrl.searchParams.get("access_type")).toBe("offline");
     expect(authUrl.searchParams.get("prompt")).toBe("consent");
-    expect(authUrl.searchParams.get("include_granted_scopes")).toBe("true");
+    // Earlier grants must not be folded into the answer, or "Change items" could never narrow a connection.
+    expect(authUrl.searchParams.has("include_granted_scopes")).toBe(false);
     expect(authUrl.searchParams.get("redirect_uri")).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/callback$/);
     expect(authUrl.searchParams.get("scope")!.split(" ")).toEqual(expect.arrayContaining([
       "openid", "email", "https://www.googleapis.com/auth/calendar.events", "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
@@ -145,6 +148,18 @@ describe("GoogleOAuthBroker", () => {
 
   it("gives up after the sign-in time limit", async () => {
     await expect(broker({ signInTimeoutMs: 30 }).signIn({ client, services: ["calendar"], onAuthUrl: () => {} })).rejects.toBeInstanceOf(GoogleOAuthTimeoutError);
+  });
+
+  it("revokes the grant of a code exchange that finishes after the sign-in already timed out", async () => {
+    google.tokenDelayMs = 150;
+    await expect(broker({ signInTimeoutMs: 40 }).signIn({
+      client, services: ["calendar"],
+      onAuthUrl: (url) => {
+        const authUrl = new URL(url);
+        void fetch(`${new URL(authUrl.searchParams.get("redirect_uri")!).origin}/callback?code=late&state=${authUrl.searchParams.get("state")}`).catch(() => undefined);
+      },
+    })).rejects.toBeInstanceOf(GoogleOAuthTimeoutError);
+    await vi.waitFor(() => expect(google.revoked).toEqual(["refresh-1"]));
   });
 
   it("fails when Google returns no refresh token, instead of saving a sign-in that cannot last", async () => {

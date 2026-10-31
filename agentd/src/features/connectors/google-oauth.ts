@@ -109,14 +109,16 @@ export class GoogleOAuthBroker {
         code_challenge_method: "S256",
         state,
         access_type: "offline",
+        // No `include_granted_scopes`: Google would fold earlier grants into the answer, and "Change items" could never narrow a connection.
         prompt: "consent",
-        include_granted_scopes: "true",
       }).toString();
       const code = await loopback.waitForCode({
         state,
         timeoutMs: this.signInTimeoutMs,
         signal: request.signal,
         start: () => request.onAuthUrl(url.toString()),
+        // A sign-in that timed out or was cancelled while its code was being exchanged must not leave a live grant behind.
+        discard: (result) => { void this.revoke(result.refreshToken).catch(() => undefined); },
         // The consent page's browser tab waits on this answer, so the token exchange happens before it.
         complete: async (authorizationCode) => {
           try {
@@ -221,6 +223,8 @@ interface Loopback {
     signal?: AbortSignal;
     start(): void;
     complete(code: string): Promise<CompleteResult>;
+    /** Receives the result of an exchange that finished after the wait had already ended. */
+    discard(result: GoogleSignInResult): void;
   }): Promise<GoogleSignInResult>;
   close(): void;
 }
@@ -272,7 +276,10 @@ async function listenOnLoopback(): Promise<Loopback> {
         }
         handling = true;
         void options.complete(code).then((result) => {
-          if (result.ok) {
+          if (result.ok && settled) {
+            options.discard(result.value);
+            sendPage(res, 200, "failed");
+          } else if (result.ok) {
             sendPage(res, 200, "done");
             finish(() => resolve(result.value));
           } else {

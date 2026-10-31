@@ -1201,8 +1201,8 @@ ElevenLabs TTS fields (when Speech playback service = ElevenLabs):
 
 - ElevenLabs TTS API key — leave empty to reuse the STT key, then `ELEVENLABS_API_KEY` from the environment
 - ElevenLabs TTS voice ID — leave blank for `ELEVENLABS_VOICE_ID` from the environment, then `OZ0L6eISlOejga3XjDFt` (Talia - Warm Soft Guide, a female voice ElevenLabs suggests as the replacement for its retiring Sarah default voice)
-- ElevenLabs TTS model — leave blank for `eleven_v4` (90+ languages, including Korean). `eleven_v4_turbo` is not supported. The whole clip is downloaded before playback, so `eleven_v4` starts speaking later than the Flash models; ElevenLabs recommends keeping a single dialogue request under 2,000 characters
-- ElevenLabs TTS output format — leave blank for `mp3_44100_128`
+- ElevenLabs TTS model — leave blank for `eleven_v4` (90+ languages, including Korean). `eleven_v4_turbo` is not supported. Each sentence starts playing as its audio arrives (about a second for `eleven_v4`); ElevenLabs recommends keeping a single dialogue request under 2,000 characters
+- ElevenLabs TTS output format — leave blank for `pcm_24000`. Playback streams raw PCM, so only `pcm_<sample rate>` values are used (`pcm_44100` needs the ElevenLabs Pro tier); any other value plays as `pcm_24000`
 - ElevenLabs TTS base URL — leave blank for `https://api.elevenlabs.io`
 
 > **Edge TTS (Online, explicit opt-in; playback only).** Choose **Edge TTS

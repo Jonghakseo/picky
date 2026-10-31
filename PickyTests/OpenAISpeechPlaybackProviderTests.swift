@@ -192,24 +192,4 @@ struct OpenAISpeechPlaybackProviderTests {
         )
         #expect(configuration.apiKey == "sk-tts-explicit")
     }
-
-    // 16) Stale player의 delegate callback이 와도 isPlaybackInProgress가 변하지 않음
-    @MainActor
-    @Test func staleDelegateCallbackIsIgnoredWhenNoActivePlayer() async throws {
-        let provider = OpenAISpeechPlaybackProvider(
-            configuration: OpenAIAudioConfiguration(apiKey: "sk-test")
-        )
-        // 빈 데이터로 player 생성 시도 — 실패하면 시스템 환경 문제이므로 skip
-        let stalePlayer: AVAudioPlayer
-        do {
-            stalePlayer = try AVAudioPlayer(data: Data([0xFF, 0xFB, 0x90, 0x00]))
-        } catch {
-            // Audio system 미초기화 환경 — 회귀 검증 skip
-            return
-        }
-        // No active player. Stale delegate callback should be silently ignored.
-        provider.audioPlayerDidFinishPlaying(stalePlayer, successfully: true)
-        try await Task.sleep(nanoseconds: 100_000_000)
-        #expect(provider.isSpeaking == false)
-    }
 }

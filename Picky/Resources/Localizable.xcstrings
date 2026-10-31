@@ -14121,13 +14121,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "mp3_44100_128 (default)"
+            "value": "pcm_24000 (default)"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "mp3_44100_128 (기본값)"
+            "value": "pcm_24000 (기본값)"
           }
         }
       }

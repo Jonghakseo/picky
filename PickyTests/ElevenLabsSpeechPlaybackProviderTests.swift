@@ -8,7 +8,7 @@ import Testing
 @testable import Picky
 
 /// Records the outgoing request and answers with a fixed HTTP error, so the
-/// provider finishes without trying to decode audio and no paid call is made.
+/// provider finishes without playing audio and no paid call is made.
 private final class ElevenLabsRecordingURLProtocol: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var lastRequest: URLRequest?
     nonisolated(unsafe) static var lastBody = Data()
@@ -68,6 +68,15 @@ private final class ElevenLabsRecordingURLProtocol: URLProtocol, @unchecked Send
     }
 }
 
+/// Keeps the tests off the real audio output.
+@MainActor
+private final class SilentPCMPlayer: PickyPCMStreamPlaying {
+    func start(sampleRate: Double, onFailure: @escaping () -> Void) {}
+    func enqueue(_ samples: Data) {}
+    func finishInput(onPlaybackFinished: @escaping () -> Void) { onPlaybackFinished() }
+    func stop() {}
+}
+
 @MainActor
 private func waitForElevenLabsCondition(
     timeout: TimeInterval = 2,
@@ -86,7 +95,8 @@ private func sendElevenLabsRequest(modelID: String) async throws -> (URLRequest,
     ElevenLabsRecordingURLProtocol.reset()
     let provider = ElevenLabsSpeechPlaybackProvider(
         configuration: ElevenLabsSpeechConfiguration(apiKey: "el-test-key", voiceID: "voice-ko", modelID: modelID),
-        urlSession: ElevenLabsRecordingURLProtocol.session()
+        urlSession: ElevenLabsRecordingURLProtocol.session(),
+        makePlayer: { SilentPCMPlayer() }
     )
     var finished: Bool?
     #expect(provider.speak("안녕하세요, 피키입니다.") { finished = $0 })
@@ -102,12 +112,12 @@ private func sendElevenLabsRequest(modelID: String) async throws -> (URLRequest,
 @Suite("ElevenLabs TTS provider", .serialized)
 struct ElevenLabsSpeechPlaybackProviderTests {
     @MainActor
-    @Test func elevenV4SpeaksThroughTextToDialogueWithSingleVoiceInput() async throws {
+    @Test func elevenV4StreamsThroughTextToDialogueWithSingleVoiceInput() async throws {
         let (request, body) = try await sendElevenLabsRequest(modelID: " eleven_v4 ")
 
         #expect(request.httpMethod == "POST")
-        #expect(request.url?.path == "/v1/text-to-dialogue")
-        #expect(request.url?.query == "output_format=mp3_44100_128")
+        #expect(request.url?.path == "/v1/text-to-dialogue/stream")
+        #expect(request.url?.query == "output_format=pcm_24000")
         #expect(request.value(forHTTPHeaderField: "xi-api-key") == "el-test-key")
         #expect(body["model_id"] as? String == "eleven_v4")
         #expect(body["text"] == nil)
@@ -116,11 +126,11 @@ struct ElevenLabsSpeechPlaybackProviderTests {
     }
 
     @MainActor
-    @Test func otherModelsKeepTextToSpeechEndpoint() async throws {
+    @Test func otherModelsStreamThroughTextToSpeechEndpoint() async throws {
         for modelID in ["eleven_multilingual_v2", "eleven_v3", "eleven_flash_v2_5"] {
             let (request, body) = try await sendElevenLabsRequest(modelID: modelID)
 
-            #expect(request.url?.path == "/v1/text-to-speech/voice-ko")
+            #expect(request.url?.path == "/v1/text-to-speech/voice-ko/stream")
             #expect(body["text"] as? String == "안녕하세요, 피키입니다.")
             #expect(body["model_id"] as? String == modelID)
             #expect(body["inputs"] == nil)
@@ -142,7 +152,8 @@ struct ElevenLabsSpeechPlaybackProviderTests {
             ElevenLabsRecordingURLProtocol.reset()
             let provider = ElevenLabsSpeechPlaybackProvider(
                 configuration: ElevenLabsSpeechConfiguration(apiKey: "el-test-key", voiceID: "voice-ko", modelID: modelID),
-                urlSession: ElevenLabsRecordingURLProtocol.session()
+                urlSession: ElevenLabsRecordingURLProtocol.session(),
+                makePlayer: { SilentPCMPlayer() }
             )
 
             provider.prefetch("다음 문장")
@@ -162,7 +173,8 @@ struct ElevenLabsSpeechPlaybackProviderTests {
         ElevenLabsRecordingURLProtocol.reset(holdsResponse: true)
         let provider = ElevenLabsSpeechPlaybackProvider(
             configuration: ElevenLabsSpeechConfiguration(apiKey: "el-test-key", voiceID: "voice-ko", modelID: "eleven_v4"),
-            urlSession: ElevenLabsRecordingURLProtocol.session()
+            urlSession: ElevenLabsRecordingURLProtocol.session(),
+            makePlayer: { SilentPCMPlayer() }
         )
         var finishCalls = 0
         #expect(provider.speak("긴 답변") { _ in finishCalls += 1 })

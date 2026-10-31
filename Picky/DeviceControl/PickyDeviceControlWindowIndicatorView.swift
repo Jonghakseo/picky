@@ -3,7 +3,7 @@
 //  Picky
 //
 //  The mark on the window an agent operates (docs/device-control-design.md 8.11): a border in the mascot's blue and a
-//  tag on the top edge that names the operator. Proposal: build/render-gallery/device-control-window-indicator.
+//  tag on the top edge that names the operator.
 //
 
 import Combine

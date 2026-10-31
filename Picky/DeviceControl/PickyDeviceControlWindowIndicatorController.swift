@@ -6,7 +6,7 @@
 //  click-through panel ordered right above the target window, so windows covering the target cover the mark too
 //  and the window server does the clipping. The controller follows the window's position, puts the panel back above
 //  the target when the window order changes, hides the mark while the window moves, and in full screen shows it in
-//  the window's Space. Measured in the 2026-10-31 PoC (build/poc/window-indicator).
+//  the window's Space. Measured in the 2026-10-31 PoC (tools/window-indicator-poc).
 //
 
 import AppKit

@@ -5,7 +5,7 @@ import Testing
 
 /// The operated-window mark (docs/device-control-design.md 8.11): where its border and tag go, when it hides, which
 /// window a `picky chrome` tab is in, and what the presenter shows for a run and for a tab. Cases come from the
-/// 2026-10-31 PoC on real windows (build/poc/window-indicator).
+/// 2026-10-31 PoC on real windows (tools/window-indicator-poc).
 @MainActor
 struct PickyDeviceControlWindowIndicatorTests {
     // The built-in display: 1728 x 1117 points, a 33-point menu bar.

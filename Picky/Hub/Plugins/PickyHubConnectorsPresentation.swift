@@ -150,7 +150,7 @@ struct PickyConnectorCardPresentation: Equatable {
                     accessibilityText: L10n.t("hub.connectors.state.needsReauth"),
                     tone: .warning
                 ),
-                statusLine: feedback ?? StatusLine(tone: .warning, message: L10n.t("hub.connectors.status.needsReauth", status.id.title)),
+                statusLine: feedback ?? StatusLine(tone: .warning, message: needsReauthMessage(status)),
                 actions: [.reconnect, .disconnect],
                 isConnecting: false,
                 actionsEnabled: !isBusy,
@@ -201,6 +201,12 @@ struct PickyConnectorCardPresentation: Equatable {
             let text = status.toolCount.map { L10n.t("hub.mcp.state.connected", Int64($0)) } ?? connected
             return StateLabel(systemImage: "checkmark.circle.fill", text: text, accessibilityText: text, tone: .success)
         }
+    }
+
+    private static func needsReauthMessage(_ status: PickyConnectorStatus) -> String {
+        status.needsReauthChangedServices
+            ? L10n.t("hub.connectors.status.needsReauth.servicesChanged")
+            : L10n.t("hub.connectors.status.needsReauth", status.id.title)
     }
 
     private static func unavailableMessage(_ reason: PickyConnectorUnavailableReason?) -> String {

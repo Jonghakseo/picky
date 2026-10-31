@@ -68,13 +68,15 @@ export class RemoteConnectorsAccess implements ConnectorsAccess {
 
   async grantedGoogleServices(): Promise<GoogleService[]> {
     const reply = await this.ask(false);
+    // The primary answered that it cannot say (no connectors there). That is a failed lookup, not "nothing is granted".
+    if (!reply.ok) throw new GoogleAccessError(reply.errorCode ?? "refreshFailed", reply.errorMessage ?? "Google access could not be checked.");
     return reply.grantedServices.filter(isGoogleService);
   }
 
   async googleAccessToken(request: GoogleAccessRequest = {}): Promise<string> {
     if (request.forceRefresh) {
-      // Another call may already have replaced the rejected token.
-      if (this.cached && this.cached.token !== request.rejectedToken) return this.cached.token;
+      // Another call may already have replaced the rejected token. Without a named token there is nothing to compare: ask.
+      if (request.rejectedToken !== undefined && this.cached && this.cached.token !== request.rejectedToken) return this.cached.token;
       this.cached = undefined;
     } else if (this.cached && this.cached.expiresAt - this.now() > GOOGLE_REFRESH_MARGIN_MS) {
       return this.cached.token;

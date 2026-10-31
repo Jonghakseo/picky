@@ -70,7 +70,7 @@ struct PickyHubConnectorsSection: View {
             case .google:
                 // A reconnect or a new request keeps what the user asked for last time.
                 let requested = action == .connect ? [] : model.status(of: .google).requested
-                presentGoogleDialog(selection: requested.isEmpty ? PickyGoogleService.defaultSelection : requested)
+                presentGoogleDialog(selection: requested.isEmpty ? PickyGoogleService.defaultSelection : requested, connected: connectedGoogleServices())
             }
         case .cancel:
             Task { await model.cancelConnect(id) }
@@ -78,16 +78,23 @@ struct PickyHubConnectorsSection: View {
             presentTools(for: id)
         case .changeServices:
             let granted = model.status(of: .google).granted
-            presentGoogleDialog(selection: granted.isEmpty ? PickyGoogleService.defaultSelection : granted)
+            presentGoogleDialog(selection: granted.isEmpty ? PickyGoogleService.defaultSelection : granted, connected: connectedGoogleServices())
         case .disconnect:
             presentDisconnectConfirmation(for: id)
         }
     }
 
-    private func presentGoogleDialog(selection: [PickyGoogleService]) {
+    /// The services Google allows right now. Empty unless the sign-in is live: an expired one has nothing left to give up.
+    private func connectedGoogleServices() -> [PickyGoogleService] {
+        let status = model.status(of: .google)
+        return status.state == .connected || status.state == .partial ? status.granted : []
+    }
+
+    private func presentGoogleDialog(selection: [PickyGoogleService], connected: [PickyGoogleService] = []) {
         modalHost.present(width: 480, accessibilityLabel: L10n.t("hub.connectors.google.dialog.title")) {
             PickyHubGoogleConnectDialog(
                 initialSelection: selection,
+                connectedServices: connected,
                 onCancel: { modalHost.dismiss() },
                 onConfirm: { services in
                     modalHost.dismiss()
@@ -284,13 +291,26 @@ struct PickyHubConnectorStateLabel: View {
 
 /// Which Google items to use, and how the data is used, before the browser opens.
 struct PickyHubGoogleConnectDialog: View {
+    let connectedServices: [PickyGoogleService]
     let onCancel: () -> Void
     let onConfirm: ([PickyGoogleService]) -> Void
     @State private var selection: Set<PickyGoogleService>
 
     private static let policyURL = URL(string: "https://developers.google.com/terms/api-services-user-data-policy")!
 
-    init(initialSelection: [PickyGoogleService], onCancel: @escaping () -> Void, onConfirm: @escaping ([PickyGoogleService]) -> Void) {
+    /// Google keeps what an earlier sign-in allowed, so dropping a connected item ends the connection first. True then.
+    static func dropsConnectedService(connected: [PickyGoogleService], selection: some Collection<PickyGoogleService>) -> Bool {
+        let chosen = Set(selection)
+        return connected.contains { !chosen.contains($0) }
+    }
+
+    init(
+        initialSelection: [PickyGoogleService],
+        connectedServices: [PickyGoogleService] = [],
+        onCancel: @escaping () -> Void,
+        onConfirm: @escaping ([PickyGoogleService]) -> Void
+    ) {
+        self.connectedServices = connectedServices
         self.onCancel = onCancel
         self.onConfirm = onConfirm
         _selection = State(initialValue: Set(initialSelection))
@@ -313,6 +333,13 @@ struct PickyHubGoogleConnectDialog: View {
                 }
             }
             .padding(.top, PickyHubTheme.Spacing.field)
+            if Self.dropsConnectedService(connected: connectedServices, selection: selection) {
+                Text("hub.connectors.google.dialog.narrowNotice")
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, PickyHubTheme.Spacing.field)
+            }
             dataUse
                 .padding(.top, PickyHubTheme.Spacing.field)
             HStack(spacing: 8) {

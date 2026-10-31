@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { InMemorySecretStore } from "../../platform/keychain.js";
+import { InMemorySecretStore, MAX_ENCODED_SECRET_LENGTH, type SecretStore } from "../../platform/keychain.js";
 import { GOOGLE_REFRESH_MARGIN_MS, GoogleAccessError, GoogleAccount } from "./google-account.js";
 import { resolveGoogleOAuthClient } from "./google-client-config.js";
 import { GoogleInvalidGrantError, type GoogleSignInResult } from "./google-oauth.js";
@@ -12,8 +12,8 @@ function signIn(scopes: string[], overrides: Partial<GoogleSignInResult> = {}): 
   return { accessToken: "access-1", refreshToken: "refresh-1", expiresAt: 10_000_000, scope: ["openid", "email", ...scopes].join(" "), email: "user@example.com", ...overrides };
 }
 
-function setup(options: { now?: number; refresh?: ReturnType<typeof vi.fn>; client?: typeof client | undefined } = {}) {
-  const secrets = new InMemorySecretStore();
+function setup(options: { now?: number; refresh?: ReturnType<typeof vi.fn>; client?: typeof client | undefined; secrets?: SecretStore } = {}) {
+  const secrets = options.secrets ?? new InMemorySecretStore();
   const refresh = options.refresh ?? vi.fn(async () => ({ accessToken: "access-2", expiresAt: 20_000_000, scope: "" }));
   const revoke = vi.fn(async () => undefined);
   const onChange = vi.fn();
@@ -21,7 +21,7 @@ function setup(options: { now?: number; refresh?: ReturnType<typeof vi.fn>; clie
   const account = new GoogleAccount({
     secrets: () => secrets, broker: { refresh, revoke }, client: () => ("client" in options ? options.client : client), now: () => now.value, onChange,
   });
-  return { account, secrets, refresh, revoke, onChange, now };
+  return { account, secrets: secrets as InMemorySecretStore, refresh, revoke, onChange, now };
 }
 
 describe("GoogleAccount status", () => {
@@ -49,6 +49,48 @@ describe("GoogleAccount status", () => {
   });
 });
 
+describe("GoogleAccount storage", () => {
+  const ALL = [...CAL, ...DOCS, "https://www.googleapis.com/auth/drive.file", "https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.compose"];
+
+  it("keeps the Keychain record small: no access token, even a 2 KB one, and four services fit the limit", async () => {
+    const { account, secrets } = setup();
+    await account.saveSignIn(signIn(ALL, { accessToken: `ya29.${"a".repeat(2_000)}`, refreshToken: `1//${"r".repeat(400)}` }), "client-1", ["calendar", "docs", "drive", "gmail"]);
+    const raw = (await secrets.read())!;
+    expect(raw).not.toContain("ya29.");
+    expect(Buffer.from(raw, "utf8").toString("base64url").length).toBeLessThan(MAX_ENCODED_SECRET_LENGTH);
+  });
+
+  it("serves the first access after a restart with one refresh, and ignores an access token an older build stored", async () => {
+    const secrets = new InMemorySecretStore(JSON.stringify({
+      version: 1, clientId: "client-1", refreshToken: "refresh-1", accessToken: "old-stored", expiresAt: 9e12,
+      scope: CAL.join(" "), requestedServices: ["calendar"], grantedServices: ["calendar"],
+    }));
+    const { account, refresh } = setup({ secrets });
+    expect((await account.getAccess()).accessToken).toBe("access-2");
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(await secrets.read()).not.toContain("old-stored");
+    await account.getAccess();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("revokes the refresh token it just received when the secret store refuses the sign-in", async () => {
+    const failing: SecretStore = { read: async () => undefined, write: async () => { throw new Error("Keychain write failed (exit 1)"); }, delete: async () => undefined };
+    const { account, revoke } = setup({ secrets: failing });
+    await expect(account.saveSignIn(signIn(CAL), "client-1", ["calendar"])).rejects.toThrow("Keychain write failed");
+    expect(revoke).toHaveBeenCalledWith("refresh-1");
+  });
+
+  it("reports a refresh whose result could not be saved as a refresh failure", async () => {
+    const store = new InMemorySecretStore();
+    const refresh = vi.fn(async () => ({ accessToken: "access-2", refreshToken: "rotated", expiresAt: 20_000_000, scope: "" }));
+    const { account, now } = setup({ secrets: store, refresh });
+    await account.saveSignIn(signIn(CAL, { expiresAt: 5_000_000 }), "client-1", ["calendar"]);
+    store.write = async () => { throw new Error("Keychain write failed (exit 1)"); };
+    now.value = 5_000_000;
+    await expect(account.getAccess()).rejects.toMatchObject({ code: "refreshFailed" });
+  });
+});
+
 describe("GoogleAccount sign-in scope", () => {
   it("counts only the services asked for in this sign-in, even if Google also reports an older grant", async () => {
     const { account } = setup();
@@ -62,8 +104,17 @@ describe("GoogleAccount sign-in scope", () => {
     await account.saveSignIn(signIn([...CAL, ...GMAIL]), "client-1", ["calendar", "gmail"]);
     await account.releaseNarrowedGrant(["calendar"]);
     expect(revoke).toHaveBeenCalledWith("refresh-1");
-    expect((await account.status()).state).toBe("needsReauth");
+    expect(await account.status()).toMatchObject({ state: "needsReauth", needsReauthReason: "servicesChanged", requestedServices: ["calendar"] });
     expect(onChange).toHaveBeenCalled();
+  });
+
+  it("does not report a services change for a sign-in that simply expired", async () => {
+    const refresh = vi.fn(async () => { throw new GoogleInvalidGrantError(); });
+    const { account, now } = setup({ refresh });
+    await account.saveSignIn(signIn(CAL, { expiresAt: 5_000_000 }), "client-1", ["calendar"]);
+    now.value = 5_000_000;
+    await expect(account.getAccess()).rejects.toMatchObject({ code: "needsReauth" });
+    expect(await account.status()).not.toHaveProperty("needsReauthReason");
   });
 
   it("leaves the grant alone when the new choice keeps or adds services", async () => {
@@ -104,14 +155,43 @@ describe("GoogleAccount forced refresh", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
-  it("ends the sign-in when the token a forced refresh produced is rejected as well", async () => {
-    const { account, secrets, onChange } = setup({ refresh: rotating() });
+  it("tries a real refresh again for a fresh token Google rejected, and ends the sign-in only on invalid_grant", async () => {
+    let calls = 0;
+    const refresh = vi.fn(async () => {
+      calls += 1;
+      if (calls >= 3) throw new GoogleInvalidGrantError();
+      return { accessToken: `fresh-${calls}`, expiresAt: 20_000_000, scope: "" };
+    });
+    const { account, secrets, onChange } = setup({ refresh });
     await account.saveSignIn(signIn(CAL), "client-1", ["calendar"]);
-    const fresh = (await account.getAccess({ forceRefresh: true, rejectedToken: "access-1" })).accessToken;
-    await expect(account.getAccess({ forceRefresh: true, rejectedToken: fresh })).rejects.toMatchObject({ code: "needsReauth" });
+    const first = (await account.getAccess({ forceRefresh: true, rejectedToken: "access-1" })).accessToken;
+    expect((await account.getAccess({ forceRefresh: true, rejectedToken: first })).accessToken).toBe("fresh-2");
+    expect(refresh).toHaveBeenCalledTimes(2);
+    await expect(account.getAccess({ forceRefresh: true, rejectedToken: "fresh-2" })).rejects.toMatchObject({ code: "needsReauth" });
     expect(await secrets.read()).not.toContain("refresh-1");
     expect((await account.status()).state).toBe("needsReauth");
     expect(onChange).toHaveBeenCalled();
+  });
+
+  it("keeps the sign-in when the second forced refresh fails for a transient reason", async () => {
+    let calls = 0;
+    const refresh = vi.fn(async () => {
+      calls += 1;
+      if (calls === 2) throw new Error("network down");
+      return { accessToken: `fresh-${calls}`, expiresAt: 20_000_000, scope: "" };
+    });
+    const { account } = setup({ refresh });
+    await account.saveSignIn(signIn(CAL), "client-1", ["calendar"]);
+    const first = (await account.getAccess({ forceRefresh: true, rejectedToken: "access-1" })).accessToken;
+    await expect(account.getAccess({ forceRefresh: true, rejectedToken: first })).rejects.toMatchObject({ code: "refreshFailed" });
+    expect((await account.status()).state).toBe("connected");
+  });
+
+  it("refreshes for a forced request that names no rejected token", async () => {
+    const refresh = rotating();
+    const { account } = setup({ refresh });
+    await account.saveSignIn(signIn(CAL), "client-1", ["calendar"]);
+    expect((await account.getAccess({ forceRefresh: true })).accessToken).toBe("fresh-2");
   });
 
   it("reports needsReauth when Google rejects the refresh token during a forced refresh", async () => {
@@ -139,7 +219,8 @@ describe("GoogleAccount access", () => {
     const tokens = await Promise.all([account.getAccess(), account.getAccess(), account.getAccess()]);
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(tokens.map((token) => token.accessToken)).toEqual(["access-2", "access-2", "access-2"]);
-    expect(JSON.parse((await secrets.read())!)).toMatchObject({ accessToken: "access-2", refreshToken: "refresh-1" });
+    expect(JSON.parse((await secrets.read())!)).toMatchObject({ refreshToken: "refresh-1" });
+    expect(await secrets.read()).not.toContain("access-");
   });
 
   it("drops the tokens and reports needsReauth when Google rejects the refresh token", async () => {
@@ -172,6 +253,12 @@ describe("GoogleAccount access", () => {
     await account.saveSignIn(signIn(CAL), "another-client", ["calendar"]);
     await expect(account.getAccess()).rejects.toBeInstanceOf(GoogleAccessError);
     expect(refresh).not.toHaveBeenCalled();
+    expect((await account.status()).state).toBe("needsReauth");
+  });
+
+  it("shows tokens from a different OAuth client as needing a new sign-in before any tool call", async () => {
+    const { account } = setup();
+    await account.saveSignIn(signIn(CAL), "another-client", ["calendar"]);
     expect((await account.status()).state).toBe("needsReauth");
   });
 

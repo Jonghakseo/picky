@@ -49526,6 +49526,22 @@
         "en": {
           "stringUnit": {
             "state": "translated",
+            "value": "Couldn't connect. Try again in a moment. If it keeps failing, use Send feedback to let us know."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결하지 못했어요. 잠시 뒤 다시 연결해 주세요. 계속 실패하면 피드백 보내기로 알려 주세요."
+          }
+        }
+      }
+    },
+    "hub.connectors.error.connect.reason": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
             "value": "Couldn't connect. %@"
           }
         },
@@ -49533,6 +49549,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "연결하지 못했어요. %@"
+          }
+        }
+      }
+    },
+    "hub.connectors.status.needsReauth.servicesChanged": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection was removed to change items. Connect again to continue."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "항목을 바꾸려고 연결을 해제했어요. 다시 연결해 주세요."
+          }
+        }
+      }
+    },
+    "hub.connectors.google.dialog.narrowNotice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removing items disconnects Google first, then you sign in again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "항목을 줄이면 지금 연결을 먼저 해제하고 Google에 다시 로그인해요."
           }
         }
       }

@@ -65,7 +65,11 @@ struct PickyConnectorStatus: Decodable, Equatable, Identifiable {
     /// Raw string; use `reason`.
     var unavailableReason: String?
     var error: String?
+    /// Raw string; use `needsReauthChangedServices`. Set with `needsReauth` when the sign-in was ended to change the Google items.
+    var needsReauthReason: String?
 
+    /// The user changed the Google items and Picky ended the old sign-in first, so the card says so instead of "expired".
+    var needsReauthChangedServices: Bool { needsReauthReason == "servicesChanged" }
     var reason: PickyConnectorUnavailableReason? { unavailableReason.flatMap(PickyConnectorUnavailableReason.init(rawValue:)) }
     var granted: [PickyGoogleService] { (grantedServices ?? []).compactMap(PickyGoogleService.init(rawValue:)) }
     var requested: [PickyGoogleService] { (requestedServices ?? []).compactMap(PickyGoogleService.init(rawValue:)) }

@@ -160,7 +160,7 @@ final class PickyHubConnectorsViewModel: ObservableObject {
     /// Nil when nothing needs saying: a cancel is the user's own choice.
     private static func connectMessage(for failure: PickyConnectorClient.Failure) -> String? {
         switch failure {
-        case .rejected(let code, let detail):
+        case .rejected(let code, _):
             switch code {
             case .cancelled: return nil
             case .timeout: return L10n.t("hub.connectors.error.timeout")
@@ -168,11 +168,13 @@ final class PickyHubConnectorsViewModel: ObservableObject {
             case .alreadyConnecting: return L10n.t("hub.connectors.error.alreadyConnecting")
             case .clientNotConfigured: return L10n.t("hub.connectors.status.unavailable.client")
             case .secretStoreUnavailable: return L10n.t("hub.connectors.status.unavailable.secretStore")
-            case .failed, nil:
-                return L10n.t("hub.connectors.error.connect", detail).trimmingCharacters(in: .whitespaces)
+            // The daemon's own wording is English and for the log; the card says what to do next.
+            case .failed, nil: return L10n.t("hub.connectors.error.connect")
             }
-        case .timedOut, .disconnected, .failed:
-            return L10n.t("hub.connectors.error.connect", message(for: failure)).trimmingCharacters(in: .whitespaces)
+        case .failed:
+            return L10n.t("hub.connectors.error.connect")
+        case .timedOut, .disconnected:
+            return L10n.t("hub.connectors.error.connect.reason", message(for: failure))
         }
     }
 

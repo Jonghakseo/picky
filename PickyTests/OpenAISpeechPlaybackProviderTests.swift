@@ -124,8 +124,7 @@ struct OpenAISpeechPlaybackProviderTests {
             secretStore: keychain
         )
         let wrapper = try #require(provider as? PickyFallbackSpeechPlaybackProvider)
-        let gate = try #require(wrapper.primary as? PickyOutputSilenceGatedSpeechPlaybackProvider)
-        #expect(gate.paid is OpenAISpeechPlaybackProvider)
+        #expect(wrapper.primary is OpenAISpeechPlaybackProvider)
         #expect(wrapper.fallback is PickySystemSpeechPlaybackProvider)
     }
 

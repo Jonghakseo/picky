@@ -488,19 +488,38 @@ struct PickyStreamingSpeechPlaybackTests {
     }
 
     @MainActor
-    @Test func factoryGatesOnlyPaidProviders() throws {
+    @Test func factoryGatesPaidProvidersOnlyWhenSkipWhileMutedIsOn() throws {
         var settings = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)
+        #expect(settings.ttsSkipWhileMuted == false)
         let keychain = PickyInMemorySecretStore()
         keychain.setSecret("key", for: .elevenLabsTTSAPIKey)
         keychain.setSecret("key", for: .openAITTSAPIKey)
         keychain.setSecret("key", for: .azureOpenAITTSAPIKey)
         settings.azureOpenAITTSEndpoint = "https://example.openai.azure.com/openai/deployments/tts/audio/speech?api-version=2025-04-01-preview"
 
-        for selection in [PickyVoiceProviderSelection.elevenLabs, .openai, .azure, .edge] {
-            settings.ttsProvider = selection
-            let provider = PickySpeechPlaybackProviderFactory.makeDefaultProvider(settings: settings, environment: [:], secretStore: keychain)
-            let wrapper = try #require(provider as? PickyFallbackSpeechPlaybackProvider)
-            #expect((wrapper.primary is PickyOutputSilenceGatedSpeechPlaybackProvider) == (selection != .edge), "\(selection)")
+        for skipWhileMuted in [false, true] {
+            settings.ttsSkipWhileMuted = skipWhileMuted
+            for selection in [PickyVoiceProviderSelection.elevenLabs, .openai, .azure, .edge] {
+                settings.ttsProvider = selection
+                let provider = PickySpeechPlaybackProviderFactory.makeDefaultProvider(settings: settings, environment: [:], secretStore: keychain)
+                let wrapper = try #require(provider as? PickyFallbackSpeechPlaybackProvider)
+                let expectsGate = skipWhileMuted && selection != .edge
+                #expect((wrapper.primary is PickyOutputSilenceGatedSpeechPlaybackProvider) == expectsGate, "\(selection) skip=\(skipWhileMuted)")
+            }
         }
+    }
+
+    @MainActor
+    @Test func skipWhileMutedDefaultsOffForSavedSettingsWithoutTheKeyAndRoundTrips() throws {
+        let decoded = try JSONDecoder().decode(PickySettings.self, from: Data("{}".utf8))
+        #expect(decoded.ttsSkipWhileMuted == false)
+
+        var settings = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)
+        settings.ttsSkipWhileMuted = true
+        let reloaded = try JSONDecoder().decode(PickySettings.self, from: JSONEncoder().encode(settings))
+        #expect(reloaded.ttsSkipWhileMuted)
+        // Toggling it changes the voice snapshot, so the provider is rebuilt.
+        #expect(PickyVoiceProviderSettings(reloaded, secretStore: PickyInMemorySecretStore())
+            != PickyVoiceProviderSettings(PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false), secretStore: PickyInMemorySecretStore()))
     }
 }

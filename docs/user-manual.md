@@ -1151,6 +1151,7 @@ Each provider's relevant settings appear only when that provider is selected.
 | Read replies aloud | On/off (**Spoken replies** card). When off, text replies still appear but audio playback is skipped. Long narrated replies can begin playing sentence by sentence while the remaining response is still streaming. TTS reads rendered Markdown text rather than syntax markers (`**`, headings, list prefixes, or link destinations); inline code text is read, while fenced code blocks are skipped. |
 | Speech playback service | macOS Speech (default), OpenAI, Azure OpenAI, ElevenLabs, Edge TTS (Online, explicit opt-in; playback only). macOS Speech uses the system `NSSpeechSynthesizer` voice. OpenAI uses `gpt-4o-mini-tts` against `api.openai.com`. ElevenLabs uses `eleven_v4` with the Korean female voice Kyung against `api.elevenlabs.io` by default. Edge TTS sends spoken response text to Microsoft Edge Read Aloud through local `picky-agentd`. |
 | Choose voice | Opens the system Spoken Content settings to pick the macOS Speech voice. |
+| Skip speech while the Mac is muted | Off by default. Shown for OpenAI, Azure OpenAI, and ElevenLabs. When on, Picky checks the Mac's output before each sentence and sends no synthesis request while it is muted, so those sentences cost nothing; narration still advances on silent timing. Unmuting makes the next sentence audible. Volume 0 is not treated as muted, because some Multi-Output and virtual devices report 0 while still playing. |
 
 Groq STT fields (when Speech recognition service = Groq):
 

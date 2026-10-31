@@ -100,6 +100,7 @@ struct PickyVoiceProviderSettings: Equatable {
     let sttProvider: PickyVoiceProviderSelection
     let ttsProvider: PickyVoiceProviderSelection
     let ttsEnabled: Bool
+    let ttsSkipWhileMuted: Bool
     let edgeTTSVoice: String
     let azureOpenAIEndpoint: String
     let azureOpenAIAPIKey: String
@@ -134,6 +135,7 @@ struct PickyVoiceProviderSettings: Equatable {
         sttProvider = settings.sttProvider
         ttsProvider = settings.ttsProvider
         ttsEnabled = settings.ttsEnabled
+        ttsSkipWhileMuted = settings.ttsSkipWhileMuted
         edgeTTSVoice = settings.edgeTTSVoice
         azureOpenAIEndpoint = settings.azureOpenAIEndpoint
         azureOpenAIAPIKey = secretStore.secret(for: .azureOpenAIAPIKey) ?? ""

@@ -78,7 +78,7 @@ function setup(root = mkdtempSync(path.join(os.tmpdir(), "main-task-delivery-"))
       workers.push(worker);
       return worker;
     },
-    evaluate: async () => ({ tier: "fast", selection: { provider: "test", model: "fast", thinking: "low" }, evaluator: "test" }),
+    evaluate: async () => ({ tier: "fast", selection: { provider: "test", model: "fast", thinking: "low" } }),
     createPickle: async () => ({ sessionId: "pickle-1" }),
     defaultCwd: () => root,
     log: () => {},

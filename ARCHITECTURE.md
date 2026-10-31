@@ -270,7 +270,7 @@ agentd/src/
     mock-runtime.ts                     UI/test mock runtime
     pi-sdk-runtime.ts                   Pi SDK adapter (deferred split)
     main-task-tools.ts                  main-agent Task and pickle_delegation tools
-    task/                              built-in Task engine, RPC worker, model evaluation
+    task/                              built-in Task engine, RPC worker, tier model presets
     picky-runtime-contract-extension.ts  standing system-prompt rules on every main-agent turn
     ask-user-question-tool.ts           Pickle ask_user_question Pi tool
     user-guide-tool.ts                  read_picky_user_guide Pi tool

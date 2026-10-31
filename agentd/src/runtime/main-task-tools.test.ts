@@ -30,7 +30,18 @@ class Worker implements TaskWorker {
 
 type Answer = unknown | ((signal: AbortSignal | undefined) => Promise<unknown>);
 
+/** A main agent on `claude-sonnet-5-5` whose registry knows and can sign in to every model, and cannot call one. */
+function mainAgentEvaluation(): MainTaskEvaluationContext {
+  const evaluation = new MainTaskEvaluationContext();
+  evaluation.update({
+    model: { provider: "anthropic", id: "claude-sonnet-5-5" },
+    modelRegistry: { find: (provider: string, id: string) => ({ provider, id }), hasConfiguredAuth: () => true },
+  } as unknown as Parameters<MainTaskEvaluationContext["update"]>[0]);
+  return evaluation;
+}
+
 function setup(answer: Answer, worktreesRoot?: string) {
+  const evaluation = mainAgentEvaluation();
   const root = mkdtempSync(path.join(os.tmpdir(), "main-task-tools-"));
   roots.push(root);
   const workers: Worker[] = [];
@@ -43,7 +54,7 @@ function setup(answer: Answer, worktreesRoot?: string) {
       workers.push(worker);
       return worker;
     },
-    evaluate: async () => ({ tier: "fast", selection: { provider: "test", model: "fast", thinking: "low" }, evaluator: "test" }),
+    evaluate: (record, snapshot, signal) => evaluation.evaluate(record, snapshot, signal),
     createPickle,
     defaultCwd: () => root,
     log: () => {},
@@ -65,7 +76,7 @@ function setup(answer: Answer, worktreesRoot?: string) {
     sessionManager: { getBranch: () => [] },
   };
   const delegation = createPickleDelegationTool(service).execute as unknown as Execute;
-  const task = createMainTaskTool(service, new MainTaskEvaluationContext()).execute as unknown as Execute;
+  const task = createMainTaskTool(service, evaluation).execute as unknown as Execute;
   return {
     service, workers, createPickle, asked, signals,
     delegate: (params: Record<string, unknown>) => delegation("call", params, undefined, undefined, ctx),
@@ -230,5 +241,23 @@ describe("Task tool", () => {
     expect(workers[0].options.readonly).toBe(true);
     expect((await task({ action: "revise", taskId: created.details.taskId })).isError).toBe(true);
     expect((await task({})).isError).toBe(true);
+  });
+
+  it("runs the worker on the tier the main agent chose, balanced when it chose none, with no model call to pick it", async () => {
+    const { workers, task } = setup(undefined);
+    const chosen = await task({ task: "Rename the screenshots by date", tier: "fast" });
+    await vi.waitFor(() => expect(workers[0]?.inputs).toHaveLength(1));
+    expect(workers[0].inputs[0].selection).toEqual({ provider: "anthropic", model: "claude-haiku-5-5", thinking: "low" });
+
+    await task({ task: "Find why login retries twice" });
+    await vi.waitFor(() => expect(workers[1]?.inputs).toHaveLength(1));
+    expect(workers[1].inputs[0].selection.model).toBe("claude-sonnet-5-5");
+
+    // A new tier on revise applies to that revision and the ones after it.
+    await task({ action: "revise", taskId: chosen.details.taskId, task: "Also dedupe the files", tier: "powerful" });
+    await vi.waitFor(() => expect(workers[0].inputs).toHaveLength(2));
+    await task({ action: "revise", taskId: chosen.details.taskId, task: "Keep the originals" });
+    await vi.waitFor(() => expect(workers[0].inputs).toHaveLength(3));
+    expect(workers[0].inputs.slice(1).map((input) => input.selection.model)).toEqual(["claude-opus-5-5", "claude-opus-5-5"]);
   });
 });

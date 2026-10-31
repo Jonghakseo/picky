@@ -23,7 +23,7 @@ import { PickleNotCreatedError } from "../domain/pickle-creation-outcome.js";
 import { buildContextSnapshot, type TaskRequestContext } from "../runtime/task/context.js";
 import { TaskManager } from "../runtime/task/manager.js";
 import { TaskStore, writePrivateJson } from "../runtime/task/store.js";
-import type { EvaluationResult, TaskContextSnapshot, TaskOrigin, TaskRecord, WorkerFactory } from "../runtime/task/types.js";
+import type { EvaluationResult, TaskContextSnapshot, TaskOrigin, TaskRecord, TaskTier, WorkerFactory } from "../runtime/task/types.js";
 
 /** Who is answering a delegation decision. Only real user actions may execute one. */
 export type DelegationActor = "form" | "app" | "model";
@@ -84,6 +84,8 @@ export interface CreateMainTaskInput {
   /** Parent branch entries the snapshot is built from (the main Pi session's active branch). */
   branch?: readonly unknown[];
   decisionId?: string;
+  /** The main agent's choice; `balanced` when omitted. */
+  tier?: TaskTier;
 }
 
 export interface AskDelegationInput {
@@ -217,6 +219,7 @@ export class MainTaskService {
         readonly: input.readonly,
         ...(origin ? { origin } : {}),
         ...(input.decisionId ? { decisionId: input.decisionId } : {}),
+        ...(input.tier ? { tier: input.tier } : {}),
       },
       buildContextSnapshot(input.branch ?? [], requestContextFromPacket(context)),
     );
@@ -228,15 +231,15 @@ export class MainTaskService {
    * Adds an instruction as a new revision of the same worker. The original request snapshot stays
    * fixed; later conversation reaches the worker only through instructions like this one.
    */
-  reviseTask(taskId: string, instruction: string): Promise<TaskRecord> {
-    return this.manager.edit(taskId, instruction);
+  reviseTask(taskId: string, instruction: string, tier?: TaskTier): Promise<TaskRecord> {
+    return this.manager.edit(taskId, instruction, { tier });
   }
 
-  async resumeTask(taskId: string, instruction?: string): Promise<TaskRecord> {
+  async resumeTask(taskId: string, instruction?: string, tier?: TaskTier): Promise<TaskRecord> {
     const record = this.manager.get(taskId);
     if (isActiveTaskStatus(record.status) || record.status === "stopping") throw new Error(`Task ${taskId} is still running`);
     if (record.handoff?.pickleSessionId) throw new Error(`Task ${taskId} was handed to Pickle ${record.handoff.pickleSessionId}; continue it there`);
-    return this.manager.edit(taskId, instruction?.trim() || RESUME_INSTRUCTION);
+    return this.manager.edit(taskId, instruction?.trim() || RESUME_INSTRUCTION, { tier });
   }
 
   stopTask(taskId: string): Promise<TaskRecord> {

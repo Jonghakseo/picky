@@ -6,6 +6,7 @@ import type {
   TaskOrigin,
   TaskRecord,
   TaskReport,
+  TaskTier,
   TaskWorker,
   WorkerFactory,
 } from "./types.js";
@@ -13,6 +14,7 @@ import type {
 interface ManagerOptions {
   store: TaskStore;
   maxConcurrency: number;
+  /** The worker model for the revision's tier. */
   evaluate(
     record: Readonly<TaskRecord>,
     context: TaskContextSnapshot,
@@ -33,6 +35,14 @@ export interface CreateTaskInput {
   readonly?: boolean;
   origin?: TaskOrigin;
   decisionId?: string;
+  /** Chosen by the main agent; the model is resolved when the revision starts. */
+  tier?: TaskTier;
+}
+
+export interface EditTaskOptions {
+  snapshot?: TaskContextSnapshot;
+  /** A new tier for this and later revisions; omitted keeps the current one. */
+  tier?: TaskTier;
 }
 
 const copy = (record: TaskRecord): TaskRecord => structuredClone(record);
@@ -125,6 +135,7 @@ export class TaskManager {
       updatedAt: now,
       ...(input.origin ? { origin: input.origin } : {}),
       ...(input.decisionId ? { decisionId: input.decisionId } : {}),
+      ...(input.tier ? { tier: input.tier } : {}),
       ...this.options.store.paths(id),
     };
     this.options.store.writeContext(id, snapshot);
@@ -135,7 +146,7 @@ export class TaskManager {
   }
 
   /** Revision invalidation happens synchronously, before any abort/evaluation awaits. */
-  async edit(id: string, instruction: string, snapshot?: TaskContextSnapshot): Promise<TaskRecord> {
+  async edit(id: string, instruction: string, { snapshot, tier }: EditTaskOptions = {}): Promise<TaskRecord> {
     this.assertOpen();
     if (!instruction.trim()) throw new Error("Edit instruction cannot be empty");
     const record = this.require(id);
@@ -143,6 +154,7 @@ export class TaskManager {
     record.revision++;
     const revision = record.revision;
     record.instructions.push(instruction);
+    if (tier) record.tier = tier;
     record.report = undefined;
     record.error = undefined;
     record.cleanup = undefined;

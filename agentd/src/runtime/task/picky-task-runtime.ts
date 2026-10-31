@@ -1,9 +1,8 @@
 import path from "node:path";
 import type { InlineExtension } from "@earendil-works/pi-coding-agent";
 import { createRpcWorker, resolveWorkerExtensionPath } from "./rpc-worker.js";
-import { buildTaskConfig, resolveDefaultPresets, type TaskPresetOverrides } from "./routing/config.js";
-import { evaluateTask } from "./routing/evaluate.js";
-import type { EvaluationContext, EvaluationResult, ModelSelection, TaskContextSnapshot, TaskRecord, TaskTier, WorkerFactory } from "./types.js";
+import { buildTaskConfig, DEFAULT_TASK_TIER, resolveDefaultPresets, type TaskPresetOverrides } from "./routing/config.js";
+import type { EvaluationContext, EvaluationResult, ModelSelection, TaskConfig, TaskContextSnapshot, TaskRecord, TaskTier, WorkerFactory } from "./types.js";
 
 /**
  * Interactive tools that cannot work in an unattended worker. A worker that asks the user directly
@@ -132,17 +131,39 @@ export class MainTaskEvaluationContext {
   }
 
   /**
-   * Chooses the worker model for a revision. Without a live main context (right after a restart),
+   * The worker model for a revision: the model set for the tier the main agent chose, `balanced`
+   * when it chose none. No model call is made. Without a live main context (right after a restart),
    * a resumed Task keeps its previous model rather than guessing a new one.
    */
-  async evaluate(record: Readonly<TaskRecord>, snapshot: TaskContextSnapshot, signal: AbortSignal): Promise<EvaluationResult> {
+  async evaluate(record: Readonly<TaskRecord>, _snapshot?: TaskContextSnapshot, _signal?: AbortSignal): Promise<EvaluationResult> {
     const context = this.current;
     const model = this.currentModel();
     if (!context || !model) {
-      if (record.selection && record.tier) return { tier: record.tier, selection: record.selection, evaluator: "previous selection" };
+      if (record.selection && record.tier) return { tier: record.tier, selection: record.selection };
       throw new Error("Picky's main model is not ready yet, so this Task could not choose a model. Ask Picky to resume it.");
     }
+    const tier = record.tier ?? DEFAULT_TASK_TIER;
     const config = buildTaskConfig({ provider: model.provider, id: model.id }, this.presetOverrides);
-    return evaluateTask(record.instructions, snapshot, config, context, signal);
+    return { tier, selection: resolveTierSelection(context, config, tier) };
   }
+}
+
+/**
+ * The tier's model, if the catalog has it and it has credentials. A missing or signed-out model is a
+ * settings problem the user can fix, so it fails with the tier to change instead of falling back.
+ */
+function resolveTierSelection(context: EvaluationContext, config: TaskConfig, tier: TaskTier): ModelSelection {
+  const selection = config.presets[tier];
+  const model = context.modelRegistry.find(selection.provider, selection.model);
+  if (!model) {
+    throw new Error(
+      `The model for tier "${tier}" (${selection.provider}/${selection.model}) is not in the model catalog. Choose another model for this level under Settings > Accounts and agents > Picky > Task models.`,
+    );
+  }
+  if (!context.modelRegistry.hasConfiguredAuth(model)) {
+    throw new Error(
+      `The model for tier "${tier}" (${selection.provider}/${selection.model}) has no configured credentials. Sign in to ${selection.provider}, or choose another model for this level under Settings > Accounts and agents > Picky > Task models.`,
+    );
+  }
+  return selection;
 }

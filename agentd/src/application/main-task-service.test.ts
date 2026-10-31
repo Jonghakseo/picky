@@ -15,7 +15,7 @@ afterEach(async () => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-const choice: EvaluationResult = { tier: "fast", selection: { provider: "test", model: "fast", thinking: "low" }, evaluator: "test" };
+const choice: EvaluationResult = { tier: "fast", selection: { provider: "test", model: "fast", thinking: "low" } };
 
 class FakeWorker implements TaskWorker {
   inputs: WorkerInput[] = [];

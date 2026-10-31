@@ -278,6 +278,25 @@ enum PickyConversationScrollPolicy {
         return .unpinned
     }
 
+    /// A landing on a reading anchor that ends with the anchor above the
+    /// viewport and the end in view went past it. SwiftUI re-resolves the
+    /// target of an earlier animated scroll when that animation's transaction
+    /// finishes; a scroll to the end issued just before a long reply landed is
+    /// resolved again after the reply is in, and slides to its end. The list
+    /// scrolls to the anchor again, unless the reader scrolled since the
+    /// landing started.
+    static func correctsReadingAnchorOvershoot(
+        isAwaitingProgrammaticPin: Bool,
+        hasReadingAnchor: Bool,
+        readingAnchorTopY: CGFloat?,
+        isAnchorPinned: Bool,
+        readerScrolledSinceLanding: Bool
+    ) -> Bool {
+        guard isAwaitingProgrammaticPin, hasReadingAnchor, isAnchorPinned, !readerScrolledSinceLanding,
+              let readingAnchorTopY else { return false }
+        return readingAnchorTopY < -readingAnchorTopTolerance
+    }
+
     /// Sub-point drift from rounding is not a scroll.
     static let contentTopStillTolerance: CGFloat = 0.5
 

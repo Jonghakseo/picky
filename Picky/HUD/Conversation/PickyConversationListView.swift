@@ -78,6 +78,10 @@ struct PickyConversationListView: View {
     /// Suppresses an unpin caused by the short layout interval between a
     /// streaming update growing the content and its requested bottom scroll.
     @State private var isAwaitingProgrammaticBottomPin = false
+    /// When the current programmatic scroll was requested; a reader scroll
+    /// after it cancels overshoot correction.
+    @State private var programmaticScrollRequestedAt: Date?
+    @State private var hasPendingReadingAnchorCorrection = false
     /// Newest readable message that arrived while the list was free to follow.
     /// Following scrolls to its top instead of the bottom, so a long reply
     /// stops with its first line near the top of the viewport.
@@ -1148,11 +1152,22 @@ struct PickyConversationListView: View {
     private func updatePinnedStateFromViewportGeometry(proxy: ScrollViewProxy? = nil) {
         guard scrollViewportHeight > 0, bottomAnchorMaxY.isFinite else { return }
 
+        let isAnchorPinned = PickyConversationScrollPolicy.isBottomAnchorPinned(
+            maxY: bottomAnchorMaxY,
+            viewportHeight: scrollViewportHeight
+        )
+        if let proxy, PickyConversationScrollPolicy.correctsReadingAnchorOvershoot(
+            isAwaitingProgrammaticPin: isAwaitingProgrammaticBottomPin,
+            hasReadingAnchor: readingAnchorID != nil,
+            readingAnchorTopY: readingAnchorTopY,
+            isAnchorPinned: isAnchorPinned,
+            readerScrolledSinceLanding: isUserScrolling || readerScrolledSince(programmaticScrollRequestedAt)
+        ) {
+            correctReadingAnchorOvershoot(proxy: proxy)
+        }
+
         switch PickyConversationScrollPolicy.pinGeometryOutcome(
-            isAnchorPinned: PickyConversationScrollPolicy.isBottomAnchorPinned(
-                maxY: bottomAnchorMaxY,
-                viewportHeight: scrollViewportHeight
-            ),
+            isAnchorPinned: isAnchorPinned,
             wasPinned: isPinnedToBottom,
             isAwaitingProgrammaticPin: isAwaitingProgrammaticBottomPin,
             contentTopShift: pinnedContentTopY.map { contentTopY - $0 },
@@ -1294,11 +1309,35 @@ struct PickyConversationListView: View {
         })?.id
     }
 
+    private func readerScrolledSince(_ date: Date?) -> Bool {
+        guard let date, let lastUserScrollEndedAt else { return false }
+        return lastUserScrollEndedAt > date
+    }
+
+    /// Lands on the reading anchor again, without animation, after something
+    /// outside this view carried the list past it. At most one correction is
+    /// queued; it reads the anchor when it runs.
+    private func correctReadingAnchorOvershoot(proxy: ScrollViewProxy) {
+        guard !hasPendingReadingAnchorCorrection else { return }
+        hasPendingReadingAnchorCorrection = true
+        PickyPerf.event("conversation_reading_anchor_overshoot_corrected")
+        DispatchQueue.main.async {
+            hasPendingReadingAnchorCorrection = false
+            guard isAwaitingProgrammaticBottomPin, let anchorID = readingAnchorID else { return }
+            var transaction = Transaction(animation: nil)
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                proxy.scrollTo(Self.readingAnchorLeadID(anchorID), anchor: .top)
+            }
+        }
+    }
+
     /// Follows the active end of the transcript. With a reading anchor the
     /// target is that message's top; `ScrollView` clamps the offset, so a
     /// message shorter than the space below it still ends at the bottom.
     private func scrollToBottom(proxy: ScrollViewProxy, animated: Bool) {
         isAwaitingProgrammaticBottomPin = true
+        programmaticScrollRequestedAt = Date()
         if animated {
             PickyPerf.event("conversation_scroll_to_bottom_animated")
         } else {
@@ -1315,9 +1354,9 @@ struct PickyConversationListView: View {
             let target: (id: String, anchor: UnitPoint) = readingAnchorID.map { (Self.readingAnchorLeadID($0), .top) }
                 ?? (Self.bottomAnchorID, .bottom)
             if animated {
-                // Completion-tracked so each programmatic scroll is its own animation. With the plain form, a scroll
-                // to the reading anchor was sometimes overtaken by a slide to the end once a long reply landed
-                // (46640ca3c: 5 of 9 full test runs failed; 10 of 10 passed with this form).
+                // Completion-tracked so each programmatic scroll is its own animation. SwiftUI still re-resolves an
+                // animated scroll's target when its transaction finishes, which can land after the next update;
+                // `correctReadingAnchorOvershoot` handles the slide to the end that this causes.
                 withAnimation(PickyConversationScrollPolicy.liveUpdateAnimation, completionCriteria: .logicallyComplete) {
                     PickyPerf.interval("conversation_scroll_proxy_scroll_to") {
                         proxy.scrollTo(target.id, anchor: target.anchor)

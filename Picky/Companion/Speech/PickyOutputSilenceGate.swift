@@ -83,6 +83,7 @@ final class PickyOutputSilenceGatedSpeechPlaybackProvider: PickySpeechPlaybackPr
     let paid: any PickySpeechPlaybackProvider
     private let silent: any PickySpeechPlaybackProvider
     private let detector: any PickyAudioOutputSilenceDetecting
+    private var lastLoggedSilenced = false
 
     init(
         paid: any PickySpeechPlaybackProvider,
@@ -100,19 +101,18 @@ final class PickyOutputSilenceGatedSpeechPlaybackProvider: PickySpeechPlaybackPr
 
     @discardableResult
     func speak(_ utterance: String, onFinish: @escaping (Bool) -> Void) -> Bool {
-        guard detector.isOutputSilenced() else {
+        guard isOutputSilenced() else {
             silent.stopSpeaking()
             return paid.speak(utterance, onFinish: onFinish)
         }
         // Also drops the paid provider's prefetched downloads, which were
         // requested while the output was audible and are no longer needed.
         paid.stopSpeaking()
-        print("🔇 \(paid.displayName): output is muted, skipping synthesis")
         return silent.speak(utterance, onFinish: onFinish)
     }
 
     func prefetch(_ utterance: String) {
-        guard !detector.isOutputSilenced() else { return }
+        guard !isOutputSilenced() else { return }
         paid.prefetch(utterance)
     }
 
@@ -121,7 +121,26 @@ final class PickyOutputSilenceGatedSpeechPlaybackProvider: PickySpeechPlaybackPr
         silent.stopSpeaking()
     }
 
+    // Not gated: the paid providers keep the protocol's no-op. Gate it here
+    // if one of them ever starts doing paid work in this hook.
     func prepareForUpcomingSpeech() {
         paid.prepareForUpcomingSpeech()
+    }
+
+    /// Reads the detector and logs only when the state flips, so a long reply
+    /// does not log once per sentence.
+    private func isOutputSilenced() -> Bool {
+        let silenced = detector.isOutputSilenced()
+        if silenced != lastLoggedSilenced {
+            lastLoggedSilenced = silenced
+            PickyLog.notice(
+                .speech,
+                prefix: "🔇 Picky speech —",
+                message: silenced
+                    ? "\(paid.displayName) output silenced, skipping paid synthesis"
+                    : "\(paid.displayName) output audible again, paid synthesis resumed"
+            )
+        }
+        return silenced
     }
 }

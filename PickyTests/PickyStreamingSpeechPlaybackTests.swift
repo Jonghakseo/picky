@@ -417,7 +417,8 @@ struct PickyStreamingSpeechPlaybackTests {
             silent: silent,
             detector: detector
         )
-        let wrapper = PickyFallbackSpeechPlaybackProvider(primary: gate, fallback: PickySystemSpeechPlaybackProvider())
+        let fallback = RecordingFallbackProvider()
+        let wrapper = PickyFallbackSpeechPlaybackProvider(primary: gate, fallback: fallback)
         #expect(wrapper.supportsIncrementalPlayback)
 
         var completions: [Bool] = []
@@ -428,6 +429,7 @@ struct PickyStreamingSpeechPlaybackTests {
 
         #expect(StreamingTTSURLProtocol.requests.isEmpty)
         #expect(silent.spoken == ["첫 문장"])
+        #expect(fallback.spoken.isEmpty)
         #expect(completions == [true])
 
         // Turning the volume back up makes the next sentence audible again.
@@ -439,6 +441,50 @@ struct PickyStreamingSpeechPlaybackTests {
         #expect(silent.spoken == ["첫 문장"])
         #expect(player.playedBytes == pcmBytes(480))
         #expect(completions == [true, true])
+        #expect(fallback.spoken.isEmpty)
+    }
+
+    @MainActor
+    @Test func audibleOutputPrefetchesThroughTheGateAndSpeakReusesIt() async throws {
+        let audio = pcmBytes(4_800)
+        StreamingTTSURLProtocol.reset(chunks: [audio])
+        let player = FakePCMStreamPlayer()
+        let gate = PickyOutputSilenceGatedSpeechPlaybackProvider(
+            paid: makeElevenLabsProvider(player: player),
+            silent: InstantSilentProvider(),
+            detector: FakeOutputSilenceDetector()
+        )
+
+        gate.prefetch("다음 문장")
+        try await waitForStreamingCondition { StreamingTTSURLProtocol.requests.count == 1 }
+        // Let the prefetch finish downloading before anyone listens to it.
+        try await Task.sleep(nanoseconds: 50_000_000)
+
+        var completions: [Bool] = []
+        #expect(gate.speak("다음 문장") { completions.append($0) })
+        try await waitForStreamingCondition { completions.count == 1 }
+
+        #expect(StreamingTTSURLProtocol.requests.count == 1)
+        #expect(player.playedBytes == audio)
+        #expect(completions == [true])
+    }
+
+    @MainActor
+    @Test func mutedSentenceCountsAsSpeakingUntilStoppedSoPlaybackPollingWaitsForIt() async throws {
+        StreamingTTSURLProtocol.reset(chunks: [pcmBytes(480)])
+        let detector = FakeOutputSilenceDetector()
+        detector.silenced = true
+        let gate = PickyOutputSilenceGatedSpeechPlaybackProvider(
+            paid: makeElevenLabsProvider(player: FakePCMStreamPlayer()),
+            detector: detector
+        )
+
+        #expect(gate.speak("조용한 문장") { _ in })
+        #expect(gate.isSpeaking)
+
+        gate.stopSpeaking()
+        #expect(!gate.isSpeaking)
+        #expect(StreamingTTSURLProtocol.requests.isEmpty)
     }
 
     @MainActor

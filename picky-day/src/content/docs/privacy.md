@@ -1,7 +1,7 @@
 ---
 title: Privacy
 description: What the Picky app, the optional Picky account, and the Picky website collect.
-lastUpdated: 2026-10-18
+lastUpdated: 2026-10-31
 ---
 
 Picky is a local-first app, and this notice keeps the app, the optional account, and the website apart because they behave differently.
@@ -22,11 +22,21 @@ A Picky account is optional, and the Picky app works the same without one. When 
 
 - **What we receive from Google**: your Google account identifier, email address, name, and profile picture URL. Picky requests only the `openid`, `email`, and `profile` scopes.
 - **What we record with it**: for each sign-in session, your IP address, browser details (user agent), and when the session was created and expires. We use these to show where you are signed in and to protect sign-in. To limit bursts of sign-in requests, we also briefly count requests per IP address.
-- **What we do not keep**: Picky does not store Google access, refresh, or ID tokens, and it does not access your Gmail, Drive, Calendar, or other Google account data.
+- **What we do not keep**: Picky's servers do not store Google access, refresh, or ID tokens, and signing in to a Picky account gives Picky no access to your Gmail, Drive, Calendar, or other Google account data. The optional service connections below are separate and run only on your Mac.
 - **Use and sharing**: we use this information only to sign you in and manage your account. We do not use it for advertising, sell it, use it for analytics or AI model training, or transfer it to anyone else. Picky's use and transfer of information received from Google APIs adheres to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
 - **Where it is stored**: in a Cloudflare D1 database.
 - **How long we keep it**: account information stays until you delete the account. Sessions expire after 7 days, and a daily cleanup job deletes expired sessions. The same job deletes unfinished sign-in records once they expire and per-IP request counts after a day.
-- **Signing out and deletion**: signing out deletes that session on the server right away. To delete your account, ask through **Send feedback** in Picky Hub; we delete the account, its Google link, and every session. Picky holds no Google token, so remove the Google-side connection yourself under [Third-party apps & services](https://myaccount.google.com/connections) in your Google Account.
+- **Signing out and deletion**: signing out deletes that session on the server right away. To delete your account, ask through **Send feedback** in Picky Hub; we delete the account, its Google link, and every session. Picky's servers hold no Google token, so remove the Google-side connection yourself under [Third-party apps & services](https://myaccount.google.com/connections) in your Google Account.
+
+## Service connections (optional)
+
+In Picky Hub, under **Plugins**, **Services**, you can connect Notion and Google Workspace to your own accounts. Connecting is optional, and Picky works the same without it. The connection runs on your Mac and does not go through Picky's servers.
+
+- **What Picky can read**: only the items you choose when you connect. For Google these are Calendar, Docs and Sheets, Drive (only files you pick or Picky creates), and Gmail if you turn it on. Gmail is off by default. Picky can read mail and create drafts, never sends mail, and asks you each time a Gmail tool runs. Picky reads this data only when a task you asked for needs it.
+- **Where sign-in details are stored**: Google sign-in details are stored in your Mac's Keychain and are not sent to Picky's servers. Notion's sign-in details are stored on your Mac by Picky's built-in Pi runtime.
+- **Where the data goes**: Google data travels between your Mac and Google, and Notion data between your Mac and Notion's service. What Picky reads for a task becomes part of the conversation, so it may be sent to the AI model provider you set up to produce an answer. That provider handles it under its own terms.
+- **How Picky uses it**: only to do the tasks you ask for. Picky does not use this data for advertising, does not sell it, and does not use it to train AI models. Picky's use and transfer of information received from Google APIs will adhere to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
+- **Disconnecting and deletion**: choose **Disconnect** on the service's card in Picky Hub. For Google, Picky deletes the sign-in details from your Keychain and asks Google to revoke its access. If your Mac is offline, the local details are still deleted, but Google's access stays until you remove Picky under [Third-party apps & services](https://myaccount.google.com/connections) in your Google Account. You can always remove it there. For Notion, **Disconnect** signs out on your Mac.
 
 ## This website
 

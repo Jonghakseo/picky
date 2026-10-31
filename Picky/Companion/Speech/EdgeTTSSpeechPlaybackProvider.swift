@@ -262,16 +262,53 @@ final class EdgeTTSSpeechPlaybackProvider: NSObject, PickySpeechPlaybackProvider
     // the next sentence during the current one hides its ~synth+network latency.
     private var prefetchTasks: [String: Task<Data, Error>] = [:]
     private static let maxPrefetchEntries = 3
+    private var warmUpTask: Task<Void, Never>?
+    private var lastWarmUpAt: Date?
+    /// Repeated presses within this window share one warm-up request.
+    static let warmUpInterval: TimeInterval = 10
+    private let now: () -> Date
 
     init(
         voice: String,
         connectionInfoStore: any PickyAgentdConnectionInfoReading = PickyAgentdConnectionInfoStore(),
-        urlSession: URLSession = .shared
+        urlSession: URLSession = .shared,
+        now: @escaping () -> Date = Date.init
     ) {
         self.voice = voice.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "ko-KR-SunHiNeural" : voice.trimmingCharacters(in: .whitespacesAndNewlines)
         self.connectionInfoStore = connectionInfoStore
         self.urlSession = urlSession
+        self.now = now
         super.init()
+    }
+
+    /// Asks agentd to open (or reopen) its Edge connection for this voice, so
+    /// the reply's first sentence skips the ~350ms handshake and speech.config
+    /// round trip. Best effort: a failure only means the first sentence pays it.
+    func prepareForUpcomingSpeech() {
+        let current = now()
+        if let lastWarmUpAt, current.timeIntervalSince(lastWarmUpAt) < Self.warmUpInterval { return }
+        lastWarmUpAt = current
+        warmUpTask?.cancel()
+        warmUpTask = Task { [connectionInfoStore, urlSession, voice] in
+            do {
+                let connection = try connectionInfoStore.readConnectionInfo()
+                let request = try Self.makeWarmUpRequest(voice: voice, connection: connection)
+                let (data, response) = try await urlSession.data(for: request)
+                try validate(response: response, data: data)
+            } catch {
+                guard !Task.isCancelled else { return }
+                print("🔊 Edge TTS warm-up failed: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    static func makeWarmUpRequest(voice: String, connection: PickyAgentdConnectionInfo) throws -> URLRequest {
+        var request = URLRequest(url: try connection.httpURL(path: "/v1/edge-tts/warm"), timeoutInterval: 35)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(connection.token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(WarmUpRequest(voice: voice))
+        return request
     }
 
     @discardableResult
@@ -415,6 +452,10 @@ final class EdgeTTSSpeechPlaybackProvider: NSObject, PickySpeechPlaybackProvider
 
     private struct SpeechRequest: Encodable {
         let input: String
+        let voice: String
+    }
+
+    private struct WarmUpRequest: Encodable {
         let voice: String
     }
 }

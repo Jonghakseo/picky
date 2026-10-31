@@ -2555,6 +2555,26 @@ describe("AgentdServer", () => {
         body: JSON.stringify({ input: "a".repeat(70_000), voice: "ko-KR-SunHiNeural" }),
       });
       expect(oversized.status).toBe(413);
+
+      const warm = await fetch(`${baseURL}/warm`, {
+        method: "POST",
+        headers: { Authorization: "Bearer edge-token", "Content-Type": "application/json" },
+        body: JSON.stringify({ voice: "ko-KR-SunHiNeural" }),
+      });
+      expect(warm.status).toBe(204);
+
+      const unauthorizedWarm = await fetch(`${baseURL}/warm`, {
+        method: "POST",
+        body: JSON.stringify({ voice: "ko-KR-SunHiNeural" }),
+      });
+      expect(unauthorizedWarm.status).toBe(401);
+
+      const invalidWarm = await fetch(`${baseURL}/warm`, {
+        method: "POST",
+        headers: { Authorization: "Bearer edge-token", "Content-Type": "application/json" },
+        body: JSON.stringify({ voice: "<invalid>" }),
+      });
+      expect(invalidWarm.status).toBe(400);
     } finally {
       await edgeServer.stop();
     }

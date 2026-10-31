@@ -27,11 +27,17 @@ protocol PickySpeechPlaybackProvider: AnyObject {
     /// latency overlaps the currently playing sentence instead of adding a gap.
     /// Default is a no-op; providers with per-request remote synthesis override it.
     func prefetch(_ utterance: String)
+
+    /// Called when the user starts talking, a few seconds before a spoken reply
+    /// is likely. Providers with a costly first connection open it here.
+    /// Default is a no-op.
+    func prepareForUpcomingSpeech()
 }
 
 extension PickySpeechPlaybackProvider {
     var supportsIncrementalPlayback: Bool { false }
     func prefetch(_ utterance: String) {}
+    func prepareForUpcomingSpeech() {}
 }
 
 enum PickySpeechPlaybackProviderFactory {
@@ -306,6 +312,11 @@ final class PickyFallbackSpeechPlaybackProvider: PickySpeechPlaybackProvider {
     func prefetch(_ utterance: String) {
         primary.prefetch(utterance)
         fallback.prefetch(utterance)
+    }
+
+    func prepareForUpcomingSpeech() {
+        primary.prepareForUpcomingSpeech()
+        fallback.prepareForUpcomingSpeech()
     }
 
     // Internal (not private) so factory routing tests can assert the wiring.

@@ -119,6 +119,38 @@ private final class EdgeTTSCountingURLProtocol: URLProtocol, @unchecked Sendable
     override func stopLoading() {}
 }
 
+private final class EdgeTTSWarmUpURLProtocol: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var requests: [URLRequest] = []
+    nonisolated(unsafe) static var bodies: [Data] = []
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        Self.requests.append(request)
+        Self.bodies.append(request.httpBody ?? Self.read(request.httpBodyStream))
+        let response = HTTPURLResponse(url: request.url!, statusCode: 204, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+
+    private static func read(_ stream: InputStream?) -> Data {
+        guard let stream else { return Data() }
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 1024)
+        while stream.hasBytesAvailable {
+            let count = stream.read(&buffer, maxLength: buffer.count)
+            guard count > 0 else { break }
+            data.append(buffer, count: count)
+        }
+        return data
+    }
+}
+
 @MainActor
 private func edgeTTSTestSession(protocolClass: URLProtocol.Type) -> URLSession {
     let configuration = URLSessionConfiguration.ephemeral
@@ -428,6 +460,39 @@ struct EdgeTTSSpeechPlaybackProviderTests {
 
         // The warmed request was reused; speak() must not issue a second one.
         #expect(EdgeTTSCountingURLProtocol.requestCount == 1)
+    }
+
+    @MainActor
+    @Test func upcomingSpeechWarmsAgentdOnceWithinTheIntervalAndAgainAfterIt() async throws {
+        EdgeTTSWarmUpURLProtocol.requests = []
+        EdgeTTSWarmUpURLProtocol.bodies = []
+        var clock = Date(timeIntervalSince1970: 1_000)
+        let provider = EdgeTTSSpeechPlaybackProvider(
+            voice: "ko-KR-SunHiNeural",
+            connectionInfoStore: EdgeTTSFakeConnectionStore(connection: PickyAgentdConnectionInfo(url: "ws://127.0.0.1:17631", token: "test-token")),
+            urlSession: edgeTTSTestSession(protocolClass: EdgeTTSWarmUpURLProtocol.self),
+            now: { clock }
+        )
+        // Through the fallback wrapper, as the factory builds it.
+        let wrapper = PickyFallbackSpeechPlaybackProvider(primary: provider, fallback: PickySystemSpeechPlaybackProvider())
+
+        wrapper.prepareForUpcomingSpeech()
+        try await waitForEdgeTTSCondition { EdgeTTSWarmUpURLProtocol.requests.count == 1 }
+        clock.addTimeInterval(EdgeTTSSpeechPlaybackProvider.warmUpInterval - 1)
+        wrapper.prepareForUpcomingSpeech()
+        try await Task.sleep(nanoseconds: 50_000_000)
+        #expect(EdgeTTSWarmUpURLProtocol.requests.count == 1)
+
+        clock.addTimeInterval(2)
+        wrapper.prepareForUpcomingSpeech()
+        try await waitForEdgeTTSCondition { EdgeTTSWarmUpURLProtocol.requests.count == 2 }
+
+        let request = try #require(EdgeTTSWarmUpURLProtocol.requests.first)
+        #expect(request.httpMethod == "POST")
+        #expect(request.url?.path == "/v1/edge-tts/warm")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer test-token")
+        let body = try #require(JSONSerialization.jsonObject(with: EdgeTTSWarmUpURLProtocol.bodies[0]) as? [String: String])
+        #expect(body == ["voice": "ko-KR-SunHiNeural"])
     }
 
     @MainActor

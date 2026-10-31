@@ -62,8 +62,9 @@ enum PickySpeechPlaybackProviderFactory {
                 instructions: AzureOpenAIKeychainStore.value(for: "OPENAI_TTS_INSTRUCTIONS", environment: environment),
                 modelName: openAITTSModel(settings: settings, environment: environment)
             )
+            // Paid synthesis is skipped while nobody can hear it.
             let fallback = PickyFallbackSpeechPlaybackProvider(
-                primary: provider,
+                primary: PickyOutputSilenceGatedSpeechPlaybackProvider(paid: provider),
                 fallback: PickySystemSpeechPlaybackProvider()
             )
             print("🔊 TTS: using provider \(fallback.displayName)")
@@ -77,8 +78,9 @@ enum PickySpeechPlaybackProviderFactory {
                 instructions: AzureOpenAIKeychainStore.value(for: "AZURE_OPENAI_TTS_INSTRUCTIONS", environment: environment),
                 modelName: AzureOpenAIKeychainStore.value(for: "AZURE_OPENAI_TTS_MODEL", environment: environment)
             )
+            // Paid synthesis is skipped while nobody can hear it.
             let fallback = PickyFallbackSpeechPlaybackProvider(
-                primary: provider,
+                primary: PickyOutputSilenceGatedSpeechPlaybackProvider(paid: provider),
                 fallback: PickySystemSpeechPlaybackProvider()
             )
             print("🔊 TTS: using provider \(fallback.displayName)")
@@ -89,8 +91,9 @@ enum PickySpeechPlaybackProviderFactory {
             let provider = ElevenLabsSpeechPlaybackProvider(
                 configuration: makeElevenLabsTTSConfiguration(settings: settings, environment: environment, secretStore: secretStore)
             )
+            // Paid synthesis is skipped while nobody can hear it.
             let fallback = PickyFallbackSpeechPlaybackProvider(
-                primary: provider,
+                primary: PickyOutputSilenceGatedSpeechPlaybackProvider(paid: provider),
                 fallback: PickySystemSpeechPlaybackProvider()
             )
             print("🔊 TTS: using provider \(fallback.displayName)")

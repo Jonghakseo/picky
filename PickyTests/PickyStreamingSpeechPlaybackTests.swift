@@ -154,6 +154,28 @@ private final class RecordingFallbackProvider: PickySpeechPlaybackProvider {
 }
 
 @MainActor
+private final class FakeOutputSilenceDetector: PickyAudioOutputSilenceDetecting {
+    var silenced = false
+    func isOutputSilenced() -> Bool { silenced }
+}
+
+/// Stands in for the muted timing provider so tests need not wait seconds.
+@MainActor
+private final class InstantSilentProvider: PickySpeechPlaybackProvider {
+    let displayName = "Silent"
+    private(set) var spoken: [String] = []
+    var isSpeaking: Bool { false }
+
+    func speak(_ utterance: String, onFinish: @escaping (Bool) -> Void) -> Bool {
+        spoken.append(utterance)
+        onFinish(true)
+        return true
+    }
+
+    func stopSpeaking() {}
+}
+
+@MainActor
 private func waitForStreamingCondition(
     timeout: TimeInterval = 2,
     _ predicate: @escaping @MainActor () -> Bool
@@ -381,5 +403,58 @@ struct PickyStreamingSpeechPlaybackTests {
         #expect(body["response_format"] == "pcm")
         #expect(body["model"] == "tts-deploy")
         #expect(completions == [true])
+    }
+
+    @MainActor
+    @Test func mutedOutputSendsNoPaidRequestAndStillFinishesEachSentence() async throws {
+        StreamingTTSURLProtocol.reset(chunks: [pcmBytes(480)])
+        let player = FakePCMStreamPlayer()
+        let detector = FakeOutputSilenceDetector()
+        detector.silenced = true
+        let silent = InstantSilentProvider()
+        let gate = PickyOutputSilenceGatedSpeechPlaybackProvider(
+            paid: makeElevenLabsProvider(player: player),
+            silent: silent,
+            detector: detector
+        )
+        let wrapper = PickyFallbackSpeechPlaybackProvider(primary: gate, fallback: PickySystemSpeechPlaybackProvider())
+        #expect(wrapper.supportsIncrementalPlayback)
+
+        var completions: [Bool] = []
+        wrapper.prefetch("두 번째 문장")
+        #expect(wrapper.speak("첫 문장") { completions.append($0) })
+        try await waitForStreamingCondition { completions.count == 1 }
+        try await Task.sleep(nanoseconds: 50_000_000)
+
+        #expect(StreamingTTSURLProtocol.requests.isEmpty)
+        #expect(silent.spoken == ["첫 문장"])
+        #expect(completions == [true])
+
+        // Turning the volume back up makes the next sentence audible again.
+        detector.silenced = false
+        #expect(wrapper.speak("두 번째 문장") { completions.append($0) })
+        try await waitForStreamingCondition { completions.count == 2 }
+
+        #expect(StreamingTTSURLProtocol.requests.count == 1)
+        #expect(silent.spoken == ["첫 문장"])
+        #expect(player.playedBytes == pcmBytes(480))
+        #expect(completions == [true, true])
+    }
+
+    @MainActor
+    @Test func factoryGatesOnlyPaidProviders() throws {
+        var settings = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)
+        let keychain = PickyInMemorySecretStore()
+        keychain.setSecret("key", for: .elevenLabsTTSAPIKey)
+        keychain.setSecret("key", for: .openAITTSAPIKey)
+        keychain.setSecret("key", for: .azureOpenAITTSAPIKey)
+        settings.azureOpenAITTSEndpoint = "https://example.openai.azure.com/openai/deployments/tts/audio/speech?api-version=2025-04-01-preview"
+
+        for selection in [PickyVoiceProviderSelection.elevenLabs, .openai, .azure, .edge] {
+            settings.ttsProvider = selection
+            let provider = PickySpeechPlaybackProviderFactory.makeDefaultProvider(settings: settings, environment: [:], secretStore: keychain)
+            let wrapper = try #require(provider as? PickyFallbackSpeechPlaybackProvider)
+            #expect((wrapper.primary is PickyOutputSilenceGatedSpeechPlaybackProvider) == (selection != .edge), "\(selection)")
+        }
     }
 }

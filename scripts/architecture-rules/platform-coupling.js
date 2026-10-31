@@ -299,6 +299,10 @@ const SWIFT_STATE_EXCEPTIONS = new Map([
     owner: "mac-app",
     reason: "Apps this Mac's user never wants operated; bundle identifiers that only the Mac app's device control executor reads.",
   }],
+  ["settings:ttsSkipWhileMuted", {
+    owner: "mac-app",
+    reason: "Skips desktop speech synthesis while this Mac's audio output is muted; only the Mac app's speech playback reads it, and remote clients never trigger desktop voice.",
+  }],
   ["settings:reviewTimelineHeight", {
     owner: "mac-app",
     reason: "Height of the review window's commit area on this Mac, like reviewSidebarWidth.",

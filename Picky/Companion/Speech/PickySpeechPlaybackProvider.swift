@@ -59,7 +59,6 @@ enum PickySpeechPlaybackProviderFactory {
             let provider = OpenAISpeechPlaybackProvider(
                 configuration: makeOpenAITTSConfiguration(settings: settings, environment: environment, secretStore: secretStore),
                 voice: openAITTSVoice(settings: settings, environment: environment),
-                responseFormat: AzureOpenAIKeychainStore.value(for: "OPENAI_TTS_RESPONSE_FORMAT", environment: environment) ?? "wav",
                 instructions: AzureOpenAIKeychainStore.value(for: "OPENAI_TTS_INSTRUCTIONS", environment: environment),
                 modelName: openAITTSModel(settings: settings, environment: environment)
             )
@@ -75,7 +74,6 @@ enum PickySpeechPlaybackProviderFactory {
             let provider = AzureOpenAISpeechPlaybackProvider(
                 configuration: makeAzureOpenAITTSConfiguration(settings: settings, environment: environment, secretStore: secretStore),
                 voice: azureOpenAITTSVoice(settings: settings, environment: environment),
-                responseFormat: AzureOpenAIKeychainStore.value(for: "AZURE_OPENAI_TTS_RESPONSE_FORMAT", environment: environment) ?? "wav",
                 instructions: AzureOpenAIKeychainStore.value(for: "AZURE_OPENAI_TTS_INSTRUCTIONS", environment: environment),
                 modelName: AzureOpenAIKeychainStore.value(for: "AZURE_OPENAI_TTS_MODEL", environment: environment)
             )

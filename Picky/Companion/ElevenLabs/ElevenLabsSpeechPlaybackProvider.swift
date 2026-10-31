@@ -6,7 +6,6 @@
 //  TTS provider setting is explicitly configured as ElevenLabs.
 //
 
-import AVFoundation
 import Foundation
 
 /// ElevenLabs serves models through different HTTP APIs. Eleven v4 is only
@@ -100,6 +99,26 @@ struct ElevenLabsSpeechConfiguration: Equatable {
         ElevenLabsSpeechEndpoint.forModelID(modelID)
     }
 
+    /// PCM sample rates ElevenLabs streams
+    /// (https://elevenlabs.io/docs/api-reference/text-to-dialogue/stream).
+    /// 44.1kHz requires the Pro tier.
+    private static let streamablePCMSampleRates: Set<Int> = [8_000, 16_000, 22_050, 24_000, 32_000, 44_100, 48_000]
+    static let defaultStreamingSampleRate = 24_000
+
+    /// Playback streams raw PCM, so only a `pcm_<rate>` setting is honored. Any
+    /// other value, including the old `mp3_44100_128` default, uses 24kHz PCM.
+    var streamingSampleRate: Int {
+        let lowered = outputFormat.lowercased()
+        guard lowered.hasPrefix("pcm_"),
+              let rate = Int(lowered.dropFirst("pcm_".count)),
+              Self.streamablePCMSampleRates.contains(rate) else {
+            return Self.defaultStreamingSampleRate
+        }
+        return rate
+    }
+
+    /// The streaming variant of the model's endpoint
+    /// (`/v1/text-to-speech/{voice}/stream` or `/v1/text-to-dialogue/stream`).
     func speechURL() -> URL? {
         guard let voiceID else { return nil }
 
@@ -110,17 +129,18 @@ struct ElevenLabsSpeechConfiguration: Equatable {
                 .appendingPathComponent("v1")
                 .appendingPathComponent("text-to-speech")
                 .appendingPathComponent(voiceID)
+                .appendingPathComponent("stream")
         case .textToDialogue:
-            // POST /v1/text-to-dialogue returns the whole audio file; the voice
-            // travels in the body (`inputs[].voice_id`), not in the path.
+            // The voice travels in the body (`inputs[].voice_id`), not in the path.
             base = baseURL
                 .appendingPathComponent("v1")
                 .appendingPathComponent("text-to-dialogue")
+                .appendingPathComponent("stream")
         }
 
         guard var components = URLComponents(url: base, resolvingAgainstBaseURL: false) else { return nil }
         components.queryItems = [
-            URLQueryItem(name: "output_format", value: outputFormat)
+            URLQueryItem(name: "output_format", value: "pcm_\(streamingSampleRate)")
         ]
         return components.url
     }
@@ -136,7 +156,6 @@ struct ElevenLabsSpeechConfiguration: Equatable {
 enum ElevenLabsSpeechProviderError: LocalizedError {
     case notConfigured(String)
     case invalidEndpoint
-    case emptyResponse
     case httpError(statusCode: Int, body: String)
 
     var errorDescription: String? {
@@ -145,8 +164,6 @@ enum ElevenLabsSpeechProviderError: LocalizedError {
             return message
         case .invalidEndpoint:
             return "Invalid ElevenLabs text-to-speech endpoint."
-        case .emptyResponse:
-            return "ElevenLabs returned an empty audio response."
         case .httpError(let statusCode, let body):
             let trimmedBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmedBody.isEmpty else {
@@ -167,7 +184,7 @@ enum ElevenLabsSpeechProviderError: LocalizedError {
 }
 
 @MainActor
-final class ElevenLabsSpeechPlaybackProvider: NSObject, PickySpeechPlaybackProvider {
+final class ElevenLabsSpeechPlaybackProvider: PickySpeechPlaybackProvider {
     let displayName = "ElevenLabs Text to Speech"
     // Each narration sentence is its own request, so visual narration can
     // reveal each annotation as its sentence starts speaking instead of
@@ -175,143 +192,70 @@ final class ElevenLabsSpeechPlaybackProvider: NSObject, PickySpeechPlaybackProvi
     let supportsIncrementalPlayback = true
 
     var isSpeaking: Bool {
-        isPlaybackInProgress
+        playback.isSpeaking
     }
 
     private let configuration: ElevenLabsSpeechConfiguration
-    private let urlSession: URLSession
-
-    private var speechTask: Task<Void, Never>?
-    private var audioPlayer: AVAudioPlayer?
-    private var onFinish: ((Bool) -> Void)?
-    private var isPlaybackInProgress = false
-    // Warmed audio for upcoming sentences, keyed by trimmed text. Synthesizing
-    // the next sentence during the current one hides the request latency.
-    private var prefetchTasks: [String: Task<Data, Error>] = [:]
-    private static let maxPrefetchEntries = 3
+    private let playback: PickyStreamingSpeechPlayback
 
     init(
         configuration: ElevenLabsSpeechConfiguration = .fromEnvironment(),
-        urlSession: URLSession = .shared
+        urlSession: URLSession = .shared,
+        makePlayer: (() -> any PickyPCMStreamPlaying)? = nil
     ) {
         self.configuration = configuration
-        self.urlSession = urlSession
-        super.init()
+        self.playback = PickyStreamingSpeechPlayback(
+            providerLabel: "ElevenLabs",
+            sampleRate: Double(configuration.streamingSampleRate),
+            urlSession: urlSession,
+            makePlayer: makePlayer,
+            httpError: { ElevenLabsSpeechProviderError.httpError(statusCode: $0, body: $1) }
+        )
     }
 
     @discardableResult
     func speak(_ utterance: String, onFinish: @escaping (Bool) -> Void) -> Bool {
         let trimmedUtterance = utterance.trimmingCharacters(in: .whitespacesAndNewlines)
-        // Reclaim this sentence's warmed audio before stopSpeaking() clears the
-        // cache, so a prefetch in flight is consumed rather than discarded.
-        let prefetched = trimmedUtterance.isEmpty ? nil : prefetchTasks.removeValue(forKey: trimmedUtterance)
-        stopSpeaking()
-
-        guard !trimmedUtterance.isEmpty else { return false }
+        guard !trimmedUtterance.isEmpty else {
+            stopSpeaking()
+            return false
+        }
         guard configuration.isConfigured else {
+            stopSpeaking()
             print("🔊 ElevenLabs TTS not configured: \(configuration.missingConfigurationExplanation ?? "unknown missing configuration")")
             return false
         }
-        guard let speechURL = configuration.speechURL() else {
-            print("🔊 ElevenLabs TTS invalid endpoint for voice: \(configuration.voiceID ?? "<nil>")")
-            return false
-        }
 
-        let requestBody: Data
-        do {
-            requestBody = try Self.encodeRequestBody(
-                text: trimmedUtterance,
-                configuration: configuration
-            )
-        } catch {
-            print("🔊 ElevenLabs TTS request encoding failed: \(error.localizedDescription)")
-            return false
-        }
-
-        isPlaybackInProgress = true
-        self.onFinish = onFinish
-
-        print("🔊 ElevenLabs TTS request — endpoint: \(configuration.endpoint), voice: \(configuration.voiceID ?? "<nil>"), model: \(configuration.modelID), format: \(configuration.outputFormat), chars: \(trimmedUtterance.count), prefetchHit: \(prefetched != nil)")
-
-        speechTask = Task { [configuration, urlSession] in
-            do {
-                let audioData: Data
-                if let prefetched {
-                    audioData = try await prefetched.value
-                } else {
-                    audioData = try await Self.generateSpeechAudio(
-                        requestBody: requestBody,
-                        configuration: configuration,
-                        speechURL: speechURL,
-                        urlSession: urlSession
-                    )
-                }
-                guard !Task.isCancelled else { return }
-                self.playAudioData(audioData)
-            } catch {
-                guard !Task.isCancelled else { return }
-                print("🔊 ElevenLabs TTS failed: \(error.localizedDescription)")
-                self.finishPlayback(didFinish: false)
-            }
-        }
-
-        return true
+        print("🔊 ElevenLabs TTS request — endpoint: \(configuration.endpoint), voice: \(configuration.voiceID ?? "<nil>"), model: \(configuration.modelID), format: pcm_\(configuration.streamingSampleRate), chars: \(trimmedUtterance.count)")
+        return playback.speak(
+            key: trimmedUtterance,
+            request: { [configuration] in try Self.makeRequest(text: trimmedUtterance, configuration: configuration) },
+            onFinish: onFinish
+        )
     }
 
     func prefetch(_ utterance: String) {
         let input = utterance.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !input.isEmpty,
-              prefetchTasks[input] == nil,
-              configuration.isConfigured,
-              let speechURL = configuration.speechURL(),
-              let requestBody = try? Self.encodeRequestBody(text: input, configuration: configuration) else { return }
-        // Bound memory: drop a warmed entry once the cache is full.
-        if prefetchTasks.count >= Self.maxPrefetchEntries, let stale = prefetchTasks.keys.first {
-            prefetchTasks.removeValue(forKey: stale)?.cancel()
-        }
-        prefetchTasks[input] = Task { [configuration, urlSession] in
-            try await Self.generateSpeechAudio(
-                requestBody: requestBody,
-                configuration: configuration,
-                speechURL: speechURL,
-                urlSession: urlSession
-            )
+        guard !input.isEmpty, configuration.isConfigured else { return }
+        playback.prefetch(key: input) { [configuration] in
+            try Self.makeRequest(text: input, configuration: configuration)
         }
     }
 
     func stopSpeaking() {
-        speechTask?.cancel()
-        speechTask = nil
-        audioPlayer?.delegate = nil
-        audioPlayer?.stop()
-        audioPlayer = nil
-        onFinish = nil
-        isPlaybackInProgress = false
-        for task in prefetchTasks.values { task.cancel() }
-        prefetchTasks.removeAll()
+        playback.stop()
     }
 
-    private static func generateSpeechAudio(
-        requestBody: Data,
-        configuration: ElevenLabsSpeechConfiguration,
-        speechURL: URL,
-        urlSession: URLSession
-    ) async throws -> Data {
+    static func makeRequest(text: String, configuration: ElevenLabsSpeechConfiguration) throws -> URLRequest {
+        guard let speechURL = configuration.speechURL() else {
+            throw ElevenLabsSpeechProviderError.invalidEndpoint
+        }
         var request = URLRequest(url: speechURL, timeoutInterval: configuration.requestTimeout)
         request.httpMethod = "POST"
         request.setValue(try configuration.configuredAPIKey(), forHTTPHeaderField: "xi-api-key")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("audio/mpeg", forHTTPHeaderField: "Accept")
-        request.httpBody = requestBody
-
-        let (data, response) = try await urlSession.data(for: request)
-        try validateHTTPResponse(response, data: data)
-
-        guard !data.isEmpty else {
-            throw ElevenLabsSpeechProviderError.emptyResponse
-        }
-
-        return data
+        request.httpBody = try encodeRequestBody(text: text, configuration: configuration)
+        return request
     }
 
     private static func encodeRequestBody(
@@ -336,50 +280,6 @@ final class ElevenLabsSpeechPlaybackProvider: NSObject, PickySpeechPlaybackProvi
         }
     }
 
-    private static func validateHTTPResponse(_ response: URLResponse, data: Data) throws {
-        guard let httpResponse = response as? HTTPURLResponse else { return }
-        guard (200..<300).contains(httpResponse.statusCode) else {
-            throw ElevenLabsSpeechProviderError.httpError(
-                statusCode: httpResponse.statusCode,
-                body: String(data: data, encoding: .utf8) ?? ""
-            )
-        }
-    }
-
-    private func playAudioData(_ audioData: Data) {
-        do {
-            let player = try AVAudioPlayer(data: audioData)
-            player.delegate = self
-            player.prepareToPlay()
-            guard player.play() else {
-                print("🔊 ElevenLabs TTS playback failed: AVAudioPlayer refused to start")
-                finishPlayback(didFinish: false)
-                return
-            }
-            audioPlayer = player
-        } catch {
-            print("🔊 ElevenLabs TTS playback failed: \(error.localizedDescription)")
-            finishPlayback(didFinish: false)
-        }
-    }
-
-    private func finishPlaybackIfActive(playerID: ObjectIdentifier, didFinish: Bool) {
-        guard let active = audioPlayer, ObjectIdentifier(active) == playerID else { return }
-        finishPlayback(didFinish: didFinish)
-    }
-
-    private func finishPlayback(didFinish: Bool) {
-        speechTask?.cancel()
-        speechTask = nil
-        audioPlayer?.delegate = nil
-        audioPlayer = nil
-        isPlaybackInProgress = false
-
-        let finishCallback = onFinish
-        onFinish = nil
-        finishCallback?(didFinish)
-    }
-
     private struct SpeechRequest: Encodable {
         let text: String
         let modelID: String
@@ -390,8 +290,8 @@ final class ElevenLabsSpeechPlaybackProvider: NSObject, PickySpeechPlaybackProvi
         }
     }
 
-    /// Body for POST /v1/text-to-dialogue
-    /// (https://elevenlabs.io/docs/api-reference/text-to-dialogue/convert).
+    /// Body for POST /v1/text-to-dialogue/stream
+    /// (https://elevenlabs.io/docs/api-reference/text-to-dialogue/stream).
     /// Picky speaks with one voice, so the dialogue has a single input.
     private struct DialogueRequest: Encodable {
         let inputs: [DialogueInput]
@@ -410,22 +310,6 @@ final class ElevenLabsSpeechPlaybackProvider: NSObject, PickySpeechPlaybackProvi
         enum CodingKeys: String, CodingKey {
             case text
             case voiceID = "voice_id"
-        }
-    }
-}
-
-extension ElevenLabsSpeechPlaybackProvider: AVAudioPlayerDelegate {
-    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-        let playerID = ObjectIdentifier(player)
-        Task { @MainActor [weak self] in
-            self?.finishPlaybackIfActive(playerID: playerID, didFinish: flag)
-        }
-    }
-
-    nonisolated func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
-        let playerID = ObjectIdentifier(player)
-        Task { @MainActor [weak self] in
-            self?.finishPlaybackIfActive(playerID: playerID, didFinish: false)
         }
     }
 }

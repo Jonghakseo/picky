@@ -1,0 +1,368 @@
+//
+//  PickyStreamingSpeechPlaybackTests.swift
+//  PickyTests
+//
+//  Streamed TTS playback through the real providers, with only the network
+//  (URLProtocol) and the audio output (fake PCM player) replaced.
+//
+
+import Foundation
+import Testing
+@testable import Picky
+
+/// Answers every request with the configured chunks, then finishes or fails.
+private final class StreamingTTSURLProtocol: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var statusCode = 200
+    nonisolated(unsafe) static var chunks: [Data] = []
+    nonisolated(unsafe) static var failsAfterChunks = false
+    nonisolated(unsafe) static var holdsResponse = false
+    nonisolated(unsafe) static weak var pending: StreamingTTSURLProtocol?
+    nonisolated(unsafe) static var requests: [URLRequest] = []
+    nonisolated(unsafe) static var bodies: [Data] = []
+
+    static func reset(statusCode: Int = 200, chunks: [Data] = [], failsAfterChunks: Bool = false, holdsResponse: Bool = false) {
+        self.statusCode = statusCode
+        self.chunks = chunks
+        self.failsAfterChunks = failsAfterChunks
+        self.holdsResponse = holdsResponse
+        pending = nil
+        requests = []
+        bodies = []
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        Self.requests.append(request)
+        Self.bodies.append(request.httpBody ?? Self.read(request.httpBodyStream))
+        if Self.holdsResponse {
+            Self.pending = self
+            return
+        }
+        respond()
+    }
+
+    override func stopLoading() {}
+
+    func respond() {
+        let response = HTTPURLResponse(url: request.url!, statusCode: Self.statusCode, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        for chunk in Self.chunks {
+            client?.urlProtocol(self, didLoad: chunk)
+        }
+        if Self.failsAfterChunks {
+            client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+        } else {
+            client?.urlProtocolDidFinishLoading(self)
+        }
+    }
+
+    private static func read(_ stream: InputStream?) -> Data {
+        guard let stream else { return Data() }
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while stream.hasBytesAvailable {
+            let count = stream.read(&buffer, maxLength: buffer.count)
+            guard count > 0 else { break }
+            data.append(buffer, count: count)
+        }
+        return data
+    }
+
+    static func session() -> URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StreamingTTSURLProtocol.self]
+        return URLSession(configuration: configuration)
+    }
+}
+
+@MainActor
+private final class FakePCMStreamPlayer: PickyPCMStreamPlaying {
+    var sampleRates: [Double] = []
+    var enqueued: [Data] = []
+    var stopCount = 0
+    /// When false, playback "ends" only when the test calls `finishPlayback()`.
+    var finishesImmediately = true
+    private var onPlaybackFinished: (() -> Void)?
+
+    var playedBytes: Data { enqueued.reduce(Data(), +) }
+    var inputFinished = false
+
+    var failsToStart = false
+
+    func start(sampleRate: Double, onFailure: @escaping () -> Void) {
+        sampleRates.append(sampleRate)
+        inputFinished = false
+        if failsToStart { onFailure() }
+    }
+
+    func enqueue(_ samples: Data) {
+        enqueued.append(samples)
+    }
+
+    func finishInput(onPlaybackFinished: @escaping () -> Void) {
+        inputFinished = true
+        if finishesImmediately {
+            onPlaybackFinished()
+        } else {
+            self.onPlaybackFinished = onPlaybackFinished
+        }
+    }
+
+    func stop() {
+        stopCount += 1
+        onPlaybackFinished = nil
+    }
+
+    func finishPlayback() {
+        let callback = onPlaybackFinished
+        onPlaybackFinished = nil
+        callback?()
+    }
+}
+
+/// Fallback stand-in that only records whether it was asked to speak.
+@MainActor
+private final class RecordingFallbackProvider: PickySpeechPlaybackProvider {
+    let displayName = "Recording fallback"
+    let supportsIncrementalPlayback = true
+    private(set) var spoken: [String] = []
+    var isSpeaking: Bool { false }
+
+    func speak(_ utterance: String, onFinish: @escaping (Bool) -> Void) -> Bool {
+        spoken.append(utterance)
+        onFinish(true)
+        return true
+    }
+
+    func stopSpeaking() {}
+}
+
+@MainActor
+private func waitForStreamingCondition(
+    timeout: TimeInterval = 2,
+    _ predicate: @escaping @MainActor () -> Bool
+) async throws {
+    let deadline = Date().addingTimeInterval(timeout)
+    while Date() < deadline {
+        if predicate() { return }
+        try await Task.sleep(nanoseconds: 5_000_000)
+    }
+    Issue.record("Timed out waiting for streaming TTS condition")
+}
+
+@MainActor
+private func makeElevenLabsProvider(player: FakePCMStreamPlayer, outputFormat: String = "mp3_44100_128") -> ElevenLabsSpeechPlaybackProvider {
+    ElevenLabsSpeechPlaybackProvider(
+        configuration: ElevenLabsSpeechConfiguration(apiKey: "el-test-key", voiceID: "voice-ko", outputFormat: outputFormat),
+        urlSession: StreamingTTSURLProtocol.session(),
+        makePlayer: { player }
+    )
+}
+
+private func pcmBytes(_ count: Int, offset: UInt8 = 0) -> Data {
+    Data((0..<count).map { UInt8(truncatingIfNeeded: $0) &+ offset })
+}
+
+@Suite("Streaming TTS playback", .serialized)
+struct PickyStreamingSpeechPlaybackTests {
+    @MainActor
+    @Test func playsEveryStreamedByteInOrderAndFinishesAfterPlayback() async throws {
+        // Odd chunk sizes split 16-bit samples across chunks.
+        let first = pcmBytes(3_001)
+        let second = pcmBytes(1_999, offset: 7)
+        StreamingTTSURLProtocol.reset(chunks: [first, second])
+        let player = FakePCMStreamPlayer()
+        player.finishesImmediately = false
+        let provider = makeElevenLabsProvider(player: player)
+
+        var completions: [Bool] = []
+        #expect(provider.speak("첫 문장입니다.") { completions.append($0) })
+        try await waitForStreamingCondition { player.inputFinished }
+
+        #expect(player.sampleRates == [24_000])
+        #expect(player.playedBytes == first + second)
+        #expect(player.enqueued.allSatisfy { $0.count % 2 == 0 })
+        // Still audible: the download ended but playback has not.
+        #expect(completions.isEmpty)
+        #expect(provider.isSpeaking)
+
+        player.finishPlayback()
+        #expect(completions == [true])
+        #expect(provider.isSpeaking == false)
+    }
+
+    @MainActor
+    @Test func failureBeforeAnyAudioLetsTheFallbackSpeakTheSentence() async throws {
+        StreamingTTSURLProtocol.reset(statusCode: 401, chunks: [Data("{\"detail\":\"invalid key\"}".utf8)])
+        let player = FakePCMStreamPlayer()
+        let fallback = RecordingFallbackProvider()
+        let wrapper = PickyFallbackSpeechPlaybackProvider(primary: makeElevenLabsProvider(player: player), fallback: fallback)
+
+        var completions: [Bool] = []
+        #expect(wrapper.speak("안녕하세요.") { completions.append($0) })
+        try await waitForStreamingCondition { completions.count == 1 }
+
+        #expect(fallback.spoken == ["안녕하세요."])
+        #expect(player.enqueued.isEmpty)
+        #expect(completions == [true])
+    }
+
+    @MainActor
+    @Test func audioOutputThatCannotStartLetsTheFallbackSpeakTheSentence() async throws {
+        StreamingTTSURLProtocol.reset(chunks: [pcmBytes(4_800)])
+        let player = FakePCMStreamPlayer()
+        player.failsToStart = true
+        let fallback = RecordingFallbackProvider()
+        let wrapper = PickyFallbackSpeechPlaybackProvider(primary: makeElevenLabsProvider(player: player), fallback: fallback)
+
+        var completions: [Bool] = []
+        #expect(wrapper.speak("출력 장치가 없어요.") { completions.append($0) })
+        try await waitForStreamingCondition { completions.count == 1 }
+
+        #expect(fallback.spoken == ["출력 장치가 없어요."])
+        #expect(completions == [true])
+    }
+
+    @MainActor
+    @Test func streamCutOffAfterAudioStartedPlaysWhatArrivedWithoutRepeatingInTheFallback() async throws {
+        let partial = pcmBytes(4_800)
+        StreamingTTSURLProtocol.reset(chunks: [partial], failsAfterChunks: true)
+        let player = FakePCMStreamPlayer()
+        let fallback = RecordingFallbackProvider()
+        let wrapper = PickyFallbackSpeechPlaybackProvider(primary: makeElevenLabsProvider(player: player), fallback: fallback)
+
+        var completions: [Bool] = []
+        #expect(wrapper.speak("긴 문장이 중간에 끊깁니다.") { completions.append($0) })
+        try await waitForStreamingCondition { completions.count == 1 }
+
+        #expect(player.playedBytes == partial)
+        #expect(fallback.spoken.isEmpty)
+        #expect(completions == [true])
+    }
+
+    @MainActor
+    @Test func stopDuringStreamSilencesPlaybackWithoutCompletion() async throws {
+        StreamingTTSURLProtocol.reset(chunks: [pcmBytes(4_800)], holdsResponse: true)
+        let player = FakePCMStreamPlayer()
+        let provider = makeElevenLabsProvider(player: player)
+
+        var completions: [Bool] = []
+        #expect(provider.speak("멈출 문장") { completions.append($0) })
+        try await waitForStreamingCondition { StreamingTTSURLProtocol.pending != nil }
+        let stopsBefore = player.stopCount
+
+        provider.stopSpeaking()
+        StreamingTTSURLProtocol.pending?.respond()
+        try await Task.sleep(nanoseconds: 100_000_000)
+
+        #expect(player.stopCount > stopsBefore)
+        #expect(player.enqueued.isEmpty)
+        #expect(completions.isEmpty)
+        #expect(provider.isSpeaking == false)
+    }
+
+    @MainActor
+    @Test func prefetchedSentencePlaysFromItsDownloadWithoutASecondRequest() async throws {
+        let audio = pcmBytes(4_800)
+        StreamingTTSURLProtocol.reset(chunks: [audio])
+        let player = FakePCMStreamPlayer()
+        let provider = makeElevenLabsProvider(player: player)
+
+        provider.prefetch("다음 문장")
+        try await waitForStreamingCondition { StreamingTTSURLProtocol.requests.count == 1 }
+        // Let the prefetch finish downloading before anyone listens to it.
+        try await Task.sleep(nanoseconds: 50_000_000)
+
+        var completions: [Bool] = []
+        #expect(provider.speak("다음 문장") { completions.append($0) })
+        try await waitForStreamingCondition { completions.count == 1 }
+
+        #expect(StreamingTTSURLProtocol.requests.count == 1)
+        #expect(player.playedBytes == audio)
+        #expect(completions == [true])
+    }
+
+    @MainActor
+    @Test func elevenLabsHonorsAPCMOutputFormatAndStreamsOtherwiseAt24kHz() async throws {
+        for (outputFormat, expectedRate) in [("pcm_16000", 16_000), ("mp3_44100_192", 24_000), ("pcm_11025", 24_000)] {
+            StreamingTTSURLProtocol.reset(chunks: [pcmBytes(480)])
+            let player = FakePCMStreamPlayer()
+            let provider = makeElevenLabsProvider(player: player, outputFormat: outputFormat)
+
+            var completions: [Bool] = []
+            #expect(provider.speak("형식 확인") { completions.append($0) })
+            try await waitForStreamingCondition { completions.count == 1 }
+
+            let request = try #require(StreamingTTSURLProtocol.requests.first)
+            #expect(request.url?.query == "output_format=pcm_\(expectedRate)")
+            #expect(player.sampleRates == [Double(expectedRate)])
+        }
+    }
+
+    @MainActor
+    @Test func openAIStreamsPCMPerSentence() async throws {
+        StreamingTTSURLProtocol.reset(chunks: [pcmBytes(480)])
+        let player = FakePCMStreamPlayer()
+        let provider = OpenAISpeechPlaybackProvider(
+            configuration: OpenAIAudioConfiguration(apiKey: "sk-test"),
+            urlSession: StreamingTTSURLProtocol.session(),
+            voice: "coral",
+            instructions: "차분하게",
+            makePlayer: { player }
+        )
+        #expect(provider.supportsIncrementalPlayback)
+        #expect(PickyFallbackSpeechPlaybackProvider(primary: provider, fallback: PickySystemSpeechPlaybackProvider()).supportsIncrementalPlayback)
+
+        var completions: [Bool] = []
+        #expect(provider.speak("오픈에이아이 문장") { completions.append($0) })
+        try await waitForStreamingCondition { completions.count == 1 }
+
+        let request = try #require(StreamingTTSURLProtocol.requests.first)
+        #expect(request.url?.path == "/v1/audio/speech")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer sk-test")
+        let body = try #require(JSONSerialization.jsonObject(with: StreamingTTSURLProtocol.bodies[0]) as? [String: String])
+        #expect(body["response_format"] == "pcm")
+        #expect(body["input"] == "오픈에이아이 문장")
+        #expect(body["voice"] == "coral")
+        #expect(body["instructions"] == "차분하게")
+        #expect(player.sampleRates == [24_000])
+        #expect(completions == [true])
+    }
+
+    @MainActor
+    @Test func azureOpenAIStreamsPCMPerSentence() async throws {
+        StreamingTTSURLProtocol.reset(chunks: [pcmBytes(480)])
+        let player = FakePCMStreamPlayer()
+        let provider = AzureOpenAISpeechPlaybackProvider(
+            configuration: AzureOpenAIAudioConfiguration(
+                endpoint: URL(string: "https://example.openai.azure.com"),
+                apiKey: "azure-key",
+                deploymentName: "tts-deploy",
+                apiVersion: AzureOpenAISpeechPlaybackProvider.defaultAPIVersion
+            ),
+            urlSession: StreamingTTSURLProtocol.session(),
+            voice: "nova",
+            makePlayer: { player }
+        )
+        #expect(provider.supportsIncrementalPlayback)
+
+        provider.prefetch("애저 문장")
+        try await waitForStreamingCondition { StreamingTTSURLProtocol.requests.count == 1 }
+        var completions: [Bool] = []
+        #expect(provider.speak("애저 문장") { completions.append($0) })
+        try await waitForStreamingCondition { completions.count == 1 }
+
+        #expect(StreamingTTSURLProtocol.requests.count == 1)
+        let request = try #require(StreamingTTSURLProtocol.requests.first)
+        #expect(request.url?.path == "/openai/deployments/tts-deploy/audio/speech")
+        #expect(request.value(forHTTPHeaderField: "api-key") == "azure-key")
+        let body = try #require(JSONSerialization.jsonObject(with: StreamingTTSURLProtocol.bodies[0]) as? [String: String])
+        #expect(body["response_format"] == "pcm")
+        #expect(body["model"] == "tts-deploy")
+        #expect(completions == [true])
+    }
+}

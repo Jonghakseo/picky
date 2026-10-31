@@ -47455,6 +47455,57 @@
         }
       }
     },
+    "deviceControl.windowIndicator.externalCaller": {
+      "comment": "Tag on a window being operated, when the request came from outside Picky's sessions (a Pi terminal or a script). Shown before deviceControl.windowIndicator.operating.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pi terminal"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pi 터미널"
+          }
+        }
+      }
+    },
+    "deviceControl.windowIndicator.operating": {
+      "comment": "Tag on the top edge of a window an agent is operating, after the operator's name (Picky, a Pickle title, or Pi terminal). No particle after the name.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Operating"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "조작 중"
+          }
+        }
+      }
+    },
+    "deviceControl.windowIndicator.pickle": {
+      "comment": "Tag on a window a Pickle is operating, when the Pickle has no title yet.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pickle"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pickle"
+          }
+        }
+      }
+    },
     "deviceControl.confirm.continue": {
       "comment": "Option: let the paused step run.",
       "localizations": {
@@ -47468,6 +47519,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "진행"
+          }
+        }
+      }
+    },
+    "deviceControl.activity.operatingOtherTab": {
+      "comment": "Cursor activity chip after picky chrome acted on a tab that is not the one shown in its window. %@ is the browser name, such as Google Chrome.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Operating a background %@ tab"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 다른 탭에서 조작 중"
           }
         }
       }

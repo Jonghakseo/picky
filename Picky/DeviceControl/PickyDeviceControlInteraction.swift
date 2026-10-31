@@ -57,6 +57,11 @@ struct PickyDeviceControlMascotTarget: Equatable, Sendable {
 protocol PickyDeviceControlPresenting: AnyObject {
     func runStarted(appName: String?, totalSteps: Int)
     func stepStarted(number: Int, total: Int, appName: String?)
+    /// An input is about to go to this window: it carries the operated-window mark, naming the caller, until the run ends.
+    func operating(windowID: Int, caller: PickyDeviceControlCaller)
+    /// `picky chrome` acted on the tab with this title (an `indicate` step): the window showing it in front carries
+    /// the mark for a few seconds, and the chip says what was operated. No run is involved.
+    func tabOperated(bundleID: String, appName: String?, pageTitle: String, caller: PickyDeviceControlCaller)
     /// The mascot goes to the target and presses it; the step's action is dispatched when this returns.
     /// Returns at once when nothing can be shown (Reduce Motion, a covered or unknown window) and
     /// never later than two seconds after the call. Returns early when the calling task is cancelled.
@@ -151,7 +156,7 @@ enum PickyDeviceControlFrontRestorePolicy {
     static func restores(op: PickyDeviceControlOp) -> Bool {
         switch op {
         case .click, .set, .type, .key, .menu, .scroll: true
-        case .open, .snapshot, .read, .waitFor, .expect, .confirm, .authorize: false
+        case .open, .snapshot, .read, .waitFor, .expect, .confirm, .authorize, .indicate: false
         }
     }
 

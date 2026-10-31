@@ -6,23 +6,35 @@
 //  cursor activity chip ("<app> operating", n/m), the guide-mode target ring on the element an
 //  input step acts on, and the mascot. The mascot flies to the element, lands at the ring's
 //  bottom-right (the guide buddy anchor), presses, and the executor then dispatches the action.
-//  A success spreads a ripple from the element, a failure shakes the mascot's head.
+//  A success spreads a ripple from the element, a failure shakes the mascot's head. The window an
+//  input goes to, or the window showing the tab `picky chrome` acted on, carries a border and a tag
+//  naming the operator (design 8.11).
 //
 
 import AppKit
 import SwiftUI
 
-/// The chip's content while a run is active.
+/// The chip's content while a run is active, or for a moment after a `picky chrome` command.
 struct PickyDeviceControlActivity: Equatable {
     var appName: String?
     var step: Int
     var total: Int
+    /// Replaces "<app> operating" (a `picky chrome` command on a background tab).
+    var label: String?
+
+    init(appName: String?, step: Int, total: Int, label: String? = nil) {
+        self.appName = appName
+        self.step = step
+        self.total = total
+        self.label = label
+    }
 
     var chipModel: PickyMainActivityChipModel {
         PickyMainActivityChipModel(
             category: .normal,
-            label: appName.map { L10n.t("deviceControl.activity.operating", $0) } ?? L10n.t("deviceControl.activity.operatingGeneric"),
-            detail: "\(step)/\(total)",
+            label: label ?? appName.map { L10n.t("deviceControl.activity.operating", $0) } ?? L10n.t("deviceControl.activity.operatingGeneric"),
+            // `picky chrome` commands come one at a time, with no step count.
+            detail: total > 0 ? "\(step)/\(total)" : nil,
             isRunning: true
         )
     }
@@ -48,6 +60,10 @@ struct PickyDeviceControlPresenterEnvironment {
     /// The ring is hidden at the latest this long after it appeared, in case the step never reports its end.
     var ringHoldLimit: Duration = .seconds(6)
     var sleep: (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    /// An app's windows on screen with their titles, front to back (`picky chrome` finds the tab's window by title).
+    var titledWindows: @MainActor (String) -> [PickyDeviceControlTabWindowMatch.Window] = { PickyDeviceControlWindowOccluders.titledWindows(bundleID: $0) }
+    /// How long a `picky chrome` command keeps its mark and chip; the next command extends it.
+    var tabMarkDuration: Duration = .seconds(4)
 }
 
 @MainActor
@@ -55,6 +71,12 @@ final class PickyDeviceControlPresenter: PickyDeviceControlPresenting {
     private let activity: PickyMainAgentActivityStore
     private let mascot: PickyDeviceControlMascotBridge
     private let environment: PickyDeviceControlPresenterEnvironment
+    private let indicator: PickyDeviceControlWindowIndicating?
+    private let mainAgentName: @MainActor () -> String
+
+    /// A native run owns the chip while it lasts; a `picky chrome` command's chip waits for it to end.
+    private var runIsActive = false
+    private var tabChipTask: Task<Void, Never>?
 
     private var ring: PickyDeviceControlRingShowing?
     private var ringTask: Task<Void, Never>?
@@ -67,15 +89,46 @@ final class PickyDeviceControlPresenter: PickyDeviceControlPresenting {
     init(
         activity: PickyMainAgentActivityStore,
         mascot: PickyDeviceControlMascotBridge,
+        indicator: PickyDeviceControlWindowIndicating? = nil,
+        mainAgentName: @escaping @MainActor () -> String = { PickyMainAgentNamePolicy.defaultName },
         environment: PickyDeviceControlPresenterEnvironment = PickyDeviceControlPresenterEnvironment()
     ) {
         self.activity = activity
         self.mascot = mascot
+        self.indicator = indicator
+        self.mainAgentName = mainAgentName
         self.environment = environment
     }
 
     func runStarted(appName: String?, totalSteps: Int) {
+        runIsActive = true
+        tabChipTask?.cancel()
+        tabChipTask = nil
         activity.setDeviceControl(PickyDeviceControlActivity(appName: appName, step: 0, total: totalSteps))
+    }
+
+    func operating(windowID: Int, caller: PickyDeviceControlCaller) {
+        indicator?.showForRun(windowID: windowID, operatorInfo: PickyDeviceControlOperator.from(caller, mainAgentName: mainAgentName()))
+    }
+
+    func tabOperated(bundleID: String, appName: String?, pageTitle: String, caller: PickyDeviceControlCaller) {
+        let seconds = environment.tabMarkDuration / .seconds(1)
+        let match = PickyDeviceControlTabWindowMatch.match(pageTitle: pageTitle, windows: environment.titledWindows(bundleID))
+        if case .frontTab(let windowID) = match {
+            indicator?.show(windowID: windowID, operatorInfo: PickyDeviceControlOperator.from(caller, mainAgentName: mainAgentName()), for: seconds)
+        }
+        guard !runIsActive else { return }
+        let label = match == .backgroundTab ? L10n.t("deviceControl.activity.operatingOtherTab", appName ?? bundleID) : nil
+        activity.setDeviceControl(PickyDeviceControlActivity(appName: appName, step: 0, total: 0, label: label))
+        tabChipTask?.cancel()
+        let sleep = environment.sleep
+        let duration = environment.tabMarkDuration
+        tabChipTask = Task { @MainActor [weak self] in
+            try? await sleep(duration)
+            guard !Task.isCancelled, let self, !self.runIsActive else { return }
+            self.activity.setDeviceControl(nil)
+            self.tabChipTask = nil
+        }
     }
 
     func stepStarted(number: Int, total: Int, appName: String?) {
@@ -84,7 +137,9 @@ final class PickyDeviceControlPresenter: PickyDeviceControlPresenting {
     }
 
     func runEnded() {
+        runIsActive = false
         activity.setDeviceControl(nil)
+        indicator?.endRun()
         stepHasApproach = false
         if !ringIsFading { hideRing() }
         guard let pointerID = mascot.pointerID else { return }

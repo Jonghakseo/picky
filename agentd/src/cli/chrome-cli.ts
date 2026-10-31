@@ -3,6 +3,7 @@ import {
   CHROME_BUNDLE_ID, CHROME_COMMANDS, chromeConnectGuidance, ChromeEngineError, DAEMON_COMMANDS, ensureDaemon, isChromeConnectFailure,
   runEngine, stopForeignDaemon, UPLOAD_COMMAND,
 } from "../features/chrome/engine.js";
+import { DEVICE_CONTROL_MAX_TITLE_LENGTH } from "../features/device-control/schema.js";
 import { DEVICE_EXIT, deviceExitCode, formatDeviceRunResult, sendDeviceRun } from "./device-control-cli.js";
 
 export { CHROME_COMMANDS } from "../features/chrome/engine.js";
@@ -13,9 +14,40 @@ export { CHROME_COMMANDS } from "../features/chrome/engine.js";
  * `--autoConnect` finds Chrome's channels only. Safari speaks no DevTools protocol; its pages go through picky device. One daemon, Picky's own, holds one DevTools connection that every
  * agent shares; pages are tabs named by id, not native windows. Picky adds only what it owns: which
  * commands are offered (every one that works in the user's Chrome), the daemon's privacy switches, the app's check (every command asks the app first, so the
- * turned-off setting, the block list, and the upload path policy apply; nothing asks the user), and which tabs an
- * answer may name. The engine prints its own results.
+ * turned-off setting, the block list, and the upload path policy apply; nothing asks the user), which tabs an
+ * answer may name, and the mark on the window showing a tab a command acted on (design 8.11). The engine prints its
+ * own results.
  */
+
+/**
+ * Commands that act on the tab they name. After one succeeds, Picky reads that tab's title and the app marks the
+ * window showing it in front (design 8.11). Looks (snapshots, screenshots, network, console, memory) leave no mark.
+ * `select_page` and `close_page` are left out on purpose: select_page only picks the tab for later commands (the next
+ * action marks it), and close_page leaves no tab to find.
+ */
+export const TAB_ACTION_COMMANDS: ReadonlySet<string> = new Set([
+  "click", "click_at", "hover", "fill", "type_text", "press_key", "drag", "handle_dialog", "upload_file", "navigate_page",
+  "evaluate_script", "emulate", "resize_page", "performance_start_trace", "lighthouse_audit", "execute_webmcp_tool",
+  "execute_3p_developer_tool",
+]);
+
+/**
+ * The title of tab `pageId` in the engine's `list_pages --output-format json` answer (`{ pages: [{ id, title }] }`),
+ * or undefined when the answer has no such tab or is not that JSON.
+ */
+export function tabTitle(output: string, pageId: string): string | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(output);
+  } catch {
+    return undefined;
+  }
+  const pages = typeof parsed === "object" && parsed !== null ? (parsed as { pages?: unknown }).pages : undefined;
+  if (!Array.isArray(pages)) return undefined;
+  const tab = pages.find((page: unknown) => typeof page === "object" && page !== null && String((page as { id?: unknown }).id) === pageId) as { title?: unknown } | undefined;
+  const title = typeof tab?.title === "string" ? tab.title.trim() : "";
+  return title ? title.slice(0, DEVICE_CONTROL_MAX_TITLE_LENGTH) : undefined;
+}
 
 /** `input`: the command line is wrong (exit 64). `stopped`: it was fine but could not go on, as when Chrome is unreachable (exit 1). */
 export class ChromeCommandError extends Error {
@@ -271,6 +303,7 @@ export async function executeChromeCommand(command: string, args: string[]): Pro
     );
   }
   const answer = await runEngine([plan.command, ...plan.args], { inherit: false });
+  const markedTitle = await operatedTabTitle(plan, answer.code);
   if (await stopForeignDaemon()) {
     throw new ChromeCommandError(
       "Picky's Chrome connection was lost while the command ran, and the engine started one of its own, so its answer is not shown "
@@ -285,6 +318,40 @@ export async function executeChromeCommand(command: string, args: string[]): Pro
   }));
   if (answer.stderr) process.stderr.write(answer.stderr);
   process.exitCode = answer.code;
+  if (markedTitle !== undefined) await markOperatedTab(markedTitle);
+}
+
+/**
+ * The title of the tab a successful command acted on, read right after it so a navigation shows its new title.
+ * Read-only: unlike evaluate_script, list_pages cannot answer a dialog the command opened. The caller's daemon check
+ * after this covers both engine runs.
+ */
+async function operatedTabTitle(plan: ChromePlan, exitCode: number): Promise<string | undefined> {
+  if (exitCode !== 0 || plan.pageId === undefined || !TAB_ACTION_COMMANDS.has(plan.command)) return undefined;
+  try {
+    const pages = await runEngine(["list_pages", "--output-format", "json"], { inherit: false, timeoutMs: MARK_TIMEOUT_MS });
+    return pages.code === 0 ? tabTitle(pages.stdout, plan.pageId) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The mark is for the user's eyes only, so neither its title lookup nor its request may hold the command's exit for
+ * long. list_pages normally answers in well under 100 ms; each step is bounded to 1 s, so the added time is 2 s at most.
+ */
+const MARK_TIMEOUT_MS = 1_000;
+
+/**
+ * Asks the app to mark the window showing the tab (an `indicate` step). The mark is for the user's eyes only: the
+ * command has run and its answer is printed, so a refusal or a lost connection here changes neither.
+ */
+async function markOperatedTab(title: string): Promise<void> {
+  try {
+    await sendDeviceRun({ steps: [{ op: "indicate", app: CHROME_BUNDLE_ID, title }] }, { timeoutMs: MARK_TIMEOUT_MS });
+  } catch {
+    // Nothing to tell the caller.
+  }
 }
 
 async function ensureDaemonOrFail(): Promise<{ started: boolean }> {

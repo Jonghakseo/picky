@@ -34,6 +34,11 @@ nonisolated enum PickyDeviceControlSystem {
         NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).map { Int($0.processIdentifier) }
     }
 
+    /// The name macOS shows for a running app, or nil when it is not running.
+    static func runningAppName(bundleID: String) -> String? {
+        NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first?.localizedName
+    }
+
     /// Brings one app forward without its other windows. Posts no keyboard or mouse event, so the intervention
     /// watcher cannot take it for the user.
     static func activate(_ app: PickyDeviceControlFrontRestorePolicy.App) {

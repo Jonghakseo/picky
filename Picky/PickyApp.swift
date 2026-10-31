@@ -255,7 +255,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         questionPanel: { [weak self] in self?.companionManager.mainQuestionPanelManager },
         isGuideActive: { [weak self] in self?.companionManager.guideMode.isActive ?? false },
         userSettings: PickyDeviceControlSettingsAccess(read: { [settingsStore] in PickyDeviceControlUserSettings(settingsStore.load()) }),
-        mainQuestions: hudAgentClientRouter.mainQuestions
+        mainQuestions: hudAgentClientRouter.mainQuestions,
+        mainAgentName: { [weak self] in self?.mainAgentIdentity.displayName ?? PickyMainAgentNamePolicy.defaultName }
     )
     /// Bounded, redacted `picky-debug` trace buffer. Always on: it records
     /// metadata about ordinary keyboard/voice input too, not just injected

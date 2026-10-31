@@ -97,7 +97,8 @@ export function chromeEngineScript(env: NodeJS.ProcessEnv = process.env): string
 
 interface EngineRun { code: number; stdout: string; stderr: string }
 
-export function runEngine(args: string[], options: { inherit: boolean }): Promise<EngineRun> {
+/** `timeoutMs` ends a run that takes longer: the child is killed and the run closes with code 124 and what was read. */
+export function runEngine(args: string[], options: { inherit: boolean; timeoutMs?: number }): Promise<EngineRun> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [chromeEngineScript(), ...args, "--sessionId", chromeSessionID()], {
       env: chromeEngineEnv(),
@@ -107,8 +108,16 @@ export function runEngine(args: string[], options: { inherit: boolean }): Promis
     let stderr = "";
     child.stdout?.on("data", (chunk: Buffer) => { stdout += chunk.toString("utf8"); });
     child.stderr?.on("data", (chunk: Buffer) => { stderr += chunk.toString("utf8"); });
-    child.on("error", reject);
-    child.on("close", (code) => resolve({ code: code ?? 1, stdout, stderr }));
+    let timedOut = false;
+    const timer = options.timeoutMs === undefined ? undefined : setTimeout(() => {
+      timedOut = true;
+      child.kill("SIGKILL");
+    }, options.timeoutMs);
+    child.on("error", (error) => { clearTimeout(timer); reject(error); });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      resolve({ code: timedOut ? 124 : code ?? 1, stdout, stderr });
+    });
   });
 }
 

@@ -66,16 +66,21 @@ interface EngineScript {
   statusArgsAfterCommand?: string[];
   /** Every other command fails with this on stderr, exit 1. */
   commandError?: string;
+  /** What a given command prints instead of `output` (and never fails with `commandError`), by command name. */
+  outputs?: Record<string, string>;
+  /** How long a given command waits before it prints, in milliseconds, by command name (a hung engine). */
+  delays?: Record<string, number>;
 }
 
 /** A stand-in engine that records its arguments and privacy switches, so no real Chrome is touched. */
 async function writeEngine(options: EngineScript): Promise<void> {
-  const config = { statusArgs: options.statusArgs === undefined ? ["--viaCli", ...requiredDaemonSwitches()] : options.statusArgs, startFails: options.startFails ?? false, output: options.output ?? null, after: options.statusArgsAfterCommand ?? null, commandError: options.commandError ?? null };
+  const config = { statusArgs: options.statusArgs === undefined ? ["--viaCli", ...requiredDaemonSwitches()] : options.statusArgs, startFails: options.startFails ?? false, output: options.output ?? null, after: options.statusArgsAfterCommand ?? null, commandError: options.commandError ?? null, outputs: options.outputs ?? {}, delays: options.delays ?? {} };
   await writeFile(engineScript, `
 import { appendFileSync, existsSync, unlinkSync, writeFileSync } from "node:fs";
 const config = ${JSON.stringify(config)};
 const args = process.argv.slice(2);
 appendFileSync(${JSON.stringify(engineLog)}, JSON.stringify({ args, stats: process.env.CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS, updates: process.env.CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS }) + "\\n");
+if (config.delays[args[0]]) await new Promise((resolve) => setTimeout(resolve, config.delays[args[0]]));
 const flag = (name) => ${JSON.stringify(engineLog)} + "." + name;
 const running = (pid, daemonArgs) => console.log("chrome-devtools-mcp daemon is running.\\npid=" + pid + " socket=/tmp/s start-date=x version=1.12.0\\nargs=" + JSON.stringify(daemonArgs));
 if (args[0] === "status") {
@@ -93,6 +98,8 @@ if (args[0] === "status") {
   if (existsSync(flag("started"))) unlinkSync(flag("started"));
   writeFileSync(flag("stopped"), "1");
   console.log("stopped");
+} else if (config.outputs[args[0]] !== undefined) {
+  console.log(config.outputs[args[0]]);
 } else {
   writeFileSync(flag("ran"), "1");
   if (config.commandError) { console.error(config.commandError); process.exit(1); }
@@ -125,8 +132,11 @@ async function lastCommand(): Promise<string[] | undefined> {
   return (await engineCalls()).filter((call) => call.args[0] !== "status").at(-1)?.args;
 }
 
-/** A stand-in for the Mac app that answers every device control request: completed, or refused as the app does when the setting is off or Chrome is blocked. */
-async function connectApp(status: "completed" | "refused"): Promise<DeviceControlRequest[]> {
+/**
+ * A stand-in for the Mac app that answers every device control request: completed, or refused as the app does when the
+ * setting is off or Chrome is blocked. A function decides per request, and may leave one unanswered ("none").
+ */
+async function connectApp(answer: "completed" | "refused" | ((request: DeviceControlRequest) => "completed" | "refused" | "none")): Promise<DeviceControlRequest[]> {
   const requests: DeviceControlRequest[] = [];
   const socket = new WebSocket(`ws://127.0.0.1:${port}?token=${TOKEN}`);
   sockets.push(socket);
@@ -136,6 +146,8 @@ async function connectApp(status: "completed" | "refused"): Promise<DeviceContro
     if (event.type === "ack" && event.commandId === "app-register") registered = true;
     if (event.type !== "deviceControlRequested" || !event.request || !event.requestId) return;
     requests.push(event.request);
+    const status = typeof answer === "function" ? answer(event.request) : answer;
+    if (status === "none") return;
     const result: DeviceControlRunResult = status === "completed"
       ? { status, steps: [{ index: 0, op: "authorize", dispatched: false, effect: "confirmed", retrySafe: true, elapsedMs: 1 }] }
       : { status, steps: [{ index: 0, op: "authorize", dispatched: false, effect: "refused", next: "turned_off", retrySafe: true, elapsedMs: 1, detail: "Device control is turned off in Picky settings." }] };
@@ -172,9 +184,73 @@ describe("picky chrome", () => {
     const requests = await connectApp("completed");
     const result = await runChrome(["click", "3", "1_12"]);
     expect(result.code, result.stderr).toBe(0);
+    // The stand-in's list_pages answer is not the engine's JSON, so no tab title is known and no mark is asked for.
     expect(requests.map((request) => request.steps)).toEqual([[{ op: "authorize", app: "com.google.Chrome" }]]);
-    expect(await lastCommand()).toEqual(["click", "3", "1_12", "--sessionId", chromeSessionID({ PICKY_APP_SUPPORT_DIR: appSupportDir })]);
+    expect((await engineCalls()).map((call) => call.args)).toContainEqual(["click", "3", "1_12", "--sessionId", chromeSessionID({ PICKY_APP_SUPPORT_DIR: appSupportDir })]);
   });
+
+  const tabs = JSON.stringify({ pages: [
+    { id: 1, url: "https://mail.example.com/", title: "Inbox - Mail", selected: false },
+    { id: 3, url: "https://www.notion.so/team/roadmap", title: "Roadmap", selected: true },
+  ] });
+
+  it("after a command acts on a tab, asks the app to mark the window showing it, by the tab's title read after the command", async () => {
+    const requests = await connectApp("completed");
+    await writeEngine({ outputs: { list_pages: tabs } });
+    const result = await runChrome(["click", "3", "1_12"]);
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.stdout).toContain("engine ran click");
+    expect(requests.map((request) => request.steps)).toEqual([
+      [{ op: "authorize", app: "com.google.Chrome" }],
+      [{ op: "indicate", app: "com.google.Chrome", title: "Roadmap" }],
+    ]);
+    // The title is read after the command (a navigation changes it), and the daemon check that follows covers both runs.
+    expect((await engineCalls()).map((call) => call.args[0])).toEqual(["status", "click", "list_pages", "status"]);
+    expect((await engineCalls()).find((call) => call.args[0] === "list_pages")?.args.slice(0, 3)).toEqual(["list_pages", "--output-format", "json"]);
+  });
+
+  it("leaves no mark after a look, a failed command, or a command that names no tab", async () => {
+    const requests = await connectApp("completed");
+    await writeEngine({ outputs: { list_pages: tabs } });
+    expect((await runChrome(["take_snapshot", "3"])).code).toBe(0);
+    expect((await runChrome(["new_page", "https://example.com/", "--background"])).code).toBe(0);
+    await writeEngine({ outputs: { list_pages: tabs }, commandError: "Error: No element with uid 1_99" });
+    expect((await runChrome(["click", "3", "1_99"])).code).toBe(1);
+    expect(requests.flatMap((request) => request.steps).map((step) => step.op)).toEqual(["authorize", "authorize", "authorize"]);
+    expect((await engineCalls()).some((call) => call.args[0] === "list_pages")).toBe(false);
+  });
+
+  it("keeps the command's answer and exit code when the app refuses the mark", async () => {
+    const requests = await connectApp((request) => (request.steps[0]?.op === "indicate" ? "refused" : "completed"));
+    await writeEngine({ outputs: { list_pages: tabs } });
+    const result = await runChrome(["fill", "3", "1_4", "hello"]);
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.stdout).toContain("engine ran fill");
+    expect(result.stdout).not.toContain("turned_off");
+    expect(requests.map((request) => request.steps[0]?.op)).toEqual(["authorize", "indicate"]);
+  });
+
+  it("prints the answer and exits 0 within seconds when the title lookup hangs, and asks for no mark", async () => {
+    const requests = await connectApp("completed");
+    await writeEngine({ outputs: { list_pages: tabs }, delays: { list_pages: 20_000 } });
+    const started = Date.now();
+    const result = await runChrome(["click", "3", "1_12"]);
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.stdout).toContain("engine ran click");
+    expect(Date.now() - started).toBeLessThan(10_000);
+    expect(requests.map((request) => request.steps[0]?.op)).toEqual(["authorize"]);
+  }, 20_000);
+
+  it("prints the answer and exits 0 within seconds when the app never answers the mark", async () => {
+    const requests = await connectApp((request) => (request.steps[0]?.op === "indicate" ? "none" : "completed"));
+    await writeEngine({ outputs: { list_pages: tabs } });
+    const started = Date.now();
+    const result = await runChrome(["click", "3", "1_12"]);
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.stdout).toContain("engine ran click");
+    expect(Date.now() - started).toBeLessThan(10_000);
+    expect(requests.map((request) => request.steps[0]?.op)).toEqual(["authorize", "indicate"]);
+  }, 20_000);
 
   it("runs nothing when the app refuses, because Operate apps is off or Chrome is blocked", async () => {
     await connectApp("refused");
@@ -192,7 +268,7 @@ describe("picky chrome", () => {
     const sent = requests[0]?.steps[0] as { files?: string[] } | undefined;
     expect(sent?.files?.length).toBe(1);
     expect(sent?.files?.[0]?.startsWith("/") && sent.files[0].endsWith("/report.pdf")).toBe(true);
-    const engine = (await lastCommand()) ?? [];
+    const engine = (await engineCalls()).find((call) => call.args[0] === "upload_file")?.args ?? [];
     expect(engine.slice(0, 3)).toEqual(["upload_file", "3", "1_4"]);
     expect(engine[3]).toBe(sent?.files?.[0]);
   });

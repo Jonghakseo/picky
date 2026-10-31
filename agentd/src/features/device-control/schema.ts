@@ -49,6 +49,8 @@ const ClickActionSchema = z.enum(["press", "open", "confirm", "show_menu"]);
 const ScrollDirectionSchema = z.enum(["up", "down", "left", "right"]);
 /** At most this many files in one upload step. */
 export const DEVICE_CONTROL_MAX_UPLOAD_FILES = 10;
+/** A page title an `indicate` step carries; longer ones are cut by the sender. */
+export const DEVICE_CONTROL_MAX_TITLE_LENGTH = 1_000;
 const AbsolutePath = nonEmpty.refine((path) => path.startsWith("/"), "files must be absolute paths");
 
 export const DeviceControlStepSchema = z.discriminatedUnion("op", [
@@ -69,6 +71,9 @@ export const DeviceControlStepSchema = z.discriminatedUnion("op", [
   // setting and the block lists, and with files the upload path policy, then answers. It never asks the user
   // (design 8.10).
   z.object({ op: z.literal("authorize"), app: nonEmpty, files: z.array(AbsolutePath).min(1).max(DEVICE_CONTROL_MAX_UPLOAD_FILES).optional() }).strict(),
+  // After picky chrome acted on a tab: the app marks the window showing that tab as being operated, found by the
+  // tab's title (design 8.11). Same checks as authorize; it touches no app and only draws.
+  z.object({ op: z.literal("indicate"), app: nonEmpty, title: z.string().min(1).max(DEVICE_CONTROL_MAX_TITLE_LENGTH) }).strict(),
   // A target scrolls the area it is in; without one, the window scrolls by pages. amount is wheel steps.
   z.object({ op: z.literal("scroll"), target: DeviceControlTargetSchema.optional(), app: nonEmpty.optional(), window: nonEmpty.optional(), direction: ScrollDirectionSchema, amount: z.number().int().min(1).max(20).optional() }).strict()
     .refine((step) => step.target !== undefined || step.app !== undefined, "scroll needs a target or an app"),

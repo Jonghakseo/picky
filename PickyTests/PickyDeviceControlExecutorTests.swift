@@ -254,6 +254,13 @@ struct PickyDeviceControlExecutorTests {
         }
         func stepEnded(succeeded: Bool) { stepResults.append(succeeded); onStepEnded?() }
         func runEnded() { endCount += 1 }
+        /// Windows marked as operated, in order, with the caller each mark names.
+        private(set) var operated: [(windowID: Int, caller: PickyDeviceControlCaller)] = []
+        private(set) var tabs: [(bundleID: String, appName: String?, pageTitle: String, caller: PickyDeviceControlCaller)] = []
+        func operating(windowID: Int, caller: PickyDeviceControlCaller) { operated.append((windowID, caller)) }
+        func tabOperated(bundleID: String, appName: String?, pageTitle: String, caller: PickyDeviceControlCaller) {
+            tabs.append((bundleID, appName, pageTitle, caller))
+        }
     }
 
     final class FakeIntervention: PickyDeviceControlIntervening {
@@ -276,6 +283,8 @@ struct PickyDeviceControlExecutorTests {
 
     final class RunningBox {
         var pids: [String: [Int]] = [:]
+        /// The name macOS shows for a running app, by bundle id.
+        var names: [String: String] = [:]
     }
 
     final class SettingsBox {
@@ -319,6 +328,7 @@ struct PickyDeviceControlExecutorTests {
                 frontApplication: { front.app },
                 mainWindowTitle: { _ in nil },
                 runningPIDs: { [running] bundleID in running.pids[bundleID] ?? [] },
+                runningAppName: { [running] bundleID in running.names[bundleID] },
                 activateApplication: { front.activate($0) },
                 sleep: { clock.seconds += TimeInterval($0.components.seconds) + TimeInterval($0.components.attoseconds) / 1e18 }
             )
@@ -900,6 +910,8 @@ struct PickyDeviceControlExecutorTests {
         #expect(result.status == .completed)
         let menuCalls = h.world.calls.filter { $0.tool == "invoke_menu" }
         #expect(menuCalls.map { $0.args["window_id"] } == [.number(77), .number(78)])
+        // The mark moves to the key window the menu now goes to.
+        #expect(h.presenter.operated.map(\.windowID) == [77, 78])
         #expect(result.steps[0].dispatched && result.steps[0].effect != .refused)
         #expect(h.approver.requests.isEmpty)
     }
@@ -1034,6 +1046,52 @@ struct PickyDeviceControlExecutorTests {
         let click = await h.makeExecutor().run(request([.init(op: .click, target: selector)]))
         #expect(click.steps[0].next == .correctRequest)
         #expect(h.world.calls.isEmpty)
+    }
+
+    /// The window an input goes to carries the operated-window mark naming the caller (design 8.11); looking leaves none.
+    @Test func everyInputMarksTheWindowItGoesToWithTheCallerAndALookMarksNothing() async throws {
+        let h = Harness()
+        let looked = await h.makeExecutor().run(request([snapshotStep]))
+        #expect(looked.status == .completed)
+        #expect(h.presenter.operated.isEmpty)
+        let result = await h.makeExecutor().run(request([
+            snapshotStep, .init(op: .click, target: button()),
+            .init(op: .key, app: FakeCuaWorld.bundleID, combo: "cmd+s"),
+        ], sessionId: "pickle-1"))
+        #expect(result.status == .completed)
+        #expect(h.presenter.operated.map(\.windowID) == [h.world.windowID, h.world.windowID])
+        #expect(h.presenter.operated.allSatisfy { $0.caller.sessionId == "pickle-1" && $0.caller.label == "Release notes" })
+        #expect(h.presenter.endCount == 2)
+    }
+
+    /// picky chrome sends indicate after a command acted on a tab: it is answered at once, like authorize, and hands the
+    /// tab's title and the caller to the presenter, which marks the window showing it.
+    @Test func indicateAnswersAtOnceAndHandsTheTabTitleToThePresenter() async throws {
+        var h = Harness()
+        h.trusted = false
+        h.engineAvailable = false
+        let result = await h.makeExecutor().run(request([.init(op: .indicate, app: "com.google.Chrome", title: "Roadmap")], sessionId: "picky"))
+        #expect(result.status == .completed && result.steps[0].effect == .confirmed)
+        #expect(h.presenter.tabs.map(\.pageTitle) == ["Roadmap"])
+        #expect(h.presenter.tabs.first?.bundleID == "com.google.Chrome" && h.presenter.tabs.first?.caller.sessionId == "picky")
+        #expect(h.world.calls.isEmpty && h.intervention.begins == 0 && h.presenter.started.isEmpty)
+
+        h.userSettings = .init(isEnabled: false)
+        let off = await h.makeExecutor().run(request([.init(op: .indicate, app: "com.google.Chrome", title: "Roadmap")]))
+        #expect(off.status == .refused && off.steps[0].next == .turnedOff)
+        h.userSettings = .init()
+        let untitled = await h.makeExecutor().run(request([.init(op: .indicate, app: "com.google.Chrome", title: " ")]))
+        #expect(untitled.status == .refused && untitled.steps[0].next == .correctRequest)
+        #expect(h.presenter.tabs.count == 1)
+    }
+
+    /// No native run came before, so the engine's app list is empty: the chip names the app by what macOS shows for it.
+    @Test func indicateNamesTheAppByItsRunningNameWhenNoNativeRunListedIt() async throws {
+        let h = Harness()
+        h.running.names["com.google.Chrome"] = "Google Chrome"
+        let result = await h.makeExecutor().run(request([.init(op: .indicate, app: "com.google.Chrome", title: "Roadmap")], sessionId: "picky"))
+        #expect(result.status == .completed)
+        #expect(h.presenter.tabs.map(\.appName) == ["Google Chrome"])
     }
 
     /// picky chrome sends authorize before every command that touches Chrome. It is the settings and block-list

@@ -19,7 +19,7 @@ struct PickyDeviceControlProtocolTests {
         #expect(event.request.caller == .init(surface: .cli, origin: .desktop, sessionId: "pickle-1", label: "Release notes", turn: 3))
         #expect(event.request.limits.maxDurationMs == 60_000)
         #expect(event.request.steps.map(\.op) == [
-            .snapshot, .click, .set, .set, .type, .waitFor, .expect, .read, .key, .menu, .scroll, .open, .authorize, .authorize, .confirm,
+            .snapshot, .click, .set, .set, .type, .waitFor, .expect, .read, .key, .menu, .scroll, .open, .authorize, .authorize, .indicate, .confirm,
         ])
         let steps = event.request.steps
         #expect(steps[0].app == "com.apple.TextEdit" && steps[0].query == "Save" && steps[0].max == 40)
@@ -35,7 +35,8 @@ struct PickyDeviceControlProtocolTests {
         #expect(steps[10].direction == .down && steps[10].amount == 2 && steps[11].app == "com.apple.TextEdit")
         #expect(steps[12].app == "com.google.Chrome" && steps[12].files == ["/Users/me/report.pdf"])
         #expect(steps[13].app == "com.google.Chrome" && steps[13].files == nil)
-        #expect(steps[14].label == "Press Sign up")
+        #expect(steps[14].app == "com.google.Chrome" && steps[14].title == "Roadmap - Notion")
+        #expect(steps[15].label == "Press Sign up")
         #expect(try JSONDecoder().decode(PickyDeviceControlRequest.self, from: JSONEncoder().encode(event.request)) == event.request)
     }
 

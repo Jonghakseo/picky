@@ -20,6 +20,7 @@ describe("device control IR", () => {
       { op: "scroll", target: { ref: "w1:s0000000a:2" }, direction: "down" },
       { op: "authorize", app: "com.google.Chrome", files: ["/Users/me/report.pdf"] },
       { op: "authorize", app: "com.google.Chrome" },
+      { op: "indicate", app: "com.google.Chrome", title: "Roadmap - Notion" },
       { op: "confirm", label: "Go" },
     ];
     for (const step of steps) expect(DeviceControlStepSchema.safeParse(step).success, JSON.stringify(step)).toBe(true);
@@ -36,6 +37,13 @@ describe("device control IR", () => {
     expect(DeviceControlStepSchema.safeParse({ op: "click", target: { ref: "w1:s00000001:1", app: "a" } }).success).toBe(false);
     expect(DeviceControlStepSchema.safeParse({ op: "click", target: { app: "a", role: "slider" } }).success).toBe(false);
     expect(DeviceControlStepSchema.safeParse({ op: "drag", target: { app: "a" } }).success).toBe(false);
+  });
+
+  it("takes an indicate step only with the tab's title, and no window or position the app would have to trust", () => {
+    expect(DeviceControlStepSchema.safeParse({ op: "indicate", app: "com.google.Chrome" }).success).toBe(false);
+    expect(DeviceControlStepSchema.safeParse({ op: "indicate", app: "com.google.Chrome", title: "" }).success).toBe(false);
+    expect(DeviceControlStepSchema.safeParse({ op: "indicate", app: "com.google.Chrome", title: "x".repeat(1_001) }).success).toBe(false);
+    expect(DeviceControlStepSchema.safeParse({ op: "indicate", app: "com.google.Chrome", title: "Plan", window: "Plan" }).success).toBe(false);
   });
 
   it("requires what each step cannot do without", () => {

@@ -98,7 +98,7 @@ async function readStdin(): Promise<string> {
 }
 
 /** Sends one run to the daemon and returns its result. Who is calling comes from the injected session context. */
-export async function sendDeviceRun(input: DeviceControlRunInput): Promise<DeviceControlRunResult> {
+export async function sendDeviceRun(input: DeviceControlRunInput, options?: { timeoutMs?: number }): Promise<DeviceControlRunResult> {
   const callerContext = readOptionalCliCallerContext();
   const connection = await loadCliConnection();
   const event = await sendCommand(connection, {
@@ -106,7 +106,7 @@ export async function sendDeviceRun(input: DeviceControlRunInput): Promise<Devic
     request: input,
     ...(callerContext ? { callerContext } : {}),
   }, {
-    timeoutMs: deviceRunTimeoutMs(input),
+    timeoutMs: options?.timeoutMs ?? deviceRunTimeoutMs(input),
     matchEvent: (event, id) => event.type === "deviceControlResult" && event.commandId === id ? event : null,
   });
   return event.result;

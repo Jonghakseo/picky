@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ChromeCommandError, chromeErrorExitCode, limitTabs, limitTabSections, planChromeCommand } from "./chrome-cli.js";
+import { CHROME_COMMANDS, ChromeCommandError, chromeErrorExitCode, limitTabs, limitTabSections, planChromeCommand, TAB_ACTION_COMMANDS, tabTitle } from "./chrome-cli.js";
 
 // The engine's answer to new_page, close_page, and the like: the command's own text, then every tab (McpResponse.js).
 const AFTER_NEW_PAGE = [
@@ -193,5 +193,20 @@ describe("planChromeCommand", () => {
 
   it("exits 1, not 2, for a run that could not go on", () => {
     expect(chromeErrorExitCode(new ChromeCommandError("could not connect", "stopped"))).toBe(1);
+  });
+});
+
+describe("the operated-tab mark", () => {
+  it("is asked for only after commands picky chrome offers, so an engine rename cannot silently drop it", () => {
+    expect([...TAB_ACTION_COMMANDS].filter((command) => !CHROME_COMMANDS.has(command))).toEqual([]);
+  });
+
+  it("finds the named tab's title in the engine's JSON tab list, and nothing in any other answer", () => {
+    const answer = JSON.stringify({ pages: [{ id: 1, title: "Inbox" }, { id: 3, title: "  Roadmap  " }, { id: 4, title: "" }] });
+    expect(tabTitle(answer, "3")).toBe("Roadmap");
+    expect(tabTitle(answer, "4")).toBeUndefined();
+    expect(tabTitle(answer, "9")).toBeUndefined();
+    expect(tabTitle("## Pages\n3: Roadmap (https://example.com/)", "3")).toBeUndefined();
+    expect(tabTitle(JSON.stringify({ pages: [{ id: 3, title: "x".repeat(1_500) }] }), "3")?.length).toBe(1_000);
   });
 });

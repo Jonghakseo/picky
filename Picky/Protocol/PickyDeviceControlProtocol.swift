@@ -71,15 +71,20 @@ enum PickyDeviceControlTarget: Codable, Equatable, Sendable {
 }
 
 enum PickyDeviceControlOp: String, Codable, Equatable, Sendable {
-    case snapshot, read, waitFor = "wait_for", expect, click, set, type, key, menu, open, confirm, scroll, authorize
+    case snapshot, read, waitFor = "wait_for", expect, click, set, type, key, menu, open, confirm, scroll, authorize, indicate
 
-    /// Operations that send something into another app. Everything else only looks; `authorize` only checks.
+    /// Operations that send something into another app. Everything else only looks; `authorize` only checks, and
+    /// `indicate` only draws Picky's mark on the window another surface operated.
     var isInput: Bool {
         switch self {
         case .click, .set, .type, .key, .menu, .open, .scroll: true
-        case .snapshot, .read, .waitFor, .expect, .confirm, .authorize: false
+        case .snapshot, .read, .waitFor, .expect, .confirm, .authorize, .indicate: false
         }
     }
+
+    /// Steps another Picky surface sends around its own action (`picky chrome`): checked and answered at once, with no
+    /// engine and no run state (design 8.10, 8.11).
+    var isSurfaceCheck: Bool { self == .authorize || self == .indicate }
 }
 
 enum PickyDeviceControlClickAction: String, Codable, Equatable, Sendable {
@@ -113,6 +118,8 @@ struct PickyDeviceControlStep: Codable, Equatable, Sendable {
     var files: [String]?
     var direction: PickyDeviceControlScrollDirection?
     var amount: Int?
+    /// `indicate`: the title of the tab the other surface acted on.
+    var title: String?
 
     init(
         op: PickyDeviceControlOp,
@@ -134,7 +141,8 @@ struct PickyDeviceControlStep: Codable, Equatable, Sendable {
         label: String? = nil,
         files: [String]? = nil,
         direction: PickyDeviceControlScrollDirection? = nil,
-        amount: Int? = nil
+        amount: Int? = nil,
+        title: String? = nil
     ) {
         self.op = op
         self.app = app
@@ -156,6 +164,7 @@ struct PickyDeviceControlStep: Codable, Equatable, Sendable {
         self.files = files
         self.direction = direction
         self.amount = amount
+        self.title = title
     }
 }
 

@@ -46,6 +46,7 @@ final class PickyDeviceControlExecutor {
     private let frontApplication: () -> PickyDeviceControlFrontRestorePolicy.App?
     private let mainWindowTitle: (Int) -> String?
     private let runningPIDs: (String) -> [Int]
+    private let runningAppName: (String) -> String?
     private let activateApplication: (PickyDeviceControlFrontRestorePolicy.App) -> Void
     private let sleep: (Duration) async throws -> Void
 
@@ -78,6 +79,7 @@ final class PickyDeviceControlExecutor {
         frontApplication: @escaping () -> PickyDeviceControlFrontRestorePolicy.App? = PickyDeviceControlSystem.frontApplication,
         mainWindowTitle: @escaping (Int) -> String? = PickyDeviceControlSystem.mainWindowTitle,
         runningPIDs: @escaping (String) -> [Int] = PickyDeviceControlSystem.runningPIDs,
+        runningAppName: @escaping (String) -> String? = PickyDeviceControlSystem.runningAppName,
         activateApplication: @escaping (PickyDeviceControlFrontRestorePolicy.App) -> Void = PickyDeviceControlSystem.activate,
         sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
@@ -94,6 +96,7 @@ final class PickyDeviceControlExecutor {
         self.frontApplication = frontApplication
         self.mainWindowTitle = mainWindowTitle
         self.runningPIDs = runningPIDs
+        self.runningAppName = runningAppName
         self.activateApplication = activateApplication
         self.sleep = sleep
     }
@@ -119,7 +122,7 @@ final class PickyDeviceControlExecutor {
         // A run of authorize steps only checks (picky chrome, design 8.10): it touches no app, so it needs neither
         // Accessibility nor the engine, and it neither waits for another run nor leaves state for the next one. A native
         // run that is busy, or one the user took over from, must not stop `picky chrome` commands.
-        if !request.steps.isEmpty, request.steps.allSatisfy({ $0.op == .authorize }) {
+        if !request.steps.isEmpty, request.steps.allSatisfy(\.op.isSurfaceCheck) {
             return authorizeOnly(request, settings: settings)
         }
         guard activeRun == nil else {
@@ -225,18 +228,31 @@ final class PickyDeviceControlExecutor {
         var results: [PickyDeviceControlStepResult] = []
         for (index, step) in request.steps.enumerated() {
             if let (next, detail) = Self.authorizeRefusal(step) { return refusedAt(index, step, next, detail) }
-            var out = base(step, index)
-            out.effect = .confirmed
-            out.evidence = .verifiedChange
-            out.detail = "Allowed."
-            results.append(out)
+            results.append(surfaceCheckResult(step, index: index, caller: request.caller))
         }
         return PickyDeviceControlRunResult(status: .completed, steps: results, snapshotRefs: nil)
     }
 
-    /// Why an authorize step cannot be allowed, apart from the turned-off setting and the block lists.
+    /// The answer to an allowed authorize or indicate step. `indicate` marks the window showing the tab the other
+    /// surface acted on (design 8.11); nothing is sent to any app.
+    private func surfaceCheckResult(_ step: PickyDeviceControlStep, index: Int, caller: PickyDeviceControlCaller) -> PickyDeviceControlStepResult {
+        var out = base(step, index)
+        out.effect = .confirmed
+        out.evidence = .verifiedChange
+        out.detail = "Allowed."
+        if step.op == .indicate, let app = step.app, let title = step.title {
+            presenter.tabOperated(bundleID: app, appName: displayName(forBundleID: app), pageTitle: title, caller: caller)
+            out.detail = "Shown."
+        }
+        return out
+    }
+
+    /// Why an authorize or indicate step cannot be allowed, apart from the turned-off setting and the block lists.
     private static func authorizeRefusal(_ step: PickyDeviceControlStep) -> (PickyDeviceControlNext, String)? {
-        guard step.app != nil else { return (.correctRequest, "authorize needs an app.") }
+        guard step.app != nil else { return (.correctRequest, "\(step.op.rawValue) needs an app.") }
+        if step.op == .indicate, (step.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return (.correctRequest, "indicate needs the tab's title.")
+        }
         if let files = step.files, !files.isEmpty, let refusal = PickyDeviceControlSafetyPolicy.uploadRefusal(files) {
             return (.blockedTarget, refusal)
         }
@@ -279,7 +295,7 @@ final class PickyDeviceControlExecutor {
             // Chromium pages do not answer accessibility input (plan 2.6); Chrome's are picky chrome's. The authorize
             // check picky chrome sends names Chrome, and `open` only launches the app, which picky chrome needs when
             // Chrome is not running.
-            if step.op != .authorize, step.op != .open, let browser = declaredBundleIDs(step).first(where: PickyDeviceControlSafetyPolicy.browserBundleIDs.contains) {
+            if !step.op.isSurfaceCheck, step.op != .open, let browser = declaredBundleIDs(step).first(where: PickyDeviceControlSafetyPolicy.browserBundleIDs.contains) {
                 return refusedAt(index, step, .correctRequest, Self.browserDetail(browser))
             }
             if step.op == .key {
@@ -365,7 +381,10 @@ final class PickyDeviceControlExecutor {
     }
 
     private func displayName(forBundleID bundleID: String) -> String {
-        knownApps.first(where: { $0.bundleID == bundleID })?.name ?? bundleID.split(separator: ".").last.map(String.init) ?? bundleID
+        // `knownApps` is empty outside a native run, so a `picky chrome` check falls back to the running app's own name.
+        knownApps.first(where: { $0.bundleID == bundleID })?.name
+            ?? runningAppName(bundleID)
+            ?? bundleID.split(separator: ".").last.map(String.init) ?? bundleID
     }
 
     private func appName(for step: PickyDeviceControlStep) -> String? {
@@ -486,7 +505,7 @@ final class PickyDeviceControlExecutor {
         case .open: return try await executeOpen(step, index: index, run: run)
         case .confirm: return try await executeConfirm(step, index: index, run: run)
         case .scroll: return try await executeScroll(step, index: index, run: run)
-        case .authorize: return try await executeAuthorize(step, index: index, run: run)
+        case .authorize, .indicate: return try await executeAuthorize(step, index: index, run: run)
         }
     }
 
@@ -781,6 +800,13 @@ final class PickyDeviceControlExecutor {
 
     // MARK: - Front app
 
+    /// An input is about to go to this window: it carries the operated-window mark (design 8.11), and the user's
+    /// front app is remembered so Picky's step does not leave the target in front.
+    private func beginInput(_ run: Run, op: PickyDeviceControlOp, located: LocatedWindow) {
+        presenter.operating(windowID: located.windowID, caller: run.request.caller)
+        recordFront(run, op: op, located: located)
+    }
+
     /// Remembers the user's front app right before an accessibility input is sent, so Picky's own step does not
     /// leave the target in front for good. Overwrites any earlier record: nothing pending carries over a step.
     private func recordFront(_ run: Run, op: PickyDeviceControlOp, located: LocatedWindow) {
@@ -850,7 +876,7 @@ final class PickyDeviceControlExecutor {
         if let stop = interruptionStop(run), stop.next != .observeBeforeRetry { throw stop }
         try await approachMascot(element: element.frame, window: tracked, run: run)
 
-        recordFront(run, op: step.op, located: tracked.located)
+        beginInput(run, op: step.op, located: tracked.located)
         let outcome = try await dispatching(step, windowID: tracked.located.windowID) { try await perform(step, tracked: tracked, element: element, run: run) }
         return try await finishInput(step, index: index, tracked: tracked, element: element, outcome: outcome, run: run)
     }
@@ -1019,7 +1045,7 @@ final class PickyDeviceControlExecutor {
             tool = "hotkey"
             args["keys"] = .array((combo.modifiers + [key]).map(JSONValue.string))
         }
-        recordFront(run, op: step.op, located: located)
+        beginInput(run, op: step.op, located: located)
         let result = try await dispatching(step, windowID: located.windowID) { try await call(tool, args, run: run) }
         return try await finishInput(step, index: index, tracked: tracked, element: PickyDeviceControlElement(row: -1, role: .window), outcome: ActionOutcome(result: result), run: run)
     }
@@ -1030,7 +1056,7 @@ final class PickyDeviceControlExecutor {
         var tracked = try await readWindow(located, run: run, settle: false)
         if let stop = interruptionStop(run), stop.next != .observeBeforeRetry { throw stop }
         try await approachMascot(element: nil, window: tracked, run: run)
-        recordFront(run, op: step.op, located: located)
+        beginInput(run, op: step.op, located: located)
         var result = try await invokeMenu(step, path: path, located: located, run: run)
         // An app's menu belongs to its key window. The engine names that window when it refuses ours;
         // nothing was sent, so asking again with the window it names is safe. Once only.
@@ -1041,6 +1067,8 @@ final class PickyDeviceControlExecutor {
             if let stop = interruptionStop(run), stop.next != .observeBeforeRetry { throw stop }
             located = keyWindow
             tracked = keyTracked
+            // The mark follows the window the menu goes to now. `beginInput` is not repeated: the front app is already recorded.
+            presenter.operating(windowID: keyWindow.windowID, caller: run.request.caller)
             result = try await invokeMenu(step, path: path, located: located, run: run)
         }
         return try await finishInput(step, index: index, tracked: tracked, element: PickyDeviceControlElement(row: -1, role: .window), outcome: ActionOutcome(result: result), run: run)
@@ -1104,11 +1132,7 @@ final class PickyDeviceControlExecutor {
     /// Picky no longer asks before acting, so a step that gets this far is allowed.
     private func executeAuthorize(_ step: PickyDeviceControlStep, index: Int, run: Run) async throws -> PickyDeviceControlStepResult {
         if let (next, detail) = Self.authorizeRefusal(step) { throw StepStop.refused(next, detail) }
-        var out = base(step, index)
-        out.effect = .confirmed
-        out.evidence = .verifiedChange
-        out.detail = "Allowed."
-        return out
+        return surfaceCheckResult(step, index: index, caller: run.request.caller)
     }
 
     /// Moves the view. A target scrolls the area under it (a wheel at that element);
@@ -1129,7 +1153,7 @@ final class PickyDeviceControlExecutor {
             "direction": .string(direction.rawValue), "amount": .number(Double(amount)),
         ]
         if let element { args["element_token"] = token(tracked, element) } else { args["by"] = .string("page") }
-        recordFront(run, op: step.op, located: tracked.located)
+        beginInput(run, op: step.op, located: tracked.located)
         let outcome = ActionOutcome(result: try await dispatching(step, windowID: tracked.located.windowID) { try await call("scroll", args, run: run) })
         return try await finishInput(step, index: index, tracked: tracked, element: element ?? PickyDeviceControlElement(row: -1, role: .window), outcome: outcome, run: run)
     }

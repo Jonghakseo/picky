@@ -23,6 +23,7 @@ final class PickyDeviceControlCoordinator {
         isGuideActive: @escaping () -> Bool = { false },
         userSettings: PickyDeviceControlSettingsAccess = .standard,
         mainQuestions: PickyDeviceControlMainQuestionAsking? = nil,
+        mainAgentName: @escaping @MainActor () -> String = { PickyMainAgentNamePolicy.defaultName },
         process: PickyCuaDriverProcess? = nil
     ) {
         let process = process ?? PickyCuaDriverProcess()
@@ -32,7 +33,12 @@ final class PickyDeviceControlCoordinator {
         executor = PickyDeviceControlExecutor(
             engine: process,
             approver: approval,
-            presenter: PickyDeviceControlPresenter(activity: activity, mascot: mascot ?? PickyDeviceControlMascotBridge()),
+            presenter: PickyDeviceControlPresenter(
+                activity: activity,
+                mascot: mascot ?? PickyDeviceControlMascotBridge(),
+                indicator: PickyDeviceControlWindowIndicatorController(),
+                mainAgentName: mainAgentName
+            ),
             intervention: PickyDeviceControlInterventionMonitor(),
             isEngineAvailable: { [process] in process.isEngineAvailable },
             isGuideActive: isGuideActive,

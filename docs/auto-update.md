@@ -24,7 +24,7 @@ authenticated archive (`docs/private-distribution-migration.md`).
 | UX                | Hub dashboard update card only; Picky implements `SPUUserDriver` and never shows Sparkle's windows |
 | alpha builds      | `SPUUpdater` is **not** started — trusted sideload testers update manually via the next internal alpha zip/package |
 | Settings entry    | `CompanionPanelStatusView` adds an **Updates** section with a read-only channel    |
-| Menu entry        | `Check for Updates…` in the app menu commands                                      |
+| Menu entry        | App menu item that runs the shared update button action; its title follows that action (`Check for Updates…`, `Install Update`, `Update and Restart`, `What's New`) |
 
 References:
 - Sparkle 2 API: <https://sparkle-project.github.io/documentation/api-reference/>
@@ -102,9 +102,15 @@ the controller and its tests stay Sparkle-free. UX draft:
 | A requested check found nothing | Up to date (clears after 8 s) | — |
 
 - The relaunch answer is never given on Picky's own: the driver holds Sparkle's
-  reply block and calls `confirmReadyUpdateInstall`, which asks when any Pickle
-  is `running` or `queued`. Cancelling leaves the card on **Update and
-  Restart**; the archive stays on disk and Sparkle still installs it on quit.
+  reply block and calls `confirmReadyUpdateInstall`. When the download the
+  user started finishes, it always asks before relaunching. Pressing **Update
+  and Restart** asks only when a Pickle is `running`, `queued`, or waiting on a
+  question. Cancelling leaves the card on **Update and Restart**; the archive
+  stays on disk and Sparkle still installs it on quit.
+- The Hub sidebar, Settings, and app-menu update buttons share one action and
+  label it by what a press does: **Check for updates** reads the feed only,
+  **Install Update** appears once a newer version is known, then **Update and
+  Restart**.
   On restart agentd reloads saved conversations and reattaches or blocks
   interrupted Pickles.
 - Information-only appcast items (`informationOnlyUpdate`) are never

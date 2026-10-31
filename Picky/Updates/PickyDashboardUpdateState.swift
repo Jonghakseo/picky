@@ -175,6 +175,18 @@ struct PickyDashboardUpdateState: Equatable {
         case openReleaseNotes
     }
 
+    /// Localization key for the shared update button. The label names what a
+    /// press does, so a button that installs never reads "Check for updates".
+    /// A disabled button (nil action) keeps the check label.
+    static func buttonTitleKey(for action: UpdateButtonAction?, inMenu: Bool = false) -> String {
+        switch action {
+        case .startUpdate: return "hub.update.button.install"
+        case .installReadyUpdate: return "hub.dashboard.update.install"
+        case .openReleaseNotes: return "hub.dashboard.update.releaseNotes"
+        case .checkForUpdates, nil: return inMenu ? "menu.checkUpdates" : "hub.settings.checkUpdates.action"
+        }
+    }
+
     /// What the update buttons do, or nil to disable them. Once Sparkle holds
     /// a downloaded update it keeps `canCheckForUpdates` false until quit, so
     /// the install action does not depend on it.
@@ -216,7 +228,22 @@ struct PickyUpdateRestartImpact: Equatable {
     var waitingQuestionCount: Int
 }
 
+/// What led to the install confirmation.
+enum PickyUpdateInstallTrigger: Equatable {
+    /// The download the user started has finished. The press that started it
+    /// may be minutes old, so the relaunch always asks first.
+    case downloadFinished
+    /// The user pressed "Update and Restart", which names the relaunch.
+    case userPressedInstall
+}
+
 enum PickyUpdateRestartPolicy {
+    /// Whether to ask before relaunching. A relaunch that interrupts Pickles
+    /// always asks; otherwise only one the user did not just request does.
+    static func requiresConfirmation(trigger: PickyUpdateInstallTrigger, impact: PickyUpdateRestartImpact) -> Bool {
+        impact.interruptedPickleCount > 0 || trigger == .downloadFinished
+    }
+
     /// A relaunch stops a running or queued response, and cancels a question
     /// that waits for the user's answer. Idle, blocked, and finished Pickles,
     /// including a new Pickle that waits for its first message, resume from

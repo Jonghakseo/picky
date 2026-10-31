@@ -275,8 +275,8 @@ struct PickyUpdaterControllerFlowTests {
     @Test func relaunchWaitsForTheHostConfirmationAndStaysInstallable() {
         let engine = FakeUpdaterEngine()
         let controller = makeController(engine: engine, defaults: makeDefaults())
-        var confirmations = 0
-        controller.confirmReadyUpdateInstall = { confirmations += 1 }
+        var triggers: [PickyUpdateInstallTrigger] = []
+        controller.confirmReadyUpdateInstall = { triggers.append($0) }
 
         controller.startUpdate()
         controller.updateDriver(
@@ -287,10 +287,14 @@ struct PickyUpdaterControllerFlowTests {
         var relaunchReplies: [PickyUpdateReply] = []
         controller.updateDriverIsReadyToRelaunch { relaunchReplies.append($0) }
         // Confirmation is asked for, and nothing is installed until it returns.
-        #expect(confirmations == 1)
+        #expect(triggers == [.downloadFinished])
         #expect(relaunchReplies.isEmpty)
         #expect(controller.dashboardUpdate.card == .ready)
         #expect(controller.updateButtonAction == .installReadyUpdate)
+
+        // Pressing the button that names the restart reports that it asked.
+        controller.runUpdateButtonAction()
+        #expect(triggers == [.downloadFinished, .userPressedInstall])
 
         // The user cancelled, then accepted from the card later.
         controller.installReadyUpdateNow()
@@ -298,6 +302,45 @@ struct PickyUpdaterControllerFlowTests {
         #expect(controller.dashboardUpdate.card == .installing)
         controller.installReadyUpdateNow()
         #expect(relaunchReplies == [.install])
+    }
+
+    /// The shared update button installs once an update is known, so its label
+    /// must say so instead of "Check for updates" (field report: the app quit
+    /// to update after a press labeled as a check).
+    @Test func updateButtonLabelNamesWhatThePressDoes() {
+        let engine = FakeUpdaterEngine()
+        let controller = makeController(engine: engine, defaults: makeDefaults())
+        controller.confirmReadyUpdateInstall = { _ in }
+        #expect(controller.updateButtonTitleKey == "hub.settings.checkUpdates.action")
+
+        controller.informationCheckDidFind(
+            PickyUpdateCandidate(version: "0.9.1", releaseNotesURL: nil, isAlreadyDownloaded: false, isInformationOnly: false)
+        )
+        #expect(controller.updateButtonTitleKey == "hub.update.button.install")
+
+        controller.startUpdate()
+        controller.updateDriver(
+            didFind: PickyUpdateCandidate(version: "0.9.1", releaseNotesURL: nil, isAlreadyDownloaded: false, isInformationOnly: false),
+            reply: { _ in }
+        )
+        controller.updateDriverIsReadyToRelaunch { _ in }
+        #expect(controller.updateButtonTitleKey == "hub.dashboard.update.install")
+        #expect(PickyDashboardUpdateState.buttonTitleKey(for: .checkForUpdates, inMenu: true) == "menu.checkUpdates")
+        #expect(PickyDashboardUpdateState.buttonTitleKey(for: .installReadyUpdate, inMenu: true) == "hub.dashboard.update.install")
+    }
+
+    /// A finished download never relaunches without asking, even with no Pickle
+    /// running; "Update and Restart" asks only when Pickles would be cut off.
+    @Test func relaunchAsksUnlessTheUserJustPressedRestartWithNothingRunning() {
+        let idle = PickyUpdateRestartImpact(interruptedPickleCount: 0, waitingQuestionCount: 0)
+        let busy = PickyUpdateRestartImpact(interruptedPickleCount: 1, waitingQuestionCount: 0)
+
+        #expect(PickyUpdateRestartPolicy.requiresConfirmation(trigger: .downloadFinished, impact: idle))
+        #expect(PickyUpdateRestartPolicy.requiresConfirmation(trigger: .downloadFinished, impact: busy))
+        #expect(!PickyUpdateRestartPolicy.requiresConfirmation(trigger: .userPressedInstall, impact: idle))
+        #expect(PickyUpdateRestartPolicy.requiresConfirmation(trigger: .userPressedInstall, impact: busy))
+        #expect(PickyHubUpdateInstallConfirmation.confirmationTitle(for: idle) == L10n.t("hub.dashboard.update.confirmRestart.title"))
+        #expect(PickyHubUpdateInstallConfirmation.confirmationMessage(for: idle) == L10n.t("hub.dashboard.update.confirmRestart.message"))
     }
 
     @Test func updatesSparkleAlreadyHoldsAreShownInsteadOfInstalledSilently() {

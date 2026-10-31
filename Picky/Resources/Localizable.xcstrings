@@ -21488,13 +21488,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Check now"
+            "value": "New version"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "지금 확인"
+            "value": "새 버전"
           }
         }
       }
@@ -21504,13 +21504,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Look for an available update now."
+            "value": "Check for a new version, and install it once Picky finds one."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "새 업데이트가 있는지 지금 확인해요."
+            "value": "새 버전이 있는지 확인하고, 찾은 버전을 설치해요."
           }
         }
       }
@@ -48877,6 +48877,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "기본"
+          }
+        }
+      }
+    },
+    "hub.update.button.install": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install Update"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "업데이트 설치"
+          }
+        }
+      }
+    },
+    "hub.dashboard.update.confirmRestart.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restart Picky to install the update?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "재시작해서 업데이트를 설치할까요?"
+          }
+        }
+      }
+    },
+    "hub.dashboard.update.confirmRestart.message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The download is complete. If you don't restart now, the update installs the next time you quit Picky."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다운로드가 끝났어요. 지금 재시작하지 않으면 다음에 Picky를 종료할 때 설치돼요."
           }
         }
       }

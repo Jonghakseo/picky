@@ -48,9 +48,10 @@ final class PickyUpdaterController: NSObject, ObservableObject {
     /// child with `ENOENT: uv_cwd`. Hosts hook this closure to stop the daemon
     /// before Sparkle swaps the bundle. See docs/auto-update.md.
     var willRelaunchApplication: (@MainActor () -> Void)?
-    /// Set by the host to confirm before the relaunch interrupts Pickles
-    /// mid-response. Without it the update installs as soon as it is ready.
-    var confirmReadyUpdateInstall: (@MainActor () -> Void)?
+    /// Set by the host to confirm before the relaunch. The trigger tells it
+    /// whether the user just asked for the relaunch or a download finished.
+    /// Without it the update installs as soon as it is ready.
+    var confirmReadyUpdateInstall: (@MainActor (PickyUpdateInstallTrigger) -> Void)?
 
     private enum CheckIntent {
         /// Picky's own timer: information only, no card unless something is found.
@@ -160,12 +161,17 @@ final class PickyUpdaterController: NSObject, ObservableObject {
 
     var canRunUpdateButtonAction: Bool { updateButtonAction != nil }
 
+    /// Label for the shared update button in the Hub and Settings.
+    var updateButtonTitleKey: String {
+        PickyDashboardUpdateState.buttonTitleKey(for: updateButtonAction)
+    }
+
     /// Shared action for the dashboard card, Hub sidebar, Settings, and app menu.
     func runUpdateButtonAction() {
         switch updateButtonAction {
         case .checkForUpdates: startCheck(intent: .userInformation)
         case .startUpdate: startUpdate()
-        case .installReadyUpdate: confirmInstallDownloadedUpdate()
+        case .installReadyUpdate: confirmInstallDownloadedUpdate(trigger: .userPressedInstall)
         case .openReleaseNotes: openReleaseNotes()
         case nil: break
         }
@@ -183,12 +189,12 @@ final class PickyUpdaterController: NSObject, ObservableObject {
     }
 
     /// Asks the host before the relaunch, then installs the downloaded update.
-    func confirmInstallDownloadedUpdate() {
+    func confirmInstallDownloadedUpdate(trigger: PickyUpdateInstallTrigger) {
         guard let confirm = confirmReadyUpdateInstall else {
             installReadyUpdateNow()
             return
         }
-        confirm()
+        confirm(trigger)
     }
 
     /// Final step: tell Sparkle to install and relaunch.
@@ -327,6 +333,7 @@ final class PickyUpdaterController: NSObject, ObservableObject {
 extension PickyUpdaterController: NSMenuItemValidation {
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         guard menuItem.action == #selector(runUpdateButtonAction(_:)) else { return true }
+        menuItem.title = L10n.t(PickyDashboardUpdateState.buttonTitleKey(for: updateButtonAction, inMenu: true))
         return canRunUpdateButtonAction
     }
 }
@@ -470,7 +477,7 @@ extension PickyUpdaterController: PickyUpdateUserDriverHost {
     func updateDriverIsReadyToRelaunch(reply: @escaping (PickyUpdateReply) -> Void) {
         relaunchReply = reply
         dashboardUpdate.readyToRelaunch(version: nil)
-        confirmInstallDownloadedUpdate()
+        confirmInstallDownloadedUpdate(trigger: .downloadFinished)
     }
 
     func updateDriverDidStartInstalling(retryTerminatingApplication: @escaping () -> Void) {

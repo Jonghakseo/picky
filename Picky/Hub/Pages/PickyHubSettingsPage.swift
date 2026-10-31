@@ -643,7 +643,7 @@ private struct PickyHubGeneralControls: View {
                     .labelsHidden().toggleStyle(.switch).tint(PickyHubTheme.Colors.action)
                 }
                 PickyHubSettingsRow(title: "hub.settings.checkUpdates", detail: "hub.settings.checkUpdates.detail", showsDivider: false) {
-                    PickyHubButton(title: "hub.settings.checkUpdates.action", role: .secondary, isEnabled: updaterController.canRunUpdateButtonAction, action: updaterController.runUpdateButtonAction)
+                    PickyHubButton(title: updaterController.updateButtonTitleKey, role: .secondary, isEnabled: updaterController.canRunUpdateButtonAction, action: updaterController.runUpdateButtonAction)
                 }
             }
         }

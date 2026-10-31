@@ -115,6 +115,10 @@ struct CompanionPanelSettingsView: View {
             // Only the voice owner may fold its private drafts into settings.
             commitVoiceField()
         }
+        .onChange(of: viewModel.settings.ttsSkipWhileMuted) { _, _ in
+            guard owns(.ttsEnabled) else { return }
+            commitVoiceField()
+        }
         .onChange(of: viewModel.settings.disabledBuiltinTools) { _, _ in
             guard owns(.disabledBuiltinTools) else { return }
             saveImmediately(for: .builtinTools)
@@ -456,12 +460,25 @@ struct CompanionPanelSettingsView: View {
                         ? AnyView(openMacOSSpeechSettingsButton) : nil
                 )
                 if showsTTSProviderFields {
-                    PickyHubSettingsRowContent(showsDivider: false) {
+                    PickyHubSettingsRowContent(showsDivider: showsSkipWhileMutedToggle) {
                         ttsProviderFields
                     }
                 }
+                if showsSkipWhileMutedToggle {
+                    toggleRow(
+                        "settings.voice.tts.skipWhileMuted",
+                        detail: "settings.voice.tts.skipWhileMuted.detail",
+                        isOn: $viewModel.settings.ttsSkipWhileMuted,
+                        showsDivider: false
+                    )
+                }
             }
         }
+    }
+
+    /// Only the paid providers check for mute; Edge and macOS Speech are free.
+    private var showsSkipWhileMutedToggle: Bool {
+        viewModel.settings.ttsEnabled && [.azure, .openai, .elevenLabs].contains(viewModel.settings.ttsProvider)
     }
 
     private var showsTTSProviderFields: Bool {

@@ -564,6 +564,9 @@ struct PickySettings: Codable, Equatable {
     var ttsProvider: PickyVoiceProviderSelection
     /// When false, Picky still shows text replies but skips spoken TTS playback.
     var ttsEnabled: Bool
+    /// When true, paid TTS providers (ElevenLabs, OpenAI, Azure) skip synthesis
+    /// while the Mac's output is muted. Off by default.
+    var ttsSkipWhileMuted: Bool
     /// Selected Microsoft Edge Read Aloud voice when `.edge` is the TTS provider.
     /// This has no effect until the user explicitly selects Edge TTS.
     var edgeTTSVoice: String
@@ -790,6 +793,7 @@ struct PickySettings: Codable, Equatable {
         sttProvider: PickyVoiceProviderSelection = .local,
         ttsProvider: PickyVoiceProviderSelection = .local,
         ttsEnabled: Bool = true,
+        ttsSkipWhileMuted: Bool = false,
         edgeTTSVoice: String = "ko-KR-SunHiNeural",
         disabledBuiltinTools: Set<PickyBuiltinTool> = [],
         deviceControlBlockedBundleIDs: [String] = [],
@@ -875,6 +879,7 @@ struct PickySettings: Codable, Equatable {
         self.sttProvider = sttProvider
         self.ttsProvider = ttsProvider
         self.ttsEnabled = ttsEnabled
+        self.ttsSkipWhileMuted = ttsSkipWhileMuted
         self.edgeTTSVoice = edgeTTSVoice
         self.disabledBuiltinTools = disabledBuiltinTools
         self.deviceControlBlockedBundleIDs = deviceControlBlockedBundleIDs
@@ -986,6 +991,7 @@ struct PickySettings: Codable, Equatable {
             sttProvider: .local,
             ttsProvider: .local,
             ttsEnabled: true,
+            ttsSkipWhileMuted: false,
             edgeTTSVoice: "ko-KR-SunHiNeural",
             disabledBuiltinTools: [],
             azureOpenAIEndpoint: "",
@@ -1120,6 +1126,7 @@ struct PickySettings: Codable, Equatable {
         case sttProvider
         case ttsProvider
         case ttsEnabled
+        case ttsSkipWhileMuted
         case edgeTTSVoice
         case disabledBuiltinTools
         case deviceControlBlockedBundleIDs
@@ -1210,6 +1217,7 @@ struct PickySettings: Codable, Equatable {
         sttProvider = try container.decodeIfPresent(PickyVoiceProviderSelection.self, forKey: .sttProvider) ?? defaults.sttProvider
         ttsProvider = try container.decodeIfPresent(PickyVoiceProviderSelection.self, forKey: .ttsProvider) ?? defaults.ttsProvider
         ttsEnabled = try container.decodeIfPresent(Bool.self, forKey: .ttsEnabled) ?? defaults.ttsEnabled
+        ttsSkipWhileMuted = try container.decodeIfPresent(Bool.self, forKey: .ttsSkipWhileMuted) ?? defaults.ttsSkipWhileMuted
         edgeTTSVoice = try container.decodeIfPresent(String.self, forKey: .edgeTTSVoice) ?? defaults.edgeTTSVoice
         let rawDisabled = try container.decodeIfPresent([String].self, forKey: .disabledBuiltinTools) ?? []
         disabledBuiltinTools = Set(rawDisabled.compactMap(PickyBuiltinTool.init(rawValue:)))

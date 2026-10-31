@@ -47189,6 +47189,38 @@
         }
       }
     },
+    "settings.voice.tts.skipWhileMuted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip speech while the Mac is muted"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac이 음소거일 때 음성 만들지 않기"
+          }
+        }
+      }
+    },
+    "settings.voice.tts.skipWhileMuted.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While the Mac is muted, Picky doesn't request speech, so you aren't charged for it. Turning the volume down to 0 doesn't count as muted."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "음소거 중에는 음성을 요청하지 않아 요금이 나가지 않아요. 볼륨만 0으로 내린 경우는 그대로 요청해요."
+          }
+        }
+      }
+    },
     "settings.voice.tts.toggle": {
       "localizations": {
         "en": {

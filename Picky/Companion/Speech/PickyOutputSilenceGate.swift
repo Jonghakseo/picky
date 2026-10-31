@@ -2,37 +2,33 @@
 //  PickyOutputSilenceGate.swift
 //  Picky
 //
-//  Skips paid speech synthesis while the Mac's output is muted or at zero
-//  volume. Nobody can hear the reply, so the ElevenLabs, OpenAI, or Azure
+//  Skips paid speech synthesis while the Mac's output is muted (opt-in, off by
+//  default). Nobody can hear the reply, so the ElevenLabs, OpenAI, or Azure
 //  request would only cost money. Narration still advances sentence by
 //  sentence on silent timing, so cursor bubbles and annotations behave as
 //  they do with spoken replies turned off.
 //
 
-import AudioToolbox
 import CoreAudio
 import Foundation
 
 @MainActor
 protocol PickyAudioOutputSilenceDetecting {
-    /// True only when the default output device reports mute or zero volume.
-    /// A device that reports neither (many Bluetooth, USB, and HDMI outputs)
-    /// counts as audible, so a wrong guess never silences a reply.
+    /// True only when the default output device reports that it is muted.
+    /// Zero volume is deliberately not treated as silent: Multi-Output,
+    /// aggregate, and virtual devices may report a volume of 0 while still
+    /// playing, and a wrong guess would silence replies the user can hear.
+    /// A device without a mute property counts as audible.
     func isOutputSilenced() -> Bool
 }
 
-/// Reads the default output device's mute flag and main volume through
-/// CoreAudio. Each check is a few property reads, cheap enough per sentence.
+/// Reads the default output device's mute flag through CoreAudio. Each check
+/// is a few property reads (about 0.24ms measured), cheap enough per sentence.
 struct PickyCoreAudioOutputSilenceDetector: PickyAudioOutputSilenceDetecting {
     func isOutputSilenced() -> Bool {
         guard let device = Self.defaultOutputDevice() else { return false }
-        if let muted = Self.readUInt32(device, selector: kAudioDevicePropertyMute), muted != 0 {
-            return true
-        }
-        if let volume = Self.readFloat32(device, selector: kAudioHardwareServiceDeviceProperty_VirtualMainVolume), volume <= 0 {
-            return true
-        }
-        return false
+        guard let muted = Self.readUInt32(device, selector: kAudioDevicePropertyMute) else { return false }
+        return muted != 0
     }
 
     private static func defaultOutputDevice() -> AudioObjectID? {
@@ -64,19 +60,10 @@ struct PickyCoreAudioOutputSilenceDetector: PickyAudioOutputSilenceDetecting {
         guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value) == noErr else { return nil }
         return value
     }
-
-    private static func readFloat32(_ device: AudioObjectID, selector: AudioObjectPropertySelector) -> Float32? {
-        var address = outputAddress(selector)
-        guard AudioObjectHasProperty(device, &address) else { return nil }
-        var value: Float32 = 0
-        var size = UInt32(MemoryLayout<Float32>.size)
-        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value) == noErr else { return nil }
-        return value
-    }
 }
 
 /// Wraps a paid provider. Each sentence checks the output when it starts, so
-/// raising the volume mid-reply makes the next sentence audible again; a
+/// unmuting mid-reply makes the next sentence audible again; a
 /// sentence that started silent stays silent.
 @MainActor
 final class PickyOutputSilenceGatedSpeechPlaybackProvider: PickySpeechPlaybackProvider {

@@ -267,8 +267,7 @@ struct ElevenLabsSpeechPlaybackProviderTests {
         )
 
         let wrapper = try #require(provider as? PickyFallbackSpeechPlaybackProvider)
-        let gate = try #require(wrapper.primary as? PickyOutputSilenceGatedSpeechPlaybackProvider)
-        #expect(gate.paid is ElevenLabsSpeechPlaybackProvider)
+        #expect(wrapper.primary is ElevenLabsSpeechPlaybackProvider)
         #expect(wrapper.fallback is PickySystemSpeechPlaybackProvider)
     }
 }

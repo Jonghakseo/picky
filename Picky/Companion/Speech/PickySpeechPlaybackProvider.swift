@@ -62,9 +62,8 @@ enum PickySpeechPlaybackProviderFactory {
                 instructions: AzureOpenAIKeychainStore.value(for: "OPENAI_TTS_INSTRUCTIONS", environment: environment),
                 modelName: openAITTSModel(settings: settings, environment: environment)
             )
-            // Paid synthesis is skipped while nobody can hear it.
             let fallback = PickyFallbackSpeechPlaybackProvider(
-                primary: PickyOutputSilenceGatedSpeechPlaybackProvider(paid: provider),
+                primary: gatedWhileMuted(provider, settings: settings),
                 fallback: PickySystemSpeechPlaybackProvider()
             )
             print("🔊 TTS: using provider \(fallback.displayName)")
@@ -78,9 +77,8 @@ enum PickySpeechPlaybackProviderFactory {
                 instructions: AzureOpenAIKeychainStore.value(for: "AZURE_OPENAI_TTS_INSTRUCTIONS", environment: environment),
                 modelName: AzureOpenAIKeychainStore.value(for: "AZURE_OPENAI_TTS_MODEL", environment: environment)
             )
-            // Paid synthesis is skipped while nobody can hear it.
             let fallback = PickyFallbackSpeechPlaybackProvider(
-                primary: PickyOutputSilenceGatedSpeechPlaybackProvider(paid: provider),
+                primary: gatedWhileMuted(provider, settings: settings),
                 fallback: PickySystemSpeechPlaybackProvider()
             )
             print("🔊 TTS: using provider \(fallback.displayName)")
@@ -91,9 +89,8 @@ enum PickySpeechPlaybackProviderFactory {
             let provider = ElevenLabsSpeechPlaybackProvider(
                 configuration: makeElevenLabsTTSConfiguration(settings: settings, environment: environment, secretStore: secretStore)
             )
-            // Paid synthesis is skipped while nobody can hear it.
             let fallback = PickyFallbackSpeechPlaybackProvider(
-                primary: PickyOutputSilenceGatedSpeechPlaybackProvider(paid: provider),
+                primary: gatedWhileMuted(provider, settings: settings),
                 fallback: PickySystemSpeechPlaybackProvider()
             )
             print("🔊 TTS: using provider \(fallback.displayName)")
@@ -113,6 +110,15 @@ enum PickySpeechPlaybackProviderFactory {
         let provider = PickySystemSpeechPlaybackProvider()
         print("🔊 TTS: using local provider \(provider.displayName)")
         return provider
+    }
+
+    /// Paid synthesis is skipped while the Mac is muted, when the user opted in.
+    private static func gatedWhileMuted(
+        _ provider: any PickySpeechPlaybackProvider,
+        settings: PickySettings
+    ) -> any PickySpeechPlaybackProvider {
+        guard settings.ttsSkipWhileMuted else { return provider }
+        return PickyOutputSilenceGatedSpeechPlaybackProvider(paid: provider)
     }
 
     static func makeAzureOpenAITTSConfiguration(

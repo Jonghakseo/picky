@@ -377,7 +377,7 @@ private struct PickyHubMcpAddServerDialog: View {
     }
 }
 
-private struct PickyHubMcpToolsDialog: View {
+struct PickyHubMcpToolsDialog: View {
     let server: PickyMcpServer
     let onClose: () -> Void
 

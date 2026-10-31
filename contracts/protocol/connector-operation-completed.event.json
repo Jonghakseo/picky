@@ -1,0 +1,25 @@
+{
+  "id": "event-connector-operation-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-10-31T00:00:06.000Z",
+  "type": "connectorOperationCompleted",
+  "requestId": "cmd-connector-connect-google-001",
+  "operation": "connect",
+  "connectorId": "google",
+  "ok": true,
+  "connector": {
+    "id": "google",
+    "state": "connected",
+    "account": "user@example.com",
+    "grantedServices": [
+      "calendar",
+      "docs",
+      "drive"
+    ],
+    "requestedServices": [
+      "calendar",
+      "docs",
+      "drive"
+    ]
+  }
+}

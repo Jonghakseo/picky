@@ -20,12 +20,14 @@ struct PickyHubPluginsPage: View {
     /// Project folders worth listing at the bottom of a tab: ones whose files add Pi resources.
     @State private var folderChoices: [String] = []
     @StateObject private var mcpServers: PickyHubMcpServersViewModel
+    @StateObject private var connectors: PickyHubConnectorsViewModel
     @StateObject private var memory: PickyHubMemoryViewModel
     @StateObject private var memoryDreaming: PickyHubMemoryDreamingViewModel
 
     /// Extensions and skills: recommended catalog cards, then everything installed, then what one
     /// project folder adds. MCP servers come from Pi's `mcp.json`.
     private enum Section: CaseIterable {
+        case services
         case extensions
         case skills
         case mcpServers
@@ -33,6 +35,7 @@ struct PickyHubPluginsPage: View {
 
         var titleKey: LocalizedStringKey {
             switch self {
+            case .services: "hub.plugins.section.services"
             case .extensions: "hub.plugins.section.extensions"
             case .skills: "hub.plugins.section.skills"
             case .mcpServers: "hub.plugins.section.mcp"
@@ -44,7 +47,7 @@ struct PickyHubPluginsPage: View {
             switch self {
             case .extensions: .extension
             case .skills: .skill
-            case .mcpServers, .memory: nil
+            case .services, .mcpServers, .memory: nil
             }
         }
 
@@ -52,7 +55,7 @@ struct PickyHubPluginsPage: View {
             switch self {
             case .extensions: .extension
             case .skills: .skill
-            case .mcpServers, .memory: nil
+            case .services, .mcpServers, .memory: nil
             }
         }
     }
@@ -61,6 +64,7 @@ struct PickyHubPluginsPage: View {
         self.dependencies = dependencies
         _catalog = ObservedObject(wrappedValue: dependencies.pluginCatalog)
         _mcpServers = StateObject(wrappedValue: PickyHubMcpServersViewModel(client: dependencies.agentClient))
+        _connectors = StateObject(wrappedValue: PickyHubConnectorsViewModel(client: dependencies.agentClient))
         _memory = StateObject(wrappedValue: PickyHubMemoryViewModel(client: dependencies.agentClient))
         _memoryDreaming = StateObject(wrappedValue: PickyHubMemoryDreamingViewModel(client: dependencies.agentClient))
     }
@@ -124,6 +128,8 @@ struct PickyHubPluginsPage: View {
 
                     if let kind = section.installedKind {
                         pluginsSection(kind, scrollProxy: proxy)
+                    } else if section == .services {
+                        PickyHubConnectorsSection(model: connectors)
                     } else if section == .memory {
                         PickyHubMemorySection(model: memory, dreaming: memoryDreaming, catalog: catalog, modalHost: modalHost)
                     } else {
@@ -575,7 +581,7 @@ struct PickyHubPluginsPage: View {
 
 /// A Hub-local filter layout that keeps category controls readable at narrow
 /// widths and enlarged fonts instead of forcing the row to clip.
-private struct PickyHubWrappingHStack: Layout {
+struct PickyHubWrappingHStack: Layout {
     let spacing: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {

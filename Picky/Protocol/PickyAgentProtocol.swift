@@ -144,7 +144,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
     /// `commitRuntimeRelease` carries the approval's token and the daemon and runtime it was issued by.
     var releaseToken: String?
     var daemonInstanceId: String?
-    var runtimeInstanceId: String?
+    var runtimeInstanceId: String?, connectorId: PickyConnectorID?, googleServices: [PickyGoogleService]? // connectors (PickyAgentConnectorProtocol.swift); nil `googleServices` lets agentd pick calendar, docs, and drive
     /// Dock layout and Pickle folder commands, answered by the Host itself (PickyDockLayoutProtocol.swift, PickyPickleFoldersProtocol.swift); `sessionId`, `groupId`, `name`, `sessionIds`, `cwd` are shared.
     var layout: PickyDockLayout?, expandAllGroups: Bool?, legacyManualOrder: [String]?, appendOrder: [String]?
     var memberSessionIds: [String]?, colorRaw: Int?, isCollapsed: Bool?, destination: PickyDockSessionDestination?, placement: PickyDockPlacement?, pinned: [String]?, recent: [String]?, cwds: [String]?, query: PickyRepositoryQuery?, fingerprintOnly: Bool?, commandId: String? // `queryRepository`, `cancelRepositoryQuery`, `runRepositoryRemote` (PickyRepositoryProtocol.swift); `cwd` is the folder asked about
@@ -228,7 +228,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
         resourceId: String? = nil, memoryDraft: PickyMemoryDraft? = nil, memoryId: String? = nil, proposalId: String? = nil, changeIds: [String]? = nil, backupId: String? = nil,
         releaseToken: String? = nil,
         daemonInstanceId: String? = nil,
-        runtimeInstanceId: String? = nil, sourceSessionId: String? = nil
+        runtimeInstanceId: String? = nil, sourceSessionId: String? = nil, connectorId: PickyConnectorID? = nil, googleServices: [PickyGoogleService]? = nil
     ) {
         self.id = id
         self.protocolVersion = pickyAgentProtocolVersion
@@ -307,9 +307,8 @@ struct PickyCommandEnvelope: Codable, Equatable {
         self.records = records
         self.resourceKind = resourceKind
         (self.resourceId, self.memoryDraft, self.memoryId, self.proposalId, self.changeIds, self.backupId) = (resourceId, memoryDraft, memoryId, proposalId, changeIds, backupId)
-        self.releaseToken = releaseToken
-        self.daemonInstanceId = daemonInstanceId
-        (self.runtimeInstanceId, self.sourceSessionId) = (runtimeInstanceId, sourceSessionId)
+        (self.releaseToken, self.daemonInstanceId) = (releaseToken, daemonInstanceId)
+        (self.runtimeInstanceId, self.sourceSessionId, self.connectorId, self.googleServices) = (runtimeInstanceId, sourceSessionId, connectorId, googleServices)
     }
 }
 
@@ -416,7 +415,7 @@ enum PickyCommandType: String, Codable, Equatable {
     case updateMcpServer
     case removeMcpServer
     case signInMcpServer
-    case signOutMcpServer
+    case signOutMcpServer, listConnectors, connectConnector, cancelConnectorSignIn, disconnectConnector // connectors: `connectConnector` answers when the browser sign-in ends (5 minutes at most)
     case listPluginResources
     case setPluginResourceEnabled
     case getHubStatistics, resetHubStatistics, configureHubStatistics, getUsageLimits, listMemories, saveMemory, deleteMemory, getMemoryDreaming, setMemoryDreamingEnabled, runMemoryDreaming, cancelMemoryDreaming, applyMemoryDreamingProposal, discardMemoryDreamingProposal, undoMemoryDreaming
@@ -492,7 +491,7 @@ enum PickyEvent: Equatable {
     case packageConflicts(PickyPackageConflictsEvent)
     case packageOperationProgress(PickyPackageOperationProgressEvent)
     case packageOperationCompleted(PickyPackageOperationCompletedEvent)
-    case mcpServerList(PickyMcpServerListEvent), mcpServersChanged
+    case mcpServerList(PickyMcpServerListEvent), mcpServersChanged, connectorList(PickyConnectorListEvent), connectorAuthUrlRequested(PickyConnectorAuthUrlRequestedEvent), connectorOperationCompleted(PickyConnectorOperationCompletedEvent), connectorsChanged(connectorId: PickyConnectorID?)
     case mcpServerOperationCompleted(PickyMcpServerOperationCompletedEvent), memoryList(PickyMemoryListEvent), memoryOperationCompleted(PickyMemoryOperationCompletedEvent), memoryDreamingState(PickyMemoryDreamingStateEvent)
     case pluginResourceList(PickyPluginResourceListEvent)
     case pluginResourceOperationCompleted(PickyPluginResourceOperationCompletedEvent)
@@ -671,6 +670,7 @@ enum PickyEvent: Equatable {
         case "mcpServersChanged": return .mcpServersChanged
         case "mcpServerOperationCompleted": return .mcpServerOperationCompleted(try PickyMcpServerOperationCompletedEvent(from: decoder))
         case "memoryList", "memoryOperationCompleted", "memoryDreamingState": return try Self.decodeMemoryEvent(type: type, decoder: decoder)
+        case "connectorList", "connectorAuthUrlRequested", "connectorOperationCompleted", "connectorsChanged": return try Self.decodeConnectorEvent(type: type, decoder: decoder)
         case "pluginResourceList":
             return .pluginResourceList(try PickyPluginResourceListEvent(from: decoder))
         case "pluginResourceOperationCompleted":

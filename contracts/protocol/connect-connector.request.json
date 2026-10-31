@@ -1,0 +1,11 @@
+{
+  "id": "cmd-connector-connect-google-001",
+  "protocolVersion": "2026-08-25",
+  "type": "connectConnector",
+  "connectorId": "google",
+  "googleServices": [
+    "calendar",
+    "docs",
+    "drive"
+  ]
+}

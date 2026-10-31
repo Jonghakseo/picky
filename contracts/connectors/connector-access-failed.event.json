@@ -1,0 +1,13 @@
+{
+  "id": "event-connector-access-002",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-10-31T00:00:10.000Z",
+  "type": "connectorAccess",
+  "commandId": "cmd-connector-access-002",
+  "connectorId": "google",
+  "ok": false,
+  "state": "needsReauth",
+  "grantedServices": [],
+  "errorCode": "needsReauth",
+  "errorMessage": "Google needs to be connected again."
+}

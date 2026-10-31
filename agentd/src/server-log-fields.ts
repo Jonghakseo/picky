@@ -5,6 +5,7 @@
  */
 import { runtimeControlCommandLogFields } from "./domain/runtime-control-log-fields.js";
 import { pluginResourceEventLogFields } from "./features/package/log-fields.js";
+import { connectorEventLogFields } from "./features/connectors/log-fields.js";
 import { memoryEventLogFields } from "./features/memory/log-fields.js";
 import { memoryDreamingEventLogFields } from "./features/memory-dreaming/log-fields.js";
 import type { EventEnvelope, parseCommand } from "./protocol.js";
@@ -173,6 +174,13 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
       return { commandId: command.id, type: command.type, enabled: command.enabled ? 1 : 0 };
     case "getUsageLimits":
       return { commandId: command.id, type: command.type, force: command.force ? 1 : 0 };
+    case "listConnectors": return { commandId: command.id, type: command.type };
+    case "connectConnector":
+      return { commandId: command.id, type: command.type, connectorId: command.connectorId, services: command.googleServices?.join(",") };
+    case "cancelConnectorSignIn": case "disconnectConnector":
+      return { commandId: command.id, type: command.type, connectorId: command.connectorId };
+    case "getConnectorAccess":
+      return { commandId: command.id, type: command.type, connectorId: command.connectorId, withToken: command.withToken ? 1 : 0 };
     // Memory text is private; log only its shape.
     case "listMemories":
       return { commandId: command.id, type: command.type };
@@ -308,6 +316,7 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
       return { eventId: event.id, type: event.type, requestId: event.requestId, operation: event.operation, sourceChars: event.source.length, ok: event.ok ? 1 : 0, errorChars: event.errorMessage?.length };
     case "pluginResourceList": case "pluginResourceOperationCompleted": return pluginResourceEventLogFields(event);
     case "memoryList": case "memoryOperationCompleted": return memoryEventLogFields(event);
+    case "connectorList": case "connectorAuthUrlRequested": case "connectorOperationCompleted": case "connectorsChanged": case "connectorAccess": return connectorEventLogFields(event);
     case "memoryDreamingState": return memoryDreamingEventLogFields(event);
     case "toolHistoryDetailResult": return { eventId: event.id, type: event.type, sessionId: event.sessionId, requestId: event.requestId, status: event.status, textChars: event.text?.length };
     case "mainExtensionUiRequested": case "extensionUiRequest":
@@ -357,8 +366,7 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
       return { eventId: event.id, type: event.type, sessionId: event.sessionId, attempt: event.retry?.attempt, maxAttempts: event.retry?.maxAttempts, errorCode: event.retry?.errorCode, errorChars: event.retry?.errorMessage.length };
     case "terminalSessionSyncOutcome":
       return { eventId: event.id, type: event.type, sessionId: event.sessionId, baselineFound: event.baselineFound ? 1 : 0, importedMessageCount: event.importedMessageCount };
-    case "error":
-      return { eventId: event.id, type: event.type, commandId: event.commandId, code: event.code };
+    case "error": return { eventId: event.id, type: event.type, commandId: event.commandId, code: event.code };
     case "cliIdentity":
       return { eventId: event.id, type: event.type, commandId: event.commandId, kind: event.identity.kind };
     case "pickySettingsAck": case "ack": case "commandFanout": return { eventId: event.id, type: event.type, commandId: event.commandId, daemonCount: event.type === "commandFanout" ? event.daemonCount : undefined };

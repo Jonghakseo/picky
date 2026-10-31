@@ -1,0 +1,16 @@
+{
+  "id": "event-connector-access-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-10-31T00:00:09.000Z",
+  "type": "connectorAccess",
+  "commandId": "cmd-connector-access-001",
+  "connectorId": "google",
+  "ok": true,
+  "state": "connected",
+  "grantedServices": [
+    "calendar",
+    "docs"
+  ],
+  "accessToken": "ya29.example-access-token",
+  "expiresAt": 1793404800000
+}

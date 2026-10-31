@@ -1,0 +1,6 @@
+{
+  "id": "cmd-connector-connect-notion-001",
+  "protocolVersion": "2026-08-25",
+  "type": "connectConnector",
+  "connectorId": "notion"
+}

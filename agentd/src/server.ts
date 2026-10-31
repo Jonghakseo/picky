@@ -56,6 +56,8 @@ import { packageCommandHandlers } from "./features/package/handlers.js";
 import { piOAuthCommandHandlers } from "./features/pi-oauth/handlers.js";
 import { hubCommandHandlers } from "./features/hub/handlers.js";
 import { HubStatisticsBroker } from "./features/hub/hub-statistics-broker.js";
+import { connectorsCommandHandlers, type ConnectorsPort } from "./features/connectors/handlers.js";
+import type { ConnectorsHooks } from "./features/connectors/connectors-service.js";
 import { usageLimitsCommandHandlers, type UsageLimitsPort } from "./features/usage-limits/handlers.js";
 import { memoryCommandHandlers, type MemoryPort } from "./features/memory/handlers.js";
 import { MemoryFileStore } from "./features/memory/memory-store.js";
@@ -108,6 +110,11 @@ export interface AgentdServerOptions {
   pickleClassifier?: PickleClassifier;
   /** Primary-only subscription limit checks; absent with the mock runtime. */
   usageLimits?: UsageLimitsPort;
+  /** Primary-only service connections (Notion, Google). */
+  connectors?: ConnectorsPort & {
+    attach(hooks: ConnectorsHooks): void;
+    cancelOwnedBy(owner: object): number;
+  };
   /** Memory Layer files. Defaults to the store the extension itself reads. */
   memory?: MemoryPort;
   /** Primary daemon only: the settings the daemon owns (docs/multi-platform-plan.md 5.3). */
@@ -216,9 +223,17 @@ export class AgentdServer {
     if (options.watchMcpConfig) {
       this.mcpConfigWatcher = new McpConfigWatcher({
         configPath: () => this.mcpServers.configPath,
-        onChange: () => { this.broadcast({ type: "mcpServersChanged" }); },
+        onChange: () => {
+          this.broadcast({ type: "mcpServersChanged" });
+          // Notion's card reads `mcp.json`, so a change there can change the card.
+          if (options.connectors) this.broadcast({ type: "connectorsChanged", connectorId: "notion" });
+        },
       });
     }
+    options.connectors?.attach({
+      changed: (connectorId) => { this.broadcast({ type: "connectorsChanged", ...(connectorId ? { connectorId } : {}) }); },
+      mcpConfigWritten: () => { this.mcpConfigWatcher?.check(); },
+    });
     // The extension runs in this process, so it resolves the same directory from the same environment.
     this.memory = options.memory ?? new MemoryFileStore();
     this.packageOperations = new PackageOperations({
@@ -560,7 +575,8 @@ export class AgentdServer {
       this.debugControl.rejectForApp(ws);
       this.deviceControl.rejectForApp(ws);
       const cancelledOAuthLogins = this.options.piOAuth?.cancelOwnedBy(ws) ?? 0;
-      logAgentd("ws disconnected", { clients: this.clients.size, cancelledOAuthLogins });
+      const cancelledConnectorSignIns = this.options.connectors?.cancelOwnedBy(ws) ?? 0;
+      logAgentd("ws disconnected", { clients: this.clients.size, cancelledOAuthLogins, cancelledConnectorSignIns });
     });
     ws.on("message", (data) => void this.handleMessage(ws, data.toString()));
     this.send(ws, { type: "hello", serverName: "picky-agentd", supportedProtocolVersions: [PROTOCOL_VERSION], ...(this.options.instance ? { instance: this.options.instance } : {}) });
@@ -985,6 +1001,11 @@ export class AgentdServer {
         statistics: this.hubStatistics,
         send: (socket, event) => { this.send(socket, event); },
         mcpConfigWritten: () => { this.mcpConfigWatcher?.check(); },
+      }),
+      ...connectorsCommandHandlers({
+        socket: ws,
+        connectors: this.options.connectors,
+        send: (socket, event) => { this.send(socket, event); },
       }),
       ...usageLimitsCommandHandlers({
         socket: ws,

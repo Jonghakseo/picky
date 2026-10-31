@@ -1,0 +1,270 @@
+import type { WebSocket } from "ws";
+import { describe, expect, it, vi } from "vitest";
+import { EventEnvelopeSchema, PROTOCOL_VERSION } from "../../protocol.js";
+import { InMemorySecretStore } from "../../platform/keychain.js";
+import type { EventPayload } from "../slice-contract.js";
+import { InMemoryConnectorMemory } from "./connector-state-file.js";
+import { ConnectorsService, NOTION_MCP_URL, type NotionMcpAdminPort } from "./connectors-service.js";
+import { GoogleAccount } from "./google-account.js";
+import { GoogleOAuthCancelledError, type GoogleSignInRequest, type GoogleSignInResult } from "./google-oauth.js";
+import { connectorsCommandHandlers } from "./handlers.js";
+
+interface FakeServer { name: string; enabled: boolean; transport: string; state: string; tools: string[]; error?: string }
+
+class FakeMcpAdmin implements NotionMcpAdminPort {
+  servers: FakeServer[] = [];
+  added: Array<{ name: string; config: unknown; scope: string }> = [];
+  signInCalls: string[] = [];
+  signedOut: string[] = [];
+  /** What a successful sign-in does to the server. */
+  signIn = vi.fn(async (name: string) => { this.signInCalls.push(name); this.setState(name, "connected", ["search", "fetch"]); });
+
+  async list() { return { servers: this.servers.map((server) => ({ ...server })) }; }
+  async add(name: string, configJson: string, scope: "all" | "main") {
+    if (this.servers.some((server) => server.name === name)) throw Object.assign(new Error(`MCP server "${name}" already exists`), { code: "duplicate" });
+    const config = JSON.parse(configJson) as { url: string };
+    this.added.push({ name, config, scope });
+    this.servers.push({ name, enabled: true, transport: config.url, state: "needs-auth", tools: [] });
+  }
+  async update(name: string, patch: { enabled?: boolean }) { const server = this.servers.find((s) => s.name === name)!; if (patch.enabled !== undefined) server.enabled = patch.enabled; }
+  async signOut(name: string) { this.signedOut.push(name); this.setState(name, "needs-auth", []); }
+  operationErrorCode(error: unknown) { return (error as { code?: "duplicate" }).code; }
+  setState(name: string, state: string, tools: string[]) { const server = this.servers.find((s) => s.name === name)!; server.state = state; server.tools = tools; }
+}
+
+const CAL = ["https://www.googleapis.com/auth/calendar.events", "https://www.googleapis.com/auth/calendar.calendarlist.readonly"];
+
+function setup(options: { googleClient?: { clientId: string } | undefined; signIn?: (request: GoogleSignInRequest) => Promise<GoogleSignInResult> } = {}) {
+  const notion = new FakeMcpAdmin();
+  const secrets = new InMemorySecretStore();
+  const client = "googleClient" in options ? options.googleClient : { clientId: "client-1" };
+  const broker = {
+    signIn: vi.fn(options.signIn ?? (async (request) => {
+      request.onAuthUrl("https://accounts.example/auth");
+      return { accessToken: "a", refreshToken: "r", expiresAt: 9e12, scope: `openid email ${CAL.join(" ")}`, email: "user@example.com" };
+    })),
+    refresh: vi.fn(), revoke: vi.fn(async () => undefined),
+  };
+  const account = new GoogleAccount({ secrets: () => secrets, broker, client: () => client });
+  const memory = new InMemoryConnectorMemory();
+  const hooks = { changed: vi.fn(), mcpConfigWritten: vi.fn() };
+  const service = new ConnectorsService({ notion, google: { account, broker, client: () => client }, memory });
+  service.attach(hooks);
+  return { service, notion, broker, account, memory, hooks, secrets };
+}
+
+const notionStatus = async (service: ConnectorsService) => (await service.list()).find((c) => c.id === "notion")!;
+const googleStatus = async (service: ConnectorsService) => (await service.list()).find((c) => c.id === "google")!;
+
+describe("connector list", () => {
+  it("shows Notion as disconnected when no server uses its URL", async () => {
+    const { service, notion } = setup();
+    notion.servers.push({ name: "sentry", enabled: true, transport: "https://mcp.sentry.dev/mcp", state: "connected", tools: ["x"] });
+    expect(await notionStatus(service)).toEqual({ id: "notion", state: "disconnected" });
+  });
+
+  it("recognises Notion under any server name, and reports its tool count when connected", async () => {
+    const { service, notion } = setup();
+    notion.servers.push({ name: "my-notes", enabled: true, transport: `${NOTION_MCP_URL}/`, state: "connected", tools: ["a", "b", "c"] });
+    expect(await notionStatus(service)).toEqual({ id: "notion", state: "connected", toolCount: 3 });
+  });
+
+  it("tells a sign-in that was never made from one that has to be made again", async () => {
+    const { service, notion, memory } = setup();
+    notion.servers.push({ name: "notion", enabled: true, transport: NOTION_MCP_URL, state: "needs-auth", tools: [] });
+    expect((await notionStatus(service)).state).toBe("disconnected");
+    memory.setNotionEverConnected(true);
+    expect((await notionStatus(service)).state).toBe("needsReauth");
+  });
+
+  it("keeps listing when Notion's server list cannot be read", async () => {
+    const { service, notion } = setup();
+    notion.list = async () => { throw new Error("pi mcp list returned no JSON"); };
+    expect(await notionStatus(service)).toMatchObject({ id: "notion", state: "disconnected", error: "pi mcp list returned no JSON" });
+    expect((await googleStatus(service)).state).toBe("disconnected");
+  });
+
+  it("marks Google unavailable when the build has no OAuth client", async () => {
+    const { service } = setup({ googleClient: undefined });
+    expect(await googleStatus(service)).toEqual({ id: "google", state: "unavailable", unavailableReason: "clientNotConfigured" });
+  });
+});
+
+describe("connect Notion", () => {
+  const connect = (service: ConnectorsService) => service.connect({ connectorId: "notion", owner: {}, onAuthUrl: () => {} });
+
+  it("adds the preset once and signs in", async () => {
+    const { service, notion, hooks, memory } = setup();
+    const status = await connect(service);
+    expect(notion.added).toEqual([{ name: "notion", config: { url: NOTION_MCP_URL, oauth: { clientName: "Picky" } }, scope: "all" }]);
+    expect(notion.signInCalls).toEqual(["notion"]);
+    expect(status).toEqual({ id: "notion", state: "connected", toolCount: 2 });
+    expect(memory.notionEverConnected()).toBe(true);
+    expect(hooks.mcpConfigWritten).toHaveBeenCalled();
+  });
+
+  it("does not add a second server when connecting again", async () => {
+    const { service, notion } = setup();
+    await connect(service);
+    notion.setState("notion", "needs-auth", []);
+    await connect(service);
+    expect(notion.added).toHaveLength(1);
+    expect(notion.signInCalls).toEqual(["notion", "notion"]);
+  });
+
+  it("uses a server the user already has for the same URL instead of adding one", async () => {
+    const { service, notion } = setup();
+    notion.servers.push({ name: "my-notes", enabled: true, transport: NOTION_MCP_URL, state: "needs-auth", tools: [] });
+    await connect(service);
+    expect(notion.added).toEqual([]);
+    expect(notion.signInCalls).toEqual(["my-notes"]);
+  });
+
+  it("adds the preset under another name when `notion` is taken by a different server", async () => {
+    const { service, notion } = setup();
+    notion.servers.push({ name: "notion", enabled: true, transport: "https://example.com/other-mcp", state: "connected", tools: [] });
+    await connect(service);
+    expect(notion.added.map((entry) => entry.name)).toEqual(["picky-notion"]);
+    expect(notion.signInCalls).toEqual(["picky-notion"]);
+  });
+
+  it("turns a disabled server back on before signing in", async () => {
+    const { service, notion } = setup();
+    notion.servers.push({ name: "notion", enabled: false, transport: NOTION_MCP_URL, state: "disabled", tools: [] });
+    await connect(service);
+    expect(notion.servers[0]!.enabled).toBe(true);
+  });
+
+  it("stops waiting when cancelled, and a failed sign-in does not mark Notion as ever connected", async () => {
+    const { service, notion, memory } = setup();
+    notion.signIn.mockImplementationOnce(() => new Promise<void>(() => {}));
+    const pending = connect(service);
+    await vi.waitFor(() => expect(notion.signIn).toHaveBeenCalled());
+    expect((await notionStatus(service)).state).toBe("connecting");
+    expect(service.cancel("notion")).toBe(true);
+    await expect(pending).rejects.toMatchObject({ code: "cancelled" });
+    expect(memory.notionEverConnected()).toBe(false);
+  });
+
+  it("refuses a second sign-in while one is waiting", async () => {
+    const { service, notion } = setup();
+    notion.signIn.mockImplementationOnce(() => new Promise<void>(() => {}));
+    void connect(service).catch(() => undefined);
+    await vi.waitFor(() => expect(notion.signIn).toHaveBeenCalled());
+    await expect(connect(service)).rejects.toMatchObject({ code: "alreadyConnecting" });
+    service.cancel("notion");
+  });
+
+  it("disconnect signs out but keeps the server entry", async () => {
+    const { service, notion } = setup();
+    await connect(service);
+    const status = await service.disconnect("notion");
+    expect(notion.signedOut).toEqual(["notion"]);
+    expect(notion.servers).toHaveLength(1);
+    expect(status.state).toBe("disconnected");
+  });
+});
+
+describe("connect Google", () => {
+  it("defaults to Calendar, Docs, and Drive, never Gmail", async () => {
+    const { service, broker } = setup();
+    await service.connect({ connectorId: "google", owner: {}, onAuthUrl: () => {} });
+    expect(broker.signIn.mock.calls[0]![0].services).toEqual(["calendar", "docs", "drive"]);
+  });
+
+  it("passes the browser URL to the app and ends connected, with the account email", async () => {
+    const { service } = setup();
+    const urls: string[] = [];
+    const status = await service.connect({ connectorId: "google", owner: {}, googleServices: ["calendar"], onAuthUrl: (url) => urls.push(url) });
+    expect(urls).toEqual(["https://accounts.example/auth"]);
+    expect(status).toMatchObject({ state: "connected", account: "user@example.com", grantedServices: ["calendar"] });
+  });
+
+  it("ends partial when Google granted fewer services than asked", async () => {
+    const { service } = setup();
+    const status = await service.connect({ connectorId: "google", owner: {}, googleServices: ["calendar", "gmail"], onAuthUrl: () => {} });
+    expect(status).toMatchObject({ state: "partial", grantedServices: ["calendar"], requestedServices: ["calendar", "gmail"] });
+  });
+
+  it("refuses without a client, and without any service", async () => {
+    await expect(setup({ googleClient: undefined }).service.connect({ connectorId: "google", owner: {}, onAuthUrl: () => {} })).rejects.toMatchObject({ code: "clientNotConfigured" });
+    await expect(setup().service.connect({ connectorId: "google", owner: {}, googleServices: [], onAuthUrl: () => {} })).rejects.toMatchObject({ code: "failed" });
+  });
+
+  it("reports a cancel as cancelled, and a dropped connection cancels the sign-in too", async () => {
+    const hang = (request: GoogleSignInRequest) => new Promise<GoogleSignInResult>((_resolve, reject) => {
+      request.signal?.addEventListener("abort", () => reject(new GoogleOAuthCancelledError()));
+    });
+    const { service } = setup({ signIn: hang });
+    const owner = {};
+    const first = service.connect({ connectorId: "google", owner, onAuthUrl: () => {} });
+    expect((await googleStatus(service)).state).toBe("connecting");
+    expect(service.cancel("google")).toBe(true);
+    await expect(first).rejects.toMatchObject({ code: "cancelled" });
+
+    const second = service.connect({ connectorId: "google", owner, onAuthUrl: () => {} });
+    expect(service.cancelOwnedBy(owner)).toBe(1);
+    await expect(second).rejects.toMatchObject({ code: "cancelled" });
+    expect((await googleStatus(service)).state).toBe("disconnected");
+  });
+
+  it("disconnect revokes and leaves the card disconnected", async () => {
+    const { service, broker } = setup();
+    await service.connect({ connectorId: "google", owner: {}, onAuthUrl: () => {} });
+    expect((await service.disconnect("google")).state).toBe("disconnected");
+    expect(broker.revoke).toHaveBeenCalledWith("r");
+  });
+});
+
+describe("connector commands", () => {
+  const socket = {} as WebSocket;
+  const base = { protocolVersion: PROTOCOL_VERSION } as const;
+
+  function commands() {
+    const parts = setup();
+    const sent: EventPayload[] = [];
+    const handlers = connectorsCommandHandlers({ socket, connectors: parts.service, send: (_socket, event) => { sent.push(event); } });
+    return { ...parts, handlers, sent };
+  }
+
+  it("answers a connect with the URL to open and then the new status, in wire-valid events", async () => {
+    const { handlers, sent } = commands();
+    await handlers.connectConnector({ ...base, id: "c1", type: "connectConnector", connectorId: "google", googleServices: ["calendar"] });
+    expect(sent.map((event) => event.type)).toEqual(["connectorAuthUrlRequested", "connectorOperationCompleted"]);
+    expect(sent[1]).toMatchObject({ requestId: "c1", operation: "connect", connectorId: "google", ok: true, connector: { state: "connected" } });
+    for (const event of sent) EventEnvelopeSchema.parse({ id: "e", protocolVersion: PROTOCOL_VERSION, timestamp: "2026-10-31T00:00:00.000Z", ...event });
+  });
+
+  it("answers a failed connect with a code the app can act on", async () => {
+    const sent: EventPayload[] = [];
+    const { service } = setup({ googleClient: undefined });
+    const unconfigured = connectorsCommandHandlers({ socket, connectors: service, send: (_s, event) => { sent.push(event); } });
+    await unconfigured.connectConnector({ ...base, id: "c2", type: "connectConnector", connectorId: "google" });
+    expect(sent.at(-1)).toMatchObject({ type: "connectorOperationCompleted", ok: false, errorCode: "clientNotConfigured" });
+  });
+
+  it("lists both connectors, and rejects the command on a daemon without connectors", async () => {
+    const { handlers, sent } = commands();
+    await handlers.listConnectors({ ...base, id: "l1", type: "listConnectors" });
+    expect(sent[0]).toMatchObject({ type: "connectorList", commandId: "l1", ok: true });
+    expect((sent[0] as { connectors: Array<{ id: string }> }).connectors.map((c) => c.id)).toEqual(["notion", "google"]);
+    const childSent: EventPayload[] = [];
+    const child = connectorsCommandHandlers({ socket, connectors: undefined, send: (_s, event) => { childSent.push(event); } });
+    await child.listConnectors({ ...base, id: "l2", type: "listConnectors" });
+    expect(childSent[0]).toMatchObject({ type: "connectorList", commandId: "l2", ok: false, connectors: [], errorMessage: expect.stringMatching(/primary daemon/) });
+    await expect(child.connectConnector({ ...base, id: "l3", type: "connectConnector", connectorId: "notion" })).rejects.toThrow(/primary daemon/);
+  });
+
+  it("hands a token to a Google tool only after Google is connected, and says why when it cannot", async () => {
+    const { handlers, sent, service } = commands();
+    await handlers.getConnectorAccess({ ...base, id: "a1", type: "getConnectorAccess", connectorId: "google", withToken: true });
+    expect(sent.at(-1)).toMatchObject({ type: "connectorAccess", ok: false, errorCode: "notConnected", grantedServices: [] });
+
+    await service.connect({ connectorId: "google", owner: {}, googleServices: ["calendar"], onAuthUrl: () => {} });
+    await handlers.getConnectorAccess({ ...base, id: "a2", type: "getConnectorAccess", connectorId: "google" });
+    expect(sent.at(-1)).toMatchObject({ ok: true, grantedServices: ["calendar"] });
+    expect(sent.at(-1)).not.toHaveProperty("accessToken");
+    await handlers.getConnectorAccess({ ...base, id: "a3", type: "getConnectorAccess", connectorId: "google", withToken: true });
+    expect(sent.at(-1)).toMatchObject({ ok: true, accessToken: "a" });
+  });
+});

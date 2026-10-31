@@ -165,7 +165,7 @@ struct PickyHubSidebarFooter: View {
             if updaterController.isAvailable {
                 footerRow(
                     systemImage: "arrow.down.circle",
-                    title: "hub.settings.checkUpdates.action",
+                    title: LocalizedStringKey(updaterController.updateButtonTitleKey),
                     foreground: PickyHubTheme.Colors.textSecondary,
                     focusID: "checkUpdates",
                     isEnabled: updaterController.canRunUpdateButtonAction,

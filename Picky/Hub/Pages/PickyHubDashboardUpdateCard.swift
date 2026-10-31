@@ -28,22 +28,24 @@ struct PickyHubDashboardUpdateCard: View {
 }
 
 /// Installs the downloaded update, asking first when the relaunch would cut
-/// off Pickles mid-response. Every install entry point goes through this.
+/// off Pickles mid-response or the user did not just ask for it. Every
+/// install entry point goes through this.
 @MainActor
 enum PickyHubUpdateInstallConfirmation {
     static func present(
         updaterController: PickyUpdaterController,
         modalHost: PickyHubModalHost,
+        trigger: PickyUpdateInstallTrigger,
         impact: PickyUpdateRestartImpact
     ) {
-        let count = impact.interruptedPickleCount
-        guard count > 0 else {
+        guard PickyUpdateRestartPolicy.requiresConfirmation(trigger: trigger, impact: impact) else {
             updaterController.installReadyUpdateNow()
             return
         }
-        modalHost.present(width: 400, accessibilityLabel: L10n.t("hub.dashboard.update.confirm.title", count)) {
+        let title = confirmationTitle(for: impact)
+        modalHost.present(width: 400, accessibilityLabel: title) {
             PickyHubConfirmDialog(
-                title: L10n.t("hub.dashboard.update.confirm.title", count),
+                title: title,
                 message: confirmationMessage(for: impact),
                 confirmTitle: "hub.dashboard.update.install",
                 confirmRole: .primary,
@@ -56,9 +58,16 @@ enum PickyHubUpdateInstallConfirmation {
         }
     }
 
+    static func confirmationTitle(for impact: PickyUpdateRestartImpact) -> String {
+        impact.interruptedPickleCount > 0
+            ? L10n.t("hub.dashboard.update.confirm.title", impact.interruptedPickleCount)
+            : L10n.t("hub.dashboard.update.confirmRestart.title")
+    }
+
     /// Names the cancelled questions only when a Pickle actually waits on one.
     static func confirmationMessage(for impact: PickyUpdateRestartImpact) -> String {
-        impact.waitingQuestionCount > 0
+        guard impact.interruptedPickleCount > 0 else { return L10n.t("hub.dashboard.update.confirmRestart.message") }
+        return impact.waitingQuestionCount > 0
             ? L10n.t("hub.dashboard.update.confirm.messageWithQuestions")
             : L10n.t("hub.dashboard.update.confirm.message")
     }

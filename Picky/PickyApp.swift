@@ -144,8 +144,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             self?.daemonLauncher.stopAndWaitForExit()
             self?.lifecycleDiagnosticsStore.markCurrentRunClean(reason: .update)
         }
-        controller.confirmReadyUpdateInstall = { [weak self] in
-            self?.confirmReadyUpdateInstall()
+        controller.confirmReadyUpdateInstall = { [weak self] trigger in
+            self?.confirmReadyUpdateInstall(trigger: trigger)
         }
         return controller
     }()
@@ -612,13 +612,15 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Every "install the downloaded update" entry point lands here so the
-    /// relaunch always asks first when Pickles are mid-response. The Hub hosts
-    /// the dialog, so bring it forward (an open Hub keeps its position).
-    private func confirmReadyUpdateInstall() {
+    /// relaunch asks first when Pickles are mid-response or when a download
+    /// finished on its own. The Hub hosts the dialog, so bring it forward (an
+    /// open Hub keeps its position).
+    private func confirmReadyUpdateInstall(trigger: PickyUpdateInstallTrigger) {
         hubWindowController?.show()
         PickyHubUpdateInstallConfirmation.present(
             updaterController: updaterController,
             modalHost: hubModalHost,
+            trigger: trigger,
             impact: PickyUpdateRestartPolicy.impact(
                 of: hudSessionViewModel.sessions.map { (status: $0.status, hasPendingQuestion: $0.pendingExtensionUiRequest != nil) }
             )

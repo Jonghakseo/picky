@@ -96,6 +96,8 @@ struct DesktopState {
     var aboveHUD: [StageOverlay] = []
     var top: [StageOverlay] = []
     var quickInputLayer = "quick-input-0"
+    /// The menu bar layer; guides whose front app is not Safari render their own `StageMenuBar`.
+    var menubar = "menubar"
     var dim: Double = 0
     var clickRipple: (CGPoint, Double)? = nil
 
@@ -132,7 +134,7 @@ struct StageDesktopView: View {
             hud
             ForEach(Array(state.aboveHUD.enumerated()), id: \.offset) { _, overlay in StageOverlayView(overlay: overlay) }
             Color.black.opacity(state.dim).frame(width: DesktopState.size.width, height: DesktopState.size.height)
-            LayerImage(name: "menubar")
+            LayerImage(name: state.menubar)
             if state.captureBorder > 0 { LayerImage(name: "capture-border").opacity(state.captureBorder) }
             cursorChrome
             ForEach(Array(state.top.enumerated()), id: \.offset) { _, overlay in StageOverlayView(overlay: overlay) }
@@ -276,12 +278,15 @@ struct StageWallpaper: View {
 
 struct StageMenuBar: View {
     var clock: String = tr("10월 9일 (목) 오후 2:14", "Thu Oct 9  2:14 PM")
+    /// The front app and its menus; Safari unless a guide puts another app in front.
+    var app = "Safari"
+    var menus = [tr("파일", "File"), tr("편집", "Edit"), tr("보기", "View"), tr("방문 기록", "History"), tr("책갈피", "Bookmarks"), tr("윈도우", "Window"), tr("도움말", "Help")]
 
     var body: some View {
         HStack(spacing: 18) {
             Text(Image(systemName: "apple.logo")).font(.system(size: 14, weight: .medium))
-            Text("Safari").font(.system(size: 13, weight: .bold))
-            ForEach([tr("파일", "File"), tr("편집", "Edit"), tr("보기", "View"), tr("방문 기록", "History"), tr("책갈피", "Bookmarks"), tr("윈도우", "Window"), tr("도움말", "Help")], id: \.self) {
+            Text(app).font(.system(size: 13, weight: .bold))
+            ForEach(menus, id: \.self) {
                 Text($0).font(.system(size: 13))
             }
             Spacer()

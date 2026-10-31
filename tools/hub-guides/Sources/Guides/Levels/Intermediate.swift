@@ -2,7 +2,8 @@
 //
 // Layers and clips for each guide live beside this file:
 //   IntermediateArm.swift, IntermediateAttach.swift, IntermediateResults.swift,
-//   IntermediateQuickStart.swift, IntermediatePlugins.swift
+//   IntermediateQuickStart.swift, IntermediatePlugins.swift,
+//   IntermediateAppControl.swift (+ IntermediateAppControlLayers.swift)
 // `IntermediateSupport.swift` holds the shared stores and card/Dock helpers.
 import AppKit
 import SwiftUI
@@ -43,6 +44,7 @@ enum IntermediateGuides {
                 .init(clip: pluginDone),
             ]
         ),
+        appControlGuide,
     ] }
 
     static func renderLayers(hub: StageHubFixture) throws {
@@ -51,6 +53,7 @@ enum IntermediateGuides {
         try renderResultsLayers()
         try renderQuickStartLayers(hub: hub)
         try renderPluginLayers(hub: hub)
+        try renderAppControlLayers(hub: hub)
     }
 
     // MARK: arm-pickle clips

@@ -1208,8 +1208,8 @@ ElevenLabs TTS fields (when Speech playback service = ElevenLabs):
 > **Edge TTS (Online, explicit opt-in; playback only).** Choose **Edge TTS
 > (Online)** in the Speech playback service menu, then select a language and voice. Picky
 > sends spoken response text through its local `picky-agentd` adapter to Microsoft
-> Edge Read Aloud. If the synthesis endpoint returns HTTP 403, Picky retries once
-> on the alternate Microsoft endpoint. This works in both directions, and a
+> Edge Read Aloud. Picky starts with the newer Microsoft endpoint; if it returns
+> HTTP 403, Picky retries once on the other endpoint. This works in both directions, and a
 > successful endpoint is reused until the daemon restarts or that endpoint returns
 > 403. This unofficial service may change or become unavailable; Picky falls back
 > to macOS Speech if synthesis fails. macOS Speech remains the default. Picky

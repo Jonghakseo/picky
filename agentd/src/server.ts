@@ -470,7 +470,9 @@ export class AgentdServer {
 
   private async handleHttpRequest(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
-    const isEdgeRoute = url.pathname === "/v1/edge-tts/voices" || url.pathname === "/v1/edge-tts/speech";
+    const isEdgeRoute = url.pathname === "/v1/edge-tts/voices"
+      || url.pathname === "/v1/edge-tts/speech"
+      || url.pathname === "/v1/edge-tts/warm";
     if (!isEdgeRoute || !this.options.edgeTTS) {
       writeJSON(response, 404, { error: { code: "not_found", message: "Not found." } });
       return;
@@ -498,6 +500,15 @@ export class AgentdServer {
             "Cache-Control": "no-store",
           });
           response.end(audio);
+        }
+        return;
+      }
+      if (request.method === "POST" && url.pathname === "/v1/edge-tts/warm") {
+        const { voice } = await readEdgeTTSRequest(request, { requiresInput: false });
+        await this.options.edgeTTS.warm(voice);
+        if (!response.writableEnded) {
+          response.writeHead(204, { "Cache-Control": "no-store" });
+          response.end();
         }
         return;
       }
@@ -1354,7 +1365,10 @@ export class AgentdServer {
 }
 const EDGE_TTS_HTTP_BODY_LIMIT_BYTES = 64 * 1024;
 
-async function readEdgeTTSRequest(request: IncomingMessage): Promise<{ input: string; voice: string }> {
+async function readEdgeTTSRequest(
+  request: IncomingMessage,
+  options: { requiresInput: boolean } = { requiresInput: true },
+): Promise<{ input: string; voice: string }> {
   const chunks: Buffer[] = [];
   let byteLength = 0;
   let bodyTooLarge = false;
@@ -1380,7 +1394,11 @@ async function readEdgeTTSRequest(request: IncomingMessage): Promise<{ input: st
     throw new EdgeTTSServiceError("Edge TTS request body must be an object.", 400);
   }
   const { input, voice } = payload as Record<string, unknown>;
-  if (typeof input !== "string" || typeof voice !== "string") {
+  if (typeof voice !== "string") {
+    throw new EdgeTTSServiceError("Edge TTS request requires a string voice field.", 400);
+  }
+  if (!options.requiresInput) return { input: "", voice };
+  if (typeof input !== "string") {
     throw new EdgeTTSServiceError("Edge TTS request requires string input and voice fields.", 400);
   }
   return { input, voice };

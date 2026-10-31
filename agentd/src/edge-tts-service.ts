@@ -41,7 +41,7 @@ interface PooledClient {
 
 export interface EdgeTTSClient {
   getVoices(): Promise<Voice[]>;
-  setMetadata(voiceName: string, outputFormat: OUTPUT_FORMAT): Promise<void>;
+  setMetadata(voiceName: string, outputFormat: OUTPUT_FORMAT, metadataOptions?: object): Promise<void>;
   toStream(input: string): EdgeTTSStreamResult;
   close(): void;
 }
@@ -67,7 +67,11 @@ export class EdgeTTSService {
   // ~200ms WS handshake + metadata round-trip (measured), which dominates the
   // ~330ms total for short sentences.
   private readonly pool: PooledClient[] = [];
-  private preferredEndpoint: EdgeTTSEndpoint = "legacy";
+  // The legacy speech.platform.bing.com endpoint answers 403 now (measured
+  // 2026-10-31), so starting there cost every cold connection a rejected
+  // handshake before the fallback. Start at the new endpoint; a 403 still
+  // switches back for the rest of the daemon's life.
+  private preferredEndpoint: EdgeTTSEndpoint = "new";
 
   constructor(
     private readonly createClient: (endpoint: EdgeTTSEndpoint) => EdgeTTSClient = createEdgeClient,
@@ -98,17 +102,50 @@ export class EdgeTTSService {
   async synthesize(input: string, voice: string, signal?: AbortSignal): Promise<Buffer> {
     const text = validatedInput(input);
     const voiceName = validatedVoice(voice);
+    return await this.withEndpointFallback((endpoint) => this.synthesizeAt(text, voiceName, endpoint, signal), signal);
+  }
+
+  /**
+   * Leave an idle, open connection for `voice` so the next synthesize skips the
+   * WebSocket handshake and speech.config round trip (about 350ms when cold,
+   * measured). The app calls this when the user starts talking. An idle pooled
+   * client whose socket the server closed is reopened; an open one is left alone.
+   */
+  async warm(voice: string): Promise<void> {
+    const voiceName = validatedVoice(voice);
+    await this.withEndpointFallback((endpoint) => this.warmAt(voiceName, endpoint));
+  }
+
+  private async withEndpointFallback<T>(operation: (endpoint: EdgeTTSEndpoint) => Promise<T>, signal?: AbortSignal): Promise<T> {
     const endpoint = this.preferredEndpoint;
     try {
-      return await this.synthesizeAt(text, voiceName, endpoint, signal);
+      return await operation(endpoint);
     } catch (error) {
       if (signal?.aborted || !isForbiddenHandshake(error)) throw error;
       const fallback = endpoint === "legacy" ? "new" : "legacy";
-      const audio = await this.synthesizeAt(text, voiceName, fallback, signal);
+      const result = await operation(fallback);
       // Only a successful fallback changes the default. A late success from
       // another request must not undo a newer endpoint choice.
       if (this.preferredEndpoint === endpoint) this.preferredEndpoint = fallback;
-      return audio;
+      return result;
+    }
+  }
+
+  private async warmAt(voiceName: string, endpoint: EdgeTTSEndpoint): Promise<void> {
+    const pooled = this.acquire(voiceName, endpoint);
+    try {
+      // Passing options (even empty) lets msedge-tts accept a repeated call:
+      // it returns at once while the socket is open and reconnects otherwise.
+      await withClientTimeout(
+        pooled.client.setMetadata(voiceName, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3, {}),
+        pooled.client,
+        this.timeoutMs,
+      );
+      pooled.configured = true;
+      this.release(pooled);
+    } catch (error) {
+      this.discard(pooled);
+      throw serviceError("Microsoft Edge connection warm-up failed.", error);
     }
   }
 

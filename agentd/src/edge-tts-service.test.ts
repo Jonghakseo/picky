@@ -115,8 +115,8 @@ describe("patched msedge-tts", () => {
 });
 
 describe("EdgeTTSService", () => {
-  it("switches both ways on 403 and keeps the working endpoint for later requests", async () => {
-    let available: EdgeTTSEndpoint = "new";
+  it("starts at the new endpoint, switches both ways on 403, and keeps the working endpoint", async () => {
+    let available: EdgeTTSEndpoint = "legacy";
     const attempts: EdgeTTSEndpoint[] = [];
     const service = new EdgeTTSService((endpoint) => client({
       setMetadata: async () => {
@@ -135,13 +135,13 @@ describe("EdgeTTSService", () => {
       },
     }));
     try {
-      await expect(service.synthesize("one", "ko-KR-SunHiNeural")).resolves.toEqual(Buffer.from("new"));
+      await expect(service.synthesize("one", "ko-KR-SunHiNeural")).resolves.toEqual(Buffer.from("legacy"));
       // Another voice needs a new connection and must start at the remembered endpoint.
-      await expect(service.synthesize("two", "en-US-AriaNeural")).resolves.toEqual(Buffer.from("new"));
-      available = "legacy";
-      await expect(service.synthesize("three", "ko-KR-SunHiNeural")).resolves.toEqual(Buffer.from("legacy"));
-      await expect(service.synthesize("four", "en-US-AriaNeural")).resolves.toEqual(Buffer.from("legacy"));
-      expect(attempts).toEqual(["legacy", "new", "new", "new", "legacy", "legacy"]);
+      await expect(service.synthesize("two", "en-US-AriaNeural")).resolves.toEqual(Buffer.from("legacy"));
+      available = "new";
+      await expect(service.synthesize("three", "ko-KR-SunHiNeural")).resolves.toEqual(Buffer.from("new"));
+      await expect(service.synthesize("four", "en-US-AriaNeural")).resolves.toEqual(Buffer.from("new"));
+      expect(attempts).toEqual(["new", "legacy", "legacy", "legacy", "new", "new"]);
     } finally {
       service.dispose();
     }
@@ -158,11 +158,11 @@ describe("EdgeTTSService", () => {
       close: () => { closed += 1; },
     }));
     await expect(service.synthesize("hello", "ko-KR-SunHiNeural")).rejects.toMatchObject({ statusCode: 502 });
-    expect(attempts).toEqual(["legacy", "new"]);
+    expect(attempts).toEqual(["new", "legacy"]);
     expect(closed).toBe(2);
     // Neither endpoint succeeded, so do not remember the failed fallback.
     await expect(service.synthesize("again", "ko-KR-SunHiNeural")).rejects.toMatchObject({ statusCode: 502 });
-    expect(attempts).toEqual(["legacy", "new", "legacy", "new"]);
+    expect(attempts).toEqual(["new", "legacy", "new", "legacy"]);
   });
 
   it.each(["Unexpected server response: 429", "Unexpected server response: 503", "ECONNRESET"])(
@@ -173,7 +173,7 @@ describe("EdgeTTSService", () => {
         return client({ setMetadata: async () => { throw new Error(message); } });
       });
       await expect(service.synthesize("hello", "ko-KR-SunHiNeural")).rejects.toMatchObject({ statusCode: 502 });
-      expect(attempts).toEqual(["legacy"]);
+      expect(attempts).toEqual(["new"]);
     },
   );
 
@@ -188,7 +188,7 @@ describe("EdgeTTSService", () => {
       } });
     });
     await expect(service.synthesize("hello", "ko-KR-SunHiNeural", controller.signal)).rejects.toMatchObject({ statusCode: 499 });
-    expect(attempts).toEqual(["legacy"]);
+    expect(attempts).toEqual(["new"]);
   });
 
   it("escapes text before giving it to the package SSML template", async () => {
@@ -324,6 +324,46 @@ describe("EdgeTTSService", () => {
     await Promise.all([first, second]);
 
     expect(created).toBe(2);
+  });
+
+  it("warms an idle connection that the next request reuses without a new client", async () => {
+    let created = 0;
+    const metadataOptions: unknown[] = [];
+    const service = new EdgeTTSService(() => {
+      created += 1;
+      return client({
+        setMetadata: async (_voice, _format, options) => { metadataOptions.push(options); },
+      });
+    });
+    try {
+      await service.warm("ko-KR-SunHiNeural");
+      // A second warm reconfirms the same idle client; msedge-tts only accepts
+      // a repeated setMetadata when options are passed.
+      await service.warm("ko-KR-SunHiNeural");
+      await expect(service.synthesize("hello", "ko-KR-SunHiNeural")).resolves.toEqual(Buffer.from("mp3"));
+      expect(created).toBe(1);
+      expect(metadataOptions).toEqual([{}, {}]);
+    } finally {
+      service.dispose();
+    }
+  });
+
+  it("warm-up falls back on 403 and the next request starts at the working endpoint", async () => {
+    const attempts: EdgeTTSEndpoint[] = [];
+    const service = new EdgeTTSService((endpoint) => client({
+      setMetadata: async () => {
+        attempts.push(endpoint);
+        if (endpoint === "new") throw new Error("Unexpected server response: 403");
+      },
+      toStream: () => ({ audioStream: Readable.from([Buffer.from(endpoint)]) }),
+    }));
+    try {
+      await service.warm("ko-KR-SunHiNeural");
+      await expect(service.synthesize("hello", "ko-KR-SunHiNeural")).resolves.toEqual(Buffer.from("legacy"));
+      expect(attempts).toEqual(["new", "legacy"]);
+    } finally {
+      service.dispose();
+    }
   });
 
   it("cancels the underlying stream and client", async () => {

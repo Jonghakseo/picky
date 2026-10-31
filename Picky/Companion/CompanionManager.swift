@@ -1239,6 +1239,9 @@ final class CompanionManager: ObservableObject {
                 .voicePressed(targetSessionID: targetSessionID),
                 correlation: PickyInteractionCorrelation(inputID: inputID, sessionID: targetSessionID, source: .voice)
             )
+            if ttsPlaybackEnabled {
+                speechPlaybackProvider.prepareForUpcomingSpeech()
+            }
 
             // Cancel any pending transient hide so the overlay stays visible
             overlayVisibility.cancelTransientHide()

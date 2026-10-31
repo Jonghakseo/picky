@@ -16,15 +16,19 @@ private final class StreamingTTSURLProtocol: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var chunks: [Data] = []
     nonisolated(unsafe) static var failsAfterChunks = false
     nonisolated(unsafe) static var holdsResponse = false
+    /// Sends the response and chunks, then leaves the stream open until the
+    /// test calls `end()`, so a cut-off can follow audio the reader consumed.
+    nonisolated(unsafe) static var holdsEnd = false
     nonisolated(unsafe) static weak var pending: StreamingTTSURLProtocol?
     nonisolated(unsafe) static var requests: [URLRequest] = []
     nonisolated(unsafe) static var bodies: [Data] = []
 
-    static func reset(statusCode: Int = 200, chunks: [Data] = [], failsAfterChunks: Bool = false, holdsResponse: Bool = false) {
+    static func reset(statusCode: Int = 200, chunks: [Data] = [], failsAfterChunks: Bool = false, holdsResponse: Bool = false, holdsEnd: Bool = false) {
         self.statusCode = statusCode
         self.chunks = chunks
         self.failsAfterChunks = failsAfterChunks
         self.holdsResponse = holdsResponse
+        self.holdsEnd = holdsEnd
         pending = nil
         requests = []
         bodies = []
@@ -51,6 +55,14 @@ private final class StreamingTTSURLProtocol: URLProtocol, @unchecked Sendable {
         for chunk in Self.chunks {
             client?.urlProtocol(self, didLoad: chunk)
         }
+        if Self.holdsEnd {
+            Self.pending = self
+            return
+        }
+        end()
+    }
+
+    func end() {
         if Self.failsAfterChunks {
             client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
         } else {
@@ -230,13 +242,18 @@ struct PickyStreamingSpeechPlaybackTests {
     @MainActor
     @Test func streamCutOffAfterAudioStartedPlaysWhatArrivedWithoutRepeatingInTheFallback() async throws {
         let partial = pcmBytes(4_800)
-        StreamingTTSURLProtocol.reset(chunks: [partial], failsAfterChunks: true)
+        StreamingTTSURLProtocol.reset(chunks: [partial], failsAfterChunks: true, holdsEnd: true)
         let player = FakePCMStreamPlayer()
         let fallback = RecordingFallbackProvider()
         let wrapper = PickyFallbackSpeechPlaybackProvider(primary: makeElevenLabsProvider(player: player), fallback: fallback)
 
         var completions: [Bool] = []
         #expect(wrapper.speak("긴 문장이 중간에 끊깁니다.") { completions.append($0) })
+        // Cut the connection only once the audio reached the player. Failing in
+        // the same breath as the data let URLSession's byte stream throw before
+        // yielding the buffered bytes, so nothing had started playing yet.
+        try await waitForStreamingCondition { player.playedBytes.count == partial.count }
+        StreamingTTSURLProtocol.pending?.end()
         try await waitForStreamingCondition { completions.count == 1 }
 
         #expect(player.playedBytes == partial)

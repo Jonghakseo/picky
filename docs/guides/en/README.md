@@ -30,6 +30,7 @@ Picky is a Mac app for asking about what is on your screen. Mark what you mean, 
 - [Check the results](results.md): Open the quote comparison in a larger window and check the totals against the quoted terms.
 - [Start your first task from Quick Start](quick-start.md): Pick a task in Hub Quick Start and Picky asks for what it needs, one question at a time.
 - [Install a plugin](plugins.md): Find a capability in Hub and install it; live sessions pick it up right away.
+- [Have Picky operate other apps](app-control.md): Ask for something done in another app, and Picky clicks and types in it while you keep working.
 
 ## Advanced
 

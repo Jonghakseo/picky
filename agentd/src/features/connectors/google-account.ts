@@ -13,7 +13,7 @@ import {
   type GoogleOAuthBroker,
   type GoogleSignInResult,
 } from "./google-oauth.js";
-import { grantedServicesFromScope } from "./google-services.js";
+import { grantedServicesFromScope, scopesBeyondServices } from "./google-services.js";
 import type { ConnectorStatus, GoogleService } from "./schema.js";
 
 export const GOOGLE_REFRESH_MARGIN_MS = 60_000;
@@ -32,6 +32,17 @@ export interface GoogleAccountRecord {
   requestedServices: GoogleService[];
   grantedServices: GoogleService[];
   needsReauth?: boolean;
+}
+
+/** What a caller may ask of `getAccess`. */
+export interface GoogleAccessRequest {
+  /** The token it was given was rejected (HTTP 401): get a new one now instead of the stored one. */
+  forceRefresh?: boolean;
+  /**
+   * The rejected token. A caller that lost a race gets the newer token already stored; a token that came out of an earlier
+   * forced refresh and was rejected too means Google no longer accepts this sign-in.
+   */
+  rejectedToken?: string;
 }
 
 export type GoogleAccessErrorCode = "notConnected" | "needsReauth" | "clientNotConfigured" | "refreshFailed";
@@ -55,6 +66,8 @@ export interface GoogleAccountOptions {
 export class GoogleAccount {
   private readonly now: () => number;
   private refreshing: Promise<GoogleAccountRecord> | undefined;
+  /** The access token the last forced refresh produced. */
+  private lastForcedToken: string | undefined;
 
   constructor(private readonly options: GoogleAccountOptions) {
     this.now = options.now ?? Date.now;
@@ -81,7 +94,7 @@ export class GoogleAccount {
       expiresAt: result.expiresAt,
       scope: result.scope,
       requestedServices: [...requestedServices],
-      grantedServices: grantedServicesFromScope(result.scope),
+      grantedServices: grantedFor(result.scope, requestedServices),
     };
     await this.options.secrets().write(JSON.stringify(record));
     return record;
@@ -112,7 +125,7 @@ export class GoogleAccount {
    * A token valid for at least the refresh margin. Concurrent callers share one refresh.
    * Throws `GoogleAccessError`.
    */
-  async getAccess(): Promise<{ accessToken: string; expiresAt: number; grantedServices: GoogleService[] }> {
+  async getAccess(request: GoogleAccessRequest = {}): Promise<{ accessToken: string; expiresAt: number; grantedServices: GoogleService[] }> {
     const client = this.options.client();
     if (!client) throw new GoogleAccessError("clientNotConfigured", "Google sign-in is not configured in this build.");
     let record = await this.load();
@@ -122,10 +135,43 @@ export class GoogleAccount {
       await this.markNeedsReauth(record);
       throw new GoogleAccessError("needsReauth", "Google needs to be connected again.");
     }
-    if (!record.accessToken || record.expiresAt === undefined || record.expiresAt - this.now() < GOOGLE_REFRESH_MARGIN_MS) {
+    if (request.forceRefresh) {
+      record = await this.forceRefresh(client, record, request.rejectedToken);
+    } else if (!record.accessToken || record.expiresAt === undefined || record.expiresAt - this.now() < GOOGLE_REFRESH_MARGIN_MS) {
       record = await this.refresh(client, record);
     }
     return { accessToken: record.accessToken as string, expiresAt: record.expiresAt as number, grantedServices: record.grantedServices };
+  }
+
+  private async forceRefresh(client: GoogleOAuthClient, record: GoogleAccountRecord, rejectedToken: string | undefined): Promise<GoogleAccountRecord> {
+    if (rejectedToken !== undefined) {
+      // Someone else already replaced the rejected token.
+      if (record.accessToken !== undefined && record.accessToken !== rejectedToken) return record;
+      // A fresh token Google rejected as well: the grant is gone even though the refresh token still answered.
+      if (rejectedToken === this.lastForcedToken) {
+        await this.markNeedsReauth(record);
+        throw new GoogleAccessError("needsReauth", "Google needs to be connected again.");
+      }
+    }
+    const next = await this.refresh(client, record);
+    this.lastForcedToken = next.accessToken;
+    return next;
+  }
+
+  /**
+   * Called before the user consents to `services` again. Google keeps what an earlier grant allowed, so when the new choice
+   * is narrower the old grant is revoked first (best effort). The record then asks for a new sign-in, which is what a
+   * cancelled consent leaves behind.
+   */
+  async releaseNarrowedGrant(services: readonly GoogleService[]): Promise<void> {
+    const record = await this.load().catch(() => undefined);
+    if (!record?.refreshToken || scopesBeyondServices(record.scope, services).length === 0) return;
+    try {
+      await this.options.broker.revoke(record.refreshToken);
+    } catch (error) {
+      logAgentd("google revoke before narrowing failed", { errorName: error instanceof Error ? error.name : "unknown" });
+    }
+    await this.markNeedsReauth(record);
   }
 
   /** The services granted right now, without touching tokens. Empty when not connected or the sign-in expired. */
@@ -170,7 +216,7 @@ export class GoogleAccount {
       accessToken: refreshed.accessToken,
       expiresAt: refreshed.expiresAt,
       ...(refreshed.refreshToken ? { refreshToken: refreshed.refreshToken } : {}),
-      ...(refreshed.scope ? { scope: refreshed.scope, grantedServices: grantedServicesFromScope(refreshed.scope) } : {}),
+      ...(refreshed.scope ? { scope: refreshed.scope, grantedServices: grantedFor(refreshed.scope, record.requestedServices) } : {}),
     };
     await this.options.secrets().write(JSON.stringify(next));
     return next;
@@ -182,6 +228,11 @@ export class GoogleAccount {
     await this.options.secrets().write(JSON.stringify({ ...rest, needsReauth: true } satisfies GoogleAccountRecord));
     this.options.onChange?.();
   }
+}
+
+/** What the response's scope grants among the services asked for in this sign-in. */
+function grantedFor(scope: string, requested: readonly GoogleService[]): GoogleService[] {
+  return grantedServicesFromScope(scope).filter((service) => requested.includes(service));
 }
 
 function errorText(error: unknown): string {

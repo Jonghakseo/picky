@@ -61,7 +61,15 @@ export const connectorsCommandSchemas = [
   }),
   CommandBaseSchema.extend({ type: z.literal("cancelConnectorSignIn"), connectorId: ConnectorIdSchema }),
   CommandBaseSchema.extend({ type: z.literal("disconnectConnector"), connectorId: ConnectorIdSchema }),
-  CommandBaseSchema.extend({ type: z.literal("getConnectorAccess"), connectorId: z.literal("google"), withToken: z.boolean().optional() }),
+  CommandBaseSchema.extend({
+    type: z.literal("getConnectorAccess"),
+    connectorId: z.literal("google"),
+    withToken: z.boolean().optional(),
+    /** With `withToken`: the token the caller had was rejected (HTTP 401), so refresh now. */
+    forceRefresh: z.boolean().optional(),
+    /** The rejected token, so a caller that lost a race gets the newer one and a rejected fresh one ends the sign-in. */
+    rejectedToken: z.string().optional(),
+  }),
 ] as const;
 
 export const connectorsEventSchemas = [

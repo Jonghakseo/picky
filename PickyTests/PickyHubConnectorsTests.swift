@@ -198,8 +198,14 @@ struct PickyHubConnectorsTests {
         #expect(model.errors[.google] == nil)
     }
 
-    @Test func aTimedOutOrDeniedSignInTellsTheUser() async {
-        for (code, key) in [("timeout", "hub.connectors.error.timeout"), ("denied", "hub.connectors.error.denied")] {
+    @Test func aSignInThatCannotHappenOrEndedWithoutApprovalTellsTheUser() async {
+        let cases = [
+            ("timeout", "hub.connectors.error.timeout"),
+            ("denied", "hub.connectors.error.denied"),
+            ("clientNotConfigured", "hub.connectors.status.unavailable.client"),
+            ("secretStoreUnavailable", "hub.connectors.status.unavailable.secretStore"),
+        ]
+        for (code, key) in cases {
             let client = ConnectorFakeClient(statuses: [Self.status(.notion, .disconnected), Self.status(.google, .disconnected)])
             client.connectResult = .failure(code: code, message: "detail")
             let model = PickyHubConnectorsViewModel(client: client, openURL: { _ in })

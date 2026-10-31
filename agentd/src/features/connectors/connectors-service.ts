@@ -8,7 +8,7 @@
 import { logAgentd } from "../../local-log.js";
 import { SecretStoreUnavailableError } from "../../platform/keychain.js";
 import type { ConnectorMemory } from "./connector-state-file.js";
-import { GoogleAccessError, type GoogleAccount } from "./google-account.js";
+import { GoogleAccessError, type GoogleAccessRequest, type GoogleAccount } from "./google-account.js";
 import { resolveGoogleOAuthClient, type GoogleOAuthClient } from "./google-client-config.js";
 import {
   GoogleOAuthCancelledError,
@@ -152,8 +152,8 @@ export class ConnectorsService {
   }
 
   /** For Google tools in another process. Throws `GoogleAccessError`. */
-  getGoogleAccess() {
-    return this.options.google.account.getAccess();
+  getGoogleAccess(request?: GoogleAccessRequest) {
+    return this.options.google.account.getAccess(request);
   }
 
   async googleAccessState(): Promise<{ state: ConnectorState; grantedServices: GoogleService[] }> {
@@ -227,6 +227,9 @@ export class ConnectorsService {
     const services = requested === undefined ? [...DEFAULT_GOOGLE_SERVICES] : [...new Set(requested.filter(isGoogleService))];
     if (services.length === 0) throw new ConnectorError("failed", "Pick at least one Google service.");
     try {
+      // Google keeps the scopes of an earlier grant, so a narrower choice starts by revoking it.
+      await this.options.google.account.releaseNarrowedGrant(services);
+      if (signal.aborted) throw new GoogleOAuthCancelledError();
       const result = await this.options.google.broker.signIn({ client, services, signal, onAuthUrl });
       await this.options.google.account.saveSignIn(result, client.clientId, services);
     } catch (error) {

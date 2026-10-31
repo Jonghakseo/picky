@@ -6,6 +6,7 @@ import type { EventPayload } from "../slice-contract.js";
 import { InMemoryConnectorMemory } from "./connector-state-file.js";
 import { ConnectorsService, NOTION_MCP_URL, type NotionMcpAdminPort } from "./connectors-service.js";
 import { GoogleAccount } from "./google-account.js";
+import { scopesForServices } from "./google-services.js";
 import { GoogleOAuthCancelledError, type GoogleSignInRequest, type GoogleSignInResult } from "./google-oauth.js";
 import { connectorsCommandHandlers } from "./handlers.js";
 
@@ -208,6 +209,29 @@ describe("connect Google", () => {
     expect((await googleStatus(service)).state).toBe("disconnected");
   });
 
+  it("dropping a service in a later connect revokes the older grant, and the new connection does not include it", async () => {
+    // Google answers with exactly the scopes asked for, as it does without `include_granted_scopes`.
+    const { service, broker } = setup({
+      signIn: async (request) => ({ accessToken: "a", refreshToken: `r-${request.services.join("+")}`, expiresAt: 9e12, scope: scopesForServices(request.services).join(" "), email: "user@example.com" }),
+    });
+    const first = await service.connect({ connectorId: "google", owner: {}, googleServices: ["calendar", "gmail"], onAuthUrl: () => {} });
+    expect(first).toMatchObject({ state: "connected", grantedServices: ["calendar", "gmail"] });
+
+    const second = await service.connect({ connectorId: "google", owner: {}, googleServices: ["calendar"], onAuthUrl: () => {} });
+    expect(broker.revoke).toHaveBeenCalledWith("r-calendar+gmail");
+    expect(second).toMatchObject({ state: "connected", grantedServices: ["calendar"], requestedServices: ["calendar"] });
+    expect(await service.googleAccessState()).toEqual({ state: "connected", grantedServices: ["calendar"] });
+  });
+
+  it("adding a service does not revoke anything", async () => {
+    const { service, broker } = setup({
+      signIn: async (request) => ({ accessToken: "a", refreshToken: "r", expiresAt: 9e12, scope: scopesForServices(request.services).join(" ") }),
+    });
+    await service.connect({ connectorId: "google", owner: {}, googleServices: ["calendar"], onAuthUrl: () => {} });
+    await service.connect({ connectorId: "google", owner: {}, googleServices: ["calendar", "docs"], onAuthUrl: () => {} });
+    expect(broker.revoke).not.toHaveBeenCalled();
+  });
+
   it("disconnect revokes and leaves the card disconnected", async () => {
     const { service, broker } = setup();
     await service.connect({ connectorId: "google", owner: {}, onAuthUrl: () => {} });
@@ -252,7 +276,12 @@ describe("connector commands", () => {
     const child = connectorsCommandHandlers({ socket, connectors: undefined, send: (_s, event) => { childSent.push(event); } });
     await child.listConnectors({ ...base, id: "l2", type: "listConnectors" });
     expect(childSent[0]).toMatchObject({ type: "connectorList", commandId: "l2", ok: false, connectors: [], errorMessage: expect.stringMatching(/primary daemon/) });
-    await expect(child.connectConnector({ ...base, id: "l3", type: "connectConnector", connectorId: "notion" })).rejects.toThrow(/primary daemon/);
+    // A connect still gets an answer the app can show, instead of leaving it waiting.
+    await child.connectConnector({ ...base, id: "l3", type: "connectConnector", connectorId: "notion" });
+    expect(childSent.at(-1)).toMatchObject({ type: "connectorOperationCompleted", requestId: "l3", ok: false, errorCode: "failed", errorMessage: expect.stringMatching(/not available here/) });
+    // So does a Google tool asking a daemon that has no connectors.
+    await child.getConnectorAccess({ ...base, id: "l4", type: "getConnectorAccess", connectorId: "google", withToken: true });
+    expect(childSent.at(-1)).toMatchObject({ type: "connectorAccess", commandId: "l4", ok: false, grantedServices: [], errorCode: "notConnected" });
   });
 
   it("hands a token to a Google tool only after Google is connected, and says why when it cannot", async () => {
@@ -266,5 +295,17 @@ describe("connector commands", () => {
     expect(sent.at(-1)).not.toHaveProperty("accessToken");
     await handlers.getConnectorAccess({ ...base, id: "a3", type: "getConnectorAccess", connectorId: "google", withToken: true });
     expect(sent.at(-1)).toMatchObject({ ok: true, accessToken: "a" });
+  });
+
+  it("answers a forced refresh of a rejected token with a new one, and reports a revoked sign-in as needing a new connect", async () => {
+    const { handlers, sent, service, broker } = commands();
+    await service.connect({ connectorId: "google", owner: {}, googleServices: ["calendar"], onAuthUrl: () => {} });
+    broker.refresh.mockResolvedValueOnce({ accessToken: "b", expiresAt: 9e12, scope: "" });
+    await handlers.getConnectorAccess({ ...base, id: "f1", type: "getConnectorAccess", connectorId: "google", withToken: true, forceRefresh: true, rejectedToken: "a" });
+    expect(sent.at(-1)).toMatchObject({ ok: true, accessToken: "b" });
+    // The fresh token was rejected too.
+    await handlers.getConnectorAccess({ ...base, id: "f2", type: "getConnectorAccess", connectorId: "google", withToken: true, forceRefresh: true, rejectedToken: "b" });
+    expect(sent.at(-1)).toMatchObject({ ok: false, state: "needsReauth", grantedServices: [], errorCode: "needsReauth" });
+    expect((await googleStatus(service)).state).toBe("needsReauth");
   });
 });

@@ -1,7 +1,7 @@
 import type { WebSocket } from "ws";
 import { logAgentd } from "../../local-log.js";
 import type { CommandHandlersFor, EventPayload } from "../slice-contract.js";
-import { GoogleAccessError } from "./google-account.js";
+import { GoogleAccessError, type GoogleAccessRequest } from "./google-account.js";
 import { ConnectorError } from "./connectors-service.js";
 import type { ConnectorErrorCode, ConnectorId, ConnectorState, ConnectorStatus, GoogleService } from "./schema.js";
 
@@ -19,7 +19,7 @@ export interface ConnectorsPort {
   cancel(connectorId: ConnectorId): boolean;
   disconnect(connectorId: ConnectorId): Promise<ConnectorStatus>;
   googleAccessState(): Promise<{ state: ConnectorState; grantedServices: GoogleService[] }>;
-  getGoogleAccess(): Promise<{ accessToken: string; expiresAt: number; grantedServices: GoogleService[] }>;
+  getGoogleAccess(request?: GoogleAccessRequest): Promise<{ accessToken: string; expiresAt: number; grantedServices: GoogleService[] }>;
 }
 
 export interface ConnectorsFeatureContext {
@@ -31,7 +31,8 @@ export interface ConnectorsFeatureContext {
 
 export function connectorsCommandHandlers(ctx: ConnectorsFeatureContext): CommandHandlersFor<ConnectorsCommandType> {
   const requireConnectors = (): ConnectorsPort => {
-    if (!ctx.connectors) throw new Error("Connectors are available only on the primary daemon");
+    // Absent on a Pickle's own daemon, and on a primary running the mock runtime.
+    if (!ctx.connectors) throw new Error("Connectors are not available here: only the primary daemon with the real runtime has them.");
     return ctx.connectors;
   };
 
@@ -57,9 +58,8 @@ export function connectorsCommandHandlers(ctx: ConnectorsFeatureContext): Comman
       }
     },
     connectConnector: async (command) => {
-      const connectors = requireConnectors();
       try {
-        const connector = await connectors.connect({
+        const connector = await requireConnectors().connect({
           connectorId: command.connectorId,
           owner: ctx.socket,
           ...(command.googleServices ? { googleServices: command.googleServices } : {}),
@@ -79,23 +79,31 @@ export function connectorsCommandHandlers(ctx: ConnectorsFeatureContext): Comman
       }
     },
     getConnectorAccess: async (command) => {
-      const connectors = requireConnectors();
+      const reply = { type: "connectorAccess" as const, commandId: command.id, connectorId: "google" as const };
+      let connectors: ConnectorsPort;
+      try {
+        connectors = requireConnectors();
+      } catch (error) {
+        ctx.send(ctx.socket, { ...reply, ok: false, state: "unavailable", grantedServices: [], errorCode: "notConnected", errorMessage: error instanceof Error ? error.message : String(error) });
+        return;
+      }
       const access = await connectors.googleAccessState();
       if (!command.withToken) {
-        ctx.send(ctx.socket, { type: "connectorAccess", commandId: command.id, connectorId: "google", ok: true, state: access.state, grantedServices: access.grantedServices });
+        ctx.send(ctx.socket, { ...reply, ok: true, state: access.state, grantedServices: access.grantedServices });
         return;
       }
       try {
-        const token = await connectors.getGoogleAccess();
-        ctx.send(ctx.socket, {
-          type: "connectorAccess", commandId: command.id, connectorId: "google", ok: true, state: access.state,
-          grantedServices: token.grantedServices, accessToken: token.accessToken, expiresAt: token.expiresAt,
+        const token = await connectors.getGoogleAccess({
+          ...(command.forceRefresh ? { forceRefresh: true } : {}),
+          ...(command.rejectedToken ? { rejectedToken: command.rejectedToken } : {}),
         });
+        ctx.send(ctx.socket, { ...reply, ok: true, state: access.state, grantedServices: token.grantedServices, accessToken: token.accessToken, expiresAt: token.expiresAt });
       } catch (error) {
         const accessError = error instanceof GoogleAccessError ? error : undefined;
+        // A forced refresh can end the sign-in; report the state it left behind, not the one read before it.
+        const state = accessError?.code === "needsReauth" ? "needsReauth" : access.state;
         ctx.send(ctx.socket, {
-          type: "connectorAccess", commandId: command.id, connectorId: "google", ok: false, state: access.state,
-          grantedServices: access.grantedServices,
+          ...reply, ok: false, state, grantedServices: state === "needsReauth" ? [] : access.grantedServices,
           errorCode: accessError?.code ?? "refreshFailed",
           errorMessage: error instanceof Error ? error.message : String(error),
         });

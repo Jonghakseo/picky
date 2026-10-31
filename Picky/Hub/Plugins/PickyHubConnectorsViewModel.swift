@@ -166,7 +166,9 @@ final class PickyHubConnectorsViewModel: ObservableObject {
             case .timeout: return L10n.t("hub.connectors.error.timeout")
             case .denied: return L10n.t("hub.connectors.error.denied")
             case .alreadyConnecting: return L10n.t("hub.connectors.error.alreadyConnecting")
-            case .clientNotConfigured, .secretStoreUnavailable, .failed, nil:
+            case .clientNotConfigured: return L10n.t("hub.connectors.status.unavailable.client")
+            case .secretStoreUnavailable: return L10n.t("hub.connectors.status.unavailable.secretStore")
+            case .failed, nil:
                 return L10n.t("hub.connectors.error.connect", detail).trimmingCharacters(in: .whitespaces)
             }
         case .timedOut, .disconnected, .failed:

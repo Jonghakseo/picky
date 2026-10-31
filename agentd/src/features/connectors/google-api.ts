@@ -1,4 +1,9 @@
-/** A thin Google REST client for the connector tools. The token comes from a callback so it is fetched per call and never kept. */
+import { GoogleAccessError, type GoogleAccessRequest } from "./google-account.js";
+
+/**
+ * A thin Google REST client for the connector tools. The token comes from a callback and is never kept here. When Google
+ * answers 401 the token is asked for again, forced fresh, and the request is sent once more.
+ */
 
 export class GoogleApiError extends Error {
   constructor(readonly status: number, message: string) {
@@ -18,7 +23,7 @@ export interface GoogleRequest {
 
 export class GoogleApi {
   constructor(
-    private readonly getToken: () => Promise<string>,
+    private readonly getToken: (request?: GoogleAccessRequest) => Promise<string>,
     private readonly fetchImpl: typeof fetch = fetch,
   ) {}
 
@@ -29,8 +34,8 @@ export class GoogleApi {
       if (Array.isArray(value)) for (const item of value) target.searchParams.append(key, item);
       else if (value !== undefined) target.searchParams.set(key, String(value));
     }
-    const headers: Record<string, string> = { authorization: `Bearer ${await this.getToken()}`, accept: "application/json" };
     let body: string | undefined;
+    const headers: Record<string, string> = { accept: "application/json" };
     if (request.rawBody !== undefined) {
       body = request.rawBody;
       headers["content-type"] = request.contentType ?? "application/octet-stream";
@@ -38,7 +43,7 @@ export class GoogleApi {
       body = JSON.stringify(request.body);
       headers["content-type"] = "application/json";
     }
-    const response = await this.fetchImpl(target, { method, headers, ...(body === undefined ? {} : { body }) });
+    const response = await this.sendWithRefresh(method, target, headers, body);
     const text = await response.text();
     let json: (T & { error?: { message?: unknown } }) | undefined;
     try {
@@ -51,6 +56,21 @@ export class GoogleApi {
       throw new GoogleApiError(response.status, `Google API error ${response.status}: ${detail}`);
     }
     return json ?? ({} as T);
+  }
+
+  private async sendWithRefresh(method: string, target: URL, headers: Record<string, string>, body: string | undefined): Promise<Response> {
+    const send = (token: string) => this.fetchImpl(target, { method, headers: { ...headers, authorization: `Bearer ${token}` }, ...(body === undefined ? {} : { body }) });
+    let token = await this.getToken();
+    let response = await send(token);
+    // A 401 means the token was revoked or replaced behind our back. Ask for a forced refresh; a fresh token that is rejected
+    // too makes the owner of the tokens end the sign-in (it throws `needsReauth`).
+    for (let attempt = 0; response.status === 401 && attempt < 2; attempt += 1) {
+      void response.body?.cancel().catch(() => undefined);
+      token = await this.getToken({ forceRefresh: true, rejectedToken: token });
+      response = await send(token);
+    }
+    if (response.status === 401) throw new GoogleAccessError("needsReauth", "Google no longer accepts this sign-in.");
+    return response;
   }
 }
 

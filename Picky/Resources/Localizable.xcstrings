@@ -49766,13 +49766,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky reads data from the items you choose only when a task you asked for needs it. What it reads may be sent to your current AI model provider to produce an answer. Sign-in details are stored in this Mac's Keychain and are not sent to Picky servers."
+            "value": "Picky reads data from the items you choose only when a task you asked for needs it. What it reads may be sent to your current AI model provider to produce an answer, and it stays in that conversation's history on this Mac. Sign-in details are stored in this Mac's Keychain and are not sent to Picky servers."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky는 내가 요청한 작업에 필요할 때만 고른 항목의 데이터를 읽어요. 읽은 내용은 답을 만들려고 지금 설정된 AI 모델 제공자에게 보내질 수 있어요. 로그인 정보는 이 Mac의 키체인에 저장되고 Picky 서버로 보내지 않아요."
+            "value": "Picky는 내가 요청한 작업에 필요할 때만 고른 항목의 데이터를 읽어요. 읽은 내용은 답을 만들려고 지금 설정된 AI 모델 제공자에게 보내질 수 있고, 이 Mac의 대화 기록에도 남아요. 로그인 정보는 이 Mac의 키체인에 저장되고 Picky 서버로 보내지 않아요."
           }
         }
       }

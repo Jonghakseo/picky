@@ -6,17 +6,10 @@
  */
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 
-import type { EvaluationResult, ModelSelection, TaskConfig, TaskContextSnapshot, TaskReport } from "../../domain/task-record.js";
+import type { ModelSelection, TaskReport } from "../../domain/task-record.js";
 export type { TaskTier, ThinkingLevel, ModelSelection, TaskConfig, ContextEntry, TaskContextSnapshot, TaskEscalation, TaskReport, TaskStatus, TaskOrigin, TaskHandoff, TaskRecord, EvaluationResult } from "../../domain/task-record.js";
 
 export type EvaluationContext = Pick<ExtensionContext, "modelRegistry" | "model">;
-export type EvaluateTask = (
-  instructions: readonly string[],
-  context: TaskContextSnapshot,
-  config: TaskConfig,
-  ctx: EvaluationContext,
-  signal?: AbortSignal,
-) => Promise<EvaluationResult>;
 export interface WorkerInput {
   revision: number;
   prompt: string;

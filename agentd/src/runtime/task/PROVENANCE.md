@@ -20,7 +20,7 @@ is now maintained only here; the npm package is no longer the source of truth.
 - Recursive delegation (`Task`, `subagent`) is excluded at spawn and blocked by the bridge.
 - Unattended dialogs in the worker are cancelled and reported, never auto-approved.
 - The parent conversation snapshot with stable refs and the `task_context` recall tool.
-- Model tier evaluation and the per-provider preset catalog.
+- The per-provider preset catalog for the three tiers.
 
 ## Contracts changed
 
@@ -35,6 +35,10 @@ is now maintained only here; the npm package is no longer the source of truth.
 - `pickle_delegation` joins the blocked recursive tools; worker env markers are `PICKY_TASK_*`.
 - The worker always runs agentd's bundled Pi CLI. The installed-Pi fallback is gone.
 - Routing configuration no longer reads Pi's `settings.json` `task` key or project `.pi/task.json`.
+- The main agent picks the tier through the `Task` tool's `tier` argument (`balanced` when omitted;
+  revise and resume keep the current tier unless given one). The original evaluator model call, its
+  classifier path, and `evaluator`/`evaluatorFallbacks` were removed after a Claude Haiku 5.5
+  evaluation spent its 256-token cap on adaptive thinking and failed a Task (2026-10-31).
 - Completion delivery, interruption notices, and Task control belong to Picky's main-agent service
   (`agentd/src/application/main-task-service.ts`), not to an extension `context` hook. The 30-minute
   model notice was dropped; the app shows elapsed time instead.

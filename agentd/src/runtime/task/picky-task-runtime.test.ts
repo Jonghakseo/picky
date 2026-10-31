@@ -40,45 +40,61 @@ describe("MainTaskEvaluationContext", () => {
   it("resumes on the model the Task already used while the main model is not ready yet", async () => {
     const selection = { provider: "anthropic", model: "claude-sonnet-5-5", thinking: "medium" as const };
     await expect(new MainTaskEvaluationContext().evaluate(record({ tier: "balanced", selection }), { brief: "", entries: [] }, signal))
-      .resolves.toEqual({ tier: "balanced", selection, evaluator: "previous selection" });
+      .resolves.toEqual({ tier: "balanced", selection });
   });
 
   it("fails visibly instead of guessing a model for a new Task before the main model is ready", async () => {
     await expect(new MainTaskEvaluationContext().evaluate(record(), { brief: "", entries: [] }, signal)).rejects.toThrow(/main model is not ready/);
   });
 
-  /** A main context whose evaluator answers `tier` and whose catalog knows every model. */
-  function mainContext(tier: string, main = { provider: "openai-codex", id: "gpt-6-sol" }) {
+  /** A main context whose catalog knows every model, minus `signedOut`'s credentials. It has no way to call a model. */
+  function mainContext(main = { provider: "openai-codex", id: "gpt-6-sol" }, signedOut: string[] = []) {
     return {
       model: main,
       modelRegistry: {
         find: (provider: string, id: string) => ({ provider, id }),
-        hasConfiguredAuth: () => true,
-        streamSimple: () => ({ result: async () => ({ content: [{ type: "text", text: `{"tier":"${tier}"}` }], stopReason: "stop" }) }),
+        hasConfiguredAuth: (model: { provider: string; id: string }) => !signedOut.includes(`${model.provider}/${model.id}`),
       },
     } as unknown as Parameters<MainTaskEvaluationContext["update"]>[0];
   }
 
   it("runs a new revision on the model the user chose for its level", async () => {
     const evaluation = new MainTaskEvaluationContext();
-    evaluation.update(mainContext("fast"));
+    evaluation.update(mainContext());
     evaluation.setPresetOverrides({ fast: { model: { provider: "anthropic", id: "claude-haiku-5-5" }, thinking: "minimal" } });
-    await expect(evaluation.evaluate(record(), { brief: "", entries: [] }, signal)).resolves.toMatchObject({
+    await expect(evaluation.evaluate(record({ tier: "fast" }), { brief: "", entries: [] }, signal)).resolves.toEqual({
       tier: "fast",
       selection: { provider: "anthropic", model: "claude-haiku-5-5", thinking: "minimal" },
     });
 
     // Back on automatic, the same level follows the main model's provider again.
     evaluation.setPresetOverrides({});
-    await expect(evaluation.evaluate(record(), { brief: "", entries: [] }, signal)).resolves.toMatchObject({
+    await expect(evaluation.evaluate(record({ tier: "fast" }), { brief: "", entries: [] }, signal)).resolves.toMatchObject({
       selection: { provider: "openai-codex", model: "gpt-6-luna", thinking: "low" },
     });
+  });
+
+  it("runs a Task the main agent gave no tier on the balanced model", async () => {
+    const evaluation = new MainTaskEvaluationContext();
+    evaluation.update(mainContext());
+    await expect(evaluation.evaluate(record(), { brief: "", entries: [] }, signal)).resolves.toEqual({
+      tier: "balanced",
+      selection: { provider: "openai-codex", model: "gpt-6-sol", thinking: "medium" },
+    });
+  });
+
+  it("names the level to fix when its model is signed out, instead of running on another model", async () => {
+    const evaluation = new MainTaskEvaluationContext();
+    evaluation.update(mainContext(undefined, ["openai-codex/gpt-6-astra"]));
+    await expect(evaluation.evaluate(record({ tier: "powerful" }), { brief: "", entries: [] }, signal)).rejects.toThrow(
+      /tier "powerful".*no configured credentials/s,
+    );
   });
 
   it("describes automatic for the current main model, and nothing before the main agent starts", () => {
     const evaluation = new MainTaskEvaluationContext();
     expect(evaluation.automaticPresets()).toBeUndefined();
-    evaluation.update(mainContext("balanced", { provider: "anthropic", id: "claude-opus-5-5" }));
+    evaluation.update(mainContext({ provider: "anthropic", id: "claude-opus-5-5" }));
     // Settings show what automatic would run, not the user's own choices.
     evaluation.setPresetOverrides({ balanced: { thinking: "max" } });
     expect(evaluation.automaticPresets()).toEqual({

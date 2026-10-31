@@ -1,15 +1,16 @@
 import { defineTool, type ExtensionContext, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
 import type { DelegationDecisionRecord, DelegationWorktree } from "../domain/main-task-policy.js";
-import type { TaskRecord } from "./task/types.js";
+import type { TaskRecord, TaskTier } from "./task/types.js";
 import type { MainTaskEvaluationContext } from "./task/picky-task-runtime.js";
+import { DEFAULT_TASK_TIER, TIER_CRITERIA } from "./task/routing/config.js";
 import { resolveAskUserQuestion } from "./extension-ui-bridge.js";
 
 /** The main-task service surface the tools use. Implemented by `application/main-task-service.ts`. */
 export interface MainTaskToolPort {
-  createTask(input: { title?: string; instruction: string; cwd?: string; readonly?: boolean; branch?: readonly unknown[] }): TaskRecord;
-  reviseTask(taskId: string, instruction: string): Promise<TaskRecord>;
-  resumeTask(taskId: string, instruction?: string): Promise<TaskRecord>;
+  createTask(input: { title?: string; instruction: string; cwd?: string; readonly?: boolean; tier?: TaskTier; branch?: readonly unknown[] }): TaskRecord;
+  reviseTask(taskId: string, instruction: string, tier?: TaskTier): Promise<TaskRecord>;
+  resumeTask(taskId: string, instruction?: string, tier?: TaskTier): Promise<TaskRecord>;
   stopTask(taskId: string): Promise<TaskRecord>;
   listTasks(): TaskRecord[];
   getTask(taskId: string): TaskRecord;
@@ -41,7 +42,8 @@ function branchOf(ctx: ExtensionContext): readonly unknown[] {
 }
 
 function describeTask(record: TaskRecord): string {
-  const head = `${record.id} r${record.revision} "${record.title}": ${record.status}`;
+  const tier = record.tier ? ` [${record.tier}]` : "";
+  const head = `${record.id} r${record.revision} "${record.title}"${tier}: ${record.status}`;
   const report = record.report ? `\n${record.report.status}: ${record.report.summary}` : record.error ? `\n${record.error}` : "";
   return `${head} (${record.cwd})${report}`;
 }
@@ -55,6 +57,9 @@ const TaskParams = Type.Object({
   taskId: Type.Optional(Type.String()),
   cwd: Type.Optional(Type.String({ description: "Absolute folder the work is about, such as a repository root or the folder that holds the files. Omit to start in the user's home folder." })),
   readonly: Type.Optional(Type.Boolean({ description: "Investigate without changing files. An instruction to the worker, not a sandbox." })),
+  tier: Type.Optional(Type.Union([Type.Literal("fast"), Type.Literal("balanced"), Type.Literal("powerful")], {
+    description: `How capable a model the worker needs; pick the cheapest that can do the work. fast: ${TIER_CRITERIA.fast} balanced: ${TIER_CRITERIA.balanced} powerful: ${TIER_CRITERIA.powerful} Omitted: ${DEFAULT_TASK_TIER} for create, the current tier for revise and resume.`,
+  })),
 });
 
 /**
@@ -73,6 +78,7 @@ export function createMainTaskTool(port: MainTaskToolPort, evaluation: MainTaskE
       "Give each Task a short title in the user's language and a self-contained instruction; the worker cannot see your conversation beyond a snapshot.",
       "Do not poll list/detail to wait. Results arrive automatically. Stop a Task only when the user asks.",
       "Workers share the file system. Give parallel Tasks separate files or folders to change.",
+      `Choose tier when you create a Task: fast, balanced, or powerful by how hard the work is. When unsure, use ${DEFAULT_TASK_TIER}. Change it on revise or resume only when the work became easier or harder.`,
     ],
     parameters: TaskParams,
     execute: async (_toolCallId, params, _signal, _onUpdate, ctx) => {
@@ -85,7 +91,7 @@ export function createMainTaskTool(port: MainTaskToolPort, evaluation: MainTaskE
         }
         if (action === "create") {
           if (!params.task?.trim()) throw new Error("task is required to create a Task");
-          const record = port.createTask({ title: params.title, instruction: params.task, cwd: params.cwd, readonly: params.readonly, branch: branchOf(ctx) });
+          const record = port.createTask({ title: params.title, instruction: params.task, cwd: params.cwd, readonly: params.readonly, tier: params.tier, branch: branchOf(ctx) });
           return result(`${describeTask(record)}\nAccepted. The result will arrive automatically as a later message; do not poll. ${ANNOUNCE}`, { taskId: record.id });
         }
         if (!params.taskId) throw new Error("taskId is required");
@@ -99,11 +105,11 @@ export function createMainTaskTool(port: MainTaskToolPort, evaluation: MainTaskE
           return result(`${describeTask(record)}${note}`, { taskId: record.id });
         }
         if (action === "resume") {
-          const record = await port.resumeTask(params.taskId, params.task);
+          const record = await port.resumeTask(params.taskId, params.task, params.tier);
           return result(`${describeTask(record)}\nResumed in the same worker session. The result will arrive automatically as a later message. ${ANNOUNCE}`, { taskId: record.id });
         }
         if (!params.task?.trim()) throw new Error("task is required to revise a Task");
-        const record = await port.reviseTask(params.taskId, params.task);
+        const record = await port.reviseTask(params.taskId, params.task, params.tier);
         return result(`${describeTask(record)}\nRevision accepted. The result will arrive automatically as a later message. ${ANNOUNCE}`, { taskId: record.id });
       } catch (error) {
         return failure(error);

@@ -10,10 +10,6 @@ export interface ModelSelection {
   thinking: ThinkingLevel;
 }
 export interface TaskConfig {
-  preferClassifier: boolean;
-  classifier?: { provider: string; model: string };
-  evaluator?: ModelSelection;
-  evaluatorFallbacks: Record<string, ModelSelection>;
   presets: Record<TaskTier, ModelSelection>;
 }
 export interface ContextEntry {
@@ -81,6 +77,7 @@ export interface TaskRecord {
   origin?: TaskOrigin;
   /** Set when the user declined Pickle delegation and chose to run this scope as a Task. */
   decisionId?: string;
+  /** Chosen by the main agent when it creates or revises the Task; `balanced` when it gives none. */
   tier?: TaskTier;
   selection?: ModelSelection;
   report?: TaskReport;
@@ -94,5 +91,4 @@ export interface TaskRecord {
 export interface EvaluationResult {
   tier: TaskTier;
   selection: ModelSelection;
-  evaluator: string;
 }

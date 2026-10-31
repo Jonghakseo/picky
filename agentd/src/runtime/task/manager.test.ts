@@ -20,7 +20,6 @@ const snapshot = {
 const choice: EvaluationResult = {
   tier: "balanced",
   selection: { provider: "test", model: "balanced", thinking: "medium" },
-  evaluator: "test/fast",
 };
 class FakeWorker implements TaskWorker {
   inputs: WorkerInput[] = [];

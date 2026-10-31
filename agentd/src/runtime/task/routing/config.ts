@@ -5,12 +5,28 @@
  * `settings.json` and the nearest project `.pi/task.json`; those user-file sources are deliberately
  * not ported. Defaults derive from the main agent's current model (see `PRESET_CATALOG`); the user
  * can replace a tier's model, its thinking level, or both in Picky's settings
- * (`TaskPresetOverrides`). The evaluator that picks the tier is not user-configurable.
+ * (`TaskPresetOverrides`). The tier itself is chosen by the main agent when it creates or revises a
+ * Task (`TIER_CRITERIA`); there is no separate evaluation model call.
  */
 
 import type { ModelSelection, TaskConfig, TaskTier, ThinkingLevel } from "../types.js";
 
 export const TASK_TIERS: readonly TaskTier[] = ["fast", "balanced", "powerful"];
+
+/** The tier a Task runs on when the main agent does not choose one. */
+export const DEFAULT_TASK_TIER: TaskTier = "balanced";
+
+/** What each tier is for. The main agent's Task tool shows these when it picks a tier. */
+export const TIER_CRITERIA: Record<TaskTier, string> = {
+  fast: "Mechanical, local, well-specified work: a single small edit, a rename, reading or summarizing a few files, running a known command.",
+  balanced:
+    "Normal engineering work: a focused feature or bug fix across a handful of files, writing tests, investigating a known symptom.",
+  powerful:
+    "Hard work: cross-cutting refactors, ambiguous root-cause analysis, architecture or API design, tasks whose scope is unclear or spans many subsystems.",
+};
+
+export const isTaskTier = (value: unknown): value is TaskTier =>
+  typeof value === "string" && TASK_TIERS.includes(value as TaskTier);
 
 /** Thinking level each tier gets when it reuses the parent model. */
 export const DEFAULT_TIER_THINKING: Record<TaskTier, ThinkingLevel> = {
@@ -26,7 +42,6 @@ export interface ParentModel {
 
 export interface ProviderPresetEntry {
   presets: Record<TaskTier, ModelSelection>;
-  evaluator: ModelSelection;
 }
 
 const select = (provider: string, model: string, thinking: ThinkingLevel): ModelSelection => ({
@@ -48,7 +63,6 @@ export const PRESET_CATALOG: Readonly<Record<string, ProviderPresetEntry>> = {
       balanced: select("openai-codex", "gpt-6-sol", "medium"),
       powerful: select("openai-codex", "gpt-6-astra", "high"),
     },
-    evaluator: select("openai-codex", "gpt-6-luna", "low"),
   },
   openai: {
     presets: {
@@ -56,7 +70,6 @@ export const PRESET_CATALOG: Readonly<Record<string, ProviderPresetEntry>> = {
       balanced: select("openai", "gpt-6-sol", "medium"),
       powerful: select("openai", "gpt-6-astra", "high"),
     },
-    evaluator: select("openai", "gpt-6-luna", "low"),
   },
   anthropic: {
     presets: {
@@ -64,7 +77,6 @@ export const PRESET_CATALOG: Readonly<Record<string, ProviderPresetEntry>> = {
       balanced: select("anthropic", "claude-sonnet-5-5", "medium"),
       powerful: select("anthropic", "claude-opus-5-5", "high"),
     },
-    evaluator: select("anthropic", "claude-haiku-5-5", "low"),
   },
 };
 
@@ -75,7 +87,6 @@ export interface ResolvedDefaultPresets {
   source: PresetSource;
   provider: string;
   presets: Record<TaskTier, ModelSelection>;
-  evaluator: ModelSelection;
 }
 
 export function isKnownPresetProvider(provider: string | undefined): boolean {
@@ -94,7 +105,6 @@ export function resolveDefaultPresets(parentModel: ParentModel): ResolvedDefault
       source: "catalog",
       provider: parentModel.provider,
       presets: { ...entry.presets },
-      evaluator: { ...entry.evaluator },
     };
   }
   return {
@@ -105,17 +115,7 @@ export function resolveDefaultPresets(parentModel: ParentModel): ResolvedDefault
       balanced: select(parentModel.provider, parentModel.id, DEFAULT_TIER_THINKING.balanced),
       powerful: select(parentModel.provider, parentModel.id, DEFAULT_TIER_THINKING.powerful),
     },
-    evaluator: select(parentModel.provider, parentModel.id, "low"),
   };
-}
-
-/** Default `evaluatorFallbacks`: one lightweight evaluator per catalog provider. */
-export function defaultEvaluatorFallbacks(): Record<string, ModelSelection> {
-  const fallbacks: Record<string, ModelSelection> = {};
-  for (const [provider, entry] of Object.entries(PRESET_CATALOG)) {
-    fallbacks[provider] = { ...entry.evaluator };
-  }
-  return fallbacks;
 }
 
 /** The user's choice for one tier. An absent field keeps the automatic preset's value. */
@@ -147,15 +147,7 @@ export function applyPresetOverrides(
   return applied;
 }
 
-/** The effective routing for one evaluation, derived from the main agent's current model. */
+/** The effective tier models for one revision, derived from the main agent's current model. */
 export function buildTaskConfig(parentModel: ParentModel, overrides: TaskPresetOverrides = {}): TaskConfig {
-  const defaults = resolveDefaultPresets(parentModel);
-  const evaluatorFallbacks = defaultEvaluatorFallbacks();
-  if (!Object.hasOwn(evaluatorFallbacks, defaults.provider)) evaluatorFallbacks[defaults.provider] = { ...defaults.evaluator };
-  return {
-    preferClassifier: false,
-    evaluator: defaults.evaluator,
-    evaluatorFallbacks,
-    presets: applyPresetOverrides(defaults.presets, overrides),
-  };
+  return { presets: applyPresetOverrides(resolveDefaultPresets(parentModel).presets, overrides) };
 }

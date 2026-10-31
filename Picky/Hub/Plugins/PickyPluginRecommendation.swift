@@ -5,11 +5,17 @@ import Foundation
 struct PickyPluginRecommendation: Equatable, Identifiable {
     let id: String
     let pluginID: String
-    let replacementID: String
+    /// The plugin that takes over the old one's job. `nil` means Picky already ships the capability,
+    /// so the advice is only to remove the old plugin; there is nothing to install first.
+    let replacementID: String?
     let reasonKey: String
-    /// The replacement takes over the old plugin's job and cannot be installed next to it:
-    /// installing it removes the old plugin first, so there is no separate removal step.
-    var removesCurrentOnInstall = false
+
+    init(id: String, pluginID: String, replacementID: String? = nil, reasonKey: String) {
+        self.id = id
+        self.pluginID = pluginID
+        self.replacementID = replacementID
+        self.reasonKey = reasonKey
+    }
 
     static let generativeUI = PickyPluginRecommendation(
         id: "generative-ui-to-excalidraw-v1",
@@ -17,39 +23,59 @@ struct PickyPluginRecommendation: Equatable, Identifiable {
         replacementID: "excalidraw",
         reasonKey: "hub.plugins.recommendation.generativeUI.reason"
     )
-    static let bashAsync = PickyPluginRecommendation(
-        id: "bash-async-to-enhanced-bash-v1",
-        pluginID: "bash-async",
-        replacementID: "enhanced-bash",
-        reasonKey: "hub.plugins.recommendation.bashAsync.reason",
-        removesCurrentOnInstall: true
-    )
-    /// Picky operates Chrome pages itself with the same engine (bundled `picky-chrome` skill), so Chrome DevTools
-    /// left the catalog. It stays manageable where it is installed, with this advice to remove it.
+    /// Chrome DevTools is retired in favor of the bundled `picky-chrome` skill, which Picky operates itself.
     static let chromeCDP = PickyPluginRecommendation(
         id: "chrome-cdp-to-picky-chrome-v1",
         pluginID: "chrome-cdp",
         replacementID: "picky-chrome",
         reasonKey: "hub.plugins.recommendation.chromeCDP.reason"
     )
-    static let current: [PickyPluginRecommendation] = [.generativeUI, .bashAsync, .chromeCDP]
+    /// Picky's own `ask_user_question` tool serves Pickles and the main agent, so the package adds nothing.
+    static let askUserQuestion = PickyPluginRecommendation(
+        id: "ask-user-question-builtin-v1",
+        pluginID: "ask-user-question",
+        reasonKey: "hub.plugins.recommendation.builtIn.askUserQuestion.reason"
+    )
+    /// Pickles bundle Enhanced Bash; an installed copy is filtered out of Pickles and unused by the main agent.
+    static let enhancedBash = PickyPluginRecommendation(
+        id: "enhanced-bash-builtin-v1",
+        pluginID: "enhanced-bash",
+        reasonKey: "hub.plugins.recommendation.builtIn.enhancedBash.reason"
+    )
+    /// Same reasoning as Enhanced Bash. A new id so people who kept Bash Async under the old
+    /// "switch to Enhanced Bash" advice see this decision.
+    static let bashAsync = PickyPluginRecommendation(
+        id: "bash-async-builtin-v1",
+        pluginID: "bash-async",
+        reasonKey: "hub.plugins.recommendation.builtIn.bashAsync.reason"
+    )
+    static let subagent = PickyPluginRecommendation(
+        id: "subagent-builtin-v1",
+        pluginID: "subagent",
+        reasonKey: "hub.plugins.recommendation.builtIn.subagent.reason"
+    )
+    static let current: [PickyPluginRecommendation] = [
+        .generativeUI, .chromeCDP, .askUserQuestion, .enhancedBash, .bashAsync, .subagent
+    ]
 }
 
 /// Rendered from the same catalog items used by installation and removal.
 struct PickyHubPluginRecommendation: Identifiable, Equatable {
     let recommendation: PickyPluginRecommendation
     let current: PickyHubPluginItem
-    let replacement: PickyHubPluginItem
+    /// `nil` when the advice is to remove the plugin without installing anything else.
+    let replacement: PickyHubPluginItem?
 
     var id: String { recommendation.id }
-    var isBusy: Bool { current.isBusy || replacement.isBusy }
-    var errorMessage: String? { current.errorMessage ?? replacement.errorMessage }
+    var isBusy: Bool { current.isBusy || replacement?.isBusy == true }
+    var errorMessage: String? { current.errorMessage ?? replacement?.errorMessage }
     var canInstallReplacement: Bool {
-        current.isInstalled && !isBusy && replacement.canInstall
+        guard let replacement else { return false }
+        return current.isInstalled && !isBusy && replacement.canInstall
     }
     var canRemoveCurrent: Bool {
-        !recommendation.removesCurrentOnInstall
-            && current.canRemove && replacement.isInstalled && !isBusy
+        guard let replacement else { return current.canRemove && !isBusy }
+        return current.canRemove && replacement.isInstalled && !isBusy
             && replacement.errorMessage == nil && replacement.conflicts.isEmpty
     }
     var needsReplacementAttention: Bool {

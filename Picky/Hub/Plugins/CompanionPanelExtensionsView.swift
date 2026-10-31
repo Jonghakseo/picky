@@ -182,7 +182,7 @@ struct PickyCuratedPlugin: Identifiable {
         checksDuplicates: true
     )
 
-    /// Retired: Enhanced Bash replaced it. Kept so existing installs see the replacement advice.
+    /// Retired: Pickles ship this capability. Kept so existing installs see the advice to remove it.
     static let bashAsync = PickyCuratedPlugin(
         id: "bash-async",
         titleKey: "extensions.curated.bashAsync.title",
@@ -191,7 +191,7 @@ struct PickyCuratedPlugin: Identifiable {
         source: "npm:@ryan_nookpi/pi-extension-bash-async"
     )
 
-    /// agentd reports an installed bash-async as a duplicate; installing this removes it first.
+    /// Retired: Pickles bundle Enhanced Bash. Kept so existing installs see the advice to remove it.
     static let enhancedBash = PickyCuratedPlugin(
         id: "enhanced-bash",
         titleKey: "extensions.curated.enhancedBash.title",
@@ -262,6 +262,8 @@ struct PickyCuratedPlugin: Identifiable {
     )
 
     static let curatedDefaults: [PickyCuratedPlugin] = [
+        // Retained for existing installations; Picky's built-in `ask_user_question` replaces it.
+        // The Hub hides this entry when it is not installed.
         .askUserQuestion,
         // Retained for existing installations and recommendation-change advice.
         // The Hub hides this entry when it is not installed.
@@ -271,14 +273,16 @@ struct PickyCuratedPlugin: Identifiable {
         .cron,
         .memoryLayer,
         .todoWriteOverlay,
+        // Retained for existing installations; Pickles bundle subagents.
+        // The Hub hides this entry when it is not installed.
         .subagent,
         .clipboard,
         .crossAgent,
         .claudeHooksBridge,
         .webAccess,
         .vccKo,
-        // Retained for existing installations and the switch to Enhanced Bash.
-        // The Hub hides this entry when it is not installed.
+        // Retained for existing installations and the advice to remove them (Pickles ship both).
+        // The Hub hides these entries when they are not installed.
         .bashAsync,
         .enhancedBash,
         .skillCreator,

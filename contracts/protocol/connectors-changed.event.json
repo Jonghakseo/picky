@@ -1,0 +1,7 @@
+{
+  "id": "event-connectors-changed-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-10-31T00:00:08.000Z",
+  "type": "connectorsChanged",
+  "connectorId": "notion"
+}

@@ -1754,7 +1754,7 @@ final class PickySessionListViewModel: ObservableObject {
              .piOAuthStatus, .piOAuthUrlRequested, .piOAuthPromptRequested, .piAuthenticationReloaded,
              .pointerOverlayRequested, .annotationOverlayRequested, .pickleCompletionNotice, .externalEntryRequested, .externalEntryAccepted,
              .pushToTalkControlRequested, .pickySettingsRequested, .deviceControlRequested, .deviceControlCancelled, .debugAppRequested, .coreSettingsSnapshot, .hello,
-             .hubStatisticsResult, .usageLimitsResult, .packageUpdatesAvailable, .packageConflicts, .packageOperationProgress, .packageOperationCompleted, .mcpServerList, .mcpServersChanged, .mcpServerOperationCompleted, .memoryList, .memoryOperationCompleted, .memoryDreamingState,
+             .hubStatisticsResult, .usageLimitsResult, .packageUpdatesAvailable, .packageConflicts, .packageOperationProgress, .packageOperationCompleted, .mcpServerList, .mcpServersChanged, .mcpServerOperationCompleted, .connectorList, .connectorAuthUrlRequested, .connectorOperationCompleted, .connectorsChanged, .memoryList, .memoryOperationCompleted, .memoryDreamingState,
              .pluginResourceList, .pluginResourceOperationCompleted, .ack, .commandFanout, .unknown, .repositoryResult, .repositoryRemoteResult, // the router answers these to the broker
              // Rename replies are consumed at the router; the card updates from the projection.
              .pickleSessionUpdated:

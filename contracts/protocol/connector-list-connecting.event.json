@@ -1,0 +1,19 @@
+{
+  "id": "event-connector-list-003",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-10-31T00:00:03.000Z",
+  "type": "connectorList",
+  "commandId": "cmd-connectors-list-003",
+  "ok": true,
+  "connectors": [
+    {
+      "id": "notion",
+      "state": "disconnected",
+      "error": "fetch failed"
+    },
+    {
+      "id": "google",
+      "state": "connecting"
+    }
+  ]
+}

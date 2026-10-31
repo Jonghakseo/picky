@@ -1,0 +1,438 @@
+//
+//  PickyHubConnectorsSection.swift
+//  Picky
+//
+//  "Services" on the Hub Plugins page: one card each for Notion and Google
+//  Workspace. The user presses Connect and signs in in the browser. Google asks
+//  which items to use first and shows how the data is used before the browser
+//  opens, because Google's user data policy requires that notice and an
+//  explicit choice inside the app.
+//
+
+import AppKit
+import SwiftUI
+
+struct PickyHubConnectorsSection: View {
+    @ObservedObject var model: PickyHubConnectorsViewModel
+    @EnvironmentObject private var modalHost: PickyHubModalHost
+    @Environment(\.pickyHubContentWidth) private var contentWidth
+    @Environment(\.pickyAppFontScale) private var fontScale
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+            Text("hub.connectors.intro")
+                .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .pickyHubSelectableText()
+
+            if let loadError = model.loadError {
+                PickyHubInlineStatus(
+                    tone: .error,
+                    message: L10n.t("hub.connectors.loadError", loadError).trimmingCharacters(in: .whitespaces),
+                    actionTitle: "hub.plugins.feedback.retry"
+                ) {
+                    Task { await model.refresh() }
+                }
+            }
+
+            if !model.hasLoaded, model.loadError == nil {
+                PickyHubLoadingRow(message: "hub.connectors.loading")
+            } else if model.hasLoaded, model.loadError == nil || !model.connectors.isEmpty {
+                PickyHubConnectorCardGrid(
+                    cards: PickyConnectorID.allCases.map { .init(id: $0, presentation: model.presentation(for: $0)) },
+                    columnCount: columnCount,
+                    onAction: perform
+                )
+            }
+        }
+        .task {
+            if !model.hasLoaded { await model.refresh() }
+        }
+    }
+
+    private var columnCount: Int {
+        PickyHubGridPolicy.columnCount(
+            for: contentWidth,
+            maximum: 2,
+            minimumCardWidth: PickyHubTheme.Layout.cardMinWidth * fontScale,
+            spacing: PickyHubTheme.Spacing.field,
+            itemCount: PickyConnectorID.allCases.count
+        )
+    }
+
+    private func perform(_ action: PickyConnectorCardPresentation.Action, for id: PickyConnectorID) {
+        switch action {
+        case .connect, .reconnect, .requestAgain:
+            switch id {
+            case .notion:
+                Task { await model.connect(.notion) }
+            case .google:
+                // A reconnect or a new request keeps what the user asked for last time.
+                let requested = action == .connect ? [] : model.status(of: .google).requested
+                presentGoogleDialog(selection: requested.isEmpty ? PickyGoogleService.defaultSelection : requested)
+            }
+        case .cancel:
+            Task { await model.cancelConnect(id) }
+        case .viewTools:
+            presentTools(for: id)
+        case .changeServices:
+            let granted = model.status(of: .google).granted
+            presentGoogleDialog(selection: granted.isEmpty ? PickyGoogleService.defaultSelection : granted)
+        case .disconnect:
+            presentDisconnectConfirmation(for: id)
+        }
+    }
+
+    private func presentGoogleDialog(selection: [PickyGoogleService]) {
+        modalHost.present(width: 480, accessibilityLabel: L10n.t("hub.connectors.google.dialog.title")) {
+            PickyHubGoogleConnectDialog(
+                initialSelection: selection,
+                onCancel: { modalHost.dismiss() },
+                onConfirm: { services in
+                    modalHost.dismiss()
+                    Task { await model.connect(.google, googleServices: services) }
+                }
+            )
+        }
+    }
+
+    private func presentTools(for id: PickyConnectorID) {
+        switch id {
+        case .notion:
+            Task {
+                guard let server = await model.notionServer() else { return }
+                modalHost.present(width: 480, accessibilityLabel: L10n.t("hub.mcp.tools.title", server.name)) {
+                    PickyHubMcpToolsDialog(server: server, onClose: { modalHost.dismiss() })
+                }
+            }
+        case .google:
+            let services = model.status(of: .google).granted
+            modalHost.present(width: 480, accessibilityLabel: L10n.t("hub.mcp.tools.title", id.title)) {
+                PickyHubGoogleToolsDialog(services: services, onClose: { modalHost.dismiss() })
+            }
+        }
+    }
+
+    private func presentDisconnectConfirmation(for id: PickyConnectorID) {
+        let title = L10n.t("hub.connectors.disconnect.confirm.title", id.title)
+        modalHost.present(width: 390, accessibilityLabel: title) {
+            PickyHubConfirmDialog(
+                title: title,
+                message: L10n.t(id == .google ? "hub.connectors.disconnect.confirm.google" : "hub.connectors.disconnect.confirm.notion"),
+                confirmTitle: "hub.connectors.action.disconnect",
+                onCancel: { modalHost.dismiss() },
+                onConfirm: {
+                    modalHost.dismiss()
+                    Task { await model.disconnect(id) }
+                }
+            )
+        }
+    }
+}
+
+// MARK: - Cards
+
+struct PickyHubConnectorCardGrid: View {
+    struct Card: Identifiable {
+        let id: PickyConnectorID
+        let presentation: PickyConnectorCardPresentation
+    }
+
+    let cards: [Card]
+    let columnCount: Int
+    let onAction: (PickyConnectorCardPresentation.Action, PickyConnectorID) -> Void
+
+    var body: some View {
+        LazyVGrid(
+            columns: Array(repeating: GridItem(.flexible(), spacing: PickyHubTheme.Spacing.field, alignment: .top), count: max(1, columnCount)),
+            alignment: .leading,
+            spacing: PickyHubTheme.Spacing.field
+        ) {
+            ForEach(cards) { card in
+                PickyHubConnectorCard(id: card.id, presentation: card.presentation, onAction: { onAction($0, card.id) })
+            }
+        }
+    }
+}
+
+struct PickyHubConnectorCard: View {
+    let id: PickyConnectorID
+    let presentation: PickyConnectorCardPresentation
+    let onAction: (PickyConnectorCardPresentation.Action) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: PickyHubTheme.Spacing.related) {
+                Text(id.monogram)
+                    .pickyFont(size: 16, weight: .bold)
+                    .foregroundColor(PickyHubTheme.Colors.action)
+                    .frame(width: 34, height: 34)
+                    .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.nav, style: .continuous).fill(PickyHubTheme.Colors.actionTint))
+                    .overlay(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.nav, style: .continuous).stroke(PickyHubTheme.Colors.action.opacity(0.28), lineWidth: 1))
+                    .accessibilityHidden(true)
+                Spacer(minLength: PickyHubTheme.Spacing.related)
+                if let label = presentation.stateLabel {
+                    PickyHubConnectorStateLabel(label: label)
+                }
+            }
+            Text(verbatim: id.title)
+                .pickyFont(size: PickyHubTheme.Typography.cardTitle, weight: .semibold)
+                .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                .padding(.top, PickyHubTheme.Spacing.field)
+                .accessibilityAddTraits(.isHeader)
+            Text(verbatim: id.summary)
+                .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, PickyHubTheme.Spacing.related)
+            Text(verbatim: id.meta)
+                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, PickyHubTheme.Spacing.related)
+            if !presentation.services.isEmpty {
+                PickyHubWrappingHStack(spacing: 6) {
+                    ForEach(presentation.services) { PickyHubBadgePill(text: $0.title) }
+                }
+                .padding(.top, PickyHubTheme.Spacing.field)
+            }
+            if let status = presentation.statusLine {
+                PickyHubInlineStatus(tone: status.tone, message: status.message)
+                    .padding(.top, PickyHubTheme.Spacing.field)
+            }
+            Spacer(minLength: PickyHubTheme.Spacing.field)
+            actions.padding(.top, PickyHubTheme.Spacing.field)
+        }
+        .padding(PickyHubTheme.Spacing.cardInset)
+        .frame(maxWidth: .infinity, minHeight: 236, alignment: .topLeading)
+        .pickyHubCard(radius: PickyHubTheme.Radius.card)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: id.title))
+    }
+
+    private var actions: some View {
+        PickyHubWrappingHStack(spacing: PickyHubTheme.Spacing.related) {
+            ForEach(presentation.actions, id: \.self) { action in
+                button(for: action)
+            }
+        }
+    }
+
+    private func button(for action: PickyConnectorCardPresentation.Action) -> some View {
+        PickyHubButton(
+            title: Self.titleKey(action),
+            role: Self.role(action),
+            isBusy: action == .connect && presentation.isConnecting,
+            isEnabled: action == .cancel || presentation.actionsEnabled,
+            action: { onAction(action) }
+        )
+        .accessibilityLabel(Text(L10n.t("hub.connectors.action.accessibility", id.title, L10n.t(Self.titleKey(action)))))
+    }
+
+    private static func titleKey(_ action: PickyConnectorCardPresentation.Action) -> String {
+        switch action {
+        case .connect: "hub.connectors.action.connect"
+        case .reconnect: "hub.connectors.action.reconnect"
+        case .requestAgain: "hub.connectors.action.requestAgain"
+        case .cancel: "common.cancel"
+        case .viewTools: "hub.mcp.tools.view"
+        case .changeServices: "hub.connectors.action.changeServices"
+        case .disconnect: "hub.connectors.action.disconnect"
+        }
+    }
+
+    private static func role(_ action: PickyConnectorCardPresentation.Action) -> PickyHubButtonRole {
+        switch action {
+        case .connect, .reconnect, .requestAgain: .primary
+        case .cancel, .viewTools, .changeServices: .secondary
+        case .disconnect: .danger
+        }
+    }
+}
+
+/// State with an icon and words, so the state never relies on color alone.
+struct PickyHubConnectorStateLabel: View {
+    let label: PickyConnectorCardPresentation.StateLabel
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: label.systemImage)
+                .pickyFont(size: 11, weight: .medium)
+                .foregroundColor(color)
+                .accessibilityHidden(true)
+            Text(verbatim: label.text)
+                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: label.accessibilityText))
+    }
+
+    private var color: Color {
+        switch label.tone {
+        case .success: PickyHubTheme.Colors.success
+        case .warning: PickyHubTheme.Colors.warning
+        case .neutral: PickyHubTheme.Colors.textTertiary
+        }
+    }
+}
+
+// MARK: - Google dialogs
+
+/// Which Google items to use, and how the data is used, before the browser opens.
+struct PickyHubGoogleConnectDialog: View {
+    let onCancel: () -> Void
+    let onConfirm: ([PickyGoogleService]) -> Void
+    @State private var selection: Set<PickyGoogleService>
+
+    private static let policyURL = URL(string: "https://developers.google.com/terms/api-services-user-data-policy")!
+
+    init(initialSelection: [PickyGoogleService], onCancel: @escaping () -> Void, onConfirm: @escaping ([PickyGoogleService]) -> Void) {
+        self.onCancel = onCancel
+        self.onConfirm = onConfirm
+        _selection = State(initialValue: Set(initialSelection))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PickyHubModalHeader(title: L10n.t("hub.connectors.google.dialog.title"), onClose: onCancel)
+            Text("hub.connectors.google.dialog.subtitle")
+                .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 8)
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(PickyGoogleService.allCases) { service in
+                    Toggle(isOn: binding(for: service)) {
+                        PickyHubGoogleServiceRow(service: service)
+                    }
+                    .toggleStyle(PickyHubCheckboxToggleStyle())
+                }
+            }
+            .padding(.top, PickyHubTheme.Spacing.field)
+            dataUse
+                .padding(.top, PickyHubTheme.Spacing.field)
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                PickyHubButton(title: "common.cancel", role: .secondary, action: onCancel)
+                PickyHubButton(title: "hub.connectors.google.dialog.confirm", role: .primary, isEnabled: !selection.isEmpty) {
+                    onConfirm(PickyGoogleService.allCases.filter(selection.contains))
+                }
+            }
+            .padding(.top, PickyHubTheme.Spacing.field)
+        }
+        .padding(PickyHubTheme.Spacing.cardInset)
+    }
+
+    private var dataUse: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("hub.connectors.google.dataUse.title")
+                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .semibold)
+                .foregroundColor(PickyHubTheme.Colors.textPrimary)
+            Text("hub.connectors.google.dataUse.body")
+                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button {
+                guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
+                NSWorkspace.shared.open(Self.policyURL)
+            } label: {
+                Text("hub.connectors.google.dataUse.policy")
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+                    .foregroundColor(PickyHubTheme.Colors.action)
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(.isLink)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .pickyHubCard(radius: PickyHubTheme.Radius.control, fill: PickyHubTheme.Colors.surface)
+    }
+
+    private func binding(for service: PickyGoogleService) -> Binding<Bool> {
+        Binding(
+            get: { selection.contains(service) },
+            set: { isOn in
+                if isOn { selection.insert(service) } else { selection.remove(service) }
+            }
+        )
+    }
+}
+
+private struct PickyHubGoogleServiceRow: View {
+    let service: PickyGoogleService
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: service.title)
+                .pickyFont(size: PickyHubTheme.Typography.body, weight: .semibold)
+                .foregroundColor(PickyHubTheme.Colors.textPrimary)
+            Text(verbatim: service.detail)
+                .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if service == .gmail {
+                Text("hub.connectors.google.service.gmail.note")
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+/// A square check box that keeps the Toggle's VoiceOver and Space-key behavior.
+private struct PickyHubCheckboxToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button {
+            configuration.isOn.toggle()
+        } label: {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: configuration.isOn ? "checkmark.square.fill" : "square")
+                    .pickyFont(size: 15, weight: .regular)
+                    .foregroundColor(configuration.isOn ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.textTertiary)
+                    .accessibilityHidden(true)
+                configuration.label
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(configuration.isOn ? .isSelected : [])
+    }
+}
+
+/// The names of the Google tools the allowed items enable, grouped by item.
+struct PickyHubGoogleToolsDialog: View {
+    let services: [PickyGoogleService]
+    let onClose: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+            PickyHubModalHeader(title: L10n.t("hub.mcp.tools.title", PickyConnectorID.google.title), onClose: onClose)
+            ScrollView {
+                VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+                    ForEach(services) { service in
+                        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+                            Text(verbatim: service.title)
+                                .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
+                                .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                            ForEach(service.toolNames, id: \.self) { tool in
+                                Text(verbatim: tool)
+                                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular, design: .monospaced)
+                                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                    }
+                }
+                .pickyHubSelectableText()
+            }
+            .frame(maxHeight: 320)
+        }
+        .padding(PickyHubTheme.Spacing.cardInset)
+    }
+}

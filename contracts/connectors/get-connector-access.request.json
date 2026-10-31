@@ -1,0 +1,7 @@
+{
+  "id": "cmd-connector-access-001",
+  "protocolVersion": "2026-08-25",
+  "type": "getConnectorAccess",
+  "connectorId": "google",
+  "withToken": true
+}

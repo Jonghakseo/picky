@@ -1,0 +1,182 @@
+import { createHash } from "node:crypto";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  GoogleInvalidGrantError,
+  GoogleOAuthBroker,
+  GoogleOAuthCancelledError,
+  GoogleOAuthDeniedError,
+  GoogleOAuthTimeoutError,
+  type GoogleOAuthEndpoints,
+} from "./google-oauth.js";
+
+/** A stand-in for Google's token, revoke, and userinfo endpoints on a local port. */
+class FakeGoogle {
+  readonly tokenRequests: URLSearchParams[] = [];
+  readonly revoked: string[] = [];
+  tokenResponse: { status: number; body: Record<string, unknown> } = { status: 200, body: {} };
+  private server!: Server;
+  endpoints!: GoogleOAuthEndpoints;
+
+  async start(): Promise<void> {
+    this.server = createServer((req, res) => {
+      let raw = "";
+      req.on("data", (chunk) => { raw += String(chunk); });
+      req.on("end", () => {
+        const form = new URLSearchParams(raw);
+        if (req.url === "/token") {
+          this.tokenRequests.push(form);
+          res.writeHead(this.tokenResponse.status, { "content-type": "application/json" }).end(JSON.stringify(this.tokenResponse.body));
+        } else if (req.url === "/revoke") {
+          this.revoked.push(form.get("token") ?? "");
+          res.writeHead(200).end("{}");
+        } else if (req.url === "/userinfo") {
+          res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ email: "info@example.com" }));
+        } else res.writeHead(404).end();
+      });
+    });
+    await new Promise<void>((resolve) => this.server.listen(0, "127.0.0.1", resolve));
+    const base = `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
+    this.endpoints = { authorize: `${base}/authorize`, token: `${base}/token`, revoke: `${base}/revoke`, userInfo: `${base}/userinfo` };
+  }
+
+  async stop(): Promise<void> {
+    this.server.closeAllConnections();
+    await new Promise<void>((resolve) => this.server.close(() => resolve()));
+  }
+}
+
+function idToken(email: string): string {
+  return `h.${Buffer.from(JSON.stringify({ email })).toString("base64url")}.s`;
+}
+
+const client = { clientId: "client-1", clientSecret: "secret-1" };
+const GOOD_TOKENS = {
+  access_token: "access-1", refresh_token: "refresh-1", expires_in: 3600, id_token: idToken("user@example.com"),
+  scope: "openid email https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+};
+
+describe("GoogleOAuthBroker", () => {
+  let google: FakeGoogle;
+  beforeEach(async () => { google = new FakeGoogle(); await google.start(); google.tokenResponse = { status: 200, body: GOOD_TOKENS }; });
+  afterEach(async () => { await google.stop(); });
+
+  const broker = (extra: { signInTimeoutMs?: number } = {}) => new GoogleOAuthBroker({ endpoints: google.endpoints, now: () => 1_000_000, ...extra });
+
+  it("signs in with PKCE, offline access, and the requested scopes, and returns the account email", async () => {
+    let authUrl!: URL;
+    const result = await broker().signIn({
+      client, services: ["calendar"],
+      onAuthUrl: (url) => {
+        authUrl = new URL(url);
+        const redirect = new URL(authUrl.searchParams.get("redirect_uri")!);
+        // The browser follows Google's redirect back to the loopback server.
+        void fetch(`${redirect.origin}/callback?code=auth-code&state=${authUrl.searchParams.get("state")}`);
+      },
+    });
+
+    expect(authUrl.origin + authUrl.pathname).toBe(google.endpoints.authorize);
+    expect(authUrl.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(authUrl.searchParams.get("access_type")).toBe("offline");
+    expect(authUrl.searchParams.get("prompt")).toBe("consent");
+    expect(authUrl.searchParams.get("include_granted_scopes")).toBe("true");
+    expect(authUrl.searchParams.get("redirect_uri")).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/callback$/);
+    expect(authUrl.searchParams.get("scope")!.split(" ")).toEqual(expect.arrayContaining([
+      "openid", "email", "https://www.googleapis.com/auth/calendar.events", "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+    ]));
+
+    expect(google.tokenRequests).toHaveLength(1);
+    const exchange = google.tokenRequests[0]!;
+    expect(exchange.get("code")).toBe("auth-code");
+    expect(exchange.get("client_secret")).toBe("secret-1");
+    expect(exchange.get("redirect_uri")).toBe(authUrl.searchParams.get("redirect_uri"));
+    // The verifier sent to the token endpoint must hash to the challenge the browser was given.
+    expect(createHash("sha256").update(exchange.get("code_verifier")!).digest("base64url")).toBe(authUrl.searchParams.get("code_challenge"));
+
+    expect(result).toMatchObject({ accessToken: "access-1", refreshToken: "refresh-1", email: "user@example.com", expiresAt: 1_000_000 + 3_600_000 });
+  });
+
+  it("refuses a callback whose state is wrong, keeps waiting, and finishes with the right one", async () => {
+    const statuses: number[] = [];
+    let browser: Promise<void> = Promise.resolve();
+    const result = await broker().signIn({
+      client, services: ["calendar"],
+      onAuthUrl: (url) => {
+        const authUrl = new URL(url);
+        const redirect = new URL(authUrl.searchParams.get("redirect_uri")!);
+        browser = (async () => {
+          statuses.push((await fetch(`${redirect.origin}/callback?code=stolen&state=wrong`)).status);
+          statuses.push((await fetch(`${redirect.origin}/callback?code=auth-code&state=${authUrl.searchParams.get("state")}`)).status);
+        })();
+      },
+    });
+    await browser;
+    expect(statuses).toEqual([400, 200]);
+    expect(google.tokenRequests.map((request) => request.get("code"))).toEqual(["auth-code"]);
+    expect(result.refreshToken).toBe("refresh-1");
+  });
+
+  it("rejects when the user declines on the consent page", async () => {
+    await expect(broker().signIn({
+      client, services: ["calendar"],
+      onAuthUrl: (url) => {
+        const authUrl = new URL(url);
+        const redirect = new URL(authUrl.searchParams.get("redirect_uri")!);
+        void fetch(`${redirect.origin}/callback?error=access_denied&state=${authUrl.searchParams.get("state")}`);
+      },
+    })).rejects.toBeInstanceOf(GoogleOAuthDeniedError);
+    expect(google.tokenRequests).toHaveLength(0);
+  });
+
+  it("stops listening when cancelled", async () => {
+    const controller = new AbortController();
+    let redirectOrigin = "";
+    const pending = broker().signIn({
+      client, services: ["calendar"], signal: controller.signal,
+      onAuthUrl: (url) => {
+        redirectOrigin = new URL(new URL(url).searchParams.get("redirect_uri")!).origin;
+        queueMicrotask(() => controller.abort());
+      },
+    });
+    await expect(pending).rejects.toBeInstanceOf(GoogleOAuthCancelledError);
+    await expect(fetch(`${redirectOrigin}/callback?code=x&state=y`)).rejects.toThrow();
+  });
+
+  it("gives up after the sign-in time limit", async () => {
+    await expect(broker({ signInTimeoutMs: 30 }).signIn({ client, services: ["calendar"], onAuthUrl: () => {} })).rejects.toBeInstanceOf(GoogleOAuthTimeoutError);
+  });
+
+  it("fails when Google returns no refresh token, instead of saving a sign-in that cannot last", async () => {
+    google.tokenResponse = { status: 200, body: { ...GOOD_TOKENS, refresh_token: undefined } };
+    await expect(broker().signIn({
+      client, services: ["calendar"],
+      onAuthUrl: (url) => {
+        const authUrl = new URL(url);
+        void fetch(`${new URL(authUrl.searchParams.get("redirect_uri")!).origin}/callback?code=c&state=${authUrl.searchParams.get("state")}`);
+      },
+    })).rejects.toThrow(/refresh token/);
+  });
+
+  it("refreshes an access token", async () => {
+    google.tokenResponse = { status: 200, body: { access_token: "access-2", expires_in: 1800, scope: "openid email" } };
+    const refreshed = await broker().refresh(client, "refresh-1");
+    expect(refreshed).toEqual({ accessToken: "access-2", expiresAt: 1_000_000 + 1_800_000, scope: "openid email" });
+    expect(google.tokenRequests[0]!.get("grant_type")).toBe("refresh_token");
+    expect(google.tokenRequests[0]!.get("refresh_token")).toBe("refresh-1");
+  });
+
+  it("reports a rejected refresh token as invalid_grant, and any other failure as transient", async () => {
+    google.tokenResponse = { status: 400, body: { error: "invalid_grant", error_description: "Token has been expired or revoked." } };
+    await expect(broker().refresh(client, "refresh-1")).rejects.toBeInstanceOf(GoogleInvalidGrantError);
+    google.tokenResponse = { status: 503, body: {} };
+    const error = await broker().refresh(client, "refresh-1").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(GoogleInvalidGrantError);
+  });
+
+  it("revokes a token", async () => {
+    await broker().revoke("refresh-1");
+    expect(google.revoked).toEqual(["refresh-1"]);
+  });
+});

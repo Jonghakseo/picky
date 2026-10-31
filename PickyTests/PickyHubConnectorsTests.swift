@@ -1,0 +1,411 @@
+//
+//  PickyHubConnectorsTests.swift
+//  PickyTests
+//
+//  The Services section of the Hub Plugins page: the daemon's connector
+//  messages (the shared fixtures), what a card shows for each state, and how the
+//  view model drives a connect, a cancel, and a disconnect through agentd.
+//
+
+import Foundation
+import Testing
+@testable import Picky
+
+@MainActor
+struct PickyHubConnectorsTests {
+    // MARK: - Wire contract
+
+    @Test func connectCommandFixturesDecodeAndEncodeWithTheirServices() throws {
+        let urls = try fixtureURLs(in: "contracts/protocol")
+        func command(_ name: String) throws -> PickyCommandEnvelope {
+            let url = try #require(urls.first { $0.lastPathComponent == name })
+            return try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyCommandEnvelope.self, from: Data(contentsOf: url))
+        }
+
+        let google = try command("connect-connector.request.json")
+        #expect(google.type == .connectConnector)
+        #expect(google.connectorId == .google)
+        #expect(google.googleServices == [.calendar, .docs, .drive])
+        #expect(try command("connect-connector-notion.request.json").googleServices == nil)
+        #expect(try command("cancel-connector-sign-in.request.json").type == .cancelConnectorSignIn)
+        #expect(try command("disconnect-connector.request.json").type == .disconnectConnector)
+        #expect(try command("list-connectors.request.json").connectorId == nil)
+
+        // What the app sends carries the same fields the daemon's schema reads.
+        let sent = PickyCommandEnvelope(type: .connectConnector, connectorId: .google, googleServices: [.calendar, .gmail])
+        let object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(sent)) as? [String: Any])
+        #expect(object["type"] as? String == "connectConnector")
+        #expect(object["connectorId"] as? String == "google")
+        #expect(object["googleServices"] as? [String] == ["calendar", "gmail"])
+    }
+
+    @Test func connectorEventFixturesDecodeToTheirPayloads() throws {
+        let urls = try fixtureURLs(in: "contracts/protocol")
+        func event(_ name: String) throws -> PickyEvent {
+            let url = try #require(urls.first { $0.lastPathComponent == name })
+            return try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: Data(contentsOf: url)).event
+        }
+
+        guard case .connectorList(let list) = try event("connector-list.event.json") else { Issue.record("not a connectorList"); return }
+        #expect(list.connectors.map(\.id) == [.notion, .google])
+        #expect(list.connectors[0].toolCount == 14)
+        #expect(list.connectors[1].state == .partial)
+        #expect(list.connectors[1].granted == [.calendar, .docs])
+        #expect(list.connectors[1].requested == [.calendar, .docs, .gmail])
+
+        guard case .connectorList(let unavailable) = try event("connector-list-unavailable.event.json") else { Issue.record("not a connectorList"); return }
+        #expect(unavailable.connectors[0].state == .needsReauth)
+        #expect(unavailable.connectors[1].state == .unavailable)
+        #expect(unavailable.connectors[1].reason == .clientNotConfigured)
+
+        guard case .connectorOperationCompleted(let failed) = try event("connector-operation-failed.event.json") else { Issue.record("not an operation"); return }
+        #expect(failed.ok == false)
+        #expect(failed.code == .timeout)
+
+        guard case .connectorAuthUrlRequested(let auth) = try event("connector-auth-url-requested.event.json") else { Issue.record("not an auth url"); return }
+        #expect(auth.connectorId == .google)
+        #expect(URL(string: auth.url)?.scheme == "https")
+
+        guard case .connectorsChanged(let connectorId) = try event("connectors-changed.event.json") else { Issue.record("not a change"); return }
+        #expect(connectorId == .notion)
+    }
+
+    @Test func aNewerDaemonsUnknownConnectorOrStateDoesNotBreakTheList() throws {
+        let json = """
+        {"id":"e1","protocolVersion":"\(pickyAgentProtocolVersion)","timestamp":"2026-10-31T00:00:00.000Z","type":"connectorList","commandId":"c1","ok":true,
+         "connectors":[{"id":"slack","state":"connected"},{"id":"notion","state":"rate-limited","unavailableReason":"somethingNew"},{"id":"google","state":"connected"}]}
+        """
+        let event = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: Data(json.utf8)).event
+
+        guard case .connectorList(let list) = event else { Issue.record("not a connectorList"); return }
+        #expect(list.connectors.map(\.id) == [.notion, .google])
+        #expect(list.connectors[0].state == .unavailable)
+        #expect(list.connectors[0].reason == nil)
+    }
+
+    // MARK: - Cards
+
+    @Test func eachStateOffersTheActionsThatFitIt() {
+        func actions(_ status: PickyConnectorStatus, connecting: Bool = false) -> [PickyConnectorCardPresentation.Action] {
+            PickyConnectorCardPresentation.make(status, isConnecting: connecting).actions
+        }
+
+        #expect(actions(Self.status(.notion, .disconnected)) == [.connect])
+        #expect(actions(Self.status(.google, .connecting)) == [.connect, .cancel])
+        #expect(actions(Self.status(.google, .disconnected), connecting: true) == [.connect, .cancel])
+        #expect(actions(Self.status(.notion, .connected, toolCount: 14)) == [.viewTools, .disconnect])
+        #expect(actions(Self.status(.google, .connected, granted: ["calendar"])) == [.viewTools, .changeServices, .disconnect])
+        #expect(actions(Self.status(.google, .partial, granted: ["calendar"], requested: ["calendar", "gmail"])) == [.requestAgain, .disconnect])
+        #expect(actions(Self.status(.notion, .needsReauth)) == [.reconnect, .disconnect])
+    }
+
+    @Test func connectedGoogleShowsTheAccountAndEveryAllowedItem() {
+        let card = PickyConnectorCardPresentation.make(
+            Self.status(.google, .connected, account: "me@example.com", granted: ["calendar", "docs", "drive", "gmail"]),
+            isConnecting: false
+        )
+
+        #expect(card.stateLabel?.text == "me@example.com")
+        #expect(card.stateLabel?.accessibilityText.contains("me@example.com") == true)
+        #expect(card.stateLabel?.tone == .success)
+        #expect(card.services == [.calendar, .docs, .drive, .gmail])
+        #expect(card.statusLine == nil)
+    }
+
+    @Test func partialGoogleNamesTheItemsTheUserDidNotAllow() {
+        let card = PickyConnectorCardPresentation.make(
+            Self.status(.google, .partial, account: "me@example.com", granted: ["calendar", "docs"], requested: ["calendar", "docs", "gmail"]),
+            isConnecting: false
+        )
+
+        #expect(card.statusLine?.tone == .warning)
+        #expect(card.statusLine?.message == L10n.t("hub.connectors.status.partial", PickyGoogleService.gmail.title))
+        #expect(card.services == [.calendar, .docs])
+    }
+
+    @Test func aBuildWithoutAGoogleClientExplainsItselfAndDisablesConnect() {
+        let card = PickyConnectorCardPresentation.make(Self.status(.google, .unavailable, reason: "clientNotConfigured"), isConnecting: false)
+
+        #expect(card.statusLine == .init(tone: .warning, message: L10n.t("hub.connectors.status.unavailable.client")))
+        #expect(card.actions == [.connect])
+        #expect(card.actionsEnabled == false)
+    }
+
+    @Test func expiredLoginAsksToReconnectAndEveryStatusHasAnIconAndWords() {
+        let expired = PickyConnectorCardPresentation.make(Self.status(.notion, .needsReauth), isConnecting: false)
+        let waiting = PickyConnectorCardPresentation.make(Self.status(.google, .disconnected), isConnecting: true)
+
+        #expect(expired.statusLine?.tone == .warning)
+        #expect(expired.stateLabel?.text == L10n.t("hub.connectors.state.needsReauth"))
+        #expect(waiting.statusLine?.message == L10n.t("hub.mcp.signingIn"))
+        for label in [expired.stateLabel, waiting.stateLabel] {
+            #expect(label?.systemImage.isEmpty == false)
+            #expect(label?.text.isEmpty == false)
+        }
+    }
+
+    @Test func aFailedOperationShowsItsMessageInsteadOfTheStateNotice() {
+        let card = PickyConnectorCardPresentation.make(Self.status(.notion, .needsReauth), isConnecting: false, feedbackError: "boom")
+
+        #expect(card.statusLine == .init(tone: .error, message: "boom"))
+    }
+
+    // MARK: - Connect, cancel, disconnect
+
+    @Test func connectingGoogleSendsTheChosenItemsOpensTheBrowserAndShowsTheNewState() async {
+        let client = ConnectorFakeClient(statuses: [Self.status(.notion, .disconnected), Self.status(.google, .disconnected)])
+        client.connectResult = .success(Self.status(.google, .connected, account: "me@example.com", granted: ["calendar", "gmail"]))
+        var opened: [URL] = []
+        let model = PickyHubConnectorsViewModel(client: client, openURL: { opened.append($0) })
+        await model.refresh()
+
+        await model.connect(.google, googleServices: [.calendar, .gmail])
+
+        let connect = client.sent.first { $0.type == .connectConnector }
+        #expect(connect?.connectorId == .google)
+        #expect(connect?.googleServices == [.calendar, .gmail])
+        #expect(opened.map(\.host) == ["accounts.google.com"])
+        #expect(model.status(of: .google).state == .connected)
+        #expect(model.errors.isEmpty)
+        #expect(model.connectingIDs.isEmpty)
+    }
+
+    @Test func notionConnectsWithoutAGoogleItemList() async {
+        let client = ConnectorFakeClient(statuses: [Self.status(.notion, .disconnected), Self.status(.google, .disconnected)])
+        client.connectResult = .success(Self.status(.notion, .connected, toolCount: 3))
+        let model = PickyHubConnectorsViewModel(client: client, openURL: { _ in })
+        await model.refresh()
+
+        await model.connect(.notion, googleServices: [.gmail])
+
+        #expect(client.sent.first { $0.type == .connectConnector }?.googleServices == nil)
+    }
+
+    @Test func cancellingTheBrowserWaitEndsTheConnectWithoutAnError() async throws {
+        let client = ConnectorFakeClient(statuses: [Self.status(.notion, .disconnected), Self.status(.google, .disconnected)])
+        client.holdConnectUntilCancelled = true
+        let model = PickyHubConnectorsViewModel(client: client, openURL: { _ in })
+        await model.refresh()
+
+        let connect = Task { await model.connect(.google, googleServices: [.calendar]) }
+        try await waitUntil { model.connectingIDs == [.google] && client.sent.contains { $0.type == .connectConnector } }
+        #expect(model.presentation(for: .google).actions == [.connect, .cancel])
+        await model.cancelConnect(.google)
+        await connect.value
+
+        #expect(client.sent.contains { $0.type == .cancelConnectorSignIn && $0.connectorId == .google })
+        #expect(model.connectingIDs.isEmpty)
+        #expect(model.errors[.google] == nil)
+    }
+
+    @Test func aTimedOutOrDeniedSignInTellsTheUser() async {
+        for (code, key) in [("timeout", "hub.connectors.error.timeout"), ("denied", "hub.connectors.error.denied")] {
+            let client = ConnectorFakeClient(statuses: [Self.status(.notion, .disconnected), Self.status(.google, .disconnected)])
+            client.connectResult = .failure(code: code, message: "detail")
+            let model = PickyHubConnectorsViewModel(client: client, openURL: { _ in })
+            await model.refresh()
+
+            await model.connect(.google)
+
+            #expect(model.errors[.google] == L10n.t(key))
+            #expect(model.presentation(for: .google).statusLine?.tone == .error)
+        }
+    }
+
+    @Test func aBrowserPageOpensOnlyForASignInThisAppStartedAndOnlyOverHTTPS() async throws {
+        let client = ConnectorFakeClient(statuses: [Self.status(.notion, .disconnected), Self.status(.google, .disconnected)])
+        var opened: [URL] = []
+        let model = PickyHubConnectorsViewModel(client: client, openURL: { opened.append($0) })
+        await model.refresh()
+
+        client.announceAuthURL("https://accounts.google.com/o/oauth2/v2/auth", for: .google)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        #expect(opened.isEmpty)
+
+        client.holdConnectUntilCancelled = true
+        let connect = Task { await model.connect(.google) }
+        try await waitUntil { model.connectingIDs == [.google] && client.sent.contains { $0.type == .connectConnector } }
+        client.announceAuthURL("file:///etc/passwd", for: .google)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        #expect(opened.map(\.scheme) == ["https"])
+        await model.cancelConnect(.google)
+        await connect.value
+    }
+
+    @Test func disconnectingRefreshesTheCardAndReportsAFailure() async {
+        let client = ConnectorFakeClient(statuses: [Self.status(.notion, .connected, toolCount: 3), Self.status(.google, .connected, granted: ["calendar"])])
+        let model = PickyHubConnectorsViewModel(client: client, openURL: { _ in })
+        await model.refresh()
+
+        client.statuses = [Self.status(.notion, .connected, toolCount: 3), Self.status(.google, .disconnected)]
+        await model.disconnect(.google)
+        #expect(client.sent.last { $0.type == .disconnectConnector }?.connectorId == .google)
+        #expect(model.status(of: .google).state == .disconnected)
+        #expect(model.errors.isEmpty)
+
+        client.disconnectError = "Keychain is locked"
+        await model.disconnect(.notion)
+        #expect(model.errors[.notion] == L10n.t("hub.connectors.error.disconnect", "Keychain is locked"))
+        #expect(model.busyIDs.isEmpty)
+    }
+
+    @Test func aChangeAnnouncedByTheDaemonRefreshesTheListOnceItHasLoaded() async throws {
+        let client = ConnectorFakeClient(statuses: [Self.status(.notion, .disconnected), Self.status(.google, .connected, granted: ["calendar"])])
+        let model = PickyHubConnectorsViewModel(client: client, openURL: { _ in })
+        client.announceChange()
+        try await Task.sleep(nanoseconds: 100_000_000)
+        #expect(client.sent.isEmpty)
+
+        await model.refresh()
+        // The login expired: the daemon's refresh found out and announces it.
+        client.statuses = [Self.status(.notion, .disconnected), Self.status(.google, .needsReauth)]
+        client.announceChange()
+
+        try await waitUntil { model.status(of: .google).state == .needsReauth }
+    }
+
+    @Test func notionToolsAreFoundByTheServersURLWhateverItIsCalled() async {
+        let client = ConnectorFakeClient(statuses: [])
+        client.mcpTransport = "https://mcp.notion.com/mcp/"
+        let model = PickyHubConnectorsViewModel(client: client, openURL: { _ in })
+
+        let server = await model.notionServer()
+
+        #expect(server?.transport == "https://mcp.notion.com/mcp/")
+        #expect(model.errors[.notion] == nil)
+
+        client.mcpTransport = "https://example.com/mcp"
+        #expect(await model.notionServer() == nil)
+        #expect(model.errors[.notion] == L10n.t("hub.connectors.error.tools"))
+    }
+
+    // MARK: - Helpers
+
+    private func waitUntil(timeoutMs: Int = 2_000, _ condition: () -> Bool) async throws {
+        let deadline = Date().addingTimeInterval(Double(timeoutMs) / 1_000)
+        while !condition() {
+            if Date() > deadline {
+                Issue.record("Timed out waiting for condition")
+                return
+            }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+    }
+
+    static func status(
+        _ id: PickyConnectorID,
+        _ state: PickyConnectorState,
+        account: String? = nil,
+        granted: [String]? = nil,
+        requested: [String]? = nil,
+        toolCount: Int? = nil,
+        reason: String? = nil
+    ) -> PickyConnectorStatus {
+        PickyConnectorStatus(
+            id: id,
+            state: state,
+            account: account,
+            grantedServices: granted,
+            requestedServices: requested ?? granted,
+            toolCount: toolCount,
+            unavailableReason: reason,
+            error: nil
+        )
+    }
+}
+
+/// Answers connector commands the way agentd does, on every open event stream.
+@MainActor
+private final class ConnectorFakeClient: PickyAgentClient {
+    enum ConnectResult {
+        case success(PickyConnectorStatus)
+        case failure(code: String, message: String)
+    }
+
+    private(set) var sent: [PickyCommandEnvelope] = []
+    var statuses: [PickyConnectorStatus]
+    var connectResult: ConnectResult = .success(PickyHubConnectorsTests.status(.google, .connected))
+    /// Leaves a connect unanswered, as agentd does while it waits for the browser, until a cancel arrives.
+    var holdConnectUntilCancelled = false
+    var disconnectError: String?
+    var mcpTransport = "https://mcp.notion.com/mcp"
+    private var pendingConnectID: String?
+    private var continuations: [AsyncStream<PickyClientEvent>.Continuation] = []
+
+    init(statuses: [PickyConnectorStatus]) {
+        self.statuses = statuses
+    }
+
+    var events: AsyncStream<PickyClientEvent> {
+        AsyncStream { continuations.append($0) }
+    }
+
+    func connect() async {}
+    func submit(_ submission: PickyAgentSubmission) async throws -> PickyAgentSubmissionReceipt {
+        throw PickyAgentClientError.disconnected
+    }
+    func disconnect() {}
+
+    func send(_ command: PickyCommandEnvelope) async throws {
+        sent.append(command)
+        guard let connectorId = command.connectorId else {
+            switch command.type {
+            case .listConnectors:
+                yield(.connectorList(PickyConnectorListEvent(commandId: command.id, ok: true, connectors: statuses, errorMessage: nil)))
+            case .listMcpServers:
+                yield(.mcpServerList(PickyMcpServerListEvent(commandId: command.id, ok: true, configPath: nil, servers: [Self.notionServer(transport: mcpTransport)], configErrors: [], errorMessage: nil)))
+            default:
+                break
+            }
+            return
+        }
+        switch command.type {
+        case .connectConnector:
+            if holdConnectUntilCancelled { pendingConnectID = command.id }
+            if connectorId == .google {
+                announceAuthURL("https://accounts.google.com/o/oauth2/v2/auth?client_id=x", for: connectorId, requestId: command.id)
+            }
+            if holdConnectUntilCancelled { return }
+            // The browser takes a while in real life; give the view model's event loop time to open it.
+            try? await Task.sleep(nanoseconds: 50_000_000)
+            switch connectResult {
+            case .success(let status):
+                if let index = statuses.firstIndex(where: { $0.id == status.id }) { statuses[index] = status }
+                yield(.connectorOperationCompleted(PickyConnectorOperationCompletedEvent(requestId: command.id, operation: .connect, connectorId: connectorId, ok: true, errorCode: nil, errorMessage: nil, connector: status)))
+            case .failure(let code, let message):
+                yield(.connectorOperationCompleted(PickyConnectorOperationCompletedEvent(requestId: command.id, operation: .connect, connectorId: connectorId, ok: false, errorCode: code, errorMessage: message, connector: nil)))
+            }
+        case .cancelConnectorSignIn:
+            guard let requestId = pendingConnectID else { return }
+            pendingConnectID = nil
+            yield(.connectorOperationCompleted(PickyConnectorOperationCompletedEvent(requestId: requestId, operation: .connect, connectorId: connectorId, ok: false, errorCode: "cancelled", errorMessage: "cancelled", connector: nil)))
+        case .disconnectConnector:
+            yield(.connectorOperationCompleted(PickyConnectorOperationCompletedEvent(
+                requestId: command.id, operation: .disconnect, connectorId: connectorId,
+                ok: disconnectError == nil, errorCode: disconnectError == nil ? nil : "failed", errorMessage: disconnectError, connector: nil
+            )))
+        default:
+            break
+        }
+    }
+
+    func announceChange() {
+        yield(.connectorsChanged(connectorId: nil))
+    }
+
+    func announceAuthURL(_ url: String, for id: PickyConnectorID, requestId: String = "request") {
+        yield(.connectorAuthUrlRequested(PickyConnectorAuthUrlRequestedEvent(requestId: requestId, connectorId: id, url: url)))
+    }
+
+    private func yield(_ event: PickyEvent) {
+        let envelope = PickyEventEnvelope(id: UUID().uuidString, protocolVersion: pickyAgentProtocolVersion, timestamp: Date(), event: event)
+        for continuation in continuations { continuation.yield(.protocolEvent(envelope)) }
+    }
+
+    private static func notionServer(transport: String) -> PickyMcpServer {
+        let json = """
+        {"name":"notion","pickyScope":"all","enabled":true,"exposure":"codemode","transport":"\(transport)","state":"connected","tools":["notion-search"],"usesOAuth":true}
+        """
+        return try! JSONDecoder().decode(PickyMcpServer.self, from: Data(json.utf8))
+    }
+}

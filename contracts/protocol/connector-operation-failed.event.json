@@ -1,0 +1,12 @@
+{
+  "id": "event-connector-operation-002",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-10-31T00:00:07.000Z",
+  "type": "connectorOperationCompleted",
+  "requestId": "cmd-connector-connect-google-002",
+  "operation": "connect",
+  "connectorId": "google",
+  "ok": false,
+  "errorCode": "timeout",
+  "errorMessage": "Google sign-in was not completed in time."
+}

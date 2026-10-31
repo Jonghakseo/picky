@@ -649,6 +649,14 @@ private extension PickyEventEnvelope {
             return "type=mcpServersChanged id=\(id)"
         case .mcpServerOperationCompleted(let result):
             return "type=mcpServerOperationCompleted id=\(id) request=\(result.requestId) operation=\(result.operation.rawValue) ok=\(result.ok ? 1 : 0) code=\(result.errorCode ?? "none")"
+        case .connectorList(let result):
+            return "type=connectorList id=\(id) command=\(result.commandId) ok=\(result.ok ? 1 : 0) connectors=\(result.connectors.count)"
+        case .connectorAuthUrlRequested(let request):
+            return "type=connectorAuthUrlRequested id=\(id) request=\(request.requestId) connector=\(request.connectorId.rawValue)"
+        case .connectorOperationCompleted(let result):
+            return "type=connectorOperationCompleted id=\(id) request=\(result.requestId) operation=\(result.operation.rawValue) connector=\(result.connectorId.rawValue) ok=\(result.ok ? 1 : 0) code=\(result.errorCode ?? "none")"
+        case .connectorsChanged(let connectorId):
+            return "type=connectorsChanged id=\(id) connector=\(connectorId?.rawValue ?? "none")"
         case .pluginResourceList(let result):
             return "type=pluginResourceList id=\(id) command=\(result.commandId) ok=\(result.ok ? 1 : 0) live=\(result.live ? 1 : 0) resources=\(result.resources.count) folderResources=\(result.folder?.resources.count ?? 0)"
         case .pluginResourceOperationCompleted(let result):

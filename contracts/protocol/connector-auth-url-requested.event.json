@@ -1,0 +1,9 @@
+{
+  "id": "event-connector-auth-url-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-10-31T00:00:05.000Z",
+  "type": "connectorAuthUrlRequested",
+  "requestId": "cmd-connector-connect-google-001",
+  "connectorId": "google",
+  "url": "https://accounts.google.com/o/oauth2/v2/auth?client_id=example&redirect_uri=http%3A%2F%2F127.0.0.1%3A53682%2Fcallback&response_type=code"
+}

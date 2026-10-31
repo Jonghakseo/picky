@@ -49120,6 +49120,742 @@
           }
         }
       }
+    },
+    "hub.plugins.section.services": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Services"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서비스"
+          }
+        }
+      }
+    },
+    "hub.connectors.intro": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect the services you use with your own account, and the main agent and Pickles can find, read, and work with your documents and events. Sign-in details are stored only on this Mac."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자주 쓰는 서비스를 내 계정으로 연결하면 메인 에이전트와 Pickle이 문서와 일정을 찾아 읽고 작업할 수 있어요. 로그인 정보는 이 Mac에만 저장돼요."
+          }
+        }
+      }
+    },
+    "hub.connectors.loading": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking services…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서비스 상태를 확인하고 있어요…"
+          }
+        }
+      }
+    },
+    "hub.connectors.loadError": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load service status. %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서비스 상태를 불러오지 못했어요. %@"
+          }
+        }
+      }
+    },
+    "hub.connectors.notion.summary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find and read pages and databases, and create or edit pages."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "페이지와 데이터베이스를 찾아 읽고, 새 페이지를 만들거나 고쳐요."
+          }
+        }
+      }
+    },
+    "hub.connectors.notion.meta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Official Notion MCP · Sign in through your browser"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notion 공식 MCP · 브라우저에서 로그인"
+          }
+        }
+      }
+    },
+    "hub.connectors.google.summary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Work with Calendar events, Docs and Sheets, Drive files, and Gmail."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "캘린더 일정, 문서와 시트, Drive 파일, Gmail을 다뤄요."
+          }
+        }
+      }
+    },
+    "hub.connectors.google.meta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google account sign-in · Choose what to connect"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 계정 로그인 · 쓸 항목을 골라 연결"
+          }
+        }
+      }
+    },
+    "hub.connectors.state.connected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결됨"
+          }
+        }
+      }
+    },
+    "hub.connectors.state.connected.account": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected · %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결됨 · %@"
+          }
+        }
+      }
+    },
+    "hub.connectors.state.needsReauth": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnect needed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 연결 필요"
+          }
+        }
+      }
+    },
+    "hub.connectors.status.needsReauth": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your %@ sign-in has expired. Reconnect to keep using it with your current settings."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 로그인이 만료됐어요. 다시 연결하면 지금 설정 그대로 이어서 써요."
+          }
+        }
+      }
+    },
+    "hub.connectors.status.partial": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ access wasn't allowed, so it can't be used. Request access again to use it."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 권한을 허용하지 않아서 쓸 수 없어요. 쓰려면 권한을 다시 요청하세요."
+          }
+        }
+      }
+    },
+    "hub.connectors.status.unavailable.client": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google isn't available in this build yet."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아직 이 빌드에서 Google 연결을 쓸 수 없어요."
+          }
+        }
+      }
+    },
+    "hub.connectors.status.unavailable.secretStore": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign-in details can't be stored in this environment, so this can't be connected."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 환경에서는 로그인 정보를 저장할 수 없어서 연결할 수 없어요."
+          }
+        }
+      }
+    },
+    "hub.connectors.status.unavailable.generic": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't connect right now."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금은 연결할 수 없어요."
+          }
+        }
+      }
+    },
+    "hub.connectors.action.connect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결"
+          }
+        }
+      }
+    },
+    "hub.connectors.action.reconnect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnect"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 연결"
+          }
+        }
+      }
+    },
+    "hub.connectors.action.requestAgain": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Request access again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "권한 다시 요청"
+          }
+        }
+      }
+    },
+    "hub.connectors.action.changeServices": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change items"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "항목 변경"
+          }
+        }
+      }
+    },
+    "hub.connectors.action.disconnect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnect"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결 해제"
+          }
+        }
+      }
+    },
+    "hub.connectors.action.accessibility": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, %2$@"
+          }
+        }
+      }
+    },
+    "hub.connectors.error.timeout": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection cancelled because it wasn't approved in time."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시간 안에 승인하지 않아 연결을 취소했어요."
+          }
+        }
+      }
+    },
+    "hub.connectors.error.denied": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't connect because access wasn't allowed."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "권한을 허용하지 않아서 연결하지 못했어요."
+          }
+        }
+      }
+    },
+    "hub.connectors.error.alreadyConnecting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A connection is already in progress."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미 연결을 진행하고 있어요."
+          }
+        }
+      }
+    },
+    "hub.connectors.error.connect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't connect. %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결하지 못했어요. %@"
+          }
+        }
+      }
+    },
+    "hub.connectors.error.disconnect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't disconnect. %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결을 해제하지 못했어요. %@"
+          }
+        }
+      }
+    },
+    "hub.connectors.error.tools": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load the tool list."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "도구 목록을 불러오지 못했어요."
+          }
+        }
+      }
+    },
+    "hub.connectors.google.dialog.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect Google account"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 계정 연결"
+          }
+        }
+      }
+    },
+    "hub.connectors.google.dialog.subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose what to use, then Google sign-in opens in your browser."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "쓸 항목을 고르면 브라우저에서 Google 로그인 화면이 열려요."
+          }
+        }
+      }
+    },
+    "hub.connectors.google.service.calendar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calendar"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "캘린더"
+          }
+        }
+      }
+    },
+    "hub.connectors.google.service.calendar.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View events, create and edit events"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일정 보기, 일정 만들기와 수정"
+          }
+        }
+      }
+    },
+    "hub.connectors.google.service.docs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docs and Sheets"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "문서 · 시트"
+          }
+        }
+      }
+    },
+    "hub.connectors.google.service.docs.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read and edit Docs and Sheets"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "문서와 시트 읽기, 수정"
+          }
+        }
+      }
+    },
+    "hub.connectors.google.service.drive": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drive"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drive"
+          }
+        }
+      }
+    },
+    "hub.connectors.google.service.drive.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only files you pick or Picky creates"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky에서 고르거나 만든 파일만"
+          }
+        }
+      }
+    },
+    "hub.connectors.google.service.gmail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gmail"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gmail"
+          }
+        }
+      }
+    },
+    "hub.connectors.google.service.gmail.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search and read mail, create reply drafts"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메일 찾아 읽기, 답장 초안 만들기"
+          }
+        }
+      }
+    },
+    "hub.connectors.google.service.gmail.note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky asks you each time a Gmail tool runs. It never sends mail."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gmail 도구를 쓸 때마다 확인을 받아요. 메일은 보내지 않아요."
+          }
+        }
+      }
+    },
+    "hub.connectors.google.dataUse.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data use"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "데이터 사용"
+          }
+        }
+      }
+    },
+    "hub.connectors.google.dataUse.body": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky reads data from the items you choose only when a task you asked for needs it. What it reads may be sent to your current AI model provider to produce an answer. Sign-in details are stored in this Mac's Keychain and are not sent to Picky servers."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky는 내가 요청한 작업에 필요할 때만 고른 항목의 데이터를 읽어요. 읽은 내용은 답을 만들려고 지금 설정된 AI 모델 제공자에게 보내질 수 있어요. 로그인 정보는 이 Mac의 키체인에 저장되고 Picky 서버로 보내지 않아요."
+          }
+        }
+      }
+    },
+    "hub.connectors.google.dataUse.policy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View Google user data policy"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 사용자 데이터 정책 보기"
+          }
+        }
+      }
+    },
+    "hub.connectors.google.dialog.confirm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue in browser"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브라우저에서 계속"
+          }
+        }
+      }
+    },
+    "hub.connectors.disconnect.confirm.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disconnect %@?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 연결을 해제할까요?"
+          }
+        }
+      }
+    },
+    "hub.connectors.disconnect.confirm.google": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This removes the sign-in details stored on this Mac and asks Google to revoke Picky's access. Agents can no longer use this account."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Mac에 저장된 로그인 정보를 지우고 Google에도 권한 철회를 요청해요. 에이전트는 더 이상 이 계정을 쓸 수 없어요."
+          }
+        }
+      }
+    },
+    "hub.connectors.disconnect.confirm.notion": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This signs out of Notion. The server entry stays in the MCP servers tab."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notion에서 로그아웃해요. 서버 항목은 MCP 서버 탭에 남아 있어요."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

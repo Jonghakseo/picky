@@ -29,6 +29,10 @@ import { DEFAULT_MAIN_AGENT_DISPLAY_NAME, mainAgentDisplayName } from "./domain/
 import { createPickyRuntimeContractExtension } from "./runtime/picky-runtime-contract-extension.js";
 import { EdgeTTSService } from "./edge-tts-service.js";
 import { PiOAuthService } from "./runtime/pi-oauth-service.js";
+import { McpServerAdmin } from "./runtime/mcp-server-admin.js";
+import { createConnectorsService } from "./features/connectors/compose.js";
+import { InProcessConnectorsAccess, RemoteConnectorsAccess, type ConnectorsAccess } from "./features/connectors/access.js";
+import type { ConnectorsService } from "./features/connectors/connectors-service.js";
 import { PiSubscriptionCredentials } from "./runtime/pi-subscription-credentials.js";
 import { UsageLimitsService } from "./application/usage-limits-service.js";
 import { PiTextCompleter, type TextCompletionModelChoice } from "./runtime/pi-text-completer.js";
@@ -383,6 +387,17 @@ function purgesArchivedSessionsAtStartup(config: AgentdConfig): boolean | undefi
   return config.mode === "primary" ? config.purgeStaleArchivedSessions : false;
 }
 
+/**
+ * Service connections. The primary owns the tokens and answers the app's commands; its own sessions (the main agent
+ * and the Pickles it hosts) read them in process. A child daemon reaches the primary through the Host, per call.
+ */
+function createConnectors(config: AgentdConfig): { service?: ConnectorsService; access?: ConnectorsAccess } {
+  if (config.useMockRuntime) return {};
+  if (config.mode === "child") return { access: new RemoteConnectorsAccess({ appSupportDir: config.appSupportDir }) };
+  const service = createConnectorsService({ appSupportDir: config.appSupportDir, notion: new McpServerAdmin() });
+  return { service, access: new InProcessConnectorsAccess(service) };
+}
+
 export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOverrides = {}): ComposeResult {
   const cwdStabilization = stabilizeChildCwd(config, overrides.stabilizeCwd);
 
@@ -391,7 +406,8 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
   const pickleCompletionRef: { current?: (request: PickleCompletionForwardRequest) => Promise<void> } = {};
   const pickleCreationRef: { current?: (request: PickleCreationRequest) => Promise<PickleCreationResult> } = {};
   const childIdleRef: { current?: ChildIdleRelease } = {};
-  const { runtime, hostedAsync } = createPickleRuntime(config, overrides);
+  const connectors = createConnectors(config);
+  const { runtime, hostedAsync } = createPickleRuntime(config, overrides, connectors.access);
   enterFolderWhenItReturns(config, cwdStabilization, runtime);
 
   // The main agent creates Pickles through pickle_delegation and manages them with the internal CLI.
@@ -399,7 +415,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
   const mainTaskBundle = createMainTaskBundle(config, overrides, currentDefaultCwd, pickleCreationRef);
   const mainTaskOptions = mainTaskBundle ? { mainTasks: mainTaskBundle.service } : {};
   const primaryMain = config.mode === "primary"
-    ? buildPrimaryMainRuntime(config, supervisorRef, currentDefaultCwd, overrides, mainTaskBundle)
+    ? buildPrimaryMainRuntime(config, supervisorRef, currentDefaultCwd, overrides, mainTaskBundle, connectors.access)
     : undefined;
   const mainRuntime = primaryMain?.runtime;
   const mainCustomToolsBuilder = primaryMain?.toolsBuilder;
@@ -478,6 +494,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     hubStatistics,
     pickleClassifier,
     usageLimits: createUsageLimitsService(config),
+    connectors: connectors.service,
     coreSettings,
     alarms,
     memory,
@@ -647,7 +664,7 @@ function asyncAdmissionDraining(config: AgentdConfig): boolean {
   }
 }
 
-function createPickleRuntime(config: AgentdConfig, overrides: ComposeOverrides): { runtime: AgentRuntime; hostedAsync: boolean } {
+function createPickleRuntime(config: AgentdConfig, overrides: ComposeOverrides, connectorsAccess?: ConnectorsAccess): { runtime: AgentRuntime; hostedAsync: boolean } {
   const capsule = config.useMockRuntime ? undefined : qualifyAsyncProviders(overrides.asyncProviderCapsule?.root, overrides.asyncProviderCapsule?.lockPath);
   const hostedAsync = capsule !== undefined;
   logAgentd("async task rollout", { requested: config.asyncTaskRollout ?? "on", capsuleQualified: hostedAsync });
@@ -670,6 +687,7 @@ function createPickleRuntime(config: AgentdConfig, overrides: ComposeOverrides):
     asyncAdmissionDrain: () => asyncAdmissionDraining(config),
     asyncProvidersQualified: hostedAsync,
     mcpTarget: "pickle",
+    ...(connectorsAccess ? { connectors: connectorsAccess } : {}),
   }), hostedAsync };
 }
 
@@ -700,6 +718,7 @@ function buildPrimaryMainRuntime(
   currentDefaultCwd: { value: string },
   overrides: ComposeOverrides,
   mainTasks?: MainTaskBundle,
+  connectorsAccess?: ConnectorsAccess,
 ): PrimaryMainRuntimeBundle | undefined {
   if (config.useMockRuntime) return undefined;
   if (overrides.mainRuntimeFactory) {
@@ -731,6 +750,7 @@ function buildPrimaryMainRuntime(
     allowedBlockingDialogMethods: ["askUserQuestion"],
     customTools: toolsBuilder(new Set()),
     mcpTarget: "main",
+    ...(connectorsAccess ? { connectors: connectorsAccess } : {}),
     // Standing rules ride the system prompt instead of a transcript message, so compaction,
     // resume, and stale session files cannot drop them. Pi appends inline extensions after
     // discovered user extensions, so this runs as a late `before_agent_start` modifier.

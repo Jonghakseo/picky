@@ -1,0 +1,6 @@
+{
+  "id": "cmd-connector-cancel-001",
+  "protocolVersion": "2026-08-25",
+  "type": "cancelConnectorSignIn",
+  "connectorId": "google"
+}

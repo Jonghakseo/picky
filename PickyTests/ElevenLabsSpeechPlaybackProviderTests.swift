@@ -219,7 +219,7 @@ struct ElevenLabsSpeechPlaybackProviderTests {
         #expect(configuration.baseURL.absoluteString == "https://api.elevenlabs.io")
     }
 
-    @Test func factoryDefaultsBlankModelAndVoiceToV4FemaleVoice() {
+    @Test func factoryDefaultsBlankModelAndVoiceToV4AndKyung() {
         let settings = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)
         let keychain = PickyInMemorySecretStore()
         keychain.setSecret("el-tts-key", for: .elevenLabsTTSAPIKey)
@@ -232,7 +232,7 @@ struct ElevenLabsSpeechPlaybackProviderTests {
 
         #expect(configuration.isConfigured)
         #expect(configuration.modelID == "eleven_v4")
-        #expect(configuration.voiceID == "OZ0L6eISlOejga3XjDFt")
+        #expect(configuration.voiceID == "JQaWvPoEUkcuOTfxFYpJ")
         #expect(configuration.endpoint == .textToDialogue)
     }
 

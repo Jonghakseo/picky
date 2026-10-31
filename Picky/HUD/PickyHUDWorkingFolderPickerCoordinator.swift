@@ -29,6 +29,8 @@ protocol PickyHUDWorkingFolderPanelPresenting: AnyObject {
     func begin(copy: PickyHUDWorkingFolderPanelCopy, completion: @escaping (NSApplication.ModalResponse, URL?) -> Void)
     /// Closes an open panel as if the user cancelled it.
     func cancel()
+    /// Brings the open panel in front of other apps' windows.
+    func bringToFront()
 }
 
 @MainActor
@@ -61,9 +63,15 @@ final class PickyHUDWorkingFolderPickerCoordinator {
         self.levelController = levelController
     }
 
+    /// Opens the folder panel. When one is already open (possibly hidden behind
+    /// other apps' windows) it is brought to the front instead, keeping the
+    /// folder the user was browsing; the new callbacks are not used.
     @discardableResult
     func beginSelection(copy: PickyHUDWorkingFolderPanelCopy = .newPickle, onSelection: @escaping (URL) -> Void, onCancel: @escaping () -> Void = {}) -> Bool {
-        guard activePresentationID == nil else { return false }
+        guard activePresentationID == nil else {
+            presenter.bringToFront()
+            return false
+        }
 
         let presentationID = UUID()
         activePresentationID = presentationID
@@ -111,6 +119,12 @@ private final class PickyHUDWorkingFolderOpenPanelPresenter: PickyHUDWorkingFold
 
     func cancel() {
         activePanel?.cancel(nil)
+    }
+
+    func bringToFront() {
+        guard let activePanel else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        activePanel.makeKeyAndOrderFront(nil)
     }
 }
 

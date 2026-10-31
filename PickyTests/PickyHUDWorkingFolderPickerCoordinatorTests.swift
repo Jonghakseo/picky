@@ -11,6 +11,7 @@ import Testing
 @MainActor
 private final class WorkingFolderPanelPresenterProbe: PickyHUDWorkingFolderPanelPresenting {
     private(set) var beginCount = 0
+    private(set) var bringToFrontCount = 0
     private var completions: [(NSApplication.ModalResponse, URL?) -> Void] = []
 
     func begin(copy: PickyHUDWorkingFolderPanelCopy, completion: @escaping (NSApplication.ModalResponse, URL?) -> Void) {
@@ -20,6 +21,10 @@ private final class WorkingFolderPanelPresenterProbe: PickyHUDWorkingFolderPanel
 
     func cancel() {
         complete(at: completions.count - 1, response: .cancel)
+    }
+
+    func bringToFront() {
+        bringToFrontCount += 1
     }
 
     func complete(at index: Int = 0, response: NSApplication.ModalResponse, url: URL? = nil) {
@@ -59,6 +64,8 @@ struct PickyHUDWorkingFolderPickerCoordinatorTests {
         #expect(firstStarted)
         #expect(!duplicateStarted)
         #expect(presenter.beginCount == 1)
+        // A panel hidden behind other windows comes back instead of the press doing nothing.
+        #expect(presenter.bringToFrontCount == 1)
         #expect(levels.lowerCount == 1)
 
         presenter.complete(response: .cancel)

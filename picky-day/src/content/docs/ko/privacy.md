@@ -1,7 +1,7 @@
 ---
 title: 개인정보 처리 안내
 description: Picky 앱, 선택형 Picky 계정, Picky 웹사이트가 수집하는 정보를 안내해요.
-lastUpdated: 2026-10-18
+lastUpdated: 2026-10-31
 ---
 
 Picky는 로컬 우선 앱이에요. 앱, 선택형 계정, 웹사이트는 동작이 달라서 이 안내도 나눠서 설명해요.
@@ -22,11 +22,21 @@ Picky 계정은 선택이에요. 계정이 없어도 Picky 앱을 그대로 쓸 
 
 - **Google에서 받는 정보**: Google 계정 식별자, 이메일 주소, 이름, 프로필 사진 주소예요. 요청하는 권한은 `openid`, `email`, `profile`뿐이에요.
 - **함께 기록하는 정보**: 로그인 세션마다 IP 주소, 브라우저 정보(user-agent), 만든 시각, 만료 시각을 기록해요. 로그인한 기기 목록을 보여 주고 로그인을 보호하는 데 써요. 로그인 요청이 몰리지 않게 IP 주소별 요청 수도 잠시 기록해요.
-- **저장하지 않는 정보**: Google 액세스 토큰, 리프레시 토큰, ID 토큰은 저장하지 않아요. Picky는 Google 계정의 메일, 파일, 일정 같은 데이터에 접근하지 않아요.
+- **저장하지 않는 정보**: Picky 서버는 Google 액세스 토큰, 리프레시 토큰, ID 토큰을 저장하지 않아요. Picky 계정으로 로그인해도 Picky가 Google 계정의 메일, 파일, 일정 같은 데이터에 접근하지는 않아요. 아래의 선택형 서비스 연결은 따로 동작하며 내 Mac에서만 실행돼요.
 - **사용과 공유**: 받은 정보는 로그인과 계정 관리에만 써요. 광고, 판매, 분석, AI 모델 학습에 쓰지 않고 다른 곳에 넘기지 않아요. Google API에서 받은 정보를 쓰고 옮기는 방식은 제한적 사용(Limited Use) 요건을 포함한 [Google API 서비스 사용자 데이터 정책](https://developers.google.com/terms/api-services-user-data-policy)을 따라요.
 - **저장 위치**: Cloudflare D1 데이터베이스에 저장해요.
 - **보관 기간**: 계정 정보는 계정을 삭제할 때까지 보관해요. 로그인 세션은 7일 뒤 만료되고, 만료된 세션은 하루 한 번 도는 정리 작업이 지워요. 끝내지 않은 로그인 기록은 만료되면, IP 주소별 요청 수는 하루가 지나면 같은 작업이 지워요.
-- **로그아웃과 삭제**: 로그아웃하면 그 세션은 서버에서 바로 지워져요. 계정 삭제를 원하면 Picky Hub의 **피드백 보내기**로 요청해 주세요. 계정, Google 연결, 모든 세션을 지워요. Picky는 Google 토큰을 갖고 있지 않아서 Google 쪽 연결은 직접 해제해야 해요. Google 계정의 [서드 파티 앱 및 서비스](https://myaccount.google.com/connections)에서 Picky를 지우면 돼요.
+- **로그아웃과 삭제**: 로그아웃하면 그 세션은 서버에서 바로 지워져요. 계정 삭제를 원하면 Picky Hub의 **피드백 보내기**로 요청해 주세요. 계정, Google 연결, 모든 세션을 지워요. Picky 서버는 Google 토큰을 갖고 있지 않아서 Google 쪽 연결은 직접 해제해야 해요. Google 계정의 [서드 파티 앱 및 서비스](https://myaccount.google.com/connections)에서 Picky를 지우면 돼요.
+
+## 서비스 연결(선택)
+
+Picky Hub의 **플러그인**, **서비스**에서 Notion과 Google Workspace를 내 계정으로 연결할 수 있어요. 연결은 선택이고, 연결하지 않아도 Picky를 그대로 쓸 수 있어요. 연결은 내 Mac에서 실행되며 Picky 서버를 거치지 않아요.
+
+- **Picky가 읽는 데이터**: 연결할 때 고른 항목뿐이에요. Google은 캘린더, 문서와 시트, Drive(Picky에서 고르거나 만든 파일만), 그리고 켜 둔 경우 Gmail이에요. Gmail은 기본으로 꺼져 있어요. Picky는 메일을 읽고 초안을 만들 수 있지만 메일을 보내지는 않으며, Gmail 도구를 쓸 때마다 먼저 물어봐요. 이 데이터는 내가 요청한 작업에 필요할 때만 읽어요.
+- **로그인 정보 저장 위치**: Google 로그인 정보는 내 Mac의 키체인에 저장되고 Picky 서버로 보내지 않아요. Notion 로그인 정보는 Picky에 내장된 Pi 런타임이 내 Mac에 저장해요.
+- **데이터가 가는 곳**: Google 데이터는 내 Mac과 Google 사이로, Notion 데이터는 내 Mac과 Notion 서비스 사이로 오가요. 작업에 쓰려고 읽은 내용은 대화의 일부가 되어서, 답을 만들려고 내가 설정한 AI 모델 제공자에게 보내질 수 있어요. 그 제공자는 자기 약관에 따라 처리해요.
+- **사용 방식**: 내가 요청한 작업을 하는 데만 써요. 이 데이터를 광고에 쓰거나 판매하거나 AI 모델 학습에 쓰지 않아요. Google API에서 받은 정보를 Picky가 쓰고 옮기는 방식은 제한적 사용(Limited Use) 요건을 포함한 [Google API 서비스 사용자 데이터 정책](https://developers.google.com/terms/api-services-user-data-policy)을 따라요. 원문은 다음과 같아요. "Picky's use and transfer of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements."
+- **연결 해제와 삭제**: Picky Hub의 서비스 카드에서 **연결 해제**를 누르세요. Google은 키체인에서 로그인 정보를 지우고 Google에 권한 철회를 요청해요. Mac이 오프라인이면 이 Mac의 로그인 정보는 지워지지만 Google 쪽 권한은 남아 있어요. 이때는 Google 계정의 [서드 파티 앱 및 서비스](https://myaccount.google.com/connections)에서 Picky를 지워 주세요. 오프라인이 아니어도 언제든 그곳에서 지울 수 있어요. Notion은 **연결 해제**가 이 Mac에서 로그아웃해요.
 
 ## 이 웹사이트
 

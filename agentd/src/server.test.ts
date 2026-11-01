@@ -1985,6 +1985,46 @@ describe("AgentdServer", () => {
     cli.ws.close();
   });
 
+  it("hands a CLI feedback report to the feedback-capable app and returns the app's job id", async () => {
+    const app = await connectWithHello();
+    app.ws.send(JSON.stringify({ id: "cmd-register-feedback", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["feedback"] }));
+    await waitForRegisteredCapability("feedback");
+    const cli = await connectWithHello();
+
+    cli.ws.send(JSON.stringify({
+      protocolVersion: PROTOCOL_VERSION,
+      id: "cmd-feedback",
+      type: "submitFeedback",
+      caller: "mainAgent",
+      category: "bug",
+      message: "Dock froze after the Pickle finished",
+      diagnostics: "logsOnly",
+      attachmentPaths: ["/tmp/dock.png"],
+    }));
+    const request = await waitForEvent(app.ws, "feedbackSubmissionRequested");
+    expect(request).toMatchObject({ category: "bug", message: "Dock froze after the Pickle finished", diagnostics: "logsOnly", attachmentPaths: ["/tmp/dock.png"], caller: "mainAgent" });
+    if (request.type !== "feedbackSubmissionRequested") throw new Error("expected feedback request");
+    app.ws.send(JSON.stringify({ id: "cmd-complete-feedback", protocolVersion: PROTOCOL_VERSION, type: "completeFeedbackSubmission", requestId: request.requestId, feedbackId: "job-1" }));
+    await expect(waitForEvent(cli.ws, "feedbackSubmissionAck")).resolves.toMatchObject({ commandId: "cmd-feedback", feedbackId: "job-1" });
+
+    // The app's refusal reaches the CLI with its code.
+    cli.ws.send(JSON.stringify({ protocolVersion: PROTOCOL_VERSION, id: "cmd-feedback-2", type: "submitFeedback", category: "idea", message: "Pin Pickles", diagnostics: "off" }));
+    const second = await waitForEvent(app.ws, "feedbackSubmissionRequested");
+    if (second.type !== "feedbackSubmissionRequested") throw new Error("expected feedback request");
+    expect(second.attachmentPaths).toEqual([]);
+    app.ws.send(JSON.stringify({ id: "cmd-complete-feedback-2", protocolVersion: PROTOCOL_VERSION, type: "completeFeedbackSubmission", requestId: second.requestId, errorCode: "FEEDBACK_NOT_CONFIGURED", errorMessage: "Feedback is not set up" }));
+    await expect(waitForEvent(cli.ws, "error")).resolves.toMatchObject({ commandId: "cmd-feedback-2", code: "FEEDBACK_NOT_CONFIGURED" });
+    app.ws.close();
+    cli.ws.close();
+  });
+
+  it("refuses a CLI feedback report when no feedback-capable app is connected", async () => {
+    const { ws } = await connectWithHello();
+    ws.send(JSON.stringify({ protocolVersion: PROTOCOL_VERSION, id: "cmd-feedback-alone", type: "submitFeedback", category: "bug", message: "x", diagnostics: "off" }));
+    await expect(waitForEvent(ws, "error")).resolves.toMatchObject({ commandId: "cmd-feedback-alone", code: "APP_FEEDBACK_UNAVAILABLE" });
+    ws.close();
+  });
+
   it("runs a device control request through the app that holds the deviceControl capability", async () => {
     const app = await connectWithHello();
     app.ws.send(JSON.stringify({ id: "cmd-register-device", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["deviceControl"] }));

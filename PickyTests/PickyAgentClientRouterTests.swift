@@ -492,7 +492,7 @@ struct PickyAgentClientRouterTests {
 
         let registrations = primary.sentCommands.filter { $0.type == .registerAppCapabilities }
         #expect(registrations.count == registrationsBeforeReconnect + 1)
-        #expect(registrations.last?.capabilities == ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "deviceControl", "sessionProjectionV2", "dockLayout", "pickleFolders", "repository"])
+        #expect(registrations.last?.capabilities == ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "deviceControl", "feedback", "sessionProjectionV2", "dockLayout", "pickleFolders", "repository"])
     }
 
     /// The review window's git questions go to the Host and come back through the router. The router hands the answers
@@ -718,7 +718,7 @@ struct PickyAgentClientRouterTests {
         try await waitUntil { primary.sentCommands.contains { $0.type == .registerAppCapabilities } }
 
         let registration = try #require(primary.sentCommands.first { $0.type == .registerAppCapabilities })
-        #expect(registration.capabilities == ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "deviceControl"])
+        #expect(registration.capabilities == ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "deviceControl", "feedback"])
         #expect(!(registration.capabilities?.contains("sessionProjectionV2") ?? false))
     }
 
@@ -841,6 +841,68 @@ struct PickyAgentClientRouterTests {
         let result = try JSONDecoder().decode(PickyDeviceControlRunResult.self, from: JSONEncoder().encode(try #require(completion.result)))
         #expect(result.status == .refused && result.steps.first?.next == .turnedOff)
         #expect(primary.sentCommands.first { $0.type == .registerAppCapabilities }?.capabilities?.contains("deviceControl") == true)
+    }
+
+    /// `picky feedback`: the report the CLI sent lands in the outbox as the form's draft would, and the daemon gets the job id.
+    @Test func aCLIFeedbackRequestIsStoredInTheOutboxAndAnsweredWithItsJobID() async throws {
+        let primary = StubAgentClient(id: "primary")
+        let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: StubChildDaemonSpawner())
+        var drafts: [PickyFeedbackOutboxDraft] = []
+        let attachment = FileManager.default.temporaryDirectory.appendingPathComponent("picky-feedback-\(UUID().uuidString).png")
+        try Data([0x89, 0x50]).write(to: attachment)
+        defer { try? FileManager.default.removeItem(at: attachment) }
+        let jobID = UUID()
+        let submitter = PickyFeedbackExternalSubmitter(isConfigured: { true }, enqueue: { draft in
+            drafts.append(draft)
+            return PickyFeedbackOutboxItemFixture.item(id: jobID, from: draft)
+        })
+        let responder = PickyFeedbackCLIResponder(submitter: submitter, send: { [weak router] in try await router?.send($0) })
+        router.feedbackSubmissionRequests = { responder.answer($0) }
+
+        await router.connect()
+        let fixture = try #require(fixtureURLs(in: "contracts/protocol").first { $0.lastPathComponent == "feedback-submission-requested.event.json" })
+        var json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: fixture)) as? [String: Any])
+        json["attachmentPaths"] = [attachment.path]
+        let envelope = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: JSONSerialization.data(withJSONObject: json))
+        primary.emit(.protocolEvent(envelope))
+
+        try await waitUntil { primary.sentCommands.contains { $0.type == .completeFeedbackSubmission } }
+        let completion = try #require(primary.sentCommands.first { $0.type == .completeFeedbackSubmission })
+        #expect(completion.requestId == "feedback-1")
+        #expect(completion.feedbackId == jobID.uuidString)
+        #expect(completion.errorMessage == nil)
+        let draft = try #require(drafts.first)
+        #expect(draft.category == .bug)
+        #expect(draft.message == "The dock stopped updating after the Pickle finished.")
+        #expect(draft.diagnosticsScope == .logsOnly)
+        #expect(draft.attachmentSources == [attachment.standardizedFileURL])
+        #expect(primary.sentCommands.first { $0.type == .registerAppCapabilities }?.capabilities?.contains("feedback") == true)
+    }
+
+    /// A build without the Slack channel cannot send, so nothing is stored and the CLI hears why.
+    @Test func aCLIFeedbackRequestIsRefusedWhenFeedbackIsNotSetUp() async throws {
+        let primary = StubAgentClient(id: "primary")
+        let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: StubChildDaemonSpawner())
+        var enqueued = 0
+        let submitter = PickyFeedbackExternalSubmitter(isConfigured: { false }, enqueue: { draft in
+            enqueued += 1
+            return PickyFeedbackOutboxItemFixture.item(id: UUID(), from: draft)
+        })
+        let responder = PickyFeedbackCLIResponder(submitter: submitter, send: { [weak router] in try await router?.send($0) })
+        router.feedbackSubmissionRequests = { responder.answer($0) }
+
+        await router.connect()
+        let fixture = try #require(fixtureURLs(in: "contracts/protocol").first { $0.lastPathComponent == "feedback-submission-requested.event.json" })
+        var json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: fixture)) as? [String: Any])
+        json["attachmentPaths"] = [String]()
+        let envelope = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: JSONSerialization.data(withJSONObject: json))
+        primary.emit(.protocolEvent(envelope))
+
+        try await waitUntil { primary.sentCommands.contains { $0.type == .completeFeedbackSubmission } }
+        let completion = try #require(primary.sentCommands.first { $0.type == .completeFeedbackSubmission })
+        #expect(completion.feedbackId == nil)
+        #expect(completion.errorCode == "FEEDBACK_NOT_CONFIGURED")
+        #expect(enqueued == 0)
     }
 
     /// The router consumes the daemon's answer to the app's own question: it ends the wait and never reaches the subscribers.
@@ -1044,7 +1106,7 @@ struct PickyAgentClientRouterTests {
         try await Task.sleep(nanoseconds: 20_000_000)
         let registrations = primary.sentCommands.filter { $0.type == .registerAppCapabilities }
         #expect(registrations.count == 1)
-        #expect(registrations.first?.capabilities == ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "deviceControl", "sessionProjectionV2", "dockLayout", "pickleFolders", "repository"])
+        #expect(registrations.first?.capabilities == ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "deviceControl", "feedback", "sessionProjectionV2", "dockLayout", "pickleFolders", "repository"])
         #expect(registrations.first?.profile == .desktop)
     }
 
@@ -3520,5 +3582,26 @@ extension PickyAgentClientRouterTests {
         #expect(rig.viewModel.archiveCoordinator.states["tracked"]
             == .failed(.outcome(.blocked_cleanup, reason: "Async task cleanup unconfirmed")))
         #expect(prepareCount(rig.child) == 1)
+    }
+}
+
+/// The outbox job a draft becomes, without touching disk.
+private enum PickyFeedbackOutboxItemFixture {
+    static func item(id: UUID, from draft: PickyFeedbackOutboxDraft) -> PickyFeedbackOutboxItem {
+        PickyFeedbackOutboxItem(
+            id: id,
+            createdAt: draft.requestedAt,
+            requestedAt: draft.requestedAt,
+            category: draft.category,
+            message: draft.message,
+            appVersion: draft.appVersion,
+            appBuild: draft.appBuild,
+            osVersion: draft.osVersion,
+            diagnosticsScope: draft.diagnosticsScope,
+            attachments: [],
+            state: .pending,
+            attemptCount: 0,
+            lastAttemptAt: nil
+        )
     }
 }

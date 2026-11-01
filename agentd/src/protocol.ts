@@ -20,6 +20,7 @@ import { cronJobsCommandSchemas, cronJobsEventSchemas } from "./features/cron-jo
 import { memoryDreamingCommandSchemas, memoryDreamingEventSchemas } from "./features/memory-dreaming/schema.js";
 import { debugCommandSchemas, debugEventSchemas, refineDebugCommand } from "./features/debug/schema.js";
 import { deviceControlCommandSchemas, deviceControlEventSchemas } from "./features/device-control/schema.js";
+import { feedbackCommandSchemas, feedbackEventSchemas } from "./features/feedback/schema.js";
 
 // The envelope primitives live in `protocol-base.ts` so feature slices can
 // extend them without importing this module back (see features/slice-contract.ts).
@@ -797,6 +798,8 @@ export const PickyAppCapabilitySchema = z.enum([
   "debugControl",
   // The app runs device-control requests (`deviceControlRequested`) against other Mac apps and answers with `completeDeviceControl`.
   "deviceControl",
+  // The app stores a `picky feedback` report in its feedback outbox (`feedbackSubmissionRequested`) and answers with `completeFeedbackSubmission`.
+  "feedback",
   // Accepted but not emitted by Picky until the atomic v2 protocol cutover.
   "sessionProjectionV2",
   // The Host's own connection to the primary (docs/multi-platform-plan.md 6.7, step 2f). The primary asks its holder to create a
@@ -860,6 +863,7 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   CommandBaseSchema.extend({ type: z.literal("registerAppCapabilities"), capabilities: z.array(PickyAppCapabilitySchema).min(1), profile: PickyClientProfileSchema.optional() }),
   ...settingsCommandSchemas,
   ...coreSettingsCommandSchemas,
+  ...feedbackCommandSchemas,
   CommandBaseSchema.extend({ type: z.literal("submitMainFromExternal"), text: z.string().min(1), captureContext: z.boolean().default(true), cwd: z.string().min(1).optional() }),
   CommandBaseSchema.extend({ type: z.literal("createPickleFromExternal"), title: z.string().min(1), instructions: z.string().min(1), captureContext: z.boolean().default(true), cwd: z.string().min(1).optional(), group: z.string().min(1).optional() }),
   CommandBaseSchema.extend({ type: z.literal("createPickleFromMain"), title: z.string().min(1), instructions: z.string().min(1), cwd: z.string().min(1).optional(), group: z.string().min(1).optional() }),
@@ -1274,6 +1278,7 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
   EventBaseSchema.extend({ type: z.literal("dockGroupsSnapshot"), groups: z.array(DockGroupSchema) }),
   ...settingsEventSchemas,
   ...coreSettingsEventSchemas,
+  ...feedbackEventSchemas,
   ...debugEventSchemas,
   ...deviceControlEventSchemas,
   EventBaseSchema.extend({

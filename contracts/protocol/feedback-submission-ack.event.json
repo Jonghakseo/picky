@@ -1,0 +1,8 @@
+{
+  "id": "event-feedback-submission-ack",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-07-19T00:00:00.000Z",
+  "type": "feedbackSubmissionAck",
+  "commandId": "cmd-submit-feedback",
+  "feedbackId": "6F9619FF-8B86-D011-B42D-00C04FC964FF"
+}

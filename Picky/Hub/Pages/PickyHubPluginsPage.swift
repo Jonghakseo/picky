@@ -129,7 +129,11 @@ struct PickyHubPluginsPage: View {
                     if let kind = section.installedKind {
                         pluginsSection(kind, scrollProxy: proxy)
                     } else if section == .services {
-                        PickyHubConnectorsSection(model: connectors)
+                        PickyHubConnectorsSection(
+                            model: connectors,
+                            onUseExample: useExample,
+                            onAddMcpServer: addMcpServer
+                        )
                     } else if section == .memory {
                         PickyHubMemorySection(model: memory, dreaming: memoryDreaming, catalog: catalog, modalHost: modalHost)
                     } else {
@@ -145,6 +149,8 @@ struct PickyHubPluginsPage: View {
             installCommandFMonitor()
         }
         .task { await loadInstalled() }
+        // The Services tab shows how many are connected before the tab is opened.
+        .task { if !connectors.hasLoaded { await connectors.refresh() } }
         .onChange(of: catalog.recommendedCategories) { _, _ in dropUnavailableCategory() }
         .onDisappear { removeCommandFMonitor() }
     }
@@ -152,7 +158,11 @@ struct PickyHubPluginsPage: View {
     private var sectionPicker: some View {
         HStack(spacing: PickyHubTheme.Spacing.related) {
             ForEach(Section.allCases, id: \.self) { candidate in
-                PickyHubPluginCategoryChip(title: candidate.titleKey, isSelected: section == candidate) {
+                PickyHubPluginCategoryChip(
+                    title: candidate.titleKey,
+                    isSelected: section == candidate,
+                    badgeCount: candidate == .services && connectors.connectedCount > 0 ? connectors.connectedCount : nil
+                ) {
                     section = candidate
                     if let kind = candidate.resourceKind {
                         catalog.selectResourceKind(kind)
@@ -162,6 +172,19 @@ struct PickyHubPluginsPage: View {
             }
         }
         .accessibilityElement(children: .contain)
+    }
+
+    /// Fills the main agent's conversation field with the example and shows it. The user sends it.
+    private func useExample(_ text: String) {
+        dependencies.fillConversation(withExample: text)
+    }
+
+    /// The MCP servers tab, with its add dialog open.
+    private func addMcpServer() {
+        section = .mcpServers
+        modalHost.present(width: 560, accessibilityLabel: L10n.t("hub.mcp.add.title")) {
+            PickyHubMcpAddServerDialog(model: mcpServers, onClose: { modalHost.dismiss() })
+        }
     }
 
     @ViewBuilder
@@ -630,17 +653,33 @@ struct PickyHubWrappingHStack: Layout {
     }
 }
 
-private struct PickyHubPluginCategoryChip: View {
+struct PickyHubPluginCategoryChip: View {
     let title: LocalizedStringKey
     let isSelected: Bool
+    /// A count shown after the title, such as the services connected. Nil shows none.
+    var badgeCount: Int? = nil
     let action: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovering = false
     @FocusState private var isFocused: Bool
 
+    private var accessibilityValue: String {
+        let selection = L10n.t(isSelected ? "hub.plugins.category.selected" : "hub.plugins.category.notSelected")
+        guard let badgeCount else { return selection }
+        return L10n.t("hub.plugins.section.services.connectedCount", Int64(badgeCount)) + ", " + selection
+    }
+
     var body: some View {
         Button(action: action) {
-            Text(title)
+            HStack(spacing: 6) {
+                Text(title)
+                if let badgeCount {
+                    Text(verbatim: "\(badgeCount)")
+                        .pickyFont(size: 11, weight: .semibold)
+                        .monospacedDigit()
+                        .foregroundColor(isSelected ? PickyHubTheme.Colors.textOnAction.opacity(0.85) : PickyHubTheme.Colors.textTertiary)
+                }
+            }
                 .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
                 .foregroundColor(isSelected ? PickyHubTheme.Colors.textOnAction : (isHovering ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.textSecondary))
                 .padding(.horizontal, PickyHubTheme.Control.horizontalInset)
@@ -661,6 +700,6 @@ private struct PickyHubPluginCategoryChip: View {
         .animation(reduceMotion ? nil : PickyHubTheme.Motion.hover, value: isHovering)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityLabel(Text(title))
-        .accessibilityValue(Text(isSelected ? "hub.plugins.category.selected" : "hub.plugins.category.notSelected"))
+        .accessibilityValue(Text(accessibilityValue))
     }
 }

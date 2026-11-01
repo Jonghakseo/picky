@@ -56,6 +56,47 @@ extension PickyGoogleService {
     }
 }
 
+/// A request a user can try once a service is connected. The catalog is fixed copy; which
+/// Google examples show depends on the items the user allowed, so a card never suggests
+/// something the sign-in cannot do.
+struct PickyConnectorExample: Equatable, Identifiable {
+    let key: String
+    /// Google items the request needs. Empty for Notion.
+    let requires: Set<PickyGoogleService>
+
+    var id: String { key }
+    var text: String { L10n.t(key) }
+
+    static let notion: [PickyConnectorExample] = [
+        .init(key: "hub.connectors.example.notion.meetingTasks", requires: []),
+        .init(key: "hub.connectors.example.notion.newPage", requires: []),
+    ]
+
+    /// In order of preference: the first two the allowed items can serve are shown.
+    static let google: [PickyConnectorExample] = [
+        .init(key: "hub.connectors.example.google.calendarDocs", requires: [.calendar, .docs]),
+        .init(key: "hub.connectors.example.google.sheetReport", requires: [.docs]),
+        .init(key: "hub.connectors.example.google.freeTime", requires: [.calendar]),
+        .init(key: "hub.connectors.example.google.createEvent", requires: [.calendar]),
+        .init(key: "hub.connectors.example.google.gmailReplies", requires: [.gmail]),
+        .init(key: "hub.connectors.example.google.driveSave", requires: [.drive]),
+    ]
+
+    static let maximumShown = 2
+
+    /// `allowed` is nil before anything is allowed: the first two show, as a preview of the full sign-in.
+    static func shown(for id: PickyConnectorID, allowed: [PickyGoogleService]?) -> [PickyConnectorExample] {
+        switch id {
+        case .notion:
+            return Array(notion.prefix(maximumShown))
+        case .google:
+            guard let allowed else { return Array(google.prefix(maximumShown)) }
+            let granted = Set(allowed)
+            return Array(google.filter { $0.requires.isSubset(of: granted) }.prefix(maximumShown))
+        }
+    }
+}
+
 struct PickyConnectorCardPresentation: Equatable {
     enum Action: Equatable {
         case connect
@@ -92,6 +133,24 @@ struct PickyConnectorCardPresentation: Equatable {
     let services: [PickyGoogleService]
     /// Google with Gmail allowed: whether Picky asks before each Gmail action. Nil hides the switch.
     var gmailConfirmation: Bool?
+    /// Example requests under the summary. Nil when the connector cannot be connected here.
+    var examples: Examples?
+
+    struct Examples: Equatable {
+        enum Availability: Equatable {
+            /// Connected: pressing a row fills the conversation field.
+            case usable
+            /// Not connected: the rows only explain what connecting adds. They cannot be pressed.
+            case afterConnecting
+            /// The sign-in expired: the same, but the words say "reconnect".
+            case afterReconnecting
+        }
+
+        let availability: Availability
+        let prompts: [PickyConnectorExample]
+
+        var isPressable: Bool { availability == .usable }
+    }
 
     /// `isConnecting` is true while this app waits for a connect, even before the daemon lists `connecting`.
     /// `isBusy` is true while a disconnect runs. `feedbackError` is the last operation's failure.
@@ -100,6 +159,35 @@ struct PickyConnectorCardPresentation: Equatable {
         isConnecting: Bool,
         isBusy: Bool = false,
         feedbackError: String? = nil
+    ) -> PickyConnectorCardPresentation {
+        var presentation = makeCard(status, isConnecting: isConnecting, isBusy: isBusy, feedbackError: feedbackError)
+        presentation.examples = examples(for: status, isConnecting: presentation.isConnecting)
+        return presentation
+    }
+
+    /// Pressable only while the sign-in is live. Google's rows follow the items allowed right now.
+    private static func examples(for status: PickyConnectorStatus, isConnecting: Bool) -> Examples? {
+        if isConnecting {
+            return Examples(availability: .afterConnecting, prompts: PickyConnectorExample.shown(for: status.id, allowed: nil))
+        }
+        switch status.state {
+        case .connected, .partial:
+            let prompts = PickyConnectorExample.shown(for: status.id, allowed: status.id == .google ? status.granted : nil)
+            return prompts.isEmpty ? nil : Examples(availability: .usable, prompts: prompts)
+        case .needsReauth:
+            return Examples(availability: .afterReconnecting, prompts: PickyConnectorExample.shown(for: status.id, allowed: nil))
+        case .disconnected, .connecting:
+            return Examples(availability: .afterConnecting, prompts: PickyConnectorExample.shown(for: status.id, allowed: nil))
+        case .unavailable:
+            return nil
+        }
+    }
+
+    private static func makeCard(
+        _ status: PickyConnectorStatus,
+        isConnecting: Bool,
+        isBusy: Bool,
+        feedbackError: String?
     ) -> PickyConnectorCardPresentation {
         let connecting = isConnecting || status.state == .connecting
         let feedback = feedbackError.map { StatusLine(tone: .error, message: $0) }

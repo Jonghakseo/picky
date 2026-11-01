@@ -49,6 +49,13 @@ struct PickyHubDependencies {
 }
 
 extension PickyHubDependencies {
+    /// Shows an example request in the main agent's conversation field for the user to send.
+    /// Nothing is sent and no Pickle starts, and words already in the field stay.
+    func fillConversation(withExample text: String) {
+        conversationDraft.insertExample(text)
+        navigator.showConversation()
+    }
+
     /// Opens a Pickle from any Hub page. Mirrors Quick Start resume: an archived
     /// Pickle returns to the dock first so the HUD can present it. Only Pickles
     /// still on this Mac (open or archived) can be opened.

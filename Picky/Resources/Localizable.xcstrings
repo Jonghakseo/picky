@@ -49316,6 +49316,294 @@
         }
       }
     },
+    "hub.connectors.examples.title.connected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try asking"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이렇게 요청해 보세요"
+          }
+        }
+      }
+    },
+    "hub.connectors.examples.title.connect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once connected, you can ask"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결하면 이렇게 쓸 수 있어요"
+          }
+        }
+      }
+    },
+    "hub.connectors.examples.title.reconnect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once reconnected, you can ask"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 연결하면 이렇게 쓸 수 있어요"
+          }
+        }
+      }
+    },
+    "hub.connectors.examples.accessibility": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Example request: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예시 요청: %@"
+          }
+        }
+      }
+    },
+    "hub.connectors.examples.hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fills the conversation field. Nothing is sent."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대화 입력창에 채워요. 보내지는 않아요."
+          }
+        }
+      }
+    },
+    "hub.connectors.examples.preview.accessibility": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Example request, available once connected: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결하면 쓸 수 있는 예시 요청: %@"
+          }
+        }
+      }
+    },
+    "hub.connectors.example.notion.meetingTasks": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull out only my action items from last week's meeting notes"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지난주 회의록에서 내가 맡은 일만 모아 줘"
+          }
+        }
+      }
+    },
+    "hub.connectors.example.notion.newPage": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn this conversation into a new Notion page"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 대화 내용을 Notion 새 페이지로 정리해 줘"
+          }
+        }
+      }
+    },
+    "hub.connectors.example.google.calendarDocs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pull together tomorrow's events and the related documents"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "내일 일정이랑 관련 문서를 같이 정리해 줘"
+          }
+        }
+      }
+    },
+    "hub.connectors.example.google.sheetReport": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draft a weekly report from the numbers in this sheet"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 시트 숫자로 주간 보고 초안 써 줘"
+          }
+        }
+      }
+    },
+    "hub.connectors.example.google.freeTime": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find the free time in my calendar this week"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이번 주 일정에서 비는 시간을 찾아 줘"
+          }
+        }
+      }
+    },
+    "hub.connectors.example.google.createEvent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a team meeting to my calendar tomorrow at 3 PM"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "내일 오후 3시에 팀 미팅 일정을 만들어 줘"
+          }
+        }
+      }
+    },
+    "hub.connectors.example.google.gmailReplies": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find last week's emails that still need a reply"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지난주에 온 메일 중 답장이 필요한 걸 찾아 줘"
+          }
+        }
+      }
+    },
+    "hub.connectors.example.google.driveSave": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save this as a file in Drive"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 내용을 Drive에 파일로 저장해 줘"
+          }
+        }
+      }
+    },
+    "hub.connectors.more.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Services not listed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "목록에 없는 서비스"
+          }
+        }
+      }
+    },
+    "hub.connectors.more.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Services like GitHub and Linear that offer an MCP server can be added yourself."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub, Linear처럼 MCP 서버를 제공하는 서비스는 직접 추가할 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.connectors.more.add": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add MCP server"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP 서버 추가"
+          }
+        }
+      }
+    },
+    "hub.plugins.section.services.connectedCount": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld connected"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld개 연결됨"
+          }
+        }
+      }
+    },
     "hub.connectors.loading": {
       "localizations": {
         "en": {

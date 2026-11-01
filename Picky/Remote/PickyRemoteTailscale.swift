@@ -63,6 +63,14 @@ enum PickyTailscaleParser {
         return name.isEmpty ? nil : name
     }
 
+    /// Whether `tailscale status --json` printed a status object at all. The
+    /// app executable exits 0 with a plain-text error when it falls back to GUI
+    /// mode, so a zero exit status alone does not mean the status was read.
+    static func isStatusJSON(_ data: Data) -> Bool {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+        return root["BackendState"] is String
+    }
+
     /// `tailscale status --json` -> whether the node is up on the tailnet.
     static func isConnected(fromStatusJSON data: Data) -> Bool {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -119,6 +127,19 @@ enum PickyTailscaleCLI {
     static let appBundleIdentifiers = ["io.tailscale.ipn.macsys", "io.tailscale.ipn.macos"]
     static let appExecutableSubpath = "Contents/MacOS/Tailscale"
     static let downloadURL = URL(string: "https://tailscale.com/download/mac")!
+
+    /// The app executable acts as the CLI only when it sees a shell-like
+    /// environment (`TERM`, `SHLVL`, `TERM_PROGRAM`) or `TAILSCALE_BE_CLI`.
+    /// Picky launched from Finder or launchd has none of them, so without this
+    /// the executable tries to start the GUI, prints "The Tailscale GUI failed
+    /// to start", and exits 0.
+    static func processEnvironment(
+        inheriting base: [String: String] = ProcessInfo.processInfo.environment
+    ) -> [String: String] {
+        var environment = base
+        environment["TAILSCALE_BE_CLI"] = "1"
+        return environment
+    }
 
     /// Where the CLI lands when it is not inside an app LaunchServices knows:
     /// the app in either Applications folder, the CLI symlink the app offers to
@@ -186,6 +207,13 @@ struct PickyTailscaleService {
 
     func status() async throws -> PickyTailscaleStatus {
         let statusOutput = try await run(["status", "--json"])
+        guard PickyTailscaleParser.isStatusJSON(statusOutput.stdout) else {
+            // Show what the CLI printed instead of reporting Tailscale as off.
+            throw PickyTailscaleError.commandFailed(PickyTailscaleParser.readableFailure(
+                stdout: String(data: statusOutput.stdout, encoding: .utf8) ?? "",
+                stderr: String(data: statusOutput.stderr, encoding: .utf8) ?? ""
+            ))
+        }
         let name = PickyTailscaleParser.magicDNSName(fromStatusJSON: statusOutput.stdout)
         let isConnected = PickyTailscaleParser.isConnected(fromStatusJSON: statusOutput.stdout)
         let serve = try? await run(["serve", "status", "--json"])
@@ -218,6 +246,7 @@ struct PickyTailscaleService {
                 let process = Process()
                 process.executableURL = executableURL
                 process.arguments = arguments
+                process.environment = PickyTailscaleCLI.processEnvironment()
                 let stdoutPipe = Pipe()
                 let stderrPipe = Pipe()
                 process.standardOutput = stdoutPipe

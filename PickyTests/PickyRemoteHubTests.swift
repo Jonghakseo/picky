@@ -453,6 +453,46 @@ struct PickyRemoteAccessControllerTests {
         #expect(controller.publicURL == "https://mac.tailnet-1234.ts.net")
     }
 
+    /// Reported on 0.19.15: Serve worked, yet the page said Tailscale was off.
+    /// The app executable answers as the CLI only in a shell-like environment;
+    /// from a Finder-launched Picky it printed "The Tailscale GUI failed to
+    /// start" and exited 0, which read as signed out. The fake mimics that
+    /// (it ignores `TERM` etc. so the test host's environment cannot hide it).
+    @Test func tailscaleAppExecutableIsReadAsTheCLIAndUnreadableStatusIsShownAsAnError() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("PickyTailscale-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let script = root.appendingPathComponent("Tailscale")
+        try """
+        #!/bin/sh
+        if [ "$TAILSCALE_BE_CLI" != "1" ] || [ -e '\(root.path)/gui-mode' ]; then
+          echo 'The Tailscale GUI failed to start: The operation couldn’t be completed. (Tailscale.CLIError error 3.)'
+          exit 0
+        fi
+        if [ "$1" = "status" ]; then
+          echo '{"BackendState":"Running","Self":{"DNSName":"mac.tailnet-1234.ts.net."}}'
+        else
+          echo '{"Web":{"mac.tailnet-1234.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:17640"}}}}}'
+        fi
+        """.write(to: script, atomically: true, encoding: .utf8)
+        chmod(script.path, 0o755)
+
+        let controller = make(
+            Harness(),
+            settings: PickyRemoteAccessSettings(enabled: true, entrance: .tailscale),
+            tailscale: PickyTailscaleService(executableURL: script)
+        )
+        await controller.refreshTailscaleStatus()
+        #expect(controller.tailscaleSetup == .connected)
+        #expect(controller.tailscaleStatus?.isServing == true)
+        #expect(controller.tailscaleError == nil)
+
+        try Data().write(to: root.appendingPathComponent("gui-mode"))
+        await controller.refreshTailscaleStatus()
+        #expect(controller.tailscaleSetup == .notConnected)
+        #expect(controller.tailscaleError?.contains("The Tailscale GUI failed to start") == true)
+    }
+
     /// "Open in browser" opens exactly the link the gateway issued for it, and
     /// nothing else: not a link nobody asked for, not a non-loopback address.
     @Test func openInBrowserOpensOnlyTheRequestedLoopbackLink() {

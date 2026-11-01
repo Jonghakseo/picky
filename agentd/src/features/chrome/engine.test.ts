@@ -27,11 +27,11 @@ describe("picky chrome's command list", () => {
     for (const name of DAEMON_COMMANDS) expect(CHROME_COMMANDS.has(name)).toBe(false);
   });
 
-  it("offers every engine command but the extension and web app tools, which cannot work in the user's running Chrome", async () => {
+  it("offers every engine command but the extension and web app tools and the page's own developer tools", async () => {
     const notOffered = (await engineCliCommands()).filter((name) => !CHROME_COMMANDS.has(name)).sort();
     // A new engine version's command fails here until it is offered or left out with a reason.
     expect(notOffered).toEqual([...LEFT_OUT_COMMANDS.keys()].sort());
-    expect(notOffered.every((name) => /extension|pwa|os_app_state/.test(name))).toBe(true);
+    expect(notOffered.every((name) => /extension|pwa|os_app_state|3p_developer_tool/.test(name))).toBe(true);
     expect(CHROME_COMMANDS.has(UPLOAD_COMMAND) && CHROME_COMMANDS.has("evaluate_script")).toBe(true);
   });
 });
@@ -46,10 +46,12 @@ describe("the daemon Picky starts", () => {
     const started = ["--viaCli", ...serializeArgs(getCliOptions(), yargs(CHROME_DAEMON_ARGS).options(getCliOptions()).strict().parseSync())];
     const config = new ConfigParser("1.12.0", [process.execPath, "chrome-devtools", ...started]).parse();
     expect(daemonHasPickysSwitches(`chrome-devtools-mcp daemon is running.\nargs=${JSON.stringify(started)}\n`)).toBe(true);
-    // Every tool the offered commands need is on, and traces keep their addresses on this Mac.
+    // Every tool the offered commands need is on, and traces keep their addresses on this Mac. The page's own developer
+    // tools stay off: looking for them evaluates a script in the selected tab, which hangs behind an open alert and,
+    // through list_pages's exclusive queue, every later command with it (CHROME_DAEMON_ARGS).
     expect(config).toMatchObject({
       autoConnect: true, usageStatistics: false, performanceCrux: false, categoryPerformance: true, categoryEmulation: true,
-      memoryDebugging: true, experimentalVision: true, categoryExperimentalWebmcp: true, categoryExperimentalThirdParty: true,
+      memoryDebugging: true, experimentalVision: true, categoryExperimentalWebmcp: true, categoryExperimentalThirdParty: false,
     });
   });
 });

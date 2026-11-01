@@ -48,20 +48,23 @@ export const CHROME_COMMANDS: ReadonlySet<string> = new Set([
   "get_heapsnapshot_object_details", "get_heapsnapshot_edges", "get_heapsnapshot_retainers",
   "get_heapsnapshot_retaining_paths", "get_heapsnapshot_dominators", "get_heapsnapshot_duplicate_strings",
   "query_heapsnapshot_objects",
-  // Tools a page exposes itself (WebMCP, or the page's own developer tools)
-  "list_webmcp_tools", "execute_webmcp_tool", "list_3p_developer_tools", "execute_3p_developer_tool",
+  // Tools a page exposes itself (WebMCP)
+  "list_webmcp_tools", "execute_webmcp_tool",
 ]);
 
 /**
- * Engine commands that cannot work in the user's own Chrome, with why. Chrome offers its Extensions domain and PWA
- * installs only to a browser started through a pipe with extension debugging on; Picky attaches to the running
- * Chrome (`--autoConnect`), and the engine itself turns these tools off for an attached browser.
+ * Engine commands that cannot work in the user's own Chrome, or that Picky leaves off, with why. Chrome offers its
+ * Extensions domain and PWA installs only to a browser started through a pipe with extension debugging on; Picky
+ * attaches to the running Chrome (`--autoConnect`), and the engine itself turns these tools off for an attached browser.
+ * The page's own developer tools are off on purpose (CHROME_DAEMON_ARGS).
  */
 export const LEFT_OUT_COMMANDS: ReadonlyMap<string, string> = new Map([
   ...["install_extension", "uninstall_extension", "reload_extension", "list_extensions", "trigger_extension_action"]
     .map((name): [string, string] => [name, "Chrome allows extension tools only for a browser the engine launched, not for your running Chrome."]),
   ...["install_pwa", "launch_pwa", "uninstall_pwa", "get_os_app_state"]
     .map((name): [string, string] => [name, "Chrome allows web app installs only for a browser the engine launched, not for your running Chrome."]),
+  ...["list_3p_developer_tools", "execute_3p_developer_tool"]
+    .map((name): [string, string] => [name, "Picky leaves a page's own developer tools off: looking for them runs a script in the selected tab, and while that tab shows an alert, the script never ends and every picky chrome command waits behind it."]),
 ]);
 
 /** The one command that sends files from this Mac to a page: Picky checks their paths before it runs. */
@@ -73,14 +76,20 @@ export const DAEMON_COMMANDS: ReadonlySet<string> = new Set(["status", "stop", "
 /**
  * The switches Picky's daemon runs with. Every tool category that works in an attached Chrome is on, set explicitly
  * so an engine default changing does not take a tool away: memory tools, coordinate clicks (`click_at`), and the
- * tools a page exposes. Performance traces stay local (`--performanceCrux=false`: the engine would otherwise send
- * the trace's addresses to Google's CrUX API), usage statistics stay off, and network answers hide sensitive headers
- * as chrome-cdp did. Extension tools are off: they cannot work in an attached Chrome (LEFT_OUT_COMMANDS).
+ * WebMCP tools a page exposes. Performance traces stay local (`--performanceCrux=false`: the engine would otherwise
+ * send the trace's addresses to Google's CrUX API), usage statistics stay off, and network answers hide sensitive
+ * headers as chrome-cdp did. Extension tools are off: they cannot work in an attached Chrome (LEFT_OUT_COMMANDS).
+ *
+ * The page's own developer tools (`--categoryExperimentalThirdParty`) are off. With them on, list_pages, new_page,
+ * select_page, close_page, and handle_dialog look for them by evaluating a script in the selected tab, and that
+ * evaluation never returns while the tab shows an alert, confirm, or prompt. list_pages holds the engine's exclusive
+ * queue, so every later command, handle_dialog included, timed out until the daemon was restarted (seen with a
+ * phone sign-in popup's alert, 2026-11). With them off, list_pages answers and shows the open dialog.
  */
 export const CHROME_DAEMON_ARGS = [
   "--autoConnect", "--usageStatistics=false", "--redactNetworkHeaders", "--performanceCrux=false",
   "--memoryDebugging=true", "--experimentalVision=true",
-  "--categoryExperimentalWebmcp=true", "--categoryExperimentalThirdParty=true", "--categoryExtensions=false",
+  "--categoryExperimentalWebmcp=true", "--categoryExperimentalThirdParty=false", "--categoryExtensions=false",
 ];
 
 /** Google's usage statistics and the npm update check stay off (AGENTS.md: no remote analytics). */
@@ -176,6 +185,15 @@ export async function ensureDaemon(): Promise<{ started: boolean }> {
   const again = await runEngine(["status"], { inherit: false });
   if (isRunning(again.stdout) && daemonHasPickysSwitches(again.stdout)) return { started: true };
   throw new ChromeEngineError(chromeConnectGuidance((started.stderr || started.stdout).trim().split("\n").pop() || "no answer"));
+}
+
+/**
+ * Whether Picky's daemon runs now. Ask this before an engine command that must not start a daemon (any engine command
+ * starts one without Picky's switches when none runs; see stopForeignDaemon).
+ */
+export async function pickyDaemonRunning(): Promise<boolean> {
+  const status = await runEngine(["status"], { inherit: false });
+  return isRunning(status.stdout) && daemonHasPickysSwitches(status.stdout);
 }
 
 /**

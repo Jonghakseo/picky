@@ -69,7 +69,8 @@ struct PickyHubRootView: View {
                 GeometryReader { viewport in
                     PickyHubRetainedPageHost(
                         lifecycle: pageMountLifecycle,
-                        selectedPage: navigator.selectedPage
+                        selectedPage: navigator.selectedPage,
+                        fadesInSelectedPage: !reduceMotion
                     ) { page in
                         pageView(page)
                             .frame(width: viewport.size.width, height: viewport.size.height, alignment: .topLeading)
@@ -78,7 +79,6 @@ struct PickyHubRootView: View {
                     .frame(width: viewport.size.width, height: viewport.size.height, alignment: .topLeading)
                 }
                 .background(PickyHubTheme.Colors.canvas)
-                .animation(reduceMotion ? nil : PickyHubTheme.Motion.page, value: navigator.selectedPage)
             }
         }
         .frame(

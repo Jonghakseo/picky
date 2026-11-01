@@ -39,16 +39,27 @@ final class PickyHubPageMountLifecycle: ObservableObject {
 /// hidden in AppKit. An invisible SwiftUI page (opacity 0) still takes part in
 /// every display-list update, hit test, and window drag-region pass; with every
 /// page visited, that doubled the cost of each scroll frame on the visible page.
+///
+/// Page switches carry no SwiftUI animation. A page visited for the first time
+/// gets a new hosting view, and an animated transaction would animate that
+/// view's first placement: it grew out of the window's top-left corner. The
+/// cross-fade is an AppKit alpha animation inside the isolated host instead.
 struct PickyHubRetainedPageHost<Content: View>: View {
     @ObservedObject var lifecycle: PickyHubPageMountLifecycle
     let selectedPage: PickyHubPage
+    /// Off under Reduce Motion.
+    var fadesInSelectedPage = false
     @ViewBuilder let content: (PickyHubPage) -> Content
 
     var body: some View {
         ZStack {
             ForEach(lifecycle.orderedMountedPages(including: selectedPage)) { page in
-                PickyHubIsolatedHost(isHidden: selectedPage != page, content: content(page).disabled(selectedPage != page))
-                    .accessibilityHidden(selectedPage != page)
+                PickyHubIsolatedHost(
+                    isHidden: selectedPage != page,
+                    fadesInOnReveal: fadesInSelectedPage,
+                    content: content(page).disabled(selectedPage != page)
+                )
+                .accessibilityHidden(selectedPage != page)
             }
         }
         .onChange(of: selectedPage, initial: true) { _, page in

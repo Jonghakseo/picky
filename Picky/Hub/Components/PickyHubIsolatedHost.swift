@@ -13,6 +13,10 @@ struct PickyHubIsolatedHost<Content: View>: NSViewRepresentable {
     /// Hidden in AppKit, so the content leaves hit testing, display, and the
     /// window's drag-region pass while it keeps its SwiftUI state.
     var isHidden = false
+    /// Fades the content in when it goes from hidden to shown (the Hub page
+    /// cross-fade). The host is never shown with a SwiftUI animation, which
+    /// would also animate its frame.
+    var fadesInOnReveal = false
     let content: Content
 
     func makeNSView(context: Context) -> NSHostingView<AnyView> {
@@ -28,9 +32,7 @@ struct PickyHubIsolatedHost<Content: View>: NSViewRepresentable {
         host.rootView = rootView(context)
         let wasHidden = host.isHidden
         host.isHidden = isHidden
-        // Follow an animated reveal (the Hub page cross-fade); the root clears
-        // that animation under Reduce Motion.
-        guard wasHidden, !isHidden, context.transaction.animation != nil, !context.transaction.disablesAnimations else { return }
+        guard wasHidden, !isHidden, fadesInOnReveal else { return }
         host.alphaValue = 0
         NSAnimationContext.runAnimationGroup { animation in
             animation.duration = PickyHubTheme.Motion.pageDuration

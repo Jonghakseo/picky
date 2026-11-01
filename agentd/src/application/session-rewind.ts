@@ -112,8 +112,12 @@ export async function rewindToEntry(deps: RewindDeps, sessionId: string, entryId
   await reconcileAfterBranchChange(deps, sessionId, handle, newBranch);
 
   const remaining = deps.session(sessionId).messages ?? [];
-  const removedMessageCount = picked ? sentMessagesRemoved(targets, picked) : removedMessages.filter((message) => message.kind === "user_text").length;
-  const undoable = result.undo !== undefined && !result.cancelled;
+  // Pi moved its leaf but the HUD journal lost nothing (no branch message matched it): there is
+  // nothing to show again, so an undo would restore an empty list and a "N removed" notice would lie.
+  const journalUnchanged = removedMessages.length === 0;
+  if (journalUnchanged) logAgentd("session rewind removed no journal messages", { sessionId, entryId, branchMessages: newBranch.length, journalMessages: messagesBefore.length });
+  const removedMessageCount = journalUnchanged ? 0 : countRemovedSentMessages(targets, picked, removedMessages);
+  const undoable = !journalUnchanged && result.undo !== undefined && !result.cancelled;
   if (undoable && result.undo) {
     deps.undo.set(sessionId, { ref: result.undo, removedMessages, tailMessageId: remaining.at(-1)?.id, statusBefore });
   }
@@ -162,6 +166,10 @@ async function reconcileAfterBranchChange(deps: RewindDeps, sessionId: string, h
   await deps.patch(sessionId, patch);
 }
 
+function countRemovedSentMessages(targets: readonly RewindTarget[], picked: RewindTarget | undefined, removedMessages: readonly PickySessionMessage[]): number {
+  return picked ? sentMessagesRemoved(targets, picked) : removedMessages.filter((message) => message.kind === "user_text").length;
+}
+
 /** Messages the user sent that leave the conversation: the picked one counts when it goes back to the input box. */
 function sentMessagesRemoved(targets: readonly RewindTarget[], picked: RewindTarget): number {
   const index = targets.indexOf(picked);
@@ -177,13 +185,17 @@ export function rewindRemovedMessageIds(messages: readonly PickySessionMessage[]
   // conversation repeats itself (a "continue" kickoff, a repeated "done"), so the branch is walked in
   // order as a subsequence of the journal: each branch message claims the first matching journal
   // message after the previous claim, and branch messages with no journal counterpart are skipped.
-  // The cut goes after the journal message the LAST branch message claimed. If that last message has
-  // no counterpart we return [] (no removal) rather than risk dropping messages that must remain. An
-  // empty branch means we rewound past the first message (leaf reset to null), so the whole journal
-  // is dropped.
+  // The cut goes after the journal message the LAST branch message claimed. If some branch messages
+  // matched but the last one has no counterpart we return [] (no removal) rather than risk dropping
+  // messages that must remain. If NONE matched, what is left of the branch is all branch-only entries
+  // (a kickoff prompt before the user's first HUD message), so the rewind went back to the journal's
+  // first conversation message: that message and everything after it go, and the context cards before
+  // it stay. An empty branch means we rewound past the first message (leaf reset to null), so the
+  // whole journal is dropped.
   if (branch.length === 0) return messages.map((message) => message.id);
   let cursor = 0;
   let anchorIndex = -1;
+  let matchedAny = false;
   for (const branchMessage of branch) {
     let found = -1;
     for (let index = cursor; index < messages.length; index += 1) {
@@ -194,14 +206,28 @@ export function rewindRemovedMessageIds(messages: readonly PickySessionMessage[]
       }
     }
     if (found >= 0) {
+      matchedAny = true;
       anchorIndex = found;
       cursor = found + 1;
     } else {
       anchorIndex = -1;
     }
   }
-  if (anchorIndex < 0) return [];
+  if (anchorIndex < 0) {
+    if (matchedAny) return [];
+    const firstConversation = messages.findIndex(isConversationMessage);
+    return firstConversation < 0 ? [] : messages.slice(firstConversation).map((entry) => entry.id);
+  }
   return messages.slice(anchorIndex + 1).map((entry) => entry.id);
+}
+
+function isHudUserOrigin(message: PickySessionMessage): boolean {
+  return message.originatedBy === "user" || message.originatedBy === "pi_extension" || message.originatedBy === undefined;
+}
+
+/** A journal message the Pi branch could have recorded as a user or assistant turn. */
+function isConversationMessage(message: PickySessionMessage): boolean {
+  return message.kind === "agent_text" || (message.kind === "user_text" && isHudUserOrigin(message));
 }
 
 function journalMessageMatchesBranch(message: PickySessionMessage, branchMessage: RewindBranchMessage): boolean {
@@ -210,8 +236,7 @@ function journalMessageMatchesBranch(message: PickySessionMessage, branchMessage
   if (branchMessage.role === "user") {
     // Accept HUD-originated user turns and Pi-derived user turns (terminal sync imports them as
     // originatedBy "pi_extension"; legacy entries may omit the field).
-    return message.kind === "user_text"
-      && (message.originatedBy === "user" || message.originatedBy === "pi_extension" || message.originatedBy === undefined);
+    return message.kind === "user_text" && isHudUserOrigin(message);
   }
   return message.kind === "agent_text";
 }

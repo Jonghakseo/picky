@@ -19,12 +19,16 @@ async function listTargets(client: Peer): Promise<Array<{ entryId: string; role:
 
 describe("message rewind in a Pickle's child", () => {
   it("lists answers too, rewinds to one, offers the undo, takes it, and refuses a second undo", async () => {
-    host = await startRealHost({});
+    host = await startRealHost({ env: { PICKY_AGENTD_MOCK_COMPLETE_TURNS: "1" } });
     const client = await host.open();
     await client.request({ type: "registerAppCapabilities", capabilities: ["sessionProjectionV2"], profile: "core" }, 60_000);
     await client.request({ type: "createEmptyPickleSession", sessionId: ID, context: contextPacket("rewind", host.supportDir) }, 120_000);
+    const beforeTurns = client.frames.length;
     await client.request({ type: "followUp", sessionId: ID, text: "first question" }, 60_000);
     await client.request({ type: "followUp", sessionId: ID, text: "second question" }, 60_000);
+    // Rewind compares Pi's branch with the HUD journal, so both answers must be journaled first.
+    await client.waitFor((frame) => frame.type === "sessionProjectionTransaction" && frame.sessionId === ID
+      && JSON.stringify(frame.mutations).includes("\"finalAnswer\":\"Mock response to: second question\""), beforeTurns, 30_000);
 
     const targets = await listTargets(client);
     expect(targets.map((target) => [target.role, target.preview])).toEqual([

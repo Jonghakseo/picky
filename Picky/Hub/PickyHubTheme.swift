@@ -135,7 +135,8 @@ enum PickyHubTheme {
 
     enum Motion {
         static let hover = SwiftUI.Animation.easeOut(duration: DS.Animation.fast)
-        static let page = SwiftUI.Animation.easeOut(duration: 0.16)
+        static let pageDuration: TimeInterval = 0.16
+        static let page = SwiftUI.Animation.easeOut(duration: pageDuration)
         static let modal = SwiftUI.Animation.spring(response: 0.26, dampingFraction: 0.9)
     }
 

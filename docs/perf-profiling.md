@@ -469,6 +469,34 @@ existing non-observable coordinator. Only the derived active category remains
 rendered state. Settings deep links, pinned-header clearance, scroll reset, and
 retained-page identity remain covered by their existing runtime contracts.
 
+## Case study: 2026-11 Hub-wide scroll stutter from retained pages
+
+Scrolling stuttered on every Hub page (statistics, guides, plugins). A 20 s
+`sample` of the running Debug build while scrolling the statistics page put
+about 5,100 of 11,800 main-thread samples under hosting-view layout and
+render, and about 3,000 under responder traversal: hover hit tests,
+`AccessibilityNode.updateFocus`, and `_regionForOpaqueDescendants` for the
+window drag margins. Picky's own view bodies were a few dozen samples.
+
+`PickyHubRetainedPageHost` kept every visited page in one SwiftUI tree at
+opacity 0. Invisible pages still took part in each display-list update, hit
+test, and drag-region pass. In an unshown-window probe of the real
+`PickyHubRootView` (statistics page, 300 records, 8 pt scroll steps with a
+run-loop turn, layout, and display per step), one mounted page cost 2.7-3.7 ms
+per step; with every page visited it rose to 6.1 ms (p95 11.8 ms, 835 AppKit
+views against 205). Each retained page now renders in its own `NSHostingView`
+that AppKit hides while unselected; the same probe measured 3.9 ms
+(p95 8.3 ms). Run-to-run noise in this probe is about 0.5 ms.
+
+Two cheaper attempts failed. A conditional `.hidden()` removed the cost but
+reset page state, because the branch changes the page's structural identity
+(`PickyHubPageMountTests` caught it). Turning off text selection on hidden
+pages removed only 124 of the 630 extra views and did not change the timing.
+The nested hosting view receives the enclosing environment through
+`.environment(\.self, context.environment)`, which also carries environment
+objects. The page cross-fade is now an AppKit alpha animation that follows
+the root's transaction, so Reduce Motion still disables it.
+
 ## Case study: 2026-10 Hub settings entry
 
 A Time Profiler attach to a running dev-signed build (2026-10-28, macOS

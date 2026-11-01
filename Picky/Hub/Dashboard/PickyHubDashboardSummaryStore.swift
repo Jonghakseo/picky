@@ -22,6 +22,8 @@ final class PickyHubDashboardSummaryStore: ObservableObject {
     @Published private(set) var connectors: [PickyConnectorStatus] = []
     /// Derived from the values above; published separately so views compare one Equatable value.
     @Published private(set) var attention: [PickyHubDashboardAttention] = []
+    /// The next runs, projected once per `refresh` instead of on every render of the page.
+    @Published private(set) var upcoming: [PickyHubDashboardUpcomingRun] = []
 
     /// How often the on-screen dashboard rereads jobs, cleanup, and sign-ins.
     static let refreshInterval: Duration = .seconds(30)
@@ -100,6 +102,8 @@ final class PickyHubDashboardSummaryStore: ObservableObject {
         let reader = cronReader()
         let readJobs = reader.read()
         if readJobs != jobs { jobs = readJobs }
+        let nextRuns = PickyHubDashboardSummaryPolicy.upcoming(jobs: readJobs, now: Date())
+        if nextRuns != upcoming { upcoming = nextRuns }
         async let memory = loadMemoryDreaming()
         async let services = loadConnectors()
         let (loadedMemory, loadedConnectors) = await (memory, services)

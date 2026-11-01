@@ -79,7 +79,7 @@ struct PickyHubDashboardPage: View {
                 activityHabitSection
                     .padding(.top, PickyHubTheme.Layout.sectionSpacing)
                 PickyHubDashboardUpcomingCard(
-                    upcoming: PickyHubDashboardSummaryPolicy.upcoming(jobs: summary.jobs, now: Date()),
+                    upcoming: summary.upcoming,
                     now: Date(),
                     onShowCalendar: { navigator.select(.calendar) }
                 )
@@ -125,12 +125,12 @@ struct PickyHubDashboardPage: View {
         let locale = LocaleManager.shared.effectiveLocale
         let base = PickyHubDashboardPresentation.greeting(date: now, locale: locale)
         let todayCount = statisticsStore.state.snapshot.map {
-            PickyHubDashboardSummaryPolicy.week(records: $0.records, now: now).todayCount
+            PickyHubDashboardSummaryPolicy.todayCount(records: $0.records, now: now)
         } ?? 0
         let subtitle = PickyHubDashboardSummaryPolicy.greetingSummary(
             todayCount: todayCount,
             attentionCount: summary.attention.count,
-            nextRun: PickyHubDashboardSummaryPolicy.upcoming(jobs: summary.jobs, now: now, limit: 1).first,
+            nextRun: summary.upcoming.first,
             nextRunTime: { PickyHubDashboardSummaryPolicy.runTime($0, now: now, locale: locale) }
         )
         let greeting = PickyHubDashboardPresentation.Greeting(title: base.title, subtitle: subtitle ?? base.subtitle)

@@ -48,22 +48,6 @@ struct PickyHubDashboardUpcomingRun: Equatable, Identifiable {
     var id: String { "\(jobID):\(date.timeIntervalSince1970)" }
 }
 
-/// Pickles started on each day of the current week.
-struct PickyHubDashboardWeek: Equatable {
-    struct Day: Equatable, Identifiable {
-        let date: Date
-        let count: Int
-        let isToday: Bool
-        let isFuture: Bool
-        var id: Date { date }
-    }
-
-    let days: [Day]
-    let total: Int
-    let currentStreak: Int
-    let todayCount: Int
-}
-
 /// A session as the dashboard needs it, decoupled from the HUD card type.
 struct PickyHubDashboardSessionInput: Equatable {
     let id: String
@@ -144,18 +128,19 @@ enum PickyHubDashboardSummaryPolicy {
         guard case .jobs(let jobs) = result else { return [] }
         let runnable = jobs.filter { $0.enabled && $0.blocker == nil }
         guard !runnable.isEmpty else { return [] }
-        let projection = PickyCronCalendarProjection.occurrences(
-            jobs: runnable,
-            interval: DateInterval(start: now, duration: upcomingHorizon),
-            now: now,
-            limit: 200,
-            schedulerTimeZone: timeZone
-        )
-        var listedJobs: Set<String> = []
-        return projection.occurrences
-            .filter { $0.kind != .actual && $0.date >= now }
+        let interval = DateInterval(start: now, duration: upcomingHorizon)
+        // Each job is projected on its own. One shared projection capped at a fixed count lets a job that runs
+        // every minute fill it and push every other job's next run out of the list.
+        return runnable
+            .compactMap { job -> PickyCronCalendarOccurrence? in
+                PickyCronCalendarProjection.occurrences(
+                    jobs: [job], interval: interval, now: now, limit: 3, schedulerTimeZone: timeZone
+                )
+                .occurrences
+                .filter { $0.kind != .actual && $0.date >= now }
+                .min { $0.date < $1.date }
+            }
             .sorted { $0.date == $1.date ? $0.job.name < $1.job.name : $0.date < $1.date }
-            .filter { listedJobs.insert($0.job.id).inserted }
             .prefix(limit)
             .map {
                 PickyHubDashboardUpcomingRun(
@@ -167,28 +152,10 @@ enum PickyHubDashboardSummaryPolicy {
             }
     }
 
-    /// Pickles started on each day of the week that contains `now`.
-    static func week(records: [PickyHubPickleRecord], now: Date, calendar: Calendar = .current) -> PickyHubDashboardWeek {
-        let counts = PickyHubRhythmPolicy.dailyCounts(records: records, now: now, calendar: calendar)
-        let today = calendar.startOfDay(for: now)
-        let start = calendar.dateInterval(of: .weekOfYear, for: now)?.start ?? today
-        let days = (0..<7).compactMap { offset -> PickyHubDashboardWeek.Day? in
-            guard let date = calendar.date(byAdding: .day, value: offset, to: start) else { return nil }
-            let day = calendar.startOfDay(for: date)
-            return PickyHubDashboardWeek.Day(
-                date: day,
-                count: counts[day] ?? 0,
-                isToday: day == today,
-                isFuture: day > today
-            )
-        }
-        let streak = PickyHubRhythmPolicy.streaks(activeDays: Set(counts.keys), today: today, calendar: calendar)
-        return PickyHubDashboardWeek(
-            days: days,
-            total: days.reduce(0) { $0 + $1.count },
-            currentStreak: streak.current,
-            todayCount: counts[today] ?? 0
-        )
+    /// How many Pickles were started today.
+    static func todayCount(records: [PickyHubPickleRecord], now: Date, calendar: Calendar = .current) -> Int {
+        let start = calendar.startOfDay(for: now)
+        return records.reduce(0) { $0 + ($1.createdAt >= start && $1.createdAt <= now ? 1 : 0) }
     }
 
     /// The greeting's second line: what happened today and what needs the

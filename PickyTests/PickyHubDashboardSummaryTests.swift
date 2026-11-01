@@ -2,8 +2,8 @@
 //  PickyHubDashboardSummaryTests.swift
 //  PickyTests
 //
-//  What the Hub dashboard says needs the user, what runs next, and how this
-//  week went, read through the same store and Cron reader the page uses.
+//  What the Hub dashboard says needs the user, what runs next, and how many
+//  Pickles started today, read through the same store and Cron reader the page uses.
 //
 
 import Combine
@@ -114,25 +114,46 @@ struct PickyHubDashboardSummaryTests {
         #expect(runs.map(\.repeats) == [true, true, true])
     }
 
-    @Test func weekCountsPicklesStartedEachDayAndTheGreetingSaysWhatNeedsTheUser() {
+    /// 200 occurrences of a job that runs every minute used to fill the shared projection, hiding every other job.
+    @Test func aJobThatRunsEveryMinuteDoesNotHideOtherJobs() throws {
+        let scratch = try CronScratch()
+        try scratch.write(jobs: [
+            scratch.job("every-minute", cwd: scratch.existingFolder, schedule: "* * * * *"),
+            scratch.job("one-time", cwd: scratch.existingFolder, runAt: "2026-10-22T09:00:00Z"),
+            scratch.job("weekly", cwd: scratch.existingFolder, schedule: "0 9 * * 1"),
+        ])
+        let utc = TimeZone(identifier: "UTC")!
+        let now = date("2026-10-20T08:10:00Z")
+
+        let runs = PickyHubDashboardSummaryPolicy.upcoming(jobs: scratch.reader().read(), now: now, limit: 10, timeZone: utc)
+
+        #expect(runs.map(\.name) == ["every-minute", "one-time", "weekly"])
+        #expect(runs.map(\.date) == [date("2026-10-20T08:11:00Z"), date("2026-10-22T09:00:00Z"), date("2026-10-26T09:00:00Z")])
+        #expect(runs.map(\.repeats) == [true, false, true])
+    }
+
+    @Test func theStoreListsTheNextRunsAfterARefresh() async throws {
+        let scratch = try CronScratch()
+        try scratch.write(jobs: [scratch.job("daily", cwd: scratch.existingFolder, schedule: "* * * * *")])
+        let store = makeStore(sessions: .init([]), scratch: scratch)
+        #expect(store.upcoming.isEmpty)
+
+        await store.refresh()
+
+        #expect(store.upcoming.map(\.name) == ["daily"])
+    }
+
+    @Test func todayCountsPicklesStartedTodayAndTheGreetingSaysWhatNeedsTheUser() {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
-        calendar.firstWeekday = 2
-        let now = date("2026-10-22T15:00:00Z") // Thursday
+        let now = date("2026-10-22T15:00:00Z")
         let records = [
-            record("a", "2026-10-19T09:00:00Z"), record("b", "2026-10-19T10:00:00Z"),
-            record("c", "2026-10-21T09:00:00Z"), record("d", "2026-10-22T09:00:00Z"),
-            record("last-week", "2026-10-15T09:00:00Z"),
+            record("a", "2026-10-21T23:59:00Z"), record("b", "2026-10-22T00:00:00Z"),
+            record("c", "2026-10-22T09:00:00Z"), record("later", "2026-10-22T16:00:00Z"),
         ]
 
-        let week = PickyHubDashboardSummaryPolicy.week(records: records, now: now, calendar: calendar)
-
-        #expect(week.days.map(\.count) == [2, 0, 1, 1, 0, 0, 0])
-        #expect(week.days.map(\.isToday) == [false, false, false, true, false, false, false])
-        #expect(week.days.map(\.isFuture) == [false, false, false, false, true, true, true])
-        #expect(week.total == 4)
-        #expect(week.todayCount == 1)
-        #expect(week.currentStreak == 2)
+        #expect(PickyHubDashboardSummaryPolicy.todayCount(records: records, now: now, calendar: calendar) == 2)
+        #expect(PickyHubDashboardSummaryPolicy.todayCount(records: [], now: now, calendar: calendar) == 0)
 
         LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
             let run = PickyHubDashboardUpcomingRun(jobID: "j", name: "아침 브리핑", date: now, repeats: true)
@@ -223,8 +244,9 @@ private struct CronScratch {
         )
     }
 
-    func job(_ id: String, cwd: String, schedule: String = "0 9 * * *", enabled: Bool = true) -> String {
-        #"{"id":"\#(id)","name":"\#(id)","enabled":\#(enabled),"kind":"cron","schedule":"\#(schedule)","cwd":"\#(cwd)"}"#
+    func job(_ id: String, cwd: String, schedule: String = "0 9 * * *", enabled: Bool = true, runAt: String? = nil) -> String {
+        let when = runAt.map { #""runAt":"\#($0)""# } ?? #""schedule":"\#(schedule)""#
+        return #"{"id":"\#(id)","name":"\#(id)","enabled":\#(enabled),"kind":"cron",\#(when),"cwd":"\#(cwd)"}"#
     }
 
     func write(jobs: [String]) throws {

@@ -23,8 +23,6 @@ struct PickyHubDashboardPage: View {
     @State private var guideFrames: [Int: CGRect] = [:]
     @State private var guideViewportWidth: CGFloat = 0
     @State private var shareFeedback: String?
-    /// Nil until the user opens or closes the row; until then the record count decides.
-    @State private var gettingStartedExpanded: Bool?
     @StateObject private var summary: PickyHubDashboardSummaryStore
     @FocusState private var focusedDashboardControl: String?
 
@@ -78,8 +76,14 @@ struct PickyHubDashboardPage: View {
                     .padding(.top, PickyHubTheme.Spacing.field)
                 }
 
-                glance
-                    .padding(.top, PickyHubTheme.Spacing.field)
+                activityHabitSection
+                    .padding(.top, PickyHubTheme.Layout.sectionSpacing)
+                PickyHubDashboardUpcomingCard(
+                    upcoming: PickyHubDashboardSummaryPolicy.upcoming(jobs: summary.jobs, now: Date()),
+                    now: Date(),
+                    onShowCalendar: { navigator.select(.calendar) }
+                )
+                .padding(.top, PickyHubTheme.Spacing.field)
                 guidesSection
                     .padding(.top, PickyHubTheme.Layout.sectionSpacing)
 
@@ -89,7 +93,9 @@ struct PickyHubDashboardPage: View {
                     }
                 }
 
-                gettingStartedSection
+                quickStartSection
+                    .padding(.top, PickyHubTheme.Layout.sectionSpacing)
+                pluginsSection
                     .padding(.top, PickyHubTheme.Layout.sectionSpacing)
                 shareRow
                     .padding(.top, PickyHubTheme.Spacing.group)
@@ -225,36 +231,56 @@ struct PickyHubDashboardPage: View {
         }
     }
 
-    private var glance: some View {
-        let now = Date()
-        let week = statisticsStore.state.snapshot.flatMap { snapshot in
-            snapshot.records.isEmpty ? nil : PickyHubDashboardSummaryPolicy.week(records: snapshot.records, now: now)
+    private var activityHabitSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PickyHubSectionHeading(
+                systemImage: "calendar",
+                title: "hub.dashboard.habit.title",
+                linkTitle: "hub.dashboard.habit.showStatistics"
+            ) {
+                navigator.showStatistics(tab: .rhythm)
+            }
+            switch statisticsStore.state {
+            case .idle, .loading:
+                PickyHubLoadingRow(message: "hub.stats.loading")
+            case .failed(let message):
+                PickyHubInlineStatus(tone: .error, message: message, actionTitle: "hub.common.retry") {
+                    statisticsStore.refresh()
+                }
+                .padding(PickyHubTheme.Spacing.cardInset)
+                .pickyHubCard()
+            case .loaded(let snapshot):
+                if snapshot.records.isEmpty {
+                    dashboardEmptyWorkCard
+                } else {
+                    VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+                        PickyHubActivityHabitView(records: snapshot.records)
+                        PickyHubDashboardBadgeStrip(board: statisticsStore.badgeBoard) {
+                            navigator.showStatistics(tab: .badges)
+                        }
+                    }
+                }
+            }
         }
-        return PickyHubDashboardGlance(
-            upcoming: PickyHubDashboardSummaryPolicy.upcoming(jobs: summary.jobs, now: now),
-            now: now,
-            statistics: statisticsStore.state,
-            week: week,
-            badgeLine: week == nil ? nil : badgeLine,
-            onShowCalendar: { navigator.select(.calendar) },
-            onShowStatistics: { navigator.showStatistics(tab: .rhythm) },
-            onShowQuickStart: { navigator.select(.quickStart) },
-            onRetryStatistics: { statisticsStore.refresh() }
-        )
     }
 
-    /// A medal earned this week, or the badge closest to its next medal.
-    private var badgeLine: String? {
-        let board = statisticsStore.badgeBoard
-        if let recent = board.recentlyEarned, let tier = recent.tier {
-            return L10n.t("hub.stats.badges.recentMedal", PickyHubBadgePresentation.name(recent.track, tier: tier))
+    private var dashboardEmptyWorkCard: some View {
+        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+            Text("hub.dashboard.work.empty.all")
+                .pickyFont(size: PickyHubTheme.Typography.greetingTitle, weight: .semibold)
+                .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                .pickyHubSelectableText()
+            Text("hub.dashboard.work.empty.message")
+                .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                .pickyHubSelectableText()
+            PickyHubTextLink(title: "hub.dashboard.work.empty.action") {
+                navigator.select(.quickStart)
+            }
         }
-        guard let next = board.nextGoal, let tier = next.nextTier else { return nil }
-        return L10n.t(
-            "hub.stats.badges.next.detail",
-            PickyHubBadgePresentation.name(next.track, tier: tier),
-            PickyHubBadgePresentation.progress(next, toward: tier)
-        )
+        .padding(PickyHubTheme.Spacing.cardInset)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .pickyHubCard(radius: PickyHubTheme.Radius.card)
     }
 
     private func openAttention(_ item: PickyHubDashboardAttention) {
@@ -273,31 +299,6 @@ struct PickyHubDashboardPage: View {
             navigator.showPlugins(tab: .memory)
         case .connectorNeedsSignIn:
             navigator.showPlugins(tab: .services)
-        }
-    }
-
-    private var isGettingStartedExpanded: Bool {
-        gettingStartedExpanded ?? !PickyHubDashboardSummaryPolicy.startsGettingStartedFolded(
-            recordCount: statisticsStore.state.snapshot?.records.count
-        )
-    }
-
-    private var gettingStartedSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            PickyHubDashboardGettingStartedRow(
-                quickStartCount: PickyHubQuickStartWorkflow.all.count,
-                uninstalledPluginCount: pluginCatalog.recommended.filter { !$0.isInstalled }.count,
-                isExpanded: Binding(
-                    get: { isGettingStartedExpanded },
-                    set: { gettingStartedExpanded = $0 }
-                )
-            )
-            if isGettingStartedExpanded {
-                quickStartSection
-                    .padding(.top, PickyHubTheme.Layout.sectionSpacing)
-                pluginsSection
-                    .padding(.top, PickyHubTheme.Layout.sectionSpacing)
-            }
         }
     }
 

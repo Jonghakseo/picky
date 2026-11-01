@@ -148,13 +148,6 @@ struct PickyHubDashboardSummaryTests {
         }
     }
 
-    @Test func gettingStartedFoldsOnceTheUserHasEnoughPickles() {
-        #expect(PickyHubDashboardSummaryPolicy.startsGettingStartedFolded(recordCount: nil))
-        #expect(!PickyHubDashboardSummaryPolicy.startsGettingStartedFolded(recordCount: 0))
-        #expect(!PickyHubDashboardSummaryPolicy.startsGettingStartedFolded(recordCount: 4))
-        #expect(PickyHubDashboardSummaryPolicy.startsGettingStartedFolded(recordCount: 5))
-    }
-
     // MARK: - Fixtures
 
     private func makeStore(

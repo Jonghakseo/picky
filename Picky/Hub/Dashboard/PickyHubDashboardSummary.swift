@@ -3,7 +3,7 @@
 //  Picky
 //
 //  What the Hub dashboard summarizes from the other Hub destinations: things
-//  waiting on the user, the next scheduled runs, and this week's Pickles.
+//  waiting on the user, the next scheduled runs, and today's Pickles.
 //  Pure, so the rules can be checked without a view or a daemon.
 //
 
@@ -78,9 +78,6 @@ enum PickyHubDashboardSummaryPolicy {
     static let upcomingLimit = 3
     /// How far ahead the dashboard looks for scheduled runs.
     static let upcomingHorizon: TimeInterval = 7 * 24 * 60 * 60
-    /// With this many Pickles recorded the user knows the basics, so the
-    /// quick starts and plugin suggestions start folded.
-    static let gettingStartedFoldThreshold = 5
 
     /// The newest waiting question, counting the main agent's own question.
     /// A Pickle counts only while it waits for input with a question form
@@ -212,14 +209,6 @@ enum PickyHubDashboardSummaryPolicy {
             parts.append(L10n.t("hub.dashboard.summary.next", nextRunTime(nextRun.date), nextRun.name))
         }
         return parts.isEmpty ? nil : parts.joined(separator: " ")
-    }
-
-    /// Quick starts and plugin suggestions fold once the user has enough
-    /// Pickles recorded. Before statistics load they stay folded, so the
-    /// section does not open and then jump shut.
-    static func startsGettingStartedFolded(recordCount: Int?) -> Bool {
-        guard let recordCount else { return true }
-        return recordCount >= gettingStartedFoldThreshold
     }
 
     /// "Today 14:00", "Tomorrow 09:00", or "Fri 09:00".

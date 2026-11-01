@@ -12,10 +12,7 @@ struct PickyHubWindowLifecycleTests {
         let fixture = try PickyHubRenderGalleryFixture()
         let originalPolicy = NSApp.activationPolicy()
         let originalForeground = NSWorkspace.shared.frontmostApplication
-        let controller = PickyHubWindowController(
-            dependencies: fixture.dependencies,
-            foregroundContextPreserver: PickyHubForegroundContextPreserver()
-        )
+        let controller = PickyHubWindowController(dependencies: fixture.dependencies)
         defer {
             controller.close()
             NSApp.setActivationPolicy(originalPolicy)
@@ -58,53 +55,6 @@ struct PickyHubWindowLifecycleTests {
         }
         #expect(NSApp.activationPolicy() == .regular)
         #expect(fixture.navigator.isWindowVisible)
-    }
-
-    @Test(.enabled(if: PickyRuntimeEnvironment.runsPrePushUIEffectTests))
-    func voiceCaptureDismissesHubAndReturnsToAccessoryBeforeRestoringExternalFocus() async throws {
-        let fixture = try PickyHubRenderGalleryFixture()
-        let originalPolicy = NSApp.activationPolicy()
-        let originalForeground = NSWorkspace.shared.frontmostApplication
-        let picky = PickyForegroundApplication(
-            bundleIdentifier: Bundle.main.bundleIdentifier,
-            processIdentifier: ProcessInfo.processInfo.processIdentifier
-        )
-        let editor = PickyForegroundApplication(bundleIdentifier: "test.editor", processIdentifier: 2)
-        var frontmost = editor
-        var restored: PickyForegroundApplication?
-        let preserver = PickyHubForegroundContextPreserver(
-            pickyBundleIdentifier: picky.bundleIdentifier,
-            frontmostApplicationProvider: { frontmost },
-            applicationActivator: { target in
-                // Context capture must yield both the window and regular app
-                // activation before asking the external app to take focus.
-                #expect(NSApp.activationPolicy() == .accessory)
-                #expect(fixture.dependencies.modalHost.window?.isVisible == false)
-                restored = target
-                frontmost = target
-                return true
-            }
-        )
-        let controller = PickyHubWindowController(
-            dependencies: fixture.dependencies,
-            foregroundContextPreserver: preserver
-        )
-        defer {
-            controller.close()
-            NSApp.setActivationPolicy(originalPolicy)
-            originalForeground?.activate(options: [])
-            fixture.removeTemporaryState()
-        }
-
-        controller.show()
-        try await waitUntil { NSApp.isActive && fixture.dependencies.modalHost.window?.isKeyWindow == true }
-        #expect(NSApp.activationPolicy() == .regular)
-        frontmost = picky
-        await controller.restoreExternalForegroundForVoiceContextCapture()
-        #expect(restored == editor)
-        #expect(!controller.isVisible)
-        #expect(!fixture.navigator.isWindowVisible)
-        #expect(NSApp.activationPolicy() == .accessory)
     }
 
     private func waitUntil(_ condition: () -> Bool) async throws {

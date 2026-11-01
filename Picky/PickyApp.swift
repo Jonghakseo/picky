@@ -166,11 +166,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     private lazy var companionManager = CompanionManager(
         agentClient: hudAgentClientRouter,
         ownsAgentClientLifecycle: false,
-        voiceContextCaptureCoordinator: PickyVoiceContextCaptureCoordinator(
-            contextPreflightPreparation: { [weak self] in
-                await self?.hubWindowController?.restoreExternalForegroundForVoiceContextCapture()
-            }
-        ),
+        voiceContextCaptureCoordinator: PickyVoiceContextCaptureCoordinator(),
         appearanceStore: appearanceStore,
         fontScaleStore: fontScaleStore,
         mainAgentIdentity: mainAgentIdentity
@@ -238,7 +234,6 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     /// through `present(deepLink:)`.
     private let hubNavigator = PickyHubNavigator()
     private let hubModalHost = PickyHubModalHost()
-    private let hubForegroundContextPreserver = PickyHubForegroundContextPreserver()
     private nonisolated let appActivationRouter: PickyAppActivationRouter
     private lazy var hubSettingsViewModel = PickySettingsViewModel(store: settingsStore, persistence: settingsPersistence)
     /// Remote phone access. Composed only outside unit tests, and only after
@@ -519,10 +514,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             onOpenVoicePractice: { [weak self] in self?.onboardingCoordinator.openVoicePractice() },
             onPrepareFirstPickle: { [weak self] in self?.onboardingCoordinator.prepareFirstPickle() }
         )
-        let hubWindowController = PickyHubWindowController(
-            dependencies: hubDependencies,
-            foregroundContextPreserver: hubForegroundContextPreserver
-        )
+        let hubWindowController = PickyHubWindowController(dependencies: hubDependencies)
         self.hubWindowController = hubWindowController
         if !Self.isRunningUnitTests {
             onboardingCoordinator.showHub = { [weak hubWindowController] in hubWindowController?.show() }

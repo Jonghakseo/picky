@@ -238,21 +238,25 @@ describe("wait_for", () => {
     let clock = 0;
     let polls = 0;
     const commands: string[] = [];
+    const sleeps: number[] = [];
+    let statusCalls = 0;
     const engine: WaitEngine = {
       async run(args) {
         commands.push(args[0] ?? "");
         if (args[0] === "list_pages") {
           polls += 1;
+          // Once Picky's daemon is gone, the engine cannot answer.
+          if (script.daemonGoneAt !== undefined && polls >= script.daemonGoneAt) return { code: 1, stdout: "", stderr: "Error: connect ECONNREFUSED" };
           return { code: 0, stdout: JSON.stringify({ pages: script.pages(polls) }), stderr: "" };
         }
         const answer = script.snapshot(polls);
         return { code: answer.code, stdout: answer.stdout, stderr: answer.stderr ?? "" };
       },
-      async pickyDaemonRunning() { return script.daemonGoneAt === undefined || polls < script.daemonGoneAt; },
-      async sleep(ms) { clock += ms; },
+      async pickyDaemonRunning() { statusCalls += 1; return script.daemonGoneAt === undefined || polls < script.daemonGoneAt; },
+      async sleep(ms) { sleeps.push(ms); clock += ms; },
       now: () => clock,
     };
-    return { engine, commands, polls: () => polls };
+    return { engine, commands, sleeps, polls: () => polls, statusCalls: () => statusCalls };
   }
   const tab = [{ id: 3, url: "https://auth.example/wait" }];
   const conditions = (overrides: Partial<WaitConditions>): WaitConditions => ({ texts: [], closed: false, dialog: false, timeoutMs: 60_000, ...overrides });
@@ -289,10 +293,38 @@ describe("wait_for", () => {
     const late = await waitForPage("3", conditions({ texts: ["Done"], timeoutMs: 5_000 }), never.engine);
     expect(late.kind).toBe("stopped");
     expect(late.message).toContain("Waited 5 s");
-    expect(never.polls()).toBe(6);
+    expect(never.polls()).toBe(5);
     const lost = fakeEngine({ pages: () => tab, snapshot: () => ({ code: 0, stdout: "" }), daemonGoneAt: 2 });
     expect((await waitForPage("3", conditions({ texts: ["Done"] }), lost.engine)).message).toContain("stopped while waiting");
     expect(lost.polls()).toBe(2);
+  });
+
+  it("asks whether Picky's daemon runs only after an engine call failed, not on every poll", async () => {
+    const healthy = fakeEngine({ pages: () => tab, snapshot: () => ({ code: 0, stdout: "nothing" }) });
+    await waitForPage("3", conditions({ texts: ["Done"], timeoutMs: 30_000 }), healthy.engine);
+    expect(healthy.polls()).toBeGreaterThan(5);
+    expect(healthy.statusCalls()).toBe(0);
+
+    const lost = fakeEngine({ pages: () => tab, snapshot: () => ({ code: 0, stdout: "" }), daemonGoneAt: 3 });
+    expect((await waitForPage("3", conditions({ texts: ["Done"], timeoutMs: 30_000 }), lost.engine)).message).toContain("stopped while waiting");
+    expect(lost.statusCalls()).toBe(1);
+
+    // A failing snapshot (a page navigating) with the daemon still up keeps waiting, and costs one status call per failure.
+    const navigating = fakeEngine({ pages: () => tab, snapshot: (poll) => (poll < 3 ? { code: 1, stdout: "", stderr: "Error: navigating" } : { code: 0, stdout: "Done" }) });
+    expect((await waitForPage("3", conditions({ texts: ["Done"] }), navigating.engine)).kind).toBe("met");
+    expect(navigating.statusCalls()).toBe(2);
+  });
+
+  it("polls less often the longer it waits, and never sleeps past the timeout", async () => {
+    const quiet = fakeEngine({ pages: () => tab, snapshot: () => ({ code: 0, stdout: "nothing" }) });
+    await waitForPage("3", conditions({ texts: ["Done"], timeoutMs: 60_000 }), quiet.engine);
+    expect(quiet.sleeps.slice(0, 5)).toEqual([1_000, 1_000, 2_000, 3_000, 5_000]);
+    expect(Math.max(...quiet.sleeps)).toBe(5_000);
+    expect(quiet.sleeps.reduce((sum, ms) => sum + ms, 0)).toBe(60_000);
+    // A fifteen-minute wait costs a few hundred polls, not the 900 a fixed one-second pause made.
+    const long = fakeEngine({ pages: () => tab, snapshot: () => ({ code: 0, stdout: "nothing" }) });
+    await waitForPage("3", conditions({ texts: ["Done"], timeoutMs: 15 * 60_000 }), long.engine);
+    expect(long.polls()).toBeLessThan(200);
   });
 });
 

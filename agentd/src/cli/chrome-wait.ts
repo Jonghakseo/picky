@@ -1,7 +1,7 @@
 /**
  * `picky chrome wait_for`: waits in Picky, not in the engine, for something to happen in one tab. The engine's own
  * wait_for is not in its CLI, and one engine call ends after 60 s, while a phone sign-in can take minutes. Picky asks
- * the engine again every second with read-only commands: list_pages for the tab's address (or its absence), and
+ * the engine again with read-only commands (every second at first, then less often, see WAIT_POLL_STEPS_MS): list_pages for the tab's address (or its absence), and
  * take_snapshot for its text. take_snapshot runs no page script and refuses at once while the tab shows a dialog,
  * printing it, so a dialog ends the wait instead of being answered (evaluate_script would accept it on its own).
  */
@@ -19,13 +19,22 @@ export interface WaitConditions {
 }
 
 export const WAIT_MAX_TIMEOUT_MS = 15 * 60_000;
-export const WAIT_POLL_MS = 1_000;
+/**
+ * The pause after each poll, in order; the last step repeats. Every engine call starts a Node process, so a wait of
+ * minutes backs off after a quick start: a short wait still notices a change within a second or two.
+ */
+export const WAIT_POLL_STEPS_MS = [1_000, 1_000, 2_000, 3_000, 5_000];
 /** Each engine call of a poll: a tab that does not answer for this long is asked again on the next poll. */
 const POLL_CALL_TIMEOUT_MS = 10_000;
 
+const CONNECTION_STOPPED: WaitOutcome = {
+  kind: "stopped",
+  message: "Picky's Chrome connection stopped while waiting. Run list_pages, then wait_for again if it is still needed.",
+};
+
 export interface WaitEngine {
   run(args: string[], timeoutMs: number): Promise<{ code: number; stdout: string; stderr: string }>;
-  /** False once Picky's own daemon is gone: the next engine call would start one of the engine's own. */
+  /** False once Picky's own daemon is gone. It costs an engine call, so a poll asks only after an engine call failed. */
   pickyDaemonRunning(): Promise<boolean>;
   sleep(ms: number): Promise<void>;
   now(): number;
@@ -87,12 +96,10 @@ function dialogMessage(pageId: string, dialog: OpenDialog): string {
 
 /** One look at the tab. undefined: nothing yet. */
 async function poll(pageId: string, conditions: WaitConditions, engine: WaitEngine, lastError: { text?: string }): Promise<WaitOutcome | undefined> {
-  if (!(await engine.pickyDaemonRunning())) {
-    return { kind: "stopped", message: "Picky's Chrome connection stopped while waiting. Run list_pages, then wait_for again if it is still needed." };
-  }
   const listed = await engine.run(["list_pages", "--output-format", "json"], POLL_CALL_TIMEOUT_MS);
   const tabs = listed.code === 0 ? tabsIn(listed.stdout) : undefined;
   if (!tabs) {
+    if (!(await engine.pickyDaemonRunning())) return CONNECTION_STOPPED;
     lastError.text = (listed.stderr || listed.stdout).trim().split("\n").pop() || "list_pages did not answer";
     return undefined;
   }
@@ -109,6 +116,7 @@ async function poll(pageId: string, conditions: WaitConditions, engine: WaitEngi
   const dialog = openDialogIn(`${snapshot.stdout}\n${snapshot.stderr}`);
   if (dialog) return { kind: conditions.dialog ? "met" : "stopped", message: dialogMessage(pageId, dialog) };
   if (snapshot.code !== 0) {
+    if (!(await engine.pickyDaemonRunning())) return CONNECTION_STOPPED;
     // A navigation in progress, for one: the next poll asks again.
     lastError.text = (snapshot.stderr || snapshot.stdout).trim().split("\n").pop() || "take_snapshot did not answer";
     return undefined;
@@ -121,7 +129,7 @@ async function poll(pageId: string, conditions: WaitConditions, engine: WaitEngi
 export async function waitForPage(pageId: string, conditions: WaitConditions, engine: WaitEngine): Promise<WaitOutcome> {
   const deadline = engine.now() + conditions.timeoutMs;
   const lastError: { text?: string } = {};
-  for (;;) {
+  for (let polled = 0; ; polled += 1) {
     const outcome = await poll(pageId, conditions, engine, lastError);
     if (outcome) return outcome;
     const left = deadline - engine.now();
@@ -132,7 +140,8 @@ export async function waitForPage(pageId: string, conditions: WaitConditions, en
           + (lastError.text ? ` Last engine error: ${lastError.text}` : ""),
       };
     }
-    await engine.sleep(Math.min(WAIT_POLL_MS, left));
+    const step = WAIT_POLL_STEPS_MS[Math.min(polled, WAIT_POLL_STEPS_MS.length - 1)] as number;
+    await engine.sleep(Math.min(step, left));
   }
 }
 
@@ -182,7 +191,7 @@ export function parseWaitArgs(args: string[]): { pageId: string; conditions: Wai
 
 export const WAIT_HELP = `picky chrome wait_for <pageId> [--text <text>]... [--url <text>] [--closed] [--dialog] --timeout <ms>
 
-Waits, checking every second, until one of these happens in tab <pageId>:
+Waits, checking every second at first and then every few seconds (at most 5), until one of these happens in tab <pageId>:
   --text <text>   the text appears in the page (repeat for several; any one is enough)
   --url <text>    the tab's address contains the text
   --closed        the tab closes

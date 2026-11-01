@@ -55,15 +55,15 @@ struct PickyRewindUndoRowContent: View {
                 Text("hud.rewind.undo.action")
                     .font(PickyHUDTypography.supportingSemibold)
                     .foregroundColor(isUndoing ? DS.Colors.textTertiary : DS.Colors.accentText)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
+                    .padding(.horizontal, DS.Spacing.space2)
+                    .padding(.vertical, DS.Spacing.space1)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(isUndoing)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .padding(.horizontal, DS.Spacing.space3)
+        .padding(.vertical, DS.Spacing.space1)
         .background(DS.Colors.surface2.opacity(0.75))
         .overlay(
             RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous)

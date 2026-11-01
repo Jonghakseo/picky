@@ -329,7 +329,7 @@ struct PickyHubConnectorExamples: View {
                     }
                 }
             }
-            .padding(.top, 8)
+            .padding(.top, DS.Spacing.space2)
         }
     }
 
@@ -366,8 +366,8 @@ private struct PickyHubConnectorExampleRowLabel: View {
                     .accessibilityHidden(true)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .padding(.horizontal, DS.Spacing.space3)
+        .padding(.vertical, DS.Spacing.space2)
         .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)

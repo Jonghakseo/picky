@@ -45,7 +45,17 @@ struct PickyHubIsolatedHost<Content: View>: NSViewRepresentable {
 
     /// A nested hosting view does not inherit the environment, so pass all of
     /// it, environment objects included.
+    ///
+    /// The host starts at 0×0 and only then gets its real size. NSHostingView
+    /// centers a root larger than itself, so a full-size page first sat at
+    /// (-w/2, -h/2) and, under an animated transaction on the Hub's first open,
+    /// flew in from the top left. A root that takes the host's size (min 0)
+    /// and pins the page top-leading already sits where it will end up.
     private func rootView(_ context: Context) -> AnyView {
-        AnyView(content.environment(\.self, context.environment))
+        AnyView(
+            content
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
+                .environment(\.self, context.environment)
+        )
     }
 }

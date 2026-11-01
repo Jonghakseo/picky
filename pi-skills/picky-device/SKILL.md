@@ -44,6 +44,20 @@ A snapshot's first line names the window: `window <id> "<title>"`. A title can c
 
 A run that ends with an input prints the window's new state after the step lines. Read that instead of taking another snapshot to check the result.
 
+Batch the steps you can already predict into one run, even the first time you operate an app, and put a check where the next step depends on the screen: `wait_for` until a dialog or sheet appears, `expect` a value or a checked state. The run stops at the first check that fails and prints the window, so sending more steps costs nothing when a guess is wrong. End the run and snapshot only where you must read the screen to decide, such as choosing a row from a list you have not seen. For example, saving a TextEdit document under a new name:
+
+```bash
+picky device run --stdin <<'EOF'
+{"steps":[
+  {"op":"menu","app":"com.apple.TextEdit","path":["File","Save…"]},
+  {"op":"wait_for","target":{"app":"com.apple.TextEdit","role":"sheet"},"timeoutMs":3000},
+  {"op":"set","target":{"app":"com.apple.TextEdit","role":"textbox","name":"Save As:"},"value":"meeting-notes"},
+  {"op":"click","target":{"app":"com.apple.TextEdit","role":"button","name":"Save"}},
+  {"op":"wait_for","target":{"app":"com.apple.TextEdit","role":"sheet"},"gone":true}
+]}
+EOF
+```
+
 Refs come from a snapshot and are single-use after an input in that window: snapshot again before using one after a click, type, or key press. Check the app for a bundle id with `osascript -e 'id of app "TextEdit"'`.
 
 `picky device status` shows whether the Picky app is connected.

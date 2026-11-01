@@ -2127,6 +2127,37 @@ describe("AgentdServer", () => {
     }
   });
 
+  it("tells the app when a session that operated an app ends its turn, so the window stops waiting for its next step", async () => {
+    const app = await connectWithHello();
+    app.ws.send(JSON.stringify({ id: "cmd-register-device-turn", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["deviceControl"] }));
+    await waitForRegisteredCapability("deviceControl");
+    const pickle = createPickyCliCallerBinding("pickle-turn");
+    pickle.bindPiSession("pi-pickle-turn");
+    const cli = await connectWithHello();
+
+    try {
+      cli.ws.send(JSON.stringify({ protocolVersion: PROTOCOL_VERSION, id: "cmd-run-turn", type: "runDeviceControl", request: { steps: [{ op: "snapshot", app: "com.apple.TextEdit" }] }, callerContext: pickle.current() }));
+      const request = await waitForEvent(app.ws, "deviceControlRequested");
+      if (request.type !== "deviceControlRequested") throw new Error("expected device control request");
+      app.ws.send(JSON.stringify({ id: "cmd-device-turn-done", protocolVersion: PROTOCOL_VERSION, type: "completeDeviceControl", requestId: request.requestId, result: { status: "completed", steps: [] } }));
+      await waitForEvent(cli.ws, "deviceControlResult");
+
+      // The main agent ran nothing this turn, so its end says nothing to the app.
+      supervisor.emit("mainTurnEnded");
+      supervisor.emit("sessionTurnEnded", "pickle-turn");
+
+      // The first notice is the Pickle's: the main turn's end, emitted before it, sent nothing.
+      await expect(waitForEvent(app.ws, "deviceControlTurnEnded")).resolves.toMatchObject({ sessionId: "pickle-turn" });
+      supervisor.emit("sessionTurnEnded", "pickle-turn");
+      await sleep(100);
+      expect(eventBuffers.get(app.ws)?.some((event) => event.type === "deviceControlTurnEnded")).toBe(false);
+    } finally {
+      pickle.dispose();
+      app.ws.close();
+      cli.ws.close();
+    }
+  });
+
   it("tells the app to stop a device control run when the client that started it disconnects", async () => {
     const app = await connectWithHello();
     app.ws.send(JSON.stringify({ id: "cmd-register-device-2", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["deviceControl"] }));

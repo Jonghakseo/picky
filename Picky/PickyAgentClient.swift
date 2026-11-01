@@ -677,8 +677,10 @@ private extension PickyEventEnvelope {
             return "type=pushToTalkControlRequested id=\(id) request=\(request.requestId) action=\(request.action.rawValue)"
         case .pickySettingsRequested(let request):
             return "type=pickySettingsRequested id=\(id) request=\(request.requestId) action=\(request.action.rawValue) key=\(request.key ?? "none")"
-        case .deviceControlCancelled(let requestId):
-            return "type=deviceControlCancelled id=\(id) request=\(requestId)"
+        case .deviceControlSignal(.cancelled(let requestID)):
+            return "type=deviceControlCancelled id=\(id) request=\(requestID)"
+        case .deviceControlSignal(.turnEnded(let sessionID)):
+            return "type=deviceControlTurnEnded id=\(id) session=\(sessionID)"
         case .deviceControlRequested(let event):
             return "type=deviceControlRequested id=\(id) request=\(event.requestId) steps=\(event.request.steps.count)"
         case .coreSettingsSnapshot(let snapshot):

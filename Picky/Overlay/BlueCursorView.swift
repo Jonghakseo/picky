@@ -1243,10 +1243,10 @@ struct BlueCursorView: View {
         let deltaY = endPosition.y - startPosition.y
         let distance = hypot(deltaX, deltaY)
 
-        // Flight duration scales with distance: short hops are quick, long
-        // flights are more dramatic. Clamped to 0.35s–1.4s so very short
-        // hops don't drag visibly with the eased curve.
-        let flightDurationSeconds = min(max(distance / 800.0, 0.35), 1.4)
+        let flightDurationSeconds = PickyPointerMotionPolicy.flightDuration(
+            distance: distance,
+            isDeviceControl: mainActivity.deviceControlMascot.isHolding(pointerID: pointerID)
+        )
         let frameInterval: Double = 1.0 / 60.0
         let totalFrames = Int(flightDurationSeconds / frameInterval)
         var currentFrame = 0

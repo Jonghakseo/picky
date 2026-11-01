@@ -20,8 +20,13 @@ protocol PickyDeviceControlWindowIndicating: AnyObject {
     func showForRun(windowID: Int, operatorInfo: PickyDeviceControlOperator)
     /// Marks the window for `duration`, extended by every call: `picky chrome` sends its commands one at a time.
     func show(windowID: Int, operatorInfo: PickyDeviceControlOperator, for duration: TimeInterval)
-    /// The native run ended: its marks fade out. Timed marks stay until they expire.
-    func endRun()
+    /// The native run ended. With `waitingFor`, its marks switch to their waiting form for that long, until the
+    /// caller's next run marks a window again or `endWaiting` (design 8.12); marks a run left waiting before and
+    /// this run did not touch go. Without it, its marks and any waiting marks fade out. Timed marks stay until they
+    /// expire.
+    func endRun(waitingFor: TimeInterval?)
+    /// The caller is done: waiting marks fade out. Timed marks stay until they expire.
+    func endWaiting()
 }
 
 /// What the controller reads from the system; tests replace it.
@@ -129,6 +134,10 @@ final class PickyDeviceControlWindowIndicatorController: PickyDeviceControlWindo
         /// The two are kept apart so neither undoes the other.
         var isRunMark: Bool
         var timedUntil: TimeInterval?
+        /// A finished run's mark waiting for the caller's next run (design 8.12).
+        var waitingUntil: TimeInterval? {
+            didSet { if model.isWaiting != (waitingUntil != nil) { model.isWaiting = waitingUntil != nil } }
+        }
         var motion = PickyDeviceControlWindowIndicatorMotion()
         var bounds: CGRect?
         var isOrdered = false
@@ -145,7 +154,7 @@ final class PickyDeviceControlWindowIndicatorController: PickyDeviceControlWindo
         }
 
         func isExpired(at now: TimeInterval) -> Bool {
-            !isRunMark && now >= (timedUntil ?? 0)
+            !isRunMark && now >= max(timedUntil ?? 0, waitingUntil ?? 0)
         }
 
         /// Assigns only a change, so a hidden mark does not republish every tick.
@@ -176,6 +185,7 @@ final class PickyDeviceControlWindowIndicatorController: PickyDeviceControlWindo
         guard environment.isEnabled() else { return }
         if let entry = entries[windowID] {
             entry.isRunMark = true
+            entry.waitingUntil = nil
             entry.model.operatorInfo = operatorInfo
             return
         }
@@ -194,10 +204,23 @@ final class PickyDeviceControlWindowIndicatorController: PickyDeviceControlWindo
         add(Entry(windowID: windowID, operatorInfo: operatorInfo, isRunMark: false, timedUntil: until, makePanel: environment.makePanel))
     }
 
-    func endRun() {
+    func endRun(waitingFor duration: TimeInterval?) {
         let now = environment.now()
         for entry in Array(entries.values) {
+            if entry.isRunMark, let duration {
+                entry.waitingUntil = now + duration
+            } else {
+                entry.waitingUntil = nil
+            }
             entry.isRunMark = false
+            if entry.isExpired(at: now) { remove(entry) }
+        }
+    }
+
+    func endWaiting() {
+        let now = environment.now()
+        for entry in Array(entries.values) where entry.waitingUntil != nil {
+            entry.waitingUntil = nil
             if entry.isExpired(at: now) { remove(entry) }
         }
     }

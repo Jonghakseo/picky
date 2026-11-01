@@ -3,40 +3,44 @@
 //  Picky
 //
 //  What the user sees while a device control run is active (design 8.5, plan section 5): the
-//  cursor activity chip ("<app> operating", n/m), the guide-mode target ring on the element an
+//  cursor activity chip ("<app> operating"), the guide-mode target ring on the element an
 //  input step acts on, and the mascot. The mascot flies to the element, lands at the ring's
 //  bottom-right (the guide buddy anchor), presses, and the executor then dispatches the action.
 //  A success spreads a ripple from the element, a failure shakes the mascot's head. The window an
 //  input goes to, or the window showing the tab `picky chrome` acted on, carries a border and a tag
-//  naming the operator (design 8.11).
+//  naming the operator (design 8.11). When a run completes, the marks, the chip, and the mascot stay in a
+//  waiting form until the same caller's next run, so a caller sending one step at a time does not make them
+//  vanish and reappear between steps (design 8.12).
 //
 
 import AppKit
 import SwiftUI
 
-/// The chip's content while a run is active, or for a moment after a `picky chrome` command.
+/// The chip's content while a run is active, while its caller is about to send the next one, or for a moment after a
+/// `picky chrome` command. It names the app and nothing else: step counts told the user nothing about what was going on.
 struct PickyDeviceControlActivity: Equatable {
     var appName: String?
-    var step: Int
-    var total: Int
     /// Replaces "<app> operating" (a `picky chrome` command on a background tab).
     var label: String?
+    /// The run ended and its caller is expected to send the next step (design 8.12).
+    var isWaiting: Bool
 
-    init(appName: String?, step: Int, total: Int, label: String? = nil) {
+    init(appName: String?, label: String? = nil, isWaiting: Bool = false) {
         self.appName = appName
-        self.step = step
-        self.total = total
         self.label = label
+        self.isWaiting = isWaiting
     }
 
     var chipModel: PickyMainActivityChipModel {
-        PickyMainActivityChipModel(
-            category: .normal,
-            label: label ?? appName.map { L10n.t("deviceControl.activity.operating", $0) } ?? L10n.t("deviceControl.activity.operatingGeneric"),
-            // `picky chrome` commands come one at a time, with no step count.
-            detail: total > 0 ? "\(step)/\(total)" : nil,
-            isRunning: true
-        )
+        let text: String
+        if let label {
+            text = label
+        } else if isWaiting {
+            text = appName.map { L10n.t("deviceControl.activity.waiting", $0) } ?? L10n.t("deviceControl.activity.waitingGeneric")
+        } else {
+            text = appName.map { L10n.t("deviceControl.activity.operating", $0) } ?? L10n.t("deviceControl.activity.operatingGeneric")
+        }
+        return PickyMainActivityChipModel(category: .normal, label: text, detail: nil, isRunning: true)
     }
 }
 
@@ -64,6 +68,12 @@ struct PickyDeviceControlPresenterEnvironment {
     var titledWindows: @MainActor (String) -> [PickyDeviceControlTabWindowMatch.Window] = { PickyDeviceControlWindowOccluders.titledWindows(bundleID: $0) }
     /// How long a `picky chrome` command keeps its mark and chip; the next command extends it.
     var tabMarkDuration: Duration = .seconds(4)
+    /// The longest the marks wait for a caller's next run (design 8.12). Its turn ending usually ends the wait sooner.
+    var waitLimit: Duration = .seconds(12)
+    /// Watches the user's own clicks and keys on these windows and calls back once; returns the call that stops it.
+    var watchWindows: @MainActor (Set<Int>, @escaping @MainActor () -> Void) -> @MainActor () -> Void = {
+        PickyDeviceControlInterventionMonitor.watchWindows($0, onInput: $1)
+    }
 }
 
 @MainActor
@@ -86,6 +96,24 @@ final class PickyDeviceControlPresenter: PickyDeviceControlPresenting {
     /// A ripple or a shake is still playing, so the mascot should not leave yet.
     private var effectIsPlaying = false
 
+    /// Whose run is active, or whose marks wait for the next run: the caller's session, or one key for every
+    /// caller outside Picky's sessions (they have no turn to end, so only the time limit and the user end their wait).
+    private var callerKey: String?
+    /// The windows the active run sent input to.
+    private var runWindows: Set<Int> = []
+    /// The app the chip names, kept from run to run of one caller.
+    private var appName: String?
+    /// The last element the mascot went to, in AppKit coordinates, with its display: the waiting spot is beside it.
+    private var lastElement: (frame: CGRect, display: CGRect)?
+    /// Set while the marks wait for the caller's next run.
+    private var waiting: Waiting?
+
+    private struct Waiting {
+        let windows: Set<Int>
+        let timeout: Task<Void, Never>
+        let stopWatching: @MainActor () -> Void
+    }
+
     init(
         activity: PickyMainAgentActivityStore,
         mascot: PickyDeviceControlMascotBridge,
@@ -100,14 +128,26 @@ final class PickyDeviceControlPresenter: PickyDeviceControlPresenting {
         self.environment = environment
     }
 
-    func runStarted(appName: String?, totalSteps: Int) {
+    func runStarted(caller: PickyDeviceControlCaller) {
+        let key = Self.key(for: caller)
+        if let waiting {
+            // The same caller goes on with the marks it left; another caller's marks are not this run's.
+            endWaiting(keepingMarks: key == callerKey, waiting)
+        }
+        if key != callerKey {
+            appName = nil
+            lastElement = nil
+        }
+        callerKey = key
+        runWindows = []
         runIsActive = true
         tabChipTask?.cancel()
         tabChipTask = nil
-        activity.setDeviceControl(PickyDeviceControlActivity(appName: appName, step: 0, total: totalSteps))
+        activity.setDeviceControl(PickyDeviceControlActivity(appName: appName))
     }
 
     func operating(windowID: Int, caller: PickyDeviceControlCaller) {
+        runWindows.insert(windowID)
         indicator?.showForRun(windowID: windowID, operatorInfo: PickyDeviceControlOperator.from(caller, mainAgentName: mainAgentName()))
     }
 
@@ -117,42 +157,119 @@ final class PickyDeviceControlPresenter: PickyDeviceControlPresenting {
         if case .frontTab(let windowID) = match {
             indicator?.show(windowID: windowID, operatorInfo: PickyDeviceControlOperator.from(caller, mainAgentName: mainAgentName()), for: seconds)
         }
-        guard !runIsActive else { return }
+        guard !runIsActive, waiting == nil else { return }
         let label = match == .backgroundTab ? L10n.t("deviceControl.activity.operatingOtherTab", appName ?? bundleID) : nil
-        activity.setDeviceControl(PickyDeviceControlActivity(appName: appName, step: 0, total: 0, label: label))
+        activity.setDeviceControl(PickyDeviceControlActivity(appName: appName, label: label))
         tabChipTask?.cancel()
         let sleep = environment.sleep
         let duration = environment.tabMarkDuration
         tabChipTask = Task { @MainActor [weak self] in
             try? await sleep(duration)
-            guard !Task.isCancelled, let self, !self.runIsActive else { return }
+            guard !Task.isCancelled, let self, !self.runIsActive, self.waiting == nil else { return }
             self.activity.setDeviceControl(nil)
             self.tabChipTask = nil
         }
     }
 
-    func stepStarted(number: Int, total: Int, appName: String?) {
-        let name = appName ?? activity.deviceControl?.appName
-        activity.setDeviceControl(PickyDeviceControlActivity(appName: name, step: number, total: total))
+    func stepStarted(appName: String?) {
+        if let appName { self.appName = appName }
+        activity.setDeviceControl(PickyDeviceControlActivity(appName: self.appName))
     }
 
-    func runEnded() {
+    func runEnded(awaitsNextRun: Bool) {
         runIsActive = false
-        activity.setDeviceControl(nil)
-        indicator?.endRun()
         stepHasApproach = false
         if !ringIsFading { hideRing() }
-        guard let pointerID = mascot.pointerID else { return }
-        guard effectIsPlaying else {
-            mascot.release(ifHolding: pointerID)
+        let windows = runWindows
+        runWindows = []
+        guard awaitsNextRun, !windows.isEmpty, environment.isEnabled() else {
+            finishCaller()
             return
         }
-        // Let the last ripple or shake play out before the mascot goes back to the cursor.
+        startWaiting(on: windows)
+    }
+
+    func callerTurnEnded(sessionID: String) {
+        guard !runIsActive, callerKey == sessionID, waiting != nil else { return }
+        finishCaller()
+    }
+
+    // MARK: - Waiting for the caller's next run (design 8.12)
+
+    nonisolated static let externalCallerKey = "external"
+
+    private static func key(for caller: PickyDeviceControlCaller) -> String {
+        let session = caller.sessionId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return session.isEmpty ? externalCallerKey : session
+    }
+
+    private func startWaiting(on windows: Set<Int>) {
+        indicator?.endRun(waitingFor: environment.waitLimit / .seconds(1))
+        activity.setDeviceControl(PickyDeviceControlActivity(appName: appName, isWaiting: true))
+        parkMascotAfterEffects()
+        let limit = environment.waitLimit
+        let sleep = environment.sleep
+        let timeout = Task { @MainActor [weak self] in
+            try? await sleep(limit)
+            guard !Task.isCancelled, let self, !self.runIsActive, self.waiting != nil else { return }
+            self.finishCaller()
+        }
+        let stopWatching = environment.watchWindows(windows) { [weak self] in
+            guard let self, !self.runIsActive, self.waiting != nil else { return }
+            self.finishCaller()
+        }
+        waiting = Waiting(windows: windows, timeout: timeout, stopWatching: stopWatching)
+    }
+
+    /// Stops the wait's clock and watch. The marks stay when the same caller's next run takes them over.
+    private func endWaiting(keepingMarks: Bool, _ current: Waiting) {
+        current.timeout.cancel()
+        current.stopWatching()
+        waiting = nil
+        if !keepingMarks { indicator?.endWaiting() }
+    }
+
+    /// Nothing more is coming from this caller: marks and chip go, and the mascot returns to the cursor.
+    private func finishCaller() {
+        if let waiting { endWaiting(keepingMarks: false, waiting) }
+        indicator?.endRun(waitingFor: nil)
+        activity.setDeviceControl(nil)
+        callerKey = nil
+        appName = nil
+        lastElement = nil
+        releaseMascotAfterEffects()
+    }
+
+    /// Lets the last ripple or shake play out before the mascot moves. Once it has, the effect counts as over, so a
+    /// later move (the wait ending) does not wait for it again.
+    private func afterEffects(_ work: @escaping @MainActor () -> Void) {
+        guard effectIsPlaying else {
+            work()
+            return
+        }
         let settle = environment.ringFade
         let sleep = environment.sleep
-        Task { @MainActor [mascot] in
+        Task { @MainActor [weak self] in
             try? await sleep(settle)
-            mascot.release(ifHolding: pointerID)
+            self?.effectIsPlaying = false
+            work()
+        }
+    }
+
+    private func releaseMascotAfterEffects() {
+        guard let pointerID = mascot.pointerID else { return }
+        afterEffects { [mascot] in mascot.release(ifHolding: pointerID) }
+    }
+
+    /// The mascot steps a little away from the last element, so it does not sit on the next one, and stays there
+    /// while letting any other pointer take it. With no element (a `key` or `menu` step) it stays where it landed.
+    private func parkMascotAfterEffects() {
+        guard let pointerID = mascot.pointerID else { return }
+        guard let lastElement else { return }
+        let spot = PickyDeviceControlMascotPlacement.waitingAnchor(forAppKitElement: lastElement.frame, in: lastElement.display)
+        afterEffects { [weak self, mascot] in
+            guard let self, !self.runIsActive, self.waiting != nil, mascot.isHolding(pointerID: pointerID) else { return }
+            mascot.park(at: spot, displayFrame: lastElement.display)
         }
     }
 
@@ -188,10 +305,12 @@ final class PickyDeviceControlPresenter: PickyDeviceControlPresenting {
             let appKitFrame = flip(frame)
             showRing(around: appKitFrame)
             display = Self.screen(containing: CGPoint(x: appKitFrame.midX, y: appKitFrame.midY), in: screens)
+            lastElement = (appKitFrame, display)
             landing = PickyGuideTargetGeometry.buddyAnchor(for: appKitFrame, in: display)
         case .windowPoint(let point):
             let appKitPoint = CGPoint(x: point.x, y: primaryHeight - point.y)
             display = Self.screen(containing: appKitPoint, in: screens)
+            lastElement = nil
             landing = appKitPoint
         }
         // Reduce Motion: the ring alone marks the element, and the step goes ahead at once.

@@ -42,6 +42,14 @@ enum PickyDeviceControlWindowOccluders {
         return CGRect(dictionaryRepresentation: bounds)
     }
 
+    /// The process that owns the window, on screen or not; nil when the window is gone.
+    static func ownerPID(windowID: Int) -> Int? {
+        guard let info = (CGWindowListCopyWindowInfo([.optionIncludingWindow], CGWindowID(windowID)) as? [[String: Any]])?.first,
+              let pid = info[kCGWindowOwnerPID as String] as? Int32
+        else { return nil }
+        return Int(pid)
+    }
+
     /// Whether `panel` is the normal window right above `target` on screen.
     static func isDirectlyAbove(panel: Int, target: Int) -> Bool {
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return false }

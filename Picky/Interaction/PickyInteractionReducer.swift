@@ -919,8 +919,9 @@ struct PickyInteractionReducing {
     // MARK: - Pointer
 
     mutating func applyPointerRequested(target: PickyPointerTarget) {
-        // A device control target always replaces any other pointer; nothing else replaces its target.
-        if state.deviceControlHoldsPointer, target.source != .deviceControl {
+        // A device control target always replaces any other pointer; nothing else replaces its target. Its waiting
+        // spot (`deviceControlWaiting`) holds nothing: any pointer may replace it.
+        if state.deviceControlHoldsPointer, !target.source.isDeviceControl {
             record(.staleEvent, "Skipped pointer visit while device control holds the mascot")
             return
         }

@@ -74,6 +74,14 @@ final class PickyDeviceControlCoordinator {
         }
     }
 
+    func handle(_ signal: PickyDeviceControlSignal) {
+        switch signal {
+        case .cancelled(let requestID): cancel(requestID: requestID)
+        // The caller's turn ended: the window it operated stops waiting for its next run.
+        case .turnEnded(let sessionID): executor.callerTurnEnded(sessionID: sessionID)
+        }
+    }
+
     /// The user's own stop (the main cancel pill, esc twice): whatever run is active ends.
     func cancelActiveRun() {
         executor.cancel()

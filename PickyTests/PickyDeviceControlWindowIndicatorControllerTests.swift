@@ -129,7 +129,7 @@ struct PickyDeviceControlWindowIndicatorControllerTests {
         let controller = world.controller()
         controller.showForRun(windowID: 1, operatorInfo: operatorInfo)
         controller.show(windowID: 2, operatorInfo: operatorInfo, for: 10)
-        controller.endRun()
+        controller.endRun(waitingFor: nil)
         world.finishFades()
         #expect(world.panel(0).orderOutCount == 1)
         #expect(world.panel(1).orderOutCount == 0)
@@ -137,6 +137,42 @@ struct PickyDeviceControlWindowIndicatorControllerTests {
         world.tick(110)
         world.finishFades()
         #expect(world.panel(1).orderOutCount == 1)
+    }
+
+    /// Design 8.12: a completed run's mark waits in its own form for the caller's next run.
+    @Test func aRunsMarkWaitsForTheNextRunAndGoesWhenTheWaitEndsOrRunsOut() {
+        let world = World()
+        world.frames = [1: window, 2: window.offsetBy(dx: 40, dy: 40)]
+        let controller = world.controller()
+        controller.showForRun(windowID: 1, operatorInfo: operatorInfo)
+        controller.endRun(waitingFor: 12)
+        world.finishFades()
+        #expect(world.panel(0).orderOutCount == 0)
+        #expect(world.models[0].isWaiting)
+
+        // The caller's next run marks the window again: the same panel goes back to its running form.
+        controller.showForRun(windowID: 1, operatorInfo: operatorInfo)
+        #expect(!world.models[0].isWaiting)
+        #expect(world.panels.count == 1)
+
+        // A run that operates another window leaves the first one's waiting mark behind.
+        controller.endRun(waitingFor: 12)
+        controller.showForRun(windowID: 2, operatorInfo: operatorInfo)
+        controller.endRun(waitingFor: 12)
+        world.finishFades()
+        #expect(world.panel(0).orderOutCount == 1)
+        #expect(world.models[1].isWaiting)
+
+        controller.endWaiting()
+        world.finishFades()
+        #expect(world.panel(1).orderOutCount == 1)
+
+        // A wait nobody ends runs out on its own.
+        controller.showForRun(windowID: 1, operatorInfo: operatorInfo)
+        controller.endRun(waitingFor: 12)
+        world.tick(130)
+        world.finishFades()
+        #expect(!world.hasTimer)
     }
 
     @Test func aTimedMarkOnAWindowMarkedForTheRunDoesNotShortenTheRunsMark() {
@@ -148,7 +184,7 @@ struct PickyDeviceControlWindowIndicatorControllerTests {
         world.tick(30)
         world.finishFades()
         #expect(world.panel(0).orderOutCount == 0)
-        controller.endRun()
+        controller.endRun(waitingFor: nil)
         world.finishFades()
         #expect(world.panel(0).orderOutCount == 1)
     }
@@ -163,7 +199,7 @@ struct PickyDeviceControlWindowIndicatorControllerTests {
         #expect(world.models[0].operatorInfo == operatorInfo)
 
         // Once the run is over, the timed mark that is still running shows its own operator again.
-        controller.endRun()
+        controller.endRun(waitingFor: nil)
         controller.show(windowID: 1, operatorInfo: chrome, for: 4)
         #expect(world.models[0].operatorInfo == chrome)
     }
@@ -174,7 +210,7 @@ struct PickyDeviceControlWindowIndicatorControllerTests {
         let controller = world.controller()
         controller.showForRun(windowID: 1, operatorInfo: operatorInfo)
         controller.show(windowID: 1, operatorInfo: operatorInfo, for: 10)
-        controller.endRun()
+        controller.endRun(waitingFor: nil)
         world.finishFades()
         #expect(world.panel(0).orderOutCount == 0)
         #expect(world.isMarkVisible())

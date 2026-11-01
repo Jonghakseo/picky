@@ -294,7 +294,7 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
     case "sessionProjectionTransaction": case "sessionProjectionSnapshot":
       return { eventId: event.id, type: event.type, sessionId: event.sessionId, revision: event.revision };
     case "sessionProjectionBootstrapComplete": return { eventId: event.id, type: event.type, epoch: event.epoch, bootstrapId: event.bootstrapId, sessionCount: event.sessionIds.length };
-    case "sessionResourcesReloaded":
+    case "sessionResourcesReloaded": case "deviceControlTurnEnded":
       return { eventId: event.id, type: event.type, sessionId: event.sessionId };
     case "pluginsReloaded":
       return { eventId: event.id, type: event.type, requestId: event.requestId, pickyReloaded: event.pickyReloaded ? 1 : 0, pickleReloadedCount: event.pickleReloadedCount, pickleAbortedCount: event.pickleAbortedCount, pickleDeferredCount: event.pickleDeferredCount, failedCount: event.failedCount ?? 0 };

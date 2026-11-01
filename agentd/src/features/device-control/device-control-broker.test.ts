@@ -22,14 +22,16 @@ function harness(initialApp: WebSocket | null = app) {
   const recipient: WebSocket | undefined = initialApp ?? undefined;
   const sent: Array<{ ws: WebSocket; requestId: string; request: DeviceControlRequest }> = [];
   const cancelled: Array<{ ws: WebSocket; requestId: string }> = [];
+  const turnsEnded: Array<{ ws: WebSocket; sessionId: string }> = [];
   const broker = new DeviceControlBroker({
     firstDeviceControlApp: () => recipient,
     send: (ws, event) => {
       if (event.type === "deviceControlCancelled") cancelled.push({ ws, requestId: event.requestId });
+      else if (event.type === "deviceControlTurnEnded") turnsEnded.push({ ws, sessionId: event.sessionId });
       else sent.push({ ws, requestId: event.requestId, request: event.request });
     },
   });
-  return { broker, sent, cancelled };
+  return { broker, sent, cancelled, turnsEnded };
 }
 
 describe("DeviceControlBroker", () => {
@@ -198,5 +200,28 @@ describe("DeviceControlBroker", () => {
 
       expect(cancelled).toEqual([]);
     });
+  });
+
+  it("tells the app once when a session that ran device control ends its turn, and never for sessions that did not", async () => {
+    const { broker, sent, turnsEnded } = harness();
+    const pending = broker.request({ ...request, caller: { ...request.caller, sessionId: "pickle-1" } });
+    broker.complete(app, { requestId: sent[0]!.requestId, result: completed });
+    await pending;
+
+    broker.sessionTurnEnded("pickle-2");
+    broker.sessionTurnEnded("pickle-1");
+    broker.sessionTurnEnded("pickle-1");
+
+    expect(turnsEnded).toEqual([{ ws: app, sessionId: "pickle-1" }]);
+  });
+
+  it("ends the waiting turn too when the session's turn is cancelled", () => {
+    const { broker, cancelled, turnsEnded } = harness();
+    void broker.request({ ...request, caller: { ...request.caller, sessionId: "picky" } });
+
+    broker.cancelSession("picky");
+
+    expect(cancelled).toHaveLength(1);
+    expect(turnsEnded).toEqual([{ ws: app, sessionId: "picky" }]);
   });
 });

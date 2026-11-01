@@ -431,8 +431,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return .refused(next: .appUnavailable, detail: "Picky is shutting down.") }
             return await self.deviceControlCoordinator.handle(event)
         }
-        hudAgentClientRouter.deviceControlCancelHandler = { [weak self] requestID in
-            self?.deviceControlCoordinator.cancel(requestID: requestID)
+        hudAgentClientRouter.deviceControlSignalHandler = { [weak self] signal in
+            self?.deviceControlCoordinator.handle(signal)
         }
         // Guide mode and device control never run together: the guide stays out while a run is active,
         // and a run with input is refused while a guide is up.

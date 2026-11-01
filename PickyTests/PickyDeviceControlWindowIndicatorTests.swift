@@ -149,27 +149,34 @@ struct PickyDeviceControlWindowIndicatorTests {
         private(set) var runMarks: [(windowID: Int, operatorInfo: PickyDeviceControlOperator)] = []
         private(set) var timedMarks: [(windowID: Int, operatorInfo: PickyDeviceControlOperator, duration: TimeInterval)] = []
         private(set) var runEnds = 0
+        /// How long each ended run's marks were left waiting for the caller's next run; nil when they went at once.
+        private(set) var waits: [TimeInterval?] = []
+        private(set) var waitEnds = 0
         func showForRun(windowID: Int, operatorInfo: PickyDeviceControlOperator) { runMarks.append((windowID, operatorInfo)) }
         func show(windowID: Int, operatorInfo: PickyDeviceControlOperator, for duration: TimeInterval) {
             timedMarks.append((windowID, operatorInfo, duration))
         }
-        func endRun() { runEnds += 1 }
+        func endRun(waitingFor duration: TimeInterval?) { runEnds += 1; waits.append(duration) }
+        func endWaiting() { waitEnds += 1 }
     }
 
     @MainActor final class Rig {
         let activity = PickyMainAgentActivityStore()
         let indicator = FakeIndicator()
         var windows: [PickyDeviceControlTabWindowMatch.Window] = []
+        var enabled = false
         lazy var presenter = PickyDeviceControlPresenter(
             activity: activity,
             mascot: PickyDeviceControlMascotBridge(),
             indicator: indicator,
             mainAgentName: { "Momo" },
             environment: PickyDeviceControlPresenterEnvironment(
-                isEnabled: { false },
+                isEnabled: { [unowned self] in enabled },
                 sleep: { _ in },
                 titledWindows: { [unowned self] _ in windows },
-                tabMarkDuration: .seconds(4)
+                tabMarkDuration: .seconds(4),
+                waitLimit: .seconds(12),
+                watchWindows: { _, _ in {} }
             )
         )
     }
@@ -178,13 +185,28 @@ struct PickyDeviceControlWindowIndicatorTests {
 
     @Test func aRunMarksEachWindowItOperatesUnderTheCallerAndTheMarksGoWhenTheRunEnds() {
         let rig = Rig()
-        rig.presenter.runStarted(appName: nil, totalSteps: 2)
+        rig.presenter.runStarted(caller: .init(surface: .cli, origin: .desktop, sessionId: "picky"))
         rig.presenter.operating(windowID: 41, caller: .init(surface: .cli, origin: .desktop, sessionId: "picky"))
         #expect(rig.indicator.runMarks.map(\.windowID) == [41])
         #expect(rig.indicator.runMarks.first?.operatorInfo == .init(kind: .mainAgent, name: "Momo"))
         #expect(rig.indicator.runEnds == 0)
-        rig.presenter.runEnded()
+        rig.presenter.runEnded(awaitsNextRun: false)
         #expect(rig.indicator.runEnds == 1)
+        #expect(rig.indicator.waits == [nil])
+    }
+
+    @Test func aCompletedRunLeavesItsMarksWaitingUntilTheCallersTurnEnds() {
+        let rig = Rig()
+        rig.enabled = true
+        rig.presenter.runStarted(caller: pickle)
+        rig.presenter.operating(windowID: 41, caller: pickle)
+        rig.presenter.runEnded(awaitsNextRun: true)
+        #expect(rig.indicator.waits == [12])
+        #expect(rig.indicator.waitEnds == 0)
+
+        rig.presenter.callerTurnEnded(sessionID: "s-1")
+        #expect(rig.indicator.waitEnds == 1)
+        #expect(rig.indicator.waits == [12, nil])
     }
 
     @Test func aChromeCommandOnTheFrontTabMarksItsWindowForAMomentAndSaysChromeIsOperated() async {
@@ -220,7 +242,8 @@ struct PickyDeviceControlWindowIndicatorTests {
     @Test func aChromeCommandDuringANativeRunMarksItsWindowButLeavesTheRunsChip() async {
         let rig = Rig()
         rig.windows = [.init(windowID: 9, title: "Roadmap")]
-        rig.presenter.runStarted(appName: "TextEdit", totalSteps: 3)
+        rig.presenter.runStarted(caller: pickle)
+        rig.presenter.stepStarted(appName: "TextEdit")
         let runChip = rig.activity.deviceControl
         rig.presenter.tabOperated(bundleID: "com.google.Chrome", appName: "Google Chrome", pageTitle: "Roadmap", caller: pickle)
         #expect(rig.indicator.timedMarks.map(\.windowID) == [9])

@@ -1826,11 +1826,11 @@ export class SessionSupervisor extends EventEmitter {
     // `agent_start` normalizes to this status event; once Pi starts a new agent cycle the
     // queued follow-up is no longer the stalled state this detector tracks.
     if (event.status === "running" && event.summary === "Agent started") this.followUpLifecycleDiagnostics.clearFollowUpStalls(sessionId);
+    // The turn ended or stopped to wait for the user: no further device control step is coming for now (design 8.12).
+    if (["completed", "failed", "cancelled", "waiting_for_input", "blocked"].includes(event.status)) this.emit("sessionTurnEnded", sessionId);
     if (event.noTurnRan && ["completed", "failed", "cancelled"].includes(event.status)) {
       const wasPendingReload = this.pendingResourceReloadSessionIDs.delete(sessionId);
-      if (wasPendingReload && event.status === "completed" && !event.preserveSessionState) {
-        this.emit("resourcesReloaded", sessionId);
-      }
+      if (wasPendingReload && event.status === "completed" && !event.preserveSessionState) this.emit("resourcesReloaded", sessionId);
     }
   }
 

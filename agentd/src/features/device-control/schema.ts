@@ -184,6 +184,11 @@ export const deviceControlEventSchemas = [
     type: z.literal("deviceControlCancelled"),
     requestId: z.string().min(1),
   }),
+  // The caller session's turn ended, so no next step is coming: the app stops showing the window as waiting for one.
+  EventBaseSchema.extend({
+    type: z.literal("deviceControlTurnEnded"),
+    sessionId: z.string().min(1),
+  }),
   EventBaseSchema.extend({
     type: z.literal("deviceControlResult"),
     commandId: z.string().min(1),

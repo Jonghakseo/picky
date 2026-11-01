@@ -7,6 +7,7 @@ const at = "2026-01-01T00:00:00.000Z";
 const u = (id: string, text: string): PickySessionMessage => ({ id, kind: "user_text", createdAt: at, originatedBy: "user", text });
 const a = (id: string, text: string): PickySessionMessage => ({ id, kind: "agent_text", createdAt: at, text });
 const bu = (text: string): RewindBranchMessage => ({ role: "user", text });
+const card = (id: string): PickySessionMessage => ({ id, kind: "system", createdAt: at, text: "Context card" });
 const ba = (text: string): RewindBranchMessage => ({ role: "assistant", text });
 
 describe("rewindRemovedMessageIds", () => {
@@ -35,5 +36,32 @@ describe("rewindRemovedMessageIds", () => {
 
   it("removes nothing when the last branch message is not in the journal", () => {
     expect(rewindRemovedMessageIds(repeated, [bu("continue"), ba("never journaled")])).toEqual([]);
+  });
+
+  describe("when no branch message is in the journal (only branch-only entries such as a kickoff remain)", () => {
+    it("removes the first user message and everything after it, keeping the cards before it", () => {
+      const journal = [card("c1"), u("u1", "hi"), a("a1", "hello"), u("u2", "more")];
+      expect(rewindRemovedMessageIds(journal, [bu("kickoff prompt")])).toEqual(["u1", "a1", "u2"]);
+    });
+
+    it("starts at the first agent message when no user message precedes it", () => {
+      const journal = [card("c1"), a("a1", "hello"), u("u1", "more")];
+      expect(rewindRemovedMessageIds(journal, [bu("kickoff prompt")])).toEqual(["a1", "u1"]);
+    });
+
+    it("skips user messages that did not come from the user or Pi", () => {
+      const fromMainAgent: PickySessionMessage = { ...u("x1", "from the main agent"), originatedBy: "main_agent" };
+      const journal = [fromMainAgent, u("u1", "hi")];
+      expect(rewindRemovedMessageIds(journal, [bu("kickoff prompt")])).toEqual(["u1"]);
+    });
+
+    it("removes nothing when the journal holds no conversation message", () => {
+      expect(rewindRemovedMessageIds([card("c1")], [bu("kickoff prompt")])).toEqual([]);
+    });
+  });
+
+  it("removes nothing when some branch messages matched but the last one did not", () => {
+    const journal = [card("c1"), u("u1", "hi"), a("a1", "hello")];
+    expect(rewindRemovedMessageIds(journal, [bu("hi"), ba("never journaled")])).toEqual([]);
   });
 });

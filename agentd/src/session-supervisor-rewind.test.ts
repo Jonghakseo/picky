@@ -204,6 +204,44 @@ describe("SessionSupervisor rewind", () => {
       await expect(supervisor.rewind.undo(session.id)).rejects.toThrow("no rewind to undo");
     });
 
+    it("reports no removal and registers no undo when the journal lost nothing", async () => {
+      const { runtime, supervisor, session, journal } = await twoTurns();
+      const events = rewoundEvents(supervisor);
+      const before = journal();
+      // Last branch message has no journal counterpart, so nothing is removed from the journal.
+      runtime.handle!.rewindBranches.set("entry-b", [{ role: "user", text: "A" }, { role: "assistant", text: "never journaled" }]);
+      runtime.handle!.undoRefs.set("entry-b", { markerEntryId: "marker-1", previousLeafId: "leaf-b" });
+      runtime.handle!.rewindTargets = [
+        { entryId: "entry-a", role: "user", preview: "A", imageCount: 0, status: "normal", selectable: true, previewKind: "text" },
+        { entryId: "entry-b", role: "user", preview: "B", imageCount: 0, status: "normal", selectable: true, previewKind: "text" },
+        { entryId: "entry-b-reply", role: "assistant", preview: "b", imageCount: 0, status: "normal", selectable: false, previewKind: "text" },
+      ];
+
+      await supervisor.rewind.rewindToEntry(session.id, "entry-b");
+
+      expect(journal()).toEqual(before);
+      expect(events.at(-1)).toMatchObject({ undoAvailable: false, removedMessageCount: 0 });
+      await expect(supervisor.rewind.undo(session.id)).rejects.toThrow("no rewind to undo");
+    });
+
+    it("clears the journal from the first user message when only a kickoff entry stays in the branch", async () => {
+      const { runtime, supervisor, session, journal } = await twoTurns();
+      const events = rewoundEvents(supervisor);
+      runtime.handle!.rewindBranches.set("entry-a", [{ role: "user", text: "kickoff-not-in-journal" }]);
+      runtime.handle!.undoRefs.set("entry-a", { markerEntryId: "marker-1", previousLeafId: "leaf-b" });
+      runtime.handle!.rewindTargets = [
+        { entryId: "entry-a", role: "user", preview: "A", imageCount: 0, status: "normal", selectable: true, previewKind: "text" },
+        { entryId: "entry-a-reply", role: "assistant", preview: "a", imageCount: 0, status: "normal", selectable: true, previewKind: "text" },
+        { entryId: "entry-b", role: "user", preview: "B", imageCount: 0, status: "normal", selectable: true, previewKind: "text" },
+        { entryId: "entry-b-reply", role: "assistant", preview: "b", imageCount: 0, status: "normal", selectable: false, previewKind: "text" },
+      ];
+
+      await supervisor.rewind.rewindToEntry(session.id, "entry-a");
+
+      expect(journal().filter(([kind]) => kind === "user_text" || kind === "agent_text")).toEqual([]);
+      expect(events.at(-1)).toMatchObject({ undoAvailable: true, removedMessageCount: 2 });
+    });
+
     it("refuses to rewind to the newest answer", async () => {
       const { runtime, supervisor, session, journal } = await twoTurns();
       runtime.handle!.rewindTargets = [{ entryId: "entry-b-reply", role: "assistant", preview: "b", imageCount: 0, status: "normal", selectable: false, previewKind: "text" }];

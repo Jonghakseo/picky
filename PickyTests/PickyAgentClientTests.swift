@@ -179,6 +179,22 @@ struct PickyAgentClientTests {
         #expect(rewindJSON.contains("\"entryId\":\"entry-3\"") || rewindJSON.contains("\"entryId\" : \"entry-3\""))
     }
 
+    @Test func decodesTimestampsWithAndWithoutFractionalSecondsAndWithOffsets() throws {
+        struct Stamp: Decodable { let at: Date }
+        let decoder = JSONDecoder.pickyAgentProtocolDecoder()
+        func decode(_ value: String) throws -> Date {
+            try decoder.decode(Stamp.self, from: Data("{\"at\":\"\(value)\"}".utf8)).at
+        }
+        let base = Date(timeIntervalSince1970: 1_777_593_600) // 2026-05-01T00:00:00Z
+
+        #expect(try decode("2026-05-01T00:00:00Z") == base)
+        #expect(abs(try decode("2026-05-01T00:00:00.250Z").timeIntervalSince(base) - 0.25) < 0.001)
+        #expect(try decode("2026-05-01T09:00:00+09:00") == base)
+        #expect(abs(try decode("2026-04-30T18:30:00.500-05:30").timeIntervalSince(base) - 0.5) < 0.001)
+        #expect(throws: DecodingError.self) { try decode("2026-05-01 00:00:00") }
+        #expect(throws: DecodingError.self) { try decode("not a date") }
+    }
+
     @Test func encodesAndDecodesSessionRuntimePickerProtocol() throws {
         let encoder = JSONEncoder.pickyAgentProtocolEncoder()
         let command = try encoder.encode(PickyCommandEnvelope(id: "cmd-runtime-model", type: .setSessionModel, sessionId: "session-1", provider: "openai-codex", modelId: "gpt-5.5"))

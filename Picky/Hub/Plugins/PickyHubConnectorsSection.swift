@@ -14,6 +14,10 @@ import SwiftUI
 
 struct PickyHubConnectorsSection: View {
     @ObservedObject var model: PickyHubConnectorsViewModel
+    /// Puts an example request in the main agent's conversation field. Nothing is sent.
+    var onUseExample: (String) -> Void = { _ in }
+    /// Opens the MCP servers tab with its add-server dialog.
+    var onAddMcpServer: () -> Void = {}
     @EnvironmentObject private var modalHost: PickyHubModalHost
     @Environment(\.pickyHubContentWidth) private var contentWidth
     @Environment(\.pickyAppFontScale) private var fontScale
@@ -43,9 +47,13 @@ struct PickyHubConnectorsSection: View {
                     cards: PickyConnectorID.allCases.map { .init(id: $0, presentation: model.presentation(for: $0)) },
                     columnCount: columnCount,
                     onAction: perform,
-                    onGmailConfirmation: { isOn in Task { await model.setGmailConfirmation(isOn) } }
+                    onGmailConfirmation: { isOn in Task { await model.setGmailConfirmation(isOn) } },
+                    onExample: onUseExample
                 )
             }
+
+            PickyHubUnlistedServiceCard(onAdd: onAddMcpServer)
+                .padding(.top, PickyHubTheme.Spacing.related)
         }
         .task {
             if !model.hasLoaded { await model.refresh() }
@@ -151,6 +159,7 @@ struct PickyHubConnectorCardGrid: View {
     let columnCount: Int
     let onAction: (PickyConnectorCardPresentation.Action, PickyConnectorID) -> Void
     var onGmailConfirmation: (Bool) -> Void = { _ in }
+    var onExample: (String) -> Void = { _ in }
 
     var body: some View {
         LazyVGrid(
@@ -163,7 +172,8 @@ struct PickyHubConnectorCardGrid: View {
                     id: card.id,
                     presentation: card.presentation,
                     onAction: { onAction($0, card.id) },
-                    onGmailConfirmation: onGmailConfirmation
+                    onGmailConfirmation: onGmailConfirmation,
+                    onExample: onExample
                 )
             }
         }
@@ -175,10 +185,11 @@ struct PickyHubConnectorCard: View {
     let presentation: PickyConnectorCardPresentation
     let onAction: (PickyConnectorCardPresentation.Action) -> Void
     var onGmailConfirmation: (Bool) -> Void = { _ in }
+    var onExample: (String) -> Void = { _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: PickyHubTheme.Spacing.related) {
+            HStack(alignment: .top, spacing: PickyHubTheme.Spacing.field) {
                 Text(id.monogram)
                     .pickyFont(size: 16, weight: .bold)
                     .foregroundColor(PickyHubTheme.Colors.action)
@@ -186,31 +197,36 @@ struct PickyHubConnectorCard: View {
                     .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.nav, style: .continuous).fill(PickyHubTheme.Colors.actionTint))
                     .overlay(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.nav, style: .continuous).stroke(PickyHubTheme.Colors.action.opacity(0.28), lineWidth: 1))
                     .accessibilityHidden(true)
-                Spacer(minLength: PickyHubTheme.Spacing.related)
-                if let label = presentation.stateLabel {
-                    PickyHubConnectorStateLabel(label: label)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: id.title)
+                        .pickyFont(size: PickyHubTheme.Typography.cardTitle, weight: .semibold)
+                        .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                        .accessibilityAddTraits(.isHeader)
+                    if let label = presentation.stateLabel {
+                        PickyHubConnectorStateLabel(label: label)
+                    } else {
+                        Text(verbatim: id.meta)
+                            .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                            .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
+                Spacer(minLength: 0)
             }
-            Text(verbatim: id.title)
-                .pickyFont(size: PickyHubTheme.Typography.cardTitle, weight: .semibold)
-                .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                .padding(.top, PickyHubTheme.Spacing.field)
-                .accessibilityAddTraits(.isHeader)
             Text(verbatim: id.summary)
                 .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
                 .foregroundColor(PickyHubTheme.Colors.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, PickyHubTheme.Spacing.related)
-            Text(verbatim: id.meta)
-                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
-                .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, PickyHubTheme.Spacing.related)
+                .padding(.top, PickyHubTheme.Spacing.field)
             if !presentation.services.isEmpty {
                 PickyHubWrappingHStack(spacing: 6) {
                     ForEach(presentation.services) { PickyHubBadgePill(text: $0.title) }
                 }
                 .padding(.top, PickyHubTheme.Spacing.field)
+            }
+            if let examples = presentation.examples {
+                PickyHubConnectorExamples(examples: examples, onSelect: onExample)
+                    .padding(.top, PickyHubTheme.Spacing.field)
             }
             if let confirmsGmail = presentation.gmailConfirmation {
                 gmailConfirmationRow(isOn: confirmsGmail)
@@ -224,7 +240,7 @@ struct PickyHubConnectorCard: View {
             actions.padding(.top, PickyHubTheme.Spacing.field)
         }
         .padding(PickyHubTheme.Spacing.cardInset)
-        .frame(maxWidth: .infinity, minHeight: 236, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .pickyHubCard(radius: PickyHubTheme.Radius.card)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: id.title))
@@ -287,6 +303,151 @@ struct PickyHubConnectorCard: View {
         case .cancel, .viewTools, .changeServices: .secondary
         case .disconnect: .danger
         }
+    }
+}
+
+/// Example requests under a card's summary. Connected, a row fills the main agent's conversation
+/// field. Before that the rows are a dashed preview that says what connecting adds.
+struct PickyHubConnectorExamples: View {
+    let examples: PickyConnectorCardPresentation.Examples
+    let onSelect: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(titleKey)
+                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                .accessibilityAddTraits(.isHeader)
+            VStack(spacing: 6) {
+                ForEach(examples.prompts) { prompt in
+                    if examples.isPressable {
+                        PickyHubConnectorExampleButton(text: prompt.text) { onSelect(prompt.text) }
+                    } else {
+                        PickyHubConnectorExamplePreview(text: prompt.text)
+                    }
+                }
+            }
+            .padding(.top, 8)
+        }
+    }
+
+    private var titleKey: LocalizedStringKey {
+        switch examples.availability {
+        case .usable: "hub.connectors.examples.title.connected"
+        case .afterConnecting: "hub.connectors.examples.title.connect"
+        case .afterReconnecting: "hub.connectors.examples.title.reconnect"
+        }
+    }
+}
+
+private struct PickyHubConnectorExampleRowLabel: View {
+    let text: String
+    let isPressable: Bool
+    var isHighlighted = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "text.bubble")
+                .pickyFont(size: 12, weight: .regular)
+                .foregroundColor(isPressable ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.textTertiary)
+                .accessibilityHidden(true)
+            Text(verbatim: "“\(text)”")
+                .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
+                .foregroundColor(isPressable ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textSecondary)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            if isPressable {
+                Image(systemName: "arrow.up.right")
+                    .pickyFont(size: 11, weight: .regular)
+                    .foregroundColor(isHighlighted ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.textTertiary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)
+                .fill(isPressable ? PickyHubTheme.Colors.surface : Color.clear)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)
+                .stroke(
+                    isHighlighted ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.borderSoft,
+                    style: StrokeStyle(lineWidth: 1, dash: isPressable ? [] : [3, 3])
+                )
+        )
+        .contentShape(Rectangle())
+    }
+}
+
+private struct PickyHubConnectorExampleButton: View {
+    let text: String
+    let action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isHovering = false
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        Button(action: action) {
+            PickyHubConnectorExampleRowLabel(text: text, isPressable: true, isHighlighted: isHovering)
+        }
+        .buttonStyle(PickyHubPressStyle())
+        .focused($isFocused)
+        .pickyHubFocusRing(isFocused: isFocused, cornerRadius: PickyHubTheme.Radius.control)
+        .onHover { isHovering = $0 }
+        .animation(reduceMotion ? nil : PickyHubTheme.Motion.hover, value: isHovering)
+        .accessibilityLabel(Text(L10n.t("hub.connectors.examples.accessibility", text)))
+        .accessibilityHint(Text("hub.connectors.examples.hint"))
+    }
+}
+
+/// Not a control: it explains what connecting adds, so it takes no press, focus, or hover.
+private struct PickyHubConnectorExamplePreview: View {
+    let text: String
+
+    var body: some View {
+        PickyHubConnectorExampleRowLabel(text: text, isPressable: false)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(L10n.t("hub.connectors.examples.preview.accessibility", text)))
+    }
+}
+
+/// The way in for a service the list does not include: any MCP server can be added by hand.
+struct PickyHubUnlistedServiceCard: View {
+    let onAdd: () -> Void
+
+    var body: some View {
+        HStack(alignment: .center, spacing: PickyHubTheme.Spacing.field) {
+            Image(systemName: "puzzlepiece.extension")
+                .pickyFont(size: 16, weight: .regular)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                .frame(width: 34, height: 34)
+                .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.nav, style: .continuous).fill(PickyHubTheme.Colors.surface))
+                .overlay(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.nav, style: .continuous).stroke(PickyHubTheme.Colors.border, lineWidth: 1))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("hub.connectors.more.title")
+                    .pickyFont(size: PickyHubTheme.Typography.body, weight: .semibold)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                Text("hub.connectors.more.detail")
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
+                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: PickyHubTheme.Spacing.related)
+            PickyHubButton(title: "hub.connectors.more.add", role: .secondary, systemImage: "plus", action: onAdd)
+        }
+        .padding(.horizontal, PickyHubTheme.Spacing.cardInset)
+        .padding(.vertical, PickyHubTheme.Spacing.field)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(
+            RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous)
+                .stroke(PickyHubTheme.Colors.border, style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+        )
+        .accessibilityElement(children: .contain)
     }
 }
 

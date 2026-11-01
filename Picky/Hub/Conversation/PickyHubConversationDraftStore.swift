@@ -15,6 +15,30 @@ import Foundation
 @MainActor
 final class PickyHubConversationDraftStore: ObservableObject {
     @Published var text = ""
+    /// Bumps when something outside the composer asks for the field to take focus, such as an example request.
+    @Published private(set) var focusRequest = 0
+    private var focusIsPending = false
+
+    /// Puts an example request in the field for the user to send. Never sends it. Words the
+    /// user already wrote stay: the example goes on its own line after them, and an example
+    /// that is already in the draft is not added twice.
+    func insertExample(_ example: String) {
+        let example = example.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !example.isEmpty else { return }
+        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            text = example
+        } else if !text.contains(example) {
+            text += text.hasSuffix("\n") ? example : "\n" + example
+        }
+        focusIsPending = true
+        focusRequest &+= 1
+    }
+
+    /// True once per request. A composer that mounts after the request still sees it.
+    func consumeFocusRequest() -> Bool {
+        defer { focusIsPending = false }
+        return focusIsPending
+    }
 
     /// Sends the draft through `send`. A refused send keeps the draft whole. A
     /// successful one clears it only if the user has not typed since, so words

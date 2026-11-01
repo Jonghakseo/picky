@@ -280,7 +280,7 @@ private struct PickyHubMcpStateLabel: View {
     }
 }
 
-private struct PickyHubMcpAddServerDialog: View {
+struct PickyHubMcpAddServerDialog: View {
     @ObservedObject var model: PickyHubMcpServersViewModel
     let onClose: () -> Void
     @State private var name = ""

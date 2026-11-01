@@ -191,6 +191,57 @@ struct PickyHubConnectorsTests {
         #expect(!Dialog.dropsConnectedService(connected: [], selection: [.calendar]))
     }
 
+    // MARK: - Example requests
+
+    @Test func examplesArePressableOnlyWhileTheSignInIsLive() {
+        func examples(_ status: PickyConnectorStatus, connecting: Bool = false) -> PickyConnectorCardPresentation.Examples? {
+            PickyConnectorCardPresentation.make(status, isConnecting: connecting).examples
+        }
+
+        #expect(examples(Self.status(.notion, .connected, toolCount: 3))?.isPressable == true)
+        #expect(examples(Self.status(.google, .connected, granted: ["calendar", "docs"]))?.isPressable == true)
+        #expect(examples(Self.status(.google, .partial, granted: ["calendar"], requested: ["calendar", "gmail"]))?.isPressable == true)
+        // Before connecting, while waiting for the browser, and after the sign-in expired they only explain.
+        #expect(examples(Self.status(.notion, .disconnected))?.availability == .afterConnecting)
+        #expect(examples(Self.status(.google, .disconnected), connecting: true)?.availability == .afterConnecting)
+        #expect(examples(Self.status(.google, .needsReauth, granted: ["calendar"]))?.availability == .afterReconnecting)
+        for status in [Self.status(.notion, .disconnected), Self.status(.google, .needsReauth)] {
+            #expect(examples(status)?.isPressable == false)
+        }
+        // A build that cannot connect has nothing to preview.
+        #expect(examples(Self.status(.google, .unavailable, reason: "clientNotConfigured")) == nil)
+    }
+
+    @Test func googleExamplesNeverAskForSomethingTheUserDidNotAllow() {
+        func keys(_ granted: [String]) -> [String] {
+            let status = Self.status(.google, .connected, granted: granted)
+            return PickyConnectorCardPresentation.make(status, isConnecting: false).examples?.prompts.map(\.key) ?? []
+        }
+
+        #expect(keys(["calendar", "docs", "drive", "gmail"]) == [
+            "hub.connectors.example.google.calendarDocs",
+            "hub.connectors.example.google.sheetReport",
+        ])
+        // No documents or sheets: the sheet and document examples drop out.
+        #expect(keys(["calendar", "gmail"]) == [
+            "hub.connectors.example.google.freeTime",
+            "hub.connectors.example.google.createEvent",
+        ])
+        #expect(keys(["gmail"]) == ["hub.connectors.example.google.gmailReplies"])
+        #expect(keys(["drive"]) == ["hub.connectors.example.google.driveSave"])
+        #expect(keys([]).isEmpty)
+    }
+
+    @Test func theServicesTabCountsOnlyServicesThatAreSignedIn() async {
+        let client = ConnectorFakeClient(statuses: [
+            Self.status(.notion, .connected, toolCount: 3),
+            Self.status(.google, .needsReauth, account: "me@example.com"),
+        ])
+        let model = PickyHubConnectorsViewModel(client: client)
+        await model.refresh()
+        #expect(model.connectedCount == 1)
+    }
+
     @Test func aFailedOperationShowsItsMessageInsteadOfTheStateNotice() {
         let card = PickyConnectorCardPresentation.make(Self.status(.notion, .needsReauth), isConnecting: false, feedbackError: "boom")
 

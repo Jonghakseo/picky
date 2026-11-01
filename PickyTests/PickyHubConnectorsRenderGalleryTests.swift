@@ -89,6 +89,7 @@ struct PickyHubConnectorsRenderGalleryTests {
         var body: some View {
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
                 PickyHubPageHeader(title: PickyHubPage.plugins.titleKey, subtitle: "hub.page.plugins.subtitle")
+                chips
                 Text("hub.connectors.intro")
                     .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
                     .foregroundColor(PickyHubTheme.Colors.textSecondary)
@@ -98,7 +99,22 @@ struct PickyHubConnectorsRenderGalleryTests {
                     columnCount: columnCount,
                     onAction: { _, _ in }
                 )
+                PickyHubUnlistedServiceCard(onAdd: {})
+                    .padding(.top, PickyHubTheme.Spacing.related)
             }
+        }
+
+        /// The tab row, with the count the page shows on Services.
+        private var chips: some View {
+            let connected = statuses.filter { $0.state == .connected || $0.state == .partial }.count
+            return PickyHubWrappingHStack(spacing: PickyHubTheme.Spacing.related) {
+                PickyHubPluginCategoryChip(title: "hub.plugins.section.services", isSelected: true, badgeCount: connected > 0 ? connected : nil, action: {})
+                PickyHubPluginCategoryChip(title: "hub.plugins.section.extensions", isSelected: false, action: {})
+                PickyHubPluginCategoryChip(title: "hub.plugins.section.skills", isSelected: false, action: {})
+                PickyHubPluginCategoryChip(title: "hub.plugins.section.mcp", isSelected: false, action: {})
+                PickyHubPluginCategoryChip(title: "hub.plugins.section.memory", isSelected: false, action: {})
+            }
+            .padding(.bottom, PickyHubTheme.Spacing.related)
         }
     }
 

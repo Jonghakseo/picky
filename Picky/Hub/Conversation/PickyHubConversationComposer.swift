@@ -68,6 +68,17 @@ struct PickyHubConversationComposer: View {
         .frame(maxWidth: .infinity)
         .background(PickyHubTheme.Colors.canvas)
         .overlay(alignment: .top) { Divider().overlay(PickyHubTheme.Colors.borderSoft) }
+        .onAppear { takeRequestedFocus() }
+        .onChange(of: draftStore.focusRequest) { _, _ in takeRequestedFocus() }
+    }
+
+    /// A request can arrive in the same update that selects this page, while it is still hidden, so focus waits one turn.
+    private func takeRequestedFocus() {
+        guard draftStore.consumeFocusRequest() else { return }
+        Task { @MainActor in
+            await Task.yield()
+            composerFocused = true
+        }
     }
 
     /// Round arrow inside the field. It keeps the word "Send" as its accessibility

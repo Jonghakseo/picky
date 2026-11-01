@@ -386,6 +386,58 @@ struct PickyHubOnboardingConversationTests {
         #expect(draft.text == "  \n ")
     }
 
+    // MARK: - Example requests
+
+    @Test func anExampleFillsAnEmptyFieldAndIsNeverSent() async {
+        let draft = PickyHubConversationDraftStore()
+        let focusBefore = draft.focusRequest
+
+        draft.insertExample("지난주 회의록에서 내가 맡은 일만 모아 줘")
+
+        #expect(draft.text == "지난주 회의록에서 내가 맡은 일만 모아 줘")
+        #expect(draft.focusRequest != focusBefore)
+        #expect(draft.consumeFocusRequest())
+        #expect(!draft.consumeFocusRequest())
+        // Only the user's own submit sends it.
+        var sent: [String] = []
+        #expect(await draft.submit(using: { sent.append($0); return true }))
+        #expect(sent == ["지난주 회의록에서 내가 맡은 일만 모아 줘"])
+    }
+
+    @Test func anExampleKeepsWhatTheUserAlreadyTypedAndIsNotAddedTwice() {
+        let draft = PickyHubConversationDraftStore()
+        draft.text = "먼저 이 파일부터 봐 줘"
+
+        draft.insertExample("이 시트 숫자로 주간 보고 초안 써 줘")
+        #expect(draft.text == "먼저 이 파일부터 봐 줘\n이 시트 숫자로 주간 보고 초안 써 줘")
+
+        draft.insertExample("이 시트 숫자로 주간 보고 초안 써 줘")
+        #expect(draft.text == "먼저 이 파일부터 봐 줘\n이 시트 숫자로 주간 보고 초안 써 줘")
+
+        draft.text = "메모\n"
+        draft.insertExample("내일 일정 정리해 줘")
+        #expect(draft.text == "메모\n내일 일정 정리해 줘")
+
+        // A field holding only blanks counts as empty.
+        draft.text = "  \n "
+        draft.insertExample("내일 일정 정리해 줘")
+        #expect(draft.text == "내일 일정 정리해 줘")
+    }
+
+    @Test func pressingAServiceExampleShowsTheConversationWithTheTextReadyAndSendsNothing() throws {
+        let fixture = try PickyHubRenderGalleryFixture()
+        defer { fixture.removeTemporaryState() }
+        let dependencies = fixture.dependencies
+        dependencies.navigator.selectedPage = .plugins
+
+        dependencies.fillConversation(withExample: "이 대화 내용을 Notion 새 페이지로 정리해 줘")
+
+        #expect(dependencies.navigator.selectedPage == .conversation)
+        #expect(dependencies.conversationDraft.text == "이 대화 내용을 Notion 새 페이지로 정리해 줘")
+        #expect(!dependencies.companionManager.isSendingDirectMessage)
+        #expect(dependencies.companionManager.directMessageError == nil)
+    }
+
     // MARK: - Fixtures
 
     private func messages(_ roles: PickyMainAgentMessage.Role...) -> [PickyMainAgentMessage] {

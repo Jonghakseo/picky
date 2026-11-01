@@ -61,6 +61,11 @@ final class PickyHubConnectorsViewModel: ObservableObject {
         eventTask?.cancel()
     }
 
+    /// Services whose sign-in works now, for the count on the Services tab. An expired sign-in is not counted.
+    var connectedCount: Int {
+        connectors.filter { $0.state == .connected || $0.state == .partial }.count
+    }
+
     func status(of id: PickyConnectorID) -> PickyConnectorStatus {
         connectors.first { $0.id == id } ?? PickyConnectorStatus(id: id, state: .disconnected)
     }

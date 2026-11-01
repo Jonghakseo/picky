@@ -48,11 +48,12 @@ extension EnvironmentValues {
 }
 
 private struct PickyHubSelectableTextModifier: ViewModifier {
+    let isSelectable: Bool
     @Environment(\.pickyHubTextSelectionEnabled) private var isEnabled
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if isEnabled {
+        if isEnabled && isSelectable {
             content.textSelection(.enabled)
         } else {
             content
@@ -63,8 +64,11 @@ private struct PickyHubSelectableTextModifier: ViewModifier {
 extension View {
     /// Marks read-only body, path, error, or statistics text as selectable when
     /// rendered inside the Hub without changing control-label interaction.
-    func pickyHubSelectableText() -> some View {
-        modifier(PickyHubSelectableTextModifier())
+    ///
+    /// Each selectable `Text` is backed by its own AppKit view, so text in rows
+    /// that mount while scrolling pass `false` unless it is worth copying.
+    func pickyHubSelectableText(_ isSelectable: Bool = true) -> some View {
+        modifier(PickyHubSelectableTextModifier(isSelectable: isSelectable))
     }
 }
 

@@ -25,7 +25,6 @@ struct PickyHubStatisticsRhythmTab: View {
                     .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)
                     .multilineTextAlignment(.trailing)
-                    .pickyHubSelectableText()
             }
             .padding(.top, PickyHubTheme.Layout.sectionSpacing)
             PickyHubStatisticsFilterCard()
@@ -224,7 +223,6 @@ private struct PickyHubActivityCalendarCard: View {
                     .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)
                     .lineLimit(1)
-                    .pickyHubSelectableText()
             }
             grid(activity)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -477,7 +475,6 @@ private struct PickyHubWorkDistribution: View {
                             .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
                             .foregroundColor(PickyHubTheme.Colors.textPrimary)
                             .frame(width: 112, alignment: .leading)
-                            .pickyHubSelectableText()
                         GeometryReader { proxy in
                             RoundedRectangle(cornerRadius: PickyHubTheme.Radius.pill, style: .continuous)
                                 .fill(PickyHubTheme.Colors.barTrack)
@@ -511,7 +508,9 @@ private struct PickyHubPickleRecordsTable: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PickyHubSubsectionTitle(title: "hub.stats.work.records.title")
-            ScrollView([.horizontal, .vertical], showsIndicators: true) {
+            // Its own hosting view: otherwise each page scroll frame re-runs
+            // the lazy table's layout from the enclosing page scroll view.
+            PickyHubIsolatedHost(content: ScrollView([.horizontal, .vertical], showsIndicators: true) {
                 // A bounded vertical viewport is required: a horizontal-only
                 // scroll view measures every lazy row to find its own height.
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
@@ -551,14 +550,13 @@ private struct PickyHubPickleRecordsTable: View {
                 .onGeometryChange(for: CGFloat.self) { proxy in
                     min(proxy.size.height, PickyHubTheme.Layout.tableViewportMaxHeight)
                 } action: { viewportHeight = $0 }
-            }
+            })
             .frame(height: viewportHeight)
             .clipShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous))
             .pickyHubCard(radius: PickyHubTheme.Radius.card)
             Text("hub.stats.work.records.caption")
                 .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                 .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                .pickyHubSelectableText()
                 .padding(.top, PickyHubTheme.Spacing.related)
         }
     }
@@ -580,7 +578,7 @@ private struct PickyHubPickleRecordsTable: View {
             .monospacedDigit()
             .frame(width: width, alignment: number ? .trailing : .leading)
             .frame(minHeight: 48)
-            .pickyHubSelectableText()
+            .pickyHubSelectableText(primary)
             .help(value)
     }
 }

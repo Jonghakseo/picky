@@ -497,6 +497,18 @@ The nested hosting view receives the enclosing environment through
 objects. The page cross-fade is now an AppKit alpha animation that follows
 the root's transaction, so Reduce Motion still disables it.
 
+Follow-up on the statistics page. Every selectable `Text` is backed by an
+AppKit view, and the work-record table mounted six of them per row as rows
+scrolled into view (139 on the page). The table's lazy stack also re-ran its
+layout from the enclosing page scroll view on every page scroll frame. Table
+rows now keep selection only in the first column, labels and captions are
+plain text, and both tables render their scroll area in an isolated hosting
+view (`PickyHubIsolatedHost`, shared with the retained page host). In the same
+probe, scrolling inside the work table went from 3.3-4.0 ms to 1.2-1.3 ms per
+step (p95 7.3-8.9 to 3.0 ms), and the page scroll from 1.8 ms to 1.3 ms
+(p50 1.3 to 0.87 ms), close to the page with the table replaced by a blank
+block of the same height.
+
 ## Case study: 2026-10 Hub settings entry
 
 A Time Profiler attach to a running dev-signed build (2026-10-28, macOS

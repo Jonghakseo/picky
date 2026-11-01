@@ -80,7 +80,8 @@ struct PickyDeviceControlPresenterTests {
     )
 
     /// Starts `approach` and waits until the mascot has been sent.
-    private func startApproach(_ rig: Rig) async -> Task<Void, Never> {
+    private func startApproach(_ rig: Rig, to target: PickyDeviceControlMascotTarget? = nil) async -> Task<Void, Never> {
+        let target = target ?? self.target
         let task = Task { await rig.presenter.approach(target) }
         while rig.requestedTarget == nil { await Task.yield() }
         return task
@@ -204,11 +205,11 @@ struct PickyDeviceControlPresenterTests {
     private let otherPickle = PickyDeviceControlCaller(surface: .cli, origin: .desktop, sessionId: "pickle-2", label: "Other")
 
     /// One completed run of `caller` that sent input to the target's window, with the mascot landed on the element.
-    private func completeRun(_ rig: Rig, caller: PickyDeviceControlCaller) async {
+    private func completeRun(_ rig: Rig, caller: PickyDeviceControlCaller, target: PickyDeviceControlMascotTarget? = nil) async {
         rig.presenter.runStarted(caller: caller)
         rig.presenter.stepStarted(appName: "Fixture")
         rig.presenter.operating(windowID: 77, caller: caller)
-        let flight = await startApproach(rig)
+        let flight = await startApproach(rig, to: target)
         let pointer = try? #require(rig.requestedTarget)
         if let pointer { rig.bridge.arrived(pointerID: pointer.id) }
         await flight.value
@@ -229,6 +230,21 @@ struct PickyDeviceControlPresenterTests {
         #expect(parked.screenLocation.x > landing.screenLocation.x && parked.screenLocation.y < landing.screenLocation.y)
         #expect(rig.activity.deviceControl == PickyDeviceControlActivity(appName: "Fixture", isWaiting: true))
         #expect(rig.activity.deviceControl?.chipModel.detail == nil)
+    }
+
+    @Test func aRunThatEndedOnAWindowPointStillLetsOtherPointersTakeTheMascotWhileWaiting() async throws {
+        let rig = Rig()
+        // A step on the window itself (`key`, `menu`) flies the mascot to a point on the window's edge, not to an element.
+        let windowStep = PickyDeviceControlMascotTarget(element: nil, window: target.window, windowID: 77)
+        await completeRun(rig, caller: pickle, target: windowStep)
+
+        let landing = try #require(rig.requestedTarget)
+        #expect(landing.source == .deviceControl)
+        // The mascot waits with a pointer that annotations and narration may replace (`deviceControlHoldsPointer`).
+        let parked = try #require(rig.parkedTarget)
+        #expect(parked.source == .deviceControlWaiting)
+        #expect(parked.screenLocation == landing.screenLocation)
+        #expect(!rig.wasReleased)
     }
 
     @Test func theCallersTurnEndingEndsTheWaitAndAnotherSessionsDoesNot() async throws {

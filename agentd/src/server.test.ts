@@ -350,8 +350,17 @@ describe("AgentdServer", () => {
   it("rewinds to an answer, reports that it can be undone, and undoes it over the wire", async () => {
     const session = await supervisor.create(context("rewind undo wire"));
     await waitUntil(() => supervisor.get(session.id)?.status === "running");
-    const first = runtime.handle?.appendMockTurn("First request", "First response");
-    runtime.handle?.appendMockTurn("Second request", "Second response");
+    // Rewind compares Pi's branch with the HUD journal, so each mock turn is journaled too.
+    const turns: Array<{ userEntryId: string; assistantEntryId: string }> = [];
+    for (const [request, response] of [["First request", "First response"], ["Second request", "Second response"]] as const) {
+      const turn = runtime.handle?.appendMockTurn(request, response);
+      if (turn) turns.push(turn);
+      runtime.handle?.emit({ type: "input_message", role: "user", text: request, originatedBy: "user" });
+      runtime.handle?.emit({ type: "assistant_delta", delta: response });
+      runtime.handle?.emit({ type: "status", status: "completed", summary: "Completed", finalAnswer: response });
+      await waitUntil(() => (supervisor.get(session.id)?.messages ?? []).some((message) => message.kind === "agent_text" && message.text === response));
+    }
+    const first = turns[0];
     if (!first) throw new Error("Mock runtime did not create rewind targets");
 
     const { ws } = await connectWithHello();

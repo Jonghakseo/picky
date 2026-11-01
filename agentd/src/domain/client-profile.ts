@@ -29,6 +29,7 @@ export const DESKTOP_BRIDGE_CAPABILITIES: readonly string[] = [
   "settingsControl",
   "debugControl",
   "deviceControl",
+  "feedback",
 ];
 
 /**

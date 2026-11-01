@@ -5,6 +5,7 @@ import { readCliCallerContext } from "./cli/caller-context.js";
 import { awaitTerminalAfterAck, matchExternalEntryAck, matchMainReplyForContext, printAck, printWaitResult, type ExternalEntryAck } from "./cli/external-entry.js";
 import { PickyCliExitError, resolveCwdOption, runPickleCreate, type PickleCreateOptions } from "./cli/pickle-create-cli.js";
 import { DEVICE_EXIT, DeviceControlInputError, executeDeviceRun, executeDeviceStatus, loadDeviceRunInput, snapshotRunInput } from "./cli/device-control-cli.js";
+import { buildFeedbackCommand, FEEDBACK_DIAGNOSTICS_OPTIONS, FeedbackInputError, readFeedbackStdin } from "./cli/feedback-cli.js";
 import { CHROME_COMMANDS, ChromeCommandError, chromeErrorExitCode, executeChromeCommand } from "./cli/chrome-cli.js";
 import { sendCommand, sendCommandAndWaitForReply, PickyCliConnectionError, PickyCliServerError, PickyCliTimeoutError } from "./cli/ws-client.js";
 import { sliceUtf16Safe } from "./domain/safe-truncate.js";
@@ -138,6 +139,7 @@ Examples:
   $ picky alarm-list
   $ picky alarm-cancel --label leave
   $ picky settings-list
+  $ picky feedback "Dock stopped updating after a Pickle finished" --attach ~/Desktop/dock.png
   $ picky settings-set hud.dockVisible toggle
   $ picky settings-set cursor.visible off
   $ picky mcp-list
@@ -762,6 +764,46 @@ program
         matchEvent: matchPickySettingsAck,
       });
       printPickySettingsResult("set", ack, options.json);
+    });
+  });
+
+program
+  .command("feedback [message]")
+  .description("Send a bug report, idea, or other feedback to the Picky team, the same way as the feedback form in Picky's menu bar panel. Picky stores it and sends it in the background, retrying if the network is down.")
+  .addOption(new Option("--category <category>", "What kind of feedback").choices(["bug", "idea", "other"]).default("bug"))
+  .addOption(new Option("--diagnostics <scope>", "Diagnostics to attach: off, logs (recent Picky logs), or full (logs plus sanitized settings)").choices([...FEEDBACK_DIAGNOSTICS_OPTIONS]).default("logs"))
+  .option("--attach <path>", "Attach a file such as a screenshot or screen recording; repeat for more (up to 5)", (value: string, previous: string[] = []) => [...previous, value])
+  .option("--stdin", "Read the report from standard input instead of the argument")
+  .option("--json", "Emit the raw acknowledgement JSON to stdout")
+  .addHelpText("after", `
+Examples:
+  $ picky feedback "The dock stopped updating after the Pickle finished."
+  $ picky feedback --category idea "Let me pin a Pickle to the top of the dock"
+  $ picky feedback --stdin --attach ./screenshot.png <<'EOF'
+  What happened: ...
+  Expected: ...
+  EOF
+`)
+  .action(async (message: string | undefined, options: { category: string; diagnostics: string; attach?: string[]; stdin?: boolean; json?: boolean }) => {
+    await runWithErrorHandling(async () => {
+      let fields;
+      try {
+        fields = buildFeedbackCommand(message, options.stdin ? await readFeedbackStdin() : undefined, options, process.cwd());
+      } catch (error) {
+        if (error instanceof FeedbackInputError) fail(error.message, 64);
+        throw error;
+      }
+      const connection = await loadCliConnection();
+      const ack = await sendCommand(connection, { ...fields, ...callerFields }, {
+        // The app answers once the report and copies of its files are stored, which can take a while for large recordings.
+        timeoutMs: 130_000,
+        matchEvent: (event, commandId) => event.type === "feedbackSubmissionAck" && event.commandId === commandId ? event : null,
+      });
+      if (options.json) {
+        process.stdout.write(`${JSON.stringify({ schemaVersion: 1, feedbackId: ack.feedbackId }, null, 2)}\n`);
+        return;
+      }
+      process.stdout.write(`Feedback saved (${ack.feedbackId}). Picky sends it in the background; its status shows in the feedback form of the menu bar panel.\n`);
     });
   });
 

@@ -1,0 +1,7 @@
+{
+  "id": "cmd-complete-feedback",
+  "protocolVersion": "2026-08-25",
+  "type": "completeFeedbackSubmission",
+  "requestId": "feedback-1",
+  "feedbackId": "6F9619FF-8B86-D011-B42D-00C04FC964FF"
+}

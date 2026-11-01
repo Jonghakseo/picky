@@ -94,11 +94,7 @@ struct CompanionPanelFeedbackView: View {
 
     private let isConfigured = PickyFeedbackConfiguration.isConfigured
 
-    private enum MediaAttachmentPolicy {
-        static let maxCount = 5
-        static let maxFileBytes = 100 * 1_024 * 1_024
-        static let maxTotalBytes = 250 * 1_024 * 1_024
-    }
+    private typealias MediaAttachmentPolicy = PickyFeedbackMediaAttachmentLimits
 
     private enum MediaAttachmentKind: Equatable, Sendable {
         case image

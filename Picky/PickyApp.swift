@@ -422,6 +422,12 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         wireExternalEntryProvider(on: hudAgentClientRouter)
         wirePushToTalkControlHandler(on: hudAgentClientRouter)
         wirePickySettingsControlHandler(on: hudAgentClientRouter)
+        // `picky feedback` lands in the same outbox as the feedback form.
+        let feedbackResponder = PickyFeedbackCLIResponder(
+            submitter: PickyFeedbackExternalSubmitter(enqueue: { try await PickyFeedbackOutboxCenter.shared.enqueue($0) }),
+            send: { [weak router = hudAgentClientRouter] in try await router?.send($0) }
+        )
+        hudAgentClientRouter.feedbackSubmissionRequests = { feedbackResponder.answer($0) }
         hudAgentClientRouter.deviceControlHandler = { [weak self] event in
             guard let self else { return .refused(next: .appUnavailable, detail: "Picky is shutting down.") }
             return await self.deviceControlCoordinator.handle(event)

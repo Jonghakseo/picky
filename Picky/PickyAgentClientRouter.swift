@@ -165,7 +165,7 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
     /// Applies a local CLI settings request through app-owned settings stores.
     /// The router only owns the request/reply transport; policy and persistence
     /// remain in the app composition root.
-    var pickySettingsControlHandler: ((PickySettingsRequest) async throws -> JSONValue)?
+    var pickySettingsControlHandler: ((PickySettingsRequest) async throws -> JSONValue)?, feedbackSubmissionRequests: ((PickyFeedbackSubmissionRequest) -> Void)? // the second: `picky feedback`, answered by `PickyFeedbackCLIResponder`
 
     /// Runs a device control request in the app's executor (`Picky/DeviceControl/`). Nil during boot: the request ends as refused.
     var deviceControlHandler: ((PickyDeviceControlRequestedEvent) async -> PickyDeviceControlRunResult)?
@@ -527,6 +527,7 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
                             await self?.handlePickySettingsRequest(request)
                         }
                         continue
+                    case .feedbackSubmissionRequested(let request): self.feedbackSubmissionRequests?(request); continue
                     case .deviceControlRequested(let event):
                         Task { @MainActor [weak self] in await self?.handleDeviceControlRequest(event) }
                         continue
@@ -565,7 +566,7 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
     func registerAppCapabilities(on client: PickyAgentClient) async {
         let ownerKey = Self.connectionKey
         // `debugControl` carries `picky-debug` app actions and trace publication.
-        var capabilities = ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "deviceControl"]
+        var capabilities = ["externalEntry", "pushToTalkControl", "settingsControl", "debugControl", "deviceControl", "feedback"]
         if supportsSessionProjectionV2 {
             capabilities.append(contentsOf: ["sessionProjectionV2", "dockLayout", "pickleFolders", "repository"]) // the Host sends its dock layout and Pickle folders before the first session frame, to a client that asks; `repository` lets it answer git questions
         }

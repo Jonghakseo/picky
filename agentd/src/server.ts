@@ -41,6 +41,8 @@ import type { RuntimeAutoRetry } from "./runtime/types.js";
 import { SettingsControlBroker, SettingsControlError } from "./features/settings/settings-control-broker.js";
 import { settingsCommandHandlers } from "./features/settings/handlers.js";
 import { DeviceControlBroker } from "./features/device-control/device-control-broker.js";
+import { FeedbackBroker, FeedbackSubmissionError } from "./features/feedback/feedback-broker.js";
+import { feedbackCommandHandlers } from "./features/feedback/handlers.js";
 import { deviceControlCommandHandlers } from "./features/device-control/handlers.js";
 import { mainQuestionCommandHandlers } from "./features/device-control/main-question-handlers.js";
 import { coreSettingsCommandHandlers } from "./features/core-settings/handlers.js";
@@ -164,7 +166,7 @@ const APP_PUSH_TO_TALK_CONTROL_TIMEOUT = "Picky app push-to-talk control timed o
 const PUSH_TO_TALK_CONTROL_TIMEOUT_MS = 2_000;
 /** The error code a failed command reaches the client with: the error's own for the typed failures, `bad_message` for anything else. */
 function protocolErrorCode(error: unknown): string {
-  const coded = error instanceof RuntimeReleaseCommitFailure || error instanceof SettingsControlError || error instanceof DebugControlError || error instanceof PiModelScopeConflictError
+  const coded = error instanceof RuntimeReleaseCommitFailure || error instanceof SettingsControlError || error instanceof DebugControlError || error instanceof FeedbackSubmissionError || error instanceof PiModelScopeConflictError
     || error instanceof ControlFailure || error instanceof SessionQueueCommandError || error instanceof SessionInputUnavailableError
     || error instanceof ChildSessionRuntimeRefused || error instanceof ExtensionUiQuestionExpired || error instanceof NothingToStopError || error instanceof SessionLeaseLentError;
   return coded ? error.code : "bad_message";
@@ -197,6 +199,7 @@ export class AgentdServer {
   private readonly coreSettings?: CoreSettingsService;
   private readonly debugControl: DebugControlBroker;
   private readonly deviceControl: DeviceControlBroker;
+  private readonly feedback: FeedbackBroker;
   /** Process-wide so instrumentation deep in the main-agent path can record without a socket. */
   private readonly debugTraceRing = sharedDebugTraceRing();
   private readonly hubStatistics: HubStatisticsBroker;
@@ -266,6 +269,10 @@ export class AgentdServer {
     });
     this.deviceControl = new DeviceControlBroker({
       firstDeviceControlApp: () => this.firstClientWithCapability("deviceControl"),
+      send: (ws, event) => { this.send(ws, event); },
+    });
+    this.feedback = new FeedbackBroker({
+      firstFeedbackApp: () => this.firstClientWithCapability("feedback"),
       send: (ws, event) => { this.send(ws, event); },
     });
   }
@@ -476,6 +483,7 @@ export class AgentdServer {
     this.settingsControl.rejectAll();
     this.debugControl.rejectAll();
     this.deviceControl.rejectAll();
+    this.feedback.rejectAll();
     for (const client of this.clients) client.close();
     this.mcpConfigWatcher?.stop();
     await this.packageOperations.stop();
@@ -577,6 +585,7 @@ export class AgentdServer {
       this.settingsControl.rejectForApp(ws);
       this.debugControl.rejectForApp(ws);
       this.deviceControl.rejectForApp(ws);
+      this.feedback.rejectForApp(ws);
       const cancelledOAuthLogins = this.options.piOAuth?.cancelOwnedBy(ws) ?? 0;
       const cancelledConnectorSignIns = this.options.connectors?.cancelOwnedBy(ws) ?? 0;
       logAgentd("ws disconnected", { clients: this.clients.size, cancelledOAuthLogins, cancelledConnectorSignIns });
@@ -814,6 +823,7 @@ export class AgentdServer {
         isAppOwner: () => this.appCapabilities.get(ws)?.has("settingsControl") === true,
         send: (socket, event) => { this.send(socket, event); },
       }),
+      ...feedbackCommandHandlers({ socket: ws, feedback: this.feedback, send: (socket, event) => { this.send(socket, event); } }),
       ...deviceControlCommandHandlers({
         socket: ws,
         deviceControl: this.deviceControl,

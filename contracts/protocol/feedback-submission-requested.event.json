@@ -1,0 +1,12 @@
+{
+  "id": "event-feedback-submission-requested",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-07-19T00:00:00.000Z",
+  "type": "feedbackSubmissionRequested",
+  "requestId": "feedback-1",
+  "category": "bug",
+  "message": "The dock stopped updating after the Pickle finished.",
+  "diagnostics": "logsOnly",
+  "attachmentPaths": ["/Users/me/Desktop/dock.png"],
+  "caller": "mainAgent"
+}

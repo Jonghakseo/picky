@@ -147,6 +147,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
     var runtimeInstanceId: String?, connectorId: PickyConnectorID?, googleServices: [PickyGoogleService]?, confirmGmail: Bool? // connectors (PickyAgentConnectorProtocol.swift); nil `googleServices` lets agentd pick calendar, docs, and drive; `confirmGmail` is for `updateConnectorSettings`
     /// Dock layout and Pickle folder commands, answered by the Host itself (PickyDockLayoutProtocol.swift, PickyPickleFoldersProtocol.swift); `sessionId`, `groupId`, `name`, `sessionIds`, `cwd` are shared.
     var layout: PickyDockLayout?, expandAllGroups: Bool?, legacyManualOrder: [String]?, appendOrder: [String]?
+    var feedbackId: String? // `completeFeedbackSubmission`: the outbox job that stores the report (PickyFeedbackProtocol.swift); set after init
     var memberSessionIds: [String]?, colorRaw: Int?, isCollapsed: Bool?, destination: PickyDockSessionDestination?, placement: PickyDockPlacement?, pinned: [String]?, recent: [String]?, cwds: [String]?, query: PickyRepositoryQuery?, fingerprintOnly: Bool?, commandId: String? // `queryRepository`, `cancelRepositoryQuery`, `runRepositoryRemote` (PickyRepositoryProtocol.swift); `cwd` is the folder asked about
 
     init(
@@ -330,7 +331,7 @@ enum PickyCommandType: String, Codable, Equatable {
     case setPickleNotifications
     case deletePickle
     case controlPushToTalkFromExternal
-    case completePushToTalkControlRequest
+    case completePushToTalkControlRequest, completeFeedbackSubmission // `completeFeedbackSubmission`: the app's answer to `feedbackSubmissionRequested` (PickyFeedbackProtocol.swift)
     case completePickySettingsRequest, completeDeviceControl, askMainQuestion, withdrawMainQuestion // `completeDeviceControl`: the app's answer to `deviceControlRequested`; the other two pose and take back a main question (answered by `mainQuestionAnswered`)
     case duplicatePickleSession
     /// Continues a Pickle whose working folder is gone: without `cwd` the folder is recreated empty,
@@ -501,7 +502,7 @@ enum PickyEvent: Equatable {
     case pickleCompletionNotice(PickyCompletionNotice)
     case externalEntryRequested(PickyExternalEntryRequest)
     case externalEntryAccepted(PickyExternalEntryAcceptedEvent)
-    case pushToTalkControlRequested(PickyPushToTalkControlRequest)
+    case pushToTalkControlRequested(PickyPushToTalkControlRequest), feedbackSubmissionRequested(PickyFeedbackSubmissionRequest)
     case pickySettingsRequested(PickySettingsRequest), deviceControlRequested(PickyDeviceControlRequestedEvent), deviceControlSignal(PickyDeviceControlSignal)
     case coreSettingsSnapshot(PickyCoreSettingsSnapshot)
     case dockLayoutSnapshot(PickyDockLayoutSnapshot), pickleFoldersSnapshot(PickyPickleFoldersSnapshot), sessionProjectionRemoved(sessionId: String), repositoryResult(PickyRepositoryResultEvent), repositoryRemoteResult(PickyRepositoryRemoteResultEvent) // the Host's: to a client that registered `dockLayout` / `pickleFolders` (`repositoryResult`: one part of an answer; `repositoryRemoteResult`: the end of a push or pull; both to the client that asked); to a client with a projection view when another client deleted a session
@@ -689,8 +690,8 @@ enum PickyEvent: Equatable {
         case "externalEntryRequested": return .externalEntryRequested(try PickyExternalEntryRequest(from: decoder))
         case "externalEntryAccepted":
             return .externalEntryAccepted(try PickyExternalEntryAcceptedEvent(from: decoder))
-        case "pushToTalkControlRequested":
-            return .pushToTalkControlRequested(try PickyPushToTalkControlRequest(from: decoder))
+        case "pushToTalkControlRequested": return .pushToTalkControlRequested(try PickyPushToTalkControlRequest(from: decoder))
+        case "feedbackSubmissionRequested": return .feedbackSubmissionRequested(try PickyFeedbackSubmissionRequest(from: decoder))
         case "pickySettingsRequested": return .pickySettingsRequested(try PickySettingsRequest(from: decoder))
         case "deviceControlRequested", "deviceControlCancelled", "deviceControlTurnEnded": return try PickyDeviceControlEventDecoding.decode(type: type, from: decoder)
         case "coreSettingsSnapshot": return .coreSettingsSnapshot(try PickyCoreSettingsSnapshot(from: decoder))
@@ -834,8 +835,7 @@ struct PickyExternalEntryAcceptedEvent: Decodable, Equatable {
 }
 
 enum PickyPushToTalkControlAction: String, Codable, Equatable {
-    case press
-    case release
+    case press, release
 }
 
 struct PickyPushToTalkControlRequest: Decodable, Equatable {

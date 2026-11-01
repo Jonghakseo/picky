@@ -94,6 +94,8 @@ const APP_COMPLETION_COMMAND_BASELINE = new Set([
 const APP_ASK_BACK_EXCEPTIONS = new Map([
   ["capability:deviceControl", "The device-control executor drives macOS Accessibility and the bundled Cua driver, so the Mac app owns it; another platform ships its own executor behind the same capability (docs/device-control-design.md section 8.2). No removal stage."],
   ["command:completeDeviceControl", "The Mac app's answer to `deviceControlRequested`, as above."],
+  ["capability:feedback", "`picky feedback` stores a report in the Mac app's feedback outbox, which posts it with the Slack token bundled in Picky.app and attaches a diagnostics bundle built from macOS logs and crash reports. Moving it needs that delivery off the app (a Picky-run endpoint instead of the bundled token, docs/account-services-plan.md). No removal stage yet."],
+  ["command:completeFeedbackSubmission", "The Mac app's answer to `feedbackSubmissionRequested`, as above."],
 ]);
 
 // Held by the Host, which is platform-neutral Node and not Picky.app (docs/multi-platform-plan.md steps 2f and 2g): the primary asks the

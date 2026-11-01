@@ -6,6 +6,7 @@
 import { runtimeControlCommandLogFields } from "./domain/runtime-control-log-fields.js";
 import { pluginResourceEventLogFields } from "./features/package/log-fields.js";
 import { connectorEventLogFields } from "./features/connectors/log-fields.js";
+import { feedbackEventLogFields } from "./features/feedback/log-fields.js";
 import { memoryEventLogFields } from "./features/memory/log-fields.js";
 import { memoryDreamingEventLogFields } from "./features/memory-dreaming/log-fields.js";
 import type { EventEnvelope, parseCommand } from "./protocol.js";
@@ -34,6 +35,10 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
       return { commandId: command.id, type: command.type, key: command.key, toggle: command.toggle ? 1 : 0, displayId: command.displayId, caller: command.caller };
     case "completePickySettingsRequest":
       return { commandId: command.id, type: command.type, requestId: command.requestId, errorCode: command.errorCode, errorChars: command.errorMessage?.length };
+    case "submitFeedback":
+      return { commandId: command.id, type: command.type, category: command.category, diagnostics: command.diagnostics, messageChars: command.message.length, attachments: command.attachmentPaths?.length ?? 0, caller: command.caller };
+    case "completeFeedbackSubmission":
+      return { commandId: command.id, type: command.type, requestId: command.requestId, feedbackId: command.feedbackId, errorCode: command.errorCode, errorChars: command.errorMessage?.length };
     // Debug commands log shape only: the injected text itself never reaches the log.
     case "debugApp":
       return { commandId: command.id, type: command.type, action: command.action, textChars: command.text?.length };
@@ -344,8 +349,8 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
     case "deviceControlStatus": return { eventId: event.id, type: event.type, commandId: event.commandId, appConnected: event.appConnected ? 1 : 0 };
     case "debugAppResult": return { eventId: event.id, type: event.type, commandId: event.commandId, requestId: event.requestId, resultKeys: Object.keys(event.result).length };
     case "debugTrace": return { eventId: event.id, type: event.type, commandId: event.commandId, instanceId: event.instanceId, records: event.records.length, nextSequence: event.nextSequence, truncated: event.truncated ? 1 : 0 };
-    case "pushToTalkControlRequested":
-      return { eventId: event.id, type: event.type, requestId: event.requestId, action: event.action };
+    case "feedbackSubmissionRequested": case "feedbackSubmissionAck": return feedbackEventLogFields(event);
+    case "pushToTalkControlRequested": return { eventId: event.id, type: event.type, requestId: event.requestId, action: event.action };
     case "pushToTalkControlAck":
       return { eventId: event.id, type: event.type, commandId: event.commandId, action: event.action };
     case "slashCommandsSnapshot":

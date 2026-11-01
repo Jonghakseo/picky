@@ -103,8 +103,9 @@ final class PickyDeviceControlPresenter: PickyDeviceControlPresenting {
     private var runWindows: Set<Int> = []
     /// The app the chip names, kept from run to run of one caller.
     private var appName: String?
-    /// The last element the mascot went to, in AppKit coordinates, with its display: the waiting spot is beside it.
-    private var lastElement: (frame: CGRect, display: CGRect)?
+    /// Where the mascot waits between two runs, in AppKit coordinates, with its display: a little away from the last
+    /// element it went to, or at the window point it flew to when that element was covered.
+    private var waitingSpot: (point: CGPoint, display: CGRect)?
     /// Set while the marks wait for the caller's next run.
     private var waiting: Waiting?
 
@@ -136,7 +137,7 @@ final class PickyDeviceControlPresenter: PickyDeviceControlPresenting {
         }
         if key != callerKey {
             appName = nil
-            lastElement = nil
+            waitingSpot = nil
         }
         callerKey = key
         runWindows = []
@@ -236,7 +237,7 @@ final class PickyDeviceControlPresenter: PickyDeviceControlPresenting {
         activity.setDeviceControl(nil)
         callerKey = nil
         appName = nil
-        lastElement = nil
+        waitingSpot = nil
         releaseMascotAfterEffects()
     }
 
@@ -261,15 +262,15 @@ final class PickyDeviceControlPresenter: PickyDeviceControlPresenting {
         afterEffects { [mascot] in mascot.release(ifHolding: pointerID) }
     }
 
-    /// The mascot steps a little away from the last element, so it does not sit on the next one, and stays there
-    /// while letting any other pointer take it. With no element (a `key` or `menu` step) it stays where it landed.
+    /// The mascot waits a little away from the last element, so it does not sit on the next one, or at the window
+    /// point it flew to, and stays there while letting any other pointer take it. With no spot (a `key` or `menu`
+    /// step) it stays where it landed.
     private func parkMascotAfterEffects() {
         guard let pointerID = mascot.pointerID else { return }
-        guard let lastElement else { return }
-        let spot = PickyDeviceControlMascotPlacement.waitingAnchor(forAppKitElement: lastElement.frame, in: lastElement.display)
+        guard let waitingSpot else { return }
         afterEffects { [weak self, mascot] in
             guard let self, !self.runIsActive, self.waiting != nil, mascot.isHolding(pointerID: pointerID) else { return }
-            mascot.park(at: spot, displayFrame: lastElement.display)
+            mascot.park(at: waitingSpot.point, displayFrame: waitingSpot.display)
         }
     }
 
@@ -305,12 +306,12 @@ final class PickyDeviceControlPresenter: PickyDeviceControlPresenting {
             let appKitFrame = flip(frame)
             showRing(around: appKitFrame)
             display = Self.screen(containing: CGPoint(x: appKitFrame.midX, y: appKitFrame.midY), in: screens)
-            lastElement = (appKitFrame, display)
+            waitingSpot = (PickyDeviceControlMascotPlacement.waitingAnchor(forAppKitElement: appKitFrame, in: display), display)
             landing = PickyGuideTargetGeometry.buddyAnchor(for: appKitFrame, in: display)
         case .windowPoint(let point):
             let appKitPoint = CGPoint(x: point.x, y: primaryHeight - point.y)
             display = Self.screen(containing: appKitPoint, in: screens)
-            lastElement = nil
+            waitingSpot = (appKitPoint, display)
             landing = appKitPoint
         }
         // Reduce Motion: the ring alone marks the element, and the step goes ahead at once.

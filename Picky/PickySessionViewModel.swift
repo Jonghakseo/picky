@@ -115,6 +115,8 @@ final class PickySessionListViewModel: ObservableObject {
     /// The app's side of the Host's dock layout: its snapshots, the drops waiting for an answer, the seed.
     private(set) var dockCoordinator: PickyDockLayoutHostCoordinator!
     let composerDraftController: PickySessionComposerDraftController
+    /// The "undo rewind" row above each card's input box. Not published: only that row observes it.
+    let rewindUndo = PickyRewindUndoController()
     let conversationReadPositionStore: PickyConversationReadPositionStoring
     private var slashCommandController: PickySessionSlashCommandController!
     private let artifactPathValidator: PickyArtifactPathValidator
@@ -132,8 +134,6 @@ final class PickySessionListViewModel: ObservableObject {
     var pendingArchiveIntentBySessionID: [String: Bool] { archiveCoordinator.intents }
     var releasedArchivedChildSessionIDs = Set<String>()
     private let manualPickleSessionIdFactory: () -> String
-    private var terminalSessionCommandChains: [String: Task<Void, Never>] = [:]
-    private var terminalSessionCommandChainIDs: [String: UUID] = [:]
     private var eventTask: Task<Void, Never>?
     /// Safety watchdog that flips `isLoadingInitialSessionSnapshot` to `false`
     /// even when the daemon never delivers a `sessionProjectionSnapshot` (e.g. WebSocket
@@ -368,9 +368,6 @@ final class PickySessionListViewModel: ObservableObject {
         eventTask = nil
         initialSnapshotWatchdogTask?.cancel()
         initialSnapshotWatchdogTask = nil
-        terminalSessionCommandChains.values.forEach { $0.cancel() }
-        terminalSessionCommandChains.removeAll()
-        terminalSessionCommandChainIDs.removeAll()
         client.disconnect()
     }
 
@@ -923,6 +920,8 @@ final class PickySessionListViewModel: ObservableObject {
     }
 
     func recordSubmittedInput(sessionID: String, text: String) {
+        // Whatever the user sends ends the chance to undo the last rewind.
+        rewindUndo.dismiss(sessionID: sessionID)
         let now = Date()
         mutateSession(sessionID: sessionID) { card in
             card.lastRequestText = text
@@ -1263,25 +1262,6 @@ final class PickySessionListViewModel: ObservableObject {
         lastError = nil
     }
 
-    private func enqueueTerminalSessionCommand(sessionID: String, operation: @escaping @MainActor () async -> Void) {
-        let previous = terminalSessionCommandChains[sessionID]
-        let chainID = UUID()
-        terminalSessionCommandChainIDs[sessionID] = chainID
-        let task = Task { [weak self, previous] in
-            await previous?.value
-            if !Task.isCancelled {
-                await operation()
-            }
-            await MainActor.run { [weak self] in
-                guard let self else { return }
-                guard self.terminalSessionCommandChainIDs[sessionID] == chainID else { return }
-                self.terminalSessionCommandChains[sessionID] = nil
-                self.terminalSessionCommandChainIDs[sessionID] = nil
-            }
-        }
-        terminalSessionCommandChains[sessionID] = task
-    }
-
     func shellTerminalSession(for session: SessionCard) -> PickyShellTerminalSession {
         if let existing = shellTerminalSessionsBySessionID[session.id] {
             return existing
@@ -1331,22 +1311,12 @@ final class PickySessionListViewModel: ObservableObject {
     /// `pi --session` shell: the daemon has no JSONL watcher, so this reconciles the
     /// HUD card against the on-disk transcript on demand.
     func syncTerminalSessionOnce(sessionID: String) {
-        enqueueTerminalSessionCommand(sessionID: sessionID) { [weak self] in
-            await self?.sendTerminalSessionSync(sessionID: sessionID)
-        }
-    }
-
-    private func sendTerminalSessionSync(sessionID: String) async {
         guard (sessions + archivedSessions).contains(where: { $0.id == sessionID }) else { return }
-        let command = PickyCommandEnvelope(
-            type: .syncTerminalSession,
-            sessionId: sessionID
-        )
-        do {
-            try await client.send(command)
-            lastError = nil
-        } catch {
-            lastError = error.localizedDescription
+        Task { [weak self] in
+            do {
+                try await self?.client.send(PickyCommandEnvelope(type: .syncTerminalSession, sessionId: sessionID))
+                self?.lastError = nil
+            } catch { self?.lastError = error.localizedDescription }
         }
     }
 
@@ -1627,8 +1597,7 @@ final class PickySessionListViewModel: ObservableObject {
         mutateDisclosureState { $0.forget(sessionID: sessionID) }
         slashCommandController.clear(sessionID: sessionID)
         composerDraftController.clearDraft(sessionID: sessionID)
-        terminalSessionCommandChains.removeValue(forKey: sessionID)?.cancel()
-        terminalSessionCommandChainIDs.removeValue(forKey: sessionID)
+        rewindUndo.dismiss(sessionID: sessionID)
         closeShellTerminalSession(sessionID: sessionID)
         if openSessionRequest?.sessionID == sessionID { openSessionRequest = nil }
     }
@@ -1725,7 +1694,9 @@ final class PickySessionListViewModel: ObservableObject {
         case .autocompleteCompletionApplied(let completion):
             autocompleteEvents.send(.completion(completion))
         case .rewindTargetsSnapshot, .sessionRuntimeOptionsSnapshot, .toolHistoryDetailResult: break
-        case .sessionRewound(let sessionId, let editorText, _): applySessionRewound(sessionID: sessionId, editorText: editorText)
+        case .sessionRewound(let sessionId, let editorText, let removedIds, let removedMessageCount, let undoAvailable):
+            applySessionRewound(sessionID: sessionId, editorText: editorText, removedIDs: removedIds, removedMessageCount: removedMessageCount, undoAvailable: undoAvailable)
+        case .sessionRewindUndone(let sessionId, _): applySessionRewindUndone(sessionID: sessionId)
         case .error(let error):
             pickySessionLog("protocol error code=\(error.code) command=\(error.commandId ?? "none")")
             // A refused dock command is answered to its caller (a drop returns to the Host's layout, the CLI gets the error).

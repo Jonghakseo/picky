@@ -300,7 +300,8 @@ export class AgentdServer {
     // Interactive extension UI reaches the app as projection mutations; the fire-and-forget
     // composer control is the only request that still travels as a standalone event.
     this.options.supervisor.on("extensionUiRequest", (request) => { if (request.method === "set_editor_text") this.broadcast({ type: "extensionUiRequest", request }); });
-    this.options.supervisor.on("sessionRewound", (sessionId: string, editorText: string | undefined, removedIds: string[]) => this.broadcast({ type: "sessionRewound", sessionId, ...(editorText !== undefined ? { editorText } : {}), removedIds }));
+    this.options.supervisor.on("sessionRewound", (sessionId: string, editorText: string | undefined, removedIds: string[], outcome?: { removedMessageCount: number; undoAvailable: boolean }) => this.broadcast({ type: "sessionRewound", sessionId, ...(editorText !== undefined ? { editorText } : {}), removedIds, ...(outcome ?? {}) }));
+    this.options.supervisor.on("sessionRewindUndone", (sessionId: string, restoredIds: string[]) => this.broadcast({ type: "sessionRewindUndone", sessionId, restoredIds }));
     this.options.supervisor.on("quickReply", (contextId, text, metadata = {}) => this.broadcast({ type: "quickReply", contextId, text, ...metadata }));
     this.options.supervisor.on("mainTurnSettled", (contextId, isFinal) => this.broadcast({ type: "mainTurnSettled", contextId, isFinal }));
     this.options.supervisor.on("mainNarrationChunk", (chunk) => this.broadcast({ type: "mainNarrationChunk", ...chunk }));
@@ -769,7 +770,7 @@ export class AgentdServer {
         });
       },
       listRewindTargets: async (cmd) => {
-        const targets = await this.options.supervisor.listRewindTargets(cmd.sessionId);
+        const targets = await this.options.supervisor.rewind.listTargets(cmd.sessionId);
         this.send(ws, { type: "rewindTargetsSnapshot", sessionId: cmd.sessionId, requestId: cmd.id, targets });
       },
       getToolHistoryDetail: async (cmd) => {
@@ -777,7 +778,10 @@ export class AgentdServer {
         this.send(ws, { type: "toolHistoryDetailResult", sessionId: cmd.sessionId, requestId: cmd.id, toolCallId: cmd.toolCallId, expectedSessionFile: cmd.expectedSessionFile, part: cmd.part, ...result });
       },
       rewindSession: async (cmd) => {
-        await this.options.supervisor.rewindToEntry(cmd.sessionId, cmd.entryId);
+        await this.options.supervisor.rewind.rewindToEntry(cmd.sessionId, cmd.entryId);
+      },
+      undoRewind: async (cmd) => {
+        await this.options.supervisor.rewind.undo(cmd.sessionId);
       },
       getSessionProjectionSnapshot: (cmd) => {
         if (!this.projectionSubscribers.has(ws)) throw new Error("Session projection recovery requires a sessionProjectionV2 subscriber socket");

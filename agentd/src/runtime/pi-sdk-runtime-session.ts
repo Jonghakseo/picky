@@ -14,10 +14,12 @@ import { runtimeEventFromPiEvent } from "../domain/pi-event-normalizer.js";
 import { resolveTodoStateFromPiSessionEntries } from "../domain/todo-state.js";
 import { subagentGroupRunUpdatesFromCustomMessage,subagentRunUpdateFromCustomMessage } from "../domain/subagent-run-state.js";
 import { isTransientAgentBusyError } from "../domain/transient-runtime-error.js";
-import type { AnswerExtensionUiOptions,RewindBranchMessage,RewindResult,RewindTarget,RuntimeAssistantRunMetadata,RuntimeAutocompleteApplyRequest,RuntimeAutocompleteCapabilities,RuntimeAutocompleteCompletion,RuntimeAutocompleteQuery,RuntimeAutocompleteSuggestions,RuntimeBashExecutionResult,RuntimeEvent,RuntimeExtensionCommandResult,RuntimeExtensionToolResult,RuntimeFastModeState,RuntimeLoadedResources,RuntimeResourceReloadHost,RuntimeResourceReloadOutcome,RuntimeSessionHandle,RuntimeSessionOptions,RuntimeSlashCommand,RuntimeSteerResult,ThinkingLevel } from "./types.js";
+import type { AnswerExtensionUiOptions,RewindBranchMessage,RewindResult,RewindTarget,RewindUndoRef,RuntimeAssistantRunMetadata,RuntimeAutocompleteApplyRequest,RuntimeAutocompleteCapabilities,RuntimeAutocompleteCompletion,RuntimeAutocompleteQuery,RuntimeAutocompleteSuggestions,RuntimeBashExecutionResult,RuntimeEvent,RuntimeExtensionCommandResult,RuntimeExtensionToolResult,RuntimeFastModeState,RuntimeLoadedResources,RuntimeResourceReloadHost,RuntimeResourceReloadOutcome,RuntimeSessionHandle,RuntimeSessionOptions,RuntimeSlashCommand,RuntimeSteerResult,ThinkingLevel } from "./types.js";
 import type { ModelCycleDirection,PickyQueueMode } from "../protocol.js";
 import { expectedInputDeliveryIndex,PiInputRewriteObserver } from "./pi-input-rewrite-observer.js";
 import { SubagentInvocationTracker } from "./subagent-invocation-tracker.js";
+import { buildRewindTargets } from "../domain/rewind-targets.js";
+import { rewindPiSessionToEntry, undoPiSessionRewind } from "./pi-rewind-marker.js";
 import { logAgentd,logLifecycleEvent } from "../local-log.js";
 import {
 type ScopedModelOption,
@@ -594,30 +596,16 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
     return result;
   }
 
-  listRewindTargets(): RewindTarget[] {
-    return this.runtime.session.getUserMessagesForForking().map((target) => {
-      const entry = this.runtime.session.sessionManager.getEntry(target.entryId) as { timestamp?: unknown } | undefined;
-      const timestamp = typeof entry?.timestamp === "number"
-        ? new Date(entry.timestamp).toISOString()
-        : typeof entry?.timestamp === "string"
-          ? entry.timestamp
-          : undefined;
-      return {
-        entryId: target.entryId,
-        text: target.text,
-        ...(timestamp ? { createdAt: timestamp } : {}),
-      };
-    });
-  }
+  listRewindTargets(): RewindTarget[] { return buildRewindTargets(this.runtime.session.sessionManager.getBranch()); }
 
   async rewindToEntry(entryId: string): Promise<RewindResult> {
     await this.asyncTasks?.prepareReplacement();
-    if (this.runtime.session.isStreaming) throw new Error("Cannot rewind while Pi session is streaming");
-    const result = await this.runtime.session.navigateTree(entryId);
-    return {
-      ...(result.editorText !== undefined ? { editorText: result.editorText } : {}),
-      cancelled: result.cancelled,
-    };
+    return rewindPiSessionToEntry(this.runtime.session, entryId);
+  }
+
+  async undoRewind(undo: RewindUndoRef): Promise<RewindResult> {
+    await this.asyncTasks?.prepareReplacement();
+    return undoPiSessionRewind(this.runtime.session, undo);
   }
 
   // Pi returns root->leaf; never reverse because supervisor reconciliation anchors on the newest last entry.

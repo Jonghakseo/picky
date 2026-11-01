@@ -8615,6 +8615,442 @@
         }
       }
     },
+    "hud.rewind.intro": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick the last message to keep. Everything after it is removed."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "남길 마지막 메시지를 고르세요. 그 아래 대화는 지워져요."
+          }
+        }
+      }
+    },
+    "hud.rewind.role.user": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your message"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "내 메시지"
+          }
+        }
+      }
+    },
+    "hud.rewind.role.assistant": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reply"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "답변"
+          }
+        }
+      }
+    },
+    "hud.rewind.keptDivider": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kept up to here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여기까지 남아요"
+          }
+        }
+      }
+    },
+    "hud.rewind.a11y.keptUpToHere": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kept up to here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여기까지 남아요"
+          }
+        }
+      }
+    },
+    "hud.rewind.badge.removed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지워짐"
+          }
+        }
+      }
+    },
+    "hud.rewind.badge.backToInput": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back in input box"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "입력창으로 돌아와요"
+          }
+        }
+      }
+    },
+    "hud.rewind.summary.none": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick a message to see what gets removed."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "고르면 지워질 대화가 표시돼요."
+          }
+        }
+      }
+    },
+    "hud.rewind.summary.keep": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld message and its reply will be removed."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld messages and their replies will be removed."
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메시지 %1$lld개와 그 답변이 지워져요."
+          }
+        }
+      }
+    },
+    "hud.rewind.summary.edit.reply": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This message goes back to the input box, and its reply is removed."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 메시지는 입력창으로 돌아오고, 그 답변은 지워져요."
+          }
+        }
+      }
+    },
+    "hud.rewind.summary.edit.later": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This message goes back to the input box, and everything after it is removed."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 메시지는 입력창으로 돌아오고, 그 뒤 대화는 지워져요."
+          }
+        }
+      }
+    },
+    "hud.rewind.summary.edit.only": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This message goes back to the input box."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 메시지는 입력창으로 돌아와요."
+          }
+        }
+      }
+    },
+    "hud.rewind.undoHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can undo right after."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "되돌린 직후에는 취소할 수 있어요."
+          }
+        }
+      }
+    },
+    "hud.rewind.confirm.keep": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep up to here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여기까지 남기기"
+          }
+        }
+      }
+    },
+    "hud.rewind.confirm.edit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit and resend"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "고쳐서 다시 보내기"
+          }
+        }
+      }
+    },
+    "hud.rewind.images": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld image"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld images"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미지 %1$lld장"
+          }
+        }
+      }
+    },
+    "hud.rewind.preview.table": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Table · %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "표 · %@"
+          }
+        }
+      }
+    },
+    "hud.rewind.preview.code": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "코드"
+          }
+        }
+      }
+    },
+    "hud.rewind.preview.codeLanguage": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code (%@)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "코드(%@)"
+          }
+        }
+      }
+    },
+    "hud.rewind.preview.empty": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(No text)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(내용 없음)"
+          }
+        }
+      }
+    },
+    "hud.rewind.preview.cancelled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Response was cancelled"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "응답이 취소됐어요"
+          }
+        }
+      }
+    },
+    "hud.rewind.preview.failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No response was received"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "응답을 받지 못했어요"
+          }
+        }
+      }
+    },
+    "hud.rewind.undo.title": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld message rewound"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld messages rewound"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메시지 %1$lld개를 되돌렸어요"
+          }
+        }
+      }
+    },
+    "hud.rewind.undo.action": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo rewind"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "되돌리기 취소"
+          }
+        }
+      }
+    },
+    "hud.actionFailure.undoRewind": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't undo the rewind"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "되돌리기를 취소하지 못했어요"
+          }
+        }
+      }
+    },
     "hud.rewind.cancel": {
       "localizations": {
         "en": {
@@ -8658,7 +9094,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "현재 위치"
+            "value": "지금 위치"
           }
         }
       }
@@ -8668,13 +9104,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No rewindable user messages found."
+            "value": "No messages to rewind."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "되돌릴 수 있는 사용자 메시지가 없어요."
+            "value": "되돌릴 메시지가 없어요."
           }
         }
       }

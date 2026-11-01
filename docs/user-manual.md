@@ -781,7 +781,7 @@ The Pickle card menu contains:
 | --- | --- |
 | Duplicate | Duplicate this Pickle session. |
 | Compact | Ask Pi to compress older session context (see [§9.3](#93-compaction-ux)). Available only when the session is not running or compacting. |
-| Rewind message… | Jump the conversation back to an earlier user message (see [§9.4](#94-message-rewind)). Available when the Pickle has a Pi session file. |
+| Rewind message… | Go back to an earlier message or answer in the conversation (see [§9.4](#94-message-rewind)). Available when the Pickle has a Pi session file. |
 | Stop session | Abort the active session. |
 | Archive | Archive the Pickle. |
 
@@ -813,13 +813,17 @@ What you will see:
 
 ### 9.4 Message rewind
 
-Selecting **Rewind message…** opens a picker that mirrors Pi's `/tree`: it lists the Pickle's previous user messages (newest marked as the current position), with a short preview and relative time. You can open the same picker by typing `/tree` in the composer and submitting it.
+Selecting **Rewind message…** opens a picker that lists the conversation on its current branch, oldest first: the messages you sent (on the right) and the answer that closed each turn (on the left), each with a short cleaned-up preview and a relative time. Hover a row for a longer preview. The list opens on the newest rows. You can open the same picker by typing `/tree` in the composer and submitting it. Use `↑` and `↓` to move between rows, `Return` to confirm, and `Esc` to close.
 
-Pick an earlier message and confirm to rewind the conversation to that point:
+Pick where the conversation should stop:
 
-- The chosen message and everything after it are removed from the card.
-- The chosen message's text is restored into the composer so you can edit it and continue from there.
-- The earlier branch is preserved in the on-disk Pi session file (recover it with **Sync from Pi session**).
+- **An answer** keeps the conversation up to and including that answer. Everything below it is removed, and the input box is left as it was. The button reads **Keep up to here**.
+- **One of your messages** removes that message and everything after it, and puts the message's text back in the input box so you can edit it and send it again. If you were already writing something, the message is added after it instead of replacing it. The button reads **Edit and resend**.
+- The newest answer cannot be picked because nothing follows it. The newest message of yours can be picked when it has no answer yet, which is how you take back a message you sent by mistake.
+
+Right after a rewind, a row above the input box says how many messages were rewound and offers **Undo rewind**. Undo puts the removed messages back (and takes back any text the rewind put in the input box). The row goes away once you send another message or rewind again, and the Mac app forgets the undo when the Picky background process restarts.
+
+The rewind is written to the Pi session file, so the conversation stays rewound after Picky or the Pickle's background process restarts. The branch you left stays in the file but no longer shows in the card.
 
 Rewind requires a Pi session file, so it is unavailable for sessions that have not produced one yet. If the Pickle is mid-turn, the active turn is stopped before rewinding.
 

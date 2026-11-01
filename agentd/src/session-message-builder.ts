@@ -370,6 +370,20 @@ export class SessionMessageBuilder {
     });
   }
 
+  /**
+   * Puts messages that a rewind removed back at the end of the journal, in order, keeping their ids
+   * and timestamps. The caller guarantees the journal still ends where the rewind left it.
+   */
+  async restoreMessages(sessionId: string, messages: readonly PickySessionMessage[]): Promise<void> {
+    await this.enqueue(sessionId, async () => {
+      const state = this.stateFor(sessionId);
+      for (const message of messages) {
+        state.removedIds.delete(message.id);
+        await this.appendInternal(sessionId, message, { preserveTimestamp: true });
+      }
+    });
+  }
+
   hydrateSession(sessionId: string, messages: readonly PickySessionMessage[] | undefined): void {
     if (!messages?.length) return;
     this.states.set(sessionId, {

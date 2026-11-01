@@ -130,6 +130,7 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
     case "listSlashCommands":
     case "getAutocompleteCapabilities":
     case "listRewindTargets":
+    case "undoRewind":
     case "getToolHistoryDetail":
     case "duplicatePickleSession":
     case "markSessionRead":
@@ -361,10 +362,10 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
       return { eventId: event.id, type: event.type, sessionId: event.sessionId, requestId: event.requestId, generation: event.generation, draftRevision: event.draftRevision, suggestions: event.items.length };
     case "autocompleteCompletionApplied":
       return { eventId: event.id, type: event.type, sessionId: event.sessionId, requestId: event.requestId, generation: event.generation, draftRevision: event.draftRevision, lines: event.lines.length };
-    case "rewindTargetsSnapshot":
-      return { eventId: event.id, type: event.type, sessionId: event.sessionId, requestId: event.requestId, targets: event.targets.length };
+    case "rewindTargetsSnapshot": return { eventId: event.id, type: event.type, sessionId: event.sessionId, requestId: event.requestId, targets: event.targets.length };
     case "sessionRewound":
-      return { eventId: event.id, type: event.type, sessionId: event.sessionId, editorTextChars: event.editorText?.length, removedIds: event.removedIds.length };
+      return { eventId: event.id, type: event.type, sessionId: event.sessionId, editorTextChars: event.editorText?.length, removedIds: event.removedIds.length, removedMessages: event.removedMessageCount, undoAvailable: event.undoAvailable ? 1 : 0 };
+    case "sessionRewindUndone": return { eventId: event.id, type: event.type, sessionId: event.sessionId, restoredIds: event.restoredIds.length };
     case "sessionReplyWritingUpdated":
       return { eventId: event.id, type: event.type, sessionId: event.sessionId, writing: event.writing ? 1 : 0 };
     case "sessionToolCallPreparingUpdated":

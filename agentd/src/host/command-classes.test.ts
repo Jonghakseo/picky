@@ -34,7 +34,7 @@ describe("command classes", () => {
     const owner = Object.entries(SESSION_COMMAND_ROUTES).filter(([, route]) => route.to === "owner").map(([type]) => type);
     const primary = Object.entries(SESSION_COMMAND_ROUTES).filter(([, route]) => route.to === "primary").map(([type]) => type);
     // `duplicatePickleSession` is owner-routed: its `sessionId` is the copy's, which a child the Host starts creates.
-    expect(owner).toHaveLength(48);
+    expect(owner).toHaveLength(49);
     expect(Object.keys(NESTED_SESSION_COMMAND_ROUTES)).toHaveLength(4);
     expect(primary.filter((type) => !HOST_ONLY_COMMAND_TYPES.has(type))).toHaveLength(1);
     expect(primary.filter((type) => HOST_ONLY_COMMAND_TYPES.has(type))).toHaveLength(2);
@@ -81,7 +81,7 @@ describe("command classes", () => {
     expect(runtime).toEqual([
       "autocompleteApply", "autocompleteQuery", "cancelScheduledMessage", "clearQueue", "controlPickle", "cycleSessionModel", "cycleSessionThinkingLevel", "editQueuedFollowUp", "editScheduledMessage",
       "followUp", "getAutocompleteCapabilities", "listRewindTargets", "listSessionRuntimeOptions", "listSlashCommands", "recoverWorkingDirectory", "removeQueuedInput", "rewindSession",
-      "scheduleMessage", "sendQueuedFollowUpNow", "sendScheduledMessageNow", "setSessionFastMode", "setSessionModel", "setSessionThinkingLevel", "setTerminalSessionTailEnabled", "steer", "syncTerminalSession", "warmSession",
+      "scheduleMessage", "sendQueuedFollowUpNow", "sendScheduledMessageNow", "setSessionFastMode", "setSessionModel", "setSessionThinkingLevel", "setTerminalSessionTailEnabled", "steer", "syncTerminalSession", "undoRewind", "warmSession",
     ]);
   });
 });

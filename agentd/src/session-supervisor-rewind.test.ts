@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { BuiltPrompt } from "./prompt-builder.js";
 import type { PickyContextPacket, PickyTodoState } from "./protocol.js";
-import type { AgentRuntime, RewindBranchMessage, RewindResult, RewindTarget, RuntimeEvent, RuntimeSessionHandle, RuntimeSteerResult } from "./runtime/types.js";
+import type { AgentRuntime, RewindBranchMessage, RewindResult, RewindTarget, RewindUndoRef, RuntimeEvent, RuntimeSessionHandle, RuntimeSteerResult } from "./runtime/types.js";
 import { SessionStore } from "./session-store.js";
 import { SessionSupervisor } from "./session-supervisor.js";
 
@@ -43,7 +43,7 @@ describe("SessionSupervisor rewind", () => {
     runtime.handle!.rewindBranches.set("entry-b", [{ role: "user", text: "A" }, { role: "assistant", text: "a" }]);
     runtime.handle!.rewindEditorTexts.set("entry-b", "B");
 
-    await supervisor.rewindToEntry(session.id, "entry-b");
+    await supervisor.rewind.rewindToEntry(session.id, "entry-b");
 
     expect((supervisor.get(session.id)?.messages ?? []).map((message) => [message.kind, message.text])).toEqual([
       ["user_text", "A"],
@@ -54,7 +54,7 @@ describe("SessionSupervisor rewind", () => {
 
     runtime.handle!.rewindBranches.set("entry-a", []);
     runtime.handle!.rewindEditorTexts.set("entry-a", "A");
-    await supervisor.rewindToEntry(session.id, "entry-a");
+    await supervisor.rewind.rewindToEntry(session.id, "entry-a");
 
     expect(supervisor.get(session.id)?.messages ?? []).toEqual([]);
     expect(rewoundEvents.at(-1)).toMatchObject({ editorText: "A" });
@@ -78,7 +78,7 @@ describe("SessionSupervisor rewind", () => {
     const todoEvents: Array<PickyTodoState | undefined> = [];
     supervisor.on("todoStateUpdated", (_sessionId, state) => todoEvents.push(state));
 
-    await supervisor.rewindToEntry(session.id, "entry-root");
+    await supervisor.rewind.rewindToEntry(session.id, "entry-root");
 
     expect(supervisor.get(session.id)?.todoState).toBeUndefined();
     expect(todoEvents).toEqual([undefined]);
@@ -113,7 +113,7 @@ describe("SessionSupervisor rewind", () => {
     ]);
     runtime.handle!.rewindEditorTexts.set("entry-b", "B");
 
-    await supervisor.rewindToEntry(session.id, "entry-b");
+    await supervisor.rewind.rewindToEntry(session.id, "entry-b");
 
     expect((supervisor.get(session.id)?.messages ?? []).map((message) => [message.kind, message.text])).toEqual([
       ["user_text", "A"],
@@ -121,6 +121,98 @@ describe("SessionSupervisor rewind", () => {
     ]);
     expect(rewoundEvents.at(-1)).toMatchObject({ editorText: "B" });
     expect(rewoundEvents.at(-1)?.removedIds).toHaveLength(2);
+  });
+
+  describe("undo", () => {
+    async function twoTurns() {
+      const runtime = new RewindRuntime();
+      const dir = await mkdtemp(join(tmpdir(), "picky-agentd-rewind-undo-"));
+      const supervisor = new SessionSupervisor(runtime, new SessionStore(dir));
+      await supervisor.load();
+      const session = await supervisor.create(context("seed"));
+      runtime.handle!.emit({ type: "status", status: "completed", summary: "Initial done" });
+      await waitUntil(() => supervisor.get(session.id)?.status === "completed");
+      for (const [question, answer] of [["A", "a"], ["B", "b"]] as const) {
+        await supervisor.followUp(session.id, question);
+        runtime.handle!.emit({ type: "assistant_delta", delta: answer });
+        runtime.handle!.emit({ type: "status", status: "completed", summary: "Completed", finalAnswer: answer });
+        await waitUntil(() => (supervisor.get(session.id)?.messages ?? []).some((message) => message.kind === "agent_text" && message.text === answer));
+      }
+      const journal = () => (supervisor.get(session.id)?.messages ?? []).map((message) => [message.kind, message.text]);
+      return { runtime, supervisor, session, journal };
+    }
+
+    const rewoundEvents = (supervisor: SessionSupervisor) => {
+      const events: Array<{ editorText?: string; removedMessageCount?: number; undoAvailable?: boolean }> = [];
+      supervisor.on("sessionRewound", (_id, editorText, _removed, outcome) => events.push({ editorText, ...outcome }));
+      return events;
+    };
+
+    it("puts the removed messages back, in order and with their ids, and reports the undo", async () => {
+      const { runtime, supervisor, session, journal } = await twoTurns();
+      const before = (supervisor.get(session.id)?.messages ?? []).map((message) => message.id);
+      const events = rewoundEvents(supervisor);
+      const undone: string[][] = [];
+      supervisor.on("sessionRewindUndone", (_id, restoredIds) => undone.push(restoredIds));
+      runtime.handle!.rewindBranches.set("entry-b", [{ role: "user", text: "A" }, { role: "assistant", text: "a" }]);
+      runtime.handle!.rewindEditorTexts.set("entry-b", "B");
+      runtime.handle!.undoRefs.set("entry-b", { markerEntryId: "marker-1", previousLeafId: "leaf-b" });
+      runtime.handle!.rewindTargets = [
+        { entryId: "entry-a", role: "user", preview: "A", imageCount: 0, status: "normal", selectable: true, previewKind: "text" },
+        { entryId: "entry-a-reply", role: "assistant", preview: "a", imageCount: 0, status: "normal", selectable: true, previewKind: "text" },
+        { entryId: "entry-b", role: "user", preview: "B", imageCount: 0, status: "normal", selectable: true, previewKind: "text" },
+        { entryId: "entry-b-reply", role: "assistant", preview: "b", imageCount: 0, status: "normal", selectable: false, previewKind: "text" },
+      ];
+
+      await supervisor.rewind.rewindToEntry(session.id, "entry-b");
+      expect(journal()).toEqual([["user_text", "A"], ["agent_text", "a"]]);
+      expect(events.at(-1)).toMatchObject({ editorText: "B", removedMessageCount: 1, undoAvailable: true });
+
+      runtime.handle!.branchAfterUndo = [{ role: "user", text: "A" }, { role: "assistant", text: "a" }, { role: "user", text: "B" }, { role: "assistant", text: "b" }];
+      await supervisor.rewind.undo(session.id);
+
+      expect((supervisor.get(session.id)?.messages ?? []).map((message) => message.id)).toEqual(before);
+      expect(journal()).toEqual([["user_text", "A"], ["agent_text", "a"], ["user_text", "B"], ["agent_text", "b"]]);
+      expect(runtime.handle!.undoneRefs).toEqual([{ markerEntryId: "marker-1", previousLeafId: "leaf-b" }]);
+      expect(undone).toHaveLength(1);
+      expect(undone[0]).toHaveLength(2);
+      await expect(supervisor.rewind.undo(session.id)).rejects.toThrow("no rewind to undo");
+    });
+
+    it("refuses an undo after the user sent something else", async () => {
+      const { runtime, supervisor, session } = await twoTurns();
+      runtime.handle!.rewindBranches.set("entry-b", [{ role: "user", text: "A" }, { role: "assistant", text: "a" }]);
+      runtime.handle!.undoRefs.set("entry-b", { markerEntryId: "marker-1", previousLeafId: "leaf-b" });
+      await supervisor.rewind.rewindToEntry(session.id, "entry-b");
+
+      await supervisor.followUp(session.id, "C");
+      runtime.handle!.emit({ type: "input_delivery", role: "user", text: "C", originatedBy: "user" });
+      await waitUntil(() => (supervisor.get(session.id)?.messages ?? []).some((message) => message.text === "C"));
+
+      await expect(supervisor.rewind.undo(session.id)).rejects.toThrow("can no longer be undone");
+      expect(runtime.handle!.undoneRefs).toEqual([]);
+    });
+
+    it("offers no undo when the runtime recorded no marker, and counts only messages the user sent", async () => {
+      const { runtime, supervisor, session } = await twoTurns();
+      const events = rewoundEvents(supervisor);
+      runtime.handle!.rewindBranches.set("entry-b", [{ role: "user", text: "A" }, { role: "assistant", text: "a" }]);
+
+      await supervisor.rewind.rewindToEntry(session.id, "entry-b");
+
+      expect(events.at(-1)).toMatchObject({ undoAvailable: false, removedMessageCount: 1 });
+      await expect(supervisor.rewind.undo(session.id)).rejects.toThrow("no rewind to undo");
+    });
+
+    it("refuses to rewind to the newest answer", async () => {
+      const { runtime, supervisor, session, journal } = await twoTurns();
+      runtime.handle!.rewindTargets = [{ entryId: "entry-b-reply", role: "assistant", preview: "b", imageCount: 0, status: "normal", selectable: false, previewKind: "text" }];
+      const before = journal();
+
+      await expect(supervisor.rewind.rewindToEntry(session.id, "entry-b-reply")).rejects.toThrow("nothing after");
+      expect(runtime.handle!.rewoundEntryIds).toEqual([]);
+      expect(journal()).toEqual(before);
+    });
   });
 });
 
@@ -140,6 +232,9 @@ class RewindHandle implements RuntimeSessionHandle {
   rewindEditorTexts = new Map<string, string>();
   todoStates = new Map<string, PickyTodoState | undefined>();
   rewoundEntryIds: string[] = [];
+  undoneRefs: RewindUndoRef[] = [];
+  undoRefs = new Map<string, RewindUndoRef>();
+  branchAfterUndo: RewindBranchMessage[] | undefined;
   steeringMode = "one-at-a-time" as const;
   followUpMode = "one-at-a-time" as const;
   isStreaming = false;
@@ -155,10 +250,17 @@ class RewindHandle implements RuntimeSessionHandle {
   listRewindTargets(): RewindTarget[] { return this.rewindTargets; }
   async rewindToEntry(entryId: string): Promise<RewindResult> {
     this.rewoundEntryIds.push(entryId);
-    return { editorText: this.rewindEditorTexts.get(entryId), cancelled: false };
+    const undo = this.undoRefs.get(entryId);
+    return { editorText: this.rewindEditorTexts.get(entryId), cancelled: false, ...(undo ? { undo } : {}) };
+  }
+  async undoRewind(undo: RewindUndoRef): Promise<RewindResult> {
+    this.undoneRefs.push(undo);
+    this.rewoundEntryIds.push("undone");
+    return { cancelled: false };
   }
   getActiveBranchTranscript(): RewindBranchMessage[] {
     const entryId = this.rewoundEntryIds.at(-1);
+    if (entryId === "undone") return this.branchAfterUndo ?? [];
     return entryId ? (this.rewindBranches.get(entryId) ?? []) : [];
   }
   getTodoStateResolution() {

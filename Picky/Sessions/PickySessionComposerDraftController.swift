@@ -284,6 +284,20 @@ final class PickySessionComposerDraftController {
         return true
     }
 
+    /// Takes text that `appendText` added back out of the draft, keeping whatever the user wrote before it.
+    /// Does nothing when the draft no longer ends with that text (the user edited it since).
+    @discardableResult
+    func removeTrailingText(_ text: String, sessionID: String) -> Bool {
+        let removing = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let existing = persistedDraft(for: sessionID)
+        let trimmed = existing.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !removing.isEmpty, trimmed.hasSuffix(removing) else { return false }
+        let remaining = String(trimmed.dropLast(removing.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+        requestsBySessionID[sessionID] = PickyComposerDraftRequest(id: makeRequestID(.replace), text: remaining)
+        writeDraftNow(remaining.isEmpty ? nil : remaining, sessionID: sessionID)
+        return true
+    }
+
     /// Takes the session's slot for one send. Returns false while another send for
     /// the same session is still waiting, so repeated Returns cannot resend.
     func beginSubmission(sessionID: String) -> Bool {

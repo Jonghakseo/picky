@@ -393,6 +393,7 @@ enum PickyCommandType: String, Codable, Equatable {
     case listRewindTargets
     case getToolHistoryDetail
     case rewindSession
+    case undoRewind
     case getSessionProjectionSnapshot
     case answerExtensionUi
     case answerMainExtensionUi
@@ -515,7 +516,10 @@ nonisolated enum PickyEvent: Equatable {
     case autocompleteCompletionApplied(PickyAutocompleteCompletionApplied)
     case rewindTargetsSnapshot(sessionId: String, requestId: String?, targets: [PickyRewindTarget])
     case toolHistoryDetailResult(PickyToolHistoryDetailResult)
-    case sessionRewound(sessionId: String, editorText: String?, removedIds: [String])
+    /// `removedMessageCount`: messages the user sent that left; `undoAvailable`: `undoRewind` is accepted. Older daemons send neither.
+    case sessionRewound(sessionId: String, editorText: String?, removedIds: [String], removedMessageCount: Int?, undoAvailable: Bool)
+    /// The daemon put the removed messages back; `restoredIds` are the journal messages that returned.
+    case sessionRewindUndone(sessionId: String, restoredIds: [String])
     /// Live-only presence signal: the model is streaming its reply text. The
     /// daemon deliberately does not persist this, so it is never hydrated from
     /// a snapshot and an older daemon simply never sends it.
@@ -632,7 +636,10 @@ nonisolated enum PickyEvent: Equatable {
             return .toolHistoryDetailResult(try PickyToolHistoryDetailResult(from: decoder))
         case "sessionRewound":
             let payload = try PickySessionRewoundPayload(from: decoder)
-            return .sessionRewound(sessionId: payload.sessionId, editorText: payload.editorText, removedIds: payload.removedIds)
+            return .sessionRewound(sessionId: payload.sessionId, editorText: payload.editorText, removedIds: payload.removedIds, removedMessageCount: payload.removedMessageCount, undoAvailable: payload.undoAvailable ?? false)
+        case "sessionRewindUndone":
+            let payload = try PickySessionRewindUndonePayload(from: decoder)
+            return .sessionRewindUndone(sessionId: payload.sessionId, restoredIds: payload.restoredIds)
         case "sessionReplyWritingUpdated":
             let payload = try PickySessionReplyWritingUpdatedPayload(from: decoder)
             return .sessionReplyWritingUpdated(sessionId: payload.sessionId, writing: payload.writing)
@@ -914,13 +921,6 @@ nonisolated struct PickyAutocompleteCompletionApplied: Codable, Equatable, Senda
     let lines: [String]
     let cursorLine: Int
     let cursorCol: Int
-}
-
-struct PickyRewindTarget: Decodable, Equatable, Identifiable {
-    var id: String { entryId }
-    let entryId: String
-    let text: String
-    let createdAt: Date?
 }
 
 struct PickyMainAgentMessage: Codable, Equatable, Identifiable {

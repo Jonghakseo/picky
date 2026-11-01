@@ -1,0 +1,6 @@
+{
+  "id": "cmd-undo-rewind",
+  "protocolVersion": "2026-08-25",
+  "type": "undoRewind",
+  "sessionId": "session-1"
+}

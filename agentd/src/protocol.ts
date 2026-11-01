@@ -216,7 +216,18 @@ export const PickyAutocompleteItemSchema = z.object({
 export type PickyAutocompleteItem = z.infer<typeof PickyAutocompleteItemSchema>;
 export const PickyRewindTargetSchema = z.object({
   entryId: z.string().min(1),
-  text: z.string(),
+  role: z.enum(["user", "assistant"]),
+  /** Cleaned one-line text (at most 200 characters). For `table` the header cells, for `code` the first line. */
+  preview: z.string(),
+  previewKind: z.enum(["text", "table", "code", "empty"]).optional(),
+  codeLanguage: z.string().optional(),
+  /** Longer cleaned text (about 400 characters) for a tooltip; absent when it would repeat `preview`. */
+  detail: z.string().optional(),
+  imageCount: z.number().int().nonnegative().optional(),
+  /** How an answer ended; absent means an ordinary one. */
+  status: z.enum(["normal", "cancelled", "failed", "empty"]).optional(),
+  /** False for the newest answer: nothing follows it, so nothing can be removed. Absent means selectable. */
+  selectable: z.boolean().optional(),
   createdAt: isoTimestamp.optional(),
 });
 export type PickyRewindTarget = z.infer<typeof PickyRewindTargetSchema>;
@@ -996,6 +1007,8 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   CommandBaseSchema.extend({ type: z.literal("listRewindTargets"), sessionId: z.string() }),
   CommandBaseSchema.extend({ type: z.literal("getToolHistoryDetail"), sessionId: z.string().min(1), toolCallId: z.string().min(1), expectedSessionFile: z.string().min(1), part: z.enum(["arguments", "result"]), cursor: z.string().min(1).max(128).optional() }),
   CommandBaseSchema.extend({ type: z.literal("rewindSession"), sessionId: z.string(), entryId: z.string().min(1) }),
+  // Only valid right after a rewind, until the next input or another rewind; the daemon refuses it afterwards.
+  CommandBaseSchema.extend({ type: z.literal("undoRewind"), sessionId: z.string() }),
   // Recovery snapshots are unicast only and require a socket already locked to
   // the v2 projection dialect.
   CommandBaseSchema.extend({ type: z.literal("getSessionProjectionSnapshot"), requestId: z.string().min(1), sessionId: z.string().min(1) }),
@@ -1331,7 +1344,17 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
     structuredResult: z.string().max(16384).optional(),
     text: z.string().max(32768).optional(), nextCursor: z.string().optional(), reason: z.string().optional(), attachmentsOmitted: z.boolean().optional(),
   }),
-  EventBaseSchema.extend({ type: z.literal("sessionRewound"), sessionId: z.string(), editorText: z.string().optional(), removedIds: z.array(z.string()) }),
+  EventBaseSchema.extend({
+    type: z.literal("sessionRewound"),
+    sessionId: z.string(),
+    editorText: z.string().optional(),
+    removedIds: z.array(z.string()),
+    /** Messages the user sent that left the conversation (the picked message included when it went back to the input box). */
+    removedMessageCount: z.number().int().nonnegative().optional(),
+    /** True when `undoRewind` is accepted right now. */
+    undoAvailable: z.boolean().optional(),
+  }),
+  EventBaseSchema.extend({ type: z.literal("sessionRewindUndone"), sessionId: z.string(), restoredIds: z.array(z.string()) }),
   // Live-only presence signal: true while the model streams reply text, false at
   // the end of that segment. Deliberately not a persisted session field, because
   // assistant deltas must not trigger a durable session write, and a dead turn's

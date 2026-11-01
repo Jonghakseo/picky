@@ -288,6 +288,8 @@ struct PickyConversationCardView: View {
                 bottomSpacing: DS.Spacing.space2
             )
 
+            PickyRewindUndoRow(sessionID: session.id, commands: viewModel)
+
             PickyConversationComposerView(
                 metaStore: sessionStore.metaStore,
                 conversationStore: sessionStore.conversationStore,

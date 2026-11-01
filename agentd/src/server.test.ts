@@ -347,6 +347,34 @@ describe("AgentdServer", () => {
     ws.close();
   });
 
+  it("rewinds to an answer, reports that it can be undone, and undoes it over the wire", async () => {
+    const session = await supervisor.create(context("rewind undo wire"));
+    await waitUntil(() => supervisor.get(session.id)?.status === "running");
+    const first = runtime.handle?.appendMockTurn("First request", "First response");
+    runtime.handle?.appendMockTurn("Second request", "Second response");
+    if (!first) throw new Error("Mock runtime did not create rewind targets");
+
+    const { ws } = await connectWithHello();
+    trackEvents(ws);
+    ws.send(JSON.stringify({ id: "cmd-list", protocolVersion: PROTOCOL_VERSION, type: "listRewindTargets", sessionId: session.id }));
+    const listed = await waitForEvent(ws, "rewindTargetsSnapshot") as { targets: Array<{ entryId: string; role: string; selectable?: boolean }> };
+    expect(listed.targets.at(-1)).toMatchObject({ role: "assistant", selectable: false });
+    expect(listed.targets.slice(0, -1).every((target) => target.selectable === true)).toBe(true);
+    expect(listed.targets.some((target) => target.entryId === first.assistantEntryId)).toBe(true);
+
+    ws.send(JSON.stringify({ id: "cmd-rewind-answer", protocolVersion: PROTOCOL_VERSION, type: "rewindSession", sessionId: session.id, entryId: first.assistantEntryId }));
+    await expect(waitForEvent(ws, "sessionRewound")).resolves.toMatchObject({ sessionId: session.id, removedMessageCount: 1, undoAvailable: true });
+    expect(eventBuffers.get(ws)?.some((event) => event.type === "sessionRewound" && "editorText" in event)).toBe(false);
+
+    ws.send(JSON.stringify({ id: "cmd-undo", protocolVersion: PROTOCOL_VERSION, type: "undoRewind", sessionId: session.id }));
+    await expect(waitForEvent(ws, "sessionRewindUndone")).resolves.toMatchObject({ sessionId: session.id });
+    await expect(waitForMatchingEvent(ws, (event) => event.type === "ack" && event.commandId === "cmd-undo")).resolves.toBeDefined();
+
+    ws.send(JSON.stringify({ id: "cmd-undo-again", protocolVersion: PROTOCOL_VERSION, type: "undoRewind", sessionId: session.id }));
+    await expect(waitForMatchingEvent(ws, (event) => event.type === "error" && event.commandId === "cmd-undo-again")).resolves.toBeDefined();
+    ws.close();
+  });
+
   it("delivers empty /new collection replacements as projection mutations", async () => {
     const session = await supervisor.create(context("session replacement v2 projection"));
 

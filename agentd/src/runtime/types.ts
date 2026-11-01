@@ -52,18 +52,24 @@ export interface RuntimeAutocompleteCompletion {
   cursorLine: number;
   cursorCol: number;
 }
-export interface RewindTarget {
-  entryId: string;
-  text: string;
-  createdAt?: string;
-}
+import type { RewindTarget } from "../domain/rewind-targets.js";
+export type { RewindTarget, RewindTargetStatus } from "../domain/rewind-targets.js";
 export interface RewindBranchMessage {
   role: "user" | "assistant";
   text: string;
 }
+/** Where a rewind left its marker in the Pi session file, and where the conversation stood before it. */
+export interface RewindUndoRef {
+  /** The `picky-rewind` entry the rewind appended; it is the file's last line and the live leaf. */
+  markerEntryId: string;
+  /** The leaf before the rewind. Undo moves the leaf back to exactly this entry. */
+  previousLeafId: string;
+}
 export interface RewindResult {
   editorText?: string;
   cancelled: boolean;
+  /** Present when the rewind moved the leaf and recorded it, so it can be undone. */
+  undo?: RewindUndoRef;
 }
 export type RuntimeSessionStatus = "running" | "waiting_for_input" | "blocked" | "completed" | "failed" | "cancelled";
 export interface RuntimeAssistantRunMetadata {
@@ -339,6 +345,8 @@ export interface RuntimeSessionHandle {
   applyAutocomplete?(request: RuntimeAutocompleteApplyRequest): RuntimeAutocompleteCompletion;
   listRewindTargets?(): RewindTarget[];
   rewindToEntry?(entryId: string): Promise<RewindResult>;
+  /** Moves the leaf back to where `rewindToEntry` found it. Throws when something was added since. */
+  undoRewind?(undo: RewindUndoRef): Promise<RewindResult>;
   getActiveBranchTranscript?(): RewindBranchMessage[];
   getTodoStateResolution?(): RuntimeTodoStateResolution;
   /**

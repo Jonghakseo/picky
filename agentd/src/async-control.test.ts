@@ -503,7 +503,7 @@ it("routes legacy archive through the same owner choice and settled state", asyn
 it("protects automatic replacement while explicitly deleting archived connected work", async () => {
   const f = await fixture(); await f.addTask(false);
   for (const text of ["/new", "/reload"]) await expect(f.supervisor.followUp("session-1", text)).rejects.toThrow(/Async|async/);
-  await expect(f.supervisor.rewindToEntry("session-1", "entry")).rejects.toThrow(/Async|async/);
+  await expect(f.supervisor.rewind.rewindToEntry("session-1", "entry")).rejects.toThrow(/Async|async/);
   expect((await f.supervisor.reloadPlugins()).pickleDeferredCount).toBe(1);
   await expect(f.supervisor.syncTerminalSession("session-1")).rejects.toThrow("Terminal sync blocked");
   await f.supervisor.setSessionArchived("session-1", true, "continue");

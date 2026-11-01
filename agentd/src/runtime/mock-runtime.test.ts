@@ -5,24 +5,52 @@ import { describe, expect, it } from "vitest";
 import { MockRuntime, MockRuntimeSession } from "./mock-runtime.js";
 
 describe("MockRuntimeSession queue foundation", () => {
-  it("rewinds its in-memory branch and returns editor text", async () => {
+  it("rewinds its in-memory branch, hands back the text of a picked user message, and keeps a picked answer", async () => {
     const session = new MockRuntimeSession("mock-rewind-test");
     const first = session.appendMockTurn("A", "a");
     const second = session.appendMockTurn("B", "b");
 
-    expect(session.listRewindTargets().map((target) => ({ entryId: target.entryId, text: target.text }))).toEqual([
-      { entryId: first.userEntryId, text: "A" },
-      { entryId: second.userEntryId, text: "B" },
+    expect(session.listRewindTargets().map((target) => [target.entryId, target.role, target.preview, target.selectable])).toEqual([
+      [first.userEntryId, "user", "A", true],
+      [first.assistantEntryId, "assistant", "a", true],
+      [second.userEntryId, "user", "B", true],
+      [second.assistantEntryId, "assistant", "b", false],
     ]);
 
-    await expect(session.rewindToEntry(second.userEntryId)).resolves.toEqual({ editorText: "B", cancelled: false });
+    await expect(session.rewindToEntry(second.userEntryId)).resolves.toMatchObject({ editorText: "B", cancelled: false });
     expect(session.getActiveBranchTranscript()).toEqual([
       { role: "user", text: "A" },
       { role: "assistant", text: "a" },
     ]);
 
-    await expect(session.rewindToEntry(first.userEntryId)).resolves.toEqual({ editorText: "A", cancelled: false });
+    const toEmpty = await session.rewindToEntry(first.userEntryId);
+    expect(toEmpty).toMatchObject({ editorText: "A", cancelled: false });
     expect(session.getActiveBranchTranscript()).toEqual([]);
+    await session.undoRewind(toEmpty.undo!);
+    expect(session.getActiveBranchTranscript().map((message) => message.text)).toEqual(["A", "a"]);
+  });
+
+  it("keeps the conversation up to a picked answer without touching the input box", async () => {
+    const session = new MockRuntimeSession("mock-rewind-answer");
+    const first = session.appendMockTurn("A", "a");
+    session.appendMockTurn("B", "b");
+
+    const result = await session.rewindToEntry(first.assistantEntryId);
+
+    expect(result.editorText).toBeUndefined();
+    expect(session.getActiveBranchTranscript().map((message) => message.text)).toEqual(["A", "a"]);
+    await session.undoRewind(result.undo!);
+    expect(session.getActiveBranchTranscript().map((message) => message.text)).toEqual(["A", "a", "B", "b"]);
+  });
+
+  it("refuses an undo after new input", async () => {
+    const session = new MockRuntimeSession("mock-rewind-stale");
+    const first = session.appendMockTurn("A", "a");
+    session.appendMockTurn("B", "b");
+    const result = await session.rewindToEntry(first.assistantEntryId);
+    session.appendMockTurn("C", "c");
+
+    await expect(session.undoRewind(result.undo!)).rejects.toThrow("can no longer be undone");
   });
 
   it("supports exact runtime picker selections and reports effective options", async () => {

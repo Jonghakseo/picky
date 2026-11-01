@@ -1,0 +1,40 @@
+{
+  "id": "event-rewind-targets",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-01T00:00:00.000Z",
+  "type": "rewindTargetsSnapshot",
+  "sessionId": "session-1",
+  "requestId": "cmd-list-rewind",
+  "targets": [
+    {
+      "entryId": "entry-user-1",
+      "role": "user",
+      "preview": "/skill:unslop 이 글 다듬어줘",
+      "previewKind": "text",
+      "detail": "/skill:unslop 이 글 다듬어줘 그리고 제목도 세 개 제안해 줘",
+      "imageCount": 1,
+      "status": "normal",
+      "selectable": true,
+      "createdAt": "2026-11-01T00:00:00.000Z"
+    },
+    {
+      "entryId": "entry-assistant-1",
+      "role": "assistant",
+      "preview": "Name · Count",
+      "previewKind": "table",
+      "imageCount": 0,
+      "status": "normal",
+      "selectable": true,
+      "createdAt": "2026-11-01T00:00:10.000Z"
+    },
+    {
+      "entryId": "entry-assistant-2",
+      "role": "assistant",
+      "preview": "",
+      "previewKind": "empty",
+      "codeLanguage": "swift",
+      "status": "cancelled",
+      "selectable": false
+    }
+  ]
+}

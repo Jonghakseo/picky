@@ -10,6 +10,7 @@ import { PICKLE_FOLDERS_CAPABILITY, PICKLE_FOLDERS_COMMAND_TYPES, PickleFoldersC
 import { frequentFolders } from "./pickle-folders-policy.js";
 import type { PickleFoldersClient, PickleFoldersService } from "./pickle-folders-service.js";
 import { ClientPacing } from "./client-pacing.js";
+import { FanoutDeadline } from "./fanout-deadline.js";
 import { RepositoryClientQueries } from "./repository-queries.js";
 import { REPOSITORY_CAPABILITY, REPOSITORY_COMMAND_TYPES, RepositoryCommandSchema, type RepositoryCommand } from "./repository-protocol.js";
 import type { RepositoryQueryRunner } from "./repository/repository-worker-host.js";
@@ -42,6 +43,11 @@ export interface RelayTiming {
   /** An upstream that has not completed a client's bootstrap by now no longer holds it up. */
   bootstrapTimeoutMs: number;
   /**
+   * `bootstrapTimeoutMs` does not run while the Host is not reading its daemons for a slow client (`ClientPacing`): that wait is
+   * the client's, not a daemon's. A client that stays slow this long since the bootstrap began gets the partial completion anyway.
+   */
+  bootstrapMaxMs: number;
+  /**
    * The list of every Pickle waits at most this long for a view that is complete: no session mid-handover, every daemon
    * answering, the Host's own start-up reconciliation over. After it the list fails (retryable) instead of coming up short.
    */
@@ -66,6 +72,7 @@ export const DEFAULT_RELAY_TIMING: RelayTiming = {
   linkDownHoldMs: 10_000,
   childStartingHoldMs: DEFAULT_LEND_TIMEOUT_MS + DEFAULT_SPAWN_TIMEOUT_MS + 5_000,
   bootstrapTimeoutMs: 30_000,
+  bootstrapMaxMs: 5 * 60_000,
   listConsistencyMs: 15_000,
   listRetryMs: 50,
   releaseExitGraceMs: 3_000,
@@ -173,7 +180,7 @@ interface Fanout {
   /** Some daemon left `awaiting` without an accepted, authoritative completion: the client's list may omit sessions. */
   partial: boolean;
   done: boolean;
-  timer?: NodeJS.Timeout;
+  deadline?: FanoutDeadline;
 }
 
 interface LinkEntry {
@@ -341,6 +348,8 @@ export class SessionRelay {
     this.timing = { ...DEFAULT_RELAY_TIMING, ...options.timing };
     this.pacing = new ClientPacing(() => options.client.bufferedAmount(), (paused) => {
       for (const entry of this.links.values()) entry.link.setPaused(paused);
+      if (paused) this.fanout?.deadline?.pause();
+      else this.fanout?.deadline?.resume();
     });
     if (options.repository) {
       this.repositoryQueries = new RepositoryClientQueries(
@@ -417,7 +426,7 @@ export class SessionRelay {
         this.options.dockLayout?.cancelNewSessionPlacement(sessionId);
       }
     }
-    if (this.fanout?.timer) clearTimeout(this.fanout.timer);
+    this.fanout?.deadline?.stop();
     this.failInternalRequests(() => true, "The connection closed.");
     this.whoamis.clear();
     this.pendingAcks.clear();
@@ -874,13 +883,15 @@ export class SessionRelay {
     // Every daemon that is live now, whether or not its link has a socket at the moment.
     const fanout: Fanout = { id, awaiting: new Set(this.links.keys()), partial: false, done: false };
     this.fanout = fanout;
-    fanout.timer = setTimeout(() => {
-      if (fanout.awaiting.size > 0) fanout.partial = true;
-      fanout.awaiting.clear();
-      this.checkFanout(fanout);
-    }, this.timing.bootstrapTimeoutMs);
-    fanout.timer.unref?.();
+    fanout.deadline = new FanoutDeadline(this.timing.bootstrapTimeoutMs, this.timing.bootstrapMaxMs, () => this.expireFanout(fanout), this.pacing.paused);
     for (const [, entry] of this.links) if (entry.link.hasSocket) this.registerOn(entry);
+    this.checkFanout(fanout);
+  }
+
+  /** The daemons that have not completed no longer hold the client up: its completion goes out as partial. */
+  private expireFanout(fanout: Fanout): void {
+    if (fanout.awaiting.size > 0) fanout.partial = true;
+    fanout.awaiting.clear();
     this.checkFanout(fanout);
   }
 
@@ -904,7 +915,7 @@ export class SessionRelay {
   private checkFanout(fanout: Fanout): void {
     if (fanout.done || fanout.awaiting.size > 0) return;
     fanout.done = true;
-    if (fanout.timer) clearTimeout(fanout.timer);
+    fanout.deadline?.stop();
     this.sendToClient(hostEvent({
       type: "sessionProjectionBootstrapComplete",
       epoch: this.options.directory.hostEpoch,

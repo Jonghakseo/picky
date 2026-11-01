@@ -176,6 +176,61 @@ describe("session endpoint hello and bootstrap merge", () => {
     expect(client.framesOfType("sessionProjectionBootstrapComplete")).toMatchObject([{ bootstrapId: "X", sessionIds: ["s1"], partial: true }]);
   });
 
+  describe("a client that reads slowly", () => {
+    const SLOW = 9 * 1024 * 1024;
+
+    /** The first snapshot fills the client's buffer past the high mark, so the Host stops reading the daemon; its completion then waits. */
+    async function pausedBeforeCompletion(timing: Partial<RelayTiming> = {}, silentChild = false) {
+      vi.useFakeTimers();
+      const h = new Harness({ timing });
+      if (silentChild) h.readyChild("c1");
+      const { client, send } = h.connect();
+      send(registrationCommand("X"));
+      await h.quiesce();
+      client.buffered = SLOW;
+      h.primary.current.emit(snapshotFrame("s1", { epoch: "p-e1", revision: 1 }));
+      await h.quiesce();
+      h.primary.current.emit(completionFrame("X", "p-e1", ["s1"]));
+      await h.quiesce();
+      expect(h.primary.current.paused).toBe(true);
+      return { h, client };
+    }
+
+    it("is not told the bootstrap is partial while the Host is not reading its daemons", async () => {
+      const { h, client } = await pausedBeforeCompletion();
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(client.framesOfType("sessionProjectionBootstrapComplete")).toEqual([]);
+
+      client.buffered = 0;
+      await vi.advanceTimersByTimeAsync(100);
+      await h.quiesce();
+      const completions = client.framesOfType("sessionProjectionBootstrapComplete");
+      expect(completions).toHaveLength(1);
+      expect(completions[0]).toMatchObject({ bootstrapId: "X", sessionIds: ["s1"] });
+      expect(completions[0]).not.toHaveProperty("partial");
+    });
+
+    it("gets a partial bootstrap once the pause outlasts the absolute bound", async () => {
+      const { client } = await pausedBeforeCompletion({ bootstrapMaxMs: 120_000 });
+      await vi.advanceTimersByTimeAsync(119_000);
+      expect(client.framesOfType("sessionProjectionBootstrapComplete")).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(client.framesOfType("sessionProjectionBootstrapComplete")).toMatchObject([{ bootstrapId: "X", partial: true }]);
+    });
+
+    it("still gives up on a silent daemon after 30 s of reading once the pause is over", async () => {
+      const { h, client } = await pausedBeforeCompletion({}, true);
+      await vi.advanceTimersByTimeAsync(100_000);
+      client.buffered = 0;
+      await vi.advanceTimersByTimeAsync(100);
+      await h.quiesce();
+      await vi.advanceTimersByTimeAsync(29_000);
+      expect(client.framesOfType("sessionProjectionBootstrapComplete")).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(client.framesOfType("sessionProjectionBootstrapComplete")).toMatchObject([{ bootstrapId: "X", sessionIds: ["s1"], partial: true }]);
+    });
+  });
+
   it("keeps waiting for a daemon whose socket closes mid-fan-out and counts its completion after it reconnects", async () => {
     const h = new Harness();
     const child = h.readyChild("c1");

@@ -34,15 +34,19 @@ enum JSONValue: Codable, Equatable {
 }
 
 private enum PickyISO8601 {
+    /// Parsing runs off the main actor (decode is `@concurrent`), so it uses value-type format styles instead of a
+    /// shared `ISO8601DateFormatter`.
+    nonisolated static let fractionalStyle = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+    nonisolated static let plainStyle = Date.ISO8601FormatStyle()
+
+    nonisolated static func date(from value: String) -> Date? {
+        (try? fractionalStyle.parse(value)) ?? (try? plainStyle.parse(value))
+    }
+
+    /// Encoding keeps the formatter: its millisecond output (truncated, not rounded) is the wire format.
     static let fractional: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter
-    }()
-
-    static let plain: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
         return formatter
     }()
 }
@@ -52,7 +56,7 @@ extension JSONDecoder {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .custom { decoder in
             let value = try decoder.singleValueContainer().decode(String.self)
-            if let date = PickyISO8601.fractional.date(from: value) ?? PickyISO8601.plain.date(from: value) {
+            if let date = PickyISO8601.date(from: value) {
                 return date
             }
             throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Invalid ISO8601 date: \(value)"))

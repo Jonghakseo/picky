@@ -18049,6 +18049,102 @@
         }
       }
     },
+    "hub.nav.integrations": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Integrations"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "통합"
+          }
+        }
+      }
+    },
+    "hub.nav.memory": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모리"
+          }
+        }
+      }
+    },
+    "hub.page.integrations.subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect and manage the services and MCP servers you use."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "쓰는 서비스와 MCP 서버를 연결하고 관리하세요."
+          }
+        }
+      }
+    },
+    "hub.integrations.section.services": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Services"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서비스"
+          }
+        }
+      }
+    },
+    "hub.integrations.section.mcp": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP servers"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP 서버"
+          }
+        }
+      }
+    },
+    "hub.integrations.services.connectedCount": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld connected"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld개 연결됨"
+          }
+        }
+      }
+    },
     "hub.nav.plugins": {
       "localizations": {
         "en": {
@@ -19483,13 +19579,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open Services"
+            "value": "Open Integrations"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "서비스 열기"
+            "value": "통합 열기"
           }
         }
       }
@@ -28568,22 +28664,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "재시작하면 진행 중인 응답이 멈춰요. 대화 기록은 그대로 남아요."
-          }
-        }
-      }
-    },
-    "hub.plugins.section.mcp": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MCP servers"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MCP 서버"
           }
         }
       }
@@ -45711,22 +45791,6 @@
         }
       }
     },
-    "hub.plugins.section.memory": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Memory"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "메모리"
-          }
-        }
-      }
-    },
     "hub.memory.intro": {
       "localizations": {
         "en": {
@@ -50330,22 +50394,6 @@
         }
       }
     },
-    "hub.plugins.section.services": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Services"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "서비스"
-          }
-        }
-      }
-    },
     "hub.connectors.intro": {
       "localizations": {
         "en": {
@@ -50630,22 +50678,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "MCP 서버 추가"
-          }
-        }
-      }
-    },
-    "hub.plugins.section.services.connectedCount": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld connected"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld개 연결됨"
           }
         }
       }

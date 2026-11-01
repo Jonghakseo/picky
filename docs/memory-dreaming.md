@@ -74,7 +74,7 @@ _마지막 수정: 2026-10-29_
 
 ## 화면
 
-Hub > 플러그인 > 메모리 탭 맨 위 카드(`Picky/Hub/Plugins/Memory/PickyHubMemoryDreamingViews.swift`).
+Hub > 메모리 페이지 맨 위 카드(`Picky/Hub/Plugins/Memory/PickyHubMemoryDreamingViews.swift`).
 
 - 토글 하나와 상태 줄 하나만 둔다. 상태 줄은 정리 중, 검토 대기, 적용 후 되돌리기, 마지막 결과, 실패 중 하나다(`PickyMemoryDreamingStatus`).
 - 검토 창은 제안마다 체크박스, 종류 배지, 이유를 보여 준다. 펼치면 지금 메모리, 바꾼 뒤 메모리, 근거를 보여 준다.

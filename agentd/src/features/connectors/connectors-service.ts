@@ -1,5 +1,5 @@
 /**
- * Connector state and sign-in for the Hub's Services cards (docs/connectors.md).
+ * Connector state and sign-in for the service cards on the Hub Integrations page (docs/connectors.md).
  *
  * Notion is Pi's own MCP sign-in against the official remote server; this service adds the server to
  * `mcp.json` once and runs the existing sign-in. Google is Picky's own OAuth broker, and its tokens live in

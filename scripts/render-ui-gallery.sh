@@ -131,6 +131,12 @@ if [ "$TARGET" = "hub" ]; then
     hub-plugins-wide-dark.png
     hub-plugins-wide-light.png
     hub-plugins-narrow-dark.png
+    hub-integrations-wide-dark.png
+    hub-integrations-wide-light.png
+    hub-integrations-narrow-dark.png
+    hub-memory-wide-dark.png
+    hub-memory-wide-light.png
+    hub-memory-narrow-dark.png
     hub-conversation-wide-dark.png
     hub-conversation-wide-light.png
     hub-conversation-narrow-dark.png

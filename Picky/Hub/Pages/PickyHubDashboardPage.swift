@@ -296,9 +296,9 @@ struct PickyHubDashboardPage: View {
         case .blockedJobs:
             navigator.select(.calendar)
         case .memoryReview:
-            navigator.showPlugins(tab: .memory)
+            navigator.select(.memory)
         case .connectorNeedsSignIn:
-            navigator.showPlugins(tab: .services)
+            navigator.select(.integrations)
         }
     }
 

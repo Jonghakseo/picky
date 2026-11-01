@@ -66,7 +66,7 @@ function toTool(spec: GoogleToolSpec, access: ConnectorsAccess, api: GoogleApi):
         throw new Error("Could not check the Google connection right now. Try again in a moment.");
       }
       if (!granted.includes(spec.service)) {
-        throw new Error(`Google ${spec.service} is not connected. The user can connect it in Picky's Hub under Plugins, Services.`);
+        throw new Error(`Google ${spec.service} is not connected. The user can connect it in Picky's Hub under Integrations.`);
       }
       // Only Gmail tools carry a confirmation. Whether to ask is the user's setting.
       const mustAsk = spec.confirmation && (spec.service !== "gmail" || confirmGmail);
@@ -77,7 +77,7 @@ function toTool(spec: GoogleToolSpec, access: ConnectorsAccess, api: GoogleApi):
         return { content: [{ type: "text" as const, text: await spec.run(params, api) }], details: { allowed: true } };
       } catch (error) {
         if (error instanceof GoogleAccessError && error.code === "needsReauth") {
-          throw new Error("The Google sign-in expired. The user needs to connect Google again in Picky's Hub under Plugins, Services.");
+          throw new Error("The Google sign-in expired. The user needs to connect Google again in Picky's Hub under Integrations.");
         }
         throw error;
       }

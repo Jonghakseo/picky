@@ -13,7 +13,7 @@ import Foundation
 
 /// Resolved destination for a `picky://` link. Legacy `panel/*` links keep
 /// resolving to the hub page that replaced each Companion tab; `hub/<page>`
-/// addresses the seven hub pages directly.
+/// addresses every hub page directly.
 struct PickyDeepLink: Equatable {
     enum Tab: Equatable {
         case status

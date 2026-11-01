@@ -163,9 +163,14 @@ final class PickyHubConnectorsViewModel: ObservableObject {
             errors[.notion] = L10n.t("hub.connectors.error.tools")
             return nil
         }
-        let server = listing.servers.first { Self.sameURL($0.transport, "https://mcp.notion.com/mcp") }
+        let server = listing.servers.first(where: Self.isConnectorServer)
         if server == nil { errors[.notion] = L10n.t("hub.connectors.error.tools") }
         return server
+    }
+
+    /// The MCP server behind a service card. Today only Notion has one.
+    static func isConnectorServer(_ server: PickyMcpServer) -> Bool {
+        sameURL(server.transport, "https://mcp.notion.com/mcp")
     }
 
     private static func sameURL(_ lhs: String, _ rhs: String) -> Bool {

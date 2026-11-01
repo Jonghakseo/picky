@@ -1249,12 +1249,13 @@ final class PickyHubRenderGalleryFixture {
             try packageSettings.write(to: directory.appendingPathComponent("settings.json"))
         }
         let curated = PickyCuratedPluginsViewModel(
-            plugins: packageSettings == nil ? [.diffReview, .autoName, .cron] : PickyCuratedPlugin.curatedDefaults,
+            plugins: packageSettings == nil ? [.diffReview, .autoName, .cron, .memoryLayer] : PickyCuratedPlugin.curatedDefaults,
             statusForSource: { source in
                 if packageSettings != nil {
                     return PickyCuratedPluginInstaller.status(source: source, homeURL: packageHome)
                 }
-                return source == PickyCuratedPlugin.diffReview.source ? .installed(isPinned: false) : .notInstalled
+                // Memory Layer installed so the Memory page shows its list.
+                return [PickyCuratedPlugin.diffReview.source, PickyCuratedPlugin.memoryLayer.source].contains(source) ? .installed(isPinned: false) : .notInstalled
             },
             installedVersionForSource: { _ in packageSettings == nil ? "1.2.3" : nil }
         )
@@ -1431,7 +1432,8 @@ final class PickyHubRenderGalleryClient: PickyAgentClient, @unchecked Sendable {
         // model choices and automatic Task presets. These are read-only too.
         sentCommandTypes.allSatisfy {
             [.getHubStatistics, .checkPackageUpdates, .inspectPackageConflicts,
-             .listMainAgentModels, .getMainTaskModelPresets, .listPluginResources].contains($0)
+             .listMainAgentModels, .getMainTaskModelPresets, .listPluginResources,
+             .listConnectors, .listMcpServers, .listMemories, .getMemoryDreaming].contains($0)
         }
     }
 
@@ -1452,6 +1454,15 @@ final class PickyHubRenderGalleryClient: PickyAgentClient, @unchecked Sendable {
             )))
             return
         }
+        if let event = Self.integrationsAndMemoryReply(to: command) {
+            emit(.protocolEvent(PickyEventEnvelope(
+                id: "hub-gallery-\(command.type.rawValue)",
+                protocolVersion: pickyAgentProtocolVersion,
+                timestamp: Date(timeIntervalSince1970: 1_784_000_120),
+                event: event
+            )))
+            return
+        }
         guard command.type == .getHubStatistics else { return }
         emit(.protocolEvent(PickyEventEnvelope(
             id: "hub-gallery-statistics-result",
@@ -1467,6 +1478,41 @@ final class PickyHubRenderGalleryClient: PickyAgentClient, @unchecked Sendable {
     }
 
     func disconnect() { emit(.disconnected) }
+
+    /// Notion connected and Google not yet, two MCP servers besides Notion's, and a few memories.
+    private static func integrationsAndMemoryReply(to command: PickyCommandEnvelope) -> PickyEvent? {
+        func server(_ name: String, _ scope: String, _ state: String, _ transport: String, _ tools: [String], oauth: Bool) -> PickyMcpServer {
+            let toolList = tools.map { "\"\($0)\"" }.joined(separator: ",")
+            let json = """
+            {"name":"\(name)","pickyScope":"\(scope)","enabled":true,"exposure":"codemode","transport":"\(transport)","state":"\(state)","tools":[\(toolList)],"usesOAuth":\(oauth)}
+            """
+            return try! JSONDecoder().decode(PickyMcpServer.self, from: Data(json.utf8))
+        }
+        switch command.type {
+        case .listConnectors:
+            return .connectorList(PickyConnectorListEvent(commandId: command.id, ok: true, connectors: [
+                PickyConnectorStatus(id: .notion, state: .connected, account: nil, grantedServices: nil, requestedServices: nil, confirmGmail: nil, toolCount: 14, unavailableReason: nil, error: nil, needsReauthReason: nil),
+                PickyConnectorStatus(id: .google, state: .disconnected, account: nil, grantedServices: nil, requestedServices: nil, confirmGmail: nil, toolCount: nil, unavailableReason: nil, error: nil, needsReauthReason: nil),
+            ], errorMessage: nil))
+        case .listMcpServers:
+            return .mcpServerList(PickyMcpServerListEvent(commandId: command.id, ok: true, configPath: "/Users/gallery/.pi/agent/mcp.json", servers: [
+                server("notion", "all", "connected", "https://mcp.notion.com/mcp", ["notion-search"], oauth: true),
+                server("github", "all", "connected", "https://api.githubcopilot.com/mcp/", ["search_code", "get_issue"], oauth: true),
+                server("linear", "main", "needs-auth", "https://mcp.linear.app/mcp", [], oauth: true),
+            ], configErrors: [], errorMessage: nil))
+        case .listMemories:
+            let entries = [
+                PickyMemoryEntry(memoryId: "gallery-1", scope: .user, projectId: nil, topic: "general", title: "Reply in Korean", content: "English terms are fine inside Korean sentences.", tier: .profile),
+                PickyMemoryEntry(memoryId: "gallery-2", scope: .project, projectId: "shop", topic: "general", title: "Run the report after pricing changes", content: "pricing.py feeds the weekly report.", tier: .log),
+            ]
+            return .memoryList(PickyMemoryListEvent(commandId: command.id, ok: true, errorMessage: nil, snapshot: PickyMemorySnapshot(
+                baseDir: "/Users/gallery/.pi/agent/memory", entries: entries,
+                projects: [PickyMemoryProject(projectId: "shop", displayName: "shop")], readErrors: []
+            )))
+        default:
+            return nil
+        }
+    }
 
     /// A diff-review package the catalog recognizes, one package and two folders it does not,
     /// one of which failed to load in the main agent's session.

@@ -2,8 +2,8 @@
 //  PickyHubConnectorsRenderGalleryTests.swift
 //  PickyTests
 //
-//  Offscreen renders of the production Services cards and the Google connect
-//  dialog on the Hub Plugins page, one scene per card state. Writes PNGs only
+//  Offscreen renders of the production service cards and the Google connect
+//  dialog on the Hub Integrations page, one scene per card state. Writes PNGs only
 //  when an output path is requested in `build/render-gallery/.connectors-output-path`.
 //
 
@@ -80,7 +80,7 @@ struct PickyHubConnectorsRenderGalleryTests {
         return scenes
     }
 
-    /// Header, the section's intro, and the production card grid.
+    /// The page header, the Services heading and intro, and the production card grid.
     private struct Page: View {
         let statuses: [PickyConnectorStatus]
         let connecting: Set<PickyConnectorID>
@@ -88,8 +88,8 @@ struct PickyHubConnectorsRenderGalleryTests {
 
         var body: some View {
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
-                PickyHubPageHeader(title: PickyHubPage.plugins.titleKey, subtitle: "hub.page.plugins.subtitle")
-                chips
+                PickyHubPageHeader(title: PickyHubPage.integrations.titleKey, subtitle: "hub.page.integrations.subtitle")
+                heading
                 Text("hub.connectors.intro")
                     .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
                     .foregroundColor(PickyHubTheme.Colors.textSecondary)
@@ -104,17 +104,19 @@ struct PickyHubConnectorsRenderGalleryTests {
             }
         }
 
-        /// The tab row, with the count the page shows on Services.
-        private var chips: some View {
+        /// The Services heading with the count the page shows beside it.
+        private var heading: some View {
             let connected = statuses.filter { $0.state == .connected || $0.state == .partial }.count
-            return PickyHubWrappingHStack(spacing: PickyHubTheme.Spacing.related) {
-                PickyHubPluginCategoryChip(title: "hub.plugins.section.services", isSelected: true, badgeCount: connected > 0 ? connected : nil, action: {})
-                PickyHubPluginCategoryChip(title: "hub.plugins.section.extensions", isSelected: false, action: {})
-                PickyHubPluginCategoryChip(title: "hub.plugins.section.skills", isSelected: false, action: {})
-                PickyHubPluginCategoryChip(title: "hub.plugins.section.mcp", isSelected: false, action: {})
-                PickyHubPluginCategoryChip(title: "hub.plugins.section.memory", isSelected: false, action: {})
+            return HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.related) {
+                Text("hub.integrations.section.services")
+                    .pickyFont(size: PickyHubTheme.Typography.cardTitle, weight: .semibold)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                if connected > 0 {
+                    Text(L10n.t("hub.integrations.services.connectedCount", Int64(connected)))
+                        .pickyFont(size: PickyHubTheme.Typography.body, weight: .regular)
+                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                }
             }
-            .padding(.bottom, PickyHubTheme.Spacing.related)
         }
     }
 

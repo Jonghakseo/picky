@@ -24,9 +24,14 @@ struct PickyDeviceControlPresenterTests {
         /// What stands above the target window; nil means the window is not on screen.
         var occluders: [CGRect]? = []
         var approachBound: Duration = .seconds(5)
+        var waitLimit: Duration = .seconds(60)
+        /// The watch on the user's input started for the waiting marks, and whether it was stopped.
+        var userInput: (@MainActor () -> Void)?
+        var watchStops = 0
         let bridge = PickyDeviceControlMascotBridge()
+        let activity = PickyMainAgentActivityStore()
         lazy var presenter = PickyDeviceControlPresenter(
-            activity: PickyMainAgentActivityStore(),
+            activity: activity,
             mascot: bridge,
             environment: PickyDeviceControlPresenterEnvironment(
                 isEnabled: { [unowned self] in enabled },
@@ -41,7 +46,12 @@ struct PickyDeviceControlPresenterTests {
                 approachBound: approachBound,
                 pressDuration: .milliseconds(1),
                 ringFade: .milliseconds(1),
-                ringHoldLimit: .seconds(60)
+                ringHoldLimit: .seconds(60),
+                waitLimit: waitLimit,
+                watchWindows: { [unowned self] _, onInput in
+                    userInput = onInput
+                    return { [unowned self] in watchStops += 1 }
+                }
             )
         )
 
@@ -56,6 +66,10 @@ struct PickyDeviceControlPresenterTests {
         }
         var wasReleased: Bool {
             events.contains { if case .pointerCancelled = $0 { true } else { false } }
+        }
+        var parkedTarget: PickyPointerTarget? {
+            for case .pointerRequested(let target) in events.reversed() where target.source == .deviceControlWaiting { return target }
+            return nil
         }
     }
 
@@ -178,9 +192,94 @@ struct PickyDeviceControlPresenterTests {
         let pointer = try #require(rig.requestedTarget)
         #expect(!rig.wasReleased)
 
-        rig.presenter.runEnded()
+        rig.presenter.runEnded(awaitsNextRun: false)
 
         let release = rig.events.last
         #expect(release == .pointerCancelled(pointerID: pointer.id, reason: .unknown))
+    }
+
+    // MARK: Waiting for the caller's next run (design 8.12)
+
+    private let pickle = PickyDeviceControlCaller(surface: .cli, origin: .desktop, sessionId: "pickle-1", label: "Release notes")
+    private let otherPickle = PickyDeviceControlCaller(surface: .cli, origin: .desktop, sessionId: "pickle-2", label: "Other")
+
+    /// One completed run of `caller` that sent input to the target's window, with the mascot landed on the element.
+    private func completeRun(_ rig: Rig, caller: PickyDeviceControlCaller) async {
+        rig.presenter.runStarted(caller: caller)
+        rig.presenter.stepStarted(appName: "Fixture")
+        rig.presenter.operating(windowID: 77, caller: caller)
+        let flight = await startApproach(rig)
+        let pointer = try? #require(rig.requestedTarget)
+        if let pointer { rig.bridge.arrived(pointerID: pointer.id) }
+        await flight.value
+        rig.presenter.stepEnded(succeeded: true)
+        rig.presenter.runEnded(awaitsNextRun: true)
+        // The park waits for the ripple to settle (1ms here).
+        for _ in 0..<200 where rig.parkedTarget == nil { try? await Task.sleep(for: .milliseconds(2)) }
+    }
+
+    @Test func aCompletedRunKeepsTheMascotBesideTheElementAndTheChipSaysTheNextStepIsComing() async throws {
+        let rig = Rig()
+        await completeRun(rig, caller: pickle)
+
+        let parked = try #require(rig.parkedTarget)
+        #expect(!rig.wasReleased)
+        // A little farther from the element than the landing spot, so it does not sit on the next control.
+        let landing = try #require(rig.requestedTarget)
+        #expect(parked.screenLocation.x > landing.screenLocation.x && parked.screenLocation.y < landing.screenLocation.y)
+        #expect(rig.activity.deviceControl == PickyDeviceControlActivity(appName: "Fixture", isWaiting: true))
+        #expect(rig.activity.deviceControl?.chipModel.detail == nil)
+    }
+
+    @Test func theCallersTurnEndingEndsTheWaitAndAnotherSessionsDoesNot() async throws {
+        let rig = Rig()
+        await completeRun(rig, caller: pickle)
+
+        rig.presenter.callerTurnEnded(sessionID: "pickle-2")
+        #expect(!rig.wasReleased && rig.activity.deviceControl != nil)
+
+        rig.presenter.callerTurnEnded(sessionID: "pickle-1")
+        #expect(rig.events.last == .pointerCancelled(pointerID: try #require(rig.parkedTarget).id, reason: .unknown))
+        #expect(rig.activity.deviceControl == nil)
+        #expect(rig.watchStops == 1)
+    }
+
+    @Test func theSameCallersNextRunCarriesOnWhileAnotherCallersEndsTheWait() async throws {
+        let rig = Rig()
+        await completeRun(rig, caller: pickle)
+
+        rig.presenter.runStarted(caller: pickle)
+        #expect(!rig.wasReleased)
+        #expect(rig.activity.deviceControl == PickyDeviceControlActivity(appName: "Fixture"))
+        rig.presenter.runEnded(awaitsNextRun: false)
+        #expect(rig.wasReleased)
+
+        let other = Rig()
+        await completeRun(other, caller: pickle)
+        other.presenter.runStarted(caller: otherPickle)
+        // The new caller's chip does not inherit the app the first caller named.
+        #expect(other.activity.deviceControl == PickyDeviceControlActivity(appName: nil))
+        #expect(other.watchStops == 1)
+    }
+
+    @Test func theUserTouchingTheWindowOrTheTimeLimitEndsTheWait() async throws {
+        let touched = Rig()
+        await completeRun(touched, caller: pickle)
+        let onInput = try #require(touched.userInput)
+        onInput()
+        #expect(touched.wasReleased && touched.activity.deviceControl == nil)
+
+        let timed = Rig()
+        timed.waitLimit = .milliseconds(5)
+        await completeRun(timed, caller: pickle)
+        for _ in 0..<200 where timed.activity.deviceControl != nil { try await Task.sleep(for: .milliseconds(2)) }
+        #expect(timed.wasReleased && timed.activity.deviceControl == nil)
+    }
+
+    @Test func aRunThatOperatedNoWindowDoesNotWait() async throws {
+        let rig = Rig()
+        rig.presenter.runStarted(caller: pickle)
+        rig.presenter.runEnded(awaitsNextRun: true)
+        #expect(rig.activity.deviceControl == nil && rig.userInput == nil)
     }
 }

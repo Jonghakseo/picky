@@ -11,7 +11,8 @@ import {
 
 export type DeviceControlAppEvent =
   | { type: "deviceControlRequested"; requestId: string; request: DeviceControlRequest }
-  | { type: "deviceControlCancelled"; requestId: string };
+  | { type: "deviceControlCancelled"; requestId: string }
+  | { type: "deviceControlTurnEnded"; sessionId: string };
 
 interface DeviceControlPending {
   resolve: (result: DeviceControlRunResult) => void;
@@ -37,6 +38,8 @@ interface DeviceControlBrokerDependencies {
  */
 export class DeviceControlBroker {
   private pendingRequests = new Map<string, DeviceControlPending>();
+  /** Sessions that asked for a run since their turn last ended: only their turn's end is worth telling the app. */
+  private sessionsWithRuns = new Set<string>();
 
   constructor(private readonly dependencies: DeviceControlBrokerDependencies) {}
 
@@ -53,6 +56,7 @@ export class DeviceControlBroker {
     if (!app) return Promise.resolve(appUnavailable(request, "The Picky app is not connected."));
 
     const requestId = `device-control-${randomUUID()}`;
+    if (request.caller.sessionId) this.sessionsWithRuns.add(request.caller.sessionId);
     return new Promise<DeviceControlRunResult>((resolve) => {
       const timer = setTimeout(() => this.cancel(requestId, timedOut(request)), request.limits.maxDurationMs + DEVICE_CONTROL_APPROVAL_WAIT_MS);
       this.pendingRequests.set(requestId, { resolve, timer, request, app });
@@ -74,6 +78,18 @@ export class DeviceControlBroker {
     for (const [requestId, pending] of [...this.pendingRequests]) {
       if (pending.request.caller.sessionId === sessionId) this.cancel(requestId, cancelled(pending.request));
     }
+    this.sessionTurnEnded(sessionId);
+  }
+
+  /**
+   * The session's turn ended (finished, failed, stopped, or waiting for the user): it will send no further step for
+   * now, so the app stops showing the operated window as waiting for one (design 8.12). Sent only for a session
+   * that ran device control during that turn, and at most once per turn.
+   */
+  sessionTurnEnded(sessionId: string): void {
+    if (!this.sessionsWithRuns.delete(sessionId)) return;
+    const app = this.dependencies.firstDeviceControlApp();
+    if (app) this.dependencies.send(app, { type: "deviceControlTurnEnded", sessionId });
   }
 
   /** Ends a run the daemon no longer waits for, and tells the app to stop it. A no-op once it has ended. */

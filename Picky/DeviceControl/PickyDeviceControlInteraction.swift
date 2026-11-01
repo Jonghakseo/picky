@@ -55,8 +55,9 @@ struct PickyDeviceControlMascotTarget: Equatable, Sendable {
 
 @MainActor
 protocol PickyDeviceControlPresenting: AnyObject {
-    func runStarted(appName: String?, totalSteps: Int)
-    func stepStarted(number: Int, total: Int, appName: String?)
+    /// A run of `caller` begins. The waiting marks of another caller go; the same caller's carry on (design 8.12).
+    func runStarted(caller: PickyDeviceControlCaller)
+    func stepStarted(appName: String?)
     /// An input is about to go to this window: it carries the operated-window mark, naming the caller, until the run ends.
     func operating(windowID: Int, caller: PickyDeviceControlCaller)
     /// `picky chrome` acted on the tab with this title (an `indicate` step): the window showing it in front carries
@@ -69,8 +70,12 @@ protocol PickyDeviceControlPresenting: AnyObject {
     /// The step that began with `approach` is done. A success spreads a ripple, a failure shakes the
     /// mascot's head. Does nothing when that step showed no target.
     func stepEnded(succeeded: Bool)
-    /// The run is over: the ring goes, the mascot returns to the cursor, and the chip clears.
-    func runEnded()
+    /// The run is over and the ring goes. With `awaitsNextRun` (the run completed), the marks, the chip, and the
+    /// mascot stay in their waiting form until the caller's next run, its turn ending, the user touching the window,
+    /// or a time limit (design 8.12). Without it, the mascot returns to the cursor and the chip clears.
+    func runEnded(awaitsNextRun: Bool)
+    /// The caller's turn ended (`deviceControlTurnEnded`): nothing more is coming, so its waiting marks go.
+    func callerTurnEnded(sessionID: String)
 }
 
 enum PickyDeviceControlInterruption: Equatable, Sendable {

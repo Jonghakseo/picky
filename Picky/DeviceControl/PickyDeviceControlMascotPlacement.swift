@@ -57,6 +57,21 @@ enum PickyDeviceControlMascotPlacement {
         return best.map(Anchor.windowPoint)
     }
 
+    /// How much farther than the guide buddy anchor the mascot waits between two runs, diagonally away from the
+    /// element (design 8.12). At the buddy anchor it sat on the control right below and to the right, often the
+    /// next target.
+    static let waitingOffset: CGFloat = 20
+
+    /// Where the mascot waits after acting on `element` until the caller's next run. Global AppKit coordinates
+    /// (y up), like the buddy anchor it extends; kept on the display.
+    static func waitingAnchor(forAppKitElement element: CGRect, in display: CGRect) -> CGPoint {
+        let buddy = PickyGuideTargetGeometry.buddyAnchor(for: element, in: display)
+        return CGPoint(
+            x: min(max(buddy.x + waitingOffset, display.minX), display.maxX - 1),
+            y: min(max(buddy.y - waitingOffset, display.minY), display.maxY - 1)
+        )
+    }
+
     /// Points on the window's edges every `edgeSpacing`, then a coarse grid inside.
     static func samples(in window: CGRect) -> [CGPoint] {
         let area = window.insetBy(dx: min(1, window.width / 2), dy: min(1, window.height / 2))

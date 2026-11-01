@@ -308,6 +308,9 @@ export class AgentdServer {
     // including one a killed shell cannot cancel because it runs as a background bash job (`bash_async`, or `bash` moved to the background).
     this.options.supervisor.on("mainTurnInterrupted", () => this.deviceControl.cancelSession("picky"));
     this.options.supervisor.on("sessionTurnInterrupted", (sessionId: string) => this.deviceControl.cancelSession(sessionId));
+    // A turn that ends normally sends no further step: the app stops showing the operated window as waiting (design 8.12).
+    this.options.supervisor.on("mainTurnEnded", () => this.deviceControl.sessionTurnEnded("picky"));
+    this.options.supervisor.on("sessionTurnEnded", (sessionId: string) => this.deviceControl.sessionTurnEnded(sessionId));
     this.options.mainTasks?.onChange((snapshot) => this.broadcast({ type: "mainTasksUpdated", ...snapshot }));
     this.options.alarms?.onChange((alarms) => this.broadcast({ type: "alarmsUpdated", alarms }));
     this.options.memoryDreaming?.onChange((state) => this.broadcast({ type: "memoryDreamingState", commandId: null, ok: true, errorMessage: null, state }));

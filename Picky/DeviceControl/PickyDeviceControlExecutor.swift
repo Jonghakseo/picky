@@ -112,6 +112,11 @@ final class PickyDeviceControlExecutor {
         approachTask?.cancel()
     }
 
+    /// The caller's turn ended: its marks stop waiting for another run (design 8.12).
+    func callerTurnEnded(sessionID: String) {
+        presenter.callerTurnEnded(sessionID: sessionID)
+    }
+
     // MARK: - Run
 
     func run(_ request: PickyDeviceControlRequest) async -> PickyDeviceControlRunResult {
@@ -143,10 +148,12 @@ final class PickyDeviceControlExecutor {
         activeRun = run
         cancelRequested = false
         intervention.begin()
-        presenter.runStarted(appName: nil, totalSteps: request.steps.count)
+        presenter.runStarted(caller: request.caller)
+        // Only a run that went through to its end leaves its marks waiting for the caller's next run.
+        var awaitsNextRun = false
         defer {
             intervention.end()
-            presenter.runEnded()
+            presenter.runEnded(awaitsNextRun: awaitsNextRun)
             activeRun = nil
         }
 
@@ -167,7 +174,7 @@ final class PickyDeviceControlExecutor {
                 status = .stopped
                 break
             }
-            presenter.stepStarted(number: index + 1, total: request.steps.count, appName: appName(for: step))
+            presenter.stepStarted(appName: appName(for: step))
             let started = now()
             run.stepApprovalWait = 0
             run.stepApproach = 0
@@ -213,6 +220,7 @@ final class PickyDeviceControlExecutor {
         }
         restoreFrontIfNeeded(run)
         await attachLastInputState(to: &results, run: run)
+        awaitsNextRun = status == .completed && !cancelRequested
         return PickyDeviceControlRunResult(
             status: status,
             steps: results,

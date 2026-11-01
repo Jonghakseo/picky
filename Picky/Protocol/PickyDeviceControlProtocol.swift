@@ -308,12 +308,22 @@ extension PickyDeviceControlRunResult {
     }
 }
 
-/// Decodes the two device control events of the wire (`PickyEvent` calls this for both type names).
+/// The daemon telling the app to stop showing or running something: `deviceControlCancelled` (it gave up on a run, so
+/// the executor ends it) and `deviceControlTurnEnded` (the caller's turn ended, so its window stops waiting for the
+/// next run, design 8.12).
+enum PickyDeviceControlSignal: Equatable, Sendable {
+    case cancelled(requestID: String)
+    case turnEnded(sessionID: String)
+}
+
+/// Decodes the device control events of the wire (`PickyEvent` calls this for each of their type names).
 enum PickyDeviceControlEventDecoding {
     private struct Cancelled: Decodable { let requestId: String }
+    private struct TurnEnded: Decodable { let sessionId: String }
 
     static func decode(type: String, from decoder: Decoder) throws -> PickyEvent {
-        if type == "deviceControlCancelled" { return .deviceControlCancelled(requestId: try Cancelled(from: decoder).requestId) }
+        if type == "deviceControlCancelled" { return .deviceControlSignal(.cancelled(requestID: try Cancelled(from: decoder).requestId)) }
+        if type == "deviceControlTurnEnded" { return .deviceControlSignal(.turnEnded(sessionID: try TurnEnded(from: decoder).sessionId)) }
         return .deviceControlRequested(try PickyDeviceControlRequestedEvent(from: decoder))
     }
 }

@@ -19,6 +19,8 @@ import AppKit
 final class PickyDeviceControlInterventionMonitor: PickyDeviceControlIntervening {
     private(set) var interruption: PickyDeviceControlInterruption?
     private(set) var hardwareInputCount = 0
+    /// Called once when the user takes the target over (the moment `interruption` is set).
+    var onInterruption: (@MainActor () -> Void)?
 
     private var watch = PickyDeviceControlInterventionPolicy.Watch()
     private var globalMonitor: Any?
@@ -65,6 +67,24 @@ final class PickyDeviceControlInterventionMonitor: PickyDeviceControlIntervening
         // Picky's own windows (the approval panel) are never the target, so clicks there do not count:
         // their frames are not in `watch.frames`.
         interruption = PickyDeviceControlInterventionPolicy.interruption(for: event, watch: watch)
+        if interruption != nil { onInterruption?() }
+    }
+
+    /// Watches the user's own clicks and keys on these windows while no run is active (a caller between two runs,
+    /// design 8.12) and calls `onInput` once when they touch one. The windows' frames and apps are read now: the wait
+    /// is short. Returns the call that stops watching.
+    static func watchWindows(_ windowIDs: Set<Int>, onInput: @escaping @MainActor () -> Void) -> @MainActor () -> Void {
+        let monitor = PickyDeviceControlInterventionMonitor()
+        monitor.begin()
+        monitor.watch(
+            pids: Set(windowIDs.compactMap { PickyDeviceControlWindowOccluders.ownerPID(windowID: $0) }),
+            frames: windowIDs.compactMap { PickyDeviceControlWindowOccluders.frame(windowID: $0) }
+        )
+        monitor.onInterruption = { [weak monitor] in
+            monitor?.end()
+            onInput()
+        }
+        return { monitor.onInterruption = nil; monitor.end() }
     }
 
     /// An event without a CGEvent cannot be told apart from the user's; it counts as the user's, so a

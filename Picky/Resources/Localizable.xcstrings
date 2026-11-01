@@ -47810,6 +47810,23 @@
         }
       }
     },
+    "deviceControl.windowIndicator.waiting": {
+      "comment": "Tag on the operated window after a run, shown after the operator's name while it is expected to send its next step.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing next step"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음 동작 준비 중"
+          }
+        }
+      }
+    },
     "deviceControl.confirm.continue": {
       "comment": "Option: let the paused step run.",
       "localizations": {
@@ -47891,6 +47908,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "앱 조작 중"
+          }
+        }
+      }
+    },
+    "deviceControl.activity.waiting": {
+      "comment": "Cursor activity chip after a device control run, while the agent is expected to send its next step. %@ is the app name.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing next step in %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 다음 동작 준비 중"
+          }
+        }
+      }
+    },
+    "deviceControl.activity.waitingGeneric": {
+      "comment": "Cursor activity chip after a device control run when the app name is unknown, while the agent is expected to send its next step.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing next step"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음 동작 준비 중"
           }
         }
       }

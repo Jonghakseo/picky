@@ -86,6 +86,26 @@ final class PickyDeviceControlMascotBridge: ObservableObject {
         return arrived
     }
 
+    /// Moves the mascot to its waiting spot between two runs of one caller (design 8.12) and keeps it there. It does
+    /// not wait for the landing, and unlike `fly` it lets any other pointer take the mascot meanwhile.
+    func park(at location: CGPoint, displayFrame: CGRect) {
+        pointerCount += 1
+        let id = "device-control-wait-\(pointerCount)"
+        if let previous = pointerID { settleArrival(previous, arrived: false) }
+        pointerID = id
+        let target = PickyPointerTarget(
+            id: id,
+            source: .deviceControlWaiting,
+            screenLocation: location,
+            displayFrame: displayFrame,
+            bubbleText: "",
+            duration: 0,
+            returnsToCursor: false,
+            parksAtTarget: false
+        )
+        sink?(.pointerRequested(target), PickyInteractionCorrelation(pointerID: id, source: .pointer))
+    }
+
     /// The overlay reports that the mascot landed on the device-control pointer.
     func arrived(pointerID id: String) {
         settleArrival(id, arrived: true)

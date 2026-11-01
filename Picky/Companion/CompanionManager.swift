@@ -2175,7 +2175,7 @@ final class CompanionManager: ObservableObject {
              .autocompleteCapabilitiesSnapshot, .autocompleteSuggestionsSnapshot, .autocompleteCompletionApplied,
              .rewindTargetsSnapshot, .sessionRuntimeOptionsSnapshot, .toolHistoryDetailResult, .sessionRewound, .ack, .commandFanout, .unknown,
              .sessionReplyWritingUpdated, .sessionToolCallPreparingUpdated, .sessionAutoRetryUpdated, .terminalSessionSyncOutcome,
-             .pickleCompletionNotice, .externalEntryRequested, .pushToTalkControlRequested, .pickySettingsRequested, .deviceControlRequested, .deviceControlCancelled, .debugAppRequested, .coreSettingsSnapshot, .dockLayoutSnapshot, .pickleFoldersSnapshot, .repositoryResult, .repositoryRemoteResult:
+             .pickleCompletionNotice, .externalEntryRequested, .pushToTalkControlRequested, .pickySettingsRequested, .deviceControlRequested, .deviceControlSignal, .debugAppRequested, .coreSettingsSnapshot, .dockLayoutSnapshot, .pickleFoldersSnapshot, .repositoryResult, .repositoryRemoteResult:
             break
         }
     }

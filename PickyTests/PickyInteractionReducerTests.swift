@@ -1879,10 +1879,10 @@ struct PickyInteractionReducerTests {
 
     // MARK: Device control holds the mascot
 
-    private func deviceControlTarget(id: String = "device-control-1") -> PickyPointerTarget {
+    private func deviceControlTarget(id: String = "device-control-1", source: PickyPointerSource = .deviceControl) -> PickyPointerTarget {
         PickyPointerTarget(
             id: id,
-            source: .deviceControl,
+            source: source,
             screenLocation: CGPoint(x: 60, y: 30),
             displayFrame: CGRect(x: 0, y: 0, width: 100, height: 100),
             bubbleText: "",
@@ -1950,6 +1950,20 @@ struct PickyInteractionReducerTests {
         let second = reduce(first.state, .pointerRequested(deviceControlTarget(id: "device-control-2")), id: UUID())
         #expect(second.state.pointer.target?.id == "device-control-2")
         #expect(second.state.deviceControlHoldsPointer)
+    }
+
+    /// Between two runs of one caller the mascot waits beside the last element (design 8.12) but holds nothing.
+    @Test func theMascotWaitingBetweenRunsGivesWayToAnAgentPointerAndTheNextRunTakesItBack() {
+        let run = reduce(PickyInteractionState(), .pointerRequested(deviceControlTarget(id: "device-control-1")), id: timerA)
+        let waiting = reduce(run.state, .pointerRequested(deviceControlTarget(id: "device-control-wait-2", source: .deviceControlWaiting)), id: timerB)
+        #expect(waiting.state.pointer.target?.id == "device-control-wait-2")
+        #expect(!waiting.state.deviceControlHoldsPointer)
+
+        let agent = reduce(waiting.state, .pointerRequested(agentPointer()), id: UUID())
+        #expect(agent.state.pointer.target?.id == "agent-pointer")
+
+        let next = reduce(agent.state, .pointerRequested(deviceControlTarget(id: "device-control-3")), id: UUID())
+        #expect(next.state.pointer.target?.id == "device-control-3")
     }
 
     @Test func releasingTheDeviceControlPointerGivesTheMascotBackToAgentPointing() {

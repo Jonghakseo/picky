@@ -609,6 +609,11 @@ enum PickyPointerSource: String, Equatable, Codable {
     /// The mascot's visit to the element a device control run is operating. While one holds
     /// the pointer, no other source may take the mascot (the reducer enforces it).
     case deviceControl
+    /// The mascot waiting beside the last element while the caller prepares its next run (design 8.12). It
+    /// yields: any other pointer may take the mascot.
+    case deviceControlWaiting
+
+    var isDeviceControl: Bool { self == .deviceControl || self == .deviceControlWaiting }
 }
 
 enum PickyPointerCancelReason: String, Equatable, Codable {

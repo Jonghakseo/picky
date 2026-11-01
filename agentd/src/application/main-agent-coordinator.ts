@@ -1228,6 +1228,7 @@ export class MainAgentCoordinator {
         // `agent_end` that follows `turn_end`). The first one wins.
         if (this.mainTerminalProcessed) return;
         this.mainTerminalProcessed = true;
+        this.deps.emit("mainTurnEnded");
         recordDaemonTrace("main.turn.settled", {
           ...(this.mainReplyContextId ? { contextId: this.mainReplyContextId } : {}),
           ...(this.activeMainRuntimeInputId ? { inputId: this.activeMainRuntimeInputId } : {}),

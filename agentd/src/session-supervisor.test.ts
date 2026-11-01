@@ -369,6 +369,23 @@ describe("SessionSupervisor", () => {
     expect(interrupted).toEqual([session.id]);
   });
 
+  it("tells the server a Pickle's turn ended when it completes or stops to ask the user", async () => {
+    const runtime = new ManualRuntime();
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-pickle-turn-ended-"));
+    const supervisor = new SessionSupervisor(runtime, new SessionStore(dir));
+    await supervisor.load();
+    const session = await supervisor.create(context("initial"));
+    const ended: string[] = [];
+    supervisor.on("sessionTurnEnded", (sessionId) => ended.push(sessionId));
+
+    runtime.handle!.emit({ type: "status", status: "running", summary: "Agent started" });
+    runtime.handle!.emit({ type: "status", status: "waiting_for_input", summary: "Question" });
+    runtime.handle!.emit({ type: "status", status: "completed", summary: "Done" });
+    await waitUntil(() => supervisor.get(session.id)?.status === "completed");
+
+    expect(ended).toEqual([session.id, session.id]);
+  });
+
   it("keeps a session cancelled when in-flight direct bash finishes after abort", async () => {
     const runtime = new ManualRuntime();
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-user-bash-abort-race-"));

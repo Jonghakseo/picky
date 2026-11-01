@@ -871,18 +871,21 @@ struct PickyAgentClientRouterTests {
         #expect(!broadcast.contains { if case .mainQuestionAnswered = $0 { true } else { false } })
     }
 
-    @Test func aCancelledDeviceControlRunReachesTheHandlerWithItsRequestId() async throws {
+    @Test func aCancelledRunAndAnEndedTurnReachTheDeviceControlHandler() async throws {
         let primary = StubAgentClient(id: "primary")
         let router = PickyAgentClientRouter(primaryClient: primary, childReleaser: StubChildDaemonSpawner())
-        var cancelled: [String] = []
-        router.deviceControlCancelHandler = { cancelled.append($0) }
+        var signals: [PickyDeviceControlSignal] = []
+        router.deviceControlSignalHandler = { signals.append($0) }
 
         await router.connect()
-        let fixture = try #require(fixtureURLs(in: "contracts/protocol").first { $0.lastPathComponent == "device-control-cancelled.event.json" })
-        primary.emit(.protocolEvent(try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: Data(contentsOf: fixture))))
+        for name in ["device-control-cancelled.event.json", "device-control-turn-ended.event.json"] {
+            let fixture = try #require(fixtureURLs(in: "contracts/protocol").first { $0.lastPathComponent == name })
+            primary.emit(.protocolEvent(try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: Data(contentsOf: fixture))))
+        }
 
-        try await waitUntil { !cancelled.isEmpty }
-        #expect(cancelled == ["device-control-7"])
+        try await waitUntil { signals.count == 2 }
+        // The turn's end reaches the app too, so the window it operated stops waiting for another step (design 8.12).
+        #expect(signals == [.cancelled(requestID: "device-control-7"), .turnEnded(sessionID: "picky")])
         // The cancel is the app's own business: nothing is answered to the daemon for it.
         #expect(!primary.sentCommands.contains { $0.type == .completeDeviceControl })
     }

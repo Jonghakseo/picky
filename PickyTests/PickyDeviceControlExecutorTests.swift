@@ -234,26 +234,30 @@ struct PickyDeviceControlExecutorTests {
     }
 
     final class FakePresenter: PickyDeviceControlPresenting {
-        private(set) var started: [(appName: String?, total: Int)] = []
-        private(set) var progress: [(number: Int, total: Int, appName: String?)] = []
+        private(set) var started: [PickyDeviceControlCaller] = []
+        private(set) var progress: [String?] = []
         private(set) var approaches: [PickyDeviceControlMascotTarget] = []
         private(set) var stepResults: [Bool] = []
         private(set) var endCount = 0
+        /// Whether each ended run left its marks waiting for the caller's next run (design 8.12).
+        private(set) var awaitedNextRun: [Bool] = []
+        private(set) var turnsEnded: [String] = []
         /// Runs when the mascot is sent, before the step's action; lets a test see what the engine had received by then.
         var onApproach: ((PickyDeviceControlMascotTarget) -> Void)?
         /// The approach never lands until its task is cancelled.
         var holdsApproach = false
-        func runStarted(appName: String?, totalSteps: Int) { started.append((appName, totalSteps)) }
+        func runStarted(caller: PickyDeviceControlCaller) { started.append(caller) }
         var onStepStarted: (() -> Void)?
         var onStepEnded: (() -> Void)?
-        func stepStarted(number: Int, total: Int, appName: String?) { progress.append((number, total, appName)); onStepStarted?() }
+        func stepStarted(appName: String?) { progress.append(appName); onStepStarted?() }
         func approach(_ target: PickyDeviceControlMascotTarget) async {
             approaches.append(target)
             onApproach?(target)
             while holdsApproach, !Task.isCancelled { await Task.yield() }
         }
         func stepEnded(succeeded: Bool) { stepResults.append(succeeded); onStepEnded?() }
-        func runEnded() { endCount += 1 }
+        func runEnded(awaitsNextRun: Bool) { endCount += 1; awaitedNextRun.append(awaitsNextRun) }
+        func callerTurnEnded(sessionID: String) { turnsEnded.append(sessionID) }
         /// Windows marked as operated, in order, with the caller each mark names.
         private(set) var operated: [(windowID: Int, caller: PickyDeviceControlCaller)] = []
         private(set) var tabs: [(bundleID: String, appName: String?, pageTitle: String, caller: PickyDeviceControlCaller)] = []
@@ -384,6 +388,8 @@ struct PickyDeviceControlExecutorTests {
         let expect = await h.makeExecutor().run(request([.init(op: .expect, target: nameBox, value: "Grace"), snapshotStep]))
         #expect(expect.status == .stopped)
         #expect(expect.steps.count == 1)
+        // A run that stopped short does not keep the window waiting for another.
+        #expect(h.presenter.awaitedNextRun.last == false)
         #expect(expect.steps[0].effect == .refused && expect.steps[0].next == .observeBeforeRetry)
         #expect(expect.steps[0].snapshot?.contains("textbox") == true)
     }
@@ -406,8 +412,8 @@ struct PickyDeviceControlExecutorTests {
             window: CGRect(x: 40, y: 80, width: 360, height: 200),
             windowID: h.world.windowID
         ))
-        #expect(h.presenter.progress.map(\.number) == [1, 2, 3])
-        #expect(h.presenter.progress.last?.appName == "Fixture")
+        #expect(h.presenter.progress.count == 3)
+        #expect(h.presenter.progress.last == "Fixture")
         // Every click used the token of the newest read, never a stale one.
         #expect(h.world.calls.filter { $0.tool == "click" }.count == 2)
     }
@@ -1062,6 +1068,9 @@ struct PickyDeviceControlExecutorTests {
         #expect(h.presenter.operated.map(\.windowID) == [h.world.windowID, h.world.windowID])
         #expect(h.presenter.operated.allSatisfy { $0.caller.sessionId == "pickle-1" && $0.caller.label == "Release notes" })
         #expect(h.presenter.endCount == 2)
+        // A completed run leaves its marks waiting for the caller's next run.
+        #expect(h.presenter.awaitedNextRun == [true, true])
+        #expect(h.presenter.started.last?.sessionId == "pickle-1")
     }
 
     /// picky chrome sends indicate after a command acted on a tab: it is answered at once, like authorize, and hands the

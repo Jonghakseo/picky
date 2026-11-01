@@ -190,12 +190,14 @@ struct PickyHubConnectorCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: PickyHubTheme.Spacing.field) {
-                Text(id.monogram)
-                    .pickyFont(size: 16, weight: .bold)
-                    .foregroundColor(PickyHubTheme.Colors.action)
+                Image(id.logoAssetName)
+                    .renderingMode(.original)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 22, height: 22)
                     .frame(width: 34, height: 34)
-                    .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.nav, style: .continuous).fill(PickyHubTheme.Colors.actionTint))
-                    .overlay(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.nav, style: .continuous).stroke(PickyHubTheme.Colors.action.opacity(0.28), lineWidth: 1))
+                    .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.nav, style: .continuous).fill(Color.white))
+                    .overlay(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.nav, style: .continuous).stroke(Color.black.opacity(0.12), lineWidth: 1))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: id.title)

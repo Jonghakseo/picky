@@ -210,9 +210,21 @@ curl -fsSL https://dl.picky.day/appcast.xml | grep -c "<sparkle:version>"
 
 실패한 릴리즈를 성공한 배포로 보고하지 않는다.
 
+## 5.1 사이트 배포 (stable만)
+
+릴리즈 스크립트는 `dl.picky.day`의 파일만 갱신하고 picky.day 사이트는 다시 배포하지 않는다. 사이트의 매뉴얼·가이드·개인정보 처리 안내는 `docs/user-manual.md`, `Picky/Resources/hub-guides.json`과 가이드 미디어, `picky-day/` 원문에서 빌드할 때 만들어지므로, 배포하지 않으면 사이트가 새 앱과 다른 화면과 경로를 안내한다.
+
+- **stable**: 5절 확인이 모두 통과한 뒤에 사이트를 배포한다. 릴리즈 요청이 이 배포의 승인이다.
+  1. [runbook/picky-day.md](picky-day.md) 3.3절대로 `picky-day/src/content/docs/changelog/<version>.md`를 만든다.
+  2. 같은 런북 2절의 빌드·점검(`pnpm typecheck`, `pnpm exec astro build`, `pnpm check`)과 운영 배포(`pnpm run deploy`, 이어서 도는 `check:distribution`)를 거친다.
+  3. 5절의 배포 후 확인을 하고 changelog 파일을 커밋한다.
+- **beta·alpha**: 사이트를 배포하지 않는다. 사이트는 stable과 맞춘다.
+
+사이트 배포가 실패해도 앱 릴리즈는 이미 게시된 상태다. 릴리즈를 되돌리지 말고, 실패한 단계와 사이트가 아직 이전 내용이라는 점을 보고한다.
+
 ## 6. 보고
 
-릴리즈 URL, 채널, 버전/build, UI 게이트 run 결과와 주요 노트를 짧게 보고한다.
+릴리즈 URL, 채널, 버전/build, UI 게이트 run 결과와 주요 노트를 짧게 보고한다. stable이면 사이트 배포 결과(changelog 페이지 URL, `check:distribution` 결과)도 함께 보고한다.
 
 ---
 

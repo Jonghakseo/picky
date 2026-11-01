@@ -32,8 +32,12 @@ export function appendRewindMarker(manager: MarkerManager, kind: RewindMarkerKin
   return manager.appendCustomEntry(REWIND_MARKER_TYPE, data);
 }
 
-/** Entry types that may follow a marker without making an undo stale: they add nothing to the conversation. */
-const HARMLESS_AFTER_MARKER = new Set(["custom", "label", "session_info"]);
+/**
+ * Entry types that may follow a marker without making an undo stale: they add nothing to the conversation.
+ * Pi's `setModel` and `setThinkingLevel` append `model_change` and `thinking_level_change` entries, so
+ * changing either after a rewind must not take the undo away.
+ */
+const HARMLESS_AFTER_MARKER = new Set(["custom", "label", "session_info", "model_change", "thinking_level_change"]);
 
 /**
  * True while the marker is still on the live branch and nothing that matters came after it. A new

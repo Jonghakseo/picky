@@ -49,18 +49,18 @@ extension IntermediateGuides {
             }
         }
 
-        // Activity chips: a run of six steps in Safari, then a Chrome front tab and background tab.
+        // Activity chips: a run of six steps in Safari (the chip no longer counts steps), then a Chrome front tab and background tab.
         func chip(_ name: String, _ activity: PickyDeviceControlActivity) throws {
             try StageLayers.render(name, pad: 16) {
                 PickyMainActivityChipStackView(presentation: PickyMainActivityChipPresentation(models: [activity.chipModel], isQuestionPending: false))
             }
         }
         for step in 1...AC.runSteps {
-            try chip("ac-chip-\(step)", PickyDeviceControlActivity(appName: "Safari", step: step, total: AC.runSteps))
+            try chip("ac-chip-\(step)", PickyDeviceControlActivity(appName: "Safari"))
         }
-        try chip("ac-chip-chrome", PickyDeviceControlActivity(appName: "Google Chrome", step: 0, total: 0))
+        try chip("ac-chip-chrome", PickyDeviceControlActivity(appName: "Google Chrome"))
         try chip("ac-chip-chrome-bg", PickyDeviceControlActivity(
-            appName: "Google Chrome", step: 0, total: 0, label: L10n.t("deviceControl.activity.operatingOtherTab", "Google Chrome")))
+            appName: "Google Chrome", label: L10n.t("deviceControl.activity.operatingOtherTab", "Google Chrome")))
 
         for (n, prefix) in StageLayerSet.prefixes(of: AC.voice, words: false).enumerated() {
             try StageLayers.render("ac-voice-\(n + 1)", pad: 24) { StageVoicePromptBubble(text: prefix) }

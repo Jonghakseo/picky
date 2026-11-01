@@ -91,7 +91,7 @@ replacements = {
     'tr("acme.com/pricing", "acme.co.kr/pricing")': '"docs.google.com/spreadsheets"',
     "    var showBrowser = true": "    var showBrowser = true\n    var showBackdrop = true",
     '            LayerImage(name: "wallpaper")': '            if state.showBackdrop { LayerImage(name: "wallpaper") }',
-    '            LayerImage(name: "menubar")': '            if state.showBackdrop { LayerImage(name: "menubar") }',
+    '            LayerImage(name: state.menubar)': '            if state.showBackdrop { LayerImage(name: state.menubar) }',
     "        let ox = min(0, max(minX, size.width / 2 - camera.focus.x * s))": "        let ox = state.showBackdrop ? min(0, max(minX, size.width / 2 - camera.focus.x * s)) : size.width / 2 - camera.focus.x * s",
     "        let oy = min(0, max(minY, size.height / 2 - camera.focus.y * s))": "        let oy = state.showBackdrop ? min(0, max(minY, size.height / 2 - camera.focus.y * s)) : size.height / 2 - camera.focus.y * s",
     "    var showBrowser = true\n    var showBackdrop = true": '    var showBrowser = true\n    var showBackdrop = true\n    var browserLayer = "browser"',

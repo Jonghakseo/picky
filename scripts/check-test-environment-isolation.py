@@ -14,7 +14,6 @@ UI_EFFECT_TESTS = {
     # Hub lifecycle tests restore the test host's activation policy and prior
     # foreground app in defer, and remain enabled only in isolated UI hosts.
     ("PickyTests/PickyHubWindowLifecycleTests.swift", "openMinimizeReopenAndClosePreserveTheHubApplicationLifecycle"),
-    ("PickyTests/PickyHubWindowLifecycleTests.swift", "voiceCaptureDismissesHubAndReturnsToAccessoryBeforeRestoringExternalFocus"),
     ("PickyTests/PickyIMETextViewTests.swift", "responderActionsUndoAndRedoTheFocusedEditorsPrivateHistory"),
     ("PickyTests/PickyHubNativeFocusTests.swift", "dismissingTheProductionModalReturnsKeyboardActivationToItsTrigger"),
     ("PickyTests/PickyHUDUnreadFocusRoutingTests.swift", "sessionFocusedFromAnotherWindowClosesOnFirstCommandW"),

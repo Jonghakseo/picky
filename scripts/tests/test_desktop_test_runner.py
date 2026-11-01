@@ -132,7 +132,7 @@ if len(sys.argv) > 1 and ("--ui-effect-selectors" in sys.argv or any(
         expected_suites = {
             "PickyHUDUnreadFocusRoutingTests": 1,
             "PickyHubFocusPerformanceTests": 1, "PickyHubNativeFocusTests": 1,
-            "PickyHubWindowLifecycleTests": 2, "PickyIMETextViewTests": 1,
+            "PickyHubWindowLifecycleTests": 1, "PickyIMETextViewTests": 1,
             "PickyInstantPopoverTests": 1, "PickySecureSurfaceWindowCoordinatorTests": 1,
         }
         actual = {}

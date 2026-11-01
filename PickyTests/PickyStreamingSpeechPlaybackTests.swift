@@ -20,18 +20,47 @@ private final class StreamingTTSURLProtocol: URLProtocol, @unchecked Sendable {
     /// test calls `end()`, so a cut-off can follow audio the reader consumed.
     nonisolated(unsafe) static var holdsEnd = false
     nonisolated(unsafe) static weak var pending: StreamingTTSURLProtocol?
+    /// Every request held by `holdsResponse`, oldest first, until released.
+    nonisolated(unsafe) static var held: [StreamingTTSURLProtocol] = []
     nonisolated(unsafe) static var requests: [URLRequest] = []
     nonisolated(unsafe) static var bodies: [Data] = []
+    /// Per-request status codes, consumed in order; `statusCode` afterwards.
+    nonisolated(unsafe) static var statusSequence: [Int] = []
+    nonisolated(unsafe) static var openCount = 0
+    nonisolated(unsafe) static var maxOpenCount = 0
+    private var isOpen = false
+    private var assignedStatusCode = 200
 
-    static func reset(statusCode: Int = 200, chunks: [Data] = [], failsAfterChunks: Bool = false, holdsResponse: Bool = false, holdsEnd: Bool = false) {
+    static func reset(statusCode: Int = 200, statusSequence: [Int] = [], chunks: [Data] = [], failsAfterChunks: Bool = false, holdsResponse: Bool = false, holdsEnd: Bool = false) {
         self.statusCode = statusCode
+        self.statusSequence = statusSequence
         self.chunks = chunks
         self.failsAfterChunks = failsAfterChunks
         self.holdsResponse = holdsResponse
         self.holdsEnd = holdsEnd
         pending = nil
+        held = []
         requests = []
         bodies = []
+        openCount = 0
+        maxOpenCount = 0
+    }
+
+    /// Answers every held request.
+    static func releaseHeld() {
+        let released = held
+        held = []
+        for request in released { request.respond() }
+    }
+
+    /// Sentences sent so far, decoded from the request bodies.
+    static func sentTexts() -> [String] {
+        bodies.compactMap { body in
+            guard let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { return nil }
+            // text-to-speech sends `text`; text-to-dialogue (eleven_v4) sends `inputs[].text`.
+            if let text = json["text"] as? String { return text }
+            return ((json["inputs"] as? [[String: Any]])?.first?["text"]) as? String
+        }
     }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -40,17 +69,30 @@ private final class StreamingTTSURLProtocol: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         Self.requests.append(request)
         Self.bodies.append(request.httpBody ?? Self.read(request.httpBodyStream))
+        assignedStatusCode = Self.statusSequence.isEmpty ? Self.statusCode : Self.statusSequence.removeFirst()
+        isOpen = true
+        Self.openCount += 1
+        Self.maxOpenCount = max(Self.maxOpenCount, Self.openCount)
         if Self.holdsResponse {
             Self.pending = self
+            Self.held.append(self)
             return
         }
         respond()
     }
 
-    override func stopLoading() {}
+    override func stopLoading() {
+        close()
+    }
+
+    private func close() {
+        guard isOpen else { return }
+        isOpen = false
+        Self.openCount -= 1
+    }
 
     func respond() {
-        let response = HTTPURLResponse(url: request.url!, statusCode: Self.statusCode, httpVersion: nil, headerFields: nil)!
+        let response = HTTPURLResponse(url: request.url!, statusCode: assignedStatusCode, httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         for chunk in Self.chunks {
             client?.urlProtocol(self, didLoad: chunk)
@@ -63,6 +105,7 @@ private final class StreamingTTSURLProtocol: URLProtocol, @unchecked Sendable {
     }
 
     func end() {
+        close()
         if Self.failsAfterChunks {
             client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
         } else {
@@ -321,6 +364,89 @@ struct PickyStreamingSpeechPlaybackTests {
         try await waitForStreamingCondition { completions.count == 1 }
 
         #expect(StreamingTTSURLProtocol.requests.count == 1)
+        #expect(player.playedBytes == audio)
+        #expect(completions == [true])
+    }
+
+    @MainActor
+    @Test func longReplyKeepsAtMostTwoRequestsOpenAndPrefetchesInReplyOrder() async throws {
+        // A long reply queues every sentence while the first one plays. Sending
+        // them all at once exceeded the account's concurrency limit and the
+        // provider answered the next sentences with instant 429s.
+        let audio = pcmBytes(4_800)
+        StreamingTTSURLProtocol.reset(chunks: [audio], holdsResponse: true)
+        let player = FakePCMStreamPlayer()
+        let provider = makeElevenLabsProvider(player: player)
+        let sentences = (1...6).map { "\($0)번째 문장입니다." }
+
+        var completions: [Bool] = []
+        #expect(provider.speak(sentences[0]) { completions.append($0) })
+        for sentence in sentences.dropFirst() { provider.prefetch(sentence) }
+        try await waitForStreamingCondition { StreamingTTSURLProtocol.requests.count == 2 }
+        try await Task.sleep(nanoseconds: 50_000_000)
+        #expect(StreamingTTSURLProtocol.sentTexts() == Array(sentences.prefix(2)))
+
+        // Each answered prefetch frees its slot for the next sentence in order.
+        while StreamingTTSURLProtocol.requests.count < sentences.count {
+            let sent = StreamingTTSURLProtocol.requests.count
+            StreamingTTSURLProtocol.releaseHeld()
+            try await waitForStreamingCondition { StreamingTTSURLProtocol.requests.count > sent }
+        }
+        StreamingTTSURLProtocol.releaseHeld()
+        try await waitForStreamingCondition { completions.count == 1 }
+
+        for sentence in sentences.dropFirst() {
+            let finished = completions.count
+            #expect(provider.speak(sentence) { completions.append($0) })
+            try await waitForStreamingCondition { completions.count == finished + 1 }
+        }
+
+        #expect(StreamingTTSURLProtocol.sentTexts() == sentences)
+        #expect(StreamingTTSURLProtocol.maxOpenCount <= 2)
+        #expect(completions == Array(repeating: true, count: sentences.count))
+        #expect(player.playedBytes == Data(Array(repeating: audio, count: sentences.count).joined()))
+    }
+
+    @MainActor
+    @Test func rateLimitedSentenceIsRetriedInsteadOfFallingBack() async throws {
+        let audio = pcmBytes(4_800)
+        StreamingTTSURLProtocol.reset(
+            statusSequence: [429],
+            chunks: [audio]
+        )
+        let player = FakePCMStreamPlayer()
+        let fallback = RecordingFallbackProvider()
+        let wrapper = PickyFallbackSpeechPlaybackProvider(primary: makeElevenLabsProvider(player: player), fallback: fallback)
+
+        var completions: [Bool] = []
+        #expect(wrapper.speak("잠시 붐비는 중") { completions.append($0) })
+        try await waitForStreamingCondition(timeout: 4) { completions.count == 1 }
+
+        #expect(StreamingTTSURLProtocol.requests.count == 2)
+        #expect(fallback.spoken.isEmpty)
+        #expect(player.playedBytes == audio)
+        #expect(completions == [true])
+    }
+
+    @MainActor
+    @Test func failedPrefetchIsRequestedAgainWhenItsSentenceIsSpoken() async throws {
+        let audio = pcmBytes(4_800)
+        StreamingTTSURLProtocol.reset(statusSequence: [500], chunks: [audio])
+        let player = FakePCMStreamPlayer()
+        let fallback = RecordingFallbackProvider()
+        let wrapper = PickyFallbackSpeechPlaybackProvider(primary: makeElevenLabsProvider(player: player), fallback: fallback)
+
+        wrapper.prefetch("다음 문장")
+        try await waitForStreamingCondition { StreamingTTSURLProtocol.requests.count == 1 }
+        // Let the prefetch fail before its sentence comes up.
+        try await Task.sleep(nanoseconds: 100_000_000)
+
+        var completions: [Bool] = []
+        #expect(wrapper.speak("다음 문장") { completions.append($0) })
+        try await waitForStreamingCondition { completions.count == 1 }
+
+        #expect(StreamingTTSURLProtocol.requests.count == 2)
+        #expect(fallback.spoken.isEmpty)
         #expect(player.playedBytes == audio)
         #expect(completions == [true])
     }

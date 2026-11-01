@@ -55,17 +55,49 @@ final class PickyStreamingAudioDownload {
     private var task: Task<Void, Never>?
     /// Maps an HTTP failure to the provider's error, on the main actor.
     private let httpError: (Int, String) -> Error
+    /// Runs once when the download finishes or fails (never after `cancel`),
+    /// so the owner can hand its connection slot to the next request.
+    private var onSettled: (() -> Void)?
 
+    /// True while the request still holds a connection to the provider.
+    var isRunning: Bool { task != nil }
+
+    var hasFailed: Bool {
+        if case .failed = state { return true }
+        return false
+    }
+
+    /// - Parameter retryDelays: waits before each new attempt after HTTP 429.
+    ///   Providers answer 429 when the account's concurrent request limit is
+    ///   reached or they are busy (ElevenLabs: `too_many_concurrent_requests`
+    ///   or `system_busy`, https://elevenlabs.io/docs/help-center/technical/api-error-code-429),
+    ///   both of which usually clear within a second.
     init(
         request: URLRequest,
         urlSession: URLSession,
-        httpError: @escaping (_ statusCode: Int, _ body: String) -> Error
+        retryDelays: [Duration] = [],
+        httpError: @escaping (_ statusCode: Int, _ body: String) -> Error,
+        onSettled: (() -> Void)? = nil
     ) {
         self.httpError = httpError
+        self.onSettled = onSettled
         // Read off the main actor; only whole chunks hop back to it.
         task = Task.detached(priority: .userInitiated) { [weak self] in
             do {
-                let (bytes, response) = try await urlSession.bytes(for: request)
+                var attempt = 0
+                var (bytes, response) = try await urlSession.bytes(for: request)
+                while let http = response as? HTTPURLResponse, http.statusCode == 429, attempt < retryDelays.count {
+                    let delay = retryDelays[attempt]
+                    attempt += 1
+                    PickyLog.notice(
+                        .speech,
+                        prefix: "🔊",
+                        message: "streaming TTS got HTTP 429, retry \(attempt)/\(retryDelays.count) after \(delay)"
+                    )
+                    bytes.task.cancel()
+                    try await Task.sleep(for: delay)
+                    (bytes, response) = try await urlSession.bytes(for: request)
+                }
                 if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
                     var body = Data()
                     for try await byte in bytes {
@@ -117,6 +149,7 @@ final class PickyStreamingAudioDownload {
         task = nil
         onChunk = nil
         onComplete = nil
+        onSettled = nil
         chunks.removeAll()
     }
 
@@ -140,14 +173,28 @@ final class PickyStreamingAudioDownload {
         state = error.map(State.failed) ?? .finished
         task = nil
         let callback = onComplete
+        let settled = onSettled
         onChunk = nil
         onComplete = nil
+        onSettled = nil
         callback?(error)
+        settled?()
     }
 }
 
 /// Sentence playback shared by the streaming providers: one active utterance,
-/// a small cache of prefetched downloads, and the finish rules below.
+/// an ordered queue of prefetched sentences, and the finish rules below.
+///
+/// - At most `maxConcurrentDownloads` requests are open at once, one of them
+///   reserved for the sentence being spoken. A long reply queues every
+///   sentence at once; sending them all would exceed the provider account's
+///   concurrency limit (ElevenLabs Free allows 2 text-to-speech requests in
+///   parallel) and turn the next sentences into instant HTTP 429 failures.
+///   Prefetches therefore start in reply order, the next sentence first, and
+///   the rest wait instead of being sent and cancelled.
+/// - A 429 is retried after a short backoff before the sentence counts as failed.
+/// - A prefetch that failed is not reused; the sentence is requested again
+///   when its turn comes.
 ///
 /// - A download that fails before any audio was queued reports `false`, so the
 ///   fallback provider can speak the sentence instead.
@@ -162,12 +209,16 @@ final class PickyStreamingSpeechPlayback {
     private let makePlayer: () -> any PickyPCMStreamPlaying
     private let httpError: (Int, String) -> Error
     private let maxPrefetchEntries: Int
+    private let maxConcurrentDownloads: Int
+    private let retryDelays: [Duration]
     /// One player is reused for every sentence; `stop` resets it between them.
     private lazy var player: any PickyPCMStreamPlaying = makePlayer()
 
     private var active: ActiveUtterance?
-    private var prefetched: [String: PickyStreamingAudioDownload] = [:]
+    /// Prefetched sentences in reply order, started or still waiting for a slot.
     private var prefetchOrder: [String] = []
+    private var prefetched: [String: PickyStreamingAudioDownload] = [:]
+    private var waitingPrefetches: [String: URLRequest] = [:]
 
     private final class ActiveUtterance {
         let id = UUID()
@@ -190,7 +241,9 @@ final class PickyStreamingSpeechPlayback {
         urlSession: URLSession,
         makePlayer: (() -> any PickyPCMStreamPlaying)? = nil,
         httpError: @escaping (Int, String) -> Error,
-        maxPrefetchEntries: Int = 3
+        maxPrefetchEntries: Int = 16,
+        maxConcurrentDownloads: Int = 2,
+        retryDelays: [Duration] = [.milliseconds(400), .milliseconds(1_200)]
     ) {
         self.providerLabel = providerLabel
         self.sampleRate = sampleRate
@@ -198,13 +251,16 @@ final class PickyStreamingSpeechPlayback {
         self.makePlayer = makePlayer ?? { PickyAVAudioEnginePCMStreamPlayer() }
         self.httpError = httpError
         self.maxPrefetchEntries = maxPrefetchEntries
+        self.maxConcurrentDownloads = max(2, maxConcurrentDownloads)
+        self.retryDelays = retryDelays
     }
 
     var isSpeaking: Bool { active != nil }
 
     /// Starts `key`'s audio, reusing its prefetched download when there is one.
-    /// Replaces the current utterance without calling its `onFinish`. Other
-    /// prefetched sentences stay warm.
+    /// Replaces the current utterance without calling its `onFinish`. Sentences
+    /// queued before `key` were skipped, so their prefetches are dropped; later
+    /// ones stay queued.
     func speak(key: String, request: () throws -> URLRequest, onFinish: @escaping (Bool) -> Void) -> Bool {
         let reused = takePrefetched(key)
         cancelActive()
@@ -214,9 +270,10 @@ final class PickyStreamingSpeechPlayback {
             download = reused
         } else {
             do {
-                download = PickyStreamingAudioDownload(request: try request(), urlSession: urlSession, httpError: httpError)
+                download = makeDownload(try request())
             } catch {
                 print("🔊 \(providerLabel) TTS request build failed: \(error.localizedDescription)")
+                startWaitingPrefetches()
                 return false
             }
         }
@@ -233,17 +290,20 @@ final class PickyStreamingSpeechPlayback {
             onChunk: { [weak self] chunk in self?.enqueue(chunk, utteranceID: utteranceID) },
             onComplete: { [weak self] error in self?.downloadEnded(error, utteranceID: utteranceID) }
         )
+        startWaitingPrefetches()
         return true
     }
 
+    /// Queues `key` behind the sentences already queued. Its request starts as
+    /// soon as a connection slot is free. A full queue ignores the sentence; it
+    /// is then requested when spoken.
     func prefetch(key: String, request: () throws -> URLRequest) {
-        guard prefetched[key] == nil, let built = try? request() else { return }
-        while prefetchOrder.count >= maxPrefetchEntries, let stale = prefetchOrder.first {
-            prefetchOrder.removeFirst()
-            prefetched.removeValue(forKey: stale)?.cancel()
-        }
-        prefetched[key] = PickyStreamingAudioDownload(request: built, urlSession: urlSession, httpError: httpError)
+        guard prefetched[key] == nil, waitingPrefetches[key] == nil,
+              prefetchOrder.count < maxPrefetchEntries,
+              let built = try? request() else { return }
+        waitingPrefetches[key] = built
         prefetchOrder.append(key)
+        startWaitingPrefetches()
     }
 
     /// Stops playback and drops every prefetched download, without callbacks.
@@ -251,13 +311,49 @@ final class PickyStreamingSpeechPlayback {
         cancelActive()
         for download in prefetched.values { download.cancel() }
         prefetched.removeAll()
+        waitingPrefetches.removeAll()
         prefetchOrder.removeAll()
     }
 
+    private func makeDownload(_ request: URLRequest) -> PickyStreamingAudioDownload {
+        PickyStreamingAudioDownload(
+            request: request,
+            urlSession: urlSession,
+            retryDelays: retryDelays,
+            httpError: httpError,
+            onSettled: { [weak self] in self?.startWaitingPrefetches() }
+        )
+    }
+
+    /// Takes `key`'s usable prefetch out of the queue and drops every sentence
+    /// queued before it. A failed prefetch is discarded so the caller requests
+    /// the sentence again; one still waiting for a slot starts now as the
+    /// active request.
     private func takePrefetched(_ key: String) -> PickyStreamingAudioDownload? {
+        guard let index = prefetchOrder.firstIndex(of: key) else { return nil }
+        for skipped in prefetchOrder[..<index] {
+            prefetched.removeValue(forKey: skipped)?.cancel()
+            waitingPrefetches.removeValue(forKey: skipped)
+        }
+        prefetchOrder.removeFirst(index + 1)
+        if let waiting = waitingPrefetches.removeValue(forKey: key) {
+            return makeDownload(waiting)
+        }
         guard let download = prefetched.removeValue(forKey: key) else { return nil }
-        prefetchOrder.removeAll { $0 == key }
+        guard !download.hasFailed else { return nil }
         return download
+    }
+
+    /// Starts queued prefetches in reply order while a slot is free. One slot
+    /// always stays reserved for the sentence being spoken.
+    private func startWaitingPrefetches() {
+        let prefetchSlots = maxConcurrentDownloads - 1
+        var running = prefetched.values.filter(\.isRunning).count
+        for key in prefetchOrder where running < prefetchSlots {
+            guard let request = waitingPrefetches.removeValue(forKey: key) else { continue }
+            prefetched[key] = makeDownload(request)
+            running += 1
+        }
     }
 
     private func cancelActive() {
@@ -307,6 +403,7 @@ final class PickyStreamingSpeechPlayback {
         let callback = utterance.onFinish
         utterance.onFinish = nil
         callback?(didFinish)
+        startWaitingPrefetches()
     }
 }
 

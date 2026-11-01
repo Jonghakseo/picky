@@ -17,8 +17,8 @@ enum PickyHubPage: String, CaseIterable, Identifiable, Codable {
     case quickStart
     case guides
     case statistics
-    case calendar
     case plugins
+    case calendar
     case remote
     case settings
 

@@ -152,6 +152,14 @@ struct PickyHubPluginsPage: View {
         // The Services tab shows how many are connected before the tab is opened.
         .task { if !connectors.hasLoaded { await connectors.refresh() } }
         .onChange(of: catalog.recommendedCategories) { _, _ in dropUnavailableCategory() }
+        .onPickyHubNavigatorChange(of: \.pendingPluginsTab, initial: true) { navigator, tab in
+            guard let tab else { return }
+            navigator.pendingPluginsTab = nil
+            switch tab {
+            case .services: section = .services
+            case .memory: section = .memory
+            }
+        }
         .onDisappear { removeCommandFMonitor() }
     }
 

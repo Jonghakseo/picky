@@ -122,6 +122,17 @@ describe("rewind persistence on a real Pi session file", () => {
     expect(reopen().context).toEqual(["first question", "first answer", "a new request"]);
   });
 
+  it("still undoes a rewind after only the model or thinking level was changed", async () => {
+    const { a1 } = seedTwoTurns();
+    const result = await handle.rewindToEntry(a1);
+    manager.appendModelChange("test", "other-model");
+    manager.appendThinkingLevelChange("high");
+
+    await handle.undoRewind(result.undo!);
+
+    expect(reopen().context).toEqual(["first question", "first answer", "second question", "second answer"]);
+  });
+
   it("refuses an undo of an older rewind after a newer rewind", async () => {
     seedTwoTurns();
     user("third question");

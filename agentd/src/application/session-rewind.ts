@@ -173,20 +173,35 @@ export function rewindRemovedMessageIds(messages: readonly PickySessionMessage[]
   // Rewinding to user message U moves the live Pi leaf to U's parent, so the HUD journal must drop U
   // and every message after it. The Pi branch and the HUD journal are NOT 1:1: the branch also carries
   // entries the journal never recorded (the kickoff prompt, handoff/source-context messages, tool-only
-  // turns). So we anchor ONLY on the last branch message (the newest message that must remain) and cut
-  // the journal after its most recent occurrence. An empty branch means we rewound past the first
-  // message (leaf reset to null), so the whole journal is dropped. If the anchor text cannot be found
-  // in the journal we return [] (no removal) rather than risk dropping messages that must remain.
+  // turns). Matching the last branch message by text alone picks the wrong journal entry when the
+  // conversation repeats itself (a "continue" kickoff, a repeated "done"), so the branch is walked in
+  // order as a subsequence of the journal: each branch message claims the first matching journal
+  // message after the previous claim, and branch messages with no journal counterpart are skipped.
+  // The cut goes after the journal message the LAST branch message claimed. If that last message has
+  // no counterpart we return [] (no removal) rather than risk dropping messages that must remain. An
+  // empty branch means we rewound past the first message (leaf reset to null), so the whole journal
+  // is dropped.
   if (branch.length === 0) return messages.map((message) => message.id);
-  const anchor = branch[branch.length - 1];
-  if (!anchor) return [];
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index];
-    if (message && journalMessageMatchesBranch(message, anchor)) {
-      return messages.slice(index + 1).map((entry) => entry.id);
+  let cursor = 0;
+  let anchorIndex = -1;
+  for (const branchMessage of branch) {
+    let found = -1;
+    for (let index = cursor; index < messages.length; index += 1) {
+      const message = messages[index];
+      if (message && journalMessageMatchesBranch(message, branchMessage)) {
+        found = index;
+        break;
+      }
+    }
+    if (found >= 0) {
+      anchorIndex = found;
+      cursor = found + 1;
+    } else {
+      anchorIndex = -1;
     }
   }
-  return [];
+  if (anchorIndex < 0) return [];
+  return messages.slice(anchorIndex + 1).map((entry) => entry.id);
 }
 
 function journalMessageMatchesBranch(message: PickySessionMessage, branchMessage: RewindBranchMessage): boolean {

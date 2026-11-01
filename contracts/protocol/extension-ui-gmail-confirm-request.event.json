@@ -1,0 +1,40 @@
+{
+  "id": "event-ui-gmail-confirm-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-05-01T00:00:03.000Z",
+  "type": "extensionUiRequest",
+  "request": {
+    "id": "ext-ui-gmail-001",
+    "sessionId": "session-001",
+    "method": "askUserQuestion",
+    "title": "Let Picky save a Gmail draft?",
+    "description": "To: kim@example.com\nSubject: Lunch\nIt will be saved as a draft and not sent.",
+    "presentation": {
+      "code": "connectorGmailCreateDraft",
+      "params": {
+        "to": "kim@example.com",
+        "subject": "Lunch"
+      }
+    },
+    "questions": [
+      {
+        "id": "allow",
+        "type": "radio",
+        "prompt": "Let Picky save a Gmail draft?",
+        "options": [
+          {
+            "value": "allow",
+            "label": "Allow"
+          },
+          {
+            "value": "deny",
+            "label": "Don't allow"
+          }
+        ],
+        "allowOther": false,
+        "required": true
+      }
+    ],
+    "createdAt": "2026-05-01T00:00:03.000Z"
+  }
+}

@@ -213,7 +213,8 @@ extension PickySessionNotificationPolicy.Input {
             status: card.status,
             lastSummary: card.lastSummary,
             pendingRequest: card.pendingExtensionUiRequest.map {
-                PendingRequest(id: $0.id, title: $0.title, prompt: $0.prompt)
+                let displayed = $0.localizedForDisplay()
+                return PendingRequest(id: displayed.id, title: displayed.title, prompt: displayed.prompt)
             },
             pinned: card.pinned
         )

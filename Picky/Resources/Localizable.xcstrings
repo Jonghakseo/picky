@@ -25068,6 +25068,118 @@
         }
       }
     },
+    "hud.question.deny": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don't allow"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "허용 안 함"
+          }
+        }
+      }
+    },
+    "hud.question.gmail.search.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Let Picky search your Gmail?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky가 Gmail을 검색할까요?"
+          }
+        }
+      }
+    },
+    "hud.question.gmail.search.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search query: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "검색어: %@"
+          }
+        }
+      }
+    },
+    "hud.question.gmail.readThread.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Let Picky read this Gmail thread?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky가 이 Gmail 대화를 읽을까요?"
+          }
+        }
+      }
+    },
+    "hud.question.gmail.readThread.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thread id: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대화 ID: %@"
+          }
+        }
+      }
+    },
+    "hud.question.gmail.createDraft.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Let Picky save a Gmail draft?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky가 Gmail 초안을 저장할까요?"
+          }
+        }
+      }
+    },
+    "hud.question.gmail.createDraft.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To: %1$@\nSubject: %2$@\nIt will be saved as a draft and not sent."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "받는 사람: %1$@\n제목: %2$@\n초안으로만 저장되고 보내지 않아요."
+          }
+        }
+      }
+    },
     "common.dismiss": {
       "localizations": {
         "en": {

@@ -13,7 +13,7 @@ import { defineTool, type ExtensionAPI, type ExtensionContext, type InlineExtens
 import type { ConnectorsAccess } from "../features/connectors/access.js";
 import { GoogleApi } from "../features/connectors/google-api.js";
 import { GoogleAccessError } from "../features/connectors/google-account.js";
-import { googleToolsForServices, type GoogleToolSpec } from "../features/connectors/google-tools.js";
+import { googleToolsForServices, type GoogleToolConfirmation, type GoogleToolSpec } from "../features/connectors/google-tools.js";
 import type { GoogleService } from "../features/connectors/schema.js";
 import { resolveAskUserQuestion } from "./extension-ui-bridge.js";
 
@@ -82,7 +82,7 @@ function toTool(spec: GoogleToolSpec, access: ConnectorsAccess, api: GoogleApi):
 }
 
 /** Fails closed: no dialog surface, a dismissed dialog, or any error means "not allowed". */
-export async function askUserToAllow(ctx: Pick<ExtensionContext, "hasUI" | "ui">, request: { title: string; message: string }, signal?: AbortSignal): Promise<boolean> {
+export async function askUserToAllow(ctx: Pick<ExtensionContext, "hasUI" | "ui">, request: GoogleToolConfirmation, signal?: AbortSignal): Promise<boolean> {
   if (!ctx.hasUI) return false;
   try {
     const ask = resolveAskUserQuestion(ctx.ui);
@@ -90,6 +90,7 @@ export async function askUserToAllow(ctx: Pick<ExtensionContext, "hasUI" | "ui">
       const answer = await ask({
         title: request.title,
         description: request.message,
+        presentation: request.presentation,
         questions: [{
           id: "allow", type: "radio", prompt: request.title, required: true, allowOther: false,
           options: [{ value: "allow", label: "Allow" }, { value: "deny", label: "Don't allow" }],

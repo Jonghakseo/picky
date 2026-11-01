@@ -31,6 +31,7 @@ final class PickyMainQuestionPanelViewModel: ObservableObject {
 
     func configure(request: PickyExtensionUiRequest) {
         guard self.request?.id != request.id else { return }
+        let request = request.localizedForDisplay()
         self.request = request
         formState = PickyAskUserQuestionFormState()
         formState.seedDefaults(for: request.questions ?? [])

@@ -151,6 +151,27 @@ describe("ExtensionUiBridge", () => {
     await expect(promise).resolves.toEqual({ scope: "project", items: ["a", "custom"], note: "ship it" });
   });
 
+  it("carries a confirmation presentation code on the request and drops one it cannot read", async () => {
+    const bridge = new ExtensionUiBridge("session-1");
+    const context = bridge.createContext() as ReturnType<ExtensionUiBridge["createContext"]> & { askUserQuestion: (request: unknown) => Promise<Record<string, unknown> | undefined> };
+    const questions = [{ id: "allow", type: "radio", options: ["allow", "deny"] }];
+
+    const firstPromise = nextRequest(bridge);
+    const first = context.askUserQuestion({ title: "Let Picky search your Gmail?", presentation: { code: "connectorGmailSearch", params: { query: "from:boss" } }, questions });
+    const known = await firstPromise;
+    expect(known.presentation).toEqual({ code: "connectorGmailSearch", params: { query: "from:boss" } });
+    bridge.answer(known.id, { value: { allow: "allow" } });
+    await first;
+
+    const secondPromise = nextRequest(bridge);
+    const second = context.askUserQuestion({ title: "Other", presentation: { code: "somethingNew" }, questions });
+    const unknown = await secondPromise;
+    expect(unknown.presentation).toBeUndefined();
+    expect(unknown.title).toBe("Other");
+    bridge.answer(unknown.id, { cancelled: true });
+    await second;
+  });
+
   it("emits fire-and-forget requests without blocking", async () => {
     const bridge = new ExtensionUiBridge("session-1");
     const requestPromise = nextRequest(bridge);
@@ -321,7 +342,7 @@ function autocompleteProvider(
   };
 }
 
-function nextRequest(bridge: ExtensionUiBridge): Promise<{ id: string; sessionId: string; method: string; prompt?: string; text?: string; notifyType?: string; questions?: Array<{ id?: string; options?: Array<{ value: string; label: string }> }> }> {
+function nextRequest(bridge: ExtensionUiBridge): Promise<{ id: string; sessionId: string; method: string; prompt?: string; text?: string; notifyType?: string; title?: string; presentation?: unknown; questions?: Array<{ id?: string; options?: Array<{ value: string; label: string }> }> }> {
   return new Promise((resolve) => bridge.once("request", (request) => resolve(request)));
 }
 

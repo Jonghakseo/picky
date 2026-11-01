@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import type { AutocompleteItem, AutocompleteProvider, AutocompleteSuggestions } from "@earendil-works/pi-tui";
-import type { PickyExtensionNotifyType, PickyExtensionUiRequest } from "../protocol.js";
+import { PickyExtensionUiPresentationSchema, type PickyExtensionNotifyType, type PickyExtensionUiRequest } from "../protocol.js";
 
 type ExtensionUiMethod = PickyExtensionUiRequest["method"];
 
@@ -82,6 +82,8 @@ interface AskUserQuestionRequest {
   title?: string;
   description?: string;
   questions: AskUserQuestion[] | string;
+  /** Lets the app draw its own localized copy; see `PickyExtensionUiPresentationSchema`. */
+  presentation?: unknown;
 }
 
 export type DialogMethod = "select" | "confirm" | "input" | "editor" | "askUserQuestion";
@@ -408,6 +410,7 @@ export class ExtensionUiBridge extends EventEmitter {
       questions: Array.isArray(payload.questions) ? payload.questions : undefined,
       text: typeof payload.text === "string" ? payload.text : undefined,
       notifyType: notifyTypeValue(payload.notifyType),
+      presentation: PickyExtensionUiPresentationSchema.safeParse(payload.presentation).data,
       createdAt: new Date().toISOString(),
       payload,
     } as PickyExtensionUiRequest;
@@ -448,6 +451,7 @@ function normalizeAskUserQuestionRequest(request: AskUserQuestionRequest, timeou
   return {
     title: request.title,
     description: request.description,
+    presentation: request.presentation,
     questions: parseQuestions(request.questions).map((question, index) => ({
       id: question.id?.trim() || `q${index + 1}`,
       type: question.type,

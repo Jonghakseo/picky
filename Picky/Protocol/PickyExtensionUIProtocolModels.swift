@@ -25,6 +25,8 @@ struct PickyExtensionUiRequest: Codable, Equatable, Identifiable {
     let createdAt: Date
     let text: String?
     let notifyType: PickyExtensionNotifyType?
+    /// Set only on confirmations Picky's own tools ask for; the app draws them from its catalog.
+    let presentation: PickyExtensionUiPresentation?
 
     init(
         id: String,
@@ -37,7 +39,8 @@ struct PickyExtensionUiRequest: Codable, Equatable, Identifiable {
         questions: [PickyExtensionUiQuestion]? = nil,
         createdAt: Date,
         text: String? = nil,
-        notifyType: PickyExtensionNotifyType? = nil
+        notifyType: PickyExtensionNotifyType? = nil,
+        presentation: PickyExtensionUiPresentation? = nil
     ) {
         self.id = id
         self.sessionId = sessionId
@@ -50,6 +53,70 @@ struct PickyExtensionUiRequest: Codable, Equatable, Identifiable {
         self.createdAt = createdAt
         self.text = text
         self.notifyType = notifyType
+        self.presentation = presentation
+    }
+}
+
+enum PickyExtensionUiPresentationCode: String, Codable, Equatable {
+    case connectorGmailSearch
+    case connectorGmailReadThread
+    case connectorGmailCreateDraft
+}
+
+/// Values the user supplied (a search query, a thread id, recipients, a subject), shown verbatim.
+struct PickyExtensionUiPresentationParams: Codable, Equatable {
+    var query: String? = nil
+    var threadId: String? = nil
+    var to: String? = nil
+    var subject: String? = nil
+}
+
+/// Semantic identity of a confirmation agentd asks on Picky's behalf. The daemon never picks a
+/// language: it sends a code plus the user's own values and the app renders the sentence from its
+/// catalog, while the request's English `title` / `description` / option labels stay as the
+/// fallback for older apps.
+struct PickyExtensionUiPresentation: Codable, Equatable {
+    /// Nil when this build cannot read the presentation (unknown code, or missing or malformed
+    /// `params` for a code that needs them); callers then keep the daemon's English text.
+    let code: PickyExtensionUiPresentationCode?
+    let params: PickyExtensionUiPresentationParams?
+
+    init(code: PickyExtensionUiPresentationCode?, params: PickyExtensionUiPresentationParams? = nil) {
+        self.code = code
+        self.params = params
+    }
+
+    private enum CodingKeys: String, CodingKey { case code, params }
+
+    /// Never throws: a malformed presentation must not make the whole request, and with it the
+    /// session snapshot, undecodable. Mirrors `PickyExtensionUiPresentationSchema` in agentd/src/protocol.ts.
+    init(from decoder: Decoder) throws {
+        guard let container = try? decoder.container(keyedBy: CodingKeys.self),
+              let rawCode = try? container.decodeIfPresent(String.self, forKey: .code),
+              let decodedCode = PickyExtensionUiPresentationCode(rawValue: rawCode),
+              let decodedParams = try? container.decode(PickyExtensionUiPresentationParams.self, forKey: .params),
+              Self.hasRequiredParams(decodedCode, decodedParams)
+        else {
+            code = nil
+            params = nil
+            return
+        }
+        code = decodedCode
+        params = decodedParams
+    }
+
+    private static func hasRequiredParams(_ code: PickyExtensionUiPresentationCode, _ params: PickyExtensionUiPresentationParams) -> Bool {
+        switch code {
+        case .connectorGmailSearch: return params.query != nil
+        case .connectorGmailReadThread: return params.threadId != nil
+        case .connectorGmailCreateDraft: return params.to != nil && params.subject != nil
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(code?.rawValue, forKey: .code)
+        try container.encodeIfPresent(params, forKey: .params)
     }
 }
 

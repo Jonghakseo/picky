@@ -1,0 +1,7 @@
+{
+  "id": "cmd-rewind",
+  "protocolVersion": "2026-08-25",
+  "type": "rewindSession",
+  "sessionId": "session-1",
+  "entryId": "entry-user-2"
+}

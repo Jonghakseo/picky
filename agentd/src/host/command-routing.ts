@@ -68,6 +68,7 @@ export const SESSION_COMMAND_ROUTES: Record<SessionCommandType, CommandRoute> = 
   listRewindTargets: owner,
   getToolHistoryDetail: owner,
   rewindSession: owner,
+  undoRewind: owner,
   getSessionProjectionSnapshot: owner,
   answerExtensionUi: owner,
   // Waits on the supervisor that has the session and its projection commits; the primary does not know a child's session.

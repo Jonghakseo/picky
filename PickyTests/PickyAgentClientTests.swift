@@ -293,25 +293,44 @@ struct PickyAgentClientTests {
     @Test func decodesRewindAndDiffEvents() throws {
         let decoder = JSONDecoder.pickyAgentProtocolDecoder()
         let targets = try decoder.decode(PickyEventEnvelope.self, from: Data("""
-        {"id":"event-rewind-targets","protocolVersion":"2026-07-23","timestamp":"2026-05-01T00:00:02.000Z","type":"rewindTargetsSnapshot","sessionId":"session-1","requestId":"cmd-rewind-list","targets":[{"entryId":"entry-1","text":"첫 요청","createdAt":"2026-05-01T00:00:00.000Z"},{"entryId":"entry-2","text":"다음 요청","createdAt":null}]}
+        {"id":"event-rewind-targets","protocolVersion":"2026-07-23","timestamp":"2026-05-01T00:00:02.000Z","type":"rewindTargetsSnapshot","sessionId":"session-1","requestId":"cmd-rewind-list","targets":[{"entryId":"entry-1","role":"user","preview":"첫 요청","createdAt":"2026-05-01T00:00:00.000Z"},{"entryId":"entry-2","role":"assistant","preview":"","previewKind":"empty","status":"cancelled","selectable":false}]}
         """.utf8))
         if case .rewindTargetsSnapshot(let sessionId, let requestId, let rewindTargets) = targets.event {
             #expect(sessionId == "session-1")
             #expect(requestId == "cmd-rewind-list")
             #expect(rewindTargets == [
-                PickyRewindTarget(entryId: "entry-1", text: "첫 요청", createdAt: Date(timeIntervalSince1970: 1_777_593_600)),
-                PickyRewindTarget(entryId: "entry-2", text: "다음 요청", createdAt: nil)
+                PickyRewindTarget(entryId: "entry-1", role: .user, preview: "첫 요청", createdAt: Date(timeIntervalSince1970: 1_777_593_600)),
+                PickyRewindTarget(entryId: "entry-2", role: .assistant, preview: "", previewKind: .empty, status: .cancelled, selectable: false)
             ])
         } else { Issue.record("Expected rewindTargetsSnapshot") }
 
         let rewound = try decoder.decode(PickyEventEnvelope.self, from: Data("""
-        {"id":"event-rewound","protocolVersion":"2026-07-23","timestamp":"2026-05-01T00:00:03.000Z","type":"sessionRewound","sessionId":"session-1","editorText":"다시 작성할 요청","removedIds":["message-2","message-3"]}
+        {"id":"event-rewound","protocolVersion":"2026-07-23","timestamp":"2026-05-01T00:00:03.000Z","type":"sessionRewound","sessionId":"session-1","editorText":"다시 작성할 요청","removedIds":["message-2","message-3"],"removedMessageCount":1,"undoAvailable":true}
         """.utf8))
-        if case .sessionRewound(let sessionId, let editorText, let removedIds) = rewound.event {
+        if case .sessionRewound(let sessionId, let editorText, let removedIds, let removedMessageCount, let undoAvailable) = rewound.event {
             #expect(sessionId == "session-1")
             #expect(editorText == "다시 작성할 요청")
             #expect(removedIds == ["message-2", "message-3"])
+            #expect(removedMessageCount == 1)
+            #expect(undoAvailable)
         } else { Issue.record("Expected sessionRewound") }
+
+        // A daemon from before the undo existed sends neither field.
+        let legacy = try decoder.decode(PickyEventEnvelope.self, from: Data("""
+        {"id":"event-rewound-legacy","protocolVersion":"2026-07-23","timestamp":"2026-05-01T00:00:03.000Z","type":"sessionRewound","sessionId":"session-1","removedIds":[]}
+        """.utf8))
+        if case .sessionRewound(_, _, _, let removedMessageCount, let undoAvailable) = legacy.event {
+            #expect(removedMessageCount == nil)
+            #expect(!undoAvailable)
+        } else { Issue.record("Expected sessionRewound") }
+
+        let undone = try decoder.decode(PickyEventEnvelope.self, from: Data("""
+        {"id":"event-undone","protocolVersion":"2026-07-23","timestamp":"2026-05-01T00:00:03.000Z","type":"sessionRewindUndone","sessionId":"session-1","restoredIds":["message-2"]}
+        """.utf8))
+        if case .sessionRewindUndone(let sessionId, let restoredIds) = undone.event {
+            #expect(sessionId == "session-1")
+            #expect(restoredIds == ["message-2"])
+        } else { Issue.record("Expected sessionRewindUndone") }
     }
 
     @Test func doesNotSendBeforeHelloOpensWebSocket() async throws {

@@ -35,7 +35,8 @@ nonisolated struct PickyPointerOverlayRequestedPayload: Decodable { let request:
 nonisolated struct PickyAnnotationOverlayRequestedPayload: Decodable { let request: PickyAnnotationOverlayRequest }
 nonisolated struct PickySlashCommandsSnapshotPayload: Decodable { let sessionId: String; let requestId: String?; let commands: [PickySlashCommand] }
 nonisolated struct PickyRewindTargetsSnapshotPayload: Decodable { let sessionId: String; let requestId: String?; let targets: [PickyRewindTarget] }
-nonisolated struct PickySessionRewoundPayload: Decodable { let sessionId: String; let editorText: String?; let removedIds: [String] }
+nonisolated struct PickySessionRewoundPayload: Decodable { let sessionId: String; let editorText: String?; let removedIds: [String]; let removedMessageCount: Int?; let undoAvailable: Bool? }
+nonisolated struct PickySessionRewindUndonePayload: Decodable { let sessionId: String; let restoredIds: [String] }
 nonisolated struct PickySessionProjectionRemovedPayload: Decodable { let sessionId: String }
 
 nonisolated struct PickyErrorEvent: Decodable, Equatable {

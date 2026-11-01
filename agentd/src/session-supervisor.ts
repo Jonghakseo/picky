@@ -44,13 +44,13 @@ import { PickleVisualDslCoordinator, type PickleVisualDslLease } from "./applica
 import { PickleSessionTitleRefresher } from "./application/pickle-session-title-refresher.js";
 import { type SessionStore } from "./session-store.js";
 import { sessionWithAppendedLog } from "./session-log-append.js";
-import type { AgentRuntime, RuntimeCreateOptions, RewindTarget, RuntimeAutocompleteApplyRequest, RuntimeAutocompleteCapabilities, RuntimeAutocompleteCompletion, RuntimeAutocompleteQuery, RuntimeAutocompleteSuggestions, RuntimeAssistantRunMetadata, RuntimeEvent, RuntimeLoadedResources, RuntimeSessionHandle, RuntimeSlashCommand, RuntimeSteerResult, ThinkingLevel } from "./runtime/types.js";
+import type { AgentRuntime, RuntimeCreateOptions, RuntimeAutocompleteApplyRequest, RuntimeAutocompleteCapabilities, RuntimeAutocompleteCompletion, RuntimeAutocompleteQuery, RuntimeAutocompleteSuggestions, RuntimeAssistantRunMetadata, RuntimeEvent, RuntimeLoadedResources, RuntimeSessionHandle, RuntimeSlashCommand, RuntimeSteerResult, ThinkingLevel } from "./runtime/types.js";
 import { ToolHistoryDetailService, type ToolHistoryDetailRequest } from "./application/tool-history-detail.js";
 import { KeyedSerialQueue } from "./domain/keyed-serial-queue.js";
 import { executeUserBash as runUserBash, type UserBashDeps } from "./application/user-bash-execution.js";
 import { UserOperationTracker } from "./application/user-operation-tracker.js";
 import { cancelPendingExtensionUiForUserInput } from "./application/pending-extension-ui-cancellation.js";
-import { listRewindTargets as rewindListTargets, rewindToEntry as runRewindToEntry, type RewindDeps } from "./application/session-rewind.js";
+import { SessionRewind } from "./application/session-rewind.js";
 import { SessionRuntimeControls } from "./application/session-runtime-controls.js";
 import { hasActivity, zeroActivitySummary } from "./domain/activity-summary.js";
 import { screenContextAttachment } from "./domain/screen-context-attachment.js";
@@ -876,7 +876,7 @@ export class SessionSupervisor extends EventEmitter {
 
   /** Drops everything this process holds in memory for a session whose files are gone. */
   private forgetSessionState(sessionId: string): void {
-    this.sessions.delete(sessionId); this.messageBuilder.onSessionRemoved(sessionId); this.pickleSessionIds.delete(sessionId); this.childSessionIds.delete(sessionId);
+    this.sessions.delete(sessionId); this.messageBuilder.onSessionRemoved(sessionId); this.rewind.forget(sessionId); this.pickleSessionIds.delete(sessionId); this.childSessionIds.delete(sessionId);
     this.sessionContexts.delete(sessionId); this.sessionSeq.delete(sessionId); this.workingDirectoryRecovery.forget(sessionId); this.clearPendingQueueDeliveries(sessionId);
     this.pickleVisualDslCoordinator.deactivate(sessionId, "session deleted");
     this.materializedQueueDeliveries.delete(sessionId); this.turnActivity.delete(sessionId); this.noTurnRestores.forget(sessionId); this.pendingResourceReloadSessionIDs.delete(sessionId);
@@ -922,30 +922,23 @@ export class SessionSupervisor extends EventEmitter {
     },
   });
 
-  async listRewindTargets(sessionId: string): Promise<RewindTarget[]> {
-    return rewindListTargets(this.rewindDeps(), sessionId);
-  }
   private readonly toolHistoryDetail = new ToolHistoryDetailService(async (id) => this.runtimeHandles.has(id) ? this.sessions.get(id) : this.store.loadReadOnly(id));
   getToolHistoryDetail(request: ToolHistoryDetailRequest) { return this.toolHistoryDetail.read(request); }
-  async rewindToEntry(sessionId: string, entryId: string): Promise<PickyAgentSession> {
-    this.refuseChildRuntime(sessionId, "rewind");
-    await this.asyncControls.prepareReplacement(sessionId);
-    this.emit("sessionTurnInterrupted", sessionId);
-    return runRewindToEntry(this.rewindDeps(), sessionId, entryId);
-  }
-
-  private rewindDeps(): RewindDeps {
-    return {
-      handle: (id, action) => this.runtimeHandleForSessionCommand(id, action),
-      session: (id) => this.mustGet(id),
-      removeMessages: (id, ids) => this.messageBuilder.removeMessages(id, ids),
-      drainQueue: async (id, handle) => { this.clearPendingQueueDeliveries(id); this.materializedQueueDeliveries.delete(id); handle.clearQueue(); await this.applyQueueUpdate(id, [], []); },
-      patch: (id, patch) => this.patch(id, patch),
-      updateTodoState: (id, todoState) => this.updateTodoState(id, todoState),
-      emitRewound: (id, editorText, removedIds) => this.emit("sessionRewound", id, editorText, removedIds),
-      waitSettled: (id) => this.waitForRuntimeEvents(id),
-    };
-  }
+  /** Message rewind: the picker's rows, the rewind itself, and its undo. */
+  readonly rewind = new SessionRewind({
+    handle: (id, action) => this.runtimeHandleForSessionCommand(id, action),
+    session: (id) => this.mustGet(id),
+    removeMessages: (id, ids) => this.messageBuilder.removeMessages(id, ids),
+    restoreMessages: (id, messages) => this.messageBuilder.restoreMessages(id, messages),
+    drainQueue: async (id, handle) => { this.clearPendingQueueDeliveries(id); this.materializedQueueDeliveries.delete(id); handle.clearQueue(); await this.applyQueueUpdate(id, [], []); },
+    patch: (id, patch) => this.patch(id, patch),
+    updateTodoState: (id, todoState) => this.updateTodoState(id, todoState),
+    emitRewound: (id, editorText, removedIds, outcome) => this.emit("sessionRewound", id, editorText, removedIds, outcome),
+    emitUndone: (id, restoredIds) => this.emit("sessionRewindUndone", id, restoredIds),
+    waitSettled: (id) => this.waitForRuntimeEvents(id),
+    refuseChild: (id, action) => this.refuseChildRuntime(id, action),
+    beforeRewind: async (id) => { this.refuseChildRuntime(id, "rewind"); await this.asyncControls.prepareReplacement(id); this.emit("sessionTurnInterrupted", id); },
+  });
 
   private async runtimeHandleForSessionCommand(sessionId: string, action: string): Promise<RuntimeSessionHandle> {
     this.refuseChildRuntime(sessionId, action);

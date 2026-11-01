@@ -1,0 +1,11 @@
+{
+  "id": "event-session-rewound",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-01T00:00:00.000Z",
+  "type": "sessionRewound",
+  "sessionId": "session-1",
+  "editorText": "다시 보낼 질문",
+  "removedIds": ["msg-user-b", "msg-agent-b"],
+  "removedMessageCount": 1,
+  "undoAvailable": true
+}

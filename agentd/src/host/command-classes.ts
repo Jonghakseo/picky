@@ -75,6 +75,7 @@ export const SESSION_COMMAND_CLASSES: Record<SessionCommandType, CommandClass> =
   autocompleteApply: "runtime",
   listRewindTargets: "runtime",
   rewindSession: "runtime",
+  undoRewind: "runtime",
 
   // MARK: Never held
   getToolHistoryDetail: "neverHeld", // reads the file when no child runs

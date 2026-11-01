@@ -1,0 +1,8 @@
+{
+  "id": "event-session-rewind-undone",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-01T00:00:00.000Z",
+  "type": "sessionRewindUndone",
+  "sessionId": "session-1",
+  "restoredIds": ["msg-user-b", "msg-agent-b"]
+}

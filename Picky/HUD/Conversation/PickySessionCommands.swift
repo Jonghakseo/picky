@@ -108,6 +108,9 @@ protocol PickySessionCommands: AnyObject {
     func cancelExtensionUi(sessionID: String, requestID: String) async throws
     func loadRewindTargets(sessionID: String) async throws -> [PickyRewindTarget]
     func rewind(sessionID: String, toEntry entryID: String) async
+    /// Reports failures itself; the row that offers it goes away either way.
+    func undoRewind(sessionID: String) async
+    func rewindUndoNoticePublisher(for sessionID: String) -> AnyPublisher<PickyRewindUndoNotice?, Never>
     func copyTerminalResumeCommand(sessionID: String)
     func syncTerminalSessionOnce(sessionID: String)
     func duplicate(sessionID: String) async throws

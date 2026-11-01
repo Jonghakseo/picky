@@ -762,8 +762,8 @@ describe("protocol contract fixtures", () => {
       type: "rewindTargetsSnapshot",
       sessionId: "session-001",
       requestId: "cmd-list-rewind",
-      targets: [{ entryId: "entry-user-1", text: "A", createdAt: "2026-07-19T00:00:00.000Z" }],
-    })).toMatchObject({ type: "rewindTargetsSnapshot", targets: [{ entryId: "entry-user-1", text: "A" }] });
+      targets: [{ entryId: "entry-user-1", role: "user", preview: "A", createdAt: "2026-07-19T00:00:00.000Z" }],
+    })).toMatchObject({ type: "rewindTargetsSnapshot", targets: [{ entryId: "entry-user-1", role: "user", preview: "A" }] });
 
     expect(EventEnvelopeSchema.parse({
       id: "event-rewound",
@@ -774,6 +774,18 @@ describe("protocol contract fixtures", () => {
       editorText: "B",
       removedIds: ["msg-user-b", "msg-agent-b"],
     })).toMatchObject({ type: "sessionRewound", editorText: "B", removedIds: ["msg-user-b", "msg-agent-b"] });
+  });
+
+  it("parses the rewind undo command and the events that carry an undo", () => {
+    expect(CommandEnvelopeSchema.parse({ id: "cmd-undo", protocolVersion: PROTOCOL_VERSION, type: "undoRewind", sessionId: "session-001" })).toMatchObject({ type: "undoRewind" });
+    expect(EventEnvelopeSchema.parse({
+      id: "event-rewound-undo", protocolVersion: PROTOCOL_VERSION, timestamp: "2026-07-19T00:00:00.000Z",
+      type: "sessionRewound", sessionId: "session-001", removedIds: [], removedMessageCount: 2, undoAvailable: true,
+    })).toMatchObject({ removedMessageCount: 2, undoAvailable: true });
+    expect(EventEnvelopeSchema.parse({
+      id: "event-undone", protocolVersion: PROTOCOL_VERSION, timestamp: "2026-07-19T00:00:00.000Z",
+      type: "sessionRewindUndone", sessionId: "session-001", restoredIds: ["msg-user-b"],
+    })).toMatchObject({ type: "sessionRewindUndone", restoredIds: ["msg-user-b"] });
   });
 
   it("parses external push-to-talk control command and events", () => {

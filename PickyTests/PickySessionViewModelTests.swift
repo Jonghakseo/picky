@@ -1053,6 +1053,109 @@ struct PickySessionViewModelTests {
         #expect(draftStore.drafts["rewind-session"] == "다시 질문할 내용")
     }
 
+    @MainActor @Test func aMessageThatGoesBackToTheInputBoxJoinsWhatTheUserWasAlreadyWriting() throws {
+        let viewModel = PickySessionListViewModel(
+            client: FakePickyAgentClient(),
+            notificationCenter: PickyNoopNotificationCenter(),
+            composerDraftStore: FakeComposerDraftStore()
+        )
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "rewind-session", status: "completed"))))
+        viewModel.updateComposerDraft("이미 쓰던 글", sessionID: "rewind-session")
+
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionRewound(
+            sessionId: "rewind-session", editorText: "되돌린 질문", removedIds: ["m-2", "m-3"], removedMessageCount: 1, undoAvailable: true
+        ))))
+
+        #expect(viewModel.persistedComposerDraft(for: "rewind-session") == "이미 쓰던 글\n\n되돌린 질문")
+        #expect(viewModel.rewindUndo.notice(for: "rewind-session") == PickyRewindUndoNotice(removedMessageCount: 1, insertedEditorText: "되돌린 질문"))
+    }
+
+    @MainActor @Test func rewindingToAnAnswerOffersUndoLeavesTheInputBoxAloneAndUndoTakesBackWhatWasInserted() async throws {
+        let client = FakePickyAgentClient()
+        let viewModel = PickySessionListViewModel(client: client, notificationCenter: PickyNoopNotificationCenter(), composerDraftStore: FakeComposerDraftStore())
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "rewind-session", status: "completed"))))
+        viewModel.updateComposerDraft("초안", sessionID: "rewind-session")
+
+        // Keeping up to an answer returns no text, so the draft stays exactly as it was.
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionRewound(
+            sessionId: "rewind-session", editorText: nil, removedIds: ["m-2"], removedMessageCount: 3, undoAvailable: true
+        ))))
+        #expect(viewModel.persistedComposerDraft(for: "rewind-session") == "초안")
+        #expect(viewModel.rewindUndo.notice(for: "rewind-session") == PickyRewindUndoNotice(removedMessageCount: 3, insertedEditorText: nil))
+
+        // A later rewind that returns a message replaces the notice; undoing it removes only that text.
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionRewound(
+            sessionId: "rewind-session", editorText: "돌아온 메시지", removedIds: [], removedMessageCount: 1, undoAvailable: true
+        ))))
+        #expect(viewModel.persistedComposerDraft(for: "rewind-session") == "초안\n\n돌아온 메시지")
+
+        await viewModel.undoRewind(sessionID: "rewind-session")
+        #expect(client.sentCommands.last?.type == .undoRewind)
+        #expect(client.sentCommands.last?.sessionId == "rewind-session")
+
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionRewindUndone(sessionId: "rewind-session", restoredIds: ["m-2"]))))
+        #expect(viewModel.rewindUndo.notice(for: "rewind-session") == nil)
+        #expect(viewModel.persistedComposerDraft(for: "rewind-session") == "초안")
+    }
+
+    @MainActor @Test func undoStaysOutOfTheUsersTypingWhenTheyEditedTheReturnedText() {
+        let viewModel = PickySessionListViewModel(client: FakePickyAgentClient(), notificationCenter: PickyNoopNotificationCenter(), composerDraftStore: FakeComposerDraftStore())
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "rewind-session", status: "completed"))))
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionRewound(
+            sessionId: "rewind-session", editorText: "돌아온 메시지", removedIds: [], removedMessageCount: 1, undoAvailable: true
+        ))))
+        viewModel.updateComposerDraft("돌아온 메시지를 고쳐 쓴 글", sessionID: "rewind-session")
+
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionRewindUndone(sessionId: "rewind-session", restoredIds: ["m-2"]))))
+
+        #expect(viewModel.persistedComposerDraft(for: "rewind-session") == "돌아온 메시지를 고쳐 쓴 글")
+        #expect(viewModel.rewindUndo.notice(for: "rewind-session") == nil)
+    }
+
+    @MainActor @Test func sendingAMessageEndsTheChanceToUndoTheRewind() async throws {
+        let viewModel = PickySessionListViewModel(client: FakePickyAgentClient(), notificationCenter: PickyNoopNotificationCenter(), composerDraftStore: FakeComposerDraftStore())
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "rewind-session", status: "completed"))))
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionRewound(
+            sessionId: "rewind-session", editorText: nil, removedIds: [], removedMessageCount: 1, undoAvailable: true
+        ))))
+        #expect(viewModel.rewindUndo.notice(for: "rewind-session") != nil)
+
+        try await viewModel.followUp(text: "새 요청", sessionID: "rewind-session")
+
+        #expect(viewModel.rewindUndo.notice(for: "rewind-session") == nil)
+    }
+
+    @MainActor @Test func aRewindWithoutAnUndoLeavesNoNotice() {
+        let viewModel = PickySessionListViewModel(client: FakePickyAgentClient(), notificationCenter: PickyNoopNotificationCenter(), composerDraftStore: FakeComposerDraftStore())
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "rewind-session", status: "completed"))))
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionRewound(
+            sessionId: "rewind-session", editorText: nil, removedIds: [], removedMessageCount: 1, undoAvailable: true
+        ))))
+
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionRewound(sessionId: "rewind-session", editorText: nil, removedIds: [], removedMessageCount: 1, undoAvailable: false))))
+
+        #expect(viewModel.rewindUndo.notice(for: "rewind-session") == nil)
+    }
+
+    @MainActor @Test func aRefusedUndoHidesTheOfferAndReportsTheFailure() async throws {
+        let client = FakePickyAgentClient()
+        client.sendAwaitingErrorResult = PickyErrorEvent(code: "bad_message", message: "This rewind can no longer be undone", commandId: nil)
+        let viewModel = PickySessionListViewModel(client: client, notificationCenter: PickyNoopNotificationCenter(), composerDraftStore: FakeComposerDraftStore())
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "rewind-session", status: "completed"))))
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionRewound(
+            sessionId: "rewind-session", editorText: nil, removedIds: [], removedMessageCount: 1, undoAvailable: true
+        ))))
+        var failures: [PickySessionActionFailure] = []
+        let subscription = viewModel.actionFailures.sink { failures.append($0) }
+        defer { subscription.cancel() }
+
+        await viewModel.undoRewind(sessionID: "rewind-session")
+
+        #expect(viewModel.rewindUndo.notice(for: "rewind-session") == nil)
+        #expect(failures.map(\.action) == [.undoRewind])
+        #expect(failures.first?.reason == "This rewind can no longer be undone")
+    }
+
     @MainActor @Test func setEditorTextRequestPrimesAndPersistsComposerDraftWithoutWaitingState() throws {
         let draftStore = FakeComposerDraftStore()
         let viewModel = PickySessionListViewModel(
@@ -6570,11 +6673,19 @@ private final class EventJSON {
         """
     }
 
-    func sessionRewound(sessionId: String, editorText: String?, removedIds: [String]) -> String {
+    func sessionRewound(sessionId: String, editorText: String?, removedIds: [String], removedMessageCount: Int? = nil, undoAvailable: Bool? = nil) -> String {
         let encodedEditorText = editorText.map { encode($0) } ?? "null"
         let encodedRemovedIds = PickyProjectionEventFixtures.encodeStrings(removedIds)
+        let count = removedMessageCount.map { ",\"removedMessageCount\":\($0)" } ?? ""
+        let undo = undoAvailable.map { ",\"undoAvailable\":\($0)" } ?? ""
         return """
-        {"id":"event-session-rewound","protocolVersion":"2026-07-23","timestamp":"2026-05-01T00:00:04.000Z","type":"sessionRewound","sessionId":"\(sessionId)","editorText":\(encodedEditorText),"removedIds":\(encodedRemovedIds)}
+        {"id":"event-session-rewound","protocolVersion":"2026-07-23","timestamp":"2026-05-01T00:00:04.000Z","type":"sessionRewound","sessionId":"\(sessionId)","editorText":\(encodedEditorText),"removedIds":\(encodedRemovedIds)\(count)\(undo)}
+        """
+    }
+
+    func sessionRewindUndone(sessionId: String, restoredIds: [String]) -> String {
+        """
+        {"id":"event-session-rewind-undone","protocolVersion":"2026-07-23","timestamp":"2026-05-01T00:00:05.000Z","type":"sessionRewindUndone","sessionId":"\(sessionId)","restoredIds":\(PickyProjectionEventFixtures.encodeStrings(restoredIds))}
         """
     }
 

@@ -717,8 +717,10 @@ private extension PickyEventEnvelope {
             return "type=rewindTargetsSnapshot id=\(id) session=\(sessionId) request=\(requestId ?? "none") targets=\(targets.count)"
         case .toolHistoryDetailResult(let result):
             return "type=toolHistoryDetailResult id=\(id) session=\(result.sessionId) request=\(result.requestId) status=\(result.status.rawValue)"
-        case .sessionRewound(let sessionId, let editorText, let removedIds):
-            return "type=sessionRewound id=\(id) session=\(sessionId) editorTextChars=\(editorText?.count ?? 0) removed=\(removedIds.count)"
+        case .sessionRewound(let sessionId, let editorText, let removedIds, let removedMessageCount, let undoAvailable):
+            return "type=sessionRewound id=\(id) session=\(sessionId) editorTextChars=\(editorText?.count ?? 0) removed=\(removedIds.count) removedMessages=\(removedMessageCount.map(String.init) ?? "none") undo=\(undoAvailable)"
+        case .sessionRewindUndone(let sessionId, let restoredIds):
+            return "type=sessionRewindUndone id=\(id) session=\(sessionId) restored=\(restoredIds.count)"
         case .sessionReplyWritingUpdated(let sessionId, let writing):
             return "type=sessionReplyWritingUpdated id=\(id) session=\(sessionId) writing=\(writing)"
         case .sessionToolCallPreparingUpdated(let sessionId, let preparing):

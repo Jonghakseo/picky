@@ -2,13 +2,14 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
+import { buildRewindTargets } from "../domain/rewind-targets.js";
 import { AsyncTaskHostBridge } from "./async-task-host-bridge.js";
 import type { BuiltPrompt } from "../prompt-builder.js";
 import type { CronSessionDelegateInfo } from "../domain/cron-session-delegate.js";
 import { STEER_PREFIX } from "../domain/log-prefixes.js";
 import { RuntimeWorkingDirectoryMissingError } from "../domain/working-directory.js";
 import type { ModelCycleDirection, PickyQueueMode } from "../protocol.js";
-import type { AgentRuntime, RuntimeCreateOptions, RewindBranchMessage, RewindResult, RewindTarget, RuntimeAssistantRunMetadata, RuntimeEvent, RuntimeFastModeState, RuntimeGlobalModelScopeChange, RuntimeModelOption, RuntimeSessionHandle, RuntimeSessionOptions, RuntimeSlashCommand, RuntimeSteerResult, RuntimeTextCompleter, ThinkingLevel } from "./types.js";
+import type { AgentRuntime, RuntimeCreateOptions, RewindBranchMessage, RewindResult, RewindTarget, RewindUndoRef, RuntimeAssistantRunMetadata, RuntimeEvent, RuntimeFastModeState, RuntimeGlobalModelScopeChange, RuntimeModelOption, RuntimeSessionHandle, RuntimeSessionOptions, RuntimeSlashCommand, RuntimeSteerResult, RuntimeTextCompleter, ThinkingLevel } from "./types.js";
 import { modelScopeRevision, validateExactModelScope } from "./pi-model-resolution.js";
 import { PiModelScopeConflictError } from "./model-scope-errors.js";
 
@@ -139,6 +140,7 @@ export class MockRuntimeSession implements RuntimeSessionHandle {
   private treeEntries: MockTreeEntry[] = [];
   private leafId?: string;
   private rewindSequence = 0;
+  private undoable?: RewindUndoRef & { leafId: string | undefined };
   private steering: string[] = [];
   private followUpQueue: string[] = [];
   private modelIndex = 0;
@@ -350,18 +352,35 @@ export class MockRuntimeSession implements RuntimeSessionHandle {
   }
 
   listRewindTargets(): RewindTarget[] {
-    const activeIds = new Set(this.activeBranchEntries().map((entry) => entry.entryId));
-    return this.treeEntries
-      .filter((entry) => entry.role === "user" && activeIds.has(entry.entryId))
-      .map((entry) => ({ entryId: entry.entryId, text: entry.text, createdAt: entry.createdAt }));
+    return buildRewindTargets(this.activeBranchEntries().map((entry) => ({
+      type: "message",
+      id: entry.entryId,
+      timestamp: entry.createdAt,
+      message: { role: entry.role, content: entry.text, ...(entry.role === "assistant" ? { stopReason: "stop" } : {}) },
+    })));
   }
 
   async rewindToEntry(entryId: string): Promise<RewindResult> {
     if (this.isStreaming) throw new Error("Cannot rewind while mock session is streaming");
-    const entry = this.treeEntries.find((candidate) => candidate.entryId === entryId && candidate.role === "user");
+    const entry = this.activeBranchEntries().find((candidate) => candidate.entryId === entryId);
     if (!entry) throw new Error(`Unknown rewind target: ${entryId}`);
-    this.leafId = entry.parentId;
-    return { editorText: entry.text, cancelled: false };
+    const previousLeafId = this.leafId;
+    // A user message goes back to the input box and leaves the branch; an answer stays as the new end.
+    this.leafId = entry.role === "user" ? entry.parentId : entry.entryId;
+    const result: RewindResult = { ...(entry.role === "user" ? { editorText: entry.text } : {}), cancelled: false };
+    if (previousLeafId === undefined || previousLeafId === this.leafId) return result;
+    const undo = { markerEntryId: `mock-rewind-marker-${++this.rewindSequence}`, previousLeafId };
+    this.undoable = { ...undo, leafId: this.leafId };
+    return { ...result, undo };
+  }
+
+  async undoRewind(undo: RewindUndoRef): Promise<RewindResult> {
+    if (this.isStreaming) throw new Error("Cannot undo a rewind while mock session is streaming");
+    const current = this.undoable;
+    if (!current || current.markerEntryId !== undo.markerEntryId || current.leafId !== this.leafId) throw new Error("This rewind can no longer be undone");
+    this.leafId = undo.previousLeafId;
+    this.undoable = undefined;
+    return { cancelled: false };
   }
 
   getActiveBranchTranscript(): RewindBranchMessage[] {

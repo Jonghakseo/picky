@@ -18,6 +18,7 @@ enum PickySessionFailedAction: String, Equatable {
     case rename
     case duplicate
     case rewind
+    case undoRewind
     case archiveGroup
     case updateFolderList
 

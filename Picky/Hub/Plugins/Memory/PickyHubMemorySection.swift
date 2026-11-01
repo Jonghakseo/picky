@@ -2,7 +2,7 @@
 //  PickyHubMemorySection.swift
 //  Picky
 //
-//  Memory tab of the Hub Plugins page. Memory Layer must be installed (0.6.0
+//  Content of the Hub Memory page. Memory Layer must be installed (0.6.0
 //  or later) before memories can be edited here; until then the tab offers
 //  the install or update in place, like the Schedule page does for Cron.
 //
@@ -47,12 +47,6 @@ struct PickyHubMemorySection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.group) {
-            Text("hub.memory.intro")
-                .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
-                .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .pickyHubSelectableText()
-
             if let plugin = catalog.item(id: Self.pluginID) {
                 switch PickyMemoryLayerAvailability.of(plugin) {
                 case .notInstalled:
@@ -66,7 +60,7 @@ struct PickyHubMemorySection: View {
                 PickyHubLoadingRow(message: "hub.memory.loading")
             }
         }
-        // Agents write memories during their turns, so reload whenever the tab appears.
+        // Agents write memories during their turns, so reload whenever the page appears.
         .task { await model.refresh() }
     }
 

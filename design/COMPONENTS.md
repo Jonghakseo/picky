@@ -182,7 +182,7 @@ Composer는 첫 디자인 시스템 파일럿 대상으로 삼는다.
 ### Hub window
 
 Hub-specific rules and ownership boundary: [Hub component rules](../docs/hub-component-rules.md).
-All nine pages use `PickyHubTheme` and `Picky/Hub/Components/` for card, heading,
+All eleven pages use `PickyHubTheme` and `Picky/Hub/Components/` for card, heading,
 spacing, button, and status roles. These rules do not restyle Pickle HUD, Dock,
 cursor UI, or standalone Companion surfaces. Embedded shared views retain their
 state owners and receive only Hub-local framing.

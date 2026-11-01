@@ -3,7 +3,7 @@
 //  Picky
 //
 //  Memory cleanup ("dreaming") payloads shared by the app and picky-agentd.
-//  The primary daemon runs cleanup and owns its state; the Hub's Memory tab
+//  The primary daemon runs cleanup and owns its state; the Hub's Memory page
 //  shows the state, toggles it, and applies, discards, or undoes changes.
 //  See agentd/src/features/memory-dreaming/ and docs/memory-dreaming.md.
 //

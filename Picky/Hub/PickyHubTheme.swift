@@ -103,7 +103,7 @@ enum PickyHubTheme {
         static let cardMinWidth: CGFloat = 280
         static let cardGap = Spacing.field
         static let quickGap = Spacing.field
-        static let navRowMinHeight: CGFloat = 40
+        static let navRowMinHeight: CGFloat = 36
         static let trafficLightsInset = CGPoint(x: 16, y: 20)
     }
 

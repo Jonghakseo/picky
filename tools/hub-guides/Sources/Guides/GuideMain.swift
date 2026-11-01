@@ -101,6 +101,7 @@ struct GuideRenderer {
             if Date() >= deadline { throw StageError.bitmap("hub statistics did not load") }
             try await Task.sleep(nanoseconds: 10_000_000)
         }
+        try await AdvHub.loadMcpModels()
         try LocaleManager.shared.withTemporaryChoiceForTesting(StageLang.isEnglish ? .english : .korean) {
             try StageLayerSet.renderAll()
             try GuideCatalog.renderLayers(hub: hub)

@@ -30,7 +30,7 @@ A Picky account is optional, and the Picky app works the same without one. When 
 
 ## Service connections (optional)
 
-In Picky Hub, under **Plugins**, **Services**, you can connect Notion and Google Workspace to your own accounts. Connecting is optional, and Picky works the same without it. The connection runs on your Mac and does not go through Picky's servers.
+In Picky Hub, under **Integrations**, you can connect Notion and Google Workspace to your own accounts. Connecting is optional, and Picky works the same without it. The connection runs on your Mac and does not go through Picky's servers.
 
 - **What Picky can read**: only the items you choose when you connect. For Google these are Calendar, Docs and Sheets, Drive (only files you pick or Picky creates), and Gmail if you turn it on. Gmail is off by default. Picky can read mail and create drafts, and never sends mail. To be asked before each Gmail action, turn on "Confirm before Gmail actions" on the Google card in the Hub. It is off by default. Picky reads this data only when a task you asked for needs it.
 - **Where sign-in details are stored**: Google sign-in details are stored in your Mac's Keychain and are not sent to Picky's servers. Notion's sign-in details are stored on your Mac by Picky's built-in Pi runtime.

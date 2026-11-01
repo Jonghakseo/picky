@@ -16,7 +16,7 @@ struct PickyHubConnectorsSection: View {
     @ObservedObject var model: PickyHubConnectorsViewModel
     /// Puts an example request in the main agent's conversation field. Nothing is sent.
     var onUseExample: (String) -> Void = { _ in }
-    /// Opens the MCP servers tab with its add-server dialog.
+    /// Opens the add-server dialog of the MCP servers below.
     var onAddMcpServer: () -> Void = {}
     @EnvironmentObject private var modalHost: PickyHubModalHost
     @Environment(\.pickyHubContentWidth) private var contentWidth

@@ -38,7 +38,8 @@ struct PickyHubSidebarView: View {
             .accessibilityLabel(Text("hub.brand.accessibilityLabel"))
 
             ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: DS.Spacing.space1) {
+                // Eleven rows must leave Settings visible above the footer at the default 720pt height.
+                VStack(alignment: .leading, spacing: 2) {
                     ForEach(PickyHubPage.allCases) { page in
                         PickyHubNavRow(page: page, isSelected: navigator.selectedPage == page) {
                             navigator.select(page)

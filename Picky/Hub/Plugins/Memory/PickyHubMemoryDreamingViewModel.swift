@@ -2,7 +2,7 @@
 //  PickyHubMemoryDreamingViewModel.swift
 //  Picky
 //
-//  State of memory cleanup ("dreaming") for the Hub's Memory tab. The primary
+//  State of memory cleanup ("dreaming") for the Hub's Memory page. The primary
 //  daemon runs cleanup and owns its state; this model mirrors it, sends the
 //  toggle and review commands, and reloads the memory list after changes.
 //

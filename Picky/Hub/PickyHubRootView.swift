@@ -118,6 +118,10 @@ struct PickyHubRootView: View {
             PickyHubCalendarPage(dependencies: dependencies)
         case .plugins:
             PickyHubPluginsPage(dependencies: dependencies)
+        case .integrations:
+            PickyHubIntegrationsPage(dependencies: dependencies)
+        case .memory:
+            PickyHubMemoryPage(dependencies: dependencies)
         case .conversation:
             PickyHubConversationPage(dependencies: dependencies)
         case .remote:

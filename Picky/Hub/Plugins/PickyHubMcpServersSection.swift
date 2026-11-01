@@ -12,6 +12,8 @@ import SwiftUI
 
 struct PickyHubMcpServersSection: View {
     @ObservedObject var model: PickyHubMcpServersViewModel
+    /// Servers another part of the page already manages, such as the Notion card's server.
+    var isHidden: (PickyMcpServer) -> Bool = { _ in false }
     @EnvironmentObject private var modalHost: PickyHubModalHost
 
     var body: some View {
@@ -30,7 +32,7 @@ struct PickyHubMcpServersSection: View {
 
             if model.isLoading, !model.hasLoaded {
                 PickyHubLoadingRow(message: "hub.mcp.loading")
-            } else if model.hasLoaded, model.servers.isEmpty, model.loadError == nil {
+            } else if model.hasLoaded, visibleServers.isEmpty, model.loadError == nil {
                 PickyHubEmptyState(
                     systemImage: "server.rack",
                     title: "hub.mcp.empty.title",
@@ -40,7 +42,7 @@ struct PickyHubMcpServersSection: View {
                     action: presentAddDialog
                 )
             } else {
-                ForEach(model.servers) { server in
+                ForEach(visibleServers) { server in
                     PickyHubMcpServerRow(
                         server: server,
                         isBusy: model.busyNames.contains(server.name),
@@ -62,6 +64,10 @@ struct PickyHubMcpServersSection: View {
         .task {
             if !model.hasLoaded { await model.refresh() }
         }
+    }
+
+    private var visibleServers: [PickyMcpServer] {
+        model.servers.filter { !isHidden($0) }
     }
 
     private var intro: some View {

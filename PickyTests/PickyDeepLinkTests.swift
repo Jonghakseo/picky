@@ -30,6 +30,16 @@ struct PickyDeepLinkTests {
         }
     }
 
+    /// The routes the agent is taught (`PICKY_DEEP_LINK_ROUTES`) reach the pages split out of Plugins.
+    @Test @MainActor func integrationsAndMemoryDeepLinksSelectTheirHubPages() throws {
+        let navigator = PickyHubNavigator()
+        for (path, page) in [("integrations", PickyHubPage.integrations), ("memory", .memory), ("plugins", .plugins)] {
+            let link = try #require(PickyDeepLink(url: URL(string: "picky://hub/\(path)")!))
+            navigator.apply(deepLink: link)
+            #expect(navigator.selectedPage == page)
+        }
+    }
+
     /// The sign-in error and the setup card open Connected accounts, the first
     /// card of the Accounts and agents settings group.
     @Test @MainActor func connectedAccountsLinkOpensTheAccountsSettingsGroup() throws {

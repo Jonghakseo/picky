@@ -111,34 +111,36 @@ enum AdvHub {
         tools: ["read_file", "write_file", "edit_file", "list_directory", "directory_tree", "move_file", "search_files",
                 "get_file_info", "create_directory", "read_multiple_files", "list_allowed_directories"], scope: .main)
 
-    /// The model only fills `servers` through its async `refresh()`, and no main-actor job can run
-    /// while the synchronous layer pass holds the main thread. So the first stored property (the
-    /// `@Published servers`) is replaced in place. The checks below fail loudly when the model changes.
-    static func loadedModel(_ servers: [PickyMcpServer]) throws -> PickyHubMcpServersViewModel {
-        let model = PickyHubMcpServersViewModel(client: AdvMcpClient(servers: servers))
-        guard let first = Mirror(reflecting: model).children.first, first.label == "_servers",
-              first.value is Published<[PickyMcpServer]> else {
-            throw StageError.bitmap("PickyHubMcpServersViewModel no longer starts with @Published servers")
+    /// Server lists for the two MCP steps, loaded through the production `refresh()` before any layer
+    /// renders. SwiftUI starts the section's own `.task` refresh on the first frame, so a model that has
+    /// not loaded yet would draw its loading line instead of the rows.
+    private static var loadedModels: [String: PickyHubMcpServersViewModel] = [:]
+
+    static let mcpSteps: [(name: String, servers: [PickyMcpServer])] = [
+        ("adv-hub-mcp-1", existingServers), ("adv-hub-mcp-2", existingServers + [addedServer]),
+    ]
+
+    static func loadMcpModels() async throws {
+        for step in mcpSteps {
+            let model = PickyHubMcpServersViewModel(client: AdvMcpClient(servers: step.servers))
+            await model.refresh()
+            guard model.hasLoaded, model.servers == step.servers else {
+                throw StageError.bitmap("mcp server list did not load for \(step.name)")
+            }
+            loadedModels[step.name] = model
         }
-        let slot = UnsafeMutableRawPointer(Unmanaged.passUnretained(model).toOpaque()).advanced(by: 16)
-            .assumingMemoryBound(to: Published<[PickyMcpServer]>.self)
-        slot.pointee = Published(initialValue: servers)
-        guard model.servers == servers else { throw StageError.bitmap("mcp server list was not applied") }
-        return model
     }
 
     static func renderMcp(hub: StageHubFixture) throws {
-        for (name, servers) in [("adv-hub-mcp-1", existingServers), ("adv-hub-mcp-2", existingServers + [addedServer])] {
-            let model = try loadedModel(servers)
-            try StageLayers.renderHubWindow(name, hub: hub, page: .plugins) {
-                PickyHubPageScroll(page: .plugins) {
-                    PickyHubPageHeader(title: PickyHubPage.plugins.titleKey, subtitle: "hub.page.plugins.subtitle")
-                    HStack(spacing: PickyHubTheme.Spacing.related) {
-                        AdvSectionChip(title: "hub.plugins.section.extensions", isSelected: false)
-                        AdvSectionChip(title: "hub.plugins.section.skills", isSelected: false)
-                        AdvSectionChip(title: "hub.plugins.section.mcp", isSelected: true)
-                    }
-                    .padding(.bottom, PickyHubTheme.Spacing.field)
+        for (name, servers) in mcpSteps {
+            guard let model = loadedModels[name] else { throw StageError.bitmap("call loadMcpModels() before rendering \(name)") }
+            // The Integrations page scrolled to its MCP servers section; the service cards sit above.
+            try StageLayers.renderHubWindow(name, hub: hub, page: .integrations) {
+                PickyHubPageScroll(page: .integrations) {
+                    PickyHubIntegrationsSectionHeading(
+                        title: "hub.integrations.section.mcp",
+                        trailing: L10n.t("hub.plugins.count", Int64(servers.count))
+                    )
                     PickyHubMcpServersSection(model: model)
                 }
             }
@@ -152,23 +154,5 @@ enum AdvHub {
 
     static func renderRemote(hub: StageHubFixture) throws {
         try StageLayers.renderHub("adv-hub-remote", hub: hub, page: .remote, size: remoteSize)
-    }
-}
-
-/// The Plugins page's tab chip is a private view, so this copies its resting look
-/// (same theme tokens) for the tab row above the MCP servers section.
-struct AdvSectionChip: View {
-    let title: LocalizedStringKey
-    let isSelected: Bool
-
-    var body: some View {
-        Text(title)
-            .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
-            .foregroundColor(isSelected ? PickyHubTheme.Colors.textOnAction : PickyHubTheme.Colors.textSecondary)
-            .padding(.horizontal, PickyHubTheme.Control.horizontalInset)
-            .fixedSize()
-            .frame(minHeight: PickyHubTheme.Control.minimumHeight)
-            .background(Capsule(style: .continuous).fill(isSelected ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.canvas))
-            .overlay(Capsule(style: .continuous).stroke(isSelected ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.border, lineWidth: 1))
     }
 }

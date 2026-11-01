@@ -2,7 +2,7 @@
 //  PickyHubMemoryDreamingViews.swift
 //  Picky
 //
-//  Memory tab: the cleanup card (toggle and one status line) and the dialog
+//  Memory page: the cleanup card (toggle and one status line) and the dialog
 //  that reviews a cleanup proposal. State lives in PickyHubMemoryDreamingViewModel.
 //
 

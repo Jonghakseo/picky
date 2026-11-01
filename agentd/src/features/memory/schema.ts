@@ -32,7 +32,7 @@ export const MemoryDraftSchema = z.object({
 
 /**
  * Persistent memories of the curated Memory Layer extension (`user` and
- * `project` scopes) for the Hub Plugins page. `saveMemory` with `memoryId`
+ * `project` scopes) for the Hub Memory page. `saveMemory` with `memoryId`
  * replaces that entry; without it, it adds one.
  */
 export const memoryCommandSchemas = [

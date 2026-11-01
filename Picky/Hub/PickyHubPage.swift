@@ -18,6 +18,8 @@ enum PickyHubPage: String, CaseIterable, Identifiable, Codable {
     case guides
     case statistics
     case plugins
+    case integrations
+    case memory
     case calendar
     case remote
     case settings
@@ -32,6 +34,8 @@ enum PickyHubPage: String, CaseIterable, Identifiable, Codable {
         case .quickStart: "hub.nav.quickStart"
         case .calendar: "hub.nav.calendar"
         case .plugins: "hub.nav.plugins"
+        case .integrations: "hub.nav.integrations"
+        case .memory: "hub.nav.memory"
         case .conversation: "hub.nav.conversation"
         case .remote: "hub.nav.remote"
         case .settings: "hub.nav.settings"
@@ -46,6 +50,8 @@ enum PickyHubPage: String, CaseIterable, Identifiable, Codable {
         case .quickStart: L10n.t("hub.nav.quickStart")
         case .calendar: L10n.t("hub.nav.calendar")
         case .plugins: L10n.t("hub.nav.plugins")
+        case .integrations: L10n.t("hub.nav.integrations")
+        case .memory: L10n.t("hub.nav.memory")
         case .conversation: L10n.t("hub.nav.conversation")
         case .remote: L10n.t("hub.nav.remote")
         case .settings: L10n.t("hub.nav.settings")
@@ -61,6 +67,8 @@ enum PickyHubPage: String, CaseIterable, Identifiable, Codable {
         case .quickStart: "bolt"
         case .calendar: "calendar"
         case .plugins: "powerplug"
+        case .integrations: "point.3.connected.trianglepath.dotted"
+        case .memory: "brain"
         case .conversation: "bubble.left"
         case .remote: "iphone.radiowaves.left.and.right"
         case .settings: "slider.horizontal.3"
@@ -76,6 +84,8 @@ enum PickyHubPage: String, CaseIterable, Identifiable, Codable {
         case "quickstart", "quick-start": .quickStart
         case "calendar", "cron": .calendar
         case "plugins", "extensions": .plugins
+        case "integrations", "services", "mcp": .integrations
+        case "memory", "memories": .memory
         case "conversation", "messages": .conversation
         case "remote", "remote-access": .remote
         case "settings": .settings

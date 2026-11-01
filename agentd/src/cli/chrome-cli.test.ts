@@ -234,7 +234,7 @@ describe("wait_for", () => {
   });
 
   /** A stand-in for the engine whose tab changes as the polls go by. */
-  function fakeEngine(script: { pages: (poll: number) => Array<{ id: number; url: string }>; snapshot: (poll: number) => { code: number; stdout: string; stderr?: string }; daemonGoneAt?: number }) {
+  function fakeEngine(script: { pages: (poll: number) => Array<{ id: number; url: string }>; snapshot: (poll: number) => { code: number; stdout: string; stderr?: string }; daemonGoneAt?: number; daemonGoneAtMs?: number }) {
     let clock = 0;
     let polls = 0;
     const commands: string[] = [];
@@ -252,7 +252,11 @@ describe("wait_for", () => {
         const answer = script.snapshot(polls);
         return { code: answer.code, stdout: answer.stdout, stderr: answer.stderr ?? "" };
       },
-      async pickyDaemonRunning() { statusCalls += 1; return script.daemonGoneAt === undefined || polls < script.daemonGoneAt; },
+      async pickyDaemonRunning() {
+        statusCalls += 1;
+        if (script.daemonGoneAtMs !== undefined && clock >= script.daemonGoneAtMs) return false;
+        return script.daemonGoneAt === undefined || polls < script.daemonGoneAt;
+      },
       async sleep(ms) { sleeps.push(ms); clock += ms; },
       now: () => clock,
     };
@@ -299,11 +303,12 @@ describe("wait_for", () => {
     expect(lost.polls()).toBe(2);
   });
 
-  it("asks whether Picky's daemon runs only after an engine call failed, not on every poll", async () => {
+  it("asks whether Picky's daemon runs after an engine call failed or every 30 s, not on every poll", async () => {
     const healthy = fakeEngine({ pages: () => tab, snapshot: () => ({ code: 0, stdout: "nothing" }) });
-    await waitForPage("3", conditions({ texts: ["Done"], timeoutMs: 30_000 }), healthy.engine);
-    expect(healthy.polls()).toBeGreaterThan(5);
-    expect(healthy.statusCalls()).toBe(0);
+    await waitForPage("3", conditions({ texts: ["Done"], timeoutMs: 90_000 }), healthy.engine);
+    expect(healthy.polls()).toBeGreaterThan(15);
+    // Once per 30 s of a healthy wait: the poll after each 30 s mark asks once.
+    expect(healthy.statusCalls()).toBe(2);
 
     const lost = fakeEngine({ pages: () => tab, snapshot: () => ({ code: 0, stdout: "" }), daemonGoneAt: 3 });
     expect((await waitForPage("3", conditions({ texts: ["Done"], timeoutMs: 30_000 }), lost.engine)).message).toContain("stopped while waiting");
@@ -313,6 +318,14 @@ describe("wait_for", () => {
     const navigating = fakeEngine({ pages: () => tab, snapshot: (poll) => (poll < 3 ? { code: 1, stdout: "", stderr: "Error: navigating" } : { code: 0, stdout: "Done" }) });
     expect((await waitForPage("3", conditions({ texts: ["Done"] }), navigating.engine)).kind).toBe("met");
     expect(navigating.statusCalls()).toBe(2);
+  });
+
+  it("notices within 30 s that Picky's daemon is gone while the engine keeps answering on its own", async () => {
+    // With Picky's daemon gone the engine can start its own and answer every poll, so no call fails.
+    const orphaned = fakeEngine({ pages: () => tab, snapshot: () => ({ code: 0, stdout: "nothing" }), daemonGoneAtMs: 10_000 });
+    const outcome = await waitForPage("3", conditions({ texts: ["Done"], timeoutMs: 15 * 60_000 }), orphaned.engine);
+    expect(outcome).toEqual(expect.objectContaining({ kind: "stopped", message: expect.stringContaining("stopped while waiting") }));
+    expect(orphaned.sleeps.reduce((sum, ms) => sum + ms, 0)).toBeLessThanOrEqual(30_000 + 5_000);
   });
 
   it("polls less often the longer it waits, and never sleeps past the timeout", async () => {

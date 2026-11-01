@@ -24,6 +24,11 @@ export const WAIT_MAX_TIMEOUT_MS = 15 * 60_000;
  * minutes backs off after a quick start: a short wait still notices a change within a second or two.
  */
 export const WAIT_POLL_STEPS_MS = [1_000, 1_000, 2_000, 3_000, 5_000];
+/**
+ * How often a wait asks whether Picky's own daemon still runs while every poll succeeds. When it is gone the engine
+ * may answer by starting its own daemon, so a failed poll alone would not notice until the wait ended.
+ */
+export const WAIT_DAEMON_CHECK_MS = 30_000;
 /** Each engine call of a poll: a tab that does not answer for this long is asked again on the next poll. */
 const POLL_CALL_TIMEOUT_MS = 10_000;
 
@@ -34,7 +39,7 @@ const CONNECTION_STOPPED: WaitOutcome = {
 
 export interface WaitEngine {
   run(args: string[], timeoutMs: number): Promise<{ code: number; stdout: string; stderr: string }>;
-  /** False once Picky's own daemon is gone. It costs an engine call, so a poll asks only after an engine call failed. */
+  /** False once Picky's own daemon is gone. It costs an engine call, so a wait asks after an engine call failed and every WAIT_DAEMON_CHECK_MS. */
   pickyDaemonRunning(): Promise<boolean>;
   sleep(ms: number): Promise<void>;
   now(): number;
@@ -129,7 +134,12 @@ async function poll(pageId: string, conditions: WaitConditions, engine: WaitEngi
 export async function waitForPage(pageId: string, conditions: WaitConditions, engine: WaitEngine): Promise<WaitOutcome> {
   const deadline = engine.now() + conditions.timeoutMs;
   const lastError: { text?: string } = {};
+  let daemonCheckedAt = engine.now();
   for (let polled = 0; ; polled += 1) {
+    if (engine.now() - daemonCheckedAt >= WAIT_DAEMON_CHECK_MS) {
+      daemonCheckedAt = engine.now();
+      if (!(await engine.pickyDaemonRunning())) return CONNECTION_STOPPED;
+    }
     const outcome = await poll(pageId, conditions, engine, lastError);
     if (outcome) return outcome;
     const left = deadline - engine.now();

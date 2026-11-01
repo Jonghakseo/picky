@@ -165,21 +165,35 @@ export class MockRuntimeSession implements RuntimeSessionHandle {
     private readonly completesTurns = false,
   ) {}
 
-  /** Ends the turn that was just started, when this runtime was built to finish its turns. */
-  completeTurnSoon(): void {
+  /**
+   * Ends the turn that was just started, when this runtime was built to finish its turns. A follow-up turn also
+   * reports its input as delivered and streams the mock answer first, as Pi does, so the HUD journal records both.
+   */
+  completeTurnSoon(followUp?: { userText: string; assistantText: string }): void {
     if (!this.completesTurns) return;
-    const timer = setTimeout(() => { if (!this.disposed) this.emit({ type: "status", status: "completed", summary: "Mock turn complete" }); }, 50);
+    const timer = setTimeout(() => {
+      if (this.disposed) return;
+      if (followUp) {
+        this.followUpQueue = this.followUpQueue.filter((text) => text !== followUp.userText);
+        this.emitQueueUpdate();
+        this.emit({ type: "input_delivery", role: "user", text: followUp.userText, originatedBy: "user", queueKind: "followUp" });
+        this.emit({ type: "assistant_turn_start" });
+        this.emit({ type: "assistant_delta", delta: followUp.assistantText });
+      }
+      this.emit({ type: "status", status: "completed", summary: "Mock turn complete" });
+    }, 50);
     timer.unref?.();
   }
 
   async followUp(prompt: BuiltPrompt): Promise<void> {
     this.assertNotDisposed();
     this.followUpQueue.push(prompt.text);
-    this.appendMockTurn(prompt.text, `Mock response to: ${prompt.text}`);
+    const assistantText = `Mock response to: ${prompt.text}`;
+    this.appendMockTurn(prompt.text, assistantText);
     this.emitQueueUpdate();
     this.emit({ type: "log", line: `follow-up queued (${prompt.text.length} chars)` });
     this.emit({ type: "status", status: "running", summary: "Follow-up queued" });
-    this.completeTurnSoon();
+    this.completeTurnSoon({ userText: prompt.text, assistantText });
   }
 
   async steer(prompt: BuiltPrompt): Promise<RuntimeSteerResult> {

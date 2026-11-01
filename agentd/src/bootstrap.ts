@@ -750,6 +750,7 @@ function buildPrimaryMainRuntime(
     allowedBlockingDialogMethods: ["askUserQuestion"],
     customTools: toolsBuilder(new Set()),
     mcpTarget: "main",
+    mainAgentNetworkPolicy: true,
     ...(connectorsAccess ? { connectors: connectorsAccess } : {}),
     // Standing rules ride the system prompt instead of a transcript message, so compaction,
     // resume, and stale session files cannot drop them. Pi appends inline extensions after

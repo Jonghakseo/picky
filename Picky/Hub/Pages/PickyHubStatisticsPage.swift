@@ -124,7 +124,6 @@ struct PickyHubStatisticsPage: View {
                 Text(PickyHubStatisticsPresentation.updatedDescription(date))
                     .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                    .pickyHubSelectableText()
             }
             PickyHubTextLink(title: "hub.stats.refresh") {
                 statisticsStore.refresh()
@@ -219,7 +218,6 @@ private struct PickyHubStatisticsUsageTab: View {
                     Text("hub.stats.usage.chart.legend")
                         .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                         .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                        .pickyHubSelectableText()
                 }
                 PickyHubUsageLineChart(days: days)
             }
@@ -240,7 +238,6 @@ private struct PickyHubStatisticsUsageTab: View {
                     Text("hub.stats.usage.cacheHitRate")
                         .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                         .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                        .pickyHubSelectableText()
                 }
                 PickyHubCacheHitRateChart(days: days)
             }
@@ -323,7 +320,9 @@ private struct PickyHubModelUsageTable: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PickyHubSubsectionTitle(title: "hub.stats.usage.models.title")
-            ScrollView([.horizontal, .vertical], showsIndicators: true) {
+            // Its own hosting view: otherwise each page scroll frame re-runs
+            // the lazy table's layout from the enclosing page scroll view.
+            PickyHubIsolatedHost(content: ScrollView([.horizontal, .vertical], showsIndicators: true) {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                     Section {
                         ForEach(models) { model in
@@ -366,7 +365,7 @@ private struct PickyHubModelUsageTable: View {
                 .onGeometryChange(for: CGFloat.self) { proxy in
                     min(proxy.size.height, PickyHubTheme.Layout.tableViewportMaxHeight)
                 } action: { viewportHeight = $0 }
-            }
+            })
             .frame(height: viewportHeight)
             .clipShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous))
             .pickyHubCard(radius: PickyHubTheme.Radius.card)
@@ -397,7 +396,7 @@ private struct PickyHubModelUsageTable: View {
             .fixedSize(horizontal: false, vertical: primary)
             .frame(width: width, alignment: number ? .trailing : .leading)
             .frame(minHeight: 42)
-            .pickyHubSelectableText()
+            .pickyHubSelectableText(primary)
             .help(value)
     }
 }

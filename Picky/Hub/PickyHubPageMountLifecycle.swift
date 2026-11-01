@@ -47,47 +47,12 @@ struct PickyHubRetainedPageHost<Content: View>: View {
     var body: some View {
         ZStack {
             ForEach(lifecycle.orderedMountedPages(including: selectedPage)) { page in
-                PickyHubIsolatedPage(isSelected: selectedPage == page, content: content(page))
+                PickyHubIsolatedHost(isHidden: selectedPage != page, content: content(page).disabled(selectedPage != page))
                     .accessibilityHidden(selectedPage != page)
             }
         }
         .onChange(of: selectedPage, initial: true) { _, page in
             lifecycle.mount(page)
         }
-    }
-}
-
-/// One retained page in a hosting view of its own. The page receives the
-/// surrounding environment (including environment objects) explicitly, since a
-/// nested hosting view does not inherit it.
-private struct PickyHubIsolatedPage<Content: View>: NSViewRepresentable {
-    let isSelected: Bool
-    let content: Content
-
-    func makeNSView(context: Context) -> NSHostingView<AnyView> {
-        let host = NSHostingView(rootView: rootView(context))
-        // The enclosing graph already sized and placed the page.
-        host.sizingOptions = []
-        host.safeAreaRegions = []
-        host.isHidden = !isSelected
-        return host
-    }
-
-    func updateNSView(_ host: NSHostingView<AnyView>, context: Context) {
-        host.rootView = rootView(context)
-        let wasHidden = host.isHidden
-        host.isHidden = !isSelected
-        // Keep the page cross-fade; the root clears the animation under Reduce Motion.
-        guard wasHidden, isSelected, context.transaction.animation != nil, !context.transaction.disablesAnimations else { return }
-        host.alphaValue = 0
-        NSAnimationContext.runAnimationGroup { animation in
-            animation.duration = PickyHubTheme.Motion.pageDuration
-            animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            host.animator().alphaValue = 1
-        }
-    }
-
-    private func rootView(_ context: Context) -> AnyView {
-        AnyView(content.disabled(!isSelected).environment(\.self, context.environment))
     }
 }

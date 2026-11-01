@@ -104,7 +104,6 @@ struct PickyHubUsageLineChart: View {
                         .foregroundColor(PickyHubTheme.Colors.textTertiary)
                         .lineLimit(1)
                         .frame(width: labelWidth)
-                        .pickyHubSelectableText()
                         .position(x: inset + CGFloat(index) * step, y: chartHeight + DS.Spacing.space5)
                 }
             }
@@ -186,7 +185,6 @@ struct PickyHubCacheHitRateChart: View {
                         .foregroundColor(PickyHubTheme.Colors.textTertiary)
                         .lineLimit(1)
                         .frame(width: labelWidth)
-                        .pickyHubSelectableText()
                         .position(x: x(index), y: chartHeight + DS.Spacing.space5)
                 }
             }

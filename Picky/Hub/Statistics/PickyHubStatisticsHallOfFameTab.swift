@@ -39,7 +39,6 @@ struct PickyHubStatisticsHallOfFameTab: View {
                 Text("hub.stats.fame.totals.caption")
                     .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                    .pickyHubSelectableText()
                     .padding(.top, PickyHubTheme.Spacing.related)
                 if !fame.awards.isEmpty {
                     PickyHubSubsectionTitle(title: "hub.stats.fame.awards.title")

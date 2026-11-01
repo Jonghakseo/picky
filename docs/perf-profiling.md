@@ -494,8 +494,11 @@ reset page state, because the branch changes the page's structural identity
 pages removed only 124 of the 630 extra views and did not change the timing.
 The nested hosting view receives the enclosing environment through
 `.environment(\.self, context.environment)`, which also carries environment
-objects. The page cross-fade is now an AppKit alpha animation that follows
-the root's transaction, so Reduce Motion still disables it.
+objects. The page cross-fade is now an AppKit alpha animation, turned off
+under Reduce Motion by an explicit flag. Page switches must not carry a
+SwiftUI animation: a page's first visit creates a new hosting view, and an
+animated transaction animated its first placement from 0x0 at the window's
+top-left corner (2026-11-01, traced on the user's build).
 
 Follow-up on the statistics page. Every selectable `Text` is backed by an
 AppKit view, and the work-record table mounted six of them per row as rows

@@ -65,7 +65,7 @@
 
 ### 3.3 릴리즈 노트 (`src/content/docs/changelog/`)
 
-정식(stable) 릴리즈를 배포한 뒤 사이트에도 올린다. beta는 올리지 않는다.
+정식(stable) 릴리즈를 배포한 뒤 사이트에도 올린다. beta는 올리지 않는다. 릴리즈 절차에서는 [runbook/release.md](release.md) 5.1절이 이 단계를 부른다.
 
 1. `picky-day/src/content/docs/changelog/<version>.md`를 만든다. 형식은 README "Adding a release to the changelog"를 따른다(`slug: changelog/<version>`, `releaseDate`, `description`, `sidebar.hidden: true`, `###` 제목).
 2. 내용은 GitHub 릴리즈 노트의 Highlights와 Changes를 옮긴다. GitHub compare 링크, 빌드 메타데이터 블록, 내부 파이프라인 설명(릴리즈 스크립트, CI 게이트 등 사용자와 무관한 항목)은 뺀다.

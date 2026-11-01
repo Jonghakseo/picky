@@ -135,8 +135,9 @@ enum PickyHubDashboardSummaryPolicy {
         return items
     }
 
-    /// The next runs of jobs that can run, soonest first. A blocked job is
-    /// listed under "Needs attention" instead, since its run would fail.
+    /// The next run of each job that can run, soonest first. One row per job,
+    /// so a job that runs every few minutes does not fill the list. A blocked
+    /// job is listed under "Needs attention" instead, since its run would fail.
     static func upcoming(
         jobs result: PickyCronJobReadResult?,
         now: Date,
@@ -153,9 +154,11 @@ enum PickyHubDashboardSummaryPolicy {
             limit: 200,
             schedulerTimeZone: timeZone
         )
+        var listedJobs: Set<String> = []
         return projection.occurrences
             .filter { $0.kind != .actual && $0.date >= now }
             .sorted { $0.date == $1.date ? $0.job.name < $1.job.name : $0.date < $1.date }
+            .filter { listedJobs.insert($0.job.id).inserted }
             .prefix(limit)
             .map {
                 PickyHubDashboardUpcomingRun(

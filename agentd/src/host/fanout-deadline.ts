@@ -21,7 +21,7 @@ export class FanoutDeadline {
     if (!this.timer) return;
     clearTimeout(this.timer);
     this.timer = undefined;
-    this.remainingMs = Math.max(this.remainingMs - (Date.now() - this.armedAt), 0);
+    this.remainingMs = Math.max(this.remainingMs - (performance.now() - this.armedAt), 0);
   }
 
   resume(): void {
@@ -36,7 +36,7 @@ export class FanoutDeadline {
   }
 
   private arm(): void {
-    this.armedAt = Date.now();
+    this.armedAt = performance.now();
     this.timer = setTimeout(this.onExpire, this.remainingMs);
     this.timer.unref?.();
   }

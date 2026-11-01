@@ -9,6 +9,7 @@ import { DOCK_LAYOUT_CAPABILITY, DOCK_LAYOUT_COMMAND_TYPES, DockLayoutCommandSch
 import { PICKLE_FOLDERS_CAPABILITY, PICKLE_FOLDERS_COMMAND_TYPES, PickleFoldersCommandSchema, type PickleFoldersCommand } from "./pickle-folders-protocol.js";
 import { frequentFolders } from "./pickle-folders-policy.js";
 import type { PickleFoldersClient, PickleFoldersService } from "./pickle-folders-service.js";
+import { ClientPacing } from "./client-pacing.js";
 import { RepositoryClientQueries } from "./repository-queries.js";
 import { REPOSITORY_CAPABILITY, REPOSITORY_COMMAND_TYPES, RepositoryCommandSchema, type RepositoryCommand } from "./repository-protocol.js";
 import type { RepositoryQueryRunner } from "./repository/repository-worker-host.js";
@@ -71,7 +72,7 @@ export const DEFAULT_RELAY_TIMING: RelayTiming = {
   releaseKillGraceMs: 1_500,
 };
 
-/** A client that cannot keep up is closed rather than buffered without bound. */
+/** The last resort for a client that stopped reading altogether: pacing (`ClientPacing`) bounds what the daemons add. */
 export const MAX_CLIENT_BUFFERED_BYTES = 64 * 1024 * 1024;
 export const MEMBERSHIP_CHANGED_CLOSE_CODE = 4000;
 export const MEMBERSHIP_CHANGED_REASON = "membership-changed";
@@ -304,6 +305,7 @@ export class SessionRelay {
   private projectionWaiters = new Map<string, Array<() => void>>();
   private held: HeldCommand[] = [];
   private stopped = false;
+  private readonly pacing: ClientPacing;
   /** The Host capabilities the client's latest registration named. */
   private readonly optedIn = new Set<string>();
   private readonly pickleFoldersClient: PickleFoldersClient = {
@@ -337,6 +339,9 @@ export class SessionRelay {
 
   constructor(private readonly options: SessionRelayOptions) {
     this.timing = { ...DEFAULT_RELAY_TIMING, ...options.timing };
+    this.pacing = new ClientPacing(() => options.client.bufferedAmount(), (paused) => {
+      for (const entry of this.links.values()) entry.link.setPaused(paused);
+    });
     if (options.repository) {
       this.repositoryQueries = new RepositoryClientQueries(
         options.repository,
@@ -395,6 +400,7 @@ export class SessionRelay {
   stop(): void {
     if (this.stopped) return;
     this.stopped = true;
+    this.pacing.stop();
     for (const protocol of this.hostProtocols) protocol.detach?.();
     for (const entry of this.links.values()) entry.link.stop();
     this.links.clear();
@@ -776,6 +782,7 @@ export class SessionRelay {
       }),
     };
     this.links.set(daemon, entry);
+    if (this.pacing.paused) entry.link.setPaused(true);
     entry.link.start();
     if (this.registration && entry.link.hasSocket) this.registerOn(entry);
   }
@@ -1473,5 +1480,6 @@ export class SessionRelay {
       return;
     }
     this.options.client.send(text);
+    this.pacing.noteSent();
   }
 }

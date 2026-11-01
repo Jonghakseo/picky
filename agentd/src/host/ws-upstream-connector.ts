@@ -15,11 +15,24 @@ export function createWsUpstreamConnector(token: string): UpstreamConnector {
     // A failed connect or a protocol error ends in `close`; nothing else to do with the error itself.
     socket.on("error", () => {});
     socket.on("close", finish);
+    // `ws` ignores pause/resume before the socket opens, so the wanted state is applied again on `open`.
+    let paused = false;
+    socket.on("open", () => {
+      if (paused) socket.pause();
+    });
     return {
       send: (text) => {
         if (socket.readyState === WebSocket.OPEN) socket.send(text);
       },
       close: () => socket.terminate(),
+      pause: () => {
+        paused = true;
+        socket.pause();
+      },
+      resume: () => {
+        paused = false;
+        socket.resume();
+      },
     };
   };
 }

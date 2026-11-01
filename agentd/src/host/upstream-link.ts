@@ -4,6 +4,9 @@ import type { DaemonId } from "./session-directory.js";
 export interface UpstreamSocket {
   send(text: string): void;
   close(): void;
+  /** Stops reading the daemon's frames (TCP flow control holds the rest at the daemon) until `resume`. Optional for fakes. */
+  pause?(): void;
+  resume?(): void;
 }
 
 export interface UpstreamSocketHandlers {
@@ -53,6 +56,8 @@ export class UpstreamLink {
   registrationCount = 0;
   /** The current socket has been sent a registration (possibly still queued). */
   registeredOnSocket = false;
+  /** Reading is paused because the client this link serves has not caught up; a new socket starts paused too. */
+  private paused = false;
 
   constructor(private readonly options: UpstreamLinkOptions) {
     this.daemon = options.daemon;
@@ -78,6 +83,14 @@ export class UpstreamLink {
   send(text: string): void {
     if (this.state === "ready") this.socket?.send(text);
     else if (this.state === "connecting") this.queue.push(text);
+  }
+
+  /** Pauses or resumes reading the daemon's frames, on this socket and on any later one. */
+  setPaused(paused: boolean): void {
+    if (this.paused === paused) return;
+    this.paused = paused;
+    if (paused) this.socket?.pause?.();
+    else this.socket?.resume?.();
   }
 
   stop(): void {
@@ -118,6 +131,7 @@ export class UpstreamLink {
       },
     });
     this.socket = socket;
+    if (this.paused) socket.pause?.();
   }
 
   private becomeReady(): void {

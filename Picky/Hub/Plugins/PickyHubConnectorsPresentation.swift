@@ -18,10 +18,11 @@ extension PickyConnectorID {
         }
     }
 
-    var monogram: String {
+    /// Official brand mark in the asset catalog, drawn on a light tile.
+    var logoAssetName: String {
         switch self {
-        case .notion: "N"
-        case .google: "G"
+        case .notion: "notion-logo"
+        case .google: "google-logo"
         }
     }
 

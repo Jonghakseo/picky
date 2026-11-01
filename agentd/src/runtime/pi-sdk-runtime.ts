@@ -22,6 +22,7 @@ import { type DialogMethod } from "../runtime/extension-ui-bridge.js";
 import type { AgentRuntime,RuntimeCreateOptions,RuntimeGlobalModelScopeChange,RuntimeModelOption,RuntimeSessionHandle,ThinkingLevel } from "./types.js";
 import { PiInputRewriteObserver } from "./pi-input-rewrite-observer.js";
 import { instrumentProviderStreamTiming } from "./provider-stream-timing.js";
+import { applyMainAgentNetworkPolicy } from "./main-agent-network-policy.js";
 import { logAgentd } from "../local-log.js";
 import { RuntimeWorkingDirectoryMissingError } from "../domain/working-directory.js";
 import {
@@ -78,6 +79,8 @@ export interface PiSdkRuntimeOptions {
   mcpTarget?: PickyMcpRuntimeTarget;
   /** Google tools for the services the user connected. Absent: no connector tools. */
   connectors?: ConnectorsAccess;
+  /** Shortens the stream idle timeout and retry backoff for a conversation the user is watching. */
+  mainAgentNetworkPolicy?: boolean;
 }
 
 function requiredAsyncProviders(paths: string[] | undefined): string[] { return paths ? [...ASYNC_PROVIDER_IDS] : []; }
@@ -94,9 +97,19 @@ async function prepareAsyncProviderResources(paths: string[] | undefined, base: 
 }
 
 /** Request-time adjustments Picky makes to each Pi session's services without touching the user's Pi settings. */
-function applyPickyServiceOverrides(services: AgentSessionServices, sessionId: string): void {
+function applyPickyServiceOverrides(services: AgentSessionServices, sessionId: string, mainAgentThinkingLevel?: () => ThinkingLevel | undefined): void {
   keepPickyImageInputEnabled(services.settingsManager);
   instrumentProviderStreamTiming(services.modelRuntime, { sessionId });
+  if (mainAgentThinkingLevel) applyMainAgentNetworkPolicy(services.settingsManager, mainAgentThinkingLevel);
+}
+
+/** Read per request: the user can change the main agent's reasoning level mid-session. */
+function liveThinkingLevelReader(
+  enabled: boolean | undefined,
+  session: () => { readonly thinkingLevel: ThinkingLevel } | undefined,
+  initial: ThinkingLevel | undefined,
+): (() => ThinkingLevel | undefined) | undefined {
+  return enabled ? () => session()?.thinkingLevel ?? initial : undefined;
 }
 
 export class PiSdkRuntime implements AgentRuntime {
@@ -215,6 +228,8 @@ export class PiSdkRuntime implements AgentRuntime {
     const agentDir = this.options.agentDir ?? (this.options.getAgentDir ?? getAgentDir)();
     const customTools = this.customTools;
 
+    let liveSession: { readonly thinkingLevel: ThinkingLevel } | undefined;
+    const mainAgentThinkingLevel = liveThinkingLevelReader(this.options.mainAgentNetworkPolicy, () => liveSession, thinkingLevel);
     const createRuntime: CreateAgentSessionRuntimeFactory = async ({ cwd: runtimeCwd, sessionManager, sessionStartEvent }) => {
       // Pi re-enters this factory for the initial session and for every replacement (/new,
       // resume, fork, import), so it is the one place that always sees the Pi session a caller
@@ -267,7 +282,7 @@ export class PiSdkRuntime implements AgentRuntime {
         services.settingsManager = SettingsManager.create(runtimeCwd, agentDir);
         services.diagnostics.push(...ownedServices.diagnostics);
       }
-      applyPickyServiceOverrides(services, sessionId);
+      applyPickyServiceOverrides(services, sessionId, mainAgentThinkingLevel);
       await refreshModelCatalog(services);
       // Picky defaults establish only a brand-new Pickle. Pi transcript restoration
       // is authoritative when resuming, including its model and thinking level.
@@ -289,12 +304,9 @@ export class PiSdkRuntime implements AgentRuntime {
         ...(appliesNewPickleDefaults ? { scopedModels } : {}),
         ...(fixedModel ? { model: fixedModel } : {}),
       });
+      liveSession = sessionResult.session;
       synchronizeScopedModelsForCycling(sessionResult.session, scopedModels);
-      return {
-        ...sessionResult,
-        services,
-        diagnostics: services.diagnostics,
-      };
+      return { ...sessionResult, services, diagnostics: services.diagnostics };
     };
 
     const runtime = await createRuntimeImpl(createRuntime, {

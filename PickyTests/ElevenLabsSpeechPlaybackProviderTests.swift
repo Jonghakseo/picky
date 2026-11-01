@@ -147,7 +147,7 @@ struct ElevenLabsSpeechPlaybackProviderTests {
     }
 
     @MainActor
-    @Test func prefetchedSentenceIsConsumedBySpeakWithoutASecondRequest() async throws {
+    @Test func prefetchFailedByTheServerIsRequestedAgainWhenTheSentenceIsSpoken() async throws {
         for modelID in ["eleven_flash_v2_5", "eleven_v4"] {
             ElevenLabsRecordingURLProtocol.reset()
             let provider = ElevenLabsSpeechPlaybackProvider(
@@ -163,8 +163,10 @@ struct ElevenLabsSpeechPlaybackProviderTests {
             #expect(provider.speak("다음 문장") { completions.append($0) })
             try await waitForElevenLabsCondition { completions.count == 1 }
 
-            // The warmed request was reused; speak() must not issue a second one.
-            #expect(ElevenLabsRecordingURLProtocol.requestCount == 1)
+            // The prefetch got an HTTP error, so speak() asks again instead of reusing the failure.
+            // Reuse of a successful download is covered in PickyStreamingSpeechPlaybackTests.
+            #expect(ElevenLabsRecordingURLProtocol.requestCount == 2)
+            #expect(completions == [false])
         }
     }
 

@@ -48,7 +48,7 @@ Hub behavior:
 - Summoning an already open or minimized Hub brings it forward without moving it, even when you click the menu-bar icon on another display. The selected page and each visited page's scroll state remain available while the window stays alive.
 - Close Hub with the title-bar close control or `Cmd + W`. This closes the window, not Picky or its Pickles.
 - Read-only descriptions, paths, errors, and statistics values can be selected and copied. Navigation labels, buttons, and clickable cards keep their normal interaction instead of starting text selection.
-- Picky's own windows (Hub and the HUD dock) are captured along with the rest of the screen, so the model can see the Picky UI that is visible. When you begin a voice/context capture, Picky returns focus to the external app you were using.
+- Picky's own windows (Hub and the HUD dock) are captured along with the rest of the screen, so the model can see the Picky UI that is visible.
 
 ### 2.1 Sidebar pages
 

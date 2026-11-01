@@ -1,4 +1,4 @@
-import { appendFile, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EventEmitter, once } from "node:events";
@@ -18,7 +18,7 @@ import type { RuntimeEvent, RuntimeSessionHandle } from "./types.js";
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); vi.unstubAllEnvs(); });
-async function fixture(options: { onTool?: () => Promise<void>; onReloadStart?: (pi: ExtensionAPI) => void; onSessionStart?: (pi: ExtensionAPI) => void; failModel?: boolean; readyOnDiscovery?: boolean; deferReady?: boolean; holdCloseAck?: boolean; captureSaved?: boolean; acceptCancel?: boolean; rateLimitedRequests?: number; readyDelayMs?: number } = {}) {
+async function fixture(options: { onTool?: () => Promise<void>; onReloadStart?: (pi: ExtensionAPI) => void; onSessionStart?: (pi: ExtensionAPI) => void; extension?: (pi: ExtensionAPI) => void; failModel?: boolean; readyOnDiscovery?: boolean; deferReady?: boolean; holdCloseAck?: boolean; captureSaved?: boolean; acceptCancel?: boolean; rateLimitedRequests?: number; readyDelayMs?: number } = {}) {
   const rateLimitedRequests = options.rateLimitedRequests ?? 0;
   const root = await mkdtemp(join(tmpdir(), "picky-w3-sdk-"));
   cleanups.push(() => rm(root, { recursive: true, force: true }));
@@ -37,6 +37,7 @@ async function fixture(options: { onTool?: () => Promise<void>; onReloadStart?: 
     createSessionFromServices: async (options) => { const result = await createAgentSessionFromServices({ ...options, noTools: "builtin" }); session = result.session; return result; },
     resourceLoaderOptions: { noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true, extensionFactories: [(pi) => {
       api = pi;
+      options.extension?.(pi);
       pi.registerCommand("fixture-no-turn", { description: "Offline command", handler: async () => {} });
       pi.registerTool({ name: "bash", label: "Finite fixture", description: "Finite fixture", parameters: Type.Object({}), async execute() { await options.onTool?.(); return { content: [{ type: "text", text: "fixture" }], details: {} }; } });
       pi.events.on(ASYNC_TASK_CONTRACT, (data) => {
@@ -570,6 +571,211 @@ it("admits a prompt from a timer an extension armed while reloading after a user
   await vi.waitFor(() => expect(JSON.stringify(f.requests.at(-1))).toContain("Scheduled after reload"));
   expect(f.requests.length).toBe(requestsBefore + 1);
   await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.status).toBe("completed"));
+}, 20_000);
+
+interface StandInTask { id: string; prompt: string; createdAt: number; dueAt: number }
+
+/**
+ * Stands in for the delayed-action extension the way it behaves in Pi: its store file is the schedule, `session_start` arms a
+ * timer for each stored task (an overdue one shortly after the start), a due timer drops its task from the file and sends the
+ * prompt in the same turn, and `session_shutdown` clears every timer. Picky projects the same file into `scheduledMessages`.
+ */
+async function delayedActionStandIn() {
+  const dir = await mkdtemp(join(tmpdir(), "picky-delayed-action-"));
+  cleanups.push(() => rm(dir, { recursive: true, force: true }));
+  vi.stubEnv("PI_DELAYED_ACTION_DIR", dir);
+  const counts = { starts: 0, shutdowns: 0 };
+  const timers = new Set<NodeJS.Timeout>();
+  cleanups.push(async () => { for (const timer of timers) clearTimeout(timer); });
+  let live: { pi: ExtensionAPI; isIdle: () => boolean; persistId: string } | undefined;
+  let tasks: StandInTask[] = [];
+  const file = (persistId: string) => join(dir, `${persistId.replace(/[^a-zA-Z0-9._-]/g, "-")}.json`);
+  const persist = (persistId: string) => writeFile(file(persistId), JSON.stringify({ version: 1, sessionId: persistId, tasks }));
+  const arm = (task: StandInTask) => {
+    if (!live) return;
+    const { pi, isIdle, persistId } = live;
+    const timer = setTimeout(() => {
+      timers.delete(timer);
+      tasks = tasks.filter((entry) => entry.id !== task.id);
+      void persist(persistId);
+      pi.sendUserMessage(task.prompt, isIdle() ? undefined : { deliverAs: "followUp" });
+    }, Math.max(0, task.dueAt - Date.now()));
+    timers.add(timer);
+  };
+  const extension = (pi: ExtensionAPI) => {
+    pi.on("session_start", async (_event, ctx) => {
+      counts.starts += 1;
+      const persistId = ctx.sessionManager.getSessionId();
+      live = { pi, isIdle: () => ctx.isIdle(), persistId };
+      try { tasks = (JSON.parse(await readFile(file(persistId), "utf8")) as { tasks: StandInTask[] }).tasks; } catch { tasks = []; }
+      const now = Date.now();
+      tasks = tasks.map((task) => task.dueAt <= now ? { ...task, dueAt: now + 50 } : task);
+      if (tasks.length) await persist(persistId);
+      for (const task of tasks) arm(task);
+    });
+    pi.on("session_shutdown", () => {
+      counts.shutdowns += 1;
+      for (const timer of timers) clearTimeout(timer);
+      timers.clear();
+      live = undefined;
+    });
+  };
+  /** `/delay` in the live runtime: stores the task and arms its timer. */
+  const schedule = async (prompt: string, inMs: number) => {
+    if (!live) throw new Error("no live runtime to schedule in");
+    const task = { id: `delay-${tasks.length + 1}`, prompt, createdAt: Date.now(), dueAt: Date.now() + inMs };
+    tasks = [...tasks, task];
+    await persist(live.persistId);
+    arm(task);
+  };
+  return { extension, schedule, counts };
+}
+
+/** A Pickle whose turn the user stopped mid-tool, settled as cancelled, with the delayed-action stand-in installed. */
+async function stoppedPickle(extension: (pi: ExtensionAPI) => void) {
+  let entered!: () => void, release!: () => void;
+  const running = new Promise<void>((resolve) => { entered = resolve; });
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  const f = await fixture({ readyOnDiscovery: true, extension, onTool: async () => { entered(); await held; } });
+  await f.supervisor.followUp("session-sdk", "Run until stopped");
+  await running;
+  const stop = f.supervisor.asyncControls.stop("session-sdk", "stop-before-schedule");
+  try {
+    await vi.waitFor(() => expect(f.frames.some((frame) => frame.type === "control-request" && frame.action === "closeAdmission")).toBe(true));
+  } finally { release(); }
+  expect((await stop).outcome).toBe("settled");
+  await f.currentSession().waitForIdle(); await f.drainEvents();
+  expect((await f.store.loadReadOnly("session-sdk"))?.status).toBe("cancelled");
+  return f;
+}
+
+/** Waits until Picky's projection of the store file shows exactly these scheduled prompts. */
+async function projectedSchedule(supervisor: SessionSupervisor, prompts: string[]) {
+  await vi.waitFor(() => expect(supervisor.get("session-sdk")?.scheduledMessages?.map((message) => message.text) ?? []).toEqual(prompts), { timeout: 5_000 });
+}
+
+/** Stops the Pickle's daemon (its runtime shuts down) and starts a new one on the same store, as an app restart does. */
+async function restartDaemon(f: Awaited<ReturnType<typeof fixture>>, counts: { starts: number; shutdowns: number }) {
+  await f.currentHandle().dispose?.();
+  const before = { resumes: vi.mocked(f.runtime.resume).mock.calls.length, starts: counts.starts, shutdowns: counts.shutdowns };
+  const restarted = new SessionSupervisor(f.runtime, f.store, { enableAsyncTasksForSession: (id) => id === "session-sdk" });
+  await restarted.load();
+  await restarted.withSessionProjectionBarrier("session-sdk", async () => {});
+  return { restarted, since: () => ({ resumes: vi.mocked(f.runtime.resume).mock.calls.length - before.resumes, starts: counts.starts - before.starts, shutdowns: counts.shutdowns - before.shutdowns }) };
+}
+
+it("starts no runtime at restart for a stopped Pickle with nothing scheduled, rather than starting one and throwing it away", async () => {
+  // Each throwaway runtime ran every extension's session_start and session_shutdown: the delayed-action extension armed and
+  // dropped its timers, and a cron extension could adopt the session's lease in it and lose it.
+  const delay = await delayedActionStandIn();
+  const f = await stoppedPickle(delay.extension);
+  const { restarted, since } = await restartDaemon(f, delay.counts);
+  expect(since()).toEqual({ resumes: 0, starts: 0, shutdowns: 0 });
+  expect(restarted.get("session-sdk")?.status).toBe("cancelled");
+  expect((await f.store.loadReadOnly("session-sdk"))?.status).toBe("cancelled");
+}, 20_000);
+
+it.each(["cancelled", "completed"] as const)("keeps exactly one runtime at restart for a %s Pickle that holds a scheduled message, so its timer stays armed", async (status) => {
+  // A scheduled message's timer lives only in a running extension. The Host starts a sleeping Pickle's daemon before the
+  // message falls due; that daemon has to hold a runtime, or nothing sends the message at its time.
+  const delay = await delayedActionStandIn();
+  const f = status === "cancelled" ? await stoppedPickle(delay.extension) : await fixture({ readyOnDiscovery: true, extension: delay.extension });
+  if (status === "completed") {
+    await f.supervisor.followUp("session-sdk", "Earlier work");
+    await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.status).toBe("completed"));
+    await f.currentSession().waitForIdle(); await f.drainEvents();
+  }
+  expect(f.supervisor.get("session-sdk")?.status).toBe(status);
+  await delay.schedule("Continue the scheduled work", 60_000);
+  await projectedSchedule(f.supervisor, ["Continue the scheduled work"]);
+  await f.drainEvents();
+  const { restarted, since } = await restartDaemon(f, delay.counts);
+  expect(since()).toEqual({ resumes: 1, starts: 1, shutdowns: 0 });
+  expect(restarted.asyncControls.context("session-sdk").runtimeInstanceId).toEqual(expect.any(String));
+  expect(restarted.get("session-sdk")?.status).toBe(status);
+  expect(restarted.get("session-sdk")?.scheduledMessages?.map((message) => message.text)).toEqual(["Continue the scheduled work"]);
+}, 20_000);
+
+it("starts no runtime at restart for an archived Pickle even when it holds a scheduled message", async () => {
+  const delay = await delayedActionStandIn();
+  const f = await stoppedPickle(delay.extension);
+  await delay.schedule("Continue the scheduled work", 60_000);
+  await projectedSchedule(f.supervisor, ["Continue the scheduled work"]);
+  await f.drainEvents();
+  await f.currentHandle().dispose?.();
+  await f.store.save({ ...(await f.store.loadReadOnly("session-sdk"))!, archived: true });
+  const { since } = await restartDaemon(f, delay.counts);
+  expect(since()).toMatchObject({ resumes: 0, starts: 0 });
+}, 20_000);
+
+it("sends a stopped Pickle's scheduled message after a restart as the user's message, and shows the reply", async () => {
+  // The incident: the user stopped a Pickle, scheduled "continue" for later, and the app restarted in between. The message
+  // fell due, but the turn it started died at the closed admission and every event of it was dropped as late output.
+  const delay = await delayedActionStandIn();
+  const f = await stoppedPickle(delay.extension);
+  await delay.schedule("Continue the scheduled work", 1_500);
+  await projectedSchedule(f.supervisor, ["Continue the scheduled work"]);
+  await f.drainEvents();
+  const requestsBefore = f.requests.length;
+  const { restarted } = await restartDaemon(f, delay.counts);
+  await vi.waitFor(() => expect(JSON.stringify(f.requests.at(-1))).toContain("Continue the scheduled work"), { timeout: 10_000 });
+  expect(f.requests).toHaveLength(requestsBefore + 1);
+  await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.status).toBe("completed"), { timeout: 5_000 });
+  await restarted.withSessionProjectionBarrier("session-sdk", async () => {});
+  const disk = await f.store.loadReadOnly("session-sdk");
+  expect(disk?.finalAnswer).toBe("Finite reply");
+  expect(disk?.messages?.filter((message) => message.kind === "user_text" && message.text === "Continue the scheduled work")).toHaveLength(1);
+  expect(disk?.messages?.some((message) => message.kind === "agent_error")).toBe(false);
+  await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.scheduledMessages ?? []).toEqual([]), { timeout: 3_000 });
+}, 30_000);
+
+it("sends a scheduled message that falls due after the user stopped the Pickle, without a restart", async () => {
+  const delay = await delayedActionStandIn();
+  const f = await stoppedPickle(delay.extension);
+  const requestsBefore = f.requests.length;
+  await delay.schedule("Continue the scheduled work", 400);
+  await vi.waitFor(() => expect(JSON.stringify(f.requests.at(-1))).toContain("Continue the scheduled work"), { timeout: 10_000 });
+  expect(f.requests).toHaveLength(requestsBefore + 1);
+  await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.status).toBe("completed"), { timeout: 5_000 });
+  await f.drainEvents();
+  const disk = await f.store.loadReadOnly("session-sdk");
+  expect(disk?.finalAnswer).toBe("Finite reply");
+  expect(disk?.messages?.filter((message) => message.kind === "user_text" && message.text === "Continue the scheduled work")).toHaveLength(1);
+}, 20_000);
+
+it("leaves a scheduled message on Pi's path, as before, when delivering it as the user's input fails", async () => {
+  const delay = await delayedActionStandIn();
+  const f = await stoppedPickle(delay.extension);
+  const steer = vi.spyOn(f.supervisor, "steer").mockRejectedValueOnce(new Error("input refused"));
+  const unhandled: unknown[] = [];
+  const onUnhandled = (reason: unknown) => { unhandled.push(reason); };
+  process.on("unhandledRejection", onUnhandled);
+  cleanups.push(async () => { process.off("unhandledRejection", onUnhandled); });
+  const requestsBefore = f.requests.length;
+  await delay.schedule("Continue the scheduled work", 200);
+  await vi.waitFor(() => expect(steer).toHaveBeenCalledWith("session-sdk", "Continue the scheduled work"), { timeout: 5_000 });
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  await f.drainEvents();
+  // Pi's path meets the admission the stop closed, exactly as it did before the claim existed.
+  expect(f.requests).toHaveLength(requestsBefore);
+  expect(steer).toHaveBeenCalledTimes(1);
+  expect((await f.store.loadReadOnly("session-sdk"))?.status).toBe("cancelled");
+  expect(unhandled).toEqual([]);
+}, 20_000);
+
+it("still does not restart a stopped Pickle for an extension prompt that is not one of its scheduled messages", async () => {
+  // A stop means stop: a loop or watcher extension that prompts again after the user stopped must not resume the work.
+  const delay = await delayedActionStandIn();
+  const f = await stoppedPickle(delay.extension);
+  const requestsBefore = f.requests.length;
+  const userTexts = (await f.store.loadReadOnly("session-sdk"))?.messages?.filter((message) => message.kind === "user_text").length;
+  f.currentApi().sendUserMessage("Keep going on your own");
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  await f.drainEvents();
+  expect(f.requests).toHaveLength(requestsBefore);
+  const disk = await f.store.loadReadOnly("session-sdk");
+  expect(disk?.status).toBe("cancelled");
+  expect(disk?.messages?.filter((message) => message.kind === "user_text").length).toBe(userTexts);
 }, 20_000);
 
 it("keeps admission closed after restart while async work from the previous owner remains unresolved", async () => {

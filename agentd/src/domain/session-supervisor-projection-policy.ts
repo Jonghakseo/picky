@@ -539,10 +539,25 @@ export function recoverHeldChildSession(persisted: PickyAgentSession): PickyAgen
     lastSummary: persisted.finalAnswer ? summaryFromFinalAnswer(persisted.finalAnswer) : "Ready for instructions" };
 }
 
+/**
+ * A turn that ended cancelled or failed, whose episode settled on that outcome, with nothing owed: the restart cut nothing
+ * off, and the next save's aggregate settles the session on that outcome again in any case. Keeping it, instead of the
+ * blocked placeholder, keeps startup from resuming a runtime only to throw it away (a settled session takes no runtime work),
+ * after every extension had run its session_start and session_shutdown in it. The admission still closes below.
+ */
+function settledEndStatus(session: PickyAgentSession): "cancelled" | "failed" | undefined {
+  if (session.status !== "cancelled" && session.status !== "failed") return undefined;
+  const episode = session.asyncWorkSummary?.episode;
+  if (session.archived || episode?.settled !== true || episode.outcome !== session.status) return undefined;
+  if (session.agentCycle && session.agentCycle.cycleId !== episode.finalizedCycleId) return undefined;
+  if (wasInterruptedMidTurn(session) || owesAsyncWork(session) || session.asyncControl?.releasePrepared) return undefined;
+  return session.status;
+}
+
 export function recoverAsyncSession(persisted: PickyAgentSession): PickyAgentSession {
   if (!isAsyncTracked(persisted) || hasQuiescentReleasedAsyncOwner(persisted)) return persisted;
   const session = endInterruptedCycle(persisted);
-  const idleStatus = idleReentryStatus(session);
+  const idleStatus = idleReentryStatus(session) ?? settledEndStatus(session);
   const lastSummary = idleStatus === undefined
     ? session.status === "blocked" && session.lastSummary && session.lastSummary !== ASYNC_RESTART_SUMMARY ? session.lastSummary : ASYNC_RESTART_SUMMARY
     : session.status !== "blocked" ? session.lastSummary

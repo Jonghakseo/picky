@@ -57,6 +57,7 @@ import { screenContextAttachment } from "./domain/screen-context-attachment.js";
 import { diffQueueRemovedItems, dropAlreadyMaterializedQueueEntries, extractPickyPromptUserInstruction, queueItems, queueSubmissionSummary, queueTextMatchesUserText, sameQueueItems, type PendingQueueDelivery } from "./domain/queue-policy.js";
 import { sameScheduledMessages } from "./domain/delayed-action-store.js";
 import { ScheduledMessageProjector } from "./application/scheduled-message-projector.js";
+import { ScheduledMessageRuntime } from "./application/scheduled-message-runtime.js";
 import { SessionQueueCommandService, type SessionQueueCommandDeps } from "./application/session-queue-command-service.js";
 import { selfMutatedQueueItems, type SelfQueueMutation } from "./domain/session-queue-commands.js";
 import { isTerminalStatus } from "./domain/session-status.js";
@@ -332,7 +333,8 @@ export class SessionSupervisor extends EventEmitter {
       logLifecycle: (event, sessionId, handle, fields) => this.followUpLifecycleDiagnostics.logLifecycle(event, sessionId, handle, fields),
     });
   }
-  private asyncRuntimeOptions(id: string): ReturnType<typeof asyncTaskRuntimeOptions> { return asyncTaskRuntimeOptions(this.options.enableAsyncTasksForSession?.(id) === true, () => this.mustGet(id), (build) => this.commitSession(id, build), () => this.awaitAsyncResponsePersistence(id), () => this.asyncControls.admissionDecision(id)); }
+  private asyncRuntimeOptions(id: string): ReturnType<typeof asyncTaskRuntimeOptions> { return asyncTaskRuntimeOptions(this.options.enableAsyncTasksForSession?.(id) === true, () => this.mustGet(id), (build) => this.commitSession(id, build), () => this.awaitAsyncResponsePersistence(id), () => this.asyncControls.admissionDecision(id), (text, deliverAs) => this.scheduledMessageRuntime.claimExtensionMessage(id, text, deliverAs)); }
+  private readonly scheduledMessageRuntime = new ScheduledMessageRuntime({ session: (id) => this.sessions.get(id), isChildSession: (id) => this.childSessionIds.has(id), hasRuntime: (id) => this.runtimeHandles.has(id), asyncHosted: (id) => this.options.enableAsyncTasksForSession?.(id) === true, releaseCommitted: (id) => this.asyncControls.releaseCommitted(id), resume: (session) => this.tryResumeRuntimeHandle(session), steer: (id, text) => this.steer(id, text), followUp: (id, text) => this.followUp(id, text) });
   private createChildSessionLease(store: SessionStore, options: SessionSupervisorOptions): ChildSessionLease {
     return new ChildSessionLease({
       store, isPrimary: options.childSessionId === undefined, startedByHost: options.liveChildSessionIds !== undefined, childSessionIds: this.childSessionIds, sessions: this.sessions, pickleSessionIds: this.pickleSessionIds, messages: this.messageBuilder,
@@ -355,7 +357,7 @@ export class SessionSupervisor extends EventEmitter {
     // The idle admission reopens in the turn after a resume (tests pin this order); it is undecided from before the restore, whose runtime runs extensions' session_start (a due scheduled prompt goes out there), until the reopen ends.
     for (const persistedSession of persisted) {
       const decided = this.asyncControls.holdAdmissionDecision(persistedSession.id); let restored = false;
-      try { restored = await this.lease.restore(persistedSession); } finally { if (restored) void this.asyncControls.reopenIdleAdmission(persistedSession.id, "restart").finally(decided); else decided(); }
+      try { restored = await this.lease.restore(persistedSession) || await this.scheduledMessageRuntime.resumeAtStartup(persistedSession.id); } finally { if (restored) void this.asyncControls.reopenIdleAdmission(persistedSession.id, "restart").finally(decided); else decided(); }
     }
     // Run after Pickle sessions are hydrated so the carried summary can reference them.
     await this.mainAgent.rolloverMainAgentForRestart();

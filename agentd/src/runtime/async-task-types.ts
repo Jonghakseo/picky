@@ -17,6 +17,12 @@ export interface RuntimeAsyncTaskOwner {
    * meet the closed fence.
    */
   admissionDecision?(): Promise<void>;
+  /**
+   * Takes over a prompt a Pi extension sends, to deliver it as the user's own input: a scheduled message firing on a Pickle that
+   * settled as cancelled or failed. Decided synchronously when the extension sends it. Undefined leaves the prompt on Pi's path;
+   * a rejected delivery puts it back on that path, which is where it would have gone.
+   */
+  claimExtensionUserMessage?(text: string, deliverAs: "steer" | "followUp" | undefined): Promise<void> | undefined;
 }
 export interface RuntimeAsyncTaskCoverage {
   runtimeInstanceId: string;

@@ -98,7 +98,7 @@ struct PickyRewindPickerContent: View {
                 .font(PickyHUDTypography.supporting)
                 .foregroundColor(DS.Colors.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 4)
+                .padding(.top, DS.Spacing.space1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -300,7 +300,7 @@ struct PickyRewindRowView: View {
             .frame(width: 22, height: 22)
             .background(Circle().fill(isUser ? DS.Colors.accentSubtle.opacity(0.6) : DS.Colors.surface3.opacity(0.9)))
             .opacity(removed || isCurrent ? 0.5 : 1)
-            .padding(.top, 1)
+            .padding(.top, 1) // design-token-exception: optical nudge aligning the 22pt role badge with the first text line
     }
 
     private var statusSymbol: String {
@@ -345,7 +345,7 @@ struct PickyRewindRowView: View {
         }
         .foregroundColor(foreground)
         .padding(.horizontal, 6)
-        .padding(.vertical, 2)
+        .padding(.vertical, 2) // design-token-exception: compact status capsule sized to the meta text line
         .background(Capsule(style: .continuous).fill(background))
         .fixedSize()
     }

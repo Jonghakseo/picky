@@ -1148,6 +1148,26 @@ describe("session endpoint upstream lifecycle", () => {
     expect(registrationIds(child.current)).toEqual(["X"]);
   });
 
+  it("paces a slow client instead of closing it, and delivers every daemon frame in order once it catches up", async () => {
+    const h = new Harness();
+    const { client } = h.connect();
+    await h.quiesce();
+    // A startup burst (every session's snapshot) outruns the client: 9 MiB is waiting in its socket.
+    client.buffered = 9 * 1024 * 1024;
+    h.primary.current.emit({ type: "mainMessageAppended", message: { index: 0 } });
+    await h.quiesce();
+    for (let index = 1; index < 5; index += 1) h.primary.current.emit({ type: "mainMessageAppended", message: { index } });
+    await h.quiesce();
+    const delivered = (): unknown[] => client.framesOfType("mainMessageAppended").map((frame) => (frame.message as { index: number }).index);
+    expect(delivered()).toEqual([0]);
+    expect(client.closedWith).toBeUndefined();
+
+    client.buffered = 0;
+    await h.network.elapse(60);
+    expect(delivered()).toEqual([0, 1, 2, 3, 4]);
+    expect(client.closedWith).toBeUndefined();
+  });
+
   it("closes a session connection whose buffered output exceeds 64 MiB", async () => {
     const h = new Harness();
     const { client } = h.connect();

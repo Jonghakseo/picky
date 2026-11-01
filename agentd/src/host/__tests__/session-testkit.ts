@@ -124,6 +124,9 @@ export class FakeConnection {
   /** Every frame the Host sent, as text. */
   readonly received: string[] = [];
   closed = false;
+  /** The Host stopped reading: frames the daemon sends wait, as TCP flow control would hold them, until it reads again. */
+  paused = false;
+  private held: string[] = [];
 
   constructor(readonly daemon: FakeDaemon, private readonly handlers: UpstreamSocketHandlers, private readonly network: FakeNetwork) {}
 
@@ -134,9 +137,21 @@ export class FakeConnection {
   /** The daemon sends a frame to the Host. */
   emit(frame: Json | string): void {
     const text = typeof frame === "string" ? frame : JSON.stringify(frame);
+    if (this.paused) {
+      this.held.push(text);
+      return;
+    }
     this.network.later(() => {
       if (!this.closed) this.handlers.onMessage(text);
     });
+  }
+
+  setPaused(paused: boolean): void {
+    this.paused = paused;
+    if (paused) return;
+    const held = this.held;
+    this.held = [];
+    for (const text of held) this.emit(text);
   }
 
   /** The daemon's side closes the socket while the process lives. */
@@ -204,6 +219,8 @@ export class FakeNetwork {
       close: () => {
         connection.closed = true;
       },
+      pause: () => connection.setPaused(true),
+      resume: () => connection.setPaused(false),
     };
   };
 

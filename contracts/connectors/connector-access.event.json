@@ -11,6 +11,7 @@
     "calendar",
     "docs"
   ],
+  "confirmGmail": false,
   "accessToken": "ya29.example-access-token",
   "expiresAt": 1793404800000
 }

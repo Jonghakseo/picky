@@ -49894,13 +49894,61 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky asks you each time a Gmail tool runs. It never sends mail."
+            "value": "Picky never sends mail. Once connected, you can turn on confirmation before Gmail actions on the Google card."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gmail 도구를 쓸 때마다 확인을 받아요. 메일은 보내지 않아요."
+            "value": "메일은 보내지 않아요. 연결한 뒤 Google 카드에서 Gmail 실행 전 확인을 켤 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.connectors.google.confirmGmail.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm before Gmail actions"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gmail 실행 전 확인"
+          }
+        }
+      }
+    },
+    "hub.connectors.google.confirmGmail.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When on, Picky asks before it searches, reads, or saves a draft in Gmail."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "켜면 Picky가 메일을 검색·읽기·초안 저장하기 전에 매번 물어봐요."
+          }
+        }
+      }
+    },
+    "hub.connectors.error.confirmGmail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't change the Gmail confirmation. %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gmail 실행 전 확인을 바꾸지 못했어요. %@"
           }
         }
       }

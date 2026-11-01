@@ -42,7 +42,8 @@ struct PickyHubConnectorsSection: View {
                 PickyHubConnectorCardGrid(
                     cards: PickyConnectorID.allCases.map { .init(id: $0, presentation: model.presentation(for: $0)) },
                     columnCount: columnCount,
-                    onAction: perform
+                    onAction: perform,
+                    onGmailConfirmation: { isOn in Task { await model.setGmailConfirmation(isOn) } }
                 )
             }
         }
@@ -149,6 +150,7 @@ struct PickyHubConnectorCardGrid: View {
     let cards: [Card]
     let columnCount: Int
     let onAction: (PickyConnectorCardPresentation.Action, PickyConnectorID) -> Void
+    var onGmailConfirmation: (Bool) -> Void = { _ in }
 
     var body: some View {
         LazyVGrid(
@@ -157,7 +159,12 @@ struct PickyHubConnectorCardGrid: View {
             spacing: PickyHubTheme.Spacing.field
         ) {
             ForEach(cards) { card in
-                PickyHubConnectorCard(id: card.id, presentation: card.presentation, onAction: { onAction($0, card.id) })
+                PickyHubConnectorCard(
+                    id: card.id,
+                    presentation: card.presentation,
+                    onAction: { onAction($0, card.id) },
+                    onGmailConfirmation: onGmailConfirmation
+                )
             }
         }
     }
@@ -167,6 +174,7 @@ struct PickyHubConnectorCard: View {
     let id: PickyConnectorID
     let presentation: PickyConnectorCardPresentation
     let onAction: (PickyConnectorCardPresentation.Action) -> Void
+    var onGmailConfirmation: (Bool) -> Void = { _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -204,6 +212,10 @@ struct PickyHubConnectorCard: View {
                 }
                 .padding(.top, PickyHubTheme.Spacing.field)
             }
+            if let confirmsGmail = presentation.gmailConfirmation {
+                gmailConfirmationRow(isOn: confirmsGmail)
+                    .padding(.top, PickyHubTheme.Spacing.field)
+            }
             if let status = presentation.statusLine {
                 PickyHubInlineStatus(tone: status.tone, message: status.message)
                     .padding(.top, PickyHubTheme.Spacing.field)
@@ -216,6 +228,26 @@ struct PickyHubConnectorCard: View {
         .pickyHubCard(radius: PickyHubTheme.Radius.card)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: id.title))
+    }
+
+    private func gmailConfirmationRow(isOn: Bool) -> some View {
+        HStack(alignment: .top, spacing: PickyHubTheme.Spacing.field) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("hub.connectors.google.confirmGmail.title")
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                Text("hub.connectors.google.confirmGmail.detail")
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            Toggle(L10n.t("hub.connectors.google.confirmGmail.title"), isOn: Binding(get: { isOn }, set: onGmailConfirmation))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .tint(PickyHubTheme.Colors.action)
+                .disabled(!presentation.actionsEnabled)
+        }
     }
 
     private var actions: some View {

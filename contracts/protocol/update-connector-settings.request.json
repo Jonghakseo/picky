@@ -1,0 +1,7 @@
+{
+  "id": "cmd-connector-settings-001",
+  "protocolVersion": "2026-08-25",
+  "type": "updateConnectorSettings",
+  "connectorId": "google",
+  "confirmGmail": true
+}

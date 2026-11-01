@@ -90,6 +90,8 @@ struct PickyConnectorCardPresentation: Equatable {
     let actionsEnabled: Bool
     /// Google: the services to show as badges.
     let services: [PickyGoogleService]
+    /// Google with Gmail allowed: whether Picky asks before each Gmail action. Nil hides the switch.
+    var gmailConfirmation: Bool?
 
     /// `isConnecting` is true while this app waits for a connect, even before the daemon lists `connecting`.
     /// `isBusy` is true while a disconnect runs. `feedbackError` is the last operation's failure.
@@ -140,7 +142,8 @@ struct PickyConnectorCardPresentation: Equatable {
                 actions: actions,
                 isConnecting: false,
                 actionsEnabled: !isBusy,
-                services: status.id == .google ? status.granted : []
+                services: status.id == .google ? status.granted : [],
+                gmailConfirmation: status.id == .google && status.granted.contains(.gmail) ? (status.confirmGmail ?? true) : nil
             )
         case .needsReauth:
             return PickyConnectorCardPresentation(

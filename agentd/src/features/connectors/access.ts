@@ -16,6 +16,11 @@ export interface ConnectorsAccess {
   /** The Google services the user has allowed right now. Empty when not connected. */
   grantedGoogleServices(): Promise<GoogleService[]>;
   /**
+   * What a Google tool needs to decide whether it may run: the allowed services, and whether the user wants to be
+   * asked before each Gmail action. Throws when the primary cannot say; callers then ask the user rather than assume.
+   */
+  googleAccess(): Promise<{ grantedServices: GoogleService[]; confirmGmail: boolean }>;
+  /**
    * An access token. Pass `forceRefresh` and the token that was rejected after an HTTP 401 to get a new one.
    * Throws `GoogleAccessError`.
    */
@@ -27,6 +32,11 @@ export class InProcessConnectorsAccess implements ConnectorsAccess {
 
   async grantedGoogleServices(): Promise<GoogleService[]> {
     return (await this.service.googleAccessState()).grantedServices;
+  }
+
+  async googleAccess(): Promise<{ grantedServices: GoogleService[]; confirmGmail: boolean }> {
+    const { grantedServices, confirmGmail } = await this.service.googleAccessState();
+    return { grantedServices, confirmGmail };
   }
 
   async googleAccessToken(request?: GoogleAccessRequest): Promise<string> {
@@ -44,6 +54,7 @@ export interface RemoteConnectorsAccessOptions {
 interface ConnectorAccessReply {
   ok: boolean;
   grantedServices: string[];
+  confirmGmail: boolean;
   accessToken?: string;
   expiresAt?: number;
   errorCode?: GoogleAccessErrorCode;
@@ -67,10 +78,14 @@ export class RemoteConnectorsAccess implements ConnectorsAccess {
   }
 
   async grantedGoogleServices(): Promise<GoogleService[]> {
+    return (await this.googleAccess()).grantedServices;
+  }
+
+  async googleAccess(): Promise<{ grantedServices: GoogleService[]; confirmGmail: boolean }> {
     const reply = await this.ask(false);
     // The primary answered that it cannot say (no connectors there). That is a failed lookup, not "nothing is granted".
     if (!reply.ok) throw new GoogleAccessError(reply.errorCode ?? "refreshFailed", reply.errorMessage ?? "Google access could not be checked.");
-    return reply.grantedServices.filter(isGoogleService);
+    return { grantedServices: reply.grantedServices.filter(isGoogleService), confirmGmail: reply.confirmGmail };
   }
 
   async googleAccessToken(request: GoogleAccessRequest = {}): Promise<string> {
@@ -109,6 +124,7 @@ function toReply(event: EventEnvelope): ConnectorAccessReply {
   return {
     ok: event.ok,
     grantedServices: event.grantedServices,
+    confirmGmail: event.confirmGmail,
     ...(event.accessToken ? { accessToken: event.accessToken } : {}),
     ...(event.expiresAt === undefined ? {} : { expiresAt: event.expiresAt }),
     ...(event.errorCode ? { errorCode: event.errorCode } : {}),

@@ -8,6 +8,7 @@
   "ok": false,
   "state": "needsReauth",
   "grantedServices": [],
+  "confirmGmail": true,
   "errorCode": "needsReauth",
   "errorMessage": "Google needs to be connected again."
 }

@@ -15,9 +15,16 @@ function remote(reply: Record<string, unknown>, now: () => number = () => 1_000_
 
 describe("RemoteConnectorsAccess", () => {
   it("asks the primary for granted services without requesting a token", async () => {
-    const { access, send } = remote({ ok: true, state: "connected", grantedServices: ["calendar", "bogus", "gmail"] });
+    const { access, send } = remote({ ok: true, state: "connected", grantedServices: ["calendar", "bogus", "gmail"], confirmGmail: false });
     expect(await access.grantedGoogleServices()).toEqual(["calendar", "gmail"]);
     expect(send.mock.calls[0]![1]).toEqual({ type: "getConnectorAccess", connectorId: "google", withToken: false });
+  });
+
+  it("reports the user's Gmail confirmation choice along with the granted services", async () => {
+    const { access } = remote({ ok: true, state: "connected", grantedServices: ["gmail"], confirmGmail: true });
+    expect(await access.googleAccess()).toEqual({ grantedServices: ["gmail"], confirmGmail: true });
+    const off = remote({ ok: true, state: "connected", grantedServices: ["gmail"], confirmGmail: false });
+    expect(await off.access.googleAccess()).toEqual({ grantedServices: ["gmail"], confirmGmail: false });
   });
 
   it("treats a primary that cannot answer as a failed lookup, not as nothing granted", async () => {

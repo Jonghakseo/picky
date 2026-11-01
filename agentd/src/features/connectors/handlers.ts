@@ -10,6 +10,7 @@ export type ConnectorsCommandType =
   | "connectConnector"
   | "cancelConnectorSignIn"
   | "disconnectConnector"
+  | "updateConnectorSettings"
   | "getConnectorAccess";
 
 /** What this slice needs from `ConnectorsService`. */
@@ -18,7 +19,8 @@ export interface ConnectorsPort {
   connect(request: { connectorId: ConnectorId; owner: object; googleServices?: readonly string[]; onAuthUrl(url: string): void }): Promise<ConnectorStatus>;
   cancel(connectorId: ConnectorId): boolean;
   disconnect(connectorId: ConnectorId): Promise<ConnectorStatus>;
-  googleAccessState(): Promise<{ state: ConnectorState; grantedServices: GoogleService[] }>;
+  googleAccessState(): Promise<{ state: ConnectorState; grantedServices: GoogleService[]; confirmGmail: boolean }>;
+  setGoogleConfirmGmail(value: boolean): void;
   getGoogleAccess(request?: GoogleAccessRequest): Promise<{ accessToken: string; expiresAt: number; grantedServices: GoogleService[] }>;
 }
 
@@ -78,18 +80,28 @@ export function connectorsCommandHandlers(ctx: ConnectorsFeatureContext): Comman
         complete(command.id, "disconnect", command.connectorId, { error });
       }
     },
+    updateConnectorSettings: async (command) => {
+      try {
+        const connectors = requireConnectors();
+        connectors.setGoogleConfirmGmail(command.confirmGmail);
+        ctx.send(ctx.socket, { type: "connectorList", commandId: command.id, ok: true, connectors: await connectors.list() });
+      } catch (error) {
+        logAgentd("connector settings update failed", { errorName: error instanceof Error ? error.name : "unknown" });
+        ctx.send(ctx.socket, { type: "connectorList", commandId: command.id, ok: false, connectors: [], errorMessage: error instanceof Error ? error.message : String(error) });
+      }
+    },
     getConnectorAccess: async (command) => {
       const reply = { type: "connectorAccess" as const, commandId: command.id, connectorId: "google" as const };
       let connectors: ConnectorsPort;
       try {
         connectors = requireConnectors();
       } catch (error) {
-        ctx.send(ctx.socket, { ...reply, ok: false, state: "unavailable", grantedServices: [], errorCode: "notConnected", errorMessage: error instanceof Error ? error.message : String(error) });
+        ctx.send(ctx.socket, { ...reply, ok: false, state: "unavailable", grantedServices: [], confirmGmail: true, errorCode: "notConnected", errorMessage: error instanceof Error ? error.message : String(error) });
         return;
       }
       const access = await connectors.googleAccessState();
       if (!command.withToken) {
-        ctx.send(ctx.socket, { ...reply, ok: true, state: access.state, grantedServices: access.grantedServices });
+        ctx.send(ctx.socket, { ...reply, ok: true, state: access.state, grantedServices: access.grantedServices, confirmGmail: access.confirmGmail });
         return;
       }
       try {
@@ -97,13 +109,13 @@ export function connectorsCommandHandlers(ctx: ConnectorsFeatureContext): Comman
           ...(command.forceRefresh ? { forceRefresh: true } : {}),
           ...(command.rejectedToken ? { rejectedToken: command.rejectedToken } : {}),
         });
-        ctx.send(ctx.socket, { ...reply, ok: true, state: access.state, grantedServices: token.grantedServices, accessToken: token.accessToken, expiresAt: token.expiresAt });
+        ctx.send(ctx.socket, { ...reply, ok: true, state: access.state, grantedServices: token.grantedServices, confirmGmail: access.confirmGmail, accessToken: token.accessToken, expiresAt: token.expiresAt });
       } catch (error) {
         const accessError = error instanceof GoogleAccessError ? error : undefined;
         // A forced refresh can end the sign-in; report the state it left behind, not the one read before it.
         const state = accessError?.code === "needsReauth" ? "needsReauth" : access.state;
         ctx.send(ctx.socket, {
-          ...reply, ok: false, state, grantedServices: state === "needsReauth" ? [] : access.grantedServices,
+          ...reply, ok: false, state, grantedServices: state === "needsReauth" ? [] : access.grantedServices, confirmGmail: access.confirmGmail,
           errorCode: accessError?.code ?? "refreshFailed",
           errorMessage: error instanceof Error ? error.message : String(error),
         });

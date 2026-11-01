@@ -60,6 +60,8 @@ struct PickyConnectorStatus: Decodable, Equatable, Identifiable {
     var grantedServices: [String]?
     /// Google: the services the user asked for in the last connect.
     var requestedServices: [String]?
+    /// Google: whether Picky asks before each Gmail search, read, or draft. Nil when the daemon did not say; the card then shows it as on, the safer reading.
+    var confirmGmail: Bool?
     /// Notion: how many tools the MCP server offers while connected.
     var toolCount: Int?
     /// Raw string; use `reason`.

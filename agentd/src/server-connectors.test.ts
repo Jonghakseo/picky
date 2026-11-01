@@ -132,3 +132,23 @@ it("adds the Notion preset to mcp.json in a form Pi accepts, announces it, and a
   expect(await app.next("connectorOperationCompleted", (event) => event.requestId === "n2")).toMatchObject({ ok: true });
   expect(Object.keys(JSON.parse(await readFile(mcpConfigPath, "utf8")).mcpServers)).toEqual(["notion"]);
 });
+
+it("saves the Gmail confirmation choice over the socket, tells every client, and shows it to a Pickle's daemon", async () => {
+  const { port } = await startPrimary(signedIn);
+  const app = await connect(port);
+  const other = await connect(port);
+
+  app.send({ id: "s1", type: "updateConnectorSettings", connectorId: "google", confirmGmail: true });
+  const answer = await app.next("connectorList", (event) => event.commandId === "s1");
+  expect(answer).toMatchObject({ ok: true, connectors: [{ id: "notion" }, { id: "google", confirmGmail: true }] });
+  await other.next("connectorsChanged", (event) => event.connectorId === "google");
+
+  const tool = await connect(port);
+  tool.send({ id: "a1", type: "getConnectorAccess", connectorId: "google" });
+  expect(await tool.next("connectorAccess", (event) => event.commandId === "a1")).toMatchObject({ ok: true, confirmGmail: true });
+
+  app.send({ id: "s2", type: "updateConnectorSettings", connectorId: "google", confirmGmail: false });
+  await app.next("connectorList", (event) => event.commandId === "s2" && event.connectors[1]?.confirmGmail === false);
+  tool.send({ id: "a2", type: "getConnectorAccess", connectorId: "google" });
+  expect(await tool.next("connectorAccess", (event) => event.commandId === "a2")).toMatchObject({ confirmGmail: false });
+});

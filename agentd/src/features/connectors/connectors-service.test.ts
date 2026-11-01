@@ -87,7 +87,7 @@ describe("connector list", () => {
 
   it("marks Google unavailable when the build has no OAuth client", async () => {
     const { service } = setup({ googleClient: undefined });
-    expect(await googleStatus(service)).toEqual({ id: "google", state: "unavailable", unavailableReason: "clientNotConfigured" });
+    expect(await googleStatus(service)).toEqual({ id: "google", state: "unavailable", unavailableReason: "clientNotConfigured", confirmGmail: false });
   });
 });
 
@@ -220,7 +220,7 @@ describe("connect Google", () => {
     const second = await service.connect({ connectorId: "google", owner: {}, googleServices: ["calendar"], onAuthUrl: () => {} });
     expect(broker.revoke).toHaveBeenCalledWith("r-calendar+gmail");
     expect(second).toMatchObject({ state: "connected", grantedServices: ["calendar"], requestedServices: ["calendar"] });
-    expect(await service.googleAccessState()).toEqual({ state: "connected", grantedServices: ["calendar"] });
+    expect(await service.googleAccessState()).toEqual({ state: "connected", grantedServices: ["calendar"], confirmGmail: false });
   });
 
   it("a narrowing connect that is cancelled leaves a card that says the items changed and offers the new choice", async () => {
@@ -257,6 +257,47 @@ describe("connect Google", () => {
     await service.connect({ connectorId: "google", owner: {}, onAuthUrl: () => {} });
     expect((await service.disconnect("google")).state).toBe("disconnected");
     expect(broker.revoke).toHaveBeenCalledWith("r");
+  });
+});
+
+describe("Gmail confirmation setting", () => {
+  it("is off until the user turns it on, and the choice outlives a disconnect", async () => {
+    const { service, hooks } = setup();
+    expect((await googleStatus(service)).confirmGmail).toBe(false);
+    expect((await service.googleAccessState()).confirmGmail).toBe(false);
+
+    service.setGoogleConfirmGmail(true);
+    expect(hooks.changed).toHaveBeenCalledWith("google");
+    expect((await googleStatus(service)).confirmGmail).toBe(true);
+
+    await service.connect({ connectorId: "google", owner: {}, googleServices: ["gmail"], onAuthUrl: () => {} });
+    await service.disconnect("google");
+    expect(await googleStatus(service)).toMatchObject({ state: "disconnected", confirmGmail: true });
+    expect((await service.googleAccessState()).confirmGmail).toBe(true);
+  });
+
+  it("is kept in the connector memory file, and a file that cannot be read counts as on", async () => {
+    const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { FileConnectorMemory } = await import("./connector-state-file.js");
+    const dir = mkdtempSync(join(tmpdir(), "picky-connector-memory-"));
+    try {
+      const path = join(dir, "Core", "connectors.json");
+      expect(new FileConnectorMemory(path).googleConfirmGmail()).toBe(false);
+      new FileConnectorMemory(path).setGoogleConfirmGmail(true);
+      new FileConnectorMemory(path).setNotionEverConnected(true);
+      const reread = new FileConnectorMemory(path);
+      expect(reread.googleConfirmGmail()).toBe(true);
+      expect(reread.notionEverConnected()).toBe(true);
+      reread.setGoogleConfirmGmail(false);
+      expect(new FileConnectorMemory(path).googleConfirmGmail()).toBe(false);
+
+      writeFileSync(path, "{ not json");
+      expect(new FileConnectorMemory(path).googleConfirmGmail()).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
@@ -302,6 +343,25 @@ describe("connector commands", () => {
     // So does a Google tool asking a daemon that has no connectors.
     await child.getConnectorAccess({ ...base, id: "l4", type: "getConnectorAccess", connectorId: "google", withToken: true });
     expect(childSent.at(-1)).toMatchObject({ type: "connectorAccess", commandId: "l4", ok: false, grantedServices: [], errorCode: "notConnected" });
+  });
+
+  it("saves the Gmail confirmation setting, answers with the new list, and tells a Google tool what the user chose", async () => {
+    const { handlers, sent } = commands();
+    await handlers.updateConnectorSettings({ ...base, id: "s1", type: "updateConnectorSettings", connectorId: "google", confirmGmail: true });
+    expect(sent.at(-1)).toMatchObject({ type: "connectorList", commandId: "s1", ok: true });
+    const google = (sent.at(-1) as { connectors: Array<{ id: string; confirmGmail?: boolean }> }).connectors.find((c) => c.id === "google");
+    expect(google?.confirmGmail).toBe(true);
+    await handlers.getConnectorAccess({ ...base, id: "s2", type: "getConnectorAccess", connectorId: "google" });
+    expect(sent.at(-1)).toMatchObject({ type: "connectorAccess", confirmGmail: true });
+    for (const event of sent) EventEnvelopeSchema.parse({ id: "e", protocolVersion: PROTOCOL_VERSION, timestamp: "2026-10-31T00:00:00.000Z", ...event });
+
+    const childSent: EventPayload[] = [];
+    const child = connectorsCommandHandlers({ socket, connectors: undefined, send: (_s, event) => { childSent.push(event); } });
+    await child.updateConnectorSettings({ ...base, id: "s3", type: "updateConnectorSettings", connectorId: "google", confirmGmail: false });
+    expect(childSent[0]).toMatchObject({ type: "connectorList", commandId: "s3", ok: false });
+    // A daemon that cannot say what the user chose reports "ask".
+    await child.getConnectorAccess({ ...base, id: "s4", type: "getConnectorAccess", connectorId: "google" });
+    expect(childSent.at(-1)).toMatchObject({ ok: false, confirmGmail: true });
   });
 
   it("hands a token to a Google tool only after Google is connected, and says why when it cannot", async () => {

@@ -47,6 +47,15 @@ enum PickyConnectorClient {
         await perform(PickyCommandEnvelope(type: .disconnectConnector, connectorId: id), client: client, timeoutNanoseconds: 60_000_000_000)
     }
 
+    /// Saves whether Picky asks before each Gmail action. Answers with the list after the change.
+    static func setGmailConfirmation(_ isOn: Bool, client: any PickyAgentClient, timeoutNanoseconds: UInt64 = 60_000_000_000) async -> Result<[PickyConnectorStatus], Failure> {
+        await request(PickyCommandEnvelope(type: .updateConnectorSettings, connectorId: .google, confirmGmail: isOn), client: client, timeoutNanoseconds: timeoutNanoseconds) { event, commandID in
+            guard case .connectorList(let result) = event, result.commandId == commandID else { return nil }
+            guard result.ok else { throw Failure.failed(result.errorMessage ?? "") }
+            return result.connectors
+        }
+    }
+
     /// Ends the wait of a pending `connect`, which then answers with `cancelled`. agentd sends no reply to this command.
     static func cancelSignIn(_ id: PickyConnectorID, client: any PickyAgentClient) async {
         try? await client.send(PickyCommandEnvelope(type: .cancelConnectorSignIn, connectorId: id))

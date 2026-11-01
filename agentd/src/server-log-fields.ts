@@ -179,6 +179,8 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
       return { commandId: command.id, type: command.type, connectorId: command.connectorId, services: command.googleServices?.join(",") };
     case "cancelConnectorSignIn": case "disconnectConnector":
       return { commandId: command.id, type: command.type, connectorId: command.connectorId };
+    case "updateConnectorSettings":
+      return { commandId: command.id, type: command.type, connectorId: command.connectorId, confirmGmail: command.confirmGmail ? 1 : 0 };
     case "getConnectorAccess":
       return { commandId: command.id, type: command.type, connectorId: command.connectorId, withToken: command.withToken ? 1 : 0, forceRefresh: command.forceRefresh ? 1 : 0 };
     // Memory text is private; log only its shape.

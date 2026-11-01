@@ -14,6 +14,6 @@ export function connectorEventLogFields(
     case "connectorsChanged":
       return { eventId: event.id, type: event.type, connectorId: event.connectorId };
     case "connectorAccess":
-      return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, state: event.state, services: event.grantedServices.length, hasToken: event.accessToken ? 1 : 0, errorCode: event.errorCode };
+      return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, state: event.state, services: event.grantedServices.length, confirmGmail: event.confirmGmail ? 1 : 0, hasToken: event.accessToken ? 1 : 0, errorCode: event.errorCode };
   }
 }

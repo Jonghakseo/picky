@@ -20,6 +20,8 @@ export const ConnectorStatusSchema = z.object({
   grantedServices: z.array(z.string()).optional(),
   /** Google: the services the user asked for in the last connect. */
   requestedServices: z.array(z.string()).optional(),
+  /** Google: whether Picky asks before each Gmail search, read, or draft. Off until the user turns it on; kept after a disconnect. */
+  confirmGmail: z.boolean().optional(),
   /** Notion: how many tools the MCP server offers while connected. */
   toolCount: z.number().int().nonnegative().optional(),
   unavailableReason: z.enum(["clientNotConfigured", "secretStoreUnavailable"]).optional(),
@@ -63,6 +65,8 @@ export const connectorsCommandSchemas = [
   }),
   CommandBaseSchema.extend({ type: z.literal("cancelConnectorSignIn"), connectorId: ConnectorIdSchema }),
   CommandBaseSchema.extend({ type: z.literal("disconnectConnector"), connectorId: ConnectorIdSchema }),
+  /** Sets a connector preference. Answers with `connectorList` (the list after the change, or `ok: false`). */
+  CommandBaseSchema.extend({ type: z.literal("updateConnectorSettings"), connectorId: z.literal("google"), confirmGmail: z.boolean() }),
   CommandBaseSchema.extend({
     type: z.literal("getConnectorAccess"),
     connectorId: z.literal("google"),
@@ -109,6 +113,8 @@ export const connectorsEventSchemas = [
     ok: z.boolean(),
     state: ConnectorStateSchema,
     grantedServices: z.array(z.string()),
+    /** Whether Gmail tools ask the user before each call. A lookup that failed reports `true`. */
+    confirmGmail: z.boolean(),
     /** Present when `withToken` was set and `ok`. */
     accessToken: z.string().optional(),
     /** Epoch milliseconds. */

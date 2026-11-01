@@ -94,9 +94,11 @@ struct PickyHubDashboardSummaryTests {
         #expect(store.attention.isEmpty)
     }
 
-    @Test func upcomingListsTheNextRunnableRunsSoonestFirst() throws {
+    /// A job every ten minutes filled all three rows with its own runs.
+    @Test func upcomingListsEachRunnableJobOnceSoonestFirst() throws {
         let scratch = try CronScratch()
         try scratch.write(jobs: [
+            scratch.job("every-10", cwd: scratch.existingFolder, schedule: "*/10 * * * *"),
             scratch.job("hourly", cwd: scratch.existingFolder, schedule: "0 * * * *"),
             scratch.job("daily", cwd: scratch.existingFolder, schedule: "30 9 * * *"),
             scratch.job("blocked", cwd: scratch.root.appendingPathComponent("gone").path, schedule: "*/5 * * * *"),
@@ -107,8 +109,8 @@ struct PickyHubDashboardSummaryTests {
 
         let runs = PickyHubDashboardSummaryPolicy.upcoming(jobs: scratch.reader().read(), now: now, timeZone: utc)
 
-        #expect(runs.map(\.name) == ["hourly", "daily", "hourly"])
-        #expect(runs.map(\.date) == [date("2026-10-20T09:00:00Z"), date("2026-10-20T09:30:00Z"), date("2026-10-20T10:00:00Z")])
+        #expect(runs.map(\.name) == ["every-10", "hourly", "daily"])
+        #expect(runs.map(\.date) == [date("2026-10-20T08:20:00Z"), date("2026-10-20T09:00:00Z"), date("2026-10-20T09:30:00Z")])
         #expect(runs.map(\.repeats) == [true, true, true])
     }
 

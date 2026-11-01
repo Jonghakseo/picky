@@ -6,7 +6,7 @@ import { awaitTerminalAfterAck, matchExternalEntryAck, matchMainReplyForContext,
 import { PickyCliExitError, resolveCwdOption, runPickleCreate, type PickleCreateOptions } from "./cli/pickle-create-cli.js";
 import { DEVICE_EXIT, DeviceControlInputError, executeDeviceRun, executeDeviceStatus, loadDeviceRunInput, snapshotRunInput } from "./cli/device-control-cli.js";
 import { buildFeedbackCommand, FEEDBACK_DIAGNOSTICS_OPTIONS, FeedbackInputError, readFeedbackStdin } from "./cli/feedback-cli.js";
-import { CHROME_COMMANDS, ChromeCommandError, chromeErrorExitCode, executeChromeCommand } from "./cli/chrome-cli.js";
+import { CHROME_COMMANDS, ChromeCommandError, chromeErrorExitCode, executeChromeCommand, PICKY_CHROME_COMMANDS } from "./cli/chrome-cli.js";
 import { sendCommand, sendCommandAndWaitForReply, PickyCliConnectionError, PickyCliServerError, PickyCliTimeoutError } from "./cli/ws-client.js";
 import { sliceUtf16Safe } from "./domain/safe-truncate.js";
 import { normalizePickleRenameTitle } from "./domain/session-rename-policy.js";
@@ -918,11 +918,12 @@ const chrome = program
   .helpOption(false)
   .addHelpText("after", `
 Commands (picky chrome <command> --help prints its own options):
-  ${[...CHROME_COMMANDS].join(", ")}
+  ${[...CHROME_COMMANDS, ...PICKY_CHROME_COMMANDS].join(", ")}
   upload_file <pageId> <uid> <files..> sends files from this Mac to the page; paths in hidden folders, key stores, and browser profiles are refused.
   status, stop, start (reconnect to Chrome)
 Start with list_pages --query <text> (only the matching tabs are printed), then take_snapshot <pageId>; act on uids from the newest snapshot. new_page <url> [--background] opens a tab.
-Do not sleep between commands: click, fill, type_text, press_key, navigate_page, and new_page wait for the page to settle before they answer. If content arrives later, take a new snapshot, or wait for text with an async evaluate_script that polls document.body.innerText. To fill several fields, repeat fill. Other answers show only the tab they are about, in text or with --output-format json.
+Do not sleep between commands: click, fill, type_text, press_key, navigate_page, and new_page wait for the page to settle before they answer. If content arrives later, use wait_for <pageId> --text <text> --timeout <ms> (also --url, --closed, --dialog; see wait_for --help). To fill several fields, repeat fill. Other answers show only the tab they are about, in text or with --output-format json.
+start (reconnect) prints which page ids changed.
 The first connection needs Chrome 144+ with chrome://inspect/#remote-debugging turned on, and the user presses Allow once.
 Run it in the foreground (not bash_async) with a bash timeout of at least 200 seconds: the first connection waits for the user to press Allow in Chrome.
 `)

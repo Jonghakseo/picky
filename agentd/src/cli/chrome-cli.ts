@@ -1,10 +1,11 @@
 import { isAbsolute, resolve as resolvePath } from "node:path";
 import {
   CHROME_BUNDLE_ID, CHROME_COMMANDS, chromeConnectGuidance, ChromeEngineError, DAEMON_COMMANDS, ensureDaemon, isChromeConnectFailure,
-  runEngine, stopForeignDaemon, UPLOAD_COMMAND,
+  pickyDaemonRunning, runEngine, stopForeignDaemon, UPLOAD_COMMAND,
 } from "../features/chrome/engine.js";
 import { DEVICE_CONTROL_MAX_TITLE_LENGTH } from "../features/device-control/schema.js";
 import { DEVICE_EXIT, deviceExitCode, formatDeviceRunResult, sendDeviceRun } from "./device-control-cli.js";
+import { parseWaitArgs, WAIT_HELP, type WaitConditions, waitForPage, WaitUsageError } from "./chrome-wait.js";
 
 export { CHROME_COMMANDS } from "../features/chrome/engine.js";
 
@@ -28,7 +29,6 @@ export { CHROME_COMMANDS } from "../features/chrome/engine.js";
 export const TAB_ACTION_COMMANDS: ReadonlySet<string> = new Set([
   "click", "click_at", "hover", "fill", "type_text", "press_key", "drag", "handle_dialog", "upload_file", "navigate_page",
   "evaluate_script", "emulate", "resize_page", "performance_start_trace", "lighthouse_audit", "execute_webmcp_tool",
-  "execute_3p_developer_tool",
 ]);
 
 /**
@@ -62,9 +62,12 @@ export function chromeErrorExitCode(error: ChromeCommandError): number {
   return error.kind === "input" ? DEVICE_EXIT.inputError : DEVICE_EXIT.stopped;
 }
 
+/** Commands Picky runs itself, on top of the engine's (chrome-wait.ts). Not engine commands, so not in CHROME_COMMANDS. */
+export const PICKY_CHROME_COMMANDS: ReadonlySet<string> = new Set(["wait_for"]);
+
 export interface ChromePlan {
   command: string;
-  kind: "command" | "upload" | "daemon" | "help";
+  kind: "command" | "upload" | "daemon" | "help" | "wait";
   /** Arguments for the engine, with relative upload paths made absolute. */
   args: string[];
   /** The files an upload sends, absolute. */
@@ -73,6 +76,8 @@ export interface ChromePlan {
   query?: string;
   /** The tab the command names (its first argument, when it is a page id). */
   pageId?: string;
+  /** wait_for: what to wait for. */
+  wait?: WaitConditions;
 }
 
 const TAB_LINE = /^(\d+): /;
@@ -251,12 +256,21 @@ export function planChromeCommand(command: string, args: string[], cwd: string =
     if (args.length > 0) throw new ChromeCommandError(`picky chrome ${command} takes no arguments.`);
     return { command, kind: "daemon", args: [], files: [] };
   }
-  if (!CHROME_COMMANDS.has(command)) {
-    throw new ChromeCommandError(`picky chrome does not offer "${command}". Commands: ${[...CHROME_COMMANDS].join(", ")}.`);
+  if (!CHROME_COMMANDS.has(command) && !PICKY_CHROME_COMMANDS.has(command)) {
+    throw new ChromeCommandError(`picky chrome does not offer "${command}". Commands: ${[...CHROME_COMMANDS, ...PICKY_CHROME_COMMANDS].join(", ")}.`);
   }
   const names = args.map(flagName);
   // The engine's own help for the command: it touches no tab, so it checks nothing and starts nothing.
   if (names.includes("help") || names.includes("h")) return { command, kind: "help", args: ["--help"], files: [] };
+  if (command === "wait_for") {
+    try {
+      const { pageId, conditions } = parseWaitArgs(args);
+      return { command, kind: "wait", args: [], files: [], pageId, wait: conditions };
+    } catch (error) {
+      if (error instanceof WaitUsageError) throw new ChromeCommandError(error.message);
+      throw error;
+    }
+  }
   refuseEscapingFlags(args, names);
   const pageId = namedPage(args);
   if (command === "list_pages") {
@@ -267,17 +281,153 @@ export function planChromeCommand(command: string, args: string[], cwd: string =
   return { command, kind: "command", args, files: [], ...(pageId ? { pageId } : {}) };
 }
 
+/**
+ * The engine's CLI gives up on its daemon after 60 s (daemon/client.js). Before Picky turned the page's own
+ * developer tools off, a tab's open alert caused this; anything that still holds the engine's queue does too.
+ */
+const DAEMON_TIMEOUT = /Timeout waiting for daemon response/;
+
+export function daemonTimeoutGuidance(): string {
+  return "Picky's Chrome connection did not answer within 60 seconds, and later commands may wait behind the one that is stuck. "
+    + "A tab may be showing an alert, confirm, or prompt: take_snapshot <pageId> shows it, and handle_dialog <pageId> accept|dismiss answers it. "
+    + "If nothing answers, run picky chrome start to reconnect; it prints which page ids changed.";
+}
+
+/** The selected tab of an answer: the `[selected]` line of its tab section, or `selected: true` in JSON. */
+function selectedPageIn(output: string): string | undefined {
+  try {
+    const pages = (JSON.parse(output) as { pages?: unknown }).pages;
+    if (Array.isArray(pages)) {
+      const selected = pages.find((page: unknown) => typeof page === "object" && page !== null && (page as { selected?: unknown }).selected === true) as { id?: unknown } | undefined;
+      return selected?.id === undefined ? undefined : String(selected.id);
+    }
+  } catch {
+    // Text answer.
+  }
+  for (const line of output.split("\n")) {
+    if (SELECTED_TAB.test(line)) return TAB_LINE.exec(line)?.[1];
+  }
+  return undefined;
+}
+
+/**
+ * The engine reports the dialog of the tab the answer is about without naming it: the named tab for a command on one
+ * tab, the selected tab for list_pages, new_page, select_page, and close_page (whose page id names the closed tab).
+ * Picky adds the page id, so the caller knows where to send handle_dialog.
+ */
+export function nameDialogPage(output: string, plan: Pick<ChromePlan, "command" | "pageId">, rawOutput: string = output): string {
+  const pageId = plan.pageId !== undefined && plan.command !== "close_page" ? plan.pageId : selectedPageIn(rawOutput);
+  if (pageId === undefined) return output;
+  try {
+    const parsed = JSON.parse(output) as unknown;
+    if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+      const dialog = (parsed as { dialog?: unknown }).dialog;
+      if (typeof dialog !== "object" || dialog === null) return output;
+      return `${JSON.stringify({ ...parsed, dialog: { ...dialog, pageId: Number(pageId) } })}\n`;
+    }
+  } catch {
+    // Text answer.
+  }
+  return output.replace(/^# Open dialog\s*$/m, `# Open dialog on page ${pageId}`);
+}
+
+interface ListedTab { id: string; url: string; title: string }
+
+function listedTabs(output: string): ListedTab[] | undefined {
+  try {
+    const pages = (JSON.parse(output) as { pages?: unknown }).pages;
+    if (!Array.isArray(pages)) return undefined;
+    return pages.flatMap((page: unknown) => {
+      if (typeof page !== "object" || page === null) return [];
+      const { id, url, title } = page as { id?: unknown; url?: unknown; title?: unknown };
+      if (typeof id !== "number" && typeof id !== "string") return [];
+      return [{ id: String(id), url: typeof url === "string" ? url : "", title: typeof title === "string" ? title : "" }];
+    });
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Page ids restart at 1 when the daemon restarts (McpContext.js counts them per process), so Picky matches the tabs
+ * from before to the tabs after: the same address and title first, then the same address, each only when exactly one
+ * tab on each side has it. A tab with no single match is left out rather than guessed.
+ */
+export function matchPageIds(before: ListedTab[], after: ListedTab[]): { changed: Array<[string, string]>; unmatched: string[] } {
+  const left = [...before];
+  const free = [...after];
+  const pairs = new Map<string, string>();
+  for (const key of [(tab: ListedTab) => `${tab.url}\u0000${tab.title}`, (tab: ListedTab) => tab.url]) {
+    for (const old of [...left]) {
+      const sameBefore = left.filter((tab) => key(tab) === key(old));
+      const sameAfter = free.filter((tab) => key(tab) === key(old));
+      if (sameBefore.length !== 1 || sameAfter.length !== 1) continue;
+      const match = sameAfter[0] as ListedTab;
+      pairs.set(old.id, match.id);
+      left.splice(left.indexOf(old), 1);
+      free.splice(free.indexOf(match), 1);
+    }
+  }
+  return {
+    changed: before.flatMap((tab) => {
+      const now = pairs.get(tab.id);
+      return now !== undefined && now !== tab.id ? [[tab.id, now] as [string, string]] : [];
+    }),
+    unmatched: left.map((tab) => tab.id),
+  };
+}
+
+/** What `start` tells the caller about page ids. Only ids are printed: the tabs' titles and addresses stay out. */
+export function pageIdReport(before: ListedTab[] | undefined, after: ListedTab[] | undefined): string {
+  if (!before || !after) {
+    return "Page ids restart when Picky reconnects, and Picky could not read the tabs on both sides, so ids from before may now name other tabs. Run list_pages --query to find a tab again.";
+  }
+  const { changed, unmatched } = matchPageIds(before, after);
+  const lines: string[] = [];
+  lines.push(changed.length
+    ? `Page ids changed: ${changed.map(([old, now]) => `${old} -> ${now}`).join(", ")}.`
+    : "Page ids are unchanged.");
+  if (unmatched.length) lines.push(`No single match for ${unmatched.join(", ")} (closed, or several tabs with the same address): run list_pages --query to find them.`);
+  return lines.join("\n");
+}
+
+/** The tabs of Picky's running daemon, or undefined when it is not running, not Picky's, or does not answer in time. */
+async function readTabs(timeoutMs: number): Promise<ListedTab[] | undefined> {
+  if (!(await pickyDaemonRunning())) return undefined;
+  const pages = await runEngine(["list_pages", "--output-format", "json"], { inherit: false, timeoutMs });
+  return pages.code === 0 ? listedTabs(pages.stdout) : undefined;
+}
+
+/** Before reconnecting, a stuck daemon gets this long to list its tabs. */
+const TABS_BEFORE_RESTART_TIMEOUT_MS = 5_000;
+
+async function restartDaemon(): Promise<void> {
+  const before = await readTabs(TABS_BEFORE_RESTART_TIMEOUT_MS);
+  await runEngine(["stop"], { inherit: false });
+  await ensureDaemonOrFail();
+  const after = await readTabs(30_000);
+  process.stdout.write(`Picky's Chrome connection is running.\n${pageIdReport(before, after)}\n`);
+}
+
+async function runWait(plan: ChromePlan): Promise<void> {
+  const pageId = plan.pageId as string;
+  const outcome = await waitForPage(pageId, plan.wait as WaitConditions, {
+    run: (args, timeoutMs) => runEngine(args, { inherit: false, timeoutMs }),
+    pickyDaemonRunning,
+    sleep: (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms)),
+    now: () => Date.now(),
+  });
+  if (await stopForeignDaemon()) {
+    throw new ChromeCommandError("Picky's Chrome connection was lost while waiting. Run list_pages, then wait_for again if it is still needed.", "stopped");
+  }
+  if (outcome.kind === "stopped") throw new ChromeCommandError(outcome.message, "stopped");
+  process.stdout.write(`${outcome.message}\n`);
+}
+
 /** Runs one `picky chrome` command and leaves its exit code for the process to end with. */
 export async function executeChromeCommand(command: string, args: string[]): Promise<void> {
   const plan = planChromeCommand(command, args);
-  if (plan.kind === "help") {
-    process.exitCode = (await runEngine([plan.command, ...plan.args], { inherit: true })).code;
-    return;
-  }
-  if (plan.kind === "daemon" && plan.command !== "start") {
-    process.exitCode = (await runEngine([plan.command], { inherit: true })).code;
-    return;
-  }
+  if (await runWithoutBrowser(plan)) return;
   // Every command that reaches the browser asks the app first, so Picky's turned-off setting, the user's block list,
   // and (with files) the upload path policy stop it. The app never asks the user (design 8.10).
   const check = await sendDeviceRun({ steps: [{
@@ -290,9 +440,7 @@ export async function executeChromeCommand(command: string, args: string[]): Pro
     return;
   }
   if (plan.kind === "daemon") {
-    await runEngine(["stop"], { inherit: false });
-    await ensureDaemonOrFail();
-    process.stdout.write("Picky's Chrome connection is running.\n");
+    await restartDaemon();
     return;
   }
   const { started } = await ensureDaemonOrFail();
@@ -302,6 +450,32 @@ export async function executeChromeCommand(command: string, args: string[]): Pro
       "Picky's Chrome connection was restarted, so page ids from before no longer exist. Run list_pages again.", "stopped",
     );
   }
+  if (plan.kind === "wait") {
+    await runWait(plan);
+    return;
+  }
+  await runEngineCommand(plan);
+}
+
+/** Help, status, and stop touch no tab, so they check nothing and start nothing. True when the plan was one of them. */
+async function runWithoutBrowser(plan: ChromePlan): Promise<boolean> {
+  if (plan.kind === "help" && plan.command === "wait_for") {
+    process.stdout.write(WAIT_HELP);
+    return true;
+  }
+  if (plan.kind === "help") {
+    process.exitCode = (await runEngine([plan.command, ...plan.args], { inherit: true })).code;
+    return true;
+  }
+  if (plan.kind === "daemon" && plan.command !== "start") {
+    process.exitCode = (await runEngine([plan.command], { inherit: true })).code;
+    return true;
+  }
+  return false;
+}
+
+/** An engine command, once the app has allowed it and Picky's daemon runs. */
+async function runEngineCommand(plan: ChromePlan): Promise<void> {
   const answer = await runEngine([plan.command, ...plan.args], { inherit: false });
   const markedTitle = await operatedTabTitle(plan, answer.code);
   if (await stopForeignDaemon()) {
@@ -311,11 +485,13 @@ export async function executeChromeCommand(command: string, args: string[]): Pro
     );
   }
   if (isChromeConnectFailure(answer)) throw new ChromeCommandError(chromeConnectGuidance(), "stopped");
-  process.stdout.write(limitTabs(answer.stdout, {
+  if (answer.code !== 0 && DAEMON_TIMEOUT.test(answer.stderr)) throw new ChromeCommandError(daemonTimeoutGuidance(), "stopped");
+  const limited = limitTabs(answer.stdout, {
     ...(plan.query !== undefined ? { query: plan.query } : {}),
     ...(plan.pageId !== undefined ? { pageId: plan.pageId } : {}),
     everyTab: plan.command === "list_pages" && plan.query === undefined,
-  }));
+  });
+  process.stdout.write(nameDialogPage(limited, plan, answer.stdout));
   if (answer.stderr) process.stderr.write(answer.stderr);
   process.exitCode = answer.code;
   if (markedTitle !== undefined) await markOperatedTab(markedTitle);

@@ -70,11 +70,13 @@ interface EngineScript {
   outputs?: Record<string, string>;
   /** How long a given command waits before it prints, in milliseconds, by command name (a hung engine). */
   delays?: Record<string, number>;
+  /** What a given command prints once Picky has started a daemon (a reconnect), instead of `outputs`. */
+  outputsAfterStart?: Record<string, string>;
 }
 
 /** A stand-in engine that records its arguments and privacy switches, so no real Chrome is touched. */
 async function writeEngine(options: EngineScript): Promise<void> {
-  const config = { statusArgs: options.statusArgs === undefined ? ["--viaCli", ...requiredDaemonSwitches()] : options.statusArgs, startFails: options.startFails ?? false, output: options.output ?? null, after: options.statusArgsAfterCommand ?? null, commandError: options.commandError ?? null, outputs: options.outputs ?? {}, delays: options.delays ?? {} };
+  const config = { statusArgs: options.statusArgs === undefined ? ["--viaCli", ...requiredDaemonSwitches()] : options.statusArgs, startFails: options.startFails ?? false, output: options.output ?? null, after: options.statusArgsAfterCommand ?? null, commandError: options.commandError ?? null, outputs: options.outputs ?? {}, delays: options.delays ?? {}, afterStart: options.outputsAfterStart ?? {} };
   await writeFile(engineScript, `
 import { appendFileSync, existsSync, unlinkSync, writeFileSync } from "node:fs";
 const config = ${JSON.stringify(config)};
@@ -98,6 +100,8 @@ if (args[0] === "status") {
   if (existsSync(flag("started"))) unlinkSync(flag("started"));
   writeFileSync(flag("stopped"), "1");
   console.log("stopped");
+} else if (existsSync(flag("started")) && config.afterStart[args[0]] !== undefined) {
+  console.log(config.afterStart[args[0]]);
 } else if (config.outputs[args[0]] !== undefined) {
   console.log(config.outputs[args[0]]);
 } else {
@@ -393,5 +397,46 @@ describe("picky chrome", () => {
     expect(result.code).toBe(64);
     expect(result.stderr).toContain("does not offer");
     expect(await engineCalls()).toEqual([]);
+  });
+
+  it("names which page ids changed when start reconnects, by id only", async () => {
+    await connectApp("completed");
+    const page = (id: number, url: string, title: string) => ({ id, url, title, selected: false });
+    await writeEngine({
+      outputs: { list_pages: JSON.stringify({ pages: [page(13, "https://pension.example/", "Pension"), page(14, "https://auth.example/", "Auth")] }) },
+      outputsAfterStart: { list_pages: JSON.stringify({ pages: [page(8, "https://pension.example/", "Pension"), page(16, "https://auth.example/", "Auth")] }) },
+    });
+    const result = await runChrome(["start"]);
+    expect(result.code, result.stderr).toBe(0);
+    expect(result.stdout).toContain("Picky's Chrome connection is running.");
+    expect(result.stdout).toContain("Page ids changed: 13 -> 8, 14 -> 16.");
+    expect(result.stdout).not.toContain("pension.example");
+    // The tabs are read from the old daemon before it stops and from the new one after it starts.
+    expect((await engineCalls()).map((call) => call.args[0])).toEqual(["status", "list_pages", "stop", "status", "start", "status", "list_pages"]);
+  });
+
+  it("waits for a tab with wait_for, through read-only engine commands only", async () => {
+    await connectApp("completed");
+    await writeEngine({ outputs: { list_pages: JSON.stringify({ pages: [{ id: 1, url: "https://other.example/", title: "Other", selected: true }] }) } });
+    const closed = await runChrome(["wait_for", "3", "--closed", "--timeout", "5000"]);
+    expect(closed.code, closed.stderr).toBe(0);
+    expect(closed.stdout).toBe("Page 3 closed.\n");
+    await writeEngine({ outputs: {
+      list_pages: JSON.stringify({ pages: [{ id: 3, url: "https://auth.example/", title: "Auth", selected: true }] }),
+      take_snapshot: "# Open dialog\nalert: Verified.\nCall handle_dialog to handle it before continuing.",
+    } });
+    const dialog = await runChrome(["wait_for", "3", "--text", "Done", "--timeout", "5000"]);
+    expect(dialog.code).toBe(1);
+    expect(dialog.stderr).toContain("Page 3 shows a dialog (alert: Verified)");
+    expect((await engineCalls()).every((call) => ["status", "list_pages", "take_snapshot"].includes(call.args[0] ?? ""))).toBe(true);
+  });
+
+  it("explains a daemon that stopped answering instead of passing on the engine's timeout", async () => {
+    await connectApp("completed");
+    await writeEngine({ commandError: "Error: Timeout waiting for daemon response" });
+    const result = await runChrome(["list_pages"]);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("handle_dialog <pageId> accept|dismiss");
+    expect(result.stderr).toContain("picky chrome start");
   });
 });

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { CHROME_COMMANDS, ChromeCommandError, chromeErrorExitCode, limitTabs, limitTabSections, planChromeCommand, TAB_ACTION_COMMANDS, tabTitle } from "./chrome-cli.js";
+import {
+  CHROME_COMMANDS, ChromeCommandError, chromeErrorExitCode, limitTabs, limitTabSections, matchPageIds, nameDialogPage, pageIdReport,
+  planChromeCommand, TAB_ACTION_COMMANDS, tabTitle,
+} from "./chrome-cli.js";
+import { type WaitConditions, type WaitEngine, waitForPage } from "./chrome-wait.js";
 
 // The engine's answer to new_page, close_page, and the like: the command's own text, then every tab (McpResponse.js).
 const AFTER_NEW_PAGE = [
@@ -160,7 +164,7 @@ describe("planChromeCommand", () => {
 
   it("refuses what it does not offer and arguments to start, status, and stop as input mistakes", () => {
     for (const attempt of [
-      () => planChromeCommand("wait_for", ["3", "x"]),
+      () => planChromeCommand("frobnicate", ["3", "x"]),
       () => planChromeCommand("install_extension", ["/tmp/x"]),
       () => planChromeCommand("status", ["--verbose"]),
       () => planChromeCommand("upload_file", ["3", "1_4"]),
@@ -208,5 +212,117 @@ describe("the operated-tab mark", () => {
     expect(tabTitle(answer, "9")).toBeUndefined();
     expect(tabTitle("## Pages\n3: Roadmap (https://example.com/)", "3")).toBeUndefined();
     expect(tabTitle(JSON.stringify({ pages: [{ id: 3, title: "x".repeat(1_500) }] }), "3")?.length).toBe(1_000);
+  });
+});
+
+describe("wait_for", () => {
+  it("is planned by Picky with its conditions, and is not passed to the engine", () => {
+    expect(planChromeCommand("wait_for", ["3", "--text", "Done", "--text=Complete", "--dialog", "--timeout", "180000"])).toMatchObject({
+      kind: "wait", pageId: "3", args: [], wait: { texts: ["Done", "Complete"], dialog: true, closed: false, timeoutMs: 180_000 },
+    });
+    expect(planChromeCommand("wait_for", ["3", "--url", "/result", "--timeout=5000"]).wait).toMatchObject({ url: "/result" });
+    expect(planChromeCommand("wait_for", ["--help"])).toMatchObject({ kind: "help", command: "wait_for" });
+  });
+
+  it("refuses a wait with no timeout, a timeout past 15 minutes, nothing to wait for, or no page id", () => {
+    for (const args of [["3", "--closed"], ["3", "--closed", "--timeout", "900001"], ["3", "--timeout", "1000"], ["--closed", "--timeout", "1000"], ["3", "--closed", "--timeout", "1000", "--bogus"]]) {
+      let caught: unknown;
+      try { planChromeCommand("wait_for", args); } catch (error) { caught = error; }
+      expect(caught, args.join(" ")).toBeInstanceOf(ChromeCommandError);
+      expect(chromeErrorExitCode(caught as ChromeCommandError)).toBe(64);
+    }
+  });
+
+  /** A stand-in for the engine whose tab changes as the polls go by. */
+  function fakeEngine(script: { pages: (poll: number) => Array<{ id: number; url: string }>; snapshot: (poll: number) => { code: number; stdout: string; stderr?: string }; daemonGoneAt?: number }) {
+    let clock = 0;
+    let polls = 0;
+    const commands: string[] = [];
+    const engine: WaitEngine = {
+      async run(args) {
+        commands.push(args[0] ?? "");
+        if (args[0] === "list_pages") {
+          polls += 1;
+          return { code: 0, stdout: JSON.stringify({ pages: script.pages(polls) }), stderr: "" };
+        }
+        const answer = script.snapshot(polls);
+        return { code: answer.code, stdout: answer.stdout, stderr: answer.stderr ?? "" };
+      },
+      async pickyDaemonRunning() { return script.daemonGoneAt === undefined || polls < script.daemonGoneAt; },
+      async sleep(ms) { clock += ms; },
+      now: () => clock,
+    };
+    return { engine, commands, polls: () => polls };
+  }
+  const tab = [{ id: 3, url: "https://auth.example/wait" }];
+  const conditions = (overrides: Partial<WaitConditions>): WaitConditions => ({ texts: [], closed: false, dialog: false, timeoutMs: 60_000, ...overrides });
+
+  it("ends when the text appears, after asking only with read-only commands", async () => {
+    const fake = fakeEngine({ pages: () => tab, snapshot: (poll) => ({ code: 0, stdout: poll < 3 ? "uid=1_0 RootWebArea \"Waiting\"" : "uid=2_0 RootWebArea \"Verified\"" }) });
+    const outcome = await waitForPage("3", conditions({ texts: ["Verified", "Failed"] }), fake.engine);
+    expect(outcome).toEqual({ kind: "met", message: expect.stringContaining('Found "Verified" on page 3') });
+    expect(fake.polls()).toBe(3);
+    // evaluate_script would accept a dialog that opened while it ran; the wait must never answer one.
+    expect(new Set(fake.commands)).toEqual(new Set(["list_pages", "take_snapshot"]));
+  });
+
+  it("ends at a dialog and names it, as what was waited for or as an interruption", async () => {
+    const dialog = { code: 1, stdout: "# Open dialog\nconfirm: Save the new\nratios?.\nCall handle_dialog to handle it before continuing.", stderr: "Error: A dialog is open" };
+    const wanted = await waitForPage("3", conditions({ dialog: true }), fakeEngine({ pages: () => tab, snapshot: () => dialog }).engine);
+    expect(wanted).toEqual({ kind: "met", message: expect.stringContaining("Page 3 shows a dialog (confirm: Save the new\nratios?)") });
+    const interrupted = await waitForPage("3", conditions({ texts: ["Done"] }), fakeEngine({ pages: () => tab, snapshot: () => dialog }).engine);
+    expect(interrupted.kind).toBe("stopped");
+    expect(interrupted.message).toContain("handle_dialog 3");
+  });
+
+  it("ends when the tab closes or its address changes", async () => {
+    const closing = fakeEngine({ pages: (poll) => (poll < 2 ? tab : [{ id: 1, url: "https://other.example/" }]), snapshot: () => ({ code: 0, stdout: "" }) });
+    expect(await waitForPage("3", conditions({ closed: true }), closing.engine)).toEqual({ kind: "met", message: "Page 3 closed." });
+    const gone = fakeEngine({ pages: () => [], snapshot: () => ({ code: 0, stdout: "" }) });
+    expect((await waitForPage("3", conditions({ texts: ["Done"] }), gone.engine)).kind).toBe("stopped");
+    const moving = fakeEngine({ pages: (poll) => [{ id: 3, url: poll < 4 ? "https://auth.example/wait" : "https://auth.example/result?ok=1" }], snapshot: () => ({ code: 0, stdout: "" }) });
+    expect(await waitForPage("3", conditions({ url: "/result" }), moving.engine)).toEqual({ kind: "met", message: "Page 3 is at https://auth.example/result?ok=1" });
+  });
+
+  it("stops at the timeout, and at once when Picky's connection is gone, so the engine cannot start its own", async () => {
+    const never = fakeEngine({ pages: () => tab, snapshot: () => ({ code: 0, stdout: "nothing" }) });
+    const late = await waitForPage("3", conditions({ texts: ["Done"], timeoutMs: 5_000 }), never.engine);
+    expect(late.kind).toBe("stopped");
+    expect(late.message).toContain("Waited 5 s");
+    expect(never.polls()).toBe(6);
+    const lost = fakeEngine({ pages: () => tab, snapshot: () => ({ code: 0, stdout: "" }), daemonGoneAt: 2 });
+    expect((await waitForPage("3", conditions({ texts: ["Done"] }), lost.engine)).message).toContain("stopped while waiting");
+    expect(lost.polls()).toBe(2);
+  });
+});
+
+describe("an open dialog in an answer", () => {
+  const listed = "# Open dialog\nalert: Signed in.\nCall handle_dialog to handle it before continuing.\n## Pages\n1: A (https://a.example/)\n7: Sign-in (https://auth.example/) [selected]";
+
+  it("names the page it is on: the named tab, or the selected one for list_pages and close_page", () => {
+    expect(nameDialogPage(listed, { command: "list_pages" })).toContain("# Open dialog on page 7\nalert: Signed in.");
+    expect(nameDialogPage(listed, { command: "close_page", pageId: "1" })).toContain("# Open dialog on page 7");
+    expect(nameDialogPage("# Open dialog\nconfirm: Save?", { command: "take_snapshot", pageId: "4" })).toContain("# Open dialog on page 4");
+    const json = JSON.parse(nameDialogPage(JSON.stringify({ dialog: { type: "alert", message: "x" }, pages: [{ id: 7, selected: true }] }), { command: "list_pages" })) as { dialog: { pageId: number } };
+    expect(json.dialog.pageId).toBe(7);
+  });
+});
+
+describe("page ids after reconnecting", () => {
+  const tab = (id: number, url: string, title = "") => ({ id: String(id), url, title });
+
+  it("matches each tab by address and title, and leaves out a tab it cannot match to exactly one", () => {
+    const before = [tab(13, "https://pension.example/", "Pension"), tab(14, "https://auth.example/", "Auth"), tab(15, "https://same.example/"), tab(16, "https://same.example/"), tab(17, "https://gone.example/")];
+    const after = [tab(8, "https://pension.example/", "Pension"), tab(16, "https://auth.example/", "Auth (done)"), tab(1, "https://same.example/"), tab(2, "https://same.example/")];
+    expect(matchPageIds(before, after)).toEqual({ changed: [["13", "8"], ["14", "16"]], unmatched: ["15", "16", "17"] });
+    const report = pageIdReport(before, after);
+    expect(report).toContain("Page ids changed: 13 -> 8, 14 -> 16.");
+    expect(report).toContain("No single match for 15, 16, 17");
+    expect(report).not.toContain("pension.example");
+  });
+
+  it("says so when the ids are the same, and when the tabs from before could not be read", () => {
+    expect(pageIdReport([tab(1, "https://a.example/")], [tab(1, "https://a.example/")])).toBe("Page ids are unchanged.");
+    expect(pageIdReport(undefined, [tab(1, "https://a.example/")])).toContain("Run list_pages --query");
   });
 });

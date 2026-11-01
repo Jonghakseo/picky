@@ -3,8 +3,8 @@
 //  Picky
 //
 //  Dashboard sections that summarize other Hub destinations: things waiting
-//  on the user, the next scheduled runs, this week's Pickles, web access, and
-//  the folded getting-started row. Each one links to the page it summarizes.
+//  on the user, the next scheduled runs, the medal highlight, and web access.
+//  Each one links to the page it summarizes.
 //
 
 import SwiftUI
@@ -118,58 +118,28 @@ struct PickyHubDashboardAttentionPresentation: Equatable {
     }
 }
 
-// MARK: - Upcoming runs and this week
+// MARK: - Coming up
 
-struct PickyHubDashboardGlance: View {
+struct PickyHubDashboardUpcomingCard: View {
     let upcoming: [PickyHubDashboardUpcomingRun]
     let now: Date
-    let statistics: PickyHubStatisticsStore.State
-    let week: PickyHubDashboardWeek?
-    let badgeLine: String?
     let onShowCalendar: () -> Void
-    let onShowStatistics: () -> Void
-    let onShowQuickStart: () -> Void
-    let onRetryStatistics: () -> Void
-    @Environment(\.pickyHubContentWidth) private var contentWidth
-    @Environment(\.pickyAppFontScale) private var fontScale
     @Environment(\.locale) private var locale
 
-    /// Two cards side by side need room for a run name next to its time.
-    private var isSideBySide: Bool { contentWidth / fontScale >= 600 }
-
     var body: some View {
-        if isSideBySide {
-            HStack(alignment: .top, spacing: PickyHubTheme.Layout.cardGap) {
-                upcomingCard
-                weekCard
-            }
-            .fixedSize(horizontal: false, vertical: true)
-        } else {
-            VStack(spacing: PickyHubTheme.Layout.cardGap) {
-                upcomingCard
-                weekCard
-            }
-        }
-    }
-
-    private func header(_ title: LocalizedStringKey, systemImage: String, link: PickyL10nKey, action: @escaping () -> Void) -> some View {
-        HStack(spacing: PickyHubTheme.Spacing.related) {
-            Image(systemName: systemImage)
-                .pickyFont(size: 13, weight: .semibold)
-                .foregroundColor(PickyHubTheme.Colors.action)
-                .accessibilityHidden(true)
-            Text(title)
-                .pickyFont(size: PickyHubTheme.Typography.body, weight: .semibold)
-                .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 0)
-            PickyHubTextLink(title: link, action: action)
-        }
-    }
-
-    private var upcomingCard: some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-            header("hub.dashboard.upcoming.title", systemImage: "calendar", link: "hub.dashboard.upcoming.showCalendar", action: onShowCalendar)
+            HStack(spacing: PickyHubTheme.Spacing.related) {
+                Image(systemName: "calendar")
+                    .pickyFont(size: 13, weight: .semibold)
+                    .foregroundColor(PickyHubTheme.Colors.action)
+                    .accessibilityHidden(true)
+                Text("hub.dashboard.upcoming.title")
+                    .pickyFont(size: PickyHubTheme.Typography.body, weight: .semibold)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                PickyHubTextLink(title: "hub.dashboard.upcoming.showCalendar", action: onShowCalendar)
+            }
             if upcoming.isEmpty {
                 Text("hub.dashboard.upcoming.empty")
                     .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
@@ -179,18 +149,17 @@ struct PickyHubDashboardGlance: View {
             } else {
                 Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: PickyHubTheme.Spacing.field, verticalSpacing: 10) {
                     ForEach(upcoming) { run in
-                        upcomingRow(run)
+                        row(run)
                     }
                 }
             }
-            if isSideBySide { Spacer(minLength: 0) }
         }
         .padding(PickyHubTheme.Spacing.cardInset)
-        .frame(maxWidth: .infinity, maxHeight: isSideBySide ? .infinity : nil, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .pickyHubCard()
     }
 
-    private func upcomingRow(_ run: PickyHubDashboardUpcomingRun) -> some View {
+    private func row(_ run: PickyHubDashboardUpcomingRun) -> some View {
         let time = PickyHubDashboardSummaryPolicy.runTime(run.date, now: now, locale: locale)
         let repeatLabel = L10n.t(run.repeats ? "hub.dashboard.upcoming.repeats" : "hub.dashboard.upcoming.once")
         return GridRow {
@@ -214,113 +183,139 @@ struct PickyHubDashboardGlance: View {
         }
         .accessibilityElement(children: .combine)
     }
+}
 
-    private var weekCard: some View {
-        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-            header("hub.dashboard.week.title", systemImage: "chart.bar.fill", link: "hub.dashboard.habit.showStatistics", action: onShowStatistics)
-            weekContent
-            if isSideBySide { Spacer(minLength: 0) }
-        }
-        .padding(PickyHubTheme.Spacing.cardInset)
-        .frame(maxWidth: .infinity, maxHeight: isSideBySide ? .infinity : nil, alignment: .topLeading)
-        .pickyHubCard()
-    }
+// MARK: - Medal highlight
 
-    @ViewBuilder private var weekContent: some View {
-        switch statistics {
-        case .idle, .loading:
-            HStack(spacing: PickyHubTheme.Spacing.related) {
-                ProgressView().controlSize(.small)
-                Text("hub.stats.loading")
-                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
-                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
-            }
-        case .failed(let message):
-            PickyHubInlineStatus(tone: .error, message: message, actionTitle: "hub.common.retry", action: onRetryStatistics)
-        case .loaded(let snapshot):
-            if snapshot.records.isEmpty || week == nil {
-                VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-                    Text("hub.dashboard.work.empty.message")
-                        .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
-                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .pickyHubSelectableText()
-                    PickyHubTextLink(title: "hub.dashboard.work.empty.action", action: onShowQuickStart)
-                }
-            } else if let week {
-                weekSummary(week)
-            }
-        }
-    }
+/// The medal earned this week, or the badge closest to its next medal, drawn
+/// with the same medal disc as the badges tab. Opens the badges tab.
+struct PickyHubDashboardBadgeStrip: View {
+    let board: PickyHubBadgeBoard
+    let onOpen: () -> Void
+    @State private var isHovering = false
 
-    private func weekSummary(_ week: PickyHubDashboardWeek) -> some View {
-        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
-            HStack(alignment: .bottom, spacing: PickyHubTheme.Spacing.group) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\(week.total)")
-                        .pickyFont(size: 28, weight: .semibold)
-                        .monospacedDigit()
-                        .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                    Text("hub.dashboard.week.caption")
-                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+    var body: some View {
+        Button(action: onOpen) {
+            HStack(spacing: PickyHubTheme.Spacing.field) {
+                PickyHubMedalDisc(symbol: highlight.symbol, tier: highlight.tier, size: 44)
+                    .padding(4)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(highlight.eyebrow)
+                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
                         .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if week.currentStreak > 1 {
-                        Text(L10n.t("hub.dashboard.week.streak", week.currentStreak))
-                            .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
-                            .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                    HStack(spacing: PickyHubTheme.Spacing.related) {
+                        Text(highlight.name)
+                            .pickyFont(size: PickyHubTheme.Typography.body, weight: .semibold)
+                            .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let tier = highlight.chipTier {
+                            Text(L10n.t("hub.dashboard.badge.tier", PickyHubBadgePresentation.tierName(tier)))
+                                .pickyFont(size: 11, weight: .semibold)
+                                .foregroundColor(PickyHubMedalStyle.label(tier))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(Capsule(style: .continuous).fill(PickyHubMedalStyle.tint(tier)))
+                                .fixedSize()
+                        }
+                    }
+                    if let rule = highlight.rule {
+                        Text(rule)
+                            .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
+                            .foregroundColor(PickyHubTheme.Colors.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(weekAccessibilityLabel(week)))
-                Spacer(minLength: 0)
-                PickyHubDashboardWeekBars(days: week.days)
+                Spacer(minLength: PickyHubTheme.Spacing.related)
+                if let progress = highlight.progress {
+                    VStack(alignment: .trailing, spacing: 6) {
+                        Text(progress.text)
+                            .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
+                            .monospacedDigit()
+                            .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                        Capsule(style: .continuous)
+                            .fill(PickyHubTheme.Colors.barTrack)
+                            .frame(width: 120, height: 6)
+                            .overlay(alignment: .leading) {
+                                Capsule(style: .continuous)
+                                    .fill(PickyHubMedalStyle.fill(progress.tier))
+                                    .frame(width: max(6, 120 * progress.fraction), height: 6)
+                            }
+                    }
+                    .fixedSize()
+                }
+                Image(systemName: "chevron.right")
+                    .pickyFont(size: 12, weight: .semibold)
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                    .accessibilityHidden(true)
             }
-            if let badgeLine {
-                Text(badgeLine)
-                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
-                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .pickyHubSelectableText()
-            }
+            .padding(.horizontal, PickyHubTheme.Spacing.cardInset)
+            .padding(.vertical, PickyHubTheme.Spacing.field)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(PickyHubPressStyle())
+        .background(
+            RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous)
+                .fill(PickyHubMedalStyle.tint(highlight.tier).opacity(0.55))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous)
+                .stroke(isHovering ? PickyHubTheme.Colors.action : PickyHubMedalStyle.fill(highlight.tier).opacity(0.45), lineWidth: 1)
+        )
+        .onHover { isHovering = $0 }
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(Text("hub.dashboard.badge.open"))
     }
 
-    private func weekAccessibilityLabel(_ week: PickyHubDashboardWeek) -> String {
-        var parts = [L10n.t("hub.dashboard.week.caption"), L10n.t("hub.dashboard.week.accessibility", week.total)]
-        if week.currentStreak > 1 { parts.append(L10n.t("hub.dashboard.week.streak", week.currentStreak)) }
-        return parts.joined(separator: ", ")
-    }
+    private var highlight: PickyHubDashboardBadgeHighlight { PickyHubDashboardBadgeHighlight(board: board) }
 }
 
-/// Seven bars, one per day of the current week. Days still ahead stay empty.
-private struct PickyHubDashboardWeekBars: View {
-    let days: [PickyHubDashboardWeek.Day]
-    @Environment(\.locale) private var locale
-
-    private static let maxBarHeight: CGFloat = 48
-
-    var body: some View {
-        let peak = max(1, days.map(\.count).max() ?? 1)
-        HStack(alignment: .bottom, spacing: 6) {
-            ForEach(days) { day in
-                VStack(spacing: 4) {
-                    RoundedRectangle(cornerRadius: 3, style: .continuous)
-                        .fill(day.count > 0 ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.barTrack)
-                        .frame(width: 14, height: max(4, Self.maxBarHeight * CGFloat(day.count) / CGFloat(peak)))
-                    Text(weekday(day.date))
-                        .pickyFont(size: 10, weight: day.isToday ? .semibold : .regular)
-                        .foregroundColor(day.isToday ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textTertiary)
-                }
-            }
-        }
-        .frame(height: Self.maxBarHeight + 18, alignment: .bottom)
-        .accessibilityHidden(true)
+struct PickyHubDashboardBadgeHighlight: Equatable {
+    struct Progress: Equatable {
+        let text: String
+        let fraction: Double
+        let tier: PickyHubBadgeTier
     }
 
-    private func weekday(_ date: Date) -> String {
-        date.formatted(Date.FormatStyle(locale: locale).weekday(.narrow))
+    let symbol: String
+    /// Medal color of the disc.
+    let tier: PickyHubBadgeTier
+    let eyebrow: String
+    let name: String
+    let chipTier: PickyHubBadgeTier?
+    let rule: String?
+    let progress: Progress?
+
+    init(board: PickyHubBadgeBoard) {
+        if let recent = board.recentlyEarned, let tier = recent.tier {
+            symbol = recent.track.systemImage
+            self.tier = tier
+            eyebrow = L10n.t("hub.dashboard.badge.recent")
+            name = PickyHubBadgePresentation.name(recent.track)
+            chipTier = tier
+            rule = PickyHubBadgePresentation.rule(recent.track, tier: tier)
+            progress = nil
+        } else if let next = board.nextGoal, let tier = next.nextTier {
+            symbol = next.track.systemImage
+            self.tier = tier
+            eyebrow = L10n.t("hub.dashboard.badge.next")
+            name = PickyHubBadgePresentation.name(next.track)
+            chipTier = tier
+            rule = PickyHubBadgePresentation.rule(next.track, tier: tier)
+            progress = Progress(
+                text: PickyHubBadgePresentation.progress(next, toward: tier),
+                fraction: next.fraction,
+                tier: tier
+            )
+        } else {
+            symbol = "trophy.fill"
+            tier = .gold
+            eyebrow = L10n.t("hub.dashboard.badge.recent")
+            name = L10n.t("hub.stats.badges.allEarned")
+            chipTier = nil
+            rule = nil
+            progress = nil
+        }
     }
 }
 
@@ -376,57 +371,5 @@ struct PickyHubDashboardRemoteRow: View {
         case .starting, .stopped: PickyHubTheme.Colors.muted
         case .failed: PickyHubTheme.Colors.danger
         }
-    }
-}
-
-// MARK: - Getting started
-
-struct PickyHubDashboardGettingStartedRow: View {
-    let quickStartCount: Int
-    let uninstalledPluginCount: Int
-    @Binding var isExpanded: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        Button {
-            withAnimation(reduceMotion ? nil : PickyHubTheme.Motion.page) { isExpanded.toggle() }
-        } label: {
-            HStack(spacing: PickyHubTheme.Spacing.field) {
-                Image(systemName: "bolt.fill")
-                    .pickyFont(size: 15, weight: .semibold)
-                    .foregroundColor(PickyHubTheme.Colors.action)
-                    .frame(width: 30)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("hub.dashboard.gettingStarted.title")
-                        .pickyFont(size: PickyHubTheme.Typography.body, weight: .semibold)
-                        .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                    Text(detail)
-                        .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
-                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.down")
-                    .pickyFont(size: 12, weight: .semibold)
-                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                    .rotationEffect(.degrees(isExpanded ? 180 : 0))
-                    .accessibilityHidden(true)
-            }
-            .padding(.horizontal, PickyHubTheme.Spacing.rowHorizontal)
-            .padding(.vertical, PickyHubTheme.Spacing.rowVertical)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PickyHubPressStyle())
-        .pickyHubCard()
-        .accessibilityElement(children: .combine)
-        .accessibilityValue(Text(isExpanded ? "hub.dashboard.gettingStarted.expanded" : "hub.dashboard.gettingStarted.collapsed"))
-    }
-
-    private var detail: String {
-        let quickStarts = L10n.t("hub.dashboard.gettingStarted.quickStarts", quickStartCount)
-        guard uninstalledPluginCount > 0 else { return quickStarts }
-        return "\(quickStarts) · \(L10n.t("hub.dashboard.gettingStarted.plugins", uninstalledPluginCount))"
     }
 }

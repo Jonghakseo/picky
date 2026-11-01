@@ -19242,94 +19242,6 @@
         }
       }
     },
-    "hub.dashboard.week.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This week"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이번 주"
-          }
-        }
-      }
-    },
-    "hub.dashboard.week.caption": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pickles started this week"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이번 주 시작한 Pickle"
-          }
-        }
-      }
-    },
-    "hub.dashboard.week.streak": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%1$lld-day streak"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%1$lld-day streak"
-                }
-              }
-            }
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld일 연속"
-          }
-        }
-      }
-    },
-    "hub.dashboard.week.accessibility": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%1$lld Pickle"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%1$lld Pickles"
-                }
-              }
-            }
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld개"
-          }
-        }
-      }
-    },
     "hub.dashboard.remote.running": {
       "localizations": {
         "en": {
@@ -19410,106 +19322,98 @@
         }
       }
     },
-    "hub.dashboard.gettingStarted.title": {
+    "hub.dashboard.habit.title": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Getting started"
+            "value": "Your days with Picky"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "시작하기"
+            "value": "Picky와 함께한 날"
           }
         }
       }
     },
-    "hub.dashboard.gettingStarted.quickStarts": {
+    "hub.dashboard.work.empty.all": {
       "localizations": {
         "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%1$lld quick start"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%1$lld quick starts"
-                }
-              }
-            }
+          "stringUnit": {
+            "state": "translated",
+            "value": "No records yet"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "빠른 시작 %lld개"
+            "value": "아직 기록이 없어요"
           }
         }
       }
     },
-    "hub.dashboard.gettingStarted.plugins": {
+    "hub.dashboard.badge.recent": {
       "localizations": {
         "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%1$lld recommended plugin not installed"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%1$lld recommended plugins not installed"
-                }
-              }
-            }
+          "stringUnit": {
+            "state": "translated",
+            "value": "New medal"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "설치하지 않은 추천 플러그인 %lld개"
+            "value": "새로 받은 메달"
           }
         }
       }
     },
-    "hub.dashboard.gettingStarted.expanded": {
+    "hub.dashboard.badge.next": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Expanded"
+            "value": "Next medal"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "펼침"
+            "value": "다음 메달"
           }
         }
       }
     },
-    "hub.dashboard.gettingStarted.collapsed": {
+    "hub.dashboard.badge.tier": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Collapsed"
+            "value": "%@ medal"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "접힘"
+            "value": "%@ 메달"
+          }
+        }
+      }
+    },
+    "hub.dashboard.badge.open": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View badges"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "배지 보기"
           }
         }
       }

@@ -33516,6 +33516,108 @@
       },
       "comment": "Remaining share of a plan limit window"
     },
+    "usageLimits.used": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld%% used"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld%% 사용"
+          }
+        }
+      },
+      "comment": "Used share of a plan limit window"
+    },
+    "usageLimits.display": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show limits as"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "한도 표시 기준"
+          }
+        }
+      },
+      "comment": "Accessibility label of the remaining/used picker above plan limit cards"
+    },
+    "usageLimits.display.remaining": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remaining"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "남은 양"
+          }
+        }
+      },
+      "comment": "Plan limits picker: show what is left"
+    },
+    "usageLimits.display.used": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사용량"
+          }
+        }
+      },
+      "comment": "Plan limits picker: show what was used"
+    },
+    "usageLimits.caption.used": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows only subscribed Claude and ChatGPT accounts. Checked every 5 minutes. The tick marks what would be used by now at an even pace until the reset."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "구독 중인 Claude·ChatGPT 계정만 표시하고, 5분마다 새로 확인해요. 세로선은 초기화까지 고르게 썼을 때 지금쯤 썼을 양이에요."
+          }
+        }
+      },
+      "comment": "Plan limits caption while showing used share"
+    },
+    "usageLimits.pace.help.used": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At an even pace until the reset, about %1$lld%% would be used by now."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "초기화까지 고르게 쓰면 지금쯤 약 %1$lld%%를 썼을 거예요."
+          }
+        }
+      },
+      "comment": "Tooltip on the ahead-of-pace label while showing used share"
+    },
     "usageLimits.noData": {
       "localizations": {
         "en": {

@@ -3,9 +3,9 @@
 //  Picky
 //
 //  A single menu bar item for every provider the user pinned in Hub >
-//  Statistics > AI usage. It shows each provider logo with the remaining
-//  session/weekly share, and a click anywhere on it opens plan limits.
-//  The Picky item stays to its left.
+//  Statistics > AI usage. It shows each provider logo with the remaining or
+//  used session/weekly share (the store's display mode), and a click
+//  anywhere on it opens plan limits. The Picky item stays to its left.
 //
 
 import AppKit
@@ -31,6 +31,7 @@ final class PickyUsageStatusItemsController {
         // `update()` reads the new values.
         cancellable = store.$snapshot.map { _ in () }
             .merge(with: store.$pinnedProviders.map { _ in () })
+            .merge(with: store.$displayMode.map { _ in () })
             .receive(on: RunLoop.main)
             .sink { [weak self] in self?.update() }
     }
@@ -50,8 +51,8 @@ final class PickyUsageStatusItemsController {
             didChangeItemSet()
         }
         guard let button = item?.button else { return }
-        button.image = PickyUsageStatusItemRenderer.stripImage(for: providers)
-        let label = providers.map(PickyUsageStatusItemRenderer.accessibilityLabel(for:)).joined(separator: "\n")
+        button.image = PickyUsageStatusItemRenderer.stripImage(for: providers, mode: store.displayMode)
+        let label = providers.map { PickyUsageStatusItemRenderer.accessibilityLabel(for: $0, mode: store.displayMode) }.joined(separator: "\n")
         button.setAccessibilityLabel(label)
         button.toolTip = label
     }
@@ -70,18 +71,18 @@ final class PickyUsageStatusItemsController {
 }
 
 enum PickyUsageStatusItemRenderer {
-    static func accessibilityLabel(for provider: PickyUsageLimitsProvider) -> String {
+    static func accessibilityLabel(for provider: PickyUsageLimitsProvider, mode: PickyUsageLimitDisplayMode) -> String {
         L10n.t(
             "usageLimits.menuBar.accessibility",
             provider.provider.displayName,
-            PickyUsageLimitsPresentation.remainingText(provider.session),
-            PickyUsageLimitsPresentation.remainingText(provider.weekly)
+            PickyUsageLimitsPresentation.valueText(provider.session, mode: mode),
+            PickyUsageLimitsPresentation.valueText(provider.weekly, mode: mode)
         )
     }
 
     /// Pinned providers side by side in one template image (Claude, then ChatGPT).
-    static func stripImage(for providers: [PickyUsageLimitsProvider]) -> NSImage {
-        let parts: [NSImage] = providers.map { Self.image(for: $0) }
+    static func stripImage(for providers: [PickyUsageLimitsProvider], mode: PickyUsageLimitDisplayMode) -> NSImage {
+        let parts: [NSImage] = providers.map { Self.image(for: $0, mode: mode) }
         let gap: CGFloat = 10
         let height = parts.map { $0.size.height }.max() ?? NSStatusBar.system.thickness
         let width = parts.map { $0.size.width }.reduce(0, +) + gap * CGFloat(max(0, parts.count - 1))
@@ -97,19 +98,19 @@ enum PickyUsageStatusItemRenderer {
         return strip
     }
 
-    /// Template image: logo plus the remaining share. Session and weekly stack
+    /// Template image: logo plus the share in `mode`. Session and weekly stack
     /// when both exist; a plan with one window shows that value alone.
-    static func image(for provider: PickyUsageLimitsProvider) -> NSImage {
+    static func image(for provider: PickyUsageLimitsProvider, mode: PickyUsageLimitDisplayMode) -> NSImage {
         let height = max(NSStatusBar.system.thickness, 22)
         let logoSize: CGFloat = 16
         let gap: CGFloat = 4
         let lines: [String]
         let font: NSFont
         if provider.session != nil, provider.weekly != nil {
-            lines = [PickyUsageLimitsPresentation.shortRemainingText(provider.session), PickyUsageLimitsPresentation.shortRemainingText(provider.weekly)]
+            lines = [PickyUsageLimitsPresentation.shortValueText(provider.session, mode: mode), PickyUsageLimitsPresentation.shortValueText(provider.weekly, mode: mode)]
             font = .monospacedDigitSystemFont(ofSize: 9.5, weight: .semibold)
         } else {
-            lines = [PickyUsageLimitsPresentation.shortRemainingText(provider.session ?? provider.weekly)]
+            lines = [PickyUsageLimitsPresentation.shortValueText(provider.session ?? provider.weekly, mode: mode)]
             font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
         }
         let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.black]

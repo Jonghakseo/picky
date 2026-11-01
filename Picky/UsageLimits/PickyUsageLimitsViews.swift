@@ -45,9 +45,20 @@ struct PickyHubUsageLimitsSection: View {
         let providers = store.providers
         if !providers.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .firstTextBaseline) {
+                HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.related) {
                     PickyHubSubsectionTitle(title: "usageLimits.title")
                     Spacer(minLength: PickyHubTheme.Spacing.related)
+                    Picker("usageLimits.display", selection: Binding(
+                        get: { store.displayMode },
+                        set: { store.setDisplayMode($0) }
+                    )) {
+                        Text("usageLimits.display.remaining").tag(PickyUsageLimitDisplayMode.remaining)
+                        Text("usageLimits.display.used").tag(PickyUsageLimitDisplayMode.used)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .fixedSize()
                     PickyHubTextLink(title: "hub.stats.refresh") { store.refresh() }
                         .disabled(store.isRefreshing)
                 }
@@ -61,6 +72,7 @@ struct PickyHubUsageLimitsSection: View {
                             PickyHubUsageLimitCard(
                                 provider: provider,
                                 now: context.date,
+                                mode: store.displayMode,
                                 isPinned: Binding(
                                     get: { store.isPinned(provider.provider) },
                                     set: { store.setPinned($0, for: provider.provider) }
@@ -69,7 +81,7 @@ struct PickyHubUsageLimitsSection: View {
                         }
                     }
                 }
-                Text("usageLimits.caption")
+                Text(store.displayMode == .used ? "usageLimits.caption.used" : "usageLimits.caption")
                     .pickyFont(size: PickyHubTheme.Typography.caption)
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -83,13 +95,14 @@ struct PickyHubUsageLimitsSection: View {
 struct PickyHubUsageLimitCard: View {
     let provider: PickyUsageLimitsProvider
     let now: Date
+    let mode: PickyUsageLimitDisplayMode
     @Binding var isPinned: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
             header
-            PickyHubUsageLimitRow(title: "usageLimits.session", window: provider.session, kind: .session, now: now, dimmed: provider.isStale)
-            PickyHubUsageLimitRow(title: "usageLimits.weekly", window: provider.weekly, kind: .weekly, now: now, dimmed: provider.isStale)
+            PickyHubUsageLimitRow(title: "usageLimits.session", window: provider.session, kind: .session, now: now, mode: mode, dimmed: provider.isStale)
+            PickyHubUsageLimitRow(title: "usageLimits.weekly", window: provider.weekly, kind: .weekly, now: now, mode: mode, dimmed: provider.isStale)
             if provider.isStale {
                 Text(provider.checkedAt == nil ? "usageLimits.error.unavailable" : "usageLimits.error.stale")
                     .pickyFont(size: PickyHubTheme.Typography.caption)
@@ -181,6 +194,7 @@ struct PickyHubUsageLimitRow: View {
     let window: PickyUsageLimitWindow?
     let kind: PickyUsageLimitWindowKind
     let now: Date
+    let mode: PickyUsageLimitDisplayMode
     let dimmed: Bool
 
     var body: some View {
@@ -192,24 +206,24 @@ struct PickyHubUsageLimitRow: View {
                 .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
                 .foregroundColor(PickyHubTheme.Colors.textPrimary)
             PickyUsageLimitBar(
-                fraction: window?.remainingFraction,
+                fraction: window?.displayFraction(mode),
                 fill: Self.barColor(tone),
                 track: PickyHubTheme.Colors.barTrack,
-                marker: pace?.expectedRemainingFraction,
+                marker: PickyUsageLimitsPresentation.paceMarker(pace, mode: mode),
                 markerColor: PickyHubTheme.Colors.textPrimary.opacity(0.55)
             )
                 .frame(height: 6)
             HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.related) {
-                Text(verbatim: PickyUsageLimitsPresentation.remainingText(window))
+                Text(verbatim: PickyUsageLimitsPresentation.valueText(window, mode: mode))
                     .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
                     .monospacedDigit()
                     .foregroundColor(Self.textColor(tone))
-                if pace?.isAhead == true {
+                if let pace, pace.isAhead {
                     Text("usageLimits.pace.ahead")
                         .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
                         .foregroundColor(DS.Colors.warningText)
                         .lineLimit(1)
-                        .help(L10n.t("usageLimits.pace.help", Int(((pace?.expectedRemainingFraction ?? 0) * 100).rounded())))
+                        .help(PickyUsageLimitsPresentation.paceHelp(pace, mode: mode))
                 }
                 Spacer(minLength: PickyHubTheme.Spacing.related)
                 Text(verbatim: PickyUsageLimitsPresentation.resetText(window, now: now))
@@ -242,11 +256,11 @@ struct PickyHubUsageLimitRow: View {
 }
 
 struct PickyUsageLimitBar: View {
-    /// Remaining share; `nil` draws an empty track.
+    /// Filled share in the current display mode; `nil` draws an empty track.
     let fraction: Double?
     let fill: Color
     let track: Color
-    /// Even-pace remaining share, drawn as a thin tick across the bar.
+    /// Even-pace share in the same mode, drawn as a thin tick across the bar.
     var marker: Double? = nil
     var markerColor: Color = .clear
 
@@ -324,8 +338,8 @@ struct PickyHUDUsageLimitsSection: View {
                             .foregroundColor(DS.Colors.textTertiary)
                             .lineLimit(1)
                     }
-                    row("usageLimits.session", provider.session, now: context.date)
-                    row("usageLimits.weekly", provider.weekly, now: context.date)
+                    row("usageLimits.session", provider.session, mode: store.displayMode, now: context.date)
+                    row("usageLimits.weekly", provider.weekly, mode: store.displayMode, now: context.date)
                     HStack(alignment: .firstTextBaseline) {
                         Text("usageLimits.resets.title")
                             .font(PickyHUDTypography.status)
@@ -359,7 +373,7 @@ struct PickyHUDUsageLimitsSection: View {
         }
     }
 
-    private func row(_ title: LocalizedStringKey, _ window: PickyUsageLimitWindow?, now: Date) -> some View {
+    private func row(_ title: LocalizedStringKey, _ window: PickyUsageLimitWindow?, mode: PickyUsageLimitDisplayMode, now: Date) -> some View {
         let tone = PickyUsageLimitTone(window: window)
         return VStack(alignment: .leading, spacing: DS.Spacing.space1) {
             HStack(alignment: .firstTextBaseline) {
@@ -367,11 +381,11 @@ struct PickyHUDUsageLimitsSection: View {
                     .font(PickyHUDTypography.status)
                     .foregroundColor(DS.Colors.textSecondary)
                 Spacer(minLength: DS.Spacing.space1)
-                Text(verbatim: PickyUsageLimitsPresentation.remainingText(window))
+                Text(verbatim: PickyUsageLimitsPresentation.valueText(window, mode: mode))
                     .font(PickyHUDTypography.metaMonospacedSemibold)
                     .foregroundColor(Self.textColor(tone))
             }
-            PickyUsageLimitBar(fraction: window?.remainingFraction, fill: Self.barColor(tone), track: DS.Colors.surface2.opacity(0.85))
+            PickyUsageLimitBar(fraction: window?.displayFraction(mode), fill: Self.barColor(tone), track: DS.Colors.surface2.opacity(0.85))
                 .frame(height: DS.Spacing.space1)
             Text(verbatim: PickyUsageLimitsPresentation.resetText(window, now: now))
                 .font(PickyHUDTypography.meta)

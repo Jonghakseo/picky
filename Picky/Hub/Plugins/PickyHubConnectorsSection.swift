@@ -355,7 +355,7 @@ struct PickyHubGoogleConnectDialog: View {
                 .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
                 .foregroundColor(PickyHubTheme.Colors.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 8)
+                .padding(.top, DS.Spacing.space2)
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(PickyGoogleService.allCases) { service in
                     Toggle(isOn: binding(for: service)) {
@@ -406,7 +406,7 @@ struct PickyHubGoogleConnectDialog: View {
             .buttonStyle(.plain)
             .accessibilityAddTraits(.isLink)
         }
-        .padding(12)
+        .padding(DS.Spacing.space3)
         .frame(maxWidth: .infinity, alignment: .leading)
         .pickyHubCard(radius: PickyHubTheme.Radius.control, fill: PickyHubTheme.Colors.surface)
     }

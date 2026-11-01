@@ -88,12 +88,12 @@ export class ConnectorsService {
   }
 
   async list(): Promise<ConnectorStatus[]> {
-    const [notion, google] = await Promise.all([this.notionStatus(), this.options.google.account.status()]);
+    const [notion, google] = await Promise.all([this.notionStatus(), this.googleStatus()]);
     return [this.whileConnecting(notion), this.whileConnecting(google)];
   }
 
   async status(connectorId: ConnectorId): Promise<ConnectorStatus> {
-    return connectorId === "notion" ? this.whileConnecting(await this.notionStatus()) : this.whileConnecting(await this.options.google.account.status());
+    return connectorId === "notion" ? this.whileConnecting(await this.notionStatus()) : this.whileConnecting(await this.googleStatus());
   }
 
   /**
@@ -156,10 +156,24 @@ export class ConnectorsService {
     return this.options.google.account.getAccess(request);
   }
 
-  async googleAccessState(): Promise<{ state: ConnectorState; grantedServices: GoogleService[] }> {
+  async googleAccessState(): Promise<{ state: ConnectorState; grantedServices: GoogleService[]; confirmGmail: boolean }> {
     const status = await this.options.google.account.status();
     const usable = status.state === "connected" || status.state === "partial";
-    return { state: status.state, grantedServices: usable ? (status.grantedServices ?? []).filter(isGoogleService) : [] };
+    return {
+      state: status.state,
+      grantedServices: usable ? (status.grantedServices ?? []).filter(isGoogleService) : [],
+      confirmGmail: this.options.memory.googleConfirmGmail(),
+    };
+  }
+
+  /** The user's choice to be asked before each Gmail action. Kept across disconnects. */
+  setGoogleConfirmGmail(value: boolean): void {
+    this.options.memory.setGoogleConfirmGmail(value);
+    this.hooks?.changed("google");
+  }
+
+  private async googleStatus(): Promise<ConnectorStatus> {
+    return { ...(await this.options.google.account.status()), confirmGmail: this.options.memory.googleConfirmGmail() };
   }
 
   // Notion -------------------------------------------------------------------------------------------------------

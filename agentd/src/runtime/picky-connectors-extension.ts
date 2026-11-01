@@ -6,8 +6,9 @@
  * newly connected service appears on the next turn; a disconnected one stops working at once and its tool
  * disappears on the next reload.
  *
- * Gmail tools ask the user on every call. The question goes through Picky's own `askUserQuestion` dialog,
- * the one the main agent's overlay can show; a session without any dialog surface is refused, never allowed.
+ * Gmail tools ask the user before each call when the user turned that on in Hub (off by default). The question
+ * goes through Picky's own `askUserQuestion` dialog, the one the main agent's overlay can show; a session without
+ * any dialog surface is refused, never allowed. A lookup that fails refuses the call without contacting Google.
  */
 import { defineTool, type ExtensionAPI, type ExtensionContext, type InlineExtension, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import type { ConnectorsAccess } from "../features/connectors/access.js";
@@ -58,15 +59,18 @@ function toTool(spec: GoogleToolSpec, access: ConnectorsAccess, api: GoogleApi):
     execute: async (_toolCallId, params, signal, _onUpdate, ctx) => {
       // A failed lookup is not an answer: it must not send the user to Hub to connect something that may be connected.
       let granted: GoogleService[];
+      let confirmGmail: boolean;
       try {
-        granted = await access.grantedGoogleServices();
+        ({ grantedServices: granted, confirmGmail } = await access.googleAccess());
       } catch {
         throw new Error("Could not check the Google connection right now. Try again in a moment.");
       }
       if (!granted.includes(spec.service)) {
         throw new Error(`Google ${spec.service} is not connected. The user can connect it in Picky's Hub under Plugins, Services.`);
       }
-      if (spec.confirmation && !(await askUserToAllow(ctx, spec.confirmation(params), signal))) {
+      // Only Gmail tools carry a confirmation. Whether to ask is the user's setting.
+      const mustAsk = spec.confirmation && (spec.service !== "gmail" || confirmGmail);
+      if (spec.confirmation && mustAsk && !(await askUserToAllow(ctx, spec.confirmation(params), signal))) {
         return { content: [{ type: "text" as const, text: "The user did not allow this action, so it was not run." }], details: { allowed: false } };
       }
       try {

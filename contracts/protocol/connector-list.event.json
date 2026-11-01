@@ -23,7 +23,8 @@
         "calendar",
         "docs",
         "gmail"
-      ]
+      ],
+      "confirmGmail": true
     }
   ]
 }

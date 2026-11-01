@@ -137,6 +137,21 @@ final class PickyHubConnectorsViewModel: ObservableObject {
         await refresh()
     }
 
+    /// Turns the Gmail confirmation on or off. The switch moves at once; a failure puts it back and says so on the card.
+    func setGmailConfirmation(_ isOn: Bool) async {
+        guard let index = connectors.firstIndex(where: { $0.id == .google }) else { return }
+        let previous = connectors[index].confirmGmail
+        errors[.google] = nil
+        connectors[index].confirmGmail = isOn
+        switch await PickyConnectorClient.setGmailConfirmation(isOn, client: client) {
+        case .success:
+            await refresh()
+        case .failure(let failure):
+            if let current = connectors.firstIndex(where: { $0.id == .google }) { connectors[current].confirmGmail = previous }
+            errors[.google] = L10n.t("hub.connectors.error.confirmGmail", Self.message(for: failure)).trimmingCharacters(in: .whitespaces)
+        }
+    }
+
     /// Notion's tools are the tools of its MCP server, which Pi lists by the server's URL.
     func notionServer() async -> PickyMcpServer? {
         guard case .success(let listing) = await PickyMcpServerClient.list(client: client) else {

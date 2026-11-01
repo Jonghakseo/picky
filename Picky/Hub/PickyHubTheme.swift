@@ -51,10 +51,6 @@ enum PickyHubTheme {
         static let badgeText = Color(light: Color(hex: "#595959"), dark: Color(hex: "#B8BDC4"))
         /// Chart bar track.
         static let barTrack = Color(light: Color(hex: "#E6E9F2"), dark: Color(hex: "#2B3038"))
-        /// X brand button fill.
-        static let xBrand = Color(light: Color(hex: "#131419"), dark: Color(hex: "#F1F2F4"))
-        static let xBrandForeground = Color(light: .white, dark: Color(hex: "#131419"))
-        static let linkedInBrand = Color(hex: "#0A79B9")
     }
 
     enum Typography {

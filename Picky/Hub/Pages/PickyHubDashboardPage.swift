@@ -23,6 +23,9 @@ struct PickyHubDashboardPage: View {
     @State private var guideFrames: [Int: CGRect] = [:]
     @State private var guideViewportWidth: CGFloat = 0
     @State private var shareFeedback: String?
+    /// Nil until the user opens or closes the row; until then the record count decides.
+    @State private var gettingStartedExpanded: Bool?
+    @StateObject private var summary: PickyHubDashboardSummaryStore
     @FocusState private var focusedDashboardControl: String?
 
     init(dependencies: PickyHubDependencies) {
@@ -30,6 +33,7 @@ struct PickyHubDashboardPage: View {
         _permissions = ObservedObject(wrappedValue: dependencies.permissions)
         _mainConversation = ObservedObject(wrappedValue: dependencies.companionManager.mainConversation)
         _identity = ObservedObject(wrappedValue: dependencies.mainAgentIdentity)
+        _summary = StateObject(wrappedValue: PickyHubDashboardSummaryStore(dependencies: dependencies))
     }
 
     private var needsPrerequisitesCard: Bool {
@@ -65,17 +69,34 @@ struct PickyHubDashboardPage: View {
                     PickyHubLoginItemFirstRunCard(controller: loginItemController, permissionsGranted: permissions.allGranted)
                 }
 
-                activityHabitSection
-                    .padding(.top, PickyHubTheme.Layout.sectionSpacing)
+                if !summary.attention.isEmpty {
+                    PickyHubDashboardAttentionCard(
+                        items: summary.attention,
+                        mainAgentName: identity.displayName,
+                        onAction: openAttention
+                    )
+                    .padding(.top, PickyHubTheme.Spacing.field)
+                }
+
+                glance
+                    .padding(.top, PickyHubTheme.Spacing.field)
                 guidesSection
                     .padding(.top, PickyHubTheme.Layout.sectionSpacing)
-                quickStartSection
+
+                if let remoteAccess = dependencies.remoteAccess {
+                    PickyHubDashboardRemoteRow(controller: remoteAccess) {
+                        navigator.select(.remote)
+                    }
+                }
+
+                gettingStartedSection
                     .padding(.top, PickyHubTheme.Layout.sectionSpacing)
-                pluginsSection
-                    .padding(.top, PickyHubTheme.Layout.sectionSpacing)
-                shareSection
-                    .padding(.top, PickyHubTheme.Layout.sectionSpacing)
+                shareRow
+                    .padding(.top, PickyHubTheme.Spacing.group)
             }
+        }
+        .pickyHubTaskWhileActive(.dashboard) {
+            await summary.refreshWhileActive()
         }
         .onAppear {
             statisticsStore.refreshIfNeeded()
@@ -94,7 +115,19 @@ struct PickyHubDashboardPage: View {
     }
 
     private var greetingCard: some View {
-        let greeting = PickyHubDashboardPresentation.greeting(date: Date(), locale: LocaleManager.shared.effectiveLocale)
+        let now = Date()
+        let locale = LocaleManager.shared.effectiveLocale
+        let base = PickyHubDashboardPresentation.greeting(date: now, locale: locale)
+        let todayCount = statisticsStore.state.snapshot.map {
+            PickyHubDashboardSummaryPolicy.week(records: $0.records, now: now).todayCount
+        } ?? 0
+        let subtitle = PickyHubDashboardSummaryPolicy.greetingSummary(
+            todayCount: todayCount,
+            attentionCount: summary.attention.count,
+            nextRun: PickyHubDashboardSummaryPolicy.upcoming(jobs: summary.jobs, now: now, limit: 1).first,
+            nextRunTime: { PickyHubDashboardSummaryPolicy.runTime($0, now: now, locale: locale) }
+        )
+        let greeting = PickyHubDashboardPresentation.Greeting(title: base.title, subtitle: subtitle ?? base.subtitle)
         return HStack(spacing: PickyHubTheme.Spacing.field) {
             Image("PickyHubSymbol")
                 .resizable()
@@ -192,51 +225,80 @@ struct PickyHubDashboardPage: View {
         }
     }
 
-    private var activityHabitSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            PickyHubSectionHeading(
-                systemImage: "calendar",
-                title: "hub.dashboard.habit.title",
-                linkTitle: "hub.dashboard.habit.showStatistics"
-            ) {
-                navigator.showStatistics(tab: .rhythm)
+    private var glance: some View {
+        let now = Date()
+        let week = statisticsStore.state.snapshot.flatMap { snapshot in
+            snapshot.records.isEmpty ? nil : PickyHubDashboardSummaryPolicy.week(records: snapshot.records, now: now)
+        }
+        return PickyHubDashboardGlance(
+            upcoming: PickyHubDashboardSummaryPolicy.upcoming(jobs: summary.jobs, now: now),
+            now: now,
+            statistics: statisticsStore.state,
+            week: week,
+            badgeLine: week == nil ? nil : badgeLine,
+            onShowCalendar: { navigator.select(.calendar) },
+            onShowStatistics: { navigator.showStatistics(tab: .rhythm) },
+            onShowQuickStart: { navigator.select(.quickStart) },
+            onRetryStatistics: { statisticsStore.refresh() }
+        )
+    }
+
+    /// A medal earned this week, or the badge closest to its next medal.
+    private var badgeLine: String? {
+        let board = statisticsStore.badgeBoard
+        if let recent = board.recentlyEarned, let tier = recent.tier {
+            return L10n.t("hub.stats.badges.recentMedal", PickyHubBadgePresentation.name(recent.track, tier: tier))
+        }
+        guard let next = board.nextGoal, let tier = next.nextTier else { return nil }
+        return L10n.t(
+            "hub.stats.badges.next.detail",
+            PickyHubBadgePresentation.name(next.track, tier: tier),
+            PickyHubBadgePresentation.progress(next, toward: tier)
+        )
+    }
+
+    private func openAttention(_ item: PickyHubDashboardAttention) {
+        switch item {
+        case .questions(_, let latest):
+            switch latest.owner {
+            case .pickle(let id, _):
+                let opener = dependencies.pickleOpener
+                if opener.canOpen(id) { opener.open(id) } else { navigator.showConversation() }
+            case .mainAgent:
+                navigator.showConversation()
             }
-            switch statisticsStore.state {
-            case .idle, .loading:
-                PickyHubLoadingRow(message: "hub.stats.loading")
-            case .failed(let message):
-                PickyHubInlineStatus(tone: .error, message: message, actionTitle: "hub.common.retry") {
-                    statisticsStore.refresh()
-                }
-                .padding(PickyHubTheme.Spacing.cardInset)
-                .pickyHubCard()
-            case .loaded(let snapshot):
-                if snapshot.records.isEmpty {
-                    dashboardEmptyWorkCard
-                } else {
-                    PickyHubActivityHabitView(records: snapshot.records)
-                }
-            }
+        case .blockedJobs:
+            navigator.select(.calendar)
+        case .memoryReview:
+            navigator.showPlugins(tab: .memory)
+        case .connectorNeedsSignIn:
+            navigator.showPlugins(tab: .services)
         }
     }
 
-    private var dashboardEmptyWorkCard: some View {
-        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-            Text("hub.dashboard.work.empty.all")
-                .pickyFont(size: PickyHubTheme.Typography.greetingTitle, weight: .semibold)
-                .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                .pickyHubSelectableText()
-            Text("hub.dashboard.work.empty.message")
-                .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
-                .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                .pickyHubSelectableText()
-            PickyHubTextLink(title: "hub.dashboard.work.empty.action") {
-                navigator.select(.quickStart)
+    private var isGettingStartedExpanded: Bool {
+        gettingStartedExpanded ?? !PickyHubDashboardSummaryPolicy.startsGettingStartedFolded(
+            recordCount: statisticsStore.state.snapshot?.records.count
+        )
+    }
+
+    private var gettingStartedSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PickyHubDashboardGettingStartedRow(
+                quickStartCount: PickyHubQuickStartWorkflow.all.count,
+                uninstalledPluginCount: pluginCatalog.recommended.filter { !$0.isInstalled }.count,
+                isExpanded: Binding(
+                    get: { isGettingStartedExpanded },
+                    set: { gettingStartedExpanded = $0 }
+                )
+            )
+            if isGettingStartedExpanded {
+                quickStartSection
+                    .padding(.top, PickyHubTheme.Layout.sectionSpacing)
+                pluginsSection
+                    .padding(.top, PickyHubTheme.Layout.sectionSpacing)
             }
         }
-        .padding(PickyHubTheme.Spacing.cardInset)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .pickyHubCard(radius: PickyHubTheme.Radius.card)
     }
 
     private var guidesSection: some View {
@@ -449,20 +511,22 @@ struct PickyHubDashboardPage: View {
         }
     }
 
-    private var shareSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            PickyHubSectionHeading(
-                systemImage: "square.and.arrow.up",
-                title: "hub.dashboard.share.title"
-            )
+    private var shareRow: some View {
+        HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.related) {
+            Image(systemName: "square.and.arrow.up")
+                .pickyFont(size: 12, weight: .medium)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                .accessibilityHidden(true)
             Text("hub.dashboard.share.message")
-                .pickyFont(size: PickyHubTheme.Typography.body, weight: .regular)
-                .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                .frame(maxWidth: 320, alignment: .leading)
+                .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
                 .pickyHubSelectableText()
-                .padding(.top, PickyHubTheme.Spacing.field)
-            HStack(spacing: PickyHubTheme.Spacing.related) {
-                PickyHubIconCircleButton(systemImage: "doc.on.doc", accessibilityLabel: "hub.dashboard.share.copy") {
+            if let shareFeedback {
+                PickyHubInlineStatus(tone: .success, message: shareFeedback)
+                    .fixedSize()
+            } else {
+                PickyHubTextLink(title: "hub.dashboard.share.copy") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(PickyHubShareLinks.homepage.absoluteString, forType: .string)
                     shareFeedback = L10n.t("hub.dashboard.share.copied")
@@ -471,32 +535,8 @@ struct PickyHubDashboardPage: View {
                         shareFeedback = nil
                     }
                 }
-                PickyHubIconCircleButton(
-                    systemImage: "xmark",
-                    accessibilityLabel: "hub.dashboard.share.x",
-                    fill: PickyHubTheme.Colors.xBrand,
-                    foreground: PickyHubTheme.Colors.xBrandForeground,
-                    border: PickyHubTheme.Colors.xBrand,
-                    hoverForeground: PickyHubTheme.Colors.xBrandForeground
-                ) {
-                    NSWorkspace.shared.open(PickyHubShareLinks.x)
-                }
-                PickyHubIconCircleButton(
-                    accessibilityLabel: "hub.dashboard.share.linkedIn",
-                    textSymbol: "in",
-                    fill: PickyHubTheme.Colors.linkedInBrand,
-                    foreground: PickyHubTheme.Colors.textOnAction,
-                    border: PickyHubTheme.Colors.linkedInBrand,
-                    hoverForeground: PickyHubTheme.Colors.textOnAction
-                ) {
-                    NSWorkspace.shared.open(PickyHubShareLinks.linkedIn)
-                }
             }
-            .padding(.top, PickyHubTheme.Spacing.field)
-            if let shareFeedback {
-                PickyHubInlineStatus(tone: .success, message: shareFeedback)
-                    .padding(.top, PickyHubTheme.Spacing.related)
-            }
+            Spacer(minLength: 0)
         }
     }
 
@@ -705,14 +745,6 @@ enum PickyHubDashboardPresentation {
 
 enum PickyHubShareLinks {
     static let homepage = URL(string: "https://picky.day")!
-    static let x = shareURL(base: "https://twitter.com/intent/tweet", items: [URLQueryItem(name: "text", value: "Picky")])
-    static let linkedIn = shareURL(base: "https://www.linkedin.com/sharing/share-offsite/", items: [])
-
-    private static func shareURL(base: String, items: [URLQueryItem]) -> URL {
-        var components = URLComponents(string: base)!
-        components.queryItems = items + [URLQueryItem(name: "url", value: homepage.absoluteString)]
-        return components.url!
-    }
 }
 
 /// Which guide cards are fully on screen, from their frames in the carousel

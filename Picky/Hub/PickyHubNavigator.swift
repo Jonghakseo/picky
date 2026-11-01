@@ -37,6 +37,12 @@ enum PickyHubSettingsGroup: String, CaseIterable, Identifiable {
     }
 }
 
+/// Plugins page tabs other pages can open directly.
+enum PickyHubPluginsTab: Equatable {
+    case services
+    case memory
+}
+
 enum PickyHubStatisticsTab: String, CaseIterable, Identifiable {
     case rhythm
     case badges
@@ -154,6 +160,8 @@ final class PickyHubNavigator: ObservableObject {
     @Published var pendingStatisticsAnchor: PickyHubStatisticsAnchor?
 
     @Published private(set) var pendingConversationReplyDate: Date?
+    /// One-shot tab request consumed by the Plugins page.
+    @Published var pendingPluginsTab: PickyHubPluginsTab?
 
     func showConversation(replyDate: Date? = nil) {
         pendingConversationReplyDate = replyDate
@@ -179,6 +187,11 @@ final class PickyHubNavigator: ObservableObject {
         pendingStatisticsTab = tab
         pendingStatisticsAnchor = anchor
         selectedPage = .statistics
+    }
+
+    func showPlugins(tab: PickyHubPluginsTab) {
+        pendingPluginsTab = tab
+        selectedPage = .plugins
     }
 
     func showSettings(group: PickyHubSettingsGroup, leaf: PickyHubSettingsLeaf? = nil) {

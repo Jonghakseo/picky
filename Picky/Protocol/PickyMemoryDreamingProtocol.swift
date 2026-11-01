@@ -85,7 +85,7 @@ struct PickyMemoryDreamingState: Codable, Equatable {
     var paused: Bool? = nil
 }
 
-struct PickyMemoryDreamingStateEvent: Decodable, Equatable {
+nonisolated struct PickyMemoryDreamingStateEvent: Decodable, Equatable {
     /// Nil on a broadcast that no command asked for.
     let commandId: String?
     let ok: Bool

@@ -8,7 +8,7 @@ enum PickyToolHistoryDetailStatus: String, Codable, Equatable, Sendable {
     case ready, pending, unavailable, sourceChanged, unsupported
 }
 
-struct PickyToolHistoryDetailResult: Decodable, Equatable, Sendable {
+nonisolated struct PickyToolHistoryDetailResult: Decodable, Equatable, Sendable {
     let sessionId: String
     let requestId: String
     let toolCallId: String

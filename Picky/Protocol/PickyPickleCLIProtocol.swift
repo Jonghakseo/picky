@@ -28,7 +28,7 @@ struct PickyCliCallerContext: Codable, Equatable {
 /// `revision` is read out of the same payload separately because
 /// `PickyAgentSession` deliberately does not model the projection revision:
 /// the app tracks that per session store, not per decoded summary.
-struct PickyPickleSessionUpdatedPayload: Decodable, Equatable {
+nonisolated struct PickyPickleSessionUpdatedPayload: Decodable, Equatable {
     let commandId: String
     let session: PickyAgentSession
     let revision: Int?
@@ -53,7 +53,7 @@ enum PickyPickleCLIAction: String, Codable, Equatable {
 /// The Host's notice that a Pickle finished and its macOS channel is on (`pickleCompletionNotice`).
 /// The Host decided the channel and de-duplicated the completion; the app decides whether to show the
 /// banner, because only it knows whether the Pickle's card is open.
-struct PickyCompletionNotice: Decodable, Equatable {
+nonisolated struct PickyCompletionNotice: Decodable, Equatable {
     let completionId: String
     let sessionId: String
     let title: String

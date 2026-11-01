@@ -16,7 +16,7 @@ import Foundation
 
 /// The Host's lists. `seeded` is false until the app hands over its own copy.
 /// `commandId` names the command this answers, also when it changed nothing.
-struct PickyPickleFoldersSnapshot: Decodable, Equatable {
+nonisolated struct PickyPickleFoldersSnapshot: Decodable, Equatable {
     let revision: Int
     let seeded: Bool
     /// In the order the user gave them.

@@ -13,7 +13,7 @@ enum PickySettingsRequestAction: String, Decodable, Equatable {
     case set
 }
 
-struct PickySettingsRequest: Decodable, Equatable {
+nonisolated struct PickySettingsRequest: Decodable, Equatable {
     let requestId: String
     let action: PickySettingsRequestAction
     let key: String?

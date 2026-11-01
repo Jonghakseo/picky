@@ -165,7 +165,7 @@ enum PickySessionProjectionMutation: Decodable, Equatable {
     }
 }
 
-struct PickySessionProjectionTransaction: Decodable, Equatable {
+nonisolated struct PickySessionProjectionTransaction: Decodable, Equatable {
     let sessionId: String
     let epoch: String
     let baseRevision: Int
@@ -195,7 +195,7 @@ struct PickySessionProjectionTransaction: Decodable, Equatable {
     }
 }
 
-struct PickySessionProjectionBootstrapComplete: Decodable, Equatable {
+nonisolated struct PickySessionProjectionBootstrapComplete: Decodable, Equatable {
     let epoch: String
     let bootstrapId: String
     let sessionIds: [String]
@@ -220,7 +220,7 @@ struct PickySessionProjectionBootstrapComplete: Decodable, Equatable {
     }
 }
 
-struct PickySessionProjectionSnapshot: Decodable, Equatable {
+nonisolated struct PickySessionProjectionSnapshot: Decodable, Equatable {
     let requestId: String?
     let sessionId: String
     let epoch: String
@@ -265,7 +265,7 @@ struct PickySessionProjectionSnapshot: Decodable, Equatable {
     }
 }
 
-extension PickyEvent {
+nonisolated extension PickyEvent {
     /// Decodes only the two dormant v2 events. Invalid payloads preserve the
     /// v1 all-or-nothing safety policy by becoming `.unknown(type:)`.
     static func decodeDormantSessionProjectionEvent(type: String, decoder: Decoder) -> PickyEvent {
@@ -305,7 +305,7 @@ private enum PickyProjectionEventDiagnosticKey: String, CodingKey {
     case sessionId, revision
 }
 
-private func projectionDecodingErrorSummary(_ error: Error) -> String {
+nonisolated private func projectionDecodingErrorSummary(_ error: Error) -> String {
     switch error {
     case let DecodingError.dataCorrupted(context):
         context.debugDescription

@@ -49,7 +49,7 @@ struct PickyMcpServer: Decodable, Equatable, Identifiable {
     var id: String { name }
 }
 
-struct PickyMcpServerListEvent: Decodable, Equatable {
+nonisolated struct PickyMcpServerListEvent: Decodable, Equatable {
     let commandId: String
     let ok: Bool
     let configPath: String?
@@ -72,7 +72,7 @@ enum PickyMcpServerErrorCode: String, Decodable, Equatable {
     case notFound
 }
 
-struct PickyMcpServerOperationCompletedEvent: Decodable, Equatable {
+nonisolated struct PickyMcpServerOperationCompletedEvent: Decodable, Equatable {
     let requestId: String
     let operation: PickyMcpServerOperation
     let name: String

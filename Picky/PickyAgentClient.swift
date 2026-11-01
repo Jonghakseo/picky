@@ -475,7 +475,10 @@ final class WebSocketPickyAgentClient: PickyAgentClient {
         var result: Result<PickyEventEnvelope, Error>
     }
 
-    nonisolated private static func decodeFrame(
+    /// `@concurrent` is what moves this off the main actor: with approachable
+    /// concurrency a plain `nonisolated async` function runs on its caller's
+    /// actor, so the bootstrap's ~80 MB of snapshots was decoded on main.
+    @concurrent nonisolated private static func decodeFrame(
         _ message: URLSessionWebSocketTask.Message
     ) async throws -> DecodedFrame {
         let data: Data

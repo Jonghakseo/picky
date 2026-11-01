@@ -11,7 +11,7 @@
 import Foundation
 
 /// Payload of `cronJobCommandResult`, the daemon's answer to one Cron job command.
-struct PickyCronJobCommandResult: Decodable, Equatable {
+nonisolated struct PickyCronJobCommandResult: Decodable, Equatable {
     let commandId: String
     let ok: Bool
     /// Raw string so a newer daemon's unknown code decodes as a generic failure.

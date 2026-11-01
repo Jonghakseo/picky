@@ -63,7 +63,7 @@ struct PickyMemoryDraft: Codable, Equatable {
     var tier: PickyMemoryTier
 }
 
-struct PickyMemoryListEvent: Decodable, Equatable {
+nonisolated struct PickyMemoryListEvent: Decodable, Equatable {
     let commandId: String
     let ok: Bool
     let errorMessage: String?
@@ -82,7 +82,7 @@ enum PickyMemoryErrorCode: String, Equatable {
     case busy
 }
 
-struct PickyMemoryOperationCompletedEvent: Decodable, Equatable {
+nonisolated struct PickyMemoryOperationCompletedEvent: Decodable, Equatable {
     let commandId: String
     let operation: PickyMemoryOperation
     let ok: Bool
@@ -94,7 +94,7 @@ struct PickyMemoryOperationCompletedEvent: Decodable, Equatable {
     var code: PickyMemoryErrorCode? { errorCode.flatMap(PickyMemoryErrorCode.init(rawValue:)) }
 }
 
-extension PickyEvent {
+nonisolated extension PickyEvent {
     static func decodeMemoryEvent(type: String, decoder: Decoder) throws -> PickyEvent? {
         switch type {
         case "memoryList": .memoryList(try PickyMemoryListEvent(from: decoder))

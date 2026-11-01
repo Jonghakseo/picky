@@ -188,12 +188,12 @@ enum PickyPreparedVisualNarrationVisual: Codable, Equatable {
     }
 }
 
-struct PickyVisualNarrationSegmentPreparedEvent: Decodable, Equatable {
+nonisolated struct PickyVisualNarrationSegmentPreparedEvent: Decodable, Equatable {
     let identity: PickyVisualNarrationSegmentIdentity
     let visual: PickyPreparedVisualNarrationVisual
 }
 
-struct PickyVisualNarrationSegmentSentenceEvent: Decodable, Equatable {
+nonisolated struct PickyVisualNarrationSegmentSentenceEvent: Decodable, Equatable {
     let identity: PickyVisualNarrationSegmentIdentity
     let index: Int
     let text: String
@@ -202,7 +202,7 @@ struct PickyVisualNarrationSegmentSentenceEvent: Decodable, Equatable {
     let sessionId: String?
 }
 
-struct PickyVisualNarrationSegmentCommittedEvent: Decodable, Equatable {
+nonisolated struct PickyVisualNarrationSegmentCommittedEvent: Decodable, Equatable {
     let identity: PickyVisualNarrationSegmentIdentity
     let text: String?
     let sentenceCount: Int

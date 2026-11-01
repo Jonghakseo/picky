@@ -18,7 +18,7 @@ import Foundation
 /// The Host's stored layout. `seeded` is false until the app hands over its own
 /// copy; an empty layout with `seeded: true` is a dock the user emptied.
 /// `commandId` names the command this answers, also when it changed nothing.
-struct PickyDockLayoutSnapshot: Decodable, Equatable {
+nonisolated struct PickyDockLayoutSnapshot: Decodable, Equatable {
     let revision: Int
     let seeded: Bool
     let layout: PickyDockLayout

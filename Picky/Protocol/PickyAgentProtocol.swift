@@ -430,7 +430,7 @@ enum PickyCommandType: String, Codable, Equatable {
     case completeDebugApp, publishDebugTrace
 }
 
-struct PickyEventEnvelope: Decodable, Equatable {
+nonisolated struct PickyEventEnvelope: Decodable, Equatable {
     let id: String
     let protocolVersion: String
     let timestamp: Date
@@ -455,7 +455,7 @@ struct PickyEventEnvelope: Decodable, Equatable {
     }
 }
 
-enum PickyEvent: Equatable {
+nonisolated enum PickyEvent: Equatable {
     case asyncControlContext(PickyAsyncControlContext)
     case asyncTaskCommandResult(PickyAsyncTaskCommandResult)
     case hello(PickyHelloEvent)
@@ -709,7 +709,7 @@ enum PickyEvent: Equatable {
 /// A daemon session snapshot plus local decode completeness metadata.
 ///
 
-struct PickyPluginsReloadedEvent: Decodable, Equatable {
+nonisolated struct PickyPluginsReloadedEvent: Decodable, Equatable {
     let requestId: String?
     let pickyReloaded: Bool
     let pickleReloadedCount: Int
@@ -721,19 +721,19 @@ struct PickyPluginsReloadedEvent: Decodable, Equatable {
 
 /// Reply to `getHubStatistics` / `resetHubStatistics`. `snapshot` is present
 /// only on success.
-struct PickyHubStatisticsResultEvent: Decodable, Equatable {
+nonisolated struct PickyHubStatisticsResultEvent: Decodable, Equatable {
     let commandId: String
     let ok: Bool
     let errorMessage: String?
     let snapshot: PickyHubStatisticsSnapshot?
 }
 
-struct PickyHelloEvent: Decodable, Equatable {
+nonisolated struct PickyHelloEvent: Decodable, Equatable {
     let serverName: String
     let supportedProtocolVersions: [String]
 }
 
-struct PickyQuickReplyEvent: Decodable, Equatable {
+nonisolated struct PickyQuickReplyEvent: Decodable, Equatable {
     let contextId: String
     let text: String
     let originSource: PickyQuickReplyOriginSource?
@@ -803,7 +803,7 @@ struct PickyQuickReplyEvent: Decodable, Equatable {
     }
 }
 
-struct PickyMainNarrationChunkEvent: Decodable, Equatable {
+nonisolated struct PickyMainNarrationChunkEvent: Decodable, Equatable {
     let contextId: String
     let text: String
     let originSource: PickyQuickReplyOriginSource?
@@ -818,7 +818,7 @@ enum PickyExternalEntryKind: String, Codable, Equatable {
     case createPickle
 }
 
-struct PickyExternalEntryRequest: Decodable, Equatable {
+nonisolated struct PickyExternalEntryRequest: Decodable, Equatable {
     let requestId: String
     let kind: PickyExternalEntryKind
     let text: String?
@@ -827,7 +827,7 @@ struct PickyExternalEntryRequest: Decodable, Equatable {
     let cwd: String?
 }
 
-struct PickyExternalEntryAcceptedEvent: Decodable, Equatable {
+nonisolated struct PickyExternalEntryAcceptedEvent: Decodable, Equatable {
     let commandId: String
     let kind: PickyExternalEntryKind
     let contextId: String
@@ -838,12 +838,12 @@ enum PickyPushToTalkControlAction: String, Codable, Equatable {
     case press, release
 }
 
-struct PickyPushToTalkControlRequest: Decodable, Equatable {
+nonisolated struct PickyPushToTalkControlRequest: Decodable, Equatable {
     let requestId: String
     let action: PickyPushToTalkControlAction
 }
 
-struct PickyTerminalSessionSyncOutcome: Decodable, Equatable {
+nonisolated struct PickyTerminalSessionSyncOutcome: Decodable, Equatable {
     let sessionId: String
     let baselineFound: Bool
     let importedMessageCount: Int
@@ -886,14 +886,14 @@ struct PickyAutocompleteItem: Codable, Equatable, Sendable {
     }
 }
 
-struct PickyAutocompleteCapabilitiesSnapshot: Codable, Equatable, Sendable {
+nonisolated struct PickyAutocompleteCapabilitiesSnapshot: Codable, Equatable, Sendable {
     let sessionId: String
     let requestId: String
     let generation: Int
     let triggerCharacters: [String]
 }
 
-struct PickyAutocompleteSuggestionsSnapshot: Codable, Equatable, Sendable {
+nonisolated struct PickyAutocompleteSuggestionsSnapshot: Codable, Equatable, Sendable {
     let sessionId: String
     let requestId: String
     let generation: Int
@@ -905,7 +905,7 @@ struct PickyAutocompleteSuggestionsSnapshot: Codable, Equatable, Sendable {
     let items: [PickyAutocompleteItem]
 }
 
-struct PickyAutocompleteCompletionApplied: Codable, Equatable, Sendable {
+nonisolated struct PickyAutocompleteCompletionApplied: Codable, Equatable, Sendable {
     let sessionId: String
     let requestId: String
     let generation: Int

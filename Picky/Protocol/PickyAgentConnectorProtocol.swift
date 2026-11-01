@@ -86,7 +86,7 @@ private struct PickyLossyConnectorStatus: Decodable {
     }
 }
 
-struct PickyConnectorListEvent: Decodable, Equatable {
+nonisolated struct PickyConnectorListEvent: Decodable, Equatable {
     let commandId: String
     let ok: Bool
     let connectors: [PickyConnectorStatus]
@@ -111,7 +111,7 @@ struct PickyConnectorListEvent: Decodable, Equatable {
 }
 
 /// Google sign-in: the app opens `url` in the browser. Notion's sign-in opens the browser from the daemon.
-struct PickyConnectorAuthUrlRequestedEvent: Decodable, Equatable {
+nonisolated struct PickyConnectorAuthUrlRequestedEvent: Decodable, Equatable {
     let requestId: String
     let connectorId: PickyConnectorID
     let url: String
@@ -132,7 +132,7 @@ enum PickyConnectorErrorCode: String, Decodable, Equatable {
     case failed
 }
 
-struct PickyConnectorOperationCompletedEvent: Decodable, Equatable {
+nonisolated struct PickyConnectorOperationCompletedEvent: Decodable, Equatable {
     let requestId: String
     let operation: PickyConnectorOperation
     let connectorId: PickyConnectorID
@@ -146,7 +146,7 @@ struct PickyConnectorOperationCompletedEvent: Decodable, Equatable {
     var code: PickyConnectorErrorCode? { errorCode.flatMap(PickyConnectorErrorCode.init(rawValue:)) }
 }
 
-struct PickyConnectorsChangedEvent: Decodable, Equatable {
+nonisolated struct PickyConnectorsChangedEvent: Decodable, Equatable {
     let connectorId: PickyConnectorID?
 
     private enum CodingKeys: String, CodingKey { case connectorId }
@@ -162,7 +162,7 @@ struct PickyConnectorsChangedEvent: Decodable, Equatable {
     }
 }
 
-extension PickyEvent {
+nonisolated extension PickyEvent {
     static func decodeConnectorEvent(type: String, decoder: Decoder) throws -> PickyEvent? {
         switch type {
         case "connectorList": .connectorList(try PickyConnectorListEvent(from: decoder))

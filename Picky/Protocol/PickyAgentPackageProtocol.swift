@@ -14,7 +14,7 @@ enum PickyPackageOperation: String, Decodable, Equatable {
     case setup
 }
 
-struct PickyPackageUpdatesAvailableEvent: Decodable, Equatable {
+nonisolated struct PickyPackageUpdatesAvailableEvent: Decodable, Equatable {
     let commandId: String
     let sources: [String]
     /// Registry version each source would update to. Older daemons omit it, and
@@ -89,14 +89,14 @@ struct PickyPackageConflict: Decodable, Equatable, Hashable {
     }
 }
 
-struct PickyPackageConflictsEvent: Decodable, Equatable {
+nonisolated struct PickyPackageConflictsEvent: Decodable, Equatable {
     let commandId: String
     let conflicts: [PickyPackageConflict]
     /// `true` means agentd could not inspect Pi resources; callers keep the previous state.
     let failed: Bool?
 }
 
-struct PickyPackageOperationProgressEvent: Decodable, Equatable {
+nonisolated struct PickyPackageOperationProgressEvent: Decodable, Equatable {
     let requestId: String
     let operation: PickyPackageOperation
     let source: String
@@ -110,7 +110,7 @@ enum PickyPackageErrorCode: String, Equatable {
     case timeout
 }
 
-struct PickyPackageOperationCompletedEvent: Decodable, Equatable {
+nonisolated struct PickyPackageOperationCompletedEvent: Decodable, Equatable {
     let requestId: String
     let operation: PickyPackageOperation
     let source: String

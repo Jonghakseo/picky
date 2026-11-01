@@ -679,7 +679,7 @@ struct PickyConversationListView: View {
             if let request = message.question {
                 let focusRequestID = focusedQuestionMessageID == message.id ? questionFocusRequestID : 0
                 PickyQuestionBubbleView(
-                    request: request,
+                    request: request.localizedForDisplay(),
                     cancelledAt: message.cancelledAt,
                     answerRows: message.answerRows,
                     answerValues: message.answerValues,

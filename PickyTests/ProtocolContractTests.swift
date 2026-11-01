@@ -1186,6 +1186,20 @@ struct ProtocolContractTests {
         #expect(request.questions?[1].defaultValue == .array([.string("rule")]))
     }
 
+    @Test func decodesGmailConfirmationPresentation() throws {
+        let fixture = try #require(try fixtureURLs(in: "contracts/protocol").first { $0.lastPathComponent == "extension-ui-gmail-confirm-request.event.json" })
+        let event = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: try Data(contentsOf: fixture))
+
+        guard case .extensionUiRequest(let request) = event.event else {
+            Issue.record("Expected extension UI request")
+            return
+        }
+        #expect(request.presentation?.code == .connectorGmailCreateDraft)
+        #expect(request.presentation?.params?.to == "kim@example.com")
+        #expect(request.presentation?.params?.subject == "Lunch")
+        #expect(request.questions?.first?.options?.map(\.value) == ["allow", "deny"])
+    }
+
     @Test func ignoresRetiredPointerRadiusField() throws {
         let legacy = try JSONDecoder.pickyAgentProtocolDecoder().decode(
             PickyEventEnvelope.self,

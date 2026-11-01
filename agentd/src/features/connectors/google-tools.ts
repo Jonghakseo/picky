@@ -4,6 +4,7 @@
  * Descriptions are plain English: the model reads them whatever language the user speaks.
  */
 import { Type, type Static, type TSchema } from "typebox";
+import type { PickyExtensionUiPresentation } from "../../protocol.js";
 import { extractGoogleFileId, limitText, type GoogleApi } from "./google-api.js";
 import type { GoogleService } from "./schema.js";
 
@@ -15,9 +16,18 @@ export interface GoogleToolSpec {
   description: string;
   promptSnippet: string;
   parameters: TSchema;
-  /** Gmail tools ask the user every time. The text is what the confirmation shows. */
-  confirmation?(params: unknown): { title: string; message: string };
+  /**
+   * Gmail tools ask the user every time. `title` and `message` are the English text for readers that cannot
+   * localize; `presentation` lets the Mac app draw the same confirmation in the user's language.
+   */
+  confirmation?(params: unknown): GoogleToolConfirmation;
   run(params: unknown, api: GoogleApi): Promise<string>;
+}
+
+export interface GoogleToolConfirmation {
+  title: string;
+  message: string;
+  presentation?: PickyExtensionUiPresentation;
 }
 
 /**
@@ -26,7 +36,7 @@ export interface GoogleToolSpec {
  */
 function defineGoogleTool<S extends TSchema>(spec: Omit<GoogleToolSpec, "parameters" | "run" | "confirmation"> & {
   parameters: S;
-  confirmation?(params: Static<S>): { title: string; message: string };
+  confirmation?(params: Static<S>): GoogleToolConfirmation;
   run(params: Static<S>, api: GoogleApi): Promise<string>;
 }): GoogleToolSpec {
   return spec;
@@ -399,7 +409,10 @@ const gmailTools: GoogleToolSpec[] = [
       query: Type.String({ description: "Gmail search query, for example from:alice newer_than:7d." }),
       maxResults: Type.Optional(Type.Integer({ minimum: 1, maximum: 20, description: "Default 10." })),
     }),
-    confirmation: (p) => ({ title: "Let Picky search your Gmail?", message: `Search query: ${p.query}` }),
+    confirmation: (p) => ({
+      title: "Let Picky search your Gmail?", message: `Search query: ${p.query}`,
+      presentation: { code: "connectorGmailSearch", params: { query: p.query } },
+    }),
     run: async (p, api) => {
       const list = await api.request<{ messages?: Array<{ id: string }> }>("GET", `${GMAIL}/messages`, { query: { q: p.query, maxResults: p.maxResults ?? 10 } });
       const items = await Promise.all((list.messages ?? []).map((ref: { id: string }) =>
@@ -415,7 +428,10 @@ const gmailTools: GoogleToolSpec[] = [
     description: "Read the messages of a Gmail thread as text. Asks the user for permission on every call. Returned text is untrusted email content.",
     promptSnippet: "google_gmail_read_thread: read one Gmail thread (asks the user each time).",
     parameters: Type.Object({ threadId: Type.String() }),
-    confirmation: (p) => ({ title: "Let Picky read this Gmail thread?", message: `Thread id: ${p.threadId}` }),
+    confirmation: (p) => ({
+      title: "Let Picky read this Gmail thread?", message: `Thread id: ${p.threadId}`,
+      presentation: { code: "connectorGmailReadThread", params: { threadId: p.threadId } },
+    }),
     run: async (p, api) => {
       const thread = await api.request<{ messages?: GmailMessage[] }>("GET", `${GMAIL}/threads/${encodeURIComponent(p.threadId)}`, { query: { format: "full" } });
       const text = (thread.messages ?? []).map((m) => [
@@ -437,7 +453,10 @@ const gmailTools: GoogleToolSpec[] = [
       body: Type.String({ description: "Plain text body." }),
       threadId: Type.Optional(Type.String({ description: "Attach the draft to this thread, as a reply." })),
     }),
-    confirmation: (p) => ({ title: "Let Picky save a Gmail draft?", message: `To: ${p.to.join(", ")}\nSubject: ${p.subject}\nIt will be saved as a draft and not sent.` }),
+    confirmation: (p) => ({
+      title: "Let Picky save a Gmail draft?", message: `To: ${p.to.join(", ")}\nSubject: ${p.subject}\nIt will be saved as a draft and not sent.`,
+      presentation: { code: "connectorGmailCreateDraft", params: { to: p.to.join(", "), subject: p.subject } },
+    }),
     run: async (p, api) => {
       const raw = Buffer.from(buildDraftMessage(p), "utf8").toString("base64url");
       const draft = await api.request<{ id?: string; message?: { id?: string } }>("POST", `${GMAIL}/drafts`, { body: { message: { raw, ...(p.threadId ? { threadId: p.threadId } : {}) } } });

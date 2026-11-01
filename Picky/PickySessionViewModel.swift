@@ -1144,7 +1144,7 @@ final class PickySessionListViewModel: ObservableObject {
         // Preserve the accepted answer in the HUD request row without closing the
         // question. The daemon may already have opened a different question.
         if let pending = (sessions + archivedSessions).first(where: { $0.id == sessionID })?.pendingExtensionUiRequest,
-           pending.id == requestID, let summary = PickyAskUserQuestionFormState.summarizeAnswer(request: pending, value: value) {
+           pending.id == requestID, let summary = PickyAskUserQuestionFormState.summarizeAnswer(request: pending.localizedForDisplay(), value: value) {
             mutateSession(sessionID: sessionID) { card in
                 guard card.pendingExtensionUiRequest?.id == requestID else { return }
                 card.lastRequestText = summary
@@ -1770,7 +1770,8 @@ final class PickySessionListViewModel: ObservableObject {
         mutateSession(sessionID: request.sessionId) { card in
             card.status = .waiting_for_input
             card.pendingExtensionUiRequest = request
-            card.lastSummary = request.prompt ?? request.title ?? "Waiting for input"
+            let displayed = request.localizedForDisplay()
+            card.lastSummary = displayed.prompt ?? displayed.title ?? "Waiting for input"
             card.updatedAt = request.createdAt
         }
     }

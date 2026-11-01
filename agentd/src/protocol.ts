@@ -328,6 +328,19 @@ const PickyExtensionUiQuestionSchema = z.object({
   placeholder: z.string().optional(),
   default: z.union([z.string(), z.array(z.string())]).optional(),
 });
+/**
+ * Semantic identity for a confirmation Picky's own tools ask for. Like `PickyMessagePresentationSchema`,
+ * the daemon never picks a language: the app renders the title, description, and Allow / Don't allow
+ * buttons from its catalog and fills in the user's own values from `params` verbatim. The English
+ * `title`/`description`/option labels stay on the request for the CLI, the phone PWA, and older apps.
+ */
+export const PickyExtensionUiPresentationSchema = z.discriminatedUnion("code", [
+  z.object({ code: z.literal("connectorGmailSearch"), params: z.object({ query: z.string() }) }),
+  z.object({ code: z.literal("connectorGmailReadThread"), params: z.object({ threadId: z.string() }) }),
+  // `to` is the recipients joined with ", ".
+  z.object({ code: z.literal("connectorGmailCreateDraft"), params: z.object({ to: z.string(), subject: z.string() }) }),
+]);
+export type PickyExtensionUiPresentation = z.infer<typeof PickyExtensionUiPresentationSchema>;
 export const PickyExtensionNotifyTypeSchema = z.enum(["info", "warning", "error"]);
 export type PickyExtensionNotifyType = z.infer<typeof PickyExtensionNotifyTypeSchema>;
 export const PickyExtensionUiRequestSchema = z.object({
@@ -341,6 +354,8 @@ export const PickyExtensionUiRequestSchema = z.object({
   questions: z.array(PickyExtensionUiQuestionSchema).optional(),
   text: z.string().optional(),
   notifyType: PickyExtensionNotifyTypeSchema.optional(),
+  // Set only on confirmations Picky authored; unknown or malformed values read as absent.
+  presentation: PickyExtensionUiPresentationSchema.optional().catch(undefined),
   createdAt: isoTimestamp,
 });
 export type PickyExtensionUiRequest = z.infer<typeof PickyExtensionUiRequestSchema>;

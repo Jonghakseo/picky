@@ -458,7 +458,8 @@ struct PickyHubGoogleToolsDialog: View {
                 }
                 .pickyHubSelectableText()
             }
-            .frame(maxHeight: 320)
+            // Tall enough for all four items' tools without scrolling; 320pt hid the Gmail group below the fold.
+            .frame(maxHeight: PickyHubTheme.Layout.tableViewportMaxHeight)
         }
         .padding(PickyHubTheme.Spacing.cardInset)
     }

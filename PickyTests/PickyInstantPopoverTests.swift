@@ -24,6 +24,10 @@ struct PickyInstantPopoverTests {
         panel.contentView = NSHostingView(rootView: PopoverUpdateHost(model: model))
         panel.orderFrontRegardless()
         defer { panel.close() }
+        // Open it the way the folder picker does: the anchor is already in an
+        // on-screen window when the binding turns true.
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        model.isPresented = true
 
         let popoverWindow = try #require(waitForPopoverWindow(excluding: panel))
         let shownFrame = popoverWindow.frame
@@ -64,19 +68,20 @@ struct PickyInstantPopoverTests {
 @Observable
 private final class PopoverUpdateModel {
     var tick = 0
+    var isPresented = false
 }
 
 /// Mirrors the recent-folder picker's shape: a scroll view capped by
 /// `maxHeight` whose ideal height is well below the cap.
 private struct PopoverUpdateHost: View {
-    let model: PopoverUpdateModel
+    @Bindable var model: PopoverUpdateModel
 
     var body: some View {
         // Read here so each tick re-renders the anchor, the path a dock update takes.
         let tick = model.tick
         Color.clear
             .frame(width: 20, height: 20)
-            .pickyInstantPopover(isPresented: .constant(true), arrowEdge: .leading) {
+            .pickyInstantPopover(isPresented: $model.isPresented, arrowEdge: .leading) {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(verbatim: "update \(tick % 2)")
                     ScrollView {

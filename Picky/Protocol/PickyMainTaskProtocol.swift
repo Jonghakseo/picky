@@ -173,7 +173,7 @@ struct PickyMainDelegationDecision: Codable, Equatable, Identifiable {
 
 /// Payload of `mainTasksUpdated`. The daemon broadcasts the full snapshot on
 /// every change and once right after a client connects.
-struct PickyMainTasksSnapshot: Codable, Equatable {
+nonisolated struct PickyMainTasksSnapshot: Codable, Equatable {
     let tasks: [PickyMainTask]
     let decisions: [PickyMainDelegationDecision]
 
@@ -219,7 +219,7 @@ struct PickyMainTaskAutomaticModels: Codable, Equatable {
 }
 
 /// Decoding shape of the `mainTaskModelPresets` event.
-struct PickyMainTaskModelPresetsPayload: Decodable {
+nonisolated struct PickyMainTaskModelPresetsPayload: Decodable {
     let automatic: PickyMainTaskAutomaticModels?
 }
 

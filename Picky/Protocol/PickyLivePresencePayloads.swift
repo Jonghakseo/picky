@@ -3,12 +3,12 @@ import Foundation
 // Payloads of live-only presence events (`PickyEvent.sessionReplyWritingUpdated`,
 // `.sessionToolCallPreparingUpdated`, `.sessionAutoRetryUpdated`). They are never persisted.
 
-struct PickySessionReplyWritingUpdatedPayload: Decodable, Equatable {
+nonisolated struct PickySessionReplyWritingUpdatedPayload: Decodable, Equatable {
     let sessionId: String
     let writing: Bool
 }
 
-struct PickySessionToolCallPreparingUpdatedPayload: Decodable, Equatable {
+nonisolated struct PickySessionToolCallPreparingUpdatedPayload: Decodable, Equatable {
     let sessionId: String
     let preparing: Bool
 }
@@ -22,7 +22,7 @@ struct PickyAutoRetryStatus: Decodable, Equatable, Hashable {
     let errorMessage: String
 }
 
-struct PickySessionAutoRetryUpdatedPayload: Decodable, Equatable {
+nonisolated struct PickySessionAutoRetryUpdatedPayload: Decodable, Equatable {
     let sessionId: String
     let retry: PickyAutoRetryStatus?
 }

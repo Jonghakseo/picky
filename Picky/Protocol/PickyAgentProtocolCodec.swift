@@ -48,7 +48,7 @@ private enum PickyISO8601 {
 }
 
 extension JSONDecoder {
-    static func pickyAgentProtocolDecoder() -> JSONDecoder {
+    nonisolated static func pickyAgentProtocolDecoder() -> JSONDecoder {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .custom { decoder in
             let value = try decoder.singleValueContainer().decode(String.self)

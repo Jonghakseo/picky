@@ -160,7 +160,7 @@ struct PickyAsyncTaskDetail: Codable, Equatable {
     }
 }
 
-struct PickyReleaseApproval: Codable, Equatable {
+nonisolated struct PickyReleaseApproval: Codable, Equatable {
     var operationId: String
     var releaseToken: String
     var sessionId: String
@@ -228,11 +228,11 @@ struct PickyAsyncTaskCommandResult: Codable, Equatable {
     var nextCursor: String?
 }
 
-struct PickyAsyncTaskResultEvent: Decodable {
+nonisolated struct PickyAsyncTaskResultEvent: Decodable {
     let result: PickyAsyncTaskCommandResult
 }
 
-struct PickyAsyncControlContext: Codable, Equatable {
+nonisolated struct PickyAsyncControlContext: Codable, Equatable {
     var requestId: String
     var sessionId: String
     var daemonInstanceId: String

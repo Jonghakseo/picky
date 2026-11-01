@@ -14,7 +14,7 @@ import Foundation
 /// the keys no client has set yet; they hold the daemon's default until the
 /// app hands over its copy. `commandId` names the seed or update command whose
 /// result this is, also when it changed nothing.
-struct PickyCoreSettingsSnapshot: Decodable, Equatable {
+nonisolated struct PickyCoreSettingsSnapshot: Decodable, Equatable {
     let revision: Int
     let settings: [String: JSONValue]
     let unsetKeys: [String]

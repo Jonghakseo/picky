@@ -30,7 +30,7 @@ enum PickyDebugAppAction: String, Codable, Equatable, CaseIterable, Sendable {
 /// binds it to the `inputId` it creates for the production input path, so the
 /// resulting transitions are linked by identity rather than by timestamp
 /// adjacency.
-struct PickyDebugAppRequest: Decodable, Equatable {
+nonisolated struct PickyDebugAppRequest: Decodable, Equatable {
     let requestId: String
     let commandId: String
     let action: PickyDebugAppAction

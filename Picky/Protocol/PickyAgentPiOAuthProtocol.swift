@@ -8,7 +8,7 @@
 
 import Foundation
 
-struct PickyPiOAuthStatusEvent: Decodable, Equatable {
+nonisolated struct PickyPiOAuthStatusEvent: Decodable, Equatable {
     let requestId: String
     let providerId: PickyPiOAuthLoginProvider
     let configured: Bool
@@ -20,7 +20,7 @@ struct PickyPiOAuthStatusEvent: Decodable, Equatable {
     }
 }
 
-struct PickyPiOAuthUrlRequestEvent: Decodable, Equatable {
+nonisolated struct PickyPiOAuthUrlRequestEvent: Decodable, Equatable {
     let requestId: String
     let providerId: PickyPiOAuthLoginProvider
     let url: String
@@ -41,7 +41,7 @@ struct PickyPiOAuthPromptOption: Decodable, Equatable {
     let description: String?
 }
 
-struct PickyPiOAuthPromptRequestEvent: Decodable, Equatable {
+nonisolated struct PickyPiOAuthPromptRequestEvent: Decodable, Equatable {
     let requestId: String
     let providerId: PickyPiOAuthLoginProvider
     let promptId: String
@@ -51,7 +51,7 @@ struct PickyPiOAuthPromptRequestEvent: Decodable, Equatable {
     let options: [PickyPiOAuthPromptOption]?
 }
 
-struct PickyPiAuthenticationReloadedEvent: Decodable, Equatable {
+nonisolated struct PickyPiAuthenticationReloadedEvent: Decodable, Equatable {
     let requestId: String
     let reloadedHandleCount: Int
 }

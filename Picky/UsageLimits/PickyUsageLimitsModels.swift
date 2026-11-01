@@ -102,7 +102,7 @@ struct PickyUsageLimitsSnapshot: Codable, Equatable {
 }
 
 /// Reply to `getUsageLimits`. `snapshot` is present only on success.
-struct PickyUsageLimitsResultEvent: Decodable, Equatable {
+nonisolated struct PickyUsageLimitsResultEvent: Decodable, Equatable {
     let commandId: String
     let ok: Bool
     let errorMessage: String?

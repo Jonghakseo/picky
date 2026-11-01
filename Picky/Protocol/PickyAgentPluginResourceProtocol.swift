@@ -148,7 +148,7 @@ struct PickyPluginResource: Decodable, Equatable, Identifiable, Sendable {
     }
 }
 
-struct PickyPluginResourceListEvent: Decodable, Equatable, Sendable {
+nonisolated struct PickyPluginResourceListEvent: Decodable, Equatable, Sendable {
     struct Folder: Decodable, Equatable, Sendable {
         let path: String
         let resources: [PickyPluginResource]
@@ -171,7 +171,7 @@ enum PickyPluginResourceErrorCode: String, Equatable, Sendable {
     case unchanged
 }
 
-struct PickyPluginResourceOperationCompletedEvent: Decodable, Equatable, Sendable {
+nonisolated struct PickyPluginResourceOperationCompletedEvent: Decodable, Equatable, Sendable {
     let requestId: String
     let resourceId: String
     let ok: Bool

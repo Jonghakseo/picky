@@ -24,7 +24,7 @@ enum PickyFeedbackDiagnosticsRequest: String, Decodable, Equatable {
     }
 }
 
-struct PickyFeedbackSubmissionRequest: Decodable, Equatable {
+nonisolated struct PickyFeedbackSubmissionRequest: Decodable, Equatable {
     let requestId: String
     let category: PickyFeedbackCategory
     let message: String

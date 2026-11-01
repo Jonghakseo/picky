@@ -36,12 +36,12 @@ struct PickyAlarm: Codable, Equatable, Identifiable {
 
 /// Payload of `alarmsUpdated`: the whole list, soonest first. Broadcast on
 /// every change and once right after a client connects.
-struct PickyAlarmsUpdatedPayload: Decodable {
+nonisolated struct PickyAlarmsUpdatedPayload: Decodable {
     let alarms: [PickyAlarm]
 }
 
 /// Payload of `alarmCommandResult`, the daemon's answer to one alarm command.
-struct PickyAlarmCommandResultPayload: Decodable {
+nonisolated struct PickyAlarmCommandResultPayload: Decodable {
     let commandId: String
     let alarm: PickyAlarm?
     let alarms: [PickyAlarm]

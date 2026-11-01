@@ -194,7 +194,7 @@ struct PickyDeviceControlRequest: Codable, Equatable, Sendable {
 }
 
 /// `deviceControlRequested { requestId, request }`.
-struct PickyDeviceControlRequestedEvent: Decodable, Equatable, Sendable {
+nonisolated struct PickyDeviceControlRequestedEvent: Decodable, Equatable, Sendable {
     let requestId: String
     let request: PickyDeviceControlRequest
 }
@@ -317,7 +317,7 @@ enum PickyDeviceControlSignal: Equatable, Sendable {
 }
 
 /// Decodes the device control events of the wire (`PickyEvent` calls this for each of their type names).
-enum PickyDeviceControlEventDecoding {
+nonisolated enum PickyDeviceControlEventDecoding {
     private struct Cancelled: Decodable { let requestId: String }
     private struct TurnEnded: Decodable { let sessionId: String }
 
@@ -330,7 +330,7 @@ enum PickyDeviceControlEventDecoding {
 
 /// `mainQuestionAnswered { commandId, requestId, value }`: the daemon's answer to `askMainQuestion`.
 /// `value` is the answer JSON exactly as clients send it to `answerMainExtensionUi`, or `{ "cancelled": true }`.
-struct PickyMainQuestionAnsweredEvent: Decodable, Equatable, Sendable {
+nonisolated struct PickyMainQuestionAnsweredEvent: Decodable, Equatable, Sendable {
     let commandId: String
     let requestId: String
     let value: JSONValue

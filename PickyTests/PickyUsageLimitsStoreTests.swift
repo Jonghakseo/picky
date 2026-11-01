@@ -126,12 +126,42 @@ struct PickyUsageLimitsStoreTests {
             #expect(PickyUsageLimitsPresentation.durationText(until: now.addingTimeInterval(27 * 60), now: now) == "27분")
             #expect(PickyUsageLimitsPresentation.durationText(until: now.addingTimeInterval(28 * 3600), now: now) == "1일 4시간")
             #expect(PickyUsageLimitsPresentation.resetText(.init(usedPercent: 5, resetsAt: now.addingTimeInterval(2 * 3600 + 14 * 60)), now: now) == "2시간 14분 후 초기화")
-            #expect(PickyUsageLimitsPresentation.remainingText(.init(usedPercent: 5, resetsAt: nil)) == "95% 남음")
+            #expect(PickyUsageLimitsPresentation.valueText(.init(usedPercent: 5, resetsAt: nil), mode: .remaining) == "95% 남음")
         }
         LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
             #expect(PickyUsageLimitsPresentation.resetText(.init(usedPercent: 5, resetsAt: now.addingTimeInterval(27 * 60)), now: now) == "Resets in 27m")
             #expect(PickyUsageLimitsPresentation.resetsText(.init(available: 2, nextExpiresAt: nil)) == "2 available")
         }
+    }
+
+    @Test func usedDisplayModePersistsAndFlipsTextBarAndPaceButNotWarnings() throws {
+        let defaults = Self.defaults()
+        let store = PickyUsageLimitsStore(client: FakePickyAgentClient(), defaults: defaults)
+        #expect(store.displayMode == .remaining)
+        store.setDisplayMode(.used)
+        #expect(PickyUsageLimitsStore(client: FakePickyAgentClient(), defaults: defaults).displayMode == .used)
+
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        // The reported case: 80% left reads as 20% used. Rounding keeps both views at 100.
+        let weekly = PickyUsageLimitWindow(usedPercent: 19.6, resetsAt: now.addingTimeInterval(3.5 * 24 * 3600))
+        #expect(weekly.displayPercent(.remaining) + weekly.displayPercent(.used) == 100)
+        #expect(abs(weekly.displayFraction(.used) - 0.2) < 0.0001)
+        LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+            #expect(PickyUsageLimitsPresentation.valueText(weekly, mode: .used) == "20% 사용")
+        }
+        LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
+            #expect(PickyUsageLimitsPresentation.valueText(weekly, mode: .used) == "20% used")
+            let provider = PickyUsageLimitsProvider(provider: .openaiCodex, plan: "Plus", checkedAt: now, errorMessage: nil, session: nil, weekly: weekly, resets: nil)
+            #expect(PickyUsageStatusItemRenderer.accessibilityLabel(for: provider, mode: .used) == "ChatGPT usage: session —, weekly 20% used")
+        }
+        #expect(PickyUsageLimitsPresentation.shortValueText(weekly, mode: .used) == "20%")
+
+        // The even-pace tick moves to the used side; warnings still judge what is left.
+        let session = PickyUsageLimitWindow(usedPercent: 70, resetsAt: now.addingTimeInterval(2 * 3600))
+        let pace = try #require(PickyUsageLimitPace(window: session, kind: .session, now: now))
+        #expect(abs((PickyUsageLimitsPresentation.paceMarker(pace, mode: .used) ?? 0) - 0.6) < 0.0001)
+        #expect(pace.isAhead)
+        #expect(PickyUsageLimitTone(window: session) == .warning)
     }
 
     // MARK: - Helpers

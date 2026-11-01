@@ -17,11 +17,14 @@ final class PickyUsageLimitsStore: ObservableObject {
     static let pollInterval: TimeInterval = 5 * 60
     static let retryInterval: TimeInterval = 30
     private static let pinnedProvidersKey = "picky.usageLimits.menuBarProviders"
+    private static let displayModeKey = "picky.usageLimits.displayMode"
 
     @Published private(set) var snapshot: PickyUsageLimitsSnapshot?
     @Published private(set) var isRefreshing = false
     @Published private(set) var lastErrorMessage: String?
     @Published private(set) var pinnedProviders: Set<PickyUsageLimitsProviderID>
+    /// Remaining or used share, shared by the Hub cards, menu bar, and HUD.
+    @Published private(set) var displayMode: PickyUsageLimitDisplayMode
 
     /// Set by the app: opens Hub > Statistics > AI usage.
     var openUsageInHub: (() -> Void)?
@@ -45,6 +48,13 @@ final class PickyUsageLimitsStore: ObservableObject {
         self.sleep = sleep
         let stored = defaults.stringArray(forKey: Self.pinnedProvidersKey) ?? []
         pinnedProviders = Set(stored.compactMap(PickyUsageLimitsProviderID.init(rawValue:)))
+        displayMode = defaults.string(forKey: Self.displayModeKey).flatMap(PickyUsageLimitDisplayMode.init(rawValue:)) ?? .remaining
+    }
+
+    func setDisplayMode(_ mode: PickyUsageLimitDisplayMode) {
+        guard mode != displayMode else { return }
+        displayMode = mode
+        defaults.set(mode.rawValue, forKey: Self.displayModeKey)
     }
 
     /// Subscribed providers in display order.

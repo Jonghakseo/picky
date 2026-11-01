@@ -70,6 +70,28 @@ struct PickyUsageLimitWindow: Codable, Equatable {
 
     var remainingPercent: Int { Int(max(0, min(100, 100 - usedPercent)).rounded()) }
     var remainingFraction: Double { Double(remainingPercent) / 100 }
+
+    /// The share shown in `mode`. Used is the complement of the rounded
+    /// remaining share, so both views always add up to 100.
+    func displayPercent(_ mode: PickyUsageLimitDisplayMode) -> Int {
+        switch mode {
+        case .remaining: remainingPercent
+        case .used: 100 - remainingPercent
+        }
+    }
+
+    func displayFraction(_ mode: PickyUsageLimitDisplayMode) -> Double {
+        Double(displayPercent(mode)) / 100
+    }
+}
+
+/// Whether plan limits read as what is left or what was used. Only the text,
+/// the bar fill, and the pace tick follow it; tone and the pace warning keep
+/// judging the remaining share so the same situation always warns the same way.
+enum PickyUsageLimitDisplayMode: String, CaseIterable, Identifiable {
+    case remaining, used
+
+    var id: String { rawValue }
 }
 
 struct PickyUsageLimitResets: Codable, Equatable {
@@ -167,14 +189,36 @@ enum PickyUsageResetDeadlineTone: Equatable {
 }
 
 enum PickyUsageLimitsPresentation {
-    static func remainingText(_ window: PickyUsageLimitWindow?) -> String {
+    /// "80% 남음" / "20% 사용".
+    static func valueText(_ window: PickyUsageLimitWindow?, mode: PickyUsageLimitDisplayMode) -> String {
         guard let window else { return "—" }
-        return L10n.t("usageLimits.remaining", window.remainingPercent)
+        switch mode {
+        case .remaining: return L10n.t("usageLimits.remaining", window.displayPercent(mode))
+        case .used: return L10n.t("usageLimits.used", window.displayPercent(mode))
+        }
     }
 
-    static func shortRemainingText(_ window: PickyUsageLimitWindow?) -> String {
+    /// Bare percentage for the menu bar.
+    static func shortValueText(_ window: PickyUsageLimitWindow?, mode: PickyUsageLimitDisplayMode) -> String {
         guard let window else { return "—" }
-        return "\(window.remainingPercent)%"
+        return "\(window.displayPercent(mode))%"
+    }
+
+    /// Where the even-pace tick sits on a bar drawn in `mode`.
+    static func paceMarker(_ pace: PickyUsageLimitPace?, mode: PickyUsageLimitDisplayMode) -> Double? {
+        guard let pace else { return nil }
+        switch mode {
+        case .remaining: return pace.expectedRemainingFraction
+        case .used: return 1 - pace.expectedRemainingFraction
+        }
+    }
+
+    static func paceHelp(_ pace: PickyUsageLimitPace, mode: PickyUsageLimitDisplayMode) -> String {
+        let percent = Int(((paceMarker(pace, mode: mode) ?? 0) * 100).rounded())
+        switch mode {
+        case .remaining: return L10n.t("usageLimits.pace.help", percent)
+        case .used: return L10n.t("usageLimits.pace.help.used", percent)
+        }
     }
 
     /// "27분 후 초기화" / "Resets in 27m". Unknown reset times say so instead of guessing.

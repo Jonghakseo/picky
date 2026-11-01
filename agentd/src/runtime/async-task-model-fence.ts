@@ -105,6 +105,11 @@ export class AsyncTaskModelFence {
     // can pass its quiescence check, and it reaches the fence only once admission is open or is known to stay closed.
     const sendUserMessage = session.sendUserMessage;
     this.wrappedSendUserMessage = async (content, options) => {
+      // Asked before any await: the delayed-action extension rewrites its store, which Picky projects, right after this call.
+      const claimed = typeof content === "string" ? this.bridge.owner.claimExtensionUserMessage?.(content, options?.deliverAs) : undefined;
+      if (claimed) {
+        try { return await claimed; } catch { /* Delivered on Pi's path below, as it was before the claim. */ }
+      }
       if (!this.bridge.admissionOpen) await this.bridge.owner.admissionDecision?.();
       return sendUserMessage.call(session, content, options);
     };

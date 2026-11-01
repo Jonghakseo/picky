@@ -13,11 +13,13 @@ export function asyncTaskRuntimeOptions(
   commit: (build: (session: PickyAgentSession) => PickyAgentSession) => Promise<{ after: PickyAgentSession }>,
   beforeModelRequest?: () => Promise<void>,
   admissionDecision?: () => Promise<void>,
+  claimExtensionUserMessage?: RuntimeAsyncTaskOwner["claimExtensionUserMessage"],
 ): { asyncTaskHost?: RuntimeAsyncTaskOwner } {
   if (!enabled) return {};
   return { asyncTaskHost: {
     beforeModelRequest,
     admissionDecision,
+    claimExtensionUserMessage,
     read: () => stateFromSession(read()),
     async transact(build) {
       const result = await commit((session) => {

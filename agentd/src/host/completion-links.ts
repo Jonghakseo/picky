@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { InboxAgentOperationSchema, type InboxAgentOperation, type InboxAgentResult } from "../domain/inbox.js";
 import { CronSessionDelegateInfoSchema, type CronSessionDelegateInfo } from "../domain/cron-session-delegate.js";
 import type { LogField } from "../local-log.js";
 import { PROTOCOL_VERSION } from "../protocol-base.js";
@@ -47,6 +49,11 @@ export interface CompletionLinksOptions {
   /** Decides where a completion goes and delivers it. Rejects with the reason it was not delivered. */
   route(completion: PickleCompletion): Promise<void>;
   mainDeliveryTimeoutMs?: number;
+  /**
+   * Answers an agent's mailbox request (`inboxRequested`). Rejects with an error that may carry the mailbox's `code`. Without it every
+   * request is refused.
+   */
+  inbox?: (sessionId: string, operation: InboxAgentOperation) => Promise<InboxAgentResult>;
   /** Decides the idle releases the children ask for. Without it every request is denied. */
   idleRelease?: IdleReleaseHost;
   /** An approved release: where the cron extension's delegate for the child's Pi session is, or nothing without one (`cron-session-delegates.ts`). */
@@ -147,7 +154,7 @@ export class CompletionLinks {
         resolvePort,
         ...(this.options.backoff ? { backoff: this.options.backoff } : {}),
         onReady: () => {
-          this.write(entry, { type: "registerAppCapabilities", capabilities: entry.child ? ["pickleCompletion", "pickleIdleRelease"] : ["pickleCompletion"], profile: "core" });
+          this.write(entry, { type: "registerAppCapabilities", capabilities: entry.child ? ["pickleCompletion", "pickleIdleRelease", "inboxRequests"] : ["pickleCompletion", "inboxRequests"], profile: "core" });
           for (const resolve of entry.readyWaiters.splice(0)) resolve();
         },
         onMessage: (text) => this.read(entry, text),
@@ -215,6 +222,7 @@ export class CompletionLinks {
   private read(entry: LinkEntry, text: string): void {
     if (text.includes('"type":"pickleCompletionRequested"')) this.readRequest(entry, text);
     else if (text.includes('"type":"pickleIdleReleaseRequested"')) this.readIdleReleaseRequest(entry, text);
+    else if (text.includes('"type":"inboxRequested"')) this.readInboxRequest(entry, text);
     else if (entry.pending.size > 0 && (text.includes('"type":"ack"') || text.includes('"type":"error"'))) this.readReply(entry, text);
   }
 
@@ -283,6 +291,34 @@ export class CompletionLinks {
     this.options.onIdleReleaseApproved?.(sessionId, cronSessionDelegateFrom(frame));
   }
 
+  /**
+   * An agent's mailbox tool. A child hosts one Pickle, so it may only speak for that one; the primary hosts the main agent and the
+   * Pickles it runs itself. The answer carries the mailbox's result, or its error code and message.
+   */
+  private readInboxRequest(entry: LinkEntry, text: string): void {
+    let raw: unknown;
+    try {
+      raw = JSON.parse(text);
+    } catch {
+      return;
+    }
+    const requestId = typeof (raw as { requestId?: unknown }).requestId === "string" ? (raw as { requestId: string }).requestId : undefined;
+    if (!requestId) return;
+    const parsed = InboxRequestedFrameSchema.safeParse(raw);
+    const refuse = (errorCode: string, errorMessage: string) => { this.write(entry, { type: "completeInboxRequest", requestId, errorCode, errorMessage }); };
+    if (!parsed.success) return refuse("inboxInvalid", "The inbox request is not valid.");
+    const { sessionId, operation } = parsed.data;
+    if (entry.child && entry.child.sessionId !== sessionId) return refuse("inboxCallerRejected", "A Pickle's daemon can only use the inbox for its own Pickle.");
+    if (!this.options.inbox) return refuse("inboxUnavailable", "The inbox is not available.");
+    void this.options.inbox(sessionId, operation).then(
+      (result) => { this.write(entry, { type: "completeInboxRequest", requestId, result }); },
+      (error: unknown) => {
+        const code = error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : "inboxFailed";
+        refuse(code, error instanceof Error && error.message ? error.message : "The inbox could not answer.");
+      },
+    );
+  }
+
   private readRequest(entry: LinkEntry, text: string): void {
     let frame: Record<string, unknown>;
     try {
@@ -303,6 +339,9 @@ export class CompletionLinks {
     );
   }
 }
+
+/** Parsed here, not trusted: the daemon is the Host's own, but a frame that does not match is answered as refused, never applied. */
+const InboxRequestedFrameSchema = z.object({ type: z.literal("inboxRequested"), requestId: z.string().min(1), sessionId: z.string().min(1), operation: InboxAgentOperationSchema });
 
 function cronSessionDelegateFrom(frame: Record<string, unknown>): CronSessionDelegateInfo | undefined {
   const parsed = CronSessionDelegateInfoSchema.safeParse(frame.cronSessionDelegate);

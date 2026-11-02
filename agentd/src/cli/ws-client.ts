@@ -39,7 +39,7 @@ const DEFAULT_REPLY_TIMEOUT_MS = 120_000;
  * keep waiting on later events). `errorMessage` lets the caller customise the
  * timeout/error message with command context (e.g. session id).
  */
-export async function sendCommand<T extends EventEnvelope>(
+export async function sendCommand<T>(
   connection: PickyCliConnection,
   command: { type: string; [key: string]: unknown },
   options: {

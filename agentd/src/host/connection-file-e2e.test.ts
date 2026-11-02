@@ -168,6 +168,15 @@ describe("what reads the file works through the Host", () => {
     expect(await ok("ptt", "release")).toContain("PTT release sent");
     expect(await ok("alarm-add", "stretch", "--in", "10m")).toContain("Alarm set for");
     expect(await ok("alarm-list")).toContain("stretch");
+    // The mailbox is the Host's own: the CLI's commands are answered from picky.db with no daemon involved.
+    const added = JSON.parse(await ok("inbox-add", "PR 812 follow-up", "--in", "2h", "--body", "turn off the flag", "--source", "e2e", "--json")) as { item: { id: string } };
+    expect(added.item).toMatchObject({ state: "scheduled", source: { kind: "cli", label: "e2e" } });
+    expect(await ok("inbox-list", "--scheduled")).toContain("PR 812 follow-up");
+    expect(await ok("inbox-reschedule", added.item.id, "--now")).toContain("Inbox item rescheduled");
+    expect(await ok("inbox-read", `picky://inbox/${added.item.id}`)).toContain("turn off the flag");
+    expect(await ok("inbox-done", added.item.id)).toContain("Inbox item handled");
+    expect(await ok("inbox-remove", added.item.id)).toContain("Inbox item removed");
+    expect(await ok("inbox-list")).toContain("(no inbox items)");
     // The list is the app's keys and the daemon's own, in the order the CLI always printed them.
     expect(await ok("settings-list")).toMatch(/hud\.dockVisible\ttrue[\s\S]*notifications\./);
     expect(await ok("settings-get", "hud.dockVisible")).toContain("hud.dockVisible=true");

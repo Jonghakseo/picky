@@ -44,6 +44,8 @@ import { keepPickyImageInputEnabled } from "./picky-image-input-policy.js";
 import { createPickyCliCallerBinding, createPickyCliContextExtension } from "./picky-cli-context.js";
 import { pickyMcpExtensions, type PickyMcpRuntimeTarget } from "./picky-mcp.js";
 import { createPickyConnectorsExtension } from "./picky-connectors-extension.js";
+import { createPickyInboxExtension } from "./picky-inbox-extension.js";
+import type { InboxAccess } from "../domain/inbox.js";
 import type { ConnectorsAccess } from "../features/connectors/access.js";
 import { PickyFastModeSwitch } from "./picky-fast-mode-extension.js";
 import { createPickySystemPromptExtension } from "./picky-system-prompt-extension.js";
@@ -51,6 +53,10 @@ import { queryCronSessionDelegate } from "../domain/cron-session-delegate.js";
 
 function connectorExtensions(access: ConnectorsAccess | undefined): InlineExtension[] {
   return access ? [createPickyConnectorsExtension(access)] : [];
+}
+
+function inboxExtensions(access: InboxAccess | undefined, sessionId: string): InlineExtension[] {
+  return access ? [createPickyInboxExtension(access, sessionId)] : [];
 }
 
 // Re-exported so existing importers keep working.
@@ -80,6 +86,8 @@ export interface PiSdkRuntimeOptions {
   mcpTarget?: PickyMcpRuntimeTarget;
   /** Google tools for the services the user connected. Absent: no connector tools. */
   connectors?: ConnectorsAccess;
+  /** The mailbox tools (`inbox_post`, `inbox`), bound to each handle's session. Absent: no mailbox tools. */
+  inbox?: InboxAccess;
   /** Shortens the stream idle timeout and retry backoff for a conversation the user is watching. */
   mainAgentNetworkPolicy?: boolean;
   /** Asks providers for their long prompt-cache lifetime so a pause between turns does not rewrite the prefix. */
@@ -247,7 +255,7 @@ export class PiSdkRuntime implements AgentRuntime {
       // The rewrite observer must be the last `input` handler to see every transform. The composed
       // loader runs owned providers after ordinary extensions, so it ends whichever loader runs last.
       const loadsOwnedProviders = refresh !== undefined && settingsManager !== undefined;
-      const ordinaryFactories = [createPickySystemPromptExtension(), ...(resourceLoaderOptions?.extensionFactories ?? []), ...mcpFactories, ...connectorExtensions(this.options.connectors), fastMode.extension, createPickyCliContextExtension(cliCallerBinding), ...(loadsOwnedProviders ? [] : [inputRewriteObserver.inlineExtension])];
+      const ordinaryFactories = [createPickySystemPromptExtension(), ...(resourceLoaderOptions?.extensionFactories ?? []), ...mcpFactories, ...connectorExtensions(this.options.connectors), ...inboxExtensions(this.options.inbox, sessionId), fastMode.extension, createPickyCliContextExtension(cliCallerBinding), ...(loadsOwnedProviders ? [] : [inputRewriteObserver.inlineExtension])];
       const normalOptions = {
         ...resourceLoaderOptions, ...providerOptions,
         eventBus: ordinaryBus,

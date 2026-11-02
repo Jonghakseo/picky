@@ -34,6 +34,16 @@ describe("neutral prompt builder", () => {
     expect(prompt.imagePaths).toHaveLength(2);
   });
 
+  it("points a follow-up written from an inbox item at that item, so the agent reads it instead of guessing", () => {
+    const context = PickyContextPacketSchema.parse({ id: "ctx-inbox", source: "text-follow-up", capturedAt: "2026-11-04T06:31:00.000Z", inboxItem: { id: "inbox-1", title: "PR #812 배포 후 팔로업" } });
+    const prompt = buildFollowUpPrompt("배포 끝났어. 이어서 진행해 줘", context);
+
+    expect(prompt.text).toContain("## User follow-up");
+    expect(prompt.text).toContain("배포 끝났어. 이어서 진행해 줘");
+    expect(prompt.text).toContain('## Inbox item\nThe user is writing about inbox item inbox-1 ("PR #812 배포 후 팔로업"). Read it with the inbox tool (action read) before you answer.');
+    expect(buildFollowUpPrompt("plain follow-up", PickyContextPacketSchema.parse({ id: "ctx", source: "text-follow-up", capturedAt: "2026-11-04T06:31:00.000Z" })).text).toBe("plain follow-up");
+  });
+
   it("defers persona to the cwd's AGENTS.md and work routing to the runtime contract", () => {
     const pair = buildMainAgentBootstrapPair();
     // Persona belongs in the user-editable AGENTS.md; work routing lives in the per-turn

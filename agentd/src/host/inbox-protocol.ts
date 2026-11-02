@@ -15,62 +15,23 @@ import { CommandBaseSchema, EventBaseSchema, isoTimestamp, PickyCliCallerContext
 
 export const INBOX_CAPABILITY = "inbox";
 
-export const InboxSourceKindSchema = z.enum(["main", "task", "pickle", "cron", "cli"]);
-export type InboxSourceKind = z.infer<typeof InboxSourceKindSchema>;
-
-export const InboxSourceSchema = z.object({
-  kind: InboxSourceKindSchema,
-  /** A name people read: the Pickle's or Task's title, the cron job, or the label an external caller gave. */
-  label: z.string().optional(),
-  sessionId: z.string().optional(),
-  taskId: z.string().optional(),
-  cronJobId: z.string().optional(),
-});
-export type InboxSource = z.infer<typeof InboxSourceSchema>;
-
-export const InboxAttachmentSchema = z.object({
-  name: z.string(),
-  /** The Host's copy, under `<appSupportDir>/Host/inbox-attachments/<item id>/`. */
-  path: z.string(),
-  size: z.number().int().nonnegative(),
-});
-export type InboxAttachment = z.infer<typeof InboxAttachmentSchema>;
-
-export const InboxItemStateSchema = z.enum(["scheduled", "new", "pending", "done"]);
-export type InboxItemState = z.infer<typeof InboxItemStateSchema>;
-
-/** One item as the list shows it: no body. */
-export const InboxItemSummarySchema = z.object({
-  id: z.string(),
-  title: z.string(),
-  source: InboxSourceSchema,
-  state: InboxItemStateSchema,
-  createdAt: isoTimestamp,
-  updatedAt: isoTimestamp,
-  /** When a scheduled item arrives, or was meant to arrive. Absent for an item posted to arrive at once. */
-  deliverAt: isoTimestamp.optional(),
-  deliveredAt: isoTimestamp.optional(),
-  openedAt: isoTimestamp.optional(),
-  doneAt: isoTimestamp.optional(),
-  attachmentCount: z.number().int().nonnegative(),
-  /** How many times a post with the same key replaced this item. */
-  updates: z.number().int().nonnegative(),
-});
-export type InboxItemSummary = z.infer<typeof InboxItemSummarySchema>;
-
-export const InboxItemSchema = InboxItemSummarySchema.extend({
-  body: z.string(),
-  attachments: z.array(InboxAttachmentSchema),
-});
-export type InboxItem = z.infer<typeof InboxItemSchema>;
-
-export const InboxUsageSchema = z.object({
-  items: z.number().int().nonnegative(),
-  maxItems: z.number().int().positive(),
-  attachmentBytes: z.number().int().nonnegative(),
-  maxAttachmentBytes: z.number().int().positive(),
-});
-export type InboxUsage = z.infer<typeof InboxUsageSchema>;
+export {
+  InboxAttachmentSchema,
+  InboxItemSchema,
+  InboxItemStateSchema,
+  InboxItemSummarySchema,
+  InboxSourceKindSchema,
+  InboxSourceSchema,
+  InboxUsageSchema,
+  type InboxAttachment,
+  type InboxItem,
+  type InboxItemState,
+  type InboxItemSummary,
+  type InboxSource,
+  type InboxSourceKind,
+  type InboxUsage,
+} from "../domain/inbox.js";
+import { InboxItemSchema, InboxItemStateSchema, InboxItemSummarySchema, InboxUsageSchema } from "../domain/inbox.js";
 
 const ItemIdSchema = z.string().min(1).max(128);
 
@@ -110,6 +71,8 @@ export const InboxCommandResultEventSchema = EventBaseSchema.extend({
   commandId: z.string(),
   item: InboxItemSchema.optional(),
   items: z.array(InboxItemSummarySchema).optional(),
+  /** `addInboxItem`: the post replaced an earlier item with the same key. */
+  replaced: z.boolean().optional(),
 });
 
 /** The whole mailbox without bodies, to every client that registered `inbox`. Scheduled items first by arrival, then newest first. */

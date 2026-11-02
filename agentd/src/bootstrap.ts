@@ -1,3 +1,5 @@
+import { DaemonInboxAccess, INBOX_UNAVAILABLE, InboxRequestError } from "./application/inbox-access.js";
+import { MAIN_AGENT_SESSION_ID, type InboxAccess, type InboxAgentOperation, type InboxAgentResult } from "./domain/inbox.js";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -398,6 +400,31 @@ function createConnectors(config: AgentdConfig): { service?: ConnectorsService; 
   return { service, access: new InProcessConnectorsAccess(service) };
 }
 
+type InboxRequestRef = { current?: (sessionId: string, operation: InboxAgentOperation) => Promise<InboxAgentResult> };
+
+/** Agents' mailbox tools reach the Host over its link to this daemon, once the server exists (`inboxRequestRef`). */
+function createDaemonInboxAccess(
+  config: AgentdConfig,
+  supervisorRef: { current?: SessionSupervisor },
+  mainTaskBundleRef: { current?: MainTaskBundle },
+  inboxRequestRef: InboxRequestRef,
+): DaemonInboxAccess {
+  return new DaemonInboxAccess({
+    request: (sessionId, operation) => {
+      if (!inboxRequestRef.current) throw new InboxRequestError("inboxUnavailable", INBOX_UNAVAILABLE);
+      return inboxRequestRef.current(sessionId, operation);
+    },
+    sessionLabel: (sessionId) => sessionId === MAIN_AGENT_SESSION_ID
+      ? supervisorRef.current?.mainAgentDisplayName() ?? config.mainAgentDisplayName ?? DEFAULT_MAIN_AGENT_DISPLAY_NAME
+      : supervisorRef.current?.get(sessionId)?.title,
+    taskLabel: (taskId) => {
+      const tasks = mainTaskBundleRef.current;
+      if (!tasks) throw new Error("No Tasks in this daemon");
+      return tasks.service.getTask(taskId).title;
+    },
+  });
+}
+
 export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOverrides = {}): ComposeResult {
   const cwdStabilization = stabilizeChildCwd(config, overrides.stabilizeCwd);
 
@@ -407,15 +434,19 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
   const pickleCreationRef: { current?: (request: PickleCreationRequest) => Promise<PickleCreationResult> } = {};
   const childIdleRef: { current?: ChildIdleRelease } = {};
   const connectors = createConnectors(config);
-  const { runtime, hostedAsync } = createPickleRuntime(config, overrides, connectors.access);
+  const mainTaskBundleRef: { current?: MainTaskBundle } = {};
+  const inboxRequestRef: InboxRequestRef = {};
+  const inboxAccess = createDaemonInboxAccess(config, supervisorRef, mainTaskBundleRef, inboxRequestRef);
+  const { runtime, hostedAsync } = createPickleRuntime(config, overrides, connectors.access, inboxAccess);
   enterFolderWhenItReturns(config, cwdStabilization, runtime);
 
   // The main agent creates Pickles through pickle_delegation and manages them with the internal CLI.
   // Child daemons run one Pickle session and never receive that primary-only CLI environment.
   const mainTaskBundle = createMainTaskBundle(config, overrides, currentDefaultCwd, pickleCreationRef);
+  mainTaskBundleRef.current = mainTaskBundle;
   const mainTaskOptions = mainTaskBundle ? { mainTasks: mainTaskBundle.service } : {};
   const primaryMain = config.mode === "primary"
-    ? buildPrimaryMainRuntime(config, supervisorRef, currentDefaultCwd, overrides, mainTaskBundle, connectors.access)
+    ? buildPrimaryMainRuntime(config, supervisorRef, currentDefaultCwd, overrides, mainTaskBundle, connectors.access, inboxAccess)
     : undefined;
   const mainRuntime = primaryMain?.runtime;
   const mainCustomToolsBuilder = primaryMain?.toolsBuilder;
@@ -502,6 +533,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     ...mainTaskServerOptions(mainTaskBundle),
   });
   pickleCompletionRef.current = (request) => server.requestPickleCompletion(request);
+  inboxRequestRef.current = (sessionId, operation) => server.inboxRequests.request(sessionId, operation);
   // The Host creates the Pickle in a child daemon of its own and answers once that child has the session.
   pickleCreationRef.current = (request) => server.requestPickleCreation(request);
 
@@ -664,7 +696,7 @@ function asyncAdmissionDraining(config: AgentdConfig): boolean {
   }
 }
 
-function createPickleRuntime(config: AgentdConfig, overrides: ComposeOverrides, connectorsAccess?: ConnectorsAccess): { runtime: AgentRuntime; hostedAsync: boolean } {
+function createPickleRuntime(config: AgentdConfig, overrides: ComposeOverrides, connectorsAccess?: ConnectorsAccess, inbox?: InboxAccess): { runtime: AgentRuntime; hostedAsync: boolean } {
   const capsule = config.useMockRuntime ? undefined : qualifyAsyncProviders(overrides.asyncProviderCapsule?.root, overrides.asyncProviderCapsule?.lockPath);
   const hostedAsync = capsule !== undefined;
   logAgentd("async task rollout", { requested: config.asyncTaskRollout ?? "on", capsuleQualified: hostedAsync });
@@ -688,6 +720,7 @@ function createPickleRuntime(config: AgentdConfig, overrides: ComposeOverrides, 
     asyncProvidersQualified: hostedAsync,
     mcpTarget: "pickle",
     ...(connectorsAccess ? { connectors: connectorsAccess } : {}),
+    ...(inbox ? { inbox } : {}),
   }), hostedAsync };
 }
 
@@ -719,6 +752,7 @@ function buildPrimaryMainRuntime(
   overrides: ComposeOverrides,
   mainTasks?: MainTaskBundle,
   connectorsAccess?: ConnectorsAccess,
+  inbox?: InboxAccess,
 ): PrimaryMainRuntimeBundle | undefined {
   if (config.useMockRuntime) return undefined;
   if (overrides.mainRuntimeFactory) {
@@ -753,6 +787,7 @@ function buildPrimaryMainRuntime(
     mainAgentNetworkPolicy: true,
     longPromptCacheRetention: true,
     ...(connectorsAccess ? { connectors: connectorsAccess } : {}),
+    ...(inbox ? { inbox } : {}),
     // Standing rules ride the system prompt instead of a transcript message, so compaction,
     // resume, and stale session files cannot drop them. Pi appends inline extensions after
     // discovered user extensions, so this runs as a late `before_agent_start` modifier.

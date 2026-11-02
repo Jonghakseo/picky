@@ -99,8 +99,8 @@ const MIGRATIONS: readonly Migration[] = [
   {
     // The pull requests a Pickle follows (docs/github-connector-plan.md 6). `repo` compares without case, as GitHub does. `activity` and
     // `handoffs_24h` are JSON. `cursor_at` is the time up to which reviews and comments are accounted for; `handed_ci_head` is the head
-    // commit whose CI failure was last raised. `github_unlinked_pr` is what auto linking skips; `github_own_comment` holds comment ids a
-    // Pickle wrote (pruned after 30 days).
+    // commit whose CI failure was last raised. `github_unlinked_pr` is what auto linking skips. `github_own_comment` was made here for
+    // comment ids a Pickle wrote; nothing uses it, and version 5 drops it (this entry stays as it shipped).
     version: 4,
     sql: `
       CREATE TABLE github_followed_pr (
@@ -139,6 +139,13 @@ const MIGRATIONS: readonly Migration[] = [
         created_at INTEGER NOT NULL
       ) STRICT;
       CREATE INDEX github_own_comment_created ON github_own_comment (created_at);
+    `,
+  },
+  {
+    // What the watching account or the PR's author wrote is never news, so no comment ids are kept (docs/github-connector-plan.md 5.3).
+    version: 5,
+    sql: `
+      DROP TABLE IF EXISTS github_own_comment;
     `,
   },
 ];

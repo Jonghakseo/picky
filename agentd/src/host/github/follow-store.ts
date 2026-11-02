@@ -3,8 +3,8 @@ import type { PrRef, PrState } from "./pr-types.js";
 
 /**
  * What the Host keeps about the pull requests it follows (docs/github-connector-plan.md 6): which Pickle follows which PR, the
- * per-PR switches, the guards' bookkeeping, the PRs a Pickle was unlinked from, and the ids of comments Pickles wrote. The Host is
- * the only writer. Sync like the other `picky.db` stores: every call is one small statement.
+ * per-PR switches, the guards' bookkeeping, and the PRs a Pickle was unlinked from. The Host is the only writer. Sync like the other
+ * `picky.db` stores: every call is one small statement.
  */
 
 export type FollowOrigin = "auto" | "manual";
@@ -76,12 +76,7 @@ export interface GithubFollowStore {
   isUnlinked(sessionId: string, ref: PrRef): boolean;
   addUnlinked(entry: UnlinkedPr): void;
   removeUnlinked(sessionId: string, ref: PrRef): void;
-  recordOwnComment(id: string, atMs: number): void;
-  hasOwnComment(id: string): boolean;
-  pruneOwnComments(beforeMs: number): void;
 }
-
-export const OWN_COMMENT_KEEP_MS = 30 * 24 * 3_600_000;
 
 export function newFollowedRecord(input: Pick<FollowedPrRecord, "repo" | "number" | "sessionId" | "origin"> & { branch?: string; state?: PrState; nowMs: number }): FollowedPrRecord {
   return {
@@ -109,7 +104,6 @@ function lowerKey(ref: PrRef): string {
 export class MemoryGithubFollowStore implements GithubFollowStore {
   private readonly followed = new Map<string, FollowedPrRecord>();
   private readonly unlinked = new Map<string, UnlinkedPr>();
-  private readonly ownComments = new Map<string, number>();
 
   listFollowed(): FollowedPrRecord[] {
     return [...this.followed.values()].map(clone);
@@ -135,15 +129,6 @@ export class MemoryGithubFollowStore implements GithubFollowStore {
   }
   removeUnlinked(sessionId: string, ref: PrRef): void {
     this.unlinked.delete(`${sessionId}|${lowerKey(ref)}`);
-  }
-  recordOwnComment(id: string, atMs: number): void {
-    this.ownComments.set(id, atMs);
-  }
-  hasOwnComment(id: string): boolean {
-    return this.ownComments.has(id);
-  }
-  pruneOwnComments(beforeMs: number): void {
-    for (const [id, atMs] of this.ownComments) if (atMs < beforeMs) this.ownComments.delete(id);
   }
 }
 
@@ -241,18 +226,6 @@ export class SqliteGithubFollowStore implements GithubFollowStore {
 
   removeUnlinked(sessionId: string, ref: PrRef): void {
     this.database.db.prepare("DELETE FROM github_unlinked_pr WHERE session_id = ? AND repo = ? AND number = ?").run(sessionId, ref.repo, ref.number);
-  }
-
-  recordOwnComment(id: string, atMs: number): void {
-    this.database.db.prepare("INSERT OR REPLACE INTO github_own_comment (id, created_at) VALUES (?, ?)").run(id, atMs);
-  }
-
-  hasOwnComment(id: string): boolean {
-    return this.database.db.prepare("SELECT 1 AS found FROM github_own_comment WHERE id = ?").get(id) !== undefined;
-  }
-
-  pruneOwnComments(beforeMs: number): void {
-    this.database.db.prepare("DELETE FROM github_own_comment WHERE created_at < ?").run(beforeMs);
   }
 }
 

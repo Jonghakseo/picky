@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildStatusQuery, MAX_BATCH, parseStatusBatch, splitRepo } from "./pr-status-query.js";
+import { buildStatusQuery, MAX_BATCH, parseDetail, parseStatusBatch, splitRepo } from "./pr-status-query.js";
 
 describe("the status query", () => {
   it("names each pull request by alias, up to 30 in one request, and only with plain repository names", () => {
@@ -79,5 +79,32 @@ describe("reading the answer", () => {
       ["comment:3", "bot-app", true, undefined],
       ["comment:4", "x[bot]", true, undefined],
     ]);
+  });
+
+  it("leaves out a link that is not a plain web address, and keeps the ones the app may open", () => {
+    const hostile = pr({
+      url: "https://github.com.evil.example/o/r/pull/1",
+      reviewThreads: { totalCount: 1, nodes: [] },
+      commits: { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE", contexts: { totalCount: 5, nodes: [
+        { __typename: "StatusContext", context: "legacy", state: "FAILURE", targetUrl: "javascript:alert(1)" },
+        { __typename: "StatusContext", context: "http", state: "FAILURE", targetUrl: "http://ci.example/1" },
+        { __typename: "CheckRun", name: "file", status: "COMPLETED", conclusion: "FAILURE", detailsUrl: "file:///etc/passwd" },
+        { __typename: "CheckRun", name: "creds", status: "COMPLETED", conclusion: "FAILURE", detailsUrl: "https://github.com@evil.example/x" },
+        { __typename: "CheckRun", name: "external", status: "COMPLETED", conclusion: "FAILURE", detailsUrl: "https://ci.example.com/build/9" },
+      ] } } } }] },
+    });
+    const status = parseStatusBatch({ p0: repository({ pullRequest: hostile }) }, aliases).statuses.get("o/r#1")!;
+    // The pull request's own page stands in for a link that is not GitHub's.
+    expect(status.url).toBe("https://github.com/o/r/pull/1");
+    expect(status.ciJobs.map((job) => [job.name, job.url])).toEqual([["legacy", undefined], ["http", undefined], ["file", undefined], ["creds", undefined], ["external", "https://ci.example.com/build/9"]]);
+  });
+
+  it("keeps a review thread's link only when it is a GitHub page", () => {
+    const node = (url: string) => ({ isResolved: false, isOutdated: false, path: "a.ts", line: 1, comments: { totalCount: 1, nodes: [{ author: { login: "r" }, bodyText: "x", url }] } });
+    const read = (url: string) => parseDetail({ repository: { pullRequest: { reviewThreads: { totalCount: 1, nodes: [node(url)] }, commits: { nodes: [] } } } }, ref, undefined)!.threads[0]!.url;
+    expect(read("https://github.com/o/r/pull/1#discussion_r1")).toBe("https://github.com/o/r/pull/1#discussion_r1");
+    expect(read("javascript:alert(1)")).toBeUndefined();
+    expect(read("https://example.com/o/r/pull/1")).toBeUndefined();
+    expect(read("http://github.com/o/r/pull/1")).toBeUndefined();
   });
 });

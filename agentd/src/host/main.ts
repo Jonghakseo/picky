@@ -259,7 +259,7 @@ githubFollow = new GithubFollowService({
   readSession: (sessionId) => readAnyStoredSessionFile(appSupportDir, sessionId),
   readRun: (sessionId) => readStoredSessionRun(appSupportDir, sessionId),
   readBranch: (cwd) => readBranch(repositoryWorker, cwd),
-  findPullRequest: (cwd, branch) => findPullRequest(repositoryWorker, cwd, branch),
+  findPullRequest: (cwd, branch) => findPullRequest(repositoryWorker, cwd, branch, () => github.queue.noteExternalLimit({})),
   resolveRepo: (cwd) => resolveRepo(repositoryWorker, cwd),
   handOff: (sessionId, text) => sessionCommands.send(sessionId, { type: "followUp", sessionId, text }, { wake: true, timeoutMs: 60_000 }),
   note: (sessionId, text) => sessionCommands.send(sessionId, { type: "recordSystemNote", sessionId, text }, { wake: false, timeoutMs: 10_000 }),

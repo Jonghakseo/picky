@@ -40,14 +40,26 @@ describe("the watch row in picky.db", () => {
     const before = new PickyDatabase(file);
     before.db.prepare("INSERT INTO inbox_meta (key, value) VALUES ('probe', 7)").run();
     // Put the file back to what a build without the GitHub table left behind.
-    before.db.exec("DROP TABLE github_watch; DROP TABLE github_followed_pr; DROP TABLE github_unlinked_pr; DROP TABLE github_own_comment; DELETE FROM schema_migrations WHERE version >= 3;");
+    before.db.exec("DROP TABLE github_watch; DROP TABLE github_followed_pr; DROP TABLE github_unlinked_pr; DELETE FROM schema_migrations WHERE version >= 3;");
     expect(before.version()).toBe(2);
     before.close();
 
     const after = new PickyDatabase(file);
-    expect(after.version()).toBe(4);
+    expect(after.version()).toBe(5);
     expect(new SqliteGithubWatchStore(after).read().enabled).toBe(true);
     expect(after.db.prepare("SELECT value FROM inbox_meta WHERE key = 'probe'").get()).toEqual({ value: 7 });
+    after.close();
+  });
+
+  it("drops the comment-id table that version 4 made on a machine that already ran it", () => {
+    const before = new PickyDatabase(file);
+    // What a build that stopped at version 4 left behind: the table exists, with a row in it.
+    before.db.exec("CREATE TABLE github_own_comment (id TEXT PRIMARY KEY, created_at INTEGER NOT NULL) STRICT; INSERT INTO github_own_comment VALUES ('comment:1', 1); DELETE FROM schema_migrations WHERE version = 5;");
+    before.close();
+
+    const after = new PickyDatabase(file);
+    expect(after.version()).toBe(5);
+    expect(after.db.prepare("SELECT name FROM sqlite_master WHERE name = 'github_own_comment'").get()).toBeUndefined();
     after.close();
   });
 });

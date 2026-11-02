@@ -57,15 +57,6 @@ describe.each([
     store.removeUnlinked("s1", { repo: "o/r", number: 1 });
     expect(store.listUnlinked().map((entry) => entry.sessionId)).toEqual(["s2"]);
   });
-
-  it("forgets recorded comment ids after they are old enough", () => {
-    const store = make();
-    store.recordOwnComment("comment:1", 100);
-    store.recordOwnComment("comment:2", 900);
-    store.pruneOwnComments(500);
-    expect(store.hasOwnComment("comment:1")).toBe(false);
-    expect(store.hasOwnComment("comment:2")).toBe(true);
-  });
 });
 
 it("is still there when the database is opened again", () => {

@@ -81,6 +81,11 @@ describe("the PR badge's question", () => {
     expect(await queryRepository({ runner: ghRunner(result).runner }, folder(), ask())).toEqual(none);
   });
 
+  it("is no pull request, marked rate limited, when gh fails because GitHub is limiting requests", async () => {
+    const limited = ghRunner({ exitCode: 1, stderr: "GraphQL: API rate limit already exceeded for user ID 1. (HTTP 403)" });
+    expect(await queryRepository({ runner: limited.runner }, folder(), ask())).toEqual({ kind: "pullRequest", rateLimited: true });
+  });
+
   it("is no pull request, without starting gh, when the request names no repository", async () => {
     for (const query of [ask({ repositoryURL: "https://github.com/acme" }), ask({ repositoryURL: "file:///acme/product" }), ask({ repositoryURL: "not a url" })]) {
       const { runner, requests } = ghRunner(printed([ROW]));

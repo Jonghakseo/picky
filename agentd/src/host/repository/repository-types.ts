@@ -114,10 +114,14 @@ export type RepositoryFileDocument =
   | { kind: "file"; state: "text"; lines: string[]; isTruncated: boolean }
   | { kind: "file"; state: "binary" | "missing" | "unreadable" };
 
-/** The pull request the badge shows; absent when there is none (also when `gh` is missing, fails, or runs out of time). */
+/**
+ * The pull request the badge shows; absent when there is none (also when `gh` is missing, fails, or runs out of time). `rateLimited`
+ * is set when `gh` failed because GitHub is limiting requests: the badge reads it as no pull request, the Host's read queue slows down.
+ */
 export interface RepositoryPullRequestDocument {
   kind: "pullRequest";
   pullRequest?: PullRequest;
+  rateLimited?: true;
 }
 
 /** What a successful query answers. */

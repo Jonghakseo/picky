@@ -34,6 +34,16 @@ struct PickyInboxArrivalNoticePresenterTests {
 
     private final class Effects {
         var banners: [PickyInboxArrivalBanner] = []
+        var now = Date(timeIntervalSince1970: 1_000)
+        /// The banners still on screen: each post takes down the one it replaces, as the system center does.
+        var visibleBanners: [PickyInboxArrivalBanner] {
+            var visible: [PickyInboxArrivalBanner] = []
+            for banner in banners {
+                visible.removeAll { $0.identifier == banner.replacing || $0.identifier == banner.identifier }
+                visible.append(banner)
+            }
+            return visible
+        }
         var opened: [String] = []
     }
 
@@ -57,6 +67,7 @@ struct PickyInboxArrivalNoticePresenterTests {
             sourceLabel: { "from \($0.label ?? "?")" },
             postBanner: { effects.banners.append($0) },
             openItem: { effects.opened.append($0) },
+            now: { effects.now },
             sleep: { try await countdown.sleep($0) }
         ))
         return Rig(presenter: presenter, arrivals: arrivals, countdown: countdown, effects: effects)
@@ -230,6 +241,41 @@ struct PickyInboxArrivalNoticePresenterTests {
             #expect(banner.subtitle == "우편함")
             #expect(banner.body == "from 결제 모듈")
             #expect(PickyInboxArrivalBanner.itemID(fromIdentifier: banner.identifier) == "a")
+        }
+    }
+
+    @Test func arrivalsInARushShareOneBannerForTheNewestItem() throws {
+        try LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+            let rig = makeRig(dockShown: false)
+            for id in ["a", "b", "c", "d", "e"] {
+                rig.arrivals.send(item(id))
+                rig.effects.now.addTimeInterval(0.2)
+            }
+
+            let visible = rig.effects.visibleBanners
+            #expect(visible.count == 1)
+            let banner = try #require(visible.first)
+            #expect(banner.title == "Title e")
+            #expect(banner.othersCount == 4)
+            #expect(banner.subtitle == "우편함 · 외 4개")
+            // A click on it still opens the newest item.
+            #expect(PickyInboxArrivalBanner.itemID(fromIdentifier: banner.identifier) == "e")
+        }
+    }
+
+    @Test func anArrivalAfterTheWindowGetsABannerOfItsOwn() throws {
+        try LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+            let rig = makeRig(dockShown: false)
+            rig.arrivals.send(item("a"))
+            rig.arrivals.send(item("b"))
+            rig.effects.now.addTimeInterval(PickyInboxArrivalNoticePresenter.defaultBannerCoalescingWindow + 1)
+            rig.arrivals.send(item("c"))
+
+            let visible = rig.effects.visibleBanners
+            #expect(visible.map(\.title) == ["Title b", "Title c"])
+            let fresh = try #require(visible.last)
+            #expect(fresh.othersCount == 0)
+            #expect(fresh.subtitle == "우편함")
         }
     }
 

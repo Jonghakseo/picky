@@ -5,7 +5,8 @@
 //  Tells the user that mail arrived (docs/inbox-plan.md 4.4). The dock carries the notice: the newest arrival shows
 //  as a row for a few seconds and goes away by itself, and the ones that come while it is up add to its "+N". The
 //  countdown waits while the pointer is over the notice. With every dock hidden or minimized there is no dock to show
-//  it in, so a macOS banner stands in; the user's "arrival notices" setting turns both off.
+//  it in, so a macOS banner stands in (arrivals within a few seconds of each other share one banner, for the newest
+//  item); the user's "arrival notices" setting turns both off.
 //
 //  The presenter writes the notice into `PickyHUDDockMailState`, which only the dock views that read it observe, and
 //  runs one countdown task that it cancels whenever the notice changes or goes away.
@@ -21,14 +22,23 @@ struct PickyInboxArrivalBanner: Equatable {
     let body: String
     /// `inbox:<item id>`. The same item arriving again replaces its banner; a click routes by the prefix.
     let identifier: String
+    /// How many items arrived together with this one and share its banner.
+    let othersCount: Int
+    /// The identifier of the earlier banner of the same burst, which this one takes the place of.
+    let replacing: String?
 
     static let identifierPrefix = "inbox:"
 
-    init(item: PickyInboxItemSummary, subtitle: String, sourceLabel: String) {
+    init(
+        item: PickyInboxItemSummary, subtitle: String, sourceLabel: String,
+        othersCount: Int = 0, replacing: String? = nil
+    ) {
         title = item.title
         self.subtitle = subtitle
         body = sourceLabel
         identifier = Self.identifierPrefix + item.id
+        self.othersCount = othersCount
+        self.replacing = replacing
     }
 
     /// The item a banner's notification identifier stands for, or nil for notifications of other kinds.
@@ -47,20 +57,25 @@ final class PickyInboxArrivalNoticePresenter {
 
     struct Environment {
         var arrivals: AnyPublisher<PickyInboxItemSummary, Never>
-        /// The "arrival notices" setting, read at every arrival so a change applies at once.
+        /// The "arrival notices" setting, read at every arrival, so a change applies from the next arrival (a notice already showing stays).
         var isEnabled: () -> Bool
         /// True while some display shows its dock: visible and not minimized.
         var isDockShown: () -> Bool
         var sourceLabel: (PickyInboxSource) -> String
+        /// Shows a banner, first removing the earlier one it names in `replacing`.
         var postBanner: (PickyInboxArrivalBanner) -> Void
         /// Opens the inbox page with this item selected, the way `picky://inbox/<id>` does.
         var openItem: (String) -> Void
         var duration: Duration = PickyInboxArrivalNoticePresenter.defaultDuration
+        var now: () -> Date = Date.init
+        /// Banners that follow one another within this many seconds merge into one.
+        var bannerCoalescingWindow: TimeInterval = PickyInboxArrivalNoticePresenter.defaultBannerCoalescingWindow
         /// Waits out the countdown. Tests replace it with one they release by hand.
         var sleep: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     }
 
     static let defaultDuration: Duration = .seconds(8)
+    static let defaultBannerCoalescingWindow: TimeInterval = 5
 
     /// What every display's dock draws.
     let state: PickyHUDDockMailState
@@ -72,6 +87,8 @@ final class PickyInboxArrivalNoticePresenter {
     private var countdown: Task<Void, Never>?
     private var countdownGeneration = 0
     private var subscription: AnyCancellable?
+    /// The banner this presenter posted last, while arrivals keep folding into it.
+    private var lastBanner: (identifier: String, postedAt: Date, othersCount: Int)?
 
     init(environment: Environment, state: PickyHUDDockMailState? = nil) {
         self.environment = environment
@@ -89,18 +106,38 @@ final class PickyInboxArrivalNoticePresenter {
         guard environment.isEnabled() else { return }
         guard environment.isDockShown() else {
             hide()
-            environment.postBanner(PickyInboxArrivalBanner(
-                item: arrival,
-                subtitle: L10n.t("hub.nav.inbox"),
-                sourceLabel: environment.sourceLabel(arrival.source)
-            ))
+            postBanner(for: arrival)
             return
         }
+        lastBanner = nil
         othersCount = item == nil ? 0 : othersCount + 1
         item = arrival
         publish()
         // A pointer already over the notice keeps it up; the new item replaces the old one under it.
         if hoveredParts.isEmpty { startCountdown() }
+    }
+
+    /// One banner stands for a burst: an arrival that follows the last banner within the window replaces it, so a
+    /// backlog released at launch does not become a banner per item. A click still opens the newest item.
+    private func postBanner(for arrival: PickyInboxItemSummary) {
+        let now = environment.now()
+        var others = 0
+        var replacing: String?
+        if let last = lastBanner, now.timeIntervalSince(last.postedAt) < environment.bannerCoalescingWindow {
+            others = last.othersCount + 1
+            replacing = last.identifier
+        }
+        let banner = PickyInboxArrivalBanner(
+            item: arrival,
+            subtitle: others == 0
+                ? L10n.t("hub.nav.inbox")
+                : L10n.t("hub.inbox.banner.subtitleMore", Int64(others)),
+            sourceLabel: environment.sourceLabel(arrival.source),
+            othersCount: others,
+            replacing: replacing
+        )
+        lastBanner = (banner.identifier, now, others)
+        environment.postBanner(banner)
     }
 
     // MARK: - Pointer and buttons

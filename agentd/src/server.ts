@@ -188,9 +188,9 @@ export class AgentdServer {
   private readonly pickleCreations = new HolderRequestBroker<WebSocket, PickleCreationResult>({ findHolder: () => this.firstClientWithCapability("pickleCreation"), idPrefix: "creation", label: "Pickle creation", unavailable: PICKLE_CREATION_UNAVAILABLE, timeout: PICKLE_CREATION_TIMEOUT });
   /** Completions the Host routes: the socket that holds `pickleCompletion` answers them. */
   private readonly pickleCompletions = new HolderRequestBroker<WebSocket, void>({ findHolder: () => this.firstClientWithCapability("pickleCompletion"), idPrefix: "completion", label: "Pickle completion", unavailable: PICKLE_COMPLETION_UNAVAILABLE, timeout: PICKLE_COMPLETION_TIMEOUT });
-  /** Idle releases the Host decides: the socket that holds `pickleIdleRelease` answers them. */
   /** Agents' mailbox tools: the Host's link holds `inboxRequests` and answers with the mailbox's result. */
   readonly inboxRequests = new InboxRequestHolder<WebSocket>(() => this.firstClientWithCapability("inboxRequests"), (holder, event) => this.send(holder, event));
+  /** Idle releases the Host decides: the socket that holds `pickleIdleRelease` answers them. */
   private readonly pickleIdleReleases = new HolderRequestBroker<WebSocket, boolean>({ findHolder: () => this.firstClientWithCapability("pickleIdleRelease"), idPrefix: "idle-release", label: "idle release", unavailable: PICKLE_IDLE_RELEASE_UNAVAILABLE, timeout: PICKLE_IDLE_RELEASE_TIMEOUT });
   /** Plugin and Pi authentication reloads that are running in this daemon: a child does not release itself meanwhile. */
   private reloadsInFlight = 0;

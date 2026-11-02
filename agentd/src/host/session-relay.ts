@@ -11,8 +11,9 @@ import { frequentFolders } from "./pickle-folders-policy.js";
 import type { PickleFoldersClient, PickleFoldersService } from "./pickle-folders-service.js";
 import type { InboxService } from "./inbox-service.js";
 import { RelayInbox } from "./session-relay-inbox.js";
+import { INBOX_CAPABILITY, INBOX_COMMAND_TYPES, InboxCommandSchema } from "./inbox-protocol.js";
 import type { AlarmService } from "../features/alarms/alarm-service.js";
-import { RelayAlarms } from "./session-relay-alarms.js";
+import { ALARM_COMMAND_TYPES, RelayAlarms } from "./session-relay-alarms.js";
 import { ClientPacing } from "./client-pacing.js";
 import { FanoutDeadline } from "./fanout-deadline.js";
 import { RepositoryClientQueries } from "./repository-queries.js";
@@ -96,9 +97,9 @@ export interface SessionRelayOptions {
   pickleFolders?: PickleFoldersService;
   /** The Host's repository worker: the relay serves repository queries to clients that register `repository` when it is given. */
   repository?: RepositoryQueryRunner;
-  /** The Host's mailbox. Without it the relay answers no inbox command and sends no inbox snapshot. */
+  /** The Host's mailbox. Without it (a `picky.db` that would not open) the relay sends no inbox snapshot and answers every inbox command with `inboxUnavailable`. */
   inbox?: InboxService;
-  /** The Host's alarms. Without them alarm commands go to the daemons as before. */
+  /** The Host's alarms. Without them (a `picky.db` that would not open) the relay answers every alarm command with `alarmsUnavailable`; no daemon keeps alarms. */
   alarms?: AlarmService;
   timing?: Partial<RelayTiming>;
   log?: (event: string, fields?: Record<string, LogField>) => void;
@@ -363,7 +364,8 @@ export class SessionRelay {
         detach: () => options.pickleFolders?.detach(this.pickleFoldersClient),
         handle: (command) => void options.pickleFolders?.handle(this.pickleFoldersClient, command as PickleFoldersCommand),
       },
-      ...(this.inbox ? [this.inbox.hostProtocol] : []),
+      // Without a mailbox (a `picky.db` that would not open) the capability is still the Host's own: a client that lists it is not turned away by a daemon.
+      this.inbox?.hostProtocol ?? { capability: INBOX_CAPABILITY, types: new Set<string>(), notRegisteredCode: "inboxNotRegistered", schema: InboxCommandSchema, served: false, handle: () => undefined },
       {
         capability: REPOSITORY_CAPABILITY,
         types: REPOSITORY_COMMAND_TYPES,
@@ -562,6 +564,7 @@ export class SessionRelay {
       return;
     }
     if (this.inbox?.handles(frame) || this.alarms?.handles(frame)) return;
+    if (this.refuseWithoutPickyDb(frame)) return;
     if (commandClass(frame) === "creation" && this.placeCreationInDock(frame, text)) return;
     if (frame.type === WHOAMI_COMMAND && typeof frame.id === "string") this.rememberWhoami(frame.id);
     this.place({ frame, text, startedAt: Date.now(), sequence: (heldSequence += 1), kind: "ownerLinkDown" }, true);
@@ -1463,6 +1466,21 @@ export class SessionRelay {
   }
 
   // MARK: To the client
+
+  /** The Host owns the inbox and alarm commands, so without the service (no `picky.db`) it says so itself: a daemon would answer with a misleading error. */
+  private refuseWithoutPickyDb(frame: Frame): boolean {
+    const type = frame.type as string;
+    const commandId = typeof frame.id === "string" ? frame.id : undefined;
+    if (!this.inbox && INBOX_COMMAND_TYPES.has(type)) {
+      this.sendError(commandId, "inboxUnavailable", "The inbox is unavailable: the Host could not open its database (picky.db).");
+      return true;
+    }
+    if (!this.alarms && ALARM_COMMAND_TYPES.has(type)) {
+      this.sendError(commandId, "alarmsUnavailable", "Alarms are unavailable: the Host could not open its database (picky.db).");
+      return true;
+    }
+    return false;
+  }
 
   private sendError(commandId: string | undefined, code: string, message: string): void {
     this.sendToClient(hostEvent({ type: "error", code, message, ...(commandId ? { commandId } : {}) }));

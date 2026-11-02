@@ -133,7 +133,7 @@ export function registerInboxCommands(program: Command, deps: InboxCliDeps): voi
     .option("--at <time>", 'Arrive at HH:MM today, "YYYY-MM-DD HH:MM" (local time), or an ISO timestamp with an offset')
     .option("--in <duration>", "Arrive after a duration, such as 30m, 2h, or 1h30m")
     .option("--attach <path...>", "Files to keep with the item (the inbox stores its own copies)")
-    .option("--key <key>", "Stable name: posting again with the same key replaces the earlier item")
+    .option("--key <key>", "Stable name: posting again with the same key replaces the earlier item, its attachments too")
     .option("--source <label>", "Name shown as the source when run outside a Picky session, such as nightly-build")
     .option("--json", "Emit { schemaVersion: 1, item, replaced } to stdout")
     .addHelpText("after", `

@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,6 +14,7 @@ const pickle: InboxSource = { kind: "pickle", sessionId: "s-pay", label: "결제
 
 let root: string;
 let database: PickyDatabase;
+let store: InboxStore;
 let service: InboxService;
 let ids: number;
 
@@ -25,13 +26,15 @@ class RecordingClient implements InboxClient {
   get latest(): InboxSnapshot { return this.snapshots.at(-1)!; }
 }
 
-function open(): InboxService {
+function open(moveFolder?: (from: string, to: string) => Promise<void>): InboxService {
   database = new PickyDatabase(path.join(root, "Host", "picky.db"));
+  store = new InboxStore(database);
   return new InboxService({
-    store: new InboxStore(database),
+    store,
     attachmentsDir: path.join(root, "Host", "inbox-attachments"),
     idFactory: () => `item-${(ids += 1)}`,
     checkIntervalMs: 15_000,
+    ...(moveFolder ? { moveFolder } : {}),
   });
 }
 
@@ -98,13 +101,82 @@ describe("scheduled items", () => {
 
     vi.setSystemTime(START + 5 * HOUR);
     service = open();
-    const client = new RecordingClient();
-    service.attach(client);
+    // The production order: the Host delivers first, and the app attaches when it connects.
     service.start();
     await vi.advanceTimersByTimeAsync(0);
+    const client = new RecordingClient();
+    service.attach(client);
 
     expect(await service.get(item.id)).toMatchObject({ state: "new", body: "본문", deliverAt: new Date(deliverAt).toISOString(), deliveredAt: new Date(START + 5 * HOUR).toISOString() });
+    expect(client.snapshots).toHaveLength(1);
     expect(client.arrivals.map((arrival) => arrival.id)).toEqual([item.id]);
+  });
+
+  it("announces arrivals that happened with no client attached once, to the next client, and skips what was handled or deleted since", async () => {
+    service.start();
+    const kept = (await service.post({ title: "남겨 둔 것", source: pickle })).item;
+    const opened = (await service.post({ title: "이미 연 것", source: pickle })).item;
+    const removed = (await service.post({ title: "지운 것", source: pickle })).item;
+    const scheduled = (await service.post({ title: "예약", deliverAt: START + HOUR, source: pickle })).item;
+    await service.markOpened(opened.id);
+    await service.remove(removed.id);
+    await vi.advanceTimersByTimeAsync(HOUR);
+
+    const first = new RecordingClient();
+    service.attach(first);
+    expect(first.arrivals.map((arrival) => arrival.id)).toEqual([kept.id, scheduled.id]);
+    service.detach(first);
+
+    const second = new RecordingClient();
+    service.attach(second);
+    expect(second.arrivals).toEqual([]);
+  });
+
+  it("keeps only the twenty latest unannounced arrivals", async () => {
+    service.start();
+    const posted: string[] = [];
+    for (let n = 0; n < 25; n += 1) posted.push((await service.post({ title: `메일 ${n}`, source: { kind: "cli", label: `source-${n}` } })).item.id);
+
+    const client = new RecordingClient();
+    service.attach(client);
+    expect(client.arrivals.map((arrival) => arrival.id)).toEqual(posted.slice(-20));
+  });
+
+  it("keeps delivering the other due items, and tries the failed one again, when one save fails", async () => {
+    service.start();
+    const first = (await service.post({ title: "먼저", deliverAt: START + HOUR, source: pickle })).item;
+    const second = (await service.post({ title: "함께", deliverAt: START + HOUR, source: { kind: "cli", label: "other" } })).item;
+    const save = store.save.bind(store);
+    let failed = false;
+    vi.spyOn(store, "save").mockImplementation((record, options) => {
+      if (record.id === first.id && !failed) { failed = true; throw new Error("disk is busy"); }
+      return save(record, options);
+    });
+
+    await vi.advanceTimersByTimeAsync(HOUR);
+    expect(failed).toBe(true);
+    expect((await service.get(first.id)).state).toBe("scheduled");
+    expect((await service.get(second.id)).state).toBe("new");
+
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect((await service.get(first.id)).state).toBe("new");
+  });
+
+  it("keeps the clock running after the check itself fails", async () => {
+    service.start();
+    const { item } = await service.post({ title: "한 번 실패해도", deliverAt: START + HOUR, source: pickle });
+    const due = store.due.bind(store);
+    let failed = false;
+    vi.spyOn(store, "due").mockImplementation((now) => {
+      if (now >= START + HOUR && !failed) { failed = true; throw new Error("db locked"); }
+      return due(now);
+    });
+
+    await vi.advanceTimersByTimeAsync(HOUR);
+    expect(failed).toBe(true);
+    expect((await service.get(item.id)).state).toBe("scheduled");
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect((await service.get(item.id)).state).toBe("new");
   });
 
   it("brings a scheduled item in now, and puts a delivered one back on the schedule as if never opened", async () => {
@@ -185,6 +257,68 @@ describe("attachments", () => {
     await service.remove(item.id);
     await expect(readFile(item.attachments[0]!.path)).rejects.toThrow();
     expect(await service.list()).toEqual([]);
+  });
+
+  it("keeps the files of the item a same-key post replaces when the new post cannot be saved, and swaps them when it can", async () => {
+    const first = path.join(root, "first.txt");
+    const second = path.join(root, "second.txt");
+    await writeFile(first, "one");
+    await writeFile(second, "two");
+    const attachmentsDir = path.join(root, "Host", "inbox-attachments");
+    const { item } = await service.post({ title: "보고서", key: "report", attachments: [first], source: pickle });
+    vi.spyOn(store, "save").mockImplementationOnce(() => { throw new Error("disk is full"); });
+
+    await expect(service.post({ title: "보고서", key: "report", attachments: [second], source: pickle })).rejects.toMatchObject({ code: "inboxWriteFailed" });
+    expect(await readFile(item.attachments[0]!.path, "utf8")).toBe("one");
+    expect(await readdir(attachmentsDir)).toEqual([item.id]);
+
+    const { item: replaced } = await service.post({ title: "보고서", key: "report", attachments: [second], source: pickle });
+    expect(replaced.id).toBe(item.id);
+    expect(replaced.attachments).toMatchObject([{ name: "second.txt" }]);
+    expect(await readFile(replaced.attachments[0]!.path, "utf8")).toBe("two");
+    expect(await readdir(path.join(attachmentsDir, item.id))).toEqual(["second.txt"]);
+    expect(await readdir(attachmentsDir)).toEqual([item.id]);
+
+    await service.post({ title: "보고서", key: "report", source: pickle });
+    expect(await readdir(attachmentsDir)).toEqual([]);
+  });
+
+  it("keeps the earlier record and files when the new files cannot be moved in place, and the post fails", async () => {
+    const first = path.join(root, "first.txt");
+    const second = path.join(root, "second.txt");
+    await writeFile(first, "one");
+    await writeFile(second, "two");
+    const attachmentsDir = path.join(root, "Host", "inbox-attachments");
+    const { item } = await service.post({ title: "보고서", key: "report", attachments: [first], source: pickle });
+    // The earlier folder is set aside first (move 1); the move of the new files into its place (move 2) is the one that fails.
+    let moves = 0;
+    service.stop();
+    database.close();
+    service = open(async (from, to) => {
+      moves += 1;
+      if (moves === 2) throw new Error("disk went away");
+      await rename(from, to);
+    });
+
+    await expect(service.post({ title: "새 제목", key: "report", attachments: [second], source: pickle })).rejects.toMatchObject({ code: "inboxAttachmentInvalid" });
+    expect((await service.get(item.id)).title).toBe("보고서");
+    expect(await readFile(item.attachments[0]!.path, "utf8")).toBe("one");
+    expect(await readdir(attachmentsDir)).toEqual([item.id]);
+  });
+
+  it("clears folders a crashed post left behind when it starts, and leaves the items' own folders", async () => {
+    const original = path.join(root, "keep.txt");
+    await writeFile(original, "keep");
+    const { item } = await service.post({ title: "남길 것", attachments: [original], source: pickle });
+    const attachmentsDir = path.join(root, "Host", "inbox-attachments");
+    await mkdir(path.join(attachmentsDir, `${item.id}.tmp-1a2b3c4d`), { recursive: true });
+    await mkdir(path.join(attachmentsDir, `${item.id}.old-0f0f0f0f`), { recursive: true });
+
+    service.start();
+    await service.list();
+
+    expect(await readdir(attachmentsDir)).toEqual([item.id]);
+    expect(await readFile(item.attachments[0]!.path, "utf8")).toBe("keep");
   });
 
   it("refuses a relative path or a missing file before writing anything", async () => {

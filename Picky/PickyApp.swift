@@ -1150,7 +1150,7 @@ extension CompanionAppDelegate {
             postBanner: { banner in
                 banners.deliver(
                     title: banner.title, subtitle: banner.subtitle, body: banner.body,
-                    identifier: banner.identifier, playsSound: false
+                    identifier: banner.identifier, playsSound: false, replacing: banner.replacing
                 )
             },
             openItem: { [weak self] in self?.openInboxItem(id: $0) }

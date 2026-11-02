@@ -1,6 +1,7 @@
 import { rename } from "node:fs/promises";
 import path from "node:path";
-import { alarmFileStorage, type AlarmStorage } from "../features/alarms/alarm-service.js";
+import { readAlarmsFile, type AlarmStorage } from "../features/alarms/alarm-service.js";
+import { logAgentd } from "../local-log.js";
 import type { Alarm } from "../features/alarms/schema.js";
 import type { PickyDatabase } from "./picky-db.js";
 
@@ -36,17 +37,22 @@ export class SqliteAlarmStorage implements AlarmStorage {
   private async importLegacyFile(): Promise<void> {
     const db = this.database.db;
     if (!this.legacyFile || db.prepare("SELECT 1 FROM host_meta WHERE key = ?").get(IMPORTED_KEY)) return;
-    const entries = await alarmFileStorage(this.legacyFile).read();
+    const contents = await readAlarmsFile(this.legacyFile);
+    if (contents.status === "unreadable") {
+      // Neither recorded nor renamed: the file stays for a person to repair, and the alarms already in the table are not touched.
+      logAgentd("legacy alarms file could not be read; keeping the alarms already stored", { file: this.legacyFile });
+      return;
+    }
     this.database.transaction(() => {
-      if (entries) {
+      if (contents.status === "ok") {
         const insert = db.prepare("INSERT OR IGNORE INTO alarms (id, position, data) VALUES (?, ?, ?)");
-        entries.forEach((entry, position) => {
+        contents.alarms.forEach((entry, position) => {
           const id = (entry as { id?: unknown }).id;
           if (typeof id === "string") insert.run(id, position, JSON.stringify(entry));
         });
       }
       db.prepare("INSERT INTO host_meta (key, value) VALUES (?, 1)").run(IMPORTED_KEY);
     });
-    if (entries) await rename(this.legacyFile, `${this.legacyFile}.migrated`).catch(() => undefined);
+    if (contents.status === "ok") await rename(this.legacyFile, `${this.legacyFile}.migrated`).catch(() => undefined);
   }
 }

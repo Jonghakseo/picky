@@ -9,6 +9,7 @@
     "check:eslint-suppressions": "node scripts/check-eslint-suppressions.js",
     "check:pre-commit": "scripts/pre-commit-checks.sh",
     "check:pre-push": "scripts/pre-push-checks.sh",
+    "check:third-party": "node scripts/check-third-party-watchlist.js",
     "lint:ui-design-tokens": "python3 scripts/lint-ui-design-tokens.py"
   },
   "devDependencies": {

@@ -1,0 +1,19 @@
+{
+  "id": "github-event-006",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-02T05:20:00.000Z",
+  "type": "githubConnectorUpdated",
+  "revision": 12,
+  "state": "connected",
+  "login": "octocat",
+  "scopes": [
+    "gist",
+    "read:org",
+    "repo"
+  ],
+  "tool": {
+    "source": "path"
+  },
+  "throttledUntil": "2026-11-02T05:32:00.000Z",
+  "watching": true
+}

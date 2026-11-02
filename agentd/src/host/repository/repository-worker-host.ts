@@ -82,6 +82,8 @@ export interface RepositoryWorkerHostOptions {
   /** Time with nothing in flight before the worker stops. */
   idleMs?: number;
   maxHeapMb?: number;
+  /** The app support folder, so the worker's `gh` is the one the GitHub connector finds, the downloaded copy included (`github/gh-locator.ts`). */
+  appSupportDir?: string;
   log?: (event: string, fields?: Record<string, LogField>) => void;
   /** Test hook: the worker that was just started. */
   onWorkerStarted?: (worker: Worker) => void;
@@ -179,7 +181,7 @@ export class RepositoryWorkerHost implements RepositoryQueryRunner {
 
   private ensureWorker(): Worker {
     if (this.worker) return this.worker;
-    const worker = createRepositoryWorker(this.maxHeapMb);
+    const worker = createRepositoryWorker(this.maxHeapMb, this.options.appSupportDir);
     worker.unref();
     worker.on("message", (message: FromWorkerMessage) => this.handle(worker, message));
     worker.on("error", (error) => this.workerGone(worker, `error: ${error.message}`));
@@ -314,11 +316,11 @@ function signalGroups(pids: readonly number[], signal: NodeJS.Signals): void {
  * tsx (the dev Host, the tests) a worker does not inherit tsx's loader hooks, so a relative `.js` import of a `.ts` file fails in
  * it: the worker first registers tsx itself, then imports the TypeScript entry.
  */
-function createRepositoryWorker(maxHeapMb: number): Worker {
+function createRepositoryWorker(maxHeapMb: number, appSupportDir: string | undefined): Worker {
   const extension = extname(fileURLToPath(import.meta.url));
   const entry = new URL(`./repository-worker${extension}`, import.meta.url);
   const resourceLimits = { maxOldGenerationSizeMb: maxHeapMb, maxYoungGenerationSizeMb: 32 };
-  if (extension !== ".ts") return new Worker(entry, { resourceLimits });
+  if (extension !== ".ts") return new Worker(entry, { resourceLimits, workerData: { appSupportDir } });
   const tsxApi = pathToFileURL(createRequire(import.meta.url).resolve("tsx/esm/api")).href;
   const bootstrap = [
     'const { workerData } = require("node:worker_threads");',
@@ -327,5 +329,5 @@ function createRepositoryWorker(maxHeapMb: number): Worker {
     "  await import(workerData.entry);",
     "})().catch((error) => setImmediate(() => { throw error; }));",
   ].join("\n");
-  return new Worker(bootstrap, { eval: true, workerData: { tsxApi, entry: entry.href }, resourceLimits });
+  return new Worker(bootstrap, { eval: true, workerData: { tsxApi, entry: entry.href, appSupportDir }, resourceLimits });
 }

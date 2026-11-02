@@ -1,0 +1,6 @@
+{
+  "id": "github-cmd-status-002",
+  "protocolVersion": "2026-08-25",
+  "type": "githubStatus",
+  "refresh": true
+}

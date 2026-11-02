@@ -1,0 +1,14 @@
+{
+  "id": "github-event-002",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-02T05:20:00.000Z",
+  "type": "githubConnectorUpdated",
+  "revision": 3,
+  "state": "installing",
+  "install": {
+    "phase": "downloading",
+    "receivedBytes": 5242880,
+    "totalBytes": 14680064
+  },
+  "watching": true
+}

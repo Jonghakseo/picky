@@ -78,6 +78,24 @@ const MIGRATIONS: readonly Migration[] = [
       ) STRICT;
     `,
   },
+  {
+    // The GitHub connector's watch (docs/github-connector-plan.md 6): one row. `enabled` is the card's master switch, on by default;
+    // `rate_limit` is the request-limit state as JSON, so a restart does not forget a wait GitHub asked for. The followed-PR tables
+    // come with the watch itself.
+    version: 3,
+    sql: `
+      CREATE TABLE github_watch (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        login TEXT,
+        last_modified TEXT,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        rate_limit TEXT,
+        last_success_at INTEGER,
+        failures INTEGER NOT NULL DEFAULT 0
+      ) STRICT;
+      INSERT INTO github_watch (id) VALUES (1);
+    `,
+  },
 ];
 
 export class PickyDatabase {

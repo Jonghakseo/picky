@@ -1,0 +1,10 @@
+{
+  "id": "github-event-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-02T05:20:00.000Z",
+  "type": "githubConnectorUpdated",
+  "commandId": "github-cmd-status-001",
+  "revision": 1,
+  "state": "notInstalled",
+  "watching": true
+}

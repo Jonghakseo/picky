@@ -236,6 +236,8 @@ enum MergeArea {
     case merge(method: String, confirming: Bool)
     /// Requirements not met: the merge button is disabled; auto-merge is offered when only checks are pending.
     case blocked(auto: Bool)
+    /// GitHub auto-merge is on for this PR.
+    case autoMergeOn(by: String)
     case updateBranch
     case failed(title: String, detail: String)
     case working(String)
@@ -293,8 +295,11 @@ struct ProposedPRPopover: View {
                 followSection
             }
             divider
-            HStack(spacing: DS.Spacing.space2) {
+            HStack(spacing: DS.Spacing.space3) {
                 textAction("GitHub에서 열기", symbol: "arrow.up.right")
+                Text(verbatim: "연결 끊기")
+                    .font(PickyHUDTypography.statusSemibold)
+                    .foregroundColor(DS.Colors.textSecondary)
                 Spacer(minLength: 0)
                 Text(verbatim: "1분 전 확인")
                     .font(PickyHUDTypography.meta)
@@ -524,8 +529,24 @@ struct ProposedPRPopover: View {
             case .blocked(let auto):
                 HStack(spacing: DS.Spacing.space2) {
                     Spacer(minLength: 0)
-                    if auto { pill("체크가 끝나면 자동 병합", .secondary) }
+                    if auto { pill("자동 병합 켜기", .secondary) }
                     splitButton("스쿼시 병합", primary: false, enabled: false)
+                }
+                if auto { autoMergeCaption }
+            case .autoMergeOn(let by):
+                HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.space2) {
+                    Image(systemName: "arrow.triangle.merge")
+                        .font(PickyHUDTypography.labelSemibold)
+                        .foregroundColor(DS.Colors.info)
+                        .frame(width: 14)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: "자동 병합 켜짐 · @\(by)가 켰어요")
+                            .font(PickyHUDTypography.labelSemibold)
+                            .foregroundColor(DS.Colors.textPrimary)
+                        autoMergeCaption
+                    }
+                    Spacer(minLength: 0)
+                    pill("끄기", .secondary)
                 }
             case .updateBranch:
                 HStack(spacing: DS.Spacing.space2) {
@@ -565,6 +586,13 @@ struct ProposedPRPopover: View {
                 }
             }
         }
+    }
+
+    private var autoMergeCaption: some View {
+        Text(verbatim: "필수 리뷰와 필수 CI를 통과하면 GitHub가 병합해요. 필수가 아닌 CI는 기다리지 않아요.")
+            .font(PickyHUDTypography.status)
+            .foregroundColor(DS.Colors.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func confirmBox(method: String) -> some View {
@@ -718,6 +746,65 @@ enum HUDMockAssets {
 enum SceneKind {
     case chips([(String, ChipSpec)])
     case popover(card: String, PopoverSpec)
+    case unlinked
+}
+
+/// After "연결 끊기": the chip is gone, the PR stays as a plain link in the context details with "다시 연결",
+/// and an undo toast shows for a few seconds. The details panel and toast are redrawn with production tokens.
+struct UnlinkedSceneView: View {
+    var body: some View {
+        VStack(alignment: .trailing, spacing: DS.Spacing.space2) {
+            MockCardTop(title: "결제 캐시 플래그 정리", chip: nil)
+            VStack(alignment: .leading, spacing: DS.Spacing.space1) {
+                Text(verbatim: "링크")
+                    .font(PickyHUDTypography.metaSemibold)
+                    .foregroundColor(DS.Colors.textSecondary)
+                HStack(spacing: DS.Spacing.space2) {
+                    HUDMockAssets.githubMark
+                        .frame(width: 11, height: 11)
+                        .foregroundColor(DS.Colors.textSecondary)
+                    Text(verbatim: "#812 결제 캐시 플래그 정리")
+                        .font(PickyHUDTypography.labelMedium)
+                        .foregroundColor(DS.Colors.textPrimary)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    Text(verbatim: "다시 연결")
+                        .font(PickyHUDTypography.statusSemibold)
+                        .foregroundColor(DS.Colors.accentText)
+                }
+            }
+            .padding(DS.Spacing.space3)
+            .frame(width: 320, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: DS.CornerRadius.surface, style: .continuous).fill(DS.Colors.surface2))
+            .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.surface, style: .continuous).stroke(DS.Colors.borderSubtle, lineWidth: 1))
+            .padding(.trailing, DS.Spacing.space6)
+            HStack(spacing: DS.Spacing.space2) {
+                Image(systemName: "link")
+                    .font(PickyHUDTypography.labelSemibold)
+                    .foregroundColor(DS.Colors.textSecondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: "PR #812 연결을 끊었어요")
+                        .font(PickyHUDTypography.labelSemibold)
+                        .foregroundColor(DS.Colors.textPrimary)
+                    Text(verbatim: "같은 브랜치라도 다시 연결하지 않아요")
+                        .font(PickyHUDTypography.minimumMedium)
+                        .foregroundColor(DS.Colors.textTertiary)
+                }
+                Text(verbatim: "되돌리기")
+                    .font(PickyHUDTypography.labelSemibold)
+                    .foregroundColor(DS.Colors.textOnAccent)
+                    .padding(.horizontal, DS.Spacing.space2)
+                    .padding(.vertical, DS.Spacing.space1)
+                    .background(Capsule().fill(DS.Colors.accent))
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(DS.Colors.surface1))
+            .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).stroke(DS.Colors.borderSubtle, lineWidth: 1))
+            .shadow(color: .black.opacity(0.18), radius: 12, y: 8)
+            .padding(.top, DS.Spacing.space3)
+        }
+    }
 }
 
 struct HUDScene {
@@ -740,6 +827,8 @@ struct HUDSceneView: View {
                         MockCardTop(title: "결제 캐시 플래그 정리", chip: row.1, caption: row.0)
                     }
                 }
+            case .unlinked:
+                UnlinkedSceneView()
             case .popover(let card, let spec):
                 VStack(alignment: .trailing, spacing: DS.Spacing.space2) {
                     MockCardTop(title: card, chip: spec.chip)
@@ -775,12 +864,12 @@ struct HUDSceneView: View {
         let failingChecks = [
             Check(name: "lint (ubuntu-latest)", state: .failed, duration: "1분 12초"),
             Check(name: "e2e-tests", state: .running, duration: "4분째"),
-            Check(name: "통과한 체크 10개", state: .passed),
+            Check(name: "통과한 CI 10개", state: .passed),
         ]
         let blocked = PopoverSpec(
             chip: blockedChip, title: "결제 캐시 플래그 정리",
             reviewers: reviewers, checkSummary: "12개 중 1개 실패", checks: failingChecks,
-            mergeLine: ("변경 요청과 실패한 체크 때문에 아직 병합할 수 없어요.", .blocked),
+            mergeLine: ("변경 요청과 실패한 CI 때문에 아직 병합할 수 없어요.", .blocked),
             mergeArea: .blocked(auto: false)
         )
         var blockedWithThreads = blocked
@@ -811,15 +900,18 @@ struct HUDSceneView: View {
         ]
         requested.checkSummary = "12개 중 1개 진행 중"
         requested.chip = ChipSpec(number: 812, state: .open, review: .waiting, ci: .running, unresolved: 2)
-        requested.checks = [Check(name: "e2e-tests", state: .running, duration: "1분째"), Check(name: "통과한 체크 11개", state: .passed)]
-        requested.mergeLine = ("리뷰와 체크를 기다리고 있어요.", .waiting)
+        requested.checks = [Check(name: "e2e-tests", state: .running, duration: "1분째"), Check(name: "통과한 CI 11개", state: .passed)]
+        requested.mergeLine = ("리뷰와 CI를 기다리고 있어요.", .waiting)
         requested.mergeArea = .blocked(auto: true)
+        var autoOn = requested
+        autoOn.mergeArea = .autoMergeOn(by: "Jonghakseo")
+        autoOn.mergeLine = ("리뷰와 CI를 기다리고 있어요.", .waiting)
         let readyChip = ChipSpec(number: 809, state: .open, review: .approved, ci: .passed)
         let approvedWithThreads = ChipSpec(number: 809, state: .open, review: .approved, ci: .passed, unresolved: 1)
         let ready = PopoverSpec(
             chip: readyChip, title: "우편함 첨부 보관 위치 변경",
             reviewers: [Reviewer(login: "kim-reviewer", state: .approved), Reviewer(login: "lee-lead", state: .approved)],
-            checkSummary: "12개 모두 통과", checks: [Check(name: "통과한 체크 12개", state: .passed)],
+            checkSummary: "12개 모두 통과", checks: [Check(name: "통과한 CI 12개", state: .passed)],
             mergeLine: ("병합할 수 있어요.", .ready),
             mergeArea: .merge(method: "스쿼시 병합", confirming: false)
         )
@@ -852,7 +944,8 @@ struct HUDSceneView: View {
                 ("병합됨", .init(number: 801, state: .merged, review: .approved, ci: .passed)),
             ])),
             .init(id: "12-blocked", title: "병합 막힘 · 리뷰 다시 요청", note: "해결 안 된 대화를 3개까지 파일:줄, 작성자, 첫 코멘트로 보여 주고 누르면 GitHub의 그 대화를 엽니다. 리뷰 뒤에 새 커밋이 있으면 리뷰어 행에 '다시 요청'이 나옵니다. 병합할 수 없으면 병합 버튼을 비활성 보조 버튼으로 내리고 이유를 위에 씁니다. 이 상태에는 주 버튼이 없습니다.", kind: .popover(card: "결제 캐시 플래그 정리", blockedWithThreads)),
-            .init(id: "13-requested", title: "다시 요청한 뒤 · 체크 대기", note: "요청은 gh pr edit --add-reviewer로 보내고 행에 결과를 남깁니다. 체크만 남았으면 자동 병합을 제안합니다(gh pr merge --auto).", kind: .popover(card: "결제 캐시 플래그 정리", requested)),
+            .init(id: "13-requested", title: "다시 요청한 뒤 · 리뷰와 CI 대기", note: "요청은 gh pr edit --add-reviewer로 보내고 행에 결과를 남깁니다. 필수 조건이 남아 있으면 GitHub 자동 병합(auto-merge)을 켤 수 있고, 무엇을 기다리는지 버튼 아래에 적습니다.", kind: .popover(card: "결제 캐시 플래그 정리", requested)),
+            .init(id: "13b-auto-merge-on", title: "자동 병합 켜짐", note: "누가 켰는지와 기다리는 조건을 보여 주고 [끄기](gh pr merge --disable-auto)를 둡니다.", kind: .popover(card: "결제 캐시 플래그 정리", autoOn)),
             .init(id: "14-event-off", title: "새 리뷰 · 자동관리 꺼짐 (기본)", note: "Picky가 표시만 하고 모델은 쓰지 않습니다. 맡기기를 누를 때만 이 Pickle에게 리뷰 링크를 보냅니다.", kind: .popover(card: "결제 캐시 플래그 정리", eventOff)),
             .init(id: "15-event-ask", title: "새 리뷰 · 자동관리 켬 + 물어보고 대응", note: "Pickle이 바로 깨어나 리뷰를 읽고, 어떻게 고칠지 카드에서 묻습니다. 답하기 전에는 고치지 않습니다.", kind: .popover(card: "결제 캐시 플래그 정리", eventAsk)),
             .init(id: "16-event-act", title: "새 리뷰 · 자동관리 켬 + 알아서 대응", note: "Pickle이 고치고 커밋·push한 뒤 리뷰를 다시 요청합니다. 병합, PR 닫기, force push는 하지 않고, 범위 밖 요구는 묻습니다.", kind: .popover(card: "결제 캐시 플래그 정리", eventAct)),
@@ -861,6 +954,7 @@ struct HUDSceneView: View {
             .init(id: "19-behind", title: "브랜치 최신화가 필요할 때", note: "최신화가 다음 행동이라 주 버튼이고, 병합은 비활성 보조 버튼으로 내립니다. gh pr update-branch로 원격 브랜치를 갱신합니다. 기본은 병합 커밋이고 리베이스는 화살표 메뉴에 둡니다. 뒤이어 맥락 줄의 pull 버튼(↓)이 나타납니다.", kind: .popover(card: "우편함 첨부 보관 위치 변경", behind)),
             .init(id: "20-failed", title: "병합 실패", note: "실패한 작업을 제목에, 원인과 다음 행동을 아래 줄에 씁니다. 병합 버튼은 보조로 내려 다시 확인을 먼저 하게 합니다.", kind: .popover(card: "우편함 첨부 보관 위치 변경", failed)),
             .init(id: "21-master-off", title: "통합에서 따라가기를 끈 경우", note: "새 활동 점과 자동관리가 멈추고, 자동관리 스위치는 잠기며 통합 카드로 가는 링크를 보여 줍니다. 병합·최신화·리뷰 요청은 따라가기와 상관없이 됩니다.", kind: .popover(card: "결제 캐시 플래그 정리", masterSpec)),
+            .init(id: "23-unlinked", title: "연결을 끊은 뒤", note: "칩이 사라지고, PR은 맥락 상세의 링크로 남아 '다시 연결'할 수 있습니다. 몇 초 동안 되돌리기 토스트를 보여 줍니다(토스트는 PickyHUDNoticeMetrics 값으로 다시 그림).", kind: .unlinked),
             .init(id: "22-merged", title: "병합됨", note: "리뷰·CI·병합 구역을 빼고, 자동관리 스위치를 잠근 채 사람 코멘트를 받는 기한만 남깁니다.", kind: .popover(card: "독 레이아웃 이동 기준 정리", merged)),
         ]
 

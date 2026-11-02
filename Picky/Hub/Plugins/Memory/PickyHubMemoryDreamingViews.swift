@@ -92,10 +92,10 @@ struct PickyHubMemoryDreamingCard: View {
         return links
     }
 
-    /// Compactions the next idle cleanup will use, when there are any.
+    /// Conversations (compactions and archived Pickles) the next idle cleanup will read, when there are any.
     private func pendingText(_ state: PickyMemoryDreamingState) -> String? {
         guard let count = state.pendingCompactions, count > 0 else { return nil }
-        return L10n.t("hub.memory.dreaming.status.pending.compactions", count)
+        return L10n.t("hub.memory.dreaming.status.pending.conversations", count)
     }
 
     /// When a later run is shown, the batch that can still be undone is named below it.

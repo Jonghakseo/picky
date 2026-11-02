@@ -1,10 +1,10 @@
 # 아카이브한 Pickle로 메모리 정리 후보 만들기 (기획)
 
 - 작성일: 2026-11-02 (KST)
-- 상태: 기획 확정, 구현 전
+- 상태: 구현함. 기획과 다르게 한 부분은 [7절](#7-구현-기록)에 있다
 - 코드 조사 기준: Picky `4820851a7`, `@ryan_nookpi/pi-extension-vcc-ko` 0.2.0
 
-현재 동작은 [memory-dreaming.md](memory-dreaming.md)에 있다. 이 문서는 거기에 더할 소스 하나를 정한다. 구현 지시는 따로 받는다.
+현재 동작은 [memory-dreaming.md](memory-dreaming.md)에 있다. 이 문서는 아카이브 소스의 결정과 그 이유를 남긴다.
 
 ## 1. 왜 필요한가
 
@@ -71,7 +71,7 @@ live 메시지가 2개 이하면 vcc의 `buildOwnCut`이 `too_few_live_messages`
 
 | 필드 | 값 |
 |---|---|
-| `id` | `archive:<sessionId>:<마지막 엔트리 id>` |
+| `id` | `<sessionId>:archive:<마지막 엔트리 id>` |
 | `kind` | `archive` (기존 압축 후보는 `compaction`) |
 | `at` | 구간 마지막 엔트리의 시각. 정렬과 `laterWins` 판단에 쓴다 |
 | `summary`, `sessionTitle`, `cwd` | 압축 후보와 같다 |
@@ -100,15 +100,15 @@ worktree Pickle은 6시간 뒤에 작업 폴더가 지워져 있을 수 있다. 
 
 - 검토 원칙, 자동 적용 조건(비밀값, 완전 중복, 25% 상한), 백업과 되돌리기.
 - 프로토콜. 상태 이벤트의 `sessionCount`에는 아카이브 후보의 세션도 센다.
-- Hub 메모리 화면. 소스가 늘어도 토글과 상태 줄은 그대로다.
+- Hub 메모리 화면의 토글과 상태 줄 구성. 대기 줄의 문구만 7절처럼 바꿨다.
 
-## 5. 구현 위치 (예정)
+## 5. 구현 위치
 
 | 부분 | 위치 |
 |---|---|
 | vcc 압축 코어 | `agentd/src/runtime/vcc/`. 요약, 추출, 정규화, 노이즈 제거, 순위 부분만 가져온다. 훅, 명령, `session_recall`, 설정 파일 생성은 가져오지 않는다. 출처와 따라가는 절차는 `PROVENANCE.md`에 쓴다(`runtime/task/`와 같은 방식). `@earendil-works/pi-ai` 타입을 쓰므로 `runtime/` 아래에 둔다 |
-| 세션 파일 읽기와 구간 자르기 | 같은 `runtime/vcc/`. feature는 `runtime/types.ts`의 인터페이스로만 부른다 |
-| 아카이브 소스 | `agentd/src/features/memory-dreaming/` 안에 `compaction-sources.ts` 옆 파일 |
+| 세션 파일 읽기와 구간 자르기 | `runtime/vcc/archive-summary.ts`. feature는 같은 모양의 타입을 따로 선언하고(`archive-sources.ts`), `bootstrap.ts`가 둘을 잇는다 |
+| 아카이브 소스 | `agentd/src/features/memory-dreaming/archive-sources.ts` |
 | 대기열과 상태 | `cleanup-plan.ts`, `dreaming-store.ts` (`pendingArchives`, `archiveCursors`, `archiveSourceSince`, 미리 계산한 프로젝트) |
 
 검증은 `dreaming-service.test.ts` 수준에서 가짜 세션 파일로 한다. 확인할 결과:
@@ -126,3 +126,13 @@ worktree Pickle은 6시간 뒤에 작업 폴더가 지워져 있을 수 있다. 
 - `piSessionFilePath`가 없는 세션(오래된 세션, mock runtime)은 건너뛴다.
 - vcc는 정해진 패턴으로 문장을 뽑는 추출형 압축기라, 패턴에 맞지 않게 말한 선호는 요약에서 빠질 수 있다.
 - 하루에 아카이브가 10개를 넘고 그사이 정리가 돌지 않으면 오래된 후보부터 버려진다.
+
+## 7. 구현 기록
+
+- 후보 id는 `<sessionId>:archive:<엔트리 id>`로 세션 id를 앞에 둔다. 정리 결과의 "검토한 대화 수"가 id 앞부분으로 세션을 세기 때문이다.
+- Hub 대기 줄이 압축만 세던 "대화 압축 N개"를 두 대기열을 합친 "대화 N개"(`hub.memory.dreaming.status.pending.conversations`)로 바꿨다. 프로토콜 필드 이름 `pendingCompactions`는 호환을 위해 그대로 두고 뜻만 넓혔다.
+- 시스템 프롬프트에 두 종류의 요약을 설명하는 문장을 더하고, 아카이브 요약 제목에 `archived conversation`을 붙였다. 프롬프트의 요약 절 이름은 `Conversation summaries`다.
+- 복사한 vcc 코드는 원본과 diff하기 쉽도록 서식을 그대로 두고, `agentd/.oxlintrc.json`에서 `runtime/vcc/core`, `runtime/vcc/extract`만 복잡도와 함수 길이 규칙을 끈다.
+- Pickle 목록을 읽지 못한 확인에서는 아카이브 상태를 바꾸지 않는다. 빈 목록으로 보면 모든 커서를 지우게 되기 때문이다.
+- 세션 파일은 `SessionManager.open` 대신 Pi의 `parseSessionEntries`와 `migrateSessionEntries`로 읽는다. `open`은 오래된 형식을 마이그레이션하면서 파일을 다시 쓴다.
+- 검증: `runtime/vcc/archive-summary.test.ts`(구간 규칙, 버린 브랜치, 거절 분량, 파일 불변)와 `features/memory-dreaming/dreaming-archives.test.ts`(5절의 결과 6개)를 실제 JSONL 세션 파일로 돌린다. 실제 아카이브 세션 하나(약 600KB)는 18ms에 요약됐다.

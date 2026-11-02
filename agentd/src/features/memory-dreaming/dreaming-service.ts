@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
+import { stat } from "node:fs/promises";
 import { logAgentd } from "../../local-log.js";
 import { MemoryStoreError, type MemoryDraft, type MemoryEntry, type MemorySnapshot } from "../memory/memory-store.js";
 import { enqueueCompactions, everyScope, groupSnapshot, laterWins, planGroups, type CleanupGroup } from "./cleanup-plan.js";
+import { scanArchives, type ArchiveSources } from "./archive-sources.js";
 import type { CompactionRecord, CompactionSources } from "./compaction-sources.js";
 import { docFoldersFor } from "./doc-folders.js";
 import { docsTools, type DocsTool } from "./docs-tools.js";
@@ -56,6 +58,8 @@ export interface MemoryDreamingServiceOptions {
   completer: MemoryDreamingCompleter;
   /** Compactions and conversation activity, read from files every check. */
   compactions: CompactionSources;
+  /** Archived Pickles, summarized six hours after archiving. Without it only compactions are read. */
+  archives?: ArchiveSources;
   /** The Memory Layer project id of a working folder. */
   projectIdOf: (cwd: string) => Promise<string>;
   /** Folders whose documents every pass may read (the user's Pi folder). A project pass adds the project's checkout. */
@@ -141,13 +145,15 @@ export class MemoryDreamingService {
       proposal,
       undo: this.state.undo,
       lastUndo: this.state.lastUndo,
-      pendingCompactions: this.state.pendingCompactions.length,
+      pendingCompactions: this.state.pendingCompactions.length + this.state.pendingArchives.length,
       paused: this.state.consecutiveFailures >= MAX_CONSECUTIVE_FAILURES,
     };
   }
 
   async setEnabled(enabled: boolean): Promise<void> {
     await this.serial(async () => {
+      // Archives made while cleanup was off are not read later.
+      if (enabled && this.state.enabledPreference === false) this.state.archiveSourceSince = this.now().toISOString();
       this.state.enabledPreference = enabled;
       await this.persist();
       if (!enabled) this.running?.abort.abort();
@@ -161,7 +167,7 @@ export class MemoryDreamingService {
     if (!this.isAvailable()) throw new MemoryDreamingError("Memory Layer is not installed.");
     if (this.running) throw new MemoryDreamingError("A memory cleanup is already running.");
     if (this.state.proposal) throw new MemoryDreamingError("Review the current cleanup proposal first.");
-    await this.serial(() => this.scanCompactions());
+    await this.serial(() => this.scanSources());
     void this.run("manual");
   }
 
@@ -236,8 +242,8 @@ export class MemoryDreamingService {
     try {
       await this.ensureLoaded();
       if (!this.isAvailable() || !(this.state.enabledPreference ?? true)) return;
-      await this.serial(() => this.scanCompactions());
-      if (this.running || this.state.proposal || this.state.pendingCompactions.length === 0) return;
+      await this.serial(() => this.scanSources());
+      if (this.running || this.state.proposal || this.queued().length === 0) return;
       if (this.state.consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) return;
       const now = this.now().getTime();
       const last = this.state.lastRun;
@@ -251,14 +257,43 @@ export class MemoryDreamingService {
     }
   }
 
-  /** Adds compactions written since the last scan to the queue. Call inside `serial`. */
-  private async scanCompactions(): Promise<void> {
+  /**
+   * Adds compactions written since the last scan, and archived Pickles whose six hours passed, to their queues. Call
+   * inside `serial`. An archive scan that fails is logged and leaves its state as it was.
+   */
+  private async scanSources(): Promise<void> {
     const found = await this.options.compactions.compactions();
     const next = enqueueCompactions(this.state.pendingCompactions, found, this.state.compactionCursor);
-    if (next.cursor === this.state.compactionCursor && next.pending.length === this.state.pendingCompactions.length) return;
+    let changed = next.cursor !== this.state.compactionCursor || next.pending.length !== this.state.pendingCompactions.length;
     this.state.pendingCompactions = next.pending;
     this.state.compactionCursor = next.cursor;
-    await this.persist();
+    if (this.options.archives) {
+      const archiveState = structuredClone({
+        archiveSourceSince: this.state.archiveSourceSince, archiveWatch: this.state.archiveWatch,
+        archiveCursors: this.state.archiveCursors, pendingArchives: this.state.pendingArchives,
+      });
+      try {
+        if (await scanArchives(archiveState, { sources: this.options.archives, locate: (cwd) => this.locate(cwd), now: this.now(), logger: this.logger })) {
+          Object.assign(this.state, archiveState);
+          changed = true;
+        }
+      } catch (error) {
+        this.logger("memory dreaming archive scan failed", { error: messageOf(error) });
+      }
+    }
+    if (changed) await this.persist();
+  }
+
+  /** Everything the next run reads: compactions and archived Pickles. */
+  private queued(): CompactionRecord[] {
+    return [...this.state.pendingCompactions, ...this.state.pendingArchives];
+  }
+
+  private async locate(cwd: string | undefined): Promise<{ projectId: string | null; docRoot?: string }> {
+    if (!cwd || !(await stat(cwd).catch(() => undefined))?.isDirectory()) return { projectId: null };
+    const projectId = await this.options.projectIdOf(cwd);
+    const docRoot = await (this.options.repositoryRootOf ?? ((folder: string) => repositoryRootOf(folder)))(cwd).catch(() => cwd);
+    return { projectId, docRoot };
   }
 
   // MARK: Run
@@ -271,7 +306,7 @@ export class MemoryDreamingService {
   private async run(trigger: "automatic" | "manual"): Promise<void> {
     if (this.running) return;
     const abort = new AbortController();
-    const queued = [...this.state.pendingCompactions];
+    const queued = this.queued();
     this.running = { startedAt: this.now().toISOString(), sessionCount: queued.length, abort };
     await this.emit();
     let memoriesReviewed = 0;
@@ -307,6 +342,7 @@ export class MemoryDreamingService {
           ? { id: randomUUID(), createdAt: this.now().toISOString(), sessionsReviewed, memoriesReviewed, changes: review.map(toDreamChange) }
           : null;
         this.state.pendingCompactions = this.state.pendingCompactions.filter((record) => !done.has(record.id));
+        this.state.pendingArchives = this.state.pendingArchives.filter((record) => !done.has(record.id));
         this.state.consecutiveFailures = 0;
         this.state.lastRun = {
           finishedAt: this.now().toISOString(),
@@ -535,7 +571,7 @@ function buildPrompt(snapshot: MemorySnapshot, group: CleanupGroup, now: Date, d
     title: redactSecrets(entry.title),
     content: redactSecrets(entry.content.length > MEMORY_PROMPT_CONTENT_CHARS ? `${entry.content.slice(0, MEMORY_PROMPT_CONTENT_CHARS)}…` : entry.content),
   }));
-  const summaries = group.compactions.map((record: CompactionRecord) => `## ${record.sessionTitle} (${record.at.slice(0, 16).replace("T", " ")} UTC)\n${record.summary}`);
+  const summaries = group.compactions.map((record: CompactionRecord) => `## ${record.sessionTitle} (${record.at.slice(0, 16).replace("T", " ")} UTC${record.kind === "archive" ? ", archived conversation" : ""})\n${record.summary}`);
   const scope = group.projectId === null
     ? "This pass covers user memories only. Do not create project memories."
     : `This pass covers user memories and the project \`${group.projectId}\`. A new or moved project memory uses projectId \`${group.projectId}\`.`;
@@ -549,7 +585,7 @@ function buildPrompt(snapshot: MemorySnapshot, group: CleanupGroup, now: Date, d
     "# Memories (one JSON object per line)",
     memories.join("\n") || "(none)",
     "",
-    "# Compaction summaries (oldest first)",
+    "# Conversation summaries (oldest first)",
     summaries.join("\n\n") || "(none: review the memories on their own)",
   ].join("\n");
 }

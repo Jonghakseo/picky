@@ -3,14 +3,23 @@ import { join } from "node:path";
 import type { PickyAgentSession } from "../../protocol.js";
 import { redactSecrets } from "./principles.js";
 
-/** One compaction a cleanup can learn from. `cwd` is absent for the main conversation, which covers user memories only. */
+/**
+ * One summary a cleanup can learn from: a compaction, or an archived Pickle summarized without compacting it
+ * (`kind: "archive"`, archive-sources.ts). `cwd` is absent for the main conversation, which covers user memories only.
+ */
 export interface CompactionRecord {
-  /** Stable across scans: the session and the compaction message, or the main conversation's compaction time. */
+  /** Stable across scans and starting with the session id: the session and the compaction message, or the main conversation's compaction time. */
   id: string;
   sessionTitle: string;
   cwd?: string;
+  /** The conversation's time: groups run and `laterWins` decides in this order. */
   at: string;
   summary: string;
+  kind?: "archive";
+  /** Resolved soon after archiving, while the folder still exists. `null` means user memories only. Absent: resolve from `cwd`. */
+  projectId?: string | null;
+  /** The checkout root found with `projectId`, tried first for the documents. */
+  docRoot?: string;
 }
 
 /** What a run reads of one summary; a Pickle's runs about 6,500 characters. */
@@ -23,17 +32,18 @@ export function compactionsIn(sessions: readonly PickyAgentSession[], main: { co
     for (const message of session.messageJournalAvailable === false ? [] : session.messages ?? []) {
       const summary = message.compaction?.summary?.trim();
       if (!summary) continue;
-      records.push({ id: `${session.id}:${message.id}`, sessionTitle: session.title, cwd: session.cwd, at: message.createdAt, summary: clip(summary) });
+      records.push({ id: `${session.id}:${message.id}`, sessionTitle: session.title, cwd: session.cwd, at: message.createdAt, summary: clipSummary(summary) });
     }
   }
   const mainSummary = main?.compactSummary?.trim();
   if (mainSummary && main?.lastRolloverAt) {
-    records.push({ id: `main:${main.lastRolloverAt}`, sessionTitle: "Picky main conversation", at: main.lastRolloverAt, summary: clip(mainSummary) });
+    records.push({ id: `main:${main.lastRolloverAt}`, sessionTitle: "Picky main conversation", at: main.lastRolloverAt, summary: clipSummary(mainSummary) });
   }
   return records.sort((lhs, rhs) => lhs.at.localeCompare(rhs.at));
 }
 
-function clip(summary: string): string {
+/** Masks secrets and keeps the first `SUMMARY_MAX_CHARS`, the same for every summary a cleanup reads. */
+export function clipSummary(summary: string): string {
   const masked = redactSecrets(summary);
   return masked.length > SUMMARY_MAX_CHARS ? `${masked.slice(0, SUMMARY_MAX_CHARS - 1)}…` : masked;
 }

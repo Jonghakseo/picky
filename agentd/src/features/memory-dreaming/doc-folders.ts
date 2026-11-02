@@ -19,7 +19,7 @@ const MAX_FOLDERS_TRIED = 30;
 export async function docFoldersFor(group: CleanupGroup, resolvers: DocFolderResolvers): Promise<string[]> {
   const folders = [...resolvers.globalFolders];
   if (group.projectId === null) return folders;
-  const fromCompactions = [...group.compactions].reverse().flatMap((record) => (record.cwd ? [record.cwd] : []));
+  const fromCompactions = [...group.compactions].reverse().flatMap((record) => [record.docRoot, record.cwd].filter((folder): folder is string => !!folder));
   const candidates = [...new Set([...fromCompactions, ...(await resolvers.workingFolders().catch(() => []))])].slice(0, MAX_FOLDERS_TRIED);
   for (const cwd of candidates) {
     if (!(await stat(cwd).catch(() => undefined))?.isDirectory()) continue;

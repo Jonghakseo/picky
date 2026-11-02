@@ -51,6 +51,13 @@
       "rules": {
         "anti-slop/no-chained-type-assertions": "off"
       }
+    },
+    {
+      "files": ["src/runtime/vcc/core/**/*.ts", "src/runtime/vcc/extract/**/*.ts"],
+      "rules": {
+        "complexity": "off",
+        "max-lines-per-function": "off"
+      }
     }
   ]
 }

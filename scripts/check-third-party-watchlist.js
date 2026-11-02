@@ -66,6 +66,10 @@ function checkEntryShape(entry, index) {
       fail(`upstream repo "${upstream?.repo}" must be a GitHub owner/name`);
     }
     if (upstream?.npm !== undefined && !nonEmptyString(upstream.npm)) fail("upstream npm must be a package name");
+    if (upstream?.tagPrefix !== undefined && !nonEmptyString(upstream.tagPrefix)) fail("upstream tagPrefix must be a string");
+    for (const key of Object.keys(upstream ?? {})) {
+      if (!["repo", "npm", "tagPrefix"].includes(key)) fail(`unknown upstream key "${key}"`);
+    }
   }
   if (entry.version !== null && !nonEmptyString(entry.version)) fail("version must be a string or null");
   if (!nonEmptyArray(entry.pins)) fail("pins needs at least one { path, contains? } recording where it is pinned");

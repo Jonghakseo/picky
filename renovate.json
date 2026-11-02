@@ -7,5 +7,107 @@
   ],
   "timezone": "Asia/Seoul",
   "prConcurrentLimit": 3,
-  "automerge": false
+  "automerge": false,
+  "vulnerabilityAlerts": {
+    "labels": ["security"]
+  },
+  "osvVulnerabilityAlerts": true,
+  "dependencyDashboardOSVVulnerabilitySummary": "unresolved",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Cua Driver binary pinned by the fetch script (third-party/watchlist.json: cua-driver)",
+      "managerFilePatterns": ["/^scripts/fetch-cua-driver\\.sh$/"],
+      "matchStrings": ["VERSION=\"(?<currentValue>\\d+\\.\\d+\\.\\d+)\""],
+      "depNameTemplate": "trycua/cua",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^cua-driver-rs-v(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "Vendored async task providers (third-party/watchlist.json: async-provider-*)",
+      "managerFilePatterns": ["/^agentd/vendor/async-task-providers/PROVENANCE\\.txt$/"],
+      "matchStrings": ["(?<depName>enhanced-bash|subagent) (?<currentValue>\\d+\\.\\d+\\.\\d+) tarball SHA256"],
+      "packageNameTemplate": "@ryan_nookpi/pi-extension-{{{depName}}}",
+      "datasourceTemplate": "npm"
+    },
+    {
+      "customType": "regex",
+      "description": "Vendored vcc-ko summarizer (third-party/watchlist.json: vcc-ko-summarizer)",
+      "managerFilePatterns": ["/^agentd/src/runtime/vcc/PROVENANCE\\.md$/"],
+      "matchStrings": ["`(?<depName>@ryan_nookpi/pi-extension-vcc-ko)@(?<currentValue>\\d+\\.\\d+\\.\\d+)`"],
+      "datasourceTemplate": "npm"
+    },
+    {
+      "customType": "regex",
+      "description": "Vendored tree-sitter grammar sources (third-party/watchlist.json: pickysyntax-vendored-grammars)",
+      "managerFilePatterns": ["/^Packages/PickySyntax/PROVENANCE\\.md$/"],
+      "matchStrings": ["\\| `(?:css|python|yaml)` \\| \\[(?<depName>[^\\]]+)\\]\\([^)]+\\)[^|]*\\| `(?<currentValue>\\d+\\.\\d+\\.\\d+)`"],
+      "datasourceTemplate": "github-tags",
+      "extractVersionTemplate": "^v?(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "Vendored tree-sitter-sql grammar, taken from its npm package",
+      "managerFilePatterns": ["/^Packages/PickySyntax/PROVENANCE\\.md$/"],
+      "matchStrings": ["npm package `(?<depName>@derekstride/tree-sitter-sql)@(?<currentValue>\\d+\\.\\d+\\.\\d+)`"],
+      "datasourceTemplate": "npm"
+    },
+    {
+      "customType": "regex",
+      "description": "Bundled Symbols Nerd Font (third-party/watchlist.json: nerd-fonts-symbols)",
+      "managerFilePatterns": ["/^THIRD_PARTY_NOTICES\\.md$/"],
+      "matchStrings": ["\\[Nerd Fonts\\]\\(https://github\\.com/ryanoasis/nerd-fonts\\) \"Symbols Only\" font, release (?<currentValue>\\d+\\.\\d+\\.\\d+)"],
+      "depNameTemplate": "ryanoasis/nerd-fonts",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v?(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "Vendored anti-slop lint rules, pinned to a commit (third-party/watchlist.json: anti-slop)",
+      "managerFilePatterns": ["/^agentd/lint/anti-slop/PROVENANCE\\.md$/"],
+      "matchStrings": ["Revision: `(?<currentDigest>[0-9a-f]{40})`"],
+      "depNameTemplate": "dmmulroy/anti-slop",
+      "packageNameTemplate": "https://github.com/dmmulroy/anti-slop",
+      "currentValueTemplate": "main",
+      "datasourceTemplate": "git-refs"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Versions recorded in provenance files or fetch scripts: a bump means re-vendoring or re-fetching, so list them on the dashboard and open a PR only when approved there.",
+      "matchManagers": ["custom.regex"],
+      "dependencyDashboardApproval": true,
+      "labels": ["third-party-manual"],
+      "prBodyNotes": [
+        "Renovate only changed the recorded version. Re-copy or re-fetch the files as the PROVENANCE file or fetch script describes (checksum, local patches, lock files), then update the pins in third-party/watchlist.json and run node scripts/check-third-party-watchlist.js."
+      ]
+    },
+    {
+      "description": "Pi SDK and the CDP engine get their own PRs so their release notes are reviewed, not buried in the weekly group.",
+      "matchPackageNames": ["@earendil-works/**"],
+      "groupName": "Pi SDK"
+    },
+    {
+      "matchPackageNames": ["chrome-devtools-mcp"],
+      "groupName": "chrome-devtools-mcp",
+      "prBodyNotes": [
+        "New CLI commands are not usable until they are added to Picky's allow list (agentd/src/features/chrome/engine.ts, agentd/src/cli/chrome-cli.ts)."
+      ]
+    },
+    {
+      "description": "Grammar bumps must re-copy the vendored highlight queries at the same version.",
+      "matchManagers": ["swift"],
+      "matchPackageNames": ["/tree-sitter/"],
+      "prBodyNotes": [
+        "Copy the grammar's queries at the new version into Packages/PickySyntax/Sources/PickySyntax/Queries/ and update Packages/PickySyntax/PROVENANCE.md."
+      ]
+    },
+    {
+      "matchPackageNames": ["@earendil-works/pi-coding-agent", "msedge-tts"],
+      "prBodyNotes": [
+        "Picky patches this package under patches/. Rename the patch to the new version, check it still applies, and drop it if upstream fixed the bug."
+      ]
+    }
+  ]
 }

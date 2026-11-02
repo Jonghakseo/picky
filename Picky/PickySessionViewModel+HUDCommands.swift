@@ -52,6 +52,12 @@ extension PickySessionListViewModel: PickySessionCommands, PickyHUDSessionLifecy
         updateCompletionNotificationProjection(sessionID: sessionID, notifyMacOS: enabled)
     }
 
+    func setMuteCompletionUnread(sessionID: String, muted: Bool) async throws {
+        pickySessionLog("set mute completion unread session=\(sessionID) muted=\(muted)")
+        try await client.send(PickyCommandEnvelope(type: .setMuteCompletionUnread, sessionId: sessionID, enabled: muted))
+        updateCompletionNotificationProjection(sessionID: sessionID, muteCompletionUnread: muted)
+    }
+
     func shellTerminalSession(sessionID: String) -> PickyShellTerminalSession {
         guard let session = card(sessionID: sessionID) else {
             preconditionFailure("Extended terminal requires an active session")

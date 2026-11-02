@@ -307,6 +307,7 @@ private indirect enum ConformanceJSON: Equatable {
             "currentAssistantRun": encoded(metadata.currentAssistantRun),
             "notifyMainOnCompletion": encoded(metadata.notifyMainOnCompletion),
             "notifyMacOSOnCompletion": encoded(metadata.notifyMacOSOnCompletion),
+            "muteCompletionUnread": encoded(metadata.muteCompletionUnread),
             "fastMode": encoded(metadata.fastMode),
             "fastModeSupported": encoded(metadata.fastModeSupported),
             "unread": encoded(metadata.unread),

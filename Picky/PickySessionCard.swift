@@ -58,6 +58,7 @@ struct PickySessionCard: Equatable, Identifiable {
     var piSessionFilePath: String?
     var notifyMainOnCompletion: Bool?
     var notifyMacOSOnCompletion: Bool? = nil
+    var muteCompletionUnread: Bool? = nil
     var fastMode: Bool? = nil
     var fastModeSupported: Bool? = nil
     /// Daemon-owned unread mark (`PickyAgentSession.unread`).
@@ -263,6 +264,7 @@ extension PickySessionCard {
         self.piSessionFilePath = session.piSessionFilePath ?? session.logs.compactMap(Self.piSessionFilePath(fromLogLine:)).last
         self.notifyMainOnCompletion = session.notifyMainOnCompletion
         self.notifyMacOSOnCompletion = session.notifyMacOSOnCompletion
+        self.muteCompletionUnread = session.muteCompletionUnread
         self.fastMode = session.fastMode
         self.fastModeSupported = session.fastModeSupported
         self.unread = session.unread

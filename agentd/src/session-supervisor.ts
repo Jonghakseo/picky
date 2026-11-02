@@ -846,6 +846,18 @@ export class SessionSupervisor extends EventEmitter {
     return this.mustGet(sessionId);
   }
 
+  /**
+   * Hides or shows the unread dot a completed reply leaves. Muting also clears a dot the last completion already left,
+   * so the toggle takes effect at once; a failure's or a question's dot stays (domain/session-unread.ts).
+   */
+  async setMuteCompletionUnread(sessionId: string, enabled: boolean): Promise<PickyAgentSession> {
+    if (!this.isPickleSession(sessionId)) throw new Error(`Session is not a Pickle: ${sessionId}`);
+    const session = this.mustGet(sessionId);
+    const clearsDot = enabled && session.unread === true && session.status === "completed";
+    await this.patch(sessionId, { muteCompletionUnread: enabled ? true : undefined, ...(clearsDot ? { unread: undefined } : {}) });
+    return this.mustGet(sessionId);
+  }
+
   /** The user looked at the session on some client: clears the unread mark (domain/session-unread.ts). Not activity, so `updatedAt` stays. */
   async markSessionRead(sessionId: string): Promise<void> { this.mustGet(sessionId); await this.patch(sessionId, { unread: undefined }, { stampUpdatedAt: false }); }
   /**

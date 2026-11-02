@@ -442,10 +442,12 @@ struct PickyConversationComposerView: View {
             onToggleFastMode: { runtimeControls.setFastMode(!session.fastMode, commands: commands, sessionID: session.id) },
             completionNotifications: PickyComposerCompletionNotificationState(
                 notifyMain: session.notifyMainOnCompletion == true,
-                notifyMacOS: session.notifyMacOSOnCompletion == true
+                notifyMacOS: session.notifyMacOSOnCompletion == true,
+                marksUnread: session.muteCompletionUnread != true
             ),
             onToggleNotifyMain: toggleMainPickyCompletion,
-            onToggleNotifyMacOS: toggleMacOSCompletionNotification
+            onToggleNotifyMacOS: toggleMacOSCompletionNotification,
+            onToggleMarksUnread: toggleCompletionUnreadMark
         )
     }
 
@@ -523,6 +525,11 @@ struct PickyConversationComposerView: View {
     private func toggleMacOSCompletionNotification() {
         let enabled = !(session.notifyMacOSOnCompletion == true)
         Task { try? await commands.setNotifyMacOSOnCompletion(sessionID: session.id, enabled: enabled) }
+    }
+
+    private func toggleCompletionUnreadMark() {
+        let muted = !(session.muteCompletionUnread == true)
+        Task { try? await commands.setMuteCompletionUnread(sessionID: session.id, muted: muted) }
     }
 
     private var composerEditor: some View {

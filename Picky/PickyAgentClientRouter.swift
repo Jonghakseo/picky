@@ -249,7 +249,7 @@ final class PickyAgentClientRouter: PickyAgentClient, PickyChildSessionReleasing
         }
         // Completion preferences belong to the authoritative session owner.
         // Await persistence for live, retired, and primary-hosted Pickles.
-        if command.type == .setNotifyMainOnCompletion || command.type == .setNotifyMacOSOnCompletion {
+        if command.type == .setNotifyMainOnCompletion || command.type == .setNotifyMacOSOnCompletion || command.type == .setMuteCompletionUnread {
             guard let sessionID = command.sessionId else {
                 throw PickyAgentClientRouterError.commandWithoutSession
             }

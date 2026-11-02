@@ -29,6 +29,7 @@ enum PickyComposerSettingsPage: Equatable {
 struct PickyComposerCompletionNotificationState: Equatable {
     let notifyMain: Bool
     let notifyMacOS: Bool
+    let marksUnread: Bool
 }
 
 struct PickyConversationRuntimeControlsView: View {
@@ -66,6 +67,7 @@ struct PickyConversationRuntimeControlsView: View {
     let completionNotifications: PickyComposerCompletionNotificationState?
     let onToggleNotifyMain: () -> Void
     let onToggleNotifyMacOS: () -> Void
+    let onToggleMarksUnread: () -> Void
 
     @State private var modelQuery = ""
     @State private var pickerScreen: PickyComposerRuntimePickerScreen = .quick
@@ -104,7 +106,8 @@ struct PickyConversationRuntimeControlsView: View {
         onToggleFastMode: @escaping () -> Void = {},
         completionNotifications: PickyComposerCompletionNotificationState? = nil,
         onToggleNotifyMain: @escaping () -> Void = {},
-        onToggleNotifyMacOS: @escaping () -> Void = {}
+        onToggleNotifyMacOS: @escaping () -> Void = {},
+        onToggleMarksUnread: @escaping () -> Void = {}
     ) {
         self.presentation = presentation
         self.actionError = actionError
@@ -136,6 +139,7 @@ struct PickyConversationRuntimeControlsView: View {
         self.completionNotifications = completionNotifications
         self.onToggleNotifyMain = onToggleNotifyMain
         self.onToggleNotifyMacOS = onToggleNotifyMacOS
+        self.onToggleMarksUnread = onToggleMarksUnread
     }
 
     var body: some View {
@@ -293,6 +297,14 @@ struct PickyConversationRuntimeControlsView: View {
                     isOn: completionNotifications.notifyMacOS,
                     isDisabled: false,
                     onToggle: onToggleNotifyMacOS
+                )
+                settingsToggleRow(
+                    title: "hud.composer.settings.marksUnread",
+                    detail: "hud.composer.settings.marksUnread.detail",
+                    shortcut: nil,
+                    isOn: completionNotifications.marksUnread,
+                    isDisabled: false,
+                    onToggle: onToggleMarksUnread
                 )
             }
             Spacer().frame(height: DS.Spacing.space1)

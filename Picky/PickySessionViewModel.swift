@@ -1925,10 +1925,11 @@ final class PickySessionListViewModel: ObservableObject {
             : sessionProjectionStorage.unarchiveSession(id: id)
     }
 
-    func updateCompletionNotificationProjection(sessionID: String, notifyMain: Bool? = nil, notifyMacOS: Bool? = nil) {
+    func updateCompletionNotificationProjection(sessionID: String, notifyMain: Bool? = nil, notifyMacOS: Bool? = nil, muteCompletionUnread: Bool? = nil) {
         mutateSession(sessionID: sessionID) { card in
             if let notifyMain { card.notifyMainOnCompletion = notifyMain }
             if let notifyMacOS { card.notifyMacOSOnCompletion = notifyMacOS }
+            if let muteCompletionUnread { card.muteCompletionUnread = muteCompletionUnread ? true : nil }
             card.updatedAt = Date()
         }
     }

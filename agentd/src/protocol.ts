@@ -595,6 +595,9 @@ export const PickyAgentSessionSchema = z.object({
   // notification mechanism. Renaming is deferred until one exists because the
   // field is persisted in session JSON (decisions.tsv 1-e).
   notifyMacOSOnCompletion: z.boolean().optional(),
+  // Present only while the user hid this Pickle's unread dot for completed
+  // replies. Failures and questions still mark it (domain/session-unread.ts).
+  muteCompletionUnread: z.boolean().optional(),
   archived: z.boolean().optional(),
   archivedAt: isoTimestamp.optional(),
   pinned: z.boolean().optional(),
@@ -928,6 +931,8 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   CommandBaseSchema.extend({ type: z.literal("renameSession"), sessionId: z.string().min(1), title: PickyRenameTitleSchema, callerContext: PickyCliCallerContextSchema.optional() }),
   CommandBaseSchema.extend({ type: z.literal("setNotifyMainOnCompletion"), sessionId: z.string(), enabled: z.boolean() }),
   CommandBaseSchema.extend({ type: z.literal("setNotifyMacOSOnCompletion"), sessionId: z.string(), enabled: z.boolean() }),
+  // `enabled: true` hides the unread dot when the Pickle completes; failures and questions still show it.
+  CommandBaseSchema.extend({ type: z.literal("setMuteCompletionUnread"), sessionId: z.string().min(1), enabled: z.boolean() }),
   // The user looked at the session: clears its unread mark on the owning daemon.
   CommandBaseSchema.extend({ type: z.literal("markSessionRead"), sessionId: z.string().min(1) }),
   // A hint that the user is about to use the session: starts a sleeping Pickle's child. It changes nothing and answers at once.

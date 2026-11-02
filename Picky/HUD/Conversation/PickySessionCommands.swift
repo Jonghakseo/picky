@@ -93,6 +93,7 @@ protocol PickySessionCommands: AnyObject {
     func cycleModel(sessionID: String, direction: PickyModelCycleDirection) async throws
     func setNotifyMainOnCompletion(sessionID: String, enabled: Bool) async throws
     func setNotifyMacOSOnCompletion(sessionID: String, enabled: Bool) async throws
+    func setMuteCompletionUnread(sessionID: String, muted: Bool) async throws
     func isTodoProgressExpanded(sessionID: String, isComplete: Bool) -> Bool
     func setTodoProgressExpanded(_ isExpanded: Bool, sessionID: String)
     func isSubagentInvocationExpanded(invocationID: String, sessionID: String, isComplete: Bool) -> Bool
@@ -225,6 +226,7 @@ struct PickyConversationHeaderProjection {
     let piSessionFilePath: String?
     let notifyMainOnCompletion: Bool?
     let notifyMacOSOnCompletion: Bool?
+    let muteCompletionUnread: Bool?
 
     init(metaStore: PickySessionMetaStore) {
         guard case .loaded(let metadata) = metaStore.metadataState else {
@@ -239,6 +241,7 @@ struct PickyConversationHeaderProjection {
         piSessionFilePath = metadata.piSessionFilePath
         notifyMainOnCompletion = metadata.notifyMainOnCompletion
         notifyMacOSOnCompletion = metadata.notifyMacOSOnCompletion
+        muteCompletionUnread = metadata.muteCompletionUnread
     }
 
     init(card: PickyConversationSessionCard) {
@@ -251,6 +254,7 @@ struct PickyConversationHeaderProjection {
         piSessionFilePath = card.piSessionFilePath
         notifyMainOnCompletion = card.notifyMainOnCompletion
         notifyMacOSOnCompletion = card.notifyMacOSOnCompletion
+        muteCompletionUnread = card.muteCompletionUnread
     }
 
     var canRequestDockCompaction: Bool {
@@ -272,6 +276,7 @@ struct PickyConversationComposerProjection {
     let lastSummary: String
     let notifyMainOnCompletion: Bool?
     let notifyMacOSOnCompletion: Bool?
+    let muteCompletionUnread: Bool?
     let currentAssistantRun: PickyAssistantRunMetadata?
     let fastMode: Bool
     let fastModeSupported: Bool
@@ -298,6 +303,7 @@ struct PickyConversationComposerProjection {
         lastSummary = metadata.lastSummary ?? ""
         notifyMainOnCompletion = metadata.notifyMainOnCompletion
         notifyMacOSOnCompletion = metadata.notifyMacOSOnCompletion
+        muteCompletionUnread = metadata.muteCompletionUnread
         currentAssistantRun = metadata.currentAssistantRun
         fastMode = metadata.fastMode == true
         fastModeSupported = metadata.fastModeSupported == true
@@ -319,6 +325,7 @@ struct PickyConversationComposerProjection {
         lastSummary = card.lastSummary
         notifyMainOnCompletion = card.notifyMainOnCompletion
         notifyMacOSOnCompletion = card.notifyMacOSOnCompletion
+        muteCompletionUnread = card.muteCompletionUnread
         currentAssistantRun = card.currentAssistantRun
         fastMode = card.fastMode == true
         fastModeSupported = card.fastModeSupported == true

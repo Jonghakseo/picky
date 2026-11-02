@@ -71,6 +71,20 @@ struct PickySendTimingRenderGalleryTests {
                     }))
                 }
             }
+            HStack(alignment: .top, spacing: DS.Spacing.space6) {
+                labeled("6. 우편함 다시 알려 주기") { popover(inboxList) }
+                labeled("7. 우편함 시간 바꾸기, 사용자 지정") {
+                    popover(custom(inboxDraft, scheduleTitle: L10n.t("hub.inbox.action.changeTime")))
+                }
+                labeled("8. 우편함 달력, 90일까지") {
+                    popover(custom(inboxDraft.with {
+                        // 90 days after Saturday 2026-10-03 is Friday 2027-01-01: later January days are off.
+                        $0.day = Self.calendar.date(from: DateComponents(year: 2027, month: 1, day: 1))!
+                        $0.displayedMonth = Self.calendar.date(from: DateComponents(year: 2027, month: 1, day: 1))!
+                        $0.isCalendarVisible = true
+                    }, scheduleTitle: L10n.t("hub.inbox.action.changeTime")))
+                }
+            }
         }
     }
 
@@ -91,6 +105,28 @@ struct PickySendTimingRenderGalleryTests {
         )
     }
 
+    private var inboxList: some View {
+        PickySendTimingMenuView(
+            title: L10n.t("hub.inbox.action.remind"),
+            options: PickyHubInboxPresentation.reminderOptions(now: Self.now, calendar: Self.calendar, locale: Self.locale),
+            isPluginInstalled: true,
+            isInstallingPlugin: false,
+            installError: nil,
+            onSelect: { _ in },
+            onInstallPlugin: {}
+        )
+    }
+
+    /// An item scheduled for Monday 15:30, two days after `now`.
+    private var inboxDraft: PickyCustomSendTimeDraft {
+        PickyHubInboxPresentation.customReminderDraft(
+            initial: Self.calendar.date(from: DateComponents(year: 2026, month: 10, day: 5, hour: 15, minute: 30)),
+            now: Self.now,
+            calendar: Self.calendar,
+            locale: Self.locale
+        )
+    }
+
     private func draft(_ edit: (inout PickyCustomSendTimeDraft) -> Void = { _ in }) -> PickyCustomSendTimeDraft {
         var draft = PickyCustomSendTimePolicy.makeDraft(now: Self.now, calendar: Self.calendar, locale: Self.locale)
         edit(&draft)
@@ -98,12 +134,16 @@ struct PickySendTimingRenderGalleryTests {
         return draft
     }
 
-    private func custom(_ draft: PickyCustomSendTimeDraft) -> some View {
+    private func custom(
+        _ draft: PickyCustomSendTimeDraft,
+        scheduleTitle: String = L10n.t("hud.composer.sendTiming.custom.schedule")
+    ) -> some View {
         PickyCustomSendTimeView(
             draft: .constant(draft),
             calendar: Self.calendar,
             locale: Self.locale,
             fixedNow: Self.now,
+            scheduleTitle: scheduleTitle,
             onBack: {},
             onCancel: {},
             onSchedule: { _ in }
@@ -168,4 +208,12 @@ struct PickySendTimingRenderGalleryTests {
     }
 
     private enum RenderError: Error { case bitmap }
+}
+
+private extension PickyCustomSendTimeDraft {
+    func with(_ edit: (inout Self) -> Void) -> Self {
+        var copy = self
+        edit(&copy)
+        return copy
+    }
 }

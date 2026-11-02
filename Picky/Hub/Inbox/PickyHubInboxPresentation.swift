@@ -105,10 +105,45 @@ enum PickyHubInboxPresentation {
 
     // MARK: - Reminding again
 
-    /// 9:00 the next morning: where the "remind me again" picker starts.
-    static func defaultReminderDate(now: Date = Date(), calendar: Calendar = .current) -> Date {
-        let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now.addingTimeInterval(86_400)
-        return calendar.date(bySettingHour: 9, minute: 0, second: 0, of: tomorrow) ?? tomorrow
+    /// The composer's timed presets ("in 15 minutes", "in 1 hour", "tomorrow at 10:00", "Custom time"), without its
+    /// "after this reply" row, which means nothing for an inbox item.
+    static func reminderOptions(
+        now: Date = Date(),
+        calendar: Calendar = .current,
+        locale: Locale = LocaleManager.nonisolatedEffectiveLocale
+    ) -> [PickySendTimingOption] {
+        PickySendTimingPolicy.options(
+            now: now, canSendAfterCurrentReply: false, isPluginInstalled: true, calendar: calendar, locale: locale
+        )
+        .filter { $0.timing != .afterCurrentReply }
+    }
+
+    /// The arrival time a picked row stands for, measured when it is picked; nil for rows that pick no time.
+    static func reminderDate(for timing: PickySendTiming, now: Date = Date()) -> Date? {
+        switch timing {
+        case .delay(let seconds): now.addingTimeInterval(TimeInterval(seconds))
+        case .at(let date): date
+        case .afterCurrentReply, .custom: nil
+        }
+    }
+
+    /// "Custom time" opens on `initial` when it is still ahead (changing a scheduled item's time), otherwise on the next
+    /// full hour as the composer does. The month grid stops at the Host's limit.
+    static func customReminderDraft(
+        initial: Date?,
+        now: Date = Date(),
+        calendar: Calendar = .current,
+        locale: Locale = LocaleManager.nonisolatedEffectiveLocale
+    ) -> PickyCustomSendTimeDraft {
+        var draft = PickyCustomSendTimePolicy.makeDraft(now: now, calendar: calendar, locale: locale)
+        if let initial, initial > now {
+            let day = calendar.startOfDay(for: initial)
+            draft.day = day
+            draft.timeText = PickyCustomSendTimePolicy.timeText(for: initial, calendar: calendar, locale: locale)
+            draft.displayedMonth = PickyCustomSendTimePolicy.startOfMonth(for: day, calendar: calendar)
+        }
+        draft.maxDaysAhead = maxReminderDays
+        return draft
     }
 
     /// The Host accepts an arrival time up to 90 days ahead (docs/inbox-plan.md 4.1).

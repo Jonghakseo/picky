@@ -78,7 +78,9 @@ struct PickyComposerSplitSendButton: View {
 
 /// "보낼 시점" popover content. Rows stay visible but disabled when the
 /// delayed-action plugin is missing, with an inline install affordance.
+/// The inbox's "remind me again" reuses it with its own title and no plugin row.
 struct PickySendTimingMenuView: View {
+    var title: String = L10n.t("hud.composer.sendTiming.title")
     let options: [PickySendTimingOption]
     let isPluginInstalled: Bool
     let isInstallingPlugin: Bool
@@ -89,12 +91,14 @@ struct PickySendTimingMenuView: View {
     var customTime: Binding<PickyCustomSendTimeDraft>?
     var onCustomBack: () -> Void = {}
     var onCustomCancel: () -> Void = {}
+    var customScheduleTitle: String = L10n.t("hud.composer.sendTiming.custom.schedule")
 
     var body: some View {
         Group {
             if let customTime {
                 PickyCustomSendTimeView(
                     draft: customTime,
+                    scheduleTitle: customScheduleTitle,
                     onBack: onCustomBack,
                     onCancel: onCustomCancel,
                     onSchedule: { onSelect(.at($0)) }
@@ -108,14 +112,15 @@ struct PickySendTimingMenuView: View {
 
     private var list: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(L10n.t("hud.composer.sendTiming.title"))
+            Text(title)
                 .font(PickyHUDTypography.status)
                 .foregroundColor(DS.Colors.textTertiary)
                 .padding(.horizontal, DS.Spacing.space3)
                 .padding(.top, DS.Spacing.space2)
                 .padding(.bottom, DS.Spacing.space1)
             ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
-                if index == 1 || option.timing == .custom {
+                // The follow-up row stands apart from the timed presets; the custom row closes the list.
+                if (index > 0 && options[index - 1].timing == .afterCurrentReply) || option.timing == .custom {
                     Divider().padding(.vertical, DS.Spacing.space1)
                 }
                 row(option)

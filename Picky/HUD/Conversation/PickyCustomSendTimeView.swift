@@ -16,6 +16,8 @@ struct PickyCustomSendTimeView: View {
     var locale: Locale = LocaleManager.nonisolatedEffectiveLocale
     /// Injected for deterministic renders; production reads the clock.
     var fixedNow: Date?
+    /// The confirm button; the inbox names its own action ("Remind me again").
+    var scheduleTitle: String = L10n.t("hud.composer.sendTiming.custom.schedule")
     let onBack: () -> Void
     let onCancel: () -> Void
     let onSchedule: (Date) -> Void
@@ -176,7 +178,7 @@ struct PickyCustomSendTimeView: View {
             Spacer(minLength: 0)
             Button(L10n.t("common.cancel"), action: onCancel)
                 .controlSize(.small)
-            Button(L10n.t("hud.composer.sendTiming.custom.schedule"), action: schedule)
+            Button(scheduleTitle, action: schedule)
                 .controlSize(.small)
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
@@ -260,7 +262,8 @@ struct PickyCustomSendTimeMonthGrid: View {
                 for: draft.displayedMonth,
                 selectedDay: draft.day,
                 now: now,
-                calendar: calendar
+                calendar: calendar,
+                maxDaysAhead: draft.maxDaysAhead
             )
             VStack(spacing: 0) {
                 ForEach(0..<(days.count / 7), id: \.self) { row in
@@ -281,7 +284,9 @@ struct PickyCustomSendTimeMonthGrid: View {
     }
 
     private func monthButton(offset: Int, symbol: String, label: String) -> some View {
-        let enabled = PickyCustomSendTimePolicy.canShowMonth(offsetBy: offset, from: draft.displayedMonth, now: now, calendar: calendar)
+        let enabled = PickyCustomSendTimePolicy.canShowMonth(
+            offsetBy: offset, from: draft.displayedMonth, now: now, calendar: calendar, maxDaysAhead: draft.maxDaysAhead
+        )
         return Button {
             if let month = calendar.date(byAdding: .month, value: offset, to: draft.displayedMonth) {
                 draft.displayedMonth = month

@@ -2,7 +2,7 @@
 //  PickyHubInboxComponents.swift
 //  Picky
 //
-//  Small pieces of the inbox page: a list row, an attachment chip, the quiet icon button, the reminder picker, and
+//  Small pieces of the inbox page: a list row, an attachment chip, the quiet icon button, the reminder menu, and
 //  the tabs. Layout and tokens follow the approved mockup (build/render-gallery/inbox-proposal-src/InboxMockup.swift).
 //
 
@@ -162,42 +162,43 @@ struct PickyHubInboxQuietIconButton: View {
     }
 }
 
-/// The date and time an item should arrive, for "remind me again" and "change time".
-struct PickyHubInboxReminderPicker: View {
-    let confirmTitle: PickyL10nKey
+/// When an item should arrive, for "remind me again" and "change time": the composer's "when to send" menu (presets
+/// with their times, then "Custom time"), titled with the inbox action and limited to the Host's 90 days.
+struct PickyHubInboxReminderMenu: View {
+    let title: PickyL10nKey
+    /// Where "Custom time" starts: the item's current arrival when it is still ahead, otherwise the next full hour.
+    var initial: Date? = nil
     let onConfirm: (Date) -> Void
     let onCancel: () -> Void
-    @State private var date: Date
-
-    init(initial: Date, confirmTitle: PickyL10nKey, onConfirm: @escaping (Date) -> Void, onCancel: @escaping () -> Void) {
-        _date = State(initialValue: initial)
-        self.confirmTitle = confirmTitle
-        self.onConfirm = onConfirm
-        self.onCancel = onCancel
-    }
+    @State private var customDraft: PickyCustomSendTimeDraft?
 
     var body: some View {
-        let now = Date()
-        let latest = Calendar.current.date(byAdding: .day, value: PickyHubInboxPresentation.maxReminderDays, to: now) ?? now
-        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
-            DatePicker(
-                selection: $date,
-                in: now...latest,
-                displayedComponents: [.date, .hourAndMinute]
-            ) {
-                Text(l10n: confirmTitle)
-            }
-            .datePickerStyle(.graphical)
-            .labelsHidden()
-            .environment(\.locale, LocaleManager.nonisolatedEffectiveLocale)
-            HStack(spacing: PickyHubTheme.Spacing.related) {
-                Spacer(minLength: 0)
-                PickyHubButton(title: "common.cancel", role: .secondary, action: onCancel).fixedSize()
-                PickyHubButton(title: confirmTitle.key, role: .primary) { onConfirm(date) }.fixedSize()
-            }
+        PickySendTimingMenuView(
+            title: L10n.t(title.key),
+            options: PickyHubInboxPresentation.reminderOptions(),
+            isPluginInstalled: true,
+            isInstallingPlugin: false,
+            installError: nil,
+            onSelect: select,
+            onInstallPlugin: {},
+            customTime: customDraftBinding,
+            onCustomBack: { customDraft = nil },
+            onCustomCancel: onCancel,
+            customScheduleTitle: L10n.t(title.key)
+        )
+    }
+
+    private var customDraftBinding: Binding<PickyCustomSendTimeDraft>? {
+        guard let draft = customDraft else { return nil }
+        return Binding(get: { customDraft ?? draft }, set: { customDraft = $0 })
+    }
+
+    private func select(_ timing: PickySendTiming) {
+        if timing == .custom {
+            customDraft = PickyHubInboxPresentation.customReminderDraft(initial: initial)
+        } else if let date = PickyHubInboxPresentation.reminderDate(for: timing) {
+            onConfirm(date)
         }
-        .padding(PickyHubTheme.Spacing.field)
-        .frame(width: 280)
     }
 }
 

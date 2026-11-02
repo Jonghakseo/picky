@@ -26,6 +26,8 @@
 | 화면 밖 표시 | 메뉴바 Picky 아이콘의 오른쪽 아래에 안 읽은 개수를 숫자 배지로 표시한다(4.4). |
 | 완료 알림과의 관계 | 분리한다. Pickle 완료는 받은함에 자동으로 들어가지 않는다. `completion-router.ts`는 받은함을 모른다. |
 | 저장 위치 | Host가 유일한 writer다(4.2). primary가 다시 뜨는 동안에도 무인 작업의 실패가 들어와야 하고, 쓰는 쪽(primary, child, Task, 외부)과 읽는 쪽(앱, PWA, CLI)이 모두 Host를 거친다. |
+| 저장 형식 | Host가 소유하는 SQLite 파일 `Host/picky.db`에 받은함과 알람을 넣는다. 알람은 primary에서 Host로 먼저 옮긴다(4.2). 메모리, 크론 잡 정의, 설정은 넣지 않는다. |
+| 넣는 수단 | 메인 Picky와 Pickle은 `inbox_post` 도구, Task는 결과 보고의 표시, 스크립트는 CLI(4.5). |
 | 출처 검증 | 출처는 실행 환경이 발급한 `PICKY_CLI_CONTEXT`로만 믿는다. 세션 출처는 그 세션을 가진 daemon이 검증해 Host로 넘기고, 증명이 없는 호출은 외부(`cli`) 출처다(4.3). |
 | 진행 방식 | 이 문서로 먼저 합의하고, 구현은 별도 요청으로 한다. |
 
@@ -47,7 +49,7 @@
 - 진행 상황 중계 ("50% 진행", "파일 3개 수정 중")
 - 같은 내용의 반복. 4절의 `--key`로 기존 항목을 갱신한다.
 
-이 기준은 메인 에이전트의 상설 규칙(`agentd/src/domain/picky-runtime-contract.ts`)에 알람 항목 옆에 넣는다. Pickle에는 같은 기준이 담긴 번들 스킬 설명으로 전달한다. 판단은 모델이 하지만, 넘쳤을 때 막는 장치는 daemon이 가진다(5절).
+이 기준은 `inbox_post` 도구 설명에 담아 메인 Picky와 Pickle이 같은 글을 보게 한다(4.5). 판단은 모델이 하지만, 넘쳤을 때 막는 장치는 Host가 가진다(5절).
 
 ## 4. 동작
 
@@ -87,7 +89,9 @@ EOF
 알람(`agentd/src/features/alarms/`)과 같은 모양으로 만든다.
 
 - Host 서비스로 둔다. 독 레이아웃(`agentd/src/host/dock-layout-*.ts`)처럼 순수 정책, 저장소, 프로토콜 파일로 나눈다. Pi SDK는 쓰지 않는다.
-- Host만 `<app support>/Host/` 아래 저장 파일을 쓴다. 형식(JSON 파일 또는 SQLite)은 7절에서 정한다. daemon과 앱은 프로토콜로만 바꾼다.
+- Host만 `<app support>/Host/picky.db`(SQLite, `node:sqlite`)를 열고 쓴다. daemon과 앱은 프로토콜로만 바꾼다. 알람을 먼저 primary의 `Core/alarms.json`에서 이 DB로 옮기고(기존 파일은 첫 실행 때 한 번 가져온다), 받은함은 같은 저장 방식을 따른다.
+- 이 DB에 넣는 기준: 쓰는 쪽이 Host 하나이고, 목록이 계속 늘어나며, 조회가 필요한 데이터. 메모리(Memory Layer가 `~/.pi/agent/memory`에 쓴다), 크론 잡 정의(외부 cron 확장이 `~/.pi/agent/cron/jobs.json`을 자기 잠금으로 쓴다), 설정(앱·primary·Host 실행 설정으로 쓰는 쪽이 나뉜다)은 넣지 않는다.
+- 번들 Node 24.18.1의 `node:sqlite`는 v24.15.0부터 release candidate다(<https://nodejs.org/docs/latest-v24.x/api/sqlite.html>). API가 동기라서 Host 이벤트 루프를 막지 않게 한 번에 읽는 양을 작게 유지하고, 무거운 조회가 생기면 worker thread로 뺀다. WAL 모드와 스키마 버전 테이블을 둔다.
 - 항목 필드: `id`, `title`, `body`, `source { kind: "main" | "task" | "pickle" | "cron" | "cli", label?, sessionId?, taskId?, cronJobId? }`, `key?`, `important`, `createdAt`, `updatedAt`, `readAt?`
 - 상한 500개. 넘치면 읽은 항목 중 오래된 것부터 지운다. 읽은 항목은 30일 뒤 지운다. 안 읽은 항목은 자동으로 지우지 않는다.
 - 프로토콜: 명령 `addInboxItem`, `listInboxItems`, `getInboxItem`, `markInboxItemRead`, `removeInboxItem`, 이벤트 `inboxUpdated`, `inboxCommandResult`. `inboxUpdated`는 본문 없는 요약(제목, 출처, 시각, 읽음, 중요)만 담는다. 500개에 본문 16KB면 전체 목록이 최대 8MB라, 본문은 `getInboxItem`으로 열 때 가져온다. desktop-only로 막지 않아 PWA도 같은 목록과 읽음 상태를 쓴다. 메뉴바·사이드바 숫자는 앱이 요약에서 계산하고 따로 저장하지 않는다. Swift 쪽은 `Picky/Protocol/`에 대응 모델을 둔다.
@@ -122,9 +126,25 @@ Task는 메인 Picky가 백그라운드로 돌리는 작업이다(`agentd/src/ap
 - `important` 항목만 macOS 배너를 띄운다. 배너를 누르면 받은함 페이지의 그 항목이 열린다.
 - 문구는 `design/UX_WRITING.md`와 `picky-ux-writing` 스킬로 확정한다. 이 문서의 화면 문구는 자리표시다.
 
+### 4.5 에이전트가 넣는 방법
+
+| 누가 | 수단 | 출처를 아는 방법 |
+| --- | --- | --- |
+| 메인 Picky | `inbox_post` 도구 | 도구가 메인 세션을 가진 primary 안에서 돈다 |
+| Pickle | `inbox_post` 도구 | 도구가 그 Pickle을 가진 daemon(대개 child) 안에서 돈다 |
+| 세션에서 도는 크론 잡 | 그 세션의 `inbox_post` | 위와 같다 |
+| Task | 결과 보고에 "받은함에 남기기" 표시 | primary의 Task 서비스가 `task` 출처로 대신 넣는다 |
+| Pickle 안의 서브에이전트 | 없음 | 결과를 받은 Pickle이 판단해서 넣는다 |
+| 크론 스크립트, 외부 스크립트 | `picky inbox-add` CLI | `PICKY_CLI_CONTEXT`가 있으면 검증, 없으면 외부(4.3) |
+
+- 도구는 하나만 정의하고 메인 런타임(`agentd/src/bootstrap.ts`의 메인 `customTools`)과 Pickle 런타임(`createPickyAskUserQuestionTool()` 옆)에 함께 등록한다. 도구 설명은 언어 중립적으로 쓰고 3절의 기준을 담는다. 메인 Picky의 상설 규칙에는 기준을 다시 쓰지 않는다.
+- 도구는 자기 daemon 안에서 실행되므로 출처를 CLI 증명 없이 바로 안다. daemon이 Host로 보내는 길은 4.3의 "검증한 출처를 붙여 Host로" 경로와 같다.
+- `ask_user_question`과 나눈다. 답을 받아야 다음으로 갈 수 있으면 `ask_user_question`으로 묻고 기다린다. 작업은 끝났거나 계속할 수 있고 사용자가 나중에 보면 되는 일만 `inbox_post`로 남긴다. 같은 내용을 둘 다로 보내지 않는다.
+- 도구 호출은 HUD 도구 기록에 남는다. 사용자는 받은함 항목이 어느 대화의 어느 시점에서 왔는지 거기서 확인한다.
+
 ## 5. 넘치지 않게 하는 장치
 
-모델의 판단만 믿지 않는다. daemon이 아래를 강제하고, 거절하면 CLI가 이유를 출력해 모델이 고칠 수 있게 한다.
+모델의 판단만 믿지 않는다. Host가 아래를 강제하고, 거절하면 CLI가 이유를 출력해 모델이 고칠 수 있게 한다.
 
 | 장치 | 내용 |
 | --- | --- |
@@ -139,7 +159,8 @@ Task는 메인 Picky가 백그라운드로 돌리는 작업이다(`agentd/src/ap
 
 | 단계 | 내용 |
 | --- | --- |
-| 1 | Host 받은함 서비스와 저장소, CLI 4개, 출처 연결, 속도 제한, Hub 페이지, 안 읽음 표시, `important` 배너, 런타임 규칙과 번들 스킬 설명 |
+| 0 | 알람을 Host의 `picky.db`로 옮긴다. 프로토콜과 CLI는 그대로 둔다 |
+| 1 | Host 받은함 서비스, `inbox_post` 도구, CLI 4개, 출처 연결, 속도 제한, Hub 페이지, 안 읽음 표시, `important` 배너, 도구 설명의 넣는 기준 |
 | 2 | 폰 PWA에서 목록과 본문 읽기, 읽음 처리. `important`는 Web Push(사용자가 켠 경우만) |
 | 3 | 외부 서비스용 입구. 로컬 HTTP 엔드포인트(연결 파일의 토큰 필요)로 웹훅을 받는 방안 검토 |
 
@@ -148,7 +169,5 @@ Task는 메인 Picky가 백그라운드로 돌리는 작업이다(`agentd/src/ap
 ## 7. 열린 질문
 
 - **Picky가 꺼져 있을 때 CLI.** 사용자 범위 크론 잡은 Picky 밖의 Pi 프로세스에서도 돈다. Picky가 꺼져 있으면 `picky inbox-add`는 연결할 곳이 없다. 실패로 끝낼지, `Host/inbox-spool/`에 파일을 남기고 다음 시작 때 Host가 가져갈지 정해야 한다. spool은 쓰는 쪽이 여럿이 되므로 파일 하나씩 만들고 Host만 지우는 방식이어야 한다. spool 항목은 증명을 검증할 주인이 없으므로 외부 출처로만 받는다.
-- **저장 형식.** JSON 파일 하나(알람과 같은 방식)와 Host가 소유하는 SQLite 파일 중에서 고른다. 받은함은 목록이 커지고, 안 읽음 필터·페이지·본문 따로 읽기가 필요해서 SQLite가 더 맞는다. Host의 다른 운영 데이터를 같은 DB로 모을지와 함께 정한다.
-- **알람의 Host 이전.** 알람은 지금 primary에 있다(`agentd/src/bootstrap.ts`의 `createAlarmService`). 모델 턴 없이 시계로만 울리므로 Pi SDK가 필요 없고, primary가 다시 뜨는 동안 울릴 시각을 놓칠 수 있다. 받은함보다 먼저 Host로 옮기고 받은함이 그 모양을 따르게 하는 순서를 권한다.
 - **크론 잡과의 연결.** 크론은 외부 확장(`@ryan_nookpi/pi-extension-cron`)이 돌린다. 1단계는 크론 프롬프트 안에서 에이전트가 3절 기준으로 `picky inbox-add`를 부르는 것으로 충분하다고 본다. 잡마다 "결과를 받은함에 남기기" 옵션을 두려면 그 확장을 바꿔야 한다.
 - **메인 에이전트에 알릴지.** 받은함에 쌓인 항목을 메인 Picky가 알고 "받은함에 확인할 게 2개 있어요"라고 말해 줄지. 편하지만 메인 대화가 시끄러워질 수 있어 1단계에서는 하지 않는 쪽을 권한다.

@@ -202,9 +202,8 @@ struct PickyHubInboxDetail: View {
             PickyHubButton(title: "hub.inbox.action.remind", role: .secondary, systemImage: "clock.arrow.circlepath") { isRemindPresented = true }
                 .fixedSize()
                 .pickyInstantPopover(isPresented: $isRemindPresented, arrowEdge: .top) {
-                    PickyHubInboxReminderPicker(
-                        initial: PickyHubInboxPresentation.defaultReminderDate(),
-                        confirmTitle: "hub.inbox.action.remind",
+                    PickyHubInboxReminderMenu(
+                        title: "hub.inbox.action.remind",
                         onConfirm: { date in
                             isRemindPresented = false
                             actions.remind(date)
@@ -223,9 +222,9 @@ struct PickyHubInboxDetail: View {
         PickyHubButton(title: "hub.inbox.action.changeTime", role: .secondary, systemImage: "clock.arrow.circlepath") { isChangeTimePresented = true }
             .fixedSize()
             .pickyInstantPopover(isPresented: $isChangeTimePresented, arrowEdge: .top) {
-                PickyHubInboxReminderPicker(
-                    initial: max(item.deliverAt ?? Date(), Date()),
-                    confirmTitle: "hub.inbox.action.changeTime",
+                PickyHubInboxReminderMenu(
+                    title: "hub.inbox.action.changeTime",
+                    initial: item.deliverAt,
                     onConfirm: { date in
                         isChangeTimePresented = false
                         actions.remind(date)

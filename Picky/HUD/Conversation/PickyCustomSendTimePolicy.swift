@@ -21,6 +21,8 @@ struct PickyCustomSendTimeDraft: Equatable {
     /// Set when the user commits text that cannot be read as a time. Cleared as
     /// soon as the text changes, so a half-typed "3:" never flashes red.
     var showsTimeError = false
+    /// Farthest day the month grid offers. The inbox passes the Host's 90-day limit.
+    var maxDaysAhead = PickyCustomSendTimePolicy.maxDaysAhead
 }
 
 enum PickyCustomSendTimeResolution: Equatable {
@@ -120,24 +122,29 @@ enum PickyCustomSendTimePolicy {
         calendar.date(from: calendar.dateComponents([.year, .month], from: date)) ?? date
     }
 
-    static func lastSelectableDay(now: Date, calendar: Calendar) -> Date {
+    static func lastSelectableDay(now: Date, calendar: Calendar, maxDaysAhead: Int = maxDaysAhead) -> Date {
         calendar.date(byAdding: .day, value: maxDaysAhead, to: calendar.startOfDay(for: now)) ?? now
     }
 
-    static func isSelectable(_ day: Date, now: Date, calendar: Calendar) -> Bool {
+    static func isSelectable(_ day: Date, now: Date, calendar: Calendar, maxDaysAhead: Int = maxDaysAhead) -> Bool {
         let start = calendar.startOfDay(for: day)
-        return start >= calendar.startOfDay(for: now) && start <= lastSelectableDay(now: now, calendar: calendar)
+        return start >= calendar.startOfDay(for: now)
+            && start <= lastSelectableDay(now: now, calendar: calendar, maxDaysAhead: maxDaysAhead)
     }
 
-    static func canShowMonth(offsetBy offset: Int, from month: Date, now: Date, calendar: Calendar) -> Bool {
+    static func canShowMonth(
+        offsetBy offset: Int, from month: Date, now: Date, calendar: Calendar, maxDaysAhead: Int = maxDaysAhead
+    ) -> Bool {
         guard let target = calendar.date(byAdding: .month, value: offset, to: month) else { return false }
         let first = startOfMonth(for: now, calendar: calendar)
-        let last = startOfMonth(for: lastSelectableDay(now: now, calendar: calendar), calendar: calendar)
+        let last = startOfMonth(for: lastSelectableDay(now: now, calendar: calendar, maxDaysAhead: maxDaysAhead), calendar: calendar)
         return target >= first && target <= last
     }
 
     /// Six full weeks so the grid height never jumps between months.
-    static func monthGrid(for month: Date, selectedDay: Date, now: Date, calendar: Calendar) -> [PickyCustomSendTimeCalendarDay] {
+    static func monthGrid(
+        for month: Date, selectedDay: Date, now: Date, calendar: Calendar, maxDaysAhead: Int = maxDaysAhead
+    ) -> [PickyCustomSendTimeCalendarDay] {
         let first = startOfMonth(for: month, calendar: calendar)
         let weekday = calendar.component(.weekday, from: first)
         let leading = (weekday - calendar.firstWeekday + 7) % 7
@@ -150,7 +157,7 @@ enum PickyCustomSendTimePolicy {
                 dayNumber: calendar.component(.day, from: date),
                 isInDisplayedMonth: inMonth,
                 isToday: calendar.isDate(date, inSameDayAs: now),
-                isSelectable: inMonth && isSelectable(date, now: now, calendar: calendar)
+                isSelectable: inMonth && isSelectable(date, now: now, calendar: calendar, maxDaysAhead: maxDaysAhead)
             )
         }
     }

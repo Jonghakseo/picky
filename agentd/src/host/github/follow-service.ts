@@ -391,6 +391,9 @@ export class GithubFollowService {
     next.branch = branch;
     this.dropOtherBranchRows(sessionId, branch);
     if (branch === undefined || branch === "" || branch === "HEAD") return;
+    // With the card's "PR 따라가기" switch off nothing new is followed by itself; the cleanup above still runs. Nothing is noted as
+    // looked up, so turning the switch on looks at the branch on the next round.
+    if (!this.watching()) return;
     if (this.deps.store.listFollowed().some((record) => record.sessionId === sessionId && record.state === "open")) return;
     if (check?.lookedUpAtMs !== undefined && check.branch === branch && nowMs - check.lookedUpAtMs < NO_PR_RECHECK_MS) return;
     next.lookedUpAtMs = nowMs;

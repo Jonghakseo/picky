@@ -180,6 +180,22 @@ describe("linking a Pickle to its pull request", () => {
     expect(h.store.listFollowed().map((record) => `${record.sessionId}:${record.number}`).sort()).toEqual(["other:812", "s1:900"]);
   });
 
+  it("links no new PR while the card's switch is off, keeps updating one it follows, and links on the next round once it is on", async () => {
+    await h.linked();
+    h.watchStore.update({ enabled: false });
+    h.github.add(fakePr({ repo: REPO, number: 900, branch: "other-feature" }));
+    h.session("s2", "other-feature");
+    h.service.trackSessions(h.client, ["s1", "s2"]);
+    h.github.prs.get(`${REPO}#812`)!.title = "Renamed while off";
+    await h.after(6 * MIN);
+    expect(h.store.listFollowed().map((record) => `${record.sessionId}:${record.number}`)).toEqual(["s1:812"]);
+    expect(h.lookups).not.toContain("other-feature");
+    expect(h.summary("s1")).toMatchObject({ number: 812, title: "Renamed while off" });
+    h.watchStore.update({ enabled: true });
+    await h.after(3 * MIN);
+    expect(h.store.listFollowed().map((record) => `${record.sessionId}:${record.number}`).sort()).toEqual(["s1:812", "s2:900"]);
+  });
+
   it("ends following when the Pickle is archived, and unarchiving does not bring it back", async () => {
     await h.linked();
     h.sessions.get("s1")!.archived = true;

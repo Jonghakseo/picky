@@ -1,6 +1,6 @@
 # GitHub 연결과 PR 따라가기 기획서
 
-- 버전: 0.5 (초안)
+- 버전: 0.6 (초안)
 - 작성일: 2026-11-02 (KST)
 - 상태: 기획. 구현하지 않았다.
 - 코드 조사 기준: Picky `b5b7e669a`
@@ -128,9 +128,9 @@ gh auth login --web --hostname github.com --git-protocol https --skip-ssh-key
 ### 5.2 감시
 
 - 기본은 알림 피드 하나다. `gh api -i notifications -H "If-Modified-Since: <지난 Last-Modified>"`. 새 알림이 없으면 304가 오고 rate limit을 쓰지 않는다. 간격은 응답의 `X-Poll-Interval`(지금 60초)을 따른다([REST notifications](https://docs.github.com/en/rest/activity/notifications)).
-- 알림의 `subject.url`이 따라가는 PR이면 그 PR의 리뷰, 리뷰 코멘트, 이슈 코멘트, 체크를 지난 감시 시각 뒤로만 읽는다.
-- CI 결과는 알림이 오지 않을 수 있다(`ci_activity`는 사용자가 실행한 워크플로만). 따라가는 PR 중 체크가 진행 중인 것만 3분 간격으로 체크 상태를 따로 읽는다. 진행 중인 체크가 없으면 읽지 않는다.
-- 감시 계정에게 알림이 가지 않는 PR(4.5의 다른 계정 PR, 사용자가 참여하지 않은 PR)은 5분 간격으로 직접 읽는다. 이런 PR은 10개까지 받는다.
+- 알림의 `subject.url`이 따라가는 PR이면 그 PR을 다음 묶음 조회(5.7)에 바로 넣고, 새 리뷰와 코멘트는 지난 감시 시각 뒤로만 읽는다.
+- CI 결과는 알림이 오지 않을 수 있다(`ci_activity`는 사용자가 실행한 워크플로만). 체크가 진행 중인 PR만 1분마다 묶음으로 다시 읽는다. 진행 중인 체크가 없으면 5분 주기의 전체 묶음에만 든다.
+- 감시 계정에게 알림이 가지 않는 PR(4.5의 다른 계정 PR, 사용자가 참여하지 않은 PR)도 5분 주기의 전체 묶음으로 읽는다. 묶음 조회 비용이 PR 수에 거의 비례하지 않아 개수 제한을 따로 두지 않는다.
 - Mac이 잠들거나 Picky가 꺼져 있으면 감시도 멈춘다. 다시 시작하면 지난 위치부터 밀린 것을 한 번에 읽는다.
 - 감시는 Host의 저장소 worker thread(`agentd/src/host/repository/repository-worker.ts`)에서 돈다. 앱은 지금처럼 git이나 `gh`를 실행하지 않는다(`scripts/check-architecture-rules.js`).
 
@@ -189,8 +189,8 @@ gh auth login --web --hostname github.com --git-protocol https --skip-ssh-key
 **데이터**
 
 - 칩과 팝오버의 리뷰·CI 표시는 gh가 로그인돼 있으면 통합 카드 설정과 상관없이 보인다. 지금 배지와 같은 조건이다. 새 활동 점과 자동관리만 통합 카드의 따라가기에 묶인다.
-- 해결 안 된 대화 수는 `gh pr view --json` 필드에 없다. Host가 GraphQL로 읽는다: `gh api graphql`로 `pullRequest.reviewThreads(first: 100) { totalCount nodes { isResolved isOutdated path line comments(first: 1) { totalCount nodes { author { login } bodyText } } } }`. 100개를 넘으면 다음 쪽을 읽는다. cli/cli #14860에서 `isResolved`, `isOutdated`, `path`, 작성자가 오는 것을 확인했다(2026-11-02).
-- PR을 찾는 질의(`gh pr list`, `agentd/src/domain/repository/pull-request.ts`의 `LIST_FIELDS`)는 그대로 두고, PR이 있으면 Host가 `gh pr view <번호> --repo <저장소> --json reviewDecision,latestReviews,reviewRequests,statusCheckRollup,mergeStateStatus`를 한 번 더 부른다. 목록 질의에 붙이면 후보 20개 모두의 체크를 읽어서 느려진다.
+- 해결 안 된 대화 수는 `gh pr view --json` 필드에 없다. 수와 해결 여부는 5.7의 묶음 조회에 들어 있고, 팝오버를 열 때만 그 PR 하나의 대화 목록을 GraphQL로 더 읽는다: `pullRequest.reviewThreads(first: 100) { totalCount nodes { isResolved isOutdated path line comments(first: 1) { totalCount nodes { author { login } bodyText } } } }`. 100개를 넘으면 다음 쪽을 읽는다. cli/cli #14860에서 `isResolved`, `isOutdated`, `path`, 작성자가 오는 것을 확인했다(2026-11-02).
+- PR을 찾는 질의(`gh pr list`, `agentd/src/domain/repository/pull-request.ts`의 `LIST_FIELDS`)는 그대로 두고, 찾은 PR의 리뷰·대화·CI는 5.7의 묶음 조회로 읽는다. PR마다 `gh pr view`를 따로 부르지 않는다.
 - 갱신은 지금 배지의 캐시 규칙(5분 지나면 다시 읽음)을 따르되, 따라가는 PR은 감시(5.2)가 받은 변화로 바로 고친다. 진행 중인 체크가 있으면 팝오버가 열려 있는 동안 30초마다 다시 읽는다.
 - 결과는 저장소 질의 응답(`contracts/repository/`)에 필드를 더한다. 앱은 지금처럼 gh를 실행하지 않는다.
 
@@ -216,9 +216,35 @@ gh auth login --web --hostname github.com --git-protocol https --skip-ssh-key
 - **실행 환경.** 사용자가 누른 동작이므로 감시용 환경(3절)이 아니라, 지금의 push·pull 버튼처럼 그 Pickle 폴더의 환경으로 gh를 실행한다. 폴더별 계정을 쓰는 사용자에게는 그 폴더의 계정이 병합한다.
 - **Pickle에게 남기기.** 동작이 끝나면 그 Pickle 대화에 시스템 기록을 한 줄 남긴다("사용자가 PR #809를 스쿼시 병합했어요"). 모델 턴은 시작하지 않는다. Pickle이 다음에 깨어났을 때 원격 상태가 바뀐 것을 알게 하려는 것이다. 최신화 뒤에는 로컬 브랜치가 뒤처지므로 맥락 줄의 pull 버튼(↓)이 나타난다.
 - **오류.** 실패한 작업을 제목으로("병합하지 못했어요"), gh가 준 원인과 다음 행동을 아래 줄에 쓴다. head가 바뀌어 멈춘 경우는 "확인한 뒤에 새 커밋이 올라왔어요. 바뀐 내용을 보고 다시 병합하세요."다. 실패 뒤 병합 버튼은 보조로 내린다.
-- **리뷰 뒤 새 커밋.** `gh pr view`의 `latestReviews`에는 리뷰가 달린 커밋이 빈 값으로 온다(gh 2.99.0에서 확인). Host는 `gh api repos/<저장소>/pulls/<번호>/reviews`의 `commit_id`를 `headRefOid`와 비교한다. 개수는 세지 않고 "리뷰 뒤에 새 커밋이 있어요"만 쓴다.
+- **리뷰 뒤 새 커밋.** `gh pr view`의 `latestReviews`에는 리뷰가 달린 커밋이 빈 값으로 온다(gh 2.99.0에서 확인). GraphQL에서는 `latestReviews.nodes.commit.oid`가 오므로(2026-11-02 확인) 5.7의 묶음 조회에서 `headRefOid`와 비교한다. 개수는 세지 않고 "리뷰 뒤에 새 커밋이 있어요"만 쓴다.
 - **에이전트 도구로 열지 않는 이유.** 병합과 최신화는 공유 저장소를 바꾸는 행동이다. 이 버튼들은 사람의 클릭으로만 실행하고, Pickle이 병합하는 일은 지금처럼 사용자가 대화에서 시킨 경우에 Pickle이 자기 gh로 한다.
 - 알림은 macOS 배너가 아니라 Pickle 카드와 독에 띄운다. 배너는 독이 숨겨졌거나 최소화돼 있을 때만 쓴다(우편함 도착 알림과 같은 규칙).
+
+### 5.7 GitHub 요청 한도
+
+**왜 걸릴 수 있나.** 사용자 한 명의 토큰에는 REST 시간당 5,000회, GraphQL 시간당 5,000점이 있고, 이 한도는 그 사용자의 모든 PAT, OAuth 앱, gh가 함께 쓴다([REST 한도](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api), [GraphQL 한도](https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api)). Picky의 감시, HUD 배지, 모든 Pickle의 `gh`, 사용자가 터미널에서 쓰는 `gh`가 같은 통을 나눠 쓴다. 이 밖에 보조 한도가 있다: 동시 요청 100개, 분당 REST 900점·GraphQL 2,000점, 분당 80개·시간당 500개의 글 쓰기(코멘트, 리뷰 등). 넘으면 REST는 403이나 429, GraphQL은 200에 오류 본문이나 403이 온다. 한도에 걸린 채 계속 보내면 막힐 수 있다고 문서가 경고한다.
+
+**PR마다 따로 부르면 걸린다.** Pickle 20개가 PR을 3개씩 열었다고 하자(PR 60개). PR마다 `gh pr view`, 대화 GraphQL, 리뷰 REST를 5분마다 부르면 시간당 약 2,160회이고, 진행 중 CI 확인과 지금 배지의 `gh pr list`가 더해진다. 한도의 절반 가까이를 Picky가 쓰고, 나머지를 Pickle들이 나눠 쓰다 보면 429가 난다.
+
+**그래서 이렇게 읽는다.**
+
+- **하나의 창구.** 감시, HUD 칩, 팝오버, PWA의 GitHub 읽기는 모두 Host의 GitHub 읽기 대기열 하나를 지난다. 같은 PR은 한 번 읽어 모든 화면이 나눠 쓴다. 한 번에 요청 하나만 보낸다.
+- **알림 피드가 신호.** 60초마다(`X-Poll-Interval`) `If-Modified-Since`로 본다. 바뀐 것이 없으면 304이고 한도를 쓰지 않는다.
+- **묶음 조회.** 따라가는 PR의 상태를 GraphQL alias로 최대 30개씩 한 요청에 묶는다: `headRefOid`, `reviewDecision`, `mergeStateStatus`, `latestReviews { state author commit { oid } }`, `reviewRequests { totalCount }`, `reviewThreads(first: 50) { totalCount nodes { isResolved isOutdated } }`, 마지막 커밋의 `statusCheckRollup { state }`. cli/cli의 PR 30개로 실측한 비용은 1점이었다(2026-11-02, `rateLimit { cost }`). 대화 목록과 실패한 체크 이름 같은 자세한 내용은 팝오버를 열 때 그 PR 하나만 읽는다.
+- **주기.** 전체 묶음은 5분마다. 알림 피드가 바뀐 PR은 바로. 체크가 진행 중인 PR만 1분마다(이것도 묶음). 팝오버가 열려 있는 PR은 30초마다. Mac이 잠들면 모두 멈춘다.
+- **PR 찾기.** 지금 배지의 `gh pr list`는 브랜치에 PR이 아직 없을 때와 브랜치가 바뀌었을 때만 부른다. PR을 찾은 뒤에는 묶음 조회가 상태를 맡는다.
+
+같은 PR 60개 기준으로 알림 피드는 대부분 304, 묶음 조회는 시간당 수십 요청에 수십 점 수준이다. 한도의 몇 %로 줄어든다.
+
+**한도를 지켜보고 물러난다.**
+
+- REST 응답 헤더 `x-ratelimit-remaining`, `x-ratelimit-reset`과 GraphQL `rateLimit { remaining resetAt }`을 매 응답에서 읽는다. 다른 프로그램이 쓴 양까지 포함한 값이다.
+- Picky의 자동 읽기(감시, 묶음 조회)는 시간당 한도의 20%를 넘기지 않는다.
+- 남은 양이 25% 아래면 체크 진행 중 확인과 전체 묶음을 5분, 15분으로 늦추고 알림 피드만 유지한다. 5% 아래면 재설정 시각까지 자동 읽기를 멈춘다. 통합 카드 상태 줄에 한 번만 "GitHub 요청 한도에 가까워서 확인을 늦추고 있어요 · 14:32에 다시 확인해요"를 쓴다. 칩과 팝오버는 마지막 값과 확인 시각을 보여 준다.
+- 403·429·GraphQL 한도 오류를 받으면 `retry-after`가 있으면 그만큼, `x-ratelimit-remaining`이 0이면 재설정 시각까지, 둘 다 없으면 1분부터 두 배씩 기다린다. 기다리는 동안 다시 보내지 않는다.
+- 사용자가 누른 동작(병합, 최신화, 리뷰 다시 요청)은 자동 읽기 제한과 별개로 보낸다. 쓰기 요청 사이에는 1초를 둔다.
+
+**Picky가 막을 수 없는 것.** Pickle들이 직접 부르는 `gh`는 Picky의 대기열을 지나지 않는다. 자동관리를 켠 Pickle이 많으면 그쪽이 한도를 가장 많이 쓴다. Picky는 남은 양을 보고 자기 읽기를 줄이는 것까지 하고, 한도가 바닥나 Pickle의 `gh`가 실패하면 그 이유를 통합 카드에서 볼 수 있게 한다. 자동관리의 24시간 30번 안전망(5.4)은 글 쓰기 보조 한도(시간당 500개)에도 닿지 않게 하는 장치다.
 
 ## 6. 저장
 
@@ -270,6 +296,8 @@ HUD 쪽은 같은 폴더의 `GitHubPullRequestHUDMockup.swift`로 렌더한다(`
 | `gh_2.103.3_macOS_arm64.zip` | `checksums.txt`의 SHA256과 일치. 실행 파일은 `Developer ID Application: GitHub (VEKTX9H2N7)` 서명, hardened runtime, `spctl`이 `Notarized Developer ID`로 받아들였다 |
 | `gh` 로그인 토큰(`gho_`, OAuth 앱 토큰)으로 `GET /notifications` | 200, `X-Poll-Interval: 60`, `Last-Modified` 헤더가 왔다 |
 | `gh auth status --json hosts` | 토큰 없이 `state`, `active`, `login`, `tokenSource`, `scopes`를 준다(gh 2.99.0) |
+| GraphQL 묶음 조회(cli/cli PR 30개, alias, 리뷰·리뷰 커밋·미해결 대화·CI 요약 포함) | `rateLimit.cost` 1점. `latestReviews.nodes.commit.oid`와 `reviewThreads.nodes.isResolved`가 왔다 |
+| `gh pr view --json latestReviews` | 리뷰의 `commit.oid`가 빈 문자열로 온다(gh 2.99.0) |
 
 ## 9. 열린 질문
 
@@ -279,6 +307,7 @@ HUD 쪽은 같은 폴더의 `GitHubPullRequestHUDMockup.swift`로 렌더한다(`
 - **14일 연장.** 머지·닫힘 뒤 사람 코멘트를 받는 기간. DSH의 2주를 그대로 가져왔다.
 - **여러 계정.** 회사 계정과 개인 계정을 함께 감시하고 싶은 사용자가 실제로 있는지 본 뒤 정한다. 1단계는 활성 계정 하나다.
 - **Pickle이 대화를 해결 표시할지.** 기본은 답글만이다. 저장소마다 작성자가 해결하는 관례도 있어서, 자동관리 대응 방식에 옵션으로 둘지 정한다.
+- **20%라는 몫.** Picky 자동 읽기가 시간당 한도의 몇 %까지 쓸지. 묶음 조회 덕분에 정상 흐름에서는 닿지 않는 값이라 첫 기본값으로 둔다.
 - **PR 동작을 폰에서도 열지.** 병합은 되돌리기 어려운 행동이라 PWA에서는 읽기만 둘지, 같은 확인을 거쳐 허용할지 정한다.
 - **비개발자 안내.** Hub 가이드(`runbook/hub-guides.md`)에 "GitHub 계정 만들기부터 연결까지"를 넣을지, 카드의 도움말로 충분한지.
 

@@ -1,5 +1,5 @@
 import { screenContextAttachment } from "../domain/screen-context-attachment.js";
-import { stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { PickleCompletionCoordinator, type ExternalPickleCompletionRequest } from "./pickle-completion-coordinator.js";
 import type { SessionSupervisorOptions } from "./session-supervisor-options.js";
 import type { MainTurnOverlayContext } from "./overlay-context-resolver.js";
@@ -16,7 +16,7 @@ import { normalizeDslWhitespace } from "../domain/session-text-policy.js";
 import { cleanFinalAnswer } from "../domain/session-summary.js";
 import { isProviderAuthFailure } from "../domain/failed-turn-presentation.js";
 import { piSessionFilePathFromLogLine } from "../domain/pi-session-files.js";
-import { buildMainAgentRolloverSummary, MAIN_AGENT_COMPACT_IDLE_MS, MAIN_AGENT_MESSAGE_LIMIT, MAIN_AGENT_RESTART_TEARDOWN_SESSION_BYTES, MAIN_AGENT_SUMMARY_PICKLE_SESSION_LIMIT, mainRolloverReason, normalizeMainAgentState, quickReplyOriginFromContextSource, RETIRED_PICKLE_CLI_CAPABILITIES, type QuickReplyMetadata } from "../domain/main-agent-policy.js";
+import { buildMainAgentRolloverSummary, MAIN_AGENT_COMPACT_IDLE_MS, MAIN_AGENT_MESSAGE_LIMIT, MAIN_AGENT_RESTART_TEARDOWN_SESSION_BYTES, MAIN_AGENT_RESTART_TEARDOWN_TOTAL_BYTES, MAIN_AGENT_SUMMARY_PICKLE_SESSION_LIMIT, mainRolloverReason, normalizeMainAgentState, piSessionImageDataChars, quickReplyOriginFromContextSource, RETIRED_PICKLE_CLI_CAPABILITIES, type QuickReplyMetadata } from "../domain/main-agent-policy.js";
 import { logAgentd } from "../local-log.js";
 import { DEFAULT_MAIN_AGENT_DISPLAY_NAME } from "../domain/main-agent-name.js";
 import { debugInputModality, recordDaemonTrace } from "../domain/debug-trace-ring.js";
@@ -850,16 +850,22 @@ export class MainAgentCoordinator {
     const sessionFilePath = this.mainState.sessionFilePath?.trim();
     if (!this.deps.options.mainRuntime || !sessionFilePath) return;
     let sessionFileBytes: number;
+    let textBytes: number;
     try {
       sessionFileBytes = (await stat(sessionFilePath)).size;
+      if (sessionFileBytes < MAIN_AGENT_RESTART_TEARDOWN_SESSION_BYTES) return;
+      // Screenshots dominate the file; only the rest measures how long-lived the session is.
+      textBytes = sessionFileBytes >= MAIN_AGENT_RESTART_TEARDOWN_TOTAL_BYTES
+        ? sessionFileBytes
+        : sessionFileBytes - piSessionImageDataChars(await readFile(sessionFilePath, "utf8"));
     } catch {
       return; // Missing/unreadable file: nothing to bound; the resume path handles it.
     }
-    if (sessionFileBytes < MAIN_AGENT_RESTART_TEARDOWN_SESSION_BYTES) return;
+    if (textBytes < MAIN_AGENT_RESTART_TEARDOWN_SESSION_BYTES) return;
     const reason = "restart";
     const summary = buildMainAgentRolloverSummary(reason, this.mainState, this.mainRolloverPickleSessions());
     const now = new Date().toISOString();
-    logAgentd("main restart teardown", { previousSessionFilePath: this.mainState.sessionFilePath, turns: this.mainState.epochTurnCount ?? 0, summaryChars: summary.length });
+    logAgentd("main restart teardown", { previousSessionFilePath: this.mainState.sessionFilePath, turns: this.mainState.epochTurnCount ?? 0, summaryChars: summary.length, sessionFileBytes, textBytes });
     await this.patchMainState({
       sessionFilePath: undefined,
       compactSummary: summary,

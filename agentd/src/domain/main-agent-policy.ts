@@ -15,7 +15,29 @@ export const MAIN_AGENT_COMPACT_IDLE_MS = 5 * 60 * 1000;
 // On restart, only tear down (start a fresh session file) when the persisted main Pi
 // session file has grown past this size. In-place compaction appends to the same file, so a
 // long-lived session bloats over time; a fresh short session stays small and resumes normally.
+// Counted without base64 image data: screenshots made up 83-97% of every main session file
+// from 2026-10-26 to 2026-11-02, so counting them tore the session down on almost every restart
+// even though the text was 0.1-0.7 MB. The total cap still bounds disk use and resume time.
 export const MAIN_AGENT_RESTART_TEARDOWN_SESSION_BYTES = 2_000_000;
+export const MAIN_AGENT_RESTART_TEARDOWN_TOTAL_BYTES = 32_000_000;
+
+/** Characters of base64 image data in a Pi session JSONL file. Lines that are not session entries count as text. */
+export function piSessionImageDataChars(fileText: string): number {
+  let chars = 0;
+  for (const line of fileText.split("\n")) {
+    if (!line.includes('"image"')) continue;
+    let entry: unknown;
+    try { entry = JSON.parse(line); } catch { continue; }
+    const content = (entry as { message?: { content?: unknown } } | null)?.message?.content;
+    if (!Array.isArray(content)) continue;
+    for (const block of content) {
+      if (block && typeof block === "object" && (block as { type?: unknown }).type === "image" && typeof (block as { data?: unknown }).data === "string") {
+        chars += (block as { data: string }).data.length;
+      }
+    }
+  }
+  return chars;
+}
 // Main-agent tool names retired in favor of the picky CLI; kept disabled for compatibility.
 export const RETIRED_PICKLE_CLI_CAPABILITIES = new Set(["picky_start_pickle", "picky_pickle_sessions", "picky_steer_pickle", "picky_abort_pickle", "picky_manage_pickle_groups"]);
 export const MAIN_AGENT_COMPACT_SUMMARY_LIMIT = 4_000;

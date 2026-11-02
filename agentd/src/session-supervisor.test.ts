@@ -5994,6 +5994,29 @@ describe("SessionSupervisor", () => {
     expect(supervisor.listMainMessages().map((message) => message.text)).toEqual(["이전 질문", "재시작 후 질문"]);
   });
 
+  it("resumes a main Pi session on restart when screenshots, not conversation, make the file large", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-main-restart-screenshots-"));
+    const store = new SessionStore(dir);
+    const sessionFile = join(dir, "screenshot-heavy-main-session.jsonl");
+    const screenshotTurn = (index: number) => JSON.stringify({ type: "message", id: `u${index}`, message: { role: "user", content: [
+      { type: "text", text: `# Picky turn ${index}` },
+      { type: "image", mimeType: "image/jpeg", data: "A".repeat(400_000) },
+    ] } });
+    await writeFile(sessionFile, Array.from({ length: 10 }, (_, index) => screenshotTurn(index)).join("\n") + "\n", "utf8");
+    await store.saveMainAgentState({
+      sessionFilePath: sessionFile,
+      cwd: "/tmp/project",
+      messages: [{ role: "user", text: "이전 질문", createdAt: new Date().toISOString() }],
+    });
+    const mainRuntime = new ResumableRuntime();
+    const supervisor = new SessionSupervisor(new ManualRuntime(), store, { mainRuntime });
+    await supervisor.load();
+
+    expect((await store.loadMainAgentState()).sessionFilePath).toBe(sessionFile);
+    await supervisor.route(context("재시작 후 질문"));
+    expect(mainRuntime.resumeCalls).toEqual([{ sessionFilePath: sessionFile, cwd: "/tmp/project", sessionId: "picky" }]);
+  });
+
   it("reuses the same Picky handle for later voice turns", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-test-"));
     const mainRuntime = new ManualRuntime();

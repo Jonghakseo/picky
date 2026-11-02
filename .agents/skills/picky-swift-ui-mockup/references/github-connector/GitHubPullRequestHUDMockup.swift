@@ -196,7 +196,8 @@ struct Reviewer: Identifiable {
 }
 struct Check: Identifiable { var id: String { name }; let name: String; let state: CIState; var duration = "" }
 
-enum FollowMode: String, CaseIterable { case notify = "알리기만", ask = "물어보고 대응", act = "바로 대응" }
+enum FollowMode: String, CaseIterable { case ask = "물어보고 대응", act = "알아서 대응" }
+enum EventState { case manual, asking, acting }
 
 enum MergeTone { case ready, blocked, behind, waiting
     var symbol: String { switch self {
@@ -229,10 +230,10 @@ struct PopoverSpec {
     var checks: [Check] = []
     var mergeLine: (String, MergeTone)? = nil
     var mergeArea: MergeArea = .none
-    var following = true
+    var autoManage = false
     var mode: FollowMode = .ask
     var masterOff = false
-    var event: (String, String)? = nil
+    var event: (String, String, EventState)? = nil
     var followNote: String? = nil
     var showFollow = true
 }
@@ -305,7 +306,7 @@ struct ProposedPRPopover: View {
         }
     }
 
-    private func eventBox(_ event: (String, String)) -> some View {
+    private func eventBox(_ event: (String, String, EventState)) -> some View {
         VStack(alignment: .leading, spacing: DS.Spacing.space2) {
             HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.space2) {
                 Circle().fill(DS.Colors.accent).frame(width: 6, height: 6)
@@ -319,10 +320,25 @@ struct ProposedPRPopover: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            HStack(spacing: DS.Spacing.space2) {
-                Spacer(minLength: 0)
-                pill("나중에", .secondary)
-                pill("Pickle에게 대응 맡기기", .primary)
+            switch event.2 {
+            case .manual:
+                HStack(spacing: DS.Spacing.space2) {
+                    Spacer(minLength: 0)
+                    pill("나중에", .secondary)
+                    pill("Pickle에게 맡기기", .primary)
+                }
+            case .asking, .acting:
+                HStack(spacing: DS.Spacing.space2) {
+                    ProgressView().controlSize(.mini)
+                    Text(verbatim: event.2 == .asking
+                         ? "Pickle이 확인하고 있어요. 대응 방법을 정하면 카드에서 물어봐요."
+                         : "Pickle이 대응하고 있어요. 고친 뒤 push하고 리뷰를 다시 요청해요.")
+                        .font(PickyHUDTypography.status)
+                        .foregroundColor(DS.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    textAction("대화 보기", symbol: nil)
+                }
             }
         }
         .padding(DS.Spacing.space3)
@@ -514,16 +530,16 @@ struct ProposedPRPopover: View {
         VStack(alignment: .leading, spacing: DS.Spacing.space2) {
             HStack(alignment: .top, spacing: DS.Spacing.space2) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: "이 PR 따라가기")
+                    Text(verbatim: "이 PR 자동관리")
                         .font(PickyHUDTypography.labelSemibold)
                         .foregroundColor(spec.masterOff ? DS.Colors.textTertiary : DS.Colors.textPrimary)
-                    Text(verbatim: spec.followNote ?? "리뷰나 CI 결과가 오면 이 Pickle에게 알려요.")
+                    Text(verbatim: spec.followNote ?? "리뷰가 달리거나 CI가 실패하면 Pickle에 알려줘요.")
                         .font(PickyHUDTypography.status)
                         .foregroundColor(DS.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
-                Toggle("이 PR 따라가기", isOn: .constant(spec.following && !spec.masterOff))
+                Toggle("이 PR 자동관리", isOn: .constant(spec.autoManage && !spec.masterOff))
                     .labelsHidden()
                     .toggleStyle(.switch)
                     .controlSize(.mini)
@@ -537,18 +553,21 @@ struct ProposedPRPopover: View {
                         .foregroundColor(DS.Colors.textSecondary)
                     textAction("통합 열기", symbol: nil)
                 }
-            } else if spec.following, spec.chip.state == .open || spec.chip.state == .draft {
+            } else if spec.autoManage, spec.chip.state == .open || spec.chip.state == .draft {
                 VStack(alignment: .leading, spacing: DS.Spacing.space1) {
-                    Text(verbatim: "리뷰가 오면")
-                        .font(PickyHUDTypography.status)
-                        .foregroundColor(DS.Colors.textSecondary)
-                    Picker("리뷰가 오면", selection: .constant(spec.mode)) {
+                    Picker("대응 방식", selection: .constant(spec.mode)) {
                         ForEach(FollowMode.allCases, id: \.self) { Text(verbatim: $0.rawValue).tag($0) }
                     }
                     .labelsHidden()
                     .pickerStyle(.segmented)
                     .controlSize(.small)
                     .fixedSize()
+                    Text(verbatim: spec.mode == .ask
+                         ? "Pickle이 리뷰나 실패 기록을 읽고, 고치기 전에 어떻게 할지 물어봐요."
+                         : "Pickle이 고치고 커밋·push한 뒤 리뷰를 다시 요청해요. 병합은 하지 않아요.")
+                        .font(PickyHUDTypography.status)
+                        .foregroundColor(DS.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
@@ -690,14 +709,22 @@ struct HUDSceneView: View {
             mergeLine: ("변경 요청과 실패한 체크 때문에 아직 병합할 수 없어요.", .blocked),
             mergeArea: .blocked(auto: false)
         )
-        var event = blocked
-        event.chip = ChipSpec(number: 812, state: .open, review: .changesRequested, ci: .failed, unread: true)
-        event.event = ("@lee-lead가 변경을 요청했어요", "코멘트 3개 · 2분 전. 이 Pickle이 아직 읽지 않았어요.")
-        event.reviewers = [
-            Reviewer(login: "kim-reviewer", state: .approved),
-            Reviewer(login: "lee-lead", state: .changesRequested),
-            Reviewer(login: "park-qa", state: .waiting, request: .requested),
-        ]
+        func eventSpec(_ state: EventState, autoManage: Bool, mode: FollowMode = .ask) -> PopoverSpec {
+            var spec = blocked
+            spec.chip = ChipSpec(number: 812, state: .open, review: .changesRequested, ci: .failed, unread: true)
+            spec.event = ("@lee-lead가 변경을 요청했어요", "코멘트 3개 · 2분 전", state)
+            spec.reviewers = [
+                Reviewer(login: "kim-reviewer", state: .approved),
+                Reviewer(login: "lee-lead", state: .changesRequested),
+                Reviewer(login: "park-qa", state: .waiting, request: .requested),
+            ]
+            spec.autoManage = autoManage
+            spec.mode = mode
+            return spec
+        }
+        let eventOff = eventSpec(.manual, autoManage: false)
+        let eventAsk = eventSpec(.asking, autoManage: true, mode: .ask)
+        let eventAct = eventSpec(.acting, autoManage: true, mode: .act)
         var requested = blocked
         requested.reviewers = [
             Reviewer(login: "kim-reviewer", state: .approved, request: .requestedNow),
@@ -715,8 +742,7 @@ struct HUDSceneView: View {
             reviewers: [Reviewer(login: "kim-reviewer", state: .approved), Reviewer(login: "lee-lead", state: .approved)],
             checkSummary: "12개 모두 통과", checks: [Check(name: "통과한 체크 12개", state: .passed)],
             mergeLine: ("병합할 수 있어요.", .ready),
-            mergeArea: .merge(method: "스쿼시 병합", confirming: false),
-            mode: .notify
+            mergeArea: .merge(method: "스쿼시 병합", confirming: false)
         )
         var confirm = ready
         confirm.mergeArea = .merge(method: "스쿼시 병합", confirming: true)
@@ -728,15 +754,12 @@ struct HUDSceneView: View {
         failed.mergeLine = nil
         failed.mergeArea = .failed(title: "병합하지 못했어요", detail: "확인한 뒤에 새 커밋이 올라왔어요. 바뀐 내용을 보고 다시 병합하세요.")
         failed.showFollow = false
-        var offSpec = blocked
-        offSpec.following = false
-        offSpec.followNote = "꺼 두면 이 PR의 리뷰와 CI 결과를 이 Pickle에게 알리지 않아요."
         var masterSpec = blocked
         masterSpec.masterOff = true
         let merged = PopoverSpec(
             chip: .init(number: 801, state: .merged, review: .approved, ci: .passed),
             title: "독 레이아웃 이동 기준 정리",
-            followNote: "병합돼서 따라가기를 마쳤어요. 11월 16일까지는 사람이 남긴 새 코멘트만 알려요."
+            followNote: "병합됐어요. 11월 16일까지는 사람이 남긴 새 코멘트만 표시해요."
         )
 
         let scenes: [HUDScene] = [
@@ -750,14 +773,15 @@ struct HUDSceneView: View {
             ])),
             .init(id: "12-blocked", title: "병합 막힘 · 리뷰 다시 요청", note: "리뷰 뒤에 새 커밋이 있으면 리뷰어 행에 '다시 요청'이 나옵니다. 병합할 수 없으면 병합 버튼을 비활성 보조 버튼으로 내리고 이유를 위에 씁니다. 이 상태에는 주 버튼이 없습니다.", kind: .popover(card: "결제 캐시 플래그 정리", blocked)),
             .init(id: "13-requested", title: "다시 요청한 뒤 · 체크 대기", note: "요청은 gh pr edit --add-reviewer로 보내고 행에 결과를 남깁니다. 체크만 남았으면 자동 병합을 제안합니다(gh pr merge --auto).", kind: .popover(card: "결제 캐시 플래그 정리", requested)),
-            .init(id: "14-event", title: "새 리뷰가 왔을 때 (물어보고 대응)", note: "맡기기는 이 Pickle에게 후속 메시지로 리뷰 링크만 보냅니다. 이 장면의 주 버튼은 맡기기 하나입니다.", kind: .popover(card: "결제 캐시 플래그 정리", event)),
-            .init(id: "15-ready", title: "병합할 수 있음", note: "병합이 주 버튼입니다. 오른쪽 화살표로 병합 방식을 고르고, 기본값은 저장소가 정한 방식입니다.", kind: .popover(card: "우편함 첨부 보관 위치 변경", ready)),
-            .init(id: "16-confirm", title: "병합 확인", note: "같은 자리에서 한 번 더 확인합니다. 보던 커밋으로 고정해(--match-head-commit) 그사이 올라온 커밋은 병합하지 않습니다.", kind: .popover(card: "우편함 첨부 보관 위치 변경", confirm)),
-            .init(id: "17-behind", title: "브랜치 최신화가 필요할 때", note: "최신화가 다음 행동이라 주 버튼이고, 병합은 비활성 보조 버튼으로 내립니다. gh pr update-branch로 원격 브랜치를 갱신합니다. 기본은 병합 커밋이고 리베이스는 화살표 메뉴에 둡니다. 뒤이어 맥락 줄의 pull 버튼(↓)이 나타납니다.", kind: .popover(card: "우편함 첨부 보관 위치 변경", behind)),
-            .init(id: "18-failed", title: "병합 실패", note: "실패한 작업을 제목에, 원인과 다음 행동을 아래 줄에 씁니다. 병합 버튼은 보조로 내려 다시 확인을 먼저 하게 합니다.", kind: .popover(card: "우편함 첨부 보관 위치 변경", failed)),
-            .init(id: "19-follow-off", title: "이 Pickle만 따라가기 끔", note: "다른 Pickle의 따라가기와 통합 카드 설정은 그대로입니다.", kind: .popover(card: "결제 캐시 플래그 정리", offSpec)),
-            .init(id: "20-master-off", title: "통합에서 전체를 끈 경우", note: "Pickle별 스위치는 잠기고 통합 카드로 가는 링크를 보여 줍니다. 병합·최신화·리뷰 요청은 따라가기와 상관없이 됩니다.", kind: .popover(card: "결제 캐시 플래그 정리", masterSpec)),
-            .init(id: "21-merged", title: "병합됨", note: "리뷰·CI·병합 구역을 빼고, 따라가기가 끝났다는 사실과 사람 코멘트를 받는 기한만 남깁니다.", kind: .popover(card: "독 레이아웃 이동 기준 정리", merged)),
+            .init(id: "14-event-off", title: "새 리뷰 · 자동관리 꺼짐 (기본)", note: "Picky가 표시만 하고 모델은 쓰지 않습니다. 맡기기를 누를 때만 이 Pickle에게 리뷰 링크를 보냅니다.", kind: .popover(card: "결제 캐시 플래그 정리", eventOff)),
+            .init(id: "15-event-ask", title: "새 리뷰 · 자동관리 켬 + 물어보고 대응", note: "Pickle이 바로 깨어나 리뷰를 읽고, 어떻게 고칠지 카드에서 묻습니다. 답하기 전에는 고치지 않습니다.", kind: .popover(card: "결제 캐시 플래그 정리", eventAsk)),
+            .init(id: "16-event-act", title: "새 리뷰 · 자동관리 켬 + 알아서 대응", note: "Pickle이 고치고 커밋·push한 뒤 리뷰를 다시 요청합니다. 병합, PR 닫기, force push는 하지 않고, 범위 밖 요구는 묻습니다.", kind: .popover(card: "결제 캐시 플래그 정리", eventAct)),
+            .init(id: "17-ready", title: "병합할 수 있음", note: "병합이 주 버튼입니다. 오른쪽 화살표로 병합 방식을 고르고, 기본값은 저장소가 정한 방식입니다.", kind: .popover(card: "우편함 첨부 보관 위치 변경", ready)),
+            .init(id: "18-confirm", title: "병합 확인", note: "같은 자리에서 한 번 더 확인합니다. 보던 커밋으로 고정해(--match-head-commit) 그사이 올라온 커밋은 병합하지 않습니다.", kind: .popover(card: "우편함 첨부 보관 위치 변경", confirm)),
+            .init(id: "19-behind", title: "브랜치 최신화가 필요할 때", note: "최신화가 다음 행동이라 주 버튼이고, 병합은 비활성 보조 버튼으로 내립니다. gh pr update-branch로 원격 브랜치를 갱신합니다. 기본은 병합 커밋이고 리베이스는 화살표 메뉴에 둡니다. 뒤이어 맥락 줄의 pull 버튼(↓)이 나타납니다.", kind: .popover(card: "우편함 첨부 보관 위치 변경", behind)),
+            .init(id: "20-failed", title: "병합 실패", note: "실패한 작업을 제목에, 원인과 다음 행동을 아래 줄에 씁니다. 병합 버튼은 보조로 내려 다시 확인을 먼저 하게 합니다.", kind: .popover(card: "우편함 첨부 보관 위치 변경", failed)),
+            .init(id: "21-master-off", title: "통합에서 따라가기를 끈 경우", note: "새 활동 점과 자동관리가 멈추고, 자동관리 스위치는 잠기며 통합 카드로 가는 링크를 보여 줍니다. 병합·최신화·리뷰 요청은 따라가기와 상관없이 됩니다.", kind: .popover(card: "결제 캐시 플래그 정리", masterSpec)),
+            .init(id: "22-merged", title: "병합됨", note: "리뷰·CI·병합 구역을 빼고, 자동관리 스위치를 잠근 채 사람 코멘트를 받는 기한만 남깁니다.", kind: .popover(card: "독 레이아웃 이동 기준 정리", merged)),
         ]
 
         var manifest: [[String: Any]] = []

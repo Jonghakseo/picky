@@ -708,12 +708,13 @@ Behavior:
 
 ### 8.9 Notify on completion
 
-The composer settings chip (it shows the model, such as `opus-5-5 · medium`) opens **Pickle settings**, whose **When done** section holds two independent toggles for successful completion:
+The composer settings chip (it shows the model, such as `opus-5-5 · medium`) opens **Pickle settings**, whose **When done** section holds three independent toggles for successful completion:
 
 - **Report to the main agent**: report completion to the main agent.
 - **Send a macOS notification**: show a macOS completion notification. `Cmd + N` toggles only this channel.
+- **Mark as unread**: show the Pickle's unread dot in the dock when it completes. Turn it off for a Pickle you never want to be alerted about; failures and questions still mark it, because both wait on you. Turning it off also clears a dot the last completion left.
 
-Enable either channel, both, or neither for each Pickle. The conversation menu exposes the same two toggles (**Report completion to the main agent** and **Notify in macOS when complete**), and `picky pickle-notify` reads or changes them from the CLI. **Hub → Settings → Notifications, permissions, and privacy** supplies defaults only when a new Pickle is created; changing those defaults does not change existing Pickles.
+Enable either notification channel, both, or neither for each Pickle. The conversation menu exposes the same toggles (**Report completion to the main agent**, **Notify in macOS when complete**, and **Mark as unread when complete**), and `picky pickle-notify` reads or changes the two notification channels from the CLI. **Hub → Settings → Notifications, permissions, and privacy** supplies defaults only when a new Pickle is created; changing those defaults does not change existing Pickles.
 
 Both defaults are off on a fresh install, so background work stays quiet until you enable a channel. Whether macOS notifications remain in Notification Center follows **System Settings → Notifications → Picky**. Clicking a notification opens that Pickle in the HUD without opening Hub; reopening Picky from its Dock icon still brings Hub forward.
 
@@ -789,6 +790,7 @@ The Pickle card menu contains:
 | --- | --- |
 | Report completion to the main agent | Toggle whether successful completion is reported to the main agent. |
 | Notify in macOS when complete | Toggle the Pickle's macOS success notification independently. |
+| Mark as unread when complete | Toggle whether a successful completion marks the Pickle unread. Failures and questions always mark it. |
 
 **SESSION**
 

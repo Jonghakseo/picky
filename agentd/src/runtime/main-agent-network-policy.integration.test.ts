@@ -22,11 +22,12 @@ async function fixture(options: { mainAgent: boolean; thinkingLevel?: ThinkingLe
   await writeFile(settingsPath, JSON.stringify(USER_SETTINGS));
   vi.stubEnv("HOME", join(root, "home")); vi.stubEnv("PI_CODING_AGENT_DIR", agentDir); vi.stubEnv("PI_OFFLINE", "1");
   const timeouts: Array<number | undefined> = [];
+  const cacheRetentions: Array<string | undefined> = [];
   const retries: Array<Extract<AgentSessionEvent, { type: "auto_retry_start" }>> = [];
   let session!: AgentSession;
   const runtime = new PiSdkRuntime({
     agentDir, modelPattern: "net-offline/reasoner", thinkingLevel: options.thinkingLevel ?? "medium",
-    ...(options.mainAgent ? { mainAgentNetworkPolicy: true } : {}),
+    ...(options.mainAgent ? { mainAgentNetworkPolicy: true, longPromptCacheRetention: true } : {}),
     createServices: (serviceOptions) => createAgentSessionServices({ ...serviceOptions, settingsManager: SettingsManager.create(root, agentDir) }),
     createSessionFromServices: async (sessionOptions) => {
       const result = await createAgentSessionFromServices({ ...sessionOptions, noTools: "builtin" });
@@ -41,6 +42,7 @@ async function fixture(options: { mainAgent: boolean; thinkingLevel?: ThinkingLe
     resourceLoaderOptions: { noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true, extensionFactories: [(pi) => {
       pi.registerProvider("net-offline", { baseUrl: "http://127.0.0.1:1", apiKey: "offline", api: "net-offline", models: [{ id: "reasoner", name: "Reasoner", reasoning: true, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 100000, maxTokens: 1000 }], streamSimple(model, _context, streamOptions) {
         timeouts.push(streamOptions?.timeoutMs);
+        cacheRetentions.push(streamOptions?.cacheRetention);
         const failed = options.failFirst === true && timeouts.length === 1;
         const stream = createAssistantMessageEventStream();
         const message: AssistantMessage = { role: "assistant", content: [{ type: "text", text: "ok" }], api: model.api, provider: model.provider, model: model.id, usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }, stopReason: failed ? "error" : "stop", ...(failed ? { errorMessage: "WebSocket error" } : {}), timestamp: Date.now() };
@@ -54,7 +56,7 @@ async function fixture(options: { mainAgent: boolean; thinkingLevel?: ThinkingLe
   const handle = await runtime.prewarm({ sessionId: options.mainAgent ? "picky" : "session-pickle", cwd: root });
   cleanups.push(async () => { await handle.dispose?.(); });
   const prompt = async () => { await session.prompt("hello"); };
-  return { session, timeouts, retries, prompt, userSettingsFile: () => readFile(settingsPath, "utf8") };
+  return { session, timeouts, retries, cacheRetentions, prompt, userSettingsFile: () => readFile(settingsPath, "utf8") };
 }
 
 it("gives the main agent a 30 s stream idle timeout and a short retry policy without editing the user's Pi settings", async () => {
@@ -75,10 +77,18 @@ it("keeps the user's timeout once the main agent's reasoning level goes above me
   expect(main.timeouts).toEqual([30_000, 180_000]);
 });
 
-it("leaves Pickles on the user's Pi timeout and retry policy", async () => {
+it("asks the provider for the long prompt-cache lifetime on main-agent requests", async () => {
+  const main = await fixture({ mainAgent: true });
+  await main.prompt();
+
+  expect(main.cacheRetentions).toEqual(["long"]);
+});
+
+it("leaves Pickles on the user's Pi timeout, retry policy, and cache lifetime", async () => {
   const pickle = await fixture({ mainAgent: false, failFirst: true });
   await pickle.prompt();
 
   expect(pickle.timeouts[0]).toBe(180_000);
+  expect(pickle.cacheRetentions[0]).toBeUndefined();
   expect(pickle.retries).toEqual([expect.objectContaining({ maxAttempts: 15, delayMs: 3_000 })]);
 });

@@ -15,7 +15,7 @@ enum PickyGithubActivityReferencePresentation {
     /// "PR #6296 새 활동을 Pickle에게 맡겼어요 · 리뷰 2개 · CI 실패"
     static func sentence(for reference: PickyGithubActivityReference) -> String {
         let key = reference.trigger == .autoManage ? "hud.githubActivity.handedByAutoManage" : "hud.githubActivity.handedByUser"
-        var parts = [L10n.t(key, Int64(reference.number))]
+        var parts = [L10n.t(key, String(reference.number))]
         if let reviews = reference.reviews, reviews > 0 { parts.append(L10n.t("hud.github.pr.event.count.reviews", Int64(reviews))) }
         if let comments = reference.comments, comments > 0 { parts.append(L10n.t("hud.github.pr.event.count.comments", Int64(comments))) }
         if reference.ciFailed != nil { parts.append(L10n.t("hud.githubActivity.ciFailed")) }

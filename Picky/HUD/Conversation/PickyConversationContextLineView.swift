@@ -864,7 +864,7 @@ struct PickyConversationContextLineView: View {
     private func pullRequestLink(status: PickyGitHubPullRequestStatus) -> some View {
         let help = L10n.t(
             "hud.context.pr.open.help",
-            Int64(status.number),
+            String(status.number),
             status.title,
             pullRequestStateLabel(for: status.state)
         )
@@ -924,7 +924,7 @@ struct PickyConversationContextLineView: View {
             }
             .buttonStyle(.plain)
             .hoverAffordance()
-            .accessibilityLabel(L10n.t("hud.github.pr.relink.accessibility", Int64(unlinked.number)))
+            .accessibilityLabel(L10n.t("hud.github.pr.relink.accessibility", String(unlinked.number)))
         }
     }
 

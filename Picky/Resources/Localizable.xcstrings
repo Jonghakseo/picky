@@ -17063,13 +17063,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open PR #%lld — %@ [%@]"
+            "value": "Open PR #%@ — %@ [%@]"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "PR #%lld 열기 — %@ [%@]"
+            "value": "PR #%@ 열기 — %@ [%@]"
           }
         }
       }
@@ -53920,13 +53920,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "PR #%1$lld %2$@"
+            "value": "PR #%1$@ %2$@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "PR #%1$lld %2$@"
+            "value": "PR #%1$@ %2$@"
           }
         }
       }
@@ -54424,13 +54424,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn't link PR #%lld again"
+            "value": "Couldn't link PR #%@ again"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "PR #%lld을 다시 연결하지 못했어요"
+            "value": "PR #%@을 다시 연결하지 못했어요"
           }
         }
       }
@@ -55788,13 +55788,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Link PR #%lld again"
+            "value": "Link PR #%@ again"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "PR #%lld 다시 연결"
+            "value": "PR #%@ 다시 연결"
           }
         }
       }
@@ -55804,13 +55804,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unlinked PR #%lld"
+            "value": "Unlinked PR #%@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "PR #%lld 연결을 끊었어요"
+            "value": "PR #%@ 연결을 끊었어요"
           }
         }
       }
@@ -55852,13 +55852,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unlinked PR #%lld. Undo is available"
+            "value": "Unlinked PR #%@. Undo is available"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "PR #%lld 연결을 끊었어요. 되돌리기 버튼이 있어요"
+            "value": "PR #%@ 연결을 끊었어요. 되돌리기 버튼이 있어요"
           }
         }
       }
@@ -55896,13 +55896,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "PR #%1$lld %2$@, %3$@, %4$@"
+            "value": "PR #%1$@ %2$@, %3$@, %4$@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "PR #%1$lld %2$@, %3$@, %4$@"
+            "value": "PR #%1$@ %2$@, %3$@, %4$@"
           }
         }
       }
@@ -55945,13 +55945,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Handed new activity on PR #%1$lld to the Pickle"
+            "value": "Handed new activity on PR #%1$@ to the Pickle"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "PR #%1$lld 새 활동을 Pickle에게 맡겼어요"
+            "value": "PR #%1$@ 새 활동을 Pickle에게 맡겼어요"
           }
         }
       }
@@ -55962,13 +55962,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auto-manage handed new activity on PR #%1$lld to the Pickle"
+            "value": "Auto-manage handed new activity on PR #%1$@ to the Pickle"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "자동관리로 PR #%1$lld 새 활동을 맡겼어요"
+            "value": "자동관리로 PR #%1$@ 새 활동을 맡겼어요"
           }
         }
       }

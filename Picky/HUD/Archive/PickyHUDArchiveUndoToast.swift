@@ -106,19 +106,19 @@ struct PickyHUDArchiveUndoToastView: View {
             PickyHUDToastView(
                 tone: .notice,
                 systemImage: "link",
-                title: Text(L10n.t("hud.github.pr.unlinkToast.title", Int64(number))),
+                title: Text(L10n.t("hud.github.pr.unlinkToast.title", String(number))),
                 detail: Text(L10n.t("hud.github.pr.unlinkToast.detail")),
                 textMaxWidth: 128,
                 action: .init(title: "hud.archiveToast.undo", perform: onUndo)
             )
             .accessibilityElement(children: .combine)
-            .accessibilityLabel(L10n.t("hud.github.pr.unlinkToast.accessibility", Int64(number)))
+            .accessibilityLabel(L10n.t("hud.github.pr.unlinkToast.accessibility", String(number)))
         case .githubRelinkFailed(let number, let reason):
             let text = reason.trimmingCharacters(in: .whitespacesAndNewlines)
             PickyHUDToastView(
                 tone: .error,
                 systemImage: "link.badge.plus",
-                title: Text(L10n.t("hud.github.pr.relinkToast.title", Int64(number))),
+                title: Text(L10n.t("hud.github.pr.relinkToast.title", String(number))),
                 detail: text.isEmpty ? nil : Text(verbatim: text),
                 detailLineLimit: 2
             )

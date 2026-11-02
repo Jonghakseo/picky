@@ -130,7 +130,7 @@ struct PickyGithubChipPresentation: Equatable {
 
     /// "PR #812 · 변경 요청 · 해결 안 된 대화 4개 · CI 실패 · 새 활동": every glyph in words, so no state is color alone.
     func accessibilityLabel(title: String) -> String {
-        var parts = [L10n.t("hud.github.pr.chip.accessibility", Int64(number), title)]
+        var parts = [L10n.t("hud.github.pr.chip.accessibility", String(number), title)]
         if let word = stateWordKey { parts.append(L10n.t(word)) }
         if showsProgress {
             if let reviewLabel { parts.append(reviewLabel) }

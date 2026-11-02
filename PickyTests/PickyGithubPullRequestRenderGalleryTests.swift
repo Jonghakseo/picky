@@ -43,14 +43,30 @@ struct PickyGithubPullRequestRenderGalleryTests {
         var detail: PickyGithubPullRequestDetail?
         var action: PickyGithubActionState = .idle
         var requestedAgain: Set<String> = []
+        var laterAt: Date?
+        var handOffFailure: String?
         var watching = true
         var confirm: PickyGithubPopoverContent.Confirm?
+        /// The app's font scale (the Settings slider): 1.3 is the largest the plan checks the popover at.
+        var fontScale = 1.0
+        /// The scrolling middle's limit. A render draws every section (nothing scrolls offscreen), unless a scene shows the cap.
+        var scrollMaxHeight: CGFloat = .infinity
+        /// Also drawn in English (the longest labels).
+        var alsoEnglish = false
 
         var presentation: PickyGithubPopoverPresentation {
             PickyGithubPopoverPresentation.make(summary, inputs: .init(
-                detail: detail, action: action, requestedAgain: requestedAgain, watching: watching, now: F.now
+                detail: detail, action: action, requestedAgain: requestedAgain, laterActivityAt: laterAt,
+                handOffFailure: handOffFailure, watching: watching, now: F.now
             ))
         }
+    }
+
+    private enum Language: String {
+        case ko, en
+
+        var choice: PickyLanguage { self == .ko ? .korean : .english }
+        var locale: Locale { Locale(identifier: self == .ko ? "ko_KR" : "en_US") }
     }
 
     @Test func writesTheGalleryWhenAnOutputDirectoryIsRequested() throws {
@@ -62,17 +78,21 @@ struct PickyGithubPullRequestRenderGalleryTests {
         let output = URL(fileURLWithPath: rawOutput, isDirectory: true)
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
         var written: [String] = []
-        try LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
-            for appearance in Appearance.allCases {
-                let chips = try render(chipLines(), appearance: appearance)
-                let chipName = "chips-\(appearance.rawValue)-ko.png"
-                try chips.write(to: output.appendingPathComponent(chipName), options: .atomic)
-                written.append(chipName)
-                for scene in popoverScenes() {
-                    let png = try render(popoverView(scene), appearance: appearance)
-                    let name = "popover-\(scene.name)-\(appearance.rawValue)-ko.png"
-                    try png.write(to: output.appendingPathComponent(name), options: .atomic)
-                    written.append(name)
+        for language in [Language.ko, .en] {
+            try LocaleManager.shared.withTemporaryChoiceForTesting(language.choice) {
+                for appearance in Appearance.allCases {
+                    if language == .ko {
+                        let chips = try render(chipLines(), appearance: appearance, language: language)
+                        let chipName = "chips-\(appearance.rawValue)-ko.png"
+                        try chips.write(to: output.appendingPathComponent(chipName), options: .atomic)
+                        written.append(chipName)
+                    }
+                    for scene in popoverScenes() where language == .ko || scene.alsoEnglish {
+                        let png = try render(popoverView(scene), appearance: appearance, language: language, fontScale: scene.fontScale)
+                        let name = "popover-\(scene.name)-\(appearance.rawValue)-\(language.rawValue).png"
+                        try png.write(to: output.appendingPathComponent(name), options: .atomic)
+                        written.append(name)
+                    }
                 }
             }
         }
@@ -152,19 +172,26 @@ struct PickyGithubPullRequestRenderGalleryTests {
                 activity: F.activity(.review, reviews: 1, comments: 3, handling: handling)
             )
         }
+        let behind = F.summary(
+            number: 809, title: "우편함 첨부 보관 위치 변경", reviewDecision: .approved, ci: F.ci(.passing, total: 12, passed: 12), mergeState: .behind
+        )
         let ready = F.summary(
             number: 809, title: "우편함 첨부 보관 위치 변경", headSha: "a1b2c3d4e5f6", reviewDecision: .approved,
             reviewers: [F.reviewer("kim-reviewer", .approved), F.reviewer("lee-lead", .approved)],
             ci: F.ci(.passing, total: 12, passed: 12), mergeState: .clean, mergeMethods: [.merge, .squash, .rebase], deleteBranchOnMerge: true
         )
         return [
-            PopoverScene(name: "12-blocked", summary: blocked, detail: blockedDetail(blocked)),
+            PopoverScene(name: "12-blocked", summary: blocked, detail: blockedDetail(blocked), alsoEnglish: true),
+            PopoverScene(name: "12-blocked-130", summary: blocked, detail: blockedDetail(blocked), fontScale: 1.3, alsoEnglish: true),
+            PopoverScene(name: "12b-blocked-scroll", summary: blocked, detail: blockedDetail(blocked), scrollMaxHeight: 260),
             PopoverScene(name: "13-requested", summary: waiting, requestedAgain: ["kim-reviewer", "lee-lead"]),
             PopoverScene(name: "13b-auto-merge-on", summary: F.summary(
                 reviewDecision: .reviewRequired, requestedReviewers: ["park-qa"], ci: F.ci(.running, total: 12, passed: 11, running: 1),
                 mergeState: .blocked, autoMergeBy: "Jonghakseo"
             )),
             PopoverScene(name: "14-event-off", summary: event(handling: .none, autoManage: false)),
+            PopoverScene(name: "14b-event-later", summary: event(handling: .none, autoManage: false), laterAt: F.activity().at),
+            PopoverScene(name: "14c-event-hand-off-refused", summary: event(handling: .none, autoManage: false), handOffFailure: "The Pickle could not be reached: the Pickle's session did not answer."),
             PopoverScene(name: "15-event-ask", summary: event(handling: .asking, autoManage: true)),
             PopoverScene(name: "16-event-act", summary: event(handling: .acting, autoManage: true, mode: .act)),
             PopoverScene(name: "16b-ci-stopped", summary: F.summary(
@@ -173,8 +200,11 @@ struct PickyGithubPullRequestRenderGalleryTests {
             )),
             PopoverScene(name: "17-ready", summary: ready),
             PopoverScene(name: "18-confirm", summary: ready, confirm: .merge(.squash, headSha: ready.headSha)),
-            PopoverScene(name: "19-behind", summary: F.summary(
-                number: 809, title: "우편함 첨부 보관 위치 변경", reviewDecision: .approved, ci: F.ci(.passing, total: 12, passed: 12), mergeState: .behind
+            PopoverScene(name: "19-behind", summary: behind, alsoEnglish: true),
+            PopoverScene(name: "19-behind-130", summary: behind, fontScale: 1.3, alsoEnglish: true),
+            PopoverScene(name: "19b-behind-event", summary: F.summary(
+                number: 809, title: "우편함 첨부 보관 위치 변경", reviewDecision: .approved, ci: F.ci(.passing, total: 12, passed: 12), mergeState: .behind,
+                activity: F.activity(.review, reviews: 1, comments: 3)
             )),
             PopoverScene(name: "20-failed", summary: ready, action: .failed(.merge, message: "Head branch was modified. Review the changes and try the merge again.")),
             PopoverScene(name: "20b-failed-gh", summary: ready, action: .failed(.merge, message: "GraphQL: Pull request is not mergeable (mergePullRequest)")),
@@ -183,11 +213,21 @@ struct PickyGithubPullRequestRenderGalleryTests {
                 number: 801, title: "독 레이아웃 이동 기준 정리", state: .merged, reviewDecision: .approved, ci: F.ci(.passing, total: 9, passed: 9),
                 followUntil: F.now.addingTimeInterval(14 * 86_400)
             )),
+            // A comment arrived after the merge: it is the user's to hand over, never "곧 알려요".
+            PopoverScene(name: "22b-merged-activity", summary: F.summary(
+                number: 801, title: "독 레이아웃 이동 기준 정리", state: .merged, reviewDecision: .approved, ci: F.ci(.passing, total: 9, passed: 9),
+                autoManage: true, followUntil: F.now.addingTimeInterval(14 * 86_400),
+                activity: F.activity(.comment, actor: "kim-reviewer", reviews: 0, comments: 2)
+            )),
+            PopoverScene(name: "23-unreadable", summary: F.summary(
+                number: 809, title: "우편함 첨부 보관 위치 변경", reviewDecision: .changesRequested, unresolved: 2, threadsTotal: 3,
+                ci: F.ci(.failing, total: 12, passed: 11, failing: 1), mergeState: .blocked, autoManage: true, unreadable: true
+            )),
         ]
     }
 
     private func popoverView(_ scene: PopoverScene) -> some View {
-        PickyGithubPopoverContent(summary: scene.summary, presentation: scene.presentation, initialConfirm: scene.confirm)
+        PickyGithubPopoverContent(summary: scene.summary, presentation: scene.presentation, initialConfirm: scene.confirm, scrollMaxHeight: scene.scrollMaxHeight)
             .background(RoundedRectangle(cornerRadius: DS.CornerRadius.surface, style: .continuous).fill(DS.Colors.surface2))
             .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.surface, style: .continuous).stroke(DS.Colors.borderSubtle, lineWidth: 1))
     }
@@ -206,13 +246,22 @@ struct PickyGithubPullRequestRenderGalleryTests {
         )
     }
 
-    private func render(_ content: some View, appearance: Appearance) throws -> Data {
-        let fontStore = PickyAppFontScaleStore()
+    private func render(_ content: some View, appearance: Appearance, language: Language, fontScale: Double = 1) throws -> Data {
+        // The scale is the app's: `PickyHUDTypography` reads it from a static the store sets. A scratch settings file keeps the
+        // scale of a scene off the user's real settings, and 100% is put back afterwards.
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("picky-github-gallery-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        let fontStore = PickyAppFontScaleStore(settingsStore: PickySettingsStore(url: scratch.appendingPathComponent("settings.json")))
+        fontStore.setScale(fontScale)
+        defer {
+            fontStore.setScale(1.0)
+            try? FileManager.default.removeItem(at: scratch)
+        }
         let inset = DS.Spacing.space4
         func root(padding: CGFloat, frame: CGSize?) -> AnyView {
             AnyView(PickyAppFontScaleRoot(store: fontStore) {
                 content
-                    .environment(\.locale, Locale(identifier: "ko_KR"))
+                    .environment(\.locale, language.locale)
                     .preferredColorScheme(appearance.colorScheme)
                     .transaction { $0.animation = nil }
                     .fixedSize()

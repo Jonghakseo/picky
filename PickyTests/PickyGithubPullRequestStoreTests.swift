@@ -167,6 +167,81 @@ struct PickyGithubPullRequestStoreTests {
         #expect(recorder.sent[3].number == 44)
     }
 
+    @Test func aRefusedHandOffKeepsTheHostsWordsUntilTheNextTryAndAnAckClearsTheWait() async {
+        let recorder = Recorder()
+        let store = makeStore(recorder)
+        let summary = F.summary(activity: F.activity())
+        store.apply(F.update([("a", [summary], [])]))
+
+        store.handOff(sessionID: "a", summary: summary)
+        await store.settleForTesting()
+        let refused = recorder.sent[0].id
+        #expect(store.handleError(commandID: refused, message: "The Pickle could not be reached: timed out.") == true)
+        #expect(store.model(for: "a").handOffFailure == "The Pickle could not be reached: timed out.")
+        // The model feeds the popover: its box shows the Host's words.
+        #expect(PickyGithubPopoverPresentation.make(summary, inputs: store.model(for: "a").popoverInputs).event?.handOffFailure?.detail == "The Pickle could not be reached: timed out.")
+
+        // Another try starts clean; the Host taking it means nothing is left to show.
+        store.handOff(sessionID: "a", summary: summary)
+        #expect(store.model(for: "a").handOffFailure == nil)
+        await store.settleForTesting()
+        store.settle(commandID: recorder.sent[1].id)
+        #expect(store.handleError(commandID: recorder.sent[1].id, message: "late") == true)
+        #expect(store.model(for: "a").handOffFailure == nil)
+    }
+
+    @Test func aHandOffThatCouldNotBeSentFailsWithoutAReason() async {
+        let recorder = Recorder()
+        recorder.failSend = true
+        let store = makeStore(recorder)
+        let summary = F.summary(activity: F.activity())
+        store.handOff(sessionID: "a", summary: summary)
+        await store.settleForTesting()
+        for _ in 0..<100 where store.model(for: "a").handOffFailure == nil {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(store.model(for: "a").handOffFailure == "")
+    }
+
+    @Test func aRefusedRelinkIsKeptForThatPullRequestsRowUntilItIsLinkedOrTriedAgain() async {
+        let recorder = Recorder()
+        let store = makeStore(recorder)
+        store.apply(F.update([("a", [], [unlinked(44), unlinked(45)])]))
+
+        store.relink(sessionID: "a", repo: "creatrip/api", number: 44)
+        await store.settleForTesting()
+        #expect(store.handleError(commandID: recorder.sent[0].id, message: "GitHub is not connected.") == true)
+        #expect(store.model(for: "a").relinkFailures == ["creatrip/api#44": "GitHub is not connected."])
+
+        store.relink(sessionID: "a", repo: "creatrip/api", number: 44)
+        #expect(store.model(for: "a").relinkFailures.isEmpty)
+        await store.settleForTesting()
+        #expect(store.handleError(commandID: recorder.sent[1].id, message: "again") == true)
+        // The Host linked it after all: the row is gone from the unlinked list, and its failure goes with it.
+        store.apply(F.update(revision: 2, full: false, [("a", [F.summary(repo: "creatrip/api", number: 44)], [unlinked(45)])]))
+        #expect(store.model(for: "a").relinkFailures.isEmpty)
+    }
+
+    @Test func aReviewerAskedAgainStopsShowingAsAskedOnceTheRequestOrTheOldReviewIsGone() async {
+        let recorder = Recorder()
+        let store = makeStore(recorder)
+        let stale = F.summary(reviewers: [F.reviewer("kim", .approved, stale: true), F.reviewer("lee", .changesRequested, stale: true)], requestedReviewers: ["kim", "lee"])
+        store.apply(F.update([("a", [stale], [])]))
+        for login in ["kim", "lee"] {
+            store.run(sessionID: "a", summary: stale, kind: .addReviewer, login: login)
+            await store.settleForTesting()
+            store.apply(PickyGithubActionResult(commandId: recorder.sent.last!.id, sessionId: "a", repo: stale.repo, number: 812, kind: .addReviewer, ok: true, message: nil))
+        }
+        #expect(store.model(for: "a").requestedAgain == ["kim", "lee"])
+
+        // The same picture again keeps both; kim reviewed the new head, lee's request was taken back.
+        store.apply(F.update(revision: 2, full: false, [("a", [stale], [])]))
+        #expect(store.model(for: "a").requestedAgain == ["kim", "lee"])
+        let moved = F.summary(reviewers: [F.reviewer("kim", .approved), F.reviewer("lee", .changesRequested, stale: true)], requestedReviewers: ["kim"])
+        store.apply(F.update(revision: 3, full: false, [("a", [moved], [])]))
+        #expect(store.model(for: "a").requestedAgain == [])
+    }
+
     @Test func unlinkingSendsTheCommandAnnouncesTheUndoAndClosesAnOpenPopover() async {
         let recorder = Recorder()
         let store = makeStore(recorder)

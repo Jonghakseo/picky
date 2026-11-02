@@ -40,6 +40,10 @@ final class PickyGithubSessionModel {
     fileprivate(set) var laterActivityAt: Date?
     /// The card's "PR 따라가기" switch. Off, the chip shows no new-activity mark.
     fileprivate(set) var watching = true
+    /// Why the last "Pickle에게 맡기기" did not arrive (the Host's words), until the next try or the next answer. Empty means unknown.
+    fileprivate(set) var handOffFailure: String?
+    /// Why the last "다시 연결" of a pull request (its `id`) was refused, until the next try.
+    fileprivate(set) var relinkFailures: [String: String] = [:]
 
     init(sessionID: String) {
         self.sessionID = sessionID
@@ -50,11 +54,11 @@ final class PickyGithubSessionModel {
 
     /// A human review, a human comment, or a CI failure the user has not handled: the blue dot on the chip and the dock row.
     var hasUnreadActivity: Bool {
-        watching && summaries.contains { $0.activity != nil }
+        watching && summaries.contains { $0.activity != nil && !$0.isUnreadable }
     }
 
     var popoverInputs: PickyGithubPopoverPresentation.Inputs {
-        .init(detail: detail, action: action, requestedAgain: requestedAgain, laterActivityAt: laterActivityAt, watching: watching, now: Date())
+        .init(detail: detail, action: action, requestedAgain: requestedAgain, laterActivityAt: laterActivityAt, handOffFailure: handOffFailure, watching: watching, now: Date())
     }
 }
 
@@ -108,6 +112,9 @@ final class PickyGithubPullRequestStore {
     @ObservationIgnored private var openPopovers: [String: (repo: String, number: Int)] = [:]
     /// Actions waiting for the Host's `githubActionResult`.
     @ObservationIgnored private var pendingActions: [String: (sessionID: String, kind: PickyGithubActionKind, login: String?)] = [:]
+    /// Hand-offs and relinks waiting for the Host's `ack` or `error`, by command id.
+    @ObservationIgnored private var pendingHandOffs: [String: String] = [:]
+    @ObservationIgnored private var pendingRelinks: [String: (sessionID: String, pullRequestID: String)] = [:]
     @ObservationIgnored private var sendTail: Task<Void, Never> = Task {}
     @ObservationIgnored private var observation: Task<Void, Never>?
 
@@ -132,6 +139,7 @@ final class PickyGithubPullRequestStore {
                     case .githubPullRequestDetail(let detail): self.apply(detail)
                     case .githubActionResult(let result): self.apply(result)
                     case .error(let error): _ = self.handleError(commandID: error.commandId, message: error.message)
+                    case .ack(let ack): self.settle(commandID: ack.commandId)
                     default: break
                     }
                 case .sessionProjectionBootstrapCompletion, .recoverableError: break
@@ -187,6 +195,8 @@ final class PickyGithubPullRequestStore {
             model.action = .idle
         }
         pendingActions.removeAll()
+        pendingHandOffs.removeAll()
+        pendingRelinks.removeAll()
     }
 
     func apply(_ update: PickyGithubPullRequestsUpdate) {
@@ -214,6 +224,14 @@ final class PickyGithubPullRequestStore {
                 model.unlinked = entry.unlinked
                 touched = true
             }
+            // A reviewer who answered the new request (or whose request was taken back) is no longer "asked again" by this popover.
+            let stillAsked = Self.stillAskedAgain(model.requestedAgain, in: entry.pullRequests)
+            if stillAsked != model.requestedAgain { model.requestedAgain = stillAsked }
+            // What the Host lists as unlinked no longer carries a refused relink.
+            let unlinkedIDs = Set(entry.unlinked.map(\.id))
+            if model.relinkFailures.keys.contains(where: { !unlinkedIDs.contains($0) }) {
+                model.relinkFailures = model.relinkFailures.filter { unlinkedIDs.contains($0.key) }
+            }
             // The detail belongs to one pull request; when it is no longer followed, so does it go.
             if let detail = model.detail, !entry.pullRequests.contains(where: { $0.repo == detail.repo && $0.number == detail.number }) {
                 model.detail = nil
@@ -221,6 +239,16 @@ final class PickyGithubPullRequestStore {
         }
         if update.full { dropIdleModels() }
         if touched { listRevision &+= 1 }
+    }
+
+    /// The logins of `asked` that the popover still shows as "다시 요청했어요": a review is still asked of them, and the review they
+    /// gave was on an older commit. Once either stops being true the Host's own state says it.
+    static func stillAskedAgain(_ asked: Set<String>, in summaries: [PickyGithubPullRequestSummary]) -> Set<String> {
+        asked.filter { login in
+            summaries.contains { summary in
+                summary.requestedReviewers.contains(login) && summary.reviewers.contains { $0.login == login && $0.reviewedBeforeHead }
+            }
+        }
     }
 
     /// A full picture is the moment to forget a Pickle that follows nothing: its model is empty, no dock row shows it, and no
@@ -265,7 +293,19 @@ final class PickyGithubPullRequestStore {
         if let pending = pendingActions.removeValue(forKey: commandID), let model = models[pending.sessionID] {
             model.action = .failed(pending.kind, message: message)
         }
+        if let sessionID = pendingHandOffs.removeValue(forKey: commandID), let model = models[sessionID] {
+            model.handOffFailure = message
+        }
+        if let pending = pendingRelinks.removeValue(forKey: commandID), let model = models[pending.sessionID] {
+            model.relinkFailures[pending.pullRequestID] = message
+        }
         return true
+    }
+
+    /// The Host took a command: what waited for its answer is done.
+    func settle(commandID: String) {
+        pendingHandOffs.removeValue(forKey: commandID)
+        pendingRelinks.removeValue(forKey: commandID)
     }
 
     // MARK: - What the app tells the Host
@@ -286,6 +326,7 @@ final class PickyGithubPullRequestStore {
     func popoverOpened(sessionID: String, summary: PickyGithubPullRequestSummary) {
         let model = self.model(for: sessionID)
         if case .failed = model.action { model.action = .idle }
+        model.handOffFailure = nil
         openPopovers[sessionID] = (summary.repo, summary.number)
         send(.githubPullRequestDetail(sessionId: sessionID, repo: summary.repo, number: summary.number, open: true), label: "detail open")
     }
@@ -300,9 +341,16 @@ final class PickyGithubPullRequestStore {
         model(for: sessionID).laterActivityAt = summary.activity?.at
     }
 
-    /// "Pickle에게 맡기기".
+    /// "Pickle에게 맡기기". A Host that could not reach the Pickle says so, and the popover shows its words.
     func handOff(sessionID: String, summary: PickyGithubPullRequestSummary) {
-        send(.githubHandOff(sessionId: sessionID, repo: summary.repo, number: summary.number), label: "hand off")
+        let model = self.model(for: sessionID)
+        model.handOffFailure = nil
+        let command = PickyCommandEnvelope.githubHandOff(sessionId: sessionID, repo: summary.repo, number: summary.number)
+        pendingHandOffs[command.id] = sessionID
+        send(command, label: "hand off", onFailure: { [weak self] in
+            self?.pendingHandOffs.removeValue(forKey: command.id)
+            model.handOffFailure = ""
+        })
     }
 
     /// "이 PR 자동관리" and its response mode; also "다시 켜기" after the safety net paused it.
@@ -317,9 +365,17 @@ final class PickyGithubPullRequestStore {
         unlinkNotices.send(UnlinkNotice(sessionID: sessionID, repo: summary.repo, number: summary.number))
     }
 
-    /// "다시 연결" and the toast's undo.
+    /// "다시 연결" and the toast's undo. A refusal is kept for the details row of that pull request.
     func relink(sessionID: String, repo: String, number: Int) {
-        send(.githubRelink(sessionId: sessionID, repo: repo, number: number), label: "relink")
+        let model = self.model(for: sessionID)
+        let pullRequestID = "\(repo)#\(number)"
+        model.relinkFailures.removeValue(forKey: pullRequestID)
+        let command = PickyCommandEnvelope.githubRelink(sessionId: sessionID, repo: repo, number: number)
+        pendingRelinks[command.id] = (sessionID, pullRequestID)
+        send(command, label: "relink", onFailure: { [weak self] in
+            self?.pendingRelinks.removeValue(forKey: command.id)
+            model.relinkFailures[pullRequestID] = ""
+        })
     }
 
     /// "GitHub에서 열기": opens the pull request and clears its new activity.

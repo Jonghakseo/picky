@@ -86,9 +86,24 @@ struct PickyHubConnectorsRenderGalleryTests {
         let now = Date()
         let session = PickyGithubLoginSession(purpose: .login, code: "8F2C-41DA", url: URL(string: "https://github.com/login/device"), expiresAt: now.addingTimeInterval(252))
         func update(_ state: PickyGithubConnectorState, login: String? = nil, tool: PickyGithubTool? = nil, install: PickyGithubInstallProgress? = nil,
-                    session: PickyGithubLoginSession? = nil, failure: PickyGithubFailure? = nil, throttledUntil: Date? = nil) -> PickyGithubConnectorUpdate {
-            PickyGithubConnectorUpdate(revision: 1, state: state, login: login, tool: tool, install: install, loginSession: session, failure: failure, throttledUntil: throttledUntil)
+                    session: PickyGithubLoginSession? = nil, failure: PickyGithubFailure? = nil, throttledUntil: Date? = nil,
+                    throttleMode: PickyGithubThrottleMode? = nil, accountChanged: PickyGithubAccountChange? = nil) -> PickyGithubConnectorUpdate {
+            PickyGithubConnectorUpdate(
+                revision: 1, state: state, login: login, tool: tool, install: install, loginSession: session, failure: failure,
+                throttledUntil: throttledUntil, throttleMode: throttleMode, accountChanged: accountChanged
+            )
         }
+        typealias F = PickyGithubFixtures
+        func row(_ summary: PickyGithubPullRequestSummary, _ pickle: String, unread: Bool = false) -> PickyHubGithubFollowedRow {
+            .make(.init(sessionID: pickle, summary: summary, hasUnreadActivity: unread), pickleTitle: pickle)
+        }
+        let rows = [
+            row(F.summary(number: 812, activity: F.activity(.review, reviews: 2)), "결제 캐시 정리 Pickle", unread: true),
+            row(F.summary(repo: "Jonghakseo/picky", number: 809, title: "우편함 첨부 보관 위치 변경", ci: F.ci(.failing, total: 5, passed: 4, failing: 1)), "우편함 Pickle"),
+            row(F.summary(repo: "Jonghakseo/picky", number: 801, title: "독 레이아웃 이동 기준 정리", reviewDecision: .approved), "독 정리 Pickle"),
+        ]
+        var changedRows = rows
+        changedRows[1] = row(F.summary(repo: "Jonghakseo/picky", number: 809, title: "우편함 첨부 보관 위치 변경", unreadable: true), "우편함 Pickle")
         let homebrew = PickyGithubTool(source: .homebrew, version: "2.99.0")
         let states: [(String, PickyGithubConnectorUpdate?)] = [
             ("10-github-checking", nil),
@@ -102,14 +117,23 @@ struct PickyHubConnectorsRenderGalleryTests {
             ("18-github-connected-throttled", update(.connected, login: "Jonghakseo", tool: .init(source: .picky, version: "2.103.3"), throttledUntil: now.addingTimeInterval(1_800))),
             ("19-github-status-failed", update(.statusFailed, tool: homebrew, failure: .init(kind: .status, code: .toolTooOld))),
         ]
-        func card(_ update: PickyGithubConnectorUpdate?) -> PickyHubGithubCardContent {
-            PickyHubGithubCardContent(presentation: .make(update: update, now: now))
+        func card(_ update: PickyGithubConnectorUpdate?, rows: [PickyHubGithubFollowedRow] = []) -> PickyHubGithubCardContent {
+            PickyHubGithubCardContent(presentation: .make(update: update, now: now), followedRows: rows)
         }
+        let picky = PickyGithubTool(source: .picky, version: "2.103.3")
+        let extra: [(String, PickyGithubConnectorUpdate, [PickyHubGithubFollowedRow])] = [
+            ("21-github-connected-rows", update(.connected, login: "Jonghakseo", tool: picky), rows),
+            ("22-github-throttled-stopped", update(.connected, login: "Jonghakseo", tool: picky, throttledUntil: now.addingTimeInterval(1_800), throttleMode: .stopped), rows),
+            ("23-github-account-changed", update(.connected, login: "creatrip-dev", tool: picky, accountChanged: .init(from: "Jonghakseo", to: "creatrip-dev")), changedRows),
+        ]
         var scenes: [Scene] = []
         for dark in [false, true] {
             let suffix = dark ? "dark" : "light"
             for (name, state) in states {
                 scenes.append(Scene(name: "\(name)-\(suffix).png", dark: dark, width: 382, fontScale: 1) { AnyView(card(state)) })
+            }
+            for (name, state, rows) in extra {
+                scenes.append(Scene(name: "\(name)-\(suffix).png", dark: dark, width: 382, fontScale: 1) { AnyView(card(state, rows: rows)) })
             }
             scenes.append(Scene(name: "20-github-page-\(suffix).png", dark: dark, width: 770, fontScale: 1) {
                 AnyView(Page(statuses: statuses, connecting: [], columnCount: 2, trailing: AnyView(card(update(.signedOut, tool: homebrew)))))

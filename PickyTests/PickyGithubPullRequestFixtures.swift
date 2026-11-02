@@ -65,7 +65,8 @@ enum PickyGithubFixtures {
         autoManagePaused: Bool = false,
         followUntil: Date? = nil,
         activity: PickyGithubActivity? = nil,
-        checkedAt: Date = PickyGithubFixtures.now.addingTimeInterval(-60)
+        checkedAt: Date = PickyGithubFixtures.now.addingTimeInterval(-60),
+        unreadable: Bool = false
     ) -> PickyGithubPullRequestSummary {
         PickyGithubPullRequestSummary(
             repo: repo, number: number, title: title,
@@ -76,7 +77,8 @@ enum PickyGithubFixtures {
             autoMerge: autoMergeBy.map { .init(enabledBy: $0) },
             repository: .init(mergeMethods: mergeMethods, defaultMergeMethod: defaultMergeMethod, deleteBranchOnMerge: deleteBranchOnMerge, autoMergeAllowed: autoMergeAllowed),
             viewerCanWrite: viewerCanWrite, origin: .auto, autoManage: autoManage, responseMode: responseMode,
-            autoManagePaused: autoManagePaused, followUntil: followUntil, activity: activity, checkedAt: checkedAt
+            autoManagePaused: autoManagePaused, followUntil: followUntil, activity: activity, checkedAt: checkedAt,
+            unreadable: unreadable ? true : nil
         )
     }
 

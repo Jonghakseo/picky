@@ -1,0 +1,67 @@
+//
+//  PickyHubGithubFollowedRow.swift
+//  Picky
+//
+//  One row of the GitHub card's "따라가는 PR" list (docs/github-connector-plan.md 5.1): the pull request, the Pickle that follows
+//  it, and the one thing worth saying about it now. A row opens its Pickle. Pure, so the choice of status can be checked directly.
+//
+
+import Foundation
+
+struct PickyHubGithubFollowedRow: Equatable, Identifiable {
+    enum Tone: Equatable { case neutral, warning, success }
+
+    /// What the row says about the pull request. Each case has its own symbol, so none is color alone.
+    struct Status: Equatable {
+        let symbol: String
+        let text: String
+        let tone: Tone
+    }
+
+    let sessionID: String
+    let number: Int
+    let title: String
+    /// "creatrip/api · 결제 캐시 정리 Pickle".
+    let detail: String
+    let status: Status
+    let hasUnreadActivity: Bool
+
+    var id: String { "\(sessionID)|\(number)" }
+
+    static func make(_ row: PickyGithubPullRequestStore.FollowedRow, pickleTitle: String) -> PickyHubGithubFollowedRow {
+        PickyHubGithubFollowedRow(
+            sessionID: row.sessionID,
+            number: row.summary.number,
+            title: row.summary.title,
+            detail: "\(row.summary.repo) · \(pickleTitle)",
+            status: status(row.summary, hasUnreadActivity: row.hasUnreadActivity),
+            hasUnreadActivity: row.hasUnreadActivity
+        )
+    }
+
+    /// A finished pull request says how it ended. An open one says what waits for the user first (new activity), then what blocks it.
+    static func status(_ summary: PickyGithubPullRequestSummary, hasUnreadActivity: Bool) -> Status {
+        switch summary.state {
+        case .merged: return Status(symbol: "arrow.triangle.merge", text: L10n.t("hud.context.pr.state.merged"), tone: .neutral)
+        case .closed: return Status(symbol: "xmark.circle", text: L10n.t("hud.context.pr.state.closed"), tone: .neutral)
+        case .open: break
+        }
+        if hasUnreadActivity, let activity = summary.activity {
+            switch activity.kind {
+            case .ci: return Status(symbol: "xmark.octagon", text: L10n.t("hud.github.pr.ci.failing"), tone: .warning)
+            case .review: return Status(symbol: "text.bubble", text: L10n.t("hub.github.followed.reviews", Int64(max(activity.counts.reviews, 1))), tone: .neutral)
+            case .comment: return Status(symbol: "text.bubble", text: L10n.t("hub.github.followed.comments", Int64(max(activity.counts.comments, 1))), tone: .neutral)
+            }
+        }
+        if summary.isDraft { return Status(symbol: "pencil.circle", text: L10n.t("hud.context.pr.state.draft"), tone: .neutral) }
+        if summary.ci.state == .failing { return Status(symbol: "xmark.octagon", text: L10n.t("hud.github.pr.ci.failing"), tone: .warning) }
+        switch PickyGithubChipPresentation.review(of: summary) {
+        case .changesRequested: return Status(symbol: "arrow.uturn.backward.circle", text: L10n.t("hud.github.pr.review.changesRequested"), tone: .warning)
+        case .approved: return Status(symbol: "checkmark.circle", text: L10n.t("hud.github.pr.review.approved"), tone: .success)
+        case .waiting: return Status(symbol: "eye", text: L10n.t("hud.github.pr.review.waiting"), tone: .neutral)
+        case .none:
+            if summary.ci.state == .running { return Status(symbol: "circle.dotted", text: L10n.t("hud.github.pr.ci.running"), tone: .neutral) }
+            return Status(symbol: "arrow.triangle.pull", text: L10n.t("hud.context.pr.state.open"), tone: .neutral)
+        }
+    }
+}

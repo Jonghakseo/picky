@@ -703,6 +703,13 @@ private extension PickyEventEnvelope {
         case .githubConnectorUpdated(let update):
             // The one-time login code stays out of the log.
             return "type=githubConnectorUpdated id=\(id) revision=\(update.revision) state=\(update.state.rawValue) watching=\(update.watching ? 1 : 0)"
+        case .githubPullRequestsUpdated(let update):
+            // Titles and logins are other people's words: the log keeps counts only.
+            return "type=githubPullRequestsUpdated id=\(id) revision=\(update.revision) full=\(update.full ? 1 : 0) sessions=\(update.sessions.count) watching=\(update.watching ? 1 : 0)"
+        case .githubPullRequestDetail(let detail):
+            return "type=githubPullRequestDetail id=\(id) session=\(detail.sessionId) number=\(detail.number) threads=\(detail.threads.count) jobs=\(detail.ciJobs.count)"
+        case .githubActionResult(let result):
+            return "type=githubActionResult id=\(id) command=\(result.commandId) session=\(result.sessionId) number=\(result.number) kind=\(result.kind.rawValue) ok=\(result.ok ? 1 : 0)"
         case .repositoryResult(let part):
             // The body is a slice of a git document (file text, diffs); the log keeps its size only.
             return "type=repositoryResult id=\(id) command=\(part.commandId) part=\(part.part) final=\(part.final ? 1 : 0) bytes=\(part.body.utf8.count)"

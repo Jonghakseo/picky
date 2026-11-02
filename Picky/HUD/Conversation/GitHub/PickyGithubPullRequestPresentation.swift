@@ -1,0 +1,630 @@
+//
+//  PickyGithubPullRequestPresentation.swift
+//  Picky
+//
+//  What the PR chip and its popover show for the Host's summary of one followed pull request (docs/github-connector-plan.md
+//  5.5 and 5.6). Pure: every decision (which glyphs, which box, which buttons, which line explains why it cannot merge) is a
+//  value, so a test or a render can check any state without a view. The views only draw these values.
+//
+//  The words come from `L10n` here, so one place owns the copy for a state. Tests compare the values that decide (cases,
+//  flags, counts), not the sentences.
+//
+
+import Foundation
+
+// MARK: - Chip
+
+/// The chip on the context line: number in the PR's state color, then the review and CI glyphs of an open pull request.
+struct PickyGithubChipPresentation: Equatable {
+    enum State: Equatable { case open, draft, merged, closed }
+    enum Review: Equatable {
+        case none, waiting, approved, changesRequested
+
+        var labelKey: String? {
+            switch self {
+            case .none: nil
+            case .waiting: "hud.github.pr.review.waiting"
+            case .approved: "hud.github.pr.review.approved"
+            case .changesRequested: "hud.github.pr.review.changesRequested"
+            }
+        }
+    }
+
+    enum CI: Equatable {
+        case none, passing, failing, running
+
+        var labelKey: String? {
+            switch self {
+            case .none: nil
+            case .passing: "hud.github.pr.ci.passing"
+            case .failing: "hud.github.pr.ci.failing"
+            case .running: "hud.github.pr.ci.running"
+            }
+        }
+    }
+
+    let number: Int
+    let state: State
+    let review: Review
+    /// Unresolved review threads; shown after the review glyph when above zero.
+    let unresolvedThreads: Int
+    let ci: CI
+    /// A human review, a human comment, or a CI failure the user has not handled yet.
+    let hasUnreadActivity: Bool
+
+    /// Review and CI belong to an open pull request; a merged or closed one keeps its result only.
+    var showsProgress: Bool { state == .open || state == .draft }
+
+    /// The state word the chip adds after the number. An open pull request needs none.
+    var stateWordKey: String? {
+        switch state {
+        case .open: nil
+        case .draft: "hud.context.pr.state.draft"
+        case .merged: "hud.context.pr.state.merged"
+        case .closed: "hud.context.pr.state.closed"
+        }
+    }
+
+    static func make(_ summary: PickyGithubPullRequestSummary, watching: Bool) -> PickyGithubChipPresentation {
+        let state = displayState(of: summary)
+        let isOpenish = state == .open || state == .draft
+        return PickyGithubChipPresentation(
+            number: summary.number,
+            state: state,
+            review: isOpenish ? review(of: summary) : .none,
+            unresolvedThreads: isOpenish ? summary.threads.unresolved : 0,
+            ci: isOpenish ? ci(of: summary.ci.state) : .none,
+            // The Host stops producing new activity while the card's switch is off; a leftover one is not shown either.
+            hasUnreadActivity: watching && summary.activity != nil
+        )
+    }
+
+    /// The chip for a pull request only the Host's branch lookup knows (no summary yet): the number and the state.
+    static func make(fallback status: PickyGitHubPullRequestStatus) -> PickyGithubChipPresentation {
+        let state: State
+        switch status.state {
+        case .open: state = .open
+        case .draft: state = .draft
+        case .merged: state = .merged
+        case .closed: state = .closed
+        }
+        return PickyGithubChipPresentation(number: status.number, state: state, review: .none, unresolvedThreads: 0, ci: .none, hasUnreadActivity: false)
+    }
+
+    static func displayState(of summary: PickyGithubPullRequestSummary) -> State {
+        switch summary.state {
+        case .merged: .merged
+        case .closed: .closed
+        case .open: summary.isDraft ? .draft : .open
+        }
+    }
+
+    /// The decision GitHub reports, else what the reviewers' latest reviews say; waiting only when someone is asked.
+    static func review(of summary: PickyGithubPullRequestSummary) -> Review {
+        switch summary.reviewDecision {
+        case .approved: return .approved
+        case .changesRequested: return .changesRequested
+        case .reviewRequired: return .waiting
+        case .undecided:
+            if summary.reviewers.contains(where: { $0.verdict == .changesRequested }) { return .changesRequested }
+            if summary.reviewers.contains(where: { $0.verdict == .approved }) { return .approved }
+            return summary.requestedReviewers.isEmpty ? .none : .waiting
+        }
+    }
+
+    private static func ci(of state: PickyGithubCIState) -> CI {
+        switch state {
+        case .passing: .passing
+        case .failing: .failing
+        case .running: .running
+        case .absent: .none
+        }
+    }
+
+    // MARK: Words
+
+    var reviewLabel: String? { review.labelKey.map { L10n.t($0) } }
+
+    var ciLabel: String? { ci.labelKey.map { L10n.t($0) } }
+
+    /// "PR #812 · 변경 요청 · 해결 안 된 대화 4개 · CI 실패 · 새 활동": every glyph in words, so no state is color alone.
+    func accessibilityLabel(title: String) -> String {
+        var parts = [L10n.t("hud.github.pr.chip.accessibility", Int64(number), title)]
+        if let word = stateWordKey { parts.append(L10n.t(word)) }
+        if showsProgress {
+            if let reviewLabel { parts.append(reviewLabel) }
+            if unresolvedThreads > 0 { parts.append(L10n.t("hud.github.pr.threads.chip", Int64(unresolvedThreads))) }
+            if let ciLabel { parts.append(ciLabel) }
+        }
+        if hasUnreadActivity { parts.append(L10n.t("hud.github.pr.activity.new")) }
+        return parts.joined(separator: ", ")
+    }
+}
+
+// MARK: - Which summary a session shows
+
+enum PickyGithubPullRequestSelection {
+    /// A session usually follows one pull request. With more, the one still open comes first, then the newest number.
+    static func primary(of summaries: [PickyGithubPullRequestSummary]) -> PickyGithubPullRequestSummary? {
+        summaries.min { lhs, rhs in
+            let lhsOpen = lhs.state == .open, rhsOpen = rhs.state == .open
+            if lhsOpen != rhsOpen { return lhsOpen }
+            return lhs.number > rhs.number
+        }
+    }
+
+    /// "creatrip/picky" of a PR URL, lowercased, for matching the branch lookup's PR to an unlinked one.
+    static func repository(of url: URL) -> String? {
+        let parts = url.pathComponents.filter { $0 != "/" }
+        guard parts.count >= 2 else { return nil }
+        return "\(parts[0])/\(parts[1])".lowercased()
+    }
+
+    /// Whether the user unlinked this pull request from the session (the branch lookup would otherwise bring the chip back).
+    static func isUnlinked(_ status: PickyGitHubPullRequestStatus, in unlinked: [PickyGithubUnlinkedPullRequest]) -> Bool {
+        guard let repo = repository(of: status.url) else { return false }
+        return unlinked.contains { $0.number == status.number && $0.repo.lowercased() == repo }
+    }
+}
+
+// MARK: - Popover
+
+struct PickyGithubPopoverPresentation: Equatable {
+    // MARK: Pieces
+
+    struct Header: Equatable {
+        let number: Int
+        let title: String
+        let state: PickyGithubChipPresentation.State
+        /// "creatrip/api · feat/payment-cache-flag → main"
+        let branchLine: String
+    }
+
+    /// The box that says what came: manual hand-off, queued, or what the Pickle is doing.
+    struct Event: Equatable {
+        enum Mode: Equatable {
+            /// Auto-management is off (or stopped): the user chooses 나중에 or Pickle에게 맡기기.
+            case manual
+            /// Auto-management is on and the Host will pass it on shortly.
+            case queued
+            case asking
+            case acting
+        }
+
+        let title: String
+        let detail: String
+        let mode: Mode
+    }
+
+    struct ReviewerRow: Equatable, Identifiable {
+        enum Request: Equatable {
+            case none
+            /// Reviewed before the head moved, and the account may write: "다시 요청".
+            case canRequestAgain
+            /// A review is asked of this person now.
+            case requested
+            /// The user just asked again in this popover.
+            case requestedNow
+            /// A request is on its way.
+            case sending
+        }
+
+        let login: String
+        let verdict: PickyGithubReviewVerdict?
+        let request: Request
+        /// "리뷰 뒤에 새 커밋이 있어요".
+        let notesNewCommits: Bool
+        var id: String { login }
+    }
+
+    struct ThreadRow: Equatable, Identifiable {
+        let id: Int
+        let location: String?
+        let author: String
+        let preview: String
+        let replyCount: Int
+        let isOutdated: Bool
+        let url: URL?
+    }
+
+    struct ThreadsSection: Equatable {
+        let unresolved: Int
+        let total: Int
+        let rows: [ThreadRow]
+        let moreCount: Int
+    }
+
+    struct CIRow: Equatable, Identifiable {
+        enum Kind: Equatable { case failing, running, passed }
+        let kind: Kind
+        let title: String
+        let url: URL?
+        var id: String { "\(kind)-\(title)" }
+    }
+
+    struct CISection: Equatable {
+        let state: PickyGithubChipPresentation.CI
+        let summary: String
+        let rows: [CIRow]
+    }
+
+    enum MergeTone: Equatable { case ready, blocked, behind, waiting }
+
+    struct MergeLine: Equatable {
+        let text: String
+        let tone: MergeTone
+    }
+
+    struct MergeMethods: Equatable {
+        /// What the button runs.
+        let selected: PickyGithubMergeMethod
+        /// Every method the repository allows, in the menu.
+        let allowed: [PickyGithubMergeMethod]
+        let deleteBranchDefault: Bool
+    }
+
+    /// The buttons of the merge area. Which one is primary follows the plan (5.5): merge when it can merge, update when behind,
+    /// and none when it cannot.
+    enum MergeArea: Equatable {
+        case none
+        case merge(MergeMethods, isPrimary: Bool)
+        /// Merge is out of reach (required reviews or CI are missing); auto-merge may be offered.
+        case blocked(MergeMethods, offersAutoMerge: Bool)
+        case autoMergeOn(by: String, canDisable: Bool)
+        /// The base moved: updating is the primary action, merge sits disabled beside it.
+        case updateBranch(MergeMethods)
+    }
+
+    struct Failure: Equatable {
+        let kind: PickyGithubActionKind
+        let title: String
+        let detail: String
+    }
+
+    enum FollowLock: Equatable {
+        /// The card's "PR 따라가기" switch is off.
+        case watchingOff
+        /// Merged or closed: only human comments are taken until `until`.
+        case finished(until: Date?, merged: Bool)
+    }
+
+    struct Follow: Equatable {
+        let isOn: Bool
+        let mode: PickyGithubResponseMode
+        let lock: FollowLock?
+        /// The safety net stopped it: "다시 켜기".
+        let isPaused: Bool
+    }
+
+    // MARK: Values
+
+    let header: Header
+    let event: Event?
+    let showsPullRequestSections: Bool
+    let reviewState: PickyGithubChipPresentation.Review
+    let reviewers: [ReviewerRow]
+    let threads: ThreadsSection?
+    let ci: CISection?
+    let mergeLine: MergeLine?
+    let mergeArea: MergeArea
+    /// Set while an action is running: the buttons give way to this text.
+    let working: String?
+    let failure: Failure?
+    let follow: Follow
+    let canHandOff: Bool
+    /// "1분 전 확인".
+    let checkedText: String
+
+    // MARK: Make
+
+    /// What the popover has to know besides the summary.
+    struct Inputs {
+        var detail: PickyGithubPullRequestDetail?
+        var action: PickyGithubActionState = .idle
+        /// Reviewers the user asked again in this popover.
+        var requestedAgain: Set<String> = []
+        /// The activity the user chose 나중에 for: the box stays collapsed until another one arrives.
+        var laterActivityAt: Date?
+        var watching = true
+        var now = Date()
+    }
+
+    static func make(_ summary: PickyGithubPullRequestSummary, inputs: Inputs) -> PickyGithubPopoverPresentation {
+        let state = PickyGithubChipPresentation.displayState(of: summary)
+        let isOpenish = state == .open || state == .draft
+        let chip = PickyGithubChipPresentation.make(summary, watching: inputs.watching)
+        let event = event(summary, inputs: inputs)
+        let sendingKind: PickyGithubActionKind?
+        let sendingLogin: String?
+        if case .working(let kind, let login) = inputs.action { (sendingKind, sendingLogin) = (kind, login) } else { (sendingKind, sendingLogin) = (nil, nil) }
+        let failure = failure(inputs.action)
+
+        return PickyGithubPopoverPresentation(
+            header: Header(
+                number: summary.number,
+                title: summary.title,
+                state: state,
+                branchLine: "\(summary.repo) · \(summary.headRef) → \(summary.baseRef)"
+            ),
+            event: event,
+            showsPullRequestSections: isOpenish,
+            reviewState: chip.review,
+            reviewers: isOpenish ? reviewerRows(summary, requestedAgain: inputs.requestedAgain, sendingLogin: sendingLogin) : [],
+            threads: isOpenish ? threadsSection(summary, detail: inputs.detail) : nil,
+            ci: isOpenish ? ciSection(summary, detail: inputs.detail) : nil,
+            mergeLine: isOpenish ? mergeLine(summary) : nil,
+            mergeArea: isOpenish ? mergeArea(summary, failedKind: failure?.kind) : .none,
+            working: sendingKind.map { workingText($0) },
+            failure: failure,
+            follow: follow(summary, watching: inputs.watching, merged: state == .merged),
+            canHandOff: event?.mode == .manual,
+            checkedText: L10n.t("hud.github.pr.footer.checked", PickyHUDDockRelativeTimePresentation.text(for: summary.checkedAt, relativeTo: inputs.now))
+        )
+    }
+
+    // MARK: New activity
+
+    /// The activity box. Hidden while the card's switch is off, and after the user chose 나중에 for this very activity.
+    static func event(_ summary: PickyGithubPullRequestSummary, inputs: Inputs) -> Event? {
+        guard inputs.watching, let activity = summary.activity else { return nil }
+        if inputs.laterActivityAt == activity.at { return nil }
+        let ciStopped = activity.kind == .ci && (activity.ciAttempts ?? 0) >= 5
+        let mode: Event.Mode
+        switch activity.handling {
+        case .asking: mode = .asking
+        case .acting: mode = .acting
+        case .none:
+            mode = summary.autoManage && !summary.autoManagePaused && !ciStopped ? .queued : .manual
+        }
+        return Event(title: eventTitle(activity, reviewers: summary.reviewers), detail: eventDetail(activity, now: inputs.now), mode: mode)
+    }
+
+    private static func eventTitle(_ activity: PickyGithubActivity, reviewers: [PickyGithubReviewer]) -> String {
+        switch activity.kind {
+        case .ci:
+            if let attempts = activity.ciAttempts, attempts >= 5 {
+                return L10n.t("hud.github.pr.event.title.ciStopped", Int64(attempts))
+            }
+            return L10n.t("hud.github.pr.event.title.ci")
+        case .review:
+            guard let actor = activity.actor else { return L10n.t("hud.github.pr.event.title.review.anonymous") }
+            let verdict = reviewers.first { $0.login == actor }?.verdict
+            return L10n.t(verdict == .changesRequested ? "hud.github.pr.event.title.changesRequested" : "hud.github.pr.event.title.review", actor)
+        case .comment:
+            guard let actor = activity.actor else { return L10n.t("hud.github.pr.event.title.comment.anonymous") }
+            return L10n.t("hud.github.pr.event.title.comment", actor)
+        }
+    }
+
+    /// "리뷰 2개 · 코멘트 5개 · lint · 2분 전".
+    private static func eventDetail(_ activity: PickyGithubActivity, now: Date) -> String {
+        var parts: [String] = []
+        if activity.counts.reviews > 0 { parts.append(L10n.t("hud.github.pr.event.count.reviews", Int64(activity.counts.reviews))) }
+        if activity.counts.comments > 0 { parts.append(L10n.t("hud.github.pr.event.count.comments", Int64(activity.counts.comments))) }
+        if activity.counts.ciFailures > 0 { parts.append(L10n.t("hud.github.pr.event.count.ciFailures", Int64(activity.counts.ciFailures))) }
+        if let job = activity.failingJob, !job.isEmpty { parts.append(job) }
+        parts.append(PickyHUDDockRelativeTimePresentation.text(for: activity.at, relativeTo: now))
+        return parts.joined(separator: " · ")
+    }
+
+    // MARK: Reviews
+
+    private static func reviewerRows(_ summary: PickyGithubPullRequestSummary, requestedAgain: Set<String>, sendingLogin: String?) -> [ReviewerRow] {
+        let canRequest = summary.viewerCanWrite
+        var rows: [ReviewerRow] = summary.reviewers.map { reviewer in
+            let request: ReviewerRow.Request
+            if sendingLogin == reviewer.login {
+                request = .sending
+            } else if requestedAgain.contains(reviewer.login) {
+                request = .requestedNow
+            } else if summary.requestedReviewers.contains(reviewer.login) {
+                request = .requested
+            } else if reviewer.reviewedBeforeHead && canRequest {
+                request = .canRequestAgain
+            } else {
+                request = .none
+            }
+            return ReviewerRow(login: reviewer.login, verdict: reviewer.verdict, request: request, notesNewCommits: reviewer.reviewedBeforeHead)
+        }
+        // People asked for a review who have not given one.
+        let reviewed = Set(summary.reviewers.map(\.login))
+        for login in summary.requestedReviewers where !reviewed.contains(login) {
+            rows.append(ReviewerRow(login: login, verdict: nil, request: .requested, notesNewCommits: false))
+        }
+        return rows
+    }
+
+    // MARK: Threads
+
+    private static func threadsSection(_ summary: PickyGithubPullRequestSummary, detail: PickyGithubPullRequestDetail?) -> ThreadsSection? {
+        guard summary.threads.unresolved > 0 else { return nil }
+        let rows = (detail?.threads ?? []).prefix(3).enumerated().map { index, thread in
+            ThreadRow(
+                id: index,
+                location: thread.location,
+                author: thread.author,
+                preview: thread.preview,
+                replyCount: thread.replyCount,
+                isOutdated: thread.isOutdated,
+                url: thread.url
+            )
+        }
+        let loadedMore = detail?.moreThreads ?? 0
+        let more = detail == nil ? 0 : loadedMore
+        return ThreadsSection(unresolved: summary.threads.unresolved, total: summary.threads.total, rows: Array(rows), moreCount: more)
+    }
+
+    // MARK: CI
+
+    private static func ciSection(_ summary: PickyGithubPullRequestSummary, detail: PickyGithubPullRequestDetail?) -> CISection? {
+        let ci = summary.ci
+        guard ci.state != .absent, ci.total > 0 else { return nil }
+        let state = PickyGithubChipPresentation.make(summary, watching: false).ci
+        let text: String
+        if ci.failing > 0 {
+            text = L10n.t("hud.github.pr.ci.summary.failing", Int64(ci.failing), Int64(ci.total))
+        } else if ci.running > 0 {
+            text = L10n.t("hud.github.pr.ci.summary.running", Int64(ci.running), Int64(ci.total))
+        } else {
+            text = L10n.t("hud.github.pr.ci.summary.allPassed", Int64(ci.total))
+        }
+        var rows: [CIRow] = (detail?.ciJobs ?? []).map { job in
+            CIRow(kind: job.state == .failing ? .failing : .running, title: job.name, url: job.url)
+        }
+        let passed = detail?.passedCount ?? ci.passed
+        if passed > 0 {
+            rows.append(CIRow(kind: .passed, title: L10n.t("hud.github.pr.ci.passedRow", Int64(passed)), url: nil))
+        }
+        return CISection(state: state, summary: text, rows: rows)
+    }
+
+    // MARK: Merge
+
+    /// One sentence for `mergeStateStatus`. Nil when GitHub cannot say (`UNKNOWN`).
+    static func mergeLine(_ summary: PickyGithubPullRequestSummary) -> MergeLine? {
+        switch summary.mergeStateStatus {
+        case .clean, .hasHooks, .unstable:
+            return MergeLine(text: L10n.t("hud.github.pr.merge.line.ready"), tone: .ready)
+        case .behind:
+            return MergeLine(text: L10n.t("hud.github.pr.merge.line.behind", summary.baseRef), tone: .behind)
+        case .dirty:
+            return MergeLine(text: L10n.t("hud.github.pr.merge.line.dirty"), tone: .blocked)
+        case .draft:
+            return MergeLine(text: L10n.t("hud.github.pr.merge.line.draft"), tone: .blocked)
+        case .blocked:
+            let changes = PickyGithubChipPresentation.review(of: summary) == .changesRequested
+            let failing = summary.ci.failing > 0
+            switch (changes, failing) {
+            case (true, true): return MergeLine(text: L10n.t("hud.github.pr.merge.line.changesAndCI"), tone: .blocked)
+            case (true, false): return MergeLine(text: L10n.t("hud.github.pr.merge.line.changes"), tone: .blocked)
+            case (false, true): return MergeLine(text: L10n.t("hud.github.pr.merge.line.ci"), tone: .blocked)
+            case (false, false): return MergeLine(text: L10n.t("hud.github.pr.merge.line.waiting"), tone: .waiting)
+            }
+        case .unknown:
+            return nil
+        }
+    }
+
+    /// The method the button runs: the repository's default when it is allowed, else the first allowed one.
+    static func mergeMethods(_ summary: PickyGithubPullRequestSummary) -> MergeMethods {
+        let allowed = PickyGithubMergeMethod.allCases.filter { summary.repository.mergeMethods.contains($0) }
+        let selected = allowed.contains(summary.repository.defaultMergeMethod)
+            ? summary.repository.defaultMergeMethod
+            : (allowed.first ?? summary.repository.defaultMergeMethod)
+        return MergeMethods(
+            selected: selected,
+            allowed: allowed.isEmpty ? [selected] : allowed,
+            deleteBranchDefault: summary.repository.deleteBranchOnMerge
+        )
+    }
+
+    /// Which buttons the merge area shows. Nothing without write permission; GitHub's refusal is the answer when it is unknown.
+    static func mergeArea(_ summary: PickyGithubPullRequestSummary, failedKind: PickyGithubActionKind?) -> MergeArea {
+        guard summary.viewerCanWrite else { return .none }
+        if let autoMerge = summary.autoMerge {
+            return .autoMergeOn(by: autoMerge.enabledBy, canDisable: true)
+        }
+        let methods = mergeMethods(summary)
+        switch summary.mergeStateStatus {
+        case .clean, .hasHooks, .unstable:
+            // A failed merge asks for a second look before the next try: the button steps down to secondary.
+            return .merge(methods, isPrimary: failedKind != .merge)
+        case .behind:
+            return .updateBranch(methods)
+        case .blocked:
+            return .blocked(methods, offersAutoMerge: summary.repository.autoMergeAllowed)
+        case .dirty, .draft:
+            return .blocked(methods, offersAutoMerge: false)
+        case .unknown:
+            return .none
+        }
+    }
+
+    // MARK: Action state
+
+    private static func workingText(_ kind: PickyGithubActionKind) -> String {
+        switch kind {
+        case .merge: L10n.t("hud.github.pr.working.merge")
+        case .enableAutoMerge: L10n.t("hud.github.pr.working.enableAutoMerge")
+        case .disableAutoMerge: L10n.t("hud.github.pr.working.disableAutoMerge")
+        case .updateBranch: L10n.t("hud.github.pr.working.updateBranch")
+        case .addReviewer: L10n.t("hud.github.pr.working.addReviewer")
+        }
+    }
+
+    private static func failure(_ action: PickyGithubActionState) -> Failure? {
+        guard case .failed(let kind, let message) = action else { return nil }
+        let title: String
+        switch kind {
+        case .merge: title = L10n.t("hud.github.pr.failed.merge")
+        case .enableAutoMerge: title = L10n.t("hud.github.pr.failed.enableAutoMerge")
+        case .disableAutoMerge: title = L10n.t("hud.github.pr.failed.disableAutoMerge")
+        case .updateBranch: title = L10n.t("hud.github.pr.failed.updateBranch")
+        case .addReviewer: title = L10n.t("hud.github.pr.failed.addReviewer")
+        }
+        return Failure(kind: kind, title: title, detail: failureDetail(message))
+    }
+
+    /// `gh`'s own words, except for the one case the plan gives its own text: the head moved after the user confirmed.
+    static func failureDetail(_ message: String?) -> String {
+        let text = message?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if text.range(of: "head branch was modified", options: .caseInsensitive) != nil {
+            return L10n.t("hud.github.pr.failed.headMoved")
+        }
+        return text.isEmpty ? L10n.t("hud.github.pr.failed.unknown") : text
+    }
+
+    // MARK: Auto-management
+
+    private static func follow(_ summary: PickyGithubPullRequestSummary, watching: Bool, merged: Bool) -> Follow {
+        let lock: FollowLock?
+        if summary.state != .open {
+            lock = .finished(until: summary.followUntil, merged: merged)
+        } else if !watching {
+            lock = .watchingOff
+        } else {
+            lock = nil
+        }
+        return Follow(isOn: summary.autoManage, mode: summary.responseMode, lock: lock, isPaused: summary.autoManage && summary.autoManagePaused)
+    }
+
+    // MARK: Words for the buttons
+
+    static func methodLabel(_ method: PickyGithubMergeMethod) -> String {
+        switch method {
+        case .merge: L10n.t("hud.github.pr.merge.method.merge")
+        case .squash: L10n.t("hud.github.pr.merge.method.squash")
+        case .rebase: L10n.t("hud.github.pr.merge.method.rebase")
+        }
+    }
+
+    static func mergeConfirmTitle(_ method: PickyGithubMergeMethod, base: String) -> String {
+        switch method {
+        case .merge: L10n.t("hud.github.pr.merge.confirm.title.merge", base)
+        case .squash: L10n.t("hud.github.pr.merge.confirm.title.squash", base)
+        case .rebase: L10n.t("hud.github.pr.merge.confirm.title.rebase", base)
+        }
+    }
+
+    /// The first seven characters of the commit the user confirms.
+    static func shortSha(_ sha: String) -> String { String(sha.prefix(7)) }
+
+    static func reviewerStatusLabel(_ verdict: PickyGithubReviewVerdict) -> String {
+        switch verdict {
+        case .approved: L10n.t("hud.github.pr.review.approved")
+        case .changesRequested: L10n.t("hud.github.pr.review.changesRequested")
+        case .commented: L10n.t("hud.github.pr.review.commented")
+        case .dismissed: L10n.t("hud.github.pr.review.dismissed")
+        }
+    }
+}
+
+// MARK: - Action state of one session's popover
+
+/// What the popover's last button is doing. Only the Host's `githubActionResult` ends it.
+enum PickyGithubActionState: Equatable {
+    case idle
+    /// `login` names the reviewer of an `addReviewer` request.
+    case working(PickyGithubActionKind, login: String?)
+    case failed(PickyGithubActionKind, message: String?)
+}

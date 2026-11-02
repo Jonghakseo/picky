@@ -159,18 +159,25 @@ nonisolated struct PickyGithubConnectorUpdate: Decodable, Equatable, Sendable {
 
 /// Decodes the GitHub event of the wire (`PickyEvent` calls this for the type names it does not decode itself).
 nonisolated enum PickyGithubEventDecoding {
-    /// `githubConnectorUpdated`, or nil when `type` is anything else.
+    /// `githubConnectorUpdated` or one of the pull request events, or nil when `type` is anything else.
     static func decodeIfGithub(type: String, from decoder: Decoder) throws -> PickyEvent? {
-        type == "githubConnectorUpdated" ? .githubConnectorUpdated(try PickyGithubConnectorUpdate(from: decoder)) : nil
+        if type == "githubConnectorUpdated" { return .githubConnectorUpdated(try PickyGithubConnectorUpdate(from: decoder)) }
+        return try decodePullRequestEventIfGithub(type: type, from: decoder)
     }
 }
 
-/// The ids of the GitHub commands the app sends. Their failures concern only the card, so nothing else in the app
-/// reacts to the `error` that answers one (a refused `githubLogin` must not end a main turn).
+/// The ids of the GitHub commands the app sends. Their failures concern only the card or the popover, so nothing else in the app
+/// reacts to the `error` that answers one (a refused `githubLogin` must not end a main turn). The card's commands and the pull
+/// request commands have their own prefix, so each store answers only its own refusals.
 nonisolated enum PickyGithubCommandID {
-    private static let prefix = "github-cmd-"
-    static func make() -> String { "\(prefix)\(UUID().uuidString)" }
-    static func owns(_ commandID: String?) -> Bool { commandID?.hasPrefix(prefix) == true }
+    private static let connectorPrefix = "github-cmd-"
+    private static let pullRequestPrefix = "github-pr-cmd-"
+    static func make() -> String { "\(connectorPrefix)\(UUID().uuidString)" }
+    static func makePullRequest() -> String { "\(pullRequestPrefix)\(UUID().uuidString)" }
+    /// Any GitHub command of this app.
+    static func owns(_ commandID: String?) -> Bool { ownsConnector(commandID) || ownsPullRequest(commandID) }
+    static func ownsConnector(_ commandID: String?) -> Bool { commandID?.hasPrefix(connectorPrefix) == true }
+    static func ownsPullRequest(_ commandID: String?) -> Bool { commandID?.hasPrefix(pullRequestPrefix) == true }
 }
 
 extension PickyCommandEnvelope {

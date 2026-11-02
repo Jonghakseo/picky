@@ -1,0 +1,330 @@
+//
+//  PickyGithubPullRequestPresentationTests.swift
+//  PickyTests
+//
+//  The decisions behind the PR chip and its popover (docs/github-connector-plan.md 5.5, 5.6): which glyphs the chip shows, when
+//  the blue dot is lit, which box says what came and what the user can do about it, which buttons the merge area offers, and
+//  what is hidden without write permission. They are plain values, so each case is checked without drawing anything. Copy is
+//  not compared; the cases, flags, and counts that decide are.
+//
+
+import Foundation
+import Testing
+@testable import Picky
+
+private typealias F = PickyGithubFixtures
+
+@MainActor
+struct PickyGithubPullRequestPresentationTests {
+    private func popover(
+        _ summary: PickyGithubPullRequestSummary,
+        detail: PickyGithubPullRequestDetail? = nil,
+        action: PickyGithubActionState = .idle,
+        requestedAgain: Set<String> = [],
+        laterAt: Date? = nil,
+        watching: Bool = true
+    ) -> PickyGithubPopoverPresentation {
+        PickyGithubPopoverPresentation.make(summary, inputs: .init(
+            detail: detail, action: action, requestedAgain: requestedAgain, laterActivityAt: laterAt, watching: watching, now: F.now
+        ))
+    }
+
+    // MARK: Chip
+
+    @Test func theChipShowsReviewThreadsAndCIOfAnOpenPullRequest() {
+        let chip = PickyGithubChipPresentation.make(
+            F.summary(reviewDecision: .changesRequested, unresolved: 4, ci: F.ci(.failing, total: 12, passed: 10, failing: 1, running: 1)),
+            watching: true
+        )
+        #expect(chip.state == .open && chip.review == .changesRequested && chip.ci == .failing && chip.unresolvedThreads == 4)
+        #expect(chip.showsProgress && chip.stateWordKey == nil)
+    }
+
+    @Test func anApprovedPullRequestStillShowsItsUnresolvedThreads() {
+        let chip = PickyGithubChipPresentation.make(
+            F.summary(reviewDecision: .approved, unresolved: 1, ci: F.ci(.passing, total: 9, passed: 9)), watching: true
+        )
+        #expect(chip.review == .approved && chip.unresolvedThreads == 1 && chip.ci == .passing)
+    }
+
+    @Test func aRepositoryWithNoReviewRuleReadsTheReviewersLatestReviews() {
+        let approved = F.summary(reviewDecision: .undecided, reviewers: [F.reviewer("kim", .approved)])
+        let changes = F.summary(reviewDecision: .undecided, reviewers: [F.reviewer("kim", .approved), F.reviewer("lee", .changesRequested)])
+        let waiting = F.summary(reviewDecision: .undecided, requestedReviewers: ["park"])
+        let none = F.summary(reviewDecision: .undecided)
+        #expect(PickyGithubChipPresentation.make(approved, watching: true).review == .approved)
+        #expect(PickyGithubChipPresentation.make(changes, watching: true).review == .changesRequested)
+        #expect(PickyGithubChipPresentation.make(waiting, watching: true).review == .waiting)
+        #expect(PickyGithubChipPresentation.make(none, watching: true).review == .none)
+    }
+
+    @Test func aFinishedOrDraftPullRequestShowsItsStateWord() {
+        let merged = PickyGithubChipPresentation.make(F.summary(state: .merged, reviewDecision: .approved, ci: F.ci(.passing, total: 3, passed: 3)), watching: true)
+        let closed = PickyGithubChipPresentation.make(F.summary(state: .closed), watching: true)
+        let draft = PickyGithubChipPresentation.make(F.summary(isDraft: true, ci: F.ci(.passing, total: 3, passed: 3)), watching: true)
+        // Review and CI belong to a pull request that is still going; a finished one keeps its result only.
+        #expect(merged.state == .merged && !merged.showsProgress && merged.review == .none && merged.ci == .none && merged.stateWordKey != nil)
+        #expect(closed.state == .closed && !closed.showsProgress)
+        #expect(draft.state == .draft && draft.showsProgress && draft.ci == .passing && draft.stateWordKey != nil)
+    }
+
+    @Test func theBlueDotNeedsNewActivityAndTheCardsSwitchOn() {
+        let waiting = F.summary(activity: F.activity())
+        #expect(PickyGithubChipPresentation.make(waiting, watching: true).hasUnreadActivity)
+        #expect(!PickyGithubChipPresentation.make(waiting, watching: false).hasUnreadActivity)
+        #expect(!PickyGithubChipPresentation.make(F.summary(), watching: true).hasUnreadActivity)
+    }
+
+    @Test func theChipForAPullRequestOnlyTheBranchLookupKnowsHasNoGlyphs() {
+        let status = PickyGitHubPullRequestStatus(number: 7, title: "Fix", url: URL(string: "https://github.com/a/b/pull/7")!, state: .open)
+        let chip = PickyGithubChipPresentation.make(fallback: status)
+        #expect(chip.number == 7 && chip.review == .none && chip.ci == .none && chip.unresolvedThreads == 0 && !chip.hasUnreadActivity)
+    }
+
+    // MARK: Which pull request a session shows
+
+    @Test func anOpenPullRequestComesBeforeAFinishedOneAndTheNewestFirst() {
+        let merged = F.summary(number: 900, state: .merged)
+        let older = F.summary(number: 10)
+        let newer = F.summary(number: 20)
+        #expect(PickyGithubPullRequestSelection.primary(of: [merged, older, newer])?.number == 20)
+        #expect(PickyGithubPullRequestSelection.primary(of: [merged])?.number == 900)
+        #expect(PickyGithubPullRequestSelection.primary(of: []) == nil)
+    }
+
+    @Test func theBranchLookupsPullRequestStaysHiddenOnceTheUserUnlinkedIt() {
+        let status = PickyGitHubPullRequestStatus(number: 812, title: "t", url: URL(string: "https://github.com/Creatrip/Picky/pull/812")!, state: .open)
+        let unlinked = [PickyGithubUnlinkedPullRequest(repo: "creatrip/picky", number: 812, url: status.url, title: nil)]
+        #expect(PickyGithubPullRequestSelection.isUnlinked(status, in: unlinked))
+        // A new pull request on the same branch has another number and is not hidden.
+        let other = PickyGitHubPullRequestStatus(number: 813, title: "t", url: URL(string: "https://github.com/creatrip/picky/pull/813")!, state: .open)
+        #expect(!PickyGithubPullRequestSelection.isUnlinked(other, in: unlinked))
+        #expect(!PickyGithubPullRequestSelection.isUnlinked(status, in: []))
+    }
+
+    // MARK: New activity box
+
+    @Test func withAutoManagementOffTheUserChoosesWhetherToHandItOver() {
+        let summary = F.summary(autoManage: false, activity: F.activity(reviews: 2, comments: 3))
+        let presentation = popover(summary)
+        #expect(presentation.event?.mode == .manual)
+        #expect(presentation.canHandOff)
+    }
+
+    @Test func withAutoManagementOnThePickleIsToldAndTheBoxShowsWhatItDoes() {
+        func mode(_ handling: PickyGithubActivity.Handling, autoManage: Bool = true, paused: Bool = false) -> PickyGithubPopoverPresentation.Event.Mode? {
+            popover(F.summary(autoManage: autoManage, autoManagePaused: paused, activity: F.activity(handling: handling))).event?.mode
+        }
+        #expect(mode(.none) == .queued)
+        #expect(mode(.asking) == .asking)
+        #expect(mode(.acting) == .acting)
+        // Paused by the safety net: the user decides again.
+        #expect(mode(.none, paused: true) == .manual)
+        #expect(popover(F.summary(autoManage: true, activity: F.activity(handling: .asking))).canHandOff == false)
+    }
+
+    @Test func afterFiveFailedFixesTheHostStopsAndTheUserDecides() {
+        let stopped = F.summary(autoManage: true, activity: F.activity(.ci, actor: nil, reviews: 0, ciFailures: 1, failingJob: "lint", ciAttempts: 5))
+        let trying = F.summary(autoManage: true, activity: F.activity(.ci, actor: nil, reviews: 0, ciFailures: 1, failingJob: "lint", ciAttempts: 3))
+        #expect(popover(stopped).event?.mode == .manual)
+        #expect(popover(trying).event?.mode == .queued)
+    }
+
+    @Test func theBoxIsHiddenWhileTheCardsSwitchIsOffAndAfterLaterUntilSomethingNewComes() {
+        let activity = F.activity()
+        let summary = F.summary(activity: activity)
+        #expect(popover(summary, watching: false).event == nil)
+        #expect(popover(summary, laterAt: activity.at).event == nil)
+        // Another activity arrives after the user chose 나중에 for the earlier one.
+        let newer = F.summary(activity: F.activity(at: activity.at.addingTimeInterval(300)))
+        #expect(popover(newer, laterAt: activity.at).event != nil)
+    }
+
+    // MARK: Merge area
+
+    @Test func aCleanPullRequestOffersMergeAsThePrimaryButtonWithTheRepositorysMethod() {
+        let summary = F.summary(mergeState: .clean, mergeMethods: [.merge, .squash, .rebase], defaultMergeMethod: .squash, deleteBranchOnMerge: true)
+        guard case .merge(let methods, let isPrimary) = popover(summary).mergeArea else { Issue.record("expected merge"); return }
+        #expect(isPrimary)
+        #expect(methods.selected == .squash)
+        #expect(methods.allowed == [.merge, .squash, .rebase])
+        #expect(methods.deleteBranchDefault)
+    }
+
+    @Test func aDefaultMethodTheRepositoryNoLongerAllowsFallsBackToTheFirstAllowedOne() {
+        let summary = F.summary(mergeState: .clean, mergeMethods: [.rebase], defaultMergeMethod: .squash)
+        guard case .merge(let methods, _) = popover(summary).mergeArea else { Issue.record("expected merge"); return }
+        #expect(methods.selected == .rebase && methods.allowed == [.rebase])
+    }
+
+    @Test func aFailedMergeStepsTheMergeButtonDownToSecondary() {
+        let summary = F.summary(mergeState: .clean)
+        let presentation = popover(summary, action: .failed(.merge, message: "Head branch was modified."))
+        guard case .merge(_, let isPrimary) = presentation.mergeArea else { Issue.record("expected merge"); return }
+        #expect(!isPrimary)
+        #expect(presentation.failure?.kind == .merge)
+        // A failed review request leaves the merge button as it was.
+        guard case .merge(_, let stillPrimary) = popover(summary, action: .failed(.addReviewer, message: nil)).mergeArea else { Issue.record("expected merge"); return }
+        #expect(stillPrimary)
+    }
+
+    @Test func whenTheBaseMovedUpdatingIsThePrimaryAction() {
+        guard case .updateBranch = popover(F.summary(mergeState: .behind)).mergeArea else { Issue.record("expected updateBranch"); return }
+    }
+
+    @Test func autoMergeIsOfferedOnlyWhereTheRepositoryAllowsItAndRequiredConditionsAreMissing() {
+        guard case .blocked(_, let allowed) = popover(F.summary(mergeState: .blocked, autoMergeAllowed: true)).mergeArea,
+              case .blocked(_, let notAllowed) = popover(F.summary(mergeState: .blocked, autoMergeAllowed: false)).mergeArea,
+              case .blocked(_, let conflicted) = popover(F.summary(mergeState: .dirty, autoMergeAllowed: true)).mergeArea else {
+            Issue.record("expected blocked"); return
+        }
+        #expect(allowed && !notAllowed && !conflicted)
+        // Nothing is offered when every required condition is already met.
+        guard case .merge = popover(F.summary(mergeState: .clean, autoMergeAllowed: true)).mergeArea else { Issue.record("expected merge"); return }
+    }
+
+    @Test func anEnabledAutoMergeSaysWhoTurnedItOnAndCanBeTurnedOff() {
+        let presentation = popover(F.summary(mergeState: .blocked, autoMergeBy: "Jonghakseo"))
+        #expect(presentation.mergeArea == .autoMergeOn(by: "Jonghakseo", canDisable: true))
+    }
+
+    @Test func withoutWritePermissionNoMergeButtonIsOffered() {
+        for state in [PickyGithubMergeStateStatus.clean, .behind, .blocked, .dirty] {
+            #expect(popover(F.summary(mergeState: state, viewerCanWrite: false)).mergeArea == .none)
+        }
+        #expect(popover(F.summary(mergeState: .blocked, autoMergeBy: "octocat", viewerCanWrite: false)).mergeArea == .none)
+        // Re-requesting a review is a write too.
+        let stale = F.summary(reviewers: [F.reviewer("kim", .approved, stale: true)], viewerCanWrite: false)
+        #expect(popover(stale).reviewers.first?.request == PickyGithubPopoverPresentation.ReviewerRow.Request.none)
+    }
+
+    @Test func whenGithubCannotSayTheMergeStateNoLineAndNoButtonAreShown() {
+        let presentation = popover(F.summary(mergeState: .unknown))
+        #expect(presentation.mergeLine == nil && presentation.mergeArea == .none)
+    }
+
+    @Test func theMergeLineNamesWhatBlocksIt() {
+        func tone(_ summary: PickyGithubPullRequestSummary) -> PickyGithubPopoverPresentation.MergeTone? { PickyGithubPopoverPresentation.mergeLine(summary)?.tone }
+        let failing = F.ci(.failing, total: 3, passed: 2, failing: 1)
+        #expect(tone(F.summary(mergeState: .clean)) == .ready)
+        #expect(tone(F.summary(mergeState: .behind)) == .behind)
+        #expect(tone(F.summary(reviewDecision: .changesRequested, ci: failing, mergeState: .blocked)) == .blocked)
+        #expect(tone(F.summary(reviewDecision: .reviewRequired, ci: F.ci(.running, total: 3, passed: 2, running: 1), mergeState: .blocked)) == .waiting)
+        // The sentence tells the three blocked cases apart.
+        let both = PickyGithubPopoverPresentation.mergeLine(F.summary(reviewDecision: .changesRequested, ci: failing, mergeState: .blocked))?.text
+        let changesOnly = PickyGithubPopoverPresentation.mergeLine(F.summary(reviewDecision: .changesRequested, mergeState: .blocked))?.text
+        let ciOnly = PickyGithubPopoverPresentation.mergeLine(F.summary(ci: failing, mergeState: .blocked))?.text
+        #expect(Set([both, changesOnly, ciOnly]).count == 3)
+        #expect(tone(F.summary(mergeState: .unknown)) == nil)
+    }
+
+    @Test func aMergedPullRequestHasNoReviewCIOrMergeSections() {
+        let presentation = popover(F.summary(state: .merged, reviewDecision: .approved, ci: F.ci(.passing, total: 3, passed: 3), mergeState: .clean))
+        #expect(!presentation.showsPullRequestSections)
+        #expect(presentation.mergeArea == .none && presentation.mergeLine == nil && presentation.ci == nil && presentation.reviewers.isEmpty)
+    }
+
+    // MARK: Action state
+
+    @Test func whileAnActionRunsThePopoverSaysSoAndAFailureShowsGhsMessage() {
+        let summary = F.summary(mergeState: .clean)
+        #expect(popover(summary, action: .working(.merge, login: nil)).working != nil)
+        #expect(popover(summary).working == nil)
+        let failed = popover(summary, action: .failed(.merge, message: "Pull request is not mergeable: the base branch policy prohibits the merge."))
+        #expect(failed.failure?.detail == "Pull request is not mergeable: the base branch policy prohibits the merge.")
+    }
+
+    @Test func aMovedHeadGetsTheTextTheUserCanActOnAndAMissingReasonSaysSo() {
+        let moved = PickyGithubPopoverPresentation.failureDetail("Head branch was modified. Review the changes and try the merge again.")
+        #expect(moved == L10n.t("hud.github.pr.failed.headMoved"))
+        #expect(PickyGithubPopoverPresentation.failureDetail(nil) == L10n.t("hud.github.pr.failed.unknown"))
+        #expect(PickyGithubPopoverPresentation.failureDetail("  ") == L10n.t("hud.github.pr.failed.unknown"))
+    }
+
+    // MARK: Reviews
+
+    @Test func aReviewerWhoReviewedBeforeTheHeadMovedCanBeAskedAgainUntilAskedOrAsking() {
+        let summary = F.summary(
+            reviewers: [F.reviewer("kim", .approved, stale: true), F.reviewer("lee", .changesRequested, stale: true), F.reviewer("choi", .commented)],
+            requestedReviewers: ["park"]
+        )
+        let rows = popover(summary, requestedAgain: ["lee"]).reviewers
+        #expect(rows.map(\.login) == ["kim", "lee", "choi", "park"])
+        #expect(rows.map(\.request) == [.canRequestAgain, .requestedNow, .none, .requested])
+        #expect(rows[0].notesNewCommits && !rows[2].notesNewCommits)
+        // While the request runs, only that reviewer's row waits.
+        let sending = popover(summary, action: .working(.addReviewer, login: "kim")).reviewers
+        #expect(sending.map(\.request) == [.sending, .canRequestAgain, .none, .requested])
+    }
+
+    @Test func aReviewerAlreadyAskedAgainIsNotOfferedTheButton() {
+        let summary = F.summary(reviewers: [F.reviewer("kim", .approved, stale: true)], requestedReviewers: ["kim"])
+        #expect(popover(summary).reviewers.map(\.request) == [.requested])
+    }
+
+    // MARK: Threads and CI
+
+    @Test func threadRowsComeFromTheDetailAndMoreIsCountedFromIt() {
+        let summary = F.summary(unresolved: 5, threadsTotal: 9, ci: F.ci(.failing, total: 12, passed: 10, failing: 1, running: 1))
+        // Before the Host answers there is a count and no rows.
+        let before = popover(summary).threads
+        #expect(before?.unresolved == 5 && before?.total == 9 && before?.rows.isEmpty == true && before?.moreCount == 0)
+
+        let detail = F.detail(
+            sessionID: "s", for: summary,
+            threads: [
+                F.thread("src/a.ts", line: 4, author: "lee", preview: "p1", replies: 1),
+                F.thread("src/b.ts", line: nil, author: "lee", preview: "p2", outdated: true),
+            ],
+            moreThreads: 3,
+            ciJobs: [PickyGithubCIJob(name: "lint", state: .failing, url: URL(string: "https://github.com/x/y/actions/runs/1")), PickyGithubCIJob(name: "e2e", state: .running, url: nil)],
+            passedCount: 10
+        )
+        let after = popover(summary, detail: detail)
+        #expect(after.threads?.rows.map(\.location) == ["src/a.ts:4", "src/b.ts"])
+        #expect(after.threads?.rows.map(\.isOutdated) == [false, true])
+        #expect(after.threads?.moreCount == 3)
+        #expect(after.ci?.rows.map(\.kind) == [.failing, .running, .passed])
+        #expect(after.ci?.rows.first?.url != nil)
+        #expect(after.ci?.state == .failing)
+    }
+
+    @Test func noThreadSectionWithoutUnresolvedThreadsAndNoCISectionWithoutCI() {
+        let presentation = popover(F.summary(unresolved: 0, threadsTotal: 4))
+        #expect(presentation.threads == nil && presentation.ci == nil)
+    }
+
+    // MARK: Auto-management
+
+    @Test func theAutoSwitchLocksWhenTheCardsSwitchIsOffOrThePullRequestIsFinished() {
+        #expect(popover(F.summary(autoManage: true), watching: false).follow.lock == .watchingOff)
+        #expect(popover(F.summary(), watching: true).follow.lock == nil)
+        let until = F.now.addingTimeInterval(14 * 86_400)
+        #expect(popover(F.summary(state: .merged, followUntil: until)).follow.lock == .finished(until: until, merged: true))
+        #expect(popover(F.summary(state: .closed)).follow.lock == .finished(until: nil, merged: false))
+    }
+
+    @Test func thePauseShowsOnlyWhereAutoManagementWasOn() {
+        #expect(popover(F.summary(autoManage: true, autoManagePaused: true)).follow.isPaused)
+        #expect(!popover(F.summary(autoManage: false, autoManagePaused: true)).follow.isPaused)
+    }
+
+    // MARK: Hub card rows
+
+    @Test func aFollowedRowSaysWhatNeedsTheUserFirst() {
+        func text(_ summary: PickyGithubPullRequestSummary, unread: Bool = false) -> PickyHubGithubFollowedRow.Status {
+            PickyHubGithubFollowedRow.status(summary, hasUnreadActivity: unread)
+        }
+        let failing = F.ci(.failing, total: 3, passed: 2, failing: 1)
+        #expect(text(F.summary(state: .merged)).symbol == "arrow.triangle.merge")
+        // New activity outranks the steady state.
+        #expect(text(F.summary(reviewDecision: .approved, activity: F.activity(.review, reviews: 2)), unread: true).symbol == "text.bubble")
+        #expect(text(F.summary(activity: F.activity(.ci, ciFailures: 1)), unread: true).tone == .warning)
+        #expect(text(F.summary(ci: failing)).tone == .warning)
+        #expect(text(F.summary(reviewDecision: .changesRequested)).tone == .warning)
+        #expect(text(F.summary(reviewDecision: .approved)).tone == .success)
+        #expect(text(F.summary(isDraft: true)).symbol == "pencil.circle")
+        // Without the card's switch no activity is claimed, whatever the summary still carries.
+        #expect(text(F.summary(reviewDecision: .approved, activity: F.activity()), unread: false).tone == .success)
+    }
+}

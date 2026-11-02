@@ -31,11 +31,14 @@ struct PickyHubGithubCardPresentationTests {
         session: PickyGithubLoginSession? = nil,
         failure: PickyGithubFailure? = nil,
         throttledUntil: Date? = nil,
+        throttleMode: PickyGithubThrottleMode? = nil,
+        accountChanged: PickyGithubAccountChange? = nil,
         watching: Bool = true
     ) -> PickyGithubConnectorUpdate {
         PickyGithubConnectorUpdate(
             revision: 1, state: state, login: login, tool: tool, install: install,
-            loginSession: session, failure: failure, throttledUntil: throttledUntil, watching: watching
+            loginSession: session, failure: failure, throttledUntil: throttledUntil, throttleMode: throttleMode,
+            accountChanged: accountChanged, watching: watching
         )
     }
 
@@ -185,6 +188,23 @@ struct PickyHubGithubCardPresentationTests {
         #expect(during.statusLine?.tone == .neutral)
         #expect(during.statusLine?.message.contains("8:10") == true, "the time the Host looks again, in the given time zone")
         #expect(after.statusLine == nil)
+    }
+
+    @Test func theCardSaysWhetherChecksAreSlowerOrStoppedAndShowsTheNewAccountOnce() {
+        let until = now.addingTimeInterval(600)
+        let slow = make(update(.connected, login: "octocat", throttledUntil: until, throttleMode: .slow))
+        let stopped = make(update(.connected, login: "octocat", throttledUntil: until, throttleMode: .stopped))
+        let older = make(update(.connected, login: "octocat", throttledUntil: until))
+        #expect(slow.statusLine?.message != stopped.statusLine?.message)
+        #expect(stopped.statusLine?.message.contains("8:10") == true)
+        // A Host that does not say which is read as the slower one.
+        #expect(older.statusLine?.message == slow.statusLine?.message)
+
+        let changed = make(update(.connected, login: "orbitlab-dev", throttledUntil: until, throttleMode: .stopped, accountChanged: .init(from: "Jonghakseo", to: "orbitlab-dev")))
+        #expect(changed.statusLine?.message.contains("@Jonghakseo") == true && changed.statusLine?.message.contains("@orbitlab-dev") == true)
+        // A refused command is more urgent than a notice about the account.
+        let refused = make(update(.connected, login: "orbitlab-dev", accountChanged: .init(from: "a", to: "b")), commandError: .busy)
+        #expect(refused.statusLine?.message == PickyGithubCardPresentation.message(for: .busy))
     }
 
     @Test func eachFailureCodeGetsItsOwnSentenceExceptTheTwoVerificationOnes() {

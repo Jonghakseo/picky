@@ -90,8 +90,8 @@ struct PickyGithubPullRequestChipView: View {
         .lineLimit(1)
         // Light keeps the tint at 5%: the fg-grade state colors sit near the 4.5:1 AA floor on white, so a 10% tint
         // would drag them under it. Dark has more headroom and keeps the 10% tint for chip legibility.
-        .padding(.horizontal, 5)
-        .padding(.vertical, 2)
+        .padding(.horizontal, 5) // design-token-exception: the chip keeps the 5 x 2 geometry it shares with the link badges, so the context line does not shift
+        .padding(.vertical, 2) // design-token-exception: same 5 x 2 geometry as the link badges
         .background(Capsule().fill(stateColor.opacity(colorScheme == .dark ? 0.10 : 0.05)))
         .overlay(Capsule().stroke(stateColor.opacity(0.32), lineWidth: 0.5))
         .overlay(alignment: .topTrailing) {

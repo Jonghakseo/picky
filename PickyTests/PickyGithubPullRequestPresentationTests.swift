@@ -22,10 +22,12 @@ struct PickyGithubPullRequestPresentationTests {
         action: PickyGithubActionState = .idle,
         requestedAgain: Set<String> = [],
         laterAt: Date? = nil,
+        handOffFailure: String? = nil,
         watching: Bool = true
     ) -> PickyGithubPopoverPresentation {
         PickyGithubPopoverPresentation.make(summary, inputs: .init(
-            detail: detail, action: action, requestedAgain: requestedAgain, laterActivityAt: laterAt, watching: watching, now: F.now
+            detail: detail, action: action, requestedAgain: requestedAgain, laterActivityAt: laterAt, handOffFailure: handOffFailure,
+            watching: watching, now: F.now
         ))
     }
 
@@ -130,14 +132,71 @@ struct PickyGithubPullRequestPresentationTests {
         #expect(popover(trying).event?.mode == .queued)
     }
 
-    @Test func theBoxIsHiddenWhileTheCardsSwitchIsOffAndAfterLaterUntilSomethingNewComes() {
-        let activity = F.activity()
+    @Test func aFinishedPullRequestIsNeverToldToThePickleOnItsOwn() {
+        // Merging or closing ends auto-management on the Host: "곧 알려요" would promise a hand-off that never comes.
+        for state in [PickyGithubPullRequestState.merged, .closed] {
+            let summary = F.summary(state: state, autoManage: true, activity: F.activity(.comment, reviews: 0, comments: 1, handling: .none))
+            #expect(popover(summary).event?.mode == .manual)
+            #expect(popover(summary).canHandOff)
+            // "고쳐요" speaks of this PR as open: no such line under a finished one.
+            #expect(popover(summary).event?.showsHandOffCaption == false)
+        }
+        #expect(popover(F.summary(activity: F.activity())).event?.showsHandOffCaption == true)
+    }
+
+    @Test func theBoxIsHiddenWhileTheCardsSwitchIsOffAndShrinksToOneLineAfterLater() {
+        let activity = F.activity(.review, actor: "lee-lead", reviews: 2, comments: 5)
         let summary = F.summary(activity: activity)
         #expect(popover(summary, watching: false).event == nil)
-        #expect(popover(summary, laterAt: activity.at).event == nil)
-        // Another activity arrives after the user chose 나중에 for the earlier one.
+        // 나중에 keeps one line and the hand-off button: the blue dot stays until the user hands it over or opens GitHub.
+        let later = popover(summary, laterAt: activity.at)
+        #expect(later.event?.mode == .collapsed && later.canHandOff)
+        #expect(later.event?.title.contains("@lee-lead") == true)
+        #expect(later.event?.detail == "")
+        #expect(PickyGithubChipPresentation.make(summary, watching: true).hasUnreadActivity)
+        // Another activity arrives after the user chose 나중에 for the earlier one: the whole box is back.
         let newer = F.summary(activity: F.activity(at: activity.at.addingTimeInterval(300)))
-        #expect(popover(newer, laterAt: activity.at).event != nil)
+        #expect(popover(newer, laterAt: activity.at).event?.mode == .manual)
+        // Once the Pickle is told or working, the usual box shows whatever was chosen before.
+        let queued = F.summary(autoManage: true, activity: activity)
+        #expect(popover(queued, laterAt: activity.at).event?.mode == .queued)
+    }
+
+    @Test func aRefusedHandOffShowsTheHostsWordsInTheBoxThatOffersIt() {
+        let summary = F.summary(activity: F.activity())
+        let refused = popover(summary, handOffFailure: "The Pickle could not be reached: timed out.")
+        #expect(refused.event?.handOffFailure?.detail == "The Pickle could not be reached: timed out.")
+        // No reason (the command never left the app) still says something the user can act on.
+        let silent = popover(summary, handOffFailure: " ")
+        #expect(silent.event?.handOffFailure?.detail == L10n.t("hud.github.pr.failed.handOff.unknown"))
+        #expect(popover(summary).event?.handOffFailure == nil)
+        // The collapsed line keeps its button, and so its failure.
+        #expect(popover(summary, laterAt: summary.activity?.at, handOffFailure: "x").event?.handOffFailure != nil)
+    }
+
+    @Test func aPullRequestTheAccountCannotSeeShowsOneLineAndNoStaleSections() {
+        let summary = F.summary(
+            reviewDecision: .changesRequested, unresolved: 2, threadsTotal: 3, ci: F.ci(.failing, total: 3, passed: 2, failing: 1),
+            mergeState: .clean, autoManage: true, activity: F.activity(), unreadable: true
+        )
+        let presentation = popover(summary)
+        #expect(presentation.unreadableNotice != nil)
+        #expect(!presentation.showsPullRequestSections && presentation.event == nil && !presentation.canHandOff)
+        #expect(presentation.mergeArea == .none && presentation.threads == nil && presentation.ci == nil && presentation.reviewers.isEmpty)
+        #expect(!presentation.showsFollow)
+        // The chip keeps the number and the state, and none of the old glyphs or the new-activity dot.
+        let chip = PickyGithubChipPresentation.make(summary, watching: true)
+        #expect(chip.review == .none && chip.ci == .none && chip.unresolvedThreads == 0 && !chip.hasUnreadActivity)
+        #expect(popover(F.summary()).unreadableNotice == nil && popover(F.summary()).showsFollow)
+    }
+
+    @Test func theScrollingMiddleFollowsTheScreenAndFallsBackToAConstant() {
+        #expect(PickyGithubPopoverLayout.scrollMaxHeight(visibleHeight: nil) == PickyGithubPopoverLayout.fallbackScrollMaxHeight)
+        #expect(PickyGithubPopoverLayout.scrollMaxHeight(visibleHeight: 0) == PickyGithubPopoverLayout.fallbackScrollMaxHeight)
+        let laptop = PickyGithubPopoverLayout.scrollMaxHeight(visibleHeight: 800)
+        #expect(laptop < 800 && laptop > PickyGithubPopoverLayout.minimumScrollHeight)
+        #expect(PickyGithubPopoverLayout.scrollMaxHeight(visibleHeight: 1_400) > laptop)
+        #expect(PickyGithubPopoverLayout.scrollMaxHeight(visibleHeight: 300) == PickyGithubPopoverLayout.minimumScrollHeight)
     }
 
     // MARK: Merge area
@@ -169,7 +228,25 @@ struct PickyGithubPullRequestPresentationTests {
     }
 
     @Test func whenTheBaseMovedUpdatingIsThePrimaryAction() {
-        guard case .updateBranch = popover(F.summary(mergeState: .behind)).mergeArea else { Issue.record("expected updateBranch"); return }
+        guard case .updateBranch(_, let isPrimary) = popover(F.summary(mergeState: .behind)).mergeArea else { Issue.record("expected updateBranch"); return }
+        #expect(isPrimary)
+    }
+
+    @Test func whileTheActivityBoxOffersTheHandOffTheMergeAndUpdateButtonsStepDown() {
+        func primary(_ summary: PickyGithubPullRequestSummary, laterAt: Date? = nil) -> Bool? {
+            switch popover(summary, laterAt: laterAt).mergeArea {
+            case .merge(_, let isPrimary), .updateBranch(_, let isPrimary): isPrimary
+            default: nil
+            }
+        }
+        let activity = F.activity()
+        // One primary per state: the box's "Pickle에게 맡기기" is it, whether the box is open or collapsed to one line.
+        #expect(primary(F.summary(mergeState: .clean, activity: activity)) == false)
+        #expect(primary(F.summary(mergeState: .clean, activity: activity), laterAt: activity.at) == false)
+        #expect(primary(F.summary(mergeState: .behind, activity: activity)) == false)
+        // The box with nothing to press (the Pickle is on it) leaves the merge button primary.
+        #expect(primary(F.summary(mergeState: .clean, activity: F.activity(handling: .asking))) == true)
+        #expect(primary(F.summary(mergeState: .clean)) == true)
     }
 
     @Test func autoMergeIsOfferedOnlyWhereTheRepositoryAllowsItAndRequiredConditionsAreMissing() {
@@ -232,6 +309,20 @@ struct PickyGithubPullRequestPresentationTests {
         #expect(popover(summary).working == nil)
         let failed = popover(summary, action: .failed(.merge, message: "Pull request is not mergeable: the base branch policy prohibits the merge."))
         #expect(failed.failure?.detail == "Pull request is not mergeable: the base branch policy prohibits the merge.")
+    }
+
+    @Test func aCIRowIsOneSpokenLineWithItsStateAndNameAndSaysWhenItOpensAPage() {
+        let summary = F.summary(unresolved: 0, ci: F.ci(.failing, total: 3, passed: 1, failing: 1, running: 1))
+        let detail = F.detail(sessionID: "s", for: summary, ciJobs: [
+            PickyGithubCIJob(name: "lint", state: .failing, url: URL(string: "https://github.com/orbitlab/api/actions/runs/1")),
+            PickyGithubCIJob(name: "e2e", state: .running, url: nil),
+        ], passedCount: 1)
+        let rows = popover(summary, detail: detail).ci?.rows ?? []
+        #expect(rows.map(\.kind) == [.failing, .running, .passed])
+        #expect(rows[0].accessibilityLabel.contains("lint") && rows[0].accessibilityLabel.contains(L10n.t("hud.github.pr.ci.failing")))
+        #expect(rows[1].accessibilityLabel.contains("e2e") && rows[1].accessibilityLabel.contains(L10n.t("hud.github.pr.ci.running")))
+        #expect(rows[0].accessibilityHint != nil && rows[1].accessibilityHint == nil)
+        #expect(rows[2].accessibilityLabel == rows[2].title)
     }
 
     @Test func aMovedHeadGetsTheTextTheUserCanActOnAndAMissingReasonSaysSo() {
@@ -333,6 +424,18 @@ struct PickyGithubPullRequestPresentationTests {
     }
 
     // MARK: Hub card rows
+
+    @Test func aPullRequestTheAccountCannotSeeSaysSoOnItsHubRowAndANewActivityIsSpokenToo() {
+        let hidden = PickyHubGithubFollowedRow.status(F.summary(reviewDecision: .approved, activity: F.activity(), unreadable: true), hasUnreadActivity: false)
+        #expect(hidden.symbol == "eye.slash" && hidden.tone == .warning)
+        #expect(hidden != PickyHubGithubFollowedRow.status(F.summary(reviewDecision: .approved), hasUnreadActivity: false))
+
+        let summary = F.summary(activity: F.activity())
+        let unread = PickyHubGithubFollowedRow.make(.init(sessionID: "s", summary: summary, hasUnreadActivity: true), pickleTitle: "결제 Pickle")
+        let quiet = PickyHubGithubFollowedRow.make(.init(sessionID: "s", summary: summary, hasUnreadActivity: false), pickleTitle: "결제 Pickle")
+        #expect(unread.accessibilityLabel.hasSuffix(L10n.t("hud.github.pr.activity.new")))
+        #expect(!quiet.accessibilityLabel.contains(L10n.t("hud.github.pr.activity.new")))
+    }
 
     @Test func aFollowedRowSaysWhatNeedsTheUserFirst() {
         func text(_ summary: PickyGithubPullRequestSummary, unread: Bool = false) -> PickyHubGithubFollowedRow.Status {

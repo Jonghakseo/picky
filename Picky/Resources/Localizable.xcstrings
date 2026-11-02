@@ -50737,13 +50737,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Services like GitHub and Linear that offer an MCP server can be added yourself."
+            "value": "Services like Linear and Sentry that offer an MCP server can be added yourself."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "GitHub, Linear처럼 MCP 서버를 제공하는 서비스는 직접 추가할 수 있어요."
+            "value": "Linear, Sentry처럼 MCP 서버를 제공하는 서비스는 직접 추가할 수 있어요."
           }
         }
       }
@@ -51591,7 +51591,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "gh 로그인으로 연결 · 브라우저에서 로그인"
+            "value": "gh로 연결 · 브라우저에서 로그인"
           }
         }
       }
@@ -51713,13 +51713,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This Mac has no GitHub tool (gh). Set up downloads GitHub's official build (about 14 MB) for Picky to use."
+            "value": "This Mac has no GitHub tool (gh). Set up GitHub downloads GitHub's official build (about 14 MB) for Picky to use."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 Mac에 GitHub 도구(gh)가 없어요. 준비하기를 누르면 GitHub 공식 배포본(약 14MB)을 받아 Picky에서 써요."
+            "value": "이 Mac에 GitHub 도구(gh)가 없어요. GitHub 준비하기를 누르면 GitHub 공식 배포본(약 14MB)을 받아 Picky에서 써요."
           }
         }
       }
@@ -51745,13 +51745,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "@%@ can't read PRs in private repositories yet. Add permission opens the browser for one more approval."
+            "value": "@%@ needs one more permission. It lets Picky read PRs in private repositories and run merge and branch update from the PR popover. Add permission opens the browser for one more approval."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "@%@ 계정에 비공개 저장소의 PR을 읽을 권한이 없어요. 권한 추가를 누르면 브라우저에서 한 번 더 승인해요."
+            "value": "@%@ 계정에 저장소 권한이 더 필요해요. Picky가 비공개 저장소의 PR을 읽고 팝오버에서 병합·브랜치 최신화를 하는 데 쓰는 권한이에요. 권한 추가를 누르면 브라우저에서 한 번 더 승인해요."
           }
         }
       }
@@ -51761,13 +51761,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This account can't read PRs in private repositories yet. Add permission opens the browser for one more approval."
+            "value": "This account needs one more permission. It lets Picky read PRs in private repositories and run merge and branch update from the PR popover. Add permission opens the browser for one more approval."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 계정에 비공개 저장소의 PR을 읽을 권한이 없어요. 권한 추가를 누르면 브라우저에서 한 번 더 승인해요."
+            "value": "저장소 권한이 더 필요해요. Picky가 비공개 저장소의 PR을 읽고 팝오버에서 병합·브랜치 최신화를 하는 데 쓰는 권한이에요. 권한 추가를 누르면 브라우저에서 한 번 더 승인해요."
           }
         }
       }
@@ -51784,6 +51784,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "GitHub 요청 한도에 가까워서 확인을 늦추고 있어요 · %@에 다시 확인해요"
+          }
+        }
+      }
+    },
+    "hub.github.status.throttled.stopped": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub's request limit is used up, so automatic checks stopped · Resumes at %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub 요청 한도를 다 써서 자동 확인을 멈췄어요 · %@에 다시 시작해요"
+          }
+        }
+      }
+    },
+    "hub.github.status.accountChanged": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The gh account changed from @%1$@ to @%2$@. Picky now checks PRs with this account."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gh 계정이 @%1$@에서 @%2$@로 바뀌었어요. 이제 이 계정으로 PR을 확인해요."
           }
         }
       }
@@ -52135,7 +52167,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 Mac에서는 GitHub 도구를 받을 수 없어요. gh를 직접 설치하면 Picky가 찾아서 써요."
+            "value": "Picky가 이 Mac용 GitHub 도구를 받을 수 없어요. gh를 직접 설치하면 Picky가 찾아서 써요."
           }
         }
       }
@@ -52225,7 +52257,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "It stopped because the approval didn't happen within 5 minutes. Try again."
+            "value": "Sign-in stopped because it wasn't approved within 5 minutes. Try again."
           }
         },
         "ko": {
@@ -54050,13 +54082,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show %lld more"
+            "value": "Show %lld more on GitHub"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld개 더 보기"
+            "value": "GitHub에서 %lld개 더 보기"
           }
         }
       }
@@ -54100,7 +54132,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "답글 %lld"
+            "value": "답글 %lld개"
           }
         }
       }
@@ -54169,6 +54201,22 @@
         }
       }
     },
+    "hud.github.pr.ci.row.accessibility": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, %2$@"
+          }
+        }
+      }
+    },
     "hud.github.pr.event.later": {
       "localizations": {
         "en": {
@@ -54201,6 +54249,22 @@
         }
       }
     },
+    "hud.github.pr.event.handOff.caption": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Pickle reads the review and fixes it inside this PR. It is told not to merge or close the PR."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pickle이 리뷰를 읽고 이 PR 안에서 고쳐요. 병합·PR 닫기는 하지 않도록 지시해요."
+          }
+        }
+      }
+    },
     "hud.github.pr.event.queued": {
       "localizations": {
         "en": {
@@ -54228,7 +54292,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle이 확인하고 있어요. 대응 방법을 정하면 카드에서 물어봐요."
+            "value": "Pickle이 확인하고 있어요. 어떻게 대응할지 카드에서 물어봐요."
           }
         }
       }
@@ -54366,13 +54430,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tried to fix CI %lld times, but it still fails"
+            "value": "The same CI job failed %lld times in a row"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "CI 고치기를 %lld번 시도했지만 아직 실패해요"
+            "value": "같은 CI가 %lld번 연속 실패했어요"
           }
         }
       }
@@ -54621,6 +54685,22 @@
         }
       }
     },
+    "hud.github.pr.merge.methodMenu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose merge method"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "병합 방식 고르기"
+          }
+        }
+      }
+    },
     "hud.github.pr.merge.method.rebase": {
       "localizations": {
         "en": {
@@ -54861,6 +54941,22 @@
         }
       }
     },
+    "hud.github.pr.autoMerge.confirm.commit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turning it on at commit %@."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "켤 때의 커밋은 %@예요."
+          }
+        }
+      }
+    },
     "hud.github.pr.update": {
       "localizations": {
         "en": {
@@ -54889,6 +54985,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "리베이스로 최신화"
+          }
+        }
+      }
+    },
+    "hud.github.pr.update.methodMenu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose update method"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최신화 방식 고르기"
           }
         }
       }
@@ -55049,6 +55161,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "자동 병합을 끄지 못했어요"
+          }
+        }
+      }
+    },
+    "hud.github.pr.failed.handOff": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't hand it to the Pickle"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pickle에게 맡기지 못했어요"
+          }
+        }
+      }
+    },
+    "hud.github.pr.failed.handOff.unknown": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The request wasn't sent. Try again in a moment."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "요청을 보내지 못했어요. 잠시 뒤 다시 눌러 주세요."
           }
         }
       }
@@ -55218,13 +55362,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Pickle fixes it, commits, pushes, and requests review again. It never merges."
+            "value": "The Pickle fixes it, commits, pushes, and requests review again. It is told not to merge or close the PR."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle이 고치고 커밋·push한 뒤 리뷰를 다시 요청해요. 병합은 하지 않아요."
+            "value": "Pickle이 고치고 커밋·push한 뒤 리뷰를 다시 요청해요. 병합·PR 닫기는 하지 않도록 지시해요."
           }
         }
       }
@@ -55282,13 +55426,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Turn back on"
+            "value": "Resume"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다시 켜기"
+            "value": "다시 시작"
           }
         }
       }
@@ -55405,6 +55549,22 @@
         }
       }
     },
+    "hud.github.pr.relink.failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't link it again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 연결하지 못했어요."
+          }
+        }
+      }
+    },
     "hud.github.pr.relink.accessibility": {
       "localizations": {
         "en": {
@@ -55433,6 +55593,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "PR #%lld 연결을 끊었어요"
+          }
+        }
+      }
+    },
+    "hud.github.pr.unreadable.notice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The account signed in now can't see this PR."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 연결된 계정으로는 이 PR을 볼 수 없어요."
           }
         }
       }
@@ -55497,62 +55673,6 @@
         }
       }
     },
-    "hub.github.followed.reviews": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld review"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld reviews"
-                }
-              }
-            }
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "리뷰 %lld개"
-          }
-        }
-      }
-    },
-    "hub.github.followed.comments": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld comment"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld comments"
-                }
-              }
-            }
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "코멘트 %lld개"
-          }
-        }
-      }
-    },
     "hub.github.followed.row.accessibility": {
       "localizations": {
         "en": {
@@ -55581,6 +55701,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "누르면 이 Pickle을 열어요"
+          }
+        }
+      }
+    },
+    "hub.github.followed.unreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't see it"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "볼 수 없어요"
           }
         }
       }

@@ -215,7 +215,37 @@ struct PickyHubGithubCardContent: View {
     }
 
     private func followedRow(_ row: PickyHubGithubFollowedRow) -> some View {
-        Button(action: { onOpenPickle(row.sessionID) }) {
+        PickyHubGithubFollowedRowButton(row: row) { onOpenPickle(row.sessionID) }
+    }
+
+    private var actions: some View {
+        PickyHubWrappingHStack(spacing: PickyHubTheme.Spacing.related) {
+            ForEach(presentation.actions, id: \.action.titleKey) { button in
+                PickyHubButton(
+                    title: button.action.titleKey,
+                    role: button.action.role,
+                    systemImage: button.action.systemImage,
+                    isBusy: button.isBusy,
+                    isEnabled: button.isEnabled && !button.isBusy,
+                    action: { onAction(button.action) }
+                )
+                .accessibilityLabel(Text(L10n.t("hub.connectors.action.accessibility", Self.title, L10n.t(button.action.titleKey))))
+            }
+        }
+    }
+}
+
+/// One row of the followed list. Pressing it opens the Pickle; the row answers the pointer and the keyboard like the other pressable
+/// rows of this page (press style, a border in the action color while hovered, a focus ring).
+private struct PickyHubGithubFollowedRowButton: View {
+    let row: PickyHubGithubFollowedRow
+    let action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isHovering = false
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        Button(action: action) {
             HStack(alignment: .center, spacing: 8) {
                 Image(systemName: "arrow.triangle.pull")
                     .pickyFont(size: 12, weight: .regular)
@@ -252,12 +282,19 @@ struct PickyHubGithubCardContent: View {
             .padding(.vertical, DS.Spacing.space2)
             .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(PickyHubTheme.Colors.canvas))
-            .overlay(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).stroke(PickyHubTheme.Colors.borderSoft, lineWidth: 1))
+            .overlay(
+                RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)
+                    .stroke(isHovering ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.borderSoft, lineWidth: 1)
+            )
             .contentShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PickyHubPressStyle())
+        .focused($isFocused)
+        .pickyHubFocusRing(isFocused: isFocused, cornerRadius: PickyHubTheme.Radius.control)
+        .onHover { isHovering = $0 }
+        .animation(reduceMotion ? nil : PickyHubTheme.Motion.hover, value: isHovering)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(L10n.t("hub.github.followed.row.accessibility", Int64(row.number), row.title, row.detail, row.status.text))
+        .accessibilityLabel(row.accessibilityLabel)
         .accessibilityHint(L10n.t("hub.github.followed.row.hint"))
     }
 
@@ -266,22 +303,6 @@ struct PickyHubGithubCardContent: View {
         case .neutral: PickyHubTheme.Colors.textTertiary
         case .warning: PickyHubTheme.Colors.warning
         case .success: PickyHubTheme.Colors.success
-        }
-    }
-
-    private var actions: some View {
-        PickyHubWrappingHStack(spacing: PickyHubTheme.Spacing.related) {
-            ForEach(presentation.actions, id: \.action.titleKey) { button in
-                PickyHubButton(
-                    title: button.action.titleKey,
-                    role: button.action.role,
-                    systemImage: button.action.systemImage,
-                    isBusy: button.isBusy,
-                    isEnabled: button.isEnabled && !button.isBusy,
-                    action: { onAction(button.action) }
-                )
-                .accessibilityLabel(Text(L10n.t("hub.connectors.action.accessibility", Self.title, L10n.t(button.action.titleKey))))
-            }
         }
     }
 }

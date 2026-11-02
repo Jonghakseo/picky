@@ -11,6 +11,7 @@
 //  CI running is `info`, failures are `destructiveText`; Action Blue marks buttons and links only. One primary button per state.
 //
 
+import AppKit
 import SwiftUI
 
 // MARK: - Bound to the model and the store
@@ -21,14 +22,18 @@ struct PickyGithubPullRequestPopover: View {
     /// Shows the Pickle's conversation ("대화 보기") and closes the popover.
     let onShowConversation: () -> Void
     let onDismiss: () -> Void
+    /// The height of the screen the popover is on, once the popover's window knows it.
+    @State private var visibleScreenHeight: CGFloat?
 
     var body: some View {
         if let summary = model.primary {
             PickyGithubPopoverContent(
                 summary: summary,
                 presentation: PickyGithubPopoverPresentation.make(summary, inputs: model.popoverInputs),
-                actions: actions(for: summary)
+                actions: actions(for: summary),
+                scrollMaxHeight: PickyGithubPopoverLayout.scrollMaxHeight(visibleHeight: visibleScreenHeight)
             )
+            .background(PickyGithubPopoverScreenReader(visibleHeight: $visibleScreenHeight))
         }
     }
 
@@ -50,6 +55,33 @@ struct PickyGithubPullRequestPopover: View {
             openJob: { store.open($0, as: .ciJob) },
             unlink: { store.unlink(sessionID: sessionID, summary: summary); onDismiss() }
         )
+    }
+}
+
+/// Reads the visible height of the screen its window is on. Draws nothing and takes no clicks.
+private struct PickyGithubPopoverScreenReader: NSViewRepresentable {
+    @Binding var visibleHeight: CGFloat?
+
+    func makeNSView(context: Context) -> ScreenReadingView {
+        let view = ScreenReadingView()
+        view.onScreen = { height in
+            // A popover opening is no moment to change the view that is being measured: the next turn of the run loop is.
+            DispatchQueue.main.async { if visibleHeight != height { visibleHeight = height } }
+        }
+        return view
+    }
+
+    func updateNSView(_ view: ScreenReadingView, context: Context) {}
+
+    final class ScreenReadingView: NSView {
+        var onScreen: ((CGFloat?) -> Void)?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            onScreen?(window?.screen?.visibleFrame.height)
+        }
     }
 }
 
@@ -80,6 +112,8 @@ struct PickyGithubPopoverContent: View {
     var actions = PickyGithubPopoverActions()
     /// The inline confirmation the render gallery starts in. Production starts with none.
     var initialConfirm: Confirm? = nil
+    /// The sections between the header and the footer scroll when they are taller than this. `.infinity` draws them in full.
+    var scrollMaxHeight: CGFloat = PickyGithubPopoverLayout.fallbackScrollMaxHeight
 
     /// The merge area's inline confirmation: the same place asks once more before anything reaches GitHub. A merge or an auto-merge
     /// keeps the commit that was shown when the box opened; that commit is what is shown in the box and what is sent.
@@ -99,24 +133,21 @@ struct PickyGithubPopoverContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Spacing.space3) {
             header
+            if let notice = presentation.unreadableNotice { unreadableLine(notice) }
             if let event = presentation.event { eventBox(event) }
-            if presentation.showsPullRequestSections {
-                divider
-                reviewsSection
-                if let threads = presentation.threads {
-                    divider
-                    threadsSection(threads)
+            if hasScrollingSections {
+                if scrollMaxHeight.isFinite {
+                    // Reviews, threads, CI, merge, and auto-management scroll; the header, the box above, and the footer do not.
+                    ScrollView(.vertical) {
+                        scrollingSections
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(maxHeight: scrollMaxHeight)
+                } else {
+                    // No limit (an offscreen render of every section): nothing to scroll.
+                    scrollingSections
                 }
-                if let ci = presentation.ci {
-                    divider
-                    ciSection(ci)
-                }
-                divider
-                mergeSection
-            }
-            if confirm == nil {
-                divider
-                followSection
             }
             divider
             footer
@@ -134,6 +165,49 @@ struct PickyGithubPopoverContent: View {
         }
     }
 
+    private var showsFollowSection: Bool { confirm == nil && presentation.showsFollow }
+
+    private var hasScrollingSections: Bool { presentation.showsPullRequestSections || showsFollowSection }
+
+    private var scrollingSections: some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.space3) {
+            if presentation.showsPullRequestSections {
+                divider
+                reviewsSection
+                if let threads = presentation.threads {
+                    divider
+                    threadsSection(threads)
+                }
+                if let ci = presentation.ci {
+                    divider
+                    ciSection(ci)
+                }
+                divider
+                mergeSection
+            }
+            if showsFollowSection {
+                divider
+                followSection
+            }
+        }
+    }
+
+    /// The account that is signed in now cannot see this pull request: one line, and nothing below it is drawn from stale values.
+    private func unreadableLine(_ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.space2) {
+            Image(systemName: "eye.slash")
+                .font(PickyHUDTypography.labelSemibold)
+                .foregroundColor(DS.Colors.warningText)
+                .frame(width: 14)
+                .accessibilityHidden(true)
+            Text(verbatim: text)
+                .font(PickyHUDTypography.status)
+                .foregroundColor(DS.Colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
     private var divider: some View { Rectangle().fill(DS.Colors.borderSubtle).frame(height: 1) }
 
     // MARK: Header
@@ -147,14 +221,17 @@ struct PickyGithubPopoverContent: View {
                 Text(verbatim: presentation.header.title)
                     .font(PickyHUDTypography.supportingSemibold)
                     .foregroundColor(DS.Colors.textPrimary)
+                    .lineLimit(2)
+                    .truncationMode(.tail)
                     .fixedSize(horizontal: false, vertical: true)
+                    .help(presentation.header.title)
             }
             HStack(spacing: DS.Spacing.space2) {
                 Text(L10n.t(stateKey(presentation.header.state)))
                     .font(PickyHUDTypography.metaSemibold)
                     .foregroundColor(presentation.header.state.color)
                     .padding(.horizontal, DS.Spacing.space2)
-                    .padding(.vertical, 1)
+                    .padding(.vertical, DS.Spacing.space1)
                     .background(Capsule().fill(presentation.header.state.color.opacity(0.10)))
                 Text(verbatim: presentation.header.branchLine)
                     .font(PickyHUDTypography.meta)
@@ -179,23 +256,34 @@ struct PickyGithubPopoverContent: View {
 
     private func eventBox(_ event: PickyGithubPopoverPresentation.Event) -> some View {
         VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-            HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.space2) {
-                Circle().fill(DS.Colors.accent).frame(width: 6, height: 6).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: event.title)
-                        .font(PickyHUDTypography.labelSemibold)
-                        .foregroundColor(DS.Colors.textPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(verbatim: event.detail)
+            if event.mode == .collapsed {
+                collapsedLine(event)
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.space2) {
+                    eventDot
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: event.title)
+                            .font(PickyHUDTypography.labelSemibold)
+                            .foregroundColor(DS.Colors.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(verbatim: event.detail)
+                            .font(PickyHUDTypography.status)
+                            .foregroundColor(DS.Colors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            switch event.mode {
+            case .collapsed:
+                EmptyView()
+            case .manual:
+                if event.showsHandOffCaption {
+                    Text(L10n.t("hud.github.pr.event.handOff.caption"))
                         .font(PickyHUDTypography.status)
                         .foregroundColor(DS.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-            }
-            switch event.mode {
-            case .manual:
-                HStack(spacing: DS.Spacing.space2) {
-                    Spacer(minLength: 0)
+                PickyGithubButtonRow {
                     pill("hud.github.pr.event.later", .secondary, action: actions.later)
                     pill("hud.github.pr.event.handOff", .primary, action: actions.handOff)
                 }
@@ -215,10 +303,68 @@ struct PickyGithubPopoverContent: View {
                     textAction("hud.github.pr.event.viewConversation", symbol: nil, action: actions.showConversation)
                 }
             }
+            // Under the button that failed.
+            if let failure = event.handOffFailure { handOffFailureBox(failure) }
         }
         .padding(DS.Spacing.space3)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous).fill(DS.Colors.accentSubtle))
+    }
+
+    private var eventDot: some View {
+        Circle().fill(DS.Colors.accent).frame(width: 6, height: 6).accessibilityHidden(true)
+    }
+
+    /// After 나중에: the one line that says something is new, and the way to hand it over. The button goes under the line when the
+    /// two do not fit side by side.
+    private func collapsedLine(_ event: PickyGithubPopoverPresentation.Event) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: DS.Spacing.space2) {
+                eventDot
+                collapsedText(event).fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 0)
+                pill("hud.github.pr.event.handOff", .primary, action: actions.handOff)
+            }
+            VStack(alignment: .leading, spacing: DS.Spacing.space2) {
+                HStack(alignment: .center, spacing: DS.Spacing.space2) {
+                    eventDot
+                    collapsedText(event)
+                }
+                PickyGithubButtonRow { pill("hud.github.pr.event.handOff", .primary, action: actions.handOff) }
+            }
+        }
+    }
+
+    private func collapsedText(_ event: PickyGithubPopoverPresentation.Event) -> some View {
+        Text(verbatim: event.title)
+            .font(PickyHUDTypography.statusSemibold)
+            .foregroundColor(DS.Colors.textPrimary)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .help(event.title)
+    }
+
+    /// The Host could not pass it to the Pickle. Its words sit in the box, where the button that failed is.
+    private func handOffFailureBox(_ failure: PickyGithubPopoverPresentation.HandOffFailure) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.space2) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(PickyHUDTypography.labelSemibold)
+                .foregroundColor(DS.Colors.destructiveText)
+                .frame(width: 14)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: failure.title)
+                    .font(PickyHUDTypography.labelSemibold)
+                    .foregroundColor(DS.Colors.textPrimary)
+                Text(verbatim: failure.detail)
+                    .font(PickyHUDTypography.status)
+                    .foregroundColor(DS.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: Sections
@@ -256,6 +402,8 @@ struct PickyGithubPopoverContent: View {
         }
     }
 
+    /// First line: the person and where their review stands. A reviewer who can be asked again gets the button on a second line,
+    /// beside the note that new commits came, so a larger font or a long name never squeezes the button into letters.
     private func reviewerRow(_ row: PickyGithubPopoverPresentation.ReviewerRow) -> some View {
         let pending = row.request == .requested || row.request == .requestedNow || row.request == .sending
         let verdictColor = reviewColor(row.verdict)
@@ -266,43 +414,57 @@ struct PickyGithubPopoverContent: View {
                 .frame(width: 14)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: "@\(row.login)")
-                    .font(PickyHUDTypography.labelMedium)
-                    .foregroundColor(DS.Colors.textPrimary)
-                if row.notesNewCommits {
-                    Text(L10n.t("hud.github.pr.reviews.newCommits"))
-                        .font(PickyHUDTypography.meta)
-                        .foregroundColor(DS.Colors.textTertiary)
+                HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.space2) {
+                    Text(verbatim: "@\(row.login)")
+                        .font(PickyHUDTypography.labelMedium)
+                        .foregroundColor(DS.Colors.textPrimary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 0)
+                    reviewerStatus(row, verdictColor: verdictColor)
                 }
-            }
-            Spacer(minLength: 0)
-            switch row.request {
-            case .canRequestAgain:
-                if let verdict = row.verdict {
-                    Text(PickyGithubPopoverPresentation.reviewerStatusLabel(verdict))
-                        .font(PickyHUDTypography.statusMedium)
-                        .foregroundColor(verdictColor)
-                }
-                compactButton("hud.github.pr.reviews.requestAgain", symbol: "arrow.clockwise") { actions.requestReview(row.login) }
-            case .requestedNow:
-                Text(L10n.t("hud.github.pr.reviews.requestedNow"))
-                    .font(PickyHUDTypography.statusMedium)
-                    .foregroundColor(DS.Colors.textSecondary)
-            case .sending:
-                ProgressView().controlSize(.mini)
-            case .requested:
-                Text(L10n.t("hud.github.pr.reviews.requested"))
-                    .font(PickyHUDTypography.statusMedium)
-                    .foregroundColor(DS.Colors.textTertiary)
-            case .none:
-                if let verdict = row.verdict {
-                    Text(PickyGithubPopoverPresentation.reviewerStatusLabel(verdict))
-                        .font(PickyHUDTypography.statusMedium)
-                        .foregroundColor(verdictColor)
+                if row.notesNewCommits || row.request == .canRequestAgain {
+                    HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.space2) {
+                        if row.notesNewCommits {
+                            Text(L10n.t("hud.github.pr.reviews.newCommits"))
+                                .font(PickyHUDTypography.meta)
+                                .foregroundColor(DS.Colors.textTertiary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                        if row.request == .canRequestAgain {
+                            compactButton("hud.github.pr.reviews.requestAgain", symbol: "arrow.clockwise") { actions.requestReview(row.login) }
+                        }
+                    }
                 }
             }
         }
         .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder
+    private func reviewerStatus(_ row: PickyGithubPopoverPresentation.ReviewerRow, verdictColor: Color) -> some View {
+        switch row.request {
+        case .requestedNow:
+            Text(L10n.t("hud.github.pr.reviews.requestedNow"))
+                .font(PickyHUDTypography.statusMedium)
+                .foregroundColor(DS.Colors.textSecondary)
+                .lineLimit(1)
+        case .sending:
+            ProgressView().controlSize(.mini)
+        case .requested:
+            Text(L10n.t("hud.github.pr.reviews.requested"))
+                .font(PickyHUDTypography.statusMedium)
+                .foregroundColor(DS.Colors.textTertiary)
+                .lineLimit(1)
+        case .canRequestAgain, .none:
+            if let verdict = row.verdict {
+                Text(PickyGithubPopoverPresentation.reviewerStatusLabel(verdict))
+                    .font(PickyHUDTypography.statusMedium)
+                    .foregroundColor(verdictColor)
+                    .lineLimit(1)
+            }
+        }
     }
 
     private func reviewSymbol(_ verdict: PickyGithubReviewVerdict?) -> String {
@@ -333,7 +495,7 @@ struct PickyGithubPopoverContent: View {
         ) {
             ForEach(threads.rows) { threadRow($0) }
             if threads.moreCount > 0 {
-                textAction(nil, verbatim: L10n.t("hud.github.pr.threads.more", Int64(threads.moreCount)), symbol: nil) { actions.open(summary.url) }
+                textAction(nil, verbatim: L10n.t("hud.github.pr.threads.more", Int64(threads.moreCount)), symbol: "arrow.up.right") { actions.open(summary.url) }
             }
         }
     }
@@ -431,8 +593,13 @@ struct PickyGithubPopoverContent: View {
             Button(action: { actions.openJob(url) }) { content.contentShape(Rectangle()) }
                 .buttonStyle(.plain)
                 .hoverAffordance()
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(row.accessibilityLabel)
+                .accessibilityHint(row.accessibilityHint ?? "")
         } else {
             content
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(row.accessibilityLabel)
         }
     }
 
@@ -517,8 +684,7 @@ struct PickyGithubPopoverContent: View {
             if case .merge(let method, let pinnedHead)? = confirm {
                 mergeQuestion(method: method, pinnedHead: pinnedHead, methods: methods, isAuto: false)
             } else {
-                HStack(spacing: DS.Spacing.space2) {
-                    Spacer(minLength: 0)
+                PickyGithubButtonRow {
                     mergeSplitButton(methods, primary: isPrimary, enabled: true) { confirm = .merge($0, headSha: summary.headSha) }
                 }
             }
@@ -527,8 +693,7 @@ struct PickyGithubPopoverContent: View {
             if case .autoMerge(let method, let pinnedHead)? = confirm {
                 mergeQuestion(method: method, pinnedHead: pinnedHead, methods: methods, isAuto: true)
             } else {
-                HStack(spacing: DS.Spacing.space2) {
-                    Spacer(minLength: 0)
+                PickyGithubButtonRow {
                     if offersAutoMerge {
                         pill("hud.github.pr.autoMerge.enable", .secondary) { confirm = .autoMerge(selectedMethod(methods), headSha: summary.headSha) }
                     }
@@ -559,14 +724,13 @@ struct PickyGithubPopoverContent: View {
                 }
             }
 
-        case .updateBranch(let methods):
+        case .updateBranch(let methods, let isPrimary):
             if confirm == .rebaseUpdate {
                 rebaseConfirmBox
             } else {
-                HStack(spacing: DS.Spacing.space2) {
-                    Spacer(minLength: 0)
+                PickyGithubButtonRow {
                     mergeSplitButton(methods, primary: false, enabled: false) { _ in }
-                    updateSplitButton
+                    updateSplitButton(primary: isPrimary)
                 }
             }
         }
@@ -611,7 +775,7 @@ struct PickyGithubPopoverContent: View {
                     .font(PickyHUDTypography.status)
                     .foregroundColor(DS.Colors.textSecondary)
             }
-            Text(L10n.t("hud.github.pr.merge.confirm.commit", PickyGithubPopoverPresentation.shortSha(pinnedHead)))
+            Text(L10n.t(isAuto ? "hud.github.pr.autoMerge.confirm.commit" : "hud.github.pr.merge.confirm.commit", PickyGithubPopoverPresentation.shortSha(pinnedHead)))
                 .font(PickyHUDTypography.status)
                 .foregroundColor(DS.Colors.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -625,10 +789,9 @@ struct PickyGithubPopoverContent: View {
                 .toggleStyle(.checkbox)
                 .controlSize(.small)
             }
-            HStack(spacing: DS.Spacing.space2) {
-                Spacer(minLength: 0)
-                pill("common.cancel", .secondary) { confirm = nil }
-                pillText(isAuto ? L10n.t("hud.github.pr.autoMerge.enable") : PickyGithubPopoverPresentation.methodLabel(method), .primary) {
+            PickyGithubButtonRow {
+                pill("common.cancel", .secondary, shortcut: .cancelAction) { confirm = nil }
+                pillText(isAuto ? L10n.t("hud.github.pr.autoMerge.enable") : PickyGithubPopoverPresentation.methodLabel(method), .primary, shortcut: .defaultAction) {
                     if isAuto { actions.enableAutoMerge(method, pinnedHead) } else { actions.merge(method, deleteOn, pinnedHead) }
                 }
             }
@@ -649,9 +812,8 @@ struct PickyGithubPopoverContent: View {
                 .font(PickyHUDTypography.status)
                 .foregroundColor(DS.Colors.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: DS.Spacing.space2) {
-                Spacer(minLength: 0)
-                pill("common.close", .secondary) { confirm = nil }
+            PickyGithubButtonRow {
+                pill("common.close", .secondary, shortcut: .cancelAction) { confirm = nil }
             }
         }
         .padding(DS.Spacing.space3)
@@ -670,10 +832,9 @@ struct PickyGithubPopoverContent: View {
                 .font(PickyHUDTypography.status)
                 .foregroundColor(DS.Colors.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: DS.Spacing.space2) {
-                Spacer(minLength: 0)
-                pill("common.cancel", .secondary) { confirm = nil }
-                pill("hud.github.pr.update.rebase", .primary) { actions.updateBranch(true) }
+            PickyGithubButtonRow {
+                pill("common.cancel", .secondary, shortcut: .cancelAction) { confirm = nil }
+                pill("hud.github.pr.update.rebase", .primary, shortcut: .defaultAction) { actions.updateBranch(true) }
             }
         }
         .padding(DS.Spacing.space3)
@@ -768,32 +929,47 @@ struct PickyGithubPopoverContent: View {
     // MARK: Footer
 
     private var footer: some View {
-        HStack(spacing: DS.Spacing.space3) {
-            textAction("hud.github.pr.footer.openOnGitHub", symbol: "arrow.up.right", action: actions.openGitHub)
-            Button(action: actions.unlink) {
-                Text(L10n.t("hud.github.pr.footer.unlink"))
-                    .font(PickyHUDTypography.statusSemibold)
-                    .foregroundColor(DS.Colors.textSecondary)
-                    .contentShape(Rectangle())
+        // Side by side when they fit, else the two actions on one line and the time under them.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: DS.Spacing.space3) {
+                footerActions
+                Spacer(minLength: 0)
+                checkedLabel
             }
-            .buttonStyle(.plain)
-            .hoverAffordance()
-            Spacer(minLength: 0)
-            Text(verbatim: presentation.checkedText)
-                .font(PickyHUDTypography.meta)
-                .foregroundColor(DS.Colors.textTertiary)
+            VStack(alignment: .leading, spacing: DS.Spacing.space2) {
+                HStack(spacing: DS.Spacing.space3) { footerActions }
+                checkedLabel
+            }
         }
+    }
+
+    @ViewBuilder private var footerActions: some View {
+        textAction("hud.github.pr.footer.openOnGitHub", symbol: "arrow.up.right", action: actions.openGitHub)
+        Button(action: actions.unlink) {
+            Text(L10n.t("hud.github.pr.footer.unlink"))
+                .font(PickyHUDTypography.statusSemibold)
+                .foregroundColor(DS.Colors.textSecondary)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .hoverAffordance()
+    }
+
+    private var checkedLabel: some View {
+        Text(verbatim: presentation.checkedText)
+            .font(PickyHUDTypography.meta)
+            .foregroundColor(DS.Colors.textTertiary)
     }
 
     // MARK: Buttons
 
     enum PillRole { case primary, secondary }
 
-    private func pill(_ titleKey: String, _ role: PillRole, action: @escaping () -> Void) -> some View {
-        pillText(L10n.t(titleKey), role, action: action)
+    private func pill(_ titleKey: String, _ role: PillRole, shortcut: KeyboardShortcut? = nil, action: @escaping () -> Void) -> some View {
+        pillText(L10n.t(titleKey), role, shortcut: shortcut, action: action)
     }
 
-    private func pillText(_ title: String, _ role: PillRole, action: @escaping () -> Void) -> some View {
+    private func pillText(_ title: String, _ role: PillRole, shortcut: KeyboardShortcut? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(verbatim: title)
                 .font(PickyHUDTypography.labelSemibold)
@@ -806,6 +982,7 @@ struct PickyGithubPopoverContent: View {
         }
         .buttonStyle(.plain)
         .hoverAffordance()
+        .keyboardShortcut(shortcut)
     }
 
     /// The left part runs the shown method (after the confirmation), the chevron picks another one the repository allows.
@@ -820,6 +997,7 @@ struct PickyGithubPopoverContent: View {
             title: PickyGithubPopoverPresentation.methodLabel(method),
             primary: primary,
             enabled: enabled,
+            menuLabel: L10n.t("hud.github.pr.merge.methodMenu"),
             run: { onRun(method) },
             menu: methods.allowed.count > 1 ? methods.allowed.map { allowed in
                 (PickyGithubPopoverPresentation.methodLabel(allowed), { chosenMethod = allowed })
@@ -827,12 +1005,14 @@ struct PickyGithubPopoverContent: View {
         )
     }
 
-    /// Updating is the primary action when the base moved: the merge-commit update runs at once, the rebase asks first.
-    private var updateSplitButton: some View {
+    /// Updating is the primary action when the base moved (unless the activity box has its own primary): the merge-commit update
+    /// runs at once, the rebase asks first.
+    private func updateSplitButton(primary: Bool) -> some View {
         splitButton(
             title: L10n.t("hud.github.pr.update"),
-            primary: true,
+            primary: primary,
             enabled: true,
+            menuLabel: L10n.t("hud.github.pr.update.methodMenu"),
             run: { actions.updateBranch(false) },
             menu: [(L10n.t("hud.github.pr.update.rebase"), { confirm = .rebaseUpdate })]
         )
@@ -842,6 +1022,7 @@ struct PickyGithubPopoverContent: View {
         title: String,
         primary: Bool,
         enabled: Bool,
+        menuLabel: String,
         run: @escaping () -> Void,
         menu: [(String, () -> Void)]
     ) -> some View {
@@ -854,7 +1035,7 @@ struct PickyGithubPopoverContent: View {
                     .padding(.trailing, menu.isEmpty ? DS.Spacing.space3 : DS.Spacing.space2)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PickyGithubSplitPressStyle())
             .disabled(!enabled)
             if !menu.isEmpty {
                 Rectangle().fill(foreground.opacity(0.3)).frame(width: 1, height: 14)
@@ -873,12 +1054,16 @@ struct PickyGithubPopoverContent: View {
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .disabled(!enabled)
+                .help(menuLabel)
+                .accessibilityLabel(menuLabel)
             }
         }
         .foregroundColor(foreground)
         .padding(.vertical, DS.Spacing.space1)
         .background(Capsule().fill(primary ? DS.Colors.accent : DS.Colors.surface1))
         .overlay(Capsule().stroke(primary ? Color.clear : DS.Colors.borderSubtle, lineWidth: 1))
+        // A disabled button answers neither the pointer nor a press: only an enabled one brightens on hover.
+        .hoverAffordance(brightness: enabled ? 0.06 : 0)
         .opacity(enabled ? 1 : 0.45)
     }
 
@@ -886,11 +1071,12 @@ struct PickyGithubPopoverContent: View {
         Button(action: action) {
             HStack(spacing: DS.Spacing.space1) {
                 Image(systemName: symbol).font(PickyHUDTypography.metaSemibold)
-                Text(L10n.t(titleKey)).font(PickyHUDTypography.statusSemibold)
+                Text(L10n.t(titleKey)).font(PickyHUDTypography.statusSemibold).lineLimit(1)
             }
+            .fixedSize()
             .foregroundColor(DS.Colors.accentText)
             .padding(.horizontal, DS.Spacing.space2)
-            .padding(.vertical, 2)
+            .padding(.vertical, DS.Spacing.space1)
             .background(Capsule().stroke(DS.Colors.borderSubtle, lineWidth: 1))
             .contentShape(Capsule())
         }
@@ -909,5 +1095,33 @@ struct PickyGithubPopoverContent: View {
         }
         .buttonStyle(.plain)
         .hoverAffordance()
+    }
+}
+
+/// Buttons right-aligned side by side, or one under the other when they do not fit the width (a larger font, a longer English label).
+private struct PickyGithubButtonRow<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: DS.Spacing.space2) {
+                Spacer(minLength: 0)
+                content()
+            }
+            VStack(alignment: .trailing, spacing: DS.Spacing.space2) {
+                content()
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+    }
+}
+
+/// The press of a split button's left part: a little dimmer while held. A disabled button does not change.
+private struct PickyGithubSplitPressStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(isEnabled && configuration.isPressed ? 0.7 : 1)
     }
 }

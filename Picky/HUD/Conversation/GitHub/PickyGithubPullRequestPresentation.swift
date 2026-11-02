@@ -67,7 +67,8 @@ struct PickyGithubChipPresentation: Equatable {
 
     static func make(_ summary: PickyGithubPullRequestSummary, watching: Bool) -> PickyGithubChipPresentation {
         let state = displayState(of: summary)
-        let isOpenish = state == .open || state == .draft
+        // What an account that cannot see the pull request last read of it is not drawn as if it were current.
+        let isOpenish = (state == .open || state == .draft) && !summary.isUnreadable
         return PickyGithubChipPresentation(
             number: summary.number,
             state: state,
@@ -75,7 +76,7 @@ struct PickyGithubChipPresentation: Equatable {
             unresolvedThreads: isOpenish ? summary.threads.unresolved : 0,
             ci: isOpenish ? ci(of: summary.ci.state) : .none,
             // The Host stops producing new activity while the card's switch is off; a leftover one is not shown either.
-            hasUnreadActivity: watching && summary.activity != nil
+            hasUnreadActivity: watching && !summary.isUnreadable && summary.activity != nil
         )
     }
 
@@ -217,11 +218,26 @@ struct PickyGithubPopoverPresentation: Equatable {
             case queued
             case asking
             case acting
+            /// The user chose 나중에: one line stays, with the hand-off button (the chip's dot stays too, plan 5.3).
+            case collapsed
         }
 
         let title: String
         let detail: String
         let mode: Mode
+        /// The Host could not pass it to the Pickle: its words, in the box that offers the button.
+        let handOffFailure: HandOffFailure?
+        /// The line under a manual box that says what the Pickle does with it. It speaks of fixing inside this PR, so a merged or
+        /// closed one has none.
+        let showsHandOffCaption: Bool
+
+        /// Whether the box offers "Pickle에게 맡기기" as its primary button.
+        var offersHandOff: Bool { mode == .manual || mode == .collapsed }
+    }
+
+    struct HandOffFailure: Equatable {
+        let title: String
+        let detail: String
     }
 
     struct ReviewerRow: Equatable, Identifiable {
@@ -268,6 +284,18 @@ struct PickyGithubPopoverPresentation: Equatable {
         let title: String
         let url: URL?
         var id: String { "\(kind)-\(title)" }
+
+        /// One spoken line for the row: what the job did, then its name ("CI 실패, lint"). A passed row is already a sentence.
+        var accessibilityLabel: String {
+            switch kind {
+            case .failing: L10n.t("hud.github.pr.ci.row.accessibility", L10n.t("hud.github.pr.ci.failing"), title)
+            case .running: L10n.t("hud.github.pr.ci.row.accessibility", L10n.t("hud.github.pr.ci.running"), title)
+            case .passed: title
+            }
+        }
+
+        /// A row with a page says what pressing it does.
+        var accessibilityHint: String? { url == nil ? nil : L10n.t("hud.github.pr.footer.openOnGitHub") }
     }
 
     struct CISection: Equatable {
@@ -299,8 +327,9 @@ struct PickyGithubPopoverPresentation: Equatable {
         /// Merge is out of reach (required reviews or CI are missing); auto-merge may be offered.
         case blocked(MergeMethods, offersAutoMerge: Bool)
         case autoMergeOn(by: String, canDisable: Bool)
-        /// The base moved: updating is the primary action, merge sits disabled beside it.
-        case updateBranch(MergeMethods)
+        /// The base moved: updating is the primary action, merge sits disabled beside it. While the activity box offers its own
+        /// primary button, updating steps down too.
+        case updateBranch(MergeMethods, isPrimary: Bool)
     }
 
     struct Failure: Equatable {
@@ -328,6 +357,9 @@ struct PickyGithubPopoverPresentation: Equatable {
 
     let header: Header
     let event: Event?
+    /// One line when the active GitHub account cannot see this pull request: the sections below it are the last values read, so
+    /// they are left out.
+    let unreadableNotice: String?
     let showsPullRequestSections: Bool
     let reviewState: PickyGithubChipPresentation.Review
     let reviewers: [ReviewerRow]
@@ -339,6 +371,8 @@ struct PickyGithubPopoverPresentation: Equatable {
     let working: String?
     let failure: Failure?
     let follow: Follow
+    /// False for a pull request the account cannot see: auto-management would have nothing to read.
+    let showsFollow: Bool
     let canHandOff: Bool
     /// "1분 전 확인".
     let checkedText: String
@@ -353,13 +387,16 @@ struct PickyGithubPopoverPresentation: Equatable {
         var requestedAgain: Set<String> = []
         /// The activity the user chose 나중에 for: the box stays collapsed until another one arrives.
         var laterActivityAt: Date?
+        /// The Host's refusal of the last "Pickle에게 맡기기". Empty when it gave no reason.
+        var handOffFailure: String?
         var watching = true
         var now = Date()
     }
 
     static func make(_ summary: PickyGithubPullRequestSummary, inputs: Inputs) -> PickyGithubPopoverPresentation {
         let state = PickyGithubChipPresentation.displayState(of: summary)
-        let isOpenish = state == .open || state == .draft
+        let unreadable = summary.isUnreadable
+        let isOpenish = (state == .open || state == .draft) && !unreadable
         let chip = PickyGithubChipPresentation.make(summary, watching: inputs.watching)
         let event = event(summary, inputs: inputs)
         let sendingKind: PickyGithubActionKind?
@@ -375,36 +412,69 @@ struct PickyGithubPopoverPresentation: Equatable {
                 branchLine: "\(summary.repo) · \(summary.headRef) → \(summary.baseRef)"
             ),
             event: event,
+            unreadableNotice: unreadable ? L10n.t("hud.github.pr.unreadable.notice") : nil,
             showsPullRequestSections: isOpenish,
             reviewState: chip.review,
             reviewers: isOpenish ? reviewerRows(summary, requestedAgain: inputs.requestedAgain, sendingLogin: sendingLogin) : [],
             threads: isOpenish ? threadsSection(summary, detail: inputs.detail) : nil,
             ci: isOpenish ? ciSection(summary, detail: inputs.detail) : nil,
             mergeLine: isOpenish ? mergeLine(summary) : nil,
-            mergeArea: isOpenish ? mergeArea(summary, failedKind: failure?.kind) : .none,
+            mergeArea: isOpenish ? mergeArea(summary, failedKind: failure?.kind, eventOffersHandOff: event?.offersHandOff == true) : .none,
             working: sendingKind.map { workingText($0) },
             failure: failure,
             follow: follow(summary, watching: inputs.watching, merged: state == .merged),
-            canHandOff: event?.mode == .manual,
+            showsFollow: !unreadable,
+            canHandOff: event?.offersHandOff == true,
             checkedText: L10n.t("hud.github.pr.footer.checked", PickyHUDDockRelativeTimePresentation.text(for: summary.checkedAt, relativeTo: inputs.now))
         )
     }
 
     // MARK: New activity
 
-    /// The activity box. Hidden while the card's switch is off, and after the user chose 나중에 for this very activity.
+    /// The activity box. Hidden while the card's switch is off. After the user chose 나중에 for this very activity it is one line that
+    /// keeps the hand-off button; the Host's queue and the Pickle's own work are shown as they are.
     static func event(_ summary: PickyGithubPullRequestSummary, inputs: Inputs) -> Event? {
-        guard inputs.watching, let activity = summary.activity else { return nil }
-        if inputs.laterActivityAt == activity.at { return nil }
+        guard inputs.watching, !summary.isUnreadable, let activity = summary.activity else { return nil }
         let ciStopped = activity.kind == .ci && (activity.ciAttempts ?? 0) >= 5
         let mode: Event.Mode
         switch activity.handling {
         case .asking: mode = .asking
         case .acting: mode = .acting
         case .none:
-            mode = summary.autoManage && !summary.autoManagePaused && !ciStopped ? .queued : .manual
+            // Only an open pull request is handed over by itself: a merged or closed one only takes human comments, to be read.
+            let handedOnItsOwn = summary.state == .open && summary.autoManage && !summary.autoManagePaused && !ciStopped
+            mode = handedOnItsOwn ? .queued : (inputs.laterActivityAt == activity.at ? .collapsed : .manual)
         }
-        return Event(title: eventTitle(activity, reviewers: summary.reviewers), detail: eventDetail(activity, now: inputs.now), mode: mode)
+        let failure = inputs.handOffFailure.map { reason -> HandOffFailure in
+            let text = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+            return HandOffFailure(
+                title: L10n.t("hud.github.pr.failed.handOff"),
+                detail: text.isEmpty ? L10n.t("hud.github.pr.failed.handOff.unknown") : text
+            )
+        }
+        let title = mode == .collapsed ? collapsedLine(activity) : eventTitle(activity, reviewers: summary.reviewers)
+        let detail = mode == .collapsed ? "" : eventDetail(activity, now: inputs.now)
+        return Event(
+            title: title, detail: detail, mode: mode,
+            handOffFailure: mode == .manual || mode == .collapsed ? failure : nil,
+            showsHandOffCaption: summary.state == .open
+        )
+    }
+
+    /// "새 활동 · @lee-lead · 리뷰 2개 · 코멘트 5개": what stays after 나중에, on one line.
+    private static func collapsedLine(_ activity: PickyGithubActivity) -> String {
+        var parts = [L10n.t("hud.github.pr.activity.new")]
+        if let actor = activity.actor, !actor.isEmpty { parts.append("@\(actor)") }
+        parts.append(contentsOf: countParts(activity))
+        return parts.joined(separator: " · ")
+    }
+
+    private static func countParts(_ activity: PickyGithubActivity) -> [String] {
+        var parts: [String] = []
+        if activity.counts.reviews > 0 { parts.append(L10n.t("hud.github.pr.event.count.reviews", Int64(activity.counts.reviews))) }
+        if activity.counts.comments > 0 { parts.append(L10n.t("hud.github.pr.event.count.comments", Int64(activity.counts.comments))) }
+        if activity.counts.ciFailures > 0 { parts.append(L10n.t("hud.github.pr.event.count.ciFailures", Int64(activity.counts.ciFailures))) }
+        return parts
     }
 
     private static func eventTitle(_ activity: PickyGithubActivity, reviewers: [PickyGithubReviewer]) -> String {
@@ -426,10 +496,7 @@ struct PickyGithubPopoverPresentation: Equatable {
 
     /// "리뷰 2개 · 코멘트 5개 · lint · 2분 전".
     private static func eventDetail(_ activity: PickyGithubActivity, now: Date) -> String {
-        var parts: [String] = []
-        if activity.counts.reviews > 0 { parts.append(L10n.t("hud.github.pr.event.count.reviews", Int64(activity.counts.reviews))) }
-        if activity.counts.comments > 0 { parts.append(L10n.t("hud.github.pr.event.count.comments", Int64(activity.counts.comments))) }
-        if activity.counts.ciFailures > 0 { parts.append(L10n.t("hud.github.pr.event.count.ciFailures", Int64(activity.counts.ciFailures))) }
+        var parts = countParts(activity)
         if let job = activity.failingJob, !job.isEmpty { parts.append(job) }
         parts.append(PickyHUDDockRelativeTimePresentation.text(for: activity.at, relativeTo: now))
         return parts.joined(separator: " · ")
@@ -547,7 +614,8 @@ struct PickyGithubPopoverPresentation: Equatable {
     }
 
     /// Which buttons the merge area shows. Nothing without write permission; GitHub's refusal is the answer when it is unknown.
-    static func mergeArea(_ summary: PickyGithubPullRequestSummary, failedKind: PickyGithubActionKind?) -> MergeArea {
+    /// One primary button per state: while the activity box offers "Pickle에게 맡기기", the merge and update buttons are secondary.
+    static func mergeArea(_ summary: PickyGithubPullRequestSummary, failedKind: PickyGithubActionKind?, eventOffersHandOff: Bool = false) -> MergeArea {
         guard summary.viewerCanWrite else { return .none }
         if let autoMerge = summary.autoMerge {
             return .autoMergeOn(by: autoMerge.enabledBy, canDisable: true)
@@ -556,9 +624,9 @@ struct PickyGithubPopoverPresentation: Equatable {
         switch summary.mergeStateStatus {
         case .clean, .hasHooks, .unstable:
             // A failed merge asks for a second look before the next try: the button steps down to secondary.
-            return .merge(methods, isPrimary: failedKind != .merge)
+            return .merge(methods, isPrimary: failedKind != .merge && !eventOffersHandOff)
         case .behind:
-            return .updateBranch(methods)
+            return .updateBranch(methods, isPrimary: !eventOffersHandOff)
         case .blocked:
             return .blocked(methods, offersAutoMerge: summary.repository.autoMergeAllowed)
         case .dirty, .draft:
@@ -655,6 +723,24 @@ struct PickyGithubPopoverPresentation: Equatable {
         case .commented: L10n.t("hud.github.pr.review.commented")
         case .dismissed: L10n.t("hud.github.pr.review.dismissed")
         }
+    }
+}
+
+// MARK: - Popover size
+
+/// How tall the popover's scrolling middle may be. The header, the new-activity box, and the footer stay put; the sections between
+/// them scroll. The limit follows the screen the popover is anchored on, and a constant stands in until it is known (the way the
+/// artifact tray caps its list, which uses a constant).
+enum PickyGithubPopoverLayout {
+    /// Used before the anchor's screen is known, and in renders.
+    static let fallbackScrollMaxHeight: CGFloat = 520
+    /// The fixed parts (header, box, footer, padding) and the gap to the screen's edges, taken off the screen's height.
+    static let reservedHeight: CGFloat = 260
+    static let minimumScrollHeight: CGFloat = 200
+
+    static func scrollMaxHeight(visibleHeight: CGFloat?) -> CGFloat {
+        guard let visibleHeight, visibleHeight > 0 else { return fallbackScrollMaxHeight }
+        return max(minimumScrollHeight, visibleHeight - reservedHeight)
     }
 }
 

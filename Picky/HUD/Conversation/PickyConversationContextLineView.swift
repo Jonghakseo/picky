@@ -880,7 +880,22 @@ struct PickyConversationContextLineView: View {
 
     private func unlinkedPullRequestRow(_ unlinked: PickyGithubUnlinkedPullRequest) -> some View {
         let sessionID = session.id
-        return HStack(spacing: DS.Spacing.space2) {
+        return VStack(alignment: .leading, spacing: DS.Spacing.space1) {
+            unlinkedPullRequestLine(unlinked, sessionID: sessionID)
+            // The Host refused "다시 연결" (or the request did not go out): its words stay under the row until the next try.
+            if let reason = githubModel?.relinkFailures[unlinked.id] {
+                let text = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+                Text(verbatim: text.isEmpty ? L10n.t("hud.github.pr.relink.failed") : "\(L10n.t("hud.github.pr.relink.failed")) \(text)")
+                    .font(PickyHUDTypography.status)
+                    .foregroundColor(DS.Colors.destructiveText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+            }
+        }
+    }
+
+    private func unlinkedPullRequestLine(_ unlinked: PickyGithubUnlinkedPullRequest, sessionID: String) -> some View {
+        HStack(spacing: DS.Spacing.space2) {
             Link(destination: unlinked.url) {
                 HStack(spacing: DS.Spacing.space2) {
                     Image("github-logo")

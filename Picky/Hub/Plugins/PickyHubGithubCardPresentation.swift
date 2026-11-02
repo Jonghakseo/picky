@@ -184,7 +184,8 @@ struct PickyGithubCardPresentation: Equatable {
             }
             return PickyGithubCardPresentation(
                 stateLabel: label,
-                statusLine: commandLine ?? throttleLine(update.throttledUntil, now: now, locale: locale, timeZone: timeZone),
+                statusLine: commandLine ?? accountChangeLine(update.accountChanged)
+                    ?? throttleLine(update.throttledUntil, mode: update.throttleMode, now: now, locale: locale, timeZone: timeZone),
                 install: nil, codePanel: nil,
                 watching: watchingOverride ?? update.watching,
                 toolLine: tool,
@@ -251,13 +252,20 @@ struct PickyGithubCardPresentation: Equatable {
         return L10n.t("hub.github.tool.line.noVersion", source)
     }
 
-    /// Only while the Host is slowing or has stopped its own reads. The time is when it looks again.
+    /// Only while the Host is slowing or has stopped its own reads. The time is when it looks again (or starts again).
     private static func throttleLine(
-        _ until: Date?, now: Date, locale: Locale, timeZone: TimeZone
+        _ until: Date?, mode: PickyGithubThrottleMode?, now: Date, locale: Locale, timeZone: TimeZone
     ) -> StatusLine? {
         guard let until, until > now else { return nil }
         let time = until.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: .current, timeZone: timeZone))
-        return StatusLine(tone: .neutral, message: L10n.t("hub.github.status.throttled", time))
+        let key = mode == .stopped ? "hub.github.status.throttled.stopped" : "hub.github.status.throttled"
+        return StatusLine(tone: .neutral, message: L10n.t(key, time))
+    }
+
+    /// The active gh account changed: said once on the card (docs/github-connector-plan.md 4.5).
+    private static func accountChangeLine(_ change: PickyGithubAccountChange?) -> StatusLine? {
+        guard let change else { return nil }
+        return StatusLine(tone: .neutral, message: L10n.t("hub.github.status.accountChanged", change.from, change.to))
     }
 
     /// A failed login (or scope request) leaves the card in its signed-out or missing-scopes state with the reason attached.

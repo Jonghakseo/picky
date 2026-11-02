@@ -96,7 +96,7 @@ struct PickyGithubPullRequestProtocolContractTests {
     @Test func theFullPictureCarriesWhatTheChipAndThePopoverDraw() throws {
         let update = try decodeUpdate("github-pull-requests-updated-full.event.json")
         #expect(update.full && update.watching && update.revision == 3)
-        #expect(update.sessions.map(\.sessionId) == ["pickle-3f9a", "pickle-77c1"])
+        #expect(update.sessions.map(\.sessionId) == ["pickle-3f9a", "pickle-77c1", "pickle-9d02"])
 
         let open = try #require(update.sessions[0].pullRequests.first)
         #expect(open.id == "creatrip/picky#812")
@@ -127,6 +127,11 @@ struct PickyGithubPullRequestProtocolContractTests {
         #expect(merged.autoMerge == .init(enabledBy: "octocat"))
         #expect(merged.activity == nil)
         #expect(merged.followUntil == ISO8601DateFormatter().date(from: "2026-11-17T05:00:00Z"))
+        #expect(!merged.isUnreadable && !open.isUnreadable)
+
+        // A pull request the account cannot see keeps its last values and says so; the Host sends the flag only when it is true.
+        let hidden = try #require(update.sessions[2].pullRequests.first)
+        #expect(hidden.isUnreadable && hidden.activity == nil && hidden.repo == "other-org/billing")
     }
 
     @Test func anEmptyEntryTellsTheClientToDropWhatItHad() throws {

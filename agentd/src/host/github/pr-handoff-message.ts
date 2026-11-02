@@ -59,17 +59,20 @@ function singleLine(text: string): string {
   return text.replace(/\s+/g, " ").trim().slice(0, 100);
 }
 
+/**
+ * What a Pickle must never do with a pull request it was handed, whoever handed it (docs/github-connector-plan.md 5.3). The same
+ * sentence ends every message, so the boundary does not depend on the mode that was chosen.
+ */
+export const HAND_OFF_BOUNDARY =
+  "Never merge the pull request, close it, force-push, or change its base branch. Do not resolve review threads. If a review needs a design decision or asks for work outside this pull request, ask the user instead of changing code.";
+
 function closingLine(mode: HandOffMode): string {
   switch (mode) {
     case "ask":
-      return "Read it, then ask the user how to respond with ask_user_question before you change any code.";
+      return `Read it, then ask the user how to respond with ask_user_question before you change any code. ${HAND_OFF_BOUNDARY}`;
     case "act":
-      return [
-        "Handle it inside this pull request's review and CI scope: fix what is asked, commit, push, reply on the threads you fixed (do not resolve them), and re-request review.",
-        "Never merge, close the pull request, force-push, or change its base branch.",
-        "If a review needs a design decision or asks for work outside this pull request, ask the user instead of changing code.",
-      ].join(" ");
+      return `Handle it inside this pull request's review and CI scope: fix what is asked, commit, push, reply on the threads you fixed, and re-request review. ${HAND_OFF_BOUNDARY}`;
     case "respond":
-      return "The user handed this to you. Read it with gh and respond to it. Do not merge or close the pull request unless the user asks.";
+      return `The user handed this to you. Read it with gh and respond inside this pull request: fix what is asked, commit, push, and reply on the threads you fixed. ${HAND_OFF_BOUNDARY}`;
   }
 }

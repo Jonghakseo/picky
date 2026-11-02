@@ -65,7 +65,7 @@ export interface FollowDeps {
   store: GithubFollowStore;
   watchStore: GithubWatchStore;
   queue: FollowQueue;
-  connector: { snapshot(): GithubConnectorSnapshot; subscribe(listener: () => void): () => void };
+  connector: { snapshot(): GithubConnectorSnapshot; subscribe(listener: () => void): () => void; /** Looks at `gh` and its login again. */ refresh?(): Promise<void> };
   /** The session's stored file: its folder, and `archived`. Nothing when there is no such session. */
   readSession(sessionId: string): Promise<{ cwd?: string; archived?: true } | undefined>;
   /** Whether the session's Pickle is working now, and when its last turn ended. */
@@ -126,6 +126,8 @@ const SETTLE_CHECK_MS = 30_000;
 const MISSING_STRIKES = 2;
 /** Unchanged summaries are sent again at least this often, so the "last checked" time moves. */
 const RESEND_UNCHANGED_MS = 60_000;
+/** The watch looks at the active `gh` login this often at most (docs/github-connector-plan.md 4.5); the card's own refresh looks at it too. */
+const ACCOUNT_RECHECK_MS = 15 * 60_000;
 
 interface CachedStatus {
   status: PullRequestStatus;
@@ -150,6 +152,8 @@ export class GithubFollowService {
   private readonly handOffRetryAtMs = new Map<string, number>();
   private readonly lastSent = new Map<string, { json: string; checkedAtMs: number }>();
   private readonly dirty = new Set<string>();
+  /** Pull requests the active account cannot see: kept with their last values, not read again until the account changes. */
+  private readonly unreadable = new Set<string>();
   private readonly now: () => number;
   private revision = 0;
   private timer: NodeJS.Timeout | undefined;
@@ -160,11 +164,14 @@ export class GithubFollowService {
   private feedSince: string | undefined;
   private lastActive = false;
   private lastWatching = true;
+  private lastLogin: string | undefined;
+  private lastAccountCheckMs = 0;
   private unsubscribe: (() => void) | undefined;
   private stopped = true;
 
   constructor(private readonly deps: FollowDeps) {
     this.now = deps.now ?? Date.now;
+    this.lastAccountCheckMs = this.now();
   }
 
   // MARK: Lifecycle and clients
@@ -175,6 +182,8 @@ export class GithubFollowService {
     this.stopped = false;
     this.lastWatching = this.deps.watchStore.read().enabled;
     this.lastActive = this.deps.connector.snapshot().state === "connected";
+    this.lastLogin = this.deps.connector.snapshot().login;
+    this.lastAccountCheckMs = this.now();
     this.unsubscribe = this.deps.connector.subscribe(() => this.connectorChanged());
     this.kick();
   }
@@ -212,15 +221,53 @@ export class GithubFollowService {
   }
 
   private connectorChanged(): void {
-    const active = this.deps.connector.snapshot().state === "connected";
+    const snapshot = this.deps.connector.snapshot();
+    const active = snapshot.state === "connected";
     const watching = this.watching();
-    if (active === this.lastActive && watching === this.lastWatching) return;
+    const accountChanged = snapshot.login !== undefined && this.lastLogin !== undefined && snapshot.login.toLowerCase() !== this.lastLogin.toLowerCase();
+    if (snapshot.login !== undefined) this.lastLogin = snapshot.login;
+    if (accountChanged) this.restartForAccount();
+    if (active === this.lastActive && watching === this.lastWatching) {
+      if (accountChanged) this.kick();
+      return;
+    }
     const switched = watching !== this.lastWatching;
     this.lastActive = active;
     this.lastWatching = watching;
     // The switch hides or shows the new activity of every summary.
     if (switched) this.emitAll();
     this.kick();
+  }
+
+  /**
+   * Another `gh` account is active: what the old one could not see may be visible now, and the notification feed is the new
+   * account's own. Every followed PR is read again at once and the list stays (docs/github-connector-plan.md 4.5).
+   */
+  private restartForAccount(): void {
+    this.unreadable.clear();
+    this.feedSince = undefined;
+    this.feedDueAtMs = 0;
+    for (const record of this.deps.store.listFollowed()) this.dueAtMs.set(prKey(record), 0);
+    this.log("github account changed");
+    this.emitAll();
+  }
+
+  /** Looks at the active login again when it was not looked at for a while: a change shows through `connectorChanged`. */
+  private async recheckAccount(): Promise<void> {
+    if (!this.deps.connector.refresh) return;
+    const nowMs = this.now();
+    if (this.deps.store.listFollowed().length === 0) {
+      // Nothing is watched, so there is nothing a changed account would change: the first look comes 15 minutes after the first PR.
+      this.lastAccountCheckMs = nowMs;
+      return;
+    }
+    if (nowMs - this.lastAccountCheckMs < ACCOUNT_RECHECK_MS) {
+      this.wakeAt(this.lastAccountCheckMs + ACCOUNT_RECHECK_MS);
+      return;
+    }
+    this.lastAccountCheckMs = nowMs;
+    this.wakeAt(nowMs + ACCOUNT_RECHECK_MS);
+    await this.deps.connector.refresh().catch((error: unknown) => this.log("github account recheck failed", { error: message(error) }));
   }
 
   private watching(): boolean {
@@ -265,8 +312,10 @@ export class GithubFollowService {
     try {
       if (this.active()) {
         this.forgetIdleSessions();
-        await this.linkPass();
+        await this.recheckAccount();
         const throttle = this.deps.queue.throttle();
+        // While the request limit says stop, nothing automatic goes to GitHub: a branch lookup is a `gh pr list`, so it waits too.
+        if (throttle.mode !== "stopped") await this.linkPass();
         const cadence = cadenceFor(throttle.mode);
         if (cadence.automaticReads) {
           await this.feedPass(cadence);
@@ -372,6 +421,7 @@ export class GithubFollowService {
     this.dueAtMs.delete(key);
     this.popovers.delete(key);
     this.handOffRetryAtMs.delete(key);
+    this.unreadable.delete(key);
   }
 
   /** What was learned about the branches of sessions nobody shows and that follow nothing is dropped once it is too old to use. */
@@ -487,7 +537,9 @@ export class GithubFollowService {
 
   private async readPass(cadence: WatchCadence): Promise<void> {
     const nowMs = this.now();
-    const records = this.deps.store.listFollowed().filter((record) => record.state === "open" || (record.followUntilMs ?? 0) > nowMs);
+    const records = this.deps.store
+      .listFollowed()
+      .filter((record) => (record.state === "open" || (record.followUntilMs ?? 0) > nowMs) && !this.unreadable.has(prKey(record)));
     const due = records.filter((record) => (this.dueAtMs.get(prKey(record)) ?? 0) <= nowMs);
     if (due.length > 0) {
       const slack = records.filter((record) => !due.includes(record) && (this.dueAtMs.get(prKey(record)) ?? 0) <= nowMs + BATCH_SLACK_MS);
@@ -524,17 +576,33 @@ export class GithubFollowService {
       this.readFailed(group, new Error(read.errors?.[0]?.message ?? `GitHub answered ${read.status} without data.`));
       return false;
     }
-    const { statuses, missing } = parseStatusBatch(read.data, aliases);
+    const { statuses, missing, unseen } = parseStatusBatch(read.data, aliases);
     for (const record of group) {
       const status = statuses.get(prKey(record));
       if (status) await this.applyStatus(record, status, cadence);
     }
     for (const ref of missing) {
-      // Not found, or not visible to this account: it is tried again with the next round.
+      if (unseen.some((entry) => prKey(entry) === prKey(ref))) {
+        // GitHub says there is no such pull request for this account: it is shown as one the account cannot see, and left alone.
+        this.markUnreadable(ref);
+        continue;
+      }
+      // An answer that could not be read: it is tried again with the next round.
       this.dueAtMs.set(prKey(ref), this.now() + cadence.fullBatchMs);
       this.log("github pull request not readable", { repo: ref.repo, number: ref.number });
     }
     return true;
+  }
+
+  private markUnreadable(ref: PrRef): void {
+    const record = this.deps.store.getFollowed(ref);
+    if (!record) return;
+    const key = prKey(record);
+    this.unreadable.add(key);
+    this.dueAtMs.delete(key);
+    this.popovers.delete(key);
+    this.dirty.add(record.sessionId);
+    this.log("github pull request not visible to this account", { repo: record.repo, number: record.number });
   }
 
   private readFailed(group: readonly FollowedPrRecord[], error: unknown): void {
@@ -554,6 +622,7 @@ export class GithubFollowService {
     const before = JSON.stringify(record);
     if (changed || JSON.stringify(next) !== before) this.deps.store.saveFollowed(next);
     this.statuses.set(key, { status, checkedAtMs: nowMs });
+    this.unreadable.delete(key);
     this.dueAtMs.set(key, nowMs + this.intervalFor(next, status, cadence));
     this.dirty.add(next.sessionId);
   }
@@ -564,6 +633,7 @@ export class GithubFollowService {
     const nowMs = this.now();
     const watching = this.watching();
     for (const record of this.deps.store.listFollowed()) {
+      if (this.unreadable.has(prKey(record))) continue;
       const retryAt = this.handOffRetryAtMs.get(prKey(record));
       if (retryAt !== undefined && retryAt > nowMs) {
         this.wakeAt(retryAt);
@@ -699,9 +769,12 @@ export class GithubFollowService {
       this.popovers.delete(key);
       return undefined;
     }
+    if (this.unreadable.has(key)) return undefined;
     this.popovers.set(key, this.now() + POPOVER_HINT_MS);
     await this.readBatches([record], "user", cadenceFor(this.deps.queue.throttle().mode));
     this.flush();
+    // The read just found that this account cannot see it: the summary says so, and there are no threads to list.
+    if (this.unreadable.has(key)) return undefined;
     const split = splitRepo(record.repo);
     if (!split) throw new GithubConnectorError("githubInvalid", "The repository name is not valid.");
     let read: GraphqlRead;
@@ -720,6 +793,7 @@ export class GithubFollowService {
   async runAction(sessionId: string, ref: PrRef, request: PrActionRequest): Promise<ActionReply> {
     const record = this.requireFollowed(sessionId, ref);
     const reply = (ok: boolean, text?: string): ActionReply => ({ sessionId, repo: record.repo, number: record.number, kind: request.kind, ok, ...(text === undefined ? {} : { message: text }) });
+    if (this.unreadable.has(prKey(record))) return reply(false, "The active GitHub account cannot see this pull request.");
     let action;
     try {
       action = readAction(request);
@@ -816,7 +890,7 @@ export class GithubFollowService {
       .filter((record) => record.sessionId === sessionId)
       .flatMap((record) => {
         const cached = this.statuses.get(prKey(record));
-        return cached ? [buildSummary(record, cached.status, cached.checkedAtMs, watching)] : [];
+        return cached ? [buildSummary(record, cached.status, cached.checkedAtMs, watching, this.unreadable.has(prKey(record)))] : [];
       });
     const unlinked = this.deps.store.listUnlinked(sessionId).map((entry) => ({
       repo: entry.repo,

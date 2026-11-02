@@ -79,19 +79,29 @@ export interface StatusBatchResult {
   statuses: Map<string, PullRequestStatus>;
   /** Refs the answer had no pull request for: not found, or this account cannot see them. */
   missing: PrRef[];
+  /**
+   * The part of `missing` that GitHub answered with an explicit `null` for the repository or the pull request: it does not exist or
+   * this account cannot see it. The rest of `missing` is an answer that could not be read, which is worth another try.
+   */
+  unseen: PrRef[];
 }
 
 export function parseStatusBatch(data: unknown, aliases: ReadonlyArray<{ alias: string; ref: PrRef }>): StatusBatchResult {
   const statuses = new Map<string, PullRequestStatus>();
   const missing: PrRef[] = [];
+  const unseen: PrRef[] = [];
   const root = asRecord(data);
   for (const { alias, ref } of aliases) {
     const repository = asRecord(root?.[alias]);
     const status = repository ? readStatus(ref, repository) : undefined;
-    if (status) statuses.set(statusKey(ref), status);
-    else missing.push(ref);
+    if (status) {
+      statuses.set(statusKey(ref), status);
+      continue;
+    }
+    missing.push(ref);
+    if (root !== undefined && (root[alias] === null || (repository !== undefined && repository.pullRequest === null))) unseen.push(ref);
   }
-  return { statuses, missing };
+  return { statuses, missing, unseen };
 }
 
 function statusKey(ref: PrRef): string {

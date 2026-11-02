@@ -159,6 +159,13 @@ export const GithubConnectorUpdatedEventSchema = EventBaseSchema.extend({
   failure: GithubFailureSchema.optional(),
   /** Set while the Host is slowing or has stopped its own GitHub reads because of the request limit, until this time. */
   throttledUntil: isoTimestamp.optional(),
+  /** Which of the two it is, whenever `throttledUntil` is set: the card says the checks are slower, or that they stopped. */
+  throttleMode: z.enum(["slow", "stopped"]).optional(),
+  /**
+   * The active `gh` account differs from the one the watch read as before. The watch started over for the new account; the card
+   * says so once. The Host keeps it in the state for an hour (`ACCOUNT_NOTICE_MS`) and drops it then.
+   */
+  accountChanged: z.object({ from: z.string(), to: z.string() }).optional(),
   /** The "PR 따라가기" switch. */
   watching: z.boolean(),
 });
@@ -248,6 +255,11 @@ export const GithubPullRequestSummarySchema = z.object({
   activity: GithubActivitySchema.nullable(),
   /** When the PR was last read from GitHub. */
   checkedAt: isoTimestamp,
+  /**
+   * The active account cannot see this pull request (GitHub answered that it does not exist for it). The values are the last ones
+   * read; the Host reads it no more until the account changes. Present only when true.
+   */
+  unreadable: z.boolean().optional(),
 });
 export type GithubPullRequestSummary = z.infer<typeof GithubPullRequestSummarySchema>;
 

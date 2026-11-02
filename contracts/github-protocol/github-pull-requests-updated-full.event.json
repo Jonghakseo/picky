@@ -138,6 +138,69 @@
         }
       ],
       "unlinked": []
+    },
+    {
+      "sessionId": "pickle-9d02",
+      "pullRequests": [
+        {
+          "repo": "other-org/billing",
+          "number": 655,
+          "title": "Retire the old export job",
+          "url": "https://github.com/other-org/billing/pull/655",
+          "state": "open",
+          "isDraft": false,
+          "headRef": "chore/retire-export",
+          "baseRef": "main",
+          "headSha": "9fceb02d0ae598e95dc970b74767f19372d61af8",
+          "reviewDecision": "changesRequested",
+          "reviewers": [
+            {
+              "login": "reviewer-one",
+              "verdict": "changesRequested",
+              "reviewedBeforeHead": true
+            },
+            {
+              "login": "reviewer-two",
+              "verdict": "approved",
+              "reviewedBeforeHead": false
+            }
+          ],
+          "requestedReviewers": [
+            "reviewer-three"
+          ],
+          "threads": {
+            "unresolved": 3,
+            "total": 7
+          },
+          "ci": {
+            "state": "failing",
+            "total": 12,
+            "passed": 10,
+            "failing": 1,
+            "running": 1
+          },
+          "mergeStateStatus": "BLOCKED",
+          "autoMerge": null,
+          "repository": {
+            "mergeMethods": [
+              "merge",
+              "squash"
+            ],
+            "defaultMergeMethod": "squash",
+            "deleteBranchOnMerge": true,
+            "autoMergeAllowed": true
+          },
+          "viewerCanWrite": true,
+          "origin": "auto",
+          "autoManage": false,
+          "responseMode": "ask",
+          "autoManagePaused": false,
+          "activity": null,
+          "checkedAt": "2026-11-03T05:19:50.000Z",
+          "unreadable": true
+        }
+      ],
+      "unlinked": []
     }
   ]
 }

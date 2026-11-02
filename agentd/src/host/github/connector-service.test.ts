@@ -121,6 +121,10 @@ describe("the card state", () => {
     h.world.throttle = { mode: "slow", untilMs: until };
     h.service.noteThrottleChanged({ backoffStep: 0 });
     expect(h.last().throttledUntil).toBe(new Date(until).toISOString());
+    expect(h.last().throttleMode).toBe("slow");
+    h.world.throttle = { mode: "stopped", untilMs: until };
+    h.service.noteThrottleChanged({ backoffStep: 0 });
+    expect(h.last().throttleMode).toBe("stopped");
 
     h.world.throttle = { mode: "normal" };
     await vi.advanceTimersByTimeAsync(10 * 60_000 + 100);
@@ -134,6 +138,24 @@ describe("the card state", () => {
     await flushPromises();
     expect(h.store.read()).toMatchObject({ login: "octocat" });
     expect(h.store.read().lastModified).toBeUndefined();
+  });
+
+  it("tells the card once that the account changed, not for the first account, and drops the line after an hour", async () => {
+    const h = harness({ tool: brew });
+    h.service.attach(h.client);
+    await flushPromises();
+    expect(h.last().accountChanged).toBeUndefined();
+
+    h.world.auth = { kind: "connected", login: "monalisa", scopes: ["repo"] };
+    await h.service.refresh();
+    expect(h.last()).toMatchObject({ login: "monalisa", accountChanged: { from: "octocat", to: "monalisa" } });
+
+    // Another look at the same account keeps it; the clock ends it.
+    await h.service.refresh();
+    expect(h.last().accountChanged).toEqual({ from: "octocat", to: "monalisa" });
+    await vi.advanceTimersByTimeAsync(60 * 60_000 + 100);
+    expect(h.last().accountChanged).toBeUndefined();
+    expect(h.last().login).toBe("monalisa");
   });
 });
 

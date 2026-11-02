@@ -930,11 +930,11 @@ struct PickyMainAgentMessage: Codable, Equatable, Identifiable {
     let role: Role
     let text: String
     let createdAt: Date
-    /// Set on a reply Picky authored instead of the agent; `text` keeps the
-    /// daemon's English or verbatim fallback.
+    /// Set on a reply Picky authored instead of the agent; `text` keeps the daemon's fallback.
     var presentation: PickyMessagePresentation? = nil
-    /// Screen context sent with a user message; drawn as thumbnails under it.
+    /// Sent with a user message and drawn under it: screen context as thumbnails, the inbox item it was about as a line.
     var screenContext: PickyScreenContextAttachment? = nil
+    var inboxItem: PickyInboxItemReference? = nil
 
     /// What the conversation shows: Picky's own sentence when it authored the
     /// reply, otherwise the message text as it arrived.

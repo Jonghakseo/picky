@@ -1,3 +1,4 @@
+import { inboxItemReference } from "../domain/inbox-item-reference.js";
 import { screenContextAttachment } from "../domain/screen-context-attachment.js";
 import { readFile, stat } from "node:fs/promises";
 import { PickleCompletionCoordinator, type ExternalPickleCompletionRequest } from "./pickle-completion-coordinator.js";
@@ -779,7 +780,7 @@ export class MainAgentCoordinator {
       if (interactionGeneration !== this.mainInteractionGeneration) return;
       await this.deliverMainPrompt(this.mainHandle, prompt);
     } finally {
-      if (transcript) await this.appendMainMessage("user", transcript, undefined, screenContextAttachment(context, prompt.imagePaths));
+      if (transcript) await this.appendMainMessage("user", transcript, undefined, screenContextAttachment(context, prompt.imagePaths), inboxItemReference(context));
     }
   }
 
@@ -1066,7 +1067,7 @@ export class MainAgentCoordinator {
     handle.setThinkingLevel(level);
   }
 
-  private async appendMainMessage(role: PickyMainAgentMessage["role"], text: string, presentation?: PickyMainAgentMessage["presentation"], screenContext?: PickyMainAgentMessage["screenContext"]): Promise<void> {
+  private async appendMainMessage(role: PickyMainAgentMessage["role"], text: string, presentation?: PickyMainAgentMessage["presentation"], screenContext?: PickyMainAgentMessage["screenContext"], inboxItem?: PickyMainAgentMessage["inboxItem"]): Promise<void> {
     const trimmed = text.trim();
     if (!trimmed) return;
     const { message, patch } = buildAppendedMainMessageState(
@@ -1077,6 +1078,7 @@ export class MainAgentCoordinator {
       MAIN_AGENT_MESSAGE_LIMIT,
       presentation,
       screenContext,
+      inboxItem,
     );
     await this.patchMainState(patch);
     this.deps.emit("mainMessage", message);

@@ -9,6 +9,7 @@ import { useState } from "preact/hooks";
 import type { JSX } from "preact";
 
 import type { PickyScreenContextAttachment, PickySubagentRun, PickyToolImage } from "../../../../src/protocol";
+import type { PickyInboxItemReference } from "../../../../src/protocol-inbox-item";
 import { Markdown } from "../markdown/Markdown";
 import { fileName } from "../format";
 import { locale, t } from "../i18n";
@@ -22,6 +23,7 @@ import {
   ChevronRight,
   ChevronUp,
   Clock,
+  Envelope,
   InfoCircleFill,
   OpenReport,
   Photo,
@@ -146,6 +148,22 @@ export function ScreenContextThumbnails({ screenContext, fileUrl, onOpen }: Scre
             </dl>
           </div>
         ) : null}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The inbox item a user message was written about, under its bubble
+ * (PickyInboxItemReferenceView.swift). The phone has no inbox to open, so it is
+ * a plain line: an envelope and the title as it was when the message was sent.
+ */
+export function InboxItemReferenceLine({ inboxItem }: { inboxItem: PickyInboxItemReference }): JSX.Element {
+  return (
+    <div class="row row--user inbox-reference">
+      <div class="inbox-reference-body">
+        <Envelope />
+        <span class="inbox-reference-title">{inboxItem.title}</span>
       </div>
     </div>
   );

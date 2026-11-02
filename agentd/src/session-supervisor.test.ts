@@ -562,6 +562,28 @@ describe("SessionSupervisor", () => {
     expect(persisted?.queuedFollowUps?.map((item) => item.attachedImagesCount)).toEqual([1]);
   });
 
+  it("records the inbox item on a Pickle follow-up only once the queued message is delivered", async () => {
+    const runtime = new ManualRuntime();
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-queued-inbox-item-"));
+    const supervisor = new SessionSupervisor(runtime, new SessionStore(dir));
+    await supervisor.load();
+    const session = await supervisor.create(context("initial"));
+    runtime.handle!.isStreaming = true;
+    const inboxItem = { id: "inbox-item-001", title: "Weekly release: follow up" };
+
+    await supervisor.followUp(session.id, "이거 보여?", { ...context("continue from inbox"), inboxItem });
+    await waitUntil(() => (supervisor.get(session.id)?.queuedFollowUps?.length ?? 0) === 1);
+    expect(userTexts(supervisor.get(session.id))).toEqual([]);
+
+    runtime.handle!.emit({ type: "queue_update", steering: [], followUp: [] });
+    await waitUntil(() => userTexts(supervisor.get(session.id)).length === 1);
+
+    const delivered = (supervisor.get(session.id)?.messages ?? []).filter((message) => message.kind === "user_text");
+    expect(delivered.map((message) => ({ text: message.text, inboxItem: message.inboxItem }))).toEqual([{ text: "이거 보여?", inboxItem }]);
+    const persisted = (await new SessionStore(dir).loadAll()).find((entry) => entry.id === session.id);
+    expect(persisted?.messages?.find((message) => message.kind === "user_text")?.inboxItem).toEqual(inboxItem);
+  });
+
   it("omits queued attachment evidence for a text-only steer", async () => {
     const runtime = new ManualRuntime();
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-queued-attachment-absent-"));
@@ -5086,6 +5108,21 @@ describe("SessionSupervisor", () => {
     const expected = { screenshots: [{ path: "/tmp/main.jpg", label: "Main", isCursorScreen: true }], appName: "Figma" };
     expect(supervisor.listMainMessages()[0]).toMatchObject({ role: "user", text: "이 화면 봐줘", screenContext: expected });
     expect(appended[0]?.screenContext).toMatchObject(expected);
+  });
+
+  it("keeps the inbox item a main-agent request was written about on its user message", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-main-inbox-item-"));
+    const mainRuntime = new ManualRuntime();
+    const supervisor = new SessionSupervisor(new ManualRuntime(), new SessionStore(dir), { mainRuntime });
+    const appended: PickyMainAgentMessage[] = [];
+    supervisor.on("mainMessage", (message) => appended.push(message));
+    const inboxItem = { id: "inbox-item-001", title: "Weekly release: follow up" };
+
+    await supervisor.route({ ...context("이거 보여?"), inboxItem });
+    await waitUntil(() => supervisor.listMainMessages().length === 1);
+
+    expect(supervisor.listMainMessages()[0]).toMatchObject({ role: "user", text: "이거 보여?", inboxItem });
+    expect(appended[0]?.inboxItem).toEqual(inboxItem);
   });
 
   it("shows the display transcript as the user message while the model reads the full instruction", async () => {

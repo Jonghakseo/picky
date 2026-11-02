@@ -16,6 +16,7 @@ import {
   AgentBubble,
   CronRunRow,
   DateDivider,
+  InboxItemReferenceLine,
   PendingQueueRow,
   PresenceRow,
   ScheduledRow,
@@ -109,6 +110,7 @@ function SessionRows({ sessionId, session, actions, send, onEdit, onRestore, now
             />,
           );
         }
+        if (message.inboxItem) rows.push(<InboxItemReferenceLine key={`${message.id}-inbox`} inboxItem={message.inboxItem} />);
         break;
       case "agentText":
         rows.push(<AgentBubble key={message.id} text={message.text ?? ""} time={time} {...links} />);
@@ -340,6 +342,9 @@ function MainRows({ main, send, actions, now }: MessageListProps & { main: Remot
           onOpen={actions.openFile}
         />,
       );
+    }
+    if (message.role === "user" && message.inboxItem) {
+      rows.push(<InboxItemReferenceLine key={`${message.id}-inbox`} inboxItem={message.inboxItem} />);
     }
   }
 

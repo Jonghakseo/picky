@@ -239,6 +239,8 @@ struct PickySessionMessage: Codable, Equatable, Identifiable {
     var attachedImagesCount: Int? = nil
     /// What those screenshots were; drawn as thumbnails under the user bubble.
     var screenContext: PickyScreenContextAttachment? = nil
+    /// The inbox item this user message was written about; drawn as a reference line under the bubble.
+    var inboxItem: PickyInboxItemReference? = nil
     /// Image a tool handed to the model (Pi `read` on an image file). Rides on a
     /// `system` message; the HUD loads the local file, the journal keeps only the path.
     var toolImage: PickyToolImage? = nil

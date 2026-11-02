@@ -18,6 +18,7 @@ import {
   type PickySessionProjectionMutation,
   type SessionStatus,
 } from "../protocol.js";
+import type { PickyInboxItemReference } from "../protocol-inbox-item.js";
 import type { MainDelegationDecision, MainTaskStatus } from "../features/main-tasks/schema.js";
 
 import { REMOTE_LIMITS } from "./constants.js";
@@ -111,6 +112,8 @@ export interface RemoteMainMessage {
   image?: { path: string; mimeType?: string; toolName: string };
   /** Screenshots and details sent with a user message, as on the daemon's transcript entry. */
   screenContext?: PickyScreenContextAttachment;
+  /** The inbox item the user message was written about. */
+  inboxItem?: PickyInboxItemReference;
 }
 
 /**

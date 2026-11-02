@@ -172,6 +172,15 @@ export function Paperclip({ size = 11, class: className }: IconProps): JSX.Eleme
   );
 }
 
+export function Envelope({ size = 11, class: className }: IconProps): JSX.Element {
+  return (
+    <svg {...svgProps("envelope", size, className)} viewBox="0 0 12 12">
+      <rect x="1" y="2.4" width="10" height="7.2" rx="1.4" fill="none" stroke="currentColor" stroke-width={1} />
+      <path d="m1.6 3.6 4.4 3.1 4.4-3.1" fill="none" stroke="currentColor" stroke-width={1} stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+  );
+}
+
 export function Terminal({ size = 13, class: className }: IconProps): JSX.Element {
   return (
     <svg {...svgProps("terminal.fill", size, className)} viewBox="0 0 16 16">

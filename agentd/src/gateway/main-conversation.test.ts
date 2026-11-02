@@ -234,6 +234,13 @@ describe("images the main agent read", () => {
     expect(extractFileReferences(main.fileReferences()).sort()).toEqual(["/tmp/report.md", "/uploads/7973.jpg"]);
   });
 
+  it("carry the inbox item a user message was written about", () => {
+    const { main } = room();
+    const inboxItem = { id: "inbox-item-001", title: "Weekly release: follow up" };
+    main.handleEvent({ type: "mainMessageAppended", message: { role: "user", text: "이거 보여?", createdAt: "2999-01-01T00:00:00.000Z", inboxItem } });
+    expect(main.state().messages.at(-1)?.inboxItem).toEqual(inboxItem);
+  });
+
   it("carry the screenshots a user message sent, which the room may then open", () => {
     const { main } = room();
     const screenContext = { screenshots: [{ path: "/tmp/Picky/Screenshots/ctx/shot-1.jpg", isCursorScreen: true }], appName: "Safari" };

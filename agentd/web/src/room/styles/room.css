@@ -952,6 +952,29 @@
   -webkit-line-clamp: 3;
 }
 
+/* ---------- inbox item a user message was written about ----------
+ * PickyInboxItemReferenceView.swift: one quiet line under the user bubble,
+ * right-aligned, tertiary tone, envelope first and the title cut at the tail. */
+.inbox-reference {
+  margin-top: calc(var(--ds-space-1) - var(--ds-space-2));
+}
+
+.inbox-reference-body {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  max-width: min(96%, calc(100% - 16px));
+  font: var(--hud-type-supporting);
+  color: var(--ds-color-text-tertiary);
+}
+
+.inbox-reference-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ====================================================================
  * Presence row and tool activity
  * Source prototype: docs/prototypes/picky-remote-pwa/presence-and-activity.css

@@ -1,4 +1,5 @@
 import type { PickyQueueItem, PickyScreenContextAttachment } from "../protocol.js";
+import type { PickyInboxItemReference } from "../protocol-inbox-item.js";
 
 export interface PendingQueueDeliveryIdentity {
   id: string;
@@ -21,6 +22,8 @@ export interface PendingQueueDelivery extends MaterializedQueueDeliveryIdentity 
   originatedBy: "user" | "main_agent";
   /** The screenshots and details this delivery sent, recorded on its user bubble. Never queued. */
   screenContext?: PickyScreenContextAttachment;
+  /** The inbox item this delivery was written about, recorded on its user bubble. Never queued. */
+  inboxItem?: PickyInboxItemReference;
   visualDslLeaseId?: string;
 }
 

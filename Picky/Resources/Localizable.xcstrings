@@ -1436,6 +1436,40 @@
         }
       }
     },
+    "hud.inboxReference.open": {
+      "comment": "Tooltip of the line under a user message that names the inbox item it was written about. Clicking opens the inbox with that item selected.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in Inbox"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "우편함에서 열기"
+          }
+        }
+      }
+    },
+    "hud.inboxReference.accessibilityLabel": {
+      "comment": "Accessibility label of the line under a user message that names the inbox item it was written about. %1$@ is the item's title, user content.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in Inbox: %1$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "우편함에서 열기: %1$@"
+          }
+        }
+      }
+    },
     "hud.screenContext.thumbnail.accessibilityLabel": {
       "localizations": {
         "en": {

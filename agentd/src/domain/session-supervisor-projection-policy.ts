@@ -310,6 +310,7 @@ export function buildAppendedMainMessageState(
   messageLimit: number,
   presentation?: PickyMainAgentMessage["presentation"],
   screenContext?: PickyMainAgentMessage["screenContext"],
+  inboxItem?: PickyMainAgentMessage["inboxItem"],
 ): { message: PickyMainAgentMessage; patch: Partial<PickyMainAgentState> } {
   const message: PickyMainAgentMessage = {
     role,
@@ -317,6 +318,7 @@ export function buildAppendedMainMessageState(
     createdAt,
     ...(presentation ? { presentation } : {}),
     ...(screenContext ? { screenContext } : {}),
+    ...(inboxItem ? { inboxItem } : {}),
   };
   const patch: Partial<PickyMainAgentState> = { messages: [...state.messages, message].slice(-messageLimit) };
   if (role === "user") {

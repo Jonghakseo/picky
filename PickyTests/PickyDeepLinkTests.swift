@@ -153,6 +153,16 @@ struct PickyDeepLinkTests {
         #expect(PickyDeepLink(url: URL(string: "picky://panel/STATUS")!) == nil)
     }
 
+    @MainActor @Test func openingAnInboxReferenceUnderAMessageSelectsThatItemInTheInbox() {
+        var deliveredLinks: [PickyDeepLink] = []
+        PickyDeepLinkDispatcher.shared.configure { deliveredLinks.append($0) }
+        let reference = PickyInboxItemReference(id: "inbox item 1", title: "Weekly release")
+
+        PickyInboxItemReferenceView(reference: reference).onOpen(reference.id)
+
+        #expect(deliveredLinks == [PickyDeepLink(tab: .hub(.inbox), inboxItemID: "inbox item 1")])
+    }
+
     @MainActor @Test func dispatcherReportsSchemeMatchEvenForUnknownPathsAndOnlyFiresHandlerOnSuccess() {
         var deliveredLinks: [PickyDeepLink] = []
         PickyDeepLinkDispatcher.shared.configure { deliveredLinks.append($0) }

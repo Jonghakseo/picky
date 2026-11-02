@@ -858,6 +858,9 @@ struct PickyConversationContextLineView: View {
         }
     }
 
+    /// A `Link` to a page from GitHub's answers opens only when the policy allows the address.
+    private static let githubOpenURL = OpenURLAction { url in PickyGithubLinkPolicy.allows(url, as: .githubPage) ? .systemAction : .discarded }
+
     private func pullRequestLink(status: PickyGitHubPullRequestStatus) -> some View {
         let help = L10n.t(
             "hud.context.pr.open.help",
@@ -868,6 +871,7 @@ struct PickyConversationContextLineView: View {
         return Link(destination: status.url) {
             PickyGithubPullRequestChipView(presentation: .make(fallback: status))
         }
+        .environment(\.openURL, Self.githubOpenURL)
         .buttonStyle(.plain)
         .help(help)
         .accessibilityLabel(help)
@@ -893,6 +897,7 @@ struct PickyConversationContextLineView: View {
                         .truncationMode(.tail)
                 }
             }
+            .environment(\.openURL, Self.githubOpenURL)
             .buttonStyle(.plain)
             .hoverAffordance()
             Spacer(minLength: 0)

@@ -167,6 +167,34 @@ enum PickyGithubPullRequestSelection {
     }
 }
 
+// MARK: - Links
+
+/// Which addresses from GitHub's answers the app may open. They come from the Host, which already filters them; this is the
+/// second check at the point where the browser is called. A scheme other than https, a link with credentials in it, and for a
+/// GitHub page any other host are refused.
+nonisolated enum PickyGithubLinkPolicy {
+    enum Kind {
+        /// A pull request or a review thread: github.com or one of its own subdomains.
+        case githubPage
+        /// A CI job. An external CI service reports its own page, so any https host is fine.
+        case ciJob
+    }
+
+    static func allows(_ url: URL, as kind: Kind) -> Bool {
+        guard url.scheme?.lowercased() == "https", url.user == nil, url.password == nil,
+              let host = url.host?.lowercased(), !host.isEmpty else { return false }
+        switch kind {
+        case .ciJob: return true
+        case .githubPage: return host == "github.com" || host.hasSuffix(".github.com")
+        }
+    }
+
+    /// For the log: the scheme and host of a refused link, never the path or query.
+    static func describe(_ url: URL) -> String {
+        "scheme=\(url.scheme ?? "-") host=\(url.host ?? "-")"
+    }
+}
+
 // MARK: - Popover
 
 struct PickyGithubPopoverPresentation: Equatable {
@@ -446,7 +474,7 @@ struct PickyGithubPopoverPresentation: Equatable {
                 preview: thread.preview,
                 replyCount: thread.replyCount,
                 isOutdated: thread.isOutdated,
-                url: thread.url
+                url: thread.url.flatMap { PickyGithubLinkPolicy.allows($0, as: .githubPage) ? $0 : nil }
             )
         }
         let loadedMore = detail?.moreThreads ?? 0
@@ -469,7 +497,7 @@ struct PickyGithubPopoverPresentation: Equatable {
             text = L10n.t("hud.github.pr.ci.summary.allPassed", Int64(ci.total))
         }
         var rows: [CIRow] = (detail?.ciJobs ?? []).map { job in
-            CIRow(kind: job.state == .failing ? .failing : .running, title: job.name, url: job.url)
+            CIRow(kind: job.state == .failing ? .failing : .running, title: job.name, url: job.url.flatMap { PickyGithubLinkPolicy.allows($0, as: .ciJob) ? $0 : nil })
         }
         let passed = detail?.passedCount ?? ci.passed
         if passed > 0 {
@@ -604,6 +632,17 @@ struct PickyGithubPopoverPresentation: Equatable {
         case .squash: L10n.t("hud.github.pr.merge.confirm.title.squash", base)
         case .rebase: L10n.t("hud.github.pr.merge.confirm.title.rebase", base)
         }
+    }
+
+    /// What a merge or auto-merge confirmation shows, given the commit it was opened on and the pull request's commit now. A box
+    /// whose commit is no longer the head must not be answered: the user would be confirming something they did not see.
+    enum MergeQuestion: Equatable {
+        case ask
+        case newCommits
+    }
+
+    static func mergeQuestion(pinnedHead: String, currentHead: String) -> MergeQuestion {
+        pinnedHead == currentHead ? .ask : .newCommits
     }
 
     /// The first seven characters of the commit the user confirms.

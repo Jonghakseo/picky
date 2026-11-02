@@ -172,7 +172,7 @@ struct PickyGithubPullRequestRenderGalleryTests {
                 activity: F.activity(.ci, actor: nil, reviews: 0, ciFailures: 1, failingJob: "lint", ciAttempts: 5)
             )),
             PopoverScene(name: "17-ready", summary: ready),
-            PopoverScene(name: "18-confirm", summary: ready, confirm: .merge(.squash)),
+            PopoverScene(name: "18-confirm", summary: ready, confirm: .merge(.squash, headSha: ready.headSha)),
             PopoverScene(name: "19-behind", summary: F.summary(
                 number: 809, title: "우편함 첨부 보관 위치 변경", reviewDecision: .approved, ci: F.ci(.passing, total: 12, passed: 12), mergeState: .behind
             )),

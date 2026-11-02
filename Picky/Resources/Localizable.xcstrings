@@ -54637,6 +54637,38 @@
         }
       }
     },
+    "hud.github.pr.merge.confirm.newCommits.body": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was sent to GitHub yet. Review the changes and try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아직 GitHub에 아무것도 보내지 않았어요. 바뀐 내용을 보고 다시 시도하세요."
+          }
+        }
+      }
+    },
+    "hud.github.pr.merge.confirm.newCommits.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New commits arrived"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 커밋이 올라왔어요"
+          }
+        }
+      }
+    },
     "hud.github.pr.merge.confirm.title.merge": {
       "localizations": {
         "en": {

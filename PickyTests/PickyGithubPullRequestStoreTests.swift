@@ -198,6 +198,60 @@ struct PickyGithubPullRequestStoreTests {
         ])
     }
 
+    @Test func onlyAnHttpsPageFromGithubOpensAndACIJobMayBeOnAnotherHost() async {
+        let recorder = Recorder()
+        let store = makeStore(recorder)
+        for refused in ["javascript:alert(1)", "http://github.com/creatrip/api", "https://github.com.evil.example/creatrip/api", "https://github.com@evil.example/x", "file:///etc/passwd", "https://ci.example.com/build/9"] {
+            store.open(URL(string: refused)!)
+        }
+        store.open(URL(string: "https://gist.github.com/creatrip/1")!)
+        for refused in ["file:///etc/passwd", "http://ci.example.com/build/9", "https://github.com@evil.example/x", "ftp://ci.example.com/1"] {
+            store.open(URL(string: refused)!, as: .ciJob)
+        }
+        store.open(URL(string: "https://ci.example.com/build/9")!, as: .ciJob)
+        #expect(recorder.opened.map(\.absoluteString) == ["https://gist.github.com/creatrip/1", "https://ci.example.com/build/9"])
+
+        // A pull request whose address is not GitHub's opens nothing, and its new activity stays for the user to see.
+        let odd = F.summary(url: URL(string: "https://evil.example/creatrip/api/pull/812")!, activity: F.activity())
+        store.openOnGitHub(sessionID: "a", summary: odd)
+        await store.settleForTesting()
+        #expect(recorder.sent.isEmpty)
+        #expect(recorder.opened.count == 2)
+    }
+
+    @Test func aMergeSendsTheCommitTheUserConfirmedEvenWhenTheSummaryMovedOn() async throws {
+        let recorder = Recorder()
+        let store = makeStore(recorder)
+        let confirmed = F.summary(headSha: "1111111111111111111111111111111111111111", mergeState: .clean)
+        let moved = F.summary(headSha: "2222222222222222222222222222222222222222", mergeState: .clean)
+        store.apply(F.update([("a", [moved], [])]))
+
+        store.run(sessionID: "a", summary: moved, kind: .merge, method: .squash, headSha: confirmed.headSha, deleteBranch: false)
+        await store.settleForTesting()
+        let merge = try #require(recorder.sent.first)
+        #expect(merge.headSha == confirmed.headSha)
+
+        let id = merge.id
+        store.apply(PickyGithubActionResult(commandId: id, sessionId: "a", repo: moved.repo, number: 812, kind: .merge, ok: false, message: nil))
+        store.run(sessionID: "a", summary: moved, kind: .enableAutoMerge, method: .squash, headSha: confirmed.headSha)
+        await store.settleForTesting()
+        #expect(recorder.sent.last?.kind == .enableAutoMerge && recorder.sent.last?.headSha == confirmed.headSha)
+    }
+
+    @Test func aFullPictureForgetsAPickleThatFollowsNothingUnlessItIsShownOrBusy() {
+        let store = makeStore(Recorder())
+        store.apply(F.update(revision: 1, [("gone", [F.summary(number: 1)], []), ("shown", [F.summary(number: 2)], []), ("kept", [F.summary(number: 3)], [])]))
+        store.track(sessionIDs: ["shown"])
+        store.popoverOpened(sessionID: "kept", summary: F.summary(number: 3))
+        let gone = store.model(for: "gone"), shown = store.model(for: "shown"), kept = store.model(for: "kept")
+
+        store.apply(F.update(revision: 2, full: true, [("other", [F.summary(number: 9)], [])]))
+        // What the Host no longer names is empty everywhere; only the unshown, idle one's model is released.
+        #expect(store.model(for: "gone") !== gone)
+        #expect(store.model(for: "shown") === shown && store.model(for: "kept") === kept)
+        #expect(store.followedRows.map(\.sessionID) == ["other"])
+    }
+
     @Test func theIntegrationsLinkOpensTheCard() {
         let recorder = Recorder()
         makeStore(recorder).openIntegrations()

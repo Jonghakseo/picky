@@ -41,6 +41,7 @@ enum PickyGithubFixtures {
         repo: String = "creatrip/api",
         number: Int = 812,
         title: String = "결제 캐시 플래그 정리",
+        url: URL? = nil,
         state: PickyGithubPullRequestState = .open,
         isDraft: Bool = false,
         headRef: String = "feat/payment-cache-flag",
@@ -68,7 +69,7 @@ enum PickyGithubFixtures {
     ) -> PickyGithubPullRequestSummary {
         PickyGithubPullRequestSummary(
             repo: repo, number: number, title: title,
-            url: URL(string: "https://github.com/\(repo)/pull/\(number)")!,
+            url: url ?? URL(string: "https://github.com/\(repo)/pull/\(number)")!,
             state: state, isDraft: isDraft, headRef: headRef, baseRef: baseRef, headSha: headSha,
             reviewDecision: reviewDecision, reviewers: reviewers, requestedReviewers: requestedReviewers,
             threads: .init(unresolved: unresolved, total: threadsTotal), ci: ci, mergeStateStatus: mergeState,

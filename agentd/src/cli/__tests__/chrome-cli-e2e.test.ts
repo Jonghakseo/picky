@@ -148,8 +148,12 @@ async function lastCommand(): Promise<string[] | undefined> {
  * A stand-in for the Mac app that answers every device control request: completed, or refused as the app does when the
  * setting is off or Chrome is blocked. A function decides per request, and may leave one unanswered ("none").
  */
+/** consent_watch runs the CLI sent, in order (`true` begins a watch, `false` ends one). connectApp keeps them out of its list. */
+let consentWatches: boolean[] = [];
+
 async function connectApp(answer: "completed" | "refused" | ((request: DeviceControlRequest) => "completed" | "refused" | "none")): Promise<DeviceControlRequest[]> {
   const requests: DeviceControlRequest[] = [];
+  consentWatches = [];
   const socket = new WebSocket(`ws://127.0.0.1:${port}?token=${TOKEN}`);
   sockets.push(socket);
   let registered = false;
@@ -157,6 +161,13 @@ async function connectApp(answer: "completed" | "refused" | ((request: DeviceCon
     const event = JSON.parse(data.toString()) as { type: string; commandId?: string; requestId?: string; request?: DeviceControlRequest };
     if (event.type === "ack" && event.commandId === "app-register") registered = true;
     if (event.type !== "deviceControlRequested" || !event.request || !event.requestId) return;
+    const watch = event.request.steps[0];
+    if (watch?.op === "consent_watch") {
+      consentWatches.push(watch.active);
+      const done: DeviceControlRunResult = { status: "completed", steps: [{ index: 0, op: "consent_watch", dispatched: false, effect: "confirmed", retrySafe: true, elapsedMs: 1 }] };
+      socket.send(JSON.stringify({ id: `complete-${event.requestId}`, protocolVersion: PROTOCOL_VERSION, type: "completeDeviceControl", requestId: event.requestId, result: done }));
+      return;
+    }
     requests.push(event.request);
     const status = typeof answer === "function" ? answer(event.request) : answer;
     if (status === "none") return;
@@ -313,6 +324,28 @@ describe("picky chrome", () => {
     expect(result.code).toBe(2);
     expect(requests.map((request) => request.steps)).toEqual([[{ op: "authorize", app: "com.google.Chrome" }]]);
     expect(await engineCalls()).toEqual([]);
+  });
+
+  it("lets the app watch for Chrome's allow dialog only while a command can reach Chrome", async () => {
+    let answer: "completed" | "refused" = "completed";
+    await connectApp(() => answer);
+    const look = await runChrome(["take_snapshot", "3"]);
+    expect(look.code, look.stderr).toBe(0);
+    expect(consentWatches).toEqual([true, false]);
+
+    consentWatches = [];
+    await writeEngine({ statusArgs: null, startFails: true });
+    const unreachable = await runChrome(["list_pages"]);
+    expect(unreachable.code).toBe(1);
+    // A failed connection still ends the watch, so the app never stays ready to press Allow.
+    expect(consentWatches).toEqual([true, false]);
+
+    consentWatches = [];
+    answer = "refused";
+    await writeEngine({});
+    const refused = await runChrome(["take_snapshot", "3"]);
+    expect(refused.code).toBe(2);
+    expect(consentWatches).toEqual([]);
   });
 
   it("prints the help of the command or of picky chrome without checking with the app, starting, or running anything for a tab", async () => {

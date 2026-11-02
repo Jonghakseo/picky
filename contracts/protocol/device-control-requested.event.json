@@ -23,6 +23,7 @@
       { "op": "authorize", "app": "com.google.Chrome", "files": ["/Users/me/report.pdf"] },
       { "op": "authorize", "app": "com.google.Chrome" },
       { "op": "indicate", "app": "com.google.Chrome", "title": "Roadmap - Notion" },
+      { "op": "consent_watch", "app": "com.google.Chrome", "active": true },
       { "op": "confirm", "label": "Press Sign up" }
     ],
     "limits": { "maxDurationMs": 60000 }

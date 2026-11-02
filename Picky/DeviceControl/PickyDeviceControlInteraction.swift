@@ -161,7 +161,7 @@ enum PickyDeviceControlFrontRestorePolicy {
     static func restores(op: PickyDeviceControlOp) -> Bool {
         switch op {
         case .click, .set, .type, .key, .menu, .scroll: true
-        case .open, .snapshot, .read, .waitFor, .expect, .confirm, .authorize, .indicate: false
+        case .open, .snapshot, .read, .waitFor, .expect, .confirm, .authorize, .indicate, .consentWatch: false
         }
     }
 

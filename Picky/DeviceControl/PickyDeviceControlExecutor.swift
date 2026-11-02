@@ -36,6 +36,8 @@ final class PickyDeviceControlExecutor {
     private let engine: PickyCuaDriverCalling
     private let approver: PickyDeviceControlApproving
     private let presenter: PickyDeviceControlPresenting
+    /// Told when `picky chrome` may connect to Chrome, so Chrome's allow dialog can be answered for the user.
+    private let consentWatcher: PickyChromeConsentWatching?
     private let intervention: PickyDeviceControlIntervening
     private let configuration: Configuration
     private let isAccessibilityTrusted: () -> Bool
@@ -70,6 +72,7 @@ final class PickyDeviceControlExecutor {
         approver: PickyDeviceControlApproving,
         presenter: PickyDeviceControlPresenting,
         intervention: PickyDeviceControlIntervening,
+        consentWatcher: PickyChromeConsentWatching? = nil,
         configuration: Configuration = Configuration(),
         isAccessibilityTrusted: @escaping () -> Bool = { AXIsProcessTrusted() },
         isEngineAvailable: @escaping () -> Bool = { PickyCuaDriverLocator.locate() != nil },
@@ -86,6 +89,7 @@ final class PickyDeviceControlExecutor {
         self.engine = engine
         self.approver = approver
         self.presenter = presenter
+        self.consentWatcher = consentWatcher
         self.intervention = intervention
         self.configuration = configuration
         self.isAccessibilityTrusted = isAccessibilityTrusted
@@ -252,6 +256,10 @@ final class PickyDeviceControlExecutor {
             presenter.tabOperated(bundleID: app, appName: displayName(forBundleID: app), pageTitle: title, caller: caller)
             out.detail = "Shown."
         }
+        if step.op == .consentWatch, let active = step.active {
+            consentWatcher?.setWatching(active, caller: caller)
+            out.detail = active ? "Watching." : "Stopped."
+        }
         return out
     }
 
@@ -260,6 +268,9 @@ final class PickyDeviceControlExecutor {
         guard step.app != nil else { return (.correctRequest, "\(step.op.rawValue) needs an app.") }
         if step.op == .indicate, (step.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return (.correctRequest, "indicate needs the tab's title.")
+        }
+        if step.op == .consentWatch, step.active == nil {
+            return (.correctRequest, "consent_watch needs active.")
         }
         if let files = step.files, !files.isEmpty, let refusal = PickyDeviceControlSafetyPolicy.uploadRefusal(files) {
             return (.blockedTarget, refusal)
@@ -513,7 +524,7 @@ final class PickyDeviceControlExecutor {
         case .open: return try await executeOpen(step, index: index, run: run)
         case .confirm: return try await executeConfirm(step, index: index, run: run)
         case .scroll: return try await executeScroll(step, index: index, run: run)
-        case .authorize, .indicate: return try await executeAuthorize(step, index: index, run: run)
+        case .authorize, .indicate, .consentWatch: return try await executeAuthorize(step, index: index, run: run)
         }
     }
 

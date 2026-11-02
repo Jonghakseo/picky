@@ -254,8 +254,25 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         isGuideActive: { [weak self] in self?.companionManager.guideMode.isActive ?? false },
         userSettings: PickyDeviceControlSettingsAccess(read: { [settingsStore] in PickyDeviceControlUserSettings(settingsStore.load()) }),
         mainQuestions: hudAgentClientRouter.mainQuestions,
-        mainAgentName: { [weak self] in self?.mainAgentIdentity.displayName ?? PickyMainAgentNamePolicy.defaultName }
+        mainAgentName: { [weak self] in self?.mainAgentIdentity.displayName ?? PickyMainAgentNamePolicy.defaultName },
+        consentWatcher: chromeAutoAllow
     )
+    /// Answers Chrome's "Allow remote debugging?" dialog while picky chrome connects (design 8.10, auto-allow).
+    private lazy var chromeAutoAllow: PickyChromeAutoAllowController = {
+        let controller = PickyChromeAutoAllowController(environment: .init(
+            mode: { [settingsStore] in settingsStore.load().chromeAutoAllow },
+            setMode: { [weak self] mode in
+                guard let model = self?.hubSettingsViewModel else { return }
+                model.settings.chromeAutoAllow = mode
+                model.save()
+            },
+            openSettings: { [weak self] in self?.statusItemController?.present(deepLink: PickyDeepLink(tab: .hub(.settings))) }
+        ))
+        controller.onPresentationChange = { [weak self, weak controller] presentation in
+            self?.hudOverlayManager.noticePanels.setChromeAutoAllow(presentation) { controller?.perform($0) }
+        }
+        return controller
+    }()
     /// Bounded, redacted `picky-debug` trace buffer. Always on: it records
     /// metadata about ordinary keyboard/voice input too, not just injected
     /// debug commands.
@@ -947,6 +964,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         secureSurfaceWindowCoordinator.stop()
         companionManager.stop()
         remoteAccessController?.stopForAppTermination()
+        chromeAutoAllow.stop()
         deviceControlCoordinator.stopForTermination()
         hudOverlayManager.stop()
         // Stopping the Host is what stops the children; see the update relaunch hook above.

@@ -233,6 +233,7 @@ require_command node "Install Node.js 22.19.0."
 # Fail fast on architectural regressions, including the file-size ratchet, before
 # invoking any slower dependency checks, builds, or test suites.
 run_step "architecture guard" node scripts/check-architecture-rules.js
+run_step "third-party watchlist" node scripts/check-third-party-watchlist.js
 run_step "test environment isolation guard" python3 scripts/check-test-environment-isolation.py
 run_step "UI design token guard" python3 scripts/lint-ui-design-tokens.py
 run_step "UI design token baseline provenance" python3 scripts/lint-ui-design-tokens.py --verify-baseline

@@ -1,0 +1,1282 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "id": "pi-sdk",
+      "name": "Pi SDK and CLI (@earendil-works/pi-ai, pi-coding-agent, pi-tui)",
+      "kind": "package",
+      "owner": "third-party",
+      "surface": "app",
+      "upstreams": [
+        {
+          "repo": "earendil-works/pi",
+          "npm": "@earendil-works/pi-coding-agent"
+        }
+      ],
+      "version": "1.4.0",
+      "pins": [
+        {
+          "path": "agentd/package.json",
+          "contains": "\"@earendil-works/pi-coding-agent\": \"1.4.0\""
+        },
+        {
+          "path": "agentd/package.json",
+          "contains": "\"@earendil-works/pi-ai\": \"1.4.0\""
+        },
+        {
+          "path": "agentd/package.json",
+          "contains": "\"@earendil-works/pi-tui\": \"1.4.0\""
+        }
+      ],
+      "packages": [
+        "npm:@earendil-works/pi-ai",
+        "npm:@earendil-works/pi-coding-agent",
+        "npm:@earendil-works/pi-tui"
+      ],
+      "usedFor": "The agent runtime of every Picky session: model providers, tools, extensions, compaction, MCP, OAuth, package manager, RPC workers.",
+      "usedIn": [
+        "agentd/src/runtime/",
+        "agentd/src/bootstrap.ts",
+        "patches/pi-coding-agent@1.4.0.patch"
+      ],
+      "watchFor": [
+        "New session events, extension API hooks, or tool contracts that Picky's HUD could show (agentd/src/runtime/pi-sdk-runtime.ts).",
+        "Compaction, RPC, and session file format changes (pi-session-syncer, Task engine RPC workers).",
+        "New providers, OAuth flows, or model settings that the Hub settings expose.",
+        "An upstream fix for the abort-during-cwd-check bug, which would let us drop patches/pi-coding-agent@1.4.0.patch.",
+        "Exports of the MCP config helpers and `pi mcp` runner that agentd/src/runtime/picky-mcp.ts reaches without a public API."
+      ],
+      "security": {
+        "level": "high",
+        "why": "Runs model-chosen tools and shell commands, stores provider credentials."
+      },
+      "detectedBy": [
+        "renovate"
+      ]
+    },
+    {
+      "id": "chrome-devtools-mcp",
+      "name": "chrome-devtools-mcp (CDP engine behind `picky chrome`)",
+      "kind": "package",
+      "owner": "third-party",
+      "surface": "app",
+      "upstreams": [
+        {
+          "repo": "ChromeDevTools/chrome-devtools-mcp",
+          "npm": "chrome-devtools-mcp"
+        }
+      ],
+      "version": "1.12.0",
+      "pins": [
+        {
+          "path": "agentd/package.json",
+          "contains": "\"chrome-devtools-mcp\": \"1.12.0\""
+        }
+      ],
+      "packages": [
+        "npm:chrome-devtools-mcp"
+      ],
+      "usedFor": "Drives the user's Google Chrome over CDP through a Picky-owned daemon (`--autoConnect`, Picky session id); Picky allows a fixed list of its CLI commands.",
+      "usedIn": [
+        "agentd/src/features/chrome/engine.ts",
+        "agentd/src/cli/chrome-cli.ts",
+        "agentd/src/cli/chrome-wait.ts",
+        "pi-skills/picky-chrome/SKILL.md",
+        "docs/device-control-design.md"
+      ],
+      "watchFor": [
+        "New CLI commands, which Picky must add to its allow list before agents can use them.",
+        "`fill_form` or `wait_for` reaching the CLI (Picky omits the first and reimplements the second in chrome-wait.ts).",
+        "A way to remember the remote-debugging permission (chrome-devtools-mcp#825), which would remove Picky's auto-allow click.",
+        "Changes to `--autoConnect`, session ids, snapshot uids, or the 60-second per-call limit."
+      ],
+      "security": {
+        "level": "high",
+        "why": "Controls a logged-in browser and runs page JavaScript."
+      },
+      "detectedBy": [
+        "renovate"
+      ]
+    },
+    {
+      "id": "msedge-tts",
+      "name": "msedge-tts (Edge Read Aloud adapter)",
+      "kind": "package",
+      "owner": "third-party",
+      "surface": "app",
+      "upstreams": [
+        {
+          "repo": "Migushthe2nd/MsEdgeTTS",
+          "npm": "msedge-tts"
+        }
+      ],
+      "version": "2.0.7",
+      "pins": [
+        {
+          "path": "agentd/package.json",
+          "contains": "\"msedge-tts\": \"2.0.7\""
+        },
+        {
+          "path": "patches/msedge-tts@2.0.7.patch"
+        }
+      ],
+      "packages": [
+        "npm:msedge-tts"
+      ],
+      "usedFor": "Optional Edge TTS voice. Picky patches it so WebSocket send failures reject the returned Promise instead of crashing the daemon.",
+      "usedIn": [
+        "agentd/src/edge-tts-service.ts",
+        "patches/msedge-tts@2.0.7.patch"
+      ],
+      "watchFor": [
+        "An upstream fix for send-failure propagation, which would let us drop the patch.",
+        "New voices, output formats, or prosody options."
+      ],
+      "security": {
+        "level": "normal",
+        "why": "Opens an outbound WebSocket to Microsoft's speech service."
+      },
+      "detectedBy": [
+        "renovate"
+      ]
+    },
+    {
+      "id": "ws",
+      "name": "ws (WebSocket server and client)",
+      "kind": "package",
+      "owner": "third-party",
+      "surface": "app",
+      "upstreams": [
+        {
+          "repo": "websockets/ws",
+          "npm": "ws"
+        }
+      ],
+      "version": "^8.21.0",
+      "pins": [
+        {
+          "path": "agentd/package.json",
+          "contains": "\"ws\": \"^8.21.0\""
+        }
+      ],
+      "packages": [
+        "npm:ws"
+      ],
+      "usedFor": "Host, daemon, and remote gateway WebSocket endpoints.",
+      "usedIn": [
+        "agentd/src/server.ts",
+        "agentd/src/host/",
+        "agentd/src/gateway/"
+      ],
+      "watchFor": [
+        "Security fixes only."
+      ],
+      "security": {
+        "level": "high",
+        "why": "The gateway endpoint is reachable from paired phones over Tailscale or Cloudflare."
+      },
+      "detectedBy": [
+        "renovate"
+      ]
+    },
+    {
+      "id": "agentd-support-libs",
+      "name": "agentd support libraries (commander, typebox, zod, jsonrepair, proper-lockfile)",
+      "kind": "package",
+      "owner": "third-party",
+      "surface": "app",
+      "upstreams": [
+        {
+          "repo": "tj/commander.js",
+          "npm": "commander"
+        },
+        {
+          "repo": "sinclairzx81/typebox",
+          "npm": "typebox"
+        },
+        {
+          "repo": "colinhacks/zod",
+          "npm": "zod"
+        },
+        {
+          "repo": "josdejong/jsonrepair",
+          "npm": "jsonrepair"
+        },
+        {
+          "repo": "moxystudio/node-proper-lockfile",
+          "npm": "proper-lockfile"
+        }
+      ],
+      "version": null,
+      "pins": [
+        {
+          "path": "agentd/package.json",
+          "contains": "\"commander\": \"^14.0.3\""
+        },
+        {
+          "path": "agentd/package.json",
+          "contains": "\"typebox\": \"^1.3.7\""
+        },
+        {
+          "path": "agentd/package.json",
+          "contains": "\"zod\": \"^4.6.5\""
+        },
+        {
+          "path": "agentd/package.json",
+          "contains": "\"jsonrepair\": \"3.15.0\""
+        },
+        {
+          "path": "agentd/package.json",
+          "contains": "\"proper-lockfile\": \"4.1.2\""
+        }
+      ],
+      "packages": [
+        "npm:commander",
+        "npm:typebox",
+        "npm:zod",
+        "npm:jsonrepair",
+        "npm:proper-lockfile"
+      ],
+      "usedFor": "CLI parsing (picky CLI), protocol and tool schemas, tool-result preview repair, file locks for Pi settings and MCP credentials.",
+      "usedIn": [
+        "agentd/src/cli.ts",
+        "agentd/src/protocol.ts",
+        "agentd/src/domain/tool-result-preview.ts",
+        "agentd/src/runtime/pi-global-settings-cas-storage.ts"
+      ],
+      "watchFor": [
+        "Security fixes only."
+      ],
+      "security": {
+        "level": "low",
+        "why": "Process-local parsing and locking."
+      },
+      "detectedBy": [
+        "renovate"
+      ]
+    },
+    {
+      "id": "pwa-ui-libs",
+      "name": "Phone web app libraries (preact, @preact/signals, marked, jsqr)",
+      "kind": "package",
+      "owner": "third-party",
+      "surface": "pwa",
+      "upstreams": [
+        {
+          "repo": "preactjs/preact",
+          "npm": "preact"
+        },
+        {
+          "repo": "preactjs/signals",
+          "npm": "@preact/signals"
+        },
+        {
+          "repo": "markedjs/marked",
+          "npm": "marked"
+        },
+        {
+          "repo": "cozmo/jsQR",
+          "npm": "jsqr"
+        }
+      ],
+      "version": null,
+      "pins": [
+        {
+          "path": "agentd/package.json",
+          "contains": "\"preact\": \"10.29.8\""
+        },
+        {
+          "path": "agentd/package.json",
+          "contains": "\"@preact/signals\": \"2.11.3\""
+        },
+        {
+          "path": "agentd/package.json",
+          "contains": "\"marked\": \"18.0.11\""
+        },
+        {
+          "path": "agentd/package.json",
+          "contains": "\"jsqr\": \"1.4.0\""
+        }
+      ],
+      "packages": [
+        "npm:preact",
+        "npm:@preact/signals",
+        "npm:marked",
+        "npm:jsqr"
+      ],
+      "usedFor": "The paired phone PWA: UI framework, transcript markdown rendering, pairing QR scan.",
+      "usedIn": [
+        "agentd/web/src/room/markdown/Markdown.tsx",
+        "agentd/web/src/app/qr-scanner.ts",
+        "agentd/web/src/"
+      ],
+      "watchFor": [
+        "marked security fixes and sanitization changes (it renders model output in a browser).",
+        "Major preact releases (Renovate already lists preact 11)."
+      ],
+      "security": {
+        "level": "high",
+        "why": "marked renders untrusted model output into the phone's DOM."
+      },
+      "detectedBy": [
+        "renovate"
+      ],
+      "notes": "Bundled from agentd devDependencies by the web build; they ship inside the app's PWA assets."
+    },
+    {
+      "id": "grok-mermaid",
+      "name": "grok-mermaid (Mermaid renderer)",
+      "kind": "package",
+      "owner": "third-party",
+      "surface": "app",
+      "upstreams": [
+        {
+          "repo": "xl0/grok-mermaid",
+          "npm": "grok-mermaid"
+        }
+      ],
+      "version": "0.2.3",
+      "pins": [
+        {
+          "path": "agentd/package.json",
+          "contains": "\"grok-mermaid\": \"0.2.3\""
+        }
+      ],
+      "packages": [
+        "npm:grok-mermaid"
+      ],
+      "usedFor": "Mermaid diagrams in conversation bubbles and the report viewer, bundled as picky-mermaid.js and run in JavaScriptCore.",
+      "usedIn": [
+        "agentd/scripts/build-mermaid-bundle.mjs"
+      ],
+      "watchFor": [
+        "New diagram types or layout fixes; Picky renders whatever diagram kinds the bundle supports."
+      ],
+      "security": {
+        "level": "normal",
+        "why": "Parses model-written diagram source inside JavaScriptCore."
+      },
+      "detectedBy": [
+        "renovate"
+      ]
+    },
+    {
+      "id": "sparkle",
+      "name": "Sparkle (in-app updates)",
+      "kind": "package",
+      "owner": "third-party",
+      "surface": "app",
+      "upstreams": [
+        {
+          "repo": "sparkle-project/Sparkle"
+        }
+      ],
+      "version": "2.9.1",
+      "pins": [
+        {
+          "path": "Picky.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved",
+          "contains": "066e75a8b3e99962685d6a90cdd5293ebffd9261"
+        }
+      ],
+      "packages": [
+        "swiftpm:sparkle"
+      ],
+      "usedFor": "Downloads, verifies (EdDSA), and installs app updates from dl.picky.day/appcast.xml.",
+      "usedIn": [
+        "Picky/Updates/PickyUpdaterController.swift",
+        "Picky/Updates/PickyUpdateUserDriver.swift"
+      ],
+      "watchFor": [
+        "Security fixes.",
+        "Changes to the custom user driver API or appcast format."
+      ],
+      "security": {
+        "level": "high",
+        "why": "Installs code on the user's Mac."
+      },
+      "detectedBy": [
+        "renovate"
+      ]
+    },
+    {
+      "id": "swiftterm",
+      "name": "SwiftTerm (terminal emulator)",
+      "kind": "package",
+      "owner": "third-party",
+      "surface": "app",
+      "upstreams": [
+        {
+          "repo": "migueldeicaza/SwiftTerm"
+        }
+      ],
+      "version": "86456ca32aaa81cadb4ca8dbe8be4546ffbccd18",
+      "pins": [
+        {
+          "path": "Picky.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved",
+          "contains": "86456ca32aaa81cadb4ca8dbe8be4546ffbccd18"
+        }
+      ],
+      "packages": [
+        "swiftpm:swiftterm"
+      ],
+      "usedFor": "Embedded terminal views for Pi sessions in the HUD.",
+      "usedIn": [
+        "Picky/Sessions/PickyTerminalOverlay.swift",
+        "Picky/HUD/Conversation/PickySessionExtendedTerminalView.swift"
+      ],
+      "watchFor": [
+        "Rendering performance, input method, and graphics protocol support.",
+        "A tagged release to move to (the pin is a bare revision)."
+      ],
+      "security": {
+        "level": "normal",
+        "why": "Parses escape sequences from local processes."
+      },
+      "detectedBy": [
+        "renovate"
+      ]
+    },
+    {
+      "id": "tree-sitter",
+      "name": "tree-sitter runtime, SwiftTreeSitter, and SwiftPM grammars",
+      "kind": "package",
+      "owner": "third-party",
+      "surface": "app",
+      "upstreams": [
+        {
+          "repo": "tree-sitter/tree-sitter"
+        },
+        {
+          "repo": "tree-sitter/swift-tree-sitter"
+        }
+      ],
+      "version": null,
+      "pins": [
+        {
+          "path": "Packages/PickySyntax/Package.swift",
+          "contains": "swift-tree-sitter\", exact: \"0.25.0\""
+        },
+        {
+          "path": "Packages/PickySyntax/PROVENANCE.md",
+          "contains": "0.7.4-with-generated-files"
+        }
+      ],
+      "packages": [
+        "swiftpm:tree-sitter",
+        "swiftpm:swift-tree-sitter",
+        "swiftpm:tree-sitter-bash",
+        "swiftpm:tree-sitter-c",
+        "swiftpm:tree-sitter-dockerfile",
+        "swiftpm:tree-sitter-go",
+        "swiftpm:tree-sitter-hcl",
+        "swiftpm:tree-sitter-html",
+        "swiftpm:tree-sitter-java",
+        "swiftpm:tree-sitter-json",
+        "swiftpm:tree-sitter-kotlin",
+        "swiftpm:tree-sitter-markdown",
+        "swiftpm:tree-sitter-objc",
+        "swiftpm:tree-sitter-ruby",
+        "swiftpm:tree-sitter-rust",
+        "swiftpm:tree-sitter-scss",
+        "swiftpm:tree-sitter-swift",
+        "swiftpm:tree-sitter-toml",
+        "swiftpm:tree-sitter-typescript"
+      ],
+      "provenance": "Packages/PickySyntax/PROVENANCE.md",
+      "usedFor": "Syntax colors in the review window. Highlight queries for these grammars are vendored at the same versions.",
+      "usedIn": [
+        "Packages/PickySyntax/",
+        "Picky/HUD/Review/PickyReviewSyntax.swift"
+      ],
+      "watchFor": [
+        "A grammar version bump must re-copy its vendored query in the same change (PROVENANCE.md).",
+        "Grammars gaining a Swift package or fixing the Xcode scanner problem, which would let us un-vendor css, python, or yaml."
+      ],
+      "security": {
+        "level": "normal",
+        "why": "Parses arbitrary repository files in C."
+      },
+      "detectedBy": [
+        "renovate"
+      ]
+    },
+    {
+      "id": "pickysyntax-vendored-grammars",
+      "name": "Vendored tree-sitter grammar sources (css, python, yaml, sql, vue)",
+      "kind": "vendored",
+      "owner": "third-party",
+      "surface": "app",
+      "upstreams": [
+        {
+          "repo": "tree-sitter/tree-sitter-css"
+        },
+        {
+          "repo": "tree-sitter/tree-sitter-python"
+        },
+        {
+          "repo": "tree-sitter-grammars/tree-sitter-yaml"
+        },
+        {
+          "repo": "DerekStride/tree-sitter-sql",
+          "npm": "@derekstride/tree-sitter-sql"
+        },
+        {
+          "repo": "tree-sitter-grammars/tree-sitter-vue"
+        }
+      ],
+      "version": null,
+      "pins": [
+        {
+          "path": "Packages/PickySyntax/PROVENANCE.md",
+          "contains": "dda5cfc5722c429eaba1c910ca32c2c0c5bb1a3f"
+        },
+        {
+          "path": "Packages/PickySyntax/PROVENANCE.md",
+          "contains": "293fdc02038ee2bf0e2e206711b69c90ac0d413f"
+        },
+        {
+          "path": "Packages/PickySyntax/PROVENANCE.md",
+          "contains": "7708026449bed86239b1cd5bce6e3c34dbca6415"
+        },
+        {
+          "path": "Packages/PickySyntax/PROVENANCE.md",
+          "contains": "@derekstride/tree-sitter-sql@0.3.11"
+        },
+        {
+          "path": "Packages/PickySyntax/PROVENANCE.md",
+          "contains": "ce8011a414fdf8091f4e4071752efc376f4afb08"
+        }
+      ],
+      "provenance": "Packages/PickySyntax/PROVENANCE.md",
+      "usedFor": "Grammars copied as generated parser.c (and scanners) because SwiftPM or Xcode cannot consume them as packages.",
+      "usedIn": [
+        "Packages/PickySyntax/Grammars/"
+      ],
+      "watchFor": [
+        "New releases of tree-sitter-css 0.25.0, tree-sitter-python 0.25.0, tree-sitter-grammars/tree-sitter-yaml 0.7.2, DerekStride/tree-sitter-sql 0.3.11, tree-sitter-grammars/tree-sitter-vue (untagged).",
+        "Any of them shipping a usable Swift package, which would replace the copy with a pinned dependency."
+      ],
+      "security": {
+        "level": "normal",
+        "why": "C parsers fed arbitrary repository files."
+      },
+      "detectedBy": [
+        "manual"
+      ],
+      "notes": "PROVENANCE.md records why each grammar is copied and its exact source files."
+    },
+    {
+      "id": "nvim-treesitter-hcl-query",
+      "name": "nvim-treesitter HCL highlight query",
+      "kind": "vendored",
+      "owner": "third-party",
+      "surface": "app",
+      "upstreams": [
+        {
+          "repo": "nvim-treesitter/nvim-treesitter"
+        }
+      ],
+      "version": "d4a9b23a383266bdb0bfb42d565f31e83f27be5e",
+      "pins": [
+        {
+          "path": "THIRD_PARTY_NOTICES.md",
+          "contains": "d4a9b23a383266bdb0bfb42d565f31e83f27be5e"
+        }
+      ],
+      "provenance": "Packages/PickySyntax/PROVENANCE.md",
+      "usedFor": "HCL colors, because tree-sitter-hcl ships no highlight query.",
+      "usedIn": [
+        "Packages/PickySyntax/Sources/PickySyntax/Queries/"
+      ],
+      "watchFor": [
+        "tree-sitter-hcl shipping its own query.",
+        "Capture-name changes in nvim-treesitter's HCL query."
+      ],
+      "security": {
+        "level": "low",
+        "why": "Query file only."
+      },
+      "detectedBy": [
+        "manual"
+      ]
+    },
+    {
+      "id": "async-provider-enhanced-bash",
+      "name": "pi-extension-enhanced-bash (vendored async bash provider)",
+      "kind": "vendored",
+      "owner": "first-party",
+      "surface": "app",
+      "upstreams": [
+        {
+          "repo": "Jonghakseo/pi-extension",
+          "npm": "@ryan_nookpi/pi-extension-enhanced-bash"
+        }
+      ],
+      "version": "0.1.0",
+      "pins": [
+        {
+          "path": "agentd/vendor/async-task-providers/PROVENANCE.txt",
+          "contains": "enhanced-bash 0.1.0 tarball"
+        },
+        {
+          "path": "agentd/vendor/async-task-providers/packages/enhanced-bash/package.json",
+          "contains": "\"version\": \"0.1.0\""
+        }
+      ],
+      "provenance": "agentd/vendor/async-task-providers/PROVENANCE.txt",
+      "usedFor": "Overrides Pi's bash tool: long commands move to background jobs, plus bash_stop and completion delivery.",
+      "usedIn": [
+        "agentd/vendor/async-task-providers/packages/enhanced-bash/"
+      ],
+      "watchFor": [
+        "New releases in packages/enhanced-bash; re-vendor from the npm tarball and re-apply the timing patch.",
+        "The timing patch (details.startedAt/finishedAt/elapsedMs) landing upstream."
+      ],
+      "security": {
+        "level": "high",
+        "why": "Runs shell commands."
+      },
+      "detectedBy": [
+        "manual"
+      ]
+    },
+    {
+      "id": "async-provider-subagent",
+      "name": "pi-extension-subagent (vendored subagent provider)",
+      "kind": "vendored",
+      "owner": "first-party",
+      "surface": "app",
+      "upstreams": [
+        {
+          "repo": "Jonghakseo/pi-extension",
+          "npm": "@ryan_nookpi/pi-extension-subagent"
+        }
+      ],
+      "version": "0.6.1",
+      "pins": [
+        {
+          "path": "agentd/vendor/async-task-providers/PROVENANCE.txt",
+          "contains": "subagent 0.6.1 tarball"
+        },
+        {
+          "path": "agentd/vendor/async-task-providers/packages/subagent/package.json",
+          "contains": "\"version\": \"0.6.1\""
+        }
+      ],
+      "provenance": "agentd/vendor/async-task-providers/PROVENANCE.txt",
+      "usedFor": "Subagent delegation tools and agent seeds for Picky sessions.",
+      "usedIn": [
+        "agentd/vendor/async-task-providers/packages/subagent/"
+      ],
+      "watchFor": [
+        "New releases in packages/subagent; re-vendor from the npm tarball, re-apply the timing patch, regenerate the lock.",
+        "New seed agents or skills worth shipping."
+      ],
+      "security": {
+        "level": "normal",
+        "why": "Spawns child Pi processes."
+      },
+      "detectedBy": [
+        "manual"
+      ]
+    },
+    {
+      "id": "anti-slop",
+      "name": "anti-slop Oxlint rules (vendored subset)",
+      "kind": "vendored",
+      "owner": "third-party",
+      "surface": "dev",
+      "upstreams": [
+        {
+          "repo": "dmmulroy/anti-slop"
+        }
+      ],
+      "version": "c44ef22ca116d0ba62a3ff663a0bd13a3f3fa40b",
+      "pins": [
+        {
+          "path": "agentd/lint/anti-slop/PROVENANCE.md",
+          "contains": "c44ef22ca116d0ba62a3ff663a0bd13a3f3fa40b"
+        }
+      ],
+      "provenance": "agentd/lint/anti-slop/PROVENANCE.md",
+      "usedFor": "Three lint rules for agentd (chained type assertions, module mocking, widen-then-assert).",
+      "usedIn": [
+        "agentd/lint/anti-slop/"
+      ],
+      "watchFor": [
+        "New rules worth adopting.",
+        "Fixes to the three vendored rules (diff against the pinned revision)."
+      ],
+      "security": {
+        "level": "low",
+        "why": "Development-only lint code."
+      },
+      "detectedBy": [
+        "manual"
+      ]
+    },
+    {
+      "id": "vcc-ko-summarizer",
+      "name": "pi-extension-vcc-ko summarizer (vendored)",
+      "kind": "vendored",
+      "owner": "first-party",
+      "surface": "app",
+      "upstreams": [
+        {
+          "repo": "Jonghakseo/pi-extension",
+          "npm": "@ryan_nookpi/pi-extension-vcc-ko"
+        }
+      ],
+      "version": "0.2.0",
+      "pins": [
+        {
+          "path": "agentd/src/runtime/vcc/PROVENANCE.md",
+          "contains": "@ryan_nookpi/pi-extension-vcc-ko@0.2.0"
+        }
+      ],
+      "provenance": "agentd/src/runtime/vcc/PROVENANCE.md",
+      "usedFor": "Summarizes archived Pickles for memory cleanup the way vcc-ko compacts a session.",
+      "usedIn": [
+        "agentd/src/runtime/vcc/",
+        "agentd/src/features/memory-dreaming/archive-sources.ts"
+      ],
+      "watchFor": [
+        "Summarizer changes in packages/vcc-ko (core/, extract/).",
+        "Changes to the hook's cut rule (buildOwnCut) or brief budget (RANKED_BRIEF_*), mirrored in archive-summary.ts."
+      ],
+      "security": {
+        "level": "low",
+        "why": "Reads local session files only."
+      },
+      "detectedBy": [
+        "manual"
+      ],
+      "notes": "vcc-ko is a fork of sting8k/pi-vcc and includes functions ported from k0valik/pi-blackhole; see the reference entries."
+    },
+    {
+      "id": "task-engine",
+      "name": "Task engine (port of pi-extension-task)",
+      "kind": "port",
+      "owner": "first-party",
+      "surface": "app",
+      "upstreams": [
+        {
+          "repo": "Jonghakseo/pi-extension",
+          "npm": "@ryan_nookpi/pi-extension-task"
+        }
+      ],
+      "version": "0.0.1",
+      "pins": [
+        {
+          "path": "agentd/src/runtime/task/PROVENANCE.md",
+          "contains": "@ryan_nookpi/pi-extension-task@0.0.1"
+        }
+      ],
+      "provenance": "agentd/src/runtime/task/PROVENANCE.md",
+      "usedFor": "The main agent's built-in Task engine and RPC workers. Picky's copy is now the source of truth.",
+      "usedIn": [
+        "agentd/src/runtime/task/",
+        "agentd/src/application/main-task-service.ts"
+      ],
+      "watchFor": [
+        "Ideas from packages/task worth porting by hand; upstream no longer flows in automatically."
+      ],
+      "security": {
+        "level": "normal",
+        "why": "Spawns RPC worker processes."
+      },
+      "detectedBy": [
+        "manual"
+      ]
+    },
+    {
+      "id": "memory-layer-format",
+      "name": "Memory Layer file contract (port of pi-extension-memory-layer storage)",
+      "kind": "port",
+      "owner": "first-party",
+      "surface": "app",
+      "upstreams": [
+        {
+          "repo": "Jonghakseo/pi-extension",
+          "npm": "@ryan_nookpi/pi-extension-memory-layer"
+        }
+      ],
+      "version": "0.6.0",
+      "pins": [
+        {
+          "path": "agentd/src/features/memory/PROVENANCE.md",
+          "contains": "pi-extension-memory-layer` 0.6.0"
+        }
+      ],
+      "provenance": "agentd/src/features/memory/PROVENANCE.md",
+      "usedFor": "The Hub Memory page and memory cleanup read and edit the plugin's on-disk files without importing it.",
+      "usedIn": [
+        "agentd/src/features/memory/memory-store.ts",
+        "agentd/src/domain/curated-package-safety.ts"
+      ],
+      "watchFor": [
+        "Any storage.ts change that alters the file format; the port and its fixtures must move in the same change."
+      ],
+      "security": {
+        "level": "normal",
+        "why": "Writes user memory files that later enter prompts."
+      },
+      "detectedBy": [
+        "manual"
+      ]
+    },
+    {
+      "id": "curated-plugins",
+      "name": "Curated Hub plugins (@ryan_nookpi/pi-extension-*, pi-skill-*)",
+      "kind": "package",
+      "owner": "first-party",
+      "surface": "app",
+      "upstreams": [
+        {
+          "repo": "Jonghakseo/pi-extension"
+        }
+      ],
+      "version": null,
+      "pins": [
+        {
+          "path": "Picky/Hub/Plugins/CompanionPanelExtensionsView.swift",
+          "contains": "npm:@ryan_nookpi/pi-extension-memory-layer"
+        }
+      ],
+      "usedFor": "Plugins the Hub installs at the latest npm version when the user turns them on.",
+      "usedIn": [
+        "Picky/Hub/Plugins/CompanionPanelExtensionsView.swift",
+        "Picky/App/PickyCuratedPluginInstaller.swift",
+        "agentd/src/domain/curated-package-safety.ts"
+      ],
+      "watchFor": [
+        "Releases that change behavior Picky depends on (memory-layer format, cron, vcc-ko); raise the minimum versions in curated-package-safety.ts when needed.",
+        "New packages worth adding to the catalog."
+      ],
+      "security": {
+        "level": "normal",
+        "why": "Unpinned: users get whatever npm serves at install time."
+      },
+      "detectedBy": [
+        "manual"
+      ]
+    },
+    {
+      "id": "node-runtime",
+      "name": "Node.js runtime and bundled npm",
+      "kind": "binary",
+      "owner": "third-party",
+      "surface": "app",
+      "upstreams": [
+        {
+          "repo": "nodejs/node"
+        }
+      ],
+      "version": "24.18.1",
+      "pins": [
+        {
+          "path": "agentd/package.json",
+          "contains": "\"node\": \"24.18.1\""
+        }
+      ],
+      "usedFor": "Runs the Host, daemons, gateway, and CLI inside Picky.app (Contents/Resources/agentd-runtime).",
+      "usedIn": [
+        "scripts/fetch-node-runtime.sh",
+        "Picky/PickyAgentDaemonLauncher.swift"
+      ],
+      "watchFor": [
+        "Security releases of the 24.x line.",
+        "node:sqlite stability (the Host's picky.db uses it)."
+      ],
+      "security": {
+        "level": "high",
+        "why": "Runs every agentd process; network-facing gateway."
+      },
+      "detectedBy": [
+        "renovate"
+      ]
+    },
+    {
+      "id": "cua-driver",
+      "name": "Cua Driver (device control engine)",
+      "kind": "binary",
+      "owner": "third-party",
+      "surface": "app",
+      "upstreams": [
+        {
+          "repo": "trycua/cua"
+        }
+      ],
+      "version": "0.38.0",
+      "pins": [
+        {
+          "path": "scripts/fetch-cua-driver.sh",
+          "contains": "VERSION=\"0.38.0\""
+        }
+      ],
+      "usedFor": "`picky device`: Accessibility-first control of Mac apps, bundled at Contents/Helpers/cua-driver.",
+      "usedIn": [
+        "scripts/fetch-cua-driver.sh",
+        "agentd/src/features/device-control/",
+        "docs/device-control-design.md"
+      ],
+      "watchFor": [
+        "New cua-driver-rs releases (tag prefix cua-driver-rs-v); update VERSION and EXPECTED_SHA together.",
+        "Telemetry or update-check switches changing (Picky turns both off by env and config).",
+        "Fixes for leftover isolated Chromium profiles after SIGKILL, which Picky cleans up itself."
+      ],
+      "security": {
+        "level": "high",
+        "why": "Clicks and types in other apps with Accessibility permission."
+      },
+      "detectedBy": [
+        "manual"
+      ]
+    },
+    {
+      "id": "nerd-fonts-symbols",
+      "name": "Symbols Nerd Font Mono",
+      "kind": "binary",
+      "owner": "third-party",
+      "surface": "app",
+      "upstreams": [
+        {
+          "repo": "ryanoasis/nerd-fonts"
+        }
+      ],
+      "version": "3.4.0",
+      "pins": [
+        {
+          "path": "THIRD_PARTY_NOTICES.md",
+          "contains": "release 3.4.0"
+        }
+      ],
+      "usedFor": "Nerd Font glyphs in the embedded terminal.",
+      "usedIn": [
+        "Picky/Resources/Fonts/SymbolsNerdFontMono-Regular.ttf"
+      ],
+      "watchFor": [
+        "New glyph sets used by common prompts (Starship, Powerlevel10k)."
+      ],
+      "security": {
+        "level": "low",
+        "why": "Font file."
+      },
+      "detectedBy": [
+        "manual"
+      ]
+    },
+    {
+      "id": "better-auth",
+      "name": "Better Auth (account backend)",
+      "kind": "package",
+      "owner": "third-party",
+      "surface": "backend",
+      "upstreams": [
+        {
+          "repo": "better-auth/better-auth",
+          "npm": "better-auth"
+        }
+      ],
+      "version": "1.7.10",
+      "pins": [
+        {
+          "path": "picky-backend/package.json",
+          "contains": "\"better-auth\": \"1.7.10\""
+        }
+      ],
+      "packages": [
+        "npm:better-auth"
+      ],
+      "usedFor": "Google sign-in and account management at api.picky.day.",
+      "usedIn": [
+        "picky-backend/src/auth.ts",
+        "picky-backend/src/auth-options.ts"
+      ],
+      "watchFor": [
+        "Security fixes.",
+        "Session, OAuth, or D1 adapter changes."
+      ],
+      "security": {
+        "level": "high",
+        "why": "Public authentication endpoint."
+      },
+      "detectedBy": [
+        "renovate"
+      ]
+    },
+    {
+      "id": "ref-pi-vcc",
+      "name": "pi-vcc (ancestor of vcc-ko)",
+      "kind": "reference",
+      "owner": "third-party",
+      "surface": "reference",
+      "upstreams": [
+        {
+          "repo": "sting8k/pi-vcc"
+        }
+      ],
+      "version": null,
+      "pins": [
+        {
+          "path": "agentd/src/runtime/vcc/PROVENANCE.md",
+          "contains": "sting8k/pi-vcc"
+        }
+      ],
+      "usedFor": "vcc-ko is a Korean-aware fork of it; Picky vendors vcc-ko's summarizer.",
+      "usedIn": [
+        "agentd/src/runtime/vcc/"
+      ],
+      "watchFor": [
+        "Summarization improvements worth bringing into vcc-ko first."
+      ],
+      "security": {
+        "level": "low",
+        "why": "Nothing copied directly."
+      },
+      "detectedBy": [
+        "manual"
+      ]
+    },
+    {
+      "id": "ref-pi-blackhole",
+      "name": "pi-blackhole (functions ported into vcc core)",
+      "kind": "reference",
+      "owner": "third-party",
+      "surface": "reference",
+      "upstreams": [
+        {
+          "repo": "k0valik/pi-blackhole"
+        }
+      ],
+      "version": null,
+      "pins": [
+        {
+          "path": "agentd/src/runtime/vcc/core/content.ts",
+          "contains": "k0valik/pi-blackhole"
+        }
+      ],
+      "usedFor": "Content helpers in vcc core/content.ts are ported from it (MIT).",
+      "usedIn": [
+        "agentd/src/runtime/vcc/core/content.ts"
+      ],
+      "watchFor": [
+        "Fixes to the ported content helpers."
+      ],
+      "security": {
+        "level": "low",
+        "why": "Small ported helpers."
+      },
+      "detectedBy": [
+        "manual"
+      ]
+    },
+    {
+      "id": "ref-pi-pocket",
+      "name": "pi-pocket (remote PWA reference)",
+      "kind": "reference",
+      "owner": "third-party",
+      "surface": "reference",
+      "upstreams": [
+        {
+          "repo": "TannerMidd/pi-pocket"
+        }
+      ],
+      "version": "c3c55f3",
+      "pins": [
+        {
+          "path": "docs/remote-pwa-plan.md",
+          "contains": "c3c55f3"
+        }
+      ],
+      "usedFor": "Reference for remote access, Tailscale Serve, Web Push, and the SSE fallback in the phone PWA plan.",
+      "usedIn": [
+        "docs/remote-pwa-plan.md",
+        "agentd/src/gateway/",
+        "agentd/web/"
+      ],
+      "watchFor": [
+        "Remote transport, push notification, or mobile UX ideas the PWA lacks."
+      ],
+      "security": {
+        "level": "low",
+        "why": "Design reference only."
+      },
+      "detectedBy": [
+        "manual"
+      ]
+    },
+    {
+      "id": "ref-openmausbot",
+      "name": "OpenMausBot (local computer and bot reference)",
+      "kind": "reference",
+      "owner": "third-party",
+      "surface": "reference",
+      "upstreams": [
+        {
+          "repo": "milind-soni/OpenMausBot"
+        }
+      ],
+      "version": "f4d562c2d811b9734ddbe8a2873a4cb94f51b747",
+      "pins": [
+        {
+          "path": "docs/picky-local-computer-design.md",
+          "contains": "f4d562c2d811b9734ddbe8a2873a4cb94f51b747"
+        }
+      ],
+      "usedFor": "Reference for the local VM computer design and the bot product plan.",
+      "usedIn": [
+        "docs/picky-local-computer-design.md",
+        "docs/picky-grok-bot-port-prd-b.md"
+      ],
+      "watchFor": [
+        "Local VM runtime, Cua image, and target lease changes after the studied commit."
+      ],
+      "security": {
+        "level": "low",
+        "why": "Design reference only."
+      },
+      "detectedBy": [
+        "manual"
+      ]
+    },
+    {
+      "id": "ref-macos-harness",
+      "name": "macos-harness (device control reference)",
+      "kind": "reference",
+      "owner": "third-party",
+      "surface": "reference",
+      "upstreams": [
+        {
+          "repo": "browser-use/macos-harness"
+        }
+      ],
+      "version": null,
+      "pins": [
+        {
+          "path": "docs/device-control-plan.md",
+          "contains": "browser-use/macos-harness"
+        }
+      ],
+      "usedFor": "Reference for snapshot diffs, pause on user input, cursor presentation, and per-app instruction files.",
+      "usedIn": [
+        "docs/device-control-plan.md"
+      ],
+      "watchFor": [
+        "New device-control techniques `picky device` could adopt."
+      ],
+      "security": {
+        "level": "low",
+        "why": "Design reference only."
+      },
+      "detectedBy": [
+        "manual"
+      ]
+    },
+    {
+      "id": "ref-macos-computer-use-kit",
+      "name": "macos-computer-use-kit (device control reference)",
+      "kind": "reference",
+      "owner": "third-party",
+      "surface": "reference",
+      "upstreams": [
+        {
+          "repo": "sur-cai/macos-computer-use-kit"
+        }
+      ],
+      "version": null,
+      "pins": [
+        {
+          "path": "docs/device-control-plan.md",
+          "contains": "sur-cai/macos-computer-use-kit"
+        }
+      ],
+      "usedFor": "Reference for snapshot diffs, result grading, and safety blocks (password managers, Secure Input).",
+      "usedIn": [
+        "docs/device-control-plan.md"
+      ],
+      "watchFor": [
+        "New safety rules or action verification ideas."
+      ],
+      "security": {
+        "level": "low",
+        "why": "Design reference only."
+      },
+      "detectedBy": [
+        "manual"
+      ]
+    },
+    {
+      "id": "ref-open-claudex",
+      "name": "Open Claudex / open-codex-computer-use (device control reference)",
+      "kind": "reference",
+      "owner": "third-party",
+      "surface": "reference",
+      "upstreams": [
+        {
+          "repo": "OpenCodexLabs/open-codex-computer-use"
+        }
+      ],
+      "version": null,
+      "pins": [
+        {
+          "path": "docs/device-control-plan.md",
+          "contains": "OpenCodexLabs/open-codex-computer-use"
+        }
+      ],
+      "usedFor": "Swift reference for background macOS drivers and Codex Computer Use compatibility.",
+      "usedIn": [
+        "docs/device-control-plan.md"
+      ],
+      "watchFor": [
+        "Background event delivery or compatibility notes for apps `picky device` handles poorly."
+      ],
+      "security": {
+        "level": "low",
+        "why": "Design reference only."
+      },
+      "detectedBy": [
+        "manual"
+      ]
+    },
+    {
+      "id": "ref-peekaboo",
+      "name": "Peekaboo (device control reference)",
+      "kind": "reference",
+      "owner": "third-party",
+      "surface": "reference",
+      "upstreams": [
+        {
+          "repo": "steipete/Peekaboo"
+        }
+      ],
+      "version": null,
+      "pins": [
+        {
+          "path": "docs/device-control-plan.md",
+          "contains": "steipete/Peekaboo"
+        }
+      ],
+      "usedFor": "Reference for packaging and the bridge host design.",
+      "usedIn": [
+        "docs/device-control-plan.md"
+      ],
+      "watchFor": [
+        "Bridge host or permission handling changes."
+      ],
+      "security": {
+        "level": "low",
+        "why": "Design reference only."
+      },
+      "detectedBy": [
+        "manual"
+      ]
+    }
+  ],
+  "ignored": [
+    {
+      "package": "swiftpm:swift-argument-parser",
+      "why": "Only SwiftTerm's Termcast executable uses it; Picky links neither, so it is not distributed."
+    }
+  ]
+}

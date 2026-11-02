@@ -76,7 +76,7 @@ Hub > 통합의 서비스 카드 목록(`Picky/Hub/Plugins/PickyHubConnectorsSec
 - GitHub 공식 릴리스(`cli/cli`)의 `gh_<version>_macOS_arm64.zip`(Intel이면 `amd64`)을 내려받는다. 크기는 압축 14MB, 풀면 실행 파일 37MB다(v2.103.3 기준).
 - 확인 두 가지를 모두 통과해야 쓴다.
   1. 같은 릴리스의 `gh_<version>_checksums.txt`와 SHA256이 같다.
-  2. `codesign --verify --strict`가 통과하고 서명의 Team ID가 GitHub의 `VEKTX9H2N7`이다.
+  2. `codesign --verify --strict -R='anchor apple generic and certificate leaf[subject.OU] = "VEKTX9H2N7"'`가 통과하고, 서명의 Team ID가 GitHub의 `VEKTX9H2N7`이다. Team ID는 서명 안의 글자일 뿐이라 같은 OU를 단 자체 서명 인증서도 흉내 낼 수 있다. 요구 조건(requirement)은 Apple의 인증서 사슬과 GitHub의 인증서를 함께 요구하므로 그런 사본은 걸러진다.
 - 버전과 zip의 SHA256은 Picky 소스에 고정한다. Node 런타임을 고정하는 방식(`scripts/fetch-node-runtime.sh`, `agentd/package.json#engines.node`)과 같다. 고정한 버전은 Picky 릴리스 때 올린다. 받은 사본이 Picky가 고정한 버전보다 오래됐으면 다음에 카드를 열 때 새 버전으로 바꾼다.
 - 앱 번들에 넣지 않는다. 대부분의 개발자에게는 이미 있고, 앱 용량을 40MB 가까이 늘린다.
 - 받은 사본은 사용자 셸의 `PATH`를 바꾸지 않는다. Picky 런타임의 `PATH`에만 넣는다(메인과 Pickle, Task worker). 사용자가 터미널에서도 쓰고 싶으면 카드의 도움말이 Homebrew 설치를 안내한다.
@@ -148,7 +148,7 @@ gh auth login --web --hostname github.com --git-protocol https --skip-ssh-key
 | 자동관리 켬 + 물어보고 대응 | 같은 표시에 "Pickle이 확인하고 있어요" | 바로 깨어나 리뷰나 실패 기록을 읽고, 어떻게 대응할지 사용자에게 묻는다(`ask_user_question`). 답을 받은 뒤에만 고친다 |
 | 자동관리 켬 + 알아서 대응 | 같은 표시에 "Pickle이 대응하고 있어요" | 바로 깨어나 고치고, 커밋·push하고, 답글을 달고, 리뷰를 다시 요청한다 |
 
-- **대상 이벤트.** 사람의 리뷰 제출(변경 요청, 코멘트), 사람의 일반 코멘트, CI 실패. 승인은 칩과 팝오버에만 반영하고 넘기지 않는다. 병합·닫힘은 짧게 알리고 따라가기를 끝낸다. 봇의 코멘트(이름이 `[bot]`으로 끝나거나 GitHub App)는 표시만 하고 넘기지 않는다.
+- **대상 이벤트.** 사람의 리뷰 제출(변경 요청, 코멘트), 사람의 일반 코멘트, CI 실패. 승인은 칩과 팝오버에만 반영하고 넘기지 않는다. 병합·닫힘은 짧게 알리고 따라가기를 끝낸다. 봇의 코멘트(이름이 `[bot]`으로 끝나거나 GitHub App)는 표시만 하고 넘기지 않는다. 감시 계정이 쓴 리뷰와 코멘트, 그리고 PR 작성자가 쓴 코멘트는 언제 썼든 새 활동이 아니고 넘기지도 않는다(5.4).
 - **Pickle이 일하는 중일 때.** 자동관리가 꺼져 있으면 일하는 중이어도 넘기지 않는다. 켜져 있으면 지금 후속 메시지처럼 대기열에 넣는다. 잠든 child는 Host가 깨운다(`agentd/src/host/cron-session-delegates.ts`와 같은 경로).
 - **넘기는 메시지.** 기존 `followUp` 경로로 "PR #812에 @reviewer의 리뷰가 왔어요"나 "PR #812의 lint CI가 실패했어요"와 링크, 개수만 넣고 본문은 넣지 않는다. Pickle이 `gh`로 직접 읽는다. 외부에서 온 글이 지시처럼 읽히지 않게 하려는 것이다(`docs/inbox-plan.md` 4.6과 같은 이유). 메시지 끝에 고른 대응 방식을 한 줄로 붙인다("대응하기 전에 사용자에게 물어보세요" 또는 "범위 안에서 고치고 push한 뒤 리뷰를 다시 요청하세요").
 - **해결 안 된 대화와 자동관리.** 넘기는 메시지에 해결 안 된 대화 수와 링크를 함께 넣는다. 알아서 대응에서 Pickle은 고친 대화에 답글을 달지만 해결 표시(resolve)는 하지 않는다. 해결은 리뷰어가 확인하고 하는 것이 일반적인 관례라서다.
@@ -159,11 +159,11 @@ gh auth login --web --hostname github.com --git-protocol https --skip-ssh-key
 
 ### 5.4 소음 줄이기
 
-- **자기 글 거르기.** Pickle은 사용자 계정으로 코멘트를 쓰므로 작성자 계정으로는 사람과 Pickle을 가를 수 없다. 이 문제를 놓치면 Pickle이 자기 코멘트에 다시 깨어나는 고리가 생긴다. Pickle이 `gh`로 코멘트나 리뷰를 쓰면 런타임이 그 명령의 결과에서 코멘트 id를 기록하고, 감시는 기록된 id를 건너뛴다. 기록을 놓친 경우를 위해, 따라가는 Pickle의 마지막 턴이 끝난 시각 전후 2분 안에 같은 계정이 쓴 글도 건너뛴다.
+- **자기 글 거르기.** Pickle은 사용자 계정으로 코멘트를 쓰므로 작성자 계정으로는 사람과 Pickle을 가를 수 없다. 이 문제를 놓치면 Pickle이 자기 코멘트에 다시 깨어나는 고리가 생긴다. 그래서 시간 창이나 글 id 기록 없이 계정으로 자른다(2026-11-03 사용자 결정). 감시하는 `gh` 로그인이 쓴 리뷰와 코멘트는 언제든 새 활동이 아니고 넘기지도 않는다. 더해서 PR 작성자 로그인이 쓴 코멘트와 리뷰도 건너뛴다(작성자가 쓰는 리뷰는 스레드에 답하는 `COMMENTED`뿐이다). Pickle이 폴더마다 다른 계정으로 push하고, 그 계정이 PR 작성자일 때를 덮는다. 사용자가 자기 PR에 직접 쓴 글도 같은 이유로 알림이 아니다. 다른 사람이 쓴 글만 새 활동이다.
 - **묶기.** 낱개 코멘트가 아니라 리뷰 제출 단위로 다룬다. 한 PR에 2분 안에 들어온 이벤트는 한 번에 넣는다.
 - **고리 막기.** 시간당 횟수로 자르지 않는다. 리뷰가 몰리는 날이나 CI를 여러 번 고치는 정상 흐름이 막히기 때문이다. 대신 실제로 고리가 생기는 경우만 막는다.
   - CI 실패는 head 커밋마다 한 번만 넘긴다. 같은 커밋의 재실행이나 다른 CI 작업의 실패는 처음 넘긴 것에 합친다.
-  - Pickle이 push한 뒤에도 같은 CI 작업이 5번 연속 실패하면 더 넘기지 않고 "CI 고치기를 5번 시도했지만 아직 실패해요"로 사용자에게 넘긴다. 그 작업이 한 번이라도 통과하면 수를 다시 센다.
+  - Pickle이 push한 뒤에도 같은 CI 작업이 5번 연속 실패하면 더 넘기지 않고 "CI 고치기를 5번 시도했지만 아직 실패해요"로 사용자에게 넘긴다. 그 작업이 한 번이라도 통과하면 수를 다시 센다. 멈춰 있던 활동의 "5번 시도" 표시와 그때 보류한 실패도 함께 지워지므로, 통과한 뒤의 새 실패는 처음부터 다시 넘긴다.
   - 사람의 리뷰와 코멘트는 수를 세지 않는다. 사람이 쓰는 속도가 곧 상한이고, 2분 묶기로 연달아 깨우는 일은 없다.
   - 안전망으로, 한 PR에서 24시간에 30번 넘게 넘기면 그 PR의 자동관리를 멈추고 칩과 팝오버에 "자동관리를 잠시 멈췄어요 [다시 켜기]"를 보여 준다. 정상 흐름으로는 닿지 않는 값이고, 감지되지 않은 고리를 끊으려는 것이다.
 
@@ -249,7 +249,7 @@ gh auth login --web --hostname github.com --git-protocol https --skip-ssh-key
 - 403·429·GraphQL 한도 오류를 받으면 `retry-after`가 있으면 그만큼, `x-ratelimit-remaining`이 0이면 재설정 시각까지, 둘 다 없으면 1분부터 두 배씩 기다린다. 기다리는 동안 다시 보내지 않는다.
 - 사용자가 누른 동작(병합, 최신화, 리뷰 다시 요청)은 자동 읽기 제한과 별개로 보낸다. 쓰기 요청 사이에는 1초를 둔다.
 
-**Picky가 막을 수 없는 것.** Pickle들이 직접 부르는 `gh`는 Picky의 대기열을 지나지 않는다. 자동관리를 켠 Pickle이 많으면 그쪽이 한도를 가장 많이 쓴다. Picky는 남은 양을 보고 자기 읽기를 줄이는 것까지 하고, 한도가 바닥나 Pickle의 `gh`가 실패하면 그 이유를 통합 카드에서 볼 수 있게 한다. 자동관리의 24시간 30번 안전망(5.4)은 글 쓰기 보조 한도(시간당 500개)에도 닿지 않게 하는 장치다.
+**Picky가 막을 수 없는 것.** Pickle들이 직접 부르는 `gh`는 Picky의 대기열을 지나지 않는다. 자동관리를 켠 Pickle이 많으면 그쪽이 한도를 가장 많이 쓴다. Picky는 남은 양을 보고 자기 읽기를 줄이는 것까지 하고, 한도가 바닥나 Pickle의 `gh`가 실패하면 그 이유를 통합 카드에서 볼 수 있게 한다. 대기열 밖에서 Host가 직접 돌리는 `gh`는 한도 오류를 대기열에 알린다(`noteExternalLimit`): 팝오버 동작(병합 등)이 한도 때문에 실패하거나, 브랜치의 PR을 찾는 `gh pr list`(저장소 worker)가 그렇게 실패하면 자동 읽기가 같이 쉰다. 헤더가 없는 출력이라 `retry-after` 없이 1분에서 시작해 두 배씩 늘리는 기본 대기를 쓴다. 앱이 직접 묻는 배지의 `gh pr list`는 이 길에 연결하지 않았다. 자동관리의 24시간 30번 안전망(5.4)은 글 쓰기 보조 한도(시간당 500개)에도 닿지 않게 하는 장치다.
 
 ## 6. 저장
 
@@ -259,7 +259,7 @@ Host의 `picky.db`(`agentd/src/host/picky-db.ts`)에 마이그레이션을 더�
 - `github_followed_pr`: `repo`(owner/name), `number`, `sessionId`, `origin`(`auto` | `manual`), `autoManage`(Pickle HUD의 "이 PR 자동관리", 기본 false), `responseMode`(`ask` | `act`, 기본 `ask`), `state`(`open` | `closed` | `merged`), `followUntil`, `lastSeenAt`(사용자가 마지막으로 확인한 활동, 칩의 파란 점 기준), `lastWakeAt`, 24시간 넘김 수, 넘긴 CI의 head 커밋, 같은 CI 작업의 연속 실패 수, 자동관리 멈춤 여부.
 - 통합 카드의 전체 스위치는 앱 설정이 아니라 `github_watch`에 둔다. Host가 감시 여부를 정하고, 앱과 PWA가 같은 값을 본다.
 - `github_unlinked_pr`: `sessionId`, `repo`, `number`, `unlinkedAt`. 자동 연결이 이 목록을 건너뛴다. "다시 연결"하면 지운다.
-- `github_own_comment`: Pickle이 쓴 코멘트와 리뷰 id. 30일 지나면 지운다.
+- ~~`github_own_comment`~~: 쓰지 않는다. 마이그레이션 4가 만들었고 이미 돌린 Mac이 있을 수 있어서, 4는 고치지 않고 마이그레이션 5가 이 표를 지운다(5.4).
 
 앱과 PWA에는 따라가는 PR 요약을 `githubFollowUpdated` 이벤트로 보낸다. desktop-only로 막지 않는다. Pickle 카드의 칩은 이 요약에서 그린다.
 
@@ -325,7 +325,7 @@ HUD 쪽은 같은 폴더의 `GitHubPullRequestHUDMockup.swift`로 렌더한다(`
 
 | 단계 | 내용 |
 | --- | --- |
-| 1 | GitHub 카드(4절 상태 전부), `gh` 내려받기와 확인, 카드 안 로그인, 권한 추가, 대화의 연결 입구, 자동·직접 따라가기, 알림 피드 감시, 알리기만 하는 이벤트 처리, 자기 글 거르기, HUD PR 칩과 팝오버(리뷰·CI·병합 가능 여부, 새 활동 점과 [Pickle에게 맡기기]) |
+| 1 | GitHub 카드(4절 상태 전부), `gh` 내려받기와 확인, 카드 안 로그인, 권한 추가, 대화의 연결 입구, 자동·직접 따라가기, 알림 피드 감시, 알리기만 하는 이벤트 처리, 자기 글 거르기(계정 기준), HUD PR 칩과 팝오버(리뷰·CI·병합 가능 여부, 새 활동 점과 [Pickle에게 맡기기]) |
 | 2 | 팝오버의 PR 동작(병합, 자동 병합, 브랜치 최신화, 리뷰 다시 요청), "이 PR 자동관리"와 대응 방식(물어보고 대응, 알아서 대응), PWA에 칩과 팝오버 |
 | 3 | 새 리뷰 요청 제안, GHE, 여러 계정 |
 
@@ -364,7 +364,7 @@ HUD 쪽은 같은 폴더의 `GitHubPullRequestHUDMockup.swift`로 렌더한다(`
 
 ### 11.3 단계 B: 따라가기 (agentd)
 
-코드는 `agentd/src/host/github/`에 더했다. 순수 정책은 `pr-status-query.ts`(GraphQL 만들기와 읽기), `pr-activity-policy.ts`(무엇이 새 활동인가, 언제 넘기는가, 고리 막기), `pr-handoff-message.ts`, `pr-actions.ts`, `pr-summary.ts`다. 저장은 `follow-store.ts`(마이그레이션 4: `github_followed_pr`, `github_unlinked_pr`, `github_own_comment`), 순서 잡기는 `follow-service.ts`(`GithubFollowService`, 읽기 대기열과 저장소 소유자는 하나)다. 바깥 효과(대기열, 저장된 세션, 저장소 worker, 데몬, Pickle 폴더의 `gh`)는 모두 `FollowDeps`로 들어오므로 가짜로 테스트한다.
+코드는 `agentd/src/host/github/`에 더했다. 순수 정책은 `pr-status-query.ts`(GraphQL 만들기와 읽기), `pr-activity-policy.ts`(무엇이 새 활동인가, 언제 넘기는가, 고리 막기), `pr-handoff-message.ts`, `pr-actions.ts`, `pr-summary.ts`다. 저장은 `follow-store.ts`(마이그레이션 4: `github_followed_pr`, `github_unlinked_pr`. 같은 마이그레이션이 만든 `github_own_comment`는 5가 지운다), 순서 잡기는 `follow-service.ts`(`GithubFollowService`, 읽기 대기열과 저장소 소유자는 하나)다. 바깥 효과(대기열, 저장된 세션, 저장소 worker, 데몬, Pickle 폴더의 `gh`)는 모두 `FollowDeps`로 들어오므로 가짜로 테스트한다.
 
 **결정: 자동관리 규칙은 넘기는 메시지에 둔다.** 5.3은 "알아서 대응의 경계"를 상시 규칙에 두라고 했다. 상시 규칙은 PR이 없는 턴과 메인 에이전트에도 매번 붙어 토큰을 쓰고, 이 규칙은 PR의 활동을 넘길 때만 필요하다. 그래서 메시지 마지막 줄이 방식별 규칙을 말한다. 물어보고 대응은 `ask_user_question`으로 묻기 전에 코드를 바꾸지 않게 하고, 알아서 대응은 이 PR의 리뷰·CI 범위 안에서 고치고 push하고 답글을 달되 대화를 해결 표시하지 않고 리뷰를 다시 요청하게 하며 병합, PR 닫기, force push, 기준 브랜치 변경을 금지하고 설계 결정이나 PR 밖의 일이면 묻게 한다. 사용자가 "Pickle에게 맡기기"를 누르면 방식과 상관없이 "맡겼으니 gh로 읽고 대응하라, 사용자가 시키기 전에는 병합하거나 닫지 말라"만 붙는다. 메시지에는 PR 링크, 온 것의 개수와 사람, 실패한 CI 작업 이름, 해결 안 된 대화 수만 있고 리뷰나 코멘트의 본문은 없다.
 
@@ -372,7 +372,7 @@ HUD 쪽은 같은 폴더의 `GitHubPullRequestHUDMockup.swift`로 렌더한다(`
 
 - **연결.** 앱이 보여 주는 세션을 `githubTrackSessions`로 알리면 Host가 세션 폴더의 브랜치를 보고(`probe`), PR이 없거나 브랜치가 바뀌었을 때만 저장소 질의(`summary`, `pullRequest`)로 그 브랜치의 PR을 찾는다. 브랜치에 PR이 없으면 5분 동안 다시 묻지 않는다. 열린 PR만 자동으로 연결하고, 끊은 PR과 다른 Pickle이 따라가는 PR은 건너뛴다. 브랜치가 바뀌면 옛 브랜치의 열린 자동 연결은 풀리고, 병합·닫힘 PR은 14일 동안 남는다. 보관하거나 삭제한 Pickle의 PR은 따라가기를 끝내고, 보관은 "끊은 PR"로 기억해 보관을 풀어도 되살아나지 않는다.
 - **읽기.** 알림 피드(`If-Modified-Since`, `X-Poll-Interval`)가 바뀐 PR을 바로 읽게 하고, 묶음 GraphQL(30개씩)이 상태를 읽는다. 주기는 `cadenceFor`를 따른다(전체 5분, CI 진행 중 1분, 팝오버가 열린 PR 30초). 한도가 `stopped`면 자동 읽기를 멈추고 풀리는 때까지 기다린다. 팝오버 상세(대화 3개까지와 전체 수, 실패·진행 중 CI 작업과 주소)는 열 때 그 PR 하나만 읽는다.
-- **새 활동.** 연결한 시각 뒤에 사람이 쓴 리뷰(승인 제외)와 코멘트, 그리고 모든 작업이 끝난 head의 CI 실패다. 봇은 표시하지 않는다. 감시 계정이 쓴 글은 Pickle이 일하는 동안, 그 턴이 끝난 뒤 2분 안, 기록된 id일 때 건너뛴다(저장된 세션 파일의 `status`와 `updatedAt`으로 판단한다). 통합 카드의 스위치가 꺼지면 새 활동과 넘기기는 멈추고 칩의 리뷰·CI 데이터만 읽는다. 스위치를 켜도 꺼져 있던 동안의 글은 새 활동이 아니다.
+- **새 활동.** 연결한 시각 뒤에 사람이 쓴 리뷰(승인 제외)와 코멘트, 그리고 모든 작업이 끝난 head의 CI 실패다. 봇은 표시하지 않는다. 감시 계정이 쓴 리뷰와 코멘트, 그리고 PR 작성자(`author { login }`)가 쓴 코멘트와 리뷰는 시각과 상관없이 건너뛴다. 시간 창과 id 기록은 쓰지 않는다. 통합 카드의 스위치가 꺼지면 새 활동과 넘기기는 멈추고 칩의 리뷰·CI 데이터만 읽는다. 스위치를 켜도 꺼져 있던 동안의 글은 새 활동이 아니다.
 - **넘기기.** 자동관리가 켜진 열린 PR의 활동은 첫 이벤트에서 2분 뒤 한 번에 넘긴다(기존 `followUp`을 Host가 그 Pickle의 데몬에 보내고, 잠든 child는 `wakeForHost`로 깨운다). 실패하면 1분 뒤 다시 시도한다. 고리 막기는 head당 CI 실패 1회, 같은 CI 작업 5번 연속 실패 시 넘기기 중단(`activity.ciAttempts`로 앱에 알림), 24시간 30회 초과 시 자동관리 일시 중지(`autoManagePaused`)다. Pickle이 1분 넘게 쉬면 "대응하고 있어요" 표시(`handling`)가 끝난다.
 - **동작.** 병합, 자동 병합 켜기·끄기, 브랜치 최신화(병합 또는 리베이스), 리뷰어 다시 요청은 `queue.write()`를 거쳐 Pickle 폴더에서 그 폴더의 환경으로 `gh`를 실행한다. 저장소가 허용하지 않는 방식, 쓰기 권한 없음, 닫힌 PR, 형식이 틀린 인자는 `gh`를 시작하지 않고 `githubActionResult { ok: false }`로 이유를 돌려준다. 성공하면 Pickle 대화에 시스템 줄을 남기고(턴 없음) 그 PR을 다시 읽는다.
 - **Pickle 도구.** `pr_follow`(`pr` 인자는 URL, `owner/name#N`, `#N`; 다른 Pickle이 따라가면 `githubFollowedElsewhere`로 사용자에게 묻게 하고 `move: true`로 옮긴다)와 `pr_unfollow`는 Pickle 런타임에만 있다. 우편함과 같은 길(`githubRequests` 능력, `githubRequested` 이벤트, `completeGithubRequest` 명령)로 Host에 닿는다.
@@ -399,7 +399,7 @@ HUD 쪽은 같은 폴더의 `GitHubPullRequestHUDMockup.swift`로 렌더한다(`
 
 데몬과 Host 사이에는 `githubRequests` 능력, `githubRequested`/`completeGithubRequest`, Host가 보내는 `recordSystemNote { sessionId, text }`(소유 데몬이 대화에 시스템 줄을 남기고 턴은 시작하지 않는다)를 더했다. 앱은 이 셋을 쓰지 않는다.
 
-**알려진 한계.** Pickle이 `gh`로 쓴 코멘트의 id를 런타임이 기록하는 일은 하지 않았다(표와 조회 함수는 있다). 자기 글 걸러내기는 시간 창이 맡는다. 이 계정이 볼 수 없게 된 PR은 마지막 값을 유지하고 5분마다 다시 시도하며, 행에 표시하지 않는다. 대화 목록은 100개까지 읽고 다음 쪽은 읽지 않는다. 시스템 줄과 넘기는 메시지는 영어 문장이다.
+**알려진 한계.** 자기 글 걸러내기는 계정으로만 한다(5.4). Pickle이 감시 계정도 PR 작성자도 아닌 계정으로 쓴 글은 사람의 글과 가를 수 없다. 이 계정이 볼 수 없게 된 PR은 마지막 값을 유지하고 5분마다 다시 시도하며, 행에 표시하지 않는다. 대화 목록은 100개까지 읽고 다음 쪽은 읽지 않는다. 시스템 줄과 넘기는 메시지는 영어 문장이다.
 
 ### 11.4 단계 D: HUD 칩과 팝오버 (Swift)
 
@@ -422,3 +422,15 @@ HUD 쪽은 같은 폴더의 `GitHubPullRequestHUDMockup.swift`로 렌더한다(`
 - **검증.** 순수 정책(칩 기호, 활동 상자 모드, 병합 영역, 권한, 실패 문구), 저장소(그림 교체 규칙, 명령, 동작 상태), 프로토콜 고정 파일을 Swift Testing으로 확인한다. 렌더 갤러리(`PickyGithubPullRequestRenderGalleryTests`, 출력 경로를 요청 파일에 쓸 때만 파일을 만든다)가 production 맥락 줄 위의 칩 여섯 상태와 팝오버 열네 상태를 다크·라이트로 그린다.
 
 **알려진 한계.** 4.6의 "Pickle의 gh 인증 오류 아래 연결하기 버튼"은 하지 않았다(도구 결과를 렌더하는 쪽에 판별 훅이 없다). 계정이 바뀌어 볼 수 없는 PR 행의 "볼 수 없어요" 표시는 Host가 값을 주지 않아 없다. 갤러리는 정적 그림이라 네이티브 팝오버의 위치, 메뉴 펼침, hover, 키보드 포커스는 확인하지 않았다. 팝오버 안의 병합 방식 메뉴(`Menu`)는 실제 앱에서 한 번 눌러 봐야 한다.
+
+### 11.5 수정 라운드 (2026-11-03)
+
+리뷰에서 나온 일곱 가지를 고쳤다.
+
+- **CI 5번 실패 표시와 통과.** CI가 한 번 통과하면 활동의 `ciAttempts`도 지운다. 5번째로 멈춰 보류하던 실패는 함께 버려서, 통과한 뒤에 그 실패가 늦게 넘어가지 않는다. 새 실패는 `raiseCiFailure`가 `ciAttempts`를 명시적으로 넣거나 빼므로 묵은 5가 남지 않는다(5.4).
+- **병합 확인의 head 고정.** 병합과 자동 병합 확인 상자는 상자를 연 순간의 `headSha`를 들고 있다. 상자에 그 커밋을 보여 주고, Host에는 정확히 그 값을 보낸다(Host가 `--match-head-commit`으로 넘긴다). 상자가 열려 있는 동안 요약의 head가 바뀌면 상자를 "새 커밋이 올라왔어요" 안내로 바꾸고, 사용자가 닫은 뒤 다시 눌러야 한다(`PickyGithubPopoverPresentation.mergeQuestion`).
+- **`noteExternalLimit` 연결.** 팝오버 동작의 `gh`가 한도 오류로 실패하면(`rate limit`, `abuse detection`, `HTTP 429` 같은 출력) 대기열에 알린다. 저장소 worker의 `gh pr list`는 한도 오류로 실패하면 배지 문서에 `rateLimited: true`를 달고(배지에는 여전히 "PR 없음"), Host의 연결 조회(`findPullRequest`)가 그 표시를 읽어 대기열에 알린다. 앱이 직접 묻는 배지의 `gh pr list`는 연결하지 않았다. 헤더가 없어 기본 대기(1분, 두 배씩)를 쓴다.
+- **메모리 정리.** Host는 보관·삭제된 Pickle의 `linkChecks`, `missingStrikes`, `handOffRetryAtMs`, `popovers`, `lastSent`를 지운다. `lastSent`는 빈 항목을 클라이언트에 한 번 보낸 뒤 지운다. 아무도 보지 않고 따라가는 PR도 없는 Pickle의 브랜치 조회 기록은 5분이 지나면 지운다. 앱의 `PickyGithubPullRequestStore`는 전체 그림을 받을 때, 아무것도 따라가지 않고 도크에 보이지 않고 열린 팝오버도 진행 중인 동작도 없는 Pickle의 모델을 버린다.
+- **링크 제한.** GitHub 답에서 온 주소는 https만, 계정 정보가 없는 것만 받는다. PR과 대화 주소는 `github.com`과 그 하위 도메인만이고, CI 작업 주소는 외부 CI 서비스를 위해 https면 어느 호스트든 받는다. Host는 이벤트를 만들 때 맞지 않는 주소의 필드를 버리고(PR 주소는 `https://github.com/<repo>/pull/<n>`으로 대신한다. `web-url.ts`), 앱은 `PickyGithubLinkPolicy`로 한 번 더 확인한다(`PickyGithubPullRequestStore.open`, "GitHub에서 열기", 맥락 줄의 `Link`).
+- **`gh` 서명 확인.** `codesign`에 요구 조건(4.2)을 주어 Apple 사슬과 GitHub 인증서를 요구한다. SHA256 고정과 Team ID 확인은 그대로 둔다. 이 Mac에는 GitHub가 서명한 `gh`가 없어(Homebrew 사본은 서명이 없다) 실제 사본으로 통과하는 쪽은 확인하지 못했고, 요구 조건 문법과 거부하는 쪽만 `codesign`으로 확인했다.
+- **자기 글 거르기.** 시간 창과 `github_own_comment` 사용을 없애고, 감시 계정과 PR 작성자 기준으로 바꿨다(5.4). 마이그레이션 4는 그대로 두고 5가 표를 지운다. PR 작성자는 GraphQL의 `author { login }`로 읽는다.

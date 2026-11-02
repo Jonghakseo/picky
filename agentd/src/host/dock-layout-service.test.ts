@@ -589,20 +589,20 @@ describe("the CLI's group commands", () => {
 });
 
 describe("placing a new Pickle in a group before it exists", () => {
-  it("puts it in the group with that exact id, publishes the layout, and leaves the later first frame nothing to do", async () => {
+  it("puts it at the top of the group with that exact id, publishes the layout, and leaves the later first frame nothing to do", async () => {
     const { client } = await seeded(layoutOf(s("a"), g("G", ["b"])));
     const watcher = new Recorder();
     service.attach(watcher);
 
     await service.placeNewSession("new", { groupId: "G" });
 
-    expect(watcher.shape()).toEqual(["a", "G[b,new]"]);
-    expect(client.shape()).toEqual(["a", "G[b,new]"]);
+    expect(watcher.shape()).toEqual(["a", "G[new,b]"]);
+    expect(client.shape()).toEqual(["a", "G[new,b]"]);
     const revision = store.snapshot().revision;
     report("new");
     await Promise.resolve();
     await Promise.resolve();
-    expect(store.snapshot().layout).toEqual(layoutOf(s("a"), g("G", ["b", "new"])));
+    expect(store.snapshot().layout).toEqual(layoutOf(s("a"), g("G", ["new", "b"])));
     expect(store.snapshot().revision).toBe(revision);
   });
 
@@ -615,7 +615,7 @@ describe("placing a new Pickle in a group before it exists", () => {
 
     const fresh = store.snapshot().layout.entries.flatMap((entry) => (entry.kind === "group" && entry.group.name === "Fresh" ? [entry.group] : []));
     expect(fresh).toHaveLength(1);
-    expect(fresh[0]!.memberSessionIDs).toEqual(["y", "z"]);
+    expect(fresh[0]!.memberSessionIDs).toEqual(["z", "y"]);
   });
 
   it("leaves a Pickle for a group that was removed meanwhile at the bottom, and recreates nothing", async () => {
@@ -656,7 +656,7 @@ describe("placing a new Pickle in a group before it exists", () => {
     const { client } = await seeded(layoutOf(g("G", ["b"])));
     report("b");
     await service.placeNewSession("new", { groupId: "G" });
-    expect(client.shape()).toEqual(["G[b,new]"]);
+    expect(client.shape()).toEqual(["G[new,b]"]);
 
     service.cancelNewSessionPlacement("new");
 

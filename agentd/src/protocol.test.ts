@@ -977,7 +977,7 @@ describe("protocol contract fixtures", () => {
     const required = ["id", "title", "status", "createdAt", "updatedAt"];
     const clearable = [
       "cwd", "piSessionFilePath", "lastSummary", "thinkingPreview", "messageJournalAvailable", "contextUsage",
-      "currentAssistantRun", "notifyMainOnCompletion", "notifyMacOSOnCompletion", "archived", "archivedAt",
+      "currentAssistantRun", "notifyMainOnCompletion", "notifyMacOSOnCompletion", "muteCompletionUnread", "archived", "archivedAt",
       "pinned", "lastRequest", "agentCycle", "asyncWorkSummary", "fastMode", "fastModeSupported", "unread", "runtimeRecovery", "titleOrigin",
     ];
     expect(Object.keys(PickySessionMetaPatchSchema.shape).sort()).toEqual([...required, ...clearable].sort());

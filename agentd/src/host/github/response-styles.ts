@@ -1,0 +1,144 @@
+/**
+ * The "대응 방식" (response styles) of the GitHub connector (docs/github-connector-plan.md, "대응 방식"): the instruction a Pickle
+ * receives after Picky's own header when a pull request's activity is handed to it. Pure: the stored rows and the language go in,
+ * the styles the clients draw come out. The Host's follow store keeps the rows; the follow service sequences the commands.
+ *
+ * Two built-in styles always exist ("ask" and "act"). Their name and instruction are editable; while a field is unedited it is the
+ * default text of the language the app last told the Host (English when it never did). Custom styles are created, edited, and
+ * deleted by the user. Boundaries ("never merge") are not code: they live in the instruction text, and the user owns it.
+ */
+
+export type BuiltInStyleId = "ask" | "act";
+export type StyleLanguage = "ko" | "en";
+
+export const BUILT_IN_STYLE_IDS: readonly BuiltInStyleId[] = ["ask", "act"];
+export const DEFAULT_STYLE_ID: BuiltInStyleId = "ask";
+export const STYLE_NAME_MAX = 40;
+export const STYLE_INSTRUCTION_MAX = 2000;
+export const NOTE_MAX = 500;
+
+/** What the Host keeps for a style. A built-in has a row only while one of its fields is edited; an absent field is the default. */
+export interface StoredResponseStyle {
+  id: string;
+  builtIn?: BuiltInStyleId;
+  name?: string;
+  instruction?: string;
+}
+
+/** What the clients draw. */
+export interface ResponseStyle {
+  id: string;
+  name: string;
+  instruction: string;
+  builtIn?: BuiltInStyleId;
+  isDefault: boolean;
+  /** A built-in whose name or instruction is not the default text: "기본값으로 되돌리기" is offered. Present only when true. */
+  edited?: true;
+}
+
+const BOUNDARY: Record<StyleLanguage, string> = {
+  ko: "PR을 병합하거나 닫지 말고, force push나 기준 브랜치 변경도 하지 마세요. 리뷰 대화를 해결 처리하지 마세요. 설계 결정이 필요하거나 이 PR 밖의 작업을 요구하면 코드를 바꾸지 말고 사용자에게 물어보세요.",
+  en: "Never merge the pull request, close it, force-push, or change its base branch. Do not resolve review threads. If a review needs a design decision or asks for work outside this pull request, ask the user instead of changing code.",
+};
+
+/** The built-in styles' text, as the mockup drew it in Korean and as `pr-handoff-message.ts` wrote it in English before styles existed. */
+export const BUILT_IN_DEFAULTS: Record<BuiltInStyleId, Record<StyleLanguage, { name: string; instruction: string }>> = {
+  ask: {
+    ko: {
+      name: "물어보고 대응",
+      instruction: `리뷰와 코멘트를 읽은 뒤, 코드를 고치기 전에 ask_user_question으로 어떻게 대응할지 사용자에게 물어보세요. ${BOUNDARY.ko}`,
+    },
+    en: {
+      name: "Ask first",
+      instruction: `Read it, then ask the user how to respond with ask_user_question before you change any code. ${BOUNDARY.en}`,
+    },
+  },
+  act: {
+    ko: {
+      name: "알아서 대응",
+      instruction: `이 PR의 리뷰와 CI 범위 안에서 처리하세요. 요청받은 내용을 고치고, 커밋하고, push하고, 고친 대화에는 답글을 남기고, 리뷰를 다시 요청하세요. ${BOUNDARY.ko}`,
+    },
+    en: {
+      name: "Act on its own",
+      instruction: `Handle it inside this pull request's review and CI scope: fix what is asked, commit, push, reply on the threads you fixed, and re-request review. ${BOUNDARY.en}`,
+    },
+  },
+};
+
+export function isBuiltInStyleId(id: string): id is BuiltInStyleId {
+  return id === "ask" || id === "act";
+}
+
+/** The styles in the order the clients list them: the two built-ins, then the custom ones in the order they were made. */
+export function resolveStyles(rows: readonly StoredResponseStyle[], defaultStyleId: string, language: StyleLanguage): ResponseStyle[] {
+  const styles: ResponseStyle[] = [];
+  for (const builtIn of BUILT_IN_STYLE_IDS) {
+    const row = rows.find((entry) => entry.id === builtIn);
+    const text = BUILT_IN_DEFAULTS[builtIn][language];
+    const name = row?.name ?? text.name;
+    const instruction = row?.instruction ?? text.instruction;
+    const edited = name !== text.name || instruction !== text.instruction;
+    styles.push({ id: builtIn, name, instruction, builtIn, isDefault: false, ...(edited ? { edited: true as const } : {}) });
+  }
+  for (const row of rows) {
+    if (isBuiltInStyleId(row.id) || row.name === undefined || row.instruction === undefined) continue;
+    styles.push({ id: row.id, name: row.name, instruction: row.instruction, isDefault: false });
+  }
+  const effectiveDefault = styles.some((style) => style.id === defaultStyleId) ? defaultStyleId : DEFAULT_STYLE_ID;
+  return styles.map((style) => (style.id === effectiveDefault ? { ...style, isDefault: true } : style));
+}
+
+export function defaultOf(styles: readonly ResponseStyle[]): ResponseStyle {
+  return styles.find((style) => style.isDefault) ?? (styles[0] as ResponseStyle);
+}
+
+/** The style with this id, or the default when there is none (a deleted style, or a pull request that never chose one). */
+export function styleOrDefault(styles: readonly ResponseStyle[], id: string | undefined): ResponseStyle {
+  return (id === undefined ? undefined : styles.find((style) => style.id === id)) ?? defaultOf(styles);
+}
+
+export class StyleInvalid extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "StyleInvalid";
+  }
+}
+
+/** The name or the instruction as it is stored: trimmed, and within the limits the card shows. */
+export function cleanName(text: string): string {
+  const name = text.trim();
+  const length = [...name].length;
+  if (length < 1 || length > STYLE_NAME_MAX) throw new StyleInvalid(`A response style's name is 1 to ${STYLE_NAME_MAX} characters.`);
+  return name;
+}
+
+export function cleanInstruction(text: string): string {
+  const instruction = text.trim();
+  const length = [...instruction].length;
+  if (length < 1 || length > STYLE_INSTRUCTION_MAX) throw new StyleInvalid(`A response style's instruction is 1 to ${STYLE_INSTRUCTION_MAX} characters.`);
+  return instruction;
+}
+
+/** A pull request's own note: empty clears it. */
+export function cleanNote(text: string): string | undefined {
+  const note = text.trim();
+  if ([...note].length > NOTE_MAX) throw new StyleInvalid(`A pull request's note is at most ${NOTE_MAX} characters.`);
+  return note === "" ? undefined : note;
+}
+
+export function nameTaken(styles: readonly ResponseStyle[], name: string, exceptId: string | undefined): boolean {
+  const key = name.toLocaleLowerCase();
+  return styles.some((style) => style.id !== exceptId && style.name.toLocaleLowerCase() === key);
+}
+
+/**
+ * The row to store after the user saved a built-in with this name and instruction. A field equal to the language's default text is
+ * stored as no override, so the style keeps following the language until the user really writes something.
+ */
+export function builtInRow(id: BuiltInStyleId, name: string, instruction: string, language: StyleLanguage): StoredResponseStyle | undefined {
+  const text = BUILT_IN_DEFAULTS[id][language];
+  const row: StoredResponseStyle = { id, builtIn: id };
+  if (name !== text.name) row.name = name;
+  if (instruction !== text.instruction) row.instruction = instruction;
+  return row.name === undefined && row.instruction === undefined ? undefined : row;
+}

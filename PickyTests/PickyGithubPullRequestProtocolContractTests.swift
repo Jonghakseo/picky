@@ -46,7 +46,10 @@ struct PickyGithubPullRequestProtocolContractTests {
         for url in try fixtureURLs(in: "contracts/github-protocol") {
             let json = try object(Data(contentsOf: url))
             guard let type = json["type"] as? String else { continue }
-            if url.lastPathComponent.hasSuffix(".command.json"), pullRequestCommandTypes.contains(type) { commands.append(url.lastPathComponent) }
+            // A "legacy" fixture pins what the Host still accepts from an older client. This app never sends it, so it has no builder.
+            if url.lastPathComponent.hasSuffix(".command.json"), pullRequestCommandTypes.contains(type), !url.lastPathComponent.contains("-legacy-") {
+                commands.append(url.lastPathComponent)
+            }
             if url.lastPathComponent.hasSuffix(".event.json"), pullRequestEventTypes.contains(type) { events.append(url.lastPathComponent) }
         }
         return (commands.sorted(), events.sorted())
@@ -59,11 +62,19 @@ struct PickyGithubPullRequestProtocolContractTests {
         let built: [String: PickyCommandEnvelope] = [
             "github-track-sessions.command.json": .githubTrackSessions(["pickle-3f9a", "pickle-77c1"], id: "github-cmd-track-001"),
             "github-track-sessions-none.command.json": .githubTrackSessions([], id: "github-cmd-track-002"),
-            "github-set-auto-manage-on.command.json": .githubSetAutoManage(sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812, on: true, mode: .act, id: "github-cmd-auto-001"),
+            "github-track-sessions-language.command.json": .githubTrackSessions(["pickle-3f9a"], language: .ko, id: "github-cmd-track-003"),
+            "github-set-auto-manage-on.command.json": .githubSetAutoManage(
+                sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812, on: true, styleId: "style-3b1c", note: "e2e 테스트까지 돌려줘", id: "github-cmd-auto-001"
+            ),
             "github-set-auto-manage-off.command.json": .githubSetAutoManage(sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812, on: false, id: "github-cmd-auto-002"),
             "github-unlink.command.json": .githubUnlink(sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812, id: "github-cmd-unlink-001"),
             "github-relink.command.json": .githubRelink(sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812, id: "github-cmd-relink-001"),
             "github-hand-off.command.json": .githubHandOff(sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812, id: "github-cmd-handoff-001"),
+            "github-hand-off-style.command.json": .githubHandOff(sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812, styleId: "act", id: "github-cmd-handoff-002"),
+            "github-hand-off-instruction.command.json": .githubHandOff(
+                sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812,
+                instruction: "Reply to the reviewer politely and do not change any code.", id: "github-cmd-handoff-003"
+            ),
             "github-dismiss-activity.command.json": .githubDismissActivity(sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812, id: "github-cmd-dismiss-001"),
             "github-pull-request-detail-open.command.json": .githubPullRequestDetail(sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812, open: true, id: "github-cmd-detail-001"),
             "github-pull-request-detail-close.command.json": .githubPullRequestDetail(sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812, open: false, id: "github-cmd-detail-002"),
@@ -84,7 +95,7 @@ struct PickyGithubPullRequestProtocolContractTests {
 
     @Test func everyPullRequestEventFixtureDecodes() throws {
         let events = try pullRequestFixtures().events
-        #expect(events.count == 5)
+        #expect(events.count == 6)
         for name in events {
             switch try decode(name) {
             case .githubPullRequestsUpdated, .githubPullRequestDetail, .githubActionResult: break
@@ -112,9 +123,10 @@ struct PickyGithubPullRequestProtocolContractTests {
         #expect(open.mergeStateStatus == .blocked)
         #expect(open.autoMerge == nil)
         #expect(open.repository == .init(mergeMethods: [.merge, .squash], defaultMergeMethod: .squash, deleteBranchOnMerge: true, autoMergeAllowed: true))
-        #expect(open.autoManage && open.responseMode == .ask && !open.autoManagePaused)
+        #expect(open.autoManage && !open.autoManagePaused)
+        #expect(open.responseStyleId == "style-3b1c" && open.responseStyleName == "CI만 고치기" && open.note == "e2e 테스트까지 돌려줘")
         let activity = try #require(open.activity)
-        #expect(activity.kind == .review && activity.actor == "reviewer-one" && activity.handling == .asking)
+        #expect(activity.kind == .review && activity.actor == "reviewer-one" && activity.handling == .handed && activity.styleName == "CI만 고치기")
         #expect(activity.counts == .init(reviews: 2, comments: 5, ciFailures: 1))
         #expect(activity.failingJob == "lint")
         #expect(open.checkedAt == ISO8601DateFormatter().date(from: "2026-11-03T05:19:50Z"))
@@ -123,6 +135,8 @@ struct PickyGithubPullRequestProtocolContractTests {
         #expect(update.sessions[0].unlinked.map(\.id) == ["someone/else#44"])
 
         let merged = try #require(update.sessions[1].pullRequests.first)
+        // A PR that chose no style carries the style it falls back to, and has no note.
+        #expect(merged.responseStyleId == "ask" && merged.responseStyleName == "물어보고 대응" && merged.note == nil)
         #expect(merged.state == .merged && merged.mergeStateStatus == .unknown)
         #expect(merged.autoMerge == .init(enabledBy: "octocat"))
         #expect(merged.activity == nil)
@@ -132,6 +146,30 @@ struct PickyGithubPullRequestProtocolContractTests {
         // A pull request the account cannot see keeps its last values and says so; the Host sends the flag only when it is true.
         let hidden = try #require(update.sessions[2].pullRequests.first)
         #expect(hidden.isUnreadable && hidden.activity == nil && hidden.repo == "other-org/billing")
+    }
+
+    @Test func theTwoBuiltInStylesKeepTheirAskingAndActingMarks() throws {
+        let update = try decodeUpdate("github-pull-requests-updated-handling.event.json")
+        let asking = try #require(update.sessions[0].pullRequests.first)
+        let acting = try #require(update.sessions[1].pullRequests.first)
+        #expect(asking.responseStyleId == "ask" && asking.activity?.handling == .asking && asking.activity?.styleName == nil)
+        #expect(acting.responseStyleId == "act" && acting.activity?.handling == .acting && acting.activity?.styleName == nil)
+    }
+
+    @Test func aHandlingThisAppDoesNotKnowYetReadsAsNothingYet() throws {
+        var json = try #require(try JSONSerialization.jsonObject(with: fixtureData("github-pull-requests-updated-full.event.json")) as? [String: Any])
+        var sessions = try #require(json["sessions"] as? [[String: Any]])
+        var pullRequests = try #require(sessions[0]["pullRequests"] as? [[String: Any]])
+        var activity = try #require(pullRequests[0]["activity"] as? [String: Any])
+        activity["handling"] = "somethingNew"
+        pullRequests[0]["activity"] = activity
+        sessions[0]["pullRequests"] = pullRequests
+        json["sessions"] = sessions
+        let data = try JSONSerialization.data(withJSONObject: json)
+        guard case .githubPullRequestsUpdated(let update) = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: data).event else {
+            throw Failure.wrongEvent("modified")
+        }
+        #expect(update.sessions.first?.pullRequests.first?.activity?.handling == PickyGithubActivity.Handling.none)
     }
 
     @Test func anEmptyEntryTellsTheClientToDropWhatItHad() throws {

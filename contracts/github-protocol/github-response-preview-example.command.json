@@ -1,0 +1,6 @@
+{
+  "id": "github-cmd-preview-001",
+  "protocolVersion": "2026-08-25",
+  "type": "githubResponsePreview",
+  "instruction": "리뷰와 코멘트를 읽은 뒤 어떻게 대응할지 물어보세요."
+}

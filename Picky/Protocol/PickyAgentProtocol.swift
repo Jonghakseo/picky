@@ -121,7 +121,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
     var provider: String?
     var modelId: String?
     var thinkingLevel: PickyMainAgentThinkingLevel?
-    var mode: PickyCommandMode? // shared by `setGlobalModelScope` and `githubSetAutoManage`
+    var mode: PickyCommandMode? // `setGlobalModelScope`
     var patterns: [String]?
     var expectedRevision: String?
     /// Stable durable terminal identity for a Pickle completion bridge request.
@@ -149,6 +149,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
     var layout: PickyDockLayout?, expandAllGroups: Bool?, legacyManualOrder: [String]?, appendOrder: [String]?
     var feedbackId: String? // `completeFeedbackSubmission`: the outbox job that stores the report (PickyFeedbackProtocol.swift); set after init
     var memberSessionIds: [String]?, colorRaw: Int?, isCollapsed: Bool?, destination: PickyDockSessionDestination?, placement: PickyDockPlacement?, pinned: [String]?, recent: [String]?, cwds: [String]?, query: PickyRepositoryQuery?, fingerprintOnly: Bool?, commandId: String?, done: Bool?, deliverAt: String?, now: Bool?, refresh: Bool?, repo: String?, number: Int?, on: Bool?, open: Bool?, method: PickyGithubMergeMethod?, headSha: String?, deleteBranch: Bool?, rebase: Bool?, login: String? // pull request commands: `repo`, `number` (PickyGithubPullRequestProtocol.swift); `refresh`: `githubStatus` rechecks `gh`; `done`, `deliverAt` (ISO), `now`: inbox, item in `itemId`; repository queries (`cwd`: the folder): PickyRepositoryProtocol.swift
+    var styleId: String?, note: String?, instruction: String?, language: PickyGithubStyleLanguage?, makeDefault: Bool? // GitHub response styles (PickyGithubResponseStyleProtocol.swift); a style's name travels in `name`
 
     init(
         id: String = "cmd-\(UUID().uuidString)",
@@ -379,22 +380,13 @@ enum PickyCommandType: String, Codable, Equatable {
     case abortMainAgent
     case setMainAgentThinkingLevel
     case setMainAgentFastMode
-    case cycleSessionThinkingLevel
-    case listSessionRuntimeOptions
-    case setGlobalModelScope
-    case setSessionModel
-    case setSessionThinkingLevel
-    case setSessionFastMode
-    case cycleSessionModel
+    case cycleSessionThinkingLevel, listSessionRuntimeOptions, setGlobalModelScope
+    case setSessionModel, setSessionThinkingLevel, setSessionFastMode, cycleSessionModel
     case listSlashCommands
     case getAutocompleteCapabilities
     case autocompleteQuery
     case autocompleteApply
-    case listRewindTargets
-    case getToolHistoryDetail
-    case rewindSession
-    case undoRewind
-    case getSessionProjectionSnapshot
+    case listRewindTargets, getToolHistoryDetail, rewindSession, undoRewind, getSessionProjectionSnapshot
     case answerExtensionUi
     case answerMainExtensionUi
     case setNotifyMainOnCompletion, setNotifyMacOSOnCompletion, setMuteCompletionUnread, markSessionRead, warmSession
@@ -405,6 +397,7 @@ enum PickyCommandType: String, Codable, Equatable {
     case getCoreSettings, seedCoreSettings, updateCoreSettings
     case seedDockLayout, createDockGroup, renameDockGroup, setDockGroupColor, setDockGroupCollapsedDefault, removeDockGroup, addDockGroupMembers, removeDockGroupMembers, moveDockSession, moveDockGroup // Host-handled
     case seedPickleFolders, recordPickleFolder, removeRecentPickleFolder, forgetFrequentPickleFolder, pinPickleFolder, unpinPickleFolder, reorderPinnedPickleFolders, queryRepository, cancelRepositoryQuery, runRepositoryRemote, getInboxItem, markInboxItemOpened, setInboxItemDone, rescheduleInboxItem, removeInboxItem, githubStatus, githubInstall, githubCancelInstall, githubLogin, githubCancelLogin, githubAddScopes, githubSetWatching, githubTrackSessions, githubSetAutoManage, githubUnlink, githubRelink, githubHandOff, githubDismissActivity, githubPullRequestDetail, githubAction // Host-handled (the GitHub commands: PickyGithubProtocol.swift)
+    case githubResponseStyles, githubSaveResponseStyle, githubDeleteResponseStyle, githubResetResponseStyle, githubSetDefaultResponseStyle, githubResponsePreview // Host-handled (the response styles: PickyGithubResponseStyleProtocol.swift)
     case installPackage
     case removePackage
     case checkPackageUpdates
@@ -507,6 +500,7 @@ nonisolated enum PickyEvent: Equatable {
     case pickySettingsRequested(PickySettingsRequest), deviceControlRequested(PickyDeviceControlRequestedEvent), deviceControlSignal(PickyDeviceControlSignal)
     case coreSettingsSnapshot(PickyCoreSettingsSnapshot)
     case dockLayoutSnapshot(PickyDockLayoutSnapshot), pickleFoldersSnapshot(PickyPickleFoldersSnapshot), sessionProjectionRemoved(sessionId: String), repositoryResult(PickyRepositoryResultEvent), repositoryRemoteResult(PickyRepositoryRemoteResultEvent), inbox(PickyInboxEvent), githubConnectorUpdated(PickyGithubConnectorUpdate), githubPullRequestsUpdated(PickyGithubPullRequestsUpdate), githubPullRequestDetail(PickyGithubPullRequestDetail), githubActionResult(PickyGithubActionResult) // the Host's: to clients that registered `dockLayout` / `pickleFolders` / `inbox`; repository results (a part of an answer, a push or pull's end) to the asker; `sessionProjectionRemoved` when another client deleted a session
+    case githubResponseStylesUpdated(PickyGithubResponseStylesUpdate), githubResponsePreview(PickyGithubResponsePreview) // the Host's, to clients that registered `github`; the preview goes to the asker (PickyGithubResponseStyleProtocol.swift)
     /// `picky-debug` asked the app to take a snapshot or inject an input. The
     /// `debugAppResult` / `debugTrace` replies go to the CLI socket, not here.
     case debugAppRequested(PickyDebugAppRequest)

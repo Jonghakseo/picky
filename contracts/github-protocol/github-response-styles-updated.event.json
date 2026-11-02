@@ -1,0 +1,32 @@
+{
+  "id": "github-event-020",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-04T02:00:00.000Z",
+  "type": "githubResponseStylesUpdated",
+  "revision": 4,
+  "language": "ko",
+  "defaultStyleId": "style-3b1c",
+  "styles": [
+    {
+      "id": "ask",
+      "name": "물어보고 대응",
+      "instruction": "리뷰와 코멘트를 읽은 뒤, 코드를 고치기 전에 ask_user_question으로 어떻게 대응할지 사용자에게 물어보세요.",
+      "builtIn": "ask",
+      "isDefault": false
+    },
+    {
+      "id": "act",
+      "name": "알아서 대응",
+      "instruction": "이 PR의 리뷰와 CI 범위 안에서만 처리하세요.",
+      "builtIn": "act",
+      "isDefault": false,
+      "edited": true
+    },
+    {
+      "id": "style-3b1c",
+      "name": "CI만 고치기",
+      "instruction": "실패한 CI 작업의 로그를 gh로 읽고, 원인을 고쳐 커밋하고 push하세요.",
+      "isDefault": true
+    }
+  ]
+}

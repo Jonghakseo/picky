@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { isGhRateLimitOutput } from "../../domain/repository/gh-rate-limit.js";
 import type { LogField } from "../../local-log.js";
 import type { PickyGithubActivityReference } from "../../protocol-github-activity.js";
@@ -14,15 +15,38 @@ import {
   paused,
   totalOf,
   withAutoManage,
+  type HandedStyle,
   type PickleRunInfo,
 } from "./pr-activity-policy.js";
 import { branchDeletionPlan, checkAction, ghArguments, ghFailureMessage, isBranchAlreadyGone, PrActionRefusal, readAction, systemNote, type PrActionRequest, type SystemNote } from "./pr-actions.js";
-import { buildHandOffMessage, buildHandOffReference, type HandOffMode } from "./pr-handoff-message.js";
+import { buildHandOffContext, buildHandOffReference, joinHandOff, type HandOffInput, type HandOffTrigger } from "./pr-handoff-message.js";
 import { buildStatusQuery, DETAIL_QUERY, DETAIL_THREAD_LIMIT, MAX_BATCH, parseDetail, parseStatusBatch, splitRepo } from "./pr-status-query.js";
 import { buildSummary, buildUnreadableSummary } from "./pr-summary.js";
 import { prKey, type PrRef, type PrState, type PullRequestDetail, type PullRequestStatus } from "./pr-types.js";
-import type { GithubActionResultEvent, GithubConnectorSnapshot, GithubPullRequestDetailEvent, GithubPullRequestsUpdatedEvent, GithubSessionPullRequests } from "./protocol.js";
+import type {
+  GithubActionResultEvent,
+  GithubConnectorSnapshot,
+  GithubPullRequestDetailEvent,
+  GithubPullRequestsUpdatedEvent,
+  GithubResponsePreviewEvent,
+  GithubResponseStylesUpdatedEvent,
+  GithubSessionPullRequests,
+} from "./protocol.js";
 import { cadenceFor, type HeaderMap, type Throttle, type WatchCadence } from "./rate-limit-policy.js";
+import {
+  builtInRow,
+  cleanInstruction,
+  cleanName,
+  cleanNote,
+  defaultOf,
+  isBuiltInStyleId,
+  nameTaken,
+  resolveStyles,
+  StyleInvalid,
+  styleOrDefault,
+  type ResponseStyle,
+  type StyleLanguage,
+} from "./response-styles.js";
 import { GithubReadError, type GraphqlRead, type ReadOptions, type ReadPriority, type RestRead, type RestReadOptions } from "./read-queue.js";
 import type { GithubWatchStore } from "./watch-store.js";
 
@@ -92,7 +116,32 @@ export interface FollowDeps {
 
 export interface FollowClient {
   sendPullRequests(event: Omit<GithubPullRequestsUpdatedEvent, "id" | "protocolVersion" | "timestamp" | "type">): void;
+  sendResponseStyles(event: StylesReply): void;
 }
+
+/** What `githubResponseStylesUpdated` carries, without the envelope. */
+export type StylesReply = Omit<GithubResponseStylesUpdatedEvent, "id" | "protocolVersion" | "timestamp" | "type">;
+/** What `githubResponsePreview` answers, without the envelope and the command's id. */
+export type PreviewReply = Omit<GithubResponsePreviewEvent, "id" | "protocolVersion" | "timestamp" | "type" | "commandId">;
+
+/** The client that asked for a style change: its copy of the answer carries the command's id, and the style the command made or changed. */
+interface StyleAsker {
+  client: FollowClient;
+  commandId: string;
+  styleId?: string;
+}
+
+/** What the preview draws the header from when no PR is named: one review, three comments, a failing CI job. */
+const EXAMPLE_HAND_OFF: HandOffInput = {
+  repo: "owner/repo",
+  number: 482,
+  url: "https://github.com/owner/repo/pull/482",
+  counts: { reviews: 1, comments: 3, ciFailures: 1 },
+  actors: ["alice"],
+  failingJob: "lint",
+  unresolvedThreads: 2,
+  trigger: "user",
+};
 
 /** What the popover's detail request answers, without the envelope. */
 export type DetailReply = Omit<GithubPullRequestDetailEvent, "id" | "protocolVersion" | "timestamp" | "type" | "commandId">;
@@ -160,6 +209,7 @@ export class GithubFollowService {
   private readonly unreadable = new Set<string>();
   private readonly now: () => number;
   private revision = 0;
+  private styleRevision = 0;
   private timer: NodeJS.Timeout | undefined;
   private passing = false;
   private rerun = false;
@@ -204,6 +254,7 @@ export class GithubFollowService {
   /** A client registered `github`: it gets every session's pull requests now, and the changes after. */
   attach(client: FollowClient): void {
     this.clients.add(client);
+    client.sendResponseStyles(this.stylesEvent());
     client.sendPullRequests({ revision: this.revision, full: true, watching: this.watching(), sessions: this.allEntries() });
   }
 
@@ -213,7 +264,8 @@ export class GithubFollowService {
   }
 
   /** The sessions this client shows: their branches are looked at, and their pull requests followed. */
-  trackSessions(client: FollowClient, sessionIds: readonly string[]): void {
+  trackSessions(client: FollowClient, sessionIds: readonly string[], language?: StyleLanguage): void {
+    if (language !== undefined && this.noteLanguage(language)) this.stylesChanged();
     const before = this.tracked.get(client) ?? new Set<string>();
     this.tracked.set(client, new Set(sessionIds));
     for (const sessionId of sessionIds) {
@@ -656,9 +708,9 @@ export class GithubFollowService {
         this.log("github auto-management paused", { repo: record.repo, number: record.number });
       } else if (decision.kind === "send") {
         try {
-          await this.deliver(record, decision.counts, record.responseMode);
+          const style = await this.deliver(record, decision.counts, "autoManage");
           this.handOffRetryAtMs.delete(prKey(record));
-          this.deps.store.saveFollowed(afterAutoHandOff(this.deps.store.getFollowed(record) ?? record, nowMs));
+          this.deps.store.saveFollowed(afterAutoHandOff(this.deps.store.getFollowed(record) ?? record, nowMs, handedStyleOf(style)));
           this.dirty.add(record.sessionId);
         } catch (error) {
           this.log("github hand-off failed", { repo: record.repo, number: record.number, error: message(error) });
@@ -669,10 +721,11 @@ export class GithubFollowService {
     }
   }
 
-  private async deliver(record: FollowedPrRecord, counts: ReturnType<typeof allCounts>, mode: HandOffMode): Promise<void> {
+  /** What the message of a hand-off is made from, for the PR's real values. */
+  private handOffInput(record: FollowedPrRecord, counts: ReturnType<typeof allCounts>, trigger: HandOffTrigger): HandOffInput {
     const status = this.statuses.get(prKey(record))?.status;
     const activity = record.activity;
-    const input = {
+    return {
       repo: record.repo,
       number: record.number,
       url: status?.url ?? `https://github.com/${record.repo}/pull/${record.number}`,
@@ -680,9 +733,33 @@ export class GithubFollowService {
       actors: activity?.actors ?? [],
       failingJob: activity?.failingJob,
       unresolvedThreads: status?.threads.unresolved,
-      mode,
+      trigger,
     };
-    await this.deps.handOff(record.sessionId, buildHandOffMessage(input), buildHandOffReference(input));
+  }
+
+  /**
+   * Which instruction a hand-off sends, and the note after it. A one-off instruction replaces everything and carries no note.
+   * Otherwise the style is the one named, or the PR's own, or the default; the PR's note follows the style's instruction.
+   */
+  private instructionFor(record: FollowedPrRecord | undefined, styles: readonly ResponseStyle[], choice: { styleId?: string | undefined; instruction?: string | undefined }): { style?: ResponseStyle; instruction: string; note?: string } {
+    if (choice.instruction !== undefined) return { instruction: choice.instruction };
+    const style = choice.styleId === undefined ? styleOrDefault(styles, record?.responseStyleId) : this.requireStyle(styles, choice.styleId);
+    return { style, instruction: style.instruction, ...(record?.note === undefined ? {} : { note: record.note }) };
+  }
+
+  private requireStyle(styles: readonly ResponseStyle[], styleId: string): ResponseStyle {
+    const style = styles.find((entry) => entry.id === styleId);
+    if (!style) throw new GithubConnectorError("githubStyleNotFound", `There is no response style ${styleId}.`);
+    return style;
+  }
+
+  /** Sends the PR's activity to its Pickle. Returns the style it used, none for a one-off instruction. */
+  private async deliver(record: FollowedPrRecord, counts: ReturnType<typeof allCounts>, trigger: HandOffTrigger, choice: { styleId?: string; instruction?: string } = {}): Promise<ResponseStyle | undefined> {
+    const input = this.handOffInput(record, counts, trigger);
+    const chosen = this.instructionFor(record, this.styleList(), choice);
+    const text = joinHandOff({ context: buildHandOffContext(input), instruction: chosen.instruction, ...(chosen.note === undefined ? {} : { note: chosen.note }) });
+    await this.deps.handOff(record.sessionId, text, buildHandOffReference(input));
+    return chosen.style;
   }
 
   /** Ends what is over: a merged PR's 14 days, and the "Pickle is responding" mark once the Pickle has been quiet for a minute. */
@@ -719,11 +796,15 @@ export class GithubFollowService {
     return record;
   }
 
-  setAutoManage(sessionId: string, ref: PrRef, on: boolean, mode: FollowedPrRecord["responseMode"] | undefined): void {
+  setAutoManage(sessionId: string, ref: PrRef, on: boolean, change: { mode?: "ask" | "act" | undefined; styleId?: string | undefined; note?: string | undefined } = {}): void {
     const record = this.requireFollowed(sessionId, ref);
     if (on && !this.watching()) throw new GithubConnectorError("githubInvalid", "PR following is switched off in the GitHub card.");
     if (on && record.state !== "open") throw new GithubConnectorError("githubInvalid", "Auto-management ends when the pull request is merged or closed.");
-    this.deps.store.saveFollowed(withAutoManage(record, on, mode));
+    // The style wins over the legacy mode of a client that has no styles; either must name a style that exists.
+    const styleId = change.styleId ?? change.mode;
+    if (styleId !== undefined) this.requireStyle(this.styleList(), styleId);
+    const note = change.note === undefined ? undefined : invalidAsRefusal(() => cleanNote(change.note as string) ?? "");
+    this.deps.store.saveFollowed(withAutoManage(record, on, { styleId, note }));
     this.handOffRetryAtMs.delete(prKey(record));
     this.dirty.add(sessionId);
     this.flush();
@@ -745,13 +826,16 @@ export class GithubFollowService {
     await this.follow(sessionId, { ...ref }, false);
   }
 
-  async handOff(sessionId: string, ref: PrRef): Promise<void> {
+  async handOff(sessionId: string, ref: PrRef, choice: { styleId?: string | undefined; instruction?: string | undefined } = {}): Promise<void> {
     const record = this.requireFollowed(sessionId, ref);
     const counts = allCounts(record);
     if (!record.activity || totalOf(counts) === 0) throw new GithubConnectorError("githubInvalid", "There is nothing new to hand over.");
+    if (choice.styleId !== undefined && choice.instruction !== undefined) throw new GithubConnectorError("githubInvalid", "Name a style or write an instruction, not both.");
+    const instruction = choice.instruction === undefined ? undefined : invalidAsRefusal(() => cleanInstruction(choice.instruction as string));
     try {
-      await this.deliver(record, counts, "respond");
+      await this.deliver(record, counts, "user", { ...(choice.styleId === undefined ? {} : { styleId: choice.styleId }), ...(instruction === undefined ? {} : { instruction }) });
     } catch (error) {
+      if (error instanceof GithubConnectorError) throw error;
       throw new GithubConnectorError("githubUnavailable", `The Pickle could not be reached: ${message(error)}`);
     }
     this.deps.store.saveFollowed(afterUserLooked(record, this.now()));
@@ -844,6 +928,105 @@ export class GithubFollowService {
     return reply(true, branchNote);
   }
 
+  // MARK: Response styles (docs/github-connector-plan.md, "대응 방식")
+
+  private language(): StyleLanguage {
+    return this.deps.store.readStyleSettings().language ?? "en";
+  }
+
+  /** The styles as the clients see them, with the unedited built-ins in the language the app last told. */
+  private styleList(): ResponseStyle[] {
+    const settings = this.deps.store.readStyleSettings();
+    return resolveStyles(this.deps.store.listStyles(), settings.defaultStyleId, settings.language ?? "en");
+  }
+
+  private stylesEvent(extra: { commandId?: string; styleId?: string } = {}): StylesReply {
+    const styles = this.styleList();
+    return { ...(extra.commandId === undefined ? {} : { commandId: extra.commandId }), ...(extra.styleId === undefined ? {} : { styleId: extra.styleId }), revision: this.styleRevision, language: this.language(), defaultStyleId: defaultOf(styles).id, styles };
+  }
+
+  /** Keeps the language the app said it shows; true when it changed. */
+  private noteLanguage(language: StyleLanguage): boolean {
+    if (this.deps.store.readStyleSettings().language === language) return false;
+    this.deps.store.writeStyleSettings({ language });
+    return true;
+  }
+
+  /**
+   * The styles (or the language they are drawn in) changed: every client gets them again, the asker's copy tagged with its command,
+   * and the summaries are sent again because they name the style of each PR. The asker may not have registered `github` (the CLI
+   * does not), so it is answered through the command's own client.
+   */
+  private stylesChanged(asker?: StyleAsker): void {
+    this.styleRevision += 1;
+    for (const client of [...this.clients]) {
+      if (client !== asker?.client) client.sendResponseStyles(this.stylesEvent());
+    }
+    if (asker) asker.client.sendResponseStyles(this.stylesEvent({ commandId: asker.commandId, ...(asker.styleId === undefined ? {} : { styleId: asker.styleId }) }));
+    this.emitAll();
+  }
+
+  /** `githubResponseStyles`: the asker gets the list; the language, when given, is kept first. */
+  listStyles(client: FollowClient, commandId: string, language?: StyleLanguage): void {
+    if (language !== undefined && this.noteLanguage(language)) this.stylesChanged({ client, commandId });
+    else client.sendResponseStyles(this.stylesEvent({ commandId }));
+  }
+
+  /** `githubSaveResponseStyle`: creates a custom style, or changes one (a built-in too). */
+  saveStyle(client: FollowClient, commandId: string, input: { styleId?: string | undefined; name: string; instruction: string; makeDefault?: boolean | undefined }): void {
+    const styles = this.styleList();
+    const name = invalidAsRefusal(() => cleanName(input.name));
+    const instruction = invalidAsRefusal(() => cleanInstruction(input.instruction));
+    const existing = input.styleId === undefined ? undefined : this.requireStyle(styles, input.styleId);
+    if (nameTaken(styles, name, existing?.id)) throw new GithubConnectorError("githubStyleNameTaken", `Another response style is already called "${name}".`);
+    const id = existing?.id ?? `style-${randomUUID()}`;
+    if (existing !== undefined && isBuiltInStyleId(existing.id)) {
+      const row = builtInRow(existing.id, name, instruction, this.language());
+      if (row) this.deps.store.saveStyle(row);
+      else this.deps.store.removeStyle(existing.id);
+    } else {
+      this.deps.store.saveStyle({ id, name, instruction });
+    }
+    if (input.makeDefault === true) this.deps.store.writeStyleSettings({ defaultStyleId: id });
+    this.stylesChanged({ client, commandId, styleId: id });
+  }
+
+  /** `githubDeleteResponseStyle`: a custom style goes; a PR that chose it, or the default, falls back to the default (to "ask" when it was the default itself). */
+  deleteStyle(client: FollowClient, commandId: string, styleId: string): void {
+    const style = this.requireStyle(this.styleList(), styleId);
+    if (style.builtIn !== undefined) throw new GithubConnectorError("githubInvalid", "A built-in response style cannot be deleted.");
+    this.deps.store.removeStyle(styleId);
+    if (this.deps.store.readStyleSettings().defaultStyleId === styleId) this.deps.store.writeStyleSettings({ defaultStyleId: "ask" });
+    this.stylesChanged({ client, commandId });
+  }
+
+  /** `githubResetResponseStyle`: "기본값으로 되돌리기". */
+  resetStyle(client: FollowClient, commandId: string, styleId: string): void {
+    this.requireStyle(this.styleList(), styleId);
+    this.deps.store.removeStyle(styleId);
+    this.stylesChanged({ client, commandId, styleId });
+  }
+
+  setDefaultStyle(client: FollowClient, commandId: string, styleId: string): void {
+    this.requireStyle(this.styleList(), styleId);
+    this.deps.store.writeStyleSettings({ defaultStyleId: styleId });
+    this.stylesChanged({ client, commandId, styleId });
+  }
+
+  /** `githubResponsePreview`: the message a hand-off would send, built by the same code that sends it. */
+  preview(input: { styleId?: string | undefined; instruction?: string | undefined; sessionId?: string | undefined; repo?: string | undefined; number?: number | undefined }): PreviewReply {
+    const named = [input.sessionId, input.repo, input.number].filter((part) => part !== undefined).length;
+    if (named !== 0 && named !== 3) throw new GithubConnectorError("githubInvalid", "Name the pull request with sessionId, repo, and number together, or not at all.");
+    const record = named === 3 ? this.requireFollowed(input.sessionId as string, { repo: input.repo as string, number: input.number as number }) : undefined;
+    const counts = record ? allCounts(record) : undefined;
+    const real = record !== undefined && counts !== undefined && totalOf(counts) > 0;
+    const header: HandOffInput = real ? this.handOffInput(record, counts, "user") : record ? { ...EXAMPLE_HAND_OFF, repo: record.repo, number: record.number, url: this.handOffInput(record, EXAMPLE_HAND_OFF.counts, "user").url } : EXAMPLE_HAND_OFF;
+    const chosen = this.instructionFor(record, this.styleList(), { styleId: input.styleId, instruction: input.instruction?.trim() });
+    const context = buildHandOffContext(header);
+    const parts = { context, instruction: chosen.instruction, ...(chosen.note === undefined ? {} : { note: chosen.note }) };
+    return { text: joinHandOff(parts), ...parts, example: !real };
+  }
+
   // MARK: Pickle tools
 
   /** `pr_follow`: follows the PR for the Pickle's session, unless another Pickle does and `move` was not said. */
@@ -909,15 +1092,17 @@ export class GithubFollowService {
 
   private entry(sessionId: string): GithubSessionPullRequests {
     const watching = this.watching();
+    const styles = this.styleList();
     const pullRequests = this.deps.store
       .listFollowed()
       .filter((record) => record.sessionId === sessionId)
       .flatMap((record) => {
         const cached = this.statuses.get(prKey(record));
         const unreadable = this.unreadable.has(prKey(record));
-        if (cached) return [buildSummary(record, cached.status, cached.checkedAtMs, watching, unreadable)];
+        const style = styleOrDefault(styles, record.responseStyleId);
+        if (cached) return [buildSummary(record, style, cached.status, cached.checkedAtMs, watching, unreadable)];
         // Nothing read in this run (the Host restarted) and the account cannot see it: the row stays, from what the record kept.
-        return unreadable ? [buildUnreadableSummary(record, this.now())] : [];
+        return unreadable ? [buildUnreadableSummary(record, style, this.now())] : [];
       });
     const unlinked = this.deps.store.listUnlinked(sessionId).map((entry) => ({
       repo: entry.repo,
@@ -986,6 +1171,22 @@ function detailReply(sessionId: string, detail: PullRequestDetail, nowMs: number
     passedCount: detail.passedCount,
     checkedAt: new Date(nowMs).toISOString(),
   };
+}
+
+/** What an automatic hand-off is recorded as: "asking" and "acting" only for a built-in style as it was written, and a neutral mark for anything else. */
+function handedStyleOf(style: ResponseStyle | undefined): HandedStyle {
+  if (style?.builtIn !== undefined && style.edited !== true) return { handling: style.builtIn === "act" ? "acting" : "asking", styleName: style.name };
+  return { handling: "handed", styleName: style?.name ?? "" };
+}
+
+/** A style, name, or note the user wrote that does not fit is the client's mistake: it is refused as an invalid command. */
+function invalidAsRefusal<T>(work: () => T): T {
+  try {
+    return work();
+  } catch (error) {
+    if (error instanceof StyleInvalid) throw new GithubConnectorError("githubInvalid", error.message);
+    throw error;
+  }
 }
 
 function titleOf(cached: CachedStatus | undefined): { title?: string } {

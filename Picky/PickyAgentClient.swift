@@ -710,6 +710,11 @@ private extension PickyEventEnvelope {
             return "type=githubPullRequestDetail id=\(id) session=\(detail.sessionId) number=\(detail.number) threads=\(detail.threads.count) jobs=\(detail.ciJobs.count)"
         case .githubActionResult(let result):
             return "type=githubActionResult id=\(id) command=\(result.commandId) session=\(result.sessionId) number=\(result.number) kind=\(result.kind.rawValue) ok=\(result.ok ? 1 : 0)"
+        case .githubResponseStylesUpdated(let update):
+            // Names and instructions are the user's own words: the log keeps counts only.
+            return "type=githubResponseStylesUpdated id=\(id) revision=\(update.revision) styles=\(update.styles.count) language=\(update.language.rawValue)"
+        case .githubResponsePreview(let preview):
+            return "type=githubResponsePreview id=\(id) command=\(preview.commandId) example=\(preview.example ? 1 : 0)"
         case .repositoryResult(let part):
             // The body is a slice of a git document (file text, diffs); the log keeps its size only.
             return "type=repositoryResult id=\(id) command=\(part.commandId) part=\(part.part) final=\(part.final ? 1 : 0) bytes=\(part.body.utf8.count)"

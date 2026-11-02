@@ -1,0 +1,6 @@
+{
+  "id": "github-cmd-style-default-001",
+  "protocolVersion": "2026-08-25",
+  "type": "githubSetDefaultResponseStyle",
+  "styleId": "act"
+}

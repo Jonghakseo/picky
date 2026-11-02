@@ -120,6 +120,9 @@ struct PickyGithubPullRequestPresentationTests {
         #expect(mode(.none) == .queued)
         #expect(mode(.asking) == .asking)
         #expect(mode(.acting) == .acting)
+        // Any other style than the two built-ins as written is named, so the box says nothing that is not true of it.
+        let handed = popover(F.summary(autoManage: true, activity: F.activity(handling: .handed, styleName: "CI만 고치기"))).event
+        #expect(handed?.mode == .handed(styleName: "CI만 고치기") && handed?.offersHandOff == false)
         // Paused by the safety net: the user decides again.
         #expect(mode(.none, paused: true) == .manual)
         #expect(popover(F.summary(autoManage: true, activity: F.activity(handling: .asking))).canHandOff == false)

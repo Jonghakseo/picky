@@ -157,6 +157,30 @@ const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE github_followed_pr ADD COLUMN last_url TEXT;
     `,
   },
+  {
+    // The response styles (docs/github-connector-plan.md, "대응 방식"). `github_response_style` holds the custom styles and the edited
+    // built-ins ('ask' and 'act', whose NULL `name` or `instruction` is the default text of the language in `github_style_settings`).
+    // A followed PR names its style in `response_style_id` (NULL: the default style) and carries its own `note`; the old
+    // `response_mode` column is left in place and no longer read, and its values become the built-in ids.
+    version: 7,
+    sql: `
+      CREATE TABLE github_response_style (
+        id TEXT PRIMARY KEY,
+        name TEXT,
+        instruction TEXT,
+        position INTEGER NOT NULL
+      ) STRICT;
+      CREATE TABLE github_style_settings (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        default_style_id TEXT NOT NULL DEFAULT 'ask',
+        language TEXT CHECK (language IN ('ko', 'en'))
+      ) STRICT;
+      INSERT INTO github_style_settings (id) VALUES (1);
+      ALTER TABLE github_followed_pr ADD COLUMN response_style_id TEXT;
+      ALTER TABLE github_followed_pr ADD COLUMN note TEXT;
+      UPDATE github_followed_pr SET response_style_id = response_mode;
+    `,
+  },
 ];
 
 export class PickyDatabase {

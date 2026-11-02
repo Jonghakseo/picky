@@ -198,6 +198,12 @@ nonisolated enum PickyGithubLinkPolicy {
 
 // MARK: - Popover
 
+/// The two built-in response styles (`ask`, `act`), which the popover's segmented control still offers. Not a wire type: the Host's
+/// styles are `PickyGithubResponseStyle`. Transitional, until the style picker replaces the control.
+enum PickyGithubResponseMode: String, CaseIterable {
+    case ask, act
+}
+
 struct PickyGithubPopoverPresentation: Equatable {
     // MARK: Pieces
 
@@ -218,6 +224,8 @@ struct PickyGithubPopoverPresentation: Equatable {
             case queued
             case asking
             case acting
+            /// Any other response style than the two built-ins as written: named, since "asking" and "acting" would not be true of it.
+            case handed(styleName: String)
             /// The user chose 나중에: one line stays, with the hand-off button (the chip's dot stays too, plan 5.3).
             case collapsed
         }
@@ -455,6 +463,7 @@ struct PickyGithubPopoverPresentation: Equatable {
         switch activity.handling {
         case .asking: mode = .asking
         case .acting: mode = .acting
+        case .handed: mode = .handed(styleName: activity.styleName ?? summary.responseStyleName)
         case .none:
             // Only an open pull request is handed over by itself: a merged or closed one only takes human comments, to be read.
             let handedOnItsOwn = summary.state == .open && summary.autoManage && !summary.autoManagePaused && !ciStopped
@@ -705,7 +714,7 @@ struct PickyGithubPopoverPresentation: Equatable {
         } else {
             lock = nil
         }
-        return Follow(isOn: summary.autoManage, mode: summary.responseMode, lock: lock, isPaused: summary.autoManage && summary.autoManagePaused)
+        return Follow(isOn: summary.autoManage, mode: PickyGithubResponseMode(rawValue: summary.responseStyleId) ?? .ask, lock: lock, isPaused: summary.autoManage && summary.autoManagePaused)
     }
 
     // MARK: Words for the buttons

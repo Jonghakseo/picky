@@ -1,0 +1,8 @@
+{
+  "id": "github-cmd-style-save-002",
+  "protocolVersion": "2026-08-25",
+  "type": "githubSaveResponseStyle",
+  "styleId": "act",
+  "name": "알아서 대응",
+  "instruction": "이 PR의 리뷰와 CI 범위 안에서만 처리하세요."
+}

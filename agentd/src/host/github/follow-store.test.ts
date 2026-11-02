@@ -18,7 +18,8 @@ function fullRecord(): FollowedPrRecord {
   return {
     ...newFollowedRecord({ repo: "Orbitlab/Picky", number: 812, sessionId: "s1", origin: "manual", branch: "feature", nowMs: 1_000 }),
     autoManage: true,
-    responseMode: "act",
+    responseStyleId: "act",
+    note: "Run the e2e tests too.",
     state: "merged",
     followUntilMs: 5_000,
     lastSeenAtMs: 2_000,
@@ -49,6 +50,27 @@ describe.each([
     expect(store.listFollowed()).toEqual([]);
   });
 
+  it("keeps the response styles in the order they were made, an edited built-in beside them, and the default and the language", () => {
+    const store = make();
+    expect(store.listStyles()).toEqual([]);
+    expect(store.readStyleSettings()).toEqual({ defaultStyleId: "ask" });
+    store.saveStyle({ id: "style-1", name: "First", instruction: "One." });
+    store.saveStyle({ id: "act", builtIn: "act", instruction: "Only lint." });
+    store.saveStyle({ id: "style-2", name: "Second", instruction: "Two." });
+    // Saving again changes the text and leaves the place alone.
+    store.saveStyle({ id: "style-1", name: "First (v2)", instruction: "One again." });
+    expect(store.listStyles()).toEqual([
+      { id: "style-1", name: "First (v2)", instruction: "One again." },
+      { id: "act", builtIn: "act", instruction: "Only lint." },
+      { id: "style-2", name: "Second", instruction: "Two." },
+    ]);
+    store.removeStyle("act");
+    expect(store.listStyles().map((style) => style.id)).toEqual(["style-1", "style-2"]);
+    store.writeStyleSettings({ defaultStyleId: "style-2" });
+    store.writeStyleSettings({ language: "ko" });
+    expect(store.readStyleSettings()).toEqual({ defaultStyleId: "style-2", language: "ko" });
+  });
+
   it("remembers what a session unlinked, per session, until it is relinked", () => {
     const store = make();
     store.addUnlinked({ sessionId: "s1", repo: "o/r", number: 1, unlinkedAtMs: 10, title: "T" });
@@ -68,4 +90,40 @@ it("is still there when the database is opened again", () => {
   const second = new PickyDatabase(file);
   expect(new SqliteGithubFollowStore(second).listFollowed()).toEqual([fullRecord()]);
   second.close();
+});
+
+it("keeps the styles, the default, and the language when the database is opened again", () => {
+  const first = new PickyDatabase(file);
+  const store = new SqliteGithubFollowStore(first);
+  store.saveStyle({ id: "style-1", name: "First", instruction: "One." });
+  store.writeStyleSettings({ defaultStyleId: "style-1", language: "en" });
+  first.close();
+  const second = new PickyDatabase(file);
+  const reopened = new SqliteGithubFollowStore(second);
+  expect(reopened.listStyles()).toEqual([{ id: "style-1", name: "First", instruction: "One." }]);
+  expect(reopened.readStyleSettings()).toEqual({ defaultStyleId: "style-1", language: "en" });
+  second.close();
+});
+
+it("turns the response mode of a PR followed before the styles into the built-in style with that id", () => {
+  const before = new PickyDatabase(file);
+  const record = (number: number, mode: string): void => {
+    before.db
+      .prepare("INSERT INTO github_followed_pr (repo, number, session_id, origin, response_mode, cursor_at, followed_at) VALUES ('orbitlab/picky', ?, 's1', 'auto', ?, 1, 1)")
+      .run(number, mode);
+  };
+  record(1, "ask");
+  record(2, "act");
+  // The file as a build before the styles left it: no style columns, no style tables.
+  before.db.exec("DROP TABLE github_response_style; DROP TABLE github_style_settings; ALTER TABLE github_followed_pr DROP COLUMN response_style_id; ALTER TABLE github_followed_pr DROP COLUMN note; DELETE FROM schema_migrations WHERE version >= 7;");
+  expect(before.version()).toBe(6);
+  before.close();
+
+  const after = new PickyDatabase(file);
+  const store = new SqliteGithubFollowStore(after);
+  expect(store.getFollowed({ repo: "orbitlab/picky", number: 1 })).toMatchObject({ responseStyleId: "ask" });
+  expect(store.getFollowed({ repo: "orbitlab/picky", number: 2 })).toMatchObject({ responseStyleId: "act" });
+  expect(store.getFollowed({ repo: "orbitlab/picky", number: 2 })?.note).toBeUndefined();
+  expect(store.readStyleSettings()).toEqual({ defaultStyleId: "ask" });
+  after.close();
 });

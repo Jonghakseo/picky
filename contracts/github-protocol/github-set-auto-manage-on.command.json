@@ -6,5 +6,6 @@
   "repo": "orbitlab/picky",
   "number": 812,
   "on": true,
-  "mode": "act"
+  "styleId": "style-3b1c",
+  "note": "e2e 테스트까지 돌려줘"
 }

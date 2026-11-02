@@ -1,0 +1,10 @@
+{
+  "id": "github-cmd-auto-003",
+  "protocolVersion": "2026-08-25",
+  "type": "githubSetAutoManage",
+  "on": true,
+  "mode": "act",
+  "sessionId": "pickle-3f9a",
+  "repo": "orbitlab/picky",
+  "number": 812
+}

@@ -37,22 +37,15 @@ enum PickyCommandKind: String, Codable, Equatable {
     }
 }
 
-/// The envelope's `mode`: `setGlobalModelScope` names a `PickyRuntimeModelScopeMode`, `githubSetAutoManage` a `PickyGithubResponseMode`.
+/// The envelope's `mode`: `setGlobalModelScope` names a `PickyRuntimeModelScopeMode`. (`githubSetAutoManage` took a response mode
+/// here before the response styles; it names a style in `styleId` now, and the Host still reads the old `mode` from older clients.)
 enum PickyCommandMode: String, Codable, Equatable {
     case all, exact
-    case ask, act
 
     init(_ mode: PickyRuntimeModelScopeMode) {
         switch mode {
         case .all: self = .all
         case .exact: self = .exact
-        }
-    }
-
-    init(_ mode: PickyGithubResponseMode) {
-        switch mode {
-        case .ask: self = .ask
-        case .act: self = .act
         }
     }
 }

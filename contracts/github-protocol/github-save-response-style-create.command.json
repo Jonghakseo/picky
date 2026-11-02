@@ -1,0 +1,8 @@
+{
+  "id": "github-cmd-style-save-001",
+  "protocolVersion": "2026-08-25",
+  "type": "githubSaveResponseStyle",
+  "name": "CI만 고치기",
+  "instruction": "실패한 CI 작업의 로그를 gh로 읽고, 원인을 고쳐 커밋하고 push하세요.",
+  "makeDefault": true
+}

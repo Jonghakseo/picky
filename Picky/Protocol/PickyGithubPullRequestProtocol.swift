@@ -57,10 +57,6 @@ nonisolated enum PickyGithubMergeMethod: String, Codable, Equatable, Sendable, C
     case merge, squash, rebase
 }
 
-nonisolated enum PickyGithubResponseMode: String, Codable, Equatable, Sendable, CaseIterable {
-    case ask, act
-}
-
 nonisolated enum PickyGithubOrigin: String, PickyGithubLossyEnum, Equatable, Sendable {
     case auto, manual
     static var fallback: Self { .auto }
@@ -84,9 +80,10 @@ nonisolated struct PickyGithubActivity: Decodable, Equatable, Sendable {
         static var fallback: Self { .comment }
     }
 
-    /// What the Pickle is doing with it: nothing yet, asking the user how to respond, or responding.
+    /// What the Pickle is doing with it: nothing yet, asking the user how to respond (the unedited "ask" style), responding (the
+    /// unedited "act" style), or `handed`, any other style, named by `styleName`.
     enum Handling: String, PickyGithubLossyEnum, Equatable, Sendable {
-        case none, asking, acting
+        case none, asking, acting, handed
         static var fallback: Self { .none }
     }
 
@@ -106,6 +103,8 @@ nonisolated struct PickyGithubActivity: Decodable, Equatable, Sendable {
     let ciAttempts: Int?
     let at: Date
     let handling: Handling
+    /// The name of the style the hand-off used. Sent only when `handling` is `handed`.
+    var styleName: String? = nil
 }
 
 nonisolated struct PickyGithubPullRequestSummary: Decodable, Equatable, Identifiable, Sendable {
@@ -155,7 +154,13 @@ nonisolated struct PickyGithubPullRequestSummary: Decodable, Equatable, Identifi
     let viewerCanWrite: Bool
     let origin: PickyGithubOrigin
     let autoManage: Bool
-    let responseMode: PickyGithubResponseMode
+    /// The response style a hand-off of this PR uses: the one chosen for it, or the default style when it chose none or the chosen one
+    /// was deleted. Always a style the Host lists in `githubResponseStylesUpdated`.
+    let responseStyleId: String
+    /// That style's name, in the language of the app.
+    let responseStyleName: String
+    /// What the user wants added to every hand-off of this PR. Sent only when there is one.
+    var note: String? = nil
     /// The safety net stopped auto-management (more than 30 hand-offs in a day): the popover offers "다시 켜기".
     let autoManagePaused: Bool
     /// After a merge or close: human comments are still taken until this time.
@@ -272,20 +277,24 @@ nonisolated extension PickyGithubEventDecoding {
 
 extension PickyCommandEnvelope {
     /// The sessions this client shows; the Host follows the pull request of each and keeps the answers for them up to date.
-    static func githubTrackSessions(_ sessionIds: [String], id: String = PickyGithubCommandID.makePullRequest()) -> PickyCommandEnvelope {
+    /// `language` is the app's UI language: the Host keeps the last one, and the unedited built-in styles use it.
+    static func githubTrackSessions(_ sessionIds: [String], language: PickyGithubStyleLanguage? = nil, id: String = PickyGithubCommandID.makePullRequest()) -> PickyCommandEnvelope {
         var command = PickyCommandEnvelope(id: id, type: .githubTrackSessions)
         command.sessionIds = sessionIds
+        command.language = language
         return command
     }
 
-    /// "이 PR 자동관리" and its response mode. Turning it on again also ends a pause the safety net made.
+    /// "이 PR 자동관리", its response style, and the PR's own note. Fields left nil stay as they were; an empty `note` clears it.
+    /// Turning it on again after the safety net stopped it also ends that stop.
     static func githubSetAutoManage(
-        sessionId: String, repo: String, number: Int, on: Bool, mode: PickyGithubResponseMode? = nil,
+        sessionId: String, repo: String, number: Int, on: Bool, styleId: String? = nil, note: String? = nil,
         id: String = PickyGithubCommandID.makePullRequest()
     ) -> PickyCommandEnvelope {
         var command = pullRequest(.githubSetAutoManage, sessionId: sessionId, repo: repo, number: number, id: id)
         command.on = on
-        command.mode = mode.map(PickyCommandMode.init)
+        command.styleId = styleId
+        command.note = note
         return command
     }
 
@@ -299,9 +308,16 @@ extension PickyCommandEnvelope {
         pullRequest(.githubRelink, sessionId: sessionId, repo: repo, number: number, id: id)
     }
 
-    /// "Pickle에게 맡기기".
-    static func githubHandOff(sessionId: String, repo: String, number: Int, id: String = PickyGithubCommandID.makePullRequest()) -> PickyCommandEnvelope {
-        pullRequest(.githubHandOff, sessionId: sessionId, repo: repo, number: number, id: id)
+    /// "Pickle에게 맡기기". `instruction` is a one-off text ("직접 써서 맡기기…"): it is sent instead of a style's and the PR's note is
+    /// not added. Otherwise `styleId` names the style; with neither, the PR's chosen style or the default one is used. Not both.
+    static func githubHandOff(
+        sessionId: String, repo: String, number: Int, styleId: String? = nil, instruction: String? = nil,
+        id: String = PickyGithubCommandID.makePullRequest()
+    ) -> PickyCommandEnvelope {
+        var command = pullRequest(.githubHandOff, sessionId: sessionId, repo: repo, number: number, id: id)
+        command.styleId = styleId
+        command.instruction = instruction
+        return command
     }
 
     /// The user opened the PR on GitHub from the popover: the new activity is cleared.

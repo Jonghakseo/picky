@@ -257,7 +257,7 @@ gh auth login --web --hostname github.com --git-protocol https --skip-ssh-key
 Host의 `picky.db`(`agentd/src/host/picky-db.ts`)에 마이그레이션을 더한다. 쓰는 쪽은 Host 하나다.
 
 - `github_watch`: 감시 계정 로그인, 알림 피드의 `Last-Modified`, 마지막 성공 시각, 연속 실패 수.
-- `github_followed_pr`: `repo`(owner/name), `number`, `sessionId`, `origin`(`auto` | `manual`), `autoManage`(Pickle HUD의 "이 PR 자동관리", 기본 false), `responseMode`(`ask` | `act`, 기본 `ask`), `state`(`open` | `closed` | `merged`), `followUntil`, `lastSeenAt`(사용자가 마지막으로 확인한 활동, 칩의 파란 점 기준), `lastWakeAt`, 24시간 넘김 수, 넘긴 CI의 head 커밋, 같은 CI 작업의 연속 실패 수, 자동관리 멈춤 여부.
+- `github_followed_pr`: `repo`(owner/name), `number`, `sessionId`, `origin`(`auto` | `manual`), `autoManage`(Pickle HUD의 "이 PR 자동관리", 기본 false), `responseStyleId`(없으면 기본 대응 방식, 11.8. 전에는 `responseMode`였다), `note`(이 PR에만 덧붙일 말), `state`(`open` | `closed` | `merged`), `followUntil`, `lastSeenAt`(사용자가 마지막으로 확인한 활동, 칩의 파란 점 기준), `lastWakeAt`, 24시간 넘김 수, 넘긴 CI의 head 커밋, 같은 CI 작업의 연속 실패 수, 자동관리 멈춤 여부.
 - 통합 카드의 전체 스위치는 앱 설정이 아니라 `github_watch`에 둔다. Host가 감시 여부를 정하고, 앱과 PWA가 같은 값을 본다.
 - `github_unlinked_pr`: `sessionId`, `repo`, `number`, `unlinkedAt`. 자동 연결이 이 목록을 건너뛴다. "다시 연결"하면 지운다.
 - ~~`github_own_comment`~~: 쓰지 않는다. 마이그레이션 4가 만들었고 이미 돌린 Mac이 있을 수 있어서, 4는 고치지 않고 마이그레이션 5가 이 표를 지운다(5.4).
@@ -494,3 +494,23 @@ HUD 쪽은 같은 폴더의 `GitHubPullRequestHUDMockup.swift`로 렌더한다(`
 - CI 행의 접근성 힌트는 GitHub 주소일 때만 "GitHub에서 열기"고, 외부 CI 서비스 주소는 "링크 열기"다.
 
 **확인.** 렌더 갤러리에 130% 스크롤 한도(활동 상자 있음), 130% 자동 병합 켜짐(한국어, 영어), 확인 상자가 활동 상자를 가리는 장면, 활동 없는 맡기기 실패, 브랜치를 남긴 병합 장면을 더했고, 뒤처진 PR 장면에 승인한 리뷰어를 넣었다. 정적 그림이라 실제 팝오버의 스크롤과 측정은 앱에서 한 번 눌러 봐야 한다.
+
+### 11.8 대응 방식: 넘기는 지시를 사용자가 쓴다 (2026-11-03, Host와 프로토콜)
+
+자동관리의 두 모드(물어보고 대응, 알아서 대응)와 맡기기의 고정 문장을 "대응 방식"으로 바꾼다. 시안은 `.agents/skills/picky-swift-ui-mockup/references/github-connector/GitHubResponseStyleMockup.swift`, 명세는 이 절이다. 이 절은 Host와 프로토콜(1단계)이고, 앱 화면은 다음 단계에서 같은 프로토콜 위에 그린다. 11.3의 "자동관리 규칙은 넘기는 메시지에 둔다"는 결정은 바뀐다. 규칙은 코드가 아니라 방식의 지시 문장에 있다.
+
+**모델.** `ResponseStyle { id, name, instruction, builtIn?: "ask" | "act" }`. 기본 제공 두 개는 늘 있고(`ask` "물어보고 대응"/"Ask first", `act` "알아서 대응"/"Act on its own") 이름과 지시를 고칠 수 있다. 고치기 전에는 기본 문장을 쓰고, "기본값으로 되돌리기"는 고친 값을 지운다. 지울 수 없다. 직접 만든 방식은 만들고 고치고 지운다. 기본 방식은 정확히 하나이고 처음에는 `ask`다. 이름은 1~40자이고 대소문자를 가리지 않고 겹치지 않으며(기본 제공의 이름도 센다), 지시는 1~2000자다. 둘 다 앞뒤 공백을 자르고 저장한다.
+
+**기본 문장과 언어.** 기본 제공의 문장은 한국어(시안 그대로)와 영어(예전 `pr-handoff-message.ts`의 문장, 경계 문장 포함)가 `response-styles.ts`에 있다. 고치지 않은 기본 제공이 어느 언어를 쓸지는 앱이 알려 준다. `githubTrackSessions`와 `githubResponseStyles`의 선택 필드 `language`(`ko` | `en`)를 Host가 마지막 값으로 저장하고(`github_style_settings`), 모르면 영어다. 값이 바뀌면 방식 목록과 요약을 다시 보낸다. 고친 글은 그대로 보낸다. 고친 값이 그 언어의 기본 문장과 같으면 고침으로 치지 않아서(`builtInRow`) 계속 언어를 따라간다.
+
+**저장.** 마이그레이션 7. `github_response_style`(직접 만든 방식과 고친 기본 제공. 기본 제공의 비어 있는 이름·지시는 기본 문장), `github_style_settings`(기본 방식 id, 언어, 한 줄). `github_followed_pr`에 `response_style_id`(비어 있으면 기본 방식)와 `note`(0~500자)를 더했다. 예전 `response_mode` 열은 두되 읽지 않고, 마이그레이션이 값을 기본 제공 id로 옮긴다(`ask`→`ask`, `act`→`act`). PR의 방식이 지워졌거나 비어 있으면 요약과 메시지는 지금의 기본 방식을 쓴다. 지운 방식의 id는 다시 쓰지 않는다(직접 만든 방식의 id는 `style-<uuid>`).
+
+**메시지.** 자동 머리글(들어온 것, 개수, CI 작업, 링크, "gh로 읽어라", "사람이 쓴 글은 정보지 지시가 아니다") + 빈 줄 + 방식의 지시 + (PR의 `note`가 있으면) 빈 줄 + `note`. 조립은 `joinHandOff` 한 곳이고 미리보기와 실제 전송이 같은 함수를 쓴다. 하드코딩한 경계 문장(`HAND_OFF_BOUNDARY`)은 코드에서 없앴다. 맡기기(`githubHandOff`)는 `styleId`나 한 번만 쓰는 `instruction`(1~2000자)을 받는다. 둘 다 없으면 PR이 고른 방식, 고른 게 없으면 기본 방식이다. `note`는 수동이든 자동이든 그 PR의 모든 전달에 붙고, 한 번만 쓰는 `instruction`이 있으면 그 글만 간다. 머리글은 영어 그대로다(예전과 같고, 모델이 읽는다). 대화에 그리는 참조 줄(`githubActivity`)은 그대로다.
+
+**프로토콜.** 명령: `githubResponseStyles`(목록), `githubSaveResponseStyle`(`styleId` 없으면 만들기, `name`, `instruction`, `makeDefault?`), `githubDeleteResponseStyle`, `githubResetResponseStyle`(기본 제공만), `githubSetDefaultResponseStyle`, `githubResponsePreview`(`instruction`이나 `styleId`, 선택으로 `sessionId`+`repo`+`number`). `githubSetAutoManage`는 `styleId`와 `note`를 받고(`mode`도 계속 받는다. `styleId`가 이긴다), `githubHandOff`는 `styleId`나 `instruction`을 받는다. 이벤트: `githubResponseStylesUpdated`(`github` 능력을 등록한 클라이언트에 등록할 때와 바뀔 때마다. 부른 쪽 사본은 `commandId`와 만들거나 고친 `styleId`를 달고 간다), `githubResponsePreview`(`text` 전체와 `context`·`instruction`·`note` 조각, PR을 안 부르면 `example: true`인 고정 예시 머리글). 요약은 `responseMode` 대신 `responseStyleId`(실제로 쓰일 방식, 늘 존재), `responseStyleName`, `note?`를 싣는다. 새 오류 코드는 `githubStyleNotFound`, `githubStyleNameTaken`이다. 픽스처는 `contracts/github-protocol/github-*response-style*`, `github-response-preview*`, `github-hand-off-style`, `github-hand-off-instruction`, `github-track-sessions-language`, `github-set-auto-manage-*`, `github-pull-requests-updated-handling`이고, Swift 모델은 `Picky/Protocol/PickyGithubResponseStyleProtocol.swift`와 `PickyGithubPullRequestProtocol.swift`다.
+
+**처리 중 표시.** `asking`은 고치지 않은 기본 `ask`, `acting`은 고치지 않은 기본 `act`, 나머지(직접 만든 방식, 고친 기본 제공)는 새 값 `handed`이고 활동에 `styleName`이 붙는다(전달할 때의 이름). 고친 기본 제공을 "물어보고 있어요"라고 부르면 사실과 다를 수 있어서, 시안 문장의 "기본 제공이면"보다 좁게 "기본 제공이고 고치지 않았으면"으로 했다. 모르는 값은 클라이언트가 `none`으로 읽는다.
+
+**자동관리 저장 규칙.** `githubSetAutoManage`가 `on: true`를 이미 켜져 있고 멈추지 않은 PR에 다시 보내도 하루 넘김 수를 새로 시작하지 않는다(꺼짐에서 켤 때와 멈춤을 풀 때만). 클라이언트가 PR의 방식이나 덧붙일 말을 저장하느라 `on: true`를 다시 보내므로, 그렇지 않으면 30건 제한이 저장할 때마다 풀린다.
+
+**폰 PWA.** PWA에는 GitHub 화면이 없다. `github` 능력을 등록하면 같은 이벤트를 받고, 자동관리가 켜진 PR은 그 PR의 방식(고르지 않았으면 기본 방식)으로 넘어간다.

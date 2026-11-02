@@ -1,5 +1,6 @@
 import type { PickyDatabase } from "../picky-db.js";
 import type { PrRef, PrState } from "./pr-types.js";
+import { isBuiltInStyleId, type StoredResponseStyle, type StyleLanguage } from "./response-styles.js";
 
 /**
  * What the Host keeps about the pull requests it follows (docs/github-connector-plan.md 6): which Pickle follows which PR, the
@@ -8,8 +9,11 @@ import type { PrRef, PrState } from "./pr-types.js";
  */
 
 export type FollowOrigin = "auto" | "manual";
-export type ResponseMode = "ask" | "act";
-export type HandlingState = "none" | "asking" | "acting";
+/**
+ * What the Pickle is doing with a hand-off: nothing yet, asking the user (the unedited "ask" style), acting (the unedited "act"
+ * style), or `handed`, which is any other style (the clients name it with `handedStyleName`).
+ */
+export type HandlingState = "none" | "asking" | "acting" | "handed";
 
 export interface ActivityCounts {
   reviews: number;
@@ -32,6 +36,8 @@ export interface StoredActivity {
   atMs: number;
   handling: HandlingState;
   handedAtMs?: number;
+  /** The name of the style the last hand-off used, when `handling` is `handed`. */
+  handedStyleName?: string;
 }
 
 export interface FollowedPrRecord extends PrRef {
@@ -40,7 +46,10 @@ export interface FollowedPrRecord extends PrRef {
   /** The branch the auto link was made for; a changed branch looks the PR up again. */
   branch?: string;
   autoManage: boolean;
-  responseMode: ResponseMode;
+  /** The response style the user chose for this PR. Absent: the default style, whichever it is now (also when this one was deleted). */
+  responseStyleId?: string;
+  /** What the user wants added to every hand-off of this PR (0 to 500 characters; empty is absent). */
+  note?: string;
   state: PrState;
   /** After a merge or close: human comments are still taken until this time. */
   followUntilMs?: number;
@@ -79,6 +88,19 @@ export interface GithubFollowStore {
   isUnlinked(sessionId: string, ref: PrRef): boolean;
   addUnlinked(entry: UnlinkedPr): void;
   removeUnlinked(sessionId: string, ref: PrRef): void;
+  /** The response styles with a row: the custom ones in creation order, and the built-ins that are edited. */
+  listStyles(): StoredResponseStyle[];
+  /** Inserts a style, or replaces the name and instruction of the one with this id (its place in the list stays). */
+  saveStyle(style: StoredResponseStyle): void;
+  removeStyle(id: string): void;
+  readStyleSettings(): StyleSettings;
+  writeStyleSettings(settings: Partial<StyleSettings>): void;
+}
+
+/** The default response style, and the language the app last said it shows (the built-ins' unedited text follows it). */
+export interface StyleSettings {
+  defaultStyleId: string;
+  language?: StyleLanguage;
 }
 
 export function newFollowedRecord(input: Pick<FollowedPrRecord, "repo" | "number" | "sessionId" | "origin"> & { branch?: string; state?: PrState; nowMs: number }): FollowedPrRecord {
@@ -89,7 +111,6 @@ export function newFollowedRecord(input: Pick<FollowedPrRecord, "repo" | "number
     origin: input.origin,
     ...(input.branch === undefined ? {} : { branch: input.branch }),
     autoManage: false,
-    responseMode: "ask",
     state: input.state ?? "open",
     handoffTimesMs: [],
     sameJobFailCount: 0,
@@ -107,6 +128,8 @@ function lowerKey(ref: PrRef): string {
 export class MemoryGithubFollowStore implements GithubFollowStore {
   private readonly followed = new Map<string, FollowedPrRecord>();
   private readonly unlinked = new Map<string, UnlinkedPr>();
+  private styles: StoredResponseStyle[] = [];
+  private settings: StyleSettings = { defaultStyleId: "ask" };
 
   listFollowed(): FollowedPrRecord[] {
     return [...this.followed.values()].map(clone);
@@ -133,6 +156,23 @@ export class MemoryGithubFollowStore implements GithubFollowStore {
   removeUnlinked(sessionId: string, ref: PrRef): void {
     this.unlinked.delete(`${sessionId}|${lowerKey(ref)}`);
   }
+  listStyles(): StoredResponseStyle[] {
+    return this.styles.map((style) => ({ ...style }));
+  }
+  saveStyle(style: StoredResponseStyle): void {
+    const at = this.styles.findIndex((entry) => entry.id === style.id);
+    if (at < 0) this.styles.push({ ...style });
+    else this.styles[at] = { ...style };
+  }
+  removeStyle(id: string): void {
+    this.styles = this.styles.filter((style) => style.id !== id);
+  }
+  readStyleSettings(): StyleSettings {
+    return { ...this.settings };
+  }
+  writeStyleSettings(settings: Partial<StyleSettings>): void {
+    this.settings = { ...this.settings, ...settings };
+  }
 }
 
 function clone(record: FollowedPrRecord): FollowedPrRecord {
@@ -146,7 +186,8 @@ interface FollowedRow {
   origin: string;
   branch: string | null;
   auto_manage: number;
-  response_mode: string;
+  response_style_id: string | null;
+  note: string | null;
   state: string;
   follow_until: number | null;
   last_seen_at: number | null;
@@ -179,9 +220,9 @@ export class SqliteGithubFollowStore implements GithubFollowStore {
     this.database.db
       .prepare(
         `INSERT OR REPLACE INTO github_followed_pr
-          (repo, number, session_id, origin, branch, auto_manage, response_mode, state, follow_until, last_seen_at, last_wake_at,
+          (repo, number, session_id, origin, branch, auto_manage, response_style_id, note, state, follow_until, last_seen_at, last_wake_at,
            handoffs_24h, handed_ci_head, same_job_name, same_job_fail_count, auto_manage_paused, activity, cursor_at, followed_at, last_title, last_url)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         record.repo,
@@ -190,7 +231,8 @@ export class SqliteGithubFollowStore implements GithubFollowStore {
         record.origin,
         record.branch ?? null,
         record.autoManage ? 1 : 0,
-        record.responseMode,
+        record.responseStyleId ?? null,
+        record.note ?? null,
         record.state,
         record.followUntilMs ?? null,
         record.lastSeenAtMs ?? null,
@@ -234,6 +276,42 @@ export class SqliteGithubFollowStore implements GithubFollowStore {
   removeUnlinked(sessionId: string, ref: PrRef): void {
     this.database.db.prepare("DELETE FROM github_unlinked_pr WHERE session_id = ? AND repo = ? AND number = ?").run(sessionId, ref.repo, ref.number);
   }
+
+  listStyles(): StoredResponseStyle[] {
+    const rows = rowsOf<{ id: string; name: string | null; instruction: string | null }>(this.database.db.prepare("SELECT id, name, instruction FROM github_response_style ORDER BY position").all());
+    return rows.map((row) => ({
+      id: row.id,
+      ...(isBuiltInStyleId(row.id) ? { builtIn: row.id } : {}),
+      ...(row.name === null ? {} : { name: row.name }),
+      ...(row.instruction === null ? {} : { instruction: row.instruction }),
+    }));
+  }
+
+  saveStyle(style: StoredResponseStyle): void {
+    const next = (this.database.db.prepare("SELECT COALESCE(MAX(position), 0) + 1 AS next FROM github_response_style").get() as { next: number }).next;
+    // An upsert that leaves the place of an existing style alone.
+    this.database.db
+      .prepare(
+        `INSERT INTO github_response_style (id, name, instruction, position) VALUES (?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET name = excluded.name, instruction = excluded.instruction`,
+      )
+      .run(style.id, style.name ?? null, style.instruction ?? null, next);
+  }
+
+  removeStyle(id: string): void {
+    this.database.db.prepare("DELETE FROM github_response_style WHERE id = ?").run(id);
+  }
+
+  readStyleSettings(): StyleSettings {
+    const row = this.database.db.prepare("SELECT default_style_id, language FROM github_style_settings WHERE id = 1").get() as { default_style_id: string; language: string | null } | undefined;
+    return { defaultStyleId: row?.default_style_id ?? "ask", ...(row?.language === "ko" || row?.language === "en" ? { language: row.language } : {}) };
+  }
+
+  writeStyleSettings(settings: Partial<StyleSettings>): void {
+    const current = this.readStyleSettings();
+    const next = { ...current, ...settings };
+    this.database.db.prepare("UPDATE github_style_settings SET default_style_id = ?, language = ? WHERE id = 1").run(next.defaultStyleId, next.language ?? null);
+  }
 }
 
 /** The rows `node:sqlite` returned, as the shape of the statement that read them. */
@@ -249,7 +327,8 @@ function fromRow(row: FollowedRow): FollowedPrRecord {
     origin: row.origin === "manual" ? "manual" : "auto",
     ...(row.branch === null ? {} : { branch: row.branch }),
     autoManage: row.auto_manage !== 0,
-    responseMode: row.response_mode === "act" ? "act" : "ask",
+    ...(row.response_style_id === null ? {} : { responseStyleId: row.response_style_id }),
+    ...(row.note === null ? {} : { note: row.note }),
     state: row.state === "merged" ? "merged" : row.state === "closed" ? "closed" : "open",
     ...(row.follow_until === null ? {} : { followUntilMs: row.follow_until }),
     ...(row.last_seen_at === null ? {} : { lastSeenAtMs: row.last_seen_at }),

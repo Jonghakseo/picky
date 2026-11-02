@@ -57,6 +57,8 @@ interface LoginSession {
 const PROGRESS_EMIT_MS = 250;
 /** A Picky-owned copy that failed to update is not retried more often than this. */
 const AUTO_UPDATE_RETRY_MS = 60 * 60_000;
+/** The card's "the account changed" line stays this long, then goes (a client that was away still sees it once it is back). */
+export const ACCOUNT_NOTICE_MS = 60 * 60_000;
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
 export class GithubConnectorService {
@@ -75,6 +77,8 @@ export class GithubConnectorService {
   private login: LoginSession | undefined;
   private loginFailure: Failure | undefined;
   private throttleTimer: NodeJS.Timeout | undefined;
+  private accountNotice: { from: string; to: string; untilMs: number } | undefined;
+  private noticeTimer: NodeJS.Timeout | undefined;
   private stopped = false;
 
   constructor(private readonly deps: GithubConnectorDeps) {
@@ -103,6 +107,7 @@ export class GithubConnectorService {
   stop(): void {
     this.stopped = true;
     clearTimeout(this.throttleTimer);
+    clearTimeout(this.noticeTimer);
     this.installing?.abort.abort();
     this.login?.run?.cancel();
     this.clients.clear();
@@ -133,9 +138,15 @@ export class GithubConnectorService {
         ? { loginSession: { purpose: this.login.purpose, ...(this.login.code === undefined ? {} : { code: this.login.code }), ...(this.login.url === undefined ? {} : { url: this.login.url }), expiresAt: new Date(this.login.expiresAtMs).toISOString() } }
         : {}),
       ...(failure ? { failure } : {}),
-      ...(throttle.mode !== "normal" && throttle.untilMs !== undefined ? { throttledUntil: new Date(throttle.untilMs).toISOString() } : {}),
+      ...throttleFields(throttle),
+      ...this.accountChangedField(),
       watching: record.enabled,
     };
+  }
+
+  private accountChangedField(): Pick<GithubConnectorSnapshot, "accountChanged"> {
+    const notice = this.accountNotice;
+    return notice && notice.untilMs > this.now() ? { accountChanged: { from: notice.from, to: notice.to } } : {};
   }
 
   private authFailure(): Failure | undefined {
@@ -149,6 +160,20 @@ export class GithubConnectorService {
     for (const client of this.clients) client.sendGithubConnector(snapshot);
     for (const listener of [...this.listeners]) listener();
     this.scheduleThrottleEnd(snapshot);
+    this.scheduleNoticeEnd();
+  }
+
+  /** The "account changed" line ends by the clock, with nothing to tell the queue: send the state again then. */
+  private scheduleNoticeEnd(): void {
+    clearTimeout(this.noticeTimer);
+    if (!this.accountNotice) return;
+    const wait = this.accountNotice.untilMs - this.now();
+    if (wait <= 0) return;
+    this.noticeTimer = setTimeout(() => {
+      this.accountNotice = undefined;
+      this.emit();
+    }, Math.min(wait + 50, MAX_TIMER_MS));
+    this.noticeTimer.unref();
   }
 
   /** The request limit's wait ends by the clock, with no response to tell the queue: send the state again then. */
@@ -185,7 +210,11 @@ export class GithubConnectorService {
       if (this.auth?.kind === "connected" || this.auth?.kind === "missingScopes") {
         const record = this.deps.store.read();
         // A different account starts the notification feed over: its `Last-Modified` belongs to the account that read it.
-        if (record.login !== this.auth.login) this.deps.store.update({ login: this.auth.login, lastModified: null });
+        if (record.login !== this.auth.login) {
+          this.deps.store.update({ login: this.auth.login, lastModified: null });
+          // The very first account is not a change; every later one is told to the card once (docs/github-connector-plan.md 4.5).
+          if (record.login !== undefined && record.login.toLowerCase() !== this.auth.login.toLowerCase()) this.accountNotice = { from: record.login, to: this.auth.login, untilMs: this.now() + ACCOUNT_NOTICE_MS };
+        }
       }
     } catch (error) {
       this.deps.log?.("github look failed", { error: error instanceof Error ? error.message : String(error) });
@@ -304,4 +333,10 @@ export class GithubConnectorService {
     this.deps.store.update({ enabled });
     this.emit();
   }
+}
+
+/** The wait the card shows, and whether it is the slower or the stopped kind. */
+function throttleFields(throttle: Throttle): Pick<GithubConnectorSnapshot, "throttledUntil" | "throttleMode"> {
+  if (throttle.mode === "normal" || throttle.untilMs === undefined) return {};
+  return { throttledUntil: new Date(throttle.untilMs).toISOString(), throttleMode: throttle.mode };
 }

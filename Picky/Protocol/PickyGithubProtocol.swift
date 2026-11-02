@@ -113,6 +113,21 @@ nonisolated struct PickyGithubFailure: Decodable, Equatable, Sendable {
     }
 }
 
+/// Which way the Host's own GitHub reads are held back while `throttledUntil` is set.
+nonisolated enum PickyGithubThrottleMode: String, PickyGithubLossyEnum, Equatable, Sendable {
+    /// Checks are slower (the limit is getting close).
+    case slow
+    /// The limit is used up: automatic checks stopped until `throttledUntil`.
+    case stopped
+    static var fallback: Self { .slow }
+}
+
+/// The active `gh` account differs from the one the watch read as before; the Host started the watch over for the new one.
+nonisolated struct PickyGithubAccountChange: Decodable, Equatable, Sendable {
+    let from: String
+    let to: String
+}
+
 /// The whole card state, as `githubConnectorUpdated` carries it. `commandId` is set on the answer to `githubStatus`.
 nonisolated struct PickyGithubConnectorUpdate: Decodable, Equatable, Sendable {
     let commandId: String?
@@ -127,6 +142,10 @@ nonisolated struct PickyGithubConnectorUpdate: Decodable, Equatable, Sendable {
     let failure: PickyGithubFailure?
     /// Set while the Host slows or has stopped its own GitHub reads because of the request limit, until this time.
     let throttledUntil: Date?
+    /// Whether it is the slower or the stopped kind. An older Host sends none: it is read as slower.
+    let throttleMode: PickyGithubThrottleMode?
+    /// Sent for an hour after the active account changed: the card says so once.
+    let accountChanged: PickyGithubAccountChange?
     /// The "PR 따라가기" master switch.
     let watching: Bool
 
@@ -141,6 +160,8 @@ nonisolated struct PickyGithubConnectorUpdate: Decodable, Equatable, Sendable {
         loginSession: PickyGithubLoginSession? = nil,
         failure: PickyGithubFailure? = nil,
         throttledUntil: Date? = nil,
+        throttleMode: PickyGithubThrottleMode? = nil,
+        accountChanged: PickyGithubAccountChange? = nil,
         watching: Bool = true
     ) {
         self.commandId = commandId
@@ -153,6 +174,8 @@ nonisolated struct PickyGithubConnectorUpdate: Decodable, Equatable, Sendable {
         self.loginSession = loginSession
         self.failure = failure
         self.throttledUntil = throttledUntil
+        self.throttleMode = throttleMode
+        self.accountChanged = accountChanged
         self.watching = watching
     }
 }

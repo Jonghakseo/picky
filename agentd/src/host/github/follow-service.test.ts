@@ -2,7 +2,7 @@
  * The Host's following of pull requests, from the outside: the clients' commands and events, the Pickle's daemon (a follow-up and a
  * system note), and `gh`. The queue and the parsers are the real ones; GitHub, the stored sessions, and the daemons are fakes.
  */
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakePr, FakeGithub, type FakePr } from "./__tests__/fake-github.js";
 import { GithubConnectorError } from "./connector-service.js";
 import { GithubFollowService, type FollowDeps, type FollowClient, type GhActionOutput } from "./follow-service.js";
@@ -37,6 +37,10 @@ class Harness {
   ghOutput: GhActionOutput = { exitCode: 0, stdout: "", stderr: "" };
   handOffError: Error | undefined;
   throttle: { mode: "normal" | "stopped"; untilMs?: number } = { mode: "normal" };
+  /** The `gh` account the card reports, and the ways the service hears about a change of it. */
+  connectorLogin = "me";
+  accountLooks = 0;
+  readonly connectorListeners = new Set<() => void>();
   readonly queue: GithubReadQueue;
   readonly service: GithubFollowService;
   readonly client: FollowClient = { sendPullRequests: (event) => void this.events.push({ id: "e", protocolVersion: "2026-08-25", timestamp: new Date().toISOString(), type: "githubPullRequestsUpdated", ...event }) };
@@ -48,7 +52,14 @@ class Harness {
       store: this.store,
       watchStore: this.watchStore,
       queue: { graphql: (...args) => this.queue.graphql(...args), rest: (...args) => this.queue.rest(...args), write: (work) => this.queue.write(work), throttle: () => this.throttle, noteExternalLimit: (headers) => this.queue.noteExternalLimit(headers) },
-      connector: { snapshot: () => ({ state: "connected", watching: true, revision: 1 }), subscribe: () => () => {} },
+      connector: {
+        snapshot: () => ({ state: "connected", watching: true, revision: 1, login: this.connectorLogin }),
+        subscribe: (listener) => {
+          this.connectorListeners.add(listener);
+          return () => void this.connectorListeners.delete(listener);
+        },
+        refresh: async () => void (this.accountLooks += 1),
+      },
       readSession: async (sessionId) => {
         const session = this.sessions.get(sessionId);
         return session ? { cwd: session.cwd, ...(session.archived ? { archived: true as const } : {}) } : undefined;
@@ -333,8 +344,9 @@ describe("auto-management", () => {
     pr.reviews.push({ id: 1, state: "CHANGES_REQUESTED", author: "alice", atMs: h.nowMs + 1_000 });
     await h.after(6 * MIN);
     const text = h.handOffs[0]!.text;
-    expect(text).toContain("reply on the threads you fixed (do not resolve them)");
-    expect(text).toContain("Never merge, close the pull request, force-push, or change its base branch.");
+    expect(text).toContain("reply on the threads you fixed");
+    expect(text).toContain("Never merge the pull request, close it, force-push, or change its base branch.");
+    expect(text).toContain("Do not resolve review threads.");
     expect(h.summary("s1")?.activity?.handling).toBe("acting");
   });
 
@@ -499,6 +511,19 @@ describe("reading", () => {
     expect(h.github.graphqlQueries.length).toBeGreaterThan(before);
   });
 
+  it("does not look at any branch while the request limit says stop, and does when it lifts", async () => {
+    const fake = h.github.add(fakePr({ repo: REPO, number: 812, branch: "feature" }));
+    h.session("s1", fake.branch);
+    h.service.trackSessions(h.client, ["s1"]);
+    h.throttle = { mode: "stopped", untilMs: h.nowMs + 30 * MIN };
+    await h.after(10 * MIN);
+    expect(h.lookups).toEqual([]);
+    h.throttle = { mode: "normal" };
+    await h.after(MIN);
+    expect(h.lookups).toEqual(["feature"]);
+    expect(h.summary("s1")).toMatchObject({ number: 812 });
+  });
+
   it("answers the popover's detail with at most 3 unresolved threads, the rest as a count, and the CI jobs that fail or run", async () => {
     await h.linked("s1", {
       threads: [1, 2, 3, 4, 5].map((n) => ({ isResolved: false, path: `file${n}.ts`, line: n, author: "alice", body: `first line ${n}\nsecond line` })).concat([{ isResolved: true, path: "done.ts", line: 1, author: "alice", body: "done" }]),
@@ -544,7 +569,7 @@ describe("the popover's actions", () => {
     const result = await h.service.runAction("s1", REF, { kind: "merge", method: "squash", headSha: pr.headSha, deleteBranch: true });
     expect(result).toEqual({ sessionId: "s1", repo: REPO, number: 812, kind: "merge", ok: true });
     expect(h.ghRuns).toEqual([{ cwd: "/work/s1", args: ["pr", "merge", "812", "--repo", REPO, "--squash", "--match-head-commit", pr.headSha, "--delete-branch"] }]);
-    expect(h.notes).toEqual([{ sessionId: "s1", text: "The user merged PR #812 (squash)." }]);
+    expect(h.notes).toEqual([{ sessionId: "s1", text: "The user merged PR #812 (squash). The remote branch was deleted." }]);
     expect(h.handOffs).toEqual([]);
     expect(h.github.graphqlQueries.length).toBeGreaterThan(reads);
   });
@@ -641,6 +666,92 @@ describe("a Pickle's pr_follow and pr_unfollow", () => {
     expect(h.service.unfollowFromAgent("s1", { number: 8 })).toEqual({ repo: REPO, number: 8 });
     expect(h.store.isUnlinked("s1", { repo: REPO, number: 8 })).toBe(true);
     expect(() => h.service.unfollowFromAgent("s1", { number: 8 })).toThrow(GithubConnectorError);
+  });
+});
+
+describe("when the active gh account changes", () => {
+  /** The service listens to the card's state only after `start`; its timers are faked so the test steps the loop itself. */
+  async function started(run: () => Promise<void>): Promise<void> {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    h.service.start();
+    try {
+      await run();
+    } finally {
+      h.service.stop();
+      vi.useRealTimers();
+    }
+  }
+  const changeAccount = (login: string): void => {
+    h.connectorLogin = login;
+    for (const listener of [...h.connectorListeners]) listener();
+  };
+
+  it("stops reading a PR the account cannot see, marks it, and reads it again for the next account", async () => {
+    await started(async () => {
+      const pr = await h.linked("s1", { threads: [{ isResolved: false }] });
+      pr.reviews.push({ id: 1, state: "CHANGES_REQUESTED", author: "alice", atMs: h.nowMs + 1_000 });
+      await h.after(6 * MIN);
+      expect(h.summary("s1")?.activity).not.toBeNull();
+
+      pr.visible = false;
+      await h.after(6 * MIN);
+      // The last values stay, with the mark, and the new-activity dot goes: it was the old account's.
+      expect(h.summary("s1")).toMatchObject({ number: 812, unreadable: true, activity: null, threads: { unresolved: 1 } });
+      const reads = h.github.graphqlQueries.length;
+      await h.after(20 * MIN);
+      expect(h.github.graphqlQueries.filter((query) => query.includes("repository(")).length).toBe(reads);
+      expect(await h.service.detail("s1", REF, true)).toBeUndefined();
+      await expect(h.service.runAction("s1", REF, { kind: "disableAutoMerge" })).resolves.toMatchObject({ ok: false });
+      expect(h.ghRuns).toEqual([]);
+
+      // The same account stays unread; the next one sees it.
+      pr.visible = true;
+      changeAccount("someone-else");
+      await h.service.pass();
+      expect(h.summary("s1")?.unreadable).toBeUndefined();
+      expect(h.summary("s1")).toMatchObject({ number: 812, state: "open" });
+    });
+  });
+
+  it("does not mark a PR whose answer could not be read as one the account cannot see", async () => {
+    await h.linked();
+    h.github.garbleStatus = true;
+    await h.after(6 * MIN);
+    h.github.garbleStatus = false;
+    await h.after(6 * MIN);
+    expect(h.summary("s1")).toMatchObject({ number: 812, state: "open" });
+    expect(h.summary("s1")?.unreadable).toBeUndefined();
+  });
+
+  it("looks at the active login at most every 15 minutes, and not at all while nothing is followed", async () => {
+    h.session("s2", "no-pr-branch");
+    h.service.trackSessions(h.client, ["s2"]);
+    await h.after(MIN);
+    await h.after(20 * MIN);
+    expect(h.accountLooks).toBe(0);
+    await h.linked();
+    await h.after(MIN);
+    expect(h.accountLooks).toBe(0);
+    await h.after(16 * MIN);
+    expect(h.accountLooks).toBe(1);
+    await h.after(5 * MIN);
+    expect(h.accountLooks).toBe(1);
+    await h.after(11 * MIN);
+    expect(h.accountLooks).toBe(2);
+  });
+
+  it("starts the notification feed over for the new account", async () => {
+    await started(async () => {
+      await h.linked();
+      await h.after(6 * MIN);
+      const before = h.github.restPaths.length;
+      expect(h.github.restPaths.at(-1)).toContain("since=");
+      changeAccount("someone-else");
+      await h.service.pass();
+      expect(h.github.restPaths.length).toBeGreaterThan(before);
+      // The new account's feed has no `since`: what the old one had already seen is not the new one's.
+      expect(h.github.restPaths.at(-1)).toBe("/notifications");
+    });
   });
 });
 

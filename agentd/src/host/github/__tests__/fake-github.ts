@@ -79,6 +79,8 @@ export class FakeGithub {
   readonly restPaths: string[] = [];
   readonly restHeaders: Array<Record<string, string>> = [];
   remaining = 4_900;
+  /** GitHub answers a status read with something that is not a pull request at all (a hiccup), not with "no such pull request". */
+  garbleStatus = false;
 
   add(pr: FakePr): FakePr {
     this.prs.set(`${pr.repo.toLowerCase()}#${pr.number}`, pr);
@@ -129,7 +131,7 @@ export class FakeGithub {
     const data: Record<string, unknown> = { rateLimit };
     for (const match of query.matchAll(/(p\d+): repository\(owner: "([^"]+)", name: "([^"]+)"\) \{ \.\.\.RepoFields pullRequest\(number: (\d+)\)/g)) {
       const pr = this.prs.get(`${match[2]}/${match[3]}#${match[4]}`.toLowerCase());
-      data[match[1] as string] = pr && pr.visible ? this.repositoryNode(pr) : null;
+      data[match[1] as string] = this.garbleStatus ? { unexpected: true } : pr && pr.visible ? this.repositoryNode(pr) : null;
     }
     return this.response(200, JSON.stringify({ data }));
   }

@@ -3,7 +3,7 @@ import type { GithubActivity, GithubPullRequestSummary } from "./protocol.js";
 import type { PullRequestStatus } from "./pr-types.js";
 
 /** The summary the clients draw: the last status read of the PR joined with what the Host keeps about following it. */
-export function buildSummary(record: FollowedPrRecord, status: PullRequestStatus, checkedAtMs: number, watching: boolean): GithubPullRequestSummary {
+export function buildSummary(record: FollowedPrRecord, status: PullRequestStatus, checkedAtMs: number, watching: boolean, unreadable = false): GithubPullRequestSummary {
   return {
     repo: status.repo,
     number: status.number,
@@ -33,8 +33,10 @@ export function buildSummary(record: FollowedPrRecord, status: PullRequestStatus
     responseMode: record.responseMode,
     autoManagePaused: record.autoManagePaused,
     ...(record.followUntilMs === undefined ? {} : { followUntil: new Date(record.followUntilMs).toISOString() }),
-    activity: watching && record.activity ? activityOf(record.activity) : null,
+    // What an account that cannot see the PR last read of it is old news: no new-activity mark on it.
+    activity: watching && !unreadable && record.activity ? activityOf(record.activity) : null,
     checkedAt: new Date(checkedAtMs).toISOString(),
+    ...(unreadable ? { unreadable: true } : {}),
   };
 }
 

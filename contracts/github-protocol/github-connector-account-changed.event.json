@@ -1,0 +1,22 @@
+{
+  "id": "github-event-012",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-02T05:40:00.000Z",
+  "type": "githubConnectorUpdated",
+  "revision": 13,
+  "state": "connected",
+  "login": "monalisa",
+  "scopes": [
+    "gist",
+    "read:org",
+    "repo"
+  ],
+  "tool": {
+    "source": "path"
+  },
+  "watching": true,
+  "accountChanged": {
+    "from": "octocat",
+    "to": "monalisa"
+  }
+}

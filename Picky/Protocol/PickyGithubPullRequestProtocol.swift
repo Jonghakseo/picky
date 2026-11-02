@@ -163,8 +163,13 @@ nonisolated struct PickyGithubPullRequestSummary: Decodable, Equatable, Identifi
     let activity: PickyGithubActivity?
     /// When the PR was last read from GitHub.
     let checkedAt: Date
+    /// The active account cannot see this pull request: the values are the last ones read, and the Host reads it no more until the
+    /// account changes. Sent only when true.
+    var unreadable: Bool? = nil
 
     var id: String { "\(repo)#\(number)" }
+
+    var isUnreadable: Bool { unreadable == true }
 }
 
 nonisolated struct PickyGithubUnlinkedPullRequest: Decodable, Equatable, Identifiable, Sendable {

@@ -255,7 +255,7 @@ githubFollow = new GithubFollowService({
   store: githubFollowStore,
   watchStore: githubWatchStore,
   queue: github.queue,
-  connector: { snapshot: () => github.service.snapshot(), subscribe: (listener) => github.service.subscribe(listener) },
+  connector: { snapshot: () => github.service.snapshot(), subscribe: (listener) => github.service.subscribe(listener), refresh: () => github.service.refresh() },
   readSession: (sessionId) => readAnyStoredSessionFile(appSupportDir, sessionId),
   readRun: (sessionId) => readStoredSessionRun(appSupportDir, sessionId),
   readBranch: (cwd) => readBranch(repositoryWorker, cwd),

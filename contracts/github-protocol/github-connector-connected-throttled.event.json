@@ -15,5 +15,6 @@
     "source": "path"
   },
   "throttledUntil": "2026-11-02T05:32:00.000Z",
+  "throttleMode": "slow",
   "watching": true
 }

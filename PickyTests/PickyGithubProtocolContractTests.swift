@@ -22,6 +22,7 @@ private let commandFixtures = [
     "github-status.command.json",
 ]
 private let eventFixtures = [
+    "github-connector-account-changed.event.json",
     "github-connector-connected-throttled.event.json",
     "github-connector-install-failed.event.json",
     "github-connector-installing.event.json",
@@ -126,6 +127,15 @@ struct PickyGithubProtocolContractTests {
         #expect(update.state == .connected)
         #expect(update.tool == PickyGithubTool(source: .path, version: nil))
         #expect(update.throttledUntil == ISO8601DateFormatter().date(from: "2026-11-02T05:32:00Z"))
+        #expect(update.throttleMode == .slow)
+        #expect(update.accountChanged == nil)
+    }
+
+    @Test func aNoticeThatTheAccountChangedNamesBothAccounts() throws {
+        let update = try decodeUpdate("github-connector-account-changed.event.json")
+        #expect(update.login == "monalisa")
+        #expect(update.accountChanged == PickyGithubAccountChange(from: "octocat", to: "monalisa"))
+        #expect(update.throttledUntil == nil && update.throttleMode == nil)
     }
 
     @Test func aFailureCodeThisAppDoesNotKnowStillDecodes() throws {

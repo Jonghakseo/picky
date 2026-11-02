@@ -97,7 +97,7 @@ export function ghArguments(action: PrAction, repo: string, number: number): str
  */
 export function systemNote(action: PrAction, number: number): string {
   switch (action.kind) {
-    case "merge": return `The user merged PR #${number} (${action.method === "squash" ? "squash" : action.method}).`;
+    case "merge": return `The user merged PR #${number} (${action.method}).${action.deleteBranch ? " The remote branch was deleted." : ""}`;
     case "enableAutoMerge": return `The user turned on auto-merge for PR #${number} (${action.method}).`;
     case "disableAutoMerge": return `The user turned off auto-merge for PR #${number}.`;
     case "updateBranch": return `The user updated PR #${number}'s branch from its base${action.rebase ? " (rebase)" : ""}. Your local branch is behind it: pull before you commit.`;

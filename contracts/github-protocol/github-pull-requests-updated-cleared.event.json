@@ -1,0 +1,23 @@
+{
+  "id": "github-event-008",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-03T05:20:00.000Z",
+  "type": "githubPullRequestsUpdated",
+  "revision": 4,
+  "full": false,
+  "watching": false,
+  "sessions": [
+    {
+      "sessionId": "pickle-3f9a",
+      "pullRequests": [],
+      "unlinked": [
+        {
+          "repo": "orbitlab/picky",
+          "number": 812,
+          "url": "https://github.com/orbitlab/picky/pull/812",
+          "title": "Follow pull requests from the HUD"
+        }
+      ]
+    }
+  ]
+}

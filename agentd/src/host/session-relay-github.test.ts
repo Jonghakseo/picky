@@ -5,7 +5,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FakeClient, FakeNetwork, FakeTopology, type FakeDaemon } from "./__tests__/session-testkit.js";
 import { PROTOCOL_VERSION } from "../protocol-base.js";
-import { GithubConnectorService } from "./github/connector-service.js";
+import { GithubConnectorError, GithubConnectorService } from "./github/connector-service.js";
+import type { FollowClient, GithubFollowService } from "./github/follow-service.js";
 import type { GhTool } from "./github/gh-locator.js";
 import { MemoryGithubWatchStore } from "./github/watch-store.js";
 import { SessionDirectory } from "./session-directory.js";
@@ -17,8 +18,8 @@ let topology: FakeTopology;
 let service: GithubConnectorService;
 let world: { tool: GhTool | undefined };
 
-function endpointWith(github: GithubConnectorService | undefined): SessionEndpoint {
-  return new SessionEndpoint({ topology, connector: network.connector, directory: new SessionDirectory("host-test"), ...(github ? { github } : {}), timing: { backoff: { initialMs: 1, maxMs: 4 } } });
+function endpointWith(github: GithubConnectorService | undefined, githubFollow?: GithubFollowService): SessionEndpoint {
+  return new SessionEndpoint({ topology, connector: network.connector, directory: new SessionDirectory("host-test"), ...(github ? { github } : {}), ...(githubFollow ? { githubFollow } : {}), timing: { backoff: { initialMs: 1, maxMs: 4 } } });
 }
 
 beforeEach(() => {
@@ -111,5 +112,119 @@ describe("the GitHub commands", () => {
     app.send(command("c1", "githubStatus"));
     await expect.poll(() => app.client.framesOfType("error").length).toBe(1);
     expect(app.client.framesOfType("error")[0]).toMatchObject({ code: "githubUnavailable" });
+  });
+});
+
+describe("the followed pull request commands", () => {
+  const REF = { repo: "orbitlab/picky", number: 812 };
+
+  /** The follow service as the relay sees it: it records the calls and answers with what a test sets. */
+  function fakeFollow() {
+    const calls: Array<[string, ...unknown[]]> = [];
+    const clients = new Set<FollowClient>();
+    const state: { fail?: Error; detail?: object; action?: object } = {};
+    const guard = async <T>(name: string, args: unknown[], value: T): Promise<T> => {
+      calls.push([name, ...args]);
+      if (state.fail) throw state.fail;
+      return value;
+    };
+    const follow = {
+      attach: (client: FollowClient) => {
+        clients.add(client);
+        client.sendPullRequests({ revision: 1, full: true, watching: true, sessions: [] });
+      },
+      detach: (client: FollowClient) => void clients.delete(client),
+      trackSessions: (_client: FollowClient, ids: string[]) => void calls.push(["track", ids]),
+      setAutoManage: (...args: unknown[]) => void calls.push(["setAutoManage", ...args]),
+      unlink: (...args: unknown[]) => void calls.push(["unlink", ...args]),
+      relink: (...args: unknown[]) => guard("relink", args, undefined),
+      handOff: (...args: unknown[]) => guard("handOff", args, undefined),
+      dismissActivity: (...args: unknown[]) => void calls.push(["dismiss", ...args]),
+      detail: (...args: unknown[]) => guard("detail", args, state.detail),
+      runAction: (...args: unknown[]) => guard("runAction", args, state.action),
+    } as unknown as GithubFollowService;
+    return { follow, calls, clients, state };
+  }
+
+  it("send the followed pull requests to a client that registered github, and drop its tracked sessions when it leaves", async () => {
+    const { follow, clients, calls } = fakeFollow();
+    const app = connect(endpointWith(service, follow));
+    app.send(register("r1", ["github"]));
+    await expect.poll(() => app.client.framesOfType("githubPullRequestsUpdated").length).toBe(1);
+    expect(app.client.framesOfType("githubPullRequestsUpdated")[0]).toMatchObject({ revision: 1, full: true, watching: true, sessions: [] });
+    expect(clients.size).toBe(1);
+    app.send(command("t1", "githubTrackSessions", { sessionIds: ["s1", "s2"] }));
+    await expect.poll(() => app.client.framesOfType("ack").length).toBe(1);
+    expect(calls).toEqual([["track", ["s1", "s2"]]]);
+  });
+
+  it("pass each command's session, pull request, and fields to the follow, and acknowledge it", async () => {
+    const { follow, calls } = fakeFollow();
+    const cli = connect(endpointWith(service, follow));
+    const send = async (id: string, type: string, fields: object) => {
+      const acks = cli.client.framesOfType("ack").length;
+      cli.send(command(id, type, { sessionId: "s1", ...REF, ...fields }));
+      await expect.poll(() => cli.client.framesOfType("ack").length).toBe(acks + 1);
+    };
+    await send("a1", "githubSetAutoManage", { on: true, mode: "act" });
+    await send("a2", "githubUnlink", {});
+    await send("a3", "githubRelink", {});
+    await send("a4", "githubHandOff", {});
+    await send("a5", "githubDismissActivity", {});
+    expect(calls).toEqual([
+      ["setAutoManage", "s1", REF, true, "act"],
+      ["unlink", "s1", REF],
+      ["relink", "s1", REF],
+      ["handOff", "s1", REF],
+      ["dismiss", "s1", REF],
+    ]);
+  });
+
+  it("answer an opened popover with the detail for the asker alone, and a closed one with nothing", async () => {
+    const { follow, state, calls } = fakeFollow();
+    const app = connect(endpointWith(service, follow));
+    const other = connect(endpointWith(service, follow));
+    state.detail = { sessionId: "s1", repo: REF.repo, number: 812, threads: [], unresolvedTotal: 0, threadsTotal: 0, moreThreads: 0, ciJobs: [], passedCount: 3, checkedAt: "2026-11-03T05:20:00.000Z" };
+    app.send(command("d1", "githubPullRequestDetail", { sessionId: "s1", ...REF, open: true }));
+    await expect.poll(() => app.client.framesOfType("ack").length).toBe(1);
+    expect(app.client.framesOfType("githubPullRequestDetail")).toMatchObject([{ commandId: "d1", sessionId: "s1", passedCount: 3 }]);
+    expect(other.client.framesOfType("githubPullRequestDetail")).toEqual([]);
+    state.detail = undefined;
+    app.send(command("d2", "githubPullRequestDetail", { sessionId: "s1", ...REF, open: false }));
+    await expect.poll(() => app.client.framesOfType("ack").length).toBe(2);
+    expect(app.client.framesOfType("githubPullRequestDetail")).toHaveLength(1);
+    expect(calls.map((call) => call[3])).toEqual([true, false]);
+  });
+
+  it("answer an action with its result before the ack, a refusal included, and pass only the fields that kind uses", async () => {
+    const { follow, state, calls } = fakeFollow();
+    const app = connect(endpointWith(service, follow));
+    state.action = { sessionId: "s1", repo: REF.repo, number: 812, kind: "merge", ok: false, message: "Head branch was modified." };
+    app.send(command("x1", "githubAction", { sessionId: "s1", ...REF, kind: "merge", method: "squash", headSha: "9fceb02", deleteBranch: true }));
+    await expect.poll(() => app.client.framesOfType("ack").length).toBe(1);
+    expect(app.client.frames.map((frame) => frame.type).filter((type) => type === "githubActionResult" || type === "ack")).toEqual(["githubActionResult", "ack"]);
+    expect(app.client.framesOfType("githubActionResult")[0]).toMatchObject({ commandId: "x1", kind: "merge", ok: false, message: "Head branch was modified." });
+    expect(calls[0]).toEqual(["runAction", "s1", REF, { kind: "merge", method: "squash", headSha: "9fceb02", deleteBranch: true, rebase: undefined, login: undefined }]);
+  });
+
+  it("turn the follow's refusal into the command's error, and reject a bad repository name or kind before the follow is asked", async () => {
+    const { follow, state, calls } = fakeFollow();
+    const app = connect(endpointWith(service, follow));
+    state.fail = new GithubConnectorError("githubUnavailable", "The Pickle could not be reached: no daemon");
+    app.send(command("h1", "githubHandOff", { sessionId: "s1", ...REF }));
+    await expect.poll(() => app.client.framesOfType("error").length).toBe(1);
+    expect(app.client.framesOfType("error")[0]).toMatchObject({ commandId: "h1", code: "githubUnavailable" });
+    app.send(command("h2", "githubHandOff", { sessionId: "s1", repo: "bad repo", number: 1 }));
+    app.send(command("h3", "githubAction", { sessionId: "s1", ...REF, kind: "force-push" }));
+    await expect.poll(() => app.client.framesOfType("error").length).toBe(3);
+    expect(app.client.framesOfType("error").slice(1)).toMatchObject([{ commandId: "h2", code: "githubInvalid" }, { commandId: "h3", code: "githubInvalid" }]);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("say so when the Host does not follow pull requests", async () => {
+    const cli = connect(endpointWith(service));
+    cli.send(command("u1", "githubHandOff", { sessionId: "s1", ...REF }));
+    await expect.poll(() => cli.client.framesOfType("error").length).toBe(1);
+    expect(cli.client.framesOfType("error")[0]).toMatchObject({ commandId: "u1", code: "githubUnavailable" });
   });
 });

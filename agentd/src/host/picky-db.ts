@@ -96,6 +96,51 @@ const MIGRATIONS: readonly Migration[] = [
       INSERT INTO github_watch (id) VALUES (1);
     `,
   },
+  {
+    // The pull requests a Pickle follows (docs/github-connector-plan.md 6). `repo` compares without case, as GitHub does. `activity` and
+    // `handoffs_24h` are JSON. `cursor_at` is the time up to which reviews and comments are accounted for; `handed_ci_head` is the head
+    // commit whose CI failure was last raised. `github_unlinked_pr` is what auto linking skips; `github_own_comment` holds comment ids a
+    // Pickle wrote (pruned after 30 days).
+    version: 4,
+    sql: `
+      CREATE TABLE github_followed_pr (
+        repo TEXT NOT NULL COLLATE NOCASE,
+        number INTEGER NOT NULL,
+        session_id TEXT NOT NULL,
+        origin TEXT NOT NULL CHECK (origin IN ('auto', 'manual')),
+        branch TEXT,
+        auto_manage INTEGER NOT NULL DEFAULT 0,
+        response_mode TEXT NOT NULL DEFAULT 'ask' CHECK (response_mode IN ('ask', 'act')),
+        state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'closed', 'merged')),
+        follow_until INTEGER,
+        last_seen_at INTEGER,
+        last_wake_at INTEGER,
+        handoffs_24h TEXT NOT NULL DEFAULT '[]',
+        handed_ci_head TEXT,
+        same_job_name TEXT,
+        same_job_fail_count INTEGER NOT NULL DEFAULT 0,
+        auto_manage_paused INTEGER NOT NULL DEFAULT 0,
+        activity TEXT,
+        cursor_at INTEGER NOT NULL,
+        followed_at INTEGER NOT NULL,
+        PRIMARY KEY (repo, number)
+      ) STRICT;
+      CREATE INDEX github_followed_pr_session ON github_followed_pr (session_id);
+      CREATE TABLE github_unlinked_pr (
+        session_id TEXT NOT NULL,
+        repo TEXT NOT NULL COLLATE NOCASE,
+        number INTEGER NOT NULL,
+        unlinked_at INTEGER NOT NULL,
+        title TEXT,
+        PRIMARY KEY (session_id, repo, number)
+      ) STRICT;
+      CREATE TABLE github_own_comment (
+        id TEXT PRIMARY KEY,
+        created_at INTEGER NOT NULL
+      ) STRICT;
+      CREATE INDEX github_own_comment_created ON github_own_comment (created_at);
+    `,
+  },
 ];
 
 export class PickyDatabase {

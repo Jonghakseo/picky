@@ -1,0 +1,13 @@
+{
+  "id": "github-event-011",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-03T05:20:00.000Z",
+  "type": "githubActionResult",
+  "commandId": "github-cmd-action-001",
+  "sessionId": "pickle-3f9a",
+  "repo": "orbitlab/picky",
+  "number": 812,
+  "kind": "merge",
+  "ok": false,
+  "message": "Head branch was modified. Review the changes and try the merge again."
+}

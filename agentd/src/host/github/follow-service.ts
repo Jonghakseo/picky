@@ -1,0 +1,879 @@
+import type { LogField } from "../../local-log.js";
+import { GithubConnectorError } from "./connector-service.js";
+import type { GithubFollowStore, FollowedPrRecord } from "./follow-store.js";
+import { newFollowedRecord } from "./follow-store.js";
+import {
+  afterAutoHandOff,
+  afterPickleSettled,
+  afterUserLooked,
+  allCounts,
+  decideAutoHandOff,
+  observe,
+  paused,
+  totalOf,
+  withAutoManage,
+  type PickleRunInfo,
+} from "./pr-activity-policy.js";
+import { checkAction, ghArguments, ghFailureMessage, PrActionRefusal, readAction, systemNote, type PrActionRequest } from "./pr-actions.js";
+import { buildHandOffMessage, type HandOffMode } from "./pr-handoff-message.js";
+import { buildStatusQuery, DETAIL_QUERY, DETAIL_THREAD_LIMIT, MAX_BATCH, parseDetail, parseStatusBatch, splitRepo } from "./pr-status-query.js";
+import { buildSummary } from "./pr-summary.js";
+import { prKey, type PrRef, type PrState, type PullRequestDetail, type PullRequestStatus } from "./pr-types.js";
+import type { GithubActionResultEvent, GithubConnectorSnapshot, GithubPullRequestDetailEvent, GithubPullRequestsUpdatedEvent, GithubSessionPullRequests } from "./protocol.js";
+import { cadenceFor, type Throttle, type WatchCadence } from "./rate-limit-policy.js";
+import { GithubReadError, type GraphqlRead, type ReadOptions, type ReadPriority, type RestRead, type RestReadOptions } from "./read-queue.js";
+import type { GithubWatchStore } from "./watch-store.js";
+
+/**
+ * The Host's following of pull requests (docs/github-connector-plan.md 5 and 11.3). It links Pickles to PRs, watches them through the
+ * read queue (a notification feed that says which PR changed, batched GraphQL reads that say how it is), keeps what is new on each,
+ * hands it to the PR's Pickle when the user turned auto-management on, and runs the popover's actions.
+ *
+ * The policies are in `pr-activity-policy.ts`, `pr-actions.ts`, and `pr-status-query.ts`; this class is their sequencing and the
+ * only owner of the follow store. Everything outside (the queue, the stored sessions, the repository worker, the daemons, `gh` in a
+ * Pickle's folder) comes in through `FollowDeps`, so the behavior is tested with fakes and never touches a real account.
+ */
+
+export interface FollowQueue {
+  graphql(query: string, variables?: Readonly<Record<string, string | number | boolean>>, options?: ReadOptions): Promise<GraphqlRead>;
+  rest(path: string, options?: RestReadOptions): Promise<RestRead>;
+  write<T>(work: () => Promise<T>): Promise<T>;
+  throttle(): Throttle;
+}
+
+export interface PullRequestFound {
+  repo: string;
+  number: number;
+  title: string;
+  url: string;
+  state: PrState;
+  isDraft: boolean;
+}
+
+export interface GhActionOutput {
+  exitCode: number | null;
+  stdout: string;
+  stderr: string;
+  timedOut?: boolean;
+  spawnError?: string | undefined;
+}
+
+export interface FollowDeps {
+  store: GithubFollowStore;
+  watchStore: GithubWatchStore;
+  queue: FollowQueue;
+  connector: { snapshot(): GithubConnectorSnapshot; subscribe(listener: () => void): () => void };
+  /** The session's stored file: its folder, and `archived`. Nothing when there is no such session. */
+  readSession(sessionId: string): Promise<{ cwd?: string; archived?: true } | undefined>;
+  /** Whether the session's Pickle is working now, and when its last turn ended. */
+  readRun(sessionId: string): Promise<PickleRunInfo | undefined>;
+  /** The branch the folder is on (a local `git` read). */
+  readBranch(cwd: string): Promise<string | undefined>;
+  /** The open pull request of the folder's branch: the repository's own lookup (`gh pr list` and its selection). */
+  findPullRequest(cwd: string, branch: string): Promise<PullRequestFound | undefined>;
+  /** `owner/name` of the folder's repository, for a pull request named by number alone. */
+  resolveRepo(cwd: string): Promise<string | undefined>;
+  /** Sends the text to the session's Pickle as a follow-up, waking its daemon when it sleeps. Rejects with the reason it was not delivered. */
+  handOff(sessionId: string, text: string): Promise<void>;
+  /** Leaves a system line in the Pickle's conversation without starting a turn. */
+  note(sessionId: string, text: string): Promise<void>;
+  /** `gh` in the Pickle's folder, with the environment its own commands have. */
+  runGh(cwd: string, args: readonly string[]): Promise<GhActionOutput>;
+  now?: () => number;
+  log?: (event: string, fields?: Record<string, LogField>) => void;
+}
+
+export interface FollowClient {
+  sendPullRequests(event: Omit<GithubPullRequestsUpdatedEvent, "id" | "protocolVersion" | "timestamp" | "type">): void;
+}
+
+/** What the popover's detail request answers, without the envelope. */
+export type DetailReply = Omit<GithubPullRequestDetailEvent, "id" | "protocolVersion" | "timestamp" | "type" | "commandId">;
+export type ActionReply = Omit<GithubActionResultEvent, "id" | "protocolVersion" | "timestamp" | "type" | "commandId">;
+
+/** What a Pickle's `pr_follow` gets back. */
+export interface FollowedPullRequest {
+  repo: string;
+  number: number;
+  url: string;
+  title: string;
+  state: PrState;
+  alreadyFollowing: boolean;
+  /** The Pickle that followed it before, when the follow moved it here. */
+  movedFrom?: string;
+}
+
+const IDLE_WAKE_MS = 60_000;
+const MIN_WAKE_MS = 1_000;
+const MAX_TIMER_MS = 2 ** 31 - 1;
+/** A read of one PR also takes the PRs that are due within this long, so a batch is full rather than many small ones. */
+const BATCH_SLACK_MS = 30_000;
+/** Looking at the branches of the shown Pickles: how often. */
+const LINK_INTERVAL_MS = 2 * 60_000;
+/** A branch with no pull request is not asked about again for this long. */
+const NO_PR_RECHECK_MS = 5 * 60_000;
+const FAILURE_RETRY_MS = 60_000;
+const HANDOFF_RETRY_MS = 60_000;
+/** An open popover that never said it closed (its client crashed) stops counting after this long. */
+const POPOVER_HINT_MS = 10 * 60_000;
+/** A Pickle idle for this long after a hand-off has finished with it. */
+const SETTLED_AFTER_MS = 60_000;
+const SETTLE_CHECK_MS = 30_000;
+/** A session file that cannot be read this many times in a row is a deleted session. */
+const MISSING_STRIKES = 2;
+/** Unchanged summaries are sent again at least this often, so the "last checked" time moves. */
+const RESEND_UNCHANGED_MS = 60_000;
+const OWN_COMMENT_PRUNE_MS = 24 * 3_600_000;
+
+interface CachedStatus {
+  status: PullRequestStatus;
+  checkedAtMs: number;
+}
+
+interface LinkCheck {
+  checkedAtMs: number;
+  branch?: string;
+  /** When the branch was last looked up on GitHub, and what it had. */
+  lookedUpAtMs?: number;
+}
+
+export class GithubFollowService {
+  private readonly clients = new Set<FollowClient>();
+  private readonly tracked = new Map<FollowClient, Set<string>>();
+  private readonly statuses = new Map<string, CachedStatus>();
+  private readonly dueAtMs = new Map<string, number>();
+  private readonly popovers = new Map<string, number>();
+  private readonly linkChecks = new Map<string, LinkCheck>();
+  private readonly missingStrikes = new Map<string, number>();
+  private readonly handOffRetryAtMs = new Map<string, number>();
+  private readonly lastSent = new Map<string, { json: string; checkedAtMs: number }>();
+  private readonly dirty = new Set<string>();
+  private readonly now: () => number;
+  private revision = 0;
+  private timer: NodeJS.Timeout | undefined;
+  private passing = false;
+  private rerun = false;
+  private wakeAtMs: number | undefined;
+  private feedDueAtMs = 0;
+  private feedSince: string | undefined;
+  private lastPruneMs = 0;
+  private lastActive = false;
+  private lastWatching = true;
+  private unsubscribe: (() => void) | undefined;
+  private stopped = true;
+
+  constructor(private readonly deps: FollowDeps) {
+    this.now = deps.now ?? Date.now;
+  }
+
+  // MARK: Lifecycle and clients
+
+  /** Starts the loop: it follows the card's state (connected, the switch) and waits when there is nothing to do. */
+  start(): void {
+    if (!this.stopped) return;
+    this.stopped = false;
+    this.lastWatching = this.deps.watchStore.read().enabled;
+    this.lastActive = this.deps.connector.snapshot().state === "connected";
+    this.unsubscribe = this.deps.connector.subscribe(() => this.connectorChanged());
+    this.kick();
+  }
+
+  stop(): void {
+    this.stopped = true;
+    clearTimeout(this.timer);
+    this.unsubscribe?.();
+    this.unsubscribe = undefined;
+    this.clients.clear();
+    this.tracked.clear();
+  }
+
+  /** A client registered `github`: it gets every session's pull requests now, and the changes after. */
+  attach(client: FollowClient): void {
+    this.clients.add(client);
+    client.sendPullRequests({ revision: this.revision, full: true, watching: this.watching(), sessions: this.allEntries() });
+  }
+
+  detach(client: FollowClient): void {
+    this.clients.delete(client);
+    if (this.tracked.delete(client)) this.kick();
+  }
+
+  /** The sessions this client shows: their branches are looked at, and their pull requests followed. */
+  trackSessions(client: FollowClient, sessionIds: readonly string[]): void {
+    const before = this.tracked.get(client) ?? new Set<string>();
+    this.tracked.set(client, new Set(sessionIds));
+    for (const sessionId of sessionIds) {
+      // A session shown for the first time is looked at now; what was learned about its branch before is kept.
+      const check = this.linkChecks.get(sessionId);
+      if (!before.has(sessionId) && check) this.linkChecks.set(sessionId, { ...check, checkedAtMs: 0 });
+    }
+    this.kick();
+  }
+
+  private connectorChanged(): void {
+    const active = this.deps.connector.snapshot().state === "connected";
+    const watching = this.watching();
+    if (active === this.lastActive && watching === this.lastWatching) return;
+    const switched = watching !== this.lastWatching;
+    this.lastActive = active;
+    this.lastWatching = watching;
+    // The switch hides or shows the new activity of every summary.
+    if (switched) this.emitAll();
+    this.kick();
+  }
+
+  private watching(): boolean {
+    return this.deps.watchStore.read().enabled;
+  }
+
+  private active(): boolean {
+    return this.deps.connector.snapshot().state === "connected";
+  }
+
+  // MARK: The loop
+
+  /** Runs a pass soon (a command arrived, a state changed); passes never overlap. */
+  kick(): void {
+    if (this.stopped) return;
+    if (this.passing) {
+      this.rerun = true;
+      return;
+    }
+    this.schedule(0);
+  }
+
+  private schedule(delayMs: number): void {
+    clearTimeout(this.timer);
+    if (this.stopped) return;
+    this.timer = setTimeout(() => void this.pass(), Math.min(Math.max(delayMs, 0), MAX_TIMER_MS));
+    this.timer.unref?.();
+  }
+
+  private wakeAt(atMs: number): void {
+    this.wakeAtMs = this.wakeAtMs === undefined ? atMs : Math.min(this.wakeAtMs, atMs);
+  }
+
+  /** One round of everything that is due now. Exposed so a test steps the clock and calls it. */
+  async pass(): Promise<void> {
+    if (this.passing) {
+      this.rerun = true;
+      return;
+    }
+    this.passing = true;
+    this.wakeAtMs = undefined;
+    try {
+      if (this.active()) {
+        await this.prune();
+        await this.linkPass();
+        const throttle = this.deps.queue.throttle();
+        const cadence = cadenceFor(throttle.mode);
+        if (cadence.automaticReads) {
+          await this.feedPass(cadence);
+          await this.readPass(cadence);
+        } else {
+          this.wakeAt(throttle.untilMs ?? this.now() + IDLE_WAKE_MS);
+        }
+        await this.settlePass();
+        await this.handOffPass();
+      }
+    } catch (error) {
+      this.log("github follow pass failed", { error: message(error) });
+    } finally {
+      this.passing = false;
+      this.flush();
+      if (!this.stopped) {
+        const wait = this.rerun ? 0 : this.wakeAtMs === undefined ? IDLE_WAKE_MS : Math.max(this.wakeAtMs - this.now(), MIN_WAKE_MS);
+        this.rerun = false;
+        this.schedule(wait);
+      }
+    }
+  }
+
+  private async prune(): Promise<void> {
+    const nowMs = this.now();
+    if (nowMs - this.lastPruneMs < OWN_COMMENT_PRUNE_MS) return;
+    this.lastPruneMs = nowMs;
+    this.deps.store.pruneOwnComments(nowMs - 30 * 24 * 3_600_000);
+  }
+
+  // MARK: Linking
+
+  private sessionsToLook(): Set<string> {
+    const ids = new Set<string>();
+    for (const sessions of this.tracked.values()) for (const id of sessions) ids.add(id);
+    for (const record of this.deps.store.listFollowed()) ids.add(record.sessionId);
+    return ids;
+  }
+
+  private async linkPass(): Promise<void> {
+    const nowMs = this.now();
+    for (const sessionId of this.sessionsToLook()) {
+      const check = this.linkChecks.get(sessionId);
+      if (check && nowMs - check.checkedAtMs < LINK_INTERVAL_MS) {
+        this.wakeAt(check.checkedAtMs + LINK_INTERVAL_MS);
+        continue;
+      }
+      try {
+        await this.linkSession(sessionId, check);
+      } catch (error) {
+        this.log("github link failed", { sessionId, error: message(error) });
+        this.linkChecks.set(sessionId, { ...check, checkedAtMs: nowMs });
+      }
+    }
+  }
+
+  private async linkSession(sessionId: string, check: LinkCheck | undefined): Promise<void> {
+    const nowMs = this.now();
+    const next: LinkCheck = { ...check, checkedAtMs: nowMs };
+    this.linkChecks.set(sessionId, next);
+    const info = await this.deps.readSession(sessionId);
+    if (!info) {
+      const strikes = (this.missingStrikes.get(sessionId) ?? 0) + 1;
+      this.missingStrikes.set(sessionId, strikes);
+      if (strikes >= MISSING_STRIKES) this.endFollowing(sessionId, false);
+      return;
+    }
+    this.missingStrikes.delete(sessionId);
+    if (info.archived) {
+      // Archiving a Pickle ends its following, and unarchiving does not bring it back (docs/github-connector-plan.md 5.1).
+      this.endFollowing(sessionId, true);
+      return;
+    }
+    if (!info.cwd || !this.isTracked(sessionId)) return;
+    const branch = await this.deps.readBranch(info.cwd);
+    next.branch = branch;
+    this.dropOtherBranchRows(sessionId, branch);
+    if (branch === undefined || branch === "" || branch === "HEAD") return;
+    if (this.deps.store.listFollowed().some((record) => record.sessionId === sessionId && record.state === "open")) return;
+    if (check?.lookedUpAtMs !== undefined && check.branch === branch && nowMs - check.lookedUpAtMs < NO_PR_RECHECK_MS) return;
+    next.lookedUpAtMs = nowMs;
+    await this.linkBranchPullRequest(sessionId, info.cwd, branch);
+  }
+
+  /** A branch change makes the old branch's open PR no longer this Pickle's. A merged or closed one keeps its 14 days. */
+  private dropOtherBranchRows(sessionId: string, branch: string | undefined): void {
+    if (branch === undefined) return;
+    for (const row of this.deps.store.listFollowed()) {
+      if (row.sessionId !== sessionId || row.origin !== "auto" || row.state !== "open" || row.branch === undefined || row.branch === branch) continue;
+      this.deps.store.removeFollowed(row);
+      this.statuses.delete(prKey(row));
+      this.dirty.add(sessionId);
+    }
+  }
+
+  private async linkBranchPullRequest(sessionId: string, cwd: string, branch: string): Promise<void> {
+    const found = await this.deps.findPullRequest(cwd, branch);
+    if (!found || found.state !== "open" || !splitRepo(found.repo)) return;
+    // One PR, one Pickle: a link made by itself never takes a PR from another, and never brings back one the user unlinked.
+    if (this.deps.store.isUnlinked(sessionId, found) || this.deps.store.getFollowed(found)) return;
+    this.deps.store.saveFollowed(newFollowedRecord({ repo: found.repo, number: found.number, sessionId, origin: "auto", branch, nowMs: this.now() }));
+    this.dueAtMs.set(prKey(found), 0);
+    this.dirty.add(sessionId);
+  }
+
+  private isTracked(sessionId: string): boolean {
+    for (const sessions of this.tracked.values()) if (sessions.has(sessionId)) return true;
+    return false;
+  }
+
+  /** The Pickle was archived or deleted: what it followed stops. An archived Pickle's PRs are remembered as unlinked so unarchiving does not revive them. */
+  private endFollowing(sessionId: string, remember: boolean): void {
+    const nowMs = this.now();
+    for (const record of this.deps.store.listFollowed().filter((entry) => entry.sessionId === sessionId)) {
+      this.deps.store.removeFollowed(record);
+      if (remember) this.deps.store.addUnlinked({ sessionId, repo: record.repo, number: record.number, unlinkedAtMs: nowMs, ...titleOf(this.statuses.get(prKey(record))) });
+      this.statuses.delete(prKey(record));
+      this.dueAtMs.delete(prKey(record));
+      this.dirty.add(sessionId);
+    }
+  }
+
+  // MARK: The notification feed
+
+  private async feedPass(cadence: WatchCadence): Promise<void> {
+    if (!this.watching() || !cadence.notificationFeed) return;
+    const nowMs = this.now();
+    if (!this.deps.store.listFollowed().some((record) => record.state === "open")) return;
+    if (nowMs < this.feedDueAtMs) {
+      this.wakeAt(this.feedDueAtMs);
+      return;
+    }
+    const watch = this.deps.watchStore.read();
+    const headers: Record<string, string> = watch.lastModified ? { "If-Modified-Since": watch.lastModified } : {};
+    const since = this.feedSince;
+    const path = since ? `/notifications?since=${encodeURIComponent(since)}` : "/notifications";
+    try {
+      const response = await this.deps.queue.rest(path, { headers, key: "notifications" });
+      if (response.status === 304 || response.ok) {
+        if (response.ok) this.markNotified(response.body);
+        this.feedSince = new Date(nowMs).toISOString();
+        const lastModified = response.headers["last-modified"];
+        this.deps.watchStore.update({ ...(lastModified ? { lastModified } : {}), lastSuccessAtMs: nowMs, consecutiveFailures: 0 });
+        const seconds = Number(response.headers["x-poll-interval"]);
+        this.feedDueAtMs = nowMs + (Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 60_000);
+      } else {
+        this.feedFailed(response.status);
+      }
+    } catch (error) {
+      this.feedFailedWith(error);
+    }
+    this.wakeAt(this.feedDueAtMs);
+  }
+
+  private feedFailed(status: number): void {
+    this.log("github notifications unavailable", { status });
+    const failures = this.deps.watchStore.read().consecutiveFailures + 1;
+    this.deps.watchStore.update({ consecutiveFailures: failures });
+    this.feedDueAtMs = this.now() + Math.min(FAILURE_RETRY_MS * 2 ** Math.min(failures - 1, 4), 15 * 60_000);
+  }
+
+  private feedFailedWith(error: unknown): void {
+    if (error instanceof GithubReadError && error.untilMs !== undefined && (error.kind === "rateLimited" || error.kind === "deferred")) {
+      this.feedDueAtMs = error.untilMs;
+      return;
+    }
+    this.feedFailed(0);
+  }
+
+  /** The PRs the feed named are read now: a new review or comment arrives faster than the 5 minute round. */
+  private markNotified(body: string): void {
+    let items: unknown;
+    try {
+      items = JSON.parse(body);
+    } catch {
+      return;
+    }
+    if (!Array.isArray(items)) return;
+    const nowMs = this.now();
+    for (const item of items as Array<{ subject?: { type?: unknown; url?: unknown } }>) {
+      if (item?.subject?.type !== "PullRequest" || typeof item.subject.url !== "string") continue;
+      const match = /\/repos\/([^/]+\/[^/]+)\/pulls\/(\d+)$/.exec(item.subject.url);
+      if (!match) continue;
+      const ref: PrRef = { repo: match[1] as string, number: Number(match[2]) };
+      if (this.deps.store.getFollowed(ref)) this.dueAtMs.set(prKey(ref), nowMs);
+    }
+  }
+
+  // MARK: Reading the pull requests
+
+  private intervalFor(record: FollowedPrRecord, status: PullRequestStatus | undefined, cadence: WatchCadence): number {
+    const key = prKey(record);
+    const popoverUntil = this.popovers.get(key);
+    if (popoverUntil !== undefined && popoverUntil > this.now()) return cadence.detailOpenMs;
+    if (status?.state === "open" && status.ci.state === "running") return cadence.ciRunningMs;
+    return cadence.fullBatchMs;
+  }
+
+  private async readPass(cadence: WatchCadence): Promise<void> {
+    const nowMs = this.now();
+    const records = this.deps.store.listFollowed().filter((record) => record.state === "open" || (record.followUntilMs ?? 0) > nowMs);
+    const due = records.filter((record) => (this.dueAtMs.get(prKey(record)) ?? 0) <= nowMs);
+    if (due.length > 0) {
+      const slack = records.filter((record) => !due.includes(record) && (this.dueAtMs.get(prKey(record)) ?? 0) <= nowMs + BATCH_SLACK_MS);
+      await this.readBatches([...due, ...slack], "automatic", cadence);
+    }
+    for (const record of records) this.wakeAt(this.dueAtMs.get(prKey(record)) ?? nowMs + IDLE_WAKE_MS);
+  }
+
+  /** Reads the PRs in groups of up to 30. A failed group is tried again later; the others go on. */
+  private async readBatches(records: readonly FollowedPrRecord[], priority: ReadPriority, cadence: WatchCadence): Promise<boolean> {
+    let ok = true;
+    for (let start = 0; start < records.length; start += MAX_BATCH) {
+      const group = records.slice(start, start + MAX_BATCH);
+      if (!(await this.readGroup(group, priority, cadence))) ok = false;
+    }
+    return ok;
+  }
+
+  private async readGroup(group: readonly FollowedPrRecord[], priority: ReadPriority, cadence: WatchCadence): Promise<boolean> {
+    const { query, aliases } = buildStatusQuery(group);
+    const nowMs = this.now();
+    if (aliases.length === 0) {
+      for (const record of group) this.dueAtMs.set(prKey(record), nowMs + cadence.fullBatchMs);
+      return true;
+    }
+    let read: GraphqlRead;
+    try {
+      read = await this.deps.queue.graphql(query, {}, { priority, key: `status:${aliases.map((entry) => prKey(entry.ref)).sort().join(",")}` });
+    } catch (error) {
+      this.readFailed(group, error);
+      return false;
+    }
+    if (read.data === undefined || read.data === null) {
+      this.readFailed(group, new Error(read.errors?.[0]?.message ?? `GitHub answered ${read.status} without data.`));
+      return false;
+    }
+    const { statuses, missing } = parseStatusBatch(read.data, aliases);
+    for (const record of group) {
+      const status = statuses.get(prKey(record));
+      if (status) await this.applyStatus(record, status, cadence);
+    }
+    for (const ref of missing) {
+      // Not found, or not visible to this account: it is tried again with the next round.
+      this.dueAtMs.set(prKey(ref), this.now() + cadence.fullBatchMs);
+      this.log("github pull request not readable", { repo: ref.repo, number: ref.number });
+    }
+    return true;
+  }
+
+  private readFailed(group: readonly FollowedPrRecord[], error: unknown): void {
+    const nowMs = this.now();
+    const until = error instanceof GithubReadError && error.untilMs !== undefined && (error.kind === "rateLimited" || error.kind === "deferred") ? error.untilMs : nowMs + FAILURE_RETRY_MS;
+    if (!(error instanceof GithubReadError) || error.kind === "failed") this.log("github read failed", { error: message(error) });
+    for (const record of group) this.dueAtMs.set(prKey(record), until);
+  }
+
+  /** Folds a read status into the record: state, new activity, guard counters. Saves it, remembers the status, and notes the session for sending. */
+  private async applyStatus(read: FollowedPrRecord, status: PullRequestStatus, cadence: WatchCadence): Promise<void> {
+    const nowMs = this.now();
+    const record = this.deps.store.getFollowed(read) ?? read;
+    const key = prKey(record);
+    const watch = this.deps.watchStore.read();
+    const login = watch.login;
+    const mine = login === undefined ? false : status.recent.some((event) => event.atMs > record.cursorAtMs && event.author.login.toLowerCase() === login.toLowerCase());
+    const run = mine ? await this.deps.readRun(record.sessionId).catch(() => undefined) : undefined;
+    const { record: next, changed } = observe(record, status, {
+      nowMs,
+      watchLogin: login,
+      hasOwnCommentId: (id) => this.deps.store.hasOwnComment(id),
+      run,
+      watching: watch.enabled,
+    });
+    const before = JSON.stringify(record);
+    if (changed || JSON.stringify(next) !== before) this.deps.store.saveFollowed(next);
+    this.statuses.set(key, { status, checkedAtMs: nowMs });
+    this.dueAtMs.set(key, nowMs + this.intervalFor(next, status, cadence));
+    this.dirty.add(next.sessionId);
+  }
+
+  // MARK: Hand-offs and settling
+
+  private async handOffPass(): Promise<void> {
+    const nowMs = this.now();
+    const watching = this.watching();
+    for (const record of this.deps.store.listFollowed()) {
+      const retryAt = this.handOffRetryAtMs.get(prKey(record));
+      if (retryAt !== undefined && retryAt > nowMs) {
+        this.wakeAt(retryAt);
+        continue;
+      }
+      const decision = decideAutoHandOff(record, { nowMs, watching });
+      if (decision.kind === "wait") this.wakeAt(decision.untilMs);
+      else if (decision.kind === "pause") {
+        this.deps.store.saveFollowed(paused(record));
+        this.dirty.add(record.sessionId);
+        this.log("github auto-management paused", { repo: record.repo, number: record.number });
+      } else if (decision.kind === "send") {
+        try {
+          await this.deliver(record, decision.counts, record.responseMode);
+          this.handOffRetryAtMs.delete(prKey(record));
+          this.deps.store.saveFollowed(afterAutoHandOff(this.deps.store.getFollowed(record) ?? record, nowMs));
+          this.dirty.add(record.sessionId);
+        } catch (error) {
+          this.log("github hand-off failed", { repo: record.repo, number: record.number, error: message(error) });
+          this.handOffRetryAtMs.set(prKey(record), nowMs + HANDOFF_RETRY_MS);
+          this.wakeAt(nowMs + HANDOFF_RETRY_MS);
+        }
+      }
+    }
+  }
+
+  private async deliver(record: FollowedPrRecord, counts: ReturnType<typeof allCounts>, mode: HandOffMode): Promise<void> {
+    const status = this.statuses.get(prKey(record))?.status;
+    const activity = record.activity;
+    const text = buildHandOffMessage({
+      repo: record.repo,
+      number: record.number,
+      url: status?.url ?? `https://github.com/${record.repo}/pull/${record.number}`,
+      counts,
+      actors: activity?.actors ?? [],
+      failingJob: activity?.failingJob,
+      unresolvedThreads: status?.threads.unresolved,
+      mode,
+    });
+    await this.deps.handOff(record.sessionId, text);
+  }
+
+  /** Ends what is over: a merged PR's 14 days, and the "Pickle is responding" mark once the Pickle has been quiet for a minute. */
+  private async settlePass(): Promise<void> {
+    const nowMs = this.now();
+    for (const record of this.deps.store.listFollowed()) {
+      if (record.state !== "open" && record.followUntilMs !== undefined && nowMs >= record.followUntilMs) {
+        this.deps.store.removeFollowed(record);
+        this.statuses.delete(prKey(record));
+        this.dirty.add(record.sessionId);
+        continue;
+      }
+      if (!record.activity || record.activity.handling === "none") continue;
+      const run = await this.deps.readRun(record.sessionId).catch(() => undefined);
+      if (run?.running) {
+        this.wakeAt(nowMs + SETTLE_CHECK_MS);
+        continue;
+      }
+      const settled = afterPickleSettled(record, nowMs, SETTLED_AFTER_MS);
+      if (settled !== record) {
+        this.deps.store.saveFollowed(settled);
+        this.dirty.add(record.sessionId);
+      } else {
+        this.wakeAt(nowMs + SETTLE_CHECK_MS);
+      }
+    }
+  }
+
+  // MARK: Commands from clients
+
+  private requireFollowed(sessionId: string, ref: PrRef): FollowedPrRecord {
+    const record = this.deps.store.getFollowed(ref);
+    if (!record || record.sessionId !== sessionId) throw new GithubConnectorError("githubNotFound", `Session ${sessionId} does not follow ${ref.repo}#${ref.number}.`);
+    return record;
+  }
+
+  setAutoManage(sessionId: string, ref: PrRef, on: boolean, mode: FollowedPrRecord["responseMode"] | undefined): void {
+    const record = this.requireFollowed(sessionId, ref);
+    if (on && !this.watching()) throw new GithubConnectorError("githubInvalid", "PR following is switched off in the GitHub card.");
+    if (on && record.state !== "open") throw new GithubConnectorError("githubInvalid", "Auto-management ends when the pull request is merged or closed.");
+    this.deps.store.saveFollowed(withAutoManage(record, on, mode));
+    this.handOffRetryAtMs.delete(prKey(record));
+    this.dirty.add(sessionId);
+    this.flush();
+    this.kick();
+  }
+
+  unlink(sessionId: string, ref: PrRef): void {
+    const record = this.requireFollowed(sessionId, ref);
+    this.deps.store.removeFollowed(record);
+    this.deps.store.addUnlinked({ sessionId, repo: record.repo, number: record.number, unlinkedAtMs: this.now(), ...titleOf(this.statuses.get(prKey(record))) });
+    this.statuses.delete(prKey(record));
+    this.dueAtMs.delete(prKey(record));
+    this.popovers.delete(prKey(record));
+    this.dirty.add(sessionId);
+    this.flush();
+  }
+
+  /** "다시 연결": the PR is followed again by this session. */
+  async relink(sessionId: string, ref: PrRef): Promise<void> {
+    this.deps.store.removeUnlinked(sessionId, ref);
+    await this.follow(sessionId, { ...ref }, false);
+  }
+
+  async handOff(sessionId: string, ref: PrRef): Promise<void> {
+    const record = this.requireFollowed(sessionId, ref);
+    const counts = allCounts(record);
+    if (!record.activity || totalOf(counts) === 0) throw new GithubConnectorError("githubInvalid", "There is nothing new to hand over.");
+    try {
+      await this.deliver(record, counts, "respond");
+    } catch (error) {
+      throw new GithubConnectorError("githubUnavailable", `The Pickle could not be reached: ${message(error)}`);
+    }
+    this.deps.store.saveFollowed(afterUserLooked(record, this.now()));
+    this.dirty.add(sessionId);
+    this.flush();
+  }
+
+  dismissActivity(sessionId: string, ref: PrRef): void {
+    const record = this.requireFollowed(sessionId, ref);
+    if (!record.activity) return;
+    this.deps.store.saveFollowed(afterUserLooked(record, this.now()));
+    this.dirty.add(sessionId);
+    this.flush();
+  }
+
+  /**
+   * The popover opened or closed. Opening reads this PR now (the user is looking), keeps it on the 30 second cadence while the popover
+   * is open, and answers with the threads and CI jobs only the popover shows.
+   */
+  async detail(sessionId: string, ref: PrRef, open: boolean): Promise<DetailReply | undefined> {
+    const record = this.requireFollowed(sessionId, ref);
+    const key = prKey(record);
+    if (!open) {
+      this.popovers.delete(key);
+      return undefined;
+    }
+    this.popovers.set(key, this.now() + POPOVER_HINT_MS);
+    await this.readBatches([record], "user", cadenceFor(this.deps.queue.throttle().mode));
+    this.flush();
+    const split = splitRepo(record.repo);
+    if (!split) throw new GithubConnectorError("githubInvalid", "The repository name is not valid.");
+    let read: GraphqlRead;
+    try {
+      read = await this.deps.queue.graphql(DETAIL_QUERY, { owner: split.owner, name: split.name, number: record.number }, { priority: "user", key: `detail:${key}` });
+    } catch (error) {
+      throw new GithubConnectorError("githubUnavailable", message(error));
+    }
+    const known = this.statuses.get(key)?.status;
+    const detail = read.data === undefined ? undefined : parseDetail(read.data, record, known ? { unresolvedTotal: known.threads.unresolved, threadsTotal: known.threads.total } : undefined);
+    if (!detail) throw new GithubConnectorError("githubNotFound", read.errors?.[0]?.message ?? "GitHub did not return this pull request.");
+    return detailReply(sessionId, detail, this.now());
+  }
+
+  /** A popover button: runs `gh` in the Pickle's folder and answers with what happened. A refusal or a `gh` failure is an answer, not an error. */
+  async runAction(sessionId: string, ref: PrRef, request: PrActionRequest): Promise<ActionReply> {
+    const record = this.requireFollowed(sessionId, ref);
+    const reply = (ok: boolean, text?: string): ActionReply => ({ sessionId, repo: record.repo, number: record.number, kind: request.kind, ok, ...(text === undefined ? {} : { message: text }) });
+    let action;
+    try {
+      action = readAction(request);
+      checkAction(action, this.statuses.get(prKey(record))?.status);
+    } catch (error) {
+      if (error instanceof PrActionRefusal) return reply(false, error.message);
+      throw error;
+    }
+    const info = await this.deps.readSession(sessionId);
+    if (!info?.cwd) return reply(false, "The Pickle's folder is not known.");
+    const args = ghArguments(action, record.repo, record.number);
+    const cwd = info.cwd;
+    const output = await this.deps.queue.write(() => this.deps.runGh(cwd, args));
+    if (output.exitCode !== 0 || output.spawnError !== undefined || output.timedOut) return reply(false, ghFailureMessage(output));
+    await this.deps.note(sessionId, systemNote(action, record.number)).catch((error: unknown) => this.log("github action note failed", { sessionId, error: message(error) }));
+    // The PR changed: read it again now so the popover shows the result.
+    this.dueAtMs.set(prKey(record), 0);
+    await this.readBatches([record], "user", cadenceFor(this.deps.queue.throttle().mode)).catch(() => false);
+    this.flush();
+    return reply(true);
+  }
+
+  // MARK: Pickle tools
+
+  /** `pr_follow`: follows the PR for the Pickle's session, unless another Pickle does and `move` was not said. */
+  async followFromAgent(sessionId: string, request: { repo?: string; number: number; move?: boolean }): Promise<FollowedPullRequest> {
+    let repo = request.repo;
+    if (repo === undefined) {
+      const info = await this.deps.readSession(sessionId);
+      repo = info?.cwd ? await this.deps.resolveRepo(info.cwd) : undefined;
+      if (repo === undefined) throw new GithubConnectorError("githubInvalid", "Give the repository as owner/name: the Pickle's folder does not name a GitHub repository.");
+    }
+    this.deps.store.removeUnlinked(sessionId, { repo, number: request.number });
+    return this.follow(sessionId, { repo, number: request.number }, request.move === true);
+  }
+
+  /** `pr_unfollow`: the same as the user's "PR과의 연결 끊기". */
+  unfollowFromAgent(sessionId: string, request: { repo?: string; number: number }): { repo: string; number: number } {
+    const record = this.deps.store.listFollowed().find((entry) => entry.sessionId === sessionId && entry.number === request.number && (request.repo === undefined || entry.repo.toLowerCase() === request.repo.toLowerCase()));
+    if (!record) throw new GithubConnectorError("githubNotFound", `This Pickle does not follow pull request #${request.number}.`);
+    this.unlink(sessionId, record);
+    return { repo: record.repo, number: record.number };
+  }
+
+  private async follow(sessionId: string, ref: PrRef, move: boolean): Promise<FollowedPullRequest> {
+    if (!this.active()) throw new GithubConnectorError("githubNotSignedIn", "GitHub is not connected. Ask the user to connect it in Hub > Integrations.");
+    if (!splitRepo(ref.repo)) throw new GithubConnectorError("githubInvalid", "The repository must be owner/name.");
+    const existing = this.deps.store.getFollowed(ref);
+    if (existing?.sessionId === sessionId) {
+      const cached = this.statuses.get(prKey(existing))?.status;
+      return { repo: existing.repo, number: existing.number, url: cached?.url ?? `https://github.com/${existing.repo}/pull/${existing.number}`, title: cached?.title ?? "", state: existing.state, alreadyFollowing: true };
+    }
+    if (existing && !move) {
+      throw new GithubConnectorError("githubFollowedElsewhere", `Another Pickle (${existing.sessionId}) follows ${ref.repo}#${ref.number}. Ask the user whether to move it here, then call pr_follow again with move: true.`);
+    }
+    const nowMs = this.now();
+    const probe = newFollowedRecord({ repo: ref.repo, number: ref.number, sessionId, origin: "manual", nowMs });
+    // Read it first: a number that names nothing, or a PR this account cannot see, is told now.
+    const cadence = cadenceFor(this.deps.queue.throttle().mode);
+    const { query, aliases } = buildStatusQuery([probe]);
+    let read: GraphqlRead;
+    try {
+      read = await this.deps.queue.graphql(query, {}, { priority: "user", key: `status:${prKey(probe)}` });
+    } catch (error) {
+      throw new GithubConnectorError("githubUnavailable", message(error));
+    }
+    const { statuses } = parseStatusBatch(read.data ?? undefined, aliases);
+    const status = statuses.get(prKey(probe));
+    if (!status) throw new GithubConnectorError("githubNotFound", `${ref.repo}#${ref.number} was not found, or this GitHub account cannot see it.`);
+    if (existing) {
+      this.deps.store.removeFollowed(existing);
+      this.dirty.add(existing.sessionId);
+    }
+    const record = { ...probe, repo: status.repo, state: status.state, ...(status.state === "open" ? {} : { followUntilMs: nowMs + 14 * 24 * 3_600_000 }) };
+    this.deps.store.saveFollowed(record);
+    await this.applyStatus(record, status, cadence);
+    this.dirty.add(sessionId);
+    this.flush();
+    this.kick();
+    return { repo: status.repo, number: status.number, url: status.url, title: status.title, state: status.state, alreadyFollowing: false, ...(existing ? { movedFrom: existing.sessionId } : {}) };
+  }
+
+  // MARK: Sending
+
+  private entry(sessionId: string): GithubSessionPullRequests {
+    const watching = this.watching();
+    const pullRequests = this.deps.store
+      .listFollowed()
+      .filter((record) => record.sessionId === sessionId)
+      .flatMap((record) => {
+        const cached = this.statuses.get(prKey(record));
+        return cached ? [buildSummary(record, cached.status, cached.checkedAtMs, watching)] : [];
+      });
+    const unlinked = this.deps.store.listUnlinked(sessionId).map((entry) => ({
+      repo: entry.repo,
+      number: entry.number,
+      url: `https://github.com/${entry.repo}/pull/${entry.number}`,
+      ...(entry.title === undefined ? {} : { title: entry.title }),
+    }));
+    return { sessionId, pullRequests, unlinked };
+  }
+
+  private allEntries(): GithubSessionPullRequests[] {
+    const ids = new Set<string>();
+    for (const record of this.deps.store.listFollowed()) ids.add(record.sessionId);
+    for (const entry of this.deps.store.listUnlinked()) ids.add(entry.sessionId);
+    return [...ids].map((sessionId) => this.entry(sessionId)).filter((entry) => entry.pullRequests.length > 0 || entry.unlinked.length > 0);
+  }
+
+  private emitAll(): void {
+    for (const id of this.lastSent.keys()) this.dirty.add(id);
+    for (const entry of this.allEntries()) this.dirty.add(entry.sessionId);
+    for (const id of this.lastSent.keys()) this.lastSent.delete(id);
+    this.flush();
+  }
+
+  /** Sends the sessions whose summaries changed since the last send. An unchanged one is resent once a minute so "last checked" moves. */
+  private flush(): void {
+    if (this.dirty.size === 0) return;
+    const nowMs = this.now();
+    const sessions: GithubSessionPullRequests[] = [];
+    for (const sessionId of this.dirty) {
+      const entry = this.entry(sessionId);
+      const json = JSON.stringify(entry, (key, value: unknown) => (key === "checkedAt" ? undefined : value));
+      const checkedAtMs = Math.max(0, ...entry.pullRequests.map((summary) => Date.parse(summary.checkedAt)));
+      const sent = this.lastSent.get(sessionId);
+      const empty = entry.pullRequests.length === 0 && entry.unlinked.length === 0;
+      if (sent && sent.json === json && checkedAtMs - sent.checkedAtMs < RESEND_UNCHANGED_MS) continue;
+      if (!sent && empty) continue;
+      this.lastSent.set(sessionId, { json, checkedAtMs: checkedAtMs === 0 ? nowMs : checkedAtMs });
+      sessions.push(entry);
+    }
+    this.dirty.clear();
+    if (sessions.length === 0 || this.clients.size === 0) return;
+    this.revision += 1;
+    const event = { revision: this.revision, full: false, watching: this.watching(), sessions };
+    for (const client of [...this.clients]) client.sendPullRequests(event);
+  }
+
+  private log(event: string, fields?: Record<string, LogField>): void {
+    this.deps.log?.(event, fields);
+  }
+}
+
+function detailReply(sessionId: string, detail: PullRequestDetail, nowMs: number): DetailReply {
+  const listed = detail.threads.slice(0, DETAIL_THREAD_LIMIT);
+  return {
+    sessionId,
+    repo: detail.repo,
+    number: detail.number,
+    threads: listed,
+    unresolvedTotal: detail.unresolvedTotal,
+    threadsTotal: detail.threadsTotal,
+    moreThreads: Math.max(detail.unresolvedTotal - listed.length, 0),
+    ciJobs: detail.ciJobs.flatMap((job) => (job.state === "passed" ? [] : [{ name: job.name, state: job.state, ...(job.url ? { url: job.url } : {}) }])),
+    passedCount: detail.passedCount,
+    checkedAt: new Date(nowMs).toISOString(),
+  };
+}
+
+function titleOf(cached: CachedStatus | undefined): { title?: string } {
+  return cached?.status.title ? { title: cached.status.title } : {};
+}
+
+function message(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

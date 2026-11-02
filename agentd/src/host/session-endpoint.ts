@@ -1,6 +1,7 @@
 import type { AlarmService } from "../features/alarms/alarm-service.js";
 import type { InboxService } from "./inbox-service.js";
 import type { GithubConnectorService } from "./github/connector-service.js";
+import type { GithubFollowService } from "./github/follow-service.js";
 import { randomUUID } from "node:crypto";
 import type { LogField } from "../local-log.js";
 import { PROTOCOL_VERSION } from "../protocol-base.js";
@@ -45,6 +46,8 @@ export interface SessionEndpointOptions {
   alarms?: AlarmService;
   /** The Host's GitHub connector (docs/github-connector-plan.md): its commands are answered for any client, its state goes to clients that register `github`. */
   github?: GithubConnectorService;
+  /** The Host's following of pull requests (docs/github-connector-plan.md 11.3): served with the connector's commands and events. */
+  githubFollow?: GithubFollowService;
   /**
    * A client registered and was sent the end of its bootstrap. `send` sends it a completion's macOS notice and returns whether it took it (only a desktop client does).
    * The Host uses this to give a desktop client the banners that had nobody to go to when their Pickle finished.
@@ -198,6 +201,7 @@ export class SessionEndpoint {
       ...(this.options.inbox ? { inbox: this.options.inbox } : {}),
       ...(this.options.alarms ? { alarms: this.options.alarms } : {}),
       ...(this.options.github ? { github: this.options.github } : {}),
+      ...(this.options.githubFollow ? { githubFollow: this.options.githubFollow } : {}),
       ...(this.options.timing ? { timing: this.options.timing } : {}),
       ...(this.options.log ? { log: this.options.log } : {}),
       hooks: {

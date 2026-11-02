@@ -1,0 +1,9 @@
+{
+  "id": "github-cmd-action-003",
+  "protocolVersion": "2026-08-25",
+  "type": "githubAction",
+  "sessionId": "pickle-3f9a",
+  "repo": "orbitlab/picky",
+  "number": 812,
+  "kind": "disableAutoMerge"
+}

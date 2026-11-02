@@ -330,3 +330,34 @@ HUD 쪽은 같은 폴더의 `GitHubPullRequestHUDMockup.swift`로 렌더한다(`
 | 3 | 새 리뷰 요청 제안, GHE, 여러 계정 |
 
 1단계에서 하지 않는 것: GitHub용 에이전트 도구 세트(Pickle은 `gh`를 그대로 쓴다), Picky 자체 OAuth, 이슈 따라가기, 리뷰 요청 자동 처리.
+
+## 11. 구현 기록
+
+기획의 1단계와 2단계(시안에 나온 병합·자동 병합·브랜치 최신화·리뷰 다시 요청, PR별 자동관리)를 단계별로 구현한다. 단계 A는 agentd의 커넥터와 읽기 창구다. 앱, 감시 루프, 칩과 팝오버는 뒤 단계다.
+
+### 11.1 단계 A: 커넥터 (agentd)
+
+코드는 `agentd/src/host/github/`에 있다. 순수 정책(`gh-auth-policy.ts`, `rate-limit-policy.ts`, `connector-state.ts`, `gh-pins.ts`)과 부수효과(`gh-installer.ts`, `gh-login.ts`, `gh-process.ts`, `read-queue.ts`)를 나눴고, 부수효과는 모두 주입한 가짜로 테스트한다.
+
+- **`gh` 찾기.** 실행 중인 Host의 `PATH`(앱이 데몬에 만들어 준 값이라 사용자 셸과 Homebrew 폴더를 이미 담는다), `extraToolDirectories()`, Picky 사본(`<app support>/Tools/gh/<버전>/bin/gh`, 가장 새 버전) 순이다. 출처는 `homebrew`, `path`, `picky`로 보고한다. 저장소 질의의 `ProcessRunner`(`host/repository/process-runner.ts`)도 같은 탐색을 쓴다.
+- **내려받기.** 고정 버전 2.103.3, 두 아키텍처의 zip SHA256과 `VEKTX9H2N7`은 `gh-pins.ts`에 있다. SHA256, `codesign --verify --strict`, Team ID를 모두 통과한 뒤에만 자리에 둔다. 확인과 풀기는 같은 폴더의 임시 폴더에서 하므로 실패하거나 취소해도 반쯤 설치된 `gh`가 남지 않는다. 받은 사본이 고정 버전보다 오래됐으면 `githubStatus { refresh: true }`가 조용히 새 버전으로 바꾼다(실패해도 카드에 알리지 않고, 한 시간 안에 다시 시도하지 않는다).
+- **런타임 `PATH`.** 메인, Pickle, Task worker의 `PATH` 끝에 `<app support>/Tools/gh-bin`을 붙인다(`exposePickyGh`, `agentd/src/main.ts`). 이 폴더의 링크가 가장 새 사본을 가리키므로 실행 중인 Pickle도 새로 받은 `gh`를 찾는다. 끝에 붙이므로 사용자가 설치한 `gh`가 먼저고, 사용자 셸은 건드리지 않는다.
+- **로그인.** `GH_BROWSER=true`, `GH_PROMPT_DISABLED=1`, TTY 없이 실행하고 stderr의 일회용 코드와 URL을 읽는다. URL은 `github.com`만 받는다. 5분 뒤 또는 취소 시 프로세스 그룹을 끝낸다. 권한 추가(`gh auth refresh --hostname github.com --scopes repo`)는 같은 코드로 돌고, TTY 없는 실제 출력은 아직 확인하지 않았다(9절).
+- **저장.** `picky.db` 마이그레이션 3의 `github_watch`(한 행: 계정, `last_modified`, `enabled` 기본 켜짐, 요청 한도 상태, 마지막 성공 시각, 연속 실패 수). 따라가는 PR 표는 단계 B가 더한다.
+- **읽기 창구.** `GithubReadQueue`는 `gh api -i`(REST)와 GraphQL을 한 번에 하나씩 보낸다. 같은 `key`는 한 번만 읽는다. `x-ratelimit-*`와 GraphQL `rateLimit`를 읽어 25% 미만이면 느리게(`slow`), 5% 미만이면 자동 읽기를 멈추고(`stopped`), 403·429·GraphQL 한도 오류에는 `retry-after`, 재설정 시각, 1분부터 두 배 순으로 기다린다. 자동 읽기는 풀별로 시간당 한도의 20%까지다. 사용자가 일으킨 읽기(`priority: "user"`)는 이 몫을 건너뛰고 앞줄에 서지만, GitHub가 기다리라고 한 시간은 넘지 않는다. 쓰기는 `queue.write()`로 1초 간격을 둔다. `cadenceFor(mode)`가 감시 주기(전체 묶음 5분 또는 15분, CI 진행 중 1분 또는 5분, 팝오버 30초)를 준다.
+
+### 11.2 Host 프로토콜: 커넥터
+
+정의는 `agentd/src/host/github/protocol.ts`, 고정 파일은 `contracts/github-protocol/`다. 이벤트는 `github` capability를 등록한 모든 클라이언트에 가고(데스크톱 전용 아님), 명령은 우편함처럼 어떤 클라이언트든 보낼 수 있다. Host가 직접 답하며 데몬에는 닿지 않는다.
+
+| 명령 | 필드 | 하는 일 |
+| --- | --- | --- |
+| `githubStatus` | `refresh?: boolean` | 상태를 `commandId`와 함께 묻는 쪽에 돌려준다. `refresh`는 `gh`와 로그인을 다시 보고, Picky 사본이 오래됐으면 바꾼다 |
+| `githubInstall` | | 고정 버전을 받는다. `gh`가 없거나 Picky 사본일 때만 |
+| `githubCancelInstall` | | |
+| `githubLogin` | | 기기 로그인을 시작한다 |
+| `githubCancelLogin` | | |
+| `githubAddScopes` | | `repo` 권한을 더한다. 로그인된 계정이 있어야 한다 |
+| `githubSetWatching` | `enabled: boolean` | 통합 카드의 "PR 따라가기" 전체 스위치 |
+
+이벤트 `githubConnectorUpdated`: `revision`, `state`(`checking`, `notInstalled`, `installing`, `installFailed`, `signedOut`, `signingIn`, `missingScopes`, `connected`, `statusFailed`), `login?`, `scopes?`, `tool?{source, version?}`, `install?{phase, receivedBytes, totalBytes?}`, `loginSession?{purpose, code?, url?, expiresAt}`, `failure?{kind, code, message}`, `throttledUntil?`, `watching`, `commandId?`. 오류 코드는 `githubBusy`, `githubToolMissing`, `githubInvalid`, `githubNotSignedIn`, `githubUnavailable`이다.

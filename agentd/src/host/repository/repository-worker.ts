@@ -5,7 +5,7 @@
 // Nothing here imports Host routing, relay, or server code.
 
 import { performance } from "node:perf_hooks";
-import { parentPort } from "node:worker_threads";
+import { parentPort, workerData } from "node:worker_threads";
 import { ProcessRunner } from "./process-runner.js";
 import { serializeRepositoryDocument } from "./repository-document.js";
 import { queryRepository, runRepositoryRemote, type RepositoryRemoteAction } from "./repository-service.js";
@@ -27,7 +27,9 @@ if (!port) throw new Error("repository-worker must run in a worker thread");
 
 const post = (message: FromWorkerMessage): void => port.postMessage(message);
 
+const appSupportDir = (workerData as { appSupportDir?: unknown } | null | undefined)?.appSupportDir;
 const runner = new ProcessRunner({
+  ...(typeof appSupportDir === "string" ? { appSupportDir } : {}),
   onGroupStarted: (pid) => post({ type: "processStarted", pid }),
   onGroupEnded: (pid) => post({ type: "processEnded", pid }),
 });

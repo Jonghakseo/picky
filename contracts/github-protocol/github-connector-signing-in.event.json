@@ -1,0 +1,19 @@
+{
+  "id": "github-event-004",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-02T05:20:00.000Z",
+  "type": "githubConnectorUpdated",
+  "revision": 6,
+  "state": "signingIn",
+  "tool": {
+    "source": "picky",
+    "version": "2.103.3"
+  },
+  "loginSession": {
+    "purpose": "login",
+    "code": "ABCD-1234",
+    "url": "https://github.com/login/device",
+    "expiresAt": "2026-11-02T05:25:00.000Z"
+  },
+  "watching": true
+}

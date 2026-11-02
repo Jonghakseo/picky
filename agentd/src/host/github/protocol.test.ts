@@ -1,0 +1,30 @@
+/**
+ * The GitHub connector's messages between the clients and the Host, pinned by the fixtures in `contracts/github-protocol/`. A client
+ * decodes the same files, so a field renamed on one side fails here or there.
+ */
+import { readFileSync, readdirSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { GITHUB_COMMAND_TYPES, GithubCommandSchema, GithubConnectorUpdatedEventSchema } from "./protocol.js";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..", "contracts", "github-protocol");
+const fixture = (name: string): unknown => JSON.parse(readFileSync(join(root, name), "utf8"));
+
+describe("the GitHub fixtures", () => {
+  it("parse as the Host's commands and events, with no field the schema does not know", () => {
+    const names = readdirSync(root).filter((name) => name.endsWith(".json"));
+    expect(names.length).toBeGreaterThanOrEqual(14);
+    for (const name of names) {
+      const data = fixture(name);
+      const schema = name.endsWith(".event.json") ? GithubConnectorUpdatedEventSchema : GithubCommandSchema;
+      const parsed = schema.parse(data);
+      expect(JSON.parse(JSON.stringify(parsed)), name).toEqual(data);
+    }
+  });
+
+  it("has a command fixture for every command", () => {
+    const covered = new Set(readdirSync(root).filter((name) => name.endsWith(".command.json")).map((name) => (fixture(name) as { type: string }).type));
+    expect([...GITHUB_COMMAND_TYPES].filter((type) => !covered.has(type))).toEqual([]);
+  });
+});

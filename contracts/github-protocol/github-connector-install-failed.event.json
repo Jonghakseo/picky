@@ -1,0 +1,14 @@
+{
+  "id": "github-event-003",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-02T05:20:00.000Z",
+  "type": "githubConnectorUpdated",
+  "revision": 4,
+  "state": "installFailed",
+  "failure": {
+    "kind": "install",
+    "code": "checksumMismatch",
+    "message": "The downloaded file does not match the expected checksum."
+  },
+  "watching": true
+}

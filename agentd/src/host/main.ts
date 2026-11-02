@@ -13,6 +13,8 @@ import type { InboxAgentOperation } from "../domain/inbox.js";
 import { AlarmService } from "../features/alarms/alarm-service.js";
 import { SqliteAlarmStorage, legacyAlarmsPath } from "./alarm-storage.js";
 import { RepositoryWorkerHost } from "./repository/repository-worker-host.js";
+import { createGithubConnector } from "./github/connector.js";
+import { MemoryGithubWatchStore, SqliteGithubWatchStore } from "./github/watch-store.js";
 import { resolveHostPort } from "./environment.js";
 import { probeDaemonInstance } from "./daemon-probe.js";
 import { logHost, writeHostStdout } from "./log.js";
@@ -198,6 +200,8 @@ try {
   pickyDatabase = undefined;
 }
 const mailbox = inbox;
+// The Hub's GitHub card (docs/github-connector-plan.md): `gh` lookup, install, login, the PR-follow switch. Without a `picky.db` the switch lives in memory.
+const github = createGithubConnector({ appSupportDir, store: pickyDatabase ? new SqliteGithubWatchStore(pickyDatabase) : new MemoryGithubWatchStore(), env, log: logHost });
 completionLinks = new CompletionLinks({
   connector,
   topology: childLifecycle,
@@ -228,8 +232,8 @@ const dockLayoutStore = new DockLayoutStore(dockLayoutPath(appSupportDir));
 const pickleFoldersStore = new PickleFoldersStore(pickleFoldersPath(appSupportDir));
 const sessionsReady = Promise.all([adoptionDone, dockLayoutStore.ready, pickleFoldersStore.ready]).then(() => undefined);
 // Git review work (docs/multi-platform-plan.md section 7, step 3a-3) runs in one worker thread, started by the first query.
-const repositoryWorker = new RepositoryWorkerHost({ log: logHost, ...repositoryWorkerTuning(env) });
-sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, pickleFoldersStore, repository: repositoryWorker, ...(inbox ? { inbox } : {}), ...(alarms ? { alarms } : {}), onClientBootstrapped: (send) => completionRouter.deliverHeldNotices(send), log: logHost });
+const repositoryWorker = new RepositoryWorkerHost({ log: logHost, appSupportDir, ...repositoryWorkerTuning(env) });
+sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, pickleFoldersStore, repository: repositoryWorker, github: github.service, ...(inbox ? { inbox } : {}), ...(alarms ? { alarms } : {}), onClientBootstrapped: (send) => completionRouter.deliverHeldNotices(send), log: logHost });
 // The app's spawn request goes through the lifecycle, so a session that already has a child home is lent before its child starts.
 server = new HostServer({ port: hostPort, token, supervisor: { spawnPickleDaemon: (request) => childLifecycle.spawnForApp(request), releasePickleDaemon: (sessionId, generation) => supervisor.releasePickleDaemon(sessionId, generation), releaseAllPickleDaemons: () => supervisor.releaseAllPickleDaemons(), list: () => supervisor.list() }, ready: adoptionDone, sessions });
 
@@ -341,6 +345,7 @@ async function shutdown(): Promise<void> {
   completionLinks?.stop();
   // Ends every git process group the repository worker started (bounded), alongside the daemons' own shutdown below.
   const repositoryStopped = repositoryWorker.shutdown();
+  const githubStopped = github.stop();
   // picky chrome's daemon is a detached process holding a connection to the user's Chrome; it ends with Picky (bounded).
   const chromeStopped = stopChromeEngine();
   // First: a CLI that reads the file after this point is told the Host is not running, not sent to a port about to close.
@@ -348,6 +353,7 @@ async function shutdown(): Promise<void> {
   await supervisor.shutdown();
   pickyDatabase?.close();
   await repositoryStopped;
+  await githubStopped;
   await chromeStopped;
   await cronLeasesReleased;
   await server?.stop();

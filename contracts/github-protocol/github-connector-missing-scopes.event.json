@@ -1,0 +1,18 @@
+{
+  "id": "github-event-005",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-02T05:20:00.000Z",
+  "type": "githubConnectorUpdated",
+  "revision": 8,
+  "state": "missingScopes",
+  "login": "octocat",
+  "scopes": [
+    "gist",
+    "read:org"
+  ],
+  "tool": {
+    "source": "homebrew",
+    "version": "2.99.0"
+  },
+  "watching": true
+}

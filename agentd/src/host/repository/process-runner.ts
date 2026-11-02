@@ -1,5 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { extraToolDirectories } from "../../platform/tool-path.js";
+import { withExtraDirectories } from "../github/gh-environment.js";
+import { locateGhSync } from "../github/gh-locator.js";
 
 /**
  * Starts every `git` and `gh` process the Host runs for review, with the guarantees the Mac app's
@@ -91,6 +93,12 @@ export interface ProcessRunnerOptions {
   /** Directories appended to `PATH` when missing from it. Default: `extraToolDirectories()`. For tests. */
   extraPathDirectories?: readonly string[];
   /**
+   * The app support folder, where the `gh` Picky downloaded lives. `gh` is started from the binary the GitHub connector's locator
+   * finds (`github/gh-locator.ts`), so the PR badge and the connector card run the same one; without the folder only the `PATH`
+   * and the extra directories are searched.
+   */
+  appSupportDir?: string;
+  /**
    * Called with the pid of each process group the runner starts, and again when its leader has exited. The repository
    * worker passes these to the Host's main thread, which ends the groups still running if the worker dies.
    */
@@ -131,6 +139,7 @@ export class ProcessRunner {
   private readonly drainGraceMs: number;
   private readonly baseEnv: () => NodeJS.ProcessEnv;
   private readonly extraPathDirectories: readonly string[];
+  private readonly appSupportDir: string | undefined;
   private readonly onGroupStarted: ((pid: number) => void) | undefined;
   private readonly onGroupEnded: ((pid: number) => void) | undefined;
 
@@ -139,6 +148,7 @@ export class ProcessRunner {
     this.drainGraceMs = options.drainGraceMs ?? 500;
     this.baseEnv = options.baseEnv ?? (() => process.env);
     this.extraPathDirectories = options.extraPathDirectories ?? extraToolDirectories();
+    this.appSupportDir = options.appSupportDir;
     this.onGroupStarted = options.onGroupStarted;
     this.onGroupEnded = options.onGroupEnded;
   }
@@ -227,10 +237,11 @@ export class ProcessRunner {
 
     let child: ChildProcess;
     try {
-      child = spawn(request.command, spawnArguments(request), {
+      const env = this.environment(request);
+      child = spawn(this.executable(request.command, env), spawnArguments(request), {
         // Swift passes `git -C <cwd>` and leaves the working folder alone; `gh` and `find` have no such flag.
         cwd: request.command === "git" ? undefined : request.cwd,
-        env: this.environment(request),
+        env,
         detached: grouped,
         stdio: ["ignore", "pipe", "pipe"],
       });
@@ -342,6 +353,13 @@ export class ProcessRunner {
     return end;
   }
 
+  /** `gh` is the binary the connector's locator finds in the environment the process gets; a `gh` it does not find fails to start like any missing command. */
+  private executable(command: ProcessRequest["command"], env: NodeJS.ProcessEnv): string {
+    if (command !== "gh") return command;
+    const located = locateGhSync({ pathValue: env.PATH, extraDirectories: [], appSupportDir: this.appSupportDir });
+    return located?.path ?? command;
+  }
+
   private environment(request: ProcessRequest): NodeJS.ProcessEnv {
     const env: NodeJS.ProcessEnv = { ...this.baseEnv() };
     if (request.disablesOptionalLocks ?? true) env.GIT_OPTIONAL_LOCKS = "0";
@@ -356,13 +374,6 @@ export class ProcessRunner {
 
 function spawnArguments(request: ProcessRequest): string[] {
   return request.command === "git" ? ["-C", request.cwd, ...request.args] : [...request.args];
-}
-
-/** Appends the platform's extra tool directories (Swift's `runGHProcess` does the same), skipping any already on the path. */
-function withExtraDirectories(pathValue: string | undefined, extraDirectories: readonly string[]): string {
-  const existing = (pathValue ?? "").split(":").filter((entry) => entry.length > 0);
-  const missing = extraDirectories.filter((directory) => !existing.includes(directory));
-  return [...existing, ...missing].join(":");
 }
 
 function emptyResult(overrides: Partial<ProcessResult>): ProcessResult {

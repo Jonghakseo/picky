@@ -11,3 +11,8 @@ export function extraToolDirectories(platform: NodeJS.Platform = process.platfor
   if (platform === "win32") return [];
   return ["/usr/local/bin", "/usr/bin", "/bin"];
 }
+
+/** The folders a Homebrew `gh` lives in, to label where a found tool came from. */
+export function homebrewToolDirectories(platform: NodeJS.Platform = process.platform): readonly string[] {
+  return platform === "darwin" ? ["/opt/homebrew/bin", "/usr/local/bin"] : [];
+}

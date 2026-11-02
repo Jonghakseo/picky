@@ -1,0 +1,112 @@
+import { mkdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import type { DatabaseSync as DatabaseSyncType } from "node:sqlite";
+
+// Loaded at run time: Vite 5 (vitest) does not know the `node:sqlite` builtin and fails to resolve a static import of it.
+const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as { DatabaseSync: typeof DatabaseSyncType };
+
+/**
+ * `<appSupportDir>/Host/picky.db`: the Host's SQLite file for data that only the Host writes, that keeps growing, and that is
+ * queried rather than read whole (docs/inbox-plan.md 4.2). The mailbox lives here; alarms are meant to follow. Memory, cron job
+ * definitions, and settings stay out: other owners write them.
+ *
+ * `node:sqlite` is synchronous, and the Host relays every session message, so callers keep each statement small. WAL keeps a
+ * reader from blocking the one writer. Every schema change is one more entry in `MIGRATIONS`, applied in order inside a
+ * transaction and recorded in `schema_migrations`; an entry is never edited once shipped.
+ */
+export function pickyDatabasePath(appSupportDir: string): string {
+  return path.join(appSupportDir, "Host", "picky.db");
+}
+
+interface Migration {
+  readonly version: number;
+  readonly sql: string;
+}
+
+const MIGRATIONS: readonly Migration[] = [
+  {
+    version: 1,
+    sql: `
+      CREATE TABLE inbox_items (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        body TEXT NOT NULL,
+        attachments TEXT NOT NULL DEFAULT '[]',
+        attachment_bytes INTEGER NOT NULL DEFAULT 0,
+        source_kind TEXT NOT NULL,
+        source_label TEXT,
+        source_session_id TEXT,
+        source_task_id TEXT,
+        source_cron_job_id TEXT,
+        source_key TEXT NOT NULL,
+        dedupe_key TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deliver_at INTEGER,
+        delivered_at INTEGER,
+        opened_at INTEGER,
+        done_at INTEGER,
+        updates INTEGER NOT NULL DEFAULT 0
+      ) STRICT;
+      CREATE UNIQUE INDEX inbox_items_dedupe ON inbox_items (source_key, dedupe_key) WHERE dedupe_key IS NOT NULL;
+      CREATE INDEX inbox_items_due ON inbox_items (deliver_at) WHERE delivered_at IS NULL;
+      CREATE TABLE inbox_posts (
+        source_key TEXT NOT NULL,
+        posted_at INTEGER NOT NULL
+      ) STRICT;
+      CREATE INDEX inbox_posts_source ON inbox_posts (source_key, posted_at);
+      CREATE TABLE inbox_meta (
+        key TEXT PRIMARY KEY,
+        value INTEGER NOT NULL
+      ) STRICT;
+      INSERT INTO inbox_meta (key, value) VALUES ('revision', 0);
+    `,
+  },
+];
+
+export class PickyDatabase {
+  readonly db: DatabaseSyncType;
+
+  constructor(readonly file: string) {
+    if (file !== ":memory:") mkdirSync(path.dirname(file), { recursive: true });
+    this.db = new DatabaseSync(file, { timeout: 2_000 });
+    this.db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;");
+    this.migrate();
+  }
+
+  /** The highest migration applied. */
+  version(): number {
+    const row = this.db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get() as { version: number | null } | undefined;
+    return row?.version ?? 0;
+  }
+
+  /** Runs `work` in one transaction: every statement or none. */
+  transaction<T>(work: () => T): T {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const result = work();
+      this.db.exec("COMMIT");
+      return result;
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  close(): void {
+    if (this.db.isOpen) this.db.close();
+  }
+
+  private migrate(): void {
+    this.db.exec("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL) STRICT");
+    const applied = this.version();
+    for (const migration of MIGRATIONS) {
+      if (migration.version <= applied) continue;
+      this.transaction(() => {
+        this.db.exec(migration.sql);
+        this.db.prepare("INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)").run(migration.version, Date.now());
+      });
+    }
+  }
+}

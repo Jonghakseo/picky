@@ -1,3 +1,4 @@
+import type { InboxService } from "./inbox-service.js";
 import { randomUUID } from "node:crypto";
 import type { LogField } from "../local-log.js";
 import { PROTOCOL_VERSION } from "../protocol-base.js";
@@ -36,6 +37,8 @@ export interface SessionEndpointOptions {
   pickleFoldersStore?: PickleFoldersStore;
   /** The Host's repository worker, served to clients that register `repository` (docs/multi-platform-plan.md step 3a-3). */
   repository?: RepositoryQueryRunner;
+  /** The Host's mailbox (docs/inbox-plan.md): its commands are answered for any client, its snapshots go to clients that register `inbox`. */
+  inbox?: InboxService;
   /**
    * A client registered and was sent the end of its bootstrap. `send` sends it a completion's macOS notice and returns whether it took it (only a desktop client does).
    * The Host uses this to give a desktop client the banners that had nobody to go to when their Pickle finished.
@@ -186,6 +189,7 @@ export class SessionEndpoint {
       ...(this.dockLayout ? { dockLayout: this.dockLayout } : {}),
       ...(this.pickleFolders ? { pickleFolders: this.pickleFolders } : {}),
       ...(this.options.repository ? { repository: this.options.repository } : {}),
+      ...(this.options.inbox ? { inbox: this.options.inbox } : {}),
       ...(this.options.timing ? { timing: this.options.timing } : {}),
       ...(this.options.log ? { log: this.options.log } : {}),
       hooks: {

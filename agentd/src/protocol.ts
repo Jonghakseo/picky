@@ -1,3 +1,4 @@
+import { inboxRequestsCommandSchemas, inboxRequestsEventSchemas } from "./features/inbox-requests/schema.js";
 import { z } from "zod";
 import { AgentCycleSchema, AsyncWorkSummarySchema, AsyncTaskSchema, CompletionTicketSchema, AsyncTaskDetailSchema, AsyncControlStateSchema, AsyncTaskCommandSchema, AsyncTaskCommandResultSchema, ReleaseApprovalSchema } from "./domain/async-task-contract.js";
 import { ANNOTATION_STEP_PATTERN, ANNOTATION_TEXT_MAX_LENGTH } from "./domain/annotation-validation.js";
@@ -123,6 +124,9 @@ export const PickyContextPacketSchema = z.object({
     .object({ title: z.string().optional(), frame: z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }).optional() })
     .optional(),
   browser: BrowserMetadataSchema.optional(),
+  // The inbox item the user is writing about (docs/inbox-plan.md 4.7). Only the id and title travel; the agent reads the body
+  // with its `inbox` tool, which is where an external script's text is marked as data.
+  inboxItem: z.object({ id: z.string().min(1).max(128), title: z.string().max(200) }).optional(),
   screenshots: z.array(ScreenshotSchema).default([]),
   inkMarks: z.array(InkMarkSchema).default([]),
   warnings: z.array(z.string()).default([]),
@@ -828,6 +832,9 @@ export const PickyAppCapabilitySchema = z.enum([
   // (`pickleIdleReleaseRequested`) and the holder answers with `completePickleIdleRelease`. Like `pickleCompletion` it is not a desktop
   // bridge capability: no app serves it.
   "pickleIdleRelease",
+  // The Host's own connection to each daemon. An agent's mailbox tool asks its holder to post or read (`inboxRequested`, docs/inbox-plan.md)
+  // and the holder answers with `completeInboxRequest`. Like `pickleCompletion` it is not a desktop bridge capability: no app serves it.
+  "inboxRequests",
 ]);
 export type PickyAppCapability = z.infer<typeof PickyAppCapabilitySchema>;
 
@@ -1032,6 +1039,7 @@ export const CommandEnvelopeSchema = z.discriminatedUnion("type", [
   ...memoryDreamingCommandSchemas,
   ...mainTasksCommandSchemas,
   ...alarmsCommandSchemas,
+  ...inboxRequestsCommandSchemas,
   ...cronJobsCommandSchemas,
   ...debugCommandSchemas,
   ...deviceControlCommandSchemas,
@@ -1208,6 +1216,7 @@ export const EventEnvelopeVariantSchema = z.discriminatedUnion("type", [
   ...memoryDreamingEventSchemas,
   ...mainTasksEventSchemas,
   ...alarmsEventSchemas,
+  ...inboxRequestsEventSchemas,
   ...cronJobsEventSchemas,
   ...packageEventSchemas,
   EventBaseSchema.extend({ type: z.literal("extensionUiRequest"), request: PickyExtensionUiRequestSchema }),

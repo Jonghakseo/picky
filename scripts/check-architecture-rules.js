@@ -373,6 +373,8 @@ const EXTERNAL_ONLY_PROTOCOL_COMMANDS = new Set([
   "completePickleCompletion",
   // The Host's client link to a child answers the child's request to release itself while its Pickle is quiet; the app has no part in it.
   "completePickleIdleRelease",
+  // The Host's client link to a daemon answers an agent's mailbox request (docs/inbox-plan.md); the app has no part in it.
+  "completeInboxRequest",
   // Google tools in a Pickle's own daemon ask the primary for the granted services and a short-lived token, per call; the app never sends it.
   "getConnectorAccess",
 ]);
@@ -400,6 +402,8 @@ const EXTERNAL_ONLY_PROTOCOL_EVENTS = new Set([
   "pickleCompletionRequested",
   // A child's request to the Host's client link to release itself while its Pickle is quiet; only the Host's connection receives it.
   "pickleIdleReleaseRequested",
+  // An agent's mailbox request to the Host's client link (docs/inbox-plan.md); only the Host's connection receives it.
+  "inboxRequested",
   // The primary's answer to `getConnectorAccess`, to the Google tool that asked. It carries an access token; the app never decodes it.
   "connectorAccess",
 ]);

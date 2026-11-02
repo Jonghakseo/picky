@@ -8,6 +8,7 @@ import { PickleFoldersStore, pickleFoldersPath } from "./pickle-folders-store.js
 import { PickyDatabase, pickyDatabasePath } from "./picky-db.js";
 import { InboxStore } from "./inbox-store.js";
 import { InboxService, inboxAttachmentsDir } from "./inbox-service.js";
+import { answerAgentInboxRequest } from "./inbox-agent-requests.js";
 import { RepositoryWorkerHost } from "./repository/repository-worker-host.js";
 import { resolveHostPort } from "./environment.js";
 import { probeDaemonInstance } from "./daemon-probe.js";
@@ -172,12 +173,18 @@ const completionRouter = new CompletionRouter({
   notifyDesktops: (notice) => sessions?.notifyDesktopClients(notice) ?? 0,
   log: logHost,
 });
+// The mailbox (docs/inbox-plan.md) is the first user of the Host's SQLite file; its clock delivers scheduled items with no model turn.
+const pickyDatabase = new PickyDatabase(pickyDatabasePath(appSupportDir));
+const inbox = new InboxService({ store: new InboxStore(pickyDatabase), attachmentsDir: inboxAttachmentsDir(appSupportDir), log: logHost });
+inbox.start();
 completionLinks = new CompletionLinks({
   connector,
   topology: childLifecycle,
   route: (completion) => completionRouter.route(completion),
   idleRelease: childLifecycle,
   onIdleReleaseApproved: (sessionId, cronSessionDelegate) => cronSessionDelegates.noteIdleRelease(sessionId, cronSessionDelegate),
+  // Agents' mailbox tools: their daemon names the session, so the post needs no further proof.
+  inbox: (sessionId, operation) => answerAgentInboxRequest(inbox, sessionId, operation),
   log: logHost,
 });
 // The Pickles the primary asks the Host for are created in a child through the same lifecycle a client's creation command uses.
@@ -199,10 +206,6 @@ const pickleCreator = new PickleCreator({
 const dockLayoutStore = new DockLayoutStore(dockLayoutPath(appSupportDir));
 const pickleFoldersStore = new PickleFoldersStore(pickleFoldersPath(appSupportDir));
 const sessionsReady = Promise.all([adoptionDone, dockLayoutStore.ready, pickleFoldersStore.ready]).then(() => undefined);
-// The mailbox (docs/inbox-plan.md) is the first user of the Host's SQLite file; its clock delivers scheduled items with no model turn.
-const pickyDatabase = new PickyDatabase(pickyDatabasePath(appSupportDir));
-const inbox = new InboxService({ store: new InboxStore(pickyDatabase), attachmentsDir: inboxAttachmentsDir(appSupportDir), log: logHost });
-inbox.start();
 // Git review work (docs/multi-platform-plan.md section 7, step 3a-3) runs in one worker thread, started by the first query.
 const repositoryWorker = new RepositoryWorkerHost({ log: logHost, ...repositoryWorkerTuning(env) });
 sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, pickleFoldersStore, repository: repositoryWorker, inbox, onClientBootstrapped: (send) => completionRouter.deliverHeldNotices(send), log: logHost });

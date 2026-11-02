@@ -65,6 +65,8 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
       return { commandId: command.id, type: command.type, sessionId: command.sessionId, titleChars: command.title.length };
     case "completePickleCompletion":
       return { commandId: command.id, type: command.type, requestId: command.requestId, errorChars: command.errorMessage?.length };
+    case "completeInboxRequest":
+      return { commandId: command.id, type: command.type, requestId: command.requestId, errorCode: command.errorCode };
     case "completePickleIdleRelease":
       return { commandId: command.id, type: command.type, requestId: command.requestId, approved: command.approved ? 1 : 0 };
     case "submitMainFromExternal":
@@ -248,7 +250,7 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
 }
 
 /** What a daemon asks the Host for: a Pickle created in a child, a completion routed, an idle release decided. */
-function hostRequestEventLogFields(event: Extract<EventEnvelope, { type: "pickleCreationRequested" | "pickleCompletionRequested" | "pickleIdleReleaseRequested" }>): Record<string, string | number | undefined> {
+function hostRequestEventLogFields(event: Extract<EventEnvelope, { type: "pickleCreationRequested" | "pickleCompletionRequested" | "pickleIdleReleaseRequested" | "inboxRequested" }>): Record<string, string | number | undefined> {
   switch (event.type) {
     case "pickleCreationRequested":
       return { eventId: event.id, type: event.type, requestId: event.requestId, contextId: event.context.id, titleChars: event.title?.length ?? 0, instructionChars: event.instructions?.length ?? 0, empty: event.empty === true ? 1 : 0, cwd: event.cwd };
@@ -256,6 +258,8 @@ function hostRequestEventLogFields(event: Extract<EventEnvelope, { type: "pickle
       return { eventId: event.id, type: event.type, requestId: event.requestId, sessionId: event.sessionId, completionId: event.completionId, promptChars: event.prompt.length, cwd: event.cwd };
     case "pickleIdleReleaseRequested":
       return { eventId: event.id, type: event.type, requestId: event.requestId, sessionId: event.sessionId, quietMs: event.quietMs, viewedOnly: event.viewedOnly ? 1 : 0, cronDelegate: event.cronSessionDelegate ? 1 : 0 };
+    case "inboxRequested":
+      return { eventId: event.id, type: event.type, requestId: event.requestId, sessionId: event.sessionId, operation: event.operation.op };
   }
 }
 
@@ -333,7 +337,7 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
       return { eventId: event.id, type: event.type, requestId: event.request.id, screenId: event.request.screenId };
     case "annotationOverlayRequested":
       return { eventId: event.id, type: event.type, requestId: event.request.id, screenId: event.request.screenId, mode: event.request.mode, annotations: event.request.annotations.length };
-    case "pickleCreationRequested": case "pickleCompletionRequested": case "pickleIdleReleaseRequested": return hostRequestEventLogFields(event);
+    case "pickleCreationRequested": case "pickleCompletionRequested": case "pickleIdleReleaseRequested": case "inboxRequested": return hostRequestEventLogFields(event);
     case "pickleCompletionNotice": return { eventId: event.id, type: event.type, sessionId: event.sessionId, completionId: event.completionId };
     case "externalEntryRequested":
       return { eventId: event.id, type: event.type, requestId: event.requestId, kind: event.kind, textChars: event.text?.length, titleChars: event.title?.length, instructionChars: event.instructions?.length, cwd: event.cwd };

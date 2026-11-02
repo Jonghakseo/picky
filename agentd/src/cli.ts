@@ -12,6 +12,7 @@ import { sliceUtf16Safe } from "./domain/safe-truncate.js";
 import { normalizePickleRenameTitle } from "./domain/session-rename-policy.js";
 import { taskWorkerCliRefusal } from "./domain/task-worker-cli-policy.js";
 import { AlarmTimeError, formatAlarmTime, parseAlarmAt, parseAlarmDuration } from "./cli/alarm-time.js";
+import { registerInboxCommands } from "./cli/inbox-cli.js";
 import {
   decodePickleListCursor,
   formatPickleListFooter,
@@ -712,6 +713,12 @@ program
       printAlarmResult(result, options.json, `Alarm snoozed until ${formatAlarmTime(result.alarm!.fireAt)} (${alarmId})`);
     });
   });
+
+registerInboxCommands(program, {
+  send: async (command, matchEvent) => sendCommand(await loadCliConnection(), { ...command, ...callerFields }, { matchEvent, timeoutMs: 30_000 }),
+  run: runWithErrorHandling,
+  fail,
+});
 
 program
   .command("settings-list")

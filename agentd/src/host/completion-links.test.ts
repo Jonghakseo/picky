@@ -7,6 +7,7 @@ import { CompletionLinks, DEFAULT_MAIN_DELIVERY_TIMEOUT_MS, type IdleReleaseHost
 import type { PickleCompletion } from "./completion-router.js";
 import type { SessionTopology } from "./session-directory.js";
 import type { UpstreamSocketHandlers } from "./upstream-link.js";
+import type { InboxAgentOperation, InboxAgentResult } from "../domain/inbox.js";
 
 type Sent = Record<string, unknown> & { type: string; id: string };
 
@@ -24,7 +25,7 @@ interface DaemonConnection {
   drop(): void;
 }
 
-function harness(route: (completion: PickleCompletion) => Promise<void> = async () => {}, options: { mainDeliveryTimeoutMs?: number; idleRelease?: IdleReleaseHost; idleReleaseReplyTimeoutMs?: number } = {}) {
+function harness(route: (completion: PickleCompletion) => Promise<void> = async () => {}, options: { mainDeliveryTimeoutMs?: number; idleRelease?: IdleReleaseHost; idleReleaseReplyTimeoutMs?: number; inbox?: (sessionId: string, operation: InboxAgentOperation) => Promise<InboxAgentResult> } = {}) {
   const connections: DaemonConnection[] = [];
   const topology = {
     primary: 1000 as number | undefined,
@@ -59,7 +60,7 @@ function harness(route: (completion: PickleCompletion) => Promise<void> = async 
 afterEach(() => { vi.useRealTimers(); });
 
 describe("the links to the daemons", () => {
-  it("opens one to the primary and one to every live child, each registering as a core client: the primary for pickleCompletion, a child also for pickleIdleRelease", () => {
+  it("opens one to the primary and one to every live child, each registering as a core client: both for pickleCompletion and inboxRequests, a child also for pickleIdleRelease", () => {
     const { links, topology, connections } = harness();
     topology.children = [{ sessionId: "s1", generation: 1, port: 2001 }, { sessionId: "s2", generation: 3, port: 2002 }];
 
@@ -68,7 +69,7 @@ describe("the links to the daemons", () => {
 
     expect(connections.map((connection) => connection.daemon).sort()).toEqual(["child:s1#1", "child:s2#3", "primary"]);
     for (const connection of connections) {
-      const capabilities = connection.daemon === "primary" ? ["pickleCompletion"] : ["pickleCompletion", "pickleIdleRelease"];
+      const capabilities = connection.daemon === "primary" ? ["pickleCompletion", "inboxRequests"] : ["pickleCompletion", "pickleIdleRelease", "inboxRequests"];
       expect(connection.sent).toMatchObject([{ type: "registerAppCapabilities", capabilities, profile: "core" }]);
     }
     links.stop();
@@ -111,7 +112,7 @@ describe("the links to the daemons", () => {
     await vi.waitFor(() => expect(of("primary")).toHaveLength(2));
     of("primary")[1]?.hello();
 
-    expect(of("primary")[1]?.sent).toMatchObject([{ type: "registerAppCapabilities", capabilities: ["pickleCompletion"] }]);
+    expect(of("primary")[1]?.sent).toMatchObject([{ type: "registerAppCapabilities", capabilities: ["pickleCompletion", "inboxRequests"] }]);
     links.stop();
   });
 });
@@ -357,6 +358,59 @@ describe("a child's idle release request", () => {
     primary.handlers.onMessage(JSON.stringify({ type: "pickleIdleReleaseRequested", requestId: "idle-7", sessionId: "s1", quietMs: 1, viewedOnly: false }));
     expect(primary.sent[1]).toMatchObject({ requestId: "idle-7", approved: false });
     expect(calls).toEqual([]);
+    links.stop();
+  });
+});
+
+describe("an agent's inbox request", () => {
+  const item = { id: "inbox-1", title: "PR #812 배포 후 팔로업", source: { kind: "pickle" as const, sessionId: "s1" }, state: "scheduled" as const, createdAt: "2026-11-02T06:00:00.000Z", updatedAt: "2026-11-02T06:00:00.000Z", attachmentCount: 0, updates: 0, body: "", attachments: [] };
+  const ask = (connection: DaemonConnection, requestId: string, sessionId: string, operation: object) =>
+    connection.handlers.onMessage(JSON.stringify({ type: "inboxRequested", requestId, sessionId, operation }));
+  const answers = (connection: DaemonConnection) => connection.sent.filter((frame) => frame.type === "completeInboxRequest");
+
+  it("applies a child's request for its own Pickle and answers with the mailbox's result", async () => {
+    const seen: Array<[string, InboxAgentOperation]> = [];
+    const { links, topology, of } = harness(undefined, { inbox: async (sessionId, operation) => { seen.push([sessionId, operation]); return { item, replaced: false }; } });
+    topology.children = [{ sessionId: "s1", generation: 1, port: 2001 }];
+    links.sync();
+    const child = of("child:s1#1")[0]!;
+    child.hello();
+
+    ask(child, "r1", "s1", { op: "post", title: "PR #812 배포 후 팔로업", deliverAt: "2026-11-04T06:30:00.000Z", sessionLabel: "결제 모듈 리팩터" });
+    await vi.waitFor(() => expect(answers(child)).toHaveLength(1));
+
+    expect(seen).toEqual([["s1", { op: "post", title: "PR #812 배포 후 팔로업", deliverAt: "2026-11-04T06:30:00.000Z", sessionLabel: "결제 모듈 리팩터" }]]);
+    expect(answers(child)[0]).toMatchObject({ requestId: "r1", result: { item: { id: "inbox-1" }, replaced: false } });
+    links.stop();
+  });
+
+  it("refuses a child that speaks for another session, and a malformed request, without touching the mailbox", async () => {
+    const inbox = vi.fn(async () => ({}));
+    const { links, topology, of } = harness(undefined, { inbox });
+    topology.children = [{ sessionId: "s1", generation: 1, port: 2001 }];
+    links.sync();
+    const child = of("child:s1#1")[0]!;
+    child.hello();
+
+    ask(child, "r1", "someone-else", { op: "list" });
+    ask(child, "r2", "s1", { op: "erase" });
+
+    expect(answers(child)).toMatchObject([{ requestId: "r1", errorCode: "inboxCallerRejected" }, { requestId: "r2", errorCode: "inboxInvalid" }]);
+    expect(inbox).not.toHaveBeenCalled();
+    links.stop();
+  });
+
+  it("passes the mailbox's refusal back with its code, so the agent can read why", async () => {
+    const refusal = Object.assign(new Error("This source already posted 5 items in the last hour."), { code: "inboxRateLimited" });
+    const { links, of } = harness(undefined, { inbox: async () => { throw refusal; } });
+    links.sync();
+    const primary = of("primary")[0]!;
+    primary.hello();
+
+    ask(primary, "r1", "picky", { op: "post", title: "sixth" });
+    await vi.waitFor(() => expect(answers(primary)).toHaveLength(1));
+
+    expect(answers(primary)[0]).toMatchObject({ requestId: "r1", errorCode: "inboxRateLimited", errorMessage: "This source already posted 5 items in the last hour." });
     links.stop();
   });
 });

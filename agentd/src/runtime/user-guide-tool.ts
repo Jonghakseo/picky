@@ -45,7 +45,7 @@ export const PICKY_DEEP_LINK_ROUTES: ReadonlyArray<readonly [string, string]> = 
   ["picky://hub/guides", "Hub → Guides and updates."],
   ["picky://hub/quickstart", "Hub → Quick start."],
   ["picky://hub/plugins", "Hub → Plugins (extensions and skills)."],
-  ["picky://hub/integrations", "Hub → Integrations (Notion and Google Workspace sign-in, MCP servers)."],
+  ["picky://hub/integrations", "Hub → Integrations (GitHub, Notion, and Google Workspace connection cards, MCP servers)."],
   ["picky://hub/memory", "Hub → Memory (saved memories and memory cleanup)."],
   ["picky://hub/conversation", "Hub → Recent conversation."],
   ["picky://hub/inbox", "Hub → Inbox (우편함: scheduled and remaining items Picky and Pickles left)."],
@@ -67,7 +67,7 @@ const PICKY_DEEP_LINK_GUIDANCE = [
   "picky:// auto-open links: Picky auto-opens the panel for the FIRST `[label](picky://...)` markdown link in your reply the moment it is shown — no click. Treat the link as a side-effect, never as a UI affordance: do not write 'click here', 'go here', or any equivalent CTA in any language.",
   "Routes (do not invent others):",
   ...PICKY_DEEP_LINK_ROUTES.map(([path]) => `  - \`${path}\``),
-  "Rules: (1) embed inline on the screen name, never as a trailing line; (2) at most one link per response — only the first opens, mention other screens in plain prose; (3) when the user asks where a setting lives, how to configure something, or whether a setting exists, include exactly one matching settings/panel link whenever a registered route applies; (4) TTS strips `(picky://...)`, so make the bracketed label the natural screen name.",
+  "Rules: (1) embed inline on the screen name, never as a trailing line; (2) at most one link per response — only the first opens, mention other screens in plain prose; (3) when the user asks where a setting lives, how to configure something, or whether a setting exists, include exactly one matching settings/panel link whenever a registered route applies; (4) TTS strips `(picky://...)`, so make the bracketed label the natural screen name; (5) when the user asks to connect GitHub (or Notion or Google Workspace), name [Integrations](picky://hub/integrations), where the connection cards are, and do not run the sign-in yourself.",
   "Example: Pick your provider under [Voice, STT and TTS](picky://settings/voice) and swap the matching model field.",
 ].join("\n");
 

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { hasActivity } from "./domain/activity-summary.js";
 import { stripAnsiEscapeSequences } from "./domain/ansi.js";
+import type { PickyInboxItemReference } from "./protocol-inbox-item.js";
 import { toolImageMessage } from "./domain/tool-image-message.js";
 import type { PickyActivitySummary, PickyAssistantRunMetadata, PickyCommandReceipt, PickyCompactionResult, PickyExtensionUiRequest, PickyMessagePresentation, PickyQuestionAnswerRow, PickyQuestionAnswerValues, PickyScreenContextAttachment, PickySessionMessage, PickySubagentInvocation, PickyToolImage } from "./protocol.js";
 
@@ -58,7 +59,7 @@ export class SessionMessageBuilder {
     sessionId: string,
     text: string,
     originatedBy: MessageOrigin,
-    options: { attachedImagesCount?: number; screenContext?: PickyScreenContextAttachment } = {},
+    options: { attachedImagesCount?: number; screenContext?: PickyScreenContextAttachment; inboxItem?: PickyInboxItemReference } = {},
   ): Promise<void> {
     await this.flushAssistantText(sessionId);
     await this.flushThinking(sessionId);
@@ -76,6 +77,7 @@ export class SessionMessageBuilder {
       text: trimmed,
       ...(attachedImagesCount !== undefined ? { attachedImagesCount } : {}),
       ...(options.screenContext ? { screenContext: options.screenContext } : {}),
+      ...(options.inboxItem ? { inboxItem: options.inboxItem } : {}),
     });
   }
 

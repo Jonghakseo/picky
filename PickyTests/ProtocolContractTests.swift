@@ -231,6 +231,32 @@ struct ProtocolContractTests {
         #expect(mainMessage.screenContext?.screenshots.map(\.path) == ["/tmp/a.jpg"])
     }
 
+    @Test func decodesInboxItemReferenceSentWithUserMessage() throws {
+        let url = try #require(try fixtureURLs(in: "contracts/protocol").first {
+            $0.lastPathComponent == "session-projection-message-inbox-item.event.json"
+        })
+        let envelope = try JSONDecoder.pickyAgentProtocolDecoder()
+            .decode(PickyEventEnvelope.self, from: Data(contentsOf: url))
+
+        guard case .sessionProjectionTransaction(let transaction) = envelope.event,
+              case .messageAppend(let message) = transaction.mutations.first else {
+            Issue.record("Expected a messageAppend projection mutation")
+            return
+        }
+        #expect(message.inboxItem == PickyInboxItemReference(id: "inbox-item-001", title: "Weekly release: follow up on the rollout"))
+
+        let mainJSON = #"{"role":"user","text":"look","createdAt":"2026-11-02T05:40:00.000Z","inboxItem":{"id":"inbox-item-001","title":"Weekly release"}}"#
+        let mainMessage = try JSONDecoder.pickyAgentProtocolDecoder()
+            .decode(PickyMainAgentMessage.self, from: Data(mainJSON.utf8))
+        #expect(mainMessage.inboxItem?.id == "inbox-item-001")
+
+        // A journal entry from before the field existed still loads, with no reference.
+        let olderJSON = #"{"role":"user","text":"look","createdAt":"2026-11-02T05:40:00.000Z"}"#
+        let older = try JSONDecoder.pickyAgentProtocolDecoder()
+            .decode(PickyMainAgentMessage.self, from: Data(olderJSON.utf8))
+        #expect(older.inboxItem == nil)
+    }
+
     @Test func decodesPickyAuthoredMessagePresentationFromFixture() throws {
         let url = try #require(try fixtureURLs(in: "contracts/protocol").first {
             $0.lastPathComponent == "session-projection-message-presentation.event.json"

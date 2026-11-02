@@ -89,6 +89,14 @@ struct PickyDeepLink: Equatable {
     /// Connected accounts (Pi sign-ins) at the top of Hub settings' Accounts and agents group.
     static let connectedAccountsURL = URL(string: "picky://settings/accounts")!
 
+    private static let inboxIDAllowed = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))
+
+    /// `picky://inbox/<id>`, the link that opens the inbox page with this item selected.
+    static func inboxItemURL(id: String) -> URL? {
+        guard let encoded = id.addingPercentEncoding(withAllowedCharacters: Self.inboxIDAllowed) else { return nil }
+        return URL(string: "picky://inbox/\(encoded)")
+    }
+
     /// The first `[label](picky://...)` link in `text`, if any.
     static func firstMarkdownLinkURL(in text: String) -> URL? {
         guard let regex = markdownLinkPattern else { return nil }

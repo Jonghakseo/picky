@@ -6,6 +6,7 @@ import { PICKY_CLIENT_PROFILES } from "./domain/client-profile.js";
 import { CronSessionDelegateInfoSchema } from "./domain/cron-session-delegate.js";
 import { normalizeMainAgentName } from "./domain/main-agent-name.js";
 import { CommandBaseSchema, DaemonInstanceSchema, EventBaseSchema, isoTimestamp, PickyCliCallerContextSchema, PROTOCOL_VERSION, ThinkingLevelSchema } from "./protocol-base.js";
+import { PickyInboxItemReferenceSchema } from "./protocol-inbox-item.js";
 import { isClearableMetaPatchField, metaPatchFields, type ClearableMetaPatchField, type MetaPatchField } from "./protocol-session-fields.js";
 import { settingsCommandSchemas, settingsEventSchemas } from "./features/settings/schema.js";
 import { coreSettingsCommandSchemas, coreSettingsEventSchemas } from "./features/core-settings/schema.js";
@@ -126,7 +127,7 @@ export const PickyContextPacketSchema = z.object({
   browser: BrowserMetadataSchema.optional(),
   // The inbox item the user is writing about (docs/inbox-plan.md 4.7). Only the id and title travel; the agent reads the body
   // with its `inbox` tool, which is where an external script's text is marked as data.
-  inboxItem: z.object({ id: z.string().min(1).max(128), title: z.string().max(200) }).optional(),
+  inboxItem: PickyInboxItemReferenceSchema.optional(),
   screenshots: z.array(ScreenshotSchema).default([]),
   inkMarks: z.array(InkMarkSchema).default([]),
   warnings: z.array(z.string()).default([]),
@@ -180,6 +181,7 @@ export const PickyMainAgentMessageSchema = z.object({
   presentation: PickyMessagePresentationSchema.optional().catch(undefined),
   // Screen context sent with a user message. Malformed values are dropped, like `toolImage`.
   screenContext: PickyScreenContextAttachmentSchema.optional().catch(undefined),
+  inboxItem: PickyInboxItemReferenceSchema.optional().catch(undefined),
 });
 export type PickyMainAgentMessage = z.infer<typeof PickyMainAgentMessageSchema>;
 const PickyMainAgentContextUsageSchema = z.object({
@@ -500,6 +502,8 @@ export const PickySessionMessageSchema = z.object({
   // What those screenshots were (paths plus app, window, URL, and selection) so clients can show
   // the sent images under the bubble. Absent on older entries; malformed values are dropped.
   screenContext: PickyScreenContextAttachmentSchema.optional().catch(undefined),
+  // Inbox item this user_text was about; absent on older entries, malformed values are dropped.
+  inboxItem: PickyInboxItemReferenceSchema.optional().catch(undefined),
   // Carried on a `system` message (not a new kind) so an older daemon still loads the journal
   // and an older app falls back to the plain `text`. Malformed values are dropped.
   toolImage: PickyToolImageSchema.optional().catch(undefined),

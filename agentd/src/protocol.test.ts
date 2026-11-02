@@ -205,6 +205,22 @@ describe("protocol contract fixtures", () => {
     expect(tolerated.mutations[0].message.screenContext).toBeUndefined();
   });
 
+  it("keeps the inbox item a user message was written about and drops a malformed one", () => {
+    const fixture = JSON.parse(readFileSync(join(contractsRoot, "session-projection-message-inbox-item.event.json"), "utf8"));
+    const decoded = EventEnvelopeSchema.parse(fixture);
+    if (decoded.type !== "sessionProjectionTransaction") throw new Error("Unexpected event type");
+    const append = decoded.mutations[0];
+    if (append?.type !== "messageAppend") throw new Error("Missing messageAppend mutation");
+    expect(append.message.inboxItem).toEqual({ id: "inbox-item-001", title: "Weekly release: follow up on the rollout" });
+
+    const broken = structuredClone(fixture);
+    broken.mutations[0].message.inboxItem = { id: "", title: 7 };
+    const tolerated = EventEnvelopeSchema.parse(broken);
+    if (tolerated.type !== "sessionProjectionTransaction" || tolerated.mutations[0]?.type !== "messageAppend") throw new Error("Unexpected shape");
+    expect(tolerated.mutations[0].message.text).toBe("Can you follow up on this?");
+    expect(tolerated.mutations[0].message.inboxItem).toBeUndefined();
+  });
+
   it("keeps the hello fixture protocol and supported versions current", () => {
     const fixture = JSON.parse(readFileSync(join(contractsRoot, "hello.event.json"), "utf8"));
     expect(fixture.protocolVersion).toBe(PROTOCOL_VERSION);

@@ -1182,7 +1182,10 @@ final class PickyHubRenderGalleryFixture {
             companionManager.mainConversation.replaceMessages([
                 PickyMainAgentMessage(role: .user, text: "Summarize this week's work.", createdAt: conversationStart),
                 PickyMainAgentMessage(role: .assistant, text: "You completed two interface reviews and prepared a focused follow-up.", createdAt: conversationStart.addingTimeInterval(60)),
-                PickyMainAgentMessage(role: .user, text: "Find out why the monthly report fails.", createdAt: conversationStart.addingTimeInterval(120)),
+                PickyMainAgentMessage(
+                    role: .user, text: "Find out why the monthly report fails.", createdAt: conversationStart.addingTimeInterval(120),
+                    inboxItem: PickyInboxItemReference(id: "inbox-gallery-report", title: "Monthly report failed overnight")
+                ),
                 PickyMainAgentMessage(role: .assistant, text: "Running the report now. I'll tell you what I find.", createdAt: conversationStart.addingTimeInterval(128)),
                 PickyMainAgentMessage(role: .assistant, text: "A code bug applies the 10% discount ten times, so the report stops on a negative total.", createdAt: conversationStart.addingTimeInterval(190)),
             ])

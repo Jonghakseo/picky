@@ -182,6 +182,15 @@ struct PickyChromeAutoAllowTests {
         h.endWatch()
     }
 
+    /// Chrome leaves AXDefaultButton empty while the dialog's window is behind another one; Allow is still found.
+    /// A sheet whose default button is not the last one, or that has another number of buttons, is not the dialog.
+    @Test func findsAllowWithOrWithoutADefaultButton() {
+        #expect(PickyChromeConsentDialogAX.allowButtonIndex(buttonCount: 3, defaultButtonIndex: nil, hasDefaultButton: false) == 2)
+        #expect(PickyChromeConsentDialogAX.allowButtonIndex(buttonCount: 3, defaultButtonIndex: 2, hasDefaultButton: true) == 2)
+        #expect(PickyChromeConsentDialogAX.allowButtonIndex(buttonCount: 3, defaultButtonIndex: 0, hasDefaultButton: true) == nil)
+        #expect(PickyChromeConsentDialogAX.allowButtonIndex(buttonCount: 2, defaultButtonIndex: nil, hasDefaultButton: false) == nil)
+    }
+
     @Test func aWatchWithNoEndStopsAtItsLimit() async {
         let h = Harness(mode: .after3)
         h.chrome.dialog = nil

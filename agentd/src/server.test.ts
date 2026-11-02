@@ -215,6 +215,20 @@ describe("AgentdServer", () => {
     expect(after.messages?.at(-1)).toMatchObject({ kind: "system", text: "The user merged PR #812 (squash)." });
     expect(after.status).toBe(before.status);
     expect(after.logs).toEqual(before.logs);
+    expect(after.messages?.at(-1)?.presentation).toBeUndefined();
+
+    // The same line with a code lets the app draw it in its own language; the English text stays for the Pickle and the CLI.
+    const presentation = { code: "githubPullRequestMerged", params: { number: 812, method: "squash", remoteBranchDeleted: true } };
+    ws.send(JSON.stringify({ id: "cmd-note-coded", protocolVersion: PROTOCOL_VERSION, type: "recordSystemNote", sessionId: session.id, text: "The user merged PR #812 (squash).", presentation }));
+    await expect(waitForMatchingEvent(ws, (event) => event.type === "ack" && event.commandId === "cmd-note-coded")).resolves.toBeDefined();
+    expect(supervisor.get(session.id)!.messages?.at(-1)).toMatchObject({ kind: "system", text: "The user merged PR #812 (squash).", presentation });
+
+    // A code this build cannot read must not cost the note: it is recorded with its English text alone.
+    ws.send(JSON.stringify({ id: "cmd-note-odd", protocolVersion: PROTOCOL_VERSION, type: "recordSystemNote", sessionId: session.id, text: "odd note", presentation: { code: "githubPullRequestMerged", params: { number: "812" } } }));
+    await expect(waitForMatchingEvent(ws, (event) => event.type === "ack" && event.commandId === "cmd-note-odd")).resolves.toBeDefined();
+    const odd = supervisor.get(session.id)!.messages?.at(-1);
+    expect(odd).toMatchObject({ kind: "system", text: "odd note" });
+    expect(odd?.presentation).toBeUndefined();
 
     ws.send(JSON.stringify({ id: "cmd-note-missing", protocolVersion: PROTOCOL_VERSION, type: "recordSystemNote", sessionId: "no-such-session", text: "x" }));
     await expect(waitForMatchingEvent(ws, (event) => event.type === "error" && event.commandId === "cmd-note-missing")).resolves.toBeDefined();

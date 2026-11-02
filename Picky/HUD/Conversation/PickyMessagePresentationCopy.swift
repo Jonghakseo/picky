@@ -36,12 +36,50 @@ extension PickySessionMessage {
             return L10n.t("hud.message.workingFolderRecreated", Self.displayPath(presentation?.params?.detail))
         case .workingDirectoryMoved:
             return L10n.t("hud.message.workingFolderMoved", Self.displayPath(presentation?.params?.detail))
+        case .githubPullRequestMerged, .githubPullRequestAutoMergeEnabled,
+             .githubPullRequestAutoMergeDisabled, .githubPullRequestBranchUpdated,
+             .githubPullRequestReviewRequested:
+            return localizedGithubPullRequestText(code)
         case .sessionCompacted, .sessionCompactedAfterOverflow:
             // Normally drawn by the compaction bubble, which owns its own title.
             return L10n.t("hud.compact.done.title")
         case .sessionCompactionFailed:
             let detail = localizedCompactFailureDetail ?? ""
             return "\(L10n.t("hud.compact.failed.title"))\n\n\(detail)"
+        }
+    }
+
+    /// The note left after the user acted on the Pickle's pull request from the chip's popover.
+    /// Nil when the values the sentence needs are missing, so the daemon's English text stands.
+    private func localizedGithubPullRequestText(_ code: PickyMessagePresentationCode) -> String? {
+        guard let params = presentation?.params, let number = params.number else { return nil }
+        // Plain digits: a number formatted for the locale would read "6,296" in the pull request's name.
+        let pr = String(number)
+        switch code {
+        case .githubPullRequestMerged:
+            guard let method = params.method else { return nil }
+            let sentence: String
+            switch method {
+            case .merge: sentence = L10n.t("hud.message.githubPr.merged.merge", pr)
+            case .squash: sentence = L10n.t("hud.message.githubPr.merged.squash", pr)
+            case .rebase: sentence = L10n.t("hud.message.githubPr.merged.rebase", pr)
+            }
+            guard params.remoteBranchDeleted == true else { return sentence }
+            return "\(sentence) \(L10n.t("hud.message.githubPr.merged.remoteBranchDeleted"))"
+        case .githubPullRequestAutoMergeEnabled:
+            guard let method = params.method else { return nil }
+            return L10n.t("hud.message.githubPr.autoMerge.enabled", pr, PickyGithubPopoverPresentation.methodLabel(method))
+        case .githubPullRequestAutoMergeDisabled:
+            return L10n.t("hud.message.githubPr.autoMerge.disabled", pr)
+        case .githubPullRequestBranchUpdated:
+            guard let rebase = params.rebase else { return nil }
+            let sentence = L10n.t(rebase ? "hud.message.githubPr.branchUpdated.rebase" : "hud.message.githubPr.branchUpdated.merge", pr)
+            return "\(sentence) \(L10n.t("hud.message.githubPr.branchUpdated.pull"))"
+        case .githubPullRequestReviewRequested:
+            guard let login = params.login, !login.isEmpty else { return nil }
+            return L10n.t("hud.message.githubPr.reviewRequested", pr, login)
+        default:
+            return nil
         }
     }
 

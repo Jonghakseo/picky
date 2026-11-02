@@ -7,6 +7,7 @@ import { fakePr, FakeGithub, type FakePr } from "./__tests__/fake-github.js";
 import { GithubConnectorError } from "./connector-service.js";
 import { GithubFollowService, type FollowDeps, type FollowClient, type GhActionOutput } from "./follow-service.js";
 import { MemoryGithubFollowStore, newFollowedRecord } from "./follow-store.js";
+import type { PickyMessagePresentation } from "../../protocol-message-presentation.js";
 import type { GithubPullRequestSummary, GithubPullRequestsUpdatedEvent } from "./protocol.js";
 import type { PickleRunInfo } from "./pr-activity-policy.js";
 import { GithubReadQueue } from "./read-queue.js";
@@ -30,7 +31,7 @@ class Harness {
   readonly watchStore = new MemoryGithubWatchStore();
   readonly sessions = new Map<string, FakeSession>();
   readonly handOffs: Array<{ sessionId: string; text: string }> = [];
-  readonly notes: Array<{ sessionId: string; text: string }> = [];
+  readonly notes: Array<{ sessionId: string; text: string; presentation: PickyMessagePresentation }> = [];
   readonly ghRuns: Array<{ cwd: string; args: readonly string[] }> = [];
   readonly events: GithubPullRequestsUpdatedEvent[] = [];
   readonly lookups: string[] = [];
@@ -79,7 +80,7 @@ class Harness {
         if (this.handOffError) throw this.handOffError;
         this.handOffs.push({ sessionId, text });
       },
-      note: async (sessionId, text) => void this.notes.push({ sessionId, text }),
+      note: async (sessionId, { text, presentation }) => void this.notes.push({ sessionId, text, presentation }),
       runGh: async (cwd, args) => {
         this.ghRuns.push({ cwd, args });
         return this.ghOutputQueue.shift() ?? this.ghOutput;
@@ -572,7 +573,7 @@ describe("the popover's actions", () => {
     const result = await h.service.runAction("s1", REF, { kind: "merge", method: "squash", headSha: pr.headSha });
     expect(result).toEqual({ sessionId: "s1", repo: REPO, number: 812, kind: "merge", ok: true });
     expect(h.ghRuns).toEqual([{ cwd: "/work/s1", args: ["pr", "merge", "812", "--repo", REPO, "--squash", "--match-head-commit", pr.headSha] }]);
-    expect(h.notes).toEqual([{ sessionId: "s1", text: "The user merged PR #812 (squash)." }]);
+    expect(h.notes).toEqual([{ sessionId: "s1", text: "The user merged PR #812 (squash).", presentation: { code: "githubPullRequestMerged", params: { number: 812, method: "squash" } } }]);
     expect(h.handOffs).toEqual([]);
     expect(h.github.graphqlQueries.length).toBeGreaterThan(reads);
   });
@@ -585,7 +586,13 @@ describe("the popover's actions", () => {
       { cwd: "/work/s1", args: ["pr", "merge", "812", "--repo", REPO, "--squash", "--match-head-commit", pr.headSha] },
       { cwd: "/work/s1", args: ["api", "-X", "DELETE", `repos/${REPO}/git/refs/heads/feature/dock-fix`] },
     ]);
-    expect(h.notes).toEqual([{ sessionId: "s1", text: "The user merged PR #812 (squash). The remote branch was deleted; the local branch in this folder was left as is." }]);
+    expect(h.notes).toEqual([
+      {
+        sessionId: "s1",
+        text: "The user merged PR #812 (squash). The remote branch was deleted; the local branch in this folder was left as is.",
+        presentation: { code: "githubPullRequestMerged", params: { number: 812, method: "squash", remoteBranchDeleted: true } },
+      },
+    ]);
   });
 
   it("leaves a fork's branch alone and tells the user", async () => {
@@ -626,6 +633,13 @@ describe("the popover's actions", () => {
     ]);
     expect(h.ghRuns.map((run) => run.args.slice(0, 2).join(" "))).toEqual(["pr merge", "pr merge", "pr update-branch", "pr edit"]);
     expect(h.notes.at(2)?.text).toContain("pull before you commit");
+    // The app shows each note in its own language from the code, so every action carries the values its sentence needs.
+    expect(h.notes.map((note) => note.presentation)).toEqual([
+      { code: "githubPullRequestAutoMergeEnabled", params: { number: 812, method: "squash" } },
+      { code: "githubPullRequestAutoMergeDisabled", params: { number: 812 } },
+      { code: "githubPullRequestBranchUpdated", params: { number: 812, rebase: true } },
+      { code: "githubPullRequestReviewRequested", params: { number: 812, login: "alice" } },
+    ]);
   });
 
   it("returns gh's own reason when it fails, and writes no note", async () => {

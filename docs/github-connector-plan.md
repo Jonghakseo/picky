@@ -397,7 +397,7 @@ HUD 쪽은 같은 폴더의 `GitHubPullRequestHUDMockup.swift`로 렌더한다(`
 
 요약(`GithubPullRequestSummary`)은 `repo, number, title, url, state, isDraft, headRef, baseRef, headSha, reviewDecision, reviewers[](login, verdict, reviewedBeforeHead), requestedReviewers[], threads{unresolved,total}, ci{state,total,passed,failing,running}, mergeStateStatus, autoMerge{enabledBy}|null, repository{mergeMethods[], defaultMergeMethod, deleteBranchOnMerge, autoMergeAllowed}, viewerCanWrite, origin, autoManage, responseMode, autoManagePaused, followUntil?, activity{kind, actor?, counts{reviews,comments,ciFailures}, failingJob?, ciAttempts?, at, handling}|null, checkedAt`다. 앱이 요약을 받는 법: `registerAppCapabilities`에 `github`를 넣어 `githubPullRequestsUpdated`(전체)를 받고, 보이는 세션을 `githubTrackSessions`로 알린다.
 
-데몬과 Host 사이에는 `githubRequests` 능력, `githubRequested`/`completeGithubRequest`, Host가 보내는 `recordSystemNote { sessionId, text }`(소유 데몬이 대화에 시스템 줄을 남기고 턴은 시작하지 않는다)를 더했다. 앱은 이 셋을 쓰지 않는다.
+데몬과 Host 사이에는 `githubRequests` 능력, `githubRequested`/`completeGithubRequest`, Host가 보내는 `recordSystemNote { sessionId, text, presentation? }`(소유 데몬이 대화에 시스템 줄을 남기고 턴은 시작하지 않는다. `text`는 Pickle·CLI·웹·옛 앱이 읽는 영어 줄이고, `presentation`은 앱이 자기 언어로 그리는 `githubPullRequest*` 코드와 값이다)를 더했다. 앱은 이 셋을 쓰지 않는다.
 
 **알려진 한계.** 자기 글 걸러내기는 계정으로만 한다(5.4). Pickle이 감시 계정도 PR 작성자도 아닌 계정으로 쓴 글은 사람의 글과 가를 수 없다. 이 계정이 볼 수 없게 된 PR은 마지막 값을 유지하고 "볼 수 없어요"로 표시하며 계정이 바뀔 때까지 읽지 않는다(11.6). 대화 목록은 100개까지 읽고 다음 쪽은 읽지 않는다. 시스템 줄과 넘기는 메시지는 영어 문장이다.
 

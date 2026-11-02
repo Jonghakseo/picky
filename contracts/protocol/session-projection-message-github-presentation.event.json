@@ -1,0 +1,29 @@
+{
+  "id": "event-projection-message-github-presentation",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-05-05T00:00:05.000Z",
+  "type": "sessionProjectionTransaction",
+  "sessionId": "session-001",
+  "epoch": "epoch-001",
+  "baseRevision": 0,
+  "revision": 1,
+  "mutations": [
+    {
+      "type": "messageAppend",
+      "message": {
+        "id": "message-003",
+        "kind": "system",
+        "createdAt": "2026-05-05T00:00:05.000Z",
+        "text": "The user merged PR #6296 (squash). The remote branch was deleted; the local branch in this folder was left as is.",
+        "presentation": {
+          "code": "githubPullRequestMerged",
+          "params": {
+            "number": 6296,
+            "method": "squash",
+            "remoteBranchDeleted": true
+          }
+        }
+      }
+    }
+  ]
+}

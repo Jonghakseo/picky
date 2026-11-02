@@ -94,6 +94,17 @@ enum PickyMessagePresentationCode: String, Codable, Equatable {
     case workingDirectoryRecreated
     /// The user moved a Pickle whose folder was deleted to another folder. `detail` is the new path.
     case workingDirectoryMoved
+    /// The user merged the Pickle's pull request from the chip's popover. Params: `number`, `method`,
+    /// and `remoteBranchDeleted` when the remote head branch went too.
+    case githubPullRequestMerged
+    /// The user turned on auto-merge. Params: `number`, `method`.
+    case githubPullRequestAutoMergeEnabled
+    /// The user turned off auto-merge. Params: `number`.
+    case githubPullRequestAutoMergeDisabled
+    /// The user updated the pull request's branch from its base. Params: `number`, `rebase`.
+    case githubPullRequestBranchUpdated
+    /// The user asked a reviewer to look again. Params: `number`, `login`.
+    case githubPullRequestReviewRequested
 }
 
 /// Values a presentation code needs that only the daemon knows. `detail` is text produced
@@ -103,6 +114,16 @@ struct PickyMessagePresentationParams: Codable, Equatable {
     /// `nil` when Pi had not reported a token count yet.
     var contextTokens: Double? = nil
     var contextWindowTokens: Double? = nil
+    /// Pull request number of the `githubPullRequest*` codes.
+    var number: Int? = nil
+    /// Merge method the user chose for `githubPullRequestMerged` and `githubPullRequestAutoMergeEnabled`.
+    var method: PickyGithubMergeMethod? = nil
+    /// `githubPullRequestMerged`: the remote head branch was deleted too.
+    var remoteBranchDeleted: Bool? = nil
+    /// `githubPullRequestBranchUpdated`: the branch was rebased instead of merged with its base.
+    var rebase: Bool? = nil
+    /// `githubPullRequestReviewRequested`: the GitHub login that was asked.
+    var login: String? = nil
 }
 
 struct PickyMessagePresentation: Codable, Equatable {
@@ -119,17 +140,27 @@ struct PickyMessagePresentation: Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey { case code, params }
 
-    /// Codes whose sentence is built around a string only the daemon has. Without it the catalog
-    /// copy would render with a hole where the cause belongs, so the presentation is unusable.
-    /// Mirrors the required `params` of `PickyMessagePresentationSchema` in agentd/src/protocol.ts.
-    private static func requiresDetail(_ code: PickyMessagePresentationCode) -> Bool {
+    /// Whether `params` carries what the code's sentence is built around: a string only the daemon
+    /// has, or the pull request's number and the choice the user made. Without it the catalog copy
+    /// would render with a hole where the cause belongs, so the presentation is unusable.
+    /// Mirrors the required `params` of `PickyMessagePresentationSchema` in
+    /// agentd/src/protocol-message-presentation.ts.
+    private static func hasRequiredParams(_ code: PickyMessagePresentationCode, _ params: PickyMessagePresentationParams?) -> Bool {
         switch code {
         case .userBashFailed, .sessionCompactionFailed, .workingDirectoryRecreated, .workingDirectoryMoved:
-            return true
+            return params?.detail != nil
+        case .githubPullRequestMerged, .githubPullRequestAutoMergeEnabled:
+            return params?.number != nil && params?.method != nil
+        case .githubPullRequestAutoMergeDisabled:
+            return params?.number != nil
+        case .githubPullRequestBranchUpdated:
+            return params?.number != nil && params?.rebase != nil
+        case .githubPullRequestReviewRequested:
+            return params?.number != nil && !(params?.login ?? "").isEmpty
         case .sessionCancelledByUser, .agentFailedWithoutDetail, .sessionCompacted,
              .sessionCompactedAfterOverflow, .sessionPinnedFromIdlePi, .providerAuthRequired,
              .sessionInterruptedByRestart:
-            return false
+            return true
         }
     }
 
@@ -163,7 +194,7 @@ struct PickyMessagePresentation: Codable, Equatable {
             decodedParams = parsed
         }
 
-        guard !(Self.requiresDetail(decodedCode) && decodedParams?.detail == nil) else {
+        guard Self.hasRequiredParams(decodedCode, decodedParams) else {
             code = nil
             params = nil
             return

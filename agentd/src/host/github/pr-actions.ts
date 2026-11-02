@@ -1,3 +1,4 @@
+import type { PickyMessagePresentation } from "../../protocol-message-presentation.js";
 import { splitRepo } from "./pr-status-query.js";
 import { MERGE_METHODS, type MergeMethod, type PullRequestStatus } from "./pr-types.js";
 
@@ -118,17 +119,34 @@ export function isBranchAlreadyGone(output: { stderr: string; stdout: string }):
   return /reference does not exist|HTTP 404|Not Found/i.test(`${output.stderr}\n${output.stdout}`);
 }
 
+/** What the Host leaves in the Pickle's conversation: the English `text`, and the `presentation` the app renders in its own language. */
+export interface SystemNote {
+  text: string;
+  presentation: PickyMessagePresentation;
+}
+
 /**
  * The line left in the Pickle's conversation after the action worked. It is not a turn: it tells the Pickle, the next time it reads,
- * that the remote changed under it.
+ * that the remote changed under it. The English `text` is what the Pickle, the CLI, and older apps read; the app shows `presentation`.
  */
-export function systemNote(action: PrAction, number: number, remoteBranchDeleted = false): string {
+export function systemNote(action: PrAction, number: number, remoteBranchDeleted = false): SystemNote {
   switch (action.kind) {
-    case "merge": return `The user merged PR #${number} (${action.method}).${remoteBranchDeleted ? " The remote branch was deleted; the local branch in this folder was left as is." : ""}`;
-    case "enableAutoMerge": return `The user turned on auto-merge for PR #${number} (${action.method}).`;
-    case "disableAutoMerge": return `The user turned off auto-merge for PR #${number}.`;
-    case "updateBranch": return `The user updated PR #${number}'s branch from its base${action.rebase ? " (rebase)" : ""}. Your local branch is behind it: pull before you commit.`;
-    case "addReviewer": return `The user asked @${action.login} to review PR #${number} again.`;
+    case "merge":
+      return {
+        text: `The user merged PR #${number} (${action.method}).${remoteBranchDeleted ? " The remote branch was deleted; the local branch in this folder was left as is." : ""}`,
+        presentation: { code: "githubPullRequestMerged", params: { number, method: action.method, ...(remoteBranchDeleted ? { remoteBranchDeleted: true } : {}) } },
+      };
+    case "enableAutoMerge":
+      return { text: `The user turned on auto-merge for PR #${number} (${action.method}).`, presentation: { code: "githubPullRequestAutoMergeEnabled", params: { number, method: action.method } } };
+    case "disableAutoMerge":
+      return { text: `The user turned off auto-merge for PR #${number}.`, presentation: { code: "githubPullRequestAutoMergeDisabled", params: { number } } };
+    case "updateBranch":
+      return {
+        text: `The user updated PR #${number}'s branch from its base${action.rebase ? " (rebase)" : ""}. Your local branch is behind it: pull before you commit.`,
+        presentation: { code: "githubPullRequestBranchUpdated", params: { number, rebase: action.rebase } },
+      };
+    case "addReviewer":
+      return { text: `The user asked @${action.login} to review PR #${number} again.`, presentation: { code: "githubPullRequestReviewRequested", params: { number, login: action.login } } };
   }
 }
 

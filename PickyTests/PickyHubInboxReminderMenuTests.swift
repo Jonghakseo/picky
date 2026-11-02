@@ -3,7 +3,7 @@
 //  PickyTests
 //
 //  "Remind me again" and "change time" in the inbox use the composer's send-timing menu; these pin what differs:
-//  no "after this reply" row, the picked row's arrival time, and the Host's 90-day limit in "Custom time".
+//  presets a day, three days, and a week ahead, the picked row's arrival time, and the Host's 90-day limit.
 //
 
 import Foundation
@@ -20,15 +20,14 @@ struct PickyHubInboxReminderMenuTests {
     /// Monday 2026-11-02 21:20.
     private static let now = calendar.date(from: DateComponents(year: 2026, month: 11, day: 2, hour: 21, minute: 20))!
 
-    @Test func offersTheComposerPresetsWithoutTheAfterThisReplyRow() {
+    @Test func offersTomorrowThreeDaysAndAWeekAtTheCurrentTimeThenCustomTime() {
         let timings = PickyHubInboxPresentation.reminderOptions(now: Self.now, calendar: Self.calendar, locale: Self.locale).map(\.timing)
-        let tomorrow = Self.calendar.date(from: DateComponents(year: 2026, month: 11, day: 3, hour: 10))!
-        #expect(timings == [.delay(seconds: 15 * 60), .delay(seconds: 60 * 60), .at(tomorrow), .custom])
+        let at = { (day: Int) in Self.calendar.date(from: DateComponents(year: 2026, month: 11, day: day, hour: 21, minute: 20))! }
+        #expect(timings == [.at(at(3)), .at(at(5)), .at(at(9)), .custom])
     }
 
     @Test func aPickedRowArrivesAtTheTimeItShows() {
-        #expect(PickyHubInboxPresentation.reminderDate(for: .delay(seconds: 3600), now: Self.now) == Self.now.addingTimeInterval(3600))
-        let tomorrow = Self.calendar.date(from: DateComponents(year: 2026, month: 11, day: 3, hour: 10))!
+        let tomorrow = Self.calendar.date(from: DateComponents(year: 2026, month: 11, day: 3, hour: 21, minute: 20))!
         #expect(PickyHubInboxPresentation.reminderDate(for: .at(tomorrow), now: Self.now) == tomorrow)
         #expect(PickyHubInboxPresentation.reminderDate(for: .custom, now: Self.now) == nil)
     }

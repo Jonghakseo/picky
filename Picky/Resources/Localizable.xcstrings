@@ -53008,6 +53008,57 @@
       },
       "comment" : "Inbox button: puts the item back on the schedule for a new time."
     },
+    "hub.inbox.remind.tomorrowSameTime" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tomorrow, same time"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "내일 같은 시간"
+          }
+        }
+      },
+      "comment" : "Inbox remind-again menu row: the item arrives again tomorrow at the current time; the exact date and time show beside it."
+    },
+    "hub.inbox.remind.inThreeDays" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In 3 days"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3일 후"
+          }
+        }
+      },
+      "comment" : "Inbox remind-again menu row: the item arrives again three days from now at the current time."
+    },
+    "hub.inbox.remind.inOneWeek" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In a week"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "일주일 후"
+          }
+        }
+      },
+      "comment" : "Inbox remind-again menu row: the item arrives again seven days from now at the current time."
+    },
     "hub.inbox.action.receiveNow" : {
       "localizations" : {
         "en" : {

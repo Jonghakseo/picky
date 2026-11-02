@@ -25,6 +25,8 @@
 | 넣는 주체 | 메인 Picky, Task, Pickle, 크론 잡, 외부 스크립트. 에이전트는 3절 기준에 맞는다고 스스로 판단하면 넣는다. 사용자 요청이 없어도 된다. |
 | 화면 밖 표시 | 메뉴바 Picky 아이콘의 오른쪽 아래에 안 읽은 개수를 숫자 배지로 표시한다(4.4). |
 | 완료 알림과의 관계 | 분리한다. Pickle 완료는 받은함에 자동으로 들어가지 않는다. `completion-router.ts`는 받은함을 모른다. |
+| 저장 위치 | Host가 유일한 writer다(4.2). primary가 다시 뜨는 동안에도 무인 작업의 실패가 들어와야 하고, 쓰는 쪽(primary, child, Task, 외부)과 읽는 쪽(앱, PWA, CLI)이 모두 Host를 거친다. |
+| 출처 검증 | 출처는 실행 환경이 발급한 `PICKY_CLI_CONTEXT`로만 믿는다. 세션 출처는 그 세션을 가진 daemon이 검증해 Host로 넘기고, 증명이 없는 호출은 외부(`cli`) 출처다(4.3). |
 | 진행 방식 | 이 문서로 먼저 합의하고, 구현은 별도 요청으로 한다. |
 
 ## 3. 무엇을 넣고 무엇을 넣지 않나
@@ -84,22 +86,31 @@ EOF
 
 알람(`agentd/src/features/alarms/`)과 같은 모양으로 만든다.
 
-- 새 feature slice `agentd/src/features/inbox/` (`schema.ts`, `handlers.ts`, `inbox-service.ts`)
-- primary daemon만 `<app support>/Core/inbox.json`을 쓴다. 메모리에서 먼저 바꾸고 임시 파일과 rename으로 한 번에 하나씩 쓴다.
+- Host 서비스로 둔다. 독 레이아웃(`agentd/src/host/dock-layout-*.ts`)처럼 순수 정책, 저장소, 프로토콜 파일로 나눈다. Pi SDK는 쓰지 않는다.
+- Host만 `<app support>/Host/` 아래 저장 파일을 쓴다. 형식(JSON 파일 또는 SQLite)은 7절에서 정한다. daemon과 앱은 프로토콜로만 바꾼다.
 - 항목 필드: `id`, `title`, `body`, `source { kind: "main" | "task" | "pickle" | "cron" | "cli", label?, sessionId?, taskId?, cronJobId? }`, `key?`, `important`, `createdAt`, `updatedAt`, `readAt?`
 - 상한 500개. 넘치면 읽은 항목 중 오래된 것부터 지운다. 읽은 항목은 30일 뒤 지운다. 안 읽은 항목은 자동으로 지우지 않는다.
-- 프로토콜: 명령 `addInboxItem`, `listInboxItems`, `markInboxItemRead`, `removeInboxItem`, 이벤트 `inboxUpdated`(전체 목록, 연결 직후 한 번과 변경마다), `inboxCommandResult`. Swift 쪽은 `Picky/Protocol/`에 대응 모델을 둔다.
+- 프로토콜: 명령 `addInboxItem`, `listInboxItems`, `getInboxItem`, `markInboxItemRead`, `removeInboxItem`, 이벤트 `inboxUpdated`, `inboxCommandResult`. `inboxUpdated`는 본문 없는 요약(제목, 출처, 시각, 읽음, 중요)만 담는다. 500개에 본문 16KB면 전체 목록이 최대 8MB라, 본문은 `getInboxItem`으로 열 때 가져온다. desktop-only로 막지 않아 PWA도 같은 목록과 읽음 상태를 쓴다. 메뉴바·사이드바 숫자는 앱이 요약에서 계산하고 따로 저장하지 않는다. Swift 쪽은 `Picky/Protocol/`에 대응 모델을 둔다.
 
 ### 4.3 출처 연결
 
-Pickle이 부른 항목에는 원본 세션 id가 붙어야 받은함에서 "Pickle 열기"로 돌아갈 수 있다. 지금 CLI는 자기가 어느 세션 안에서 불렸는지 모른다(`PICKY_AGENTD_SESSION_ID`는 daemon 프로세스의 환경이고 bash 도구에 전달되는지는 확인하지 않았다). 구현 첫 단계에서 둘 중 하나를 고른다.
+출처를 호출자가 스스로 적게 하면 아무 Pickle이나 "Picky"라고 적어 넣을 수 있다. 그래서 출처는 Picky 실행 환경이 세션에 발급하는 `PICKY_CLI_CONTEXT`로만 정한다. CLI는 이미 `readOptionalCliCallerContext`(`agentd/src/cli/caller-context.ts`)로 "세션 안이면 검증한다, 없으면 외부 호출자다"를 구분한다. 이 증명은 그 세션을 가진 daemon만 검증할 수 있으므로 흐름은 다음과 같다.
 
-1. Pickle의 bash 도구 환경에 세션 id를 넣고 CLI가 읽는다.
-2. CLI에 `--session <id>`를 두고 런타임 규칙이 넣게 한다.
+```mermaid
+flowchart LR
+  cli[picky inbox-add] --> host[Host]
+  host -->|callerContext 있음| owner[세션 주인 daemon<br/>primary 또는 child]
+  owner -->|검증한 출처를 붙여| host
+  host -->|callerContext 없음<br/>cli 출처로 기록| store[(받은함)]
+  host --> store
+```
 
-1이 모델 실수에 강하므로 우선 검토한다. 메인 에이전트는 기존 `--from-main` 플래그로 구분한다.
+- 증명이 있으면 Host가 명령을 세션 주인에게 보낸다(`agentd/src/host/command-routing.ts`의 caller 세션 규칙). 주인 daemon이 증명을 검증하고, `main` 또는 `pickle` 출처와 세션 id를 붙여 Host로 넘긴다. Pickle 완료가 `completion-links.ts`로 Host에 가는 것과 같은 모양이다.
+- 증명이 있는데 검증에 실패하면 받지 않는다. 증명 없이 들어온 호출은 `cli` 출처로 기록한다. 외부 호출의 `--source` 라벨은 호출자가 적은 이름이라 화면에서도 "명령줄 · 이름"으로만 보인다.
+- 메인 에이전트는 기존 `--from-main`처럼 증명의 세션이 메인 세션일 때만 `main`이 된다. 표시 이름은 사용자가 저장한 메인 에이전트 이름이다(기본값 Picky).
+- 크론 잡은 실행된 세션의 증명을 따른다. `--scope session` 잡은 그 세션의 출처가 되고, Picky 밖의 Pi 프로세스에서 돈 잡은 외부 출처다.
 
-Task는 메인 Picky가 백그라운드로 돌리는 작업이다(`agentd/src/application/main-task-service.ts`, RPC worker). Task worker가 부르면 `task` 출처와 Task id를 붙이고, 받은함의 "대화에서 보기"는 메인 대화에서 그 Task 블록 위치로 이동한다. worker 프로세스가 자기 Task id를 CLI에 어떻게 넘길지는 위의 1·2와 같은 방식으로 정한다. 메인 Picky 출처의 표시 이름은 사용자가 저장한 메인 에이전트 이름이다(기본값 Picky).
+Task는 메인 Picky가 백그라운드로 돌리는 작업이다(`agentd/src/application/main-task-service.ts`, RPC worker). worker 환경은 `PICKY_`로 시작하는 변수를 모두 지운다(`agentd/src/runtime/task/picky-task-runtime.ts`의 `taskWorkerEnvironment`). 그래서 worker가 CLI를 직접 부르면 외부 호출자로 보인다. 격리를 풀지 않고 Task는 결과 보고에 "받은함에 남기기"를 표시하고, primary의 Task 서비스가 `task` 출처와 Task id를 붙여 대신 넣는 쪽을 권한다. 이 방식이면 넣을지를 메인 Picky가 한 번 더 거른다. 받은함의 "대화에서 보기"는 메인 대화의 그 Task 블록으로 이동한다. worker의 Pi 프로세스에 `picky-cli-context` 확장이 실제로 실리는지는 구현 전에 확인한다.
 
 ### 4.4 화면
 
@@ -128,7 +139,7 @@ Task는 메인 Picky가 백그라운드로 돌리는 작업이다(`agentd/src/ap
 
 | 단계 | 내용 |
 | --- | --- |
-| 1 | inbox slice, `Core/inbox.json`, CLI 4개, 출처 연결, 속도 제한, Hub 페이지, 안 읽음 표시, `important` 배너, 런타임 규칙과 번들 스킬 설명 |
+| 1 | Host 받은함 서비스와 저장소, CLI 4개, 출처 연결, 속도 제한, Hub 페이지, 안 읽음 표시, `important` 배너, 런타임 규칙과 번들 스킬 설명 |
 | 2 | 폰 PWA에서 목록과 본문 읽기, 읽음 처리. `important`는 Web Push(사용자가 켠 경우만) |
 | 3 | 외부 서비스용 입구. 로컬 HTTP 엔드포인트(연결 파일의 토큰 필요)로 웹훅을 받는 방안 검토 |
 
@@ -136,6 +147,8 @@ Task는 메인 Picky가 백그라운드로 돌리는 작업이다(`agentd/src/ap
 
 ## 7. 열린 질문
 
-- **Picky가 꺼져 있을 때 CLI.** 사용자 범위 크론 잡은 Picky 밖의 Pi 프로세스에서도 돈다. Picky가 꺼져 있으면 `picky inbox-add`는 연결할 곳이 없다. 실패로 끝낼지, `Core/inbox-spool/`에 파일을 남기고 다음 시작 때 daemon이 가져갈지 정해야 한다. spool은 쓰는 쪽이 여럿이 되므로 파일 하나씩 만들고 daemon만 지우는 방식이어야 한다.
+- **Picky가 꺼져 있을 때 CLI.** 사용자 범위 크론 잡은 Picky 밖의 Pi 프로세스에서도 돈다. Picky가 꺼져 있으면 `picky inbox-add`는 연결할 곳이 없다. 실패로 끝낼지, `Host/inbox-spool/`에 파일을 남기고 다음 시작 때 Host가 가져갈지 정해야 한다. spool은 쓰는 쪽이 여럿이 되므로 파일 하나씩 만들고 Host만 지우는 방식이어야 한다. spool 항목은 증명을 검증할 주인이 없으므로 외부 출처로만 받는다.
+- **저장 형식.** JSON 파일 하나(알람과 같은 방식)와 Host가 소유하는 SQLite 파일 중에서 고른다. 받은함은 목록이 커지고, 안 읽음 필터·페이지·본문 따로 읽기가 필요해서 SQLite가 더 맞는다. Host의 다른 운영 데이터를 같은 DB로 모을지와 함께 정한다.
+- **알람의 Host 이전.** 알람은 지금 primary에 있다(`agentd/src/bootstrap.ts`의 `createAlarmService`). 모델 턴 없이 시계로만 울리므로 Pi SDK가 필요 없고, primary가 다시 뜨는 동안 울릴 시각을 놓칠 수 있다. 받은함보다 먼저 Host로 옮기고 받은함이 그 모양을 따르게 하는 순서를 권한다.
 - **크론 잡과의 연결.** 크론은 외부 확장(`@ryan_nookpi/pi-extension-cron`)이 돌린다. 1단계는 크론 프롬프트 안에서 에이전트가 3절 기준으로 `picky inbox-add`를 부르는 것으로 충분하다고 본다. 잡마다 "결과를 받은함에 남기기" 옵션을 두려면 그 확장을 바꿔야 한다.
 - **메인 에이전트에 알릴지.** 받은함에 쌓인 항목을 메인 Picky가 알고 "받은함에 확인할 게 2개 있어요"라고 말해 줄지. 편하지만 메인 대화가 시끄러워질 수 있어 1단계에서는 하지 않는 쪽을 권한다.

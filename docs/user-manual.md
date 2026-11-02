@@ -52,10 +52,11 @@ Hub behavior:
 
 ### 2.1 Sidebar pages
 
-The sidebar contains these eleven destinations:
+The sidebar contains these twelve destinations:
 
 - **Dashboard**: an update card when a new Picky version is ready, setup and shell-command status, **Your days with Picky** (the same daily streak and activity calendar as Statistics **Rhythm**, with a **View statistics** link), guide previews, Quick Start shortcuts, up to four recommended plugins (plugins you have not installed yet come first), and feedback entry points.
 - **Statistics**: four local tabs. **Rhythm** (the first tab) shows your daily streak and activity calendar, then hour-of-day patterns, work types, and per-Pickle records filtered by period (**Last 7 days** ends today) and project. **Badges** has 31 badges in two sections. **Picky** badges (12) count talking to Picky, days in a row you talk to it, voice and Quick Input requests, on-screen guides, spoken replies, finished Tasks, Pickles Picky handed work to, alarms, review comments, requests from your phone, and requests with screen context; most of them count only activity on this Mac since the update that added them. **Pickle** badges (19) come from your whole Pickle history. Each badge has bronze, silver, and gold medals with rising targets, and the tab shows your next goal. Click a badge to see what each medal takes and when you earned it. Medals you earned stay even if older history is no longer available, and badges earned before medals existed carry over as the medal whose target they met. **Pickle Hall of Fame** totals changed files, results, tool runs, and subagents, and lists the all-time leading Pickles, which you can open in the HUD. **AI usage** shows plan limits and the last 30 days of token usage, including the **Cache hit rate**: the share of input tokens read from the prompt cache, with cache read and write totals, a daily chart, and a rate per model. Models that never use the cache show —, and usage recorded before 0.19.8 is left out of the rate because it does not separate cache reads from writes. Automatic work classification is optional and is controlled in **Hub → Settings → Notifications, permissions, and privacy**.
+- **Inbox**: items Picky and your Pickles left for you, most of them scheduled to arrive later. See [2.9](#29-inbox).
 
 Long work-history and model-usage tables scroll within their own area. Scroll inside a table to reach later rows; wide tables also scroll horizontally. Filtering, row order, and text selection are unchanged.
 
@@ -178,6 +179,22 @@ The controls at the bottom of the sidebar are always available:
 - **Light/Dark icons**: select and persist Hub's appearance.
 
 The installed Picky version and build number appear below these controls.
+
+### 2.9 Inbox
+
+The Inbox (우편함) is where Picky and your Pickles leave things you asked to hear about again. Most items are scheduled: ask "tell me the follow-ups after next Tuesday's release" or "remind me about this next week", and the agent writes down what to do while it still has the context, then sets when the item arrives. At that time the item arrives on Picky's own clock, even if the Pickle that wrote it is asleep. You can also ask for a result to be put in the inbox right away, such as a write-up to read later. When an agent finishes with work that has to wait, it may offer once to schedule an item; it only adds one if you agree.
+
+The page has three tabs:
+
+- **Scheduled**: items that have not arrived yet, soonest first. Open one to read it early, **Receive now** to bring it in, or **Change time** to move it.
+- **Remaining** (shown first): arrived items you have not marked handled. New ones have a blue dot. Opening an item does not finish it; choose **Handled** when you are done, or **Remind me again** to send it back to the schedule, for example when a release slipped.
+- **Handled**: kept until you delete them. **Back to remaining** returns one.
+
+Below an item, type in **Continue with …** to answer whoever left it: the Pickle that wrote it if it is still in the dock, otherwise Picky. The agent reads the item itself, so you can just write "the release is out, go ahead". The link button copies a `picky://inbox/…` link; paste it into any conversation and the agent reads that item. Delete shows **Undo** for a few seconds.
+
+The menu bar icon and the **Inbox** row in the sidebar show how many new items arrived. **Arrival notices** at the top of the page turns the short notice in the dock on or off; the counts stay either way. Attachments are copies kept by Picky, so they stay even if the original file moves. Items stay until you delete them; when the inbox nears its limit (2,000 items or 2 GB of attachments) the page suggests deleting handled ones.
+
+Scripts and scheduled jobs can add items too: `picky inbox-add "Weekly report" --at "2026-11-10 09:00" --body-file report.md`. See `picky inbox-add --help` for the options.
 
 ## 3. Global shortcuts
 

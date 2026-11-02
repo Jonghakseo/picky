@@ -69,6 +69,13 @@ describe("readPickyUserGuide", () => {
     expect(tool.description).toContain(PICKY_USER_GUIDE_SECTIONS[0]);
     expect(tool.description).toContain(PICKY_USER_GUIDE_SECTIONS.at(-1));
   });
+
+  it("sends a request to connect GitHub to the Integrations page instead of running the sign-in", () => {
+    const tool = createReadPickyUserGuideTool();
+
+    expect(tool.description).toContain("`picky://hub/integrations`");
+    expect(tool.description).toMatch(/connect GitHub[^]*Integrations[^]*do not run the sign-in yourself/);
+  });
 });
 
 async function writeTempGuide(content: string): Promise<string> {

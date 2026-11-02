@@ -904,7 +904,8 @@
       "surface": "app",
       "upstreams": [
         {
-          "repo": "trycua/cua"
+          "repo": "trycua/cua",
+          "tagPrefix": "cua-driver-rs-v"
         }
       ],
       "version": "0.38.0",

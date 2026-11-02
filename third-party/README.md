@@ -12,6 +12,11 @@
 
 Development-only npm packages (`devDependencies`, the website, the backend's tooling) are left to Renovate and need no entry, unless they ship inside the app the way the phone web app's libraries do.
 
+## Following upstream
+
+- Security: Dependabot alerts are on for the repository, and `renovate.json` opens a `security` PR for each fix right away (`vulnerabilityAlerts`, plus OSV). Versions recorded in `PROVENANCE` files and fetch scripts are tracked by Renovate custom managers; they wait for approval on the Dependency Dashboard (label `third-party-manual`) because a bump means re-copying files.
+- Features: a project-scoped Pi cron job runs `weekly-review.md` every Sunday at 14:00 KST. `scripts/third-party-upstream-report.mjs` lists upstream releases, npm versions, and commits since the last review (an upstream's optional `tagPrefix` filters releases of monorepos), and the agent files a `third-party-review` issue plus a Picky inbox item with what Picky could adopt.
+
 ## Kinds
 
 | `kind` | Meaning | What following upstream looks like |
@@ -29,7 +34,7 @@ Development-only npm packages (`devDependencies`, the website, the backend's too
 | `id`, `name` | Kebab-case id, readable name |
 | `owner` | `first-party` for Jonghak Seo's own `pi-extension` packages, otherwise `third-party` |
 | `surface` | Where it runs: `app`, `pwa`, `backend`, `dev`, or `reference` |
-| `upstreams` | GitHub `repo` (owner/name) and optional `npm` name per upstream; grouped entries list several |
+| `upstreams` | GitHub `repo` (owner/name), optional `npm` name, and optional release `tagPrefix` per upstream; grouped entries list several |
 | `version` | Pinned version or commit; `null` when an entry groups several versions or none was recorded |
 | `pins` | Files that record the version, each with the exact text it must still contain (omit `contains` to check only that the file exists) |
 | `packages` | Manifest names this entry covers: `npm:<name>` or `swiftpm:<identity>` |

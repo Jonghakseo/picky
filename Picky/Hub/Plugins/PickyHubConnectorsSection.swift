@@ -14,6 +14,8 @@ import SwiftUI
 
 struct PickyHubConnectorsSection: View {
     @ObservedObject var model: PickyHubConnectorsViewModel
+    /// The GitHub card's state. It sits in the same grid, but the Host keeps it apart from the daemon's connectors.
+    @ObservedObject var github: PickyGithubConnectorStore
     /// Puts an example request in the main agent's conversation field. Nothing is sent.
     var onUseExample: (String) -> Void = { _ in }
     /// Opens the add-server dialog of the MCP servers below.
@@ -42,13 +44,17 @@ struct PickyHubConnectorsSection: View {
 
             if !model.hasLoaded, model.loadError == nil {
                 PickyHubLoadingRow(message: "hub.connectors.loading")
-            } else if model.hasLoaded, model.loadError == nil || !model.connectors.isEmpty {
+            } else if model.hasLoaded {
+                // GitHub does not depend on the daemon's connector list, so its card stays when that list failed to load.
                 PickyHubConnectorCardGrid(
-                    cards: PickyConnectorID.allCases.map { .init(id: $0, presentation: model.presentation(for: $0)) },
+                    cards: model.loadError == nil || !model.connectors.isEmpty
+                        ? PickyConnectorID.allCases.map { .init(id: $0, presentation: model.presentation(for: $0)) }
+                        : [],
                     columnCount: columnCount,
                     onAction: perform,
                     onGmailConfirmation: { isOn in Task { await model.setGmailConfirmation(isOn) } },
-                    onExample: onUseExample
+                    onExample: onUseExample,
+                    trailing: AnyView(PickyHubGithubCard(store: github))
                 )
             }
 
@@ -66,7 +72,7 @@ struct PickyHubConnectorsSection: View {
             maximum: 2,
             minimumCardWidth: PickyHubTheme.Layout.cardMinWidth * fontScale,
             spacing: PickyHubTheme.Spacing.field,
-            itemCount: PickyConnectorID.allCases.count
+            itemCount: PickyConnectorID.allCases.count + 1 // the GitHub card
         )
     }
 
@@ -160,6 +166,8 @@ struct PickyHubConnectorCardGrid: View {
     let onAction: (PickyConnectorCardPresentation.Action, PickyConnectorID) -> Void
     var onGmailConfirmation: (Bool) -> Void = { _ in }
     var onExample: (String) -> Void = { _ in }
+    /// A card that is not one of the daemon's connectors, drawn after the others.
+    var trailing: AnyView? = nil
 
     var body: some View {
         LazyVGrid(
@@ -176,6 +184,7 @@ struct PickyHubConnectorCardGrid: View {
                     onExample: onExample
                 )
             }
+            if let trailing { trailing }
         }
     }
 }

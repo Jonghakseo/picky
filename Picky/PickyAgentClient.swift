@@ -700,6 +700,9 @@ private extension PickyEventEnvelope {
             case .arrived(let item): return "type=inboxItemArrived id=\(id) item=\(item.id) state=\(item.state.rawValue)"
             case .commandResult(let result): return "type=inboxCommandResult id=\(id) command=\(result.commandId) item=\(result.item?.id ?? "none")"
             }
+        case .githubConnectorUpdated(let update):
+            // The one-time login code stays out of the log.
+            return "type=githubConnectorUpdated id=\(id) revision=\(update.revision) state=\(update.state.rawValue) watching=\(update.watching ? 1 : 0)"
         case .repositoryResult(let part):
             // The body is a slice of a git document (file text, diffs); the log keeps its size only.
             return "type=repositoryResult id=\(id) command=\(part.commandId) part=\(part.part) final=\(part.final ? 1 : 0) bytes=\(part.body.utf8.count)"

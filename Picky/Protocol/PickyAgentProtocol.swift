@@ -148,7 +148,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
     /// Dock layout and Pickle folder commands, answered by the Host itself (PickyDockLayoutProtocol.swift, PickyPickleFoldersProtocol.swift); `sessionId`, `groupId`, `name`, `sessionIds`, `cwd` are shared.
     var layout: PickyDockLayout?, expandAllGroups: Bool?, legacyManualOrder: [String]?, appendOrder: [String]?
     var feedbackId: String? // `completeFeedbackSubmission`: the outbox job that stores the report (PickyFeedbackProtocol.swift); set after init
-    var memberSessionIds: [String]?, colorRaw: Int?, isCollapsed: Bool?, destination: PickyDockSessionDestination?, placement: PickyDockPlacement?, pinned: [String]?, recent: [String]?, cwds: [String]?, query: PickyRepositoryQuery?, fingerprintOnly: Bool?, commandId: String?, done: Bool?, deliverAt: String?, now: Bool? // `done`, `deliverAt` (ISO), `now`: the inbox commands, which name their item in `itemId` (PickyInboxProtocol.swift); `queryRepository`, `cancelRepositoryQuery`, `runRepositoryRemote` (PickyRepositoryProtocol.swift); `cwd` is the folder asked about
+    var memberSessionIds: [String]?, colorRaw: Int?, isCollapsed: Bool?, destination: PickyDockSessionDestination?, placement: PickyDockPlacement?, pinned: [String]?, recent: [String]?, cwds: [String]?, query: PickyRepositoryQuery?, fingerprintOnly: Bool?, commandId: String?, done: Bool?, deliverAt: String?, now: Bool?, refresh: Bool? // `refresh`: `githubStatus` looks at `gh` again first (PickyGithubProtocol.swift); `done`, `deliverAt` (ISO), `now`: the inbox commands, which name their item in `itemId` (PickyInboxProtocol.swift); `queryRepository`, `cancelRepositoryQuery`, `runRepositoryRemote` (PickyRepositoryProtocol.swift); `cwd` is the folder asked about
 
     init(
         id: String = "cmd-\(UUID().uuidString)",
@@ -404,7 +404,7 @@ enum PickyCommandType: String, Codable, Equatable {
     case setDisabledBuiltinTools, setMainAgentTTSEnabled
     case getCoreSettings, seedCoreSettings, updateCoreSettings
     case seedDockLayout, createDockGroup, renameDockGroup, setDockGroupColor, setDockGroupCollapsedDefault, removeDockGroup, addDockGroupMembers, removeDockGroupMembers, moveDockSession, moveDockGroup // Host-handled
-    case seedPickleFolders, recordPickleFolder, removeRecentPickleFolder, forgetFrequentPickleFolder, pinPickleFolder, unpinPickleFolder, reorderPinnedPickleFolders, queryRepository, cancelRepositoryQuery, runRepositoryRemote, getInboxItem, markInboxItemOpened, setInboxItemDone, rescheduleInboxItem, removeInboxItem // Host-handled
+    case seedPickleFolders, recordPickleFolder, removeRecentPickleFolder, forgetFrequentPickleFolder, pinPickleFolder, unpinPickleFolder, reorderPinnedPickleFolders, queryRepository, cancelRepositoryQuery, runRepositoryRemote, getInboxItem, markInboxItemOpened, setInboxItemDone, rescheduleInboxItem, removeInboxItem, githubStatus, githubInstall, githubCancelInstall, githubLogin, githubCancelLogin, githubAddScopes, githubSetWatching // Host-handled (the GitHub commands: PickyGithubProtocol.swift)
     case installPackage
     case removePackage
     case checkPackageUpdates
@@ -506,7 +506,7 @@ nonisolated enum PickyEvent: Equatable {
     case pushToTalkControlRequested(PickyPushToTalkControlRequest), feedbackSubmissionRequested(PickyFeedbackSubmissionRequest)
     case pickySettingsRequested(PickySettingsRequest), deviceControlRequested(PickyDeviceControlRequestedEvent), deviceControlSignal(PickyDeviceControlSignal)
     case coreSettingsSnapshot(PickyCoreSettingsSnapshot)
-    case dockLayoutSnapshot(PickyDockLayoutSnapshot), pickleFoldersSnapshot(PickyPickleFoldersSnapshot), sessionProjectionRemoved(sessionId: String), repositoryResult(PickyRepositoryResultEvent), repositoryRemoteResult(PickyRepositoryRemoteResultEvent), inbox(PickyInboxEvent) // the Host's: to a client that registered `dockLayout` / `pickleFolders` / `inbox` (`repositoryResult`: one part of an answer; `repositoryRemoteResult`: the end of a push or pull; both to the client that asked); to a client with a projection view when another client deleted a session
+    case dockLayoutSnapshot(PickyDockLayoutSnapshot), pickleFoldersSnapshot(PickyPickleFoldersSnapshot), sessionProjectionRemoved(sessionId: String), repositoryResult(PickyRepositoryResultEvent), repositoryRemoteResult(PickyRepositoryRemoteResultEvent), inbox(PickyInboxEvent), githubConnectorUpdated(PickyGithubConnectorUpdate) // the Host's: to a client that registered `dockLayout` / `pickleFolders` / `inbox` (`repositoryResult`: one part of an answer; `repositoryRemoteResult`: the end of a push or pull; both to the client that asked); to a client with a projection view when another client deleted a session
     /// `picky-debug` asked the app to take a snapshot or inject an input. The
     /// `debugAppResult` / `debugTrace` replies go to the CLI socket, not here.
     case debugAppRequested(PickyDebugAppRequest)
@@ -708,7 +708,7 @@ nonisolated enum PickyEvent: Equatable {
         case "repositoryRemoteResult": return .repositoryRemoteResult(try PickyRepositoryRemoteResultEvent(from: decoder))
         case "sessionProjectionRemoved": return .sessionProjectionRemoved(sessionId: try PickySessionProjectionRemovedPayload(from: decoder).sessionId)
         case "debugAppRequested": return .debugAppRequested(try PickyDebugAppRequest(from: decoder))
-        default: return try PickyInboxEventDecoding.decodeIfInbox(type: type, from: decoder) // the inbox events; nil for any other type
+        default: return try PickyGithubEventDecoding.decodeIfGithub(type: type, from: decoder) ?? PickyInboxEventDecoding.decodeIfInbox(type: type, from: decoder) // the GitHub card state, then the inbox events; nil for any other type
         }
     }
 }

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { defaultPickyAppSupportDir } from "../../platform/app-support-dir.js";
+import { openRemoteDebuggingSetupIfOff, REMOTE_DEBUGGING_PAGE } from "./remote-debugging-setup.js";
 
 /**
  * Picky's bundled Google chrome-devtools-mcp (docs/device-control-design.md 8.10): its daemon, the switches Picky
@@ -155,11 +156,32 @@ export function daemonHasPickysSwitches(statusOutput: string): boolean {
   }
 }
 
-/** What to tell the caller when Chrome cannot be reached. `detail` is the engine's own last line, when there is one. */
-export function chromeConnectGuidance(detail?: string): string {
-  return `Picky could not connect to Chrome${detail ? ` (${detail})` : ""}. `
-    + "Chrome 144 or later must be running with remote debugging on: open chrome://inspect/#remote-debugging and turn it on, then press Allow when Chrome asks. "
+/**
+ * What to tell the caller when Chrome cannot be reached. `detail` is the engine's own last line, when there is one.
+ * `setup` is what openRemoteDebuggingSetupIfOff found: when the toggle is off, the setting page is open in Chrome
+ * (now or by a recent attempt), so the guidance says so instead of asking anyone to open it.
+ */
+export function chromeConnectGuidance(detail?: string, setup?: { opened: boolean }): string {
+  const head = `Picky could not connect to Chrome${detail ? ` (${detail})` : ""}. `;
+  if (setup) {
+    return head
+      + `Remote debugging is off in Chrome. ${setup.opened ? "Picky opened" : "Picky already opened"} ${REMOTE_DEBUGGING_PAGE} in Chrome: `
+      + "ask the user to turn on remote debugging there, then run the command again and have the user press Allow when Chrome asks.";
+  }
+  return head
+    + `Chrome 144 or later must be running with remote debugging on: open ${REMOTE_DEBUGGING_PAGE} and turn it on, then press Allow when Chrome asks. `
     + "If Chrome is not running, open it with picky device run --stdin and {\"steps\":[{\"op\":\"open\",\"app\":\"com.google.Chrome\"}]}, then run the command again.";
+}
+
+/** chromeConnectGuidance after opening Chrome's remote debugging page when Chrome's own setting says it is off. */
+export async function chromeConnectFailureGuidance(detail?: string): Promise<string> {
+  let setup: { opened: boolean } | undefined;
+  try {
+    setup = await openRemoteDebuggingSetupIfOff();
+  } catch {
+    setup = undefined;
+  }
+  return chromeConnectGuidance(detail, setup);
 }
 
 /** True when a failed engine command says it could not reach Chrome (BrowserManager.js: "Could not connect to Chrome"). */
@@ -184,7 +206,7 @@ export async function ensureDaemon(): Promise<{ started: boolean }> {
   // Another agent may have started it between our status and our start.
   const again = await runEngine(["status"], { inherit: false });
   if (isRunning(again.stdout) && daemonHasPickysSwitches(again.stdout)) return { started: true };
-  throw new ChromeEngineError(chromeConnectGuidance((started.stderr || started.stdout).trim().split("\n").pop() || "no answer"));
+  throw new ChromeEngineError(await chromeConnectFailureGuidance((started.stderr || started.stdout).trim().split("\n").pop() || "no answer"));
 }
 
 /**

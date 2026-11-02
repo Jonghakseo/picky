@@ -1,6 +1,6 @@
 import { isAbsolute, resolve as resolvePath } from "node:path";
 import {
-  CHROME_BUNDLE_ID, CHROME_COMMANDS, chromeConnectGuidance, ChromeEngineError, DAEMON_COMMANDS, ensureDaemon, isChromeConnectFailure,
+  CHROME_BUNDLE_ID, CHROME_COMMANDS, chromeConnectFailureGuidance, ChromeEngineError, DAEMON_COMMANDS, ensureDaemon, isChromeConnectFailure,
   pickyDaemonRunning, runEngine, stopForeignDaemon, UPLOAD_COMMAND,
 } from "../features/chrome/engine.js";
 import { DEVICE_CONTROL_MAX_TITLE_LENGTH } from "../features/device-control/schema.js";
@@ -484,7 +484,7 @@ async function runEngineCommand(plan: ChromePlan): Promise<void> {
       + "and the command may not have run in your Chrome. Run list_pages, then the command again if it is still needed.", "stopped",
     );
   }
-  if (isChromeConnectFailure(answer)) throw new ChromeCommandError(chromeConnectGuidance(), "stopped");
+  if (isChromeConnectFailure(answer)) throw new ChromeCommandError(await chromeConnectFailureGuidance(), "stopped");
   if (answer.code !== 0 && DAEMON_TIMEOUT.test(answer.stderr)) throw new ChromeCommandError(daemonTimeoutGuidance(), "stopped");
   const limited = limitTabs(answer.stdout, {
     ...(plan.query !== undefined ? { query: plan.query } : {}),

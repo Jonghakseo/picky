@@ -171,7 +171,7 @@ The **Accounts and agents** group starts with **Connected accounts**, the Pi OAu
 
 The controls at the bottom of the sidebar are always available:
 
-- **Check for updates**: runs the same action as the button in **Settings → General → New version**. Once Picky knows of a newer version the button reads **Install Update**, and after the download **Update and Restart**; Picky asks before restarting when a download finishes. Hidden in builds without automatic updates (Alpha), and dimmed while a check or download is in progress.
+- **Check for updates**: runs the same action as the button in **Settings → General → New version**. Once Picky knows of a newer version the button reads **Install Update**, and after the download **Update and Restart**; Picky asks before restarting when a download finishes. Hidden in builds without automatic updates (Alpha), and dimmed while a check or download is in progress. The button also reports its own check: **Checking…** with a spinner, then **Up to date** for a few seconds, or **Check failed · Try again** (pressing it checks again).
 - **Dock**: with one connected display, toggles that display's HUD dock. With multiple displays, opens a picker with a visibility checkbox for every connected display. Each choice persists independently; opening a Pickle from a notification restores the required dock.
 - **Send feedback (bug glyph)**: opens a feedback dialog from any Hub page. It supports Bug, Idea, or Other; text; up to 5 attachments (100 MB each, 250 MB total); and optional masked diagnostics. **Send** saves the feedback and copies of its attachments on this Mac, then closes the dialog; Picky collects diagnostics and sends it in the background, and resumes queued feedback after a restart. Feedback that fails, or whose delivery Slack did not confirm, stays listed at the top of the dialog with **Retry** or **Send again** and **Discard**, and a dot appears on the bug glyph. **Send again** may post the same feedback twice. If feedback is unavailable in the build/environment, sending is disabled.
 - **Quit**: asks for confirmation before terminating Picky. When saved settings require a fresh process, this becomes **Restart**.
@@ -967,7 +967,7 @@ Hub Settings is one scrollable page with jump links for seven groups. The links 
 | Appearance | Light or Dark | Also available from the sidebar footer. |
 | App text size | 90%–130% | Changes Hub controls and text. **Report text size** and **Terminal text size** are separate. |
 | Update channel | Stable or Beta | Kept for settings-file compatibility. The installed app bundle determines which updates are eligible, so this setting does not move an installed app between release channels. |
-| Check for updates automatically / Check now | Toggle / button | Checks every 4 hours for a newer version. Checking only reads the version list; nothing is downloaded until you choose **Update**. |
+| Check for updates automatically / Check now | Toggle / button | Checks every 4 hours for a newer version. Checking only reads the version list; nothing is downloaded until you choose **Update**. The result of a check appears beside the button (see 13.8). |
 
 #### Connected accounts (Accounts and agents)
 
@@ -1303,7 +1303,7 @@ Each row says what the permission is for and shows **Allowed** or **Not allowed*
 | --- | --- |
 | Update channel | Stable or Beta. This legacy saved preference does not change the installed build's release channel or update eligibility. Install the matching release artifact to move between Stable, Beta, or Alpha. |
 | Check for updates automatically | Checks every 4 hours. The check only reads the available version; it never downloads. |
-| Check now | **Check for updates** runs a manual check. |
+| Check now | **Check for updates** runs a manual check, and the result appears beside the button: **Checking…**, **Up to date** with the installed version, **Couldn't check for updates** (the button becomes **Try again**), or the newer version that is available. Otherwise it shows when Picky last checked. |
 
 When a newer version exists, the Dashboard shows it under the greeting. **Update** checks again and downloads the newest version available at that moment, so a release published after the notice appeared is the one you get. The download is reported on the card; when it finishes, Picky asks before restarting if any Pickle is still responding or has a question waiting for your answer. Restarting stops those responses and cancels those questions, and conversations are kept. If you choose **Later**, the card stays hidden for that version.
 

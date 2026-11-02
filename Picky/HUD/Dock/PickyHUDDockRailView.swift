@@ -132,6 +132,7 @@ struct PickyHUDDockRailView: View {
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
     @Environment(\.pickyAppFontScale) var fontScale
     @Environment(\.pickyDockAlarm) var dockAlarm
+    @Environment(\.pickyDockMail) var dockMail
 
     /// macOS Dock-style pull-out. While dragging a row or group clearly away
     /// from the dock on the cross axis, a release archives the Pickle (after a
@@ -324,7 +325,7 @@ struct PickyHUDDockRailView: View {
     private var horizontalCellSide: CGFloat { metrics.horizontalCompactCellSide(fontScale: fontScale) }
 
     var resolvedHorizontalPreviewTarget: PickyHUDDockPreviewTarget {
-        PickyHUDDockPreviewTargetPolicy.resolve(isDockHovered: isDockHovered, hasAlarm: dockAlarm != nil,
+        PickyHUDDockPreviewTargetPolicy.resolve(isDockHovered: isDockHovered, hasAlarm: dockAlarm != nil, hasMail: dockMail != nil,
                                                 activeSessionID: activeSessionID, hovered: expansion.previewTarget)
     }
 
@@ -343,7 +344,7 @@ struct PickyHUDDockRailView: View {
         // A key HUD window is not a dock interaction. Holding on window
         // activation would keep the rail open after the pointer leaves it.
         (isExpansionPinned && orientation == .vertical)
-            || (orientation == .horizontal && dockAlarm != nil)
+            || (orientation == .horizontal && (dockAlarm != nil || dockMail != nil))
             || activeSessionID != nil || isCommandShortcutHintVisible
             || isRecentPickleFolderPickerPresented || isArchivePresented || isMenuTracking
             || isHandleDragging || draggingSessionID != nil || draggingGroupID != nil
@@ -351,7 +352,7 @@ struct PickyHUDDockRailView: View {
     }
 
     private func updateExpansion() {
-        let hasPreview = orientation == .vertical || expansion.previewTarget != nil || activeSessionID != nil || dockAlarm != nil
+        let hasPreview = orientation == .vertical || expansion.previewTarget != nil || activeSessionID != nil || dockAlarm != nil || dockMail != nil
         expansion.update(pointerInside: isDockHovered && hasPreview, heldOpen: holdsExpansion && hasPreview)
     }
 
@@ -365,7 +366,7 @@ struct PickyHUDDockRailView: View {
             activeSessionIDs: activeSessionIDSet,
             dockSide: dockSide,
             metrics: metrics,
-            fontScale: fontScale, hasAlarm: dockAlarm != nil
+            fontScale: fontScale, hasAlarm: dockAlarm != nil, hasMail: dockMail != nil
         )
     }
 
@@ -382,7 +383,7 @@ struct PickyHUDDockRailView: View {
                 dockSide: dockSide,
                 metrics: metrics,
                 hasDockAddUtility: !projection.items.isEmpty,
-                fontScale: fontScale, hasAlarm: dockAlarm != nil
+                fontScale: fontScale, hasAlarm: dockAlarm != nil, hasMail: dockMail != nil
             )
         )
     }
@@ -392,8 +393,8 @@ struct PickyHUDDockRailView: View {
     }
 
     private var railContent: some View {
-        PickyHUDDockAlarmLead(presentation: dockAlarm, orientation: orientation, metrics: metrics, cellSide: horizontalCellSide,
-                              crossSize: railCrossSize, onCellHover: { horizontalHover(.alarm, inside: $0) }) { listContent }
+        PickyHUDDockNoticeLead(orientation: orientation, metrics: metrics, cellSide: horizontalCellSide, crossSize: railCrossSize,
+                               onCellHover: { horizontalHover($0, inside: $1) }) { listContent }
     }
 
     @ViewBuilder

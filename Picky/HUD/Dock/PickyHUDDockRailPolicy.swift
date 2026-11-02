@@ -88,7 +88,8 @@ enum PickyHUDDockRailLayoutPolicy {
         dockSide: PickyHUDDockSide,
         metrics: PickyHUDDockMetrics,
         fontScale: CGFloat = PickyAppFontScaleStore.staticCGScale,
-        hasAlarm: Bool = false
+        hasAlarm: Bool = false,
+        hasMail: Bool = false
     ) -> CGFloat {
         let list = listLength(
             projection: projection,
@@ -102,7 +103,8 @@ enum PickyHUDDockRailLayoutPolicy {
             metrics: metrics,
             hasDockAddUtility: !projection.items.isEmpty,
             fontScale: fontScale,
-            hasAlarm: hasAlarm
+            hasAlarm: hasAlarm,
+            hasMail: hasMail
         )
     }
 
@@ -120,16 +122,19 @@ enum PickyHUDDockRailLayoutPolicy {
     /// rail axis: stacked in a compact vertical rail, side by side horizontally.
     /// An empty dock moves its `+` into the list, leaving only archive here.
     /// A ringing or missed alarm is chrome too: it sits before the list and
-    /// never scrolls away with it.
+    /// never scrolls away with it, and neither does the arrival notice of the
+    /// mailbox, which sits under the alarm.
     static func fixedChromeLength(
         dockSide: PickyHUDDockSide,
         metrics: PickyHUDDockMetrics,
         hasDockAddUtility: Bool,
         fontScale: CGFloat = PickyAppFontScaleStore.staticCGScale,
-        hasAlarm: Bool = false
+        hasAlarm: Bool = false,
+        hasMail: Bool = false
     ) -> CGFloat {
         let alarm = hasAlarm ? PickyHUDDockAlarmLayout.length(dockSide: dockSide, metrics: metrics, fontScale: fontScale) : 0
-        return alarm + chromeLength(dockSide: dockSide, metrics: metrics, hasDockAddUtility: hasDockAddUtility, fontScale: fontScale)
+        let mail = hasMail ? PickyHUDDockMailLayout.length(dockSide: dockSide, metrics: metrics, fontScale: fontScale) : 0
+        return alarm + mail + chromeLength(dockSide: dockSide, metrics: metrics, hasDockAddUtility: hasDockAddUtility, fontScale: fontScale)
     }
 
     private static func chromeLength(

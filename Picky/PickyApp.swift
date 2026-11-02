@@ -546,6 +546,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             startHubLinkedStores(hubWindowController: hubWindowController)
             wireDaemonHealth()
             hudOverlayManager.attachAlarms(companionManager.alarms)
+            attachInboxArrivalNotices()
         }
         companionManager.start()
         // Setup can resume, but launch never replays an unfinished request.
@@ -1137,6 +1138,31 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+extension CompanionAppDelegate {
+    /// Arrivals show in the docks, or as a macOS banner while no dock is on screen (docs/inbox-plan.md 4.4).
+    fileprivate func attachInboxArrivalNotices() {
+        let identity = mainAgentIdentity
+        let banners = PickySystemNotificationCenter()
+        hudOverlayManager.attachInbox(
+            arrivals: inboxStore.arrivals.eraseToAnyPublisher(),
+            isEnabled: { [settingsStore] in settingsStore.load().inbox.arrivalNotices },
+            sourceLabel: { PickyHubInboxPresentation.sourceLabel($0, mainAgentName: identity.displayName) },
+            postBanner: { banner in
+                banners.deliver(
+                    title: banner.title, subtitle: banner.subtitle, body: banner.body,
+                    identifier: banner.identifier, playsSound: false
+                )
+            },
+            openItem: { [weak self] in self?.openInboxItem(id: $0) }
+        )
+    }
+
+    /// The same destination as `picky://inbox/<id>`.
+    fileprivate func openInboxItem(id: String) {
+        statusItemController?.present(deepLink: PickyDeepLink(tab: .hub(.inbox), inboxItemID: id))
+    }
+}
+
 extension CompanionAppDelegate: UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
@@ -1153,6 +1179,15 @@ extension CompanionAppDelegate: UNUserNotificationCenterDelegate {
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
+        // An inbox arrival banner opens its item in the Hub; the session routing below is for Pickles.
+        if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+           let itemID = PickyInboxArrivalBanner.itemID(fromIdentifier: response.notification.request.identifier) {
+            Task { @MainActor [weak self] in
+                self?.openInboxItem(id: itemID)
+                completionHandler()
+            }
+            return
+        }
         guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
               let notificationResponse = appActivationRouter.recordNotificationResponse(
                 identifier: response.notification.request.identifier

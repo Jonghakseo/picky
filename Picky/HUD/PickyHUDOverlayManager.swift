@@ -62,6 +62,9 @@ final class PickyHUDOverlayManager {
     private var daemonHealthCancellable: AnyCancellable?
     private var daemonHealthStore: PickyDaemonHealthStore?
     private var onShowDaemonHealthDetails: (() -> Void)?
+    /// The mailbox's arrival notice every display's dock shows; the presenter set by `attachInbox` writes it.
+    let dockMailState = PickyHUDDockMailState()
+    var inboxArrivalNotices: PickyInboxArrivalNoticePresenter?
     lazy var noticePanels = PickyHUDNoticePanelsController(environment: .init(
         makeHostingView: { [weak self] content in
             guard let self else { return NSView() }
@@ -248,7 +251,8 @@ final class PickyHUDOverlayManager {
             dockSide: dockSide,
             metrics: metrics,
             fontScale: fontScaleStore.cgValue,
-            hasAlarm: noticePanels.dockAlarmState.isActive
+            hasAlarm: noticePanels.dockAlarmState.isActive,
+            hasMail: dockMailState.isActive
         )
         return PickyHUDDockOverflowPolicy.layout(
             contentLength: contentLength,
@@ -261,7 +265,8 @@ final class PickyHUDOverlayManager {
                 dockSide: dockSide,
                 metrics: metrics,
                 hasDockAddUtility: !projection.items.isEmpty,
-                hasAlarm: noticePanels.dockAlarmState.isActive
+                hasAlarm: noticePanels.dockAlarmState.isActive,
+                hasMail: dockMailState.isActive
             )
         ).railLength
     }
@@ -630,7 +635,12 @@ final class PickyHUDOverlayManager {
             .environment(\.pickyCronScheduleStore, cronScheduleStore)
             .modifier(PickyPreferredColorSchemeModifier(store: appearanceStore))
         let dockAlarmState = noticePanels.dockAlarmState
-        let scaledHudRoot = PickyAppFontScaleRoot(store: fontScaleStore) { PickyHUDDockAlarmEnvironment(state: dockAlarmState) { hudRoot } }
+        let dockMailState = dockMailState
+        let scaledHudRoot = PickyAppFontScaleRoot(store: fontScaleStore) {
+            PickyHUDDockAlarmEnvironment(state: dockAlarmState) {
+                PickyHUDDockMailEnvironment(state: dockMailState) { hudRoot }
+            }
+        }
         let hostingView = NSHostingView(rootView: LocalizedHostingRoot { scaledHudRoot })
         hostingView.frame = NSRect(x: 0, y: 0, width: initialPanelWidth, height: collapsedHeight)
         hostingView.autoresizingMask = [.width, .height]

@@ -52362,6 +52362,57 @@
         }
       },
       "comment" : "Inbox item metadata: how many times a later post replaced this item."
+    },
+    "inbox.dock.detail" : {
+      "comment" : "Second line of the dock's arrival notice: where the new inbox item came from (%1$@ is its source label).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inbox · %1$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "우편 · %1$@"
+          }
+        }
+      }
+    },
+    "inbox.dock.accessibility" : {
+      "comment" : "Accessibility label of the dock's arrival notice (%1$@ is the item title).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New inbox item, %1$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 우편, %1$@"
+          }
+        }
+      }
+    },
+    "inbox.dock.open" : {
+      "comment" : "Button on the dock's arrival notice that opens the item in the inbox.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "열기"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

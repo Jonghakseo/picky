@@ -16,6 +16,7 @@ import {
   type ReviewerVerdict,
   type ThreadDetail,
 } from "./pr-types.js";
+import { ciJobUrl, githubWebUrl } from "./web-url.js";
 
 /**
  * The GraphQL the watch and the popover read (docs/github-connector-plan.md 5.7). Up to `MAX_BATCH` pull requests share one
@@ -41,7 +42,7 @@ fragment RepoFields on Repository {
   autoMergeAllowed mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed viewerDefaultMergeMethod deleteBranchOnMerge viewerPermission
 }
 fragment PrFields on PullRequest {
-  number state isDraft title url headRefOid headRefName baseRefName reviewDecision mergeStateStatus
+  number state isDraft title url author { login } headRefOid headRefName baseRefName reviewDecision mergeStateStatus
   autoMergeRequest { enabledBy { login } }
   latestReviews(first: ${LATEST_REVIEWS}) { nodes { state author { login __typename } commit { oid } } }
   reviews(last: ${RECENT_EVENTS}) { nodes { databaseId state submittedAt author { login __typename } } }
@@ -101,13 +102,15 @@ function readStatus(ref: PrRef, repository: Record<string, unknown>): PullReques
   const pr = asRecord(repository.pullRequest);
   if (!pr) return undefined;
   const number = asNumber(pr.number);
-  const url = asString(pr.url);
   const headSha = asString(pr.headRefOid);
-  if (number === undefined || url === undefined || headSha === undefined) return undefined;
+  if (number === undefined || asString(pr.url) === undefined || headSha === undefined) return undefined;
+  // A page that is not on github.com is not opened: the pull request's own address stands in for it.
+  const url = githubWebUrl(asString(pr.url)) ?? `https://github.com/${ref.repo}/pull/${number}`;
   const commit = asRecord(asRecord(asArray(asRecord(pr.commits)?.nodes)[0])?.commit);
   const rollup = asRecord(commit?.statusCheckRollup);
   const { ci, jobs } = readCi(rollup);
   const threads = readThreads(asRecord(pr.reviewThreads));
+  const authorLogin = asString(asRecord(pr.author)?.login);
   return {
     repo: ref.repo,
     number,
@@ -118,6 +121,7 @@ function readStatus(ref: PrRef, repository: Record<string, unknown>): PullReques
     headRef: asString(pr.headRefName) ?? "",
     baseRef: asString(pr.baseRefName) ?? "",
     headSha,
+    ...(authorLogin ? { authorLogin } : {}),
     reviewDecision: readDecision(asString(pr.reviewDecision)),
     mergeStateStatus: readMergeState(asString(pr.mergeStateStatus)),
     autoMerge: readAutoMerge(asRecord(pr.autoMergeRequest)),
@@ -257,12 +261,12 @@ function readJob(node: unknown): CiJob | undefined {
     const name = asString(context.context);
     if (!name) return undefined;
     const state = asString(context.state);
-    const url = asString(context.targetUrl);
+    const url = ciJobUrl(asString(context.targetUrl));
     return { name, state: state === "SUCCESS" ? "passed" : state === "FAILURE" || state === "ERROR" ? "failing" : "running", ...(url ? { url } : {}) };
   }
   const name = asString(context.name);
   if (!name) return undefined;
-  const url = asString(context.detailsUrl);
+  const url = ciJobUrl(asString(context.detailsUrl));
   const conclusion = asString(context.conclusion);
   const state = asString(context.status) !== "COMPLETED" ? "running" : conclusion !== undefined && FAILING_CONCLUSIONS.has(conclusion) ? "failing" : "passed";
   return { name, state, ...(url ? { url } : {}) };
@@ -309,7 +313,7 @@ function readThread(node: Record<string, unknown>): ThreadDetail {
   const first = asRecord(asArray(comments?.nodes)[0]);
   const path = asString(node.path);
   const line = asNumber(node.line);
-  const url = asString(first?.url);
+  const url = githubWebUrl(asString(first?.url));
   const body = (asString(first?.bodyText) ?? "").split(/\r?\n/).map((part) => part.trim()).find((part) => part !== "") ?? "";
   return {
     ...(path ? { path } : {}),

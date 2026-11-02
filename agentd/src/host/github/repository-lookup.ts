@@ -48,11 +48,15 @@ export async function resolveRepo(runner: RepositoryQueryRunner, cwd: string): P
   return githubRepoOf(document.remoteWebURL);
 }
 
-/** The pull request of `branch` in the folder's repository, from the same lookup the HUD's PR badge makes. */
-export async function findPullRequest(runner: RepositoryQueryRunner, cwd: string, branch: string): Promise<PullRequestFound | undefined> {
+/**
+ * The pull request of `branch` in the folder's repository, from the same lookup the HUD's PR badge makes. This `gh pr list` runs in
+ * the repository worker, outside the read queue: when it failed on GitHub's request limit, `onRateLimited` tells the queue.
+ */
+export async function findPullRequest(runner: RepositoryQueryRunner, cwd: string, branch: string, onRateLimited?: () => void): Promise<PullRequestFound | undefined> {
   const summary = await queryRepository(runner, cwd, { kind: "summary" });
   if (summary.kind !== "summary" || "error" in summary || summary.remoteWebURL === undefined) return undefined;
   const answer = await queryRepository(runner, cwd, { kind: "pullRequest", repositoryURL: summary.remoteWebURL, branch, artifactURLs: [] });
+  if (answer.kind === "pullRequest" && !("error" in answer) && answer.rateLimited) onRateLimited?.();
   if (answer.kind !== "pullRequest" || "error" in answer || !answer.pullRequest) return undefined;
   const { number, title, url, state } = answer.pullRequest;
   const repo = githubRepoOfPullRequestUrl(url) ?? githubRepoOf(summary.remoteWebURL);

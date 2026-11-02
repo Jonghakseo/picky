@@ -34,6 +34,8 @@ export interface FakePr {
   state: "OPEN" | "CLOSED" | "MERGED";
   headSha: string;
   branch: string;
+  /** Who opened the PR. */
+  author?: string;
   reviews: FakeReview[];
   comments: FakeComment[];
   jobs: FakeJob[];
@@ -167,6 +169,7 @@ export class FakeGithub {
       isDraft: false,
       title: pr.title,
       url: `https://github.com/${pr.repo}/pull/${pr.number}`,
+      author: pr.author ? { login: pr.author } : null,
       headRefOid: pr.headSha,
       headRefName: pr.branch,
       baseRefName: "main",

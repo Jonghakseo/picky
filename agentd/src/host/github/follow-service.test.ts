@@ -47,7 +47,7 @@ class Harness {
     const deps: FollowDeps = {
       store: this.store,
       watchStore: this.watchStore,
-      queue: { graphql: (...args) => this.queue.graphql(...args), rest: (...args) => this.queue.rest(...args), write: (work) => this.queue.write(work), throttle: () => this.throttle },
+      queue: { graphql: (...args) => this.queue.graphql(...args), rest: (...args) => this.queue.rest(...args), write: (work) => this.queue.write(work), throttle: () => this.throttle, noteExternalLimit: (headers) => this.queue.noteExternalLimit(headers) },
       connector: { snapshot: () => ({ state: "connected", watching: true, revision: 1 }), subscribe: () => () => {} },
       readSession: async (sessionId) => {
         const session = this.sessions.get(sessionId);
@@ -176,6 +176,36 @@ describe("linking a Pickle to its pull request", () => {
   });
 });
 
+describe("what is forgotten with a Pickle's following", () => {
+  it("includes an open popover's 30 second reading, so a PR followed again later is read on the normal round", async () => {
+    await h.linked();
+    await h.service.detail("s1", REF, true);
+    h.sessions.get("s1")!.archived = true;
+    await h.after(3 * MIN);
+    expect(h.store.listFollowed()).toEqual([]);
+
+    delete h.sessions.get("s1")!.archived;
+    await h.service.relink("s1", REF);
+    const reads = (): number => h.github.graphqlQueries.filter((query) => query.includes("query PrStatus")).length;
+    const before = reads();
+    await h.after(45_000);
+    expect(reads()).toBe(before);
+  });
+
+  it("is told to the clients once, as an empty entry, and not again", async () => {
+    await h.linked();
+    h.sessions.delete("s1");
+    await h.after(3 * MIN);
+    await h.after(3 * MIN);
+    expect(h.store.listFollowed()).toEqual([]);
+    const emptied = h.events.filter((event) => event.sessions.some((session) => session.sessionId === "s1" && session.pullRequests.length === 0));
+    expect(emptied).toHaveLength(1);
+    const count = h.events.length;
+    await h.after(10 * MIN);
+    expect(h.events.slice(count).some((event) => event.sessions.some((session) => session.sessionId === "s1"))).toBe(false);
+  });
+});
+
 describe("unlinking", () => {
   it("removes the chip's data, remembers the PR for a relink, and relinking follows it again", async () => {
     await h.linked();
@@ -249,26 +279,24 @@ describe("new activity", () => {
   });
 });
 
-describe("the Pickle's own comments", () => {
-  it("are not new activity while it runs, within 2 minutes after its turn, or when their id was recorded", async () => {
-    const pr = await h.linked();
-    h.sessions.get("s1")!.run = { running: true };
+describe("what the watching account and the PR's author wrote", () => {
+  it("is never new activity, at any time, while another person's comment still is", async () => {
+    const pr = await h.linked("s1", { author: "pr-author" });
+    // Even while no Pickle runs and long after its last turn: it is not a time window.
+    h.sessions.get("s1")!.run = { running: false, lastTurnEndedAtMs: h.nowMs - 60 * MIN };
     pr.comments.push({ id: 1, author: "me", atMs: h.nowMs + 1_000 });
+    pr.reviews.push({ id: 2, state: "COMMENTED", author: "Me", atMs: h.nowMs + 2_000 });
     await h.after(6 * MIN);
     expect(h.summary("s1")?.activity).toBeNull();
 
-    const turnEnd = h.nowMs;
-    h.sessions.get("s1")!.run = { running: false, lastTurnEndedAtMs: turnEnd };
-    pr.comments.push({ id: 2, author: "me", atMs: turnEnd + 90_000 });
-    h.store.recordOwnComment("comment:3", h.nowMs);
-    pr.comments.push({ id: 3, author: "me", atMs: turnEnd + 10 * MIN });
-    await h.after(15 * MIN);
+    // A Pickle that pushes with a folder-specific account is the PR's author.
+    pr.comments.push({ id: 3, author: "pr-author", atMs: h.nowMs + 1_000 });
+    await h.after(6 * MIN);
     expect(h.summary("s1")?.activity).toBeNull();
 
-    // The same account writing well after the turn is the user.
-    pr.comments.push({ id: 4, author: "me", atMs: turnEnd + 12 * MIN });
+    pr.comments.push({ id: 4, author: "bob", atMs: h.nowMs + 1_000 });
     await h.after(6 * MIN);
-    expect(h.summary("s1")?.activity).toMatchObject({ counts: { comments: 1 }, actor: "me" });
+    expect(h.summary("s1")?.activity).toMatchObject({ counts: { comments: 1 }, actor: "bob" });
   });
 });
 
@@ -344,6 +372,33 @@ describe("auto-management", () => {
     await fail("f");
     expect(h.handOffs).toHaveLength(4);
     expect(h.summary("s1")?.activity).toMatchObject({ kind: "ci", failingJob: "lint", ciAttempts: 5, handling: "none" });
+  });
+
+  it("starts the count over after a single pass, so a later failure is handed over again and the held-back one is not", async () => {
+    const pr = await h.linked();
+    h.service.setAutoManage("s1", REF, true, "act");
+    const fail = async (head: string): Promise<void> => {
+      pr.headSha = head.repeat(40);
+      pr.jobs = [{ name: "lint", status: "COMPLETED", conclusion: "FAILURE" }];
+      await h.after(6 * MIN);
+      await h.after(3 * MIN);
+    };
+    for (const head of ["b", "c", "d", "e", "f"]) await fail(head);
+    expect(h.handOffs).toHaveLength(4);
+    expect(h.summary("s1")?.activity).toMatchObject({ ciAttempts: 5 });
+
+    pr.jobs = [{ name: "build", status: "COMPLETED", conclusion: "SUCCESS" }];
+    await h.after(6 * MIN);
+    await h.after(3 * MIN);
+    // The failure that was held back is over: nothing about it goes out late.
+    expect(h.handOffs).toHaveLength(4);
+    expect(h.summary("s1")?.activity).toBeNull();
+
+    await fail("g");
+    expect(h.handOffs).toHaveLength(5);
+    expect(h.handOffs[4]!.text).toContain('CI failed (job "lint")');
+    expect(h.summary("s1")?.activity).toMatchObject({ kind: "ci", handling: "acting" });
+    expect(h.summary("s1")?.activity?.ciAttempts).toBeUndefined();
   });
 
   it("waits for the running jobs before it calls a head failed, and counts again after the job passes", async () => {
@@ -516,6 +571,17 @@ describe("the popover's actions", () => {
     const result = await h.service.runAction("s1", REF, { kind: "merge", method: "merge", headSha: pr.headSha });
     expect(result).toMatchObject({ ok: false, message: "X Pull request is not mergeable: the head branch was modified." });
     expect(h.notes).toEqual([]);
+  });
+
+  it("slows the reads down when a popover action fails on GitHub's request limit, and not for another failure", async () => {
+    const pr = await ready();
+    h.ghOutput = { exitCode: 1, stdout: "", stderr: "X Pull request is not mergeable." };
+    await h.service.runAction("s1", REF, { kind: "merge", method: "merge", headSha: pr.headSha });
+    expect(h.queue.throttle().mode).toBe("normal");
+    h.ghOutput = { exitCode: 1, stdout: "", stderr: "GraphQL: API rate limit already exceeded for user ID 1. (HTTP 403)" };
+    await h.service.runAction("s1", REF, { kind: "merge", method: "merge", headSha: pr.headSha });
+    expect(h.queue.throttle()).toMatchObject({ mode: "stopped" });
+    await expect(h.queue.rest("/notifications", { priority: "user" })).rejects.toMatchObject({ kind: "rateLimited" });
   });
 
   it("refuses without running gh for an account that cannot write, an unallowed method, auto-merge where it is off, a closed PR, or a bad argument", async () => {

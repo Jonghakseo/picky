@@ -8,8 +8,6 @@ import type { PullRequestStatus, RecentEvent } from "./pr-types.js";
 
 /** Events that arrive within this long of the first one go into one hand-off. */
 export const BATCH_WINDOW_MS = 2 * 60_000;
-/** A comment the watching account wrote within this long after its Pickle's turn ended is the Pickle's own. */
-export const OWN_COMMENT_GRACE_MS = 2 * 60_000;
 /** The same CI job failing on this many heads in a row stops the hand-offs and is told to the user. */
 export const SAME_JOB_FAILURE_LIMIT = 5;
 export const HANDOFF_LIMIT_PER_DAY = 30;
@@ -27,26 +25,25 @@ export interface PickleRunInfo {
 
 export interface ActivityContext {
   nowMs: number;
-  /** The account the watch reads as. Reviews and comments it wrote may be a Pickle's own. */
+  /** The account the watch reads as. Pickles write as it, so what it wrote is never news. */
   watchLogin: string | undefined;
-  hasOwnCommentId(id: string): boolean;
-  run: PickleRunInfo | undefined;
+  /** The PR's author. A Pickle may push and reply with a folder-specific account that is also the PR's author. */
+  prAuthorLogin: string | undefined;
   /** Whether new activity is noted at all: false while the card's "PR 따라가기" is off. */
   watching: boolean;
 }
 
-/** Whether an event is something a person wrote that a Pickle should hear about. */
+/**
+ * Whether an event is something another person wrote that a Pickle should hear about. What the watching account or the PR's author
+ * wrote is never news, at any time: Pickles write as one of them, and the user's own words need no hand-off.
+ */
 export function isHumanActivity(event: RecentEvent, context: ActivityContext): boolean {
   if (event.author.isBot) return false;
   // An approval is shown in the chip and the popover, and never handed over.
   if (event.verdict === "approved" || event.verdict === "dismissed") return false;
-  if (context.watchLogin !== undefined && event.author.login.toLowerCase() === context.watchLogin.toLowerCase()) {
-    if (context.hasOwnCommentId(event.id)) return false;
-    // Pickles write as the watching account: what it wrote while a Pickle ran, or just after, is the Pickle's.
-    const run = context.run;
-    if (run?.running) return false;
-    if (run?.lastTurnEndedAtMs !== undefined && event.atMs <= run.lastTurnEndedAtMs + OWN_COMMENT_GRACE_MS) return false;
-  }
+  const login = event.author.login.toLowerCase();
+  if (context.watchLogin !== undefined && login === context.watchLogin.toLowerCase()) return false;
+  if (context.prAuthorLogin !== undefined && login === context.prAuthorLogin.toLowerCase()) return false;
   return true;
 }
 
@@ -94,12 +91,35 @@ export function observe(record: FollowedPrRecord, status: PullRequestStatus, con
     }
   }
 
-  if (status.ci.state === "passing" && (next.sameJobFailCount !== 0 || next.sameJobName !== undefined)) {
-    // A job that passes again starts the count over.
-    next = { ...next, sameJobFailCount: 0 };
-    delete next.sameJobName;
+  if (status.ci.state === "passing") {
+    const restarted = restartCiCount(next);
+    if (restarted !== next) {
+      next = restarted;
+      changed = true;
+    }
   }
   return { record: next, changed };
+}
+
+/**
+ * A single pass starts the same-job count over (plan 5.4), the one the activity shows included. A failure held back as stuck is over
+ * with it, so it is not handed over late. The same record comes back when there was nothing to restart.
+ */
+function restartCiCount(record: FollowedPrRecord): FollowedPrRecord {
+  const attempts = record.activity?.ciAttempts;
+  if (record.sameJobFailCount === 0 && record.sameJobName === undefined && attempts === undefined) return record;
+  const next: FollowedPrRecord = { ...record, sameJobFailCount: 0 };
+  delete next.sameJobName;
+  if (!record.activity || attempts === undefined) return next;
+  const activity: StoredActivity = { ...record.activity };
+  delete activity.ciAttempts;
+  if (attempts >= SAME_JOB_FAILURE_LIMIT) {
+    activity.counts = { ...activity.counts, ciFailures: activity.sent.ciFailures };
+    delete activity.failingJob;
+  }
+  if (activity.handling === "none" && totalOf(unsentOf(activity)) === 0) delete next.activity;
+  else next.activity = activity;
+  return next;
 }
 
 function addHumanEvents(record: FollowedPrRecord, events: readonly RecentEvent[]): FollowedPrRecord {
@@ -128,20 +148,12 @@ function raiseCiFailure(record: FollowedPrRecord, status: PullRequestStatus, now
   const activity = record.activity ?? emptyActivity(nowMs);
   const counts = { ...activity.counts, ciFailures: activity.counts.ciFailures + 1 };
   const firstAtMs = isFullySent(activity) ? nowMs : activity.firstAtMs;
-  return {
-    ...record,
-    handedCiHead: status.headSha,
-    ...(sameJobName === undefined ? {} : { sameJobName }),
-    sameJobFailCount: attempts,
-    activity: {
-      ...activity,
-      counts,
-      firstAtMs,
-      atMs: Math.max(activity.atMs, nowMs),
-      ...(job === undefined ? {} : { failingJob: job }),
-      ...(attempts > 1 ? { ciAttempts: attempts } : {}),
-    },
-  };
+  const raised: StoredActivity = { ...activity, counts, firstAtMs, atMs: Math.max(activity.atMs, nowMs) };
+  if (job !== undefined) raised.failingJob = job;
+  // Set or removed outright, so a count left from an earlier streak never survives a failure that starts a new one.
+  if (attempts > 1) raised.ciAttempts = attempts;
+  else delete raised.ciAttempts;
+  return { ...record, handedCiHead: status.headSha, ...(sameJobName === undefined ? {} : { sameJobName }), sameJobFailCount: attempts, activity: raised };
 }
 
 function emptyActivity(atMs: number): StoredActivity {
@@ -162,6 +174,10 @@ export function unsentCounts(record: FollowedPrRecord): ActivityCounts {
     comments: activity.counts.comments - activity.sent.comments,
     ciFailures: stuck ? 0 : activity.counts.ciFailures - activity.sent.ciFailures,
   };
+}
+
+function unsentOf(activity: StoredActivity): ActivityCounts {
+  return { reviews: activity.counts.reviews - activity.sent.reviews, comments: activity.counts.comments - activity.sent.comments, ciFailures: activity.counts.ciFailures - activity.sent.ciFailures };
 }
 
 export function totalOf(counts: ActivityCounts): number {

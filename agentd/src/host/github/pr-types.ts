@@ -80,6 +80,8 @@ export interface PullRequestStatus extends PrRef {
   headRef: string;
   baseRef: string;
   headSha: string;
+  /** Who opened the PR, when GitHub says. Their own comments are never news to a Pickle that pushes as them. */
+  authorLogin?: string;
   reviewDecision: ReviewDecision;
   mergeStateStatus: MergeStateStatus;
   autoMerge: { enabledBy: string } | null;

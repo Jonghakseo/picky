@@ -1,3 +1,4 @@
+import { isGhRateLimitOutput } from "../../domain/repository/gh-rate-limit.js";
 import type { LogField } from "../../local-log.js";
 import { GithubConnectorError } from "./connector-service.js";
 import type { GithubFollowStore, FollowedPrRecord } from "./follow-store.js";
@@ -20,7 +21,7 @@ import { buildStatusQuery, DETAIL_QUERY, DETAIL_THREAD_LIMIT, MAX_BATCH, parseDe
 import { buildSummary } from "./pr-summary.js";
 import { prKey, type PrRef, type PrState, type PullRequestDetail, type PullRequestStatus } from "./pr-types.js";
 import type { GithubActionResultEvent, GithubConnectorSnapshot, GithubPullRequestDetailEvent, GithubPullRequestsUpdatedEvent, GithubSessionPullRequests } from "./protocol.js";
-import { cadenceFor, type Throttle, type WatchCadence } from "./rate-limit-policy.js";
+import { cadenceFor, type HeaderMap, type Throttle, type WatchCadence } from "./rate-limit-policy.js";
 import { GithubReadError, type GraphqlRead, type ReadOptions, type ReadPriority, type RestRead, type RestReadOptions } from "./read-queue.js";
 import type { GithubWatchStore } from "./watch-store.js";
 
@@ -39,6 +40,8 @@ export interface FollowQueue {
   rest(path: string, options?: RestReadOptions): Promise<RestRead>;
   write<T>(work: () => Promise<T>): Promise<T>;
   throttle(): Throttle;
+  /** A `gh` run outside the queue was refused for GitHub's request limit: the reads slow down too. */
+  noteExternalLimit(headers: HeaderMap): void;
 }
 
 export interface PullRequestFound {
@@ -123,7 +126,6 @@ const SETTLE_CHECK_MS = 30_000;
 const MISSING_STRIKES = 2;
 /** Unchanged summaries are sent again at least this often, so the "last checked" time moves. */
 const RESEND_UNCHANGED_MS = 60_000;
-const OWN_COMMENT_PRUNE_MS = 24 * 3_600_000;
 
 interface CachedStatus {
   status: PullRequestStatus;
@@ -156,7 +158,6 @@ export class GithubFollowService {
   private wakeAtMs: number | undefined;
   private feedDueAtMs = 0;
   private feedSince: string | undefined;
-  private lastPruneMs = 0;
   private lastActive = false;
   private lastWatching = true;
   private unsubscribe: (() => void) | undefined;
@@ -263,7 +264,7 @@ export class GithubFollowService {
     this.wakeAtMs = undefined;
     try {
       if (this.active()) {
-        await this.prune();
+        this.forgetIdleSessions();
         await this.linkPass();
         const throttle = this.deps.queue.throttle();
         const cadence = cadenceFor(throttle.mode);
@@ -287,13 +288,6 @@ export class GithubFollowService {
         this.schedule(wait);
       }
     }
-  }
-
-  private async prune(): Promise<void> {
-    const nowMs = this.now();
-    if (nowMs - this.lastPruneMs < OWN_COMMENT_PRUNE_MS) return;
-    this.lastPruneMs = nowMs;
-    this.deps.store.pruneOwnComments(nowMs - 30 * 24 * 3_600_000);
   }
 
   // MARK: Linking
@@ -356,7 +350,7 @@ export class GithubFollowService {
     for (const row of this.deps.store.listFollowed()) {
       if (row.sessionId !== sessionId || row.origin !== "auto" || row.state !== "open" || row.branch === undefined || row.branch === branch) continue;
       this.deps.store.removeFollowed(row);
-      this.statuses.delete(prKey(row));
+      this.forgetPullRequest(row);
       this.dirty.add(sessionId);
     }
   }
@@ -371,6 +365,27 @@ export class GithubFollowService {
     this.dirty.add(sessionId);
   }
 
+  /** Drops what the service holds in memory for a PR that is no longer followed. */
+  private forgetPullRequest(ref: PrRef): void {
+    const key = prKey(ref);
+    this.statuses.delete(key);
+    this.dueAtMs.delete(key);
+    this.popovers.delete(key);
+    this.handOffRetryAtMs.delete(key);
+  }
+
+  /** What was learned about the branches of sessions nobody shows and that follow nothing is dropped once it is too old to use. */
+  private forgetIdleSessions(): void {
+    const nowMs = this.now();
+    const live = this.sessionsToLook();
+    for (const [sessionId, check] of this.linkChecks) {
+      if (live.has(sessionId) || nowMs - (check.lookedUpAtMs ?? check.checkedAtMs) < NO_PR_RECHECK_MS) continue;
+      this.linkChecks.delete(sessionId);
+      this.missingStrikes.delete(sessionId);
+    }
+    for (const [key, until] of this.popovers) if (until <= nowMs) this.popovers.delete(key);
+  }
+
   private isTracked(sessionId: string): boolean {
     for (const sessions of this.tracked.values()) if (sessions.has(sessionId)) return true;
     return false;
@@ -382,10 +397,16 @@ export class GithubFollowService {
     for (const record of this.deps.store.listFollowed().filter((entry) => entry.sessionId === sessionId)) {
       this.deps.store.removeFollowed(record);
       if (remember) this.deps.store.addUnlinked({ sessionId, repo: record.repo, number: record.number, unlinkedAtMs: nowMs, ...titleOf(this.statuses.get(prKey(record))) });
-      this.statuses.delete(prKey(record));
-      this.dueAtMs.delete(prKey(record));
+      this.forgetPullRequest(record);
       this.dirty.add(sessionId);
     }
+    // A session a client still shows is looked at again with its next round; one nobody shows is forgotten.
+    if (!this.isTracked(sessionId)) {
+      this.linkChecks.delete(sessionId);
+      this.missingStrikes.delete(sessionId);
+    }
+    // The clients must hear that it follows nothing now; `flush` forgets what it sent once that empty entry has gone out.
+    this.dirty.add(sessionId);
   }
 
   // MARK: The notification feed
@@ -529,16 +550,7 @@ export class GithubFollowService {
     const record = this.deps.store.getFollowed(read) ?? read;
     const key = prKey(record);
     const watch = this.deps.watchStore.read();
-    const login = watch.login;
-    const mine = login === undefined ? false : status.recent.some((event) => event.atMs > record.cursorAtMs && event.author.login.toLowerCase() === login.toLowerCase());
-    const run = mine ? await this.deps.readRun(record.sessionId).catch(() => undefined) : undefined;
-    const { record: next, changed } = observe(record, status, {
-      nowMs,
-      watchLogin: login,
-      hasOwnCommentId: (id) => this.deps.store.hasOwnComment(id),
-      run,
-      watching: watch.enabled,
-    });
+    const { record: next, changed } = observe(record, status, { nowMs, watchLogin: watch.login, prAuthorLogin: status.authorLogin, watching: watch.enabled });
     const before = JSON.stringify(record);
     if (changed || JSON.stringify(next) !== before) this.deps.store.saveFollowed(next);
     this.statuses.set(key, { status, checkedAtMs: nowMs });
@@ -600,7 +612,7 @@ export class GithubFollowService {
     for (const record of this.deps.store.listFollowed()) {
       if (record.state !== "open" && record.followUntilMs !== undefined && nowMs >= record.followUntilMs) {
         this.deps.store.removeFollowed(record);
-        this.statuses.delete(prKey(record));
+        this.forgetPullRequest(record);
         this.dirty.add(record.sessionId);
         continue;
       }
@@ -643,9 +655,7 @@ export class GithubFollowService {
     const record = this.requireFollowed(sessionId, ref);
     this.deps.store.removeFollowed(record);
     this.deps.store.addUnlinked({ sessionId, repo: record.repo, number: record.number, unlinkedAtMs: this.now(), ...titleOf(this.statuses.get(prKey(record))) });
-    this.statuses.delete(prKey(record));
-    this.dueAtMs.delete(prKey(record));
-    this.popovers.delete(prKey(record));
+    this.forgetPullRequest(record);
     this.dirty.add(sessionId);
     this.flush();
   }
@@ -723,7 +733,11 @@ export class GithubFollowService {
     const args = ghArguments(action, record.repo, record.number);
     const cwd = info.cwd;
     const output = await this.deps.queue.write(() => this.deps.runGh(cwd, args));
-    if (output.exitCode !== 0 || output.spawnError !== undefined || output.timedOut) return reply(false, ghFailureMessage(output));
+    if (output.exitCode !== 0 || output.spawnError !== undefined || output.timedOut) {
+      // `gh` printed no headers here, so only its words say the limit was hit.
+      if (isGhRateLimitOutput(`${output.stderr}\n${output.stdout}`)) this.deps.queue.noteExternalLimit({});
+      return reply(false, ghFailureMessage(output));
+    }
     await this.deps.note(sessionId, systemNote(action, record.number)).catch((error: unknown) => this.log("github action note failed", { sessionId, error: message(error) }));
     // The PR changed: read it again now so the popover shows the result.
     this.dueAtMs.set(prKey(record), 0);
@@ -781,6 +795,7 @@ export class GithubFollowService {
     if (!status) throw new GithubConnectorError("githubNotFound", `${ref.repo}#${ref.number} was not found, or this GitHub account cannot see it.`);
     if (existing) {
       this.deps.store.removeFollowed(existing);
+      this.forgetPullRequest(existing);
       this.dirty.add(existing.sessionId);
     }
     const record = { ...probe, repo: status.repo, state: status.state, ...(status.state === "open" ? {} : { followUntilMs: nowMs + 14 * 24 * 3_600_000 }) };
@@ -839,7 +854,9 @@ export class GithubFollowService {
       const empty = entry.pullRequests.length === 0 && entry.unlinked.length === 0;
       if (sent && sent.json === json && checkedAtMs - sent.checkedAtMs < RESEND_UNCHANGED_MS) continue;
       if (!sent && empty) continue;
-      this.lastSent.set(sessionId, { json, checkedAtMs: checkedAtMs === 0 ? nowMs : checkedAtMs });
+      // A session with nothing to show needs no memory of what was sent: the empty entry below is the last the clients get.
+      if (empty) this.lastSent.delete(sessionId);
+      else this.lastSent.set(sessionId, { json, checkedAtMs: checkedAtMs === 0 ? nowMs : checkedAtMs });
       sessions.push(entry);
     }
     this.dirty.clear();

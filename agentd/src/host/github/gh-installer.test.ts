@@ -25,11 +25,15 @@ interface Fakes {
   commands: string[];
   verifyExit: number;
   team: string;
+  /** What the binary's certificate chain is, as `codesign -R` would find it. */
+  chain: "apple" | "selfSigned";
+  /** The arguments of the `codesign --verify` run. */
+  verifyArgs: string[];
 }
 
 /** The network and the macOS tools, faked: the download writes fixed bytes, `ditto` lays out the release folder, `codesign` answers as told. */
 function fakes(overrides: Partial<Fakes> = {}): { state: Fakes; download: GhDownloader; run: CommandRunner } {
-  const state: Fakes = { downloads: [], commands: [], verifyExit: 0, team: TEAM, ...overrides };
+  const state: Fakes = { downloads: [], commands: [], verifyExit: 0, team: TEAM, chain: "apple", verifyArgs: [], ...overrides };
   const download: GhDownloader = async (url, destination, options) => {
     state.downloads.push(url);
     options.onProgress(10, ZIP_BYTES.length);
@@ -44,7 +48,13 @@ function fakes(overrides: Partial<Fakes> = {}): { state: Fakes; download: GhDown
       await writeFile(path.join(destination, `gh_${VERSION}_macOS_arm64`, "bin", "gh"), "#!/bin/sh\necho gh\n");
       return { exitCode: 0, stdout: "", stderr: "", failed: false };
     }
-    if (args[0] === "--verify") return { exitCode: state.verifyExit, stdout: "", stderr: "", failed: false };
+    if (args[0] === "--verify") {
+      state.verifyArgs = [...args];
+      // `-R=<requirement>`: it holds only for Apple's chain with GitHub's unit, as `codesign` decides.
+      const requirement = args.find((arg) => arg.startsWith("-R="))?.slice(3);
+      const holds = requirement === undefined || (state.chain === "apple" && requirement.includes("anchor apple generic") && requirement.includes(`subject.OU] = "${TEAM}"`));
+      return { exitCode: holds ? state.verifyExit : 3, stdout: "", stderr: "", failed: false };
+    }
     return { exitCode: 0, stdout: "", stderr: `Executable=/x/gh\nTeamIdentifier=${state.team}\n`, failed: false };
   };
   return { state, download, run };
@@ -93,6 +103,14 @@ describe("installing gh", () => {
     const f = fakes({ team: "SOMEONEELSE" });
     await expect(installer(f).install({})).rejects.toMatchObject({ code: "signatureInvalid" });
     expect(await readdir(ghToolsRoot(appSupport))).toEqual(["2.0.0"]);
+  });
+
+  it("deletes a binary whose signature claims GitHub's Team ID but does not chain to Apple, such as a self-signed certificate with the same unit", async () => {
+    const f = fakes({ chain: "selfSigned" });
+    await expect(installer(f).install({})).rejects.toMatchObject({ code: "signatureInvalid" });
+    expect(f.state.verifyArgs).toContain(`-R=anchor apple generic and certificate leaf[subject.OU] = "${TEAM}"`);
+    expect(f.state.verifyArgs).toContain("--strict");
+    expect(await readdir(ghToolsRoot(appSupport))).toEqual([]);
   });
 
   it("deletes a binary codesign rejects", async () => {

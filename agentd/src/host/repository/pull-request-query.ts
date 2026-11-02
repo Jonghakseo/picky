@@ -8,6 +8,7 @@
 // (`gitFailed`): a branch that could read as an option or a range, or a repository address that is not an http(s) web URL.
 
 import { decodeUtf8Lossy } from "../../domain/repository/file-content.js";
+import { isGhRateLimitOutput } from "../../domain/repository/gh-rate-limit.js";
 import { pullRequestListArguments, repositoryIdentity, resolvePullRequest } from "../../domain/repository/pull-request.js";
 import { isCleanRevision, type GitContext } from "./git-context.js";
 import { isDirectory } from "./plain-files.js";
@@ -38,6 +39,8 @@ export async function pullRequestQuery(
     ...(git.deps.signal ? { signal: git.deps.signal } : {}),
   });
   if (result.cancelled) throw new RepositoryQueryError("gitFailed", "the query was cancelled");
+  // Still "no pull request" for the badge; the marker lets the Host slow its own GitHub reads down.
+  if (result.exitCode !== 0 && result.exitCode !== null && isGhRateLimitOutput(result.stderr)) return { kind: "pullRequest", rateLimited: true };
   if (result.spawnError !== undefined || result.timedOut || result.outputTruncated || result.exitCode !== 0) return { kind: "pullRequest" };
 
   const pullRequest = resolvePullRequest(decodeUtf8Lossy(result.stdout), query.repositoryURL, query.branch, query.artifactURLs);

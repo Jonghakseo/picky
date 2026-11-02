@@ -11,7 +11,7 @@ import type { CommandRunner } from "./gh-process.js";
 
 /**
  * Downloads the pinned `gh` into the app support folder (docs/github-connector-plan.md 4.2). The zip's SHA256 and the binary's Apple
- * signature (valid, and issued to GitHub's Team ID) must both hold before anything is placed; a copy that fails either is deleted,
+ * signature (valid, chained to Apple's root, and issued to GitHub's Team ID) must both hold before anything is placed; a copy that fails either is deleted,
  * and an older copy of Picky's own is replaced. Everything is checked and unpacked in a staging folder next to the final one, so
  * a failed or cancelled install leaves no half-installed `gh` behind.
  */
@@ -58,6 +58,15 @@ export interface GhInstallerOptions {
 export interface GhInstallResult {
   version: string;
   binaryPath: string;
+}
+
+/**
+ * The requirement `codesign` checks the binary against: Apple's own chain, and a leaf certificate whose organizational unit is the
+ * Team ID. The Team ID alone is only text in the signature, and a self-signed certificate can carry the same unit.
+ */
+export function teamRequirement(teamIdentifier: string): string {
+  if (!/^[A-Z0-9]{10}$/.test(teamIdentifier)) throw new Error("A Team ID is ten letters and digits.");
+  return `anchor apple generic and certificate leaf[subject.OU] = "${teamIdentifier}"`;
 }
 
 export function parseCodesignTeamIdentifier(output: string): string | undefined {
@@ -149,11 +158,11 @@ export class GhInstaller {
     }
   }
 
-  /** `codesign --verify --strict` passes and the signature names GitHub's Team ID. */
+  /** `codesign --verify --strict` passes against GitHub's requirement (Apple's chain, GitHub's Team ID), and the signature names that Team ID. */
   private async verifySignature(binary: string, signal: AbortSignal | undefined): Promise<void> {
     const options = { ...(signal ? { signal } : {}), timeoutMs: 60_000 };
-    const verified = await this.options.run("/usr/bin/codesign", ["--verify", "--strict", binary], options);
-    if (verified.exitCode !== 0) throw new GhInstallError("signatureInvalid", "The downloaded gh has no valid signature.");
+    const verified = await this.options.run("/usr/bin/codesign", ["--verify", "--strict", `-R=${teamRequirement(this.teamIdentifier)}`, binary], options);
+    if (verified.exitCode !== 0) throw new GhInstallError("signatureInvalid", "The downloaded gh has no valid signature from GitHub.");
     const described = await this.options.run("/usr/bin/codesign", ["-dv", "--verbose=4", binary], options);
     const team = parseCodesignTeamIdentifier(`${described.stderr}\n${described.stdout}`);
     if (described.exitCode !== 0 || team !== this.teamIdentifier) {

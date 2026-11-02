@@ -205,6 +205,24 @@ describe("protocol contract fixtures", () => {
     expect(tolerated.mutations[0].message.screenContext).toBeUndefined();
   });
 
+  it("keeps the pull request note's code and values, and drops a code whose values are missing or malformed", () => {
+    const fixture = JSON.parse(readFileSync(join(contractsRoot, "session-projection-message-github-presentation.event.json"), "utf8"));
+    const messageOf = (value: unknown) => {
+      const decoded = EventEnvelopeSchema.parse(value);
+      if (decoded.type !== "sessionProjectionTransaction" || decoded.mutations[0]?.type !== "messageAppend") throw new Error("Unexpected shape");
+      return decoded.mutations[0].message;
+    };
+    expect(messageOf(fixture).presentation).toEqual({ code: "githubPullRequestMerged", params: { number: 6296, method: "squash", remoteBranchDeleted: true } });
+
+    for (const params of [{ method: "squash" }, { number: "6296", method: "squash" }, { number: 6296, method: "fast-forward" }]) {
+      const broken = structuredClone(fixture);
+      broken.mutations[0].message.presentation = { code: "githubPullRequestMerged", params };
+      const message = messageOf(broken);
+      expect(message.text).toContain("The user merged PR #6296");
+      expect(message.presentation).toBeUndefined();
+    }
+  });
+
   it("keeps the inbox item a user message was written about and drops a malformed one", () => {
     const fixture = JSON.parse(readFileSync(join(contractsRoot, "session-projection-message-inbox-item.event.json"), "utf8"));
     const decoded = EventEnvelopeSchema.parse(fixture);

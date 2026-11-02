@@ -15,7 +15,7 @@ import {
   withAutoManage,
   type PickleRunInfo,
 } from "./pr-activity-policy.js";
-import { branchDeletionPlan, checkAction, ghArguments, ghFailureMessage, isBranchAlreadyGone, PrActionRefusal, readAction, systemNote, type PrActionRequest } from "./pr-actions.js";
+import { branchDeletionPlan, checkAction, ghArguments, ghFailureMessage, isBranchAlreadyGone, PrActionRefusal, readAction, systemNote, type PrActionRequest, type SystemNote } from "./pr-actions.js";
 import { buildHandOffMessage, type HandOffMode } from "./pr-handoff-message.js";
 import { buildStatusQuery, DETAIL_QUERY, DETAIL_THREAD_LIMIT, MAX_BATCH, parseDetail, parseStatusBatch, splitRepo } from "./pr-status-query.js";
 import { buildSummary, buildUnreadableSummary } from "./pr-summary.js";
@@ -79,7 +79,7 @@ export interface FollowDeps {
   /** Sends the text to the session's Pickle as a follow-up, waking its daemon when it sleeps. Rejects with the reason it was not delivered. */
   handOff(sessionId: string, text: string): Promise<void>;
   /** Leaves a system line in the Pickle's conversation without starting a turn. */
-  note(sessionId: string, text: string): Promise<void>;
+  note(sessionId: string, note: SystemNote): Promise<void>;
   /** `gh` in the Pickle's folder, with the environment its own commands have. */
   runGh(cwd: string, args: readonly string[]): Promise<GhActionOutput>;
   now?: () => number;

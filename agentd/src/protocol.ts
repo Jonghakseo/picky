@@ -7,6 +7,7 @@ import { CronSessionDelegateInfoSchema } from "./domain/cron-session-delegate.js
 import { normalizeMainAgentName } from "./domain/main-agent-name.js";
 import { CommandBaseSchema, DaemonInstanceSchema, EventBaseSchema, isoTimestamp, PickyCliCallerContextSchema, PROTOCOL_VERSION, ThinkingLevelSchema } from "./protocol-base.js";
 import { PickyInboxItemReferenceSchema } from "./protocol-inbox-item.js";
+import { PickyMessagePresentationSchema, type PickyMessagePresentation } from "./protocol-message-presentation.js";
 import { isClearableMetaPatchField, metaPatchFields, type ClearableMetaPatchField, type MetaPatchField } from "./protocol-session-fields.js";
 import { settingsCommandSchemas, settingsEventSchemas } from "./features/settings/schema.js";
 import { coreSettingsCommandSchemas, coreSettingsEventSchemas } from "./features/core-settings/schema.js";
@@ -135,42 +136,7 @@ export const PickyContextPacketSchema = z.object({
 
 export type PickyContextPacket = z.infer<typeof PickyContextPacketSchema>;
 
-/**
- * Semantic identity for a journal entry Picky itself authored (as opposed to Pi, an extension,
- * a tool, or the user). The app renders these through its own localization catalog, so the
- * daemon never has to pick a language. `text`/`errorMessage` keep carrying the English wording
- * for the CLI, for journals written before a code existed, and for any reader that does not know
- * the code. External strings (a shell failure, Pi's summarization error) travel verbatim in
- * `params.detail` and are never translated.
- */
-export const PickyMessagePresentationSchema = z.discriminatedUnion("code", [
-  z.object({ code: z.literal("sessionCancelledByUser") }),
-  z.object({ code: z.literal("agentFailedWithoutDetail") }),
-  z.object({ code: z.literal("sessionCompacted") }),
-  z.object({ code: z.literal("sessionCompactedAfterOverflow") }),
-  z.object({
-    code: z.literal("sessionCompactionFailed"),
-    params: z.object({
-      detail: z.string(),
-      // Context usage at the time compaction gave up. `null` tokens means Pi had not reported a
-      // count yet; both fields are absent when the session had no usage snapshot at all.
-      contextTokens: z.number().nullable().optional(),
-      contextWindowTokens: z.number().optional(),
-    }),
-  }),
-  z.object({ code: z.literal("sessionPinnedFromIdlePi") }),
-  z.object({ code: z.literal("userBashFailed"), params: z.object({ detail: z.string() }) }),
-  // The turn failed because no AI account could authenticate. Pi's own text stays in errorMessage.
-  z.object({ code: z.literal("providerAuthRequired") }),
-  // A daemon restart stopped this Pickle mid-work. `detail` quotes the queued input it could not
-  // deliver, verbatim; absent when nothing was queued.
-  z.object({ code: z.literal("sessionInterruptedByRestart"), params: z.object({ detail: z.string() }).optional() }),
-  // The user continued a Pickle whose working folder was deleted. `detail` is the folder path:
-  // recreated empty at the same place, or the folder the Pickle moved to.
-  z.object({ code: z.literal("workingDirectoryRecreated"), params: z.object({ detail: z.string() }) }),
-  z.object({ code: z.literal("workingDirectoryMoved"), params: z.object({ detail: z.string() }) }),
-]);
-export type PickyMessagePresentation = z.infer<typeof PickyMessagePresentationSchema>;
+export { PickyMessagePresentationSchema, type PickyMessagePresentation };
 
 export const PickyMainAgentMessageSchema = z.object({
   role: z.enum(["user", "assistant"]),

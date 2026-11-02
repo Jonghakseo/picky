@@ -861,7 +861,7 @@ export class AgentdServer {
       completePickleCompletion: (cmd) => this.completePendingPickleCompletion(ws, cmd),
       completeInboxRequest: (cmd) => this.inboxRequests.complete(ws, cmd),
       completeGithubRequest: (cmd) => this.githubRequests.complete(ws, cmd),
-      recordSystemNote: (cmd) => this.options.supervisor.get(cmd.sessionId) ? this.options.supervisor.messageBuilder.recordSystemMessage(cmd.sessionId, cmd.text) : Promise.reject(new Error(`Session not found: ${cmd.sessionId}`)),
+      recordSystemNote: (cmd) => this.options.supervisor.get(cmd.sessionId) ? this.options.supervisor.messageBuilder.recordSystemMessage(cmd.sessionId, cmd.text, cmd.presentation ? { presentation: cmd.presentation } : {}) : Promise.reject(new Error(`Session not found: ${cmd.sessionId}`)),
       submitMainFromExternal: (cmd) => this.enqueueExternalEntry(ws, cmd.id, "submitMain", { text: cmd.text, captureContext: cmd.captureContext, cwd: cmd.cwd }),
       createPickleFromExternal: (cmd) => this.enqueueExternalEntry(ws, cmd.id, "createPickle", { title: cmd.title, instructions: cmd.instructions, captureContext: cmd.captureContext, cwd: cmd.cwd, group: cmd.group }),
       createPickleFromMain: (cmd) => this.createPickleFromMainCli(ws, cmd),

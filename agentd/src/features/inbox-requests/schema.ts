@@ -2,6 +2,7 @@ import { z } from "zod";
 import { GithubAgentOperationSchema, GithubAgentResultSchema } from "../../domain/github-follow.js";
 import { InboxAgentOperationSchema, InboxAgentResultSchema } from "../../domain/inbox.js";
 import { CommandBaseSchema, EventBaseSchema } from "../../protocol-base.js";
+import { PickyMessagePresentationSchema } from "../../protocol-message-presentation.js";
 
 /**
  * What an agent's tools ask of the Host on the daemon's link to it, and what the Host asks back. The daemon asks the holder of
@@ -27,7 +28,13 @@ export const inboxRequestsCommandSchemas = [
   }),
   // The Host leaves a system line in a Pickle's conversation without starting a turn: the user merged its pull request from the chip's
   // popover (docs/github-connector-plan.md 5.6). The Pickle reads it on its next turn, so it learns the remote moved. Owner-routed, `record` class.
-  CommandBaseSchema.extend({ type: z.literal("recordSystemNote"), sessionId: z.string().min(1), text: z.string().min(1).max(500) }),
+  // `text` is the English line the Pickle, the CLI, and older apps read; `presentation` lets the app show the same note in its own language.
+  CommandBaseSchema.extend({
+    type: z.literal("recordSystemNote"),
+    sessionId: z.string().min(1),
+    text: z.string().min(1).max(500),
+    presentation: PickyMessagePresentationSchema.optional().catch(undefined),
+  }),
 ] as const;
 
 export const inboxRequestsEventSchemas = [

@@ -283,6 +283,26 @@ struct ProtocolContractTests {
         #expect(legacy.presentation == nil)
     }
 
+    @Test func decodesPullRequestNotePresentationFromFixture() throws {
+        let url = try #require(try fixtureURLs(in: "contracts/protocol").first {
+            $0.lastPathComponent == "session-projection-message-github-presentation.event.json"
+        })
+        let envelope = try JSONDecoder.pickyAgentProtocolDecoder()
+            .decode(PickyEventEnvelope.self, from: Data(contentsOf: url))
+
+        guard case .sessionProjectionTransaction(let transaction) = envelope.event,
+              case .messageAppend(let message) = transaction.mutations.first else {
+            Issue.record("Expected a messageAppend projection mutation")
+            return
+        }
+        #expect(message.presentation?.code == .githubPullRequestMerged)
+        #expect(message.presentation?.params?.number == 6296)
+        #expect(message.presentation?.params?.method == .squash)
+        #expect(message.presentation?.params?.remoteBranchDeleted == true)
+        // The English line stays for the Pickle, the CLI, and apps that do not know the code.
+        #expect(message.text?.hasPrefix("The user merged PR #6296 (squash).") == true)
+    }
+
     @Test(arguments: [false, true]) func decodesTaskResultReplyKindFromTheDaemon(failed: Bool) throws {
         let name = failed ? "quick-reply-task-completion-failed.event.json" : "quick-reply-task-completion.event.json"
         let fixture = try #require(try fixtureURLs(in: "contracts/protocol").first {

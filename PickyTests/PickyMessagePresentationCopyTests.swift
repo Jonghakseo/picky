@@ -52,6 +52,94 @@ struct PickyMessagePresentationCopyTests {
         }
     }
 
+    // The Host's note after a PR action from the popover used to reach a Korean HUD as its English
+    // line. Each action now carries a code and the values its sentence needs.
+    @Test func pullRequestNotesRenderInTheSelectedLanguage() throws {
+        let cases: [(json: String, korean: String, english: String)] = [
+            (
+                #"{"code":"githubPullRequestMerged","params":{"number":6296,"method":"squash","remoteBranchDeleted":true}}"#,
+                "PR #6296 스쿼시 병합을 마쳤어요. 원격 브랜치는 삭제했고, 이 폴더의 로컬 브랜치는 그대로 뒀어요.",
+                "Squash-merged PR #6296. Deleted the remote branch and left the local branch in this folder as is."
+            ),
+            (
+                #"{"code":"githubPullRequestMerged","params":{"number":12,"method":"rebase"}}"#,
+                "PR #12 리베이스 병합을 마쳤어요.",
+                "Rebase-merged PR #12."
+            ),
+            (
+                #"{"code":"githubPullRequestMerged","params":{"number":12,"method":"merge"}}"#,
+                "PR #12 병합을 마쳤어요.",
+                "Merged PR #12."
+            ),
+            (
+                #"{"code":"githubPullRequestAutoMergeEnabled","params":{"number":6296,"method":"squash"}}"#,
+                "PR #6296 자동 병합을 켰어요 (스쿼시 병합).",
+                "Turned on auto-merge for PR #6296 (Squash and merge)."
+            ),
+            (
+                #"{"code":"githubPullRequestAutoMergeDisabled","params":{"number":6296}}"#,
+                "PR #6296 자동 병합을 껐어요.",
+                "Turned off auto-merge for PR #6296."
+            ),
+            (
+                #"{"code":"githubPullRequestBranchUpdated","params":{"number":6296,"rebase":false}}"#,
+                "PR #6296 브랜치를 기준 브랜치로 최신화했어요. 로컬 브랜치는 뒤처져 있어요. 커밋하기 전에 pull 하세요.",
+                "Updated the branch of PR #6296 from its base branch. The local branch is now behind it. Pull before you commit."
+            ),
+            (
+                #"{"code":"githubPullRequestBranchUpdated","params":{"number":6296,"rebase":true}}"#,
+                "PR #6296 브랜치를 기준 브랜치 위로 리베이스해 최신화했어요. 로컬 브랜치는 뒤처져 있어요. 커밋하기 전에 pull 하세요.",
+                "Updated the branch of PR #6296 by rebasing it onto its base branch. The local branch is now behind it. Pull before you commit."
+            ),
+            (
+                #"{"code":"githubPullRequestReviewRequested","params":{"number":6296,"login":"alice"}}"#,
+                "@alice에게 PR #6296 리뷰를 다시 요청했어요.",
+                "Asked @alice to review PR #6296 again."
+            ),
+        ]
+
+        for item in cases {
+            let json = """
+            {"id":"m-pr","kind":"system","createdAt":"2026-05-05T00:00:00.000Z","text":"The user merged PR #6296 (squash).","presentation":\(item.json)}
+            """
+            let message = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickySessionMessage.self, from: Data(json.utf8))
+            LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+                #expect(PickyAgentBubbleView(message: message).displayedMarkdown == item.korean)
+            }
+            LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
+                #expect(PickyAgentBubbleView(message: message).displayedMarkdown == item.english)
+            }
+        }
+    }
+
+    // A code without the values its sentence needs, or with a merge method this build does not
+    // know, would render a sentence with a hole in it. The presentation is dropped and the
+    // daemon's English line stands.
+    @Test func pullRequestNoteWithoutItsValuesKeepsTheEnglishLine() throws {
+        let english = "The user merged PR #6296 (squash)."
+        let incomplete = [
+            #"{"code":"githubPullRequestMerged"}"#,
+            #"{"code":"githubPullRequestMerged","params":{"number":6296}}"#,
+            #"{"code":"githubPullRequestMerged","params":{"number":6296,"method":"fast-forward"}}"#,
+            #"{"code":"githubPullRequestAutoMergeEnabled","params":{"method":"squash"}}"#,
+            #"{"code":"githubPullRequestAutoMergeDisabled","params":{}}"#,
+            #"{"code":"githubPullRequestBranchUpdated","params":{"number":6296}}"#,
+            #"{"code":"githubPullRequestReviewRequested","params":{"number":6296}}"#,
+            #"{"code":"githubPullRequestReviewRequested","params":{"number":6296,"login":""}}"#,
+        ]
+
+        for presentation in incomplete {
+            let json = """
+            {"id":"m-pr","kind":"system","createdAt":"2026-05-05T00:00:00.000Z","text":"\(english)","presentation":\(presentation)}
+            """
+            let message = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickySessionMessage.self, from: Data(json.utf8))
+            #expect(message.presentation?.code == nil, "\(presentation)")
+            LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+                #expect(PickyAgentBubbleView(message: message).displayedMarkdown == english, "\(presentation)")
+            }
+        }
+    }
+
     // Pi refused the prompt before delivery and its text asks for `/login`, which Picky does not
     // offer. The bubble says it in Picky's words, offers Connect account, and Retry resends the
     // original request because nothing reached the model.

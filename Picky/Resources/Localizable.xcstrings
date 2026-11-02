@@ -47733,6 +47733,176 @@
         }
       }
     },
+    "hud.message.githubPr.merged.merge": {
+      "comment": "Conversation notice after the user merged a pull request with a merge commit from the PR popover. %1$@ is the pull request number.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merged PR #%1$@."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PR #%1$@ 병합을 마쳤어요."
+          }
+        }
+      }
+    },
+    "hud.message.githubPr.merged.squash": {
+      "comment": "Conversation notice after the user squash-merged a pull request from the PR popover. %1$@ is the pull request number.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Squash-merged PR #%1$@."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PR #%1$@ 스쿼시 병합을 마쳤어요."
+          }
+        }
+      }
+    },
+    "hud.message.githubPr.merged.rebase": {
+      "comment": "Conversation notice after the user rebase-merged a pull request from the PR popover. %1$@ is the pull request number.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rebase-merged PR #%1$@."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PR #%1$@ 리베이스 병합을 마쳤어요."
+          }
+        }
+      }
+    },
+    "hud.message.githubPr.merged.remoteBranchDeleted": {
+      "comment": "Second sentence of the merge notice when the remote branch was deleted. The local branch is never touched.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted the remote branch and left the local branch in this folder as is."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원격 브랜치는 삭제했고, 이 폴더의 로컬 브랜치는 그대로 뒀어요."
+          }
+        }
+      }
+    },
+    "hud.message.githubPr.autoMerge.enabled": {
+      "comment": "Conversation notice after the user turned on auto-merge from the PR popover. %1$@ is the pull request number, %2$@ the merge method name.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turned on auto-merge for PR #%1$@ (%2$@)."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PR #%1$@ 자동 병합을 켰어요 (%2$@)."
+          }
+        }
+      }
+    },
+    "hud.message.githubPr.autoMerge.disabled": {
+      "comment": "Conversation notice after the user turned off auto-merge from the PR popover. %1$@ is the pull request number.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turned off auto-merge for PR #%1$@."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PR #%1$@ 자동 병합을 껐어요."
+          }
+        }
+      }
+    },
+    "hud.message.githubPr.branchUpdated.merge": {
+      "comment": "Conversation notice after the user updated a pull request branch from its base branch. %1$@ is the pull request number.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updated the branch of PR #%1$@ from its base branch."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PR #%1$@ 브랜치를 기준 브랜치로 최신화했어요."
+          }
+        }
+      }
+    },
+    "hud.message.githubPr.branchUpdated.rebase": {
+      "comment": "Conversation notice after the user updated a pull request branch by rebasing it. %1$@ is the pull request number.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updated the branch of PR #%1$@ by rebasing it onto its base branch."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PR #%1$@ 브랜치를 기준 브랜치 위로 리베이스해 최신화했어요."
+          }
+        }
+      }
+    },
+    "hud.message.githubPr.branchUpdated.pull": {
+      "comment": "Second sentence of the branch update notice: the local branch is now behind the remote one.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The local branch is now behind it. Pull before you commit."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로컬 브랜치는 뒤처져 있어요. 커밋하기 전에 pull 하세요."
+          }
+        }
+      }
+    },
+    "hud.message.githubPr.reviewRequested": {
+      "comment": "Conversation notice after the user asked a reviewer to review a pull request again. %1$@ is the pull request number, %2$@ the reviewer's GitHub login.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asked @%2$@ to review PR #%1$@ again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "@%2$@에게 PR #%1$@ 리뷰를 다시 요청했어요."
+          }
+        }
+      }
+    },
     "hud.message.workingFolderMoved": {
       "comment": "Conversation notice after moving a Pickle to another folder. %1$@ is the new folder path, formatted as inline code.",
       "localizations": {

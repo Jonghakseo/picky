@@ -185,7 +185,7 @@ nonisolated enum PickyGithubEventDecoding {
     /// `githubConnectorUpdated` or one of the pull request events, or nil when `type` is anything else.
     static func decodeIfGithub(type: String, from decoder: Decoder) throws -> PickyEvent? {
         if type == "githubConnectorUpdated" { return .githubConnectorUpdated(try PickyGithubConnectorUpdate(from: decoder)) }
-        return try decodePullRequestEventIfGithub(type: type, from: decoder)
+        return try decodePullRequestEventIfGithub(type: type, from: decoder) ?? decodeResponseStyleEventIfGithub(type: type, from: decoder)
     }
 }
 
@@ -195,12 +195,15 @@ nonisolated enum PickyGithubEventDecoding {
 nonisolated enum PickyGithubCommandID {
     private static let connectorPrefix = "github-cmd-"
     private static let pullRequestPrefix = "github-pr-cmd-"
+    private static let responseStylePrefix = "github-style-cmd-"
     static func make() -> String { "\(connectorPrefix)\(UUID().uuidString)" }
     static func makePullRequest() -> String { "\(pullRequestPrefix)\(UUID().uuidString)" }
+    static func makeResponseStyle() -> String { "\(responseStylePrefix)\(UUID().uuidString)" }
     /// Any GitHub command of this app.
-    static func owns(_ commandID: String?) -> Bool { ownsConnector(commandID) || ownsPullRequest(commandID) }
+    static func owns(_ commandID: String?) -> Bool { ownsConnector(commandID) || ownsPullRequest(commandID) || ownsResponseStyle(commandID) }
     static func ownsConnector(_ commandID: String?) -> Bool { commandID?.hasPrefix(connectorPrefix) == true }
     static func ownsPullRequest(_ commandID: String?) -> Bool { commandID?.hasPrefix(pullRequestPrefix) == true }
+    static func ownsResponseStyle(_ commandID: String?) -> Bool { commandID?.hasPrefix(responseStylePrefix) == true }
 }
 
 extension PickyCommandEnvelope {

@@ -61,7 +61,9 @@
           "viewerCanWrite": true,
           "origin": "auto",
           "autoManage": true,
-          "responseMode": "ask",
+          "responseStyleId": "style-3b1c",
+          "responseStyleName": "CI만 고치기",
+          "note": "e2e 테스트까지 돌려줘",
           "autoManagePaused": false,
           "activity": {
             "kind": "review",
@@ -73,7 +75,8 @@
             },
             "failingJob": "lint",
             "at": "2026-11-03T05:18:30.000Z",
-            "handling": "asking"
+            "handling": "handed",
+            "styleName": "CI만 고치기"
           },
           "checkedAt": "2026-11-03T05:19:50.000Z"
         }
@@ -130,7 +133,8 @@
           "viewerCanWrite": true,
           "origin": "manual",
           "autoManage": false,
-          "responseMode": "ask",
+          "responseStyleId": "ask",
+          "responseStyleName": "물어보고 대응",
           "autoManagePaused": false,
           "activity": null,
           "checkedAt": "2026-11-03T05:19:50.000Z",
@@ -193,7 +197,8 @@
           "viewerCanWrite": true,
           "origin": "auto",
           "autoManage": false,
-          "responseMode": "ask",
+          "responseStyleId": "act",
+          "responseStyleName": "알아서 대응",
           "autoManagePaused": false,
           "activity": null,
           "checkedAt": "2026-11-03T05:19:50.000Z",

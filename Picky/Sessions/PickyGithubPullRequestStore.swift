@@ -375,7 +375,7 @@ final class PickyGithubPullRequestStore {
 
     /// "이 PR 자동관리" and its response mode; also "다시 켜기" after the safety net paused it.
     func setAutoManage(sessionID: String, summary: PickyGithubPullRequestSummary, on: Bool, mode: PickyGithubResponseMode) {
-        send(.githubSetAutoManage(sessionId: sessionID, repo: summary.repo, number: summary.number, on: on, mode: on ? mode : nil), label: "auto manage")
+        send(.githubSetAutoManage(sessionId: sessionID, repo: summary.repo, number: summary.number, on: on, styleId: on ? mode.rawValue : nil), label: "auto manage")
     }
 
     /// "PR과의 연결 끊기". Nothing changes on GitHub, so there is no question; the undo toast is the way back.

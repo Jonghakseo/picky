@@ -6,7 +6,26 @@ import type { HostProtocol } from "./session-relay.js";
 type Frame = Record<string, unknown>;
 
 /** The commands about followed pull requests, as opposed to the card's. */
-type FollowCommand = Extract<GithubCommand, { type: "githubTrackSessions" | "githubSetAutoManage" | "githubUnlink" | "githubRelink" | "githubHandOff" | "githubDismissActivity" | "githubPullRequestDetail" | "githubAction" }>;
+type FollowCommand = Extract<
+  GithubCommand,
+  {
+    type:
+      | "githubTrackSessions"
+      | "githubSetAutoManage"
+      | "githubUnlink"
+      | "githubRelink"
+      | "githubHandOff"
+      | "githubDismissActivity"
+      | "githubPullRequestDetail"
+      | "githubAction";
+  }
+>;
+
+/** The commands about the response styles. */
+type StyleCommand = Extract<
+  GithubCommand,
+  { type: "githubResponseStyles" | "githubSaveResponseStyle" | "githubDeleteResponseStyle" | "githubResetResponseStyle" | "githubSetDefaultResponseStyle" | "githubResponsePreview" }
+>;
 
 export { GITHUB_COMMAND_TYPES, type GithubConnectorService };
 
@@ -41,6 +60,9 @@ export class RelayGithub {
     this.followClient = {
       sendPullRequests: (event) => {
         if (!port.stopped()) port.send({ type: "githubPullRequestsUpdated", ...event });
+      },
+      sendResponseStyles: (event) => {
+        if (!port.stopped()) port.send({ type: "githubResponseStylesUpdated", ...event });
       },
     };
     this.hostProtocol = {
@@ -87,6 +109,7 @@ export class RelayGithub {
 
   private async run(command: GithubCommand): Promise<void> {
     if (isFollowCommand(command)) return this.runFollow(command);
+    if (isStyleCommand(command)) return this.runStyle(command);
     const { service } = this;
     switch (command.type) {
       case "githubStatus": return service.status(this.client, command.id, command.refresh === true);
@@ -101,11 +124,11 @@ export class RelayGithub {
 
   private async runFollow(command: FollowCommand): Promise<void> {
     switch (command.type) {
-      case "githubTrackSessions": return this.following().trackSessions(this.followClient, command.sessionIds);
-      case "githubSetAutoManage": return this.following().setAutoManage(command.sessionId, ref(command), command.on, command.mode);
+      case "githubTrackSessions": return this.following().trackSessions(this.followClient, command.sessionIds, command.language);
+      case "githubSetAutoManage": return this.following().setAutoManage(command.sessionId, ref(command), command.on, { mode: command.mode, styleId: command.styleId, note: command.note });
       case "githubUnlink": return this.following().unlink(command.sessionId, ref(command));
       case "githubRelink": return this.following().relink(command.sessionId, ref(command));
-      case "githubHandOff": return this.following().handOff(command.sessionId, ref(command));
+      case "githubHandOff": return this.following().handOff(command.sessionId, ref(command), { styleId: command.styleId, instruction: command.instruction });
       case "githubDismissActivity": return this.following().dismissActivity(command.sessionId, ref(command));
       case "githubPullRequestDetail": {
         const reply = await this.following().detail(command.sessionId, ref(command), command.open);
@@ -127,16 +150,54 @@ export class RelayGithub {
     }
   }
 
+  private runStyle(command: StyleCommand): void {
+    const follow = this.following();
+    switch (command.type) {
+      case "githubResponseStyles": return follow.listStyles(this.followClient, command.id, command.language);
+      case "githubSaveResponseStyle": return follow.saveStyle(this.followClient, command.id, command);
+      case "githubDeleteResponseStyle": return follow.deleteStyle(this.followClient, command.id, command.styleId);
+      case "githubResetResponseStyle": return follow.resetStyle(this.followClient, command.id, command.styleId);
+      case "githubSetDefaultResponseStyle": return follow.setDefaultStyle(this.followClient, command.id, command.styleId);
+      case "githubResponsePreview": {
+        const reply = follow.preview(command);
+        if (!this.port.stopped()) this.port.send({ type: "githubResponsePreview", commandId: command.id, ...reply });
+        return;
+      }
+    }
+  }
+
   private following(): GithubFollowService {
     if (!this.follow) throw new GithubConnectorError("githubUnavailable", "Following pull requests is not available in this Host.");
     return this.follow;
   }
 }
 
-const FOLLOW_COMMAND_TYPES: ReadonlySet<string> = new Set(["githubTrackSessions", "githubSetAutoManage", "githubUnlink", "githubRelink", "githubHandOff", "githubDismissActivity", "githubPullRequestDetail", "githubAction"]);
+const FOLLOW_COMMAND_TYPES: ReadonlySet<string> = new Set([
+  "githubTrackSessions",
+  "githubSetAutoManage",
+  "githubUnlink",
+  "githubRelink",
+  "githubHandOff",
+  "githubDismissActivity",
+  "githubPullRequestDetail",
+  "githubAction",
+]);
+
+const STYLE_COMMAND_TYPES: ReadonlySet<string> = new Set([
+  "githubResponseStyles",
+  "githubSaveResponseStyle",
+  "githubDeleteResponseStyle",
+  "githubResetResponseStyle",
+  "githubSetDefaultResponseStyle",
+  "githubResponsePreview",
+]);
 
 function isFollowCommand(command: GithubCommand): command is FollowCommand {
   return FOLLOW_COMMAND_TYPES.has(command.type);
+}
+
+function isStyleCommand(command: GithubCommand): command is StyleCommand {
+  return STYLE_COMMAND_TYPES.has(command.type);
 }
 
 function ref(command: { repo: string; number: number }): { repo: string; number: number } {

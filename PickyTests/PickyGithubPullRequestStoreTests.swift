@@ -161,9 +161,9 @@ struct PickyGithubPullRequestStoreTests {
         store.relink(sessionID: "a", repo: "creatrip/api", number: 44)
         await store.settleForTesting()
         #expect(recorder.sent.map(\.type) == [.githubHandOff, .githubSetAutoManage, .githubSetAutoManage, .githubRelink])
-        #expect(recorder.sent[1].on == true && recorder.sent[1].mode == .act)
-        // Turning it off sends no mode.
-        #expect(recorder.sent[2].on == false && recorder.sent[2].mode == nil)
+        #expect(recorder.sent[1].on == true && recorder.sent[1].styleId == "act")
+        // Turning it off sends no style.
+        #expect(recorder.sent[2].on == false && recorder.sent[2].styleId == nil)
         #expect(recorder.sent[3].number == 44)
     }
 

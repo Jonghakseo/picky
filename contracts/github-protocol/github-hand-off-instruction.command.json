@@ -1,0 +1,9 @@
+{
+  "id": "github-cmd-handoff-003",
+  "protocolVersion": "2026-08-25",
+  "type": "githubHandOff",
+  "instruction": "Reply to the reviewer politely and do not change any code.",
+  "sessionId": "pickle-3f9a",
+  "repo": "creatrip/picky",
+  "number": 812
+}

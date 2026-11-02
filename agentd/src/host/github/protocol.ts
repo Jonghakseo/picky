@@ -79,7 +79,12 @@ export const GithubFailureSchema = z.object({
 
 export const GithubRepoSchema = z.string().regex(/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/);
 export const GithubNumberSchema = z.number().int().positive();
+/** The two built-in response styles' ids. A client older than the styles sends one as `mode` of `githubSetAutoManage`. */
 export const GithubResponseModeSchema = z.enum(["ask", "act"]);
+export const GithubStyleLanguageSchema = z.enum(["ko", "en"]);
+export const GITHUB_STYLE_NAME_MAX = 40;
+export const GITHUB_STYLE_INSTRUCTION_MAX = 2000;
+export const GITHUB_NOTE_MAX = 500;
 export const GithubMergeMethodSchema = z.enum(["merge", "squash", "rebase"]);
 export const GithubActionKindSchema = z.enum(["merge", "enableAutoMerge", "disableAutoMerge", "updateBranch", "addReviewer"]);
 
@@ -102,15 +107,82 @@ export const GithubCommandSchema = z.discriminatedUnion("type", [
    * and keeps the answers for these sessions up to date. The list replaces this connection's earlier one; it is dropped when the
    * connection closes. A PR that a Pickle's `pr_follow` named is followed whether or not any client lists its session.
    */
-  CommandBaseSchema.extend({ type: z.literal("githubTrackSessions"), sessionIds: z.array(z.string().min(1)).max(500) }),
-  /** "이 PR 자동관리" and its response mode. Turning it on again also ends a pause the safety net made. */
-  CommandBaseSchema.extend({ type: z.literal("githubSetAutoManage"), sessionId: z.string().min(1), repo: GithubRepoSchema, number: GithubNumberSchema, on: z.boolean(), mode: GithubResponseModeSchema.optional() }),
+  CommandBaseSchema.extend({
+    type: z.literal("githubTrackSessions"),
+    sessionIds: z.array(z.string().min(1)).max(500),
+    /**
+     * The language the app shows. The built-in response styles that are not edited use it for their name and instruction, and the Host
+     * keeps the last one it was told (English when it never was). A change sends the styles and the summaries again.
+     */
+    language: GithubStyleLanguageSchema.optional(),
+  }),
+  /**
+   * "이 PR 자동관리", its response style, and the PR's own note. Turning it on again also ends a pause the safety net made. `styleId`
+   * (a built-in or custom style) wins over the legacy `mode`. Fields left out stay as they were; `note: ""` clears the note.
+   */
+  CommandBaseSchema.extend({
+    type: z.literal("githubSetAutoManage"),
+    sessionId: z.string().min(1),
+    repo: GithubRepoSchema,
+    number: GithubNumberSchema,
+    on: z.boolean(),
+    mode: GithubResponseModeSchema.optional(),
+    styleId: z.string().min(1).max(100).optional(),
+    note: z.string().max(GITHUB_NOTE_MAX).optional(),
+  }),
   /** "PR과의 연결 끊기": the PR leaves the session's chip, dot, and auto-management, and auto linking skips it. */
   CommandBaseSchema.extend({ type: z.literal("githubUnlink"), sessionId: z.string().min(1), repo: GithubRepoSchema, number: GithubNumberSchema }),
   /** "다시 연결". */
   CommandBaseSchema.extend({ type: z.literal("githubRelink"), sessionId: z.string().min(1), repo: GithubRepoSchema, number: GithubNumberSchema }),
-  /** "Pickle에게 맡기기": the new activity goes to the Pickle now, whatever the auto switch says. */
-  CommandBaseSchema.extend({ type: z.literal("githubHandOff"), sessionId: z.string().min(1), repo: GithubRepoSchema, number: GithubNumberSchema }),
+  /**
+   * "Pickle에게 맡기기": the new activity goes to the Pickle now, whatever the auto switch says. `instruction` is a one-off text
+   * ("직접 써서 맡기기…"): it is sent instead of a style's, and the PR's note is not added. Otherwise `styleId` names the style; with
+   * neither, the PR's chosen style is used, or the default style when it chose none. Not both.
+   */
+  CommandBaseSchema.extend({
+    type: z.literal("githubHandOff"),
+    sessionId: z.string().min(1),
+    repo: GithubRepoSchema,
+    number: GithubNumberSchema,
+    styleId: z.string().min(1).max(100).optional(),
+    instruction: z.string().min(1).max(GITHUB_STYLE_INSTRUCTION_MAX).optional(),
+  }),
+  // MARK: Response styles (docs/github-connector-plan.md, "대응 방식")
+  /**
+   * Answers with `githubResponseStylesUpdated` (with `commandId`) to the asker. `language` is the same as `githubTrackSessions`'s, for a
+   * client that has no session to track.
+   */
+  CommandBaseSchema.extend({ type: z.literal("githubResponseStyles"), language: GithubStyleLanguageSchema.optional() }),
+  /**
+   * Creates a custom style (no `styleId`) or changes one (a built-in's name and instruction are editable too). Names are 1 to 40
+   * characters and unique without regard to case; instructions are 1 to 2000. `makeDefault` makes it the default style. Every client
+   * gets `githubResponseStylesUpdated`; the asker's copy carries `commandId` and the saved style's `styleId`.
+   */
+  CommandBaseSchema.extend({
+    type: z.literal("githubSaveResponseStyle"),
+    styleId: z.string().min(1).max(100).optional(),
+    name: z.string().min(1).max(GITHUB_STYLE_NAME_MAX),
+    instruction: z.string().min(1).max(GITHUB_STYLE_INSTRUCTION_MAX),
+    makeDefault: z.boolean().optional(),
+  }),
+  /** Deletes a custom style. The default style or a PR's chosen style that is deleted falls back to the default (the built-in "ask" when the default itself was deleted). A built-in is refused. */
+  CommandBaseSchema.extend({ type: z.literal("githubDeleteResponseStyle"), styleId: z.string().min(1).max(100) }),
+  /** "기본값으로 되돌리기": a built-in goes back to the default name and instruction. A custom style is refused. */
+  CommandBaseSchema.extend({ type: z.literal("githubResetResponseStyle"), styleId: z.enum(["ask", "act"]) }),
+  CommandBaseSchema.extend({ type: z.literal("githubSetDefaultResponseStyle"), styleId: z.string().min(1).max(100) }),
+  /**
+   * The exact message a hand-off would send, for the editor's preview: answers with `githubResponsePreview`. The instruction is
+   * `instruction` (unsaved text; it wins) or the style `styleId`, or with neither the PR's style or the default one. With a PR (all of
+   * `sessionId`, `repo`, and `number`) the header and the PR's note are the real ones; without, the header is a fixed example.
+   */
+  CommandBaseSchema.extend({
+    type: z.literal("githubResponsePreview"),
+    styleId: z.string().min(1).max(100).optional(),
+    instruction: z.string().max(GITHUB_STYLE_INSTRUCTION_MAX).optional(),
+    sessionId: z.string().min(1).optional(),
+    repo: GithubRepoSchema.optional(),
+    number: GithubNumberSchema.optional(),
+  }),
   /** The user opened the PR on GitHub from the popover: the new activity is cleared. */
   CommandBaseSchema.extend({ type: z.literal("githubDismissActivity"), sessionId: z.string().min(1), repo: GithubRepoSchema, number: GithubNumberSchema }),
   /**
@@ -184,6 +256,10 @@ export const GithubErrorCodeSchema = z.enum([
   "githubNotFound",
   /** Another Pickle follows the pull request: ask the user, then follow again with `move`. */
   "githubFollowedElsewhere",
+  /** A response style with that id does not exist (it was deleted on another client). */
+  "githubStyleNotFound",
+  /** Another response style already has that name (names are compared without regard to case). */
+  "githubStyleNameTaken",
 ]);
 export type GithubErrorCode = z.infer<typeof GithubErrorCodeSchema>;
 
@@ -207,8 +283,13 @@ export const GithubActivitySchema = z.object({
   /** Set when the same CI job failed on more than one head in a row; 5 or more means the Host stopped handing it to the Pickle. */
   ciAttempts: z.number().int().positive().optional(),
   at: isoTimestamp,
-  /** What the Pickle is doing with it: nothing yet (`none`), asking the user how to respond, or responding. */
-  handling: z.enum(["none", "asking", "acting"]),
+  /**
+   * What the Pickle is doing with it: nothing yet (`none`), asking the user how to respond (the unedited "ask" style), responding
+   * (the unedited "act" style), or `handed`: any other style, named by `styleName`. A client that does not know `handed` reads it as `none`.
+   */
+  handling: z.enum(["none", "asking", "acting", "handed"]),
+  /** The name of the style the hand-off used. Present only when `handling` is `handed`. */
+  styleName: z.string().optional(),
 });
 export type GithubActivity = z.infer<typeof GithubActivitySchema>;
 
@@ -247,7 +328,15 @@ export const GithubPullRequestSummarySchema = z.object({
   viewerCanWrite: z.boolean(),
   origin: z.enum(["auto", "manual"]),
   autoManage: z.boolean(),
-  responseMode: GithubResponseModeSchema,
+  /**
+   * The response style a hand-off of this PR uses: the one the user chose for it, or the default style when it chose none or the
+   * chosen one was deleted. Always a style that exists (`githubResponseStylesUpdated` lists them).
+   */
+  responseStyleId: z.string(),
+  /** The name of that style, in the language of the app (an unedited built-in's name follows it). */
+  responseStyleName: z.string(),
+  /** What the user wants added to every hand-off of this PR. Present only when there is one. */
+  note: z.string().optional(),
   /** The safety net stopped auto-management (more than 30 hand-offs in a day): the popover offers "다시 켜기". */
   autoManagePaused: z.boolean(),
   /** After a merge or close: human comments are still taken until this time. */
@@ -349,8 +438,56 @@ export const GithubActionResultEventSchema = EventBaseSchema.extend({
 });
 export type GithubActionResultEvent = z.infer<typeof GithubActionResultEventSchema>;
 
+export const GithubResponseStyleSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  instruction: z.string(),
+  /** Set on the two built-in styles: `ask` ("물어보고 대응") and `act` ("알아서 대응"). They cannot be deleted. */
+  builtIn: GithubResponseModeSchema.optional(),
+  /** Exactly one style is the default. */
+  isDefault: z.boolean(),
+  /** A built-in whose name or instruction is edited: "기본값으로 되돌리기" is offered. Present only when true. */
+  edited: z.literal(true).optional(),
+});
+export type GithubResponseStyle = z.infer<typeof GithubResponseStyleSchema>;
+
+/**
+ * The response styles, to every client that registered `github` when it registers and after every change, and to the asker of
+ * `githubResponseStyles`, `githubSaveResponseStyle`, and the other style commands (with `commandId`; `styleId` names the style a save
+ * created or changed). The built-ins come first, then the custom styles in the order they were made.
+ */
+export const GithubResponseStylesUpdatedEventSchema = EventBaseSchema.extend({
+  type: z.literal("githubResponseStylesUpdated"),
+  commandId: z.string().optional(),
+  styleId: z.string().optional(),
+  revision: z.number().int().nonnegative(),
+  /** The language the unedited built-ins use: the one the app last told the Host, `en` when it never did. */
+  language: GithubStyleLanguageSchema,
+  defaultStyleId: z.string(),
+  styles: z.array(GithubResponseStyleSchema),
+});
+export type GithubResponseStylesUpdatedEvent = z.infer<typeof GithubResponseStylesUpdatedEventSchema>;
+
+/**
+ * The answer to `githubResponsePreview`. `text` is the whole message (`context`, a blank line, `instruction`, and when there is a
+ * note a blank line and `note`); the parts come apart so a client can draw the header in a quieter tone. `example` is true when the
+ * header is the fixed example because no PR was named. The header is written in English, as the Host sends it.
+ */
+export const GithubResponsePreviewEventSchema = EventBaseSchema.extend({
+  type: z.literal("githubResponsePreview"),
+  commandId: z.string(),
+  text: z.string(),
+  context: z.string(),
+  instruction: z.string(),
+  note: z.string().optional(),
+  example: z.boolean(),
+});
+export type GithubResponsePreviewEvent = z.infer<typeof GithubResponsePreviewEventSchema>;
+
 /** Every event the Host sends for the connector, by `type`. */
 export const GithubEventSchema = z.discriminatedUnion("type", [
+  GithubResponseStylesUpdatedEventSchema,
+  GithubResponsePreviewEventSchema,
   GithubConnectorUpdatedEventSchema,
   GithubPullRequestsUpdatedEventSchema,
   GithubPullRequestDetailEventSchema,

@@ -1,0 +1,159 @@
+{
+  "id": "github-event-024",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-04T02:00:00.000Z",
+  "type": "githubPullRequestsUpdated",
+  "revision": 6,
+  "full": false,
+  "watching": true,
+  "sessions": [
+    {
+      "sessionId": "pickle-3f9a",
+      "pullRequests": [
+        {
+          "repo": "creatrip/picky",
+          "number": 812,
+          "title": "Follow pull requests from the HUD",
+          "url": "https://github.com/creatrip/picky/pull/812",
+          "state": "open",
+          "isDraft": false,
+          "headRef": "feature/follow-prs",
+          "baseRef": "main",
+          "headSha": "9fceb02d0ae598e95dc970b74767f19372d61af8",
+          "reviewDecision": "changesRequested",
+          "reviewers": [
+            {
+              "login": "reviewer-one",
+              "verdict": "changesRequested",
+              "reviewedBeforeHead": true
+            },
+            {
+              "login": "reviewer-two",
+              "verdict": "approved",
+              "reviewedBeforeHead": false
+            }
+          ],
+          "requestedReviewers": [
+            "reviewer-three"
+          ],
+          "threads": {
+            "unresolved": 3,
+            "total": 7
+          },
+          "ci": {
+            "state": "failing",
+            "total": 12,
+            "passed": 10,
+            "failing": 1,
+            "running": 1
+          },
+          "mergeStateStatus": "BLOCKED",
+          "autoMerge": null,
+          "repository": {
+            "mergeMethods": [
+              "merge",
+              "squash"
+            ],
+            "defaultMergeMethod": "squash",
+            "deleteBranchOnMerge": true,
+            "autoMergeAllowed": true
+          },
+          "viewerCanWrite": true,
+          "origin": "auto",
+          "autoManage": true,
+          "responseStyleId": "ask",
+          "responseStyleName": "물어보고 대응",
+          "autoManagePaused": false,
+          "activity": {
+            "kind": "review",
+            "actor": "reviewer-one",
+            "counts": {
+              "reviews": 2,
+              "comments": 5,
+              "ciFailures": 1
+            },
+            "failingJob": "lint",
+            "at": "2026-11-03T05:18:30.000Z",
+            "handling": "asking"
+          },
+          "checkedAt": "2026-11-03T05:19:50.000Z"
+        }
+      ],
+      "unlinked": []
+    },
+    {
+      "sessionId": "pickle-77c1",
+      "pullRequests": [
+        {
+          "repo": "creatrip/picky",
+          "number": 790,
+          "title": "Follow pull requests from the HUD",
+          "url": "https://github.com/creatrip/picky/pull/812",
+          "state": "open",
+          "isDraft": false,
+          "headRef": "feature/follow-prs",
+          "baseRef": "main",
+          "headSha": "9fceb02d0ae598e95dc970b74767f19372d61af8",
+          "reviewDecision": "changesRequested",
+          "reviewers": [
+            {
+              "login": "reviewer-one",
+              "verdict": "changesRequested",
+              "reviewedBeforeHead": true
+            },
+            {
+              "login": "reviewer-two",
+              "verdict": "approved",
+              "reviewedBeforeHead": false
+            }
+          ],
+          "requestedReviewers": [
+            "reviewer-three"
+          ],
+          "threads": {
+            "unresolved": 3,
+            "total": 7
+          },
+          "ci": {
+            "state": "failing",
+            "total": 12,
+            "passed": 10,
+            "failing": 1,
+            "running": 1
+          },
+          "mergeStateStatus": "BLOCKED",
+          "autoMerge": null,
+          "repository": {
+            "mergeMethods": [
+              "merge",
+              "squash"
+            ],
+            "defaultMergeMethod": "squash",
+            "deleteBranchOnMerge": true,
+            "autoMergeAllowed": true
+          },
+          "viewerCanWrite": true,
+          "origin": "auto",
+          "autoManage": true,
+          "responseStyleId": "act",
+          "responseStyleName": "알아서 대응",
+          "autoManagePaused": false,
+          "activity": {
+            "kind": "review",
+            "actor": "reviewer-one",
+            "counts": {
+              "reviews": 2,
+              "comments": 5,
+              "ciFailures": 1
+            },
+            "failingJob": "lint",
+            "at": "2026-11-03T05:18:30.000Z",
+            "handling": "acting"
+          },
+          "checkedAt": "2026-11-03T05:19:50.000Z"
+        }
+      ],
+      "unlinked": []
+    }
+  ]
+}

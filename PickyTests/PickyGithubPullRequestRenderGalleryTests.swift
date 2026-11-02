@@ -167,10 +167,10 @@ struct PickyGithubPullRequestRenderGalleryTests {
             unresolved: 2, threadsTotal: 9, ci: F.ci(.running, total: 12, passed: 11, running: 1), mergeState: .blocked
         )
         let reviewersNow = [F.reviewer("kim-reviewer", .approved), F.reviewer("lee-lead", .changesRequested)]
-        func event(handling: PickyGithubActivity.Handling, autoManage: Bool, mode: PickyGithubResponseMode = .ask) -> PickyGithubPullRequestSummary {
+        func event(handling: PickyGithubActivity.Handling, autoManage: Bool, styleId: String = "ask") -> PickyGithubPullRequestSummary {
             F.summary(
                 reviewDecision: .changesRequested, reviewers: reviewersNow, requestedReviewers: ["park-qa"], unresolved: 4, threadsTotal: 9,
-                ci: failingCI, mergeState: .blocked, autoManage: autoManage, responseMode: mode,
+                ci: failingCI, mergeState: .blocked, autoManage: autoManage, responseStyleId: styleId,
                 activity: F.activity(.review, reviews: 1, comments: 3, handling: handling)
             )
         }
@@ -212,7 +212,7 @@ struct PickyGithubPullRequestRenderGalleryTests {
             // The Pickle took the activity (or the user opened it on GitHub) while the hand-off failed: the failure has a box of its own.
             PopoverScene(name: "14d-hand-off-refused-no-activity", summary: ready, handOffFailure: "The Pickle could not be reached: the Pickle's session did not answer."),
             PopoverScene(name: "15-event-ask", summary: event(handling: .asking, autoManage: true)),
-            PopoverScene(name: "16-event-act", summary: event(handling: .acting, autoManage: true, mode: .act)),
+            PopoverScene(name: "16-event-act", summary: event(handling: .acting, autoManage: true, styleId: "act")),
             PopoverScene(name: "16b-ci-stopped", summary: F.summary(
                 ci: F.ci(.failing, total: 12, passed: 11, failing: 1), mergeState: .blocked, autoManage: true, autoManagePaused: true,
                 activity: F.activity(.ci, actor: nil, reviews: 0, ciFailures: 1, failingJob: "lint", ciAttempts: 5)

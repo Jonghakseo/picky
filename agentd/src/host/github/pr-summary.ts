@@ -2,8 +2,14 @@ import type { StoredActivity, FollowedPrRecord } from "./follow-store.js";
 import type { GithubActivity, GithubPullRequestSummary } from "./protocol.js";
 import type { PullRequestStatus } from "./pr-types.js";
 
+/** The response style a hand-off of the PR uses, already resolved (a deleted or never chosen style is the default). */
+export interface SummaryStyle {
+  id: string;
+  name: string;
+}
+
 /** The summary the clients draw: the last status read of the PR joined with what the Host keeps about following it. */
-export function buildSummary(record: FollowedPrRecord, status: PullRequestStatus, checkedAtMs: number, watching: boolean, unreadable = false): GithubPullRequestSummary {
+export function buildSummary(record: FollowedPrRecord, style: SummaryStyle, status: PullRequestStatus, checkedAtMs: number, watching: boolean, unreadable = false): GithubPullRequestSummary {
   return {
     repo: status.repo,
     number: status.number,
@@ -30,7 +36,9 @@ export function buildSummary(record: FollowedPrRecord, status: PullRequestStatus
     viewerCanWrite: status.repository.viewerCanWrite,
     origin: record.origin,
     autoManage: record.autoManage,
-    responseMode: record.responseMode,
+    responseStyleId: style.id,
+    responseStyleName: style.name,
+    ...(record.note === undefined ? {} : { note: record.note }),
     autoManagePaused: record.autoManagePaused,
     ...(record.followUntilMs === undefined ? {} : { followUntil: new Date(record.followUntilMs).toISOString() }),
     // What an account that cannot see the PR last read of it is old news: no new-activity mark on it.
@@ -53,6 +61,7 @@ function activityOf(activity: StoredActivity): GithubActivity {
     ...(activity.ciAttempts === undefined ? {} : { ciAttempts: activity.ciAttempts }),
     at: new Date(activity.atMs).toISOString(),
     handling: activity.handling,
+    ...(activity.handling === "handed" && activity.handedStyleName !== undefined ? { styleName: activity.handedStyleName } : {}),
   };
 }
 
@@ -60,7 +69,7 @@ function activityOf(activity: StoredActivity): GithubActivity {
  * A PR this account cannot see, with nothing read of it in this run (the Host restarted): drawn from what the follow record kept,
  * so its Hub row and popover say "볼 수 없어요" instead of vanishing. Everything GitHub would have said is left empty.
  */
-export function buildUnreadableSummary(record: FollowedPrRecord, checkedAtMs: number): GithubPullRequestSummary {
+export function buildUnreadableSummary(record: FollowedPrRecord, style: SummaryStyle, checkedAtMs: number): GithubPullRequestSummary {
   return {
     repo: record.repo,
     number: record.number,
@@ -82,7 +91,9 @@ export function buildUnreadableSummary(record: FollowedPrRecord, checkedAtMs: nu
     viewerCanWrite: false,
     origin: record.origin,
     autoManage: record.autoManage,
-    responseMode: record.responseMode,
+    responseStyleId: style.id,
+    responseStyleName: style.name,
+    ...(record.note === undefined ? {} : { note: record.note }),
     autoManagePaused: record.autoManagePaused,
     ...(record.followUntilMs === undefined ? {} : { followUntil: new Date(record.followUntilMs).toISOString() }),
     activity: null,

@@ -14,7 +14,7 @@ const fixture = (name: string): unknown => JSON.parse(readFileSync(join(root, na
 describe("the GitHub fixtures", () => {
   it("parse as the Host's commands and events, with no field the schema does not know", () => {
     const names = readdirSync(root).filter((name) => name.endsWith(".json"));
-    expect(names.length).toBeGreaterThanOrEqual(34);
+    expect(names.length).toBeGreaterThanOrEqual(52);
     for (const name of names) {
       const data = fixture(name);
       const schema = name.endsWith(".event.json") ? GithubEventSchema : GithubCommandSchema;

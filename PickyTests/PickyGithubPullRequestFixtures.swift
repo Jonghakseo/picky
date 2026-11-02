@@ -29,11 +29,12 @@ enum PickyGithubFixtures {
         failingJob: String? = nil,
         ciAttempts: Int? = nil,
         at: Date = PickyGithubFixtures.now.addingTimeInterval(-120),
-        handling: PickyGithubActivity.Handling = .none
+        handling: PickyGithubActivity.Handling = .none,
+        styleName: String? = nil
     ) -> PickyGithubActivity {
         .init(
             kind: kind, actor: actor, counts: .init(reviews: reviews, comments: comments, ciFailures: ciFailures),
-            failingJob: failingJob, ciAttempts: ciAttempts, at: at, handling: handling
+            failingJob: failingJob, ciAttempts: ciAttempts, at: at, handling: handling, styleName: styleName
         )
     }
 
@@ -61,7 +62,9 @@ enum PickyGithubFixtures {
         autoMergeAllowed: Bool = true,
         viewerCanWrite: Bool = true,
         autoManage: Bool = false,
-        responseMode: PickyGithubResponseMode = .ask,
+        responseStyleId: String = "ask",
+        responseStyleName: String = "Ask first",
+        note: String? = nil,
         autoManagePaused: Bool = false,
         followUntil: Date? = nil,
         activity: PickyGithubActivity? = nil,
@@ -76,7 +79,7 @@ enum PickyGithubFixtures {
             threads: .init(unresolved: unresolved, total: threadsTotal), ci: ci, mergeStateStatus: mergeState,
             autoMerge: autoMergeBy.map { .init(enabledBy: $0) },
             repository: .init(mergeMethods: mergeMethods, defaultMergeMethod: defaultMergeMethod, deleteBranchOnMerge: deleteBranchOnMerge, autoMergeAllowed: autoMergeAllowed),
-            viewerCanWrite: viewerCanWrite, origin: .auto, autoManage: autoManage, responseMode: responseMode,
+            viewerCanWrite: viewerCanWrite, origin: .auto, autoManage: autoManage, responseStyleId: responseStyleId, responseStyleName: responseStyleName, note: note,
             autoManagePaused: autoManagePaused, followUntil: followUntil, activity: activity, checkedAt: checkedAt,
             unreadable: unreadable ? true : nil
         )

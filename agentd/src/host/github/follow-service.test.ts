@@ -5,13 +5,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakePr, FakeGithub, type FakePr } from "./__tests__/fake-github.js";
 import { GithubConnectorError } from "./connector-service.js";
-import { GithubFollowService, type FollowDeps, type FollowClient, type GhActionOutput } from "./follow-service.js";
+import { GithubFollowService, type FollowDeps, type FollowClient, type GhActionOutput, type StylesReply } from "./follow-service.js";
 import { MemoryGithubFollowStore, newFollowedRecord } from "./follow-store.js";
 import type { PickyGithubActivityReference } from "../../protocol-github-activity.js";
 import type { PickyMessagePresentation } from "../../protocol-message-presentation.js";
 import type { GithubPullRequestSummary, GithubPullRequestsUpdatedEvent } from "./protocol.js";
 import type { PickleRunInfo } from "./pr-activity-policy.js";
 import { GithubReadQueue } from "./read-queue.js";
+import { BUILT_IN_DEFAULTS } from "./response-styles.js";
 import { MemoryGithubWatchStore } from "./watch-store.js";
 
 const MIN = 60_000;
@@ -35,6 +36,7 @@ class Harness {
   readonly notes: Array<{ sessionId: string; text: string; presentation: PickyMessagePresentation }> = [];
   readonly ghRuns: Array<{ cwd: string; args: readonly string[] }> = [];
   readonly events: GithubPullRequestsUpdatedEvent[] = [];
+  readonly styleEvents: StylesReply[] = [];
   readonly lookups: string[] = [];
   ghOutput: GhActionOutput = { exitCode: 0, stdout: "", stderr: "" };
   /** Answers for the next `gh` runs, in order, before `ghOutput` takes over. */
@@ -47,7 +49,10 @@ class Harness {
   readonly connectorListeners = new Set<() => void>();
   readonly queue: GithubReadQueue;
   readonly service: GithubFollowService;
-  readonly client: FollowClient = { sendPullRequests: (event) => void this.events.push({ id: "e", protocolVersion: "2026-08-25", timestamp: new Date().toISOString(), type: "githubPullRequestsUpdated", ...event }) };
+  readonly client: FollowClient = {
+    sendPullRequests: (event) => void this.events.push({ id: "e", protocolVersion: "2026-08-25", timestamp: new Date().toISOString(), type: "githubPullRequestsUpdated", ...event }),
+    sendResponseStyles: (event) => void this.styleEvents.push(event),
+  };
 
   constructor(store = new MemoryGithubFollowStore()) {
     this.store = store;
@@ -276,7 +281,8 @@ describe("new activity", () => {
     expect(text).toContain(`https://github.com/${REPO}/pull/812`);
     expect(text).toContain("1 new review from @alice");
     expect(text).toContain("Unresolved review threads: 1.");
-    expect(text).toContain("The user handed this to you.");
+    // The PR chose no style, so the default one ("Ask first" in English, the language nobody has told the Host otherwise) is the instruction.
+    expect(text.endsWith(BUILT_IN_DEFAULTS.ask.en.instruction)).toBe(true);
     expect(text).not.toContain("SECRET-BODY");
     // The conversation draws this instead of the text: counts and the PR only.
     expect(h.handOffs[0]!.reference).toEqual({ repo: REPO, number: 812, url: `https://github.com/${REPO}/pull/812`, trigger: "user", reviews: 1 });
@@ -337,7 +343,7 @@ describe("what the watching account and the PR's author wrote", () => {
 describe("auto-management", () => {
   it("hands a batch over once, 2 minutes after its first event, with the rules of the mode, and ends the mark when the Pickle settles", async () => {
     const pr = await h.linked();
-    h.service.setAutoManage("s1", REF, true, "ask");
+    h.service.setAutoManage("s1", REF, true, { styleId: "ask" });
     h.github.notifications = [`${REPO}#812`];
     pr.reviews.push({ id: 1, state: "CHANGES_REQUESTED", author: "alice", atMs: h.nowMs + 1_000 });
     await h.after(61_000);
@@ -362,9 +368,9 @@ describe("auto-management", () => {
     expect(h.handOffs[1]!.text).not.toContain("new review");
   });
 
-  it("tells the Pickle to stay inside the PR when it may act, and never to merge or force-push", async () => {
+  it("sends the built-in act style's text, which keeps the Pickle inside the PR and says never to merge or force-push", async () => {
     const pr = await h.linked();
-    h.service.setAutoManage("s1", REF, true, "act");
+    h.service.setAutoManage("s1", REF, true, { styleId: "act" });
     pr.reviews.push({ id: 1, state: "CHANGES_REQUESTED", author: "alice", atMs: h.nowMs + 1_000 });
     await h.after(6 * MIN);
     const text = h.handOffs[0]!.text;
@@ -376,7 +382,7 @@ describe("auto-management", () => {
 
   it("hands a human review in only while the Pickle is waiting for nothing: a failed delivery is tried again", async () => {
     const pr = await h.linked();
-    h.service.setAutoManage("s1", REF, true, "ask");
+    h.service.setAutoManage("s1", REF, true, { styleId: "ask" });
     pr.reviews.push({ id: 1, state: "CHANGES_REQUESTED", author: "alice", atMs: h.nowMs + 1_000 });
     h.handOffError = new Error("no daemon");
     await h.after(6 * MIN);
@@ -389,7 +395,7 @@ describe("auto-management", () => {
 
   it("raises a CI failure once per head commit, and stops handing a job over after 5 failures in a row", async () => {
     const pr = await h.linked();
-    h.service.setAutoManage("s1", REF, true, "act");
+    h.service.setAutoManage("s1", REF, true, { styleId: "act" });
     const fail = async (head: string): Promise<void> => {
       pr.headSha = head.repeat(40);
       pr.jobs = [{ name: "lint", status: "COMPLETED", conclusion: "FAILURE" }];
@@ -412,7 +418,7 @@ describe("auto-management", () => {
 
   it("starts the count over after a single pass, so a later failure is handed over again and the held-back one is not", async () => {
     const pr = await h.linked();
-    h.service.setAutoManage("s1", REF, true, "act");
+    h.service.setAutoManage("s1", REF, true, { styleId: "act" });
     const fail = async (head: string): Promise<void> => {
       pr.headSha = head.repeat(40);
       pr.jobs = [{ name: "lint", status: "COMPLETED", conclusion: "FAILURE" }];
@@ -439,7 +445,7 @@ describe("auto-management", () => {
 
   it("waits for the running jobs before it calls a head failed, and counts again after the job passes", async () => {
     const pr = await h.linked();
-    h.service.setAutoManage("s1", REF, true, "act");
+    h.service.setAutoManage("s1", REF, true, { styleId: "act" });
     pr.headSha = "b".repeat(40);
     pr.jobs = [{ name: "lint", status: "COMPLETED", conclusion: "FAILURE" }, { name: "tests", status: "IN_PROGRESS" }];
     await h.after(6 * MIN);
@@ -453,7 +459,7 @@ describe("auto-management", () => {
 
   it("pauses itself after 30 hand-offs in a day, until the user turns it on again", async () => {
     const pr = await h.linked();
-    h.service.setAutoManage("s1", REF, true, "ask");
+    h.service.setAutoManage("s1", REF, true, { styleId: "ask" });
     let id = 10;
     for (let round = 0; round < 31; round += 1) {
       pr.comments.push({ id: (id += 1), author: "bob", atMs: h.nowMs + 1_000 });
@@ -462,13 +468,13 @@ describe("auto-management", () => {
     }
     expect(h.handOffs).toHaveLength(30);
     expect(h.summary("s1")).toMatchObject({ autoManagePaused: true, autoManage: true });
-    h.service.setAutoManage("s1", REF, true, undefined);
+    h.service.setAutoManage("s1", REF, true);
     expect(h.summary("s1")).toMatchObject({ autoManagePaused: false });
   });
 
   it("does nothing by itself while the card's switch is off or once the PR is merged", async () => {
     const pr = await h.linked();
-    h.service.setAutoManage("s1", REF, true, "act");
+    h.service.setAutoManage("s1", REF, true, { styleId: "act" });
     h.watchStore.update({ enabled: false });
     pr.comments.push({ id: 1, author: "bob", atMs: h.nowMs + 1_000 });
     await h.after(6 * MIN);
@@ -484,9 +490,226 @@ describe("auto-management", () => {
     // The merged PR keeps the human comment on show for 14 days.
     expect(h.summary("s1")).toMatchObject({ state: "merged", activity: { counts: { comments: 1 } } });
     expect(h.summary("s1")?.followUntil).toBeDefined();
-    expect(() => h.service.setAutoManage("s1", REF, true, "ask")).toThrow(GithubConnectorError);
+    expect(() => h.service.setAutoManage("s1", REF, true, { styleId: "ask" })).toThrow(GithubConnectorError);
     await h.after(15 * 24 * 60 * MIN);
     expect(h.store.listFollowed()).toEqual([]);
+  });
+});
+
+describe("response styles", () => {
+  const sendToken = "Run the e2e tests too.";
+
+  async function review(pr: FakePr): Promise<void> {
+    pr.reviews.push({ id: pr.reviews.length + 1, state: "CHANGES_REQUESTED", author: "alice", atMs: h.nowMs + 1_000 });
+    await h.after(6 * MIN);
+  }
+
+  /** What the clients are told, as the asker of a style command sees it. */
+  const asker = (): { client: FollowClient; events: StylesReply[] } => {
+    const events: StylesReply[] = [];
+    return { client: { sendPullRequests: () => {}, sendResponseStyles: (event) => void events.push(event) }, events };
+  };
+
+  it("lists the two built-ins first, the default marked, in the language the app last told the Host", () => {
+    const { client, events } = asker();
+    h.service.listStyles(client, "c1");
+    expect(events[0]).toMatchObject({ commandId: "c1", language: "en", defaultStyleId: "ask" });
+    expect(events[0]!.styles.map((style) => [style.id, style.name, style.isDefault, style.builtIn])).toEqual([["ask", "Ask first", true, "ask"], ["act", "Act on its own", false, "act"]]);
+    h.service.trackSessions(h.client, [], "ko");
+    h.service.listStyles(client, "c2");
+    expect(events.at(-1)!.styles.map((style) => style.name)).toEqual(["물어보고 대응", "알아서 대응"]);
+    expect(events.at(-1)!.styles[0]!.instruction).toBe(BUILT_IN_DEFAULTS.ask.ko.instruction);
+    // The same language again changes nothing for anyone else.
+    const before = h.styleEvents.length;
+    h.service.trackSessions(h.client, [], "ko");
+    expect(h.styleEvents.length).toBe(before);
+  });
+
+  it("creates, edits, and deletes custom styles, with names of 1 to 40 characters that are unique without regard to case", () => {
+    const { client, events } = asker();
+    h.service.saveStyle(client, "c1", { name: "Fix CI only", instruction: "Fix the failing job." });
+    const created = events.at(-1)!;
+    expect(created.styleId).toMatch(/^style-/);
+    expect(created.styles.at(-1)).toMatchObject({ id: created.styleId, name: "Fix CI only", instruction: "Fix the failing job.", isDefault: false });
+    // Everyone attached hears of it too, without the asker's command id.
+    expect(h.styleEvents.at(-1)).toMatchObject({ revision: created.revision });
+    expect(h.styleEvents.at(-1)!.commandId).toBeUndefined();
+
+    h.service.saveStyle(client, "c2", { styleId: created.styleId, name: "  Fix CI  ", instruction: "Fix CI." });
+    expect(events.at(-1)!.styles.at(-1)).toMatchObject({ name: "Fix CI", instruction: "Fix CI." });
+    expect(() => h.service.saveStyle(client, "c3", { name: "ASK FIRST", instruction: "x" })).toThrow(expect.objectContaining({ code: "githubStyleNameTaken" }));
+    expect(() => h.service.saveStyle(client, "c3", { name: "fix ci", instruction: "x" })).toThrow(expect.objectContaining({ code: "githubStyleNameTaken" }));
+    // Saving a style under its own name, in other letters, is not a clash.
+    h.service.saveStyle(client, "c4", { styleId: created.styleId, name: "FIX CI", instruction: "Fix CI." });
+    expect(() => h.service.saveStyle(client, "c5", { name: "   ", instruction: "x" })).toThrow(expect.objectContaining({ code: "githubInvalid" }));
+    expect(() => h.service.saveStyle(client, "c5", { name: "x".repeat(41), instruction: "x" })).toThrow(expect.objectContaining({ code: "githubInvalid" }));
+    expect(() => h.service.saveStyle(client, "c5", { name: "ok", instruction: "x".repeat(2001) })).toThrow(expect.objectContaining({ code: "githubInvalid" }));
+    expect(() => h.service.saveStyle(client, "c5", { styleId: "style-missing", name: "ok", instruction: "x" })).toThrow(expect.objectContaining({ code: "githubStyleNotFound" }));
+
+    h.service.deleteStyle(client, "c6", created.styleId!);
+    expect(events.at(-1)!.styles.map((style) => style.id)).toEqual(["ask", "act"]);
+    expect(() => h.service.deleteStyle(client, "c7", "ask")).toThrow(expect.objectContaining({ code: "githubInvalid" }));
+  });
+
+  it("keeps an edited built-in until it is reset, and an edit back to the default text is no edit", () => {
+    const { client, events } = asker();
+    h.service.saveStyle(client, "c1", { styleId: "act", name: "Act on its own", instruction: "Only fix lint." });
+    expect(events.at(-1)!.styles[1]).toMatchObject({ id: "act", name: "Act on its own", instruction: "Only fix lint.", edited: true });
+    h.service.resetStyle(client, "c2", "act");
+    expect(events.at(-1)!.styles[1]).toMatchObject({ instruction: BUILT_IN_DEFAULTS.act.en.instruction });
+    expect(events.at(-1)!.styles[1]!.edited).toBeUndefined();
+    // The default text written back as it is follows the language again.
+    h.service.saveStyle(client, "c3", { styleId: "act", name: "Act on its own", instruction: BUILT_IN_DEFAULTS.act.en.instruction });
+    h.service.trackSessions(h.client, [], "ko");
+    h.service.listStyles(client, "c4");
+    expect(events.at(-1)!.styles[1]).toMatchObject({ name: "알아서 대응", instruction: BUILT_IN_DEFAULTS.act.ko.instruction });
+    expect(() => h.service.resetStyle(client, "c5", "style-nope" as "ask")).toThrow(expect.objectContaining({ code: "githubStyleNotFound" }));
+  });
+
+  it("has exactly one default, which falls back to the built-in ask when it is deleted", () => {
+    const { client, events } = asker();
+    h.service.saveStyle(client, "c1", { name: "Mine", instruction: "Do it my way.", makeDefault: true });
+    const mine = events.at(-1)!.styleId!;
+    expect(events.at(-1)!.styles.filter((style) => style.isDefault).map((style) => style.id)).toEqual([mine]);
+    h.service.setDefaultStyle(client, "c2", "act");
+    expect(events.at(-1)).toMatchObject({ defaultStyleId: "act" });
+    h.service.setDefaultStyle(client, "c3", mine);
+    h.service.deleteStyle(client, "c4", mine);
+    expect(events.at(-1)).toMatchObject({ defaultStyleId: "ask" });
+    expect(events.at(-1)!.styles.filter((style) => style.isDefault)).toHaveLength(1);
+  });
+
+  it("hands a PR over with its chosen custom style and its own note, and a neutral mark with the style's name", async () => {
+    const { client, events } = asker();
+    h.service.saveStyle(client, "c1", { name: "Fix CI only", instruction: "Fix the failing job and push." });
+    const style = events.at(-1)!.styleId!;
+    const pr = await h.linked();
+    h.service.setAutoManage("s1", REF, true, { styleId: style, note: sendToken });
+    expect(h.summary("s1")).toMatchObject({ responseStyleId: style, responseStyleName: "Fix CI only", note: sendToken });
+    await review(pr);
+    expect(h.handOffs).toHaveLength(1);
+    expect(h.handOffs[0]!.text.endsWith(`\n\nFix the failing job and push.\n\n${sendToken}`)).toBe(true);
+    expect(h.handOffs[0]!.text).toContain("1 new review from @alice");
+    // The rules are not the Host's: a custom text carries no boundary the user did not write.
+    expect(h.handOffs[0]!.text).not.toContain("Never merge");
+    expect(h.summary("s1")?.activity).toMatchObject({ handling: "handed", styleName: "Fix CI only" });
+  });
+
+  it("marks only the unedited built-ins as asking or acting, and an edited one as handed", async () => {
+    const { client } = asker();
+    const pr = await h.linked();
+    h.service.setAutoManage("s1", REF, true, { styleId: "act" });
+    await review(pr);
+    expect(h.summary("s1")?.activity).toMatchObject({ handling: "acting" });
+    expect(h.summary("s1")?.activity?.styleName).toBeUndefined();
+    await h.after(6 * MIN);
+    h.service.saveStyle(client, "c1", { styleId: "act", name: "Act on its own", instruction: "Fix lint only." });
+    pr.comments.push({ id: 9, author: "bob", atMs: h.nowMs + 1_000 });
+    await h.after(6 * MIN);
+    expect(h.handOffs.at(-1)!.text.endsWith("Fix lint only.")).toBe(true);
+    expect(h.summary("s1")?.activity).toMatchObject({ handling: "handed", styleName: "Act on its own" });
+  });
+
+  it("falls back to the default style for a PR whose style was deleted, and follows the default while it chose none", async () => {
+    const { client, events } = asker();
+    h.service.saveStyle(client, "c1", { name: "Gone soon", instruction: "Temporary." });
+    const gone = events.at(-1)!.styleId!;
+    await h.linked();
+    h.service.setAutoManage("s1", REF, true, { styleId: gone });
+    h.service.deleteStyle(client, "c2", gone);
+    expect(h.summary("s1")).toMatchObject({ responseStyleId: "ask", responseStyleName: "Ask first" });
+    h.service.setDefaultStyle(client, "c3", "act");
+    expect(h.summary("s1")).toMatchObject({ responseStyleId: "act" });
+    expect(() => h.service.setAutoManage("s1", REF, true, { styleId: gone })).toThrow(expect.objectContaining({ code: "githubStyleNotFound" }));
+  });
+
+  it("still accepts the legacy mode of an older client, and a note is trimmed, bounded, and cleared by the empty text", async () => {
+    await h.linked();
+    h.service.setAutoManage("s1", REF, true, { mode: "act", note: "  keep it small  " });
+    expect(h.summary("s1")).toMatchObject({ responseStyleId: "act", note: "keep it small" });
+    h.service.setAutoManage("s1", REF, true, { note: "" });
+    expect(h.summary("s1")?.note).toBeUndefined();
+    expect(h.summary("s1")?.responseStyleId).toBe("act");
+    expect(() => h.service.setAutoManage("s1", REF, true, { note: "x".repeat(501) })).toThrow(expect.objectContaining({ code: "githubInvalid" }));
+  });
+
+  it("does not give the hand-off limit a fresh start when a client saves the note of a PR that is already running", async () => {
+    const pr = await h.linked();
+    h.service.setAutoManage("s1", REF, true);
+    let id = 10;
+    for (let round = 0; round < 31; round += 1) {
+      pr.comments.push({ id: (id += 1), author: "bob", atMs: h.nowMs + 1_000 });
+      await h.after(6 * MIN);
+      await h.after(3 * MIN);
+    }
+    expect(h.summary("s1")).toMatchObject({ autoManagePaused: true });
+    // A real turning on (the pause's "다시 켜기") ends the pause; saving a note while paused is the same command and does the same.
+    h.service.setAutoManage("s1", REF, true, { note: "after the pause" });
+    expect(h.summary("s1")).toMatchObject({ autoManagePaused: false });
+    pr.comments.push({ id: 99, author: "bob", atMs: h.nowMs + 1_000 });
+    await h.after(6 * MIN);
+    expect(h.store.getFollowed(REF)?.handoffTimesMs).toHaveLength(1);
+    // Running again: saving the note once more keeps the day's count.
+    h.service.setAutoManage("s1", REF, true, { note: "and again" });
+    expect(h.store.getFollowed(REF)).toMatchObject({ note: "and again", handoffTimesMs: [expect.any(Number)] });
+  });
+
+  it("hands over manually with a chosen style, or with a one-off instruction that replaces the style and the note", async () => {
+    const { client, events } = asker();
+    h.service.saveStyle(client, "c1", { name: "Mine", instruction: "My way." });
+    const mine = events.at(-1)!.styleId!;
+    const pr = await h.linked();
+    h.service.setAutoManage("s1", REF, false, { styleId: "act", note: sendToken });
+    await review(pr);
+
+    await h.service.handOff("s1", REF, { styleId: mine });
+    expect(h.handOffs.at(-1)!.text.endsWith(`My way.\n\n${sendToken}`)).toBe(true);
+    pr.comments.push({ id: 7, author: "bob", atMs: h.nowMs + 1_000 });
+    await h.after(6 * MIN);
+    // Neither the PR's act style nor its note: the text the user wrote for this one time, as it was written.
+    await h.service.handOff("s1", REF, { instruction: "  Just reply politely.  " });
+    expect(h.handOffs.at(-1)!.text.endsWith("\n\nJust reply politely.")).toBe(true);
+    expect(h.handOffs.at(-1)!.text).not.toContain(sendToken);
+    expect(h.handOffs.at(-1)!.reference).toMatchObject({ trigger: "user" });
+
+    pr.comments.push({ id: 8, author: "bob", atMs: h.nowMs + 1_000 });
+    await h.after(6 * MIN);
+    await expect(h.service.handOff("s1", REF, { styleId: "ask", instruction: "x" })).rejects.toMatchObject({ code: "githubInvalid" });
+    await expect(h.service.handOff("s1", REF, { styleId: "nope" })).rejects.toMatchObject({ code: "githubStyleNotFound" });
+    await expect(h.service.handOff("s1", REF, { instruction: "   " })).rejects.toMatchObject({ code: "githubInvalid" });
+    expect(h.summary("s1")?.activity).not.toBeNull();
+  });
+
+  describe("the preview", () => {
+    it("is the message the hand-off sends: the header Picky writes, the instruction, and the PR's note", async () => {
+      const pr = await h.linked();
+      h.service.setAutoManage("s1", REF, false, { styleId: "act", note: sendToken });
+      await review(pr);
+      const preview = h.service.preview({ sessionId: "s1", repo: REPO, number: 812 });
+      expect(preview).toMatchObject({ example: false, instruction: BUILT_IN_DEFAULTS.act.en.instruction, note: sendToken });
+      expect(preview.context).toContain("1 new review from @alice");
+      await h.service.handOff("s1", REF);
+      expect(h.handOffs.at(-1)!.text).toBe(preview.text);
+    });
+
+    it("uses a fixed example header without a PR, the unsaved text when given, and refuses a half-named PR or an unknown style", () => {
+      const example = h.service.preview({ instruction: "  Draft text  " });
+      expect(example).toMatchObject({ example: true, instruction: "Draft text" });
+      expect(example.note).toBeUndefined();
+      expect(example.context).toContain("owner/repo#482");
+      expect(example.text).toBe(`${example.context}\n\nDraft text`);
+      expect(h.service.preview({ styleId: "act" }).instruction).toBe(BUILT_IN_DEFAULTS.act.en.instruction);
+      expect(h.service.preview({}).instruction).toBe(BUILT_IN_DEFAULTS.ask.en.instruction);
+      expect(() => h.service.preview({ repo: REPO, number: 812 })).toThrow(expect.objectContaining({ code: "githubInvalid" }));
+      expect(() => h.service.preview({ styleId: "nope" })).toThrow(expect.objectContaining({ code: "githubStyleNotFound" }));
+    });
+
+    it("draws a PR with nothing new on it with the example counts, and says so", async () => {
+      await h.linked();
+      const preview = h.service.preview({ sessionId: "s1", repo: REPO, number: 812, styleId: "act" });
+      expect(preview.example).toBe(true);
+      expect(preview.context).toContain(`${REPO}#812`);
+    });
   });
 });
 
@@ -868,7 +1091,10 @@ describe("what a client is sent", () => {
     h.github.add(fakePr({ repo: REPO, number: 2, branch: "two" }));
     h.session("s2", "two");
     const late: GithubPullRequestsUpdatedEvent[] = [];
-    h.service.attach({ sendPullRequests: (event) => void late.push({ id: "e", protocolVersion: "2026-08-25", timestamp: "2026-11-03T05:00:00.000Z", type: "githubPullRequestsUpdated", ...event }) });
+    h.service.attach({
+      sendPullRequests: (event) => void late.push({ id: "e", protocolVersion: "2026-08-25", timestamp: "2026-11-03T05:00:00.000Z", type: "githubPullRequestsUpdated", ...event }),
+      sendResponseStyles: () => {},
+    });
     expect(late[0]).toMatchObject({ full: true, watching: true });
     expect(late[0]!.sessions.map((session) => session.sessionId)).toEqual(["s1"]);
     h.service.trackSessions(h.client, ["s1", "s2"]);

@@ -131,10 +131,20 @@ describe("the followed pull request commands", () => {
     const follow = {
       attach: (client: FollowClient) => {
         clients.add(client);
+        client.sendResponseStyles({ revision: 0, language: "en", defaultStyleId: "ask", styles: [] });
         client.sendPullRequests({ revision: 1, full: true, watching: true, sessions: [] });
       },
       detach: (client: FollowClient) => void clients.delete(client),
-      trackSessions: (_client: FollowClient, ids: string[]) => void calls.push(["track", ids]),
+      trackSessions: (_client: FollowClient, ids: string[], language?: string) => void calls.push(language === undefined ? ["track", ids] : ["track", ids, language]),
+      listStyles: (_client: FollowClient, id: string, language?: string) => void calls.push(["listStyles", id, language]),
+      saveStyle: (_client: FollowClient, id: string, input: unknown) => void calls.push(["saveStyle", id, input]),
+      deleteStyle: (_client: FollowClient, id: string, styleId: string) => void calls.push(["deleteStyle", id, styleId]),
+      resetStyle: (_client: FollowClient, id: string, styleId: string) => void calls.push(["resetStyle", id, styleId]),
+      setDefaultStyle: (_client: FollowClient, id: string, styleId: string) => void calls.push(["setDefaultStyle", id, styleId]),
+      preview: (input: unknown) => {
+        calls.push(["preview", input]);
+        return { text: "T", context: "C", instruction: "I", example: true };
+      },
       setAutoManage: (...args: unknown[]) => void calls.push(["setAutoManage", ...args]),
       unlink: (...args: unknown[]) => void calls.push(["unlink", ...args]),
       relink: (...args: unknown[]) => guard("relink", args, undefined),
@@ -166,18 +176,57 @@ describe("the followed pull request commands", () => {
       cli.send(command(id, type, { sessionId: "s1", ...REF, ...fields }));
       await expect.poll(() => cli.client.framesOfType("ack").length).toBe(acks + 1);
     };
-    await send("a1", "githubSetAutoManage", { on: true, mode: "act" });
+    await send("a1", "githubSetAutoManage", { on: true, mode: "act", note: "n" });
     await send("a2", "githubUnlink", {});
     await send("a3", "githubRelink", {});
     await send("a4", "githubHandOff", {});
     await send("a5", "githubDismissActivity", {});
     expect(calls).toEqual([
-      ["setAutoManage", "s1", REF, true, "act"],
+      ["setAutoManage", "s1", REF, true, { mode: "act", styleId: undefined, note: "n" }],
       ["unlink", "s1", REF],
       ["relink", "s1", REF],
-      ["handOff", "s1", REF],
+      ["handOff", "s1", REF, { styleId: undefined, instruction: undefined }],
       ["dismiss", "s1", REF],
     ]);
+  });
+
+  it("pass the style commands through, answer a preview to the asker, and tell the follow the language the app shows", async () => {
+    const { follow, calls } = fakeFollow();
+    const app = connect(endpointWith(service, follow));
+    const send = async (id: string, type: string, fields: object) => {
+      const acks = app.client.framesOfType("ack").length;
+      app.send(command(id, type, fields));
+      await expect.poll(() => app.client.framesOfType("ack").length).toBe(acks + 1);
+    };
+    await send("t1", "githubTrackSessions", { sessionIds: ["s1"], language: "ko" });
+    await send("s1", "githubResponseStyles", { language: "en" });
+    await send("s2", "githubSaveResponseStyle", { name: "Mine", instruction: "My way.", makeDefault: true });
+    await send("s3", "githubDeleteResponseStyle", { styleId: "style-1" });
+    await send("s4", "githubResetResponseStyle", { styleId: "act" });
+    await send("s5", "githubSetDefaultResponseStyle", { styleId: "act" });
+    await send("p1", "githubResponsePreview", { instruction: "Draft" });
+    expect(calls).toEqual([
+      ["track", ["s1"], "ko"],
+      ["listStyles", "s1", "en"],
+      ["saveStyle", "s2", expect.objectContaining({ name: "Mine", instruction: "My way.", makeDefault: true })],
+      ["deleteStyle", "s3", "style-1"],
+      ["resetStyle", "s4", "act"],
+      ["setDefaultStyle", "s5", "act"],
+      ["preview", expect.objectContaining({ instruction: "Draft" })],
+    ]);
+    expect(app.client.framesOfType("githubResponsePreview")).toMatchObject([{ commandId: "p1", text: "T", example: true }]);
+  });
+
+  it("refuse a style that is too long, a built-in reset of a custom id, and a half-written command before the follow is asked", async () => {
+    const { follow, calls } = fakeFollow();
+    const app = connect(endpointWith(service, follow));
+    app.send(command("e1", "githubSaveResponseStyle", { name: "x".repeat(41), instruction: "ok" }));
+    app.send(command("e2", "githubSaveResponseStyle", { name: "ok", instruction: "" }));
+    app.send(command("e3", "githubResetResponseStyle", { styleId: "style-1" }));
+    app.send(command("e4", "githubTrackSessions", { sessionIds: [], language: "fr" }));
+    await expect.poll(() => app.client.framesOfType("error").length).toBe(4);
+    expect(app.client.framesOfType("error")).toMatchObject([{ commandId: "e1", code: "githubInvalid" }, { commandId: "e2", code: "githubInvalid" }, { commandId: "e3", code: "githubInvalid" }, { commandId: "e4", code: "githubInvalid" }]);
+    expect(calls).toEqual([]);
   });
 
   it("answer an opened popover with the detail for the asker alone, and a closed one with nothing", async () => {

@@ -1,4 +1,4 @@
-import type { ActivityCounts, FollowedPrRecord, StoredActivity } from "./follow-store.js";
+import type { ActivityCounts, FollowedPrRecord, HandlingState, StoredActivity } from "./follow-store.js";
 import type { PullRequestStatus, RecentEvent } from "./pr-types.js";
 
 /**
@@ -207,8 +207,14 @@ export function handOffsInLastDay(record: FollowedPrRecord, nowMs: number): numb
   return record.handoffTimesMs.filter((at) => at > nowMs - DAY_MS).length;
 }
 
+/** What an automatic hand-off is recorded as: the mark the popover draws, and the style's name for the neutral one. */
+export interface HandedStyle {
+  handling: Exclude<HandlingState, "none">;
+  styleName: string;
+}
+
 /** The record after an automatic hand-off was delivered. */
-export function afterAutoHandOff(record: FollowedPrRecord, nowMs: number): FollowedPrRecord {
+export function afterAutoHandOff(record: FollowedPrRecord, nowMs: number, handed: HandedStyle): FollowedPrRecord {
   const activity = record.activity;
   if (!activity) return record;
   const counts = unsentCounts(record);
@@ -219,8 +225,9 @@ export function afterAutoHandOff(record: FollowedPrRecord, nowMs: number): Follo
     activity: {
       ...activity,
       sent: { reviews: activity.sent.reviews + counts.reviews, comments: activity.sent.comments + counts.comments, ciFailures: activity.sent.ciFailures + counts.ciFailures },
-      handling: record.responseMode === "act" ? "acting" : "asking",
+      handling: handed.handling,
       handedAtMs: nowMs,
+      ...(handed.handling === "handed" ? { handedStyleName: handed.styleName } : {}),
     },
   };
 }
@@ -253,13 +260,24 @@ export function afterPickleSettled(record: FollowedPrRecord, nowMs: number, sett
   }
   next.activity = { ...activity, counts: remaining, sent: { ...NO_COUNTS }, handling: "none" };
   delete next.activity.handedAtMs;
+  delete next.activity.handedStyleName;
   return next;
 }
 
-/** Turns auto-management on or off for one PR. Turning it on again clears the stop the safety net made. */
-export function withAutoManage(record: FollowedPrRecord, on: boolean, mode: FollowedPrRecord["responseMode"] | undefined): FollowedPrRecord {
-  const next: FollowedPrRecord = { ...record, autoManage: on, responseMode: mode ?? record.responseMode };
-  if (on) {
+/**
+ * Turns auto-management on or off for one PR, and sets its response style and note when they are given (the note's empty text clears
+ * it). Turning it on again after the safety net stopped it clears that stop.
+ */
+export function withAutoManage(record: FollowedPrRecord, on: boolean, change: { styleId?: string | undefined; note?: string | undefined }): FollowedPrRecord {
+  const next: FollowedPrRecord = { ...record, autoManage: on };
+  if (change.styleId !== undefined) next.responseStyleId = change.styleId;
+  if (change.note !== undefined) {
+    if (change.note === "") delete next.note;
+    else next.note = change.note;
+  }
+  // Only a real turning on (from off, or from the safety net's stop) starts the day's count over: a client that saves the note or the
+  // style of a PR that is already running sends `on: true` again, and that must not give the hand-off limit a fresh start.
+  if (on && (!record.autoManage || record.autoManagePaused)) {
     next.autoManagePaused = false;
     next.handoffTimesMs = [];
   }

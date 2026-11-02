@@ -345,10 +345,10 @@ struct PickyGithubPopoverContent: View {
                     .font(PickyHUDTypography.status)
                     .foregroundColor(DS.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-            case .asking, .acting:
+            case .asking, .acting, .handed:
                 HStack(spacing: DS.Spacing.space2) {
                     ProgressView().controlSize(.mini)
-                    Text(L10n.t(event.mode == .asking ? "hud.github.pr.event.asking" : "hud.github.pr.event.acting"))
+                    Text(workingText(for: event.mode))
                         .font(PickyHUDTypography.status)
                         .foregroundColor(DS.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -362,6 +362,15 @@ struct PickyGithubPopoverContent: View {
         .padding(DS.Spacing.space3)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous).fill(DS.Colors.accentSubtle))
+    }
+
+    /// What the Pickle is doing with a hand-off, in words that are true of the style it was given.
+    private func workingText(for mode: PickyGithubPopoverPresentation.Event.Mode) -> String {
+        switch mode {
+        case .asking: L10n.t("hud.github.pr.event.asking")
+        case .handed(let styleName): L10n.t("hud.github.pr.event.handed", styleName)
+        default: L10n.t("hud.github.pr.event.acting")
+        }
     }
 
     private var eventDot: some View {

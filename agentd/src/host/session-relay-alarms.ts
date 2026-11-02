@@ -5,7 +5,7 @@ import type { AlarmService } from "../features/alarms/alarm-service.js";
 type Frame = Record<string, unknown>;
 
 const AlarmCommandSchema = z.discriminatedUnion("type", [...alarmsCommandSchemas]);
-const ALARM_COMMAND_TYPES: ReadonlySet<string> = new Set(alarmsCommandSchemas.map((schema) => schema.shape.type.value));
+export const ALARM_COMMAND_TYPES: ReadonlySet<string> = new Set(alarmsCommandSchemas.map((schema) => schema.shape.type.value));
 
 export interface RelayAlarmsPort {
   send(body: Frame): void;

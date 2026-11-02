@@ -11,10 +11,10 @@ let root: string;
 const open: PickyDatabase[] = [];
 const services: AlarmService[] = [];
 
-function start(): AlarmService {
+function start(legacy: string | null = legacyAlarmsPath(root)): AlarmService {
   const database = new PickyDatabase(pickyDatabasePath(root));
   open.push(database);
-  const service = new AlarmService(new SqliteAlarmStorage(database, legacyAlarmsPath(root)));
+  const service = new AlarmService(new SqliteAlarmStorage(database, legacy ?? undefined));
   services.push(service);
   return service;
 }
@@ -66,5 +66,40 @@ describe("alarms in picky.db", () => {
     const second = start();
     await second.ready;
     expect(second.snapshot()).toMatchObject([{ id: keep.id, message: "약 먹기", label: "medicine", state: "scheduled" }]);
+  });
+});
+
+describe("a legacy alarms file that cannot be read", () => {
+  it.each([
+    ["is not JSON", "{ not json"],
+    ["has the wrong shape", JSON.stringify({ alarms: "none" })],
+  ])("keeps the stored alarms, adds to them, and leaves the file for later when it %s", async (_name, content) => {
+    const kept = start(null);
+    const stored = await kept.add({ fireAt: future(60), message: "이미 저장된 알람" });
+    await kept.flush();
+    kept.close();
+    open.pop()!.close();
+
+    const legacy = legacyAlarmsPath(root);
+    await mkdir(path.dirname(legacy), { recursive: true });
+    await writeFile(legacy, content);
+    const broken = start();
+    await broken.ready;
+    expect(broken.snapshot().map((alarm) => alarm.id)).toEqual([stored.id]);
+    const added = await broken.add({ fireAt: future(90), message: "새 알람" });
+    await broken.flush();
+    broken.close();
+    open.pop()!.close();
+    expect(existsSync(legacy)).toBe(true);
+    expect(existsSync(`${legacy}.migrated`)).toBe(false);
+
+    // Once the file is repaired, the next start takes it over.
+    await writeFile(legacy, JSON.stringify({ schemaVersion: 1, alarms: [
+      { id: "alarm-old", message: "퇴근 10분 전", fireAt: future(30), state: "scheduled", createdAt: new Date().toISOString() },
+    ] }));
+    const repaired = start();
+    await repaired.ready;
+    expect(repaired.snapshot().map((alarm) => alarm.id).sort()).toEqual([added.id, stored.id, "alarm-old"].sort());
+    expect(existsSync(`${legacy}.migrated`)).toBe(true);
   });
 });

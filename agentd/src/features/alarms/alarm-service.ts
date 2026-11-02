@@ -39,24 +39,40 @@ export interface AlarmStorage {
   write(alarms: Alarm[]): Promise<void>;
 }
 
+/** What `readAlarmsFile` found: no file, a file that could not be understood, or the entries it holds (unvalidated). */
+export type AlarmsFileContents = { status: "missing" } | { status: "unreadable" } | { status: "ok"; alarms: unknown[] };
+
+/** Reads `{ schemaVersion: 1, alarms }` from a JSON file. Never throws: a file that is not there and one that cannot be read are told apart. */
+export async function readAlarmsFile(file: string): Promise<AlarmsFileContents> {
+  let text: string;
+  try {
+    text = await readFile(file, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { status: "missing" };
+    logAgentd("alarms file read failed", { error: error instanceof Error ? error.message : String(error) });
+    return { status: "unreadable" };
+  }
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    logAgentd("alarms file is not valid JSON", { file });
+    return { status: "unreadable" };
+  }
+  const parsed = AlarmsFileSchema.safeParse(json);
+  if (!parsed.success) {
+    logAgentd("alarms file unreadable", { file });
+    return { status: "unreadable" };
+  }
+  return { status: "ok", alarms: parsed.data.alarms };
+}
+
 /** `{ schemaVersion: 1, alarms }` in one JSON file, written through a temporary file and a rename. */
 export function alarmFileStorage(file: string): AlarmStorage {
   return {
     async read() {
-      let text: string;
-      try {
-        text = await readFile(file, "utf8");
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-        logAgentd("alarms file read failed; starting empty", { error: error instanceof Error ? error.message : String(error) });
-        return undefined;
-      }
-      const parsed = AlarmsFileSchema.safeParse(JSON.parse(text));
-      if (!parsed.success) {
-        logAgentd("alarms file unreadable; starting empty", { file });
-        return undefined;
-      }
-      return parsed.data.alarms;
+      const contents = await readAlarmsFile(file);
+      return contents.status === "ok" ? contents.alarms : undefined;
     },
     async write(alarms) {
       await mkdir(dirname(file), { recursive: true });

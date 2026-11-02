@@ -194,7 +194,7 @@ function appendContext(lines: string[], context: PickyContextPacket): void {
   lines.push("", "## Captured context", `- Captured at: ${context.capturedAt}`);
   appendApplicationContext(lines, context);
   if (context.inboxItem) {
-    lines.push("", "## Inbox item", `The user is writing about inbox item ${context.inboxItem.id} ("${context.inboxItem.title}"). Read it with the inbox tool (action read) before you answer.`);
+    lines.push("", "## Inbox item", `The user is writing about inbox item ${context.inboxItem.id} (${JSON.stringify(context.inboxItem.title)}). Read it with the inbox tool (action read) before you answer.`);
   }
   if (context.selectedText) lines.push("", "## Selected text", context.selectedText);
   appendScreenshots(lines, context.screenshots);

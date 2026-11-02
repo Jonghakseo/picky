@@ -51751,6 +51751,23 @@
       },
       "comment" : "Inbox switch: whether an arriving item shows in the dock for a moment, or as a banner while the dock is hidden."
     },
+    "hub.inbox.banner.subtitleMore" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inbox · and %1$lld more"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "우편함 · 외 %1$lld개"
+          }
+        }
+      },
+      "comment" : "Subtitle of the macOS banner when several inbox items arrive together: the inbox, then how many more came with the newest one (always 1 or more)."
+    },
     "hub.inbox.empty.title" : {
       "localizations" : {
         "en" : {

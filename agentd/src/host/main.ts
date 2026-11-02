@@ -9,6 +9,7 @@ import { PickyDatabase, pickyDatabasePath } from "./picky-db.js";
 import { InboxStore } from "./inbox-store.js";
 import { InboxService, inboxAttachmentsDir } from "./inbox-service.js";
 import { answerAgentInboxRequest } from "./inbox-agent-requests.js";
+import type { InboxAgentOperation } from "../domain/inbox.js";
 import { AlarmService } from "../features/alarms/alarm-service.js";
 import { SqliteAlarmStorage, legacyAlarmsPath } from "./alarm-storage.js";
 import { RepositoryWorkerHost } from "./repository/repository-worker-host.js";
@@ -176,11 +177,27 @@ const completionRouter = new CompletionRouter({
   log: logHost,
 });
 // The mailbox (docs/inbox-plan.md) is the first user of the Host's SQLite file; its clock delivers scheduled items with no model turn.
-const pickyDatabase = new PickyDatabase(pickyDatabasePath(appSupportDir));
-const inbox = new InboxService({ store: new InboxStore(pickyDatabase), attachmentsDir: inboxAttachmentsDir(appSupportDir), log: logHost });
-inbox.start();
 // Alarms ring on the Host's clock, as they rang on the primary's before; the primary's old file is taken over once.
-const alarms = new AlarmService(new SqliteAlarmStorage(pickyDatabase, legacyAlarmsPath(appSupportDir)));
+// A `picky.db` that cannot be opened or migrated must not stop the Host (no primary, no Pickles): it starts without the mailbox and the
+// alarms, whose commands then fail with their own error, and the file is left as it is.
+let pickyDatabase: PickyDatabase | undefined;
+let inbox: InboxService | undefined;
+let alarms: AlarmService | undefined;
+try {
+  pickyDatabase = new PickyDatabase(pickyDatabasePath(appSupportDir));
+  inbox = new InboxService({ store: new InboxStore(pickyDatabase), attachmentsDir: inboxAttachmentsDir(appSupportDir), log: logHost });
+  inbox.start();
+  alarms = new AlarmService(new SqliteAlarmStorage(pickyDatabase, legacyAlarmsPath(appSupportDir)));
+} catch (error) {
+  logHost("picky.db unavailable, starting without the mailbox and alarms", { error: error instanceof Error ? error.message : String(error) });
+  inbox?.stop();
+  alarms?.close();
+  pickyDatabase?.close();
+  inbox = undefined;
+  alarms = undefined;
+  pickyDatabase = undefined;
+}
+const mailbox = inbox;
 completionLinks = new CompletionLinks({
   connector,
   topology: childLifecycle,
@@ -188,7 +205,7 @@ completionLinks = new CompletionLinks({
   idleRelease: childLifecycle,
   onIdleReleaseApproved: (sessionId, cronSessionDelegate) => cronSessionDelegates.noteIdleRelease(sessionId, cronSessionDelegate),
   // Agents' mailbox tools: their daemon names the session, so the post needs no further proof.
-  inbox: (sessionId, operation) => answerAgentInboxRequest(inbox, sessionId, operation),
+  ...(mailbox ? { inbox: (sessionId: string, operation: InboxAgentOperation) => answerAgentInboxRequest(mailbox, sessionId, operation) } : {}),
   log: logHost,
 });
 // The Pickles the primary asks the Host for are created in a child through the same lifecycle a client's creation command uses.
@@ -212,7 +229,7 @@ const pickleFoldersStore = new PickleFoldersStore(pickleFoldersPath(appSupportDi
 const sessionsReady = Promise.all([adoptionDone, dockLayoutStore.ready, pickleFoldersStore.ready]).then(() => undefined);
 // Git review work (docs/multi-platform-plan.md section 7, step 3a-3) runs in one worker thread, started by the first query.
 const repositoryWorker = new RepositoryWorkerHost({ log: logHost, ...repositoryWorkerTuning(env) });
-sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, pickleFoldersStore, repository: repositoryWorker, inbox, alarms, onClientBootstrapped: (send) => completionRouter.deliverHeldNotices(send), log: logHost });
+sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, pickleFoldersStore, repository: repositoryWorker, ...(inbox ? { inbox } : {}), ...(alarms ? { alarms } : {}), onClientBootstrapped: (send) => completionRouter.deliverHeldNotices(send), log: logHost });
 // The app's spawn request goes through the lifecycle, so a session that already has a child home is lent before its child starts.
 server = new HostServer({ port: hostPort, token, supervisor: { spawnPickleDaemon: (request) => childLifecycle.spawnForApp(request), releasePickleDaemon: (sessionId, generation) => supervisor.releasePickleDaemon(sessionId, generation), releaseAllPickleDaemons: () => supervisor.releaseAllPickleDaemons(), list: () => supervisor.list() }, ready: adoptionDone, sessions });
 
@@ -314,8 +331,8 @@ async function shutdown(): Promise<void> {
   forceExit.unref();
   logHost("shutting down");
   scheduledMessageWake.stop();
-  inbox.stop();
-  alarms.close();
+  inbox?.stop();
+  alarms?.close();
   // Before the children stop: their exits must not take leases again. Without the Host's leases the cron daemon resumes those Pickles itself.
   const cronLeasesReleased = cronSessionDelegates.stop();
   sessions?.refuseConnections();
@@ -329,7 +346,7 @@ async function shutdown(): Promise<void> {
   // First: a CLI that reads the file after this point is told the Host is not running, not sent to a port about to close.
   await connectionFile?.remove();
   await supervisor.shutdown();
-  pickyDatabase.close();
+  pickyDatabase?.close();
   await repositoryStopped;
   await chromeStopped;
   await cronLeasesReleased;

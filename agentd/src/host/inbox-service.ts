@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { copyFile, mkdir, rm, stat } from "node:fs/promises";
+import { copyFile, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import type { LogField } from "../local-log.js";
 import {
@@ -64,7 +64,27 @@ export interface InboxServiceOptions {
    */
   checkIntervalMs?: number;
   log?: (event: string, fields?: Record<string, LogField>) => void;
+  /** Moves a folder; the file system's own unless a test makes a move fail. */
+  moveFolder?: (from: string, to: string) => Promise<void>;
 }
+
+/** How many arrivals are kept for the next client when none is attached; the oldest are dropped first. */
+const MAX_PENDING_ARRIVALS = 20;
+
+/** Files copied into a temporary folder for an item, not yet in place. `install` puts them where the item's files go. */
+interface StagedAttachments {
+  attachments: InboxAttachment[];
+  install(): Promise<InstalledAttachments>;
+}
+
+/** The new files are in place and the item's earlier ones are set aside: `finish` drops the old, `rollback` brings them back. */
+interface InstalledAttachments {
+  finish(): Promise<void>;
+  rollback(): Promise<void>;
+}
+
+/** What a post that stopped half way leaves beside the item folders: files being copied (`.tmp-`), or the earlier files set aside (`.old-`). */
+const LEFTOVER_FOLDER = /\.(tmp|old)-[0-9a-f]{8}$/;
 
 /** Scheduled items first, the next to arrive on top; then delivered ones, newest first. */
 function compareSummaries(a: InboxRecord, b: InboxRecord): number {
@@ -82,23 +102,30 @@ function compareSummaries(a: InboxRecord, b: InboxRecord): number {
  */
 export class InboxService {
   private readonly clients = new Set<InboxClient>();
+  /** Items that arrived while no client was attached (the Mac app was quit), announced to the next one. */
+  private pendingArrivals: string[] = [];
   private tail: Promise<unknown> = Promise.resolve();
   private timer: NodeJS.Timeout | undefined;
   private stopped = false;
   private readonly now: () => number;
   private readonly idFactory: () => string;
   private readonly checkIntervalMs: number;
+  private readonly moveFolder: (from: string, to: string) => Promise<void>;
 
   constructor(private readonly options: InboxServiceOptions) {
     this.now = options.now ?? Date.now;
     this.idFactory = options.idFactory ?? (() => `inbox-${randomUUID().slice(0, 12)}`);
     this.checkIntervalMs = options.checkIntervalMs ?? 15_000;
+    this.moveFolder = options.moveFolder ?? rename;
   }
 
   /** Delivers what came due while the Host was not running, then keeps the clock going. */
   start(): void {
     this.stopped = false;
-    void this.serialize(async () => this.releaseDue());
+    void this.serialize(async () => {
+      this.releaseDue();
+      await this.removeLeftoverFolders();
+    });
   }
 
   stop(): void {
@@ -111,6 +138,7 @@ export class InboxService {
     if (this.clients.has(client)) return;
     this.clients.add(client);
     client.sendInboxSnapshot(this.snapshot());
+    this.replayPendingArrivals(client);
   }
 
   detach(client: InboxClient): void {
@@ -154,7 +182,10 @@ export class InboxService {
       this.policy(() => checkInboxPost(counts, { replacing: existing !== undefined, scheduled: deliverAt !== undefined, attachmentBytes }));
 
       const id = existing?.id ?? this.idFactory();
-      const attachments = await this.storeAttachments(id, files);
+      const staged = await this.stageAttachments(id, files);
+      const { attachments } = staged;
+      // The files go in place before the record is saved, so a saved item never points at files that are not there; a failed save puts the earlier ones back.
+      const installed = await staged.install();
       const record: InboxRecord = {
         id,
         title,
@@ -169,7 +200,13 @@ export class InboxService {
         ...(key ? { dedupeKey: key } : {}),
         ...(deliverAt !== undefined ? { deliverAt } : { deliveredAt: now }),
       };
-      this.write(() => this.options.store.save(record, { countPost: existing === undefined }));
+      try {
+        this.write(() => this.options.store.save(record, { countPost: existing === undefined }));
+      } catch (error) {
+        await installed.rollback();
+        throw error;
+      }
+      await installed.finish();
       this.options.log?.("inbox item posted", { itemId: id, source: request.source.kind, scheduled: deliverAt !== undefined, replaced: existing !== undefined });
       this.publish();
       if (record.deliveredAt !== undefined) this.announce(record);
@@ -232,11 +269,19 @@ export class InboxService {
 
   // MARK: Clock
 
-  private scheduleCheck(): void {
+  /** Arms the clock for the next due item. After a failure it waits a full interval, so an item that cannot be saved is not retried in a tight loop. */
+  private scheduleCheck(afterFailure = false): void {
     if (this.stopped) return;
     if (this.timer) clearTimeout(this.timer);
-    const next = this.options.store.nextDeliverAt();
-    const wait = next === undefined ? this.checkIntervalMs : Math.min(this.checkIntervalMs, Math.max(0, next - this.now()));
+    let wait = this.checkIntervalMs;
+    if (!afterFailure) {
+      try {
+        const next = this.options.store.nextDeliverAt();
+        if (next !== undefined) wait = Math.min(this.checkIntervalMs, Math.max(0, next - this.now()));
+      } catch (error) {
+        this.options.log?.("inbox clock could not read the next delivery", { error: error instanceof Error ? error.message : String(error) });
+      }
+    }
     this.timer = setTimeout(() => {
       this.timer = undefined;
       void this.serialize(async () => this.releaseDue());
@@ -244,21 +289,36 @@ export class InboxService {
     this.timer.unref?.();
   }
 
+  /** Delivers what is due. An item that cannot be saved is skipped (and tried again next interval); whatever fails, the clock is armed again. */
   private releaseDue(): void {
     if (this.stopped) return;
-    const now = this.now();
-    const due = this.options.store.due(now);
-    for (const record of due) {
-      const delivered: InboxRecord = { ...record, deliveredAt: now };
-      this.write(() => this.options.store.save(delivered, { countPost: false }));
-      this.options.log?.("inbox item delivered", { itemId: record.id, lateMs: now - (record.deliverAt ?? now) });
+    let failed = false;
+    try {
+      const now = this.now();
+      const delivered: InboxRecord[] = [];
+      for (const record of this.options.store.due(now)) {
+        const next: InboxRecord = { ...record, deliveredAt: now };
+        try {
+          this.write(() => this.options.store.save(next, { countPost: false }));
+        } catch {
+          failed = true;
+          this.options.log?.("inbox item delivery skipped", { itemId: record.id });
+          continue;
+        }
+        delivered.push(next);
+        this.options.log?.("inbox item delivered", { itemId: record.id, lateMs: now - (record.deliverAt ?? now) });
+      }
+      if (delivered.length > 0) {
+        this.publish();
+        for (const record of delivered) this.announce(record);
+      }
+      this.options.store.prunePosts(now - INBOX_LIMITS.postWindowMs);
+    } catch (error) {
+      failed = true;
+      this.options.log?.("inbox delivery check failed", { error: error instanceof Error ? error.message : String(error) });
+    } finally {
+      this.scheduleCheck(failed);
     }
-    this.options.store.prunePosts(now - INBOX_LIMITS.postWindowMs);
-    if (due.length > 0) {
-      this.publish();
-      for (const record of due) this.announce({ ...record, deliveredAt: now });
-    }
-    this.scheduleCheck();
   }
 
   // MARK: Helpers
@@ -329,24 +389,85 @@ export class InboxService {
     return files;
   }
 
-  /** Copies the files into the item's folder, replacing what an earlier post with the same key left there. */
-  private async storeAttachments(id: string, files: Array<{ source: string; name: string; size: number }>): Promise<InboxAttachment[]> {
+  /** Copies the files into a temporary folder next to the item's own, which stays as it is until `install`. */
+  private async stageAttachments(id: string, files: Array<{ source: string; name: string; size: number }>): Promise<StagedAttachments> {
     const dir = path.join(this.options.attachmentsDir, id);
-    await rm(dir, { recursive: true, force: true });
-    if (files.length === 0) return [];
-    await mkdir(dir, { recursive: true });
-    const stored: InboxAttachment[] = [];
-    for (const file of files) {
-      const target = path.join(dir, file.name);
-      try {
-        await copyFile(file.source, target);
-      } catch (error) {
-        await rm(dir, { recursive: true, force: true });
-        throw new InboxError("inboxAttachmentInvalid", `Attachment could not be copied: ${file.source} (${error instanceof Error ? error.message : String(error)})`);
+    const suffix = randomUUID().slice(0, 8);
+    const temporary = path.join(this.options.attachmentsDir, `${id}.tmp-${suffix}`);
+    const aside = path.join(this.options.attachmentsDir, `${id}.old-${suffix}`);
+    const discard = async (): Promise<void> => { await rm(temporary, { recursive: true, force: true }); };
+    const invalid = (message: string, error: unknown): InboxError =>
+      new InboxError("inboxAttachmentInvalid", `${message} (${error instanceof Error ? error.message : String(error)})`);
+    const attachments: InboxAttachment[] = [];
+    if (files.length > 0) {
+      await mkdir(temporary, { recursive: true });
+      for (const file of files) {
+        try {
+          await copyFile(file.source, path.join(temporary, file.name));
+        } catch (error) {
+          await discard();
+          throw invalid(`Attachment could not be copied: ${file.source}`, error);
+        }
+        attachments.push({ name: file.name, path: path.join(dir, file.name), size: file.size });
       }
-      stored.push({ name: file.name, path: target, size: file.size });
     }
-    return stored;
+    const install = async (): Promise<InstalledAttachments> => {
+      let hadOld = true;
+      try {
+        await this.moveFolder(dir, aside);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+          await discard();
+          throw invalid("The item's earlier attachments could not be set aside", error);
+        }
+        hadOld = false;
+      }
+      const restoreOld = async (): Promise<void> => {
+        if (!hadOld) return;
+        try {
+          await this.moveFolder(aside, dir);
+        } catch (error) {
+          this.options.log?.("inbox attachments could not be restored", { itemId: id, error: error instanceof Error ? error.message : String(error) });
+        }
+      };
+      if (files.length > 0) {
+        try {
+          await this.moveFolder(temporary, dir);
+        } catch (error) {
+          await discard();
+          await restoreOld();
+          throw invalid("Attachments could not be put in place", error);
+        }
+      }
+      return {
+        finish: async () => {
+          if (!hadOld) return;
+          try {
+            await rm(aside, { recursive: true, force: true });
+          } catch (error) {
+            this.options.log?.("inbox earlier attachments could not be removed", { itemId: id, error: error instanceof Error ? error.message : String(error) });
+          }
+        },
+        rollback: async () => {
+          if (files.length > 0) await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+          await restoreOld();
+        },
+      };
+    };
+    return { attachments, install };
+  }
+
+  /** Clears what a crash in the middle of a post left behind. Only the temporary and set-aside folders; an item's own folder is never touched. */
+  private async removeLeftoverFolders(): Promise<void> {
+    try {
+      for (const name of await readdir(this.options.attachmentsDir)) {
+        if (LEFTOVER_FOLDER.test(name)) await rm(path.join(this.options.attachmentsDir, name), { recursive: true, force: true });
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+        this.options.log?.("inbox leftover attachment folders could not be cleared", { error: error instanceof Error ? error.message : String(error) });
+      }
+    }
   }
 
   private publish(): void {
@@ -356,8 +477,29 @@ export class InboxService {
   }
 
   private announce(record: InboxRecord): void {
+    if (this.clients.size === 0) {
+      // Nobody is listening (the app is quit, or the Host has not accepted a client yet): the next client to attach is told.
+      this.pendingArrivals = [...this.pendingArrivals.filter((id) => id !== record.id), record.id].slice(-MAX_PENDING_ARRIVALS);
+      return;
+    }
     const summary = toInboxSummary(record);
     for (const client of [...this.clients]) client.sendInboxArrival(summary);
+  }
+
+  /** After the snapshot: announces what arrived while no client was attached, unless it has been handled, deleted, or sent back to the schedule since. */
+  private replayPendingArrivals(client: InboxClient): void {
+    const ids = this.pendingArrivals;
+    this.pendingArrivals = [];
+    for (const id of ids) {
+      let record: InboxRecord | undefined;
+      try {
+        record = this.options.store.get(id);
+      } catch {
+        continue;
+      }
+      if (!record || record.deliveredAt === undefined || record.openedAt !== undefined || record.doneAt !== undefined) continue;
+      client.sendInboxArrival(toInboxSummary(record));
+    }
   }
 
   private serialize<T>(work: () => Promise<T>): Promise<T> {

@@ -29,13 +29,16 @@ final class PickySystemNotificationCenter: PickyNotificationDelivering {
     }
 
     /// The inbox's arrival banner: a subtitle under the title, and no sound because mail arrives quietly.
-    func deliver(title: String, subtitle: String?, body: String, identifier: String, playsSound: Bool) {
+    /// `replacing` names an earlier banner to take down just before this one is added, so the two never show together.
+    func deliver(
+        title: String, subtitle: String?, body: String, identifier: String, playsSound: Bool, replacing: String? = nil
+    ) {
         let center = UNUserNotificationCenter.current()
         let request = makeRequest(title: title, subtitle: subtitle, body: body, identifier: identifier, playsSound: playsSound)
         center.getNotificationSettings { settings in
             switch settings.authorizationStatus {
             case .authorized, .provisional:
-                Self.add(request, to: center)
+                Self.add(request, to: center, replacing: replacing)
             case .notDetermined:
                 center.requestAuthorization(options: [.alert, .sound]) { granted, error in
                     if let error {
@@ -45,7 +48,7 @@ final class PickySystemNotificationCenter: PickyNotificationDelivering {
                         print("⚠️ Picky notification skipped: authorization denied")
                         return
                     }
-                    Self.add(request, to: center)
+                    Self.add(request, to: center, replacing: replacing)
                 }
             case .denied:
                 print("⚠️ Picky notification skipped: authorization denied")
@@ -66,7 +69,11 @@ final class PickySystemNotificationCenter: PickyNotificationDelivering {
         return UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
     }
 
-    private static func add(_ request: UNNotificationRequest, to center: UNUserNotificationCenter) {
+    private static func add(_ request: UNNotificationRequest, to center: UNUserNotificationCenter, replacing: String? = nil) {
+        if let replacing {
+            center.removeDeliveredNotifications(withIdentifiers: [replacing])
+            center.removePendingNotificationRequests(withIdentifiers: [replacing])
+        }
         center.add(request) { error in
             if let error {
                 print("⚠️ Picky notification delivery failed: \(error.localizedDescription)")

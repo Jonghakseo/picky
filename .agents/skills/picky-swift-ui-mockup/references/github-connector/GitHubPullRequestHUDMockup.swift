@@ -62,6 +62,8 @@ struct ChipSpec {
     let review: ReviewState
     let ci: CIState
     var unread = false
+    /// Unresolved review threads; shown after the review glyph when above zero.
+    var unresolved = 0
     /// The production badge today: the state word only.
     var legacy = false
 }
@@ -96,6 +98,15 @@ struct ProposedPRChip: View {
                         Image(systemName: spec.review.symbol)
                             .font(PickyHUDTypography.metaSemibold)
                             .foregroundColor(spec.review.color)
+                    }
+                    if spec.unresolved > 0 {
+                        HStack(spacing: 2) {
+                            Image(systemName: "text.bubble")
+                                .font(PickyHUDTypography.metaSemibold)
+                            Text(verbatim: "\(spec.unresolved)")
+                                .font(PickyHUDTypography.metaMonospacedSemibold)
+                        }
+                        .foregroundColor(DS.Colors.textSecondary)
                     }
                     if spec.ci != .none {
                         HStack(spacing: 2) {
@@ -194,6 +205,14 @@ struct Reviewer: Identifiable {
     var request: Request = .none
     var note: String? = nil
 }
+struct ReviewThread: Identifiable {
+    var id: String { location }
+    let location: String
+    let author: String
+    let excerpt: String
+    let replies: Int
+    var outdated = false
+}
 struct Check: Identifiable { var id: String { name }; let name: String; let state: CIState; var duration = "" }
 
 enum FollowMode: String, CaseIterable { case ask = "물어보고 대응", act = "알아서 대응" }
@@ -226,6 +245,9 @@ struct PopoverSpec {
     var chip: ChipSpec
     let title: String
     var reviewers: [Reviewer] = []
+    var threads: [ReviewThread] = []
+    var threadSummary: String? = nil
+    var moreThreads = 0
     var checkSummary: String? = nil
     var checks: [Check] = []
     var mergeLine: (String, MergeTone)? = nil
@@ -249,6 +271,15 @@ struct ProposedPRPopover: View {
                 divider
                 section("리뷰", trailing: spec.chip.review.label, trailingColor: spec.chip.review.color) {
                     ForEach(spec.reviewers) { reviewerRow($0) }
+                }
+                if let summary = spec.threadSummary {
+                    divider
+                    section("해결 안 된 대화", trailing: summary, trailingColor: DS.Colors.textSecondary) {
+                        ForEach(spec.threads) { threadRow($0) }
+                        if spec.moreThreads > 0 {
+                            textAction("\(spec.moreThreads)개 더 보기", symbol: nil)
+                        }
+                    }
                 }
                 divider
                 section("CI", trailing: spec.checkSummary, trailingColor: spec.chip.ci.color) {
@@ -399,6 +430,44 @@ struct ProposedPRPopover: View {
                 Text(verbatim: r.state.label)
                     .font(PickyHUDTypography.statusMedium)
                     .foregroundColor(r.state.color)
+            }
+        }
+    }
+
+    private func threadRow(_ t: ReviewThread) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.space2) {
+            Image(systemName: "text.bubble")
+                .font(PickyHUDTypography.metaSemibold)
+                .foregroundColor(DS.Colors.textTertiary)
+                .frame(width: 14)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: DS.Spacing.space1) {
+                    Text(verbatim: t.location)
+                        .font(PickyHUDTypography.labelMonospacedMedium)
+                        .foregroundColor(DS.Colors.textPrimary)
+                        .lineLimit(1)
+                        .truncationMode(.head)
+                    if t.outdated {
+                        Text(verbatim: "지난 코드")
+                            .font(PickyHUDTypography.metaSemibold)
+                            .foregroundColor(DS.Colors.textTertiary)
+                            .padding(.horizontal, DS.Spacing.space1)
+                            .background(Capsule().fill(DS.Colors.surface3))
+                            .fixedSize()
+                    }
+                }
+                Text(verbatim: "@\(t.author) · \(t.excerpt)")
+                    .font(PickyHUDTypography.status)
+                    .foregroundColor(DS.Colors.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            Spacer(minLength: 0)
+            if t.replies > 0 {
+                Text(verbatim: "답글 \(t.replies)")
+                    .font(PickyHUDTypography.meta)
+                    .foregroundColor(DS.Colors.textTertiary)
+                    .fixedSize()
             }
         }
     }
@@ -692,7 +761,12 @@ struct HUDSceneView: View {
         _ = NSApplication.shared // Never activate, show a window, or launch Picky.
         NSApp.setActivationPolicy(.prohibited)
 
-        let blockedChip = ChipSpec(number: 812, state: .open, review: .changesRequested, ci: .failed)
+        let blockedChip = ChipSpec(number: 812, state: .open, review: .changesRequested, ci: .failed, unresolved: 4)
+        let threads = [
+            ReviewThread(location: "src/payment/cache.ts:42", author: "lee-lead", excerpt: "플래그를 끄기 전에 캐시를 비워야 하지 않을까요?", replies: 1),
+            ReviewThread(location: "src/payment/cache.test.ts:88", author: "lee-lead", excerpt: "만료 경계 케이스 테스트가 빠졌어요.", replies: 0),
+            ReviewThread(location: "src/config/flags.ts:17", author: "kim-reviewer", excerpt: "이름을 payment_cache_v1로 맞춰 주세요.", replies: 0, outdated: true),
+        ]
         let reviewers = [
             Reviewer(login: "kim-reviewer", state: .approved, request: .canRequestAgain, note: "리뷰 뒤에 새 커밋이 있어요"),
             Reviewer(login: "lee-lead", state: .changesRequested, request: .canRequestAgain, note: "리뷰 뒤에 새 커밋이 있어요"),
@@ -709,9 +783,13 @@ struct HUDSceneView: View {
             mergeLine: ("변경 요청과 실패한 체크 때문에 아직 병합할 수 없어요.", .blocked),
             mergeArea: .blocked(auto: false)
         )
+        var blockedWithThreads = blocked
+        blockedWithThreads.threads = threads
+        blockedWithThreads.threadSummary = "4개 · 전체 9개"
+        blockedWithThreads.moreThreads = 1
         func eventSpec(_ state: EventState, autoManage: Bool, mode: FollowMode = .ask) -> PopoverSpec {
             var spec = blocked
-            spec.chip = ChipSpec(number: 812, state: .open, review: .changesRequested, ci: .failed, unread: true)
+            spec.chip = ChipSpec(number: 812, state: .open, review: .changesRequested, ci: .failed, unread: true, unresolved: 4)
             spec.event = ("@lee-lead가 변경을 요청했어요", "코멘트 3개 · 2분 전", state)
             spec.reviewers = [
                 Reviewer(login: "kim-reviewer", state: .approved),
@@ -732,11 +810,12 @@ struct HUDSceneView: View {
             Reviewer(login: "park-qa", state: .waiting, request: .requested),
         ]
         requested.checkSummary = "12개 중 1개 진행 중"
-        requested.chip = ChipSpec(number: 812, state: .open, review: .waiting, ci: .running)
+        requested.chip = ChipSpec(number: 812, state: .open, review: .waiting, ci: .running, unresolved: 2)
         requested.checks = [Check(name: "e2e-tests", state: .running, duration: "1분째"), Check(name: "통과한 체크 11개", state: .passed)]
         requested.mergeLine = ("리뷰와 체크를 기다리고 있어요.", .waiting)
         requested.mergeArea = .blocked(auto: true)
         let readyChip = ChipSpec(number: 809, state: .open, review: .approved, ci: .passed)
+        let approvedWithThreads = ChipSpec(number: 809, state: .open, review: .approved, ci: .passed, unresolved: 1)
         let ready = PopoverSpec(
             chip: readyChip, title: "우편함 첨부 보관 위치 변경",
             reviewers: [Reviewer(login: "kim-reviewer", state: .approved), Reviewer(login: "lee-lead", state: .approved)],
@@ -763,15 +842,16 @@ struct HUDSceneView: View {
         )
 
         let scenes: [HUDScene] = [
-            .init(id: "11-chips", title: "요약 줄의 PR 칩", note: "번호는 PR 상태 색, 이어서 리뷰와 CI를 아이콘으로 보여 줍니다. 변경 요청은 실패가 아니라 사용자 개입이 필요한 상태라 주의색, CI 진행 중은 실행 색입니다. 파란 점은 이 Pickle이 아직 읽지 않은 새 리뷰입니다.", kind: .chips([
+            .init(id: "11-chips", title: "요약 줄의 PR 칩", note: "번호는 PR 상태 색, 이어서 리뷰, 해결 안 된 대화 수, CI를 보여 줍니다. 대화 수는 0이면 빠집니다. 변경 요청은 실패가 아니라 사용자 개입이 필요한 상태라 주의색, CI 진행 중은 실행 색입니다. 파란 점은 이 Pickle이 아직 읽지 않은 새 리뷰입니다.", kind: .chips([
                 ("지금 (production): 상태 글자만", .init(number: 812, state: .open, review: .none, ci: .none, legacy: true)),
                 ("리뷰 대기 · CI 진행 중", .init(number: 812, state: .open, review: .waiting, ci: .running)),
-                ("변경 요청 · CI 실패 · 새 리뷰", .init(number: 812, state: .open, review: .changesRequested, ci: .failed, unread: true)),
+                ("변경 요청 · 해결 안 된 대화 4개 · CI 실패 · 새 리뷰", .init(number: 812, state: .open, review: .changesRequested, ci: .failed, unread: true, unresolved: 4)),
                 ("승인 · CI 통과", readyChip),
+                ("승인됐지만 해결 안 된 대화 1개", approvedWithThreads),
                 ("초안 · CI 통과", .init(number: 815, state: .draft, review: .none, ci: .passed)),
                 ("병합됨", .init(number: 801, state: .merged, review: .approved, ci: .passed)),
             ])),
-            .init(id: "12-blocked", title: "병합 막힘 · 리뷰 다시 요청", note: "리뷰 뒤에 새 커밋이 있으면 리뷰어 행에 '다시 요청'이 나옵니다. 병합할 수 없으면 병합 버튼을 비활성 보조 버튼으로 내리고 이유를 위에 씁니다. 이 상태에는 주 버튼이 없습니다.", kind: .popover(card: "결제 캐시 플래그 정리", blocked)),
+            .init(id: "12-blocked", title: "병합 막힘 · 리뷰 다시 요청", note: "해결 안 된 대화를 3개까지 파일:줄, 작성자, 첫 코멘트로 보여 주고 누르면 GitHub의 그 대화를 엽니다. 리뷰 뒤에 새 커밋이 있으면 리뷰어 행에 '다시 요청'이 나옵니다. 병합할 수 없으면 병합 버튼을 비활성 보조 버튼으로 내리고 이유를 위에 씁니다. 이 상태에는 주 버튼이 없습니다.", kind: .popover(card: "결제 캐시 플래그 정리", blockedWithThreads)),
             .init(id: "13-requested", title: "다시 요청한 뒤 · 체크 대기", note: "요청은 gh pr edit --add-reviewer로 보내고 행에 결과를 남깁니다. 체크만 남았으면 자동 병합을 제안합니다(gh pr merge --auto).", kind: .popover(card: "결제 캐시 플래그 정리", requested)),
             .init(id: "14-event-off", title: "새 리뷰 · 자동관리 꺼짐 (기본)", note: "Picky가 표시만 하고 모델은 쓰지 않습니다. 맡기기를 누를 때만 이 Pickle에게 리뷰 링크를 보냅니다.", kind: .popover(card: "결제 캐시 플래그 정리", eventOff)),
             .init(id: "15-event-ask", title: "새 리뷰 · 자동관리 켬 + 물어보고 대응", note: "Pickle이 바로 깨어나 리뷰를 읽고, 어떻게 고칠지 카드에서 묻습니다. 답하기 전에는 고치지 않습니다.", kind: .popover(card: "결제 캐시 플래그 정리", eventAsk)),

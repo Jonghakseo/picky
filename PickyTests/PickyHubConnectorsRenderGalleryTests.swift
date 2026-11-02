@@ -102,6 +102,13 @@ struct PickyHubConnectorsRenderGalleryTests {
             row(F.summary(repo: "Jonghakseo/picky", number: 809, title: "우편함 첨부 보관 위치 변경", ci: F.ci(.failing, total: 5, passed: 4, failing: 1)), "우편함 Pickle"),
             row(F.summary(repo: "Jonghakseo/picky", number: 801, title: "독 레이아웃 이동 기준 정리", reviewDecision: .approved), "독 정리 Pickle"),
         ]
+        // Enough rows that the list scrolls inside the card: two and a half show at once.
+        let manyRows = rows + [
+            row(F.summary(repo: "Jonghakseo/picky", number: 798, title: "알람 시간 파서 정리", reviewDecision: .approved), "알람 Pickle"),
+            row(F.summary(repo: "Jonghakseo/picky", number: 795, title: "HUD 독 행 높이 고정", ci: F.ci(.failing, total: 3, passed: 2, failing: 1)), "독 행 Pickle"),
+            row(F.summary(repo: "Jonghakseo/picky", number: 790, title: "Remote 페어링 문구 다듬기"), "문구 Pickle"),
+            row(F.summary(repo: "Jonghakseo/picky", number: 786, title: "빌드 캐시 경로 정리", reviewDecision: .approved), "빌드 Pickle"),
+        ]
         var changedRows = rows
         changedRows[1] = row(F.summary(repo: "Jonghakseo/picky", number: 809, title: "우편함 첨부 보관 위치 변경", unreadable: true), "우편함 Pickle")
         let homebrew = PickyGithubTool(source: .homebrew, version: "2.99.0")
@@ -124,6 +131,7 @@ struct PickyHubConnectorsRenderGalleryTests {
         let extra: [(String, PickyGithubConnectorUpdate, [PickyHubGithubFollowedRow])] = [
             ("21-github-connected-rows", update(.connected, login: "Jonghakseo", tool: picky), rows),
             ("22-github-throttled-stopped", update(.connected, login: "Jonghakseo", tool: picky, throttledUntil: now.addingTimeInterval(1_800), throttleMode: .stopped), rows),
+            ("24-github-connected-many-rows", update(.connected, login: "Jonghakseo", tool: picky), manyRows),
             ("23-github-account-changed", update(.connected, login: "creatrip-dev", tool: picky, accountChanged: .init(from: "Jonghakseo", to: "creatrip-dev")), changedRows),
         ]
         var scenes: [Scene] = []
@@ -139,6 +147,9 @@ struct PickyHubConnectorsRenderGalleryTests {
                 AnyView(Page(statuses: statuses, connecting: [], columnCount: 2, trailing: AnyView(card(update(.signedOut, tool: homebrew)))))
             })
         }
+        scenes.append(Scene(name: "24-github-connected-many-rows-130-dark.png", dark: true, width: 382, fontScale: 1.3) {
+            AnyView(card(update(.connected, login: "Jonghakseo", tool: picky), rows: manyRows))
+        })
         scenes.append(Scene(name: "15-github-signing-in-130-dark.png", dark: true, width: 382, fontScale: 1.3) { AnyView(card(update(.signingIn, tool: homebrew, session: session))) })
         return scenes
     }

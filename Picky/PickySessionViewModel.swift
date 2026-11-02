@@ -1051,7 +1051,7 @@ final class PickySessionListViewModel: ObservableObject {
 
     func clearQueue(sessionID: String, kind: PickyQueueClearKind) async throws {
         pickySessionLog("clear queue session=\(sessionID) kind=\(kind.rawValue)")
-        try await client.send(PickyCommandEnvelope(type: .clearQueue, sessionId: sessionID, kind: kind))
+        try await client.send(PickyCommandEnvelope(type: .clearQueue, sessionId: sessionID, kind: PickyCommandKind(kind)))
     }
 
     // MARK: - Per-item queue and scheduled-message commands
@@ -1725,7 +1725,7 @@ final class PickySessionListViewModel: ObservableObject {
              .pointerOverlayRequested, .annotationOverlayRequested, .pickleCompletionNotice, .externalEntryRequested, .externalEntryAccepted,
              .pushToTalkControlRequested, .feedbackSubmissionRequested, .pickySettingsRequested, .deviceControlRequested, .deviceControlSignal, .debugAppRequested, .coreSettingsSnapshot, .hello,
              .hubStatisticsResult, .usageLimitsResult, .packageUpdatesAvailable, .packageConflicts, .packageOperationProgress, .packageOperationCompleted, .mcpServerList, .mcpServersChanged, .mcpServerOperationCompleted, .connectorList, .connectorAuthUrlRequested, .connectorOperationCompleted, .connectorsChanged, .memoryList, .memoryOperationCompleted, .memoryDreamingState,
-             .pluginResourceList, .pluginResourceOperationCompleted, .ack, .commandFanout, .unknown, .repositoryResult, .repositoryRemoteResult, .inbox, .githubConnectorUpdated, // the router answers these to the broker; `PickyInboxStore` and `PickyGithubConnectorStore` read theirs from the client itself
+             .pluginResourceList, .pluginResourceOperationCompleted, .ack, .commandFanout, .unknown, .repositoryResult, .repositoryRemoteResult, .inbox, .githubConnectorUpdated, .githubPullRequestsUpdated, .githubPullRequestDetail, .githubActionResult, // the router answers these to the broker; `PickyInboxStore` and `PickyGithubConnectorStore` read theirs from the client itself
              // Rename replies are consumed at the router; the card updates from the projection.
              .pickleSessionUpdated:
             break

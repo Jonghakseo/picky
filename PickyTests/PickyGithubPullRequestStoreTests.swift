@@ -1,0 +1,295 @@
+//
+//  PickyGithubPullRequestStoreTests.swift
+//  PickyTests
+//
+//  How the app's store follows the Host's pull request picture and sends the popover's commands: the picture each Pickle shows,
+//  what a delta and a full picture replace, the commands each button sends, an action that works, fails, or is refused, and the
+//  one place the browser opens.
+//
+
+import Combine
+import Foundation
+import Testing
+@testable import Picky
+
+private typealias F = PickyGithubFixtures
+
+@MainActor
+struct PickyGithubPullRequestStoreTests {
+    private final class Recorder {
+        var sent: [PickyCommandEnvelope] = []
+        var logs: [String] = []
+        var opened: [URL] = []
+        var integrationsOpened = 0
+        var failSend = false
+    }
+
+    private func makeStore(_ recorder: Recorder) -> PickyGithubPullRequestStore {
+        PickyGithubPullRequestStore(environment: .init(
+            send: { command in
+                if recorder.failSend { throw CocoaError(.fileWriteUnknown) }
+                recorder.sent.append(command)
+            },
+            log: { recorder.logs.append($0) },
+            openURL: { recorder.opened.append($0) },
+            openIntegrations: { recorder.integrationsOpened += 1 }
+        ))
+    }
+
+    private func unlinked(_ number: Int) -> PickyGithubUnlinkedPullRequest {
+        .init(repo: "orbitlab/api", number: number, url: URL(string: "https://github.com/orbitlab/api/pull/\(number)")!, title: "t")
+    }
+
+    // MARK: The picture
+
+    @Test func eachPickleShowsItsOwnPullRequestAndWhatItUnlinked() {
+        let store = makeStore(Recorder())
+        let first = F.summary(number: 812), second = F.summary(number: 790)
+        store.apply(F.update([("a", [first], [unlinked(44)]), ("b", [second], [])]))
+        #expect(store.model(for: "a").primary == first)
+        #expect(store.model(for: "a").unlinked.map(\.number) == [44])
+        #expect(store.model(for: "b").primary == second)
+        #expect(store.model(for: "nobody").primary == nil)
+    }
+
+    @Test func aDeltaReplacesOnlyTheSessionsItNamesAndAFullPictureReplacesAll() {
+        let store = makeStore(Recorder())
+        store.apply(F.update(revision: 1, [("a", [F.summary(number: 1)], []), ("b", [F.summary(number: 2)], [])]))
+
+        store.apply(F.update(revision: 2, full: false, [("a", [F.summary(number: 3)], [])]))
+        #expect(store.model(for: "a").primary?.number == 3)
+        #expect(store.model(for: "b").primary?.number == 2)
+
+        // An empty entry tells the client to drop what it had for that session.
+        store.apply(F.update(revision: 3, full: false, [("a", [], [unlinked(3)])]))
+        #expect(store.model(for: "a").primary == nil && store.model(for: "a").unlinked.map(\.number) == [3])
+
+        // A full picture that does not name a session means it follows nothing now.
+        store.apply(F.update(revision: 4, full: true, [("c", [F.summary(number: 9)], [])]))
+        #expect(store.model(for: "b").primary == nil)
+        #expect(store.model(for: "c").primary?.number == 9)
+    }
+
+    @Test func anOlderPictureDoesNotReplaceANewerOneAndARestartedHostCountsAgain() {
+        let store = makeStore(Recorder())
+        store.apply(F.update(revision: 5, [("a", [F.summary(number: 5)], [])]))
+        store.apply(F.update(revision: 4, full: false, [("a", [F.summary(number: 4)], [])]))
+        #expect(store.model(for: "a").primary?.number == 5)
+
+        store.disconnected()
+        store.apply(F.update(revision: 1, [("a", [F.summary(number: 1)], [])]))
+        #expect(store.model(for: "a").primary?.number == 1)
+    }
+
+    @Test func theCardsSwitchTurnsTheUnreadDotOffEverywhere() {
+        let store = makeStore(Recorder())
+        store.apply(F.update(watching: true, [("a", [F.summary(activity: F.activity())], [])]))
+        #expect(store.model(for: "a").hasUnreadActivity)
+        store.apply(F.update(revision: 2, full: false, watching: false, []))
+        #expect(!store.model(for: "a").hasUnreadActivity)
+        // A Pickle seen only after the switch went off starts with it off.
+        #expect(!store.model(for: "later").hasUnreadActivity)
+    }
+
+    @Test func theDetailIsKeptOnlyForThePullRequestTheSessionShows() {
+        let store = makeStore(Recorder())
+        let summary = F.summary(unresolved: 2, threadsTotal: 2)
+        store.apply(F.update([("a", [summary], [])]))
+        let detail = F.detail(sessionID: "a", for: summary, threads: [F.thread("x.ts", line: 1, author: "lee", preview: "p")])
+        store.apply(detail)
+        #expect(store.model(for: "a").detail == detail)
+
+        store.apply(F.detail(sessionID: "a", for: F.summary(number: 999)))
+        #expect(store.model(for: "a").detail == detail)
+
+        // The pull request left the Pickle: its detail goes with it.
+        store.apply(F.update(revision: 2, full: false, [("a", [], [unlinked(812)])]))
+        #expect(store.model(for: "a").detail == nil)
+    }
+
+    @Test func theHubListPutsNewActivityFirstThenOpenPullRequests() {
+        let store = makeStore(Recorder())
+        store.apply(F.update([
+            ("merged", [F.summary(number: 1, state: .merged)], []),
+            ("quiet", [F.summary(number: 2)], []),
+            ("waiting", [F.summary(number: 3, activity: F.activity())], []),
+            ("none", [], []),
+        ]))
+        #expect(store.followedRows.map(\.sessionID) == ["waiting", "quiet", "merged"])
+        #expect(store.followedRows.first?.hasUnreadActivity == true)
+    }
+
+    // MARK: Telling the Host which Pickles are shown
+
+    @Test func theShownSessionsAreSentOnceInOrderAndAgainAfterAReconnect() async {
+        let recorder = Recorder()
+        let store = makeStore(recorder)
+        store.track(sessionIDs: ["b", "a", "b"])
+        store.track(sessionIDs: ["a", "b"])
+        await store.settleForTesting()
+        #expect(recorder.sent.map(\.type) == [.githubTrackSessions])
+        #expect(recorder.sent.first?.sessionIds == ["a", "b"])
+
+        store.track(sessionIDs: ["a"])
+        store.connected()
+        await store.settleForTesting()
+        #expect(recorder.sent.compactMap(\.sessionIds) == [["a", "b"], ["a"], ["a"]])
+    }
+
+    @Test func anOpenPopoverTellsTheHostToReadItFastAndClosingStopsIt() async {
+        let recorder = Recorder()
+        let store = makeStore(recorder)
+        let summary = F.summary()
+        store.popoverOpened(sessionID: "a", summary: summary)
+        store.popoverClosed(sessionID: "a")
+        store.popoverClosed(sessionID: "a") // closing twice says nothing more
+        await store.settleForTesting()
+        #expect(recorder.sent.map(\.type) == [.githubPullRequestDetail, .githubPullRequestDetail])
+        #expect(recorder.sent.map(\.open) == [true, false])
+        #expect(recorder.sent.allSatisfy { $0.repo == "orbitlab/api" && $0.number == 812 && $0.sessionId == "a" })
+    }
+
+    // MARK: Buttons
+
+    @Test func handingOverAutoManageAndRelinkSendTheirCommandsForThatPullRequest() async {
+        let recorder = Recorder()
+        let store = makeStore(recorder)
+        let summary = F.summary(activity: F.activity())
+        store.handOff(sessionID: "a", summary: summary)
+        store.setAutoManage(sessionID: "a", summary: summary, on: true, mode: .act)
+        store.setAutoManage(sessionID: "a", summary: summary, on: false, mode: .act)
+        store.relink(sessionID: "a", repo: "orbitlab/api", number: 44)
+        await store.settleForTesting()
+        #expect(recorder.sent.map(\.type) == [.githubHandOff, .githubSetAutoManage, .githubSetAutoManage, .githubRelink])
+        #expect(recorder.sent[1].on == true && recorder.sent[1].mode == .act)
+        // Turning it off sends no mode.
+        #expect(recorder.sent[2].on == false && recorder.sent[2].mode == nil)
+        #expect(recorder.sent[3].number == 44)
+    }
+
+    @Test func unlinkingSendsTheCommandAnnouncesTheUndoAndClosesAnOpenPopover() async {
+        let recorder = Recorder()
+        let store = makeStore(recorder)
+        var notices: [PickyGithubPullRequestStore.UnlinkNotice] = []
+        let subscription = store.unlinkNotices.sink { notices.append($0) }
+        let summary = F.summary()
+        store.popoverOpened(sessionID: "a", summary: summary)
+        store.unlink(sessionID: "a", summary: summary)
+        await store.settleForTesting()
+        #expect(recorder.sent.map(\.type) == [.githubPullRequestDetail, .githubPullRequestDetail, .githubUnlink])
+        #expect(recorder.sent[1].open == false)
+        #expect(notices == [.init(sessionID: "a", repo: "orbitlab/api", number: 812)])
+        subscription.cancel()
+    }
+
+    @Test func openingOnGithubClearsNewActivityOnlyWhenThereIsSome() async {
+        let recorder = Recorder()
+        let store = makeStore(recorder)
+        let withActivity = F.summary(activity: F.activity())
+        let quiet = F.summary(number: 7)
+        store.openOnGitHub(sessionID: "a", summary: withActivity)
+        store.openOnGitHub(sessionID: "a", summary: quiet)
+        store.open(URL(string: "https://github.com/orbitlab/api/pull/812#discussion_r1")!)
+        await store.settleForTesting()
+        #expect(recorder.sent.map(\.type) == [.githubDismissActivity])
+        #expect(recorder.opened.map(\.absoluteString) == [
+            "https://github.com/orbitlab/api/pull/812", "https://github.com/orbitlab/api/pull/7",
+            "https://github.com/orbitlab/api/pull/812#discussion_r1",
+        ])
+    }
+
+    @Test func theIntegrationsLinkOpensTheCard() {
+        let recorder = Recorder()
+        makeStore(recorder).openIntegrations()
+        #expect(recorder.integrationsOpened == 1)
+    }
+
+    // MARK: Actions
+
+    @Test func aMergePinsTheCommitTheUserSawAndWaitsForTheHostsAnswer() async throws {
+        let recorder = Recorder()
+        let store = makeStore(recorder)
+        let summary = F.summary(mergeState: .clean)
+        store.apply(F.update([("a", [summary], [])]))
+        store.run(sessionID: "a", summary: summary, kind: .merge, method: .squash, deleteBranch: true)
+        await store.settleForTesting()
+
+        let command = try #require(recorder.sent.first)
+        #expect(command.type == .githubAction && command.kind == .merge && command.method == .squash)
+        #expect(command.headSha == summary.headSha && command.deleteBranch == true)
+        #expect(store.model(for: "a").action == .working(.merge, login: nil))
+
+        // A second press while the first is running sends nothing.
+        store.run(sessionID: "a", summary: summary, kind: .merge, method: .squash, deleteBranch: true)
+        await store.settleForTesting()
+        #expect(recorder.sent.count == 1)
+
+        store.apply(PickyGithubActionResult(commandId: command.id, sessionId: "a", repo: summary.repo, number: 812, kind: .merge, ok: true, message: nil))
+        #expect(store.model(for: "a").action == .idle)
+    }
+
+    @Test func aFailedActionKeepsGhsMessageForThePopoverAndAReopenClearsIt() async {
+        let recorder = Recorder()
+        let store = makeStore(recorder)
+        let summary = F.summary(mergeState: .clean)
+        store.apply(F.update([("a", [summary], [])]))
+        store.run(sessionID: "a", summary: summary, kind: .merge, method: .merge)
+        await store.settleForTesting()
+        let id = recorder.sent[0].id
+        store.apply(PickyGithubActionResult(commandId: id, sessionId: "a", repo: summary.repo, number: 812, kind: .merge, ok: false, message: "Pull request is not mergeable"))
+        #expect(store.model(for: "a").action == .failed(.merge, message: "Pull request is not mergeable"))
+
+        store.popoverOpened(sessionID: "a", summary: summary)
+        #expect(store.model(for: "a").action == .idle)
+    }
+
+    @Test func aReviewRequestThatWorkedIsRememberedOnTheRow() async {
+        let recorder = Recorder()
+        let store = makeStore(recorder)
+        let summary = F.summary(reviewers: [F.reviewer("kim", .approved, stale: true)])
+        store.apply(F.update([("a", [summary], [])]))
+        store.run(sessionID: "a", summary: summary, kind: .addReviewer, login: "kim")
+        await store.settleForTesting()
+        let command = recorder.sent[0]
+        #expect(command.kind == .addReviewer && command.login == "kim" && command.headSha == nil)
+        store.apply(PickyGithubActionResult(commandId: command.id, sessionId: "a", repo: summary.repo, number: 812, kind: .addReviewer, ok: true, message: nil))
+        #expect(store.model(for: "a").requestedAgain == ["kim"])
+    }
+
+    @Test func anActionThatCouldNotBeSentFailsAtOnceAndTheHostsRefusalIsClaimedByThisStoreOnly() async {
+        let recorder = Recorder()
+        recorder.failSend = true
+        let store = makeStore(recorder)
+        let summary = F.summary(mergeState: .behind)
+        store.apply(F.update([("a", [summary], [])]))
+        store.run(sessionID: "a", summary: summary, kind: .updateBranch, rebase: false)
+        await store.settleForTesting()
+        // The failure is reported by a task that follows the send; give it a moment.
+        for _ in 0..<100 where store.model(for: "a").action != .failed(.updateBranch, message: nil) {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(store.model(for: "a").action == .failed(.updateBranch, message: nil))
+
+        // The Host refusing a command answers with an error carrying its id: this store takes only its own.
+        recorder.failSend = false
+        store.popoverOpened(sessionID: "a", summary: summary)
+        store.run(sessionID: "a", summary: summary, kind: .updateBranch)
+        await store.settleForTesting()
+        let id = recorder.sent.last?.id
+        #expect(store.handleError(commandID: id, message: "githubInvalid") == true)
+        #expect(store.model(for: "a").action == .failed(.updateBranch, message: "githubInvalid"))
+        #expect(store.handleError(commandID: "github-cmd-card-001", message: "card") == false)
+        #expect(store.handleError(commandID: "cmd-other", message: "other") == false)
+    }
+
+    @Test func aLostConnectionEndsAnActionThatWillNeverBeAnswered() async {
+        let recorder = Recorder()
+        let store = makeStore(recorder)
+        let summary = F.summary(mergeState: .clean)
+        store.apply(F.update([("a", [summary], [])]))
+        store.run(sessionID: "a", summary: summary, kind: .merge, method: .squash)
+        await store.settleForTesting()
+        store.disconnected()
+        #expect(store.model(for: "a").action == .idle)
+    }
+}

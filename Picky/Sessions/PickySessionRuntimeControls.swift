@@ -26,7 +26,7 @@ extension PickySessionListViewModel {
     func setGlobalModelScope(mode: PickyRuntimeModelScopeMode, patterns: [String]?, expectedRevision: String) async throws {
         try await sendRuntimeControlCommand(PickyCommandEnvelope(
             type: .setGlobalModelScope,
-            mode: mode,
+            mode: PickyCommandMode(mode),
             patterns: patterns,
             expectedRevision: expectedRevision
         ))

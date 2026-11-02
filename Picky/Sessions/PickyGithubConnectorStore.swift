@@ -118,7 +118,7 @@ final class PickyGithubConnectorStore: ObservableObject {
 
     /// An `error` answered one of the GitHub commands. Returns true when it was one of ours, so nothing else reacts to it.
     func handleError(commandID: String?, code: String, message: String) -> Bool {
-        guard PickyGithubCommandID.owns(commandID), let commandID else { return false }
+        guard PickyGithubCommandID.ownsConnector(commandID), let commandID else { return false }
         environment.log("github command refused code=\(code) command=\(commandID)")
         commandError = PickyGithubCommandError(hostCode: code)
         pendingWatching = nil

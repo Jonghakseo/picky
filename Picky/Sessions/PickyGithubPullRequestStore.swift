@@ -97,12 +97,20 @@ final class PickyGithubPullRequestStore {
         let number: Int
     }
 
+    /// The Host refused the toast's undo: the HUD shows the toast again, in error tone, with the Host's reason (empty when it gave none).
+    struct RelinkFailureNotice: Equatable {
+        let sessionID: String
+        let number: Int
+        let reason: String
+    }
+
     /// The card's switch, as the Host last sent it.
     private(set) var watching = true
     /// Counts every change to which sessions follow what, for views that list them (the Hub card).
     private(set) var listRevision = 0
 
     @ObservationIgnored let unlinkNotices = PassthroughSubject<UnlinkNotice, Never>()
+    @ObservationIgnored let relinkFailureNotices = PassthroughSubject<RelinkFailureNotice, Never>()
     @ObservationIgnored private let environment: Environment
     @ObservationIgnored private var models: [String: PickyGithubSessionModel] = [:]
     @ObservationIgnored private var lastRevision = -1
@@ -114,7 +122,7 @@ final class PickyGithubPullRequestStore {
     @ObservationIgnored private var pendingActions: [String: (sessionID: String, kind: PickyGithubActionKind, login: String?)] = [:]
     /// Hand-offs and relinks waiting for the Host's `ack` or `error`, by command id.
     @ObservationIgnored private var pendingHandOffs: [String: String] = [:]
-    @ObservationIgnored private var pendingRelinks: [String: (sessionID: String, pullRequestID: String)] = [:]
+    @ObservationIgnored private var pendingRelinks: [String: (sessionID: String, repo: String, number: Int, reportsInToast: Bool)] = [:]
     @ObservationIgnored private var sendTail: Task<Void, Never> = Task {}
     @ObservationIgnored private var observation: Task<Void, Never>?
 
@@ -279,7 +287,9 @@ final class PickyGithubPullRequestStore {
         let pending = pendingActions.removeValue(forKey: result.commandId)
         guard let model = models[result.sessionId] else { return }
         if result.ok {
-            model.action = .idle
+            // A merge that went through but could not delete the remote branch: the Host's reason stays in the popover.
+            let note = result.message?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            model.action = result.kind == .merge && !note.isEmpty ? .notice(.merge, message: note) : .idle
             if result.kind == .addReviewer, let login = pending?.login { model.requestedAgain.insert(login) }
         } else {
             model.action = .failed(result.kind, message: result.message)
@@ -296,10 +306,17 @@ final class PickyGithubPullRequestStore {
         if let sessionID = pendingHandOffs.removeValue(forKey: commandID), let model = models[sessionID] {
             model.handOffFailure = message
         }
-        if let pending = pendingRelinks.removeValue(forKey: commandID), let model = models[pending.sessionID] {
-            model.relinkFailures[pending.pullRequestID] = message
-        }
+        if let pending = pendingRelinks.removeValue(forKey: commandID) { reportRelinkFailure(pending, reason: message) }
         return true
+    }
+
+    /// The toast's undo says so in a toast; the details row's "다시 연결" says so under its own row.
+    private func reportRelinkFailure(_ pending: (sessionID: String, repo: String, number: Int, reportsInToast: Bool), reason: String) {
+        if pending.reportsInToast {
+            relinkFailureNotices.send(RelinkFailureNotice(sessionID: pending.sessionID, number: pending.number, reason: reason))
+        } else if let model = models[pending.sessionID] {
+            model.relinkFailures["\(pending.repo)#\(pending.number)"] = reason
+        }
     }
 
     /// The Host took a command: what waited for its answer is done.
@@ -325,7 +342,10 @@ final class PickyGithubPullRequestStore {
     /// The popover opened: the Host reads this pull request every 30 seconds while it stays open and answers with the detail.
     func popoverOpened(sessionID: String, summary: PickyGithubPullRequestSummary) {
         let model = self.model(for: sessionID)
-        if case .failed = model.action { model.action = .idle }
+        switch model.action {
+        case .failed, .notice: model.action = .idle
+        default: break
+        }
         model.handOffFailure = nil
         openPopovers[sessionID] = (summary.repo, summary.number)
         send(.githubPullRequestDetail(sessionId: sessionID, repo: summary.repo, number: summary.number, open: true), label: "detail open")
@@ -365,16 +385,17 @@ final class PickyGithubPullRequestStore {
         unlinkNotices.send(UnlinkNotice(sessionID: sessionID, repo: summary.repo, number: summary.number))
     }
 
-    /// "다시 연결" and the toast's undo. A refusal is kept for the details row of that pull request.
-    func relink(sessionID: String, repo: String, number: Int) {
+    /// "다시 연결" and the toast's undo. A refusal is kept for the details row of that pull request, or, for the toast's undo
+    /// (`reportsInToast`), shown as a toast: the row it came from is gone from the screen by then.
+    func relink(sessionID: String, repo: String, number: Int, reportsInToast: Bool = false) {
         let model = self.model(for: sessionID)
-        let pullRequestID = "\(repo)#\(number)"
-        model.relinkFailures.removeValue(forKey: pullRequestID)
+        model.relinkFailures.removeValue(forKey: "\(repo)#\(number)")
         let command = PickyCommandEnvelope.githubRelink(sessionId: sessionID, repo: repo, number: number)
-        pendingRelinks[command.id] = (sessionID, pullRequestID)
+        let pending = (sessionID: sessionID, repo: repo, number: number, reportsInToast: reportsInToast)
+        pendingRelinks[command.id] = pending
         send(command, label: "relink", onFailure: { [weak self] in
-            self?.pendingRelinks.removeValue(forKey: command.id)
-            model.relinkFailures[pullRequestID] = ""
+            guard let self, self.pendingRelinks.removeValue(forKey: command.id) != nil else { return }
+            self.reportRelinkFailure(pending, reason: "")
         })
     }
 

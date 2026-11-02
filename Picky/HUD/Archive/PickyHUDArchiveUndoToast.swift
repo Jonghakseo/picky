@@ -14,6 +14,8 @@ struct PickyHUDArchiveUndoToast: Identifiable, Equatable {
         case archive
         /// "PR과의 연결 끊기": undoing links the pull request to the Pickle again.
         case githubUnlink(repo: String, number: Int)
+        /// The undo of a PR unlink was refused: the Host's reason (empty when it gave none), no button.
+        case githubRelinkFailed(number: Int, reason: String)
     }
 
     let id = UUID()
@@ -111,6 +113,16 @@ struct PickyHUDArchiveUndoToastView: View {
             )
             .accessibilityElement(children: .combine)
             .accessibilityLabel(L10n.t("hud.github.pr.unlinkToast.accessibility", Int64(number)))
+        case .githubRelinkFailed(let number, let reason):
+            let text = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+            PickyHUDToastView(
+                tone: .error,
+                systemImage: "link.badge.plus",
+                title: Text(L10n.t("hud.github.pr.relinkToast.title", Int64(number))),
+                detail: text.isEmpty ? nil : Text(verbatim: text),
+                detailLineLimit: 2
+            )
+            .accessibilityElement(children: .combine)
         }
     }
 }

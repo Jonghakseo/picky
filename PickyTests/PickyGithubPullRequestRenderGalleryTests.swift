@@ -51,6 +51,8 @@ struct PickyGithubPullRequestRenderGalleryTests {
         var fontScale = 1.0
         /// The scrolling middle's limit. A render draws every section (nothing scrolls offscreen), unless a scene shows the cap.
         var scrollMaxHeight: CGFloat = .infinity
+        /// A screen's visible height: the scrolling middle then gets what is left after the parts that are measured (header, box, footer).
+        var screenVisibleHeight: CGFloat?
         /// Also drawn in English (the longest labels).
         var alsoEnglish = false
 
@@ -88,7 +90,7 @@ struct PickyGithubPullRequestRenderGalleryTests {
                         written.append(chipName)
                     }
                     for scene in popoverScenes() where language == .ko || scene.alsoEnglish {
-                        let png = try render(popoverView(scene), appearance: appearance, language: language, fontScale: scene.fontScale)
+                        let png = try render(popoverView(scene), appearance: appearance, language: language, fontScale: scene.fontScale, settles: scene.screenVisibleHeight != nil)
                         let name = "popover-\(scene.name)-\(appearance.rawValue)-\(language.rawValue).png"
                         try png.write(to: output.appendingPathComponent(name), options: .atomic)
                         written.append(name)
@@ -172,26 +174,43 @@ struct PickyGithubPullRequestRenderGalleryTests {
                 activity: F.activity(.review, reviews: 1, comments: 3, handling: handling)
             )
         }
+        let autoMergeOn = F.summary(
+            reviewDecision: .reviewRequired, requestedReviewers: ["park-qa"], ci: F.ci(.running, total: 12, passed: 11, running: 1),
+            mergeState: .blocked, autoMergeBy: "Jonghakseo"
+        )
+        let approver = [F.reviewer("kim-reviewer", .approved)]
         let behind = F.summary(
-            number: 809, title: "우편함 첨부 보관 위치 변경", reviewDecision: .approved, ci: F.ci(.passing, total: 12, passed: 12), mergeState: .behind
+            number: 809, title: "우편함 첨부 보관 위치 변경", reviewDecision: .approved, reviewers: approver,
+            ci: F.ci(.passing, total: 12, passed: 12), mergeState: .behind
         )
         let ready = F.summary(
             number: 809, title: "우편함 첨부 보관 위치 변경", headSha: "a1b2c3d4e5f6", reviewDecision: .approved,
             reviewers: [F.reviewer("kim-reviewer", .approved), F.reviewer("lee-lead", .approved)],
             ci: F.ci(.passing, total: 12, passed: 12), mergeState: .clean, mergeMethods: [.merge, .squash, .rebase], deleteBranchOnMerge: true
         )
+        let readyWithEvent = F.summary(
+            number: 809, title: "우편함 첨부 보관 위치 변경", headSha: "a1b2c3d4e5f6", reviewDecision: .approved,
+            reviewers: [F.reviewer("kim-reviewer", .approved), F.reviewer("lee-lead", .approved)],
+            ci: F.ci(.passing, total: 12, passed: 12), mergeState: .clean, mergeMethods: [.merge, .squash, .rebase], deleteBranchOnMerge: true,
+            activity: F.activity(.comment, actor: "lee-lead", reviews: 0, comments: 2)
+        )
         return [
             PopoverScene(name: "12-blocked", summary: blocked, detail: blockedDetail(blocked), alsoEnglish: true),
             PopoverScene(name: "12-blocked-130", summary: blocked, detail: blockedDetail(blocked), fontScale: 1.3, alsoEnglish: true),
             PopoverScene(name: "12b-blocked-scroll", summary: blocked, detail: blockedDetail(blocked), scrollMaxHeight: 260),
             PopoverScene(name: "13-requested", summary: waiting, requestedAgain: ["kim-reviewer", "lee-lead"]),
-            PopoverScene(name: "13b-auto-merge-on", summary: F.summary(
-                reviewDecision: .reviewRequired, requestedReviewers: ["park-qa"], ci: F.ci(.running, total: 12, passed: 11, running: 1),
-                mergeState: .blocked, autoMergeBy: "Jonghakseo"
-            )),
+            PopoverScene(name: "13b-auto-merge-on", summary: autoMergeOn),
+            PopoverScene(name: "13b-auto-merge-on-130", summary: autoMergeOn, fontScale: 1.3, alsoEnglish: true),
+            // The screen's height decides the scrolling part: the parts that do not scroll (header, box, footer) are measured at 130%.
+            PopoverScene(
+                name: "12c-scroll-cap-event-130", summary: event(handling: .none, autoManage: false), detail: blockedDetail(event(handling: .none, autoManage: false)),
+                fontScale: 1.3, screenVisibleHeight: 760
+            ),
             PopoverScene(name: "14-event-off", summary: event(handling: .none, autoManage: false)),
             PopoverScene(name: "14b-event-later", summary: event(handling: .none, autoManage: false), laterAt: F.activity().at),
             PopoverScene(name: "14c-event-hand-off-refused", summary: event(handling: .none, autoManage: false), handOffFailure: "The Pickle could not be reached: the Pickle's session did not answer."),
+            // The Pickle took the activity (or the user opened it on GitHub) while the hand-off failed: the failure has a box of its own.
+            PopoverScene(name: "14d-hand-off-refused-no-activity", summary: ready, handOffFailure: "The Pickle could not be reached: the Pickle's session did not answer."),
             PopoverScene(name: "15-event-ask", summary: event(handling: .asking, autoManage: true)),
             PopoverScene(name: "16-event-act", summary: event(handling: .acting, autoManage: true, mode: .act)),
             PopoverScene(name: "16b-ci-stopped", summary: F.summary(
@@ -200,10 +219,13 @@ struct PickyGithubPullRequestRenderGalleryTests {
             )),
             PopoverScene(name: "17-ready", summary: ready),
             PopoverScene(name: "18-confirm", summary: ready, confirm: .merge(.squash, headSha: ready.headSha)),
+            // While a question is open the activity box steps aside: one primary on the screen.
+            PopoverScene(name: "18b-confirm-hides-event", summary: readyWithEvent, confirm: .merge(.squash, headSha: ready.headSha)),
             PopoverScene(name: "19-behind", summary: behind, alsoEnglish: true),
             PopoverScene(name: "19-behind-130", summary: behind, fontScale: 1.3, alsoEnglish: true),
             PopoverScene(name: "19b-behind-event", summary: F.summary(
-                number: 809, title: "우편함 첨부 보관 위치 변경", reviewDecision: .approved, ci: F.ci(.passing, total: 12, passed: 12), mergeState: .behind,
+                number: 809, title: "우편함 첨부 보관 위치 변경", reviewDecision: .approved, reviewers: approver,
+                ci: F.ci(.passing, total: 12, passed: 12), mergeState: .behind,
                 activity: F.activity(.review, reviews: 1, comments: 3)
             )),
             PopoverScene(name: "20-failed", summary: ready, action: .failed(.merge, message: "Head branch was modified. Review the changes and try the merge again.")),
@@ -219,6 +241,11 @@ struct PickyGithubPullRequestRenderGalleryTests {
                 autoManage: true, followUntil: F.now.addingTimeInterval(14 * 86_400),
                 activity: F.activity(.comment, actor: "kim-reviewer", reviews: 0, comments: 2)
             )),
+            // The merge went through; the Host kept the remote branch (a fork here) and says why.
+            PopoverScene(name: "22c-merged-branch-kept", summary: F.summary(
+                number: 801, title: "독 레이아웃 이동 기준 정리", state: .merged, reviewDecision: .approved, ci: F.ci(.passing, total: 9, passed: 9),
+                followUntil: F.now.addingTimeInterval(14 * 86_400)
+            ), action: .notice(.merge, message: "The head branch is in a fork.")),
             PopoverScene(name: "23-unreadable", summary: F.summary(
                 number: 809, title: "우편함 첨부 보관 위치 변경", reviewDecision: .changesRequested, unresolved: 2, threadsTotal: 3,
                 ci: F.ci(.failing, total: 12, passed: 11, failing: 1), mergeState: .blocked, autoManage: true, unreadable: true
@@ -227,7 +254,10 @@ struct PickyGithubPullRequestRenderGalleryTests {
     }
 
     private func popoverView(_ scene: PopoverScene) -> some View {
-        PickyGithubPopoverContent(summary: scene.summary, presentation: scene.presentation, initialConfirm: scene.confirm, scrollMaxHeight: scene.scrollMaxHeight)
+        PickyGithubPopoverContent(
+            summary: scene.summary, presentation: scene.presentation, initialConfirm: scene.confirm,
+            screenVisibleHeight: scene.screenVisibleHeight, scrollMaxHeight: scene.screenVisibleHeight == nil ? scene.scrollMaxHeight : nil
+        )
             .background(RoundedRectangle(cornerRadius: DS.CornerRadius.surface, style: .continuous).fill(DS.Colors.surface2))
             .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.surface, style: .continuous).stroke(DS.Colors.borderSubtle, lineWidth: 1))
     }
@@ -246,7 +276,7 @@ struct PickyGithubPullRequestRenderGalleryTests {
         )
     }
 
-    private func render(_ content: some View, appearance: Appearance, language: Language, fontScale: Double = 1) throws -> Data {
+    private func render(_ content: some View, appearance: Appearance, language: Language, fontScale: Double = 1, settles: Bool = false) throws -> Data {
         // The scale is the app's: `PickyHUDTypography` reads it from a static the store sets. A scratch settings file keeps the
         // scale of a scene off the user's real settings, and 100% is put back afterwards.
         let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("picky-github-gallery-\(UUID().uuidString)", isDirectory: true)
@@ -273,6 +303,7 @@ struct PickyGithubPullRequestRenderGalleryTests {
         let measuring = NSHostingView(rootView: root(padding: 0, frame: nil))
         measuring.appearance = NSAppearance(named: appearance.nsAppearance)
         measuring.layoutSubtreeIfNeeded()
+        if settles { PickyRenderGalleryRasterizer.settle(measuring) }
         let fitting = measuring.fittingSize
         guard fitting.width > 0, fitting.height > 0 else { throw RenderError.empty }
         let logical = CGSize(width: fitting.width + inset * 2, height: fitting.height + inset * 2)
@@ -283,7 +314,8 @@ struct PickyGithubPullRequestRenderGalleryTests {
         var bitmap: NSBitmapImageRep?
         NSAppearance(named: appearance.nsAppearance)?.performAsCurrentDrawingAppearance {
             bitmap = PickyRenderGalleryRasterizer.rasterize(
-                root(padding: inset, frame: renderSize), logicalSize: renderSize, scale: Self.renderScale, appearance: appearance.nsAppearance
+                root(padding: inset, frame: renderSize), logicalSize: renderSize, scale: Self.renderScale, appearance: appearance.nsAppearance,
+                settlesLayout: settles
             )
         }
         guard let png = bitmap?.representation(using: .png, properties: [:]) else { throw RenderError.empty }

@@ -31,7 +31,7 @@ struct PickyGithubPullRequestPopover: View {
                 summary: summary,
                 presentation: PickyGithubPopoverPresentation.make(summary, inputs: model.popoverInputs),
                 actions: actions(for: summary),
-                scrollMaxHeight: PickyGithubPopoverLayout.scrollMaxHeight(visibleHeight: visibleScreenHeight)
+                screenVisibleHeight: visibleScreenHeight
             )
             .background(PickyGithubPopoverScreenReader(visibleHeight: $visibleScreenHeight))
         }
@@ -112,8 +112,11 @@ struct PickyGithubPopoverContent: View {
     var actions = PickyGithubPopoverActions()
     /// The inline confirmation the render gallery starts in. Production starts with none.
     var initialConfirm: Confirm? = nil
-    /// The sections between the header and the footer scroll when they are taller than this. `.infinity` draws them in full.
-    var scrollMaxHeight: CGFloat = PickyGithubPopoverLayout.fallbackScrollMaxHeight
+    /// The visible height of the screen the popover is on, once its window knows it. The scrolling sections get what is left after
+    /// the parts that do not scroll, which are measured as drawn.
+    var screenVisibleHeight: CGFloat?
+    /// A fixed limit instead of the screen's: a render passes `.infinity` to draw every section in full (nothing scrolls offscreen).
+    var scrollMaxHeight: CGFloat?
 
     /// The merge area's inline confirmation: the same place asks once more before anything reaches GitHub. A merge or an auto-merge
     /// keeps the commit that was shown when the box opened; that commit is what is shown in the box and what is sent.
@@ -127,33 +130,53 @@ struct PickyGithubPopoverContent: View {
     @State private var chosenMethod: PickyGithubMergeMethod?
     @State private var deleteBranch: Bool?
     @State private var didSeedConfirm = false
+    /// Header, activity box, and footer as last measured, plus the gaps and padding around the scrolling part.
+    @State private var fixedHeight = PickyGithubPopoverLayout.estimatedFixedHeight
 
     static let width: CGFloat = 320
 
+    private var scrollLimit: CGFloat {
+        scrollMaxHeight ?? PickyGithubPopoverLayout.scrollMaxHeight(visibleHeight: screenVisibleHeight, fixedHeight: fixedHeight)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Spacing.space3) {
-            header
-            if let notice = presentation.unreadableNotice { unreadableLine(notice) }
-            if let event = presentation.event { eventBox(event) }
+            VStack(alignment: .leading, spacing: DS.Spacing.space3) {
+                header
+                if let notice = presentation.unreadableNotice { unreadableLine(notice) }
+                if let notice = presentation.actionNotice { actionNoticeLine(notice) }
+                if let failure = presentation.standaloneHandOffFailure { standaloneHandOffFailureBox(failure) }
+                // One primary on the screen: while a merge or branch question is open, the activity box steps aside.
+                if let event = presentation.event, confirm == nil { eventBox(event) }
+            }
+            .measuredAsFixedPart()
             if hasScrollingSections {
-                if scrollMaxHeight.isFinite {
-                    // Reviews, threads, CI, merge, and auto-management scroll; the header, the box above, and the footer do not.
+                if scrollLimit.isFinite {
+                    // Reviews, threads, CI, merge, and auto-management scroll; the parts above and the footer do not.
                     ScrollView(.vertical) {
                         scrollingSections
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .scrollBounceBehavior(.basedOnSize)
-                    .frame(maxHeight: scrollMaxHeight)
+                    .frame(maxHeight: scrollLimit)
                 } else {
                     // No limit (an offscreen render of every section): nothing to scroll.
                     scrollingSections
                 }
             }
-            divider
-            footer
+            VStack(alignment: .leading, spacing: DS.Spacing.space3) {
+                divider
+                footer
+            }
+            .measuredAsFixedPart()
         }
         .padding(DS.Spacing.space3)
         .frame(width: Self.width, alignment: .leading)
+        .onPreferenceChange(PickyGithubPopoverFixedHeightKey.self) { measured in
+            // The two fixed parts, the two gaps around the scrolling part, and the padding above and below.
+            let total = measured + DS.Spacing.space3 * 4
+            if measured > 0, abs(total - fixedHeight) > 0.5 { fixedHeight = total }
+        }
         .onAppear {
             guard !didSeedConfirm else { return }
             didSeedConfirm = true
@@ -206,6 +229,36 @@ struct PickyGithubPopoverContent: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
+    }
+
+    /// The merge went through, and the Host says why the remote branch is still there: the title says what happened, the reason is its own.
+    private func actionNoticeLine(_ notice: PickyGithubPopoverPresentation.ActionNotice) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.space2) {
+            Image(systemName: "info.circle")
+                .font(PickyHUDTypography.labelSemibold)
+                .foregroundColor(DS.Colors.info)
+                .frame(width: 14)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: notice.title)
+                    .font(PickyHUDTypography.labelSemibold)
+                    .foregroundColor(DS.Colors.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: notice.detail)
+                    .font(PickyHUDTypography.status)
+                    .foregroundColor(DS.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// "Pickle에게 맡기기" was refused and there is no activity left to hang the failure on: it sits on its own at the top.
+    private func standaloneHandOffFailureBox(_ failure: PickyGithubPopoverPresentation.HandOffFailure) -> some View {
+        handOffFailureBox(failure)
+            .padding(DS.Spacing.space2)
+            .background(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous).fill(DS.Colors.destructive.opacity(0.08)))
     }
 
     private var divider: some View { Rectangle().fill(DS.Colors.borderSubtle).frame(height: 1) }
@@ -703,25 +756,30 @@ struct PickyGithubPopoverContent: View {
             }
 
         case .autoMergeOn(let by, let canDisable):
-            HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.space2) {
-                Image(systemName: "arrow.triangle.merge")
-                    .font(PickyHUDTypography.labelSemibold)
-                    .foregroundColor(DS.Colors.info)
-                    .frame(width: 14)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L10n.t("hud.github.pr.autoMerge.on"))
+            // The title, who turned it on, and the button share the first row; the long caption gets the full width under them.
+            VStack(alignment: .leading, spacing: DS.Spacing.space1) {
+                HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.space2) {
+                    Image(systemName: "arrow.triangle.merge")
                         .font(PickyHUDTypography.labelSemibold)
-                        .foregroundColor(DS.Colors.textPrimary)
-                    Text(L10n.t("hud.github.pr.autoMerge.by", by))
-                        .font(PickyHUDTypography.status)
-                        .foregroundColor(DS.Colors.textSecondary)
-                    autoMergeCaption
+                        .foregroundColor(DS.Colors.info)
+                        .frame(width: 14)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.t("hud.github.pr.autoMerge.on"))
+                            .font(PickyHUDTypography.labelSemibold)
+                            .foregroundColor(DS.Colors.textPrimary)
+                        Text(L10n.t("hud.github.pr.autoMerge.by", by))
+                            .font(PickyHUDTypography.status)
+                            .foregroundColor(DS.Colors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                    if canDisable {
+                        pill("hud.github.pr.autoMerge.disable", .secondary, action: actions.disableAutoMerge)
+                    }
                 }
-                Spacer(minLength: 0)
-                if canDisable {
-                    pill("hud.github.pr.autoMerge.disable", .secondary, action: actions.disableAutoMerge)
-                }
+                autoMergeCaption
+                    .padding(.leading, 14 + DS.Spacing.space2)
             }
 
         case .updateBranch(let methods, let isPrimary):
@@ -1123,5 +1181,24 @@ private struct PickyGithubSplitPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .opacity(isEnabled && configuration.isPressed ? 0.7 : 1)
+    }
+}
+
+/// The height of one part of the popover that does not scroll. The parts add up; the scrolling middle gets what the screen has left.
+private struct PickyGithubPopoverFixedHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value += nextValue()
+    }
+}
+
+private extension View {
+    func measuredAsFixedPart() -> some View {
+        background(
+            GeometryReader { proxy in
+                Color.clear.preference(key: PickyGithubPopoverFixedHeightKey.self, value: proxy.size.height)
+            }
+        )
     }
 }

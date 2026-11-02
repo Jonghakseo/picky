@@ -51745,13 +51745,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "@%@ needs one more permission. It lets Picky read PRs in private repositories and run merge and branch update from the PR popover. Add permission opens the browser for one more approval."
+            "value": "@%@ needs one more permission. It lets Picky read PRs in private repositories and run merge and branch update from the PR badge. Add permission opens the browser for one more approval."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "@%@ 계정에 저장소 권한이 더 필요해요. Picky가 비공개 저장소의 PR을 읽고 팝오버에서 병합·브랜치 최신화를 하는 데 쓰는 권한이에요. 권한 추가를 누르면 브라우저에서 한 번 더 승인해요."
+            "value": "@%@ 계정에 저장소 권한이 더 필요해요. Picky가 비공개 저장소의 PR을 읽고 PR 배지에서 병합·브랜치 최신화를 하는 데 쓰는 권한이에요. 권한 추가를 누르면 브라우저에서 한 번 더 승인해요."
           }
         }
       }
@@ -51761,13 +51761,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This account needs one more permission. It lets Picky read PRs in private repositories and run merge and branch update from the PR popover. Add permission opens the browser for one more approval."
+            "value": "This account needs one more permission. It lets Picky read PRs in private repositories and run merge and branch update from the PR badge. Add permission opens the browser for one more approval."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "저장소 권한이 더 필요해요. Picky가 비공개 저장소의 PR을 읽고 팝오버에서 병합·브랜치 최신화를 하는 데 쓰는 권한이에요. 권한 추가를 누르면 브라우저에서 한 번 더 승인해요."
+            "value": "저장소 권한이 더 필요해요. Picky가 비공개 저장소의 PR을 읽고 PR 배지에서 병합·브랜치 최신화를 하는 데 쓰는 권한이에요. 권한 추가를 누르면 브라우저에서 한 번 더 승인해요."
           }
         }
       }
@@ -54217,6 +54217,54 @@
         }
       }
     },
+    "hud.github.pr.ci.row.openLink": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open link"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "링크 열기"
+          }
+        }
+      }
+    },
+    "hud.github.pr.notice.branchKept": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merged. The remote branch was left in place."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "병합했어요. 원격 브랜치는 그대로 뒀어요"
+          }
+        }
+      }
+    },
+    "hud.github.pr.relinkToast.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't link PR #%lld again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PR #%lld을 다시 연결하지 못했어요"
+          }
+        }
+      }
+    },
     "hud.github.pr.event.later": {
       "localizations": {
         "en": {
@@ -54254,13 +54302,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Pickle reads the review and fixes it inside this PR. It is told not to merge or close the PR."
+            "value": "The Pickle reads the new activity and fixes it inside this PR. It is told not to merge or close the PR."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle이 리뷰를 읽고 이 PR 안에서 고쳐요. 병합·PR 닫기는 하지 않도록 지시해요."
+            "value": "Pickle이 새 활동을 읽고 이 PR 안에서 고쳐요. 병합·PR 닫기는 하지 않도록 지시해요."
           }
         }
       }

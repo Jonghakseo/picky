@@ -294,8 +294,11 @@ struct PickyGithubPopoverPresentation: Equatable {
             }
         }
 
-        /// A row with a page says what pressing it does.
-        var accessibilityHint: String? { url == nil ? nil : L10n.t("hud.github.pr.footer.openOnGitHub") }
+        /// A row with a page says what pressing it does: GitHub's own page opens "on GitHub", an external CI service's is "a link".
+        var accessibilityHint: String? {
+            guard let url else { return nil }
+            return L10n.t(PickyGithubLinkPolicy.allows(url, as: .githubPage) ? "hud.github.pr.footer.openOnGitHub" : "hud.github.pr.ci.row.openLink")
+        }
     }
 
     struct CISection: Equatable {
@@ -338,6 +341,12 @@ struct PickyGithubPopoverPresentation: Equatable {
         let detail: String
     }
 
+    /// A result that is not a failure but has something to say.
+    struct ActionNotice: Equatable {
+        let title: String
+        let detail: String
+    }
+
     enum FollowLock: Equatable {
         /// The card's "PR 따라가기" switch is off.
         case watchingOff
@@ -370,6 +379,10 @@ struct PickyGithubPopoverPresentation: Equatable {
     /// Set while an action is running: the buttons give way to this text.
     let working: String?
     let failure: Failure?
+    /// A merge that went through but left the remote branch standing: said next to the header, since the merge area is gone.
+    let actionNotice: ActionNotice?
+    /// The Host's refusal of "Pickle에게 맡기기" when there is no activity box to show it in: a box of its own at the top.
+    let standaloneHandOffFailure: HandOffFailure?
     let follow: Follow
     /// False for a pull request the account cannot see: auto-management would have nothing to read.
     let showsFollow: Bool
@@ -422,6 +435,8 @@ struct PickyGithubPopoverPresentation: Equatable {
             mergeArea: isOpenish ? mergeArea(summary, failedKind: failure?.kind, eventOffersHandOff: event?.offersHandOff == true) : .none,
             working: sendingKind.map { workingText($0) },
             failure: failure,
+            actionNotice: actionNotice(inputs.action),
+            standaloneHandOffFailure: event == nil && !unreadable ? handOffFailure(inputs.handOffFailure) : nil,
             follow: follow(summary, watching: inputs.watching, merged: state == .merged),
             showsFollow: !unreadable,
             canHandOff: event?.offersHandOff == true,
@@ -445,19 +460,23 @@ struct PickyGithubPopoverPresentation: Equatable {
             let handedOnItsOwn = summary.state == .open && summary.autoManage && !summary.autoManagePaused && !ciStopped
             mode = handedOnItsOwn ? .queued : (inputs.laterActivityAt == activity.at ? .collapsed : .manual)
         }
-        let failure = inputs.handOffFailure.map { reason -> HandOffFailure in
-            let text = reason.trimmingCharacters(in: .whitespacesAndNewlines)
-            return HandOffFailure(
-                title: L10n.t("hud.github.pr.failed.handOff"),
-                detail: text.isEmpty ? L10n.t("hud.github.pr.failed.handOff.unknown") : text
-            )
-        }
+        let failure = handOffFailure(inputs.handOffFailure)
         let title = mode == .collapsed ? collapsedLine(activity) : eventTitle(activity, reviewers: summary.reviewers)
         let detail = mode == .collapsed ? "" : eventDetail(activity, now: inputs.now)
         return Event(
             title: title, detail: detail, mode: mode,
             handOffFailure: mode == .manual || mode == .collapsed ? failure : nil,
             showsHandOffCaption: summary.state == .open
+        )
+    }
+
+    /// The Host's words for a hand-off it could not make, or the generic line when it gave none.
+    private static func handOffFailure(_ reason: String?) -> HandOffFailure? {
+        guard let reason else { return nil }
+        let text = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        return HandOffFailure(
+            title: L10n.t("hud.github.pr.failed.handOff"),
+            detail: text.isEmpty ? L10n.t("hud.github.pr.failed.handOff.unknown") : text
         )
     }
 
@@ -661,6 +680,11 @@ struct PickyGithubPopoverPresentation: Equatable {
         return Failure(kind: kind, title: title, detail: failureDetail(message))
     }
 
+    private static func actionNotice(_ action: PickyGithubActionState) -> ActionNotice? {
+        guard case .notice(.merge, let message) = action else { return nil }
+        return ActionNotice(title: L10n.t("hud.github.pr.notice.branchKept"), detail: message)
+    }
+
     /// `gh`'s own words, except for the one case the plan gives its own text: the head moved after the user confirmed.
     static func failureDetail(_ message: String?) -> String {
         let text = message?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -728,19 +752,22 @@ struct PickyGithubPopoverPresentation: Equatable {
 
 // MARK: - Popover size
 
-/// How tall the popover's scrolling middle may be. The header, the new-activity box, and the footer stay put; the sections between
-/// them scroll. The limit follows the screen the popover is anchored on, and a constant stands in until it is known (the way the
-/// artifact tray caps its list, which uses a constant).
+/// How tall the popover's scrolling middle may be. The header, the new-activity box, and the footer stay put and are measured as
+/// they are drawn (a larger font or a longer box makes them taller); the sections between them scroll in what the screen has left.
+/// The limit follows the screen the popover is anchored on, and a constant stands in until it is known.
 enum PickyGithubPopoverLayout {
-    /// Used before the anchor's screen is known, and in renders.
+    /// Used before the anchor's screen is known.
     static let fallbackScrollMaxHeight: CGFloat = 520
-    /// The fixed parts (header, box, footer, padding) and the gap to the screen's edges, taken off the screen's height.
-    static let reservedHeight: CGFloat = 260
-    static let minimumScrollHeight: CGFloat = 200
+    /// What the screen keeps for itself: the menu bar, the popover's arrow and offset, and the gap to the screen's far edge.
+    static let screenMargin: CGFloat = 96
+    static let minimumScrollHeight: CGFloat = 120
+    /// The fixed parts' height until they have been measured once.
+    static let estimatedFixedHeight: CGFloat = 240
 
-    static func scrollMaxHeight(visibleHeight: CGFloat?) -> CGFloat {
+    /// `fixedHeight` is everything that does not scroll: the measured parts, the gaps between the three groups, and the padding.
+    static func scrollMaxHeight(visibleHeight: CGFloat?, fixedHeight: CGFloat) -> CGFloat {
         guard let visibleHeight, visibleHeight > 0 else { return fallbackScrollMaxHeight }
-        return max(minimumScrollHeight, visibleHeight - reservedHeight)
+        return max(minimumScrollHeight, visibleHeight - fixedHeight - screenMargin)
     }
 }
 
@@ -752,4 +779,6 @@ enum PickyGithubActionState: Equatable {
     /// `login` names the reviewer of an `addReviewer` request.
     case working(PickyGithubActionKind, login: String?)
     case failed(PickyGithubActionKind, message: String?)
+    /// The action worked and the Host had something to add: a merge that left the remote branch standing, with its reason.
+    case notice(PickyGithubActionKind, message: String)
 }

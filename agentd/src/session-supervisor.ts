@@ -61,7 +61,7 @@ import { ScheduledMessageRuntime } from "./application/scheduled-message-runtime
 import { SessionQueueCommandService, type SessionQueueCommandDeps } from "./application/session-queue-command-service.js";
 import { selfMutatedQueueItems, type SelfQueueMutation } from "./domain/session-queue-commands.js";
 import { isTerminalStatus } from "./domain/session-status.js";
-import { withUnreadAfterCommit } from "./domain/session-unread.js";
+import { muteCompletionUnreadPatch, withUnreadAfterCommit } from "./domain/session-unread.js";
 import { countSystemMessages, sameTodoState } from "./domain/session-state-policy.js";
 import { isSemanticNoOpPatch } from "./domain/session-patch-policy.js";
 import { nextRevision } from "./domain/session-revision-policy.js";
@@ -834,27 +834,15 @@ export class SessionSupervisor extends EventEmitter {
   }
 
   renamePickleSession(sessionId: string, title: string, validateCaller?: () => void): Promise<PickyAgentSession> { return this.sessionRename.renameOwnedSession(sessionId, title, validateCaller); }
-  async setNotifyMainOnCompletion(sessionId: string, enabled: boolean): Promise<PickyAgentSession> {
-    if (!this.isPickleSession(sessionId)) throw new Error(`Session is not a Pickle: ${sessionId}`);
-    await this.patch(sessionId, { notifyMainOnCompletion: enabled });
-    return this.mustGet(sessionId);
-  }
+  setNotifyMainOnCompletion(sessionId: string, enabled: boolean): Promise<PickyAgentSession> { return this.patchPickleSetting(sessionId, () => ({ notifyMainOnCompletion: enabled })); }
+  setNotifyMacOSOnCompletion(sessionId: string, enabled: boolean): Promise<PickyAgentSession> { return this.patchPickleSetting(sessionId, () => ({ notifyMacOSOnCompletion: enabled })); }
+  /** Hides or shows the unread dot a completed reply leaves (domain/session-unread.ts). */
+  setMuteCompletionUnread(sessionId: string, enabled: boolean): Promise<PickyAgentSession> { return this.patchPickleSetting(sessionId, (session) => muteCompletionUnreadPatch(session, enabled)); }
 
-  async setNotifyMacOSOnCompletion(sessionId: string, enabled: boolean): Promise<PickyAgentSession> {
+  /** Applies a per-Pickle setting; the main agent has none. */
+  private async patchPickleSetting(sessionId: string, patchFor: (session: PickyAgentSession) => Partial<PickyAgentSession>): Promise<PickyAgentSession> {
     if (!this.isPickleSession(sessionId)) throw new Error(`Session is not a Pickle: ${sessionId}`);
-    await this.patch(sessionId, { notifyMacOSOnCompletion: enabled });
-    return this.mustGet(sessionId);
-  }
-
-  /**
-   * Hides or shows the unread dot a completed reply leaves. Muting also clears a dot the last completion already left,
-   * so the toggle takes effect at once; a failure's or a question's dot stays (domain/session-unread.ts).
-   */
-  async setMuteCompletionUnread(sessionId: string, enabled: boolean): Promise<PickyAgentSession> {
-    if (!this.isPickleSession(sessionId)) throw new Error(`Session is not a Pickle: ${sessionId}`);
-    const session = this.mustGet(sessionId);
-    const clearsDot = enabled && session.unread === true && session.status === "completed";
-    await this.patch(sessionId, { muteCompletionUnread: enabled ? true : undefined, ...(clearsDot ? { unread: undefined } : {}) });
+    await this.patch(sessionId, patchFor(this.mustGet(sessionId)));
     return this.mustGet(sessionId);
   }
 

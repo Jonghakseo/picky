@@ -79,3 +79,12 @@ export function withUnreadAfterCommit<T extends UnreadInput>(before: UnreadInput
   const { unread: _previous, ...rest } = proposed;
   return (next ? { ...rest, unread: next } : rest) as T;
 }
+
+/**
+ * The patch for the per-Pickle "mark as unread when complete" toggle. Muting also clears the dot the last completion
+ * already left, so the toggle takes effect at once; a failure's or a question's dot stays.
+ */
+export function muteCompletionUnreadPatch(session: Pick<PickyAgentSession, "unread" | "status">, muted: boolean): Partial<PickyAgentSession> {
+  const clearsDot = muted && session.unread === true && session.status === "completed";
+  return { muteCompletionUnread: muted ? true : undefined, ...(clearsDot ? { unread: undefined } : {}) };
+}

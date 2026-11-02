@@ -39,14 +39,15 @@ struct PickyGithubPullRequestPopover: View {
             handOff: { store.handOff(sessionID: sessionID, summary: summary) },
             showConversation: onShowConversation,
             requestReview: { login in store.run(sessionID: sessionID, summary: summary, kind: .addReviewer, login: login) },
-            merge: { method, deleteBranch in store.run(sessionID: sessionID, summary: summary, kind: .merge, method: method, deleteBranch: deleteBranch) },
-            enableAutoMerge: { method in store.run(sessionID: sessionID, summary: summary, kind: .enableAutoMerge, method: method) },
+            merge: { method, deleteBranch, headSha in store.run(sessionID: sessionID, summary: summary, kind: .merge, method: method, headSha: headSha, deleteBranch: deleteBranch) },
+            enableAutoMerge: { method, headSha in store.run(sessionID: sessionID, summary: summary, kind: .enableAutoMerge, method: method, headSha: headSha) },
             disableAutoMerge: { store.run(sessionID: sessionID, summary: summary, kind: .disableAutoMerge) },
             updateBranch: { rebase in store.run(sessionID: sessionID, summary: summary, kind: .updateBranch, rebase: rebase) },
             setAutoManage: { on, mode in store.setAutoManage(sessionID: sessionID, summary: summary, on: on, mode: mode) },
             openIntegrations: { store.openIntegrations(); onDismiss() },
             openGitHub: { store.openOnGitHub(sessionID: sessionID, summary: summary) },
             open: { store.open($0) },
+            openJob: { store.open($0, as: .ciJob) },
             unlink: { store.unlink(sessionID: sessionID, summary: summary); onDismiss() }
         )
     }
@@ -57,14 +58,17 @@ struct PickyGithubPopoverActions {
     var handOff: () -> Void = {}
     var showConversation: () -> Void = {}
     var requestReview: (String) -> Void = { _ in }
-    var merge: (PickyGithubMergeMethod, Bool) -> Void = { _, _ in }
-    var enableAutoMerge: (PickyGithubMergeMethod) -> Void = { _ in }
+    /// Method, delete-branch, and the commit the user confirmed: exactly that commit is sent to the Host.
+    var merge: (PickyGithubMergeMethod, Bool, String) -> Void = { _, _, _ in }
+    var enableAutoMerge: (PickyGithubMergeMethod, String) -> Void = { _, _ in }
     var disableAutoMerge: () -> Void = {}
     var updateBranch: (Bool) -> Void = { _ in }
     var setAutoManage: (Bool, PickyGithubResponseMode) -> Void = { _, _ in }
     var openIntegrations: () -> Void = {}
     var openGitHub: () -> Void = {}
     var open: (URL) -> Void = { _ in }
+    /// A CI job's page, which may be an external service's.
+    var openJob: (URL) -> Void = { _ in }
     var unlink: () -> Void = {}
 }
 
@@ -77,10 +81,11 @@ struct PickyGithubPopoverContent: View {
     /// The inline confirmation the render gallery starts in. Production starts with none.
     var initialConfirm: Confirm? = nil
 
-    /// The merge area's inline confirmation: the same place asks once more before anything reaches GitHub.
+    /// The merge area's inline confirmation: the same place asks once more before anything reaches GitHub. A merge or an auto-merge
+    /// keeps the commit that was shown when the box opened; that commit is what is shown in the box and what is sent.
     enum Confirm: Equatable {
-        case merge(PickyGithubMergeMethod)
-        case autoMerge(PickyGithubMergeMethod)
+        case merge(PickyGithubMergeMethod, headSha: String)
+        case autoMerge(PickyGithubMergeMethod, headSha: String)
         case rebaseUpdate
     }
 
@@ -423,7 +428,7 @@ struct PickyGithubPopoverContent: View {
             }
         }
         if let url = row.url {
-            Button(action: { actions.open(url) }) { content.contentShape(Rectangle()) }
+            Button(action: { actions.openJob(url) }) { content.contentShape(Rectangle()) }
                 .buttonStyle(.plain)
                 .hoverAffordance()
         } else {
@@ -509,23 +514,23 @@ struct PickyGithubPopoverContent: View {
             EmptyView()
 
         case .merge(let methods, let isPrimary):
-            if case .merge(let method)? = confirm {
-                confirmBox(method: method, methods: methods, isAuto: false)
+            if case .merge(let method, let pinnedHead)? = confirm {
+                mergeQuestion(method: method, pinnedHead: pinnedHead, methods: methods, isAuto: false)
             } else {
                 HStack(spacing: DS.Spacing.space2) {
                     Spacer(minLength: 0)
-                    mergeSplitButton(methods, primary: isPrimary, enabled: true) { confirm = .merge($0) }
+                    mergeSplitButton(methods, primary: isPrimary, enabled: true) { confirm = .merge($0, headSha: summary.headSha) }
                 }
             }
 
         case .blocked(let methods, let offersAutoMerge):
-            if case .autoMerge(let method)? = confirm {
-                confirmBox(method: method, methods: methods, isAuto: true)
+            if case .autoMerge(let method, let pinnedHead)? = confirm {
+                mergeQuestion(method: method, pinnedHead: pinnedHead, methods: methods, isAuto: true)
             } else {
                 HStack(spacing: DS.Spacing.space2) {
                     Spacer(minLength: 0)
                     if offersAutoMerge {
-                        pill("hud.github.pr.autoMerge.enable", .secondary) { confirm = .autoMerge(selectedMethod(methods)) }
+                        pill("hud.github.pr.autoMerge.enable", .secondary) { confirm = .autoMerge(selectedMethod(methods), headSha: summary.headSha) }
                     }
                     mergeSplitButton(methods, primary: false, enabled: false) { _ in }
                 }
@@ -579,8 +584,20 @@ struct PickyGithubPopoverContent: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// The question in the merge area's own place. The commit is pinned: the Host passes it to `gh` so a later one is not merged.
-    private func confirmBox(method: PickyGithubMergeMethod, methods: PickyGithubPopoverPresentation.MergeMethods, isAuto: Bool) -> some View {
+    /// The question, or a notice that it no longer stands because new commits arrived while it was open.
+    @ViewBuilder
+    private func mergeQuestion(method: PickyGithubMergeMethod, pinnedHead: String, methods: PickyGithubPopoverPresentation.MergeMethods, isAuto: Bool) -> some View {
+        switch PickyGithubPopoverPresentation.mergeQuestion(pinnedHead: pinnedHead, currentHead: summary.headSha) {
+        case .ask:
+            confirmBox(method: method, pinnedHead: pinnedHead, methods: methods, isAuto: isAuto)
+        case .newCommits:
+            newCommitsBox
+        }
+    }
+
+    /// The question in the merge area's own place. The commit is pinned: it is the one shown here, the one sent to the Host, and the
+    /// one the Host passes to `gh` so a later one is not merged.
+    private func confirmBox(method: PickyGithubMergeMethod, pinnedHead: String, methods: PickyGithubPopoverPresentation.MergeMethods, isAuto: Bool) -> some View {
         let deleteOn = deleteBranch ?? methods.deleteBranchDefault
         return VStack(alignment: .leading, spacing: DS.Spacing.space2) {
             Text(isAuto
@@ -594,7 +611,7 @@ struct PickyGithubPopoverContent: View {
                     .font(PickyHUDTypography.status)
                     .foregroundColor(DS.Colors.textSecondary)
             }
-            Text(L10n.t("hud.github.pr.merge.confirm.commit", PickyGithubPopoverPresentation.shortSha(summary.headSha)))
+            Text(L10n.t("hud.github.pr.merge.confirm.commit", PickyGithubPopoverPresentation.shortSha(pinnedHead)))
                 .font(PickyHUDTypography.status)
                 .foregroundColor(DS.Colors.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -612,7 +629,7 @@ struct PickyGithubPopoverContent: View {
                 Spacer(minLength: 0)
                 pill("common.cancel", .secondary) { confirm = nil }
                 pillText(isAuto ? L10n.t("hud.github.pr.autoMerge.enable") : PickyGithubPopoverPresentation.methodLabel(method), .primary) {
-                    if isAuto { actions.enableAutoMerge(method) } else { actions.merge(method, deleteOn) }
+                    if isAuto { actions.enableAutoMerge(method, pinnedHead) } else { actions.merge(method, deleteOn, pinnedHead) }
                 }
             }
         }
@@ -620,6 +637,28 @@ struct PickyGithubPopoverContent: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous).fill(DS.Colors.surface1))
         .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous).stroke(DS.Colors.borderSubtle, lineWidth: 1))
+    }
+
+    /// New commits arrived while the question was open: nothing was sent, and the user presses the button again to confirm what is there now.
+    private var newCommitsBox: some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.space2) {
+            Text(L10n.t("hud.github.pr.merge.confirm.newCommits.title"))
+                .font(PickyHUDTypography.labelSemibold)
+                .foregroundColor(DS.Colors.textPrimary)
+            Text(L10n.t("hud.github.pr.merge.confirm.newCommits.body"))
+                .font(PickyHUDTypography.status)
+                .foregroundColor(DS.Colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: DS.Spacing.space2) {
+                Spacer(minLength: 0)
+                pill("common.close", .secondary) { confirm = nil }
+            }
+        }
+        .padding(DS.Spacing.space3)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous).fill(DS.Colors.surface1))
+        .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous).stroke(DS.Colors.borderSubtle, lineWidth: 1))
+        .accessibilityElement(children: .combine)
     }
 
     private var rebaseConfirmBox: some View {

@@ -219,7 +219,18 @@ final class PickyGithubPullRequestStore {
                 model.detail = nil
             }
         }
+        if update.full { dropIdleModels() }
         if touched { listRevision &+= 1 }
+    }
+
+    /// A full picture is the moment to forget a Pickle that follows nothing: its model is empty, no dock row shows it, and no
+    /// popover or action is waiting on it. A shown session keeps its model, so a view holding it is never left with a stale one.
+    private func dropIdleModels() {
+        let shown = Set(tracked ?? [])
+        for (id, model) in models where model.summaries.isEmpty && model.unlinked.isEmpty && model.detail == nil
+            && model.action == .idle && !shown.contains(id) && openPopovers[id] == nil {
+            models.removeValue(forKey: id)
+        }
     }
 
     private func clear(_ model: PickyGithubSessionModel) -> Bool {
@@ -313,14 +324,22 @@ final class PickyGithubPullRequestStore {
 
     /// "GitHub에서 열기": opens the pull request and clears its new activity.
     func openOnGitHub(sessionID: String, summary: PickyGithubPullRequestSummary) {
+        guard PickyGithubLinkPolicy.allows(summary.url, as: .githubPage) else {
+            environment.log("github link not opened: \(PickyGithubLinkPolicy.describe(summary.url))")
+            return
+        }
         if summary.activity != nil {
             send(.githubDismissActivity(sessionId: sessionID, repo: summary.repo, number: summary.number), label: "dismiss activity")
         }
         environment.openURL(summary.url)
     }
 
-    /// A thread or a failed job: opens its page and leaves the new activity alone.
-    func open(_ url: URL) {
+    /// A thread or a failed job: opens its page and leaves the new activity alone. Only an https page the policy allows opens.
+    func open(_ url: URL, as kind: PickyGithubLinkPolicy.Kind = .githubPage) {
+        guard PickyGithubLinkPolicy.allows(url, as: kind) else {
+            environment.log("github link not opened: \(PickyGithubLinkPolicy.describe(url))")
+            return
+        }
         environment.openURL(url)
     }
 
@@ -329,11 +348,16 @@ final class PickyGithubPullRequestStore {
     }
 
     /// The popover's merge, auto-merge, branch update, and review request. Only the Host's answer ends `.working`.
+    ///
+    /// A merge or auto-merge sends `headSha`, the commit the user confirmed, and no other: the summary's own commit may have moved
+    /// since the box opened, and the Host hands the sent one to `gh` as `--match-head-commit`. Without one it falls back to the
+    /// summary's commit (callers that never showed a commit, such as tests of other behavior).
     func run(
         sessionID: String,
         summary: PickyGithubPullRequestSummary,
         kind: PickyGithubActionKind,
         method: PickyGithubMergeMethod? = nil,
+        headSha: String? = nil,
         deleteBranch: Bool? = nil,
         rebase: Bool? = nil,
         login: String? = nil
@@ -343,7 +367,7 @@ final class PickyGithubPullRequestStore {
         let needsHead = kind == .merge || kind == .enableAutoMerge
         let command = PickyCommandEnvelope.githubAction(
             sessionId: sessionID, repo: summary.repo, number: summary.number, kind: kind,
-            method: method, headSha: needsHead ? summary.headSha : nil, deleteBranch: deleteBranch, rebase: rebase, login: login
+            method: method, headSha: needsHead ? (headSha ?? summary.headSha) : nil, deleteBranch: deleteBranch, rebase: rebase, login: login
         )
         model.action = .working(kind, login: login)
         pendingActions[command.id] = (sessionID, kind, login)

@@ -289,6 +289,29 @@ struct PickyGithubPullRequestPresentationTests {
         #expect(after.ci?.state == .failing)
     }
 
+    @Test func aThreadOrJobLinkThatIsNotAPlainWebAddressIsNotShownAsALink() {
+        let summary = F.summary(unresolved: 2, threadsTotal: 2, ci: F.ci(.failing, total: 3, passed: 1, failing: 2, running: 0))
+        let odd = PickyGithubThread(path: "a.ts", line: 1, author: "lee", preview: "p", replyCount: 0, url: URL(string: "javascript:alert(1)"), isOutdated: false)
+        let detail = F.detail(
+            sessionID: "s", for: summary,
+            threads: [odd, F.thread("b.ts", line: 2, author: "lee", preview: "q")],
+            ciJobs: [
+                PickyGithubCIJob(name: "external", state: .failing, url: URL(string: "https://ci.example.com/build/9")),
+                PickyGithubCIJob(name: "plain-http", state: .failing, url: URL(string: "http://ci.example.com/build/9")),
+                PickyGithubCIJob(name: "file", state: .failing, url: URL(string: "file:///etc/passwd")),
+            ]
+        )
+        let shown = popover(summary, detail: detail)
+        #expect(shown.threads?.rows.map { $0.url?.absoluteString } == [nil, "https://github.com/orbitlab/api/pull/812#discussion_r1"])
+        #expect(shown.ci?.rows.prefix(3).map { $0.url?.absoluteString } == ["https://ci.example.com/build/9", nil, nil])
+    }
+
+    @Test func aMergeQuestionStandsOnlyWhileTheCommitItShowedIsStillTheHead() {
+        let opened = "9fceb02d0ae598e95dc970b74767f19372d61af8"
+        #expect(PickyGithubPopoverPresentation.mergeQuestion(pinnedHead: opened, currentHead: opened) == .ask)
+        #expect(PickyGithubPopoverPresentation.mergeQuestion(pinnedHead: opened, currentHead: "0123456789abcdef0123456789abcdef01234567") == .newCommits)
+    }
+
     @Test func noThreadSectionWithoutUnresolvedThreadsAndNoCISectionWithoutCI() {
         let presentation = popover(F.summary(unresolved: 0, threadsTotal: 4))
         #expect(presentation.threads == nil && presentation.ci == nil)

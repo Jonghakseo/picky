@@ -174,6 +174,25 @@ struct PickyGithubPullRequestPresentationTests {
         #expect(popover(summary, laterAt: summary.activity?.at, handOffFailure: "x").event?.handOffFailure != nil)
     }
 
+    @Test func aRefusedHandOffWithNoActivityLeftGetsABoxOfItsOwn() {
+        let quiet = F.summary()
+        let refused = popover(quiet, handOffFailure: "The Pickle could not be reached.")
+        #expect(refused.event == nil)
+        #expect(refused.standaloneHandOffFailure?.detail == "The Pickle could not be reached.")
+        // With an activity box the failure stays in it, not twice on the screen.
+        let boxed = popover(F.summary(activity: F.activity()), handOffFailure: "x")
+        #expect(boxed.event?.handOffFailure != nil && boxed.standaloneHandOffFailure == nil)
+        #expect(popover(quiet).standaloneHandOffFailure == nil)
+    }
+
+    @Test func aMergeThatLeftTheRemoteBranchStandingSaysSoNextToTheHeader() {
+        let merged = F.summary(state: .merged)
+        let notice = popover(merged, action: .notice(.merge, message: "The head branch is in a fork.")).actionNotice
+        #expect(notice?.detail == "The head branch is in a fork.")
+        #expect(popover(merged).actionNotice == nil)
+        #expect(popover(merged, action: .failed(.merge, message: "x")).actionNotice == nil)
+    }
+
     @Test func aPullRequestTheAccountCannotSeeShowsOneLineAndNoStaleSections() {
         let summary = F.summary(
             reviewDecision: .changesRequested, unresolved: 2, threadsTotal: 3, ci: F.ci(.failing, total: 3, passed: 2, failing: 1),
@@ -190,13 +209,16 @@ struct PickyGithubPullRequestPresentationTests {
         #expect(popover(F.summary()).unreadableNotice == nil && popover(F.summary()).showsFollow)
     }
 
-    @Test func theScrollingMiddleFollowsTheScreenAndFallsBackToAConstant() {
-        #expect(PickyGithubPopoverLayout.scrollMaxHeight(visibleHeight: nil) == PickyGithubPopoverLayout.fallbackScrollMaxHeight)
-        #expect(PickyGithubPopoverLayout.scrollMaxHeight(visibleHeight: 0) == PickyGithubPopoverLayout.fallbackScrollMaxHeight)
-        let laptop = PickyGithubPopoverLayout.scrollMaxHeight(visibleHeight: 800)
-        #expect(laptop < 800 && laptop > PickyGithubPopoverLayout.minimumScrollHeight)
-        #expect(PickyGithubPopoverLayout.scrollMaxHeight(visibleHeight: 1_400) > laptop)
-        #expect(PickyGithubPopoverLayout.scrollMaxHeight(visibleHeight: 300) == PickyGithubPopoverLayout.minimumScrollHeight)
+    @Test func theScrollingMiddleGetsWhatTheScreenLeavesAfterTheFixedPartsAndFallsBackToAConstant() {
+        let fixed: CGFloat = 330
+        #expect(PickyGithubPopoverLayout.scrollMaxHeight(visibleHeight: nil, fixedHeight: fixed) == PickyGithubPopoverLayout.fallbackScrollMaxHeight)
+        #expect(PickyGithubPopoverLayout.scrollMaxHeight(visibleHeight: 0, fixedHeight: fixed) == PickyGithubPopoverLayout.fallbackScrollMaxHeight)
+        let laptop = PickyGithubPopoverLayout.scrollMaxHeight(visibleHeight: 800, fixedHeight: fixed)
+        #expect(laptop == 800 - fixed - PickyGithubPopoverLayout.screenMargin)
+        // Taller fixed parts (a larger font, an activity box) take from the scrolling part, never from the screen's margin.
+        #expect(PickyGithubPopoverLayout.scrollMaxHeight(visibleHeight: 800, fixedHeight: fixed + 100) == laptop - 100)
+        #expect(PickyGithubPopoverLayout.scrollMaxHeight(visibleHeight: 1_400, fixedHeight: fixed) > laptop)
+        #expect(PickyGithubPopoverLayout.scrollMaxHeight(visibleHeight: 300, fixedHeight: fixed) == PickyGithubPopoverLayout.minimumScrollHeight)
     }
 
     // MARK: Merge area
@@ -321,7 +343,10 @@ struct PickyGithubPullRequestPresentationTests {
         #expect(rows.map(\.kind) == [.failing, .running, .passed])
         #expect(rows[0].accessibilityLabel.contains("lint") && rows[0].accessibilityLabel.contains(L10n.t("hud.github.pr.ci.failing")))
         #expect(rows[1].accessibilityLabel.contains("e2e") && rows[1].accessibilityLabel.contains(L10n.t("hud.github.pr.ci.running")))
-        #expect(rows[0].accessibilityHint != nil && rows[1].accessibilityHint == nil)
+        #expect(rows[0].accessibilityHint == L10n.t("hud.github.pr.footer.openOnGitHub") && rows[1].accessibilityHint == nil)
+        // An external CI service's page is "a link", not GitHub.
+        let external = PickyGithubPopoverPresentation.CIRow(kind: .failing, title: "build", url: URL(string: "https://ci.example.com/build/9"))
+        #expect(external.accessibilityHint == L10n.t("hud.github.pr.ci.row.openLink"))
         #expect(rows[2].accessibilityLabel == rows[2].title)
     }
 

@@ -182,10 +182,11 @@ struct PickyGithubCardPresentation: Equatable {
                 let text = L10n.t("hub.connectors.state.connected")
                 label = .init(systemImage: "checkmark.circle.fill", text: text, accessibilityText: text, tone: .success)
             }
+            let throttle = throttleLine(update.throttledUntil, mode: update.throttleMode, now: now, locale: locale, timeZone: timeZone)
+            // One line. A stopped watch (no automatic reads until a time) outranks the account note; a slowed one does not.
             return PickyGithubCardPresentation(
                 stateLabel: label,
-                statusLine: commandLine ?? accountChangeLine(update.accountChanged)
-                    ?? throttleLine(update.throttledUntil, mode: update.throttleMode, now: now, locale: locale, timeZone: timeZone),
+                statusLine: commandLine ?? (update.throttleMode == .stopped ? throttle : nil) ?? accountChangeLine(update.accountChanged) ?? throttle,
                 install: nil, codePanel: nil,
                 watching: watchingOverride ?? update.watching,
                 toolLine: tool,

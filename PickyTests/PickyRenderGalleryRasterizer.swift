@@ -20,7 +20,8 @@ enum PickyRenderGalleryRasterizer {
         _ content: some View,
         logicalSize: CGSize,
         scale: CGFloat,
-        appearance: NSAppearance.Name
+        appearance: NSAppearance.Name,
+        settlesLayout: Bool = false
     ) -> NSBitmapImageRep? {
         let pixelWidth = Int((logicalSize.width * scale).rounded(.up))
         let pixelHeight = Int((logicalSize.height * scale).rounded(.up))
@@ -28,6 +29,7 @@ enum PickyRenderGalleryRasterizer {
         host.appearance = NSAppearance(named: appearance)
         host.frame = NSRect(x: 0, y: 0, width: logicalSize.width, height: logicalSize.height)
         host.layoutSubtreeIfNeeded()
+        if settlesLayout { Self.settle(host) }
         applyContentsScale(scale, to: host.layer)
         defer { host.rootView = AnyView(EmptyView()) }
 
@@ -48,6 +50,16 @@ enum PickyRenderGalleryRasterizer {
         bitmap.size = logicalSize
         host.cacheDisplay(in: host.bounds, to: bitmap)
         return bitmap
+    }
+
+    /// A view that measures itself and sizes a part from the measurement (a preference that sets state) needs a few turns of the
+    /// run loop before the picture shows the final layout; a scene that does so asks for it.
+    @MainActor
+    static func settle(_ host: NSView) {
+        for _ in 0..<4 {
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+            host.layoutSubtreeIfNeeded()
+        }
     }
 
     /// Layers that already carry resolved contents are left alone. SwiftUI

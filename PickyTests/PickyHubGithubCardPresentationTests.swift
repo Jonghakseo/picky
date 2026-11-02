@@ -200,8 +200,14 @@ struct PickyHubGithubCardPresentationTests {
         // A Host that does not say which is read as the slower one.
         #expect(older.statusLine?.message == slow.statusLine?.message)
 
-        let changed = make(update(.connected, login: "orbitlab-dev", throttledUntil: until, throttleMode: .stopped, accountChanged: .init(from: "Jonghakseo", to: "orbitlab-dev")))
+        // The one line: a slowed watch gives way to the account note, a stopped one does not (nothing is read until it ends).
+        let change = PickyGithubAccountChange(from: "Jonghakseo", to: "orbitlab-dev")
+        let changed = make(update(.connected, login: "orbitlab-dev", throttledUntil: until, throttleMode: .slow, accountChanged: change))
         #expect(changed.statusLine?.message.contains("@Jonghakseo") == true && changed.statusLine?.message.contains("@orbitlab-dev") == true)
+        let changedAndStopped = make(update(.connected, login: "orbitlab-dev", throttledUntil: until, throttleMode: .stopped, accountChanged: change))
+        #expect(changedAndStopped.statusLine?.message == stopped.statusLine?.message)
+        let changedOnly = make(update(.connected, login: "orbitlab-dev", accountChanged: change))
+        #expect(changedOnly.statusLine?.message.contains("@orbitlab-dev") == true)
         // A refused command is more urgent than a notice about the account.
         let refused = make(update(.connected, login: "orbitlab-dev", accountChanged: .init(from: "a", to: "b")), commandError: .busy)
         #expect(refused.statusLine?.message == PickyGithubCardPresentation.message(for: .busy))

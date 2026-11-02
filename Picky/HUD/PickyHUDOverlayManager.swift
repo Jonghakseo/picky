@@ -1087,7 +1087,7 @@ final class PickyHUDOverlayManager {
 
     private func undoArchiveFromToast(displayID: CGDirectDisplayID, toast: PickyHUDArchiveUndoToast) {
         guard archiveUndoToastsByDisplayID[displayID]?.toast?.id == toast.id else { return }
-        if case .githubUnlink(let repo, let number) = toast.kind { githubPullRequestStore?.relink(sessionID: toast.sessionID, repo: repo, number: number) } else { viewModel.unarchive(sessionID: toast.sessionID) }
+        if case .githubUnlink(let repo, let number) = toast.kind { githubPullRequestStore?.relink(sessionID: toast.sessionID, repo: repo, number: number, reportsInToast: true) } else if case .archive = toast.kind { viewModel.unarchive(sessionID: toast.sessionID) }
         hideArchiveUndoToast(displayID: displayID, expectedToastID: toast.id)
     }
 

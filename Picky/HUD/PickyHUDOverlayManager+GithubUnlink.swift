@@ -10,19 +10,29 @@ import AppKit
 import Combine
 
 extension PickyHUDOverlayManager {
-    /// The toast appears on the display under the pointer, where the popover's button was pressed.
+    /// The toasts appear on the display under the pointer, where the popover's button (or the toast's own) was pressed.
     func subscribeToGithubUnlinks(_ store: PickyGithubPullRequestStore?) -> AnyCancellable? {
-        store?.unlinkNotices
+        guard let store else { return nil }
+        let unlinks = store.unlinkNotices
             .receive(on: DispatchQueue.main)
             .sink { [weak self] notice in
-                let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
-                guard let self, let displayID = screen?.pickyDisplayID else { return }
-                self.showArchiveUndoToast(
-                    displayID: displayID,
-                    sessionID: notice.sessionID,
-                    title: "#\(notice.number)",
-                    kind: .githubUnlink(repo: notice.repo, number: notice.number)
-                )
+                self?.showGithubToast(sessionID: notice.sessionID, title: "#\(notice.number)", kind: .githubUnlink(repo: notice.repo, number: notice.number))
             }
+        // The undo was refused: the same toast comes back in error tone with the Host's reason.
+        let failures = store.relinkFailureNotices
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] notice in
+                self?.showGithubToast(sessionID: notice.sessionID, title: "#\(notice.number)", kind: .githubRelinkFailed(number: notice.number, reason: notice.reason))
+            }
+        return AnyCancellable {
+            unlinks.cancel()
+            failures.cancel()
+        }
+    }
+
+    private func showGithubToast(sessionID: String, title: String, kind: PickyHUDArchiveUndoToast.Kind) {
+        let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+        guard let displayID = screen?.pickyDisplayID else { return }
+        showArchiveUndoToast(displayID: displayID, sessionID: sessionID, title: title, kind: kind)
     }
 }

@@ -222,6 +222,28 @@ struct PickyGithubPullRequestStoreTests {
         #expect(store.model(for: "a").relinkFailures.isEmpty)
     }
 
+    @Test func aRefusedUndoFromTheToastComesBackAsAToastWithTheHostsReasonAndNotAsARowNote() async {
+        let recorder = Recorder()
+        let store = makeStore(recorder)
+        store.apply(F.update([("a", [], [unlinked(44)])]))
+        var notices: [PickyGithubPullRequestStore.RelinkFailureNotice] = []
+        let subscription = store.relinkFailureNotices.sink { notices.append($0) }
+
+        store.relink(sessionID: "a", repo: "orbitlab/api", number: 44, reportsInToast: true)
+        await store.settleForTesting()
+        #expect(store.handleError(commandID: recorder.sent[0].id, message: "GitHub is not connected.") == true)
+        #expect(notices == [.init(sessionID: "a", number: 44, reason: "GitHub is not connected.")])
+        #expect(store.model(for: "a").relinkFailures.isEmpty)
+
+        // The details row's own button keeps saying it under the row, with no toast.
+        store.relink(sessionID: "a", repo: "orbitlab/api", number: 44)
+        await store.settleForTesting()
+        #expect(store.handleError(commandID: recorder.sent[1].id, message: "again") == true)
+        #expect(notices.count == 1)
+        #expect(store.model(for: "a").relinkFailures == ["orbitlab/api#44": "again"])
+        subscription.cancel()
+    }
+
     @Test func aReviewerAskedAgainStopsShowingAsAskedOnceTheRequestOrTheOldReviewIsGone() async {
         let recorder = Recorder()
         let store = makeStore(recorder)
@@ -367,6 +389,21 @@ struct PickyGithubPullRequestStoreTests {
         let id = recorder.sent[0].id
         store.apply(PickyGithubActionResult(commandId: id, sessionId: "a", repo: summary.repo, number: 812, kind: .merge, ok: false, message: "Pull request is not mergeable"))
         #expect(store.model(for: "a").action == .failed(.merge, message: "Pull request is not mergeable"))
+
+        store.popoverOpened(sessionID: "a", summary: summary)
+        #expect(store.model(for: "a").action == .idle)
+    }
+
+    @Test func aMergeThatWorkedButLeftTheRemoteBranchKeepsTheHostsReasonUntilTheNextReopen() async {
+        let recorder = Recorder()
+        let store = makeStore(recorder)
+        let summary = F.summary(mergeState: .clean)
+        store.apply(F.update([("a", [summary], [])]))
+        store.run(sessionID: "a", summary: summary, kind: .merge, method: .squash, deleteBranch: true)
+        await store.settleForTesting()
+        let id = recorder.sent[0].id
+        store.apply(PickyGithubActionResult(commandId: id, sessionId: "a", repo: summary.repo, number: 812, kind: .merge, ok: true, message: "The head branch is in a fork."))
+        #expect(store.model(for: "a").action == .notice(.merge, message: "The head branch is in a fork."))
 
         store.popoverOpened(sessionID: "a", summary: summary)
         #expect(store.model(for: "a").action == .idle)

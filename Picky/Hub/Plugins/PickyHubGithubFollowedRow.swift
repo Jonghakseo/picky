@@ -30,7 +30,7 @@ struct PickyHubGithubFollowedRow: Equatable, Identifiable {
 
     /// What a screen reader says for the row: the pull request, where it is, what it says, and the new-activity mark in words.
     var accessibilityLabel: String {
-        let base = L10n.t("hub.github.followed.row.accessibility", Int64(number), title, detail, status.text)
+        let base = L10n.t("hub.github.followed.row.accessibility", String(number), title, detail, status.text)
         return hasUnreadActivity ? "\(base), \(L10n.t("hud.github.pr.activity.new"))" : base
     }
 

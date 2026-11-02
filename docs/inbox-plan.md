@@ -15,14 +15,15 @@
 - 알람(`picky alarm-add`)은 정해진 시각에 짧은 한 줄을 띄우는 기능이다. 결과 본문을 담을 수 없고, 닫으면 사라진다.
 - Slack DM, Gmail 같은 외부 채널로 보내려면 MCP나 연동을 따로 설정해야 하고, 로컬 작업 결과가 외부 서비스로 나간다.
 
-받은함은 Picky 안에 남는 메시지 목록이다. Pickle, 메인 Picky, 크론 잡, 외부 스크립트가 `picky inbox-add` 한 가지 방법으로 넣고, 사용자는 원할 때 열어 본다. 데이터는 Mac에만 저장한다.
+받은함은 Picky 안에 남는 메시지 목록이다. 메인 Picky, Picky의 Task, Pickle, 크론 잡, 외부 스크립트가 `picky inbox-add` 한 가지 방법으로 넣고, 사용자는 원할 때 열어 본다. 데이터는 Mac에만 저장한다.
 
 ## 2. 확정한 결정
 
 | 항목 | 결정 |
 | --- | --- |
 | 이름 | 받은함 (영어 Inbox). "알림함"은 기존 "알람"과, "메시지함"은 대화 메시지와 헷갈린다. |
-| 넣는 주체 | 에이전트가 3절 기준에 맞는다고 스스로 판단하면 넣는다. 사용자 요청이 없어도 된다. |
+| 넣는 주체 | 메인 Picky, Task, Pickle, 크론 잡, 외부 스크립트. 에이전트는 3절 기준에 맞는다고 스스로 판단하면 넣는다. 사용자 요청이 없어도 된다. |
+| 화면 밖 표시 | 메뉴바 Picky 아이콘의 오른쪽 아래에 안 읽은 개수를 숫자 배지로 표시한다(4.4). |
 | 완료 알림과의 관계 | 분리한다. Pickle 완료는 받은함에 자동으로 들어가지 않는다. `completion-router.ts`는 받은함을 모른다. |
 | 진행 방식 | 이 문서로 먼저 합의하고, 구현은 별도 요청으로 한다. |
 
@@ -85,7 +86,7 @@ EOF
 
 - 새 feature slice `agentd/src/features/inbox/` (`schema.ts`, `handlers.ts`, `inbox-service.ts`)
 - primary daemon만 `<app support>/Core/inbox.json`을 쓴다. 메모리에서 먼저 바꾸고 임시 파일과 rename으로 한 번에 하나씩 쓴다.
-- 항목 필드: `id`, `title`, `body`, `source { kind: "pickle" | "main" | "cli", label?, sessionId? }`, `key?`, `important`, `createdAt`, `updatedAt`, `readAt?`
+- 항목 필드: `id`, `title`, `body`, `source { kind: "main" | "task" | "pickle" | "cron" | "cli", label?, sessionId?, taskId?, cronJobId? }`, `key?`, `important`, `createdAt`, `updatedAt`, `readAt?`
 - 상한 500개. 넘치면 읽은 항목 중 오래된 것부터 지운다. 읽은 항목은 30일 뒤 지운다. 안 읽은 항목은 자동으로 지우지 않는다.
 - 프로토콜: 명령 `addInboxItem`, `listInboxItems`, `markInboxItemRead`, `removeInboxItem`, 이벤트 `inboxUpdated`(전체 목록, 연결 직후 한 번과 변경마다), `inboxCommandResult`. Swift 쪽은 `Picky/Protocol/`에 대응 모델을 둔다.
 
@@ -98,10 +99,15 @@ Pickle이 부른 항목에는 원본 세션 id가 붙어야 받은함에서 "Pic
 
 1이 모델 실수에 강하므로 우선 검토한다. 메인 에이전트는 기존 `--from-main` 플래그로 구분한다.
 
+Task는 메인 Picky가 백그라운드로 돌리는 작업이다(`agentd/src/application/main-task-service.ts`, RPC worker). Task worker가 부르면 `task` 출처와 Task id를 붙이고, 받은함의 "대화에서 보기"는 메인 대화에서 그 Task 블록 위치로 이동한다. worker 프로세스가 자기 Task id를 CLI에 어떻게 넘길지는 위의 1·2와 같은 방식으로 정한다. 메인 Picky 출처의 표시 이름은 사용자가 저장한 메인 에이전트 이름이다(기본값 Picky).
+
 ### 4.4 화면
 
-- Hub에 받은함 페이지를 둔다. 왼쪽 목록(안 읽음 굵게, 출처, 상대 시각), 오른쪽 본문(markdown), 원본 Pickle 열기, 읽음/삭제.
-- 도크와 메뉴바 아이콘에는 안 읽은 항목 수를 점이나 숫자로만 보여 준다. 소리와 음성은 없다.
+- Hub 사이드바의 "대화" 아래에 받은함 페이지를 둔다. 왼쪽 목록(안 읽음 점과 굵은 제목, 출처, 시각), 오른쪽 본문(markdown)과 버튼(원본 열기, 안 읽음으로 표시, 삭제).
+- 원본 열기 버튼은 출처를 따른다. 메인 Picky는 "대화 열기", Task는 "대화에서 보기", Pickle은 "Pickle 열기", 크론은 "예약 작업 열기". 외부 스크립트 항목은 돌아갈 곳이 없어 버튼이 없다.
+- 삭제는 테두리 없는 보조 텍스트 버튼으로 둔다. 받은함 항목은 다시 만들 수 없는 기록이 아니라 알림이므로 확인 대화상자도 두지 않는다.
+- 메뉴바 아이콘: 안 읽은 항목이 있으면 `PickyStatusBarIcon` 오른쪽 아래에 숫자 배지를 붙인다. 10개 이상은 `9+`. 로고는 18pt 그대로 두고 배지가 모서리에 5pt 걸쳐 바깥으로 나가므로, 배지가 있는 동안만 상태 항목 폭이 늘어난다. 배지는 로고 둘레를 1.5pt 도려내고 숫자를 뚫은 단색 template 이미지라, 밝은 메뉴바·어두운 메뉴바·배경 색이 비치는 메뉴바 모두 macOS가 칠한다. 접근성 라벨에 "안 읽은 메시지 N개"를 더한다.
+- Hub 사이드바의 받은함 행에도 같은 숫자를 Action Blue 배지로 보여 준다. 소리와 음성은 없다.
 - `important` 항목만 macOS 배너를 띄운다. 배너를 누르면 받은함 페이지의 그 항목이 열린다.
 - 문구는 `design/UX_WRITING.md`와 `picky-ux-writing` 스킬로 확정한다. 이 문서의 화면 문구는 자리표시다.
 

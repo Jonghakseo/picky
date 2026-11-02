@@ -23,6 +23,7 @@ import type { AgentRuntime,RuntimeCreateOptions,RuntimeGlobalModelScopeChange,Ru
 import { PiInputRewriteObserver } from "./pi-input-rewrite-observer.js";
 import { instrumentProviderStreamTiming } from "./provider-stream-timing.js";
 import { applyMainAgentNetworkPolicy } from "./main-agent-network-policy.js";
+import { applyMainAgentPromptCacheRetention } from "./main-agent-prompt-cache.js";
 import { logAgentd } from "../local-log.js";
 import { RuntimeWorkingDirectoryMissingError } from "../domain/working-directory.js";
 import {
@@ -81,6 +82,8 @@ export interface PiSdkRuntimeOptions {
   connectors?: ConnectorsAccess;
   /** Shortens the stream idle timeout and retry backoff for a conversation the user is watching. */
   mainAgentNetworkPolicy?: boolean;
+  /** Asks providers for their long prompt-cache lifetime so a pause between turns does not rewrite the prefix. */
+  longPromptCacheRetention?: boolean;
 }
 
 function requiredAsyncProviders(paths: string[] | undefined): string[] { return paths ? [...ASYNC_PROVIDER_IDS] : []; }
@@ -97,10 +100,11 @@ async function prepareAsyncProviderResources(paths: string[] | undefined, base: 
 }
 
 /** Request-time adjustments Picky makes to each Pi session's services without touching the user's Pi settings. */
-function applyPickyServiceOverrides(services: AgentSessionServices, sessionId: string, mainAgentThinkingLevel?: () => ThinkingLevel | undefined): void {
+function applyPickyServiceOverrides(services: AgentSessionServices, sessionId: string, mainAgentThinkingLevel?: () => ThinkingLevel | undefined, longPromptCacheRetention?: boolean): void {
   keepPickyImageInputEnabled(services.settingsManager);
   instrumentProviderStreamTiming(services.modelRuntime, { sessionId });
   if (mainAgentThinkingLevel) applyMainAgentNetworkPolicy(services.settingsManager, mainAgentThinkingLevel);
+  if (longPromptCacheRetention) applyMainAgentPromptCacheRetention(services.modelRuntime);
 }
 
 /** Read per request: the user can change the main agent's reasoning level mid-session. */
@@ -282,7 +286,7 @@ export class PiSdkRuntime implements AgentRuntime {
         services.settingsManager = SettingsManager.create(runtimeCwd, agentDir);
         services.diagnostics.push(...ownedServices.diagnostics);
       }
-      applyPickyServiceOverrides(services, sessionId, mainAgentThinkingLevel);
+      applyPickyServiceOverrides(services, sessionId, mainAgentThinkingLevel, this.options.longPromptCacheRetention);
       await refreshModelCatalog(services);
       // Picky defaults establish only a brand-new Pickle. Pi transcript restoration
       // is authoritative when resuming, including its model and thinking level.

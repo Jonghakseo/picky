@@ -16,3 +16,13 @@ bash "$SKILL/scripts/render-mockup.sh" \
 ```
 
 정적 렌더라 스위치·버튼의 hover, 포커스, VoiceOver, 실제 로그인 흐름은 검증하지 않는다. 오프스크린에서 스위치 손잡이가 실제 창과 다르게 그려진다.
+
+## HUD PR 칩과 팝오버
+
+`GitHubPullRequestHUDMockup.swift`는 기획서 5.5의 HUD 시안이다. 맥락 줄은 Host의 git·PR 응답이 필요한 production `PickyConversationContextLineView` 대신 같은 토큰(`DS`, `PickyHUDTypography`, `DS.Integration.GitHub`)으로 다시 그렸고, 칩과 팝오버만 제안이다. 팝오버는 native `NSPopover`가 아니라 같은 자리에 그린 패널이라 화살표와 위치 맞춤은 실제와 다르다. `PickyAppFontScaleStore.staticScale`을 하네스에서 바꿀 수 없어 글자 130% 장면은 없다.
+
+```bash
+bash "$SKILL/scripts/render-mockup.sh" \
+  "$SKILL/references/github-connector/GitHubPullRequestHUDMockup.swift" \
+  build/render-gallery/github-pr-hud-proposal
+```

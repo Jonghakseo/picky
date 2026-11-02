@@ -160,7 +160,7 @@ struct ProposedGitHubCard: View {
                 Text(verbatim: "PR 따라가기")
                     .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
                     .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                Text(verbatim: "Pickle 작업 폴더의 브랜치로 열린 PR을 자동으로 따라가요.")
+                Text(verbatim: "Pickle 작업 폴더의 브랜치로 열린 PR을 자동으로 따라가요. Pickle마다 끄려면 Pickle 카드의 PR 배지를 누르세요.")
                     .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                     .foregroundColor(PickyHubTheme.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)

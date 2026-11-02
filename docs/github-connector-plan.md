@@ -1,6 +1,6 @@
 # GitHub 연결과 PR 따라가기 기획서
 
-- 버전: 0.1 (초안)
+- 버전: 0.2 (초안)
 - 작성일: 2026-11-02 (KST)
 - 상태: 기획. 구현하지 않았다.
 - 코드 조사 기준: Picky `b5b7e669a`
@@ -27,6 +27,8 @@ Hub > 통합에는 Notion과 Google Workspace 카드만 있고 GitHub가 없다.
 | 지원 호스트 | 1단계는 `github.com`만. GitHub Enterprise Server와 `ghe.com`은 열린 질문(9절). |
 | 감시 방식 | PR마다 폴링하지 않고 GitHub 알림 피드 하나를 `If-Modified-Since`로 본다. 알림이 온 PR만 자세히 읽는다(5.2). |
 | 깨우기 기본값 | 1단계는 알리기만 한다. 리뷰 대응 자동 깨우기는 2단계에서 켜고 기본값은 "물어보고"다(5.3). |
+| 설정 위치 | 통합 카드의 "PR 따라가기"는 전체 스위치다. 끄면 모든 감시가 멈춘다. PR마다 따라갈지와 리뷰가 왔을 때의 대응 방식은 그 Pickle의 HUD에서 정한다(5.5). |
+| HUD PR 배지 | 상태 글자("PR 열림")만 보이던 배지를 번호, 리뷰 상태, CI 상태를 함께 보이는 칩으로 바꾸고, 누르면 리뷰·CI·따라가기 팝오버를 연다(5.5). |
 | 저장 | 따라가는 PR과 감시 위치는 Host의 `picky.db`에 둔다. 쓰는 쪽은 Host 하나다(6절). |
 | 미룬 것 | Pickle의 구조화된 종료 보고(`pickle_report`: ready, blocked, failed, dropped). 깨어난 Pickle이 할 일이 없을 때 조용히 끝나게 하는 장치라 2단계의 소음을 줄이지만, 이 기획과 따로 진행한다. |
 
@@ -118,7 +120,7 @@ gh auth login --web --hostname github.com --git-protocol https --skip-ssh-key
 - **자동.** Pickle의 작업 폴더가 git worktree이고, 그 브랜치에서 열린 PR이 있으면 이 Pickle이 그 PR을 따라간다. 판별은 HUD의 PR 배지가 이미 하는 Host 질의(`agentd/src/host/repository/pull-request-query.ts`)를 쓴다. DSH가 브랜치 이름으로 PR을 작업에 묶는 것과 같은 방식이다.
 - **직접.** "PR #812 따라가 줘"처럼 말하면 Pickle이 남이 만든 PR이나 다른 저장소의 PR도 따라갈 수 있다. 도구는 `pr_follow`, `pr_unfollow` 두 개로, Pickle 런타임에만 둔다.
 - 한 PR은 한 Pickle만 따라간다. 다른 Pickle이 따라가는 PR을 지정하면 옮길지 묻는다.
-- Pickle 카드의 맥락 줄에 "PR #812 따라가는 중" 칩을 둔다. 칩의 메뉴에서 따라가기를 끈다.
+- 따라가는지는 Pickle 카드의 PR 칩을 눌러 여는 팝오버에서 보고 바꾼다(5.5). 통합 카드의 목록은 전체를 훑어보는 곳이고, 행을 누르면 그 Pickle이 열린다.
 - PR이 머지되거나 닫히면 따라가기를 끝낸다. 그 뒤 14일 동안은 사람의 새 코멘트만 받는다. DSH의 "끝난 작업도 사람 메시지로 다시 연다"에 해당한다.
 - Pickle을 보관(archive)하면 따라가기를 끝낸다. 보관을 풀어도 자동으로 되살리지 않는다.
 
@@ -135,7 +137,7 @@ gh auth login --web --hostname github.com --git-protocol https --skip-ssh-key
 
 | 이벤트 | Pickle이 살아 있음 | Pickle이 끝났거나 잠듦 |
 | --- | --- | --- |
-| 사람의 리뷰 제출(변경 요청, 코멘트) | 후속 메시지로 넣는다 | 1단계: 알리기만. 2단계: 기본 "물어보고", 설정으로 "바로 대응" |
+| 사람의 리뷰 제출(변경 요청, 코멘트) | 후속 메시지로 넣는다 | 1단계: 알리기만. 2단계: 그 Pickle의 대응 방식(5.5)을 따른다. 기본 "물어보고 대응" |
 | 사람의 일반 코멘트 | 후속 메시지로 넣는다 | 위와 같다 |
 | CI 실패 | 후속 메시지로 넣는다 | 깨우지 않는다. "CI가 실패했어요 [고치기]"로 알린다 |
 | 승인 | 기록만 | 기록만 |
@@ -143,7 +145,7 @@ gh auth login --web --hostname github.com --git-protocol https --skip-ssh-key
 | 봇의 코멘트(이름이 `[bot]`으로 끝나거나 GitHub App) | 후속 메시지로 넣는다 | 깨우지 않고 알리지도 않는다 |
 
 - 후속 메시지는 기존 `followUp` 경로를 쓴다. 메시지에는 "PR #812에 @reviewer의 리뷰가 왔어요"와 링크, 코멘트 수만 넣고 본문은 넣지 않는다. Pickle이 `gh`로 직접 읽는다. 외부에서 온 글이 지시처럼 읽히지 않게 하는 것이다. 우편함의 외부 본문 처리(`docs/inbox-plan.md` 4.6)와 같은 이유다.
-- "물어보고"는 Pickle 카드에 "리뷰가 왔어요 [대응하기] [나중에]"를 띄운다. 대응하기를 누르면 위 후속 메시지로 Pickle을 깨운다. 잠든 child는 Host가 깨운다(`agentd/src/host/cron-session-delegates.ts`와 같은 경로).
+- "물어보고 대응"은 PR 칩에 새 활동 점을 찍고, 팝오버 맨 위에 "@reviewer가 변경을 요청했어요 [나중에] [Pickle에게 대응 맡기기]"를 띄운다. 대응하기를 누르면 위 후속 메시지로 Pickle을 깨운다. 잠든 child는 Host가 깨운다(`agentd/src/host/cron-session-delegates.ts`와 같은 경로).
 - 사용자 계정 앞으로 온 새 리뷰 요청(`review_requested`)은 이 기능 범위 밖이다. 따라가는 PR이 아니기 때문이다. 3단계에서 "리뷰 요청이 왔어요. Pickle로 리뷰할까요?" 제안을 검토한다.
 
 ### 5.4 소음 줄이기
@@ -151,6 +153,34 @@ gh auth login --web --hostname github.com --git-protocol https --skip-ssh-key
 - **자기 글 거르기.** Pickle은 사용자 계정으로 코멘트를 쓰므로 작성자 계정으로는 사람과 Pickle을 가를 수 없다. 이 문제를 놓치면 Pickle이 자기 코멘트에 다시 깨어나는 고리가 생긴다. Pickle이 `gh`로 코멘트나 리뷰를 쓰면 런타임이 그 명령의 결과에서 코멘트 id를 기록하고, 감시는 기록된 id를 건너뛴다. 기록을 놓친 경우를 위해, 따라가는 Pickle의 마지막 턴이 끝난 시각 전후 2분 안에 같은 계정이 쓴 글도 건너뛴다.
 - **묶기.** 낱개 코멘트가 아니라 리뷰 제출 단위로 다룬다. 한 PR에 2분 안에 들어온 이벤트는 한 번에 넣는다.
 - **상한.** 한 PR이 Pickle을 깨우는 횟수는 1시간에 3번까지다. 넘으면 깨우지 않고 "리뷰가 계속 오고 있어요"로 알린다.
+
+### 5.5 Pickle HUD의 PR 배지
+
+지금 배지(`Picky/HUD/Conversation/PickyConversationContextLineView.swift`의 `pullRequestBadge`)는 GitHub 마크와 "PR 열림" 같은 상태 글자만 보여 주고, 누르면 GitHub로 바로 간다. 승인됐는지, CI가 깨졌는지는 GitHub를 열어야 안다.
+
+**칩**
+
+- 번호(`#812`)를 PR 상태 색(`DS.Integration.GitHub`)으로 쓴다. 상태 글자는 열림일 때 빼고, 초안·병합됨·닫힘일 때만 붙인다.
+- 열림과 초안이면 번호 뒤에 리뷰 아이콘과 CI 표시를 붙인다. 리뷰는 승인됨(체크), 변경 요청(되돌림), 리뷰 대기(눈)다. CI는 통과(체크), 실패(엑스), 진행 중(점선 원)과 "CI" 글자다. 색만으로 구분하지 않도록 아이콘 모양이 다르다. 각 아이콘의 도움말과 접근성 라벨은 "승인됨", "CI 실패"처럼 글로 쓴다.
+- 이 Pickle이 아직 읽지 않은 사람의 리뷰나 코멘트가 있으면 칩 오른쪽 위에 파란 점을 찍는다. 따라가지 않는 PR에는 찍지 않는다.
+- 병합됨·닫힘이면 리뷰와 CI를 빼고 결과만 남긴다.
+
+**팝오버** (칩을 누르면 연다. GitHub로 바로 가지 않는다)
+
+- 머리: 번호, 제목, 상태, `저장소 · 브랜치 → 기준 브랜치`.
+- 새 활동(물어보고 대응일 때): 무엇이 왔는지와 [나중에] [Pickle에게 대응 맡기기].
+- 리뷰: 전체 판정(`reviewDecision`)과 리뷰어별 마지막 상태(`latestReviews`), 아직 답하지 않은 리뷰 요청(`reviewRequests`).
+- CI: "12개 중 1개 실패"처럼 요약하고, 실패와 진행 중인 체크만 이름으로 나열한다. 통과한 것은 "통과한 체크 10개" 한 줄로 묶는다. 실패한 체크는 눌러서 그 실행 기록을 연다.
+- 병합 가능 여부: `mergeStateStatus`를 한 문장으로 옮긴다("변경 요청과 실패한 체크 때문에 아직 병합할 수 없어요", "병합할 수 있어요"). 판단할 수 없는 값(`UNKNOWN`)이면 줄을 뺀다.
+- 따라가기(이 Pickle에만 적용): "이 PR 따라가기" 스위치와 "리뷰가 오면" 선택(알리기만 / 물어보고 대응 / 바로 대응). 통합 카드에서 전체를 끄면 스위치가 잠기고 "통합 열기" 링크를 보여 준다. 병합·닫힘 뒤에는 사람 코멘트를 받는 기한을 적는다.
+- 끝: "GitHub에서 열기"와 마지막으로 확인한 시각.
+
+**데이터**
+
+- 칩과 팝오버는 gh가 로그인돼 있으면 GitHub 카드의 연결이나 따라가기 설정과 상관없이 보인다. 지금 배지와 같은 조건이다. 따라가기 구역만 통합 카드 설정에 묶인다.
+- PR을 찾는 질의(`gh pr list`, `agentd/src/domain/repository/pull-request.ts`의 `LIST_FIELDS`)는 그대로 두고, PR이 있으면 Host가 `gh pr view <번호> --repo <저장소> --json reviewDecision,latestReviews,reviewRequests,statusCheckRollup,mergeStateStatus`를 한 번 더 부른다. 목록 질의에 붙이면 후보 20개 모두의 체크를 읽어서 느려진다.
+- 갱신은 지금 배지의 캐시 규칙(5분 지나면 다시 읽음)을 따르되, 따라가는 PR은 감시(5.2)가 받은 변화로 바로 고친다. 진행 중인 체크가 있으면 팝오버가 열려 있는 동안 30초마다 다시 읽는다.
+- 결과는 저장소 질의 응답(`contracts/repository/`)에 필드를 더한다. 앱은 지금처럼 gh를 실행하지 않는다.
 - 알림은 macOS 배너가 아니라 Pickle 카드와 독에 띄운다. 배너는 독이 숨겨졌거나 최소화돼 있을 때만 쓴다(우편함 도착 알림과 같은 규칙).
 
 ## 6. 저장
@@ -158,7 +188,8 @@ gh auth login --web --hostname github.com --git-protocol https --skip-ssh-key
 Host의 `picky.db`(`agentd/src/host/picky-db.ts`)에 마이그레이션을 더한다. 쓰는 쪽은 Host 하나다.
 
 - `github_watch`: 감시 계정 로그인, 알림 피드의 `Last-Modified`, 마지막 성공 시각, 연속 실패 수.
-- `github_followed_pr`: `repo`(owner/name), `number`, `sessionId`, `origin`(`auto` | `manual`), `state`(`open` | `closed` | `merged`), `followUntil`, `lastSeenAt`, `lastWakeAt`, 1시간 깨우기 수.
+- `github_followed_pr`: `repo`(owner/name), `number`, `sessionId`, `origin`(`auto` | `manual`), `enabled`(Pickle HUD의 스위치), `reviewMode`(`notify` | `ask` | `act`), `state`(`open` | `closed` | `merged`), `followUntil`, `lastSeenAt`(이 Pickle이 마지막으로 읽은 활동, 칩의 파란 점 기준), `lastWakeAt`, 1시간 깨우기 수.
+- 통합 카드의 전체 스위치는 앱 설정이 아니라 `github_watch`에 둔다. Host가 감시 여부를 정하고, 앱과 PWA가 같은 값을 본다.
 - `github_own_comment`: Pickle이 쓴 코멘트와 리뷰 id. 30일 지나면 지운다.
 
 앱과 PWA에는 따라가는 PR 요약을 `githubFollowUpdated` 이벤트로 보낸다. desktop-only로 막지 않는다. Pickle 카드의 칩은 이 요약에서 그린다.
@@ -176,6 +207,16 @@ Host의 `picky.db`(`agentd/src/host/picky-db.ts`)에 마이그레이션을 더�
 6. 권한 부족
 7. 연결됨, PR 따라가기 켬
 8. 계정이 바뀜
+
+HUD 쪽은 같은 폴더의 `GitHubPullRequestHUDMockup.swift`로 렌더한다(`build/render-gallery/github-pr-hud-proposal/index.html`). 맥락 줄은 Host 응답이 없는 오프스크린 하네스에서 production 뷰를 띄울 수 없어 production 토큰으로 다시 그렸고, 칩과 팝오버만 제안이다.
+
+11. 요약 줄의 칩 변형(지금 production 칩과 비교, 리뷰 대기·CI 진행 중, 변경 요청·CI 실패·새 리뷰, 승인·CI 통과, 초안, 병합됨)
+12. 팝오버: 리뷰·CI·따라가기
+13. 팝오버: 새 리뷰가 왔을 때(물어보고 대응)
+14. 팝오버: 이 Pickle만 따라가기 끔
+15. 팝오버: 통합에서 전체를 끈 경우
+16. 팝오버: 승인·CI 통과
+17. 팝오버: 병합됨
 
 시안의 문구는 자리표시다. 구현 때 `design/UX_WRITING.md`와 `picky-ux-writing` 스킬로 확정하고 영어 문구를 함께 만든다.
 
@@ -201,8 +242,8 @@ Host의 `picky.db`(`agentd/src/host/picky-db.ts`)에 마이그레이션을 더�
 
 | 단계 | 내용 |
 | --- | --- |
-| 1 | GitHub 카드(4절 상태 전부), `gh` 내려받기와 확인, 카드 안 로그인, 권한 추가, 대화의 연결 입구, 자동·직접 따라가기, 알림 피드 감시, 알리기만 하는 이벤트 처리, 자기 글 거르기, Pickle 카드의 칩 |
-| 2 | 리뷰 대응 "물어보고"와 "바로 대응", CI 실패의 [고치기], PWA에 따라가는 PR 표시 |
+| 1 | GitHub 카드(4절 상태 전부), `gh` 내려받기와 확인, 카드 안 로그인, 권한 추가, 대화의 연결 입구, 자동·직접 따라가기, 알림 피드 감시, 알리기만 하는 이벤트 처리, 자기 글 거르기, HUD PR 칩과 팝오버(리뷰·CI·병합 가능 여부, Pickle별 따라가기 스위치) |
+| 2 | 팝오버의 "리뷰가 오면" 선택(물어보고 대응, 바로 대응)과 새 활동 맡기기, CI 실패의 [고치기], PWA에 칩과 팝오버 |
 | 3 | 새 리뷰 요청 제안, GHE, 여러 계정 |
 
 1단계에서 하지 않는 것: GitHub용 에이전트 도구 세트(Pickle은 `gh`를 그대로 쓴다), Picky 자체 OAuth, 이슈 따라가기, 리뷰 요청 자동 처리.

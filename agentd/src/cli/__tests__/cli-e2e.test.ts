@@ -487,5 +487,6 @@ describe("picky CLI against a real agentd server", () => {
     const archived = await picky("pickle-archive", target.id);
     expect(archived, archived.stderr).toMatchObject({ code: 0 });
     expect(supervisor.get(target.id)?.archived).toBe(true);
-  });
+    // Ten wrapper runs, each a fresh Node process loading tsx: about 2 s alone, past the default 5 s in the parallel pre-push suite.
+  }, 30_000);
 });

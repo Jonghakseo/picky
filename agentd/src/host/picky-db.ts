@@ -148,6 +148,15 @@ const MIGRATIONS: readonly Migration[] = [
       DROP TABLE IF EXISTS github_own_comment;
     `,
   },
+  {
+    // The last title and address read for a followed PR, so a PR this account cannot see still has a row after the Host restarts
+    // (docs/github-connector-plan.md 11.7). The state was already kept.
+    version: 6,
+    sql: `
+      ALTER TABLE github_followed_pr ADD COLUMN last_title TEXT;
+      ALTER TABLE github_followed_pr ADD COLUMN last_url TEXT;
+    `,
+  },
 ];
 
 export class PickyDatabase {

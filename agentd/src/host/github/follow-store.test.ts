@@ -29,6 +29,8 @@ function fullRecord(): FollowedPrRecord {
     sameJobFailCount: 3,
     autoManagePaused: true,
     activity: { counts: { reviews: 2, comments: 1, ciFailures: 1 }, sent: { reviews: 1, comments: 0, ciFailures: 0 }, actors: ["alice"], failingJob: "lint", ciAttempts: 3, firstAtMs: 1_500, atMs: 1_800, handling: "acting", handedAtMs: 1_900 },
+    lastTitle: "Fix the dock",
+    lastUrl: "https://github.com/Creatrip/Picky/pull/812",
     cursorAtMs: 1_800,
   };
 }

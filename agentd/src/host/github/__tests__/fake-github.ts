@@ -47,6 +47,8 @@ export interface FakePr {
   viewerPermission: string;
   autoMergeAllowed: boolean;
   visible: boolean;
+  /** The head branch is in a fork. */
+  fork?: boolean;
 }
 
 export function fakePr(overrides: Partial<FakePr> & Pick<FakePr, "repo" | "number">): FakePr {
@@ -81,6 +83,8 @@ export class FakeGithub {
   remaining = 4_900;
   /** GitHub answers a status read with something that is not a pull request at all (a hiccup), not with "no such pull request". */
   garbleStatus = false;
+  /** GraphQL errors that come beside the data of a status read (a partial answer: the aliases GitHub could not fetch are `null`). */
+  statusErrors: Array<{ type: string; message: string }> = [];
 
   add(pr: FakePr): FakePr {
     this.prs.set(`${pr.repo.toLowerCase()}#${pr.number}`, pr);
@@ -133,7 +137,7 @@ export class FakeGithub {
       const pr = this.prs.get(`${match[2]}/${match[3]}#${match[4]}`.toLowerCase());
       data[match[1] as string] = this.garbleStatus ? { unexpected: true } : pr && pr.visible ? this.repositoryNode(pr) : null;
     }
-    return this.response(200, JSON.stringify({ data }));
+    return this.response(200, JSON.stringify({ data, ...(this.statusErrors.length > 0 ? { errors: this.statusErrors } : {}) }));
   }
 
   private repositoryNode(pr: FakePr): unknown {
@@ -175,6 +179,7 @@ export class FakeGithub {
       headRefOid: pr.headSha,
       headRefName: pr.branch,
       baseRefName: "main",
+      isCrossRepository: pr.fork === true,
       reviewDecision: pr.reviewDecision,
       mergeStateStatus: pr.mergeState,
       autoMergeRequest: pr.autoMergeBy ? { enabledBy: { login: pr.autoMergeBy } } : null,

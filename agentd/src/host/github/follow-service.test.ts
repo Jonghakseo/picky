@@ -26,7 +26,7 @@ interface FakeSession {
 class Harness {
   nowMs = Date.now();
   readonly github = new FakeGithub();
-  readonly store = new MemoryGithubFollowStore();
+  readonly store: MemoryGithubFollowStore;
   readonly watchStore = new MemoryGithubWatchStore();
   readonly sessions = new Map<string, FakeSession>();
   readonly handOffs: Array<{ sessionId: string; text: string }> = [];
@@ -35,6 +35,8 @@ class Harness {
   readonly events: GithubPullRequestsUpdatedEvent[] = [];
   readonly lookups: string[] = [];
   ghOutput: GhActionOutput = { exitCode: 0, stdout: "", stderr: "" };
+  /** Answers for the next `gh` runs, in order, before `ghOutput` takes over. */
+  ghOutputQueue: GhActionOutput[] = [];
   handOffError: Error | undefined;
   throttle: { mode: "normal" | "stopped"; untilMs?: number } = { mode: "normal" };
   /** The `gh` account the card reports, and the ways the service hears about a change of it. */
@@ -45,7 +47,8 @@ class Harness {
   readonly service: GithubFollowService;
   readonly client: FollowClient = { sendPullRequests: (event) => void this.events.push({ id: "e", protocolVersion: "2026-08-25", timestamp: new Date().toISOString(), type: "githubPullRequestsUpdated", ...event }) };
 
-  constructor() {
+  constructor(store = new MemoryGithubFollowStore()) {
+    this.store = store;
     this.watchStore.update({ login: "me" });
     this.queue = new GithubReadQueue({ run: this.github.run, now: () => this.nowMs, sleep: async () => {}, minWriteGapMs: 0 });
     const deps: FollowDeps = {
@@ -79,7 +82,7 @@ class Harness {
       note: async (sessionId, text) => void this.notes.push({ sessionId, text }),
       runGh: async (cwd, args) => {
         this.ghRuns.push({ cwd, args });
-        return this.ghOutput;
+        return this.ghOutputQueue.shift() ?? this.ghOutput;
       },
       now: () => this.nowMs,
     };
@@ -566,12 +569,47 @@ describe("the popover's actions", () => {
   it("merges in the Pickle's folder with the confirmed commit, leaves a note without a turn, and reads the PR again", async () => {
     const pr = await ready();
     const reads = h.github.graphqlQueries.length;
-    const result = await h.service.runAction("s1", REF, { kind: "merge", method: "squash", headSha: pr.headSha, deleteBranch: true });
+    const result = await h.service.runAction("s1", REF, { kind: "merge", method: "squash", headSha: pr.headSha });
     expect(result).toEqual({ sessionId: "s1", repo: REPO, number: 812, kind: "merge", ok: true });
-    expect(h.ghRuns).toEqual([{ cwd: "/work/s1", args: ["pr", "merge", "812", "--repo", REPO, "--squash", "--match-head-commit", pr.headSha, "--delete-branch"] }]);
-    expect(h.notes).toEqual([{ sessionId: "s1", text: "The user merged PR #812 (squash). The remote branch was deleted." }]);
+    expect(h.ghRuns).toEqual([{ cwd: "/work/s1", args: ["pr", "merge", "812", "--repo", REPO, "--squash", "--match-head-commit", pr.headSha] }]);
+    expect(h.notes).toEqual([{ sessionId: "s1", text: "The user merged PR #812 (squash)." }]);
     expect(h.handOffs).toEqual([]);
     expect(h.github.graphqlQueries.length).toBeGreaterThan(reads);
+  });
+
+  it("deletes only the remote head branch after a merge, never with gh's --delete-branch, and says the local branch stays", async () => {
+    const pr = await ready({ branch: "feature/dock-fix" });
+    const result = await h.service.runAction("s1", REF, { kind: "merge", method: "squash", headSha: pr.headSha, deleteBranch: true });
+    expect(result).toEqual({ sessionId: "s1", repo: REPO, number: 812, kind: "merge", ok: true });
+    expect(h.ghRuns).toEqual([
+      { cwd: "/work/s1", args: ["pr", "merge", "812", "--repo", REPO, "--squash", "--match-head-commit", pr.headSha] },
+      { cwd: "/work/s1", args: ["api", "-X", "DELETE", `repos/${REPO}/git/refs/heads/feature/dock-fix`] },
+    ]);
+    expect(h.notes).toEqual([{ sessionId: "s1", text: "The user merged PR #812 (squash). The remote branch was deleted; the local branch in this folder was left as is." }]);
+  });
+
+  it("leaves a fork's branch alone and tells the user", async () => {
+    const pr = await ready({ fork: true });
+    const result = await h.service.runAction("s1", REF, { kind: "merge", method: "squash", headSha: pr.headSha, deleteBranch: true });
+    expect(result).toMatchObject({ ok: true, message: "The head branch is in a fork." });
+    expect(h.ghRuns.map((run) => run.args[0])).toEqual(["pr"]);
+    expect(h.notes[0]?.text).toBe("The user merged PR #812 (squash).");
+  });
+
+  it("does not fail a merge that went through when deleting the branch fails, and does not send an odd branch name to gh", async () => {
+    const pr = await ready({ branch: "feature/dock-fix" });
+    h.ghOutputQueue = [{ exitCode: 0, stdout: "", stderr: "" }, { exitCode: 1, stdout: "", stderr: "gh: Resource not accessible by integration (HTTP 403)" }];
+    const result = await h.service.runAction("s1", REF, { kind: "merge", method: "squash", headSha: pr.headSha, deleteBranch: true });
+    expect(result).toMatchObject({ ok: true, message: "gh: Resource not accessible by integration (HTTP 403)" });
+    expect(h.notes[0]?.text).toBe("The user merged PR #812 (squash).");
+
+    h.ghRuns.length = 0;
+    h.notes.length = 0;
+    pr.branch = "x?y#z";
+    await h.after(6 * MIN);
+    const odd = await h.service.runAction("s1", REF, { kind: "merge", method: "squash", headSha: pr.headSha, deleteBranch: true });
+    expect(odd).toMatchObject({ ok: true, message: "The head branch name has characters Picky does not delete by itself." });
+    expect(h.ghRuns.map((run) => run.args[0])).toEqual(["pr"]);
   });
 
   it("builds the gh arguments of auto-merge, branch update, and re-requesting a review", async () => {
@@ -711,6 +749,41 @@ describe("when the active gh account changes", () => {
       expect(h.summary("s1")?.unreadable).toBeUndefined();
       expect(h.summary("s1")).toMatchObject({ number: 812, state: "open" });
     });
+  });
+
+  it("keeps a PR readable when the null comes with an error other than NOT_FOUND, and reads it again", async () => {
+    const pr = await h.linked();
+    pr.visible = false;
+    h.github.statusErrors = [{ type: "SERVICE_UNAVAILABLE", message: "try again" }];
+    await h.after(6 * MIN);
+    expect(h.summary("s1")?.unreadable).toBeUndefined();
+    const reads = h.github.graphqlQueries.length;
+    pr.visible = true;
+    h.github.statusErrors = [];
+    await h.after(6 * MIN);
+    expect(h.github.graphqlQueries.length).toBeGreaterThan(reads);
+    expect(h.summary("s1")).toMatchObject({ number: 812, state: "open" });
+    expect(h.summary("s1")?.unreadable).toBeUndefined();
+
+    // With only NOT_FOUND beside the null, it is a PR this account cannot see.
+    pr.visible = false;
+    h.github.statusErrors = [{ type: "NOT_FOUND", message: "Could not resolve to a PullRequest" }];
+    await h.after(6 * MIN);
+    expect(h.summary("s1")?.unreadable).toBe(true);
+  });
+
+  it("still shows a PR the account cannot see after the Host restarts, from the title and address it kept", async () => {
+    const pr = await h.linked("s1", { title: "Fix the dock" });
+    expect(h.store.getFollowed(REF)).toMatchObject({ lastTitle: "Fix the dock", lastUrl: `https://github.com/${REPO}/pull/812` });
+    pr.visible = false;
+
+    // A new Host run: same stored records, nothing read yet.
+    const restarted = new Harness(h.store);
+    restarted.github.add({ ...pr, visible: false });
+    restarted.session("s1", "feature");
+    restarted.service.trackSessions(restarted.client, ["s1"]);
+    await restarted.service.pass();
+    expect(restarted.summary("s1")).toMatchObject({ repo: REPO, number: 812, title: "Fix the dock", url: `https://github.com/${REPO}/pull/812`, state: "open", unreadable: true, activity: null });
   });
 
   it("does not mark a PR whose answer could not be read as one the account cannot see", async () => {

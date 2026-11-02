@@ -118,8 +118,8 @@ struct PickyHUDChromeAutoAllowCardView: View {
                     .pickyFont(size: 12, weight: .bold, design: .rounded)
                     .monospacedDigit()
                     .foregroundColor(DS.Colors.accent)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 1)
+                    .padding(.horizontal, 6) // design-token-exception: compact countdown capsule sized to the 12pt header line
+                    .padding(.vertical, 1) // design-token-exception: keeps the countdown capsule inside the header line height
                     .background(Capsule(style: .continuous).fill(DS.Colors.accent.opacity(0.14)))
                     .accessibilityHidden(true)
             }

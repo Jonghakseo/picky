@@ -9,6 +9,8 @@ import { DOCK_LAYOUT_CAPABILITY, DOCK_LAYOUT_COMMAND_TYPES, DockLayoutCommandSch
 import { PICKLE_FOLDERS_CAPABILITY, PICKLE_FOLDERS_COMMAND_TYPES, PickleFoldersCommandSchema, type PickleFoldersCommand } from "./pickle-folders-protocol.js";
 import { frequentFolders } from "./pickle-folders-policy.js";
 import type { PickleFoldersClient, PickleFoldersService } from "./pickle-folders-service.js";
+import { INBOX_CAPABILITY, INBOX_COMMAND_TYPES, InboxCommandSchema, type InboxCommand, type InboxSource } from "./inbox-protocol.js";
+import { InboxError, type InboxClient, type InboxService } from "./inbox-service.js";
 import { ClientPacing } from "./client-pacing.js";
 import { FanoutDeadline } from "./fanout-deadline.js";
 import { RepositoryClientQueries } from "./repository-queries.js";
@@ -102,6 +104,8 @@ const MANAGE_GROUPS_COMMAND = "manageDockGroups";
 /** A member's archive can stop work and wait for the owner's cleanup, so the Host allows what the owner needs (the CLI's own wait is its call). */
 const GROUP_MEMBER_ARCHIVE_MS = 120_000;
 const IDENTITY_EVENT = "cliIdentity";
+/** How long a `picky inbox-add` from inside a session waits for that session's daemon to vouch for the caller. */
+const INBOX_CALLER_CHECK_MS = 10_000;
 export const LIST_UNAVAILABLE_CODE = "pickleListUnavailable";
 /** The error code of a lease command a client sent: only the Host moves a session's write lease. */
 export const HOST_ONLY_COMMAND_CODE = "hostOnlyCommand";
@@ -136,6 +140,8 @@ export interface SessionRelayOptions {
   pickleFolders?: PickleFoldersService;
   /** The Host's repository worker: the relay serves repository queries to clients that register `repository` when it is given. */
   repository?: RepositoryQueryRunner;
+  /** The Host's mailbox. Without it the relay answers no inbox command and sends no inbox snapshot. */
+  inbox?: InboxService;
   timing?: Partial<RelayTiming>;
   log?: (event: string, fields?: Record<string, LogField>) => void;
 }
@@ -340,6 +346,11 @@ export class SessionRelay {
     failDockLayoutCommand: (commandId, code, message) => this.sendError(commandId, code, message),
   };
 
+  private readonly inboxClient: InboxClient = {
+    sendInboxSnapshot: (snapshot) => this.sendToClient(hostEvent({ type: "inboxSnapshot", ...snapshot })),
+    sendInboxArrival: (item) => this.sendToClient(hostEvent({ type: "inboxItemArrived", item })),
+  };
+
   private readonly hostProtocols: readonly HostProtocol[];
   /** This client's repository queries; present when the Host serves them. */
   private readonly repositoryQueries?: RepositoryClientQueries;
@@ -382,6 +393,18 @@ export class SessionRelay {
         attach: () => options.pickleFolders?.attach(this.pickleFoldersClient),
         detach: () => options.pickleFolders?.detach(this.pickleFoldersClient),
         handle: (command) => void options.pickleFolders?.handle(this.pickleFoldersClient, command as PickleFoldersCommand),
+      },
+      {
+        // Registering `inbox` only subscribes to the snapshot and arrivals. The commands are answered for any client (the CLI
+        // connects once without registering), so none of them is listed here: `dispatch` sends them to `answerInbox`.
+        capability: INBOX_CAPABILITY,
+        types: new Set<string>(),
+        notRegisteredCode: "inboxNotRegistered",
+        schema: InboxCommandSchema,
+        served: options.inbox !== undefined,
+        attach: () => options.inbox?.attach(this.inboxClient),
+        detach: () => options.inbox?.detach(this.inboxClient),
+        handle: () => undefined,
       },
       {
         capability: REPOSITORY_CAPABILITY,
@@ -577,6 +600,10 @@ export class SessionRelay {
     }
     if (frame.type === LIST_GROUPS_COMMAND || frame.type === MANAGE_GROUPS_COMMAND) {
       void this.answerGroups(frame);
+      return;
+    }
+    if (INBOX_COMMAND_TYPES.has(frame.type as string)) {
+      void this.answerInbox(frame);
       return;
     }
     if (commandClass(frame) === "creation" && this.placeCreationInDock(frame, text)) return;
@@ -1419,6 +1446,87 @@ export class SessionRelay {
     const group = memberships[0];
     this.sendToClient(JSON.stringify({ ...frame, identity: { ...frame.identity, group: group ? { id: group.id, name: group.name } : null } }));
     return true;
+  }
+
+  // MARK: Mailbox
+
+  /** An inbox command, from the app or `picky inbox-*`: answered with `inboxCommandResult` and then the ack, to this client alone. */
+  private async answerInbox(frame: Frame): Promise<void> {
+    const commandId = typeof frame.id === "string" ? frame.id : undefined;
+    const inbox = this.options.inbox;
+    if (!inbox) {
+      this.sendError(commandId, "inboxUnavailable", "The inbox is not available from this connection.");
+      return;
+    }
+    const parsed = InboxCommandSchema.safeParse(frame);
+    if (!parsed.success) {
+      this.sendError(commandId, "inboxInvalid", `${String(frame.type)} is not a valid command: ${parsed.error.issues[0]?.message ?? "invalid"}.`);
+      return;
+    }
+    const command: InboxCommand = parsed.data;
+    try {
+      const result = await this.runInboxCommand(inbox, command);
+      if (this.stopped) return;
+      this.sendToClient(hostEvent({ type: "inboxCommandResult", commandId: command.id, ...result }));
+      this.sendToClient(hostEvent({ type: "ack", commandId: command.id }));
+    } catch (error) {
+      if (this.stopped) return;
+      if (error instanceof InboxError) this.sendError(command.id, error.code, error.message);
+      else this.sendError(command.id, "inboxWriteFailed", error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  private async runInboxCommand(inbox: InboxService, command: InboxCommand): Promise<Frame> {
+    switch (command.type) {
+      case "addInboxItem": {
+        const source = await this.inboxCallerSource(command);
+        const { item, replaced } = await inbox.post({
+          title: command.title,
+          ...(command.body !== undefined ? { body: command.body } : {}),
+          ...(command.deliverAt !== undefined ? { deliverAt: Date.parse(command.deliverAt) } : {}),
+          ...(command.attachments ? { attachments: command.attachments } : {}),
+          ...(command.key !== undefined ? { key: command.key } : {}),
+          source,
+        });
+        return { item, replaced };
+      }
+      case "listInboxItems": return { items: await inbox.list(command.state) };
+      case "getInboxItem": return { item: await inbox.get(command.itemId) };
+      case "markInboxItemOpened": return { item: await inbox.markOpened(command.itemId) };
+      case "setInboxItemDone": return { item: await inbox.setDone(command.itemId, command.done) };
+      case "rescheduleInboxItem": {
+        const target = command.now ? { now: true } : command.deliverAt !== undefined ? { deliverAt: Date.parse(command.deliverAt) } : undefined;
+        if (!target) throw new InboxError("inboxInvalid", "Give a new delivery time or now.");
+        return { item: await inbox.reschedule(command.itemId, target) };
+      }
+      case "removeInboxItem": {
+        await inbox.remove(command.itemId);
+        return {};
+      }
+    }
+  }
+
+  /**
+   * Who posted through the CLI. With a caller context the daemon that owns that session vouches for it (`whoami`): the main agent
+   * or that Pickle. Without one the caller is external, and its label is only a name it chose.
+   */
+  private async inboxCallerSource(command: Extract<InboxCommand, { type: "addInboxItem" }>): Promise<InboxSource> {
+    const caller = command.callerContext;
+    if (!caller) return { kind: "cli", ...(command.sourceLabel ? { label: command.sourceLabel } : {}) };
+    let reply: Frame;
+    try {
+      reply = await this.requestOwner(caller.sessionId, { type: "whoami", callerContext: caller }, INBOX_CALLER_CHECK_MS);
+    } catch (error) {
+      throw new InboxError("inboxCallerRejected", `The caller could not be verified: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    const identity = isRecord(reply.identity) ? reply.identity : undefined;
+    if (reply.type !== IDENTITY_EVENT || !identity || identity.id !== caller.sessionId) {
+      throw new InboxError("inboxCallerRejected", "The caller could not be verified.");
+    }
+    const name = typeof identity.name === "string" && identity.name ? identity.name : undefined;
+    return identity.kind === "picky"
+      ? { kind: "main", sessionId: caller.sessionId, ...(name ? { label: name } : {}) }
+      : { kind: "pickle", sessionId: caller.sessionId, ...(name ? { label: name } : {}) };
   }
 
   // MARK: Dock groups and creation placement

@@ -14,10 +14,13 @@ extension PickyHUDOverlayManager {
     func attachAlarms(_ store: PickyAlarmStore) {
         noticePanels.attachAlarms(.init(
             store: store,
-            isDockShown: { [weak self] displayID in
-                guard let entry = self?.panelsByDisplayID[displayID] else { return false }
-                return entry.panel.isVisible && !entry.placement.isMinimized
-            }
+            isDockShown: { [weak self] in self?.isDockShown(on: $0) ?? false }
         ))
+    }
+
+    /// True while the display shows its dock: visible and not minimized.
+    func isDockShown(on displayID: CGDirectDisplayID) -> Bool {
+        guard let entry = panelsByDisplayID[displayID] else { return false }
+        return entry.panel.isVisible && !entry.placement.isMinimized
     }
 }

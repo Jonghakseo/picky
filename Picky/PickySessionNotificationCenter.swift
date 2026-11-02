@@ -25,8 +25,13 @@ final class PickyNoopNotificationCenter: PickyNotificationDelivering {
 
 final class PickySystemNotificationCenter: PickyNotificationDelivering {
     func deliver(title: String, body: String, identifier: String) {
+        deliver(title: title, subtitle: nil, body: body, identifier: identifier, playsSound: true)
+    }
+
+    /// The inbox's arrival banner: a subtitle under the title, and no sound because mail arrives quietly.
+    func deliver(title: String, subtitle: String?, body: String, identifier: String, playsSound: Bool) {
         let center = UNUserNotificationCenter.current()
-        let request = makeRequest(title: title, body: body, identifier: identifier)
+        let request = makeRequest(title: title, subtitle: subtitle, body: body, identifier: identifier, playsSound: playsSound)
         center.getNotificationSettings { settings in
             switch settings.authorizationStatus {
             case .authorized, .provisional:
@@ -50,11 +55,14 @@ final class PickySystemNotificationCenter: PickyNotificationDelivering {
         }
     }
 
-    private func makeRequest(title: String, body: String, identifier: String) -> UNNotificationRequest {
+    private func makeRequest(
+        title: String, subtitle: String?, body: String, identifier: String, playsSound: Bool
+    ) -> UNNotificationRequest {
         let content = UNMutableNotificationContent()
         content.title = title
+        if let subtitle { content.subtitle = subtitle }
         content.body = body
-        content.sound = .default
+        content.sound = playsSound ? .default : nil
         return UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
     }
 

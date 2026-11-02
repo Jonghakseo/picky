@@ -90,6 +90,103 @@ struct PickyHUDDockChromeTests {
         }
     }
 
+    /// The mailbox's arrival notice is fixed chrome too, below the alarm when both show.
+    @Test func renderedRailWithAMailNoticeMatchesThePlacementPolicy() {
+        let fire = Date(timeIntervalSince1970: 1_777_777_777)
+        let alarm = PickyHUDDockAlarmPresentation(
+            alarm: PickyAlarm(id: "alarm", message: "퇴근 10분 전이에요", label: nil, fireAt: fire,
+                              state: .ringing, createdAt: fire, firedAt: fire),
+            othersCount: 0, onAction: { _ in })
+        let mail = Self.mailNotice(othersCount: 2)
+        for (hasAlarm, hasMail) in [(false, true), (true, true)] {
+            for preset in PickyHUDDockSizePreset.allCases {
+                let metrics = PickyHUDDockMetrics(preset: preset)
+                for side: PickyHUDDockSide in [.right, .bottom] {
+                    for state in [FixtureState.expandedGroup, .overflow] {
+                        let data = fixtureData(state: state)
+                        let host = NSHostingView(rootView: fixture(side: side, metrics: metrics, state: state)
+                            .environment(\.pickyDockAlarm, hasAlarm ? alarm : nil)
+                            .environment(\.pickyDockMail, mail))
+                        let expectedLength = PickyHUDDockOverflowPolicy.layout(
+                            contentLength: PickyHUDDockRailLayoutPolicy.contentLength(
+                                projection: data.projection, activeSessionIDs: Set(data.sessions.map(\.id)),
+                                dockSide: side, metrics: metrics, fontScale: 1, hasAlarm: hasAlarm, hasMail: hasMail),
+                            availableLength: Self.availableRailLength(for: state, side: side),
+                            fixedChromeLength: PickyHUDDockRailLayoutPolicy.fixedChromeLength(
+                                dockSide: side, metrics: metrics, hasDockAddUtility: true, fontScale: 1,
+                                hasAlarm: hasAlarm, hasMail: hasMail)
+                        ).railLength
+                        let size = host.fittingSize
+                        let renderedLength = side.orientation == .horizontal ? size.width : size.height
+                        #expect(abs(renderedLength - expectedLength) < 1, "\(preset) \(side) \(state) alarm:\(hasAlarm)")
+                    }
+                }
+            }
+        }
+    }
+
+    /// The notices stack in front of the list, and the policy's reserved length is what they really take: the rail's
+    /// frame is fixed from the policy, so a notice that drew taller would squeeze its own separator away.
+    @Test func noticeStackTakesExactlyTheLengthTheRailReserves() {
+        let fire = Date(timeIntervalSince1970: 1_777_777_777)
+        let alarm = PickyHUDDockAlarmPresentation(
+            alarm: PickyAlarm(id: "alarm", message: "퇴근 10분 전이에요", label: nil, fireAt: fire,
+                              state: .ringing, createdAt: fire, firedAt: fire),
+            othersCount: 0, onAction: { _ in })
+        let mail = Self.mailNotice()
+        let list: CGFloat = 100
+        for preset in PickyHUDDockSizePreset.allCases {
+            let metrics = PickyHUDDockMetrics(preset: preset)
+            for (hasAlarm, hasMail) in [(true, false), (false, true), (true, true)] {
+                for side: PickyHUDDockSide in [.right, .bottom] {
+                    let horizontal = side.orientation == .horizontal
+                    let cell = metrics.horizontalCompactCellSide(fontScale: 1)
+                    let view = PickyHUDDockNoticeLead(
+                        orientation: side.orientation, metrics: metrics, cellSide: cell, crossSize: metrics.listWidth,
+                        onCellHover: { _, _ in }
+                    ) { Color.clear.frame(width: horizontal ? list : metrics.listWidth, height: horizontal ? cell : list) }
+                        .environment(\.pickyDockAlarm, hasAlarm ? alarm : nil)
+                        .environment(\.pickyDockMail, hasMail ? mail : nil)
+                        .environment(\.pickyAppFontScale, 1)
+                    let size = NSHostingView(rootView: view).fittingSize
+                    let reserved = PickyHUDDockRailLayoutPolicy.fixedChromeLength(
+                        dockSide: side, metrics: metrics, hasDockAddUtility: false, fontScale: 1, hasAlarm: hasAlarm, hasMail: hasMail)
+                        - PickyHUDDockRailLayoutPolicy.fixedChromeLength(
+                            dockSide: side, metrics: metrics, hasDockAddUtility: false, fontScale: 1)
+                    let rendered = (horizontal ? size.width : size.height) - list
+                    #expect(abs(rendered - reserved) < 1, "\(preset) \(side) alarm:\(hasAlarm) mail:\(hasMail) rendered \(rendered) reserved \(reserved)")
+                }
+            }
+        }
+    }
+
+    /// With the pointer away, the notice owns the horizontal name row after the alarm and before the open Pickle.
+    @Test func horizontalNameRowShowsTheAlarmThenTheMailNoticeThenTheOpenPickle() {
+        func target(alarm: Bool, mail: Bool, hovered: Bool = false, hoveredTarget: PickyHUDDockPreviewTarget? = nil) -> PickyHUDDockPreviewTarget {
+            PickyHUDDockPreviewTargetPolicy.resolve(
+                isDockHovered: hovered, hasAlarm: alarm, hasMail: mail, activeSessionID: "a", hovered: hoveredTarget)
+        }
+        #expect(target(alarm: true, mail: true) == .alarm)
+        #expect(target(alarm: false, mail: true) == .mail)
+        #expect(target(alarm: false, mail: false) == .session("a"))
+        // Hovering another cell borrows the row; hovering the dock with no target yet falls back to the notice.
+        #expect(target(alarm: false, mail: true, hovered: true, hoveredTarget: .newPickle) == .newPickle)
+        #expect(target(alarm: false, mail: true, hovered: true) == .mail)
+    }
+
+    private static func ringingAlarm() -> PickyHUDDockAlarmPresentation {
+        let fire = Date(timeIntervalSince1970: 1_777_777_777)
+        return PickyHUDDockAlarmPresentation(
+            alarm: PickyAlarm(id: "alarm", message: "퇴근 10분 전이에요", label: nil, fireAt: fire,
+                              state: .ringing, createdAt: fire, firedAt: fire),
+            othersCount: 0, onAction: { _ in })
+    }
+
+    private static func mailNotice(othersCount: Int = 0) -> PickyHUDDockMailPresentation {
+        PickyHUDDockMailPresentation(
+            itemID: "mail", title: "PR #812 배포 후 팔로업 2개", sourceLabel: "Pickle · 결제 모듈 리팩터", othersCount: othersCount)
+    }
+
     @Test func compactRailReservesPresetWidthButOnlyVisibleChromeClaimsDesktopInput() throws {
         final class Frames { var values: [CGRect] = [] }
         for preset in PickyHUDDockSizePreset.allCases {
@@ -347,6 +444,34 @@ struct PickyHUDDockChromeTests {
                     }
                 }
             }
+            // The mailbox's arrival notice: at rest (glyph only), expanded, hovered (buttons), and under an alarm.
+            for preset in PickyHUDDockSizePreset.allCases {
+                let metrics = PickyHUDDockMetrics(preset: preset)
+                for dark in [false, true] {
+                    for side: PickyHUDDockSide in [.right, .bottom] {
+                        for scene in MailScene.allCases {
+                            let expansion = PickyHUDDockExpansionController()
+                            if scene != .resting { expansion.update(pointerInside: false, heldOpen: true) }
+                            defer { expansion.stop() }
+                            let view = fixture(side: side, metrics: metrics, state: .expandedGroup, expansion: expansion)
+                                .environment(\.pickyDockMail, Self.mailNotice(othersCount: 2))
+                                .environment(\.pickyDockAlarm, scene == .alarmAndMail ? Self.ringingAlarm() : nil)
+                                .environment(\.pickyDockMailRowRenderHover, scene == .hover)
+                            let host = NSHostingView(rootView: view)
+                            let size = host.fittingSize
+                            let canvas = CGSize(width: ceil(size.width) + 40, height: ceil(size.height) + 40)
+                            let content = view.padding(20).environment(\.colorScheme, dark ? .dark : .light)
+                            let bitmap = try #require(PickyRenderGalleryRasterizer.rasterize(content,
+                                logicalSize: canvas, scale: 2, appearance: dark ? .darkAqua : .aqua))
+                            let png = try #require(bitmap.representation(using: .png, properties: [:]))
+                            let name = "\(preset.rawValue)-\(dark ? "dark" : "light")-\(side.orientation == .horizontal ? "horizontal" : "vertical")-\(scene.rawValue).png"
+                            try png.write(to: directory.appendingPathComponent(name))
+                            #expect(NSImage(data: png) != nil)
+                            files.append(name)
+                        }
+                    }
+                }
+            }
             // The live HUD panel is transparent, so the shell must read the same over any wallpaper.
             let metrics = PickyHUDDockMetrics(preset: .medium)
             for dark in [false, true] {
@@ -374,7 +499,7 @@ struct PickyHUDDockChromeTests {
             }
         }
         try JSONEncoder().encode(files).write(to: directory.appendingPathComponent("manifest.json"))
-        #expect(files.count == PickyHUDDockSizePreset.allCases.count * 2 * 2 * FixtureState.allCases.count + 4 + 2)
+        #expect(files.count == PickyHUDDockSizePreset.allCases.count * 2 * 2 * (FixtureState.allCases.count + MailScene.allCases.count) + 4 + 2)
     }
 
     private static let statusGlyphAssetNames = ["PickleDockWait", "PickleDockBlocked", "PickleDockHelp", "PickyCursorNormal"]
@@ -401,6 +526,16 @@ struct PickyHUDDockChromeTests {
             }
             return false
         }
+    }
+
+    /// The arrival notice's gallery scenes, drawn on the existing fixture rails.
+    private enum MailScene: String, CaseIterable {
+        /// A resting dock: only the envelope in the icon lane (vertical), the notice held open in the name row (horizontal).
+        case resting = "mail-resting"
+        case expanded = "mail-expanded"
+        /// The vertical row as if the pointer were over it: "Dismiss" and "Open" in the label lane.
+        case hover = "mail-hover"
+        case alarmAndMail = "alarm-mail"
     }
 
     private enum FixtureState: String, CaseIterable {

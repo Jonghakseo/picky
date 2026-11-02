@@ -11,6 +11,7 @@
 //
 //  The alarm is chrome, not a list entry: it never scrolls, drags, or groups,
 //  and `PickyHUDDockRailLayoutPolicy.fixedChromeLength` reserves its length.
+//  The mailbox's arrival notice (PickyHUDDockMailViews) sits under it.
 //  With the dock hidden or minimized the notice panel shows it instead
 //  (PickyHUDNoticePanelsController).
 //
@@ -205,41 +206,62 @@ struct PickyHUDDockAlarmOthersBadge: View {
     }
 }
 
-/// Puts the alarm before the rail's list as fixed chrome, set apart by a
-/// separator: a row on top of a vertical rail, a cell at the start of a
-/// horizontal one. Without an alarm the list is unchanged.
-struct PickyHUDDockAlarmLead<List: View>: View {
-    let presentation: PickyHUDDockAlarmPresentation?
+/// Puts the notices before the rail's list as fixed chrome, each set apart by
+/// a separator: a row on top of a vertical rail, a cell at the start of a
+/// horizontal one. The alarm comes first and the mailbox's arrival notice
+/// under it, both read from the environment. Without a notice the list is unchanged. The two notices share
+/// one flat stack.
+struct PickyHUDDockNoticeLead<List: View>: View {
+    @Environment(\.pickyDockAlarm) private var alarm
+    @Environment(\.pickyDockMail) private var mail
     let orientation: PickyHUDDockOrientation
     let metrics: PickyHUDDockMetrics
     let cellSide: CGFloat
     let crossSize: CGFloat
-    let onCellHover: (Bool) -> Void
+    /// The horizontal rail's own hover bookkeeping: which notice previews in the name row.
+    let onCellHover: (PickyHUDDockPreviewTarget, Bool) -> Void
     @ViewBuilder let list: () -> List
 
     var body: some View {
-        if let presentation {
-            if orientation == .horizontal {
-                HStack(spacing: 0) {
-                    PickyHUDDockAlarmCell(presentation: presentation, side: cellSide)
-                        .onHover(perform: onCellHover)
-                    Rectangle().fill(DS.Colors.borderSubtle)
-                        .frame(width: metrics.chromeSeparatorThickness, height: metrics.utilityButtonSide - 6)
-                        .frame(width: metrics.horizontalCompactSeparatorWidth, height: cellSide)
-                    list()
+        if alarm == nil && mail == nil {
+            list()
+        } else if orientation == .horizontal {
+            HStack(spacing: 0) {
+                if let alarm {
+                    PickyHUDDockAlarmCell(presentation: alarm, side: cellSide)
+                        .onHover { onCellHover(.alarm, $0) }
+                    horizontalSeparator
                 }
-            } else {
-                VStack(spacing: metrics.chromeSpacing) {
-                    PickyHUDDockAlarmRow(presentation: presentation, metrics: metrics)
+                if let mail {
+                    PickyHUDDockMailCell(presentation: mail, side: cellSide)
+                        .onHover { onCellHover(.mail, $0) }
+                    horizontalSeparator
+                }
+                list()
+            }
+        } else {
+            VStack(spacing: metrics.chromeSpacing) {
+                if let alarm {
+                    PickyHUDDockAlarmRow(presentation: alarm, metrics: metrics)
                         .frame(width: crossSize)
                     PickyHUDDockAlarmSeparator(thickness: metrics.chromeSeparatorThickness)
                         .frame(width: crossSize)
-                    list()
                 }
+                if let mail {
+                    PickyHUDDockMailRow(presentation: mail, metrics: metrics)
+                        .frame(width: crossSize)
+                    PickyHUDDockAlarmSeparator(thickness: metrics.chromeSeparatorThickness)
+                        .frame(width: crossSize)
+                }
+                list()
             }
-        } else {
-            list()
         }
+    }
+
+    private var horizontalSeparator: some View {
+        Rectangle().fill(DS.Colors.borderSubtle)
+            .frame(width: metrics.chromeSeparatorThickness, height: metrics.utilityButtonSide - 6)
+            .frame(width: metrics.horizontalCompactSeparatorWidth, height: cellSide)
     }
 }
 

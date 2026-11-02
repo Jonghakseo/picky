@@ -32,12 +32,46 @@ export interface AddAlarmRequest {
 
 export class AlarmError extends Error {}
 
+/** Where the alarm list lives. The Host keeps it in `picky.db`; a file path keeps the original JSON file. */
+export interface AlarmStorage {
+  /** The stored entries, unvalidated; undefined when nothing was stored yet. */
+  read(): Promise<unknown[] | undefined>;
+  write(alarms: Alarm[]): Promise<void>;
+}
+
+/** `{ schemaVersion: 1, alarms }` in one JSON file, written through a temporary file and a rename. */
+export function alarmFileStorage(file: string): AlarmStorage {
+  return {
+    async read() {
+      let text: string;
+      try {
+        text = await readFile(file, "utf8");
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+        logAgentd("alarms file read failed; starting empty", { error: error instanceof Error ? error.message : String(error) });
+        return undefined;
+      }
+      const parsed = AlarmsFileSchema.safeParse(JSON.parse(text));
+      if (!parsed.success) {
+        logAgentd("alarms file unreadable; starting empty", { file });
+        return undefined;
+      }
+      return parsed.data.alarms;
+    },
+    async write(alarms) {
+      await mkdir(dirname(file), { recursive: true });
+      const temporary = `${file}.${process.pid}.tmp`;
+      await writeFile(temporary, `${JSON.stringify({ schemaVersion: 1, alarms }, null, 2)}\n`, "utf8");
+      await rename(temporary, file);
+    },
+  };
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * The primary daemon's alarms, `<app support>/Core/alarms.json`. Only the primary constructs it,
- * so there is one writer. Every change is applied in memory first and then written through a
- * temporary file and a rename, one write at a time.
+ * The alarms: the Host keeps them in `picky.db` (docs/inbox-plan.md, step 0), and only the Host constructs the service, so there
+ * is one writer. Every change is applied in memory first and then written, one write at a time.
  *
  * An alarm rings on the daemon's clock without a model turn. It stays `ringing` until a client
  * removes or snoozes it, and turns `missed` instead when its time passed long before the daemon
@@ -57,7 +91,10 @@ export class AlarmService {
   private readonly maxLeadMs: number;
   private readonly idFactory: () => string;
 
-  constructor(private readonly file: string, options: AlarmServiceOptions = {}) {
+  private readonly storage: AlarmStorage;
+
+  constructor(storage: AlarmStorage | string, options: AlarmServiceOptions = {}) {
+    this.storage = typeof storage === "string" ? alarmFileStorage(storage) : storage;
     this.now = options.now ?? Date.now;
     this.missedAfterMs = options.missedAfterMs ?? 60_000;
     this.checkIntervalMs = options.checkIntervalMs ?? 15_000;
@@ -123,7 +160,7 @@ export class AlarmService {
     return { ...alarm };
   }
 
-  /** Resolves once every change so far is in the file. */
+  /** Resolves once every change so far is stored. */
   async flush(): Promise<void> {
     await this.writes;
   }
@@ -136,19 +173,13 @@ export class AlarmService {
 
   private async load(): Promise<void> {
     try {
-      const parsed = AlarmsFileSchema.safeParse(JSON.parse(await readFile(this.file, "utf8")));
-      if (parsed.success) {
-        this.alarms = parsed.data.alarms.flatMap((entry) => {
-          const alarm = AlarmSchema.safeParse(entry);
-          return alarm.success ? [alarm.data] : [];
-        });
-      } else {
-        logAgentd("alarms file unreadable; starting empty", { file: this.file });
-      }
+      const entries = await this.storage.read();
+      this.alarms = (entries ?? []).flatMap((entry) => {
+        const alarm = AlarmSchema.safeParse(entry);
+        return alarm.success ? [alarm.data] : [];
+      });
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-        logAgentd("alarms file read failed; starting empty", { error: error instanceof Error ? error.message : String(error) });
-      }
+      logAgentd("alarms read failed; starting empty", { error: error instanceof Error ? error.message : String(error) });
     }
     if (this.fireDue()) await this.commit();
     else { this.sort(); this.schedule(); }
@@ -199,15 +230,9 @@ export class AlarmService {
     this.schedule();
     const alarms = this.snapshot();
     for (const listener of this.listeners) listener(alarms);
-    const body = `${JSON.stringify({ schemaVersion: 1, alarms }, null, 2)}\n`;
-    const write = this.writes.then(async () => {
-      await mkdir(dirname(this.file), { recursive: true });
-      const temporary = `${this.file}.${process.pid}.tmp`;
-      await writeFile(temporary, body, "utf8");
-      await rename(temporary, this.file);
-    });
+    const write = this.writes.then(() => this.storage.write(alarms));
     this.writes = write.catch((error) => {
-      logAgentd("alarms file write failed", { error: error instanceof Error ? error.message : String(error) });
+      logAgentd("alarms write failed", { error: error instanceof Error ? error.message : String(error) });
     });
     await this.writes;
   }

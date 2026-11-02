@@ -166,7 +166,6 @@ async function shutdown(exitCode: number, options: { forceExitAfterMs?: number }
     services.mainTasks?.close().catch((error) => logAgentd("main task shutdown failed", { error: error instanceof Error ? error.message : String(error) })),
     new Promise((resolve) => setTimeout(resolve, 5_000).unref()),
   ]);
-  services.alarms?.close();
   services.memoryDreaming?.stop();
   await services.server.stop();
   if (forceExitTimer) clearTimeout(forceExitTimer);

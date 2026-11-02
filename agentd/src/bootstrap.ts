@@ -11,7 +11,6 @@ import type { PickleCompletionForwardRequest } from "./application/pickle-comple
 import { defaultPickyAppSupportDir } from "./platform/app-support-dir.js";
 import type { CoreSettingsTargets } from "./features/core-settings/apply-core-settings.js";
 import { CoreSettingsStore } from "./features/core-settings/core-settings-store.js";
-import { AlarmService } from "./features/alarms/alarm-service.js";
 import { defaultCoreSettings } from "./features/core-settings/defaults.js";
 import { SessionStore } from "./session-store.js";
 import { SessionSupervisor } from "./session-supervisor.js";
@@ -137,8 +136,6 @@ interface ComposeResult {
   mainTasks?: MainTaskService;
   /** Primary daemon only: the settings it owns. */
   coreSettings?: CoreSettingsStore;
-  /** Primary daemon only: alarms. Closed on shutdown so its clock check stops. */
-  alarms?: AlarmService;
   /** Primary daemon with a real runtime only: memory cleanup. `main.ts` starts it once the daemon serves and stops it at shutdown. */
   memoryDreaming?: MemoryDreamingService;
   /** What the core settings drive, for startup and for every change. */
@@ -335,7 +332,6 @@ function createCoreSettingsStore(config: AgentdConfig): CoreSettingsStore | unde
     : undefined;
 }
 
-/** One writer: child daemons share the app support folder but never own alarms. */
 /** The Memory Layer package; cleanup only runs while it is installed. */
 const MEMORY_LAYER_PACKAGE = "@ryan_nookpi/pi-extension-memory-layer";
 
@@ -377,9 +373,6 @@ export function memoryCleanupModel(
   return { pattern: `${fast.provider}/${fast.model}`, thinking: fast.thinking };
 }
 
-function createAlarmService(config: AgentdConfig): AlarmService | undefined {
-  return config.mode === "primary" ? new AlarmService(join(config.appSupportDir, "Core", "alarms.json")) : undefined;
-}
 
 /**
  * Only the primary purges, at its own startup. A child's launch values come from the latest spawn request, so a
@@ -495,7 +488,6 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
   const coreSettings = createCoreSettingsStore(config);
   const memory = new MemoryFileStore();
   const memoryDreaming = createMemoryDreaming(config, memory, hubStatistics, coreSettings, mainTaskBundle);
-  const alarms = createAlarmService(config);
   const defaultCwdListeners: Array<(cwd: string) => void> = [];
   const setDefaultCwd = (cwd: string): void => {
     if (cwd === currentDefaultCwd.value) return;
@@ -527,7 +519,6 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     usageLimits: createUsageLimitsService(config),
     connectors: connectors.service,
     coreSettings,
-    alarms,
     memory,
     memoryDreaming,
     ...mainTaskServerOptions(mainTaskBundle),
@@ -542,7 +533,6 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     supervisor,
     server,
     coreSettings,
-    alarms,
     memoryDreaming,
     coreSettingsTargets,
     onDefaultCwdChange: (listener) => { defaultCwdListeners.push(listener); },

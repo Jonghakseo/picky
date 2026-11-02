@@ -11,6 +11,8 @@ import { frequentFolders } from "./pickle-folders-policy.js";
 import type { PickleFoldersClient, PickleFoldersService } from "./pickle-folders-service.js";
 import type { InboxService } from "./inbox-service.js";
 import { RelayInbox } from "./session-relay-inbox.js";
+import type { AlarmService } from "../features/alarms/alarm-service.js";
+import { RelayAlarms } from "./session-relay-alarms.js";
 import { ClientPacing } from "./client-pacing.js";
 import { FanoutDeadline } from "./fanout-deadline.js";
 import { RepositoryClientQueries } from "./repository-queries.js";
@@ -96,6 +98,8 @@ export interface SessionRelayOptions {
   repository?: RepositoryQueryRunner;
   /** The Host's mailbox. Without it the relay answers no inbox command and sends no inbox snapshot. */
   inbox?: InboxService;
+  /** The Host's alarms. Without them alarm commands go to the daemons as before. */
+  alarms?: AlarmService;
   timing?: Partial<RelayTiming>;
   log?: (event: string, fields?: Record<string, LogField>) => void;
 }
@@ -302,6 +306,8 @@ export class SessionRelay {
 
   /** The mailbox's commands and subscription for this client (`session-relay-inbox.ts`). */
   private readonly inbox?: RelayInbox;
+  /** The alarms' commands and list for this client (`session-relay-alarms.ts`). */
+  private readonly alarms?: RelayAlarms;
 
   private readonly hostProtocols: readonly HostProtocol[];
   /** This client's repository queries; present when the Host serves them. */
@@ -324,6 +330,9 @@ export class SessionRelay {
         },
         options.log ? { log: options.log } : {},
       );
+    }
+    if (options.alarms) {
+      this.alarms = new RelayAlarms(options.alarms, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (commandId, code, message) => this.sendError(commandId, code, message), stopped: () => this.stopped });
     }
     if (options.inbox) {
       this.inbox = new RelayInbox(options.inbox, {
@@ -383,6 +392,7 @@ export class SessionRelay {
     this.stopped = true;
     this.pacing.stop();
     for (const protocol of this.hostProtocols) protocol.detach?.();
+    this.alarms?.stop();
     for (const entry of this.links.values()) entry.link.stop();
     this.links.clear();
     const dropped = this.held;
@@ -551,7 +561,7 @@ export class SessionRelay {
       void this.answerGroups(frame);
       return;
     }
-    if (this.inbox?.handles(frame)) return;
+    if (this.inbox?.handles(frame) || this.alarms?.handles(frame)) return;
     if (commandClass(frame) === "creation" && this.placeCreationInDock(frame, text)) return;
     if (frame.type === WHOAMI_COMMAND && typeof frame.id === "string") this.rememberWhoami(frame.id);
     this.place({ frame, text, startedAt: Date.now(), sequence: (heldSequence += 1), kind: "ownerLinkDown" }, true);
@@ -835,6 +845,7 @@ export class SessionRelay {
         protocol.detach?.();
       }
     }
+    this.alarms?.registered();
     const first = this.registration === undefined;
     this.registration = { id: frame.id, frame, text };
     this.registrationIds.add(frame.id);

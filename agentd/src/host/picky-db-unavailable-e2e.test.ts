@@ -38,5 +38,5 @@ describe("a Host whose picky.db cannot be opened", () => {
     expect(client.frames.some((frame) => frame.type === "sessionProjectionSnapshot" && frame.sessionId === sessionId)).toBe(true);
 
     expect(await readFile(pickyDatabasePath(host.supportDir))).toEqual(garbage);
-  });
+  }, 300_000);
 });

@@ -117,6 +117,12 @@ afterEach(async () => {
   await server.stop();
 });
 
+/**
+ * Each runCli starts a fresh tsx process (about 0.3s idle). A test that runs six in a row needs more than Vitest's 5s default
+ * while the pre-push suite loads every core, so those tests take this budget instead.
+ */
+const CLI_SEQUENCE_TIMEOUT_MS = 30_000;
+
 async function runCli(args: string[], env: NodeJS.ProcessEnv = {}): Promise<{ stdout: string; stderr: string; code: number }> {
   try {
     const result = await execFileAsync(tsxBin, [cliEntry, ...args], {
@@ -193,7 +199,7 @@ describe("picky cli", () => {
       ["pickle-rename", "picky", "Name"],
     ]) expect((await runCli(args, callerEnv)).code).not.toBe(0);
     expect(server.received).toEqual([]);
-  });
+  }, CLI_SEQUENCE_TIMEOUT_MS);
 
   it("does not report success when a rename response contains a stale title", async () => {
     server.onCommand("renamePickle", (command, send) => {
@@ -1132,7 +1138,7 @@ describe("picky cli", () => {
       expect.objectContaining({ caller: "mainAgent", groupAction: "removeGroup", groupId: "group-1" }),
       expect.objectContaining({ caller: "mainAgent", groupAction: "archiveGroup", groupId: "group-1" }),
     ]);
-  });
+  }, CLI_SEQUENCE_TIMEOUT_MS);
 
   it("submit surfaces server errorMessage with exit code 1", async () => {
     server.onCommand("submitMainFromExternal", (command, send) => {

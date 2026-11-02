@@ -6,6 +6,13 @@ import SwiftUI
 // The conversation card's context line is redrawn with production HUD tokens (DS, PickyHUDTypography,
 // DS.Integration.GitHub PR colors): the live PickyConversationContextLineView needs the Host's git and
 // PR answers, which an offscreen harness does not have. Only the PR chip and its popover are proposed.
+//
+// Token audit against design/TOKENS.md and design/COMPONENTS.md:
+// - spacing on the 4pt scale (DS.Spacing.space1...space3); radius from DS.CornerRadius;
+// - text through PickyHUDTypography roles; sentences use `status` (11pt), never `meta`;
+// - status colors by meaning: changes requested and "blocked from merging" are user-intervention states
+//   (warningText), CI running is info, failures are destructiveText; Action Blue only for actions;
+// - one primary action per state; the popover chrome is drawn here, natively it is pickyInstantPopover.
 
 enum PRState { case draft, open, merged, closed
     var label: String { switch self { case .draft: "초안"; case .open: "열림"; case .merged: "병합됨"; case .closed: "닫힘" } }
@@ -24,7 +31,7 @@ enum ReviewState { case none, waiting, approved, changesRequested
     var color: Color { switch self {
         case .none, .waiting: DS.Colors.textSecondary
         case .approved: DS.Colors.successText
-        case .changesRequested: DS.Colors.destructiveText } }
+        case .changesRequested: DS.Colors.warningText } }
     var label: String { switch self {
         case .none: ""
         case .waiting: "리뷰 대기"
@@ -34,7 +41,7 @@ enum ReviewState { case none, waiting, approved, changesRequested
 enum CIState { case none, running, passed, failed
     var color: Color { switch self {
         case .none: DS.Colors.textTertiary
-        case .running: DS.Colors.cautionText
+        case .running: DS.Colors.info
         case .passed: DS.Colors.successText
         case .failed: DS.Colors.destructiveText } }
     var symbol: String { switch self {
@@ -59,15 +66,15 @@ struct ChipSpec {
     var legacy = false
 }
 
-/// The proposed summary-line chip: number in the PR state color, then review and CI as glyphs.
-/// Merged and closed PRs drop the glyphs; their outcome is the state itself.
+/// The proposed summary-line chip. Geometry (horizontal 5, vertical 2, 0.5pt outline, light 5% / dark 10% tint)
+/// is the production `pullRequestBadge`'s; only the content changes.
 struct ProposedPRChip: View {
     let spec: ChipSpec
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let stateColor = spec.state.color
-        HStack(spacing: 5) {
+        HStack(spacing: DS.Spacing.space1) {
             HUDMockAssets.githubMark
                 .frame(width: 11, height: 11)
                 .foregroundColor(stateColor)
@@ -76,34 +83,34 @@ struct ProposedPRChip: View {
                     .font(PickyHUDTypography.metaMonospacedSemibold)
                     .foregroundColor(stateColor)
             } else {
-            Text(verbatim: "#\(spec.number)")
-                .font(PickyHUDTypography.metaMonospacedSemibold)
-                .foregroundColor(stateColor)
-            }
-            if !spec.legacy, spec.state == .merged || spec.state == .closed || spec.state == .draft {
-                Text(verbatim: spec.state.label)
-                    .font(PickyHUDTypography.metaSemibold)
+                Text(verbatim: "#\(spec.number)")
+                    .font(PickyHUDTypography.metaMonospacedSemibold)
                     .foregroundColor(stateColor)
-            }
-            if !spec.legacy, spec.state == .open || spec.state == .draft {
-                if spec.review != .none {
-                    Text(Image(systemName: spec.review.symbol))
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundColor(spec.review.color)
+                if spec.state != .open {
+                    Text(verbatim: spec.state.label)
+                        .font(PickyHUDTypography.metaSemibold)
+                        .foregroundColor(stateColor)
                 }
-                if spec.ci != .none {
-                    HStack(spacing: 2) {
-                        Text(Image(systemName: spec.ci.symbol))
-                            .font(.system(size: 8.5, weight: .bold))
-                        Text(verbatim: "CI")
+                if spec.state == .open || spec.state == .draft {
+                    if spec.review != .none {
+                        Image(systemName: spec.review.symbol)
                             .font(PickyHUDTypography.metaSemibold)
+                            .foregroundColor(spec.review.color)
                     }
-                    .foregroundColor(spec.ci.color)
+                    if spec.ci != .none {
+                        HStack(spacing: 2) {
+                            Image(systemName: spec.ci.symbol)
+                                .font(PickyHUDTypography.badgeIconBold)
+                            Text(verbatim: "CI")
+                                .font(PickyHUDTypography.metaSemibold)
+                        }
+                        .foregroundColor(spec.ci.color)
+                    }
                 }
             }
         }
         .lineLimit(1)
-        .padding(.horizontal, 6)
+        .padding(.horizontal, 5)
         .padding(.vertical, 2)
         .background(Capsule().fill(stateColor.opacity(colorScheme == .dark ? 0.10 : 0.05)))
         .overlay(Capsule().stroke(stateColor.opacity(0.32), lineWidth: 0.5))
@@ -121,13 +128,12 @@ struct ProposedPRChip: View {
 /// The context line as production lays it out: summary, diff chip, PR chip, review icon, chevron.
 struct MockContextLine: View {
     let chip: ChipSpec?
-    var branch = "feat/payment-cache-flag"
 
     var body: some View {
         HStack(spacing: DS.Spacing.space1) {
             Image(systemName: "point.3.connected.trianglepath.dotted")
                 .font(PickyHUDTypography.metaSemibold)
-            Text(verbatim: "api - \(branch)")
+            Text(verbatim: "api - feat/payment-cache-flag")
                 .font(PickyHUDTypography.metaMedium)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -157,23 +163,22 @@ struct MockCardTop: View {
     var caption: String? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: DS.Spacing.space2) {
             if let caption {
                 Text(verbatim: caption)
                     .font(PickyHUDTypography.metaMedium)
                     .foregroundColor(DS.Colors.textTertiary)
             }
-            HStack(spacing: 6) {
+            HStack(spacing: DS.Spacing.space2) {
                 Circle().fill(DS.Colors.successText).frame(width: 7, height: 7)
                 Text(verbatim: title)
-                    .font(PickyHUDTypography.bodySemibold)
+                    .font(PickyHUDTypography.title)
                     .foregroundColor(DS.Colors.textPrimary)
                 Spacer(minLength: 0)
             }
             MockContextLine(chip: chip)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(DS.Spacing.space3)
         .background(RoundedRectangle(cornerRadius: DS.CornerRadius.panel, style: .continuous).fill(DS.Colors.surface1))
         .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.panel, style: .continuous).stroke(DS.Colors.borderSubtle, lineWidth: 1))
     }
@@ -181,30 +186,62 @@ struct MockCardTop: View {
 
 // MARK: - Popover
 
-struct Reviewer: Identifiable { var id: String { login }; let login: String; let state: ReviewState; var requested = false }
+struct Reviewer: Identifiable {
+    enum Request { case none, canRequestAgain, requested, requestedNow }
+    var id: String { login }
+    let login: String
+    let state: ReviewState
+    var request: Request = .none
+    var note: String? = nil
+}
 struct Check: Identifiable { var id: String { name }; let name: String; let state: CIState; var duration = "" }
 
 enum FollowMode: String, CaseIterable { case notify = "알리기만", ask = "물어보고 대응", act = "바로 대응" }
 
+enum MergeTone { case ready, blocked, behind, waiting
+    var symbol: String { switch self {
+        case .ready: "checkmark.seal"
+        case .blocked: "hand.raised"
+        case .behind: "arrow.triangle.branch"
+        case .waiting: "clock" } }
+    var color: Color { switch self {
+        case .ready: DS.Colors.successText
+        case .blocked, .behind: DS.Colors.warningText
+        case .waiting: DS.Colors.info } }
+}
+
+enum MergeArea {
+    case none
+    /// Merge is the primary action. `confirming` swaps the row for the inline confirmation.
+    case merge(method: String, confirming: Bool)
+    /// Requirements not met: the merge button is disabled; auto-merge is offered when only checks are pending.
+    case blocked(auto: Bool)
+    case updateBranch
+    case failed(title: String, detail: String)
+    case working(String)
+}
+
 struct PopoverSpec {
-    let chip: ChipSpec
+    var chip: ChipSpec
     let title: String
     var reviewers: [Reviewer] = []
     var checkSummary: String? = nil
     var checks: [Check] = []
-    var mergeLine: (String, CIState)? = nil
+    var mergeLine: (String, MergeTone)? = nil
+    var mergeArea: MergeArea = .none
     var following = true
     var mode: FollowMode = .ask
     var masterOff = false
     var event: (String, String)? = nil
     var followNote: String? = nil
+    var showFollow = true
 }
 
 struct ProposedPRPopover: View {
     let spec: PopoverSpec
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: DS.Spacing.space3) {
             header
             if let event = spec.event { eventBox(event) }
             if spec.chip.state == .open || spec.chip.state == .draft {
@@ -216,57 +253,51 @@ struct ProposedPRPopover: View {
                 section("CI", trailing: spec.checkSummary, trailingColor: spec.chip.ci.color) {
                     ForEach(spec.checks) { checkRow($0) }
                 }
-                if let merge = spec.mergeLine {
-                    HStack(spacing: 5) {
-                        Text(Image(systemName: merge.1 == .passed ? "checkmark.seal" : "lock"))
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundColor(merge.1.color)
-                        Text(verbatim: merge.0)
-                            .font(PickyHUDTypography.labelMedium)
-                            .foregroundColor(DS.Colors.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+                divider
+                mergeSection
+            }
+            if spec.showFollow {
+                divider
+                followSection
             }
             divider
-            followSection
-            divider
-            HStack(spacing: 6) {
-                footerButton("GitHub에서 열기", symbol: "arrow.up.right")
+            HStack(spacing: DS.Spacing.space2) {
+                textAction("GitHub에서 열기", symbol: "arrow.up.right")
                 Spacer(minLength: 0)
                 Text(verbatim: "1분 전 확인")
-                    .font(PickyHUDTypography.metaMedium)
+                    .font(PickyHUDTypography.meta)
                     .foregroundColor(DS.Colors.textTertiary)
             }
         }
-        .padding(DS.Spacing.md)
-        .frame(width: 312, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DS.Colors.surface2))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(DS.Colors.borderSubtle, lineWidth: 1))
-        .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+        .padding(DS.Spacing.space3)
+        .frame(width: 320, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: DS.CornerRadius.surface, style: .continuous).fill(DS.Colors.surface2))
+        .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.surface, style: .continuous).stroke(DS.Colors.borderSubtle, lineWidth: 1))
+        .shadow(color: .black.opacity(0.18), radius: 12, y: 8) // elevation.transient
     }
 
     private var divider: some View { Rectangle().fill(DS.Colors.borderSubtle).frame(height: 1) }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+        VStack(alignment: .leading, spacing: DS.Spacing.space1) {
+            HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.space2) {
                 Text(verbatim: "#\(spec.chip.number)")
-                    .font(PickyHUDTypography.labelMonospacedSemibold)
+                    .font(PickyHUDTypography.supportingMonospacedSemibold)
                     .foregroundColor(spec.chip.state.color)
                 Text(verbatim: spec.title)
-                    .font(PickyHUDTypography.labelSemibold)
+                    .font(PickyHUDTypography.supportingSemibold)
                     .foregroundColor(DS.Colors.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            HStack(spacing: 6) {
+            HStack(spacing: DS.Spacing.space2) {
                 Text(verbatim: spec.chip.state.label)
                     .font(PickyHUDTypography.metaSemibold)
                     .foregroundColor(spec.chip.state.color)
-                    .padding(.horizontal, 6).padding(.vertical, 1)
-                    .background(Capsule().fill(spec.chip.state.color.opacity(0.12)))
+                    .padding(.horizontal, DS.Spacing.space2)
+                    .padding(.vertical, 1)
+                    .background(Capsule().fill(spec.chip.state.color.opacity(0.10)))
                 Text(verbatim: "creatrip/api · feat/payment-cache-flag → main")
-                    .font(PickyHUDTypography.metaMedium)
+                    .font(PickyHUDTypography.meta)
                     .foregroundColor(DS.Colors.textTertiary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -275,35 +306,36 @@ struct ProposedPRPopover: View {
     }
 
     private func eventBox(_ event: (String, String)) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 6) {
-                Circle().fill(DS.Colors.accent).frame(width: 6, height: 6).padding(.top, 5)
+        VStack(alignment: .leading, spacing: DS.Spacing.space2) {
+            HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.space2) {
+                Circle().fill(DS.Colors.accent).frame(width: 6, height: 6)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: event.0)
                         .font(PickyHUDTypography.labelSemibold)
                         .foregroundColor(DS.Colors.textPrimary)
                     Text(verbatim: event.1)
-                        .font(PickyHUDTypography.metaMedium)
+                        .font(PickyHUDTypography.status)
                         .foregroundColor(DS.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            HStack(spacing: 6) {
+            HStack(spacing: DS.Spacing.space2) {
                 Spacer(minLength: 0)
-                pillButton("나중에", primary: false)
-                pillButton("Pickle에게 대응 맡기기", primary: true)
+                pill("나중에", .secondary)
+                pill("Pickle에게 대응 맡기기", .primary)
             }
         }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(DS.Colors.accentSubtle))
+        .padding(DS.Spacing.space3)
+        .background(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous).fill(DS.Colors.accentSubtle))
     }
 
     private func section<Content: View>(_ title: String, trailing: String?, trailingColor: Color, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: DS.Spacing.space2) {
             HStack {
                 Text(verbatim: title)
                     .font(PickyHUDTypography.metaSemibold)
                     .foregroundColor(DS.Colors.textSecondary)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 if let trailing, !trailing.isEmpty {
                     Text(verbatim: trailing)
@@ -316,25 +348,49 @@ struct ProposedPRPopover: View {
     }
 
     private func reviewerRow(_ r: Reviewer) -> some View {
-        HStack(spacing: 6) {
-            Text(Image(systemName: r.requested ? "clock" : r.state.symbol))
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundColor(r.requested ? DS.Colors.textTertiary : r.state.color)
+        let pending = r.request == .requested || r.request == .requestedNow
+        return HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.space2) {
+            Image(systemName: pending ? "clock" : r.state.symbol)
+                .font(PickyHUDTypography.labelSemibold)
+                .foregroundColor(pending ? DS.Colors.textTertiary : r.state.color)
                 .frame(width: 14)
-            Text(verbatim: "@\(r.login)")
-                .font(PickyHUDTypography.labelMedium)
-                .foregroundColor(DS.Colors.textPrimary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: "@\(r.login)")
+                    .font(PickyHUDTypography.labelMedium)
+                    .foregroundColor(DS.Colors.textPrimary)
+                if let note = r.note {
+                    Text(verbatim: note)
+                        .font(PickyHUDTypography.meta)
+                        .foregroundColor(DS.Colors.textTertiary)
+                }
+            }
             Spacer(minLength: 0)
-            Text(verbatim: r.requested ? "리뷰 요청됨" : r.state.label)
-                .font(PickyHUDTypography.metaMedium)
-                .foregroundColor(r.requested ? DS.Colors.textTertiary : r.state.color)
+            switch r.request {
+            case .canRequestAgain:
+                Text(verbatim: r.state.label)
+                    .font(PickyHUDTypography.statusMedium)
+                    .foregroundColor(r.state.color)
+                compactButton("다시 요청", symbol: "arrow.clockwise")
+            case .requestedNow:
+                Text(verbatim: "다시 요청했어요")
+                    .font(PickyHUDTypography.statusMedium)
+                    .foregroundColor(DS.Colors.textSecondary)
+            case .requested:
+                Text(verbatim: "리뷰 요청됨")
+                    .font(PickyHUDTypography.statusMedium)
+                    .foregroundColor(DS.Colors.textTertiary)
+            case .none:
+                Text(verbatim: r.state.label)
+                    .font(PickyHUDTypography.statusMedium)
+                    .foregroundColor(r.state.color)
+            }
         }
     }
 
     private func checkRow(_ c: Check) -> some View {
-        HStack(spacing: 6) {
-            Text(Image(systemName: c.state.symbol))
-                .font(.system(size: 9, weight: .bold))
+        HStack(spacing: DS.Spacing.space2) {
+            Image(systemName: c.state.symbol)
+                .font(PickyHUDTypography.metaSemibold)
                 .foregroundColor(c.state.color)
                 .frame(width: 14)
             Text(verbatim: c.name)
@@ -344,25 +400,125 @@ struct ProposedPRPopover: View {
                 .truncationMode(.middle)
             Spacer(minLength: 0)
             Text(verbatim: c.duration)
-                .font(PickyHUDTypography.metaMedium)
+                .font(PickyHUDTypography.meta)
                 .foregroundColor(DS.Colors.textTertiary)
             if c.state == .failed {
-                Text(Image(systemName: "arrow.up.right"))
-                    .font(.system(size: 9, weight: .semibold))
+                Image(systemName: "arrow.up.right")
+                    .font(PickyHUDTypography.metaSemibold)
                     .foregroundColor(DS.Colors.accentText)
             }
         }
     }
 
+    @ViewBuilder private var mergeSection: some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.space2) {
+            if let merge = spec.mergeLine {
+                HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.space2) {
+                    Image(systemName: merge.1.symbol)
+                        .font(PickyHUDTypography.labelSemibold)
+                        .foregroundColor(merge.1.color)
+                        .frame(width: 14)
+                    Text(verbatim: merge.0)
+                        .font(PickyHUDTypography.status)
+                        .foregroundColor(DS.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            switch spec.mergeArea {
+            case .none:
+                EmptyView()
+            case .merge(let method, let confirming):
+                if confirming {
+                    confirmBox(method: method)
+                } else {
+                    HStack(spacing: DS.Spacing.space2) {
+                        Spacer(minLength: 0)
+                        splitButton(method, primary: true)
+                    }
+                }
+            case .blocked(let auto):
+                HStack(spacing: DS.Spacing.space2) {
+                    Spacer(minLength: 0)
+                    if auto { pill("체크가 끝나면 자동 병합", .secondary) }
+                    splitButton("스쿼시 병합", primary: false, enabled: false)
+                }
+            case .updateBranch:
+                HStack(spacing: DS.Spacing.space2) {
+                    Spacer(minLength: 0)
+                    splitButton("스쿼시 병합", primary: false, enabled: false)
+                    splitButton("브랜치 최신화", primary: true)
+                }
+            case .working(let text):
+                HStack(spacing: DS.Spacing.space2) {
+                    ProgressView().controlSize(.mini)
+                    Text(verbatim: text)
+                        .font(PickyHUDTypography.status)
+                        .foregroundColor(DS.Colors.textSecondary)
+                }
+            case .failed(let title, let detail):
+                HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.space2) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(PickyHUDTypography.labelSemibold)
+                        .foregroundColor(DS.Colors.destructiveText)
+                        .frame(width: 14)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: title)
+                            .font(PickyHUDTypography.labelSemibold)
+                            .foregroundColor(DS.Colors.textPrimary)
+                        Text(verbatim: detail)
+                            .font(PickyHUDTypography.status)
+                            .foregroundColor(DS.Colors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(DS.Spacing.space2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous).fill(DS.Colors.destructive.opacity(0.08)))
+                HStack(spacing: DS.Spacing.space2) {
+                    Spacer(minLength: 0)
+                    splitButton("스쿼시 병합", primary: false)
+                }
+            }
+        }
+    }
+
+    private func confirmBox(method: String) -> some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.space2) {
+            Text(verbatim: "#\(spec.chip.number)을 main에 \(method)할까요?")
+                .font(PickyHUDTypography.labelSemibold)
+                .foregroundColor(DS.Colors.textPrimary)
+            Text(verbatim: "지금 보이는 커밋(a1b2c3d)까지만 병합해요. 그사이 새 커밋이 올라오면 멈춰요.")
+                .font(PickyHUDTypography.status)
+                .foregroundColor(DS.Colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: DS.Spacing.space2) {
+                Image(systemName: "checkmark.square.fill")
+                    .font(PickyHUDTypography.labelSemibold)
+                    .foregroundColor(DS.Colors.accentText)
+                Text(verbatim: "병합 후 원격 브랜치 삭제")
+                    .font(PickyHUDTypography.status)
+                    .foregroundColor(DS.Colors.textPrimary)
+            }
+            HStack(spacing: DS.Spacing.space2) {
+                Spacer(minLength: 0)
+                pill("취소", .secondary)
+                pill(method, .primary)
+            }
+        }
+        .padding(DS.Spacing.space3)
+        .background(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous).fill(DS.Colors.surface1))
+        .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous).stroke(DS.Colors.borderSubtle, lineWidth: 1))
+    }
+
     private var followSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 8) {
+        VStack(alignment: .leading, spacing: DS.Spacing.space2) {
+            HStack(alignment: .top, spacing: DS.Spacing.space2) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: "이 PR 따라가기")
                         .font(PickyHUDTypography.labelSemibold)
                         .foregroundColor(spec.masterOff ? DS.Colors.textTertiary : DS.Colors.textPrimary)
                     Text(verbatim: spec.followNote ?? "리뷰나 CI 결과가 오면 이 Pickle에게 알려요.")
-                        .font(PickyHUDTypography.metaMedium)
+                        .font(PickyHUDTypography.status)
                         .foregroundColor(DS.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -375,53 +531,78 @@ struct ProposedPRPopover: View {
                     .disabled(spec.masterOff || spec.chip.state == .merged || spec.chip.state == .closed)
             }
             if spec.masterOff {
-                HStack(spacing: 4) {
+                HStack(spacing: DS.Spacing.space1) {
                     Text(verbatim: "통합에서 PR 따라가기가 꺼져 있어요.")
-                        .font(PickyHUDTypography.metaMedium)
+                        .font(PickyHUDTypography.status)
                         .foregroundColor(DS.Colors.textSecondary)
-                    Text(verbatim: "통합 열기")
-                        .font(PickyHUDTypography.metaSemibold)
-                        .foregroundColor(DS.Colors.accentText)
+                    textAction("통합 열기", symbol: nil)
                 }
             } else if spec.following, spec.chip.state == .open || spec.chip.state == .draft {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: DS.Spacing.space1) {
                     Text(verbatim: "리뷰가 오면")
-                        .font(PickyHUDTypography.metaSemibold)
+                        .font(PickyHUDTypography.status)
                         .foregroundColor(DS.Colors.textSecondary)
-                    HStack(spacing: 2) {
-                        ForEach(FollowMode.allCases, id: \.self) { mode in
-                            Text(verbatim: mode.rawValue)
-                                .font(PickyHUDTypography.metaSemibold)
-                                .foregroundColor(mode == spec.mode ? DS.Colors.textPrimary : DS.Colors.textSecondary)
-                                .lineLimit(1)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 4)
-                                .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                    .fill(mode == spec.mode ? DS.Colors.surface1 : Color.clear))
-                                .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                    .stroke(mode == spec.mode ? DS.Colors.borderSubtle : Color.clear, lineWidth: 1))
-                        }
+                    Picker("리뷰가 오면", selection: .constant(spec.mode)) {
+                        ForEach(FollowMode.allCases, id: \.self) { Text(verbatim: $0.rawValue).tag($0) }
                     }
-                    .padding(2)
-                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(DS.Colors.surface3))
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .controlSize(.small)
+                    .fixedSize()
                 }
             }
         }
     }
 
-    private func pillButton(_ title: String, primary: Bool) -> some View {
+    enum PillRole { case primary, secondary }
+
+    private func pill(_ title: String, _ role: PillRole, enabled: Bool = true) -> some View {
         Text(verbatim: title)
             .font(PickyHUDTypography.labelSemibold)
-            .foregroundColor(primary ? DS.Colors.textOnAccent : DS.Colors.textPrimary)
-            .padding(.horizontal, 10).padding(.vertical, 4)
-            .background(Capsule().fill(primary ? DS.Colors.accent : DS.Colors.surface1))
-            .overlay(Capsule().stroke(primary ? Color.clear : DS.Colors.borderSubtle, lineWidth: 1))
+            .foregroundColor(role == .primary ? DS.Colors.textOnAccent : DS.Colors.textPrimary)
+            .padding(.horizontal, DS.Spacing.space3)
+            .padding(.vertical, DS.Spacing.space1)
+            .background(Capsule().fill(role == .primary ? DS.Colors.accent : DS.Colors.surface1))
+            .overlay(Capsule().stroke(role == .primary ? Color.clear : DS.Colors.borderSubtle, lineWidth: 1))
+            .opacity(enabled ? 1 : 0.45)
     }
 
-    private func footerButton(_ title: String, symbol: String) -> some View {
-        HStack(spacing: 4) {
-            Text(verbatim: title).font(PickyHUDTypography.labelSemibold)
-            Text(Image(systemName: symbol)).font(.system(size: 9, weight: .semibold))
+    /// A button with a method menu on its right part, like NSPopUpButton's pull-down: the left part runs the
+    /// shown method, the chevron picks another (merge commit / squash / rebase, or merge / rebase for updating).
+    private func splitButton(_ title: String, primary: Bool, enabled: Bool = true) -> some View {
+        let fg = primary ? DS.Colors.textOnAccent : DS.Colors.textPrimary
+        return HStack(spacing: 0) {
+            Text(verbatim: title)
+                .font(PickyHUDTypography.labelSemibold)
+                .padding(.leading, DS.Spacing.space3)
+                .padding(.trailing, DS.Spacing.space2)
+            Rectangle().fill(fg.opacity(0.3)).frame(width: 1, height: 14)
+            Image(systemName: "chevron.down")
+                .font(PickyHUDTypography.metaSemibold)
+                .padding(.horizontal, DS.Spacing.space2)
+        }
+        .foregroundColor(fg)
+        .padding(.vertical, DS.Spacing.space1)
+        .background(Capsule().fill(primary ? DS.Colors.accent : DS.Colors.surface1))
+        .overlay(Capsule().stroke(primary ? Color.clear : DS.Colors.borderSubtle, lineWidth: 1))
+        .opacity(enabled ? 1 : 0.45)
+    }
+
+    private func compactButton(_ title: String, symbol: String) -> some View {
+        HStack(spacing: DS.Spacing.space1) {
+            Image(systemName: symbol).font(PickyHUDTypography.metaSemibold)
+            Text(verbatim: title).font(PickyHUDTypography.statusSemibold)
+        }
+        .foregroundColor(DS.Colors.accentText)
+        .padding(.horizontal, DS.Spacing.space2)
+        .padding(.vertical, 2)
+        .background(Capsule().stroke(DS.Colors.borderSubtle, lineWidth: 1))
+    }
+
+    private func textAction(_ title: String, symbol: String?) -> some View {
+        HStack(spacing: DS.Spacing.space1) {
+            Text(verbatim: title).font(PickyHUDTypography.statusSemibold)
+            if let symbol { Image(systemName: symbol).font(PickyHUDTypography.metaSemibold) }
         }
         .foregroundColor(DS.Colors.accentText)
     }
@@ -438,7 +619,7 @@ enum HUDMockAssets {
             if let image = pickyApp?.image(forResource: "github-logo") {
                 Image(nsImage: image).renderingMode(.template).resizable().scaledToFit()
             } else {
-                Text(Image(systemName: "chevron.left.forwardslash.chevron.right"))
+                Image(systemName: "chevron.left.forwardslash.chevron.right")
             }
         }
     }
@@ -447,7 +628,7 @@ enum HUDMockAssets {
 // MARK: - Scenes
 
 enum SceneKind {
-    case chips([(String, ChipSpec?)])
+    case chips([(String, ChipSpec)])
     case popover(card: String, PopoverSpec)
 }
 
@@ -466,20 +647,20 @@ struct HUDSceneView: View {
         Group {
             switch scene.kind {
             case .chips(let rows):
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: DS.Spacing.space3) {
                     ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                         MockCardTop(title: "결제 캐시 플래그 정리", chip: row.1, caption: row.0)
                     }
                 }
             case .popover(let card, let spec):
-                VStack(alignment: .trailing, spacing: 6) {
+                VStack(alignment: .trailing, spacing: DS.Spacing.space2) {
                     MockCardTop(title: card, chip: spec.chip)
                     ProposedPRPopover(spec: spec)
-                        .padding(.trailing, 28)
+                        .padding(.trailing, DS.Spacing.space6)
                 }
             }
         }
-        .padding(16)
+        .padding(DS.Spacing.space4)
         .frame(width: width, alignment: .topLeading)
         .background(DS.Colors.surface3)
     }
@@ -492,69 +673,98 @@ struct HUDSceneView: View {
         _ = NSApplication.shared // Never activate, show a window, or launch Picky.
         NSApp.setActivationPolicy(.prohibited)
 
+        let blockedChip = ChipSpec(number: 812, state: .open, review: .changesRequested, ci: .failed)
         let reviewers = [
-            Reviewer(login: "kim-reviewer", state: .approved),
-            Reviewer(login: "lee-lead", state: .changesRequested),
-            Reviewer(login: "park-qa", state: .waiting, requested: true),
+            Reviewer(login: "kim-reviewer", state: .approved, request: .canRequestAgain, note: "리뷰 뒤에 새 커밋이 있어요"),
+            Reviewer(login: "lee-lead", state: .changesRequested, request: .canRequestAgain, note: "리뷰 뒤에 새 커밋이 있어요"),
+            Reviewer(login: "park-qa", state: .waiting, request: .requested),
         ]
         let failingChecks = [
             Check(name: "lint (ubuntu-latest)", state: .failed, duration: "1분 12초"),
             Check(name: "e2e-tests", state: .running, duration: "4분째"),
             Check(name: "통과한 체크 10개", state: .passed),
         ]
-        let openSpec = PopoverSpec(
-            chip: .init(number: 812, state: .open, review: .changesRequested, ci: .failed),
-            title: "결제 캐시 플래그 정리",
-            reviewers: reviewers,
-            checkSummary: "12개 중 1개 실패",
-            checks: failingChecks,
-            mergeLine: ("변경 요청과 실패한 체크 때문에 아직 병합할 수 없어요.", .failed)
+        let blocked = PopoverSpec(
+            chip: blockedChip, title: "결제 캐시 플래그 정리",
+            reviewers: reviewers, checkSummary: "12개 중 1개 실패", checks: failingChecks,
+            mergeLine: ("변경 요청과 실패한 체크 때문에 아직 병합할 수 없어요.", .blocked),
+            mergeArea: .blocked(auto: false)
         )
-        var eventSpec = openSpec
-        eventSpec.event = ("@lee-lead가 변경을 요청했어요", "코멘트 3개 · 2분 전. 이 Pickle이 아직 읽지 않았어요.")
-        var offSpec = openSpec
-        offSpec.following = false
-        offSpec.followNote = "꺼 두면 이 PR의 리뷰와 CI 결과를 이 Pickle에게 알리지 않아요."
-        var masterSpec = openSpec
-        masterSpec.masterOff = true
-        let readySpec = PopoverSpec(
-            chip: .init(number: 809, state: .open, review: .approved, ci: .passed),
-            title: "우편함 첨부 보관 위치 변경",
+        var event = blocked
+        event.chip = ChipSpec(number: 812, state: .open, review: .changesRequested, ci: .failed, unread: true)
+        event.event = ("@lee-lead가 변경을 요청했어요", "코멘트 3개 · 2분 전. 이 Pickle이 아직 읽지 않았어요.")
+        event.reviewers = [
+            Reviewer(login: "kim-reviewer", state: .approved),
+            Reviewer(login: "lee-lead", state: .changesRequested),
+            Reviewer(login: "park-qa", state: .waiting, request: .requested),
+        ]
+        var requested = blocked
+        requested.reviewers = [
+            Reviewer(login: "kim-reviewer", state: .approved, request: .requestedNow),
+            Reviewer(login: "lee-lead", state: .changesRequested, request: .requestedNow),
+            Reviewer(login: "park-qa", state: .waiting, request: .requested),
+        ]
+        requested.checkSummary = "12개 중 1개 진행 중"
+        requested.chip = ChipSpec(number: 812, state: .open, review: .waiting, ci: .running)
+        requested.checks = [Check(name: "e2e-tests", state: .running, duration: "1분째"), Check(name: "통과한 체크 11개", state: .passed)]
+        requested.mergeLine = ("리뷰와 체크를 기다리고 있어요.", .waiting)
+        requested.mergeArea = .blocked(auto: true)
+        let readyChip = ChipSpec(number: 809, state: .open, review: .approved, ci: .passed)
+        let ready = PopoverSpec(
+            chip: readyChip, title: "우편함 첨부 보관 위치 변경",
             reviewers: [Reviewer(login: "kim-reviewer", state: .approved), Reviewer(login: "lee-lead", state: .approved)],
-            checkSummary: "12개 모두 통과",
-            checks: [Check(name: "통과한 체크 12개", state: .passed)],
-            mergeLine: ("병합할 수 있어요.", .passed),
+            checkSummary: "12개 모두 통과", checks: [Check(name: "통과한 체크 12개", state: .passed)],
+            mergeLine: ("병합할 수 있어요.", .ready),
+            mergeArea: .merge(method: "스쿼시 병합", confirming: false),
             mode: .notify
         )
-        let mergedSpec = PopoverSpec(
+        var confirm = ready
+        confirm.mergeArea = .merge(method: "스쿼시 병합", confirming: true)
+        confirm.showFollow = false
+        var behind = ready
+        behind.mergeLine = ("기준 브랜치(main)에 새 커밋이 있어요. 이 저장소는 최신화해야 병합할 수 있어요.", .behind)
+        behind.mergeArea = .updateBranch
+        var failed = ready
+        failed.mergeLine = nil
+        failed.mergeArea = .failed(title: "병합하지 못했어요", detail: "확인한 뒤에 새 커밋이 올라왔어요. 바뀐 내용을 보고 다시 병합하세요.")
+        failed.showFollow = false
+        var offSpec = blocked
+        offSpec.following = false
+        offSpec.followNote = "꺼 두면 이 PR의 리뷰와 CI 결과를 이 Pickle에게 알리지 않아요."
+        var masterSpec = blocked
+        masterSpec.masterOff = true
+        let merged = PopoverSpec(
             chip: .init(number: 801, state: .merged, review: .approved, ci: .passed),
             title: "독 레이아웃 이동 기준 정리",
-            following: true,
             followNote: "병합돼서 따라가기를 마쳤어요. 11월 16일까지는 사람이 남긴 새 코멘트만 알려요."
         )
 
         let scenes: [HUDScene] = [
-            .init(id: "11-chips", title: "요약 줄의 PR 칩", note: "번호는 PR 상태 색, 이어서 리뷰와 CI를 아이콘으로 보여 줍니다. 파란 점은 이 Pickle이 아직 읽지 않은 새 리뷰입니다. 맥락 줄은 production 토큰으로 다시 그렸고 칩만 제안입니다.", kind: .chips([
+            .init(id: "11-chips", title: "요약 줄의 PR 칩", note: "번호는 PR 상태 색, 이어서 리뷰와 CI를 아이콘으로 보여 줍니다. 변경 요청은 실패가 아니라 사용자 개입이 필요한 상태라 주의색, CI 진행 중은 실행 색입니다. 파란 점은 이 Pickle이 아직 읽지 않은 새 리뷰입니다.", kind: .chips([
                 ("지금 (production): 상태 글자만", .init(number: 812, state: .open, review: .none, ci: .none, legacy: true)),
                 ("리뷰 대기 · CI 진행 중", .init(number: 812, state: .open, review: .waiting, ci: .running)),
                 ("변경 요청 · CI 실패 · 새 리뷰", .init(number: 812, state: .open, review: .changesRequested, ci: .failed, unread: true)),
-                ("승인 · CI 통과", .init(number: 809, state: .open, review: .approved, ci: .passed)),
+                ("승인 · CI 통과", readyChip),
                 ("초안 · CI 통과", .init(number: 815, state: .draft, review: .none, ci: .passed)),
                 ("병합됨", .init(number: 801, state: .merged, review: .approved, ci: .passed)),
             ])),
-            .init(id: "12-popover", title: "칩을 누르면: 리뷰·CI·따라가기", note: "칩은 GitHub로 바로 가지 않고 팝오버를 엽니다. 따라가기와 대응 방식은 이 Pickle에만 적용됩니다.", kind: .popover(card: "결제 캐시 플래그 정리", openSpec)),
-            .init(id: "13-popover-event", title: "새 리뷰가 왔을 때 (물어보고 대응)", note: "맡기기를 누르면 이 Pickle에게 후속 메시지로 리뷰 링크만 보냅니다. 본문은 Pickle이 gh로 직접 읽습니다.", kind: .popover(card: "결제 캐시 플래그 정리", eventSpec)),
-            .init(id: "14-popover-off", title: "이 Pickle만 따라가기 끔", note: "다른 Pickle의 따라가기와 통합 카드 설정은 그대로입니다.", kind: .popover(card: "결제 캐시 플래그 정리", offSpec)),
-            .init(id: "15-popover-master-off", title: "통합에서 전체를 끈 경우", note: "Pickle별 스위치는 잠기고 통합 카드로 가는 링크를 보여 줍니다.", kind: .popover(card: "결제 캐시 플래그 정리", masterSpec)),
-            .init(id: "16-popover-ready", title: "승인 · CI 통과", note: "대응 방식을 '알리기만'으로 둔 Pickle의 예입니다.", kind: .popover(card: "우편함 첨부 보관 위치 변경", readySpec)),
-            .init(id: "17-popover-merged", title: "병합됨", note: "리뷰·CI 구역을 빼고, 따라가기가 끝났다는 사실과 사람 코멘트를 받는 기한만 남깁니다.", kind: .popover(card: "독 레이아웃 이동 기준 정리", mergedSpec)),
+            .init(id: "12-blocked", title: "병합 막힘 · 리뷰 다시 요청", note: "리뷰 뒤에 새 커밋이 있으면 리뷰어 행에 '다시 요청'이 나옵니다. 병합할 수 없으면 병합 버튼을 비활성 보조 버튼으로 내리고 이유를 위에 씁니다. 이 상태에는 주 버튼이 없습니다.", kind: .popover(card: "결제 캐시 플래그 정리", blocked)),
+            .init(id: "13-requested", title: "다시 요청한 뒤 · 체크 대기", note: "요청은 gh pr edit --add-reviewer로 보내고 행에 결과를 남깁니다. 체크만 남았으면 자동 병합을 제안합니다(gh pr merge --auto).", kind: .popover(card: "결제 캐시 플래그 정리", requested)),
+            .init(id: "14-event", title: "새 리뷰가 왔을 때 (물어보고 대응)", note: "맡기기는 이 Pickle에게 후속 메시지로 리뷰 링크만 보냅니다. 이 장면의 주 버튼은 맡기기 하나입니다.", kind: .popover(card: "결제 캐시 플래그 정리", event)),
+            .init(id: "15-ready", title: "병합할 수 있음", note: "병합이 주 버튼입니다. 오른쪽 화살표로 병합 방식을 고르고, 기본값은 저장소가 정한 방식입니다.", kind: .popover(card: "우편함 첨부 보관 위치 변경", ready)),
+            .init(id: "16-confirm", title: "병합 확인", note: "같은 자리에서 한 번 더 확인합니다. 보던 커밋으로 고정해(--match-head-commit) 그사이 올라온 커밋은 병합하지 않습니다.", kind: .popover(card: "우편함 첨부 보관 위치 변경", confirm)),
+            .init(id: "17-behind", title: "브랜치 최신화가 필요할 때", note: "최신화가 다음 행동이라 주 버튼이고, 병합은 비활성 보조 버튼으로 내립니다. gh pr update-branch로 원격 브랜치를 갱신합니다. 기본은 병합 커밋이고 리베이스는 화살표 메뉴에 둡니다. 뒤이어 맥락 줄의 pull 버튼(↓)이 나타납니다.", kind: .popover(card: "우편함 첨부 보관 위치 변경", behind)),
+            .init(id: "18-failed", title: "병합 실패", note: "실패한 작업을 제목에, 원인과 다음 행동을 아래 줄에 씁니다. 병합 버튼은 보조로 내려 다시 확인을 먼저 하게 합니다.", kind: .popover(card: "우편함 첨부 보관 위치 변경", failed)),
+            .init(id: "19-follow-off", title: "이 Pickle만 따라가기 끔", note: "다른 Pickle의 따라가기와 통합 카드 설정은 그대로입니다.", kind: .popover(card: "결제 캐시 플래그 정리", offSpec)),
+            .init(id: "20-master-off", title: "통합에서 전체를 끈 경우", note: "Pickle별 스위치는 잠기고 통합 카드로 가는 링크를 보여 줍니다. 병합·최신화·리뷰 요청은 따라가기와 상관없이 됩니다.", kind: .popover(card: "결제 캐시 플래그 정리", masterSpec)),
+            .init(id: "21-merged", title: "병합됨", note: "리뷰·CI·병합 구역을 빼고, 따라가기가 끝났다는 사실과 사람 코멘트를 받는 기한만 남깁니다.", kind: .popover(card: "독 레이아웃 이동 기준 정리", merged)),
         ]
 
         var manifest: [[String: Any]] = []
         try LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
             for scene in scenes {
                 for light in [false, true] {
-                    try render(scene, light: light, fontScale: 1, output: output, manifest: &manifest)
+                    try render(scene, light: light, output: output, manifest: &manifest)
                 }
             }
         }
@@ -566,10 +776,9 @@ struct HUDSceneView: View {
         print("Rendered \(manifest.count) SwiftUI scenes. No Picky app launch or daemon connection.")
     }
 
-    @MainActor static func render(_ scene: HUDScene, light: Bool, fontScale: CGFloat, output: URL, manifest: inout [[String: Any]]) throws {
+    @MainActor static func render(_ scene: HUDScene, light: Bool, output: URL, manifest: inout [[String: Any]]) throws {
         let width: CGFloat = 446 + 32
         let view = HUDSceneView(scene: scene, width: width)
-            .environment(\.pickyAppFontScale, fontScale)
             .environment(\.locale, Locale(identifier: "ko"))
             .environment(\.colorScheme, light ? .light : .dark)
             .transaction { $0.animation = nil; $0.disablesAnimations = true }
@@ -580,12 +789,11 @@ struct HUDSceneView: View {
         guard abs(size.width - width) < 1, size.height > 0 else { throw NSError(domain: "Invalid geometry \(size)", code: 1) }
         let bitmap = PickyRenderGalleryRasterizer.rasterize(view, logicalSize: size, scale: 2, appearance: light ? .aqua : .darkAqua)!
         let png = bitmap.representation(using: .png, properties: [:])!
-        let suffix = fontScale == 1 ? "" : "-130"
-        let name = "\(scene.id)-\(light ? "light" : "dark")\(suffix).png"
+        let name = "\(scene.id)-\(light ? "light" : "dark").png"
         try png.write(to: output.appendingPathComponent(name), options: .atomic)
-        manifest.append(["id": scene.id + suffix, "title": scene.title + (fontScale == 1 ? "" : " (글자 130%)"), "note": scene.note, "file": name,
+        manifest.append(["id": scene.id, "title": scene.title, "note": scene.note, "file": name,
             "appearance": light ? "light" : "dark", "width": size.width, "height": size.height,
-            "scale": fontScale, "pixelWidth": bitmap.pixelsWide, "pixelHeight": bitmap.pixelsHigh])
+            "scale": 1, "pixelWidth": bitmap.pixelsWide, "pixelHeight": bitmap.pixelsHigh])
         print("\(name): \(Int(size.width))×\(Int(size.height))pt")
     }
 }

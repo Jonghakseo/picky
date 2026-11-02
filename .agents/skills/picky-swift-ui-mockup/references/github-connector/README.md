@@ -19,7 +19,7 @@ bash "$SKILL/scripts/render-mockup.sh" \
 
 ## HUD PR 칩과 팝오버
 
-`GitHubPullRequestHUDMockup.swift`는 기획서 5.5의 HUD 시안이다. 맥락 줄은 Host의 git·PR 응답이 필요한 production `PickyConversationContextLineView` 대신 같은 토큰(`DS`, `PickyHUDTypography`, `DS.Integration.GitHub`)으로 다시 그렸고, 칩과 팝오버만 제안이다. 팝오버는 native `NSPopover`가 아니라 같은 자리에 그린 패널이라 화살표와 위치 맞춤은 실제와 다르다. `PickyAppFontScaleStore.staticScale`을 하네스에서 바꿀 수 없어 글자 130% 장면은 없다.
+`GitHubPullRequestHUDMockup.swift`는 기획서 5.5의 HUD 시안이다. 맥락 줄은 Host의 git·PR 응답이 필요한 production `PickyConversationContextLineView` 대신 같은 토큰(`DS`, `PickyHUDTypography`, `DS.Integration.GitHub`)으로 다시 그렸고, 칩과 팝오버만 제안이다. 팝오버는 native `NSPopover`가 아니라 같은 자리에 그린 패널이라 화살표와 위치 맞춤은 실제와 다르다. `PickyAppFontScaleStore.staticScale`을 하네스에서 바꿀 수 없어 글자 130% 장면은 없다. 토큰 점검 결과(상태색, 4pt 간격, radius, 타이포 역할, 주 버튼 하나)는 소스 머리 주석과 기획서 5.5의 "디자인 점검"에 있다. 병합 방식 메뉴와 확인 상자는 정적 그림이라 메뉴 펼침과 키보드 동작은 보여 주지 않는다.
 
 ```bash
 bash "$SKILL/scripts/render-mockup.sh" \

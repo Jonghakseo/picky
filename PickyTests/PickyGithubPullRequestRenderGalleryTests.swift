@@ -1,0 +1,245 @@
+//
+//  PickyGithubPullRequestRenderGalleryTests.swift
+//  PickyTests
+//
+//  Offscreen renders of the PR chip on the production context line and of the popover content in every state the plan names
+//  (docs/github-connector-plan.md 5.5, 5.6; target look: the picky-swift-ui-mockup github-connector mockup). The context line is
+//  the production `PickyConversationContextLineView`, fed a store that holds the Host's summaries. The popover is drawn without
+//  the native popover's chrome, on the surface it sits on. Nothing is written unless a run asks for it by writing the output
+//  path to the request file:
+//
+//    mkdir -p build/render-gallery && echo "$PWD/build/render-gallery/github-pr" > build/render-gallery/.github-pr-output-path
+//    xcodebuild ... test -only-testing:PickyTests/PickyGithubPullRequestRenderGalleryTests
+//
+//  The gallery shows static appearance only. It does not prove native popover anchoring, menus, hover, or keyboard focus.
+//
+
+import AppKit
+import SwiftUI
+import Testing
+@testable import Picky
+
+private typealias F = PickyGithubFixtures
+
+@MainActor
+@Suite(.serialized)
+struct PickyGithubPullRequestRenderGalleryTests {
+    private static let outputRequestFile = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .appendingPathComponent("build/render-gallery/.github-pr-output-path")
+    private static let renderScale: CGFloat = 2
+
+    private enum Appearance: String, CaseIterable {
+        case dark, light
+
+        var nsAppearance: NSAppearance.Name { self == .dark ? .darkAqua : .aqua }
+        var colorScheme: ColorScheme { self == .dark ? .dark : .light }
+    }
+
+    private struct PopoverScene {
+        let name: String
+        let summary: PickyGithubPullRequestSummary
+        var detail: PickyGithubPullRequestDetail?
+        var action: PickyGithubActionState = .idle
+        var requestedAgain: Set<String> = []
+        var watching = true
+        var confirm: PickyGithubPopoverContent.Confirm?
+
+        var presentation: PickyGithubPopoverPresentation {
+            PickyGithubPopoverPresentation.make(summary, inputs: .init(
+                detail: detail, action: action, requestedAgain: requestedAgain, watching: watching, now: F.now
+            ))
+        }
+    }
+
+    @Test func writesTheGalleryWhenAnOutputDirectoryIsRequested() throws {
+        guard let rawOutput = try? String(contentsOf: Self.outputRequestFile, encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+            !rawOutput.isEmpty
+        else { return }
+
+        let output = URL(fileURLWithPath: rawOutput, isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        var written: [String] = []
+        try LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+            for appearance in Appearance.allCases {
+                let chips = try render(chipLines(), appearance: appearance)
+                let chipName = "chips-\(appearance.rawValue)-ko.png"
+                try chips.write(to: output.appendingPathComponent(chipName), options: .atomic)
+                written.append(chipName)
+                for scene in popoverScenes() {
+                    let png = try render(popoverView(scene), appearance: appearance)
+                    let name = "popover-\(scene.name)-\(appearance.rawValue)-ko.png"
+                    try png.write(to: output.appendingPathComponent(name), options: .atomic)
+                    written.append(name)
+                }
+            }
+        }
+        for name in written {
+            let data = try Data(contentsOf: output.appendingPathComponent(name))
+            #expect(NSImage(data: data) != nil, "\(name) is not an image")
+        }
+    }
+
+    // MARK: Chips on the production context line
+
+    private static let chipStates: [(id: String, summary: PickyGithubPullRequestSummary)] = [
+        ("waiting-running", F.summary(reviewDecision: .reviewRequired, ci: F.ci(.running, total: 12, passed: 10, running: 2))),
+        ("blocked-unread", F.summary(
+            reviewDecision: .changesRequested, unresolved: 4, ci: F.ci(.failing, total: 12, passed: 10, failing: 1, running: 1),
+            activity: F.activity(.review, reviews: 2)
+        )),
+        ("ready", F.summary(reviewDecision: .approved, ci: F.ci(.passing, total: 12, passed: 12))),
+        ("approved-threads", F.summary(reviewDecision: .approved, unresolved: 1, ci: F.ci(.passing, total: 12, passed: 12))),
+        ("draft", F.summary(number: 815, isDraft: true, ci: F.ci(.passing, total: 12, passed: 12))),
+        ("merged", F.summary(number: 801, state: .merged, reviewDecision: .approved, ci: F.ci(.passing, total: 12, passed: 12))),
+    ]
+
+    private func chipLines() -> some View {
+        let store = PickyGithubPullRequestStore(environment: .inert)
+        store.apply(F.update(Self.chipStates.map { (id: $0.id, summaries: [$0.summary], unlinked: []) }))
+        let viewModel = PickySessionListViewModel(client: LocalStubPickyAgentClient(), notificationCenter: PickyNoopNotificationCenter())
+        return VStack(alignment: .leading, spacing: DS.Spacing.space3) {
+            ForEach(Self.chipStates, id: \.id) { state in
+                PickyConversationContextLineView(viewModel: viewModel, session: Self.makeSession(id: state.id))
+            }
+        }
+        .environment(\.pickyGithubPullRequestStore, store)
+        .frame(width: PickyHUDDockLayout.detailWidth, alignment: .leading)
+        .padding(DS.Spacing.space3)
+        .background(DS.Colors.surface1)
+        .clipShape(RoundedRectangle(cornerRadius: DS.CornerRadius.surface, style: .continuous))
+    }
+
+    // MARK: Popover states
+
+    private func popoverScenes() -> [PopoverScene] {
+        let blockedDetail = { (summary: PickyGithubPullRequestSummary) in
+            F.detail(
+                sessionID: "s", for: summary,
+                threads: [
+                    F.thread("src/payment/cache.ts", line: 42, author: "lee-lead", preview: "플래그를 끄기 전에 캐시를 비워야 하지 않을까요?", replies: 1),
+                    F.thread("src/payment/cache.test.ts", line: 88, author: "lee-lead", preview: "만료 경계 케이스 테스트가 빠졌어요."),
+                    F.thread("src/config/flags.ts", line: 17, author: "kim-reviewer", preview: "이름을 payment_cache_v1로 맞춰 주세요.", outdated: true),
+                ],
+                moreThreads: 1,
+                ciJobs: [
+                    PickyGithubCIJob(name: "lint (ubuntu-latest)", state: .failing, url: URL(string: "https://github.com/creatrip/api/actions/runs/1")),
+                    PickyGithubCIJob(name: "e2e-tests", state: .running, url: nil),
+                ],
+                passedCount: 10
+            )
+        }
+        let failingCI = F.ci(.failing, total: 12, passed: 10, failing: 1, running: 1)
+        let reviewers = [
+            F.reviewer("kim-reviewer", .approved, stale: true),
+            F.reviewer("lee-lead", .changesRequested, stale: true),
+        ]
+        let blocked = F.summary(
+            reviewDecision: .changesRequested, reviewers: reviewers, requestedReviewers: ["park-qa"],
+            unresolved: 4, threadsTotal: 9, ci: failingCI, mergeState: .blocked
+        )
+        let waiting = F.summary(
+            reviewDecision: .reviewRequired, reviewers: reviewers, requestedReviewers: ["park-qa"],
+            unresolved: 2, threadsTotal: 9, ci: F.ci(.running, total: 12, passed: 11, running: 1), mergeState: .blocked
+        )
+        let reviewersNow = [F.reviewer("kim-reviewer", .approved), F.reviewer("lee-lead", .changesRequested)]
+        func event(handling: PickyGithubActivity.Handling, autoManage: Bool, mode: PickyGithubResponseMode = .ask) -> PickyGithubPullRequestSummary {
+            F.summary(
+                reviewDecision: .changesRequested, reviewers: reviewersNow, requestedReviewers: ["park-qa"], unresolved: 4, threadsTotal: 9,
+                ci: failingCI, mergeState: .blocked, autoManage: autoManage, responseMode: mode,
+                activity: F.activity(.review, reviews: 1, comments: 3, handling: handling)
+            )
+        }
+        let ready = F.summary(
+            number: 809, title: "우편함 첨부 보관 위치 변경", headSha: "a1b2c3d4e5f6", reviewDecision: .approved,
+            reviewers: [F.reviewer("kim-reviewer", .approved), F.reviewer("lee-lead", .approved)],
+            ci: F.ci(.passing, total: 12, passed: 12), mergeState: .clean, mergeMethods: [.merge, .squash, .rebase], deleteBranchOnMerge: true
+        )
+        return [
+            PopoverScene(name: "12-blocked", summary: blocked, detail: blockedDetail(blocked)),
+            PopoverScene(name: "13-requested", summary: waiting, requestedAgain: ["kim-reviewer", "lee-lead"]),
+            PopoverScene(name: "13b-auto-merge-on", summary: F.summary(
+                reviewDecision: .reviewRequired, requestedReviewers: ["park-qa"], ci: F.ci(.running, total: 12, passed: 11, running: 1),
+                mergeState: .blocked, autoMergeBy: "Jonghakseo"
+            )),
+            PopoverScene(name: "14-event-off", summary: event(handling: .none, autoManage: false)),
+            PopoverScene(name: "15-event-ask", summary: event(handling: .asking, autoManage: true)),
+            PopoverScene(name: "16-event-act", summary: event(handling: .acting, autoManage: true, mode: .act)),
+            PopoverScene(name: "16b-ci-stopped", summary: F.summary(
+                ci: F.ci(.failing, total: 12, passed: 11, failing: 1), mergeState: .blocked, autoManage: true, autoManagePaused: true,
+                activity: F.activity(.ci, actor: nil, reviews: 0, ciFailures: 1, failingJob: "lint", ciAttempts: 5)
+            )),
+            PopoverScene(name: "17-ready", summary: ready),
+            PopoverScene(name: "18-confirm", summary: ready, confirm: .merge(.squash)),
+            PopoverScene(name: "19-behind", summary: F.summary(
+                number: 809, title: "우편함 첨부 보관 위치 변경", reviewDecision: .approved, ci: F.ci(.passing, total: 12, passed: 12), mergeState: .behind
+            )),
+            PopoverScene(name: "20-failed", summary: ready, action: .failed(.merge, message: "Head branch was modified. Review the changes and try the merge again.")),
+            PopoverScene(name: "20b-failed-gh", summary: ready, action: .failed(.merge, message: "GraphQL: Pull request is not mergeable (mergePullRequest)")),
+            PopoverScene(name: "21-master-off", summary: blocked, detail: blockedDetail(blocked), watching: false),
+            PopoverScene(name: "22-merged", summary: F.summary(
+                number: 801, title: "독 레이아웃 이동 기준 정리", state: .merged, reviewDecision: .approved, ci: F.ci(.passing, total: 9, passed: 9),
+                followUntil: F.now.addingTimeInterval(14 * 86_400)
+            )),
+        ]
+    }
+
+    private func popoverView(_ scene: PopoverScene) -> some View {
+        PickyGithubPopoverContent(summary: scene.summary, presentation: scene.presentation, initialConfirm: scene.confirm)
+            .background(RoundedRectangle(cornerRadius: DS.CornerRadius.surface, style: .continuous).fill(DS.Colors.surface2))
+            .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.surface, style: .continuous).stroke(DS.Colors.borderSubtle, lineWidth: 1))
+    }
+
+    // MARK: Rendering
+
+    private static func makeSession(id: String) -> PickySessionListViewModel.SessionCard {
+        let date = Date(timeIntervalSince1970: 1_775_000_000)
+        return PickySessionListViewModel.SessionCard.fromAgentSession(
+            PickyAgentSession(
+                id: id, title: "결제 캐시 플래그 정리", status: .completed, cwd: "/tmp/picky", createdAt: date, updatedAt: date,
+                lastSummary: "Ready", logs: [], tools: [], artifacts: [], changedFiles: [], messages: [], queuedSteers: [], queuedFollowUps: [],
+                steeringMode: .oneAtATime, followUpMode: .oneAtATime, activitySummary: .zero, contextUsage: nil, currentAssistantRun: nil,
+                pendingExtensionUiRequest: nil, notifyMainOnCompletion: false, notifyMacOSOnCompletion: false
+            )
+        )
+    }
+
+    private func render(_ content: some View, appearance: Appearance) throws -> Data {
+        let fontStore = PickyAppFontScaleStore()
+        let inset = DS.Spacing.space4
+        func root(padding: CGFloat, frame: CGSize?) -> AnyView {
+            AnyView(PickyAppFontScaleRoot(store: fontStore) {
+                content
+                    .environment(\.locale, Locale(identifier: "ko_KR"))
+                    .preferredColorScheme(appearance.colorScheme)
+                    .transaction { $0.animation = nil }
+                    .fixedSize()
+                    .padding(padding)
+                    .frame(width: frame?.width, height: frame?.height, alignment: .topLeading)
+                    .background(DS.Colors.surface3)
+            })
+        }
+        let measuring = NSHostingView(rootView: root(padding: 0, frame: nil))
+        measuring.appearance = NSAppearance(named: appearance.nsAppearance)
+        measuring.layoutSubtreeIfNeeded()
+        let fitting = measuring.fittingSize
+        guard fitting.width > 0, fitting.height > 0 else { throw RenderError.empty }
+        let logical = CGSize(width: fitting.width + inset * 2, height: fitting.height + inset * 2)
+        let renderSize = CGSize(
+            width: (logical.width * Self.renderScale).rounded(.up) / Self.renderScale,
+            height: (logical.height * Self.renderScale).rounded(.up) / Self.renderScale
+        )
+        var bitmap: NSBitmapImageRep?
+        NSAppearance(named: appearance.nsAppearance)?.performAsCurrentDrawingAppearance {
+            bitmap = PickyRenderGalleryRasterizer.rasterize(
+                root(padding: inset, frame: renderSize), logicalSize: renderSize, scale: Self.renderScale, appearance: appearance.nsAppearance
+            )
+        }
+        guard let png = bitmap?.representation(using: .png, properties: [:]) else { throw RenderError.empty }
+        return png
+    }
+
+    private enum RenderError: Error { case empty }
+}

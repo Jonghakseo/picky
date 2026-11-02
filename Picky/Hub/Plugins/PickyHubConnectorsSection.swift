@@ -16,6 +16,10 @@ struct PickyHubConnectorsSection: View {
     @ObservedObject var model: PickyHubConnectorsViewModel
     /// The GitHub card's state. It sits in the same grid, but the Host keeps it apart from the daemon's connectors.
     @ObservedObject var github: PickyGithubConnectorStore
+    /// The pull requests the Host follows, listed on the GitHub card, and how to open the Pickle of a row.
+    var githubPullRequests: PickyGithubPullRequestStore?
+    var pickleTitle: (String) -> String? = { _ in nil }
+    var onOpenPickle: (String) -> Void = { _ in }
     /// Puts an example request in the main agent's conversation field. Nothing is sent.
     var onUseExample: (String) -> Void = { _ in }
     /// Opens the add-server dialog of the MCP servers below.
@@ -54,7 +58,7 @@ struct PickyHubConnectorsSection: View {
                     onAction: perform,
                     onGmailConfirmation: { isOn in Task { await model.setGmailConfirmation(isOn) } },
                     onExample: onUseExample,
-                    trailing: AnyView(PickyHubGithubCard(store: github))
+                    trailing: AnyView(PickyHubGithubCard(store: github, pullRequests: githubPullRequests, pickleTitle: pickleTitle, onOpenPickle: onOpenPickle))
                 )
             }
 

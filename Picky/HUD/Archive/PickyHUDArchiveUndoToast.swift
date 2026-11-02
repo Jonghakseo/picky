@@ -9,9 +9,17 @@ import AppKit
 import SwiftUI
 
 struct PickyHUDArchiveUndoToast: Identifiable, Equatable {
+    /// What the undo brings back. The toast, its panel, and its six seconds are the same for both.
+    enum Kind: Equatable {
+        case archive
+        /// "PR과의 연결 끊기": undoing links the pull request to the Pickle again.
+        case githubUnlink(repo: String, number: Int)
+    }
+
     let id = UUID()
     let sessionID: String
     let title: String
+    var kind: Kind = .archive
 }
 
 enum PickyHUDArchiveUndoToastPolicy {
@@ -80,15 +88,29 @@ struct PickyHUDArchiveUndoToastView: View {
     let onUndo: () -> Void
 
     var body: some View {
-        PickyHUDToastView(
-            tone: .notice,
-            systemImage: "archivebox.fill",
-            title: Text("hud.archiveToast.title"),
-            detail: Text(toast.title),
-            textMaxWidth: 128,
-            action: .init(title: "hud.archiveToast.undo", perform: onUndo)
-        )
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(L10n.t("dock.archive.undo.accessibility"))
+        switch toast.kind {
+        case .archive:
+            PickyHUDToastView(
+                tone: .notice,
+                systemImage: "archivebox.fill",
+                title: Text("hud.archiveToast.title"),
+                detail: Text(toast.title),
+                textMaxWidth: 128,
+                action: .init(title: "hud.archiveToast.undo", perform: onUndo)
+            )
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(L10n.t("dock.archive.undo.accessibility"))
+        case .githubUnlink(_, let number):
+            PickyHUDToastView(
+                tone: .notice,
+                systemImage: "link",
+                title: Text(L10n.t("hud.github.pr.unlinkToast.title", Int64(number))),
+                detail: Text(L10n.t("hud.github.pr.unlinkToast.detail")),
+                textMaxWidth: 128,
+                action: .init(title: "hud.archiveToast.undo", perform: onUndo)
+            )
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(L10n.t("hud.github.pr.unlinkToast.accessibility", Int64(number)))
+        }
     }
 }

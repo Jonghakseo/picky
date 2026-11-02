@@ -49,6 +49,24 @@ struct PickyGitHubPullRequestStatus: Equatable {
     let url: URL
     let state: State
 
+    init(number: Int, title: String, url: URL, state: State) {
+        self.number = number
+        self.title = title
+        self.url = url
+        self.state = state
+    }
+
+    /// The pull request a Host summary describes, as the context line's link list and artifact filter know it.
+    init(summary: PickyGithubPullRequestSummary) {
+        let state: State
+        switch summary.state {
+        case .merged: state = .merged
+        case .closed: state = .closed
+        case .open: state = summary.isDraft ? .draft : .open
+        }
+        self.init(number: summary.number, title: summary.title, url: summary.url, state: state)
+    }
+
     static let staleAfter: TimeInterval = 300
 
     struct CachedEntry: Equatable {

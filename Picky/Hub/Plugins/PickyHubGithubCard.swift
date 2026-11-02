@@ -14,17 +14,30 @@ import SwiftUI
 /// The card bound to the app's GitHub store.
 struct PickyHubGithubCard: View {
     @ObservedObject var store: PickyGithubConnectorStore
+    /// The pull requests the Host follows. Nil where the card has none to list (renders).
+    var pullRequests: PickyGithubPullRequestStore?
+    /// A Pickle's name, nil when it is gone from this Mac: its pull request is not listed.
+    var pickleTitle: (String) -> String? = { _ in nil }
+    var onOpenPickle: (String) -> Void = { _ in }
 
     var body: some View {
         PickyHubGithubCardContent(
             presentation: store.presentation(now: Date()),
+            followedRows: followedRows,
             onAction: perform,
-            onWatchingChange: { store.setWatching($0) }
+            onWatchingChange: { store.setWatching($0) },
+            onOpenPickle: onOpenPickle
         )
         .task { store.refresh() }
         // The user may have signed in or out in a terminal while Picky was in the background.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             store.refresh()
+        }
+    }
+
+    private var followedRows: [PickyHubGithubFollowedRow] {
+        (pullRequests?.followedRows ?? []).compactMap { row in
+            pickleTitle(row.sessionID).map { PickyHubGithubFollowedRow.make(row, pickleTitle: $0) }
         }
     }
 
@@ -44,8 +57,11 @@ struct PickyHubGithubCard: View {
 /// The card's drawing, from a presentation. No store, so a render or a test can show any state.
 struct PickyHubGithubCardContent: View {
     let presentation: PickyGithubCardPresentation
+    /// The Pickles that follow a pull request; listed while the "PR 따라가기" switch is on.
+    var followedRows: [PickyHubGithubFollowedRow] = []
     var onAction: (PickyGithubCardPresentation.Action) -> Void = { _ in }
     var onWatchingChange: (Bool) -> Void = { _ in }
+    var onOpenPickle: (String) -> Void = { _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -63,7 +79,9 @@ struct PickyHubGithubCardContent: View {
             }
             if let watching = presentation.watching {
                 watchToggle(isOn: watching).padding(.top, PickyHubTheme.Spacing.field)
-                followedPullRequests.padding(.top, PickyHubTheme.Spacing.field)
+                if watching, !followedRows.isEmpty {
+                    followedPullRequests.padding(.top, PickyHubTheme.Spacing.field)
+                }
             }
             if !presentation.actions.isEmpty {
                 Spacer(minLength: PickyHubTheme.Spacing.field)
@@ -183,10 +201,72 @@ struct PickyHubGithubCardContent: View {
         }
     }
 
-    /// The list of followed PRs (a row each, opening its Pickle) belongs here. The Host sends no PR data yet (plan stage B),
-    /// so the slot is empty: no placeholder rows, no sample data.
-    @ViewBuilder private var followedPullRequests: some View {
-        EmptyView()
+    /// A row for each Pickle that follows a pull request. Pressing a row opens that Pickle.
+    private var followedPullRequests: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(L10n.t("hub.github.followed.heading", Int64(followedRows.count)))
+                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(followedRows) { row in
+                followedRow(row)
+            }
+        }
+    }
+
+    private func followedRow(_ row: PickyHubGithubFollowedRow) -> some View {
+        Button(action: { onOpenPickle(row.sessionID) }) {
+            HStack(alignment: .center, spacing: 8) {
+                Image(systemName: "arrow.triangle.pull")
+                    .pickyFont(size: 12, weight: .regular)
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: "#\(row.number) \(row.title)")
+                        .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
+                        .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Text(verbatim: row.detail)
+                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Spacer(minLength: 6)
+                HStack(spacing: 4) {
+                    if row.hasUnreadActivity {
+                        Circle().fill(DS.Colors.accent).frame(width: 6, height: 6).accessibilityHidden(true)
+                    }
+                    Image(systemName: row.status.symbol)
+                        .pickyFont(size: 11, weight: .medium)
+                        .foregroundColor(color(row.status.tone))
+                        .accessibilityHidden(true)
+                    Text(verbatim: row.status.text)
+                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                }
+                .fixedSize()
+            }
+            .padding(.horizontal, DS.Spacing.space3)
+            .padding(.vertical, DS.Spacing.space2)
+            .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(PickyHubTheme.Colors.canvas))
+            .overlay(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).stroke(PickyHubTheme.Colors.borderSoft, lineWidth: 1))
+            .contentShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(L10n.t("hub.github.followed.row.accessibility", Int64(row.number), row.title, row.detail, row.status.text))
+        .accessibilityHint(L10n.t("hub.github.followed.row.hint"))
+    }
+
+    private func color(_ tone: PickyHubGithubFollowedRow.Tone) -> Color {
+        switch tone {
+        case .neutral: PickyHubTheme.Colors.textTertiary
+        case .warning: PickyHubTheme.Colors.warning
+        case .success: PickyHubTheme.Colors.success
+        }
     }
 
     private var actions: some View {

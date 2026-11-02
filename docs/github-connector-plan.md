@@ -400,3 +400,25 @@ HUD 쪽은 같은 폴더의 `GitHubPullRequestHUDMockup.swift`로 렌더한다(`
 데몬과 Host 사이에는 `githubRequests` 능력, `githubRequested`/`completeGithubRequest`, Host가 보내는 `recordSystemNote { sessionId, text }`(소유 데몬이 대화에 시스템 줄을 남기고 턴은 시작하지 않는다)를 더했다. 앱은 이 셋을 쓰지 않는다.
 
 **알려진 한계.** Pickle이 `gh`로 쓴 코멘트의 id를 런타임이 기록하는 일은 하지 않았다(표와 조회 함수는 있다). 자기 글 걸러내기는 시간 창이 맡는다. 이 계정이 볼 수 없게 된 PR은 마지막 값을 유지하고 5분마다 다시 시도하며, 행에 표시하지 않는다. 대화 목록은 100개까지 읽고 다음 쪽은 읽지 않는다. 시스템 줄과 넘기는 메시지는 영어 문장이다.
+
+### 11.4 단계 D: HUD 칩과 팝오버 (Swift)
+
+단계 C는 통합 카드(`Picky/Hub/Plugins/PickyHubGithubCard*.swift`, `PickyGithubConnectorStore`)였다. 단계 D는 Host의 따라가기(11.3)를 앱의 칩, 팝오버, 독, 카드 목록으로 옮긴다. 앱은 여전히 `gh`와 git을 실행하지 않는다.
+
+- **프로토콜.** `Picky/Protocol/PickyGithubPullRequestProtocol.swift`가 11.3의 이벤트 셋(`githubPullRequestsUpdated`, `githubPullRequestDetail`, `githubActionResult`)과 여덟 명령의 빌더를 가진다. `contracts/github-protocol/`의 모든 고정 파일을 `PickyGithubPullRequestProtocolContractTests`가 읽고, 앱이 만드는 명령이 고정 파일과 같은 바이트인지 비교한다. 알 수 없는 열거 값(새 `mergeStateStatus` 등)은 그림 전체를 깨지 않고 `unknown`과 `undecided` 같은 안전한 값으로 읽는다. 명령 봉투의 `kind`와 `mode`는 `clearQueue`, `setGlobalModelScope`와 같은 칸을 쓰므로 `PickyCommandKind`, `PickyCommandMode`가 두 어휘를 함께 담는다(전송 철자는 그대로다). 팝오버 명령의 id는 `github-pr-cmd-` 머리말을 써서 카드의 오류와 섞이지 않는다.
+- **저장소.** `PickyGithubPullRequestStore`는 Pickle마다 관찰 가능한 모델 하나(`PickyGithubSessionModel`)를 둔다. 칩, 독 행, 팝오버는 자기 Pickle의 모델만 읽으므로 다른 Pickle의 리뷰가 맥락 줄을 다시 그리지 않는다(`docs/perf-profiling.md`의 맥락 줄 계약). 앱은 독이 보여 주는 Pickle의 id를 300ms 묶어 `githubTrackSessions`로 보내고, 재연결하면 다시 보낸다. 팝오버를 열고 닫을 때 `githubPullRequestDetail { open }`을 보낸다. 동작 버튼은 응답(`githubActionResult`)이 올 때까지 "하고 있어요" 상태이고, 같은 버튼을 두 번 눌러도 한 번만 나간다.
+- **칩.** `pullRequestBadge`를 대신한다(`PickyGithubPullRequestChipView`). 번호는 PR 상태 색, 열림·초안이면 리뷰 아이콘, 해결 안 된 대화 수, CI 표시가 붙는다. 모양과 여백은 이전 배지와 같다. 새 활동 점은 카드의 "PR 따라가기"가 켜져 있고 활동이 있을 때만 찍힌다. 요약이 없으면 지금의 Host 브랜치 조회가 번호와 상태만 있는 칩(누르면 GitHub)으로 남는다. 사용자가 연결을 끊은 PR은 이 조회가 다시 가져와도 칩이 되지 않는다.
+- **팝오버.** `PickyGithubPopoverPresentation`(순수)이 어떤 상자, 어떤 버튼, 어떤 문장인지 정하고 `PickyGithubPopoverContent`가 그린다. `pickyInstantPopover`로 열린다. 결정은 다음과 같다.
+  - 병합 방식은 저장소의 기본값을 따르되 허용되지 않았으면 허용된 첫 방식이다. "병합 후 원격 브랜치 삭제"의 기본값은 `deleteBranchOnMerge`다. 확인 상자는 보던 커밋(7자리)을 말하고, 그 커밋이 `headSha`로 간다.
+  - 자동 병합 켜기는 같은 확인 상자를 거치고, 방식은 기본 방식이다(삭제 옵션은 명령에 없어 두지 않았다). 끄기는 확인 없이 바로 보낸다. 브랜치 최신화는 병합 커밋 방식이 바로 나가고, 리베이스만 메뉴에서 고르면 확인을 묻는다.
+  - 병합이 실패하면 gh의 문장을 그대로 보여 준다. "head 커밋이 바뀌었다"는 문장만 계획서의 문구로 바꾼다. 병합 버튼은 보조로 내려간다.
+  - 쓰기 권한이 없으면 병합, 자동 병합, 최신화, 다시 요청을 숨긴다. `UNKNOWN`이면 병합 문장과 버튼을 뺀다. `DIRTY`와 `DRAFT`는 비활성 병합 버튼만 둔다.
+  - "나중에"는 팝오버의 상자만 접는다. 앱을 다시 시작하면 다시 보인다(저장하지 않는다). CI 5번 실패로 Host가 멈춘 경우와 자동관리가 멈춘 경우는 자동관리가 켜져 있어도 "Pickle에게 맡기기"를 보여 준다. 자동관리가 켜져 있고 Pickle이 아직 받지 않았으면 "Pickle에게 곧 알려요."를 쓴다.
+  - 자동관리 스위치는 통합 카드의 스위치가 꺼졌을 때(통합 열기 링크, `picky://hub/integrations`)와 병합·닫힘 뒤에 잠긴다.
+- **연결 끊기.** Host에 바로 보내고, 보관 되돌리기와 같은 토스트(`PickyHUDArchiveUndoToast`의 새 종류)가 6초 동안 "되돌리기"를 준다. 맥락 상세의 링크 목록에는 끊은 PR이 "다시 연결"과 함께 남는다. 토스트는 포인터가 있는 화면에 뜬다.
+- **독.** 독 행의 끝에 같은 파란 점을 찍는다(읽지 않은 완료 점과 따로, 둘 다 있으면 둘 다 보인다. 좁은 독에서는 아이콘 배지 자리에서 완료 점 다음, 주의 점 앞이다).
+- **통합 카드.** 따라가는 PR 목록(Pickle 이름, 상태 한 줄, 행을 누르면 그 Pickle)을 채웠다. 스위치가 꺼져 있으면 목록을 숨긴다. 이 Mac에 없는 Pickle의 PR은 올리지 않는다.
+- **메인 에이전트.** 사용자 안내서 도구(`read_picky_user_guide`)의 딥링크 규칙에 "GitHub(또는 Notion, Google Workspace)를 연결해 달라고 하면 `picky://hub/integrations`를 가리키고 로그인을 직접 진행하지 않는다"를 더하고, 그 경로의 설명(`PICKY_DEEP_LINK_ROUTES`)에 GitHub를 적었다. 모델에는 경로만 보이므로 규칙 문장이 실제로 일한다.
+- **검증.** 순수 정책(칩 기호, 활동 상자 모드, 병합 영역, 권한, 실패 문구), 저장소(그림 교체 규칙, 명령, 동작 상태), 프로토콜 고정 파일을 Swift Testing으로 확인한다. 렌더 갤러리(`PickyGithubPullRequestRenderGalleryTests`, 출력 경로를 요청 파일에 쓸 때만 파일을 만든다)가 production 맥락 줄 위의 칩 여섯 상태와 팝오버 열네 상태를 다크·라이트로 그린다.
+
+**알려진 한계.** 4.6의 "Pickle의 gh 인증 오류 아래 연결하기 버튼"은 하지 않았다(도구 결과를 렌더하는 쪽에 판별 훅이 없다). 계정이 바뀌어 볼 수 없는 PR 행의 "볼 수 없어요" 표시는 Host가 값을 주지 않아 없다. 갤러리는 정적 그림이라 네이티브 팝오버의 위치, 메뉴 펼침, hover, 키보드 포커스는 확인하지 않았다. 팝오버 안의 병합 방식 메뉴(`Menu`)는 실제 앱에서 한 번 눌러 봐야 한다.

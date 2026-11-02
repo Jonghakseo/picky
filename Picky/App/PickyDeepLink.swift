@@ -89,6 +89,9 @@ struct PickyDeepLink: Equatable {
     /// Connected accounts (Pi sign-ins) at the top of Hub settings' Accounts and agents group.
     static let connectedAccountsURL = URL(string: "picky://settings/accounts")!
 
+    /// Hub > Integrations, where the GitHub card is (the popover of a Pickle whose "PR 따라가기" switch is off links here).
+    static let integrationsURL = URL(string: "picky://hub/integrations")!
+
     private static let inboxIDAllowed = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))
 
     /// `picky://inbox/<id>`, the link that opens the inbox page with this item selected.

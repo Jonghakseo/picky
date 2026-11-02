@@ -42,6 +42,8 @@ struct PickyHubDependencies {
     var inbox = PickyInboxStore(environment: .inert)
     /// The Host's GitHub connector state for the Integrations card. The default has no connection (unit tests, renders).
     var github = PickyGithubConnectorStore(environment: .inert)
+    /// The pull requests the Host follows, for the card's list of followed PRs. The default has no connection.
+    var githubPullRequests = PickyGithubPullRequestStore(environment: .inert)
     /// The unsent conversation message. Held here so it survives setup replacing the page.
     let conversationDraft = PickyHubConversationDraftStore()
 

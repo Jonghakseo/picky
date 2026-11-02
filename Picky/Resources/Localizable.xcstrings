@@ -51481,6 +51481,125 @@
           }
         }
       }
+    },
+    "hub.updateStatus.lastChecked" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last checked %1$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "최근 확인 · %1$@"
+          }
+        }
+      },
+      "comment" : "Settings > Updates, beside Check for updates. %1$@ is the time (or date and time) of the last update check."
+    },
+    "hub.updateStatus.upToDate" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up to date · %1$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "최신 버전을 사용 중이에요 · %1$@"
+          }
+        }
+      },
+      "comment" : "Settings > Updates, after a check found nothing newer. %1$@ is the installed Picky version."
+    },
+    "hub.updateStatus.checkFailed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't check for updates"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "업데이트를 확인하지 못했어요"
+          }
+        }
+      },
+      "comment" : "Settings > Updates, after a check failed. The button beside it reads Try again."
+    },
+    "hub.updateStatus.available" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ is available"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 업데이트가 있어요"
+          }
+        }
+      },
+      "comment" : "Settings > Updates, after a check found a newer version. %1$@ is that version."
+    },
+    "hub.sidebar.update.upToDate" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up to date"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "최신 버전이에요"
+          }
+        }
+      },
+      "comment" : "Hub sidebar update button label, shown briefly after a check found nothing newer."
+    },
+    "hub.sidebar.update.checkFailed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check failed · Try again"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "확인 실패 · 다시 시도"
+          }
+        }
+      },
+      "comment" : "Hub sidebar update button label after a check failed. Pressing it checks again."
+    },
+    "hub.sidebar.update.updateFailed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update failed · Try again"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "업데이트 실패 · 다시 시도"
+          }
+        }
+      },
+      "comment" : "Hub sidebar update button label after downloading or preparing an update failed. Pressing it tries again."
     }
   },
   "version": "1.0"

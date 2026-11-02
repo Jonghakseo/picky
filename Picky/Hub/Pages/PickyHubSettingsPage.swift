@@ -642,8 +642,8 @@ private struct PickyHubGeneralControls: View {
                     ))
                     .labelsHidden().toggleStyle(.switch).tint(PickyHubTheme.Colors.action)
                 }
-                PickyHubSettingsRow(title: "hub.settings.checkUpdates", detail: "hub.settings.checkUpdates.detail", showsDivider: false) {
-                    PickyHubButton(title: updaterController.updateButtonTitleKey, role: .secondary, isEnabled: updaterController.canRunUpdateButtonAction, action: updaterController.runUpdateButtonAction)
+                PickyHubSettingsRow(title: "hub.settings.checkUpdates", detail: "hub.settings.checkUpdates.detail", controlMaxWidth: 420, showsDivider: false) {
+                    PickyHubUpdateCheckControl(updaterController: updaterController)
                 }
             }
         }

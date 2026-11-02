@@ -102,6 +102,40 @@ struct PickyDashboardUpdateStateTests {
         #expect(requested.card == nil)
     }
 
+    /// Settings and the sidebar report a check where it was started, and a
+    /// failed check must not read as a failed install.
+    @Test func checkResultIsReportedBesideTheButtonsOutsideTheDashboard() {
+        let lastCheck = Date(timeIntervalSince1970: 1_793_579_000)
+        var state = PickyDashboardUpdateState()
+        #expect(PickyUpdateCheckStatus.make(state: state, lastCheckDate: nil) == nil)
+        #expect(PickyUpdateCheckStatus.make(state: state, lastCheckDate: lastCheck) == .lastChecked(lastCheck))
+
+        state.checkStarted()
+        #expect(PickyUpdateCheckStatus.make(state: state, lastCheckDate: lastCheck) == .checking)
+        state.noUpdateFound(userInitiated: true)
+        #expect(PickyUpdateCheckStatus.make(state: state, lastCheckDate: lastCheck) == .upToDate)
+        // The short notice ends; Settings keeps saying when it last checked.
+        state.clearUpToDateNotice()
+        #expect(PickyUpdateCheckStatus.make(state: state, lastCheckDate: lastCheck) == .lastChecked(lastCheck))
+
+        state.checkStarted()
+        state.updateFailed(version: nil)
+        let checkFailed = PickyUpdateCheckStatus.make(state: state, lastCheckDate: lastCheck)
+        #expect(checkFailed == .checkFailed)
+        #expect(checkFailed?.sidebarTitleKey == "hub.sidebar.update.checkFailed")
+
+        state.checkStarted()
+        state.updateAvailable(version: "0.9.0", releaseNotesURL: nil)
+        #expect(PickyUpdateCheckStatus.make(state: state, lastCheckDate: lastCheck) == .available(version: "0.9.0"))
+        state.downloadStarted(version: "0.9.0", releaseNotesURL: nil)
+        state.updateFailed(version: "0.9.0")
+        #expect(PickyUpdateCheckStatus.make(state: state, lastCheckDate: lastCheck) == .updateFailed)
+
+        // "Later" hides the failure, and the status falls back with the card.
+        state.dismiss()
+        #expect(PickyUpdateCheckStatus.make(state: state, lastCheckDate: lastCheck) == .lastChecked(lastCheck))
+    }
+
     @Test func checkResultsNeverReplaceAnUpdateBeingInstalled() {
         var state = PickyDashboardUpdateState()
         state.downloadStarted(version: "0.9.1", releaseNotesURL: nil)

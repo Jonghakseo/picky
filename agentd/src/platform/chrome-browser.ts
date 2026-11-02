@@ -23,7 +23,7 @@ export function defaultChromeLocalStatePath(input: PlatformDirectoryInput = {}):
 
 /**
  * The command that opens `url` in Google Chrome, starting it when it is not running, or undefined where Picky has
- * no verified way yet. On macOS, `open -b` hands chrome:// URLs to Chrome (checked with Chrome 151, 2026-11).
+ * no verified way yet. On macOS, `open -b` hands chrome:// URLs to Chrome (checked with Chrome 156, 2026-11).
  */
 export function openInChromeCommand(url: string, platform: NodeJS.Platform = process.platform): { command: string; args: string[] } | undefined {
   if (platform === "darwin") return { command: "/usr/bin/open", args: ["-b", "com.google.Chrome", url] };

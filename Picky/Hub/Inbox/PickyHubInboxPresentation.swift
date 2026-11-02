@@ -105,17 +105,29 @@ enum PickyHubInboxPresentation {
 
     // MARK: - Reminding again
 
-    /// The composer's timed presets ("in 15 minutes", "in 1 hour", "tomorrow at 10:00", "Custom time"), without its
-    /// "after this reply" row, which means nothing for an inbox item.
+    /// Presets spaced for mail, which comes back far less often than a message is scheduled: tomorrow, three days, and a
+    /// week from now at the current time, each with its date and time, then the composer's "Custom time".
+    static let reminderPresetDays = [1, 3, 7]
+
     static func reminderOptions(
         now: Date = Date(),
         calendar: Calendar = .current,
         locale: Locale = LocaleManager.nonisolatedEffectiveLocale
     ) -> [PickySendTimingOption] {
-        PickySendTimingPolicy.options(
-            now: now, canSendAfterCurrentReply: false, isPluginInstalled: true, calendar: calendar, locale: locale
-        )
-        .filter { $0.timing != .afterCurrentReply }
+        // Whole minutes, so the row's time is the time it arrives.
+        let start = Date(timeIntervalSinceReferenceDate: (now.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60)
+        let titles = ["hub.inbox.remind.tomorrowSameTime", "hub.inbox.remind.inThreeDays", "hub.inbox.remind.inOneWeek"]
+        var options: [PickySendTimingOption] = zip(reminderPresetDays, titles).compactMap { days, title in
+            guard let date = calendar.date(byAdding: .day, value: days, to: start) else { return nil }
+            return PickySendTimingOption(
+                timing: .at(date),
+                title: L10n.t(title),
+                detail: PickyScheduledMessagesPresentation.absoluteDetail(for: date, now: now, calendar: calendar, locale: locale),
+                isEnabled: true
+            )
+        }
+        options.append(PickySendTimingOption(timing: .custom, title: L10n.t("hud.composer.sendTiming.custom"), detail: nil, isEnabled: true))
+        return options
     }
 
     /// The arrival time a picked row stands for, measured when it is picked; nil for rows that pick no time.

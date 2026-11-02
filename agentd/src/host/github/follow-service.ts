@@ -15,10 +15,10 @@ import {
   withAutoManage,
   type PickleRunInfo,
 } from "./pr-activity-policy.js";
-import { checkAction, ghArguments, ghFailureMessage, PrActionRefusal, readAction, systemNote, type PrActionRequest } from "./pr-actions.js";
+import { branchDeletionPlan, checkAction, ghArguments, ghFailureMessage, isBranchAlreadyGone, PrActionRefusal, readAction, systemNote, type PrActionRequest } from "./pr-actions.js";
 import { buildHandOffMessage, type HandOffMode } from "./pr-handoff-message.js";
 import { buildStatusQuery, DETAIL_QUERY, DETAIL_THREAD_LIMIT, MAX_BATCH, parseDetail, parseStatusBatch, splitRepo } from "./pr-status-query.js";
-import { buildSummary } from "./pr-summary.js";
+import { buildSummary, buildUnreadableSummary } from "./pr-summary.js";
 import { prKey, type PrRef, type PrState, type PullRequestDetail, type PullRequestStatus } from "./pr-types.js";
 import type { GithubActionResultEvent, GithubConnectorSnapshot, GithubPullRequestDetailEvent, GithubPullRequestsUpdatedEvent, GithubSessionPullRequests } from "./protocol.js";
 import { cadenceFor, type HeaderMap, type Throttle, type WatchCadence } from "./rate-limit-policy.js";
@@ -576,7 +576,7 @@ export class GithubFollowService {
       this.readFailed(group, new Error(read.errors?.[0]?.message ?? `GitHub answered ${read.status} without data.`));
       return false;
     }
-    const { statuses, missing, unseen } = parseStatusBatch(read.data, aliases);
+    const { statuses, missing, unseen } = parseStatusBatch(read.data, aliases, read.errors);
     for (const record of group) {
       const status = statuses.get(prKey(record));
       if (status) await this.applyStatus(record, status, cadence);
@@ -618,8 +618,10 @@ export class GithubFollowService {
     const record = this.deps.store.getFollowed(read) ?? read;
     const key = prKey(record);
     const watch = this.deps.watchStore.read();
-    const { record: next, changed } = observe(record, status, { nowMs, watchLogin: watch.login, prAuthorLogin: status.authorLogin, watching: watch.enabled });
     const before = JSON.stringify(record);
+    const observed = observe(record, status, { nowMs, watchLogin: watch.login, prAuthorLogin: status.authorLogin, watching: watch.enabled });
+    const { changed } = observed;
+    const next = { ...observed.record, lastTitle: status.title, lastUrl: status.url };
     if (changed || JSON.stringify(next) !== before) this.deps.store.saveFollowed(next);
     this.statuses.set(key, { status, checkedAtMs: nowMs });
     this.unreadable.delete(key);
@@ -794,10 +796,11 @@ export class GithubFollowService {
     const record = this.requireFollowed(sessionId, ref);
     const reply = (ok: boolean, text?: string): ActionReply => ({ sessionId, repo: record.repo, number: record.number, kind: request.kind, ok, ...(text === undefined ? {} : { message: text }) });
     if (this.unreadable.has(prKey(record))) return reply(false, "The active GitHub account cannot see this pull request.");
+    const known = this.statuses.get(prKey(record))?.status;
     let action;
     try {
       action = readAction(request);
-      checkAction(action, this.statuses.get(prKey(record))?.status);
+      checkAction(action, known);
     } catch (error) {
       if (error instanceof PrActionRefusal) return reply(false, error.message);
       throw error;
@@ -812,12 +815,26 @@ export class GithubFollowService {
       if (isGhRateLimitOutput(`${output.stderr}\n${output.stdout}`)) this.deps.queue.noteExternalLimit({});
       return reply(false, ghFailureMessage(output));
     }
-    await this.deps.note(sessionId, systemNote(action, record.number)).catch((error: unknown) => this.log("github action note failed", { sessionId, error: message(error) }));
+    // The merge went through. Only then does the remote head branch go, and only that: the Pickle's local branch and checkout stay.
+    // A branch left standing is not a failed merge: `ok` stays true and `message` is the reason, for the popover to show beside "merged".
+    let branchDeleted = false;
+    let branchNote: string | undefined;
+    if (action.kind === "merge" && action.deleteBranch) {
+      const plan = branchDeletionPlan(record.repo, known);
+      if (plan.kind === "skip") {
+        branchNote = plan.reason;
+      } else {
+        const deletion = await this.deps.queue.write(() => this.deps.runGh(cwd, plan.args));
+        if (deletion.exitCode === 0 || isBranchAlreadyGone(deletion)) branchDeleted = true;
+        else branchNote = ghFailureMessage(deletion);
+      }
+    }
+    await this.deps.note(sessionId, systemNote(action, record.number, branchDeleted)).catch((error: unknown) => this.log("github action note failed", { sessionId, error: message(error) }));
     // The PR changed: read it again now so the popover shows the result.
     this.dueAtMs.set(prKey(record), 0);
     await this.readBatches([record], "user", cadenceFor(this.deps.queue.throttle().mode)).catch(() => false);
     this.flush();
-    return reply(true);
+    return reply(true, branchNote);
   }
 
   // MARK: Pickle tools
@@ -890,7 +907,10 @@ export class GithubFollowService {
       .filter((record) => record.sessionId === sessionId)
       .flatMap((record) => {
         const cached = this.statuses.get(prKey(record));
-        return cached ? [buildSummary(record, cached.status, cached.checkedAtMs, watching, this.unreadable.has(prKey(record)))] : [];
+        const unreadable = this.unreadable.has(prKey(record));
+        if (cached) return [buildSummary(record, cached.status, cached.checkedAtMs, watching, unreadable)];
+        // Nothing read in this run (the Host restarted) and the account cannot see it: the row stays, from what the record kept.
+        return unreadable ? [buildUnreadableSummary(record, this.now())] : [];
       });
     const unlinked = this.deps.store.listUnlinked(sessionId).map((entry) => ({
       repo: entry.repo,

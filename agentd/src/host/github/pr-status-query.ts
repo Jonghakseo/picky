@@ -42,7 +42,7 @@ fragment RepoFields on Repository {
   autoMergeAllowed mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed viewerDefaultMergeMethod deleteBranchOnMerge viewerPermission
 }
 fragment PrFields on PullRequest {
-  number state isDraft title url author { login } headRefOid headRefName baseRefName reviewDecision mergeStateStatus
+  number state isDraft title url author { login } headRefOid headRefName baseRefName isCrossRepository reviewDecision mergeStateStatus
   autoMergeRequest { enabledBy { login } }
   latestReviews(first: ${LATEST_REVIEWS}) { nodes { state author { login __typename } commit { oid } } }
   reviews(last: ${RECENT_EVENTS}) { nodes { databaseId state submittedAt author { login __typename } } }
@@ -86,7 +86,13 @@ export interface StatusBatchResult {
   unseen: PrRef[];
 }
 
-export function parseStatusBatch(data: unknown, aliases: ReadonlyArray<{ alias: string; ref: PrRef }>): StatusBatchResult {
+/**
+ * `errors` are the answer's GraphQL errors. A `null` alias means "this account cannot see it" only when every error is NOT_FOUND (or
+ * there is none): with an INTERNAL, SERVICE_UNAVAILABLE, FORBIDDEN (SAML), or timeout error beside it, the null may be that failure, so
+ * the pull request stays readable and the next round asks again.
+ */
+export function parseStatusBatch(data: unknown, aliases: ReadonlyArray<{ alias: string; ref: PrRef }>, errors?: ReadonlyArray<{ type?: string }>): StatusBatchResult {
+  const onlyNotFound = (errors ?? []).every((error) => error.type === "NOT_FOUND");
   const statuses = new Map<string, PullRequestStatus>();
   const missing: PrRef[] = [];
   const unseen: PrRef[] = [];
@@ -99,7 +105,7 @@ export function parseStatusBatch(data: unknown, aliases: ReadonlyArray<{ alias: 
       continue;
     }
     missing.push(ref);
-    if (root !== undefined && (root[alias] === null || (repository !== undefined && repository.pullRequest === null))) unseen.push(ref);
+    if (onlyNotFound && root !== undefined && (root[alias] === null || (repository !== undefined && repository.pullRequest === null))) unseen.push(ref);
   }
   return { statuses, missing, unseen };
 }
@@ -130,6 +136,8 @@ function readStatus(ref: PrRef, repository: Record<string, unknown>): PullReques
     isDraft: pr.isDraft === true,
     headRef: asString(pr.headRefName) ?? "",
     baseRef: asString(pr.baseRefName) ?? "",
+    // Unknown counts as a fork: the Host then leaves the head branch alone after a merge.
+    isCrossRepository: pr.isCrossRepository !== false,
     headSha,
     ...(authorLogin ? { authorLogin } : {}),
     reviewDecision: readDecision(asString(pr.reviewDecision)),

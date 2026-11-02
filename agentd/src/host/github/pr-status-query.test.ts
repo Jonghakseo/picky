@@ -55,6 +55,19 @@ describe("reading the answer", () => {
     expect(status.threads).toEqual({ unresolved: 1, total: 80 });
   });
 
+  it("counts a null alias as unseen only when GitHub reports nothing but NOT_FOUND beside it", () => {
+    const data = { p0: repository(), p1: null };
+    const lost = { repo: "o/r", number: 2 };
+    expect(parseStatusBatch(data, aliases).unseen).toEqual([lost]);
+    expect(parseStatusBatch(data, aliases, [{ type: "NOT_FOUND" }]).unseen).toEqual([lost]);
+    for (const type of ["INTERNAL", "SERVICE_UNAVAILABLE", "FORBIDDEN", undefined]) {
+      const result = parseStatusBatch(data, aliases, [{ type: "NOT_FOUND" }, { type }]);
+      // Still missing, so the next round asks again, but not shown as a pull request this account cannot see.
+      expect(result.missing, String(type)).toEqual([lost]);
+      expect(result.unseen, String(type)).toEqual([]);
+    }
+  });
+
   it("summarizes CI from the jobs it was given and the count GitHub reports", () => {
     const status = parseStatusBatch({ p0: repository() }, aliases).statuses.get("o/r#1")!;
     expect(status.ci).toEqual({ state: "failing", total: 60, passed: 1, failing: 1, running: 1 });

@@ -55,6 +55,9 @@ export interface FollowedPrRecord extends PrRef {
   sameJobFailCount: number;
   autoManagePaused: boolean;
   activity?: StoredActivity;
+  /** The title and address last read from GitHub: what a PR this account cannot see is still drawn with, also after a restart. */
+  lastTitle?: string;
+  lastUrl?: string;
   /** Reviews and comments up to this time are accounted for. */
   cursorAtMs: number;
   followedAtMs: number;
@@ -156,6 +159,8 @@ interface FollowedRow {
   activity: string | null;
   cursor_at: number;
   followed_at: number;
+  last_title: string | null;
+  last_url: string | null;
 }
 
 export class SqliteGithubFollowStore implements GithubFollowStore {
@@ -175,8 +180,8 @@ export class SqliteGithubFollowStore implements GithubFollowStore {
       .prepare(
         `INSERT OR REPLACE INTO github_followed_pr
           (repo, number, session_id, origin, branch, auto_manage, response_mode, state, follow_until, last_seen_at, last_wake_at,
-           handoffs_24h, handed_ci_head, same_job_name, same_job_fail_count, auto_manage_paused, activity, cursor_at, followed_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           handoffs_24h, handed_ci_head, same_job_name, same_job_fail_count, auto_manage_paused, activity, cursor_at, followed_at, last_title, last_url)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         record.repo,
@@ -198,6 +203,8 @@ export class SqliteGithubFollowStore implements GithubFollowStore {
         record.activity ? JSON.stringify(record.activity) : null,
         record.cursorAtMs,
         record.followedAtMs,
+        record.lastTitle ?? null,
+        record.lastUrl ?? null,
       );
   }
 
@@ -253,6 +260,8 @@ function fromRow(row: FollowedRow): FollowedPrRecord {
     sameJobFailCount: row.same_job_fail_count,
     autoManagePaused: row.auto_manage_paused !== 0,
     ...parseActivity(row.activity),
+    ...(row.last_title === null ? {} : { lastTitle: row.last_title }),
+    ...(row.last_url === null ? {} : { lastUrl: row.last_url }),
     cursorAtMs: row.cursor_at,
     followedAtMs: row.followed_at,
   };

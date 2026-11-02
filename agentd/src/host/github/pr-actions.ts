@@ -79,7 +79,7 @@ export function ghArguments(action: PrAction, repo: string, number: number): str
   const target = ["--repo", repo];
   switch (action.kind) {
     case "merge":
-      return ["pr", "merge", String(number), ...target, `--${action.method}`, "--match-head-commit", action.headSha, ...(action.deleteBranch ? ["--delete-branch"] : [])];
+      return ["pr", "merge", String(number), ...target, `--${action.method}`, "--match-head-commit", action.headSha];
     case "enableAutoMerge":
       return ["pr", "merge", String(number), ...target, "--auto", `--${action.method}`, "--match-head-commit", action.headSha];
     case "disableAutoMerge":
@@ -92,12 +92,39 @@ export function ghArguments(action: PrAction, repo: string, number: number): str
 }
 
 /**
+ * What a merge's "delete the remote branch" does after the merge went through. It is not `gh pr merge --delete-branch`: that also
+ * deletes the local branch and switches the Pickle's checkout. Only the remote head branch goes, and only when it lives in the
+ * repository the pull request merges into. A branch name that is not plain is left alone, like the other inputs.
+ */
+export type BranchDeletionPlan = { kind: "delete"; args: string[] } | { kind: "skip"; reason: string };
+
+export function branchDeletionPlan(repo: string, status: PullRequestStatus | undefined): BranchDeletionPlan {
+  if (!status) return { kind: "skip", reason: "The head branch is not known." };
+  if (status.isCrossRepository) return { kind: "skip", reason: "The head branch is in a fork." };
+  if (!splitRepo(repo) || !isPlainBranchName(status.headRef)) return { kind: "skip", reason: "The head branch name has characters Picky does not delete by itself." };
+  if (status.headRef === status.baseRef) return { kind: "skip", reason: "The head branch is the base branch." };
+  return { kind: "delete", args: ["api", "-X", "DELETE", `repos/${repo}/git/refs/heads/${status.headRef}`] };
+}
+
+/** Letters, digits, and `. _ - /` in segments that are not empty, hidden, or `..`; no `.lock` ending. Enough for the usual branch names. */
+export function isPlainBranchName(name: string): boolean {
+  if (name.length === 0 || name.length > 200 || !/^[A-Za-z0-9._/-]+$/.test(name)) return false;
+  if (name.endsWith(".lock") || name.endsWith("/") || name.includes("..")) return false;
+  return name.split("/").every((segment) => segment !== "" && !segment.startsWith(".") && !segment.startsWith("-"));
+}
+
+/** `gh api` says so when the branch is already gone (GitHub deletes it itself when the repository is set to): that is the wanted result. */
+export function isBranchAlreadyGone(output: { stderr: string; stdout: string }): boolean {
+  return /reference does not exist|HTTP 404|Not Found/i.test(`${output.stderr}\n${output.stdout}`);
+}
+
+/**
  * The line left in the Pickle's conversation after the action worked. It is not a turn: it tells the Pickle, the next time it reads,
  * that the remote changed under it.
  */
-export function systemNote(action: PrAction, number: number): string {
+export function systemNote(action: PrAction, number: number, remoteBranchDeleted = false): string {
   switch (action.kind) {
-    case "merge": return `The user merged PR #${number} (${action.method}).${action.deleteBranch ? " The remote branch was deleted." : ""}`;
+    case "merge": return `The user merged PR #${number} (${action.method}).${remoteBranchDeleted ? " The remote branch was deleted; the local branch in this folder was left as is." : ""}`;
     case "enableAutoMerge": return `The user turned on auto-merge for PR #${number} (${action.method}).`;
     case "disableAutoMerge": return `The user turned off auto-merge for PR #${number}.`;
     case "updateBranch": return `The user updated PR #${number}'s branch from its base${action.rebase ? " (rebase)" : ""}. Your local branch is behind it: pull before you commit.`;

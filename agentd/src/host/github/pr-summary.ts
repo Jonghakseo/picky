@@ -55,3 +55,38 @@ function activityOf(activity: StoredActivity): GithubActivity {
     handling: activity.handling,
   };
 }
+
+/**
+ * A PR this account cannot see, with nothing read of it in this run (the Host restarted): drawn from what the follow record kept,
+ * so its Hub row and popover say "볼 수 없어요" instead of vanishing. Everything GitHub would have said is left empty.
+ */
+export function buildUnreadableSummary(record: FollowedPrRecord, checkedAtMs: number): GithubPullRequestSummary {
+  return {
+    repo: record.repo,
+    number: record.number,
+    title: record.lastTitle ?? "",
+    url: record.lastUrl ?? `https://github.com/${record.repo}/pull/${record.number}`,
+    state: record.state,
+    isDraft: false,
+    headRef: "",
+    baseRef: "",
+    headSha: "",
+    reviewDecision: "none",
+    reviewers: [],
+    requestedReviewers: [],
+    threads: { unresolved: 0, total: 0 },
+    ci: { state: "none", total: 0, passed: 0, failing: 0, running: 0 },
+    mergeStateStatus: "UNKNOWN",
+    autoMerge: null,
+    repository: { mergeMethods: [], defaultMergeMethod: "merge", deleteBranchOnMerge: false, autoMergeAllowed: false },
+    viewerCanWrite: false,
+    origin: record.origin,
+    autoManage: record.autoManage,
+    responseMode: record.responseMode,
+    autoManagePaused: record.autoManagePaused,
+    ...(record.followUntilMs === undefined ? {} : { followUntil: new Date(record.followUntilMs).toISOString() }),
+    activity: null,
+    checkedAt: new Date(checkedAtMs).toISOString(),
+    unreadable: true,
+  };
+}

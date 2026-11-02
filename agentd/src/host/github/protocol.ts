@@ -332,7 +332,11 @@ export const GithubPullRequestDetailEventSchema = EventBaseSchema.extend({
 });
 export type GithubPullRequestDetailEvent = z.infer<typeof GithubPullRequestDetailEventSchema>;
 
-/** The answer to `githubAction`. On failure `message` is `gh`'s own reason (or the Host's refusal), for the popover's failure box. */
+/**
+ * The answer to `githubAction`. On failure `message` is `gh`'s own reason (or the Host's refusal), for the popover's failure box. A
+ * merge that went through but left the remote head branch standing (a fork, an odd name, `gh` refused) is `ok: true` with the reason
+ * in `message`.
+ */
 export const GithubActionResultEventSchema = EventBaseSchema.extend({
   type: z.literal("githubActionResult"),
   commandId: z.string(),

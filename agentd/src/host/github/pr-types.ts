@@ -79,6 +79,8 @@ export interface PullRequestStatus extends PrRef {
   isDraft: boolean;
   headRef: string;
   baseRef: string;
+  /** The head branch lives in another repository (a fork), or GitHub did not say. */
+  isCrossRepository: boolean;
   headSha: string;
   /** Who opened the PR, when GitHub says. Their own comments are never news to a Pickle that pushes as them. */
   authorLogin?: string;

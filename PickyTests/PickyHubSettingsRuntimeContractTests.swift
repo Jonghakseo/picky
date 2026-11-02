@@ -65,7 +65,7 @@ struct PickyHubSettingsRuntimeContractTests {
         }
 
         func settingsScrollView() -> NSScrollView? {
-            scrollViews(in: host).first { ($0.documentView?.bounds.height ?? 0) > $0.contentView.bounds.height }
+            scrollablePageViews(in: host).first
         }
         try #require(await waitForHostAsync(host, timeout: 5) { settingsScrollView() != nil })
         let scrollView = try #require(settingsScrollView())
@@ -123,14 +123,8 @@ struct PickyHubSettingsRuntimeContractTests {
             fixture.removeTemporaryState()
         }
 
-        #expect(waitForHost(host) {
-            scrollViews(in: host).contains { scrollView in
-                (scrollView.documentView?.bounds.height ?? 0) > scrollView.contentView.bounds.height
-            }
-        })
-        let scrollView = try #require(scrollViews(in: host).first { scrollView in
-            (scrollView.documentView?.bounds.height ?? 0) > scrollView.contentView.bounds.height
-        })
+        #expect(waitForHost(host) { !scrollablePageViews(in: host).isEmpty })
+        let scrollView = try #require(scrollablePageViews(in: host).first)
         let documentView = try #require(scrollView.documentView)
         let initialOffset = scrollView.contentView.bounds.origin.y
         let maximumOffset = documentView.bounds.height - scrollView.contentView.bounds.height
@@ -328,6 +322,15 @@ struct PickyHubSettingsRuntimeContractTests {
 
     private func scrollViews(in view: NSView) -> [NSScrollView] {
         (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(scrollViews)
+    }
+
+    /// Scroll views of the page area that hold more than they show. The sidebar also scrolls once its rows outgrow the
+    /// window, so anything that starts inside the sidebar column is left out.
+    private func scrollablePageViews(in host: NSView) -> [NSScrollView] {
+        scrollViews(in: host).filter { scrollView in
+            scrollView.convert(scrollView.bounds, to: host).minX >= PickyHubTheme.Layout.sidebarWidth
+                && (scrollView.documentView?.bounds.height ?? 0) > scrollView.contentView.bounds.height
+        }
     }
 
     /// PNG for human review only; nothing asserts on it.

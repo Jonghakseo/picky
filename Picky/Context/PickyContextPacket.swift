@@ -26,6 +26,9 @@ struct PickyContextPacket: Codable, Equatable, Identifiable {
     let screenshots: [PickyScreenshotContext]
     let inkMarks: [PickyInkMarkContext]
     let warnings: [String]
+    /// The inbox item the user is answering, when the message was written from the inbox. Only the id and title travel:
+    /// the agent reads the body itself with its `inbox` tool.
+    let inboxItem: PickyInboxItemReference?
 
     init(
         id: String,
@@ -40,7 +43,8 @@ struct PickyContextPacket: Codable, Equatable, Identifiable {
         screenshots: [PickyScreenshotContext],
         inkMarks: [PickyInkMarkContext] = [],
         warnings: [String],
-        displayTranscript: String? = nil
+        displayTranscript: String? = nil,
+        inboxItem: PickyInboxItemReference? = nil
     ) {
         self.id = id
         self.source = source
@@ -55,10 +59,11 @@ struct PickyContextPacket: Codable, Equatable, Identifiable {
         self.screenshots = screenshots
         self.inkMarks = inkMarks
         self.warnings = warnings
+        self.inboxItem = inboxItem
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, source, capturedAt, transcript, displayTranscript, selectedText, cwd, activeApp, activeWindow, browser, screenshots, inkMarks, warnings
+        case id, source, capturedAt, transcript, displayTranscript, selectedText, cwd, activeApp, activeWindow, browser, screenshots, inkMarks, warnings, inboxItem
     }
 
     init(from decoder: Decoder) throws {
@@ -76,6 +81,7 @@ struct PickyContextPacket: Codable, Equatable, Identifiable {
         screenshots = try container.decodeIfPresent([PickyScreenshotContext].self, forKey: .screenshots) ?? []
         inkMarks = try container.decodeIfPresent([PickyInkMarkContext].self, forKey: .inkMarks) ?? []
         warnings = try container.decodeIfPresent([String].self, forKey: .warnings) ?? []
+        inboxItem = try container.decodeIfPresent(PickyInboxItemReference.self, forKey: .inboxItem)
     }
 
     /// Returns a copy with both `screenshots` and `inkMarks` emptied. Used by
@@ -106,7 +112,8 @@ struct PickyContextPacket: Codable, Equatable, Identifiable {
             screenshots: screenshots,
             inkMarks: inkMarks,
             warnings: warnings,
-            displayTranscript: displayTranscript
+            displayTranscript: displayTranscript,
+            inboxItem: inboxItem
         )
     }
 
@@ -125,7 +132,8 @@ struct PickyContextPacket: Codable, Equatable, Identifiable {
             screenshots: screenshots,
             inkMarks: inkMarks,
             warnings: warnings,
-            displayTranscript: String(text.prefix(200))
+            displayTranscript: String(text.prefix(200)),
+            inboxItem: inboxItem
         )
     }
 }

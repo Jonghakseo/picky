@@ -13,6 +13,7 @@ import SwiftUI
 
 struct PickyHubSidebarView: View {
     @ObservedObject var navigator: PickyHubNavigator
+    @ObservedObject var inbox: PickyInboxStore
     let restartRequirement: PickyRestartRequirement
     let dockDisplayIDProvider: () -> CGDirectDisplayID?
     @FocusState.Binding var focusedControl: String?
@@ -38,10 +39,10 @@ struct PickyHubSidebarView: View {
             .accessibilityLabel(Text("hub.brand.accessibilityLabel"))
 
             ScrollView(.vertical) {
-                // Eleven rows must leave Settings visible above the footer at the default 720pt height.
+                // Twelve rows must leave Settings reachable above the footer at the default 720pt height (the list scrolls).
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(PickyHubPage.allCases) { page in
-                        PickyHubNavRow(page: page, isSelected: navigator.selectedPage == page) {
+                        PickyHubNavRow(page: page, isSelected: navigator.selectedPage == page, badgeCount: page == .inbox ? inbox.newCount : 0) {
                             navigator.select(page)
                         }
                     }
@@ -76,6 +77,8 @@ struct PickyHubSidebarView: View {
 private struct PickyHubNavRow: View {
     let page: PickyHubPage
     let isSelected: Bool
+    /// New items waiting on this page; 0 shows no badge.
+    var badgeCount = 0
     let action: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovering = false
@@ -95,6 +98,16 @@ private struct PickyHubNavRow: View {
                     .truncationMode(.tail)
                     .help(page.title)
                 Spacer(minLength: 0)
+                if badgeCount > 0 {
+                    Text(verbatim: "\(badgeCount)")
+                        .pickyFont(size: 11, weight: .semibold)
+                        .monospacedDigit()
+                        .foregroundColor(PickyHubTheme.Colors.textOnAction)
+                        .padding(.horizontal, 6)
+                        .frame(minWidth: 18, minHeight: 18)
+                        .background(Capsule().fill(PickyHubTheme.Colors.action))
+                        .accessibilityHidden(true)
+                }
             }
             .foregroundColor(isSelected ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textSecondary)
             .padding(.horizontal, PickyHubTheme.Control.horizontalInset)
@@ -111,7 +124,7 @@ private struct PickyHubNavRow: View {
         .pickyHubFocusRing(isFocused: isFocused, cornerRadius: PickyHubTheme.Radius.nav)
         .onHover { isHovering = $0 }
         .animation(reduceMotion ? nil : PickyHubTheme.Motion.hover, value: isHovering)
-        .accessibilityLabel(Text(l10n: page.titleKey))
+        .accessibilityLabel(Text(verbatim: badgeCount > 0 ? "\(page.title), \(L10n.t("hub.inbox.newCount", badgeCount))" : page.title))
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 }

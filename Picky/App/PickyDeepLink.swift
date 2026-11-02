@@ -27,18 +27,22 @@ struct PickyDeepLink: Equatable {
     /// Preserves the legacy path's control-level meaning after the Hub split
     /// notifications into Privacy and built-in tools into an advanced disclosure.
     var settingsLeaf: PickyHubSettingsLeaf?
+    /// `picky://inbox/<id>`: the inbox item the page opens with selected.
+    var inboxItemID: String?
 
     init(
         tab: Tab,
         settingsRoute: CompanionPanelSettingsRoute? = nil,
-        settingsLeaf: PickyHubSettingsLeaf? = nil
+        settingsLeaf: PickyHubSettingsLeaf? = nil,
+        inboxItemID: String? = nil
     ) {
         self.tab = tab
         self.settingsRoute = settingsRoute
         self.settingsLeaf = settingsLeaf
+        self.inboxItemID = inboxItemID
     }
 
-    /// Parses `picky://panel/<tab>` and `picky://settings/<route>`. Returns
+    /// Parses `picky://panel/<tab>`, `picky://settings/<route>`, and `picky://inbox/<id>`. Returns
     /// `nil` for any other scheme or for an unknown route key so the caller
     /// can fall back to the system URL handler (e.g. https links).
     init?(url: URL) {
@@ -63,6 +67,8 @@ struct PickyDeepLink: Equatable {
                 settingsRoute: route,
                 settingsLeaf: PickyHubSettingsLeaf.fromDeepLinkPath(firstPathComponent)
             )
+        case "inbox":
+            self = PickyDeepLink(tab: .hub(.inbox), inboxItemID: firstPathComponent.isEmpty ? nil : firstPathComponent)
         case "hub":
             guard let page = PickyHubPage.fromDeepLinkPath(firstPathComponent) else { return nil }
             self = PickyDeepLink(tab: .hub(page))

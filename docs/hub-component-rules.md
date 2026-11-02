@@ -1,6 +1,6 @@
 # Hub component rules
 
-Applies only to the Hub window: Dashboard, Statistics, Guides, Quick Start, Schedule, Plugins, Integrations, Memory, Conversation, Web access, Settings, sidebar, and Hub dialogs. Pickle HUD, Dock, cursor overlays, standalone Companion settings, and shared conversation/bubble implementations retain their standalone appearance. Embedded shared UI opts into Hub typography through `pickyHubTypographyEnabled`; that environment defaults to false.
+Applies only to the Hub window: Dashboard, Statistics, Guides, Quick Start, Schedule, Plugins, Integrations, Memory, Conversation, Inbox, Web access, Settings, sidebar, and Hub dialogs. Pickle HUD, Dock, cursor overlays, standalone Companion settings, and shared conversation/bubble implementations retain their standalone appearance. Embedded shared UI opts into Hub typography through `pickyHubTypographyEnabled`; that environment defaults to false.
 
 ## Decision
 
@@ -28,7 +28,7 @@ Use the existing Hub components and semantic tokens instead of another design sy
 
 ## Validation boundary
 
-Reuse the production Hub render gallery and existing navigation, settings persistence, modal, and grid contracts. Review all eleven pages in light/dark and narrow layouts, and a larger-font scene set. A render establishes appearance and geometry, not mouse, keyboard, VoiceOver, permissions, or live service behavior. Keep the running app untouched. No performance improvement is claimed without measurements.
+Reuse the production Hub render gallery and existing navigation, settings persistence, modal, and grid contracts. Review all twelve pages in light/dark and narrow layouts, and a larger-font scene set. A render establishes appearance and geometry, not mouse, keyboard, VoiceOver, permissions, or live service behavior. Keep the running app untouched. No performance improvement is claimed without measurements.
 
 References: [Picky principles](../design/PRINCIPLES.md), [tokens](../design/TOKENS.md), [Apple accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility), [Apple layout](https://developer.apple.com/design/human-interface-guidelines/layout), [SwiftUI text selectability](https://developer.apple.com/documentation/swiftui/textselectability/enabled).
 

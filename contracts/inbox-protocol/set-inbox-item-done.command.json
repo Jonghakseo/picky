@@ -1,0 +1,7 @@
+{
+  "id": "inbox-cmd-done-001",
+  "protocolVersion": "2026-08-25",
+  "type": "setInboxItemDone",
+  "itemId": "inbox-1",
+  "done": true
+}

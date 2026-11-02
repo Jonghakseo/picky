@@ -154,6 +154,19 @@ final class PickyHubNavigator: ObservableObject {
     @Published var pendingStatisticsAnchor: PickyHubStatisticsAnchor?
 
     @Published private(set) var pendingConversationReplyDate: Date?
+    /// One-shot request for the inbox page to select this item (`picky://inbox/<id>`, or a dock notice's "open").
+    @Published private(set) var pendingInboxItemID: String?
+
+    func showInbox(itemID: String? = nil) {
+        pendingInboxItemID = itemID
+        selectedPage = .inbox
+    }
+
+    @discardableResult
+    func consumePendingInboxItemID() -> String? {
+        defer { pendingInboxItemID = nil }
+        return pendingInboxItemID
+    }
 
     func showConversation(replyDate: Date? = nil) {
         pendingConversationReplyDate = replyDate
@@ -203,6 +216,8 @@ final class PickyHubNavigator: ObservableObject {
             } else {
                 showSettings(group: deepLink.settingsRoute.map(PickyHubSettingsGroup.hosting) ?? .general)
             }
+        case .hub(.inbox):
+            showInbox(itemID: deepLink.inboxItemID)
         case .hub(let page):
             selectedPage = page
         }

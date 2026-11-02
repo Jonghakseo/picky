@@ -748,6 +748,8 @@ struct PickySettings: Codable, Equatable {
     /// Remote phone access over the user's own tailnet or tunnel. Off by
     /// default; see docs/remote-pwa-plan.md.
     var remoteAccess: PickyRemoteAccessSettings
+    /// Inbox choices of this Mac; see `PickyInboxSettings`. Files from before the inbox decode to the defaults.
+    var inbox: PickyInboxSettings
     /// User-chosen display name of the always-on main agent. Picky stays the
     /// product name; this value is display data only (never an identifier).
     /// Malformed stored values read as `Picky` without writing. An explicit
@@ -863,6 +865,7 @@ struct PickySettings: Codable, Equatable {
         reviewTimelineHeight: Double? = nil,
         dockLayout: PickyDockLayout = .empty,
         remoteAccess: PickyRemoteAccessSettings = .defaults,
+        inbox: PickyInboxSettings = .defaults,
         mainAgentDisplayName: String = PickyMainAgentNamePolicy.defaultName,
         mainAgentNameSetupCompleted: Bool = true,
         onboardingProgress: PickyOnboardingProgress = .legacyCompleted
@@ -950,6 +953,7 @@ struct PickySettings: Codable, Equatable {
         self.reviewTimelineHeight = reviewTimelineHeight
         self.dockLayout = dockLayout
         self.remoteAccess = remoteAccess
+        self.inbox = inbox
         self.mainAgentDisplayName = mainAgentDisplayName
         self.mainAgentNameSetupCompleted = mainAgentNameSetupCompleted
         self.onboardingProgress = onboardingProgress
@@ -1051,6 +1055,7 @@ struct PickySettings: Codable, Equatable {
             reviewTimelineHeight: nil,
             dockLayout: .empty,
             remoteAccess: .defaults,
+            inbox: .defaults,
             // A fresh install has not named its agent yet. Only a missing
             // settings file reaches this value; the decoder below treats a
             // missing field in an existing file as already completed.
@@ -1196,6 +1201,7 @@ struct PickySettings: Codable, Equatable {
         case reviewTimelineHeight
         case dockLayout
         case remoteAccess
+        case inbox
         case mainAgentDisplayName
         case mainAgentNameSetupCompleted
         case onboardingProgress
@@ -1305,6 +1311,7 @@ struct PickySettings: Codable, Equatable {
         // Missing on every settings file written before remote access shipped.
         // Decoding to the defaults keeps remote access off after an update.
         remoteAccess = try container.decodeIfPresent(PickyRemoteAccessSettings.self, forKey: .remoteAccess) ?? defaults.remoteAccess
+        inbox = (try? container.decodeIfPresent(PickyInboxSettings.self, forKey: .inbox)) ?? defaults.inbox
         // Only the name may be malformed without losing the rest of the file:
         // a missing, wrong-typed, or policy-violating value displays as `Picky`
         // and is never rewritten until the user saves a name.

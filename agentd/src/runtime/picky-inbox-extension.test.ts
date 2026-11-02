@@ -45,7 +45,7 @@ describe("inbox_post", () => {
 
     expect(inbox.posts).toEqual([["s-pay", { title: "PR #812 배포 후 팔로업", body: "플래그 끄기", deliverAt: "2026-11-02T07:30:00.000Z", key: "pr-812" }]]);
     expect(text).toContain("It arrives at 2026-11-02T07:30:00.000Z");
-    expect(text).toContain("picky://inbox/inbox-1");
+    expect(text).not.toContain("picky://");
   });
 
   it("refuses a time without an offset instead of guessing the time zone", async () => {

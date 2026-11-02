@@ -1,0 +1,30 @@
+{
+  "id": "event-projection-message-github-activity",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-03T05:40:00.000Z",
+  "type": "sessionProjectionTransaction",
+  "sessionId": "session-001",
+  "epoch": "epoch-001",
+  "baseRevision": 0,
+  "revision": 1,
+  "mutations": [
+    {
+      "type": "messageAppend",
+      "message": {
+        "id": "message-005",
+        "kind": "user_text",
+        "createdAt": "2026-11-03T05:40:00.000Z",
+        "originatedBy": "user",
+        "text": "Picky: there is new activity on pull request orbitlab/picky#6296 (https://github.com/orbitlab/picky/pull/6296), which you follow.\nCame in: 2 new reviews, and CI failed (job \"lint\").",
+        "githubActivity": {
+          "repo": "orbitlab/picky",
+          "number": 6296,
+          "url": "https://github.com/orbitlab/picky/pull/6296",
+          "trigger": "autoManage",
+          "reviews": 2,
+          "ciFailed": { "job": "lint" }
+        }
+      }
+    }
+  ]
+}

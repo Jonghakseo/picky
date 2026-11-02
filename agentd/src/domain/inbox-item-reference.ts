@@ -1,4 +1,5 @@
 import type { PickyContextPacket } from "../protocol.js";
+import type { PickyGithubActivityReference } from "../protocol-github-activity.js";
 import type { PickyInboxItemReference } from "../protocol-inbox-item.js";
 
 /**
@@ -8,4 +9,12 @@ import type { PickyInboxItemReference } from "../protocol-inbox-item.js";
  */
 export function inboxItemReference(context: PickyContextPacket | undefined): PickyInboxItemReference | undefined {
   return context?.inboxItem;
+}
+
+/**
+ * The pull request activity a Host hand-off carried, or `undefined` when the context packet named none. Recorded on the user
+ * message so the conversation can draw a short line in place of the instruction text the model reads.
+ */
+export function githubActivityReference(context: PickyContextPacket | undefined): PickyGithubActivityReference | undefined {
+  return context?.githubActivity;
 }

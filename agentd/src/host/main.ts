@@ -18,6 +18,7 @@ import { MemoryGithubWatchStore, SqliteGithubWatchStore } from "./github/watch-s
 import { MemoryGithubFollowStore, SqliteGithubFollowStore } from "./github/follow-store.js";
 import { GithubFollowService } from "./github/follow-service.js";
 import { answerAgentGithubRequest } from "./github/agent-requests.js";
+import { handOffFollowUp } from "./github/pr-handoff-message.js";
 import { GithubConnectorError } from "./github/connector-service.js";
 import { findPullRequest, readBranch, resolveRepo } from "./github/repository-lookup.js";
 import { SessionCommands } from "./session-commands.js";
@@ -261,7 +262,7 @@ githubFollow = new GithubFollowService({
   readBranch: (cwd) => readBranch(repositoryWorker, cwd),
   findPullRequest: (cwd, branch) => findPullRequest(repositoryWorker, cwd, branch, () => github.queue.noteExternalLimit({})),
   resolveRepo: (cwd) => resolveRepo(repositoryWorker, cwd),
-  handOff: (sessionId, text) => sessionCommands.send(sessionId, { type: "followUp", sessionId, text }, { wake: true, timeoutMs: 60_000 }),
+  handOff: (sessionId, text, reference) => sessionCommands.send(sessionId, handOffFollowUp(sessionId, text, reference), { wake: true, timeoutMs: 60_000 }),
   note: (sessionId, { text, presentation }) => sessionCommands.send(sessionId, { type: "recordSystemNote", sessionId, text, presentation }, { wake: false, timeoutMs: 10_000 }),
   runGh: (cwd, args) => github.runInFolder(cwd, args),
   log: logHost,

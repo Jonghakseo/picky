@@ -272,6 +272,9 @@ struct PickySessionMessage: Codable, Equatable, Identifiable {
     var screenContext: PickyScreenContextAttachment? = nil
     /// The inbox item this user message was written about; drawn as a reference line under the bubble.
     var inboxItem: PickyInboxItemReference? = nil
+    /// The pull request activity a Host hand-off delivered. The conversation draws one line for it instead of `text`, which is the
+    /// model's instruction; a message without it (an older Host) shows `text` as before.
+    var githubActivity: PickyGithubActivityReference? = nil
     /// Image a tool handed to the model (Pi `read` on an image file). Rides on a
     /// `system` message; the HUD loads the local file, the journal keeps only the path.
     var toolImage: PickyToolImage? = nil

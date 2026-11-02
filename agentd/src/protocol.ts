@@ -6,6 +6,7 @@ import { PICKY_CLIENT_PROFILES } from "./domain/client-profile.js";
 import { CronSessionDelegateInfoSchema } from "./domain/cron-session-delegate.js";
 import { normalizeMainAgentName } from "./domain/main-agent-name.js";
 import { CommandBaseSchema, DaemonInstanceSchema, EventBaseSchema, isoTimestamp, PickyCliCallerContextSchema, PROTOCOL_VERSION, ThinkingLevelSchema } from "./protocol-base.js";
+import { PickyGithubActivityReferenceSchema } from "./protocol-github-activity.js";
 import { PickyInboxItemReferenceSchema } from "./protocol-inbox-item.js";
 import { PickyMessagePresentationSchema, type PickyMessagePresentation } from "./protocol-message-presentation.js";
 import { isClearableMetaPatchField, metaPatchFields, type ClearableMetaPatchField, type MetaPatchField } from "./protocol-session-fields.js";
@@ -129,6 +130,9 @@ export const PickyContextPacketSchema = z.object({
   // The inbox item the user is writing about (docs/inbox-plan.md 4.7). Only the id and title travel; the agent reads the body
   // with its `inbox` tool, which is where an external script's text is marked as data.
   inboxItem: PickyInboxItemReferenceSchema.optional(),
+  // Set only on the Host's pull request hand-off (docs/github-connector-plan.md 5.3). The model reads `transcript`/the command text; the
+  // conversation draws this reference instead. A malformed value is dropped so the hand-off still reaches the Pickle.
+  githubActivity: PickyGithubActivityReferenceSchema.optional().catch(undefined),
   screenshots: z.array(ScreenshotSchema).default([]),
   inkMarks: z.array(InkMarkSchema).default([]),
   warnings: z.array(z.string()).default([]),
@@ -470,6 +474,9 @@ export const PickySessionMessageSchema = z.object({
   screenContext: PickyScreenContextAttachmentSchema.optional().catch(undefined),
   // Inbox item this user_text was about; absent on older entries, malformed values are dropped.
   inboxItem: PickyInboxItemReferenceSchema.optional().catch(undefined),
+  // The pull request activity a Host hand-off carried; clients draw it as one line instead of `text`, the instruction for the model.
+  // Absent on older entries; malformed values are dropped and `text` shows as before.
+  githubActivity: PickyGithubActivityReferenceSchema.optional().catch(undefined),
   // Carried on a `system` message (not a new kind) so an older daemon still loads the journal
   // and an older app falls back to the plain `text`. Malformed values are dropped.
   toolImage: PickyToolImageSchema.optional().catch(undefined),

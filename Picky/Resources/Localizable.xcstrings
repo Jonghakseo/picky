@@ -18583,13 +18583,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The main agent looks at the app on your screen and shows you what to do, one step at a time."
+            "value": "Bring the app to the front and ask with Push to Talk or Quick Input. The main agent looks at your screen and walks you through it one step at a time. In the Hub conversation, it replies in text only."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "메인 에이전트가 화면 속 앱을 보며 사용법을 한 단계씩 알려 줘요."
+            "value": "앱을 앞에 띄우고 눌러서 말하기나 빠른 입력으로 물어보면, 메인 에이전트가 화면을 보며 한 단계씩 알려 줘요. Hub 대화에 입력하면 글로만 답해요."
           }
         }
       }

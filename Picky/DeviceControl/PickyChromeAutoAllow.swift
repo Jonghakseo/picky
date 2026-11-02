@@ -95,13 +95,14 @@ struct PickyChromeConsentDialogAccess {
 /// a sheet on a browser window:
 ///
 ///     AXWindow "<tab> - Chrome - <profile>"
-///       AXSheet title="원격 디버깅을 허용하시겠습니까?" (has AXDefaultButton)
+///       AXSheet title="원격 디버깅을 허용하시겠습니까?" (AXDefaultButton set only while in front)
 ///         AXGroup subrole=AXApplicationAlertDialog
 ///           … AXHeading, then AXButton "설정에서 사용 중지" | "취소" | "허용"
 ///
 /// It is matched by that shape, not by its words, so any Chrome language works: an alert sheet with exactly three
-/// buttons whose default button is the last. A page's own alert or a "Leave site?" sheet has two buttons. Only the
-/// sheet's own subtree is searched, never the page.
+/// buttons, Allow last. A page's own alert or a "Leave site?" sheet has two buttons. Only the sheet's own subtree is
+/// searched, never the page. AXDefaultButton names Allow only while the window is in front; behind another window
+/// (measured the same day, after a Picky restart) the attribute is there but empty, so it is checked only when set.
 nonisolated enum PickyChromeConsentDialogAX {
     static let chromeBundleIDs = ["com.google.Chrome", "com.google.Chrome.beta", "com.google.Chrome.dev", "com.google.Chrome.canary"]
     /// Chrome drops input that reaches a security dialog within about 500 ms of it showing (Chromium's
@@ -130,11 +131,21 @@ nonisolated enum PickyChromeConsentDialogAX {
 
     /// Allow, when `sheet` has the consent dialog's shape.
     static func allowButton(in sheet: AXUIElement) -> AXUIElement? {
-        guard let defaultButton = element(sheet, kAXDefaultButtonAttribute) else { return nil }
         guard containsAlertDialog(sheet, depth: 0) else { return nil }
         let buttons = collectButtons(sheet, depth: 0)
-        guard buttons.count == 3, let last = buttons.last, CFEqual(last, defaultButton) else { return nil }
-        return last
+        let defaultButton = element(sheet, kAXDefaultButtonAttribute)
+        let defaultIndex = defaultButton.flatMap { candidate in buttons.firstIndex { CFEqual($0, candidate) } }
+        guard let index = allowButtonIndex(buttonCount: buttons.count, defaultButtonIndex: defaultIndex,
+                                           hasDefaultButton: defaultButton != nil) else { return nil }
+        return buttons[index]
+    }
+
+    /// Which of the sheet's buttons is Allow, by shape alone: the last of exactly three, and when Chrome names a
+    /// default button, that same one. Nil for any other sheet.
+    static func allowButtonIndex(buttonCount: Int, defaultButtonIndex: Int?, hasDefaultButton: Bool) -> Int? {
+        guard buttonCount == 3 else { return nil }
+        if hasDefaultButton, defaultButtonIndex != buttonCount - 1 { return nil }
+        return buttonCount - 1
     }
 
     static func isShowing(_ dialog: PickyChromeConsentDialog) -> Bool {

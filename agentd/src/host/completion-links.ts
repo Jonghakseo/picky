@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { InboxAgentOperationSchema, type InboxAgentOperation, type InboxAgentResult } from "../domain/inbox.js";
+import { GithubAgentOperationSchema, type GithubAgentOperation, type GithubAgentResult } from "../domain/github-follow.js";
 import { CronSessionDelegateInfoSchema, type CronSessionDelegateInfo } from "../domain/cron-session-delegate.js";
 import type { LogField } from "../local-log.js";
 import { PROTOCOL_VERSION } from "../protocol-base.js";
@@ -54,6 +55,8 @@ export interface CompletionLinksOptions {
    * request is refused.
    */
   inbox?: (sessionId: string, operation: InboxAgentOperation) => Promise<InboxAgentResult>;
+  /** Answers a Pickle's pull request tool (`githubRequested`). Rejects with an error that may carry the Host's `code`. Without it every request is refused. */
+  github?: (sessionId: string, operation: GithubAgentOperation) => Promise<GithubAgentResult>;
   /** Decides the idle releases the children ask for. Without it every request is denied. */
   idleRelease?: IdleReleaseHost;
   /** An approved release: where the cron extension's delegate for the child's Pi session is, or nothing without one (`cron-session-delegates.ts`). */
@@ -145,6 +148,26 @@ export class CompletionLinks {
     }, Math.max(deadline - Date.now(), 1));
   }
 
+  /**
+   * Sends one command on the Host's own link to a daemon (a follow-up the GitHub follow hands over, a system note) and resolves when the
+   * daemon acks it. It waits for the link while the daemon starts, within `timeoutMs` in all, and rejects with the daemon's refusal.
+   */
+  async sendToDaemon(target: { kind: "primary" } | { kind: "child"; sessionId: string; generation: number }, body: Record<string, unknown>, timeoutMs: number): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+    const daemon = target.kind === "primary" ? PRIMARY_DAEMON : childDaemonId(target.sessionId, target.generation);
+    for (;;) {
+      const entry = this.links.get(daemon);
+      if (entry?.link.ready) return this.sendCommand(entry, body, Math.max(deadline - Date.now(), 1));
+      const remaining = deadline - Date.now();
+      if (this.stopped || remaining <= 0) throw new Error("The Host is not connected to the daemon.");
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, Math.min(remaining, 250));
+        timer.unref?.();
+        entry?.readyWaiters.push(() => { clearTimeout(timer); resolve(); });
+      });
+    }
+  }
+
   private open(daemon: DaemonId, resolvePort: () => number | undefined, child?: { sessionId: string; generation: number }): void {
     const entry: LinkEntry = {
       ...(child ? { child } : {}),
@@ -154,7 +177,7 @@ export class CompletionLinks {
         resolvePort,
         ...(this.options.backoff ? { backoff: this.options.backoff } : {}),
         onReady: () => {
-          this.write(entry, { type: "registerAppCapabilities", capabilities: entry.child ? ["pickleCompletion", "pickleIdleRelease", "inboxRequests"] : ["pickleCompletion", "inboxRequests"], profile: "core" });
+          this.write(entry, { type: "registerAppCapabilities", capabilities: entry.child ? ["pickleCompletion", "pickleIdleRelease", "inboxRequests", "githubRequests"] : ["pickleCompletion", "inboxRequests", "githubRequests"], profile: "core" });
           for (const resolve of entry.readyWaiters.splice(0)) resolve();
         },
         onMessage: (text) => this.read(entry, text),
@@ -223,6 +246,7 @@ export class CompletionLinks {
     if (text.includes('"type":"pickleCompletionRequested"')) this.readRequest(entry, text);
     else if (text.includes('"type":"pickleIdleReleaseRequested"')) this.readIdleReleaseRequest(entry, text);
     else if (text.includes('"type":"inboxRequested"')) this.readInboxRequest(entry, text);
+    else if (text.includes('"type":"githubRequested"')) this.readGithubRequest(entry, text);
     else if (entry.pending.size > 0 && (text.includes('"type":"ack"') || text.includes('"type":"error"'))) this.readReply(entry, text);
   }
 
@@ -319,6 +343,31 @@ export class CompletionLinks {
     );
   }
 
+  /** A Pickle's pull request tool. Like the mailbox: a child may only speak for its own Pickle, and the answer carries the result or the Host's error code. */
+  private readGithubRequest(entry: LinkEntry, text: string): void {
+    let raw: unknown;
+    try {
+      raw = JSON.parse(text);
+    } catch {
+      return;
+    }
+    const requestId = typeof (raw as { requestId?: unknown }).requestId === "string" ? (raw as { requestId: string }).requestId : undefined;
+    if (!requestId) return;
+    const refuse = (errorCode: string, errorMessage: string) => { this.write(entry, { type: "completeGithubRequest", requestId, errorCode, errorMessage }); };
+    const parsed = GithubRequestedFrameSchema.safeParse(raw);
+    if (!parsed.success) return refuse("githubInvalid", "The GitHub request is not valid.");
+    const { sessionId, operation } = parsed.data;
+    if (entry.child && entry.child.sessionId !== sessionId) return refuse("githubInvalid", "A Pickle's daemon can only follow pull requests for its own Pickle.");
+    if (!this.options.github) return refuse("githubUnavailable", "Following pull requests is not available.");
+    void this.options.github(sessionId, operation).then(
+      (result) => { this.write(entry, { type: "completeGithubRequest", requestId, result }); },
+      (error: unknown) => {
+        const code = error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : "githubUnavailable";
+        refuse(code, error instanceof Error && error.message ? error.message : "GitHub could not answer.");
+      },
+    );
+  }
+
   private readRequest(entry: LinkEntry, text: string): void {
     let frame: Record<string, unknown>;
     try {
@@ -341,6 +390,7 @@ export class CompletionLinks {
 }
 
 /** Parsed here, not trusted: the daemon is the Host's own, but a frame that does not match is answered as refused, never applied. */
+const GithubRequestedFrameSchema = z.object({ type: z.literal("githubRequested"), requestId: z.string().min(1), sessionId: z.string().min(1), operation: GithubAgentOperationSchema });
 const InboxRequestedFrameSchema = z.object({ type: z.literal("inboxRequested"), requestId: z.string().min(1), sessionId: z.string().min(1), operation: InboxAgentOperationSchema });
 
 function cronSessionDelegateFrom(frame: Record<string, unknown>): CronSessionDelegateInfo | undefined {

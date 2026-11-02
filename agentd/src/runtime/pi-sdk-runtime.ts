@@ -45,6 +45,8 @@ import { createPickyCliCallerBinding, createPickyCliContextExtension } from "./p
 import { pickyMcpExtensions, type PickyMcpRuntimeTarget } from "./picky-mcp.js";
 import { createPickyConnectorsExtension } from "./picky-connectors-extension.js";
 import { createPickyInboxExtension } from "./picky-inbox-extension.js";
+import { createPickyGithubExtension } from "./picky-github-extension.js";
+import type { GithubFollowAccess } from "../domain/github-follow.js";
 import type { InboxAccess } from "../domain/inbox.js";
 import type { ConnectorsAccess } from "../features/connectors/access.js";
 import { PickyFastModeSwitch } from "./picky-fast-mode-extension.js";
@@ -57,6 +59,10 @@ function connectorExtensions(access: ConnectorsAccess | undefined): InlineExtens
 
 function inboxExtensions(access: InboxAccess | undefined, sessionId: string): InlineExtension[] {
   return access ? [createPickyInboxExtension(access, sessionId)] : [];
+}
+
+function githubExtensions(access: GithubFollowAccess | undefined, sessionId: string): InlineExtension[] {
+  return access ? [createPickyGithubExtension(access, sessionId)] : [];
 }
 
 // Re-exported so existing importers keep working.
@@ -88,6 +94,8 @@ export interface PiSdkRuntimeOptions {
   connectors?: ConnectorsAccess;
   /** The mailbox tools (`inbox_post`, `inbox`), bound to each handle's session. Absent: no mailbox tools. */
   inbox?: InboxAccess;
+  /** The pull request tools (`pr_follow`, `pr_unfollow`), bound to each handle's session. Pickles only. Absent: no pull request tools. */
+  github?: GithubFollowAccess;
   /** Shortens the stream idle timeout and retry backoff for a conversation the user is watching. */
   mainAgentNetworkPolicy?: boolean;
   /** Asks providers for their long prompt-cache lifetime so a pause between turns does not rewrite the prefix. */
@@ -255,7 +263,7 @@ export class PiSdkRuntime implements AgentRuntime {
       // The rewrite observer must be the last `input` handler to see every transform. The composed
       // loader runs owned providers after ordinary extensions, so it ends whichever loader runs last.
       const loadsOwnedProviders = refresh !== undefined && settingsManager !== undefined;
-      const ordinaryFactories = [createPickySystemPromptExtension(), ...(resourceLoaderOptions?.extensionFactories ?? []), ...mcpFactories, ...connectorExtensions(this.options.connectors), ...inboxExtensions(this.options.inbox, sessionId), fastMode.extension, createPickyCliContextExtension(cliCallerBinding), ...(loadsOwnedProviders ? [] : [inputRewriteObserver.inlineExtension])];
+      const ordinaryFactories = [createPickySystemPromptExtension(), ...(resourceLoaderOptions?.extensionFactories ?? []), ...mcpFactories, ...connectorExtensions(this.options.connectors), ...inboxExtensions(this.options.inbox, sessionId), ...githubExtensions(this.options.github, sessionId), fastMode.extension, createPickyCliContextExtension(cliCallerBinding), ...(loadsOwnedProviders ? [] : [inputRewriteObserver.inlineExtension])];
       const normalOptions = {
         ...resourceLoaderOptions, ...providerOptions,
         eventBus: ordinaryBus,

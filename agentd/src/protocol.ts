@@ -836,9 +836,9 @@ export const PickyAppCapabilitySchema = z.enum([
   // (`pickleIdleReleaseRequested`) and the holder answers with `completePickleIdleRelease`. Like `pickleCompletion` it is not a desktop
   // bridge capability: no app serves it.
   "pickleIdleRelease",
-  // The Host's own connection to each daemon. An agent's mailbox tool asks its holder to post or read (`inboxRequested`, docs/inbox-plan.md)
-  // and the holder answers with `completeInboxRequest`. Like `pickleCompletion` it is not a desktop bridge capability: no app serves it.
-  "inboxRequests",
+  // The Host's own connection to each daemon. An agent's mailbox tool (`inboxRequested`, docs/inbox-plan.md) or pull request tool (`githubRequested`,
+  // docs/github-connector-plan.md) asks its holder, which answers with `completeInboxRequest` / `completeGithubRequest`. Not a desktop bridge capability.
+  "inboxRequests", "githubRequests",
 ]);
 export type PickyAppCapability = z.infer<typeof PickyAppCapabilitySchema>;
 

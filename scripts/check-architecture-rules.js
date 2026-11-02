@@ -375,6 +375,10 @@ const EXTERNAL_ONLY_PROTOCOL_COMMANDS = new Set([
   "completePickleIdleRelease",
   // The Host's client link to a daemon answers an agent's mailbox request (docs/inbox-plan.md); the app has no part in it.
   "completeInboxRequest",
+  // The Host's client link to a daemon answers a Pickle's pull request tool (docs/github-connector-plan.md 11.3); the app has no part in it.
+  "completeGithubRequest",
+  // The Host leaves a system line in a Pickle's conversation after a popover action; only the Host's connection to the daemon sends it.
+  "recordSystemNote",
   // Google tools in a Pickle's own daemon ask the primary for the granted services and a short-lived token, per call; the app never sends it.
   "getConnectorAccess",
 ]);
@@ -404,6 +408,8 @@ const EXTERNAL_ONLY_PROTOCOL_EVENTS = new Set([
   "pickleIdleReleaseRequested",
   // An agent's mailbox request to the Host's client link (docs/inbox-plan.md); only the Host's connection receives it.
   "inboxRequested",
+  // A Pickle's pull request tool request to the Host's client link (docs/github-connector-plan.md 11.3); only the Host's connection receives it.
+  "githubRequested",
   // The primary's answer to `getConnectorAccess`, to the Google tool that asked. It carries an access token; the app never decodes it.
   "connectorAccess",
 ]);

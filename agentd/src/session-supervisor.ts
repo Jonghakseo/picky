@@ -186,7 +186,7 @@ export class SessionSupervisor extends EventEmitter {
   private turnActivity = new Map<string, PickyActivitySummary>();
   private runtimeEventChains = new Map<string, Promise<void>>();
   private emitChains = new Map<string, Promise<void>>();
-  private readonly messageBuilder: SessionMessageBuilder;
+  readonly messageBuilder: SessionMessageBuilder;
   private readonly sessionIdFactory: () => string;
   private readonly noTurnRestores = new NoTurnStateRestores();
   private pendingResourceReloadSessionIDs = new Set<string>();

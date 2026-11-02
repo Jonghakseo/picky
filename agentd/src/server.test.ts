@@ -203,6 +203,24 @@ describe("AgentdServer", () => {
     }
   });
 
+  it("records the Host's system note in the conversation without starting a turn, and answers an unknown session with an error", async () => {
+    const { ws } = await connectWithHello();
+    trackEvents(ws);
+    const session = await supervisor.create(context("note target"));
+    const before = supervisor.get(session.id)!;
+
+    ws.send(JSON.stringify({ id: "cmd-note", protocolVersion: PROTOCOL_VERSION, type: "recordSystemNote", sessionId: session.id, text: "The user merged PR #812 (squash)." }));
+    await expect(waitForMatchingEvent(ws, (event) => event.type === "ack" && event.commandId === "cmd-note")).resolves.toBeDefined();
+    const after = supervisor.get(session.id)!;
+    expect(after.messages?.at(-1)).toMatchObject({ kind: "system", text: "The user merged PR #812 (squash)." });
+    expect(after.status).toBe(before.status);
+    expect(after.logs).toEqual(before.logs);
+
+    ws.send(JSON.stringify({ id: "cmd-note-missing", protocolVersion: PROTOCOL_VERSION, type: "recordSystemNote", sessionId: "no-such-session", text: "x" }));
+    await expect(waitForMatchingEvent(ws, (event) => event.type === "error" && event.commandId === "cmd-note-missing")).resolves.toBeDefined();
+    ws.close();
+  });
+
   it("keeps unsubscribed sockets free of session projection frames", async () => {
     const { ws } = await connectWithHello();
     trackEvents(ws);
@@ -2514,6 +2532,27 @@ describe("AgentdServer", () => {
     ws.send(JSON.stringify({ id: "cmd-inbox-refuse", protocolVersion: PROTOCOL_VERSION, type: "completeInboxRequest", requestId: request.requestId, errorCode: "inboxRateLimited", errorMessage: "This source already posted 5 items in the last hour." }));
 
     await expect(pending).rejects.toMatchObject({ code: "inboxRateLimited", message: "This source already posted 5 items in the last hour." });
+    ws.close();
+  });
+
+  it("sends a Pickle's pull request request to the holder of githubRequests, and fails it with the Host's code when refused", async () => {
+    const { ws } = await connectWithHello();
+    trackEvents(ws);
+    ws.send(JSON.stringify({ id: "cmd-register-github", protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["githubRequests"], profile: "core" }));
+    await waitForRegisteredCapability("githubRequests");
+
+    const followed = server.githubRequests.request("child-pickle", { op: "follow", repo: "o/r", number: 7 });
+    const request = await waitForEvent(ws, "githubRequested");
+    if (request.type !== "githubRequested") throw new Error("expected a GitHub request");
+    expect(request).toMatchObject({ sessionId: "child-pickle", operation: { op: "follow", repo: "o/r", number: 7 } });
+    ws.send(JSON.stringify({ id: "cmd-github-answer", protocolVersion: PROTOCOL_VERSION, type: "completeGithubRequest", requestId: request.requestId, result: { repo: "o/r", number: 7, alreadyFollowing: false } }));
+    await expect(followed).resolves.toEqual({ repo: "o/r", number: 7, alreadyFollowing: false });
+
+    const refused = server.githubRequests.request("child-pickle", { op: "follow", repo: "o/r", number: 8 });
+    const second = await waitForEvent(ws, "githubRequested");
+    if (second.type !== "githubRequested") throw new Error("expected a GitHub request");
+    ws.send(JSON.stringify({ id: "cmd-github-refuse", protocolVersion: PROTOCOL_VERSION, type: "completeGithubRequest", requestId: second.requestId, errorCode: "githubFollowedElsewhere", errorMessage: "Another Pickle follows o/r#8." }));
+    await expect(refused).rejects.toMatchObject({ code: "githubFollowedElsewhere", message: "Another Pickle follows o/r#8." });
     ws.close();
   });
 

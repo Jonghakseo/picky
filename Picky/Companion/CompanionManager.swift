@@ -2165,7 +2165,8 @@ final class CompanionManager: ObservableObject {
             if let commandID = error.commandId,
                pendingMainQuestionAnswerCommandIDs.contains(commandID)
                 || pendingMainTurnCancellationCommandIDs.contains(commandID)
-                || completedMainTurnCancellationCommandIDs.contains(commandID) {
+                || completedMainTurnCancellationCommandIDs.contains(commandID)
+                || PickyInboxCommandID.owns(commandID) {
                 break
             }
             finishAwaitingAgentResponse(visibleText: error.message, spokenText: nil)
@@ -2175,7 +2176,7 @@ final class CompanionManager: ObservableObject {
              .autocompleteCapabilitiesSnapshot, .autocompleteSuggestionsSnapshot, .autocompleteCompletionApplied,
              .rewindTargetsSnapshot, .sessionRuntimeOptionsSnapshot, .toolHistoryDetailResult, .sessionRewound, .sessionRewindUndone, .ack, .commandFanout, .unknown,
              .sessionReplyWritingUpdated, .sessionToolCallPreparingUpdated, .sessionAutoRetryUpdated, .terminalSessionSyncOutcome,
-             .pickleCompletionNotice, .externalEntryRequested, .pushToTalkControlRequested, .feedbackSubmissionRequested, .pickySettingsRequested, .deviceControlRequested, .deviceControlSignal, .debugAppRequested, .coreSettingsSnapshot, .dockLayoutSnapshot, .pickleFoldersSnapshot, .repositoryResult, .repositoryRemoteResult:
+             .pickleCompletionNotice, .externalEntryRequested, .pushToTalkControlRequested, .feedbackSubmissionRequested, .pickySettingsRequested, .deviceControlRequested, .deviceControlSignal, .debugAppRequested, .coreSettingsSnapshot, .dockLayoutSnapshot, .pickleFoldersSnapshot, .inbox, .repositoryResult, .repositoryRemoteResult:
             break
         }
     }

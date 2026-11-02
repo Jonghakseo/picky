@@ -1,0 +1,6 @@
+{
+  "id": "inbox-cmd-remove-001",
+  "protocolVersion": "2026-08-25",
+  "type": "removeInboxItem",
+  "itemId": "inbox-3"
+}

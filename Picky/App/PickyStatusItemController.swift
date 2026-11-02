@@ -9,6 +9,7 @@
 //
 
 import AppKit
+import Combine
 import SwiftUI
 
 @MainActor
@@ -21,6 +22,9 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
     private let navigator: PickyHubNavigator
     private let modalHost: PickyHubModalHost
     private let contextMenu = NSMenu()
+    /// New inbox items, drawn as a badge on the icon.
+    private var newInboxCount = 0
+    private var inboxCancellable: AnyCancellable?
 
     init(
         hubWindowController: PickyHubWindowController,
@@ -28,7 +32,8 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
         appearanceStore: PickyAppearanceStore,
         settingsViewModel: PickySettingsViewModel,
         navigator: PickyHubNavigator,
-        modalHost: PickyHubModalHost
+        modalHost: PickyHubModalHost,
+        inbox: PickyInboxStore
     ) {
         self.hubWindowController = hubWindowController
         self.hudVisibilityStore = hudVisibilityStore
@@ -39,6 +44,7 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
         super.init()
         contextMenu.delegate = self
         createStatusItem()
+        inboxCancellable = inbox.newCountPublisher.sink { [weak self] in self?.showNewInboxCount($0) }
     }
 
     /// Opens the hub on launch when setup still needs attention.
@@ -74,7 +80,20 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
     /// Re-resolves strings set once at creation. The context menu is rebuilt
     /// on every open, so only the button's accessibility label needs this.
     func refreshLocalizedLabels() {
-        statusItem?.button?.setAccessibilityLabel(L10n.t("hub.window.title"))
+        statusItem?.button?.setAccessibilityLabel(accessibilityLabel)
+    }
+
+    private var accessibilityLabel: String {
+        newInboxCount > 0 ? "\(L10n.t("hub.window.title")), \(L10n.t("hub.inbox.newCount", newInboxCount))" : L10n.t("hub.window.title")
+    }
+
+    /// The icon grows to fit the badge while there is a count, and is the square it always was otherwise.
+    private func showNewInboxCount(_ count: Int) {
+        newInboxCount = count
+        guard let statusItem, let button = statusItem.button else { return }
+        statusItem.length = count > 0 ? NSStatusItem.variableLength : NSStatusItem.squareLength
+        button.image = makePickyMenuBarIcon()
+        button.setAccessibilityLabel(accessibilityLabel)
     }
 
     // MARK: - Status item
@@ -91,7 +110,7 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
         button.action = #selector(statusItemClicked)
         button.target = self
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
-        button.setAccessibilityLabel(L10n.t("hub.window.title"))
+        showNewInboxCount(newInboxCount)
     }
 
     @objc private func statusItemClicked() {
@@ -201,13 +220,16 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
     // MARK: - Icon
 
     private func makePickyMenuBarIcon() -> NSImage {
-        let iconSize: CGFloat = 18
+        let iconSize = PickyMenuBarBadgeIcon.glyphSize
+        let plain: NSImage
         if let image = NSImage(named: NSImage.Name("PickyStatusBarIcon")) {
             image.size = NSSize(width: iconSize, height: iconSize)
             image.isTemplate = true
-            return image
+            plain = image
+        } else {
+            plain = makeFallbackPickyMenuBarIcon(iconSize: iconSize)
         }
-        return makeFallbackPickyMenuBarIcon(iconSize: iconSize)
+        return newInboxCount > 0 ? PickyMenuBarBadgeIcon.image(base: plain, count: newInboxCount) : plain
     }
 
     private func makeFallbackPickyMenuBarIcon(iconSize: CGFloat) -> NSImage {

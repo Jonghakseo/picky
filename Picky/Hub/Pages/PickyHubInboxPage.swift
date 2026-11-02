@@ -1,0 +1,289 @@
+//
+//  PickyHubInboxPage.swift
+//  Picky
+//
+//  The inbox (우편함): what Picky and Pickles left for the user, and what is still to arrive. The Host keeps the items
+//  (`PickyInboxStore` draws its snapshot); this page lists them in three tabs, shows the selected one, and sends the
+//  user's choices back. Layout and tokens follow the approved mockup
+//  (build/render-gallery/inbox-proposal-src/InboxMockup.swift). docs/inbox-plan.md 4.4 and 4.7 describe the behavior.
+//
+
+import AppKit
+import SwiftUI
+
+struct PickyHubInboxPage: View {
+    let dependencies: PickyHubDependencies
+
+    var body: some View {
+        PickyHubInboxContent(
+            dependencies: dependencies,
+            store: dependencies.inbox,
+            identity: dependencies.mainAgentIdentity,
+            settingsViewModel: dependencies.settingsViewModel
+        )
+    }
+}
+
+private struct PickyHubInboxContent: View {
+    let dependencies: PickyHubDependencies
+    @ObservedObject var store: PickyInboxStore
+    @ObservedObject var identity: PickyMainAgentIdentityStore
+    @ObservedObject var settingsViewModel: PickySettingsViewModel
+
+    @State private var tab: PickyInboxStore.Tab = .remaining
+    @State private var isActive = false
+    @State private var drafts: [String: String] = [:]
+    @State private var sendingItemID: String?
+    @State private var failedSendItemID: String?
+
+    /// Below this viewport width (the window's 900pt) the list narrows and the buttons wrap.
+    private static let compactViewportWidth: CGFloat = 710
+
+    private var navigator: PickyHubNavigator { dependencies.navigator }
+
+    var body: some View {
+        GeometryReader { viewport in
+            let isCompact = viewport.size.width < Self.compactViewportWidth
+            VStack(alignment: .leading, spacing: 0) {
+                header
+                    .padding(.bottom, PickyHubTheme.Spacing.group)
+
+                if store.visibleItems.isEmpty {
+                    PickyHubEmptyState(
+                        systemImage: "envelope",
+                        title: "hub.inbox.empty.title",
+                        message: "hub.inbox.empty.message"
+                    )
+                } else {
+                    if store.usage?.isNearLimit == true {
+                        PickyHubInlineStatus(tone: .warning, message: L10n.t("hub.inbox.usage.warning"))
+                            .padding(.bottom, PickyHubTheme.Spacing.related)
+                    }
+                    if store.changeFailed {
+                        PickyHubInlineStatus(tone: .error, message: L10n.t("hub.inbox.error.change"))
+                            .padding(.bottom, PickyHubTheme.Spacing.related)
+                    }
+                    tabRow
+                        .padding(.bottom, PickyHubTheme.Spacing.field)
+                    browser(isCompact: isCompact)
+                }
+            }
+            .padding(.horizontal, PickyHubTheme.Layout.contentHorizontalPadding)
+            .padding(.top, PickyHubTheme.Layout.contentTopPadding)
+            .padding(.bottom, PickyHubTheme.Layout.contentHorizontalPadding)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .overlay(alignment: .bottom) { undoBar }
+        }
+        .background(PickyHubTheme.Colors.canvas)
+        .onPickyHubNavigatorChange(of: { $0.isWindowVisible && $0.selectedPage == .inbox }, initial: true) { _, active in
+            isActive = active
+            reconcileSelection()
+        }
+        .onPickyHubNavigatorChange(of: { $0.pendingInboxItemID }, initial: true) { _, _ in reconcileSelection() }
+        .onChange(of: store.items) { _, _ in reconcileSelection() }
+        .onChange(of: store.pendingRemoval?.id) { _, _ in reconcileSelection() }
+        .onChange(of: tab) { _, _ in reconcileSelection() }
+    }
+
+    // MARK: - Header
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+            Text("hub.nav.inbox")
+                .pickyFont(size: PickyHubTheme.Typography.pageTitle, weight: .semibold)
+                .tracking(-0.8)
+                .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            Text("hub.inbox.subtitle")
+                .pickyFont(size: PickyHubTheme.Typography.body)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var tabRow: some View {
+        HStack(spacing: PickyHubTheme.Spacing.related) {
+            PickyHubInboxTabs(counts: Dictionary(uniqueKeysWithValues: PickyInboxStore.Tab.allCases.map { ($0, store.count(in: $0)) }), selection: $tab)
+            Spacer(minLength: 0)
+            arrivalNoticesSwitch
+        }
+    }
+
+    /// Whether an arriving item shows in the dock for a moment. The count and the list do not depend on it.
+    private var arrivalNoticesSwitch: some View {
+        HStack(spacing: 8) {
+            Text("hub.inbox.arrivalNotices")
+                .pickyFont(size: PickyHubTheme.Typography.bodySmall)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
+            Toggle(L10n.t("hub.inbox.arrivalNotices"), isOn: Binding(
+                get: { settingsViewModel.settings.inbox.arrivalNotices },
+                set: { enabled in
+                    settingsViewModel.settings.inbox.arrivalNotices = enabled
+                    settingsViewModel.save()
+                }
+            ))
+            .labelsHidden()
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .tint(PickyHubTheme.Colors.action)
+        }
+        .fixedSize()
+    }
+
+    // MARK: - List and detail
+
+    private func browser(isCompact: Bool) -> some View {
+        HStack(spacing: 0) {
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(store.items(in: tab)) { item in
+                        PickyHubInboxRow(
+                            item: item,
+                            sourceLabel: PickyHubInboxPresentation.sourceLabel(item.source, mainAgentName: identity.displayName),
+                            isSelected: item.id == store.selectedItemID
+                        ) { store.select(item.id) }
+                    }
+                }
+                .padding(6)
+            }
+            .frame(width: isCompact ? 220 : 290)
+            Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(width: 1)
+            if let item = store.selectedSummary {
+                detail(for: item, isCompact: isCompact)
+            } else {
+                Spacer(minLength: 0)
+            }
+        }
+        .frame(maxHeight: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous))
+        .pickyHubCard(fill: PickyHubTheme.Colors.canvas)
+    }
+
+    private func detail(for item: PickyInboxItemSummary, isCompact: Bool) -> some View {
+        let route = continuationRoute(for: item)
+        return PickyHubInboxDetail(
+            item: item,
+            content: store.loadedItems[item.id],
+            sourceLabel: PickyHubInboxPresentation.sourceLabel(item.source, mainAgentName: identity.displayName),
+            continueTarget: PickyHubInboxContinuation.targetName(route: route, source: item.source, mainAgentName: identity.displayName),
+            canOpenSource: canOpenSource(of: item),
+            draft: Binding(get: { drafts[item.id] ?? "" }, set: { drafts[item.id] = $0 }),
+            isSending: sendingItemID == item.id,
+            sendFailed: failedSendItemID == item.id,
+            isCompact: isCompact,
+            actions: .init(
+                markDone: { store.setDone(item.id, done: true) },
+                markPending: { store.setDone(item.id, done: false) },
+                remind: { store.reschedule(item.id, at: $0) },
+                receiveNow: { store.receiveNow(item.id) },
+                openSource: { openSource(of: item) },
+                copyLink: { copyLink(of: item) },
+                delete: { store.requestRemoval(item.id) },
+                send: { sendContinuation(for: item) }
+            )
+        )
+        // A new item selected starts with its own field and no old failure.
+        .id(item.id)
+    }
+
+    /// Shown for a few seconds after a deletion; the Host removes the item when the bar goes away.
+    @ViewBuilder private var undoBar: some View {
+        if store.pendingRemoval != nil {
+            HStack(spacing: PickyHubTheme.Spacing.field) {
+                Text(verbatim: L10n.t("hub.inbox.deleted"))
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                PickyHubTextLink(title: "hub.inbox.undo") { store.undoRemoval() }
+            }
+            .padding(.horizontal, PickyHubTheme.Spacing.field)
+            .frame(minHeight: PickyHubTheme.Control.minimumHeight + 8)
+            .pickyHubCard(radius: PickyHubTheme.Radius.control, fill: PickyHubTheme.Colors.surface, shadow: true)
+            .padding(.bottom, PickyHubTheme.Layout.contentHorizontalPadding + PickyHubTheme.Spacing.field)
+            .frame(maxWidth: 420)
+            .accessibilityElement(children: .contain)
+        }
+    }
+
+    // MARK: - Selection
+
+    /// Keeps a selection that exists in the current tab. Only a visible page selects on its own, because selecting a new
+    /// item opens it; an arrival while the user is elsewhere stays new.
+    private func reconcileSelection() {
+        guard isActive else { return }
+        if let requested = navigator.pendingInboxItemID {
+            if let item = store.item(id: requested) {
+                tab = PickyInboxStore.Tab(state: item.state)
+                navigator.consumePendingInboxItemID()
+                store.select(item.id)
+                return
+            }
+            // Wait for the first snapshot; once there is one, an item that is not in it is gone.
+            guard store.usage != nil else { return }
+            navigator.consumePendingInboxItemID()
+        }
+        let visible = store.items(in: tab)
+        if let selected = store.selectedItemID, visible.contains(where: { $0.id == selected }) { return }
+        store.select(visible.first?.id)
+    }
+
+    // MARK: - What the buttons do
+
+    private func continuationRoute(for item: PickyInboxItemSummary) -> PickyHubInboxContinuation.Route {
+        let sessions = dependencies.sessionListViewModel
+        return PickyHubInboxContinuation.route(for: item.source) { id in sessions.sessions.contains { $0.id == id } }
+    }
+
+    private func canOpenSource(of item: PickyInboxItemSummary) -> Bool {
+        switch item.source.kind {
+        case .pickle:
+            guard let id = item.source.sessionId else { return false }
+            return dependencies.pickleOpener.canOpen(id)
+        case .main, .task, .cron: return true
+        case .cli: return false
+        }
+    }
+
+    private func openSource(of item: PickyInboxItemSummary) {
+        switch item.source.kind {
+        case .main, .task: navigator.showConversation()
+        case .pickle:
+            if let id = item.source.sessionId, dependencies.pickleOpener.canOpen(id) { dependencies.pickleOpener.open(id) }
+        case .cron: navigator.select(.calendar)
+        case .cli: break
+        }
+    }
+
+    private func copyLink(of item: PickyInboxItemSummary) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString("picky://inbox/\(item.id)", forType: .string)
+    }
+
+    /// Sends the user's words to whoever left the item, then goes to that conversation.
+    private func sendContinuation(for item: PickyInboxItemSummary) {
+        let text = (drafts[item.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, sendingItemID == nil else { return }
+        let route = continuationRoute(for: item)
+        let context = PickyHubInboxContinuation.context(text: text, item: item, route: route)
+        sendingItemID = item.id
+        failedSendItemID = nil
+        Task { @MainActor in
+            defer { sendingItemID = nil }
+            do {
+                switch route {
+                case .pickle(let sessionID):
+                    try await dependencies.agentClient.send(PickyCommandEnvelope(type: .followUp, context: context, sessionId: sessionID, text: text))
+                    dependencies.sessionListViewModel.recordSubmittedInput(sessionID: sessionID, text: text)
+                    dependencies.pickleOpener.open(sessionID)
+                case .main:
+                    _ = try await dependencies.companionManager.submitToMainAgent(PickyAgentSubmission(transcript: text, context: context))
+                    navigator.showConversation()
+                }
+                drafts[item.id] = nil
+            } catch {
+                failedSendItemID = item.id
+            }
+        }
+    }
+}

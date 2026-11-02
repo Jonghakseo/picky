@@ -1,0 +1,46 @@
+{
+  "id": "inbox-event-snapshot-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-02T05:20:00.000Z",
+  "type": "inboxSnapshot",
+  "revision": 7,
+  "items": [
+    {
+      "id": "inbox-2",
+      "title": "결제 대시보드 지표 다시 확인",
+      "source": { "kind": "pickle", "label": "결제 모듈 리팩터", "sessionId": "session-abc" },
+      "state": "scheduled",
+      "createdAt": "2026-11-02T05:02:00.000Z",
+      "updatedAt": "2026-11-02T05:02:00.000Z",
+      "deliverAt": "2026-11-11T06:30:00.000Z",
+      "attachmentCount": 0,
+      "updates": 0
+    },
+    {
+      "id": "inbox-1",
+      "title": "PR #812 배포 후 팔로업 2개",
+      "source": { "kind": "main", "label": "Picky" },
+      "state": "new",
+      "createdAt": "2026-10-29T05:00:00.000Z",
+      "updatedAt": "2026-11-02T04:30:00.000Z",
+      "deliverAt": "2026-11-02T04:30:00.000Z",
+      "deliveredAt": "2026-11-02T04:30:00.000Z",
+      "attachmentCount": 1,
+      "updates": 3
+    },
+    {
+      "id": "inbox-3",
+      "title": "staging 배포 로그 요약",
+      "source": { "kind": "cli", "label": "deploy-bot" },
+      "state": "done",
+      "createdAt": "2026-10-27T01:00:00.000Z",
+      "updatedAt": "2026-10-28T01:00:00.000Z",
+      "deliveredAt": "2026-10-27T01:00:00.000Z",
+      "openedAt": "2026-10-27T02:00:00.000Z",
+      "doneAt": "2026-10-28T01:00:00.000Z",
+      "attachmentCount": 0,
+      "updates": 0
+    }
+  ],
+  "usage": { "items": 3, "maxItems": 2000, "attachmentBytes": 49152, "maxAttachmentBytes": 2147483648 }
+}

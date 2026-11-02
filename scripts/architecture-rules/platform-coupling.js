@@ -310,6 +310,10 @@ const SWIFT_STATE_EXCEPTIONS = new Map([
     owner: "mac-app",
     reason: "Height of the review window's commit area on this Mac, like reviewSidebarWidth.",
   }],
+  ["settings:inbox", {
+    owner: "mac-app",
+    reason: "Whether an arriving inbox item shows in this Mac's dock or as a macOS banner (inbox.arrivalNotices). Only the Mac app draws those notices; the Host keeps the items and the menu bar count does not depend on it.",
+  }],
   ["userDefaults:Picky/Hub/Statistics/PickyHubActivityLedger.swift", {
     owner: "mac-app",
     reason: "Daily counts of this Mac's own Picky activity (voice, Quick Input, overlays, spoken replies) behind the Hub badges, next to the earned medals PickyHubStatisticsStore already keeps.",

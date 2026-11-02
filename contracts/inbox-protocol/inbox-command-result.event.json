@@ -1,0 +1,23 @@
+{
+  "id": "inbox-event-result-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-02T05:21:00.000Z",
+  "type": "inboxCommandResult",
+  "commandId": "inbox-cmd-get-001",
+  "item": {
+    "id": "inbox-1",
+    "title": "PR #812 배포 후 팔로업 2개",
+    "source": { "kind": "cron", "label": "weekly-deps", "cronJobId": "cron-4" },
+    "state": "pending",
+    "createdAt": "2026-10-29T05:00:00.000Z",
+    "updatedAt": "2026-11-02T05:20:30.000Z",
+    "deliveredAt": "2026-11-02T04:30:00.000Z",
+    "openedAt": "2026-11-02T05:20:30.000Z",
+    "attachmentCount": 1,
+    "updates": 0,
+    "body": "배포가 끝났다면 이어서 할 일이 두 개예요.\n\n- 플래그 끄기\n- 마이그레이션 PR 올리기",
+    "attachments": [
+      { "name": "deps-weekly.csv", "path": "/Users/example/Library/Application Support/Picky/Host/inbox-attachments/inbox-1/deps-weekly.csv", "size": 12288 }
+    ]
+  }
+}

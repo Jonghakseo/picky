@@ -209,6 +209,9 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         childSessionReleaser: hudAgentClientRouter,
         projectionOwnerReconnector: hudAgentClientRouter
     )
+    /// The Host's inbox (우편함), read from the agent client from the first launch event on. The Hub page, the sidebar
+    /// badge, and the menu bar icon draw this one store.
+    private lazy var inboxStore = PickyInboxStore(client: hudAgentClientRouter, log: { pickySessionLog($0) })
     private lazy var hudOverlayManager = PickyHUDOverlayManager(
         viewModel: hudSessionViewModel,
         appearanceStore: appearanceStore,
@@ -513,7 +516,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             onboarding: Self.isRunningUnitTests ? nil : onboardingStore,
             onboardingCoordinator: Self.isRunningUnitTests ? nil : onboardingCoordinator,
             onOpenVoicePractice: { [weak self] in self?.onboardingCoordinator.openVoicePractice() },
-            onPrepareFirstPickle: { [weak self] in self?.onboardingCoordinator.prepareFirstPickle() }
+            onPrepareFirstPickle: { [weak self] in self?.onboardingCoordinator.prepareFirstPickle() },
+            inbox: inboxStore
         )
         let hubWindowController = PickyHubWindowController(dependencies: hubDependencies)
         self.hubWindowController = hubWindowController
@@ -529,7 +533,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             appearanceStore: appearanceStore,
             settingsViewModel: hubSettingsViewModel,
             navigator: hubNavigator,
-            modalHost: hubModalHost
+            modalHost: hubModalHost,
+            inbox: inboxStore
         )
         // Wire the conversation-card `picky://` link handler to the hub. The
         // dispatcher is a singleton so any markdown surface (HUD agent

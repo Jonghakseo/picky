@@ -48,6 +48,8 @@ export const PICKY_DEEP_LINK_ROUTES: ReadonlyArray<readonly [string, string]> = 
   ["picky://hub/integrations", "Hub → Integrations (Notion and Google Workspace sign-in, MCP servers)."],
   ["picky://hub/memory", "Hub → Memory (saved memories and memory cleanup)."],
   ["picky://hub/conversation", "Hub → Recent conversation."],
+  ["picky://hub/inbox", "Hub → Inbox (우편함: scheduled and remaining items Picky and Pickles left)."],
+  ["picky://inbox/<id>", "Hub → Inbox with that item open; <id> is the inbox item id."],
   ["picky://hub/settings", "Hub → Settings."],
   ["picky://panel/status",  "Menu bar panel → Status tab (permissions, prerequisites, voice status, updates). Feedback is reachable from the footer bug glyph."],
   ["picky://panel/messages", "Menu bar panel → Status → Recent conversation sub-page (chat with the main agent)."],

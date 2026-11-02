@@ -38,6 +38,8 @@ struct PickyHubDependencies {
     var onboardingCoordinator: PickyOnboardingCoordinator? = nil
     var onOpenVoicePractice: (() -> Void)? = nil
     var onPrepareFirstPickle: (() -> Void)? = nil
+    /// The inbox the page, the sidebar, and the menu bar share. The default has no connection (unit tests, renders).
+    var inbox = PickyInboxStore(environment: .inert)
     /// The unsent conversation message. Held here so it survives setup replacing the page.
     let conversationDraft = PickyHubConversationDraftStore()
 

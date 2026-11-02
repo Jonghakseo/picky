@@ -504,7 +504,7 @@ function swiftDecodedEventTypes(source) {
 }
 
 // The messages the Host's session endpoint answers or sends itself (step 2e, 2f, 3a-3): the `type: z.literal(...)` of the dock layout,
-// Pickle folder, and repository protocols, and the session removal event (no command schema: the Host only sends it).
+// Pickle folder, repository, and inbox protocols, and the session removal event (no command schema: the Host only sends it).
 function hostHandledProtocolMessages() {
   const commands = new Set();
   const events = new Set();
@@ -515,6 +515,9 @@ function hostHandledProtocolMessages() {
     ["agentd/src/host/repository-protocol.ts", "RepositoryCommandSchema", "RepositoryResultEventSchema"],
     ["agentd/src/host/repository-protocol.ts", undefined, "RepositoryRemoteResultEventSchema"],
     ["agentd/src/host/session-removal-protocol.ts", undefined, "SessionProjectionRemovedEventSchema"],
+    ["agentd/src/host/inbox-protocol.ts", "InboxCommandSchema", "InboxCommandResultEventSchema"],
+    ["agentd/src/host/inbox-protocol.ts", undefined, "InboxSnapshotEventSchema"],
+    ["agentd/src/host/inbox-protocol.ts", undefined, "InboxItemArrivedEventSchema"],
   ]) {
     const source = read(file);
     const commandStart = commandSchema === undefined ? 0 : source.indexOf(`export const ${commandSchema}`);

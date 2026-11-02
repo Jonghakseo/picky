@@ -1699,7 +1699,7 @@ final class PickySessionListViewModel: ObservableObject {
         case .error(let error):
             pickySessionLog("protocol error code=\(error.code) command=\(error.commandId ?? "none")")
             // A refused dock command is answered to its caller (a drop returns to the Host's layout, the CLI gets the error).
-            if dockCoordinator.link.rejected(commandID: error.commandId, code: error.code, message: error.message) { break }
+            if dockCoordinator.link.rejected(commandID: error.commandId, code: error.code, message: error.message) || PickyInboxCommandID.owns(error.commandId) { break } // the inbox store answers its own refusals
             lastError = error.message
             handleSessionProjectionRecoveryFailure(commandID: error.commandId)
             handleArchiveIntentFailure(commandID: error.commandId)
@@ -1725,7 +1725,7 @@ final class PickySessionListViewModel: ObservableObject {
              .pointerOverlayRequested, .annotationOverlayRequested, .pickleCompletionNotice, .externalEntryRequested, .externalEntryAccepted,
              .pushToTalkControlRequested, .feedbackSubmissionRequested, .pickySettingsRequested, .deviceControlRequested, .deviceControlSignal, .debugAppRequested, .coreSettingsSnapshot, .hello,
              .hubStatisticsResult, .usageLimitsResult, .packageUpdatesAvailable, .packageConflicts, .packageOperationProgress, .packageOperationCompleted, .mcpServerList, .mcpServersChanged, .mcpServerOperationCompleted, .connectorList, .connectorAuthUrlRequested, .connectorOperationCompleted, .connectorsChanged, .memoryList, .memoryOperationCompleted, .memoryDreamingState,
-             .pluginResourceList, .pluginResourceOperationCompleted, .ack, .commandFanout, .unknown, .repositoryResult, .repositoryRemoteResult, // the router answers these to the broker
+             .pluginResourceList, .pluginResourceOperationCompleted, .ack, .commandFanout, .unknown, .repositoryResult, .repositoryRemoteResult, .inbox, // the router answers these to the broker; `PickyInboxStore` reads the inbox's from the client itself
              // Rename replies are consumed at the router; the card updates from the projection.
              .pickleSessionUpdated:
             break

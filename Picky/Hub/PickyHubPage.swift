@@ -13,6 +13,7 @@ enum PickyHubPage: String, CaseIterable, Identifiable, Codable {
     // Declaration order is the sidebar order. The conversation leads because it
     // is where a first request, its answer and a handed-off Pickle all show up.
     case conversation
+    case inbox
     case dashboard
     case quickStart
     case guides
@@ -37,6 +38,7 @@ enum PickyHubPage: String, CaseIterable, Identifiable, Codable {
         case .integrations: "hub.nav.integrations"
         case .memory: "hub.nav.memory"
         case .conversation: "hub.nav.conversation"
+        case .inbox: "hub.nav.inbox"
         case .remote: "hub.nav.remote"
         case .settings: "hub.nav.settings"
         }
@@ -53,6 +55,7 @@ enum PickyHubPage: String, CaseIterable, Identifiable, Codable {
         case .integrations: L10n.t("hub.nav.integrations")
         case .memory: L10n.t("hub.nav.memory")
         case .conversation: L10n.t("hub.nav.conversation")
+        case .inbox: L10n.t("hub.nav.inbox")
         case .remote: L10n.t("hub.nav.remote")
         case .settings: L10n.t("hub.nav.settings")
         }
@@ -70,6 +73,7 @@ enum PickyHubPage: String, CaseIterable, Identifiable, Codable {
         case .integrations: "point.3.connected.trianglepath.dotted"
         case .memory: "brain"
         case .conversation: "bubble.left"
+        case .inbox: "envelope"
         case .remote: "iphone.radiowaves.left.and.right"
         case .settings: "slider.horizontal.3"
         }
@@ -87,6 +91,7 @@ enum PickyHubPage: String, CaseIterable, Identifiable, Codable {
         case "integrations", "services", "mcp": .integrations
         case "memory", "memories": .memory
         case "conversation", "messages": .conversation
+        case "inbox", "mail": .inbox
         case "remote", "remote-access": .remote
         case "settings": .settings
         default: nil

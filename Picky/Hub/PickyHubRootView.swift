@@ -60,6 +60,7 @@ struct PickyHubRootView: View {
             HStack(spacing: 0) {
                 PickyHubSidebarView(
                     navigator: navigator,
+                    inbox: dependencies.inbox,
                     restartRequirement: restartRequirement,
                     dockDisplayIDProvider: dockDisplayIDProvider,
                     focusedControl: $focusedSidebarControl,
@@ -124,6 +125,8 @@ struct PickyHubRootView: View {
             PickyHubMemoryPage(dependencies: dependencies)
         case .conversation:
             PickyHubConversationPage(dependencies: dependencies)
+        case .inbox:
+            PickyHubInboxPage(dependencies: dependencies)
         case .remote:
             PickyHubRemotePage(dependencies: dependencies)
         case .settings:

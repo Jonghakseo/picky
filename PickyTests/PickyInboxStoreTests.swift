@@ -1,0 +1,141 @@
+//
+//  PickyInboxStoreTests.swift
+//  PickyTests
+//
+//  What the app does with the Host's inbox: counts the new items for the menu bar and the sidebar, keeps the newest
+//  snapshot, opens an item once when the user selects it, and gives a deleted item a short window to come back.
+//
+
+import Foundation
+import Testing
+@testable import Picky
+
+@MainActor
+struct PickyInboxStoreTests {
+    private final class Sent {
+        var commands: [PickyCommandEnvelope] = []
+        func types() -> [PickyCommandType] { commands.map(\.type) }
+    }
+
+    private func makeStore(undoWindow: Duration = .seconds(60)) -> (PickyInboxStore, Sent) {
+        let sent = Sent()
+        let store = PickyInboxStore(environment: .init(send: { sent.commands.append($0) }, log: { _ in }, undoWindow: undoWindow))
+        return (store, sent)
+    }
+
+    private func item(_ id: String, _ state: PickyInboxItemState, updatedAt: TimeInterval = 100) -> PickyInboxItemSummary {
+        PickyInboxItemSummary(id: id, title: "Item \(id)", source: PickyInboxSource(kind: .main), state: state, createdAt: Date(timeIntervalSince1970: 0), updatedAt: Date(timeIntervalSince1970: updatedAt))
+    }
+
+    private func snapshot(_ revision: Int, _ items: [PickyInboxItemSummary]) -> PickyInboxSnapshot {
+        PickyInboxSnapshot(revision: revision, items: items, usage: PickyInboxUsage(items: items.count, maxItems: 2000, attachmentBytes: 0, maxAttachmentBytes: 1_000_000))
+    }
+
+    @Test func onlyNewItemsCountTowardsTheBadge() {
+        let (store, _) = makeStore()
+        store.apply(snapshot(1, [item("a", .new), item("b", .pending), item("c", .done), item("d", .scheduled), item("e", .new)]))
+        #expect(store.newCount == 2)
+        #expect(store.count(in: .scheduled) == 1)
+        #expect(store.items(in: .remaining).map(\.id) == ["a", "b", "e"])
+        #expect(store.count(in: .done) == 1)
+    }
+
+    @Test func aStaleSnapshotDoesNotReplaceANewerOne() {
+        let (store, _) = makeStore()
+        store.apply(snapshot(5, [item("a", .new)]))
+        store.apply(snapshot(4, [item("a", .new), item("b", .new)]))
+        #expect(store.items.map(\.id) == ["a"])
+        store.apply(snapshot(6, [item("a", .new), item("b", .new)]))
+        #expect(store.items.map(\.id) == ["a", "b"])
+    }
+
+    @Test func selectingANewItemOpensItOnceAndAsksForItsBody() async {
+        let (store, sent) = makeStore()
+        store.apply(snapshot(1, [item("a", .new)]))
+        store.select("a")
+        store.select(nil)
+        store.select("a")
+        await store.settleForTesting()
+        #expect(sent.commands.filter { $0.type == .markInboxItemOpened }.map(\.itemId) == ["a"])
+        #expect(sent.commands.filter { $0.type == .getInboxItem }.map(\.itemId) == ["a"])
+    }
+
+    @Test func selectingAnItemThatIsNotNewOnlyLoadsIt() async {
+        let (store, sent) = makeStore()
+        store.apply(snapshot(1, [item("a", .pending), item("b", .scheduled)]))
+        store.select("a")
+        store.select("b")
+        await store.settleForTesting()
+        #expect(!sent.types().contains(.markInboxItemOpened))
+    }
+
+    @Test func theBodyArrivesWithTheCommandResultAndIsNotAskedForAgain() async throws {
+        let (store, sent) = makeStore()
+        let summary = item("a", .pending)
+        store.apply(snapshot(1, [summary]))
+        store.select("a")
+        await store.settleForTesting()
+        let ask = try #require(sent.commands.first { $0.type == .getInboxItem })
+        store.apply(.commandResult(PickyInboxCommandResult(commandId: ask.id, item: PickyInboxItem(summary: summary, body: "본문"), items: nil, replaced: nil)))
+        #expect(store.selectedItem?.body == "본문")
+        store.apply(snapshot(2, [summary]))
+        await store.settleForTesting()
+        #expect(sent.commands.filter { $0.type == .getInboxItem }.count == 1)
+        // An item replaced by a later post (newer `updatedAt`) is asked for again.
+        store.apply(snapshot(3, [item("a", .pending, updatedAt: 200)]))
+        await store.settleForTesting()
+        #expect(sent.commands.filter { $0.type == .getInboxItem }.count == 2)
+    }
+
+    @Test func connectionLossResetsEverythingTheHostSaid() {
+        let (store, _) = makeStore()
+        store.apply(snapshot(9, [item("a", .new)]))
+        store.select("a")
+        store.connectionLost()
+        #expect(store.items.isEmpty && store.newCount == 0 && store.usage == nil && store.selectedItem == nil)
+        // The Host numbers its snapshots again after a reconnect.
+        store.connectionStarted()
+        store.apply(snapshot(1, [item("b", .new)]))
+        #expect(store.items.map(\.id) == ["b"])
+    }
+
+    @Test func aDeletedItemDisappearsAtOnceAndComesBackOnUndo() async {
+        let (store, sent) = makeStore()
+        store.apply(snapshot(1, [item("a", .new), item("b", .new)]))
+        store.requestRemoval("a")
+        #expect(store.visibleItems.map(\.id) == ["b"])
+        #expect(store.newCount == 1)
+        store.undoRemoval()
+        await store.settleForTesting()
+        #expect(store.visibleItems.map(\.id) == ["a", "b"])
+        #expect(!sent.types().contains(.removeInboxItem))
+    }
+
+    @Test func aDeletionIsSentOnlyWhenTheUndoWindowPasses() async throws {
+        let (store, sent) = makeStore(undoWindow: .milliseconds(50))
+        store.apply(snapshot(1, [item("a", .pending)]))
+        store.requestRemoval("a")
+        await store.settleForTesting()
+        #expect(sent.types().filter { $0 == .removeInboxItem }.isEmpty)
+        for _ in 0..<100 where sent.types().filter({ $0 == .removeInboxItem }).isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+            await store.settleForTesting()
+        }
+        #expect(sent.commands.filter { $0.type == .removeInboxItem }.map(\.itemId) == ["a"])
+        #expect(store.pendingRemoval == nil)
+    }
+
+    @Test func aRefusedInboxCommandIsNotAnErrorForAnythingElse() {
+        let (store, _) = makeStore()
+        #expect(store.handleError(commandID: PickyInboxCommandID.make(), code: "inboxNotFound", message: "gone"))
+        #expect(!store.handleError(commandID: "cmd-main-turn", code: "x", message: "y"))
+        #expect(!store.handleError(commandID: nil, code: "x", message: "y"))
+        #expect(PickyInboxCommandID.owns(PickyCommandEnvelope.setInboxItemDone("a", done: true).id))
+    }
+
+    @Test func nearTheLimitMeansEightyPercentOfItemsOrAttachmentBytes() {
+        #expect(!PickyInboxUsage(items: 1599, maxItems: 2000, attachmentBytes: 0, maxAttachmentBytes: 100).isNearLimit)
+        #expect(PickyInboxUsage(items: 1600, maxItems: 2000, attachmentBytes: 0, maxAttachmentBytes: 100).isNearLimit)
+        #expect(PickyInboxUsage(items: 1, maxItems: 2000, attachmentBytes: 80, maxAttachmentBytes: 100).isNearLimit)
+    }
+}

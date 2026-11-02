@@ -83,7 +83,8 @@ export function createPickyInboxTools(access: InboxAccess, sessionId: string, no
       });
       const when = item.state === "scheduled" && item.deliverAt ? `It arrives at ${item.deliverAt}.` : "It is in the inbox now.";
       return {
-        content: [{ type: "text" as const, text: `${replaced ? "Replaced the earlier inbox item" : "Left an inbox item"} ${item.id} ("${item.title}"). ${when} Link: picky://inbox/${item.id}` }],
+        // No picky:// link here: Picky opens the first such link in a reply at once, so the agent would open the inbox on every post.
+        content: [{ type: "text" as const, text: `${replaced ? "Replaced the earlier inbox item" : "Left an inbox item"} ${item.id} ("${item.title}"). ${when}` }],
         details: { itemId: item.id, state: item.state, replaced },
       };
     },

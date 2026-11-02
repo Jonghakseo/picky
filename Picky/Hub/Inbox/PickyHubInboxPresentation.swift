@@ -1,0 +1,116 @@
+//
+//  PickyHubInboxPresentation.swift
+//  Picky
+//
+//  What the inbox page says about an item: who it came from, when, and what the buttons beside it are called.
+//  Pure functions over the Host's summary, so the wording is checked without a view.
+//
+
+import Foundation
+
+enum PickyHubInboxPresentation {
+    // MARK: - Source
+
+    static func sourceSymbol(_ kind: PickyInboxSourceKind) -> String {
+        switch kind {
+        case .main: "bubble.left"
+        case .task: "checklist"
+        case .pickle: "bubble.left.and.text.bubble.right"
+        case .cron: "calendar"
+        case .cli: "terminal"
+        }
+    }
+
+    /// "Picky", "Pickle · 결제 모듈 리팩터", "명령줄 · deploy-bot". The label is what the source called itself, so it is shown as is.
+    static func sourceLabel(_ source: PickyInboxSource, mainAgentName: String) -> String {
+        let trimmed = source.label?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let label = trimmed?.isEmpty == false ? trimmed : nil
+        let kindName: String
+        switch source.kind {
+        case .main: return label ?? mainAgentName
+        case .task: kindName = L10n.t("hub.inbox.source.task")
+        case .pickle: kindName = L10n.t("hub.inbox.source.pickle")
+        case .cron: kindName = L10n.t("hub.inbox.source.cron")
+        case .cli: kindName = L10n.t("hub.inbox.source.cli")
+        }
+        guard let label else { return kindName }
+        return "\(kindName) · \(label)"
+    }
+
+    /// The button that goes back to where the item came from. An item from outside Picky has nowhere to go back to.
+    static func openTitleKey(_ kind: PickyInboxSourceKind) -> PickyL10nKey? {
+        switch kind {
+        case .main: "hub.inbox.open.main"
+        case .task: "hub.inbox.open.task"
+        case .pickle: "hub.inbox.open.pickle"
+        case .cron: "hub.inbox.open.cron"
+        case .cli: nil
+        }
+    }
+
+    // MARK: - Times
+
+    /// Today and yesterday by name, the weekday within the last week, then the date.
+    static func relativeTime(_ date: Date, now: Date = Date(), calendar: Calendar = .current, locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String {
+        let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone))
+        if calendar.isDate(date, inSameDayAs: now) { return L10n.t("hub.inbox.time.today", time) }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {
+            return L10n.t("hub.inbox.time.yesterday", time)
+        }
+        if let weekAgo = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: now)), date >= weekAgo, date <= now {
+            let weekday = date.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).weekday(.wide))
+            return "\(weekday) \(time)"
+        }
+        let sameYear = calendar.isDate(date, equalTo: now, toGranularity: .year)
+        let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+        return date.formatted(sameYear ? style.month().day() : style.year().month().day())
+    }
+
+    /// "11월 11일 (화) 오후 3:30": when a scheduled item arrives.
+    static func scheduledTime(_ date: Date, calendar: Calendar = .current, locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String {
+        date.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).month().day().weekday(.abbreviated).hour().minute())
+    }
+
+    /// The time the row shows: when a scheduled item arrives, otherwise when the item arrived.
+    static func rowTime(_ item: PickyInboxItemSummary, now: Date = Date(), calendar: Calendar = .current, locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String {
+        if item.state == .scheduled, let deliverAt = item.deliverAt { return scheduledTime(deliverAt, calendar: calendar, locale: locale) }
+        return relativeTime(arrivedAt(item), now: now, calendar: calendar, locale: locale)
+    }
+
+    static func arrivedAt(_ item: PickyInboxItemSummary) -> Date { item.deliveredAt ?? item.createdAt }
+
+    /// A scheduled item that came in later than it was meant to, because the Mac slept or Picky was off.
+    private static let lateArrivalThreshold: TimeInterval = 120
+
+    /// The parts of the detail's metadata line after the source: when, how often it was updated, and its schedule.
+    static func metadataParts(_ item: PickyInboxItemSummary, now: Date = Date(), calendar: Calendar = .current, locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> [String] {
+        let created = relativeTime(item.createdAt, now: now, calendar: calendar, locale: locale)
+        var parts: [String]
+        if item.state == .scheduled {
+            parts = [L10n.t("hub.inbox.meta.scheduled", created)]
+        } else {
+            parts = [relativeTime(arrivedAt(item), now: now, calendar: calendar, locale: locale)]
+            if item.deliverAt != nil, item.deliveredAt != nil { parts.append(L10n.t("hub.inbox.meta.scheduled", created)) }
+            if let deliverAt = item.deliverAt, let deliveredAt = item.deliveredAt, deliveredAt.timeIntervalSince(deliverAt) > lateArrivalThreshold {
+                parts.append(L10n.t("hub.inbox.meta.due", scheduledTime(deliverAt, calendar: calendar, locale: locale)))
+            }
+        }
+        if item.updates > 0 { parts.append(L10n.t("hub.inbox.meta.updated", item.updates)) }
+        return parts
+    }
+
+    static func sizeText(_ bytes: Int) -> String {
+        ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+    }
+
+    // MARK: - Reminding again
+
+    /// 9:00 the next morning: where the "remind me again" picker starts.
+    static func defaultReminderDate(now: Date = Date(), calendar: Calendar = .current) -> Date {
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now.addingTimeInterval(86_400)
+        return calendar.date(bySettingHour: 9, minute: 0, second: 0, of: tomorrow) ?? tomorrow
+    }
+
+    /// The Host accepts an arrival time up to 90 days ahead (docs/inbox-plan.md 4.1).
+    static let maxReminderDays = 90
+}

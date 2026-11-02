@@ -694,6 +694,12 @@ private extension PickyEventEnvelope {
             return "type=dockLayoutSnapshot id=\(id) revision=\(snapshot.revision) seeded=\(snapshot.seeded) entries=\(snapshot.layout.entries.count)"
         case .pickleFoldersSnapshot(let snapshot):
             return "type=pickleFoldersSnapshot id=\(id) revision=\(snapshot.revision) seeded=\(snapshot.seeded) pinned=\(snapshot.pinned.count) recent=\(snapshot.recent.count)"
+        case .inbox(let event):
+            switch event {
+            case .snapshot(let snapshot): return "type=inboxSnapshot id=\(id) revision=\(snapshot.revision) items=\(snapshot.items.count)"
+            case .arrived(let item): return "type=inboxItemArrived id=\(id) item=\(item.id) state=\(item.state.rawValue)"
+            case .commandResult(let result): return "type=inboxCommandResult id=\(id) command=\(result.commandId) item=\(result.item?.id ?? "none")"
+            }
         case .repositoryResult(let part):
             // The body is a slice of a git document (file text, diffs); the log keeps its size only.
             return "type=repositoryResult id=\(id) command=\(part.commandId) part=\(part.part) final=\(part.final ? 1 : 0) bytes=\(part.body.utf8.count)"

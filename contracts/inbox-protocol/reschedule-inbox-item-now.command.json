@@ -1,0 +1,7 @@
+{
+  "id": "inbox-cmd-now-001",
+  "protocolVersion": "2026-08-25",
+  "type": "rescheduleInboxItem",
+  "itemId": "inbox-2",
+  "now": true
+}

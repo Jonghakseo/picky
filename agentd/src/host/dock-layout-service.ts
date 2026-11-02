@@ -19,6 +19,7 @@ import {
   setGroupColor,
   type DockGroup,
   type DockLayout,
+  type DockSessionDestination,
 } from "./dock-layout-policy.js";
 import type { DockLayoutCommand, DockLayoutErrorCode } from "./dock-layout-protocol.js";
 import type { DockLayoutSnapshot, DockLayoutStore } from "./dock-layout-store.js";
@@ -305,7 +306,7 @@ export class DockLayoutService {
   }
 
   /**
-   * A session is about to be created into a group. The layout gets it in that group, and every attached client its snapshot,
+   * A session is about to be created into a group. The layout gets it at the top of that group, newest first, and every attached client its snapshot,
    * before the session exists, so the first frame a client sees of the Pickle finds it already drawn there. A group that does
    * not exist (the user removed it while the creation was in flight) leaves the Pickle where a new Pickle goes, at the bottom.
    * Nothing changes until the app handed its layout over. Resolves when the layout is written.
@@ -319,12 +320,13 @@ export class DockLayoutService {
       try {
         const snapshot = await this.options.store.update((layout) => {
           if ("groupId" in placement) {
-            return groupWithId(layout, placement.groupId) ? moveSessionAnchored(layout, sessionId, { kind: "group", groupId: placement.groupId, placement: { kind: "end" } }) : layout;
+            const group = groupWithId(layout, placement.groupId);
+            return group ? moveSessionAnchored(layout, sessionId, atGroupTop(group)) : layout;
           }
           const name = placement.groupName.trim();
           if (name === "") return layout;
           const existing = groupNamed(layout, name);
-          if (existing) return moveSessionAnchored(layout, sessionId, { kind: "group", groupId: existing.id, placement: { kind: "end" } });
+          if (existing) return moveSessionAnchored(layout, sessionId, atGroupTop(existing));
           createdGroupId = randomUUID();
           return createGroup(layout, { id: createdGroupId, name, memberSessionIds: [sessionId] });
         });
@@ -489,4 +491,10 @@ function groupNamed(layout: DockLayout, name: string): DockGroup | undefined {
 
 function requireGroup(layout: DockLayout, groupId: string): void {
   if (!groupWithId(layout, groupId)) throw new DockLayoutCommandError("dockGroupNotFound", `Dock group ${groupId} does not exist.`);
+}
+
+/** A new Pickle joins its group at the top, above the first member; an empty group just takes it. */
+function atGroupTop(group: DockGroup): DockSessionDestination {
+  const first = group.memberSessionIDs[0];
+  return { kind: "group", groupId: group.id, placement: first === undefined ? { kind: "end" } : { kind: "before", anchorId: first } };
 }

@@ -179,7 +179,7 @@ describe("a Pickle created into a dock group", () => {
 
     app.send(creation("c1", "new", { dockGroupId: "G" }));
     await network.quiesce();
-    await expectLater(() => expect(shapeOf(watcher.client)).toEqual(["a", "G[b,new]"]));
+    await expectLater(() => expect(shapeOf(watcher.client)).toEqual(["a", "G[new,b]"]));
 
     // The child is still starting: the command waits for it, and the layout already shows the Pickle in its group.
     expect(kid.connections.flatMap((connection) => connection.frames).filter((frame) => frame.type === "createEmptyPickleSession")).toEqual([]);
@@ -197,7 +197,7 @@ describe("a Pickle created into a dock group", () => {
       expect(client.frames.findIndex((frame) => frame.type === "sessionProjectionSnapshot" && frame.sessionId === "new")).toBeGreaterThan(layoutWithIt);
     }
     // The first frame finds nothing to append.
-    expect(shapeOf(app.client)).toEqual(["a", "G[b,new]"]);
+    expect(shapeOf(app.client)).toEqual(["a", "G[new,b]"]);
   });
 
   it("is taken back out of the group when the child rejects the creation", async () => {

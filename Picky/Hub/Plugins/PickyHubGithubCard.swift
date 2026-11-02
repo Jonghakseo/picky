@@ -1,0 +1,207 @@
+//
+//  PickyHubGithubCard.swift
+//  Picky
+//
+//  The GitHub card in the services grid of Hub > Integrations (docs/github-connector-plan.md 4). It is not one of the
+//  daemon's connectors: the Host finds or downloads `gh`, runs the device login, and keeps the "PR 따라가기" switch, and
+//  `PickyGithubConnectorStore` carries that state here. There is no disconnect button on purpose: signing out is `gh`'s
+//  business, and Picky logging it out would also end the Pickles' own GitHub work.
+//
+
+import AppKit
+import SwiftUI
+
+/// The card bound to the app's GitHub store.
+struct PickyHubGithubCard: View {
+    @ObservedObject var store: PickyGithubConnectorStore
+
+    var body: some View {
+        PickyHubGithubCardContent(
+            presentation: store.presentation(now: Date()),
+            onAction: perform,
+            onWatchingChange: { store.setWatching($0) }
+        )
+        .task { store.refresh() }
+        // The user may have signed in or out in a terminal while Picky was in the background.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            store.refresh()
+        }
+    }
+
+    private func perform(_ action: PickyGithubCardPresentation.Action) {
+        switch action {
+        case .prepare, .retryInstall: store.install()
+        case .cancelInstall: store.cancelInstall()
+        case .login: store.login()
+        case .cancelLogin: store.cancelLogin()
+        case .copyCodeAndOpen: store.copyCodeAndOpen()
+        case .addScopes: store.addScopes()
+        case .recheck: store.refresh(force: true)
+        }
+    }
+}
+
+/// The card's drawing, from a presentation. No store, so a render or a test can show any state.
+struct PickyHubGithubCardContent: View {
+    let presentation: PickyGithubCardPresentation
+    var onAction: (PickyGithubCardPresentation.Action) -> Void = { _ in }
+    var onWatchingChange: (Bool) -> Void = { _ in }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            Text("hub.github.summary")
+                .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, PickyHubTheme.Spacing.field)
+            if let install = presentation.install { installProgress(install).padding(.top, PickyHubTheme.Spacing.field) }
+            if let panel = presentation.codePanel { codePanel(panel).padding(.top, PickyHubTheme.Spacing.field) }
+            if let status = presentation.statusLine {
+                PickyHubInlineStatus(tone: status.tone, message: status.message)
+                    .padding(.top, PickyHubTheme.Spacing.field)
+            }
+            if let watching = presentation.watching {
+                watchToggle(isOn: watching).padding(.top, PickyHubTheme.Spacing.field)
+                followedPullRequests.padding(.top, PickyHubTheme.Spacing.field)
+            }
+            if !presentation.actions.isEmpty {
+                Spacer(minLength: PickyHubTheme.Spacing.field)
+                actions.padding(.top, PickyHubTheme.Spacing.field)
+            }
+            if let tool = presentation.toolLine {
+                Text(verbatim: tool)
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                    .padding(.top, PickyHubTheme.Spacing.field)
+            }
+        }
+        .padding(PickyHubTheme.Spacing.cardInset)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .pickyHubCard(radius: PickyHubTheme.Radius.card)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: Self.title))
+    }
+
+    static let title = "GitHub"
+
+    private var header: some View {
+        HStack(alignment: .top, spacing: PickyHubTheme.Spacing.field) {
+            Image("github-logo")
+                .renderingMode(.original)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 22, height: 22)
+                .frame(width: 34, height: 34)
+                .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.nav, style: .continuous).fill(Color.white))
+                .overlay(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.nav, style: .continuous).stroke(Color.black.opacity(0.12), lineWidth: 1))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: Self.title)
+                    .pickyFont(size: PickyHubTheme.Typography.cardTitle, weight: .semibold)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                if let label = presentation.stateLabel {
+                    PickyHubConnectorStateLabel(label: label)
+                } else {
+                    Text("hub.github.meta")
+                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func installProgress(_ install: PickyGithubCardPresentation.Install) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Group {
+                if let fraction = install.fraction {
+                    ProgressView(value: fraction)
+                } else {
+                    ProgressView()
+                }
+            }
+            .progressViewStyle(.linear)
+            .tint(PickyHubTheme.Colors.action)
+            Text(verbatim: install.text)
+                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func codePanel(_ panel: PickyGithubCardPresentation.CodePanel) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("hub.github.code.title")
+                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
+            if let code = panel.code {
+                Text(verbatim: code)
+                    .pickyFont(size: 26, weight: .semibold, design: .monospaced)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                    .kerning(2)
+                    .pickyHubSelectableText()
+            } else {
+                Text("hub.github.code.waiting")
+                    .pickyFont(size: PickyHubTheme.Typography.body, weight: .medium)
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+            }
+            // One tick a second, only while the panel is on screen.
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                Text(verbatim: L10n.t(
+                    panel.purpose == .scopes ? "hub.github.code.remaining.scopes" : "hub.github.code.remaining.login",
+                    PickyGithubCardPresentation.remainingText(until: panel.expiresAt, now: context.date)
+                ))
+                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+            }
+        }
+        .padding(DS.Spacing.space3)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .pickyHubCard(radius: PickyHubTheme.Radius.control, fill: PickyHubTheme.Colors.canvas)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func watchToggle(isOn: Bool) -> some View {
+        HStack(alignment: .top, spacing: PickyHubTheme.Spacing.field) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("hub.github.watch.title")
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                Text("hub.github.watch.detail")
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            Toggle(L10n.t("hub.github.watch.title"), isOn: Binding(get: { isOn }, set: onWatchingChange))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .tint(PickyHubTheme.Colors.action)
+        }
+    }
+
+    /// The list of followed PRs (a row each, opening its Pickle) belongs here. The Host sends no PR data yet (plan stage B),
+    /// so the slot is empty: no placeholder rows, no sample data.
+    @ViewBuilder private var followedPullRequests: some View {
+        EmptyView()
+    }
+
+    private var actions: some View {
+        PickyHubWrappingHStack(spacing: PickyHubTheme.Spacing.related) {
+            ForEach(presentation.actions, id: \.action.titleKey) { button in
+                PickyHubButton(
+                    title: button.action.titleKey,
+                    role: button.action.role,
+                    systemImage: button.action.systemImage,
+                    isBusy: button.isBusy,
+                    isEnabled: button.isEnabled && !button.isBusy,
+                    action: { onAction(button.action) }
+                )
+                .accessibilityLabel(Text(L10n.t("hub.connectors.action.accessibility", Self.title, L10n.t(button.action.titleKey))))
+            }
+        }
+    }
+}

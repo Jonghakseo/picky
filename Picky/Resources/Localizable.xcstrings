@@ -51564,6 +51564,774 @@
         }
       }
     },
+    "hub.github.summary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Watches the PRs your Pickles open and shows reviews and CI results on that Pickle's card."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pickle이 올린 PR을 지켜보다가 리뷰나 CI 결과가 오면 그 Pickle 카드에 알려요."
+          }
+        }
+      }
+    },
+    "hub.github.meta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connects through gh · Sign in with your browser"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gh 로그인으로 연결 · 브라우저에서 로그인"
+          }
+        }
+      }
+    },
+    "hub.github.state.checking": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "확인하는 중"
+          }
+        }
+      }
+    },
+    "hub.github.state.connecting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecting"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결 중"
+          }
+        }
+      }
+    },
+    "hub.github.state.addingScopes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adding permission"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "권한 추가 중"
+          }
+        }
+      }
+    },
+    "hub.github.state.missingScopes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permission needed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "권한 추가 필요"
+          }
+        }
+      }
+    },
+    "hub.github.state.statusFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't check"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "확인하지 못함"
+          }
+        }
+      }
+    },
+    "hub.github.state.connected.account": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected · @%@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결됨 · @%@"
+          }
+        }
+      }
+    },
+    "hub.github.status.checking": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking the GitHub connection."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub 연결 상태를 확인하고 있어요."
+          }
+        }
+      }
+    },
+    "hub.github.status.notInstalled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Mac has no GitHub tool (gh). Set up downloads GitHub's official build (about 14 MB) for Picky to use."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Mac에 GitHub 도구(gh)가 없어요. 준비하기를 누르면 GitHub 공식 배포본(약 14MB)을 받아 Picky에서 써요."
+          }
+        }
+      }
+    },
+    "hub.github.status.signedOut": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in with your GitHub account to connect. You don't need to open a terminal."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub 계정으로 로그인하면 연결돼요. 터미널은 열지 않아도 돼요."
+          }
+        }
+      }
+    },
+    "hub.github.status.missingScopes.account": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "@%@ can't read PRs in private repositories yet. Add permission opens the browser for one more approval."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "@%@ 계정에 비공개 저장소의 PR을 읽을 권한이 없어요. 권한 추가를 누르면 브라우저에서 한 번 더 승인해요."
+          }
+        }
+      }
+    },
+    "hub.github.status.missingScopes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This account can't read PRs in private repositories yet. Add permission opens the browser for one more approval."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 계정에 비공개 저장소의 PR을 읽을 권한이 없어요. 권한 추가를 누르면 브라우저에서 한 번 더 승인해요."
+          }
+        }
+      }
+    },
+    "hub.github.status.throttled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close to GitHub's request limit, so checks are slower · Next check at %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub 요청 한도에 가까워서 확인을 늦추고 있어요 · %@에 다시 확인해요"
+          }
+        }
+      }
+    },
+    "hub.github.install.starting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading the GitHub tool"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub 도구를 받는 중이에요"
+          }
+        }
+      }
+    },
+    "hub.github.install.downloading": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading the GitHub tool · %1$@ of %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub 도구를 받는 중이에요 · %1$@ / %2$@"
+          }
+        }
+      }
+    },
+    "hub.github.install.downloading.noTotal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading the GitHub tool · %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub 도구를 받는 중이에요 · %@"
+          }
+        }
+      }
+    },
+    "hub.github.install.verifying": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking that the file is GitHub's official build"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "받은 파일이 GitHub 공식 배포본인지 확인하는 중이에요"
+          }
+        }
+      }
+    },
+    "hub.github.install.installing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installing the GitHub tool"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub 도구를 설치하는 중이에요"
+          }
+        }
+      }
+    },
+    "hub.github.code.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter this code in your browser"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브라우저에서 이 코드를 입력하세요"
+          }
+        }
+      }
+    },
+    "hub.github.code.waiting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Getting your code…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "코드를 받는 중이에요…"
+          }
+        }
+      }
+    },
+    "hub.github.code.remaining.login": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ left · Connects automatically once you approve"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 남음 · 승인하면 자동으로 연결돼요"
+          }
+        }
+      }
+    },
+    "hub.github.code.remaining.scopes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ left · Permission is added automatically once you approve"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 남음 · 승인하면 자동으로 권한이 추가돼요"
+          }
+        }
+      }
+    },
+    "hub.github.watch.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow PRs"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PR 따라가기"
+          }
+        }
+      }
+    },
+    "hub.github.watch.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follows the PR open for the branch in a Pickle's work folder. To turn on auto-management for one PR, press the PR badge on the Pickle's card."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pickle 작업 폴더의 브랜치로 열린 PR을 자동으로 따라가요. PR마다 자동관리를 켜려면 Pickle 카드의 PR 배지를 누르세요."
+          }
+        }
+      }
+    },
+    "hub.github.action.prepare": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set up GitHub"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub 준비하기"
+          }
+        }
+      }
+    },
+    "hub.github.action.login": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in to GitHub"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub 로그인"
+          }
+        }
+      }
+    },
+    "hub.github.action.copyAndOpen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy code and open GitHub"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "코드 복사하고 GitHub 열기"
+          }
+        }
+      }
+    },
+    "hub.github.action.addScopes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add permission"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "권한 추가"
+          }
+        }
+      }
+    },
+    "hub.github.action.recheck": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 확인"
+          }
+        }
+      }
+    },
+    "hub.github.tool.line": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gh %1$@ · %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gh %1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "hub.github.tool.line.noVersion": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gh · %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gh · %@"
+          }
+        }
+      }
+    },
+    "hub.github.tool.source.homebrew": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Homebrew"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Homebrew"
+          }
+        }
+      }
+    },
+    "hub.github.tool.source.path": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gh on your PATH"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PATH의 gh"
+          }
+        }
+      }
+    },
+    "hub.github.tool.source.picky": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloaded by Picky"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky가 받은 도구"
+          }
+        }
+      }
+    },
+    "hub.github.failure.unsupportedPlatform": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky can't download the GitHub tool for this Mac. If you install gh yourself, Picky finds and uses it."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Mac에서는 GitHub 도구를 받을 수 없어요. gh를 직접 설치하면 Picky가 찾아서 써요."
+          }
+        }
+      }
+    },
+    "hub.github.failure.downloadFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't download the GitHub tool. Check your network and try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub 도구를 받지 못했어요. 네트워크를 확인하고 다시 시도하세요."
+          }
+        }
+      }
+    },
+    "hub.github.failure.notVerified": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't confirm the file is GitHub's official build, so it was deleted. Check your network and try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "받은 파일이 GitHub 공식 배포본인지 확인하지 못해서 지웠어요. 네트워크를 확인하고 다시 시도하세요."
+          }
+        }
+      }
+    },
+    "hub.github.failure.extractFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't unpack the downloaded file, so it was deleted. Try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "받은 파일을 풀지 못해서 지웠어요. 다시 시도하세요."
+          }
+        }
+      }
+    },
+    "hub.github.failure.installFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't install the GitHub tool. Try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub 도구를 설치하지 못했어요. 다시 시도하세요."
+          }
+        }
+      }
+    },
+    "hub.github.failure.loginFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't finish the GitHub approval. Try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub 승인을 끝내지 못했어요. 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "hub.github.failure.loginTimedOut": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It stopped because the approval didn't happen within 5 minutes. Try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5분 안에 승인하지 않아서 멈췄어요. 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "hub.github.failure.toolTooOld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The installed gh is too old to report its login status. Update gh, then check again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설치된 gh가 너무 오래돼서 로그인 상태를 읽을 수 없어요. gh를 최신 버전으로 업데이트한 뒤 다시 확인하세요."
+          }
+        }
+      }
+    },
+    "hub.github.failure.statusFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read the GitHub login status. Check your network and check again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub 로그인 상태를 읽지 못했어요. 네트워크를 확인하고 다시 확인하세요."
+          }
+        }
+      }
+    },
+    "hub.github.commandError.busy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another GitHub task is running. Press again when it finishes."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 GitHub 작업이 진행 중이에요. 끝난 뒤 다시 눌러 주세요."
+          }
+        }
+      }
+    },
+    "hub.github.commandError.toolMissing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't find the GitHub tool. Press Set up GitHub."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub 도구를 찾지 못했어요. GitHub 준비하기를 눌러 주세요."
+          }
+        }
+      }
+    },
+    "hub.github.commandError.notSignedIn": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in to GitHub first."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "먼저 GitHub에 로그인해 주세요."
+          }
+        }
+      }
+    },
+    "hub.github.commandError.other": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't handle the GitHub request. Try again in a moment."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub 요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요."
+          }
+        }
+      }
+    },
     "hub.updateStatus.lastChecked" : {
       "localizations" : {
         "en" : {

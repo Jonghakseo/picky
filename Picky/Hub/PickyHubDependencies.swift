@@ -40,6 +40,8 @@ struct PickyHubDependencies {
     var onPrepareFirstPickle: (() -> Void)? = nil
     /// The inbox the page, the sidebar, and the menu bar share. The default has no connection (unit tests, renders).
     var inbox = PickyInboxStore(environment: .inert)
+    /// The Host's GitHub connector state for the Integrations card. The default has no connection (unit tests, renders).
+    var github = PickyGithubConnectorStore(environment: .inert)
     /// The unsent conversation message. Held here so it survives setup replacing the page.
     let conversationDraft = PickyHubConversationDraftStore()
 

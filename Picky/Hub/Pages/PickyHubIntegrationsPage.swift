@@ -32,6 +32,7 @@ struct PickyHubIntegrationsPage: View {
                     : nil)
                 PickyHubConnectorsSection(
                     model: connectors,
+                    github: dependencies.github,
                     onUseExample: { dependencies.fillConversation(withExample: $0) },
                     onAddMcpServer: presentAddMcpServer
                 )

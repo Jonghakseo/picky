@@ -77,6 +77,45 @@ struct PickyHubConnectorsRenderGalleryTests {
         scenes.append(Scene(name: "04-connected-narrow-130-dark.png", dark: true, width: 510, fontScale: 1.3) {
             AnyView(Page(statuses: [notionOn, googleOn], connecting: [], columnCount: 1))
         })
+        scenes.append(contentsOf: githubScenes(statuses: [notionOn, status(.google, .disconnected)]))
+        return scenes
+    }
+
+    /// The GitHub card in the services grid, and one scene per state the Host can report.
+    private func githubScenes(statuses: [PickyConnectorStatus]) -> [Scene] {
+        let now = Date()
+        let session = PickyGithubLoginSession(purpose: .login, code: "8F2C-41DA", url: URL(string: "https://github.com/login/device"), expiresAt: now.addingTimeInterval(252))
+        func update(_ state: PickyGithubConnectorState, login: String? = nil, tool: PickyGithubTool? = nil, install: PickyGithubInstallProgress? = nil,
+                    session: PickyGithubLoginSession? = nil, failure: PickyGithubFailure? = nil, throttledUntil: Date? = nil) -> PickyGithubConnectorUpdate {
+            PickyGithubConnectorUpdate(revision: 1, state: state, login: login, tool: tool, install: install, loginSession: session, failure: failure, throttledUntil: throttledUntil)
+        }
+        let homebrew = PickyGithubTool(source: .homebrew, version: "2.99.0")
+        let states: [(String, PickyGithubConnectorUpdate?)] = [
+            ("10-github-checking", nil),
+            ("11-github-not-installed", update(.notInstalled)),
+            ("12-github-installing", update(.installing, install: .init(phase: .downloading, receivedBytes: 9_000_000, totalBytes: 14_680_064))),
+            ("13-github-install-failed", update(.installFailed, failure: .init(kind: .install, code: .checksumMismatch))),
+            ("14-github-signed-out", update(.signedOut, tool: homebrew)),
+            ("15-github-signing-in", update(.signingIn, tool: homebrew, session: session)),
+            ("16-github-missing-scopes", update(.missingScopes, login: "Jonghakseo", tool: homebrew)),
+            ("17-github-connected", update(.connected, login: "Jonghakseo", tool: .init(source: .picky, version: "2.103.3"))),
+            ("18-github-connected-throttled", update(.connected, login: "Jonghakseo", tool: .init(source: .picky, version: "2.103.3"), throttledUntil: now.addingTimeInterval(1_800))),
+            ("19-github-status-failed", update(.statusFailed, tool: homebrew, failure: .init(kind: .status, code: .toolTooOld))),
+        ]
+        func card(_ update: PickyGithubConnectorUpdate?) -> PickyHubGithubCardContent {
+            PickyHubGithubCardContent(presentation: .make(update: update, now: now))
+        }
+        var scenes: [Scene] = []
+        for dark in [false, true] {
+            let suffix = dark ? "dark" : "light"
+            for (name, state) in states {
+                scenes.append(Scene(name: "\(name)-\(suffix).png", dark: dark, width: 382, fontScale: 1) { AnyView(card(state)) })
+            }
+            scenes.append(Scene(name: "20-github-page-\(suffix).png", dark: dark, width: 770, fontScale: 1) {
+                AnyView(Page(statuses: statuses, connecting: [], columnCount: 2, trailing: AnyView(card(update(.signedOut, tool: homebrew)))))
+            })
+        }
+        scenes.append(Scene(name: "15-github-signing-in-130-dark.png", dark: true, width: 382, fontScale: 1.3) { AnyView(card(update(.signingIn, tool: homebrew, session: session))) })
         return scenes
     }
 
@@ -85,6 +124,7 @@ struct PickyHubConnectorsRenderGalleryTests {
         let statuses: [PickyConnectorStatus]
         let connecting: Set<PickyConnectorID>
         let columnCount: Int
+        var trailing: AnyView? = nil
 
         var body: some View {
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
@@ -97,7 +137,8 @@ struct PickyHubConnectorsRenderGalleryTests {
                 PickyHubConnectorCardGrid(
                     cards: statuses.map { .init(id: $0.id, presentation: .make($0, isConnecting: connecting.contains($0.id))) },
                     columnCount: columnCount,
-                    onAction: { _, _ in }
+                    onAction: { _, _ in },
+                    trailing: trailing
                 )
                 PickyHubUnlistedServiceCard(onAdd: {})
                     .padding(.top, PickyHubTheme.Spacing.related)

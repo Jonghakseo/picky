@@ -48,6 +48,8 @@ export const SESSION_COMMAND_CLASSES: Record<SessionCommandType, CommandClass> =
   abort: "record", // with no child there is nothing to stop: the primary answers success
   answerExtensionUi: "record", // a question that died with its child is answered "expired"; one a child holds goes to that child
 
+  recordSystemNote: "record", // the Host's note after a popover action: it never starts a child for a line of text
+
   // MARK: Runtime
   recoverWorkingDirectory: "runtime",
   cycleSessionThinkingLevel: "runtime",

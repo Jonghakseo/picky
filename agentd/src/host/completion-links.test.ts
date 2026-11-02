@@ -8,6 +8,7 @@ import type { PickleCompletion } from "./completion-router.js";
 import type { SessionTopology } from "./session-directory.js";
 import type { UpstreamSocketHandlers } from "./upstream-link.js";
 import type { InboxAgentOperation, InboxAgentResult } from "../domain/inbox.js";
+import type { GithubAgentOperation, GithubAgentResult } from "../domain/github-follow.js";
 
 type Sent = Record<string, unknown> & { type: string; id: string };
 
@@ -25,7 +26,7 @@ interface DaemonConnection {
   drop(): void;
 }
 
-function harness(route: (completion: PickleCompletion) => Promise<void> = async () => {}, options: { mainDeliveryTimeoutMs?: number; idleRelease?: IdleReleaseHost; idleReleaseReplyTimeoutMs?: number; inbox?: (sessionId: string, operation: InboxAgentOperation) => Promise<InboxAgentResult> } = {}) {
+function harness(route: (completion: PickleCompletion) => Promise<void> = async () => {}, options: { mainDeliveryTimeoutMs?: number; idleRelease?: IdleReleaseHost; idleReleaseReplyTimeoutMs?: number; inbox?: (sessionId: string, operation: InboxAgentOperation) => Promise<InboxAgentResult>; github?: (sessionId: string, operation: GithubAgentOperation) => Promise<GithubAgentResult> } = {}) {
   const connections: DaemonConnection[] = [];
   const topology = {
     primary: 1000 as number | undefined,
@@ -60,7 +61,7 @@ function harness(route: (completion: PickleCompletion) => Promise<void> = async 
 afterEach(() => { vi.useRealTimers(); });
 
 describe("the links to the daemons", () => {
-  it("opens one to the primary and one to every live child, each registering as a core client: both for pickleCompletion and inboxRequests, a child also for pickleIdleRelease", () => {
+  it("opens one to the primary and one to every live child, each registering as a core client: all for pickleCompletion, inboxRequests, and githubRequests, a child also for pickleIdleRelease", () => {
     const { links, topology, connections } = harness();
     topology.children = [{ sessionId: "s1", generation: 1, port: 2001 }, { sessionId: "s2", generation: 3, port: 2002 }];
 
@@ -69,7 +70,7 @@ describe("the links to the daemons", () => {
 
     expect(connections.map((connection) => connection.daemon).sort()).toEqual(["child:s1#1", "child:s2#3", "primary"]);
     for (const connection of connections) {
-      const capabilities = connection.daemon === "primary" ? ["pickleCompletion", "inboxRequests"] : ["pickleCompletion", "pickleIdleRelease", "inboxRequests"];
+      const capabilities = connection.daemon === "primary" ? ["pickleCompletion", "inboxRequests", "githubRequests"] : ["pickleCompletion", "pickleIdleRelease", "inboxRequests", "githubRequests"];
       expect(connection.sent).toMatchObject([{ type: "registerAppCapabilities", capabilities, profile: "core" }]);
     }
     links.stop();
@@ -112,7 +113,7 @@ describe("the links to the daemons", () => {
     await vi.waitFor(() => expect(of("primary")).toHaveLength(2));
     of("primary")[1]?.hello();
 
-    expect(of("primary")[1]?.sent).toMatchObject([{ type: "registerAppCapabilities", capabilities: ["pickleCompletion", "inboxRequests"] }]);
+    expect(of("primary")[1]?.sent).toMatchObject([{ type: "registerAppCapabilities", capabilities: ["pickleCompletion", "inboxRequests", "githubRequests"] }]);
     links.stop();
   });
 });
@@ -411,6 +412,88 @@ describe("an agent's inbox request", () => {
     await vi.waitFor(() => expect(answers(primary)).toHaveLength(1));
 
     expect(answers(primary)[0]).toMatchObject({ requestId: "r1", errorCode: "inboxRateLimited", errorMessage: "This source already posted 5 items in the last hour." });
+    links.stop();
+  });
+});
+
+describe("a Pickle's pull request request", () => {
+  const ask = (connection: DaemonConnection, requestId: string, sessionId: string, operation: object) =>
+    connection.handlers.onMessage(JSON.stringify({ type: "githubRequested", requestId, sessionId, operation }));
+  const answers = (connection: DaemonConnection) => connection.sent.filter((frame) => frame.type === "completeGithubRequest");
+
+  it("applies a child's request for its own Pickle and answers with the result", async () => {
+    const seen: Array<[string, GithubAgentOperation]> = [];
+    const { links, topology, of } = harness(undefined, { github: async (sessionId, operation) => { seen.push([sessionId, operation]); return { repo: "o/r", number: 812, alreadyFollowing: false }; } });
+    topology.children = [{ sessionId: "s1", generation: 1, port: 2001 }];
+    links.sync();
+    const child = of("child:s1#1")[0]!;
+    child.hello();
+
+    ask(child, "r1", "s1", { op: "follow", repo: "o/r", number: 812 });
+    await vi.waitFor(() => expect(answers(child)).toHaveLength(1));
+
+    expect(seen).toEqual([["s1", { op: "follow", repo: "o/r", number: 812 }]]);
+    expect(answers(child)[0]).toMatchObject({ requestId: "r1", result: { repo: "o/r", number: 812 } });
+    links.stop();
+  });
+
+  it("refuses a child that speaks for another session, and a malformed request, without touching the follow", async () => {
+    const github = vi.fn(async () => ({ repo: "o/r", number: 1 }));
+    const { links, topology, of } = harness(undefined, { github });
+    topology.children = [{ sessionId: "s1", generation: 1, port: 2001 }];
+    links.sync();
+    const child = of("child:s1#1")[0]!;
+    child.hello();
+
+    ask(child, "r1", "someone-else", { op: "follow", number: 1 });
+    ask(child, "r2", "s1", { op: "merge", number: 1 });
+
+    expect(answers(child)).toMatchObject([{ requestId: "r1", errorCode: "githubInvalid" }, { requestId: "r2", errorCode: "githubInvalid" }]);
+    expect(github).not.toHaveBeenCalled();
+    links.stop();
+  });
+
+  it("passes the Host's refusal back with its code, so the Pickle can ask the user", async () => {
+    const refusal = Object.assign(new Error("Another Pickle follows o/r#7. Ask the user."), { code: "githubFollowedElsewhere" });
+    const { links, of } = harness(undefined, { github: async () => { throw refusal; } });
+    links.sync();
+    const primary = of("primary")[0]!;
+    primary.hello();
+
+    ask(primary, "r1", "s9", { op: "follow", repo: "o/r", number: 7 });
+    await vi.waitFor(() => expect(answers(primary)).toHaveLength(1));
+
+    expect(answers(primary)[0]).toMatchObject({ requestId: "r1", errorCode: "githubFollowedElsewhere", errorMessage: "Another Pickle follows o/r#7. Ask the user." });
+    links.stop();
+  });
+});
+
+describe("a command the Host sends to a daemon", () => {
+  it("waits for the daemon's link, sends the command with the Host's id, and resolves at the ack", async () => {
+    const { links, topology, of } = harness();
+    topology.children = [{ sessionId: "s1", generation: 2, port: 2001 }];
+    links.sync();
+    const child = of("child:s1#2")[0]!;
+    const sent = links.sendToDaemon({ kind: "child", sessionId: "s1", generation: 2 }, { type: "followUp", sessionId: "s1", text: "hello" }, 2_000);
+    child.hello();
+    await vi.waitFor(() => expect(child.sent.some((frame) => frame.type === "followUp")).toBe(true));
+    const frame = child.sent.find((entry) => entry.type === "followUp")!;
+    expect(frame).toMatchObject({ sessionId: "s1", text: "hello" });
+    child.handlers.onMessage(JSON.stringify({ type: "ack", commandId: frame.id }));
+    await expect(sent).resolves.toBeUndefined();
+    links.stop();
+  });
+
+  it("rejects with the daemon's refusal", async () => {
+    const { links, of } = harness();
+    links.sync();
+    const primary = of("primary")[0]!;
+    primary.hello();
+    const sent = links.sendToDaemon({ kind: "primary" }, { type: "recordSystemNote", sessionId: "s1", text: "x" }, 2_000);
+    await vi.waitFor(() => expect(primary.sent.some((frame) => frame.type === "recordSystemNote")).toBe(true));
+    const frame = primary.sent.find((entry) => entry.type === "recordSystemNote")!;
+    primary.handlers.onMessage(JSON.stringify({ type: "error", commandId: frame.id, code: "sessionNotFound", message: "Session not found" }));
+    await expect(sent).rejects.toThrow("Session not found");
     links.stop();
   });
 });

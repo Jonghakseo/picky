@@ -53,6 +53,8 @@ export const SESSION_COMMAND_ROUTES: Record<SessionCommandType, CommandRoute> = 
   removeQueuedInput: owner,
   editQueuedFollowUp: owner,
   sendQueuedFollowUpNow: owner,
+  // A line in the Pickle's conversation, written by whoever holds the session.
+  recordSystemNote: owner,
   scheduleMessage: owner,
   cancelScheduledMessage: owner,
   editScheduledMessage: owner,

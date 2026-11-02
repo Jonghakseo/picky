@@ -1,4 +1,6 @@
 import { DaemonInboxAccess, INBOX_UNAVAILABLE, InboxRequestError } from "./application/inbox-access.js";
+import { DaemonGithubAccess, GITHUB_UNAVAILABLE, GithubRequestError } from "./application/github-access.js";
+import type { GithubAgentOperation, GithubAgentResult, GithubFollowAccess } from "./domain/github-follow.js";
 import { MAIN_AGENT_SESSION_ID, type InboxAccess, type InboxAgentOperation, type InboxAgentResult } from "./domain/inbox.js";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -433,7 +435,13 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
   const mainTaskBundleRef: { current?: MainTaskBundle } = {};
   const inboxRequestRef: InboxRequestRef = {};
   const inboxAccess = createDaemonInboxAccess(config, supervisorRef, mainTaskBundleRef, inboxRequestRef);
-  const { runtime, hostedAsync } = createPickleRuntime(config, overrides, connectors.access, inboxAccess);
+  // Pickles follow pull requests through the Host's link too; the main agent has no tools for it.
+  const githubRequestRef: { current?: (sessionId: string, operation: GithubAgentOperation) => Promise<GithubAgentResult> } = {};
+  const githubAccess = new DaemonGithubAccess((sessionId, operation) => {
+    if (!githubRequestRef.current) throw new GithubRequestError("githubUnavailable", GITHUB_UNAVAILABLE);
+    return githubRequestRef.current(sessionId, operation);
+  });
+  const { runtime, hostedAsync } = createPickleRuntime(config, overrides, connectors.access, inboxAccess, githubAccess);
   enterFolderWhenItReturns(config, cwdStabilization, runtime);
 
   // The main agent creates Pickles through pickle_delegation and manages them with the internal CLI.
@@ -528,6 +536,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
   });
   pickleCompletionRef.current = (request) => server.requestPickleCompletion(request);
   inboxRequestRef.current = (sessionId, operation) => server.inboxRequests.request(sessionId, operation);
+  githubRequestRef.current = (sessionId, operation) => server.githubRequests.request(sessionId, operation);
   // The Host creates the Pickle in a child daemon of its own and answers once that child has the session.
   pickleCreationRef.current = (request) => server.requestPickleCreation(request);
 
@@ -689,7 +698,7 @@ function asyncAdmissionDraining(config: AgentdConfig): boolean {
   }
 }
 
-function createPickleRuntime(config: AgentdConfig, overrides: ComposeOverrides, connectorsAccess?: ConnectorsAccess, inbox?: InboxAccess): { runtime: AgentRuntime; hostedAsync: boolean } {
+function createPickleRuntime(config: AgentdConfig, overrides: ComposeOverrides, connectorsAccess?: ConnectorsAccess, inbox?: InboxAccess, github?: GithubFollowAccess): { runtime: AgentRuntime; hostedAsync: boolean } {
   const capsule = config.useMockRuntime ? undefined : qualifyAsyncProviders(overrides.asyncProviderCapsule?.root, overrides.asyncProviderCapsule?.lockPath);
   const hostedAsync = capsule !== undefined;
   logAgentd("async task rollout", { requested: config.asyncTaskRollout ?? "on", capsuleQualified: hostedAsync });
@@ -714,6 +723,7 @@ function createPickleRuntime(config: AgentdConfig, overrides: ComposeOverrides, 
     mcpTarget: "pickle",
     ...(connectorsAccess ? { connectors: connectorsAccess } : {}),
     ...(inbox ? { inbox } : {}),
+    ...(github ? { github } : {}),
   }), hostedAsync };
 }
 

@@ -203,19 +203,7 @@ struct PickyHubGithubCardContent: View {
 
     /// A row for each Pickle that follows a pull request. Pressing a row opens that Pickle.
     private var followedPullRequests: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(L10n.t("hub.github.followed.heading", Int64(followedRows.count)))
-                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
-                .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                .accessibilityAddTraits(.isHeader)
-            ForEach(followedRows) { row in
-                followedRow(row)
-            }
-        }
-    }
-
-    private func followedRow(_ row: PickyHubGithubFollowedRow) -> some View {
-        PickyHubGithubFollowedRowButton(row: row) { onOpenPickle(row.sessionID) }
+        PickyHubGithubFollowedList(rows: followedRows, onOpenPickle: onOpenPickle)
     }
 
     private var actions: some View {
@@ -230,6 +218,58 @@ struct PickyHubGithubCardContent: View {
                     action: { onAction(button.action) }
                 )
                 .accessibilityLabel(Text(L10n.t("hub.connectors.action.accessibility", Self.title, L10n.t(button.action.titleKey))))
+            }
+        }
+    }
+}
+
+/// The followed list under the switch. Two rows and half of the third show at once and the rest scroll inside the card, so a long
+/// list does not push the card's other controls away; the cut row tells the list scrolls. The height comes from a real row, so the
+/// cut stays at half a row with a larger text size.
+private struct PickyHubGithubFollowedList: View {
+    let rows: [PickyHubGithubFollowedRow]
+    let onOpenPickle: (String) -> Void
+    @State private var rowHeight: CGFloat = 0
+
+    private static let rowsBeforeScrolling = 2
+    private static let spacing: CGFloat = 6
+    /// The focus ring draws outside the row; the scroll view would clip it at its edges without this room.
+    private static let ringRoom = PickyHubTheme.focusRingOffset + PickyHubTheme.focusRingWidth
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Self.spacing) {
+            Text(L10n.t("hub.github.followed.heading", Int64(rows.count)))
+                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                .accessibilityAddTraits(.isHeader)
+            if rows.count > Self.rowsBeforeScrolling {
+                ScrollView(.vertical) {
+                    rowStack.padding(Self.ringRoom)
+                }
+                .padding(-Self.ringRoom)
+                .frame(height: viewportHeight)
+            } else {
+                rowStack
+            }
+        }
+    }
+
+    /// The layout height. The scroll view itself reaches `ringRoom` past it at the top and bottom (the negative padding), and its
+    /// content starts `ringRoom` down, so the rows show from this frame's top edge to `ringRoom` below its bottom edge.
+    private var viewportHeight: CGFloat {
+        let row = rowHeight > 0 ? rowHeight : 46
+        return row * 2.5 + Self.spacing * 2 - Self.ringRoom
+    }
+
+    private var rowStack: some View {
+        VStack(alignment: .leading, spacing: Self.spacing) {
+            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                let button = PickyHubGithubFollowedRowButton(row: row) { onOpenPickle(row.sessionID) }
+                if index == 0 {
+                    button.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowHeight = $0 }
+                } else {
+                    button
+                }
             }
         }
     }

@@ -1,0 +1,208 @@
+# GitHub 연결과 PR 따라가기 기획서
+
+- 버전: 0.1 (초안)
+- 작성일: 2026-11-02 (KST)
+- 상태: 기획. 구현하지 않았다.
+- 코드 조사 기준: Picky `b5b7e669a`
+
+이 문서는 기획이다. 구현, 앱 재실행, 배포를 요청하지 않는다. 구현은 사용자가 따로 요청할 때 아래 결정과 단계를 따른다. 시안은 7절의 렌더 갤러리로 함께 검토한다.
+
+## 1. 왜 필요한가
+
+코딩 Pickle은 이미 `gh`로 PR을 만들고, 코멘트를 달고, CI를 확인한다. 빈 곳은 그 뒤다. Pickle이 PR을 올리고 끝나면 리뷰 코멘트나 CI 실패가 와도 아무도 Pickle을 깨우지 않는다. 사용자가 GitHub 알림을 보고, 그 PR을 맡았던 Pickle을 찾아, 코멘트를 옮겨 붙여야 한다. 지금은 일부 사용자가 세션 크론과 guard 스크립트로 이 감시를 손수 만들어 쓴다(`agentd/src/features/cron-jobs/cron-job-store.test.ts`의 `pr6128-watch`처럼 guard 오류가 수백 번 쌓인 고아 잡도 생긴다).
+
+DeepSeek의 super-agent 프로토타입(`deepseek-ai/dsh-superagent-prototype`, `docs/001-domain.md`, `docs/003-execution.md`)은 이 문제를 구독(Subscription)으로 푼다. 작업 단위가 자기 PR 스레드를 구독하고, 사람의 리뷰 코멘트는 끝난 작업도 다시 깨우며, 봇과 CI 메시지는 살아 있는 작업에만 맥락으로 들어간다. 이 문서는 그 구조를 사용자 한 명의 로컬 환경에 맞게 옮긴다. 팀 봇용 권한 모델(허용 목록, admission 테이블, Policy 버전)은 가져오지 않는다.
+
+Hub > 통합에는 Notion과 Google Workspace 카드만 있고 GitHub가 없다. GitHub 카드를 두고, 그 카드가 연결되면 PR 따라가기를 켤 수 있게 한다.
+
+## 2. 확정한 결정
+
+| 항목 | 결정 |
+| --- | --- |
+| 인증 | 사용자 환경의 `gh` 로그인을 그대로 쓴다. Picky 자체 GitHub OAuth 앱과 토큰 저장은 두지 않는다. 감시와 Pickle의 작업이 같은 인증을 쓰므로 "Pickle은 되는데 감시는 안 된다"가 생기지 않고, 조직의 서드파티 OAuth 앱 제한도 대개 피한다. |
+| 대상 사용자 | GitHub 기능을 주로 쓰는 쪽은 개발자이고, 대부분 `gh`가 이미 있다. 비개발자는 카드의 안내를 따라 버튼만 눌러 `gh` 준비와 로그인을 끝낸다(4절). |
+| `gh`가 없을 때 | Picky가 GitHub 공식 릴리스의 `gh`를 내려받아 Picky 폴더에 둔다. Homebrew와 관리자 암호를 요구하지 않는다(4.2). |
+| 로그인 | 터미널 없이 카드 안에서 끝낸다. Host가 `gh auth login --web`을 돌리고, 일회용 코드를 카드에 보여 주고, 브라우저는 앱이 연다(4.3). 토큰은 `gh`가 저장하고 Picky는 저장하지 않는다. |
+| 역할 분리 | 감시(알림, 리뷰, CI 조회)는 `gh`의 활성 계정 하나로 한다. 작업(push, PR 생성, 코멘트)은 지금처럼 Pickle이 그 폴더의 `gh`와 git을 쓴다. 폴더마다 계정이 다른 설정은 작업 쪽에만 영향을 준다(3절). |
+| 지원 호스트 | 1단계는 `github.com`만. GitHub Enterprise Server와 `ghe.com`은 열린 질문(9절). |
+| 감시 방식 | PR마다 폴링하지 않고 GitHub 알림 피드 하나를 `If-Modified-Since`로 본다. 알림이 온 PR만 자세히 읽는다(5.2). |
+| 깨우기 기본값 | 1단계는 알리기만 한다. 리뷰 대응 자동 깨우기는 2단계에서 켜고 기본값은 "물어보고"다(5.3). |
+| 저장 | 따라가는 PR과 감시 위치는 Host의 `picky.db`에 둔다. 쓰는 쪽은 Host 하나다(6절). |
+| 미룬 것 | Pickle의 구조화된 종료 보고(`pickle_report`: ready, blocked, failed, dropped). 깨어난 Pickle이 할 일이 없을 때 조용히 끝나게 하는 장치라 2단계의 소음을 줄이지만, 이 기획과 따로 진행한다. |
+
+## 3. 감시하는 계정과 작업하는 계정
+
+`gh`의 인증은 호스트별로 저장된다. 한 호스트에 계정을 여러 개 둘 수 있지만 활성 계정은 하나이고, `gh auth switch`가 전역으로 바꾼다([gh auth switch](https://cli.github.com/manual/gh_auth_switch)). 폴더마다 계정이 달라지는 것은 `gh` 밖의 설정 때문이다. direnv 등이 폴더별로 `GH_TOKEN`이나 `GH_CONFIG_DIR`을 넣거나([gh environment](https://cli.github.com/manual/gh_help_environment)), git이 SSH 키나 `includeIf`로 폴더마다 다른 push 계정을 쓴다.
+
+| 역할 | 계정 | 폴더 영향 | 관리 |
+| --- | --- | --- | --- |
+| 감시 | `gh`의 `github.com` 활성 계정 | 없음 | GitHub 카드. Host가 사용자 홈에서 `GH_TOKEN`, `GITHUB_TOKEN`, `GH_CONFIG_DIR` 없이 `gh`를 실행한다 |
+| 작업 | 그 폴더 환경이 정한 계정 | 있음 | 지금과 같다. Picky는 Pickle의 `gh`와 git 인증을 바꾸지 않는다 |
+
+감시는 사람을 따라가고 폴더를 따라가지 않는다. 그래서 연결 카드는 하나로 충분하다. Host가 감시용 `gh`를 돌릴 때 위 환경 변수를 지우는 이유는, 앱이 어떤 셸에서 실행됐는지에 따라 감시 계정이 달라지지 않게 하기 위해서다.
+
+## 4. 연결 카드
+
+Hub > 통합의 서비스 카드 목록(`Picky/Hub/Plugins/PickyHubConnectorsSection.swift`)에 GitHub 카드를 더한다. 카드는 상태마다 할 일 하나만 보여 준다.
+
+| 상태 | 판별 | 상태 줄 | 주 버튼 |
+| --- | --- | --- | --- |
+| `gh` 없음 | 4.1의 탐색 실패 | GitHub 도구가 필요해요 | GitHub 준비하기 |
+| 준비 중 | 내려받기·확인 진행 | 진행률 | 취소 |
+| 로그인 필요 | `gh auth status --json hosts`에 `github.com`의 성공한 활성 계정이 없음 | GitHub 계정으로 로그인해 주세요 | GitHub 로그인 |
+| 로그인 중 | 4.3 진행 | 일회용 코드와 남은 시간 | 취소 |
+| 권한 부족 | 활성 계정의 `scopes`에 `repo`가 없음 | 비공개 저장소 PR을 읽을 권한이 없어요 | 권한 추가 |
+| 연결됨 | 위 조건을 모두 통과 | 연결됨 · @계정 | 없음. PR 따라가기 켜기·끄기, 따라가는 PR 수 |
+
+- 카드의 보조 줄에 지금 쓰는 `gh`의 출처를 작게 적는다("Homebrew의 gh", "Picky가 받은 gh"). 문제가 생겼을 때 사용자가 어느 `gh`인지 알 수 있게 한다.
+- 연결 해제 버튼은 두지 않는다. 로그아웃은 Picky가 아니라 `gh`의 일이고, Picky가 `gh auth logout`을 대신하면 Pickle의 작업까지 끊긴다. 대신 "PR 따라가기"를 끌 수 있다.
+- 연결 카드의 판별은 카드가 보일 때와 앱이 활성화될 때 한다. `gh auth status`는 네트워크로 토큰을 확인하므로 매 렌더마다 부르지 않는다.
+
+### 4.1 `gh` 찾기
+
+다음 순서로 찾고, 먼저 찾은 것을 쓴다.
+
+1. 사용자 로그인 셸의 `PATH`
+2. `agentd/src/platform/tool-path.ts`의 `extraToolDirectories()` (`/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin`, `/bin`). Finder에서 실행한 앱은 `PATH`에 Homebrew 경로가 없을 수 있다.
+3. Picky가 받은 사본 `<app support>/Tools/gh/<version>/bin/gh`
+
+사용자가 나중에 Homebrew로 `gh`를 설치하면 그쪽이 자연스럽게 우선한다. Host의 저장소 질의(`agentd/src/host/repository/process-runner.ts`)와 감시가 같은 탐색 결과를 쓴다.
+
+### 4.2 GitHub 준비하기 (내려받기)
+
+- GitHub 공식 릴리스(`cli/cli`)의 `gh_<version>_macOS_arm64.zip`(Intel이면 `amd64`)을 내려받는다. 크기는 압축 14MB, 풀면 실행 파일 37MB다(v2.103.3 기준).
+- 확인 두 가지를 모두 통과해야 쓴다.
+  1. 같은 릴리스의 `gh_<version>_checksums.txt`와 SHA256이 같다.
+  2. `codesign --verify --strict`가 통과하고 서명의 Team ID가 GitHub의 `VEKTX9H2N7`이다.
+- 버전과 zip의 SHA256은 Picky 소스에 고정한다. Node 런타임을 고정하는 방식(`scripts/fetch-node-runtime.sh`, `agentd/package.json#engines.node`)과 같다. 고정한 버전은 Picky 릴리스 때 올린다. 받은 사본이 Picky가 고정한 버전보다 오래됐으면 다음에 카드를 열 때 새 버전으로 바꾼다.
+- 앱 번들에 넣지 않는다. 대부분의 개발자에게는 이미 있고, 앱 용량을 40MB 가까이 늘린다.
+- 받은 사본은 사용자 셸의 `PATH`를 바꾸지 않는다. Picky 런타임의 `PATH`에만 넣는다(메인과 Pickle, Task worker). 사용자가 터미널에서도 쓰고 싶으면 카드의 도움말이 Homebrew 설치를 안내한다.
+- 내려받기 실패, 확인 실패는 그대로 실패로 보여 주고 다시 시도 버튼을 둔다. 확인에 실패한 파일은 지운다.
+
+### 4.3 GitHub 로그인
+
+Host가 다음 명령을 사용자 홈에서 실행한다.
+
+```text
+gh auth login --web --hostname github.com --git-protocol https --skip-ssh-key
+```
+
+- TTY 없이 실행하면 `gh`가 Enter 입력을 기다리지 않고 stderr에 `! First copy your one-time code: XXXX-XXXX`와 `https://github.com/login/device`를 쓴 뒤 승인을 기다린다(8절에서 확인). Host는 이 두 줄을 읽어 앱에 넘긴다.
+- 카드는 코드를 크게 보여 주고 "코드 복사"와 "GitHub 열기" 버튼을 둔다. GitHub 열기는 코드를 복사하고 브라우저를 연다. 앱이 `gh`가 브라우저를 열지 못하게 `GH_BROWSER`를 막아 두므로, 브라우저를 여는 쪽은 언제나 앱이다(사용자가 버튼을 눌렀을 때만).
+- 제한 시간은 Google 연결과 같은 5분이다(`connectors-service.ts`의 로그인 진행). 시간이 지나거나 취소하면 프로세스를 끝낸다.
+- 성공하면 `gh`가 토큰을 macOS 키체인에 저장한다. Picky는 토큰을 읽지도 저장하지도 않는다. 감시는 언제나 `gh api`를 통해 한다.
+- `--git-protocol https`는 `gh`가 git 인증까지 맡게 한다. 이미 SSH로 push하는 개발자는 이 화면을 보지 않는다(이미 연결됨). 처음 설정하는 사용자에게는 HTTPS가 키 생성 없이 바로 된다.
+- 로그인 완료 뒤 "Pickle이 이 계정으로 push하게 하기"를 따로 묻지 않는다. `gh auth login`이 HTTPS를 고르면 git 자격 증명 도우미 설정까지 끝낸다고 알고 있으나 확인하지 않았다(9절).
+
+### 4.4 권한 추가
+
+`gh auth login`의 기본 범위는 `repo`, `read:org`, `gist`라서 웹 로그인 사용자는 이 상태를 거의 보지 않는다. `--with-token`으로 좁은 토큰을 넣은 사용자에게만 나타난다. 버튼은 `gh auth refresh --hostname github.com --scopes repo`를 4.3과 같은 방식으로 돌린다. TTY 없이 같은 출력이 나오는지는 확인하지 않았다(9절).
+
+환경 변수의 fine-grained 토큰은 알림 API가 받지 않는다([REST notifications](https://docs.github.com/en/rest/activity/notifications)). Host는 감시용 `gh`에서 이 변수를 지우므로(3절) 이 경우가 감시를 막지 않는다.
+
+### 4.5 계정이 바뀔 때
+
+감시 루프는 조회할 때마다 활성 계정의 로그인을 확인한다. 계정이 바뀌면 감시 위치(6절)를 그 계정으로 새로 시작하고, 카드 상태 줄에 "@new 계정으로 바뀌었어요"를 한 번 보여 준다. 따라가는 PR 목록은 유지한다. 새 계정이 읽을 수 없는 PR은 그 PR 행에 "이 계정으로 볼 수 없어요"로 표시하고 감시에서 뺀다.
+
+### 4.6 대화에서 시작하기
+
+비개발자가 GitHub를 처음 만나는 곳은 대개 카드가 아니라 작업 중이다.
+
+- "깃헙 연결해 줘"라고 하면 메인 에이전트가 Hub의 GitHub 카드를 연다. 메인 에이전트가 로그인 과정을 대신 진행하지 않는다.
+- Pickle이 `gh` 명령에서 인증 오류(`gh auth login`을 하라는 메시지, 종료 코드 4)를 만나면, 그 도구 결과 아래에 "GitHub 연결이 필요해요 [연결하기]"를 보여 준다. 누르면 GitHub 카드가 열린다. 판별은 도구 결과의 정해진 문구로 하고, 모델의 판단에 기대지 않는다.
+
+## 5. PR 따라가기
+
+### 5.1 PR과 Pickle 잇기
+
+- **자동.** Pickle의 작업 폴더가 git worktree이고, 그 브랜치에서 열린 PR이 있으면 이 Pickle이 그 PR을 따라간다. 판별은 HUD의 PR 배지가 이미 하는 Host 질의(`agentd/src/host/repository/pull-request-query.ts`)를 쓴다. DSH가 브랜치 이름으로 PR을 작업에 묶는 것과 같은 방식이다.
+- **직접.** "PR #812 따라가 줘"처럼 말하면 Pickle이 남이 만든 PR이나 다른 저장소의 PR도 따라갈 수 있다. 도구는 `pr_follow`, `pr_unfollow` 두 개로, Pickle 런타임에만 둔다.
+- 한 PR은 한 Pickle만 따라간다. 다른 Pickle이 따라가는 PR을 지정하면 옮길지 묻는다.
+- Pickle 카드의 맥락 줄에 "PR #812 따라가는 중" 칩을 둔다. 칩의 메뉴에서 따라가기를 끈다.
+- PR이 머지되거나 닫히면 따라가기를 끝낸다. 그 뒤 14일 동안은 사람의 새 코멘트만 받는다. DSH의 "끝난 작업도 사람 메시지로 다시 연다"에 해당한다.
+- Pickle을 보관(archive)하면 따라가기를 끝낸다. 보관을 풀어도 자동으로 되살리지 않는다.
+
+### 5.2 감시
+
+- 기본은 알림 피드 하나다. `gh api -i notifications -H "If-Modified-Since: <지난 Last-Modified>"`. 새 알림이 없으면 304가 오고 rate limit을 쓰지 않는다. 간격은 응답의 `X-Poll-Interval`(지금 60초)을 따른다([REST notifications](https://docs.github.com/en/rest/activity/notifications)).
+- 알림의 `subject.url`이 따라가는 PR이면 그 PR의 리뷰, 리뷰 코멘트, 이슈 코멘트, 체크를 지난 감시 시각 뒤로만 읽는다.
+- CI 결과는 알림이 오지 않을 수 있다(`ci_activity`는 사용자가 실행한 워크플로만). 따라가는 PR 중 체크가 진행 중인 것만 3분 간격으로 체크 상태를 따로 읽는다. 진행 중인 체크가 없으면 읽지 않는다.
+- 감시 계정에게 알림이 가지 않는 PR(4.5의 다른 계정 PR, 사용자가 참여하지 않은 PR)은 5분 간격으로 직접 읽는다. 이런 PR은 10개까지 받는다.
+- Mac이 잠들거나 Picky가 꺼져 있으면 감시도 멈춘다. 다시 시작하면 지난 위치부터 밀린 것을 한 번에 읽는다.
+- 감시는 Host의 저장소 worker thread(`agentd/src/host/repository/repository-worker.ts`)에서 돈다. 앱은 지금처럼 git이나 `gh`를 실행하지 않는다(`scripts/check-architecture-rules.js`).
+
+### 5.3 이벤트별 동작
+
+| 이벤트 | Pickle이 살아 있음 | Pickle이 끝났거나 잠듦 |
+| --- | --- | --- |
+| 사람의 리뷰 제출(변경 요청, 코멘트) | 후속 메시지로 넣는다 | 1단계: 알리기만. 2단계: 기본 "물어보고", 설정으로 "바로 대응" |
+| 사람의 일반 코멘트 | 후속 메시지로 넣는다 | 위와 같다 |
+| CI 실패 | 후속 메시지로 넣는다 | 깨우지 않는다. "CI가 실패했어요 [고치기]"로 알린다 |
+| 승인 | 기록만 | 기록만 |
+| 머지, 닫힘 | 짧게 알리고 따라가기 종료 | 같다 |
+| 봇의 코멘트(이름이 `[bot]`으로 끝나거나 GitHub App) | 후속 메시지로 넣는다 | 깨우지 않고 알리지도 않는다 |
+
+- 후속 메시지는 기존 `followUp` 경로를 쓴다. 메시지에는 "PR #812에 @reviewer의 리뷰가 왔어요"와 링크, 코멘트 수만 넣고 본문은 넣지 않는다. Pickle이 `gh`로 직접 읽는다. 외부에서 온 글이 지시처럼 읽히지 않게 하는 것이다. 우편함의 외부 본문 처리(`docs/inbox-plan.md` 4.6)와 같은 이유다.
+- "물어보고"는 Pickle 카드에 "리뷰가 왔어요 [대응하기] [나중에]"를 띄운다. 대응하기를 누르면 위 후속 메시지로 Pickle을 깨운다. 잠든 child는 Host가 깨운다(`agentd/src/host/cron-session-delegates.ts`와 같은 경로).
+- 사용자 계정 앞으로 온 새 리뷰 요청(`review_requested`)은 이 기능 범위 밖이다. 따라가는 PR이 아니기 때문이다. 3단계에서 "리뷰 요청이 왔어요. Pickle로 리뷰할까요?" 제안을 검토한다.
+
+### 5.4 소음 줄이기
+
+- **자기 글 거르기.** Pickle은 사용자 계정으로 코멘트를 쓰므로 작성자 계정으로는 사람과 Pickle을 가를 수 없다. 이 문제를 놓치면 Pickle이 자기 코멘트에 다시 깨어나는 고리가 생긴다. Pickle이 `gh`로 코멘트나 리뷰를 쓰면 런타임이 그 명령의 결과에서 코멘트 id를 기록하고, 감시는 기록된 id를 건너뛴다. 기록을 놓친 경우를 위해, 따라가는 Pickle의 마지막 턴이 끝난 시각 전후 2분 안에 같은 계정이 쓴 글도 건너뛴다.
+- **묶기.** 낱개 코멘트가 아니라 리뷰 제출 단위로 다룬다. 한 PR에 2분 안에 들어온 이벤트는 한 번에 넣는다.
+- **상한.** 한 PR이 Pickle을 깨우는 횟수는 1시간에 3번까지다. 넘으면 깨우지 않고 "리뷰가 계속 오고 있어요"로 알린다.
+- 알림은 macOS 배너가 아니라 Pickle 카드와 독에 띄운다. 배너는 독이 숨겨졌거나 최소화돼 있을 때만 쓴다(우편함 도착 알림과 같은 규칙).
+
+## 6. 저장
+
+Host의 `picky.db`(`agentd/src/host/picky-db.ts`)에 마이그레이션을 더한다. 쓰는 쪽은 Host 하나다.
+
+- `github_watch`: 감시 계정 로그인, 알림 피드의 `Last-Modified`, 마지막 성공 시각, 연속 실패 수.
+- `github_followed_pr`: `repo`(owner/name), `number`, `sessionId`, `origin`(`auto` | `manual`), `state`(`open` | `closed` | `merged`), `followUntil`, `lastSeenAt`, `lastWakeAt`, 1시간 깨우기 수.
+- `github_own_comment`: Pickle이 쓴 코멘트와 리뷰 id. 30일 지나면 지운다.
+
+앱과 PWA에는 따라가는 PR 요약을 `githubFollowUpdated` 이벤트로 보낸다. desktop-only로 막지 않는다. Pickle 카드의 칩은 이 요약에서 그린다.
+
+## 7. 시안
+
+시안은 `.agents/skills/picky-swift-ui-mockup/references/github-connector/`의 SwiftUI 목업으로 렌더한다(`build/render-gallery/github-connector-proposal/index.html`). production의 Hub 테마, 버튼, 상태 라벨, 카드 표면을 재사용한 제안 화면이며, 앱에 적용한 것이 아니다. 장면은 다음과 같다.
+
+0. 통합 페이지 배치(Notion·Google production 카드 옆의 GitHub 카드)
+1. `gh` 없음
+2. 준비 중(내려받기)
+3. 준비 실패
+4. 로그인 필요
+5. 로그인 중(일회용 코드)
+6. 권한 부족
+7. 연결됨, PR 따라가기 켬
+8. 계정이 바뀜
+
+시안의 문구는 자리표시다. 구현 때 `design/UX_WRITING.md`와 `picky-ux-writing` 스킬로 확정하고 영어 문구를 함께 만든다.
+
+## 8. 확인한 사실 (2026-11-02, 이 Mac)
+
+| 확인 | 결과 |
+| --- | --- |
+| TTY 없이 `gh auth login --web` (임시 `GH_CONFIG_DIR`, 브라우저 막음, 승인 전 중단) | stdin을 기다리지 않고 stderr에 일회용 코드와 `https://github.com/login/device`를 쓴 뒤 대기했다 |
+| `gh_2.103.3_macOS_arm64.zip` | `checksums.txt`의 SHA256과 일치. 실행 파일은 `Developer ID Application: GitHub (VEKTX9H2N7)` 서명, hardened runtime, `spctl`이 `Notarized Developer ID`로 받아들였다 |
+| `gh` 로그인 토큰(`gho_`, OAuth 앱 토큰)으로 `GET /notifications` | 200, `X-Poll-Interval: 60`, `Last-Modified` 헤더가 왔다 |
+| `gh auth status --json hosts` | 토큰 없이 `state`, `active`, `login`, `tokenSource`, `scopes`를 준다(gh 2.99.0) |
+
+## 9. 열린 질문
+
+- **GitHub Enterprise.** 사내 GHE 사용자를 1단계에 넣을지. 넣으면 카드에서 호스트를 고르고, 감시를 호스트마다 따로 돌려야 한다.
+- **`gh auth refresh`의 TTY 없는 출력.** 4.3과 같은지 확인하지 않았다. 다르면 의사 터미널로 실행한다.
+- **HTTPS git 자격 증명.** `gh auth login --git-protocol https`가 비대화형 실행에서도 `gh auth setup-git`까지 하는지 확인하지 않았다. 하지 않으면 로그인 뒤 그 명령을 한 번 더 돌릴지, 사용자에게 물을지 정한다. 사용자의 전역 git 설정을 바꾸기 때문이다.
+- **14일 연장.** 머지·닫힘 뒤 사람 코멘트를 받는 기간. DSH의 2주를 그대로 가져왔다.
+- **여러 계정.** 회사 계정과 개인 계정을 함께 감시하고 싶은 사용자가 실제로 있는지 본 뒤 정한다. 1단계는 활성 계정 하나다.
+- **비개발자 안내.** Hub 가이드(`runbook/hub-guides.md`)에 "GitHub 계정 만들기부터 연결까지"를 넣을지, 카드의 도움말로 충분한지.
+
+## 10. 범위와 단계
+
+| 단계 | 내용 |
+| --- | --- |
+| 1 | GitHub 카드(4절 상태 전부), `gh` 내려받기와 확인, 카드 안 로그인, 권한 추가, 대화의 연결 입구, 자동·직접 따라가기, 알림 피드 감시, 알리기만 하는 이벤트 처리, 자기 글 거르기, Pickle 카드의 칩 |
+| 2 | 리뷰 대응 "물어보고"와 "바로 대응", CI 실패의 [고치기], PWA에 따라가는 PR 표시 |
+| 3 | 새 리뷰 요청 제안, GHE, 여러 계정 |
+
+1단계에서 하지 않는 것: GitHub용 에이전트 도구 세트(Pickle은 `gh`를 그대로 쓴다), Picky 자체 OAuth, 이슈 따라가기, 리뷰 요청 자동 처리.

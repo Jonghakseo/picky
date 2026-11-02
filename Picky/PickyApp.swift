@@ -215,6 +215,14 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     /// The Host's GitHub connector state (docs/github-connector-plan.md), read from the agent client from the first launch
     /// event on so the Integrations card has it before the page opens.
     private lazy var githubStore = PickyGithubConnectorStore(client: hudAgentClientRouter, log: { pickySessionLog($0) })
+    /// The pull requests the Host follows for the Pickles the dock shows (chip, popover, dock dot, Hub card list).
+    private lazy var githubPullRequestStore = PickyGithubPullRequestStore(
+        client: hudAgentClientRouter,
+        log: { pickySessionLog($0) },
+        openIntegrations: { _ = PickyDeepLinkDispatcher.shared.handle(PickyDeepLink.integrationsURL) }
+    )
+    /// Tells the Host which Pickles the dock shows, so it follows their pull requests.
+    private var githubTrackedSessionsCancellable: AnyCancellable?
     private lazy var hudOverlayManager = PickyHUDOverlayManager(
         viewModel: hudSessionViewModel,
         appearanceStore: appearanceStore,
@@ -538,7 +546,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             onOpenVoicePractice: { [weak self] in self?.onboardingCoordinator.openVoicePractice() },
             onPrepareFirstPickle: { [weak self] in self?.onboardingCoordinator.prepareFirstPickle() },
             inbox: inboxStore,
-            github: githubStore
+            github: githubStore,
+            githubPullRequests: githubPullRequestStore
         )
         let hubWindowController = PickyHubWindowController(dependencies: hubDependencies)
         self.hubWindowController = hubWindowController
@@ -598,6 +607,16 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     private func attachOverlayStores() {
         hudOverlayManager.usageLimitsStore = usageLimitsStore
         hudOverlayManager.cronScheduleStore = Self.isRunningUnitTests ? nil : cronScheduleStore
+        hudOverlayManager.githubPullRequestStore = Self.isRunningUnitTests ? nil : githubPullRequestStore
+        if !Self.isRunningUnitTests {
+            let store = githubPullRequestStore
+            githubTrackedSessionsCancellable = hudSessionViewModel.$sessions
+                .map { $0.map(\.id) }
+                .removeDuplicates()
+                // A burst of session changes (launch, a reconnect) becomes one list.
+                .debounce(for: .milliseconds(300), scheduler: DispatchQueue.main)
+                .sink { store.track(sessionIDs: $0) }
+        }
     }
 
     private func startHubLinkedStores(hubWindowController: PickyHubWindowController) {

@@ -291,6 +291,9 @@ struct PickyConversationContextLineView: View {
     @State private var pullRequestStatus: PickyGitHubPullRequestStatus?
     @State private var inFlightGitAction: GitRemoteAction?
     @State private var isDetailsPresented = false
+    @State private var isPullRequestPopoverPresented = false
+    /// The Host's followed pull requests (nil in tests and previews). Read per session: another Pickle's review never redraws this line.
+    @Environment(\.pickyGithubPullRequestStore) private var githubStore
     @State private var didCopyWorkspacePath = false
     @State private var workspaceCopyFeedbackGeneration = 0
     @State private var manualRefreshTick: Int = 0
@@ -378,6 +381,18 @@ struct PickyConversationContextLineView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .pickyInstantPopover(isPresented: $isDetailsPresented, arrowEdge: .bottom) {
             contextDetails
+        }
+        .onChange(of: isPullRequestPopoverPresented) { _, isPresented in
+            guard let githubStore, let summary = githubModel?.primary else { return }
+            if isPresented {
+                githubStore.popoverOpened(sessionID: session.id, summary: summary)
+            } else {
+                githubStore.popoverClosed(sessionID: session.id)
+            }
+        }
+        // The pull request left the Pickle (unlinked, or no longer followed) while its popover was open.
+        .onChange(of: githubModel?.primary == nil) { _, isGone in
+            if isGone { isPullRequestPopoverPresented = false }
         }
         // These refresh tasks stay on the always-mounted summary root. Opening
         // Details only reveals existing state, so it cannot restart cache/SWR.
@@ -480,10 +495,8 @@ struct PickyConversationContextLineView: View {
                 remoteActionButtons(status: gitStatus)
             }
 
-            if let pullRequestStatus {
-                pullRequestLink(status: pullRequestStatus)
-                    .layoutPriority(2)
-            }
+            pullRequestChip
+                .layoutPriority(2)
 
             if hasFolder {
                 reviewButton
@@ -620,6 +633,9 @@ struct PickyConversationContextLineView: View {
             if hasLinkContext {
                 contextDetailsHeading(L10n.t("hud.context.section.links"))
                 linkContextLine
+                ForEach(unlinkedPullRequests) { unlinked in
+                    unlinkedPullRequestRow(unlinked)
+                }
             }
         }
         .pickyFont(size: 10.5, weight: .medium)
@@ -639,7 +655,7 @@ struct PickyConversationContextLineView: View {
     private var contextLinkCount: Int {
         PickyConversationContextLinkCountPolicy.count(
             visibleLinkArtifacts: visibleLinkArtifacts,
-            pullRequest: pullRequestStatus
+            pullRequest: linkedPullRequest
         )
     }
 
@@ -661,7 +677,7 @@ struct PickyConversationContextLineView: View {
     }
 
     private var hasLinkContext: Bool {
-        !trayArtifacts.isEmpty || pullRequestStatus != nil
+        !trayArtifacts.isEmpty || linkedPullRequest != nil || !unlinkedPullRequests.isEmpty
     }
 
     private var hasPrimaryContext: Bool {
@@ -752,7 +768,14 @@ struct PickyConversationContextLineView: View {
     }
 
     private var visibleLinkArtifacts: [PickyArtifact] {
-        session.linkBadgeArtifacts(suppressingPullRequest: pullRequestStatus)
+        let artifacts = session.linkBadgeArtifacts(suppressingPullRequest: linkedPullRequest)
+        let unlinked = Set(unlinkedPullRequests.map { $0.url.absoluteString.lowercased() })
+        guard !unlinked.isEmpty else { return artifacts }
+        // An unlinked pull request is listed once, with its "다시 연결".
+        return artifacts.filter { artifact in
+            guard let url = artifact.url else { return true }
+            return !unlinked.contains(url.absoluteString.lowercased())
+        }
     }
 
     private var faviconPageURLs: [URL] {
@@ -764,8 +787,8 @@ struct PickyConversationContextLineView: View {
     private var linkBadges: some View {
         let artifacts = visibleLinkArtifacts
         return HStack(spacing: 4) {
-            if let pullRequestStatus {
-                pullRequestLink(status: pullRequestStatus)
+            if let linkedPullRequest {
+                pullRequestLink(status: linkedPullRequest)
             }
             ForEach(artifacts.prefix(6)) { artifact in
                 if let url = artifact.url {
@@ -783,6 +806,58 @@ struct PickyConversationContextLineView: View {
         }
     }
 
+    // MARK: - Pull request
+
+    private var githubModel: PickyGithubSessionModel? {
+        githubStore?.model(for: session.id)
+    }
+
+    /// The pull requests this Pickle's chip no longer follows: the details list them with "다시 연결".
+    private var unlinkedPullRequests: [PickyGithubUnlinkedPullRequest] {
+        githubModel?.unlinked ?? []
+    }
+
+    /// The pull request the context line shows: the Host's followed one, else the branch lookup's (unless the user unlinked it).
+    private var linkedPullRequest: PickyGitHubPullRequestStatus? {
+        if let summary = githubModel?.primary {
+            return PickyGitHubPullRequestStatus(summary: summary)
+        }
+        guard let pullRequestStatus else { return nil }
+        if PickyGithubPullRequestSelection.isUnlinked(pullRequestStatus, in: unlinkedPullRequests) { return nil }
+        return pullRequestStatus
+    }
+
+    /// The chip in the summary line. A followed pull request opens its popover; one only the branch lookup knows opens GitHub.
+    @ViewBuilder
+    private var pullRequestChip: some View {
+        if let model = githubModel, let summary = model.primary, let githubStore {
+            let presentation = PickyGithubChipPresentation.make(summary, watching: model.watching)
+            let label = presentation.accessibilityLabel(title: summary.title)
+            Button(action: { isPullRequestPopoverPresented.toggle() }) {
+                PickyGithubPullRequestChipView(presentation: presentation)
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .help(label)
+            .accessibilityLabel(label)
+            .accessibilityHint(L10n.t("hud.github.pr.chip.hint"))
+            .hoverAffordance()
+            .pickyInstantPopover(isPresented: $isPullRequestPopoverPresented, arrowEdge: .bottom) {
+                PickyGithubPullRequestPopover(
+                    model: model,
+                    store: githubStore,
+                    onShowConversation: {
+                        isPullRequestPopoverPresented = false
+                        commands.requestOpenSession(sessionID: session.id, targetDisplayID: nil)
+                    },
+                    onDismiss: { isPullRequestPopoverPresented = false }
+                )
+            }
+        } else if let linkedPullRequest {
+            pullRequestLink(status: linkedPullRequest)
+        }
+    }
+
     private func pullRequestLink(status: PickyGitHubPullRequestStatus) -> some View {
         let help = L10n.t(
             "hud.context.pr.open.help",
@@ -791,7 +866,7 @@ struct PickyConversationContextLineView: View {
             pullRequestStateLabel(for: status.state)
         )
         return Link(destination: status.url) {
-            pullRequestBadge(status: status)
+            PickyGithubPullRequestChipView(presentation: .make(fallback: status))
         }
         .buttonStyle(.plain)
         .help(help)
@@ -799,28 +874,38 @@ struct PickyConversationContextLineView: View {
         .hoverAffordance()
     }
 
-    private func pullRequestBadge(status: PickyGitHubPullRequestStatus) -> some View {
-        let stateColor = Self.pullRequestStateColor(for: status.state)
-
-        return HStack(spacing: 4) {
-            Image("github-logo")
-                .renderingMode(.template)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 11, height: 11)
-                .accessibilityHidden(true)
-            Text(verbatim: "PR \(pullRequestStateLabel(for: status.state))")
-                .font(PickyHUDTypography.metaMonospacedSemibold)
-                .lineLimit(1)
+    private func unlinkedPullRequestRow(_ unlinked: PickyGithubUnlinkedPullRequest) -> some View {
+        let sessionID = session.id
+        return HStack(spacing: DS.Spacing.space2) {
+            Link(destination: unlinked.url) {
+                HStack(spacing: DS.Spacing.space2) {
+                    Image("github-logo")
+                        .renderingMode(.template)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 11, height: 11)
+                        .foregroundColor(DS.Colors.textSecondary)
+                        .accessibilityHidden(true)
+                    Text(verbatim: unlinked.title.map { "#\(unlinked.number) \($0)" } ?? "#\(unlinked.number)")
+                        .font(PickyHUDTypography.labelMedium)
+                        .foregroundColor(DS.Colors.textPrimary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+            }
+            .buttonStyle(.plain)
+            .hoverAffordance()
+            Spacer(minLength: 0)
+            Button(action: { githubStore?.relink(sessionID: sessionID, repo: unlinked.repo, number: unlinked.number) }) {
+                Text(L10n.t("hud.github.pr.relink"))
+                    .font(PickyHUDTypography.statusSemibold)
+                    .foregroundColor(DS.Colors.accentText)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .hoverAffordance()
+            .accessibilityLabel(L10n.t("hud.github.pr.relink.accessibility", Int64(unlinked.number)))
         }
-        .foregroundColor(stateColor)
-        .padding(.horizontal, 5)
-        .padding(.vertical, 2)
-        // Light keeps the tint at 5%: the fg-grade state colors sit near the
-        // 4.5:1 AA floor on white, so a 10% tint would drag them under it.
-        // Dark has more headroom and keeps the 10% tint for chip legibility.
-        .background(Capsule().fill(stateColor.opacity(colorScheme == .dark ? 0.10 : 0.05)))
-        .overlay(Capsule().stroke(stateColor.opacity(0.32), lineWidth: 0.5))
     }
 
     private func pullRequestStateLabel(for state: PickyGitHubPullRequestStatus.State) -> String {
@@ -833,19 +918,6 @@ struct PickyConversationContextLineView: View {
             return L10n.t("hud.context.pr.state.merged")
         case .closed:
             return L10n.t("hud.context.pr.state.closed")
-        }
-    }
-
-    static func pullRequestStateColor(for state: PickyGitHubPullRequestStatus.State) -> Color {
-        switch state {
-        case .open:
-            return DS.Integration.GitHub.prOpen
-        case .merged:
-            return DS.Integration.GitHub.prMerged
-        case .closed:
-            return DS.Integration.GitHub.prClosed
-        case .draft:
-            return DS.Integration.GitHub.prDraft
         }
     }
 

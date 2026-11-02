@@ -20,6 +20,7 @@ final class PickyHUDOverlayManager {
     let visibilityStore: PickyHUDVisibilityStore
     var usageLimitsStore: PickyUsageLimitsStore? // Plan limits for the context popover; set before start(), nil in tests.
     var cronScheduleStore: PickyCronSessionScheduleStore? // Session Cron runs for the dock and composer; set before start(), nil in tests.
+    var githubPullRequestStore: PickyGithubPullRequestStore? { didSet { githubUnlinkCancellable = subscribeToGithubUnlinks(githubPullRequestStore) } } // PR chip and dock dots; set before start(), nil in tests.
     let actualPanelVisibilityStore: PickyHUDActualPanelVisibilityStore
     private let screenReconfigurationEffectExecutor = PickyHUDScreenReconfigExecutor()
     private let settingsStore: PickySettingsStore
@@ -59,6 +60,7 @@ final class PickyHUDOverlayManager {
     var panelsByDisplayID: [CGDirectDisplayID: PanelEntry] = [:]
     private var archiveUndoToastsByDisplayID: [CGDirectDisplayID: ArchiveUndoToastEntry] = [:]
     private var actionFailureCancellable: AnyCancellable?
+    private var githubUnlinkCancellable: AnyCancellable?
     private var daemonHealthCancellable: AnyCancellable?
     private var daemonHealthStore: PickyDaemonHealthStore?
     private var onShowDaemonHealthDetails: (() -> Void)?
@@ -633,6 +635,7 @@ final class PickyHUDOverlayManager {
         )
             .environmentObject(appearanceStore).environment(\.pickyUsageLimitsStore, usageLimitsStore)
             .environment(\.pickyCronScheduleStore, cronScheduleStore)
+            .environment(\.pickyGithubPullRequestStore, githubPullRequestStore)
             .modifier(PickyPreferredColorSchemeModifier(store: appearanceStore))
         let dockAlarmState = noticePanels.dockAlarmState
         let dockMailState = dockMailState
@@ -1027,9 +1030,9 @@ final class PickyHUDOverlayManager {
         lastHandledAuthoritativeRemovalRevision = event.revision
     }
 
-    func showArchiveUndoToast(displayID: CGDirectDisplayID, sessionID: String, title: String) {
+    func showArchiveUndoToast(displayID: CGDirectDisplayID, sessionID: String, title: String, kind: PickyHUDArchiveUndoToast.Kind = .archive) {
         guard visibilityStore.isVisible(for: displayID), screen(for: displayID) != nil else { return }
-        let toast = PickyHUDArchiveUndoToast(sessionID: sessionID, title: title)
+        let toast = PickyHUDArchiveUndoToast(sessionID: sessionID, title: title, kind: kind)
         // Both toasts share the bottom-right slot; the newer one replaces the older.
         noticePanels.hideError(on: displayID)
         var entry = archiveUndoToastsByDisplayID[displayID] ?? makeArchiveUndoToastEntry()
@@ -1084,7 +1087,7 @@ final class PickyHUDOverlayManager {
 
     private func undoArchiveFromToast(displayID: CGDirectDisplayID, toast: PickyHUDArchiveUndoToast) {
         guard archiveUndoToastsByDisplayID[displayID]?.toast?.id == toast.id else { return }
-        viewModel.unarchive(sessionID: toast.sessionID)
+        if case .githubUnlink(let repo, let number) = toast.kind { githubPullRequestStore?.relink(sessionID: toast.sessionID, repo: repo, number: number) } else { viewModel.unarchive(sessionID: toast.sessionID) }
         hideArchiveUndoToast(displayID: displayID, expectedToastID: toast.id)
     }
 

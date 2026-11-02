@@ -38,6 +38,14 @@ enum AdvancedGuides {
             ]
         ),
         GuideDefinition(
+            id: "github-pr",
+            steps: [
+                .init(clip: AdvGithub.hubCard),
+                .init(clip: AdvGithub.chipPopover),
+                .init(clip: AdvGithub.eventPopover),
+            ]
+        ),
+        GuideDefinition(
             id: "phone-access",
             steps: [
                 .init(clip: phoneSetup),
@@ -129,6 +137,9 @@ enum AdvancedGuides {
 
         // mcp-servers
         try AdvHub.renderMcp(hub: hub)
+
+        // github-pr
+        try AdvGithub.renderLayers(hub: hub)
 
         // phone-access
         try AdvHub.renderRemote(hub: hub)

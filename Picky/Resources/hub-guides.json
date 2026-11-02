@@ -886,6 +886,52 @@
     }
   },
   {
+    "id" : "github-pr",
+    "kind" : "guide",
+    "level" : "advanced",
+    "publishedOn" : "2026-11-03",
+    "steps" : [
+      {
+        "caption" : {
+          "en" : "In Hub, open Integrations and find the GitHub card. If this Mac has no GitHub tool (gh), press “Set up GitHub”, then “Sign in to GitHub”. Press “Copy code and open GitHub”, enter the one-time code from the card in your browser, and approve; the card connects by itself. With “Follow PRs” on, Picky follows the PR open for the branch in each Pickle's work folder, and pressing a row in the list opens that Pickle. Turning the switch off stops new-activity alerts and auto-management.",
+          "ko" : "Hub의 통합에서 GitHub 카드를 열어요. 이 Mac에 GitHub 도구(gh)가 없으면 ‘GitHub 준비하기’를 누르고, 이어서 ‘GitHub 로그인’을 눌러요. ‘코드 복사하고 GitHub 열기’로 카드에 뜬 일회용 코드를 브라우저에 입력하고 승인하면 연결돼요. ‘PR 따라가기’를 켜 두면 Pickle 작업 폴더의 브랜치로 열린 PR을 따라가고, 목록의 행을 누르면 그 Pickle이 열려요. 스위치를 끄면 새 활동 알림과 자동관리가 멈춰요."
+        },
+        "media" : {
+          "en" : "guide-github-pr-1-en.png",
+          "ko" : "guide-github-pr-1-ko.png"
+        }
+      },
+      {
+        "caption" : {
+          "en" : "The context line on a Pickle's card shows a PR badge. Press it to see reviews, unresolved conversations, and CI. Depending on the PR, you can also merge, turn on auto-merge, or update the branch in the same panel. A merge asks you to confirm the method and the commit before anything is sent to GitHub.",
+          "ko" : "Pickle 카드의 맥락 줄에 PR 배지가 보여요. 배지를 누르면 리뷰, 해결 안 된 대화, CI 상태를 볼 수 있어요. 상황에 따라 병합, ‘자동 병합 켜기’, ‘브랜치 최신화’도 배지를 눌러 연 창에서 해요. 병합은 방식과 커밋을 확인하는 질문에 답한 뒤에만 GitHub로 보내요."
+        },
+        "media" : {
+          "en" : "guide-github-pr-2-en.png",
+          "ko" : "guide-github-pr-2-ko.png"
+        }
+      },
+      {
+        "caption" : {
+          "en" : "A new review or CI failure appears in a box at the top of the badge's panel. Press “Hand to the Pickle” and the Pickle reads the new activity and fixes it inside this PR; it is told not to merge or close the PR. To skip pressing it each time, turn on “Manage this PR automatically”; it then lets you choose “Ask first” or “Act on its own”. “Later” folds the box into one line.",
+          "ko" : "새 리뷰나 CI 실패는 배지를 누르면 창 맨 위 상자에 떠요. ‘Pickle에게 맡기기’를 누르면 그 Pickle이 새 활동을 읽고 이 PR 안에서 고쳐요. 병합과 PR 닫기는 하지 않도록 지시해요. 매번 누르지 않으려면 ‘이 PR 자동관리’를 켜요. 켜면 ‘물어보고 대응’과 ‘알아서 대응’ 중에 고를 수 있어요. ‘나중에’를 누르면 상자가 한 줄로 접혀요."
+        },
+        "media" : {
+          "en" : "guide-github-pr-3-en.png",
+          "ko" : "guide-github-pr-3-ko.png"
+        }
+      }
+    ],
+    "summary" : {
+      "en" : "Check reviews and CI on the PRs your Pickles open from the HUD, and hand a new review or CI failure to the Pickle.",
+      "ko" : "Pickle이 올린 PR의 리뷰·CI를 HUD에서 보고, 새 리뷰나 CI 실패를 Pickle에게 맡겨요."
+    },
+    "title" : {
+      "en" : "Follow GitHub pull requests",
+      "ko" : "GitHub PR 따라가기"
+    }
+  },
+  {
     "id" : "phone-access",
     "kind" : "guide",
     "level" : "advanced",

@@ -15,6 +15,7 @@ import { INBOX_CAPABILITY, InboxCommandSchema } from "./inbox-protocol.js";
 import type { AlarmService } from "../features/alarms/alarm-service.js";
 import { RelayAlarms } from "./session-relay-alarms.js";
 import { RelayGithub, unservedGithubProtocol, type GithubConnectorService } from "./session-relay-github.js";
+import type { GithubFollowService } from "./github/follow-service.js";
 import { hostServiceRefusal } from "./session-relay-unavailable.js";
 import { ClientPacing } from "./client-pacing.js";
 import { FanoutDeadline } from "./fanout-deadline.js";
@@ -104,6 +105,8 @@ export interface SessionRelayOptions {
   /** The Host's alarms. Without them (a `picky.db` that would not open) the relay answers every alarm command with `alarmsUnavailable`; no daemon keeps alarms. */
   alarms?: AlarmService;
   github?: GithubConnectorService;
+  /** The Host's following of pull requests, served with the connector's commands. */
+  githubFollow?: GithubFollowService;
   timing?: Partial<RelayTiming>;
   log?: (event: string, fields?: Record<string, LogField>) => void;
 }
@@ -347,7 +350,7 @@ export class SessionRelay {
         stopped: () => this.stopped,
       });
     }
-    if (options.github) this.github = new RelayGithub(options.github, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message), stopped: () => this.stopped });
+    if (options.github) this.github = new RelayGithub(options.github, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message), stopped: () => this.stopped }, options.githubFollow);
     this.hostProtocols = [
       {
         capability: DOCK_LAYOUT_CAPABILITY,

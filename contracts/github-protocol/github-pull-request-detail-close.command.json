@@ -1,0 +1,9 @@
+{
+  "id": "github-cmd-detail-002",
+  "protocolVersion": "2026-08-25",
+  "type": "githubPullRequestDetail",
+  "sessionId": "pickle-3f9a",
+  "repo": "creatrip/picky",
+  "number": 812,
+  "open": false
+}

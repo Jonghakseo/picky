@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import type { LogField } from "../../local-log.js";
 import { extraToolDirectories } from "../../platform/tool-path.js";
-import { ProcessRunner } from "../repository/process-runner.js";
+import { ProcessRunner, REMOTE_TIMEOUT_MS } from "../repository/process-runner.js";
 import { GithubConnectorService } from "./connector-service.js";
 import { ghLoginEnvironment, ghWatchEnvironmentOverrides } from "./gh-environment.js";
 import { GH_AUTH_STATUS_ARGS, readAuthStatus } from "./gh-auth-policy.js";
@@ -22,6 +22,11 @@ export interface GithubConnector {
   service: GithubConnectorService;
   /** Every GitHub read goes through this (the watch, the PR chip, the popover). */
   queue: GithubReadQueue;
+  /**
+   * `gh` in a Pickle's folder with the environment that folder's own commands have, as push and pull run (docs/github-connector-plan.md
+   * 5.6): the popover's merge and the rest. It is not the watching account unless the folder says so.
+   */
+  runInFolder(cwd: string, args: readonly string[]): Promise<GhApiRunResult>;
   stop(): Promise<void>;
 }
 
@@ -101,9 +106,21 @@ export function createGithubConnector(options: GithubConnectorOptions): GithubCo
   });
   // A copy Picky downloaded earlier is what the runtimes' `PATH` points at: keep the link on its newest version.
   void ensureGhLink(appSupportDir).catch((error: unknown) => log?.("github tool link failed", { error: error instanceof Error ? error.message : String(error) }));
+  const runInFolder = async (cwd: string, args: readonly string[]): Promise<GhApiRunResult> => {
+    const result = await runner.run({ lane: "remote", command: "gh", args, cwd, timeoutMs: REMOTE_TIMEOUT_MS, maxStdoutBytes: 1024 * 1024, disablesOptionalLocks: false, env: { GH_PROMPT_DISABLED: "1", GH_NO_UPDATE_NOTIFIER: "1", NO_COLOR: "1" } });
+    return {
+      exitCode: result.exitCode,
+      stdout: Buffer.from(result.stdout).toString("utf8"),
+      stderr: result.stderr,
+      timedOut: result.timedOut,
+      cancelled: result.cancelled,
+      ...(result.spawnError === undefined ? {} : { spawnError: result.spawnError }),
+    };
+  };
   return {
     service,
     queue,
+    runInFolder,
     stop: async () => {
       service?.stop();
       await runner.killAll();

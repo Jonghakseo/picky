@@ -1,0 +1,10 @@
+{
+  "id": "github-cmd-action-005",
+  "protocolVersion": "2026-08-25",
+  "type": "githubAction",
+  "sessionId": "pickle-3f9a",
+  "repo": "creatrip/picky",
+  "number": 812,
+  "kind": "addReviewer",
+  "login": "reviewer-one"
+}

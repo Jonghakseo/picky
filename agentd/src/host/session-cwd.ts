@@ -90,3 +90,30 @@ export async function readAnyStoredSessionFile(appSupportDir: string, sessionId:
 export async function readStoredSessionCwd(appSupportDir: string, sessionId: string): Promise<string | undefined> {
   return (await readStoredSessionFile(appSupportDir, sessionId))?.cwd;
 }
+
+/** What a Pickle's stored file says about its work: busy (working, queued, or waiting for an answer), and when it was last written. */
+export interface StoredSessionRun {
+  running: boolean;
+  /** The file's `updatedAt`, which is when the last turn ended while the Pickle is not busy. */
+  lastTurnEndedAtMs?: number;
+}
+
+const BUSY_STATUSES = new Set(["queued", "running", "waiting_for_input"]);
+
+/** The GitHub follow reads this to tell a Pickle's own comments from the user's, and to see whether it is still handling what it was handed. */
+export async function readStoredSessionRun(appSupportDir: string, sessionId: string): Promise<StoredSessionRun | undefined> {
+  if (!addressable(sessionId)) return undefined;
+  for (const file of [path.join(appSupportDir, "sessions", sessionId, `${sessionId}.json`), path.join(appSupportDir, "sessions", `${sessionId}.json`)]) {
+    try {
+      const parsed: unknown = JSON.parse(await readFile(file, "utf8"));
+      if (typeof parsed !== "object" || parsed === null || (parsed as { id?: unknown }).id !== sessionId) continue;
+      const { status, updatedAt } = parsed as { status?: unknown; updatedAt?: unknown };
+      const running = typeof status === "string" && BUSY_STATUSES.has(status);
+      const updatedAtMs = typeof updatedAt === "string" ? Date.parse(updatedAt) : Number.NaN;
+      return { running, ...(!running && Number.isFinite(updatedAtMs) ? { lastTurnEndedAtMs: updatedAtMs } : {}) };
+    } catch {
+      // The other home, or nothing.
+    }
+  }
+  return undefined;
+}

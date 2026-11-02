@@ -40,12 +40,12 @@ describe("the watch row in picky.db", () => {
     const before = new PickyDatabase(file);
     before.db.prepare("INSERT INTO inbox_meta (key, value) VALUES ('probe', 7)").run();
     // Put the file back to what a build without the GitHub table left behind.
-    before.db.exec("DROP TABLE github_watch; DELETE FROM schema_migrations WHERE version = 3;");
+    before.db.exec("DROP TABLE github_watch; DROP TABLE github_followed_pr; DROP TABLE github_unlinked_pr; DROP TABLE github_own_comment; DELETE FROM schema_migrations WHERE version >= 3;");
     expect(before.version()).toBe(2);
     before.close();
 
     const after = new PickyDatabase(file);
-    expect(after.version()).toBe(3);
+    expect(after.version()).toBe(4);
     expect(new SqliteGithubWatchStore(after).read().enabled).toBe(true);
     expect(after.db.prepare("SELECT value FROM inbox_meta WHERE key = 'probe'").get()).toEqual({ value: 7 });
     after.close();

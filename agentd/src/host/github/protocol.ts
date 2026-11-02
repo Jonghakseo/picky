@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CommandBaseSchema, EventBaseSchema, isoTimestamp } from "../../protocol-base.js";
+import { MERGE_STATE_STATUSES } from "./pr-types.js";
 
 /**
  * The GitHub connector's messages on the Host's session endpoint (docs/github-connector-plan.md, "구현 기록"). The Host answers them
@@ -74,6 +75,14 @@ export const GithubFailureSchema = z.object({
   message: z.string(),
 });
 
+// MARK: Followed pull requests: shared shapes
+
+export const GithubRepoSchema = z.string().regex(/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/);
+export const GithubNumberSchema = z.number().int().positive();
+export const GithubResponseModeSchema = z.enum(["ask", "act"]);
+export const GithubMergeMethodSchema = z.enum(["merge", "squash", "rebase"]);
+export const GithubActionKindSchema = z.enum(["merge", "enableAutoMerge", "disableAutoMerge", "updateBranch", "addReviewer"]);
+
 export const GithubCommandSchema = z.discriminatedUnion("type", [
   /** Answers with `githubConnectorUpdated` to the asker. `refresh` looks at `gh` and its login again (and brings a Picky-owned copy up to the pinned version). */
   CommandBaseSchema.extend({ type: z.literal("githubStatus"), refresh: z.boolean().optional() }),
@@ -87,6 +96,46 @@ export const GithubCommandSchema = z.discriminatedUnion("type", [
   CommandBaseSchema.extend({ type: z.literal("githubAddScopes") }),
   /** The "PR 따라가기" switch of the card. It is kept in the Host (`github_watch`). */
   CommandBaseSchema.extend({ type: z.literal("githubSetWatching"), enabled: z.boolean() }),
+  // MARK: Followed pull requests (docs/github-connector-plan.md 11.3)
+  /**
+   * The sessions the client shows. The Host looks for the pull request of each one's branch and follows it (unless the user unlinked it),
+   * and keeps the answers for these sessions up to date. The list replaces this connection's earlier one; it is dropped when the
+   * connection closes. A PR that a Pickle's `pr_follow` named is followed whether or not any client lists its session.
+   */
+  CommandBaseSchema.extend({ type: z.literal("githubTrackSessions"), sessionIds: z.array(z.string().min(1)).max(500) }),
+  /** "이 PR 자동관리" and its response mode. Turning it on again also ends a pause the safety net made. */
+  CommandBaseSchema.extend({ type: z.literal("githubSetAutoManage"), sessionId: z.string().min(1), repo: GithubRepoSchema, number: GithubNumberSchema, on: z.boolean(), mode: GithubResponseModeSchema.optional() }),
+  /** "PR과의 연결 끊기": the PR leaves the session's chip, dot, and auto-management, and auto linking skips it. */
+  CommandBaseSchema.extend({ type: z.literal("githubUnlink"), sessionId: z.string().min(1), repo: GithubRepoSchema, number: GithubNumberSchema }),
+  /** "다시 연결". */
+  CommandBaseSchema.extend({ type: z.literal("githubRelink"), sessionId: z.string().min(1), repo: GithubRepoSchema, number: GithubNumberSchema }),
+  /** "Pickle에게 맡기기": the new activity goes to the Pickle now, whatever the auto switch says. */
+  CommandBaseSchema.extend({ type: z.literal("githubHandOff"), sessionId: z.string().min(1), repo: GithubRepoSchema, number: GithubNumberSchema }),
+  /** The user opened the PR on GitHub from the popover: the new activity is cleared. */
+  CommandBaseSchema.extend({ type: z.literal("githubDismissActivity"), sessionId: z.string().min(1), repo: GithubRepoSchema, number: GithubNumberSchema }),
+  /**
+   * The popover opened (`open: true`) or closed. While it is open the PR is read every 30 seconds; opening answers with
+   * `githubPullRequestDetail` (the threads and CI jobs, read once for this PR).
+   */
+  CommandBaseSchema.extend({ type: z.literal("githubPullRequestDetail"), sessionId: z.string().min(1), repo: GithubRepoSchema, number: GithubNumberSchema, open: z.boolean() }),
+  /** A button of the popover. The Host answers with `githubActionResult` and then the ack. */
+  CommandBaseSchema.extend({
+    type: z.literal("githubAction"),
+    sessionId: z.string().min(1),
+    repo: GithubRepoSchema,
+    number: GithubNumberSchema,
+    kind: GithubActionKindSchema,
+    /** `merge` and `enableAutoMerge`. */
+    method: GithubMergeMethodSchema.optional(),
+    /** `merge` and `enableAutoMerge`: the commit the user confirmed; `gh` refuses when the head moved. */
+    headSha: z.string().min(7).max(64).optional(),
+    /** `merge`. */
+    deleteBranch: z.boolean().optional(),
+    /** `updateBranch`. */
+    rebase: z.boolean().optional(),
+    /** `addReviewer`. */
+    login: z.string().min(1).max(100).optional(),
+  }),
 ]);
 export type GithubCommand = z.infer<typeof GithubCommandSchema>;
 
@@ -124,5 +173,170 @@ export const GithubErrorCodeSchema = z.enum([
   "githubInvalid",
   "githubNotSignedIn",
   "githubUnavailable",
+  /** The pull request does not exist, or this account cannot see it. */
+  "githubNotFound",
+  /** Another Pickle follows the pull request: ask the user, then follow again with `move`. */
+  "githubFollowedElsewhere",
 ]);
 export type GithubErrorCode = z.infer<typeof GithubErrorCodeSchema>;
+
+// MARK: Followed pull requests: events
+
+export const GithubReviewerSchema = z.object({
+  login: z.string(),
+  /** The reviewer's latest review. */
+  verdict: z.enum(["approved", "changesRequested", "commented", "dismissed"]),
+  /** Written on a commit that is not the head now: the popover offers "다시 요청". */
+  reviewedBeforeHead: z.boolean(),
+});
+
+export const GithubActivitySchema = z.object({
+  /** The most important thing that came: a review, then a CI failure, then a comment. */
+  kind: z.enum(["review", "comment", "ci"]),
+  /** Who wrote the latest human review or comment. */
+  actor: z.string().optional(),
+  counts: z.object({ reviews: z.number().int().nonnegative(), comments: z.number().int().nonnegative(), ciFailures: z.number().int().nonnegative() }),
+  failingJob: z.string().optional(),
+  /** Set when the same CI job failed on more than one head in a row; 5 or more means the Host stopped handing it to the Pickle. */
+  ciAttempts: z.number().int().positive().optional(),
+  at: isoTimestamp,
+  /** What the Pickle is doing with it: nothing yet (`none`), asking the user how to respond, or responding. */
+  handling: z.enum(["none", "asking", "acting"]),
+});
+export type GithubActivity = z.infer<typeof GithubActivitySchema>;
+
+/** One followed pull request, with everything the chip and the popover draw. */
+export const GithubPullRequestSummarySchema = z.object({
+  repo: z.string(),
+  number: z.number().int().positive(),
+  title: z.string(),
+  url: z.string().url(),
+  state: z.enum(["open", "closed", "merged"]),
+  isDraft: z.boolean(),
+  headRef: z.string(),
+  baseRef: z.string(),
+  headSha: z.string(),
+  reviewDecision: z.enum(["approved", "changesRequested", "reviewRequired", "none"]),
+  reviewers: z.array(GithubReviewerSchema),
+  requestedReviewers: z.array(z.string()),
+  threads: z.object({ unresolved: z.number().int().nonnegative(), total: z.number().int().nonnegative() }),
+  ci: z.object({
+    state: z.enum(["passing", "failing", "running", "none"]),
+    total: z.number().int().nonnegative(),
+    passed: z.number().int().nonnegative(),
+    failing: z.number().int().nonnegative(),
+    running: z.number().int().nonnegative(),
+  }),
+  mergeStateStatus: z.enum(MERGE_STATE_STATUSES),
+  /** Always present: `null` when auto-merge is off. */
+  autoMerge: z.object({ enabledBy: z.string() }).nullable(),
+  repository: z.object({
+    mergeMethods: z.array(GithubMergeMethodSchema),
+    defaultMergeMethod: GithubMergeMethodSchema,
+    deleteBranchOnMerge: z.boolean(),
+    autoMergeAllowed: z.boolean(),
+  }),
+  /** False only when GitHub said the account cannot write: merge, update branch, and review requests are then hidden. */
+  viewerCanWrite: z.boolean(),
+  origin: z.enum(["auto", "manual"]),
+  autoManage: z.boolean(),
+  responseMode: GithubResponseModeSchema,
+  /** The safety net stopped auto-management (more than 30 hand-offs in a day): the popover offers "다시 켜기". */
+  autoManagePaused: z.boolean(),
+  /** After a merge or close: human comments are still taken until this time. */
+  followUntil: isoTimestamp.optional(),
+  activity: GithubActivitySchema.nullable(),
+  /** When the PR was last read from GitHub. */
+  checkedAt: isoTimestamp,
+});
+export type GithubPullRequestSummary = z.infer<typeof GithubPullRequestSummarySchema>;
+
+export const GithubUnlinkedPullRequestSchema = z.object({
+  repo: z.string(),
+  number: z.number().int().positive(),
+  url: z.string().url(),
+  title: z.string().optional(),
+});
+
+export const GithubSessionPullRequestsSchema = z.object({
+  sessionId: z.string(),
+  /** Usually one. Empty when the session follows none (the entry then tells a client to drop what it had). */
+  pullRequests: z.array(GithubPullRequestSummarySchema),
+  /** What the user unlinked from this session: the context details list them with "다시 연결". */
+  unlinked: z.array(GithubUnlinkedPullRequestSchema),
+});
+export type GithubSessionPullRequests = z.infer<typeof GithubSessionPullRequestsSchema>;
+
+/**
+ * The followed pull requests of sessions, to every client that registered `github`. `full` replaces everything the client knew
+ * (the first event after registering); otherwise each entry replaces its session's. `watching` repeats the card's switch: off, the
+ * summaries carry no new activity and nothing is handed to a Pickle.
+ */
+export const GithubPullRequestsUpdatedEventSchema = EventBaseSchema.extend({
+  type: z.literal("githubPullRequestsUpdated"),
+  revision: z.number().int().nonnegative(),
+  full: z.boolean(),
+  watching: z.boolean(),
+  sessions: z.array(GithubSessionPullRequestsSchema),
+});
+export type GithubPullRequestsUpdatedEvent = z.infer<typeof GithubPullRequestsUpdatedEventSchema>;
+
+export const GithubThreadSchema = z.object({
+  path: z.string().optional(),
+  line: z.number().int().optional(),
+  author: z.string(),
+  /** The first line of the thread's first comment, cut to 160 characters. */
+  preview: z.string(),
+  replyCount: z.number().int().nonnegative(),
+  /** Opens the thread on GitHub. */
+  url: z.string().url().optional(),
+  isOutdated: z.boolean(),
+});
+
+export const GithubCiJobSchema = z.object({
+  name: z.string(),
+  state: z.enum(["failing", "running"]),
+  /** The job's run page. */
+  url: z.string().url().optional(),
+});
+
+/** The answer to `githubPullRequestDetail` with `open: true`: what the list in the popover needs and the summary does not carry. */
+export const GithubPullRequestDetailEventSchema = EventBaseSchema.extend({
+  type: z.literal("githubPullRequestDetail"),
+  commandId: z.string().optional(),
+  sessionId: z.string(),
+  repo: z.string(),
+  number: z.number().int().positive(),
+  /** At most 3 unresolved threads. */
+  threads: z.array(GithubThreadSchema).max(3),
+  unresolvedTotal: z.number().int().nonnegative(),
+  threadsTotal: z.number().int().nonnegative(),
+  /** How many unresolved threads are not in `threads`: "3개 더 보기". */
+  moreThreads: z.number().int().nonnegative(),
+  /** Jobs that fail or run; the ones that passed are only counted. */
+  ciJobs: z.array(GithubCiJobSchema),
+  passedCount: z.number().int().nonnegative(),
+  checkedAt: isoTimestamp,
+});
+export type GithubPullRequestDetailEvent = z.infer<typeof GithubPullRequestDetailEventSchema>;
+
+/** The answer to `githubAction`. On failure `message` is `gh`'s own reason (or the Host's refusal), for the popover's failure box. */
+export const GithubActionResultEventSchema = EventBaseSchema.extend({
+  type: z.literal("githubActionResult"),
+  commandId: z.string(),
+  sessionId: z.string(),
+  repo: z.string(),
+  number: z.number().int().positive(),
+  kind: GithubActionKindSchema,
+  ok: z.boolean(),
+  message: z.string().optional(),
+});
+export type GithubActionResultEvent = z.infer<typeof GithubActionResultEventSchema>;
+
+/** Every event the Host sends for the connector, by `type`. */
+export const GithubEventSchema = z.discriminatedUnion("type", [
+  GithubConnectorUpdatedEventSchema,
+  GithubPullRequestsUpdatedEventSchema,
+  GithubPullRequestDetailEventSchema,
+  GithubActionResultEventSchema,
+]);

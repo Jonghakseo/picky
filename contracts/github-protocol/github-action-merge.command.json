@@ -1,0 +1,12 @@
+{
+  "id": "github-cmd-action-001",
+  "protocolVersion": "2026-08-25",
+  "type": "githubAction",
+  "sessionId": "pickle-3f9a",
+  "repo": "creatrip/picky",
+  "number": 812,
+  "kind": "merge",
+  "method": "squash",
+  "headSha": "9fceb02d0ae598e95dc970b74767f19372d61af8",
+  "deleteBranch": true
+}

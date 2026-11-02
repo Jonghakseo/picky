@@ -15,6 +15,12 @@ import { SqliteAlarmStorage, legacyAlarmsPath } from "./alarm-storage.js";
 import { RepositoryWorkerHost } from "./repository/repository-worker-host.js";
 import { createGithubConnector } from "./github/connector.js";
 import { MemoryGithubWatchStore, SqliteGithubWatchStore } from "./github/watch-store.js";
+import { MemoryGithubFollowStore, SqliteGithubFollowStore } from "./github/follow-store.js";
+import { GithubFollowService } from "./github/follow-service.js";
+import { answerAgentGithubRequest } from "./github/agent-requests.js";
+import { GithubConnectorError } from "./github/connector-service.js";
+import { findPullRequest, readBranch, resolveRepo } from "./github/repository-lookup.js";
+import { SessionCommands } from "./session-commands.js";
 import { resolveHostPort } from "./environment.js";
 import { probeDaemonInstance } from "./daemon-probe.js";
 import { logHost, writeHostStdout } from "./log.js";
@@ -27,7 +33,7 @@ import { HostConnectionFile } from "./connection-file.js";
 import { PrimaryLeaseClient } from "./lease-client.js";
 import { PickleCreator } from "./pickle-creator.js";
 import { PrimaryClientLink } from "./primary-client-link.js";
-import { hasChildHome, hasFlatSessionFile, isExistingFolder, readAnyStoredSessionFile, readStoredSessionFile } from "./session-cwd.js";
+import { hasChildHome, hasFlatSessionFile, isExistingFolder, readAnyStoredSessionFile, readStoredSessionFile, readStoredSessionRun } from "./session-cwd.js";
 import { RegistryStore, registryPath, respawnRecordsFor } from "./registry.js";
 import { listChildSessionHomes, readScheduledDueTimes, ScheduledMessageWake } from "./scheduled-message-wake.js";
 import { HostServer } from "./server.js";
@@ -91,6 +97,8 @@ const topologyChanged = (): void => {
   completionLinks?.sync();
 };
 let completionLinks: CompletionLinks | undefined;
+/** The Host's following of pull requests; made once the repository worker exists, which the links answer for lazily. */
+let githubFollow: GithubFollowService | undefined;
 // A sleeping Pickle's cron session lease (cron-session-delegates.ts): held after its child exits, handed to the next child it starts.
 const cronSessionDelegates = new CronSessionDelegates({
   file: cronSessionDelegatesPath(appSupportDir),
@@ -201,7 +209,8 @@ try {
 }
 const mailbox = inbox;
 // The Hub's GitHub card (docs/github-connector-plan.md): `gh` lookup, install, login, the PR-follow switch. Without a `picky.db` the switch lives in memory.
-const github = createGithubConnector({ appSupportDir, store: pickyDatabase ? new SqliteGithubWatchStore(pickyDatabase) : new MemoryGithubWatchStore(), env, log: logHost });
+const githubWatchStore = pickyDatabase ? new SqliteGithubWatchStore(pickyDatabase) : new MemoryGithubWatchStore();
+const github = createGithubConnector({ appSupportDir, store: githubWatchStore, env, log: logHost });
 completionLinks = new CompletionLinks({
   connector,
   topology: childLifecycle,
@@ -210,6 +219,8 @@ completionLinks = new CompletionLinks({
   onIdleReleaseApproved: (sessionId, cronSessionDelegate) => cronSessionDelegates.noteIdleRelease(sessionId, cronSessionDelegate),
   // Agents' mailbox tools: their daemon names the session, so the post needs no further proof.
   ...(mailbox ? { inbox: (sessionId: string, operation: InboxAgentOperation) => answerAgentInboxRequest(mailbox, sessionId, operation) } : {}),
+  // Pickles' pull request tools (`pr_follow`, `pr_unfollow`), answered by the Host's follow.
+  github: (sessionId, operation) => (githubFollow ? answerAgentGithubRequest(githubFollow, sessionId, operation) : Promise.reject(new GithubConnectorError("githubUnavailable", "Following pull requests is not available yet."))),
   log: logHost,
 });
 // The Pickles the primary asks the Host for are created in a child through the same lifecycle a client's creation command uses.
@@ -233,7 +244,32 @@ const pickleFoldersStore = new PickleFoldersStore(pickleFoldersPath(appSupportDi
 const sessionsReady = Promise.all([adoptionDone, dockLayoutStore.ready, pickleFoldersStore.ready]).then(() => undefined);
 // Git review work (docs/multi-platform-plan.md section 7, step 3a-3) runs in one worker thread, started by the first query.
 const repositoryWorker = new RepositoryWorkerHost({ log: logHost, appSupportDir, ...repositoryWorkerTuning(env) });
-sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, pickleFoldersStore, repository: repositoryWorker, github: github.service, ...(inbox ? { inbox } : {}), ...(alarms ? { alarms } : {}), onClientBootstrapped: (send) => completionRouter.deliverHeldNotices(send), log: logHost });
+// The Host's own commands to a Pickle's daemon: the follow-up that hands a pull request's new activity over (waking a sleeping child), and the note a popover action leaves.
+const sessionCommands = new SessionCommands({
+  topology: childLifecycle,
+  wake: (sessionId) => childLifecycle.wakeForHost(sessionId),
+  links: { sendToDaemon: (target, body, timeoutMs) => completionLinks?.sendToDaemon(target, body, timeoutMs) ?? Promise.reject(new Error("The Host is not connected to the daemons.")) },
+});
+const githubFollowStore = pickyDatabase ? new SqliteGithubFollowStore(pickyDatabase) : new MemoryGithubFollowStore();
+githubFollow = new GithubFollowService({
+  store: githubFollowStore,
+  watchStore: githubWatchStore,
+  queue: github.queue,
+  connector: { snapshot: () => github.service.snapshot(), subscribe: (listener) => github.service.subscribe(listener) },
+  readSession: (sessionId) => readAnyStoredSessionFile(appSupportDir, sessionId),
+  readRun: (sessionId) => readStoredSessionRun(appSupportDir, sessionId),
+  readBranch: (cwd) => readBranch(repositoryWorker, cwd),
+  findPullRequest: (cwd, branch) => findPullRequest(repositoryWorker, cwd, branch),
+  resolveRepo: (cwd) => resolveRepo(repositoryWorker, cwd),
+  handOff: (sessionId, text) => sessionCommands.send(sessionId, { type: "followUp", sessionId, text }, { wake: true, timeoutMs: 60_000 }),
+  note: (sessionId, text) => sessionCommands.send(sessionId, { type: "recordSystemNote", sessionId, text }, { wake: false, timeoutMs: 10_000 }),
+  runGh: (cwd, args) => github.runInFolder(cwd, args),
+  log: logHost,
+});
+githubFollow.start();
+// With no app connected the card never looks at `gh`; the pull requests followed before the Host restarted still need to be watched.
+if (githubFollowStore.listFollowed().length > 0) void github.service.refresh();
+sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, pickleFoldersStore, repository: repositoryWorker, github: github.service, githubFollow, ...(inbox ? { inbox } : {}), ...(alarms ? { alarms } : {}), onClientBootstrapped: (send) => completionRouter.deliverHeldNotices(send), log: logHost });
 // The app's spawn request goes through the lifecycle, so a session that already has a child home is lent before its child starts.
 server = new HostServer({ port: hostPort, token, supervisor: { spawnPickleDaemon: (request) => childLifecycle.spawnForApp(request), releasePickleDaemon: (sessionId, generation) => supervisor.releasePickleDaemon(sessionId, generation), releaseAllPickleDaemons: () => supervisor.releaseAllPickleDaemons(), list: () => supervisor.list() }, ready: adoptionDone, sessions });
 
@@ -345,6 +381,7 @@ async function shutdown(): Promise<void> {
   completionLinks?.stop();
   // Ends every git process group the repository worker started (bounded), alongside the daemons' own shutdown below.
   const repositoryStopped = repositoryWorker.shutdown();
+  githubFollow?.stop();
   const githubStopped = github.stop();
   // picky chrome's daemon is a detached process holding a connection to the user's Chrome; it ends with Picky (bounded).
   const chromeStopped = stopChromeEngine();

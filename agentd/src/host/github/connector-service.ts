@@ -61,6 +61,7 @@ const MAX_TIMER_MS = 2 ** 31 - 1;
 
 export class GithubConnectorService {
   private readonly clients = new Set<GithubConnectorClient>();
+  private readonly listeners = new Set<() => void>();
   private readonly now: () => number;
   private revision = 0;
   private checked = false;
@@ -91,6 +92,12 @@ export class GithubConnectorService {
 
   detach(client: GithubConnectorClient): void {
     this.clients.delete(client);
+  }
+
+  /** `listener` runs after every change of the state (not for each client). Returns the function that removes it. */
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
   }
 
   stop(): void {
@@ -140,6 +147,7 @@ export class GithubConnectorService {
     this.revision += 1;
     const snapshot = this.snapshot();
     for (const client of this.clients) client.sendGithubConnector(snapshot);
+    for (const listener of [...this.listeners]) listener();
     this.scheduleThrottleEnd(snapshot);
   }
 

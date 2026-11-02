@@ -1,0 +1,45 @@
+{
+  "id": "github-event-009",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-03T05:20:00.000Z",
+  "type": "githubPullRequestDetail",
+  "commandId": "github-cmd-detail-001",
+  "sessionId": "pickle-3f9a",
+  "repo": "creatrip/picky",
+  "number": 812,
+  "threads": [
+    {
+      "path": "agentd/src/host/github/follow-service.ts",
+      "line": 214,
+      "author": "reviewer-one",
+      "preview": "This read ignores the throttle when the popover is open.",
+      "replyCount": 1,
+      "url": "https://github.com/creatrip/picky/pull/812#discussion_r1",
+      "isOutdated": false
+    },
+    {
+      "path": "Picky/HUD/Conversation/PickyConversationContextLineView.swift",
+      "author": "reviewer-one",
+      "preview": "Please keep the chip geometry.",
+      "replyCount": 0,
+      "url": "https://github.com/creatrip/picky/pull/812#discussion_r2",
+      "isOutdated": true
+    }
+  ],
+  "unresolvedTotal": 5,
+  "threadsTotal": 9,
+  "moreThreads": 3,
+  "ciJobs": [
+    {
+      "name": "lint",
+      "state": "failing",
+      "url": "https://github.com/creatrip/picky/actions/runs/1/job/2"
+    },
+    {
+      "name": "swift-tests",
+      "state": "running"
+    }
+  ],
+  "passedCount": 10,
+  "checkedAt": "2026-11-03T05:20:00.000Z"
+}

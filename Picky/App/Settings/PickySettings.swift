@@ -576,6 +576,9 @@ struct PickySettings: Codable, Equatable {
     var disabledBuiltinTools: Set<PickyBuiltinTool>
     /// Bundle identifiers the user never wants operated, on top of the fixed list that cannot be lifted.
     var deviceControlBlockedBundleIDs: [String]
+    /// Whether Picky presses Allow in Chrome's own "Allow remote debugging?" dialog while `picky chrome` connects,
+    /// and after how long a countdown the user can stop.
+    var chromeAutoAllow: PickyChromeAutoAllowMode
     // Voice provider API keys live in `PickySecretStore` (Keychain), not here.
     /// Full Azure OpenAI audio/transcriptions URL copied from the Azure portal.
     /// Picky parses the base endpoint, deployment name, and api-version from it.
@@ -799,6 +802,7 @@ struct PickySettings: Codable, Equatable {
         edgeTTSVoice: String = "ko-KR-SunHiNeural",
         disabledBuiltinTools: Set<PickyBuiltinTool> = [],
         deviceControlBlockedBundleIDs: [String] = [],
+        chromeAutoAllow: PickyChromeAutoAllowMode = .standard,
         azureOpenAIEndpoint: String = "",
         azureOpenAITTSEndpoint: String = "",
         azureOpenAITTSVoice: String = "",
@@ -886,6 +890,7 @@ struct PickySettings: Codable, Equatable {
         self.edgeTTSVoice = edgeTTSVoice
         self.disabledBuiltinTools = disabledBuiltinTools
         self.deviceControlBlockedBundleIDs = deviceControlBlockedBundleIDs
+        self.chromeAutoAllow = chromeAutoAllow
         self.azureOpenAIEndpoint = azureOpenAIEndpoint
         self.azureOpenAITTSEndpoint = azureOpenAITTSEndpoint
         self.azureOpenAITTSVoice = azureOpenAITTSVoice
@@ -1135,6 +1140,7 @@ struct PickySettings: Codable, Equatable {
         case edgeTTSVoice
         case disabledBuiltinTools
         case deviceControlBlockedBundleIDs
+        case chromeAutoAllow
         case azureOpenAIEndpoint
         case azureOpenAITTSEndpoint
         case azureOpenAITTSVoice
@@ -1228,6 +1234,9 @@ struct PickySettings: Codable, Equatable {
         let rawDisabled = try container.decodeIfPresent([String].self, forKey: .disabledBuiltinTools) ?? []
         disabledBuiltinTools = Set(rawDisabled.compactMap(PickyBuiltinTool.init(rawValue:)))
         deviceControlBlockedBundleIDs = try container.decodeIfPresent([String].self, forKey: .deviceControlBlockedBundleIDs) ?? []
+        // An unknown value from a newer build falls back to the default instead of failing the whole file.
+        chromeAutoAllow = (try? container.decodeIfPresent(String.self, forKey: .chromeAutoAllow))
+            .flatMap { $0.flatMap(PickyChromeAutoAllowMode.init(rawValue:)) } ?? defaults.chromeAutoAllow
         azureOpenAIEndpoint = try container.decodeIfPresent(String.self, forKey: .azureOpenAIEndpoint) ?? defaults.azureOpenAIEndpoint
         azureOpenAITTSEndpoint = try container.decodeIfPresent(String.self, forKey: .azureOpenAITTSEndpoint) ?? defaults.azureOpenAITTSEndpoint
         azureOpenAITTSVoice = try container.decodeIfPresent(String.self, forKey: .azureOpenAITTSVoice) ?? defaults.azureOpenAITTSVoice

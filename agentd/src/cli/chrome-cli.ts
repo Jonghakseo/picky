@@ -439,22 +439,48 @@ export async function executeChromeCommand(command: string, args: string[]): Pro
     process.exitCode = deviceExitCode(check);
     return;
   }
-  if (plan.kind === "daemon") {
-    await restartDaemon();
-    return;
+  // From here the command may open a new connection to Chrome, and Chrome then asks the user to allow it. While it
+  // runs, the app may press Allow for the user after the countdown set in Picky (design 8.10, auto-allow).
+  await watchConsent(true);
+  let watching = true;
+  try {
+    if (plan.kind === "daemon") {
+      await restartDaemon();
+      return;
+    }
+    const { started } = await ensureDaemonOrFail();
+    // Page ids restart at 1 in a new daemon, so an id the caller names came from an earlier one and may mean another tab.
+    if (started && plan.pageId !== undefined) {
+      throw new ChromeCommandError(
+        "Picky's Chrome connection was restarted, so page ids from before no longer exist. Run list_pages again.", "stopped",
+      );
+    }
+    if (plan.kind === "wait") {
+      // A wait can last 15 minutes and only reads through the connection that is already up.
+      watching = false;
+      await watchConsent(false);
+      await runWait(plan);
+      return;
+    }
+    await runEngineCommand(plan);
+  } finally {
+    if (watching) await watchConsent(false);
   }
-  const { started } = await ensureDaemonOrFail();
-  // Page ids restart at 1 in a new daemon, so an id the caller names came from an earlier one and may mean another tab.
-  if (started && plan.pageId !== undefined) {
-    throw new ChromeCommandError(
-      "Picky's Chrome connection was restarted, so page ids from before no longer exist. Run list_pages again.", "stopped",
-    );
+}
+
+/** The app answers a consent_watch at once; an app too old to know the step gets this long before Picky moves on. */
+const CONSENT_WATCH_TIMEOUT_MS = 1_500;
+
+/**
+ * Tells the app that this command may (`true`) or no longer may (`false`) make Chrome ask to allow a connection. The
+ * signal only lets the app help with Chrome's own question, so a refusal or a lost connection changes nothing here.
+ */
+async function watchConsent(active: boolean): Promise<void> {
+  try {
+    await sendDeviceRun({ steps: [{ op: "consent_watch", app: CHROME_BUNDLE_ID, active }] }, { timeoutMs: CONSENT_WATCH_TIMEOUT_MS });
+  } catch {
+    // Without the app's help, the user presses Allow in Chrome as before.
   }
-  if (plan.kind === "wait") {
-    await runWait(plan);
-    return;
-  }
-  await runEngineCommand(plan);
 }
 
 /** Help, status, and stop touch no tab, so they check nothing and start nothing. True when the plan was one of them. */

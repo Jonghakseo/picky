@@ -2,10 +2,11 @@
 //  PickyHubDeviceControlSettingsCard.swift
 //  Picky
 //
-//  The device control choice that belongs to the user (docs/device-control-design.md 8.8, 8.10):
-//  which apps Picky never operates. Picky does not ask before it operates an app or a Chrome
-//  page, so this block list is the only per-app control. The card is hidden while the built-in
-//  tool is off, because nothing here would apply.
+//  The device control choices that belong to the user (docs/device-control-design.md 8.8, 8.10):
+//  whether Picky presses Allow in Chrome's own remote debugging dialog, and which apps Picky never
+//  operates. Picky does not ask before it operates an app or a Chrome page, so the block list is the
+//  only per-app control. The card is hidden while the built-in tool is off, because nothing here
+//  would apply.
 //
 
 import AppKit
@@ -37,6 +38,24 @@ struct PickyHubDeviceControlSettingsCard: View {
     var body: some View {
         if !settingsViewModel.settings.disabledBuiltinTools.contains(.deviceControl) {
             PickyHubSettingsCard("settings.deviceControl.title") {
+                PickyHubSettingsRow(
+                    title: "settings.deviceControl.chromeAutoAllow.title",
+                    detail: "settings.deviceControl.chromeAutoAllow.detail",
+                    controlMaxWidth: PickyHubSettingsLayout.nativeMenuWidth
+                ) {
+                    PickyHubMenuPicker(
+                        title: L10n.t("settings.deviceControl.chromeAutoAllow.title"),
+                        selection: Binding(
+                            get: { settingsViewModel.settings.chromeAutoAllow },
+                            set: { mode in
+                                settingsViewModel.settings.chromeAutoAllow = mode
+                                settingsViewModel.save()
+                            }
+                        ),
+                        options: PickyChromeAutoAllowMode.allCases.map { PickyNativeMenuOption(value: $0, title: L10n.t($0.titleKey)) }
+                    )
+                    .pickyHubSettingsMenuWidth()
+                }
                 PickyHubSettingsRowContent(showsDivider: false) {
                     blockedApps
                 }

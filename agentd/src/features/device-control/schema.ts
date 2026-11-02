@@ -74,6 +74,10 @@ export const DeviceControlStepSchema = z.discriminatedUnion("op", [
   // After picky chrome acted on a tab: the app marks the window showing that tab as being operated, found by the
   // tab's title (design 8.11). Same checks as authorize; it touches no app and only draws.
   z.object({ op: z.literal("indicate"), app: nonEmpty, title: z.string().min(1).max(DEVICE_CONTROL_MAX_TITLE_LENGTH) }).strict(),
+  // picky chrome is about to reach Chrome (`active: true`) or is done (`false`). While at least one command is
+  // active, the app may press Allow in Chrome's own "Allow remote debugging?" dialog, after the countdown the user
+  // set (design 8.10, auto-allow). Same checks as authorize; it touches no app until such a dialog shows.
+  z.object({ op: z.literal("consent_watch"), app: nonEmpty, active: z.boolean() }).strict(),
   // A target scrolls the area it is in; without one, the window scrolls by pages. amount is wheel steps.
   z.object({ op: z.literal("scroll"), target: DeviceControlTargetSchema.optional(), app: nonEmpty.optional(), window: nonEmpty.optional(), direction: ScrollDirectionSchema, amount: z.number().int().min(1).max(20).optional() }).strict()
     .refine((step) => step.target !== undefined || step.app !== undefined, "scroll needs a target or an app"),

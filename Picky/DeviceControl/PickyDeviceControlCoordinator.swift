@@ -24,6 +24,7 @@ final class PickyDeviceControlCoordinator {
         userSettings: PickyDeviceControlSettingsAccess = .standard,
         mainQuestions: PickyDeviceControlMainQuestionAsking? = nil,
         mainAgentName: @escaping @MainActor () -> String = { PickyMainAgentNamePolicy.defaultName },
+        consentWatcher: PickyChromeConsentWatching? = nil,
         process: PickyCuaDriverProcess? = nil
     ) {
         let process = process ?? PickyCuaDriverProcess()
@@ -40,6 +41,7 @@ final class PickyDeviceControlCoordinator {
                 mainAgentName: mainAgentName
             ),
             intervention: PickyDeviceControlInterventionMonitor(),
+            consentWatcher: consentWatcher,
             isEngineAvailable: { [process] in process.isEngineAvailable },
             isGuideActive: isGuideActive,
             userSettings: userSettings

@@ -291,6 +291,11 @@ struct PickyDeviceControlExecutorTests {
         var names: [String: String] = [:]
     }
 
+    final class FakeConsentWatcher: PickyChromeConsentWatching {
+        var signals: [(active: Bool, sessionId: String?)] = []
+        func setWatching(_ active: Bool, caller: PickyDeviceControlCaller) { signals.append((active, caller.sessionId)) }
+    }
+
     final class SettingsBox {
         var value = PickyDeviceControlUserSettings()
     }
@@ -304,6 +309,7 @@ struct PickyDeviceControlExecutorTests {
         let approver = FakeApprover()
         let presenter = FakePresenter()
         let intervention = FakeIntervention()
+        let consentWatcher = FakeConsentWatcher()
         let front = FakeFront()
         let clock = FakeClock()
         /// What macOS reports as running, by bundle id.
@@ -323,6 +329,7 @@ struct PickyDeviceControlExecutorTests {
             let front = self.front
             return PickyDeviceControlExecutor(
                 engine: world, approver: approver, presenter: presenter, intervention: intervention,
+                consentWatcher: consentWatcher,
                 configuration: .init(pickyBundleID: "com.example.picky"),
                 isAccessibilityTrusted: { [trusted] in trusted },
                 isEngineAvailable: { [engineAvailable] in engineAvailable },
@@ -1092,6 +1099,30 @@ struct PickyDeviceControlExecutorTests {
         let untitled = await h.makeExecutor().run(request([.init(op: .indicate, app: "com.google.Chrome", title: " ")]))
         #expect(untitled.status == .refused && untitled.steps[0].next == .correctRequest)
         #expect(h.presenter.tabs.count == 1)
+    }
+
+    /// picky chrome brackets each command with consent_watch so Chrome's allow dialog can be answered for the user.
+    /// It is answered at once like authorize, and only reaches the watcher when device control may touch Chrome.
+    @Test func consentWatchReachesTheWatcherOnlyWhenChromeMayBeOperated() async throws {
+        var h = Harness()
+        h.trusted = false
+        h.engineAvailable = false
+        let begin = await h.makeExecutor().run(request([.init(op: .consentWatch, app: "com.google.Chrome", active: true)], sessionId: "pickle-1"))
+        let end = await h.makeExecutor().run(request([.init(op: .consentWatch, app: "com.google.Chrome", active: false)], sessionId: "pickle-1"))
+        #expect(begin.status == .completed && end.status == .completed)
+        #expect(h.consentWatcher.signals.map(\.active) == [true, false])
+        #expect(h.consentWatcher.signals.allSatisfy { $0.sessionId == "pickle-1" })
+        #expect(h.world.calls.isEmpty)
+
+        let missing = await h.makeExecutor().run(request([.init(op: .consentWatch, app: "com.google.Chrome")]))
+        #expect(missing.status == .refused && missing.steps[0].next == .correctRequest)
+        h.userSettings = .init(isEnabled: false)
+        let off = await h.makeExecutor().run(request([.init(op: .consentWatch, app: "com.google.Chrome", active: true)]))
+        #expect(off.status == .refused && off.steps[0].next == .turnedOff)
+        h.userSettings = .init(blockedBundleIDs: ["com.google.Chrome"])
+        let blocked = await h.makeExecutor().run(request([.init(op: .consentWatch, app: "com.google.Chrome", active: true)]))
+        #expect(blocked.status == .refused)
+        #expect(h.consentWatcher.signals.count == 2)
     }
 
     /// No native run came before, so the engine's app list is empty: the chip names the app by what macOS shows for it.

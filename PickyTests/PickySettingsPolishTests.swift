@@ -148,6 +148,8 @@ struct PickySettingsPolishTests {
 
         var settings = try JSONDecoder().decode(PickySettings.self, from: legacyJSON)
         #expect(settings.deviceControlBlockedBundleIDs.isEmpty)
+        // A file written before auto-allow existed counts down 5 seconds before Picky presses Allow in Chrome.
+        #expect(settings.chromeAutoAllow == .after5)
         #expect(!settings.disabledBuiltinTools.contains(.deviceControl))
 
         settings.deviceControlBlockedBundleIDs = ["com.example.Bank"]
@@ -157,6 +159,19 @@ struct PickySettingsPolishTests {
         let reloaded = try JSONDecoder().decode(PickySettings.self, from: encoded)
         #expect(reloaded.deviceControlBlockedBundleIDs == ["com.example.Bank"])
         #expect(PickyDeviceControlUserSettings(reloaded) == .init(isEnabled: false, blockedBundleIDs: ["com.example.Bank"]))
+    }
+
+    @Test func chromeAutoAllowKeepsTheUsersChoiceAndSurvivesAnUnknownValue() throws {
+        var settings = PickySettings.defaults()
+        settings.chromeAutoAllow = .off
+        let reloaded = try JSONDecoder().decode(PickySettings.self, from: JSONEncoder().encode(settings))
+        #expect(reloaded.chromeAutoAllow == .off)
+
+        var object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(settings)) as? [String: Any])
+        object["chromeAutoAllow"] = "after30s"
+        let newer = try JSONDecoder().decode(PickySettings.self, from: JSONSerialization.data(withJSONObject: object))
+        #expect(newer.chromeAutoAllow == .after5)
+        #expect(newer.disabledBuiltinTools == settings.disabledBuiltinTools)
     }
 
     @Test func settingsNoLongerPersistPerPickleRuntimeAndIgnoreLegacyField() throws {

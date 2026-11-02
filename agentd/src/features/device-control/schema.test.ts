@@ -21,9 +21,16 @@ describe("device control IR", () => {
       { op: "authorize", app: "com.google.Chrome", files: ["/Users/me/report.pdf"] },
       { op: "authorize", app: "com.google.Chrome" },
       { op: "indicate", app: "com.google.Chrome", title: "Roadmap - Notion" },
+      { op: "consent_watch", app: "com.google.Chrome", active: true },
       { op: "confirm", label: "Go" },
     ];
     for (const step of steps) expect(DeviceControlStepSchema.safeParse(step).success, JSON.stringify(step)).toBe(true);
+  });
+
+  it("takes a consent_watch step only with whether the watch begins or ends", () => {
+    expect(DeviceControlStepSchema.safeParse({ op: "consent_watch", app: "com.google.Chrome" }).success).toBe(false);
+    expect(DeviceControlStepSchema.safeParse({ op: "consent_watch", app: "com.google.Chrome", active: "yes" }).success).toBe(false);
+    expect(DeviceControlStepSchema.safeParse({ op: "consent_watch", app: "com.google.Chrome", active: false, seconds: 5 }).success).toBe(false);
   });
 
   it("refuses refs that are not the full snapshot receipt form, so a short row id never reaches the executor", () => {

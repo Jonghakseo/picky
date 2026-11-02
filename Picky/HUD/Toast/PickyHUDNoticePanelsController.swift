@@ -85,6 +85,9 @@ final class PickyHUDNoticePanelsController {
     private var alarmsCancellable: AnyCancellable?
     /// What every display's dock shows, injected into each HUD root.
     let dockAlarmState = PickyHUDDockAlarmState()
+    /// The card for Chrome's allow dialog, on one display at a time.
+    private var chromeAutoAllowPanel: (displayID: CGDirectDisplayID, panel: PickyHUDPanel)?
+    private var chromeAutoAllowDialogFrame: CGRect?
 
     init(environment: Environment) {
         self.environment = environment
@@ -282,6 +285,61 @@ final class PickyHUDNoticePanelsController {
         }
     }
 
+    // MARK: - Chrome auto-allow card
+
+    /// Shows the card on the display of Chrome's dialog (else the notice display), below the daemon notice and the
+    /// alarm card in that corner. Each countdown tick replaces the content; nil takes the card away.
+    func setChromeAutoAllow(_ presentation: PickyChromeAutoAllowPresentation?, onAction: @escaping (PickyChromeAutoAllowAction) -> Void) {
+        guard let presentation else {
+            chromeAutoAllowPanel?.panel.orderOut(nil)
+            chromeAutoAllowPanel?.panel.contentView = nil
+            chromeAutoAllowPanel = nil
+            chromeAutoAllowDialogFrame = nil
+            return
+        }
+        chromeAutoAllowDialogFrame = presentation.dialogFrame
+        guard let displayID = chromeAutoAllowDisplayID() else { return }
+        if let current = chromeAutoAllowPanel, current.displayID != displayID {
+            current.panel.orderOut(nil)
+            chromeAutoAllowPanel = nil
+        }
+        let panel = chromeAutoAllowPanel?.panel ?? PickyHUDArchiveUndoToastPanelFactory.makePanel()
+        let hostingView = environment.makeHostingView(AnyView(PickyHUDChromeAutoAllowPanelRoot(presentation: presentation, onAction: onAction)))
+        let size = CGSize(width: PickyHUDChromeAutoAllowPanelPolicy.panelWidth, height: ceil(hostingView.fittingSize.height))
+        hostingView.frame = NSRect(origin: .zero, size: size)
+        hostingView.autoresizingMask = [.width, .height]
+        panel.contentView = hostingView
+        chromeAutoAllowPanel = (displayID, panel)
+        positionChromeAutoAllowPanel()
+    }
+
+    /// The display showing Chrome's dialog when a HUD display does; the dialog's frame is in global top-left coordinates.
+    private func chromeAutoAllowDisplayID() -> CGDirectDisplayID? {
+        if let frame = chromeAutoAllowDialogFrame, let primaryHeight = NSScreen.screens.first?.frame.height {
+            let point = CGPoint(x: frame.midX, y: primaryHeight - frame.midY)
+            if let match = environment.hudDisplayIDs().first(where: { environment.screen($0)?.frame.contains(point) == true }) {
+                return match
+            }
+        }
+        return noticeDisplayIDs().first
+    }
+
+    private func positionChromeAutoAllowPanel() {
+        guard let (displayID, panel) = chromeAutoAllowPanel, let screen = environment.screen(displayID) else { return }
+        let above = [healthPanelsByDisplayID[displayID], alarmPanelsByDisplayID[displayID]]
+            .compactMap { $0 }
+            .filter(\.isVisible)
+            .reduce(CGFloat(0)) { $0 + $1.frame.height - PickyHUDAlarmPanelPolicy.inset }
+        let frame = PickyHUDAlarmPanelLayout.panelFrame(
+            visibleFrame: screen.visibleFrame,
+            panelSize: panel.contentView?.frame.size ?? panel.frame.size,
+            cornerTopOffset: max(0, above)
+        )
+        if panel.frame.integral != frame.integral { panel.setFrame(frame, display: true) }
+        Self.claimOnlyVisibleChrome(of: panel, inset: PickyHUDChromeAutoAllowPanelPolicy.inset)
+        panel.orderFrontRegardless()
+    }
+
     // MARK: - Overlay manager hooks
 
     /// Repositions panels and follows dock visibility. Drops panels for displays that went away.
@@ -317,6 +375,7 @@ final class PickyHUDNoticePanelsController {
             if notice.contains(displayID) { panel.orderFrontRegardless() } else { panel.orderOut(nil) }
         }
         positionAlarmPanels()
+        positionChromeAutoAllowPanel()
     }
 
     func tearDown() {
@@ -336,6 +395,9 @@ final class PickyHUDNoticePanelsController {
             panel.contentView = nil
         }
         alarmPanelsByDisplayID.removeAll()
+        chromeAutoAllowPanel?.panel.orderOut(nil)
+        chromeAutoAllowPanel?.panel.contentView = nil
+        chromeAutoAllowPanel = nil
     }
 
     /// Notice panels are sized to their visible chrome, so the window frame is the content bound.
@@ -343,6 +405,7 @@ final class PickyHUDNoticePanelsController {
         errorToastsByDisplayID.values.contains { $0.panel.isVisible && $0.panel.frame.contains(screenPoint) }
             || healthPanelsByDisplayID.values.contains { $0.isVisible && $0.frame.contains(screenPoint) }
             || alarmPanelsByDisplayID.values.contains { $0.isVisible && $0.frame.contains(screenPoint) }
+            || (chromeAutoAllowPanel.map { $0.panel.isVisible && $0.panel.frame.contains(screenPoint) } ?? false)
     }
 
     private func noticeDisplayIDs() -> [CGDirectDisplayID] {

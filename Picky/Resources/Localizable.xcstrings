@@ -52430,6 +52430,454 @@
           }
         }
       }
+    },
+    "settings.deviceControl.chromeAutoAllow.title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto-allow Chrome connections"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chrome 연결 자동 허용"
+          }
+        }
+      }
+    },
+    "settings.deviceControl.chromeAutoAllow.detail" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When Picky connects to your Chrome, Chrome asks whether to allow remote debugging. Picky presses Allow for you after a countdown you can stop. A connection another program asks for at the same moment can be allowed too. Needs Accessibility access."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Picky가 내 Chrome에 연결할 때 Chrome이 원격 디버깅을 허용할지 물어요. 멈출 수 있는 카운트다운이 끝나면 Picky가 허용을 대신 눌러요. 같은 순간 다른 프로그램이 요청한 연결도 함께 허용될 수 있어요. 손쉬운 사용 권한이 필요해요."
+          }
+        }
+      }
+    },
+    "settings.deviceControl.chromeAutoAllow.off" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "끄기"
+          }
+        }
+      }
+    },
+    "settings.deviceControl.chromeAutoAllow.after3" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After 3 seconds"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3초 뒤 허용"
+          }
+        }
+      }
+    },
+    "settings.deviceControl.chromeAutoAllow.after5" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After 5 seconds"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5초 뒤 허용"
+          }
+        }
+      }
+    },
+    "settings.deviceControl.chromeAutoAllow.after10" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After 10 seconds"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "10초 뒤 허용"
+          }
+        }
+      }
+    },
+    "settings.deviceControl.chromeAutoAllow.instant" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right away"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "바로 허용"
+          }
+        }
+      }
+    },
+    "chromeAutoAllow.card.accessibility" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chrome connection auto-allow"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chrome 연결 자동 허용"
+          }
+        }
+      }
+    },
+    "chromeAutoAllow.card.countdown.title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting to allow Chrome"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chrome 연결 허용 대기"
+          }
+        }
+      }
+    },
+    "chromeAutoAllow.card.countdown.badge" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%llds"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld초"
+          }
+        }
+      }
+    },
+    "chromeAutoAllow.card.countdown.detail" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Picky presses Allow in Chrome in %llds."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld초 뒤 Chrome 창의 허용을 대신 눌러요."
+          }
+        }
+      }
+    },
+    "chromeAutoAllow.card.requester.pickle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pickle “%@” is connecting to Chrome."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‘%@’ Pickle이 Chrome에 연결하려고 해요."
+          }
+        }
+      }
+    },
+    "chromeAutoAllow.card.requester.picky" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Picky is connecting to Chrome."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Picky가 Chrome에 연결하려고 해요."
+          }
+        }
+      }
+    },
+    "chromeAutoAllow.card.cancel" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel auto-allow"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "자동 허용 취소"
+          }
+        }
+      }
+    },
+    "chromeAutoAllow.card.allowNow" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow now"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "지금 허용"
+          }
+        }
+      }
+    },
+    "chromeAutoAllow.card.always" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow right away from now on"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다음부터 기다리지 않고 바로 허용"
+          }
+        }
+      }
+    },
+    "chromeAutoAllow.card.always.help" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allows now and sets Auto-allow Chrome connections to Right away. Change it in Settings > Operate apps."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "지금 허용하고 Chrome 연결 자동 허용을 ‘바로 허용’으로 바꿔요. 설정 > 앱 조작에서 다시 바꿀 수 있어요."
+          }
+        }
+      }
+    },
+    "chromeAutoAllow.card.allowed.title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allowed the Chrome connection"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chrome 연결을 허용했어요"
+          }
+        }
+      }
+    },
+    "chromeAutoAllow.card.allowedInstantly.title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allowed Chrome right away"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chrome 연결을 바로 허용했어요"
+          }
+        }
+      }
+    },
+    "chromeAutoAllow.card.allowedInstantly.detail" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Picky allowed it without waiting, as set in Settings."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설정에 따라 기다리지 않고 허용했어요."
+          }
+        }
+      }
+    },
+    "chromeAutoAllow.card.openSettings" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change setting"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설정 변경"
+          }
+        }
+      }
+    },
+    "chromeAutoAllow.card.close" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "닫기"
+          }
+        }
+      }
+    },
+    "chromeAutoAllow.card.cancelled.title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto-allow canceled"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "자동 허용을 취소했어요"
+          }
+        }
+      }
+    },
+    "chromeAutoAllow.card.cancelled.detail" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose Allow or Cancel in Chrome yourself."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chrome 창에서 허용이나 취소를 직접 고르세요."
+          }
+        }
+      }
+    },
+    "chromeAutoAllow.card.failed.title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't press Allow"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "허용을 누르지 못했어요"
+          }
+        }
+      }
+    },
+    "chromeAutoAllow.card.failed.permission" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Picky doesn't have Accessibility access. Press Allow in Chrome yourself."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Picky에 손쉬운 사용 권한이 없어요. Chrome 창에서 허용을 직접 눌러 주세요."
+          }
+        }
+      }
+    },
+    "chromeAutoAllow.card.failed.press" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press Allow in Chrome yourself."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chrome 창에서 허용을 직접 눌러 주세요."
+          }
+        }
+      }
+    },
+    "chromeAutoAllow.card.openPermission" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Privacy Settings"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "권한 설정 열기"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

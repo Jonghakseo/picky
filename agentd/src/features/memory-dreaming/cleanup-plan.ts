@@ -4,6 +4,8 @@ import type { CandidateChange } from "./proposal.js";
 
 /** At most this many compactions wait for cleanup, and one run reads at most this many. The newest are kept. */
 export const MAX_PENDING_COMPACTIONS = 10;
+/** Archived Pickles wait in their own queue of this size, so frequent archives never push real compactions out. */
+export const MAX_PENDING_ARCHIVES = 10;
 
 /**
  * One model call. `projectId: null` covers user memories only (the main conversation); a project covers that
@@ -33,13 +35,25 @@ export function enqueueCompactions(
 }
 
 /**
+ * Adds archive summaries to their queue and keeps the newest `MAX_PENDING_ARCHIVES` by conversation time. No time
+ * cursor: an archive waits six hours before it qualifies, so a cursor moved by other summaries meanwhile would drop it.
+ * The per-session entry cursor (archive-sources.ts) keeps one conversation from entering twice.
+ */
+export function enqueueArchives(pending: readonly CompactionRecord[], fresh: readonly CompactionRecord[]): { pending: CompactionRecord[]; dropped: number } {
+  const known = new Set(pending.map((record) => record.id));
+  const merged = [...pending, ...fresh.filter((record) => !known.has(record.id))].sort((lhs, rhs) => lhs.at.localeCompare(rhs.at));
+  const kept = merged.slice(-MAX_PENDING_ARCHIVES);
+  return { pending: kept, dropped: merged.length - kept.length };
+}
+
+/**
  * Groups queued compactions by the scope they touch, ordered so the group with the latest compaction runs last:
  * where two groups disagree about a user memory, the later one wins (`laterWins`).
  */
 export async function planGroups(compactions: readonly CompactionRecord[], projectIdOf: (cwd: string) => Promise<string>): Promise<CleanupGroup[]> {
   const byScope = new Map<string, CleanupGroup>();
   for (const record of compactions) {
-    const projectId = record.cwd ? await projectIdOf(record.cwd) : null;
+    const projectId = record.projectId !== undefined ? record.projectId : record.cwd ? await projectIdOf(record.cwd) : null;
     const key = projectId ?? "";
     const group = byScope.get(key) ?? { projectId, compactions: [] };
     group.compactions.push(record);

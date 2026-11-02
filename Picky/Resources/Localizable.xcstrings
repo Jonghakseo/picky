@@ -47075,7 +47075,7 @@
         }
       }
     },
-    "hub.memory.dreaming.status.pending.compactions": {
+    "hub.memory.dreaming.status.pending.conversations": {
       "localizations": {
         "en": {
           "variations": {
@@ -47083,13 +47083,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld compaction waiting for the next cleanup"
+                  "value": "%lld conversation waiting for the next cleanup"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld compactions waiting for the next cleanup"
+                  "value": "%lld conversations waiting for the next cleanup"
                 }
               }
             }
@@ -47098,7 +47098,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다음 정리를 기다리는 대화 압축 %lld개"
+            "value": "다음 정리를 기다리는 대화 %lld개"
           }
         }
       }

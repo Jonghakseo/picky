@@ -14,6 +14,7 @@ import { CoreSettingsStore } from "./features/core-settings/core-settings-store.
 import { defaultCoreSettings } from "./features/core-settings/defaults.js";
 import { SessionStore } from "./session-store.js";
 import { SessionSupervisor } from "./session-supervisor.js";
+import { summarizeArchivedSession } from "./runtime/vcc/archive-summary.js";
 import { MockRuntime } from "./runtime/mock-runtime.js";
 import { PiSdkRuntime, type PiSdkRuntimeOptions } from "./runtime/pi-sdk-runtime.js";
 import { qualifyAsyncProviders } from "./runtime/qualified-async-providers.js";
@@ -42,6 +43,7 @@ import { PickleClassifier } from "./application/pickle-classifier.js";
 import { MemoryFileStore } from "./features/memory/memory-store.js";
 import { MemoryDreamingService } from "./features/memory-dreaming/dreaming-service.js";
 import { MemoryDreamingStore } from "./features/memory-dreaming/dreaming-store.js";
+import { fileArchiveSources } from "./features/memory-dreaming/archive-sources.js";
 import { fileCompactionSources } from "./features/memory-dreaming/compaction-sources.js";
 import { memoryProjectIdOfCwd } from "./features/memory-dreaming/project-of-cwd.js";
 import { isPiNpmPackageInstalled } from "./runtime/pi-installed-packages.js";
@@ -352,6 +354,7 @@ function createMemoryDreaming(
     store: new MemoryDreamingStore(join(config.appSupportDir, "MemoryDreaming")),
     completer: new PiTextCompleter({ cwd: config.mainAgentCwd, modelSelection: () => memoryCleanupModel(coreSettings, mainTasks), maxTokensCap: "model" }),
     compactions: fileCompactionSources(config.appSupportDir, () => hubStatistics.loadSessions()),
+    archives: fileArchiveSources(() => hubStatistics.loadSessions(), summarizeArchivedSession),
     projectIdOf: (cwd) => memoryProjectIdOfCwd(cwd),
     globalDocFolders: [getAgentDir()],
     isMemoryLayerInstalled: () => isPiNpmPackageInstalled(MEMORY_LAYER_PACKAGE, { cwd: config.mainAgentCwd }),

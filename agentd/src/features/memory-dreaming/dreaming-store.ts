@@ -6,6 +6,22 @@ import { DreamLastRunSchema, DreamProposalSchema, DreamUndoSchema } from "./sche
 
 const BACKUPS_KEPT = 10;
 
+const QueuedSummarySchema = z.object({
+  id: z.string().min(1), sessionTitle: z.string(), cwd: z.string().optional(), at: z.string(), summary: z.string(),
+  kind: z.literal("archive").optional(), projectId: z.string().nullable().optional(), docRoot: z.string().optional(),
+});
+
+/** An archived Pickle seen since `archiveSourceSince`, keyed by session id. */
+const ArchiveWatchSchema = z.object({
+  /** The archive this entry is about; a new archive time (archived again) starts a new entry. */
+  archivedAt: z.string(),
+  /** Resolved when first seen, while a worktree folder still exists. `null`: user memories only. */
+  projectId: z.string().nullable(),
+  docRoot: z.string().optional(),
+  /** This archive was looked at after its six hours, whether or not it made a summary. */
+  done: z.boolean().default(false),
+});
+
 /** What survives a restart. `enabledPreference: null` means the user never chose, so the default applies. */
 const PersistedStateSchema = z.object({
   version: z.literal(1),
@@ -13,9 +29,14 @@ const PersistedStateSchema = z.object({
   /** No longer used: cleanup is driven by compactions now. Kept so older state files still load. */
   reviewedThrough: z.string().nullable().optional(),
   /** Compactions found and not yet cleaned up after, newest last, at most `MAX_PENDING_COMPACTIONS`. */
-  pendingCompactions: z.array(z.object({
-    id: z.string().min(1), sessionTitle: z.string(), cwd: z.string().optional(), at: z.string(), summary: z.string(),
-  })).default([]),
+  pendingCompactions: z.array(QueuedSummarySchema).default([]),
+  /** Archived Pickles summarized and not yet cleaned up after, newest last, at most `MAX_PENDING_ARCHIVES`. */
+  pendingArchives: z.array(QueuedSummarySchema).default([]),
+  /** Only Pickles archived at or after this are read: when cleanup first ran with archives, or was last turned back on. */
+  archiveSourceSince: z.string().nullable().default(null),
+  archiveWatch: z.record(z.string(), ArchiveWatchSchema).default({}),
+  /** Per session, the last Pi session entry already summarized, so archiving again adds only what came after. */
+  archiveCursors: z.record(z.string(), z.string()).default({}),
   /** Compactions at or before this were already queued, so a scan only picks up new ones. Null before the first scan. */
   compactionCursor: z.string().nullable().default(null),
   /** Automatic runs that failed in a row; the wait grows with it, and automatic cleanup stops at the limit. */
@@ -45,6 +66,7 @@ export type DreamBackup = z.infer<typeof DreamBackupSchema>;
 export const EMPTY_DREAMING_STATE: PersistedDreamingState = {
   version: 1, enabledPreference: null, lastRun: null, proposal: null, undo: null, lastUndo: null,
   pendingCompactions: [], compactionCursor: null, consecutiveFailures: 0,
+  pendingArchives: [], archiveSourceSince: null, archiveWatch: {}, archiveCursors: {},
 };
 
 export class MemoryDreamingStore {

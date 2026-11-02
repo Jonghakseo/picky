@@ -32,6 +32,9 @@ let port: number;
 let sockets: WebSocket[];
 let engineLog: string;
 let engineScript: string;
+let chromeLocalState: string;
+let urlOpener: string;
+let openedUrlsLog: string;
 
 beforeEach(async () => {
   appSupportDir = await mkdtemp(join(tmpdir(), "picky-chrome-cli-e2e-"));
@@ -47,6 +50,11 @@ beforeEach(async () => {
   engineLog = join(appSupportDir, "engine.log");
   engineScript = join(appSupportDir, "engine.mjs");
   await writeEngine({});
+  // Chrome's Local State and the URL opener are stand-ins too: no test reads the user's Chrome settings or opens a tab.
+  chromeLocalState = join(appSupportDir, "Local State");
+  openedUrlsLog = join(appSupportDir, "opened-urls.log");
+  urlOpener = join(appSupportDir, "open-url.sh");
+  await writeFile(urlOpener, `#!/bin/sh\nprintf '%s\\n' "$1" >> '${openedUrlsLog}'\n`, { mode: 0o755 });
 });
 
 afterEach(async () => {
@@ -113,7 +121,7 @@ if (args[0] === "status") {
 }
 
 async function runChrome(args: string[]): Promise<{ stdout: string; stderr: string; code: number }> {
-  const env = { ...process.env, PICKY_CLI_CONTEXT: undefined, PI_SESSION_ID: undefined, PICKY_APP_SUPPORT_DIR: appSupportDir, PICKY_CHROME_ENGINE_SCRIPT: engineScript };
+  const env = { ...process.env, PICKY_CLI_CONTEXT: undefined, PI_SESSION_ID: undefined, PICKY_APP_SUPPORT_DIR: appSupportDir, PICKY_CHROME_ENGINE_SCRIPT: engineScript, PICKY_CHROME_LOCAL_STATE: chromeLocalState, PICKY_CHROME_URL_OPENER: urlOpener };
   try {
     const result = await execFileAsync(tsxBin, [cliEntry, "chrome", ...args], { env, timeout: 30_000, cwd: appSupportDir });
     return { stdout: result.stdout, stderr: result.stderr, code: 0 };
@@ -330,6 +338,29 @@ describe("picky chrome", () => {
     const result = await runChrome(["list_pages"]);
     expect(result.code).toBe(1);
     expect(result.stderr).toContain("chrome://inspect/#remote-debugging");
+  });
+
+  it("opens Chrome's remote debugging page once when Chrome's setting is off, and names it instead of asking to open it", async () => {
+    await connectApp("completed");
+    await writeFile(chromeLocalState, JSON.stringify({ devtools: { remote_debugging: { "user-enabled": false } } }));
+    await writeEngine({ statusArgs: null, startFails: true });
+    const first = await runChrome(["list_pages"]);
+    expect(first.code).toBe(1);
+    expect(first.stderr).toContain("Picky opened chrome://inspect/#remote-debugging");
+    const retry = await runChrome(["list_pages"]);
+    expect(retry.code).toBe(1);
+    expect(retry.stderr).toContain("Picky already opened chrome://inspect/#remote-debugging");
+    expect((await readFile(openedUrlsLog, "utf8")).trim().split("\n")).toEqual(["chrome://inspect/#remote-debugging"]);
+  });
+
+  it("opens nothing when remote debugging is already on, since the failure has another reason", async () => {
+    await connectApp("completed");
+    await writeFile(chromeLocalState, JSON.stringify({ devtools: { remote_debugging: { "user-enabled": true } } }));
+    await writeEngine({ commandError: "Error: Could not connect to Chrome. Check if Chrome is running and remote debugging is enabled." });
+    const result = await runChrome(["list_pages"]);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("press Allow");
+    await expect(readFile(openedUrlsLog, "utf8")).rejects.toThrow();
   });
 
   it("drops the answer and stops the daemon when the engine started one of its own without Picky's switches", async () => {

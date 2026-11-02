@@ -7,7 +7,7 @@ import { isAsyncRestartPlaceholder } from "./session-supervisor-projection-polic
  */
 const ATTENTION_STATUSES: ReadonlySet<SessionStatus> = new Set(["completed", "failed", "waiting_for_input"]);
 
-type UnreadInput = Pick<PickyAgentSession, "status" | "unread" | "archived" | "lastSummary" | "asyncWorkSummary" | "agentCycle">;
+type UnreadInput = Pick<PickyAgentSession, "status" | "unread" | "archived" | "lastSummary" | "asyncWorkSummary" | "agentCycle" | "muteCompletionUnread">;
 
 /**
  * The session's unread mark after a commit, decided by the daemon that owns the
@@ -21,6 +21,9 @@ type UnreadInput = Pick<PickyAgentSession, "status" | "unread" | "archived" | "l
  * - Leaving the attention statuses clears it, for example when a follow-up turn
  *   puts the session back to work.
  * - An archived session is never unread.
+ * - A Pickle whose completion dot the user muted (`muteCompletionUnread`) is
+ *   not marked when it completes. A failure or a question still marks it: both
+ *   wait on the user.
  * - A daemon restart is not a new result. Startup recovery holds an async
  *   Pickle as blocked until its new runtime reconciles. Leaving that
  *   placeholder for the outcome of a cycle that had already finished keeps the
@@ -45,7 +48,7 @@ export function unreadAfterCommit(before: UnreadInput, proposed: UnreadInput): t
   const kept = before.unread === true && proposed.unread === true ? true : undefined;
   if (returnsFromRestartRecovery(before, proposed)) return kept;
   const attentionNow = ATTENTION_STATUSES.has(proposed.status);
-  if (attentionNow && proposed.status !== before.status) return true;
+  if (attentionNow && proposed.status !== before.status) return proposed.status === "completed" && proposed.muteCompletionUnread === true ? undefined : true;
   if (!attentionNow && ATTENTION_STATUSES.has(before.status)) return undefined;
   return kept;
 }

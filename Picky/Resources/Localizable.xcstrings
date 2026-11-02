@@ -8390,6 +8390,22 @@
         }
       }
     },
+    "hud.menu.marksUnreadOnCompletion": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark as unread when complete"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "완료 시 읽지 않음 표시"
+          }
+        }
+      }
+    },
     "hud.menu.stopSession": {
       "localizations": {
         "en": {
@@ -31490,6 +31506,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "macOS 알림 보내기"
+          }
+        }
+      }
+    },
+    "hud.composer.settings.marksUnread": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark as unread"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "읽지 않음 표시"
+          }
+        }
+      }
+    },
+    "hud.composer.settings.marksUnread.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failures and questions are always marked"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "실패나 질문은 항상 표시돼요"
           }
         }
       }

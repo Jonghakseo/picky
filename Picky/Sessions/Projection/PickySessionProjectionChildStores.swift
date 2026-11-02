@@ -39,6 +39,7 @@ struct PickySessionMetadata: Equatable {
     var currentAssistantRun: PickyAssistantRunMetadata?
     var notifyMainOnCompletion: Bool?
     var notifyMacOSOnCompletion: Bool?
+    var muteCompletionUnread: Bool?
     var fastMode: Bool?
     var fastModeSupported: Bool?
     var unread: Bool?
@@ -69,6 +70,7 @@ struct PickySessionMetadata: Equatable {
         currentAssistantRun = session.currentAssistantRun
         notifyMainOnCompletion = session.notifyMainOnCompletion
         notifyMacOSOnCompletion = session.notifyMacOSOnCompletion
+        muteCompletionUnread = session.muteCompletionUnread
         fastMode = session.fastMode
         fastModeSupported = session.fastModeSupported
         unread = session.unread
@@ -103,6 +105,7 @@ struct PickySessionMetadata: Equatable {
         currentAssistantRun = card.currentAssistantRun
         notifyMainOnCompletion = card.notifyMainOnCompletion
         notifyMacOSOnCompletion = card.notifyMacOSOnCompletion
+        muteCompletionUnread = card.muteCompletionUnread
         fastMode = card.fastMode
         fastModeSupported = card.fastModeSupported
         unread = card.unread

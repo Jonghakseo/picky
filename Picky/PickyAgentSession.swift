@@ -43,6 +43,8 @@ struct PickyAgentSession: Codable, Equatable, Identifiable {
     /// System notification on completion, independent of `notifyMainOnCompletion`.
     /// Wire name kept for persisted sessions; see agentd `PickyAgentSessionSchema`.
     var notifyMacOSOnCompletion: Bool? = nil
+    /// True while the user hid the unread dot a completed reply leaves (agentd `domain/session-unread.ts`).
+    var muteCompletionUnread: Bool? = nil
     /// Provider fast mode chosen for this Pickle (absent = off) and whether the
     /// current model honours it; the composer offers the toggle only when supported.
     var fastMode: Bool? = nil
@@ -62,7 +64,7 @@ struct PickyAgentSession: Codable, Equatable, Identifiable {
         case id, title, titleOrigin, status, cwd, piSessionFilePath, createdAt, updatedAt, lastSummary, thinkingPreview, finalAnswer, logs, tools, todoState, subagentRuns, artifacts, changedFiles
         case agentCycle, asyncWorkSummary, asyncTasks, completionTickets, asyncControl
         case messages, messageJournalAvailable, queuedSteers, queuedFollowUps, scheduledMessages, steeringMode, followUpMode, activitySummary, contextUsage, currentAssistantRun
-        case pendingExtensionUiRequest, notifyMainOnCompletion, notifyMacOSOnCompletion, archived, archivedAt, pinned, lastRequest
+        case pendingExtensionUiRequest, notifyMainOnCompletion, notifyMacOSOnCompletion, muteCompletionUnread, archived, archivedAt, pinned, lastRequest
         case fastMode, fastModeSupported, unread, runtimeRecovery
     }
     init(
@@ -101,6 +103,7 @@ struct PickyAgentSession: Codable, Equatable, Identifiable {
         pendingExtensionUiRequest: PickyExtensionUiRequest? = nil,
         notifyMainOnCompletion: Bool? = nil,
         notifyMacOSOnCompletion: Bool? = nil,
+        muteCompletionUnread: Bool? = nil,
         fastMode: Bool? = nil,
         fastModeSupported: Bool? = nil,
         unread: Bool? = nil,
@@ -144,6 +147,7 @@ struct PickyAgentSession: Codable, Equatable, Identifiable {
         self.pendingExtensionUiRequest = pendingExtensionUiRequest
         self.notifyMainOnCompletion = notifyMainOnCompletion
         self.notifyMacOSOnCompletion = notifyMacOSOnCompletion
+        self.muteCompletionUnread = muteCompletionUnread
         self.fastMode = fastMode
         self.fastModeSupported = fastModeSupported
         self.unread = unread
@@ -191,6 +195,7 @@ struct PickyAgentSession: Codable, Equatable, Identifiable {
         pendingExtensionUiRequest = try container.decodeIfPresent(PickyExtensionUiRequest.self, forKey: .pendingExtensionUiRequest)
         notifyMainOnCompletion = try container.decodeIfPresent(Bool.self, forKey: .notifyMainOnCompletion)
         notifyMacOSOnCompletion = try container.decodeIfPresent(Bool.self, forKey: .notifyMacOSOnCompletion)
+        muteCompletionUnread = try container.decodeIfPresent(Bool.self, forKey: .muteCompletionUnread)
         fastMode = try container.decodeIfPresent(Bool.self, forKey: .fastMode)
         fastModeSupported = try container.decodeIfPresent(Bool.self, forKey: .fastModeSupported)
         unread = try container.decodeIfPresent(Bool.self, forKey: .unread)

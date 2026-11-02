@@ -19,6 +19,13 @@ describe("unreadAfterCommit", () => {
     expect(unreadAfterCommit(state("running"), state(status))).toBe(true);
   });
 
+  it("does not mark a completion the user muted, but still marks a failure or a question", () => {
+    const muted = (status: SessionStatus) => ({ ...state(status), muteCompletionUnread: true });
+    expect(unreadAfterCommit(state("running"), muted("completed"))).toBeUndefined();
+    expect(unreadAfterCommit(state("running"), muted("failed"))).toBe(true);
+    expect(unreadAfterCommit(state("running"), muted("waiting_for_input"))).toBe(true);
+  });
+
   it("marks a move between two attention statuses, such as an answered question that then fails", () => {
     expect(unreadAfterCommit(state("waiting_for_input"), state("failed"))).toBe(true);
   });

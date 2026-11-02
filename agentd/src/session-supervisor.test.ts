@@ -9908,6 +9908,38 @@ describe("SessionSupervisor unread mark", () => {
     expect(projected).toEqual([true, null, true, null, true, null]);
   });
 
+  it("leaves no dot when a muted Pickle completes, clears the dot muting finds, and keeps marking failures", async () => {
+    const runtime = new ManualRuntime();
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-unread-muted-"));
+    const supervisor = new SessionSupervisor(runtime, new SessionStore(dir));
+    await supervisor.load();
+    const pickle = await supervisor.createPickleFromHandoff(context("muted pickle"), { title: "Muted Pickle", instructions: "Investigate" });
+    const persisted = async () => (await new SessionStore(dir).loadAll()).find((saved) => saved.id === pickle.id);
+
+    runtime.handle!.emit({ type: "status", status: "completed", summary: "Done" });
+    await waitUntil(() => supervisor.get(pickle.id)?.unread === true);
+
+    // Muting clears the dot the last completion left, and the choice persists.
+    await supervisor.setMuteCompletionUnread(pickle.id, true);
+    expect(supervisor.get(pickle.id)?.unread).toBeUndefined();
+    expect((await persisted())?.muteCompletionUnread).toBe(true);
+
+    await supervisor.followUp(pickle.id, "next step");
+    runtime.handle!.emit({ type: "status", status: "completed", summary: "Next done" });
+    await waitUntil(() => supervisor.get(pickle.id)?.lastSummary === "Next done");
+    expect(supervisor.get(pickle.id)?.unread).toBeUndefined();
+
+    await supervisor.followUp(pickle.id, "one more");
+    runtime.handle!.emit({ type: "status", status: "failed", summary: "Broke" });
+    await waitUntil(() => supervisor.get(pickle.id)?.unread === true);
+
+    // Muting never hides a failure's dot, and unmuting removes the stored flag.
+    await supervisor.setMuteCompletionUnread(pickle.id, true);
+    expect(supervisor.get(pickle.id)?.unread).toBe(true);
+    await supervisor.setMuteCompletionUnread(pickle.id, false);
+    expect((await persisted())?.muteCompletionUnread).toBeUndefined();
+  });
+
   it("treats reading an already read session as a no-op and rejects unknown sessions", async () => {
     const runtime = new ManualRuntime();
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-unread-noop-"));

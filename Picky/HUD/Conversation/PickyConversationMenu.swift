@@ -47,6 +47,7 @@ struct PickyConversationMenu: View {
         Section("hud.menu.section.settings") {
             Toggle("hud.menu.notifyMainOnCompletion", isOn: notifyMainOnCompletionBinding)
             Toggle("hud.menu.notifyMacOSOnCompletion", isOn: notifyMacOSOnCompletionBinding)
+            Toggle("hud.menu.marksUnreadOnCompletion", isOn: marksUnreadOnCompletionBinding)
         }
 
         Section("hud.menu.section.session") {
@@ -129,6 +130,15 @@ struct PickyConversationMenu: View {
             get: { session.notifyMacOSOnCompletion == true },
             set: { enabled in
                 Task { try? await viewModel.setNotifyMacOSOnCompletion(sessionID: session.id, enabled: enabled) }
+            }
+        )
+    }
+
+    private var marksUnreadOnCompletionBinding: Binding<Bool> {
+        Binding(
+            get: { session.muteCompletionUnread != true },
+            set: { marks in
+                Task { try? await viewModel.setMuteCompletionUnread(sessionID: session.id, muted: !marks) }
             }
         )
     }

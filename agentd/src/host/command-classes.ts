@@ -34,6 +34,7 @@ export const SESSION_COMMAND_CLASSES: Record<SessionCommandType, CommandClass> =
   renameSession: "record",
   setNotifyMainOnCompletion: "record",
   setNotifyMacOSOnCompletion: "record",
+  setMuteCompletionUnread: "record",
   markSessionRead: "record",
   setSessionArchived: "record", // `archived: false` is a restore and is `runtime` (see `commandClass`)
   deleteSession: "record",

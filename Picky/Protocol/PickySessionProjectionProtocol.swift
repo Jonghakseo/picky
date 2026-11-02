@@ -237,7 +237,7 @@ nonisolated struct PickySessionProjectionSnapshot: Decodable, Equatable {
         "lastSummary", "thinkingPreview", "finalAnswer", "logs", "tools", "todoState",
         "subagentRuns", "artifacts", "changedFiles", "messages", "messageJournalAvailable",
         "queuedSteers", "queuedFollowUps", "scheduledMessages", "steeringMode", "followUpMode", "activitySummary",
-        "contextUsage", "currentAssistantRun", "pendingExtensionUiRequest", "notifyMainOnCompletion", "notifyMacOSOnCompletion",
+        "contextUsage", "currentAssistantRun", "pendingExtensionUiRequest", "notifyMainOnCompletion", "notifyMacOSOnCompletion", "muteCompletionUnread",
         "archived", "archivedAt", "pinned", "fastMode", "fastModeSupported", "unread", "runtimeRecovery",
     ]
 

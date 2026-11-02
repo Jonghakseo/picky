@@ -950,6 +950,7 @@ export class AgentdServer {
       },
       setNotifyMainOnCompletion: (cmd) => this.options.supervisor.setNotifyMainOnCompletion(cmd.sessionId, cmd.enabled),
       setNotifyMacOSOnCompletion: (cmd) => this.options.supervisor.setNotifyMacOSOnCompletion(cmd.sessionId, cmd.enabled),
+      setMuteCompletionUnread: (cmd) => this.options.supervisor.setMuteCompletionUnread(cmd.sessionId, cmd.enabled),
       markSessionRead: (cmd) => this.options.supervisor.markSessionRead(cmd.sessionId),
       // Reaching this daemon is the whole effect: the Host started the child to deliver it.
       warmSession: () => undefined,

@@ -9,6 +9,8 @@ import { PickyDatabase, pickyDatabasePath } from "./picky-db.js";
 import { InboxStore } from "./inbox-store.js";
 import { InboxService, inboxAttachmentsDir } from "./inbox-service.js";
 import { answerAgentInboxRequest } from "./inbox-agent-requests.js";
+import { AlarmService } from "../features/alarms/alarm-service.js";
+import { SqliteAlarmStorage, legacyAlarmsPath } from "./alarm-storage.js";
 import { RepositoryWorkerHost } from "./repository/repository-worker-host.js";
 import { resolveHostPort } from "./environment.js";
 import { probeDaemonInstance } from "./daemon-probe.js";
@@ -177,6 +179,8 @@ const completionRouter = new CompletionRouter({
 const pickyDatabase = new PickyDatabase(pickyDatabasePath(appSupportDir));
 const inbox = new InboxService({ store: new InboxStore(pickyDatabase), attachmentsDir: inboxAttachmentsDir(appSupportDir), log: logHost });
 inbox.start();
+// Alarms ring on the Host's clock, as they rang on the primary's before; the primary's old file is taken over once.
+const alarms = new AlarmService(new SqliteAlarmStorage(pickyDatabase, legacyAlarmsPath(appSupportDir)));
 completionLinks = new CompletionLinks({
   connector,
   topology: childLifecycle,
@@ -208,7 +212,7 @@ const pickleFoldersStore = new PickleFoldersStore(pickleFoldersPath(appSupportDi
 const sessionsReady = Promise.all([adoptionDone, dockLayoutStore.ready, pickleFoldersStore.ready]).then(() => undefined);
 // Git review work (docs/multi-platform-plan.md section 7, step 3a-3) runs in one worker thread, started by the first query.
 const repositoryWorker = new RepositoryWorkerHost({ log: logHost, ...repositoryWorkerTuning(env) });
-sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, pickleFoldersStore, repository: repositoryWorker, inbox, onClientBootstrapped: (send) => completionRouter.deliverHeldNotices(send), log: logHost });
+sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, pickleFoldersStore, repository: repositoryWorker, inbox, alarms, onClientBootstrapped: (send) => completionRouter.deliverHeldNotices(send), log: logHost });
 // The app's spawn request goes through the lifecycle, so a session that already has a child home is lent before its child starts.
 server = new HostServer({ port: hostPort, token, supervisor: { spawnPickleDaemon: (request) => childLifecycle.spawnForApp(request), releasePickleDaemon: (sessionId, generation) => supervisor.releasePickleDaemon(sessionId, generation), releaseAllPickleDaemons: () => supervisor.releaseAllPickleDaemons(), list: () => supervisor.list() }, ready: adoptionDone, sessions });
 
@@ -311,6 +315,7 @@ async function shutdown(): Promise<void> {
   logHost("shutting down");
   scheduledMessageWake.stop();
   inbox.stop();
+  alarms.close();
   // Before the children stop: their exits must not take leases again. Without the Host's leases the cron daemon resumes those Pickles itself.
   const cronLeasesReleased = cronSessionDelegates.stop();
   sessions?.refuseConnections();

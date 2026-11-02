@@ -63,6 +63,21 @@ const MIGRATIONS: readonly Migration[] = [
       INSERT INTO inbox_meta (key, value) VALUES ('revision', 0);
     `,
   },
+  {
+    // Alarms moved from the primary's `Core/alarms.json` (docs/inbox-plan.md step 0). `position` keeps the service's order.
+    version: 2,
+    sql: `
+      CREATE TABLE alarms (
+        id TEXT PRIMARY KEY,
+        position INTEGER NOT NULL,
+        data TEXT NOT NULL
+      ) STRICT;
+      CREATE TABLE host_meta (
+        key TEXT PRIMARY KEY,
+        value INTEGER NOT NULL
+      ) STRICT;
+    `,
+  },
 ];
 
 export class PickyDatabase {

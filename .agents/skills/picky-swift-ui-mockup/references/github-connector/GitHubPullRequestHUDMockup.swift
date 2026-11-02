@@ -297,7 +297,7 @@ struct ProposedPRPopover: View {
             divider
             HStack(spacing: DS.Spacing.space3) {
                 textAction("GitHub에서 열기", symbol: "arrow.up.right")
-                Text(verbatim: "연결 끊기")
+                Text(verbatim: "PR과의 연결 끊기")
                     .font(PickyHUDTypography.statusSemibold)
                     .foregroundColor(DS.Colors.textSecondary)
                 Spacer(minLength: 0)
@@ -749,7 +749,7 @@ enum SceneKind {
     case unlinked
 }
 
-/// After "연결 끊기": the chip is gone, the PR stays as a plain link in the context details with "다시 연결",
+/// After "PR과의 연결 끊기": the chip is gone, the PR stays as a plain link in the context details with "다시 연결",
 /// and an undo toast shows for a few seconds. The details panel and toast are redrawn with production tokens.
 struct UnlinkedSceneView: View {
     var body: some View {

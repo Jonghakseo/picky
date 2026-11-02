@@ -7,6 +7,7 @@ import { fakePr, FakeGithub, type FakePr } from "./__tests__/fake-github.js";
 import { GithubConnectorError } from "./connector-service.js";
 import { GithubFollowService, type FollowDeps, type FollowClient, type GhActionOutput } from "./follow-service.js";
 import { MemoryGithubFollowStore, newFollowedRecord } from "./follow-store.js";
+import type { PickyGithubActivityReference } from "../../protocol-github-activity.js";
 import type { PickyMessagePresentation } from "../../protocol-message-presentation.js";
 import type { GithubPullRequestSummary, GithubPullRequestsUpdatedEvent } from "./protocol.js";
 import type { PickleRunInfo } from "./pr-activity-policy.js";
@@ -30,7 +31,7 @@ class Harness {
   readonly store: MemoryGithubFollowStore;
   readonly watchStore = new MemoryGithubWatchStore();
   readonly sessions = new Map<string, FakeSession>();
-  readonly handOffs: Array<{ sessionId: string; text: string }> = [];
+  readonly handOffs: Array<{ sessionId: string; text: string; reference: PickyGithubActivityReference }> = [];
   readonly notes: Array<{ sessionId: string; text: string; presentation: PickyMessagePresentation }> = [];
   readonly ghRuns: Array<{ cwd: string; args: readonly string[] }> = [];
   readonly events: GithubPullRequestsUpdatedEvent[] = [];
@@ -76,9 +77,9 @@ class Harness {
         return pr ? { repo: pr.repo, number: pr.number, title: pr.title, url: `https://github.com/${pr.repo}/pull/${pr.number}`, state: pr.state === "OPEN" ? "open" : pr.state === "MERGED" ? "merged" : "closed", isDraft: false } : undefined;
       },
       resolveRepo: async () => REPO,
-      handOff: async (sessionId, text) => {
+      handOff: async (sessionId, text, reference) => {
         if (this.handOffError) throw this.handOffError;
-        this.handOffs.push({ sessionId, text });
+        this.handOffs.push({ sessionId, text, reference });
       },
       note: async (sessionId, { text, presentation }) => void this.notes.push({ sessionId, text, presentation }),
       runGh: async (cwd, args) => {
@@ -261,6 +262,8 @@ describe("new activity", () => {
     expect(text).toContain("Unresolved review threads: 1.");
     expect(text).toContain("The user handed this to you.");
     expect(text).not.toContain("SECRET-BODY");
+    // The conversation draws this instead of the text: counts and the PR only.
+    expect(h.handOffs[0]!.reference).toEqual({ repo: REPO, number: 812, url: `https://github.com/${REPO}/pull/812`, trigger: "user", reviews: 1 });
     expect(h.summary("s1")?.activity).toBeNull();
     await expect(h.service.handOff("s1", REF)).rejects.toMatchObject({ code: "githubInvalid" });
   });
@@ -330,6 +333,7 @@ describe("auto-management", () => {
     expect(h.handOffs).toHaveLength(1);
     expect(h.handOffs[0]!.text).toContain("1 new review and 1 new comment from @alice and @bob");
     expect(h.handOffs[0]!.text).toContain("ask_user_question");
+    expect(h.handOffs[0]!.reference).toMatchObject({ trigger: "autoManage", reviews: 1, comments: 1 });
     expect(h.summary("s1")?.activity).toMatchObject({ handling: "asking" });
     // Nothing new: nothing again, and the mark ends once the Pickle is idle.
     await h.after(6 * MIN);

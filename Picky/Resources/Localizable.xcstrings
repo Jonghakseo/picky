@@ -55938,6 +55938,57 @@
           }
         }
       }
+    },
+    "hud.githubActivity.handedByUser": {
+      "comment": "Line that replaces the instruction text of a pull request hand-off in the conversation, when the user pressed the hand-off button. %1$lld is the pull request number. The review, comment, and CI counts follow after a middle dot.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Handed new activity on PR #%1$lld to the Pickle"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PR #%1$lld 새 활동을 Pickle에게 맡겼어요"
+          }
+        }
+      }
+    },
+    "hud.githubActivity.handedByAutoManage": {
+      "comment": "Line that replaces the instruction text of a pull request hand-off in the conversation, when auto-management handed it over. %1$lld is the pull request number. The review, comment, and CI counts follow after a middle dot.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-manage handed new activity on PR #%1$lld to the Pickle"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자동관리로 PR #%1$lld 새 활동을 맡겼어요"
+          }
+        }
+      }
+    },
+    "hud.githubActivity.ciFailed": {
+      "comment": "Last part of the pull request hand-off line in the conversation: CI failed on the pull request when it was handed over.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CI failed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CI 실패"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

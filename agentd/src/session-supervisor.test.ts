@@ -584,6 +584,28 @@ describe("SessionSupervisor", () => {
     expect(persisted?.messages?.find((message) => message.kind === "user_text")?.inboxItem).toEqual(inboxItem);
   });
 
+  it("records the pull request activity of a Host hand-off on the user message, and hands the Pickle the instruction unchanged", async () => {
+    const runtime = new ManualRuntime();
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-github-handoff-"));
+    const supervisor = new SessionSupervisor(runtime, new SessionStore(dir));
+    await supervisor.load();
+    const session = await supervisor.create(context("initial"));
+    runtime.handle!.isStreaming = true;
+    const githubActivity = { repo: "creatrip/picky", number: 812, url: "https://github.com/creatrip/picky/pull/812", trigger: "autoManage" as const, reviews: 2, ciFailed: {} };
+    const instruction = "Picky: there is new activity on pull request creatrip/picky#812 (https://github.com/creatrip/picky/pull/812), which you follow.\nCame in: 2 new reviews.";
+
+    await supervisor.followUp(session.id, instruction, { ...context("handoff"), source: "system", githubActivity });
+    await waitUntil(() => (supervisor.get(session.id)?.queuedFollowUps?.length ?? 0) === 1);
+    runtime.handle!.emit({ type: "queue_update", steering: [], followUp: [] });
+    await waitUntil(() => userTexts(supervisor.get(session.id)).length === 1);
+
+    expect(runtime.handle!.followUps.at(-1)?.text).toBe(instruction);
+    const delivered = (supervisor.get(session.id)?.messages ?? []).find((message) => message.kind === "user_text");
+    expect(delivered).toMatchObject({ text: instruction, githubActivity });
+    const persisted = (await new SessionStore(dir).loadAll()).find((entry) => entry.id === session.id);
+    expect(persisted?.messages?.find((message) => message.kind === "user_text")?.githubActivity).toEqual(githubActivity);
+  });
+
   it("omits queued attachment evidence for a text-only steer", async () => {
     const runtime = new ManualRuntime();
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-queued-attachment-absent-"));

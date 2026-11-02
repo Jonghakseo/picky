@@ -24,7 +24,12 @@ struct PickyUserBubbleView: View {
         HStack(spacing: PickyConversationBubbleLayout.horizontalStackSpacing) {
             Spacer(minLength: PickyConversationBubbleLayout.oppositeSideReserve)
             VStack(alignment: .trailing, spacing: 0) {
-                surface
+                if let githubActivity = message.githubActivity {
+                    // A hand-off's text is the model's instruction: the conversation shows this line instead.
+                    PickyGithubActivityReferenceView(reference: githubActivity)
+                } else {
+                    surface
+                }
                 if let screenContext = message.screenContext {
                     PickyScreenContextThumbnailsView(attachment: screenContext, topSpacing: DS.Spacing.space1)
                 }

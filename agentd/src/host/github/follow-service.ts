@@ -1,5 +1,6 @@
 import { isGhRateLimitOutput } from "../../domain/repository/gh-rate-limit.js";
 import type { LogField } from "../../local-log.js";
+import type { PickyGithubActivityReference } from "../../protocol-github-activity.js";
 import { GithubConnectorError } from "./connector-service.js";
 import type { GithubFollowStore, FollowedPrRecord } from "./follow-store.js";
 import { newFollowedRecord } from "./follow-store.js";
@@ -16,7 +17,7 @@ import {
   type PickleRunInfo,
 } from "./pr-activity-policy.js";
 import { branchDeletionPlan, checkAction, ghArguments, ghFailureMessage, isBranchAlreadyGone, PrActionRefusal, readAction, systemNote, type PrActionRequest, type SystemNote } from "./pr-actions.js";
-import { buildHandOffMessage, type HandOffMode } from "./pr-handoff-message.js";
+import { buildHandOffMessage, buildHandOffReference, type HandOffMode } from "./pr-handoff-message.js";
 import { buildStatusQuery, DETAIL_QUERY, DETAIL_THREAD_LIMIT, MAX_BATCH, parseDetail, parseStatusBatch, splitRepo } from "./pr-status-query.js";
 import { buildSummary, buildUnreadableSummary } from "./pr-summary.js";
 import { prKey, type PrRef, type PrState, type PullRequestDetail, type PullRequestStatus } from "./pr-types.js";
@@ -76,8 +77,11 @@ export interface FollowDeps {
   findPullRequest(cwd: string, branch: string): Promise<PullRequestFound | undefined>;
   /** `owner/name` of the folder's repository, for a pull request named by number alone. */
   resolveRepo(cwd: string): Promise<string | undefined>;
-  /** Sends the text to the session's Pickle as a follow-up, waking its daemon when it sleeps. Rejects with the reason it was not delivered. */
-  handOff(sessionId: string, text: string): Promise<void>;
+  /**
+   * Sends the text to the session's Pickle as a follow-up, waking its daemon when it sleeps. The reference rides beside the text so the
+   * conversation can draw a short line instead of it. Rejects with the reason it was not delivered.
+   */
+  handOff(sessionId: string, text: string, reference: PickyGithubActivityReference): Promise<void>;
   /** Leaves a system line in the Pickle's conversation without starting a turn. */
   note(sessionId: string, note: SystemNote): Promise<void>;
   /** `gh` in the Pickle's folder, with the environment its own commands have. */
@@ -665,7 +669,7 @@ export class GithubFollowService {
   private async deliver(record: FollowedPrRecord, counts: ReturnType<typeof allCounts>, mode: HandOffMode): Promise<void> {
     const status = this.statuses.get(prKey(record))?.status;
     const activity = record.activity;
-    const text = buildHandOffMessage({
+    const input = {
       repo: record.repo,
       number: record.number,
       url: status?.url ?? `https://github.com/${record.repo}/pull/${record.number}`,
@@ -674,8 +678,8 @@ export class GithubFollowService {
       failingJob: activity?.failingJob,
       unresolvedThreads: status?.threads.unresolved,
       mode,
-    });
-    await this.deps.handOff(record.sessionId, text);
+    };
+    await this.deps.handOff(record.sessionId, buildHandOffMessage(input), buildHandOffReference(input));
   }
 
   /** Ends what is over: a merged PR's 14 days, and the "Pickle is responding" mark once the Pickle has been quiet for a minute. */

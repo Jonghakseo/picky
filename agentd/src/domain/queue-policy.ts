@@ -1,4 +1,5 @@
 import type { PickyQueueItem, PickyScreenContextAttachment } from "../protocol.js";
+import type { PickyGithubActivityReference } from "../protocol-github-activity.js";
 import type { PickyInboxItemReference } from "../protocol-inbox-item.js";
 
 export interface PendingQueueDeliveryIdentity {
@@ -24,6 +25,8 @@ export interface PendingQueueDelivery extends MaterializedQueueDeliveryIdentity 
   screenContext?: PickyScreenContextAttachment;
   /** The inbox item this delivery was written about, recorded on its user bubble. Never queued. */
   inboxItem?: PickyInboxItemReference;
+  /** The pull request activity this delivery handed over, recorded on its user bubble. Never queued. */
+  githubActivity?: PickyGithubActivityReference;
   visualDslLeaseId?: string;
 }
 

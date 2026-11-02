@@ -1,0 +1,42 @@
+{
+  "comment": "License texts for shipped npm packages whose published tarball has no license file. Read by scripts/generate-npm-notices.mjs. A key ending in /* matches every package in that scope. Use sameTextAs when another shipped package from the same upstream carries the text, file when the text comes from the upstream repository.",
+  "packages": {
+    "@earendil-works/*": {
+      "file": "third-party/npm-license-fallbacks/earendil-works-pi-LICENSE.txt",
+      "source": "the LICENSE of the upstream repository github.com/earendil-works/pi"
+    },
+    "@aws-sdk/credential-provider-http": {
+      "sameTextAs": "@aws-sdk/core",
+      "source": "the license file of @aws-sdk/core from the same aws-sdk-js-v3 repository"
+    },
+    "@aws-sdk/credential-provider-login": {
+      "sameTextAs": "@aws-sdk/core",
+      "source": "the license file of @aws-sdk/core from the same aws-sdk-js-v3 repository"
+    },
+    "@aws-sdk/nested-clients": {
+      "sameTextAs": "@aws-sdk/core",
+      "source": "the license file of @aws-sdk/core from the same aws-sdk-js-v3 repository"
+    },
+    "agent-base": {
+      "sameTextAs": "agent-base",
+      "source": "the license file of a newer agent-base release by the same author"
+    },
+    "https-proxy-agent": {
+      "sameTextAs": "https-proxy-agent",
+      "source": "the license file of a newer https-proxy-agent release by the same author"
+    },
+    "data-uri-to-buffer": {
+      "sameTextAs": "agent-base",
+      "source": "the MIT text Nathan Rajlich ships with agent-base; data-uri-to-buffer declares MIT with the same author"
+    },
+    "proxy-agent-negotiate": {
+      "sameTextAs": "agent-base",
+      "source": "the MIT text Nathan Rajlich ships with agent-base; proxy-agent-negotiate comes from the same proxy-agents repository"
+    },
+    "standardwebhooks": {
+      "file": "third-party/npm-license-fallbacks/standard-webhooks-LICENSE.txt",
+      "source": "the LICENSE of the upstream repository github.com/standard-webhooks/standard-webhooks (Apache-2.0, while package.json declares MIT)",
+      "license": "MIT per package.json; upstream repository LICENSE is Apache-2.0"
+    }
+  }
+}

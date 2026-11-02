@@ -360,13 +360,13 @@ HUD 쪽은 같은 폴더의 `GitHubPullRequestHUDMockup.swift`로 렌더한다(`
 | `githubAddScopes` | | `repo` 권한을 더한다. 로그인된 계정이 있어야 한다 |
 | `githubSetWatching` | `enabled: boolean` | 통합 카드의 "PR 따라가기" 전체 스위치 |
 
-이벤트 `githubConnectorUpdated`: `revision`, `state`(`checking`, `notInstalled`, `installing`, `installFailed`, `signedOut`, `signingIn`, `missingScopes`, `connected`, `statusFailed`), `login?`, `scopes?`, `tool?{source, version?}`, `install?{phase, receivedBytes, totalBytes?}`, `loginSession?{purpose, code?, url?, expiresAt}`, `failure?{kind, code, message}`, `throttledUntil?`, `watching`, `commandId?`. 오류 코드는 `githubBusy`, `githubToolMissing`, `githubInvalid`, `githubNotSignedIn`, `githubUnavailable`이다.
+이벤트 `githubConnectorUpdated`: `revision`, `state`(`checking`, `notInstalled`, `installing`, `installFailed`, `signedOut`, `signingIn`, `missingScopes`, `connected`, `statusFailed`), `login?`, `scopes?`, `tool?{source, version?}`, `install?{phase, receivedBytes, totalBytes?}`, `loginSession?{purpose, code?, url?, expiresAt}`, `failure?{kind, code, message}`, `throttledUntil?`, `throttleMode?`(`slow`, `stopped`), `accountChanged?{from, to}`, `watching`, `commandId?`. 오류 코드는 `githubBusy`, `githubToolMissing`, `githubInvalid`, `githubNotSignedIn`, `githubUnavailable`이다.
 
 ### 11.3 단계 B: 따라가기 (agentd)
 
 코드는 `agentd/src/host/github/`에 더했다. 순수 정책은 `pr-status-query.ts`(GraphQL 만들기와 읽기), `pr-activity-policy.ts`(무엇이 새 활동인가, 언제 넘기는가, 고리 막기), `pr-handoff-message.ts`, `pr-actions.ts`, `pr-summary.ts`다. 저장은 `follow-store.ts`(마이그레이션 4: `github_followed_pr`, `github_unlinked_pr`. 같은 마이그레이션이 만든 `github_own_comment`는 5가 지운다), 순서 잡기는 `follow-service.ts`(`GithubFollowService`, 읽기 대기열과 저장소 소유자는 하나)다. 바깥 효과(대기열, 저장된 세션, 저장소 worker, 데몬, Pickle 폴더의 `gh`)는 모두 `FollowDeps`로 들어오므로 가짜로 테스트한다.
 
-**결정: 자동관리 규칙은 넘기는 메시지에 둔다.** 5.3은 "알아서 대응의 경계"를 상시 규칙에 두라고 했다. 상시 규칙은 PR이 없는 턴과 메인 에이전트에도 매번 붙어 토큰을 쓰고, 이 규칙은 PR의 활동을 넘길 때만 필요하다. 그래서 메시지 마지막 줄이 방식별 규칙을 말한다. 물어보고 대응은 `ask_user_question`으로 묻기 전에 코드를 바꾸지 않게 하고, 알아서 대응은 이 PR의 리뷰·CI 범위 안에서 고치고 push하고 답글을 달되 대화를 해결 표시하지 않고 리뷰를 다시 요청하게 하며 병합, PR 닫기, force push, 기준 브랜치 변경을 금지하고 설계 결정이나 PR 밖의 일이면 묻게 한다. 사용자가 "Pickle에게 맡기기"를 누르면 방식과 상관없이 "맡겼으니 gh로 읽고 대응하라, 사용자가 시키기 전에는 병합하거나 닫지 말라"만 붙는다. 메시지에는 PR 링크, 온 것의 개수와 사람, 실패한 CI 작업 이름, 해결 안 된 대화 수만 있고 리뷰나 코멘트의 본문은 없다.
+**결정: 자동관리 규칙은 넘기는 메시지에 둔다.** 5.3은 "알아서 대응의 경계"를 상시 규칙에 두라고 했다. 상시 규칙은 PR이 없는 턴과 메인 에이전트에도 매번 붙어 토큰을 쓰고, 이 규칙은 PR의 활동을 넘길 때만 필요하다. 그래서 메시지 마지막 줄이 방식별 규칙을 말한다. 물어보고 대응은 `ask_user_question`으로 묻기 전에 코드를 바꾸지 않게 하고, 알아서 대응은 이 PR의 리뷰·CI 범위 안에서 고치고 push하고 답글을 달되 대화를 해결 표시하지 않고 리뷰를 다시 요청하게 하며 병합, PR 닫기, force push, 기준 브랜치 변경을 금지하고 설계 결정이나 PR 밖의 일이면 묻게 한다. 사용자가 "Pickle에게 맡기기"를 누르면 "맡겼으니 gh로 읽고 이 PR 안에서 대응하라"가 붙는다. 병합, PR 닫기, force push, 기준 브랜치 변경, 대화 해결 표시 금지와 "설계 결정이나 PR 밖의 일이면 묻는다"는 경계는 한 문장(`HAND_OFF_BOUNDARY`)으로 모아 세 방식의 메시지 끝에 모두 붙는다(11.6). 메시지에는 PR 링크, 온 것의 개수와 사람, 실패한 CI 작업 이름, 해결 안 된 대화 수만 있고 리뷰나 코멘트의 본문은 없다.
 
 **동작 요약**
 
@@ -399,7 +399,7 @@ HUD 쪽은 같은 폴더의 `GitHubPullRequestHUDMockup.swift`로 렌더한다(`
 
 데몬과 Host 사이에는 `githubRequests` 능력, `githubRequested`/`completeGithubRequest`, Host가 보내는 `recordSystemNote { sessionId, text }`(소유 데몬이 대화에 시스템 줄을 남기고 턴은 시작하지 않는다)를 더했다. 앱은 이 셋을 쓰지 않는다.
 
-**알려진 한계.** 자기 글 걸러내기는 계정으로만 한다(5.4). Pickle이 감시 계정도 PR 작성자도 아닌 계정으로 쓴 글은 사람의 글과 가를 수 없다. 이 계정이 볼 수 없게 된 PR은 마지막 값을 유지하고 5분마다 다시 시도하며, 행에 표시하지 않는다. 대화 목록은 100개까지 읽고 다음 쪽은 읽지 않는다. 시스템 줄과 넘기는 메시지는 영어 문장이다.
+**알려진 한계.** 자기 글 걸러내기는 계정으로만 한다(5.4). Pickle이 감시 계정도 PR 작성자도 아닌 계정으로 쓴 글은 사람의 글과 가를 수 없다. 이 계정이 볼 수 없게 된 PR은 마지막 값을 유지하고 "볼 수 없어요"로 표시하며 계정이 바뀔 때까지 읽지 않는다(11.6). 대화 목록은 100개까지 읽고 다음 쪽은 읽지 않는다. 시스템 줄과 넘기는 메시지는 영어 문장이다.
 
 ### 11.4 단계 D: HUD 칩과 팝오버 (Swift)
 
@@ -413,7 +413,7 @@ HUD 쪽은 같은 폴더의 `GitHubPullRequestHUDMockup.swift`로 렌더한다(`
   - 자동 병합 켜기는 같은 확인 상자를 거치고, 방식은 기본 방식이다(삭제 옵션은 명령에 없어 두지 않았다). 끄기는 확인 없이 바로 보낸다. 브랜치 최신화는 병합 커밋 방식이 바로 나가고, 리베이스만 메뉴에서 고르면 확인을 묻는다.
   - 병합이 실패하면 gh의 문장을 그대로 보여 준다. "head 커밋이 바뀌었다"는 문장만 계획서의 문구로 바꾼다. 병합 버튼은 보조로 내려간다.
   - 쓰기 권한이 없으면 병합, 자동 병합, 최신화, 다시 요청을 숨긴다. `UNKNOWN`이면 병합 문장과 버튼을 뺀다. `DIRTY`와 `DRAFT`는 비활성 병합 버튼만 둔다.
-  - "나중에"는 팝오버의 상자만 접는다. 앱을 다시 시작하면 다시 보인다(저장하지 않는다). CI 5번 실패로 Host가 멈춘 경우와 자동관리가 멈춘 경우는 자동관리가 켜져 있어도 "Pickle에게 맡기기"를 보여 준다. 자동관리가 켜져 있고 Pickle이 아직 받지 않았으면 "Pickle에게 곧 알려요."를 쓴다.
+  - "나중에"는 팝오버의 상자를 한 줄("새 활동 · @누구 · 리뷰 2개")로 접고, 그 줄에 "Pickle에게 맡기기"를 남긴다(11.6). 앱을 다시 시작하면 다시 펼쳐진다(저장하지 않는다). CI 5번 실패로 Host가 멈춘 경우와 자동관리가 멈춘 경우는 자동관리가 켜져 있어도 "Pickle에게 맡기기"를 보여 준다. 자동관리가 켜져 있고 Pickle이 아직 받지 않은 열린 PR은 "Pickle에게 곧 알려요."를 쓴다. 병합되거나 닫힌 PR의 활동은 Host가 넘기지 않으므로 이 문구를 쓰지 않고 "나중에" / "Pickle에게 맡기기"를 보여 준다(11.6).
   - 자동관리 스위치는 통합 카드의 스위치가 꺼졌을 때(통합 열기 링크, `picky://hub/integrations`)와 병합·닫힘 뒤에 잠긴다.
 - **연결 끊기.** Host에 바로 보내고, 보관 되돌리기와 같은 토스트(`PickyHUDArchiveUndoToast`의 새 종류)가 6초 동안 "되돌리기"를 준다. 맥락 상세의 링크 목록에는 끊은 PR이 "다시 연결"과 함께 남는다. 토스트는 포인터가 있는 화면에 뜬다.
 - **독.** 독 행의 끝에 같은 파란 점을 찍는다(읽지 않은 완료 점과 따로, 둘 다 있으면 둘 다 보인다. 좁은 독에서는 아이콘 배지 자리에서 완료 점 다음, 주의 점 앞이다).
@@ -421,7 +421,7 @@ HUD 쪽은 같은 폴더의 `GitHubPullRequestHUDMockup.swift`로 렌더한다(`
 - **메인 에이전트.** 사용자 안내서 도구(`read_picky_user_guide`)의 딥링크 규칙에 "GitHub(또는 Notion, Google Workspace)를 연결해 달라고 하면 `picky://hub/integrations`를 가리키고 로그인을 직접 진행하지 않는다"를 더하고, 그 경로의 설명(`PICKY_DEEP_LINK_ROUTES`)에 GitHub를 적었다. 모델에는 경로만 보이므로 규칙 문장이 실제로 일한다.
 - **검증.** 순수 정책(칩 기호, 활동 상자 모드, 병합 영역, 권한, 실패 문구), 저장소(그림 교체 규칙, 명령, 동작 상태), 프로토콜 고정 파일을 Swift Testing으로 확인한다. 렌더 갤러리(`PickyGithubPullRequestRenderGalleryTests`, 출력 경로를 요청 파일에 쓸 때만 파일을 만든다)가 production 맥락 줄 위의 칩 여섯 상태와 팝오버 열네 상태를 다크·라이트로 그린다.
 
-**알려진 한계.** 4.6의 "Pickle의 gh 인증 오류 아래 연결하기 버튼"은 하지 않았다(도구 결과를 렌더하는 쪽에 판별 훅이 없다). 계정이 바뀌어 볼 수 없는 PR 행의 "볼 수 없어요" 표시는 Host가 값을 주지 않아 없다. 갤러리는 정적 그림이라 네이티브 팝오버의 위치, 메뉴 펼침, hover, 키보드 포커스는 확인하지 않았다. 팝오버 안의 병합 방식 메뉴(`Menu`)는 실제 앱에서 한 번 눌러 봐야 한다.
+**알려진 한계.** 4.6의 "Pickle의 gh 인증 오류 아래 연결하기 버튼"은 하지 않았다(도구 결과를 렌더하는 쪽에 판별 훅이 없다). 갤러리는 정적 그림이라 네이티브 팝오버의 위치, 메뉴 펼침, hover, 키보드 포커스는 확인하지 않았다. 팝오버 안의 병합 방식 메뉴(`Menu`)는 실제 앱에서 한 번 눌러 봐야 한다.
 
 ### 11.5 수정 라운드 (2026-11-03)
 
@@ -434,3 +434,36 @@ HUD 쪽은 같은 폴더의 `GitHubPullRequestHUDMockup.swift`로 렌더한다(`
 - **링크 제한.** GitHub 답에서 온 주소는 https만, 계정 정보가 없는 것만 받는다. PR과 대화 주소는 `github.com`과 그 하위 도메인만이고, CI 작업 주소는 외부 CI 서비스를 위해 https면 어느 호스트든 받는다. Host는 이벤트를 만들 때 맞지 않는 주소의 필드를 버리고(PR 주소는 `https://github.com/<repo>/pull/<n>`으로 대신한다. `web-url.ts`), 앱은 `PickyGithubLinkPolicy`로 한 번 더 확인한다(`PickyGithubPullRequestStore.open`, "GitHub에서 열기", 맥락 줄의 `Link`).
 - **`gh` 서명 확인.** `codesign`에 요구 조건(4.2)을 주어 Apple 사슬과 GitHub 인증서를 요구한다. SHA256 고정과 Team ID 확인은 그대로 둔다. 이 Mac에는 GitHub가 서명한 `gh`가 없어(Homebrew 사본은 서명이 없다) 실제 사본으로 통과하는 쪽은 확인하지 못했고, 요구 조건 문법과 거부하는 쪽만 `codesign`으로 확인했다.
 - **자기 글 거르기.** 시간 창과 `github_own_comment` 사용을 없애고, 감시 계정과 PR 작성자 기준으로 바꿨다(5.4). 마이그레이션 4는 그대로 두고 5가 표를 지운다. PR 작성자는 GraphQL의 `author { login }`로 읽는다.
+
+### 11.6 자체 점검 1회차
+
+사용자 결정을 따라 아래를 바꿨다. 위 11.1~11.5의 문장은 이 절과 다르면 이 절이 맞다.
+
+**동작**
+
+- **병합·닫힌 PR의 활동.** Host는 병합되거나 닫힌 PR의 활동을 자동으로 넘기지 않는다. 그래서 그 활동이 아직 넘겨지지 않았으면 팝오버는 항상 수동 상자(나중에 / Pickle에게 맡기기)를 보여 주고 "곧 알려요"를 쓰지 않는다.
+- **맡기기와 다시 연결의 실패.** 앱은 `githubHandOff`와 `githubRelink`의 명령 id를 `githubAction`처럼 기억하고, `error`가 오면 Host의 문장을 보인다. 맡기기는 팝오버의 상자 안(버튼 밑 실패 상자), 다시 연결은 맥락 상세의 끊은 PR 행 밑이다. `ack`가 오면 기다림을 끝낸다.
+- **"다시 요청했어요" 정리.** 새 요약이 오면, 그 사람에게 아직 리뷰가 요청돼 있고 그 사람의 리뷰가 옛 커밋에 있는 동안만 "다시 요청했어요"를 유지한다. 둘 중 하나가 아니면 Host의 상태가 말한다.
+- **계정이 바뀔 때(4.5).** Host는 따라가는 PR이 있으면 활성 `gh` 로그인을 15분마다 한 번 보고(카드를 새로고침할 때도 본다), 바뀌면 알림 피드 위치와 읽기 일정을 새로 시작한다. `githubConnectorUpdated`에 `accountChanged{from,to}`를 한 시간 동안 싣고, 카드 상태 줄이 "gh 계정이 @a에서 @b로 바뀌었어요"를 보여 준다. 처음 보는 계정은 바뀐 것이 아니다. 새 계정에게 `null`로 답이 오는 PR(없거나 볼 수 없음)은 요약에 `unreadable: true`를 달고, 마지막 값과 함께 유지하되 계정이 다시 바뀔 때까지 읽지 않는다. 읽을 수 없는 답(형식이 깨짐)은 이 경우가 아니라 다음 주기에 다시 읽는다. 팝오버는 "지금 연결된 계정으로는 이 PR을 볼 수 없어요." 한 줄과 푸터만 보이고, Hub 행은 "볼 수 없어요"를 보인다. 그 PR의 새 활동 점과 넘기기는 멈춘다.
+- **요청 한도가 `stopped`일 때.** 브랜치 조회(`gh pr list`)도 하지 않는다. `githubConnectorUpdated.throttleMode`(`slow`, `stopped`)가 카드에 "확인을 늦추고 있어요"와 "자동 확인을 멈췄어요"를 가른다.
+- **나중에.** 상자는 한 줄로 접히고 "Pickle에게 맡기기"가 남는다. 점은 그대로다. 같은 활동에서만 접히고 새 활동이 오면 다시 펼쳐진다.
+- **넘기는 메시지.** 경계(`HAND_OFF_BOUNDARY`: 병합·PR 닫기·force push·기준 브랜치 변경 금지, 대화 해결 표시 금지, 설계 결정이나 PR 밖의 일이면 사용자에게 묻기)는 물어보고 대응, 알아서 대응, 맡기기 세 메시지에 모두 같은 문장으로 붙는다. 맡기기 상자에는 "Pickle이 리뷰를 읽고 이 PR 안에서 고쳐요. 병합·PR 닫기는 하지 않도록 지시해요."가 붙는다. 이 말은 지시이지 보장이 아니므로 문구도 "지시해요"다.
+- **시스템 줄.** 병합에서 원격 브랜치 삭제를 골랐으면 "원격 브랜치도 지웠어요"를 덧붙인다.
+
+**디자인**
+
+- 팝오버의 머리(번호, 제목, 상태)와 맨 밑(GitHub에서 열기 등)은 고정이고, 새 활동 상자 뒤의 리뷰·대화·CI·병합·자동관리는 `ScrollView`다. 높이 한도는 팝오버가 있는 화면의 `visibleFrame` 높이에서 고정부(260pt)를 뺀 값이고(최소 200pt), 화면을 모르면 520pt다(`PickyGithubPopoverLayout`).
+- 새 활동 상자가 "Pickle에게 맡기기"를 기본 버튼으로 내밀면(수동과 접힌 줄) 병합·브랜치 최신화 버튼은 보조로 내려간다. 상태마다 기본 버튼은 하나다.
+- 병합·최신화 버튼(켜진 것만)과 Hub의 따라가는 PR 행은 hover와 누름에 반응하고, 확인 상자는 기본 버튼에 `Return`, 취소에 `Esc`를 준다.
+- CI 행은 상태 단어와 작업 이름을 한 줄로 읽고(누르면 열리는 행은 "GitHub에서 열기" 힌트), 병합·최신화 메뉴 버튼은 이름("병합 방식 고르기", "최신화 방식 고르기")이 있다. 제목은 두 줄까지, 리뷰어 이름은 한 줄이다.
+- 병합 영역의 버튼, 새 활동 상자의 버튼, 푸터는 한 줄에 안 들어가면 세로로 쌓는다(`ViewThatFits`). 글꼴 130%와 영어에서 확인했다.
+
+**문구**
+
+- "CI 고치기를 N번 시도했지만"은 Host가 Pickle의 시도를 알지 못하므로 "같은 CI가 N번 연속 실패했어요"로 바꿨다.
+- 권한 추가 문구는 이 권한이 비공개 저장소의 PR 읽기와 팝오버의 병합·브랜치 최신화에 쓰인다고 말한다.
+- 알아서 대응의 설명은 "병합·PR 닫기는 하지 않도록 지시해요", 일시 중지 뒤 버튼은 "다시 시작", 더 보기는 "GitHub에서 N개 더 보기 ↗", 답글은 "답글 N개"다.
+- 자동 병합 확인 상자는 "새 커밋이 올라오면 멈춰요"를 빼고 "켤 때의 커밋은 …예요"로 말한다. 자동 병합이 새 커밋에서 멈춘다고 단정할 근거를 확인하지 못했기 때문이다. 확인 상자는 켤 때 본 커밋만 말한다.
+- Hub 카드: "GitHub 준비하기를 누르면"처럼 버튼 이름을 그대로 쓴다. `hub.connectors.more.detail`은 카드가 없는 서비스(Linear, Sentry)를 예로 든다. 카드 목록의 리뷰·코멘트 개수는 HUD의 같은 키를 쓴다.
+
+**하지 않은 것.** 계정 바뀜 안내는 한 시간 뒤에 지우는 방식이고, 사용자가 닫는 버튼은 없다. 다시 연결 실패는 맥락 상세의 행에만 보이고 토스트에는 뜨지 않는다(토스트는 눌리면 이미 사라져 있다). 팝오버의 실제 스크롤, 키보드 단축키, hover, 메뉴 펼침은 갤러리(정적)로는 확인하지 않았다.

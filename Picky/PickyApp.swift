@@ -575,8 +575,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         if !Self.isRunningUnitTests {
             startHubLinkedStores(hubWindowController: hubWindowController)
             wireDaemonHealth()
-            hudOverlayManager.attachAlarms(companionManager.alarms)
-            attachInboxArrivalNotices()
+            attachDockNotices()
         }
         companionManager.start()
         // Setup can resume, but launch never replays an unfinished request.
@@ -586,8 +585,6 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             if onboardingStore.isPresented {
                 statusItemController?.showHubOnLaunch()
             }
-        }
-        if !Self.isRunningUnitTests {
             loginItemController.applyLaunchPolicy(isFreshInstall: isFreshInstall)
         }
     }
@@ -1180,6 +1177,12 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
 }
 
 extension CompanionAppDelegate {
+    /// Alarms and mailbox arrivals both show inside the docks.
+    fileprivate func attachDockNotices() {
+        hudOverlayManager.attachAlarms(companionManager.alarms)
+        attachInboxArrivalNotices()
+    }
+
     /// Arrivals show in the docks, or as a macOS banner while no dock is on screen (docs/inbox-plan.md 4.4).
     fileprivate func attachInboxArrivalNotices() {
         let identity = mainAgentIdentity

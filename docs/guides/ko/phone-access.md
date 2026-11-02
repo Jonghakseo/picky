@@ -3,7 +3,7 @@ id: phone-access
 kind: guide
 level: advanced
 publishedOn: 2026-10-12
-order: 22
+order: 23
 ---
 
 # 폰에서 이어가기

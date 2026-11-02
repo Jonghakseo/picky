@@ -27,7 +27,7 @@ Six guides use approved static scenes rendered by [`tools/product-content`](../p
 
 ## What is real and what is staged
 
-Picky surfaces are production SwiftUI components rendered offscreen with mock data and `FakePickyAgentClient`: the Dock, conversation card, screen annotations, cursor reply bubble, activity chips, Quick Input, and capture border. The wallpaper, menu bar, browser window, landing page, macOS pointer, and keycaps are staged. The cursor mascot and voice prompt bubble are private views in `BlueCursorView`, so the stage redraws them with the same assets, colors, and sizes.
+Picky surfaces are production SwiftUI components rendered offscreen with mock data and `FakePickyAgentClient`: the Dock, conversation card, screen annotations, cursor reply bubble, activity chips, Quick Input, and capture border. The wallpaper, menu bar, browser window, landing page, macOS pointer, and keycaps are staged. The cursor mascot and voice prompt bubble are private views in `BlueCursorView`, so the stage redraws them with the same assets, colors, and sizes. The `github-pr` guide feeds the production GitHub card, PR badge, and popover the same summaries the Host sends, built with `PickyTests/PickyGithubPullRequestFixtures.swift` (compiled into the renderer); the popover is drawn in `AdvPopoverFrame` because a native popover cannot render offscreen.
 
 Frames are static renders. Hover, real transition timing, and material/vibrancy can differ from the running app.
 

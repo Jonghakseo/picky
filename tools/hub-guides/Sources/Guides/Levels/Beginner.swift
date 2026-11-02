@@ -242,7 +242,7 @@ enum BeginnerGuides {
                 onOpenModelPicker: {}, onRetryRuntimeOptions: {}, onSelectModel: { _ in }, onSelectThinkingLevel: { _ in },
                 onSetNewPickleDefaultModel: { _ in }, onSetNewPickleDefaultThinking: { _ in }, onBeginGlobalScopeEditing: {},
                 onSetAllModelsEnabled: { _, _ in }, onSetStagedScopePattern: { _, _ in }, onReloadGlobalScope: {}, onApplyGlobalScope: {},
-                completionNotifications: .init(notifyMain: false, notifyMacOS: on))
+                completionNotifications: .init(notifyMain: false, notifyMacOS: on, marksUnread: true))
             try StageLayers.render(name) { BeginnerPopoverSurface { controls.settingsMenu } }
         }
         try B.renderDock("bg-nt-dock-run", layout: notifyLayout)

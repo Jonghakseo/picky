@@ -3,7 +3,7 @@ id: app-control
 kind: guide
 level: intermediate
 publishedOn: 2026-10-31
-order: 25
+order: 26
 ---
 
 # Have Picky operate other apps

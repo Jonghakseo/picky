@@ -143,7 +143,16 @@ The **Integrations** page lists everything Picky connects to outside your Mac. I
 
 #### Services
 
-Service cards connect **Notion** and **Google Workspace** (Calendar, Docs and Sheets, Drive, Gmail) with your own account. Click **Connect** and sign in in the browser; the main agent and Pickles can then find, read, and work with your documents and events. Sign-in details stay on this Mac. Notion connects through its official MCP server, so it is managed by its card and not listed again under MCP servers. For Google, choose which services to allow; **Change items** adjusts them later, and **Confirm before Gmail actions** makes Picky ask before each Gmail search, read, or draft. Under **Services not listed**, **Add MCP server** adds a service that offers its own MCP server, such as GitHub or Linear.
+Service cards connect **Notion** and **Google Workspace** (Calendar, Docs and Sheets, Drive, Gmail) with your own account. Click **Connect** and sign in in the browser; the main agent and Pickles can then find, read, and work with your documents and events. Sign-in details stay on this Mac. Notion connects through its official MCP server, so it is managed by its card and not listed again under MCP servers. For Google, choose which services to allow; **Change items** adjusts them later, and **Confirm before Gmail actions** makes Picky ask before each Gmail search, read, or draft. Under **Services not listed**, **Add MCP server** adds a service that offers its own MCP server, such as Linear or Sentry.
+
+#### GitHub
+
+The **GitHub** card sits with the service cards but works differently: it connects through the `gh` command-line tool and follows the pull requests (PRs) your Pickles open. It has no disconnect button; signing out is `gh`'s business.
+
+- **Set up GitHub** appears when this Mac has no `gh`. It downloads GitHub's official build (about 14 MB), checks it, and keeps it for Picky. A `gh` you installed yourself (Homebrew or on your `PATH`) is found and used first.
+- **Sign in to GitHub** opens a one-time code. Press **Copy code and open GitHub**, enter the code in your browser, and approve. The card connects by itself once you approve; you don't need a terminal. The code expires after 5 minutes. If the account needs more repository access, the card shows **Add permission**, which asks for one more browser approval.
+- **Follow PRs** is the master switch (on by default). While it is on, Picky follows the PR open for the branch in each Pickle's work folder and shows new reviews and CI failures on that Pickle's card. The list headed **Following N PRs** below it shows each PR with its Pickle and what needs attention first (new reviews, CI failing, approved, merged); press a row to open that Pickle. Turning the switch off stops new-activity alerts and hand-offs, and hides the list. The PR badge still shows its reviews and CI.
+- If Picky is close to GitHub's request limit, the card says checks are slower or stopped and when they resume. If the signed-in `gh` account changes, the card says so.
 
 #### MCP servers
 
@@ -554,6 +563,16 @@ The context line can show:
 - Ahead/behind counts.
 - Pull request status.
 - Link badges from artifacts, such as GitHub, Slack, Notion, Jira, Linear, or generic links. Generic web links display the site's favicon when it is available; otherwise they use the standard link icon.
+
+#### PR badge and popover
+
+When a Pickle's branch has an open PR, the context line shows a PR badge: the number in the PR's state color, a review icon, the count of unresolved conversations, and CI status. A blue dot marks **New activity** (a review, a comment, or a CI failure) while **Follow PRs** is on. Press the badge to open its popover.
+
+- **Reviews** lists each reviewer's verdict (**Approved**, **Changes requested**, **Review requested**), with **Request again** for a reviewer whose review predates newer commits. **Unresolved conversations** and **CI** list the open threads and the failing or running jobs; passing CI is summarized.
+- The merge area says why the PR can or can't merge. When it can, press **Squash and merge** (or choose another method from **Choose merge method**, as the repository allows); an inline question confirms the method and the commit you saw before anything is sent, and **Delete the remote branch after merging** is an option there. If checks or reviews still block it, **Turn on auto-merge** asks GitHub to merge once the required reviews and CI pass. **Update branch** brings in the base branch; updating with rebase asks first. Without write access to the repository these buttons are hidden.
+- A new-activity box shows who left what. **Hand to the Pickle** sends the activity to that Pickle, which fixes it inside this PR and is told not to merge or close it. **Later** folds the box into one line that keeps the button. Merged or closed PRs show only new comments from people, for 14 days.
+- **Manage this PR automatically** (off by default, locked while **Follow PRs** is off) hands new reviews and CI failures to the Pickle on its own, about two minutes after the first one. **Ask first** has the Pickle read them and ask you in its card before it changes anything; **Act on its own** has it fix, commit, push, and request review again. Both tell it not to merge or close the PR, resolve conversations, or force-push, and to ask when the fix is a design decision. After the same CI job fails five times in a row, or after 30 hand-offs in 24 hours, auto-management stops and offers **Resume**.
+- **Open on GitHub** opens the PR. **Unlink this PR** stops following it and shows an **Undo** toast for six seconds. An unlinked PR is not linked again by itself; the context line's details list it with **Link again**.
 
 ### Review window
 

@@ -3,7 +3,7 @@ id: alarm
 kind: guide
 level: beginner
 publishedOn: 2026-10-23
-order: 24
+order: 25
 ---
 
 # Get an alarm at a set time

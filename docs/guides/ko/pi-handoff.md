@@ -3,7 +3,7 @@ id: pi-handoff
 kind: guide
 level: advanced
 publishedOn: 2026-10-12
-order: 23
+order: 24
 ---
 
 # Pi에서 Picky로 넘기기

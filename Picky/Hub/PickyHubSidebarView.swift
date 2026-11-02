@@ -163,13 +163,17 @@ struct PickyHubSidebarFooter: View {
         VStack(alignment: .leading, spacing: 4) {
             // Same action as Settings > Check for Updates. Builds without
             // Sparkle (alpha) hide it instead of showing a dead control.
+            // A check started here reports on this button too, whatever page is open.
             if updaterController.isAvailable {
+                let status = PickyUpdateCheckStatus.make(state: updaterController.dashboardUpdate, lastCheckDate: nil)
+                let titleKey = status?.sidebarTitleKey
                 footerRow(
-                    systemImage: "arrow.down.circle",
-                    title: LocalizedStringKey(updaterController.updateButtonTitleKey),
-                    foreground: PickyHubTheme.Colors.textSecondary,
+                    systemImage: titleKey == nil ? "arrow.down.circle" : (PickyHubUpdateCheckControl.symbol(for: status?.tone ?? .neutral) ?? "arrow.down.circle"),
+                    title: LocalizedStringKey(titleKey ?? updaterController.updateButtonTitleKey),
+                    foreground: titleKey == nil ? PickyHubTheme.Colors.textSecondary : PickyHubUpdateCheckControl.color(for: status?.tone ?? .neutral),
                     focusID: "checkUpdates",
                     isEnabled: updaterController.canRunUpdateButtonAction,
+                    isBusy: status?.tone == .progress && titleKey != nil,
                     action: updaterController.runUpdateButtonAction
                 )
             }
@@ -245,6 +249,7 @@ struct PickyHubSidebarFooter: View {
         foreground: Color,
         focusID: String,
         isEnabled: Bool = true,
+        isBusy: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
         PickyHubFooterButton(
@@ -253,6 +258,7 @@ struct PickyHubSidebarFooter: View {
             foreground: foreground,
             focusedControl: $focusedControl,
             focusID: focusID,
+            isBusy: isBusy,
             action: action
         )
         .disabled(!isEnabled)
@@ -284,6 +290,7 @@ private struct PickyHubFooterButton: View {
     let foreground: Color
     @FocusState.Binding var focusedControl: String?
     let focusID: String
+    var isBusy = false
     let action: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovering = false
@@ -293,9 +300,15 @@ private struct PickyHubFooterButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 7) {
-                Image(systemName: systemImage)
-                    .pickyFont(size: 11, weight: .medium)
-                    .frame(width: 14)
+                Group {
+                    if isBusy {
+                        ProgressView().controlSize(.mini)
+                    } else {
+                        Image(systemName: systemImage)
+                            .pickyFont(size: 11, weight: .medium)
+                    }
+                }
+                .frame(width: 14)
                 Text(title)
                     .pickyFont(size: 12, weight: .medium)
                     .fixedSize(horizontal: false, vertical: true)

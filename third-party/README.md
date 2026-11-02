@@ -42,4 +42,4 @@ Development-only npm packages (`devDependencies`, the website, the backend's too
 
 ## When you change a dependency
 
-Adding, vendoring, porting, or bundling something: add an entry, or extend an existing entry's `packages`. Bumping a version: update the entry's `version` and `pins` in the same change, then run the check. A design document that relies on an outside project's code also gets a `reference` entry with the commit it studied.
+Adding, vendoring, porting, or bundling something: add an entry, or extend an existing entry's `packages`. Bumping a version: update the entry's `version` and `pins` in the same change, then run the check. When the shipped npm tree changes, also run `node scripts/generate-npm-notices.mjs`, which rewrites section 6 of `THIRD_PARTY_NOTICES.md` and `licenses/npm-packages.txt` (`--check` reports drift without writing). A shipped package without a license file needs an entry in `npm-license-fallbacks.json`. A design document that relies on an outside project's code also gets a `reference` entry with the commit it studied.

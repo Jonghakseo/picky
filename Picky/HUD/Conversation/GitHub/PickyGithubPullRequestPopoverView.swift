@@ -113,8 +113,9 @@ struct PickyGithubPopoverActions {
     var enableAutoMerge: (PickyGithubMergeMethod, String) -> Void = { _, _ in }
     var disableAutoMerge: () -> Void = {}
     var updateBranch: (Bool) -> Void = { _ in }
-    /// On or off, the style the PR hands over with, and its note: a nil style or note stays as it was, an empty note clears it.
-    var setAutoManage: (Bool, String?, String?) -> Void = { _, _, _ in }
+    /// On or off, the style the PR hands over with, and its note: a nil value stays as it was (a nil switch also keeps a pause), and an
+    /// empty note clears it. Only the switch and "다시 시작" send a switch value.
+    var setAutoManage: (Bool?, String?, String?) -> Void = { _, _, _ in }
     /// Opens the editor of this response style in Hub > Integrations.
     var editStyle: (String) -> Void = { _ in }
     var openIntegrations: () -> Void = {}
@@ -156,6 +157,8 @@ struct PickyGithubPopoverContent: View {
     /// The text of "직접 써서 맡기기…" while that box is open: the instruction this one hand-over sends. Nil while it is closed.
     @State private var composeText: String?
     @FocusState private var composeFocused: Bool
+    /// The editor keeps the same number of lines at every app font scale: its height follows the scale.
+    @Environment(\.pickyAppFontScale) private var fontScale
     /// Header, activity box, and footer as last measured, plus the gaps and padding around the scrolling part.
     @State private var fixedHeight = PickyGithubPopoverLayout.estimatedFixedHeight
 
@@ -355,15 +358,13 @@ struct PickyGithubPopoverContent: View {
             }
             switch event.mode {
             case .collapsed:
-                if composeText != nil { composeBox }
+                // The button above sends the PR's style: this says which, so it never sends an instruction nobody saw.
+                if composeText != nil { composeBox } else { handOffStyleCaption }
             case .manual:
                 if composeText != nil {
                     composeBox
                 } else {
-                    Text(L10n.t("hud.github.pr.event.handOff.caption", presentation.chosenStyle.name))
-                        .font(PickyHUDTypography.status)
-                        .foregroundColor(DS.Colors.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    handOffStyleCaption
                     PickyGithubButtonRow {
                         pill("hud.github.pr.event.later", .secondary, action: actions.later)
                         handOffButton
@@ -391,6 +392,14 @@ struct PickyGithubPopoverContent: View {
         .padding(DS.Spacing.space3)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous).fill(DS.Colors.accentSubtle))
+    }
+
+    /// "“물어보고 대응” 방식으로 맡겨요.": the style the hand-over button uses.
+    private var handOffStyleCaption: some View {
+        Text(L10n.t("hud.github.pr.event.handOff.caption", presentation.chosenStyle.name))
+            .font(PickyHUDTypography.status)
+            .foregroundColor(DS.Colors.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     /// What the Pickle is doing with a hand-off, in words that are true of the style it was given.
@@ -464,7 +473,7 @@ struct PickyGithubPopoverContent: View {
                     .scrollContentBackground(.hidden)
                     .focused($composeFocused)
                     .padding(DS.Spacing.space1)
-                    .frame(minHeight: 72, maxHeight: 140)
+                    .frame(minHeight: 72 * fontScale, maxHeight: 140 * fontScale)
                     .background(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous).fill(DS.Colors.surface1))
                     .overlay(
                         RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous)
@@ -478,8 +487,8 @@ struct PickyGithubPopoverContent: View {
                         .foregroundColor(DS.Colors.destructiveText)
                 } else {
                     Text(L10n.t(summary.note?.isEmpty == false ? "hud.github.pr.event.compose.caption.noNote" : "hud.github.pr.event.compose.caption"))
-                        .font(PickyHUDTypography.meta)
-                        .foregroundColor(DS.Colors.textTertiary)
+                        .font(PickyHUDTypography.status)
+                        .foregroundColor(DS.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -1052,38 +1061,56 @@ struct PickyGithubPopoverContent: View {
                         .foregroundColor(DS.Colors.textSecondary)
                     textAction("hud.github.pr.follow.openIntegrations", symbol: nil, action: actions.openIntegrations)
                 }
-            } else if follow.isOn, follow.lock == nil {
-                if follow.isPaused { pausedRow(follow) }
+            } else if follow.offersNote {
+                if follow.isOn, follow.isPaused { pausedRow(follow) }
                 VStack(alignment: .leading, spacing: DS.Spacing.space3) {
-                    stylePicker
-                    PickyGithubNoteField(saved: follow.note) { actions.setAutoManage(true, nil, $0) }
+                    // The style is what auto-management hands over with, so it is chosen only while that runs. The note rides on every
+                    // hand-off of this PR, by hand too: it is here whatever the switch says. Neither sends the switch.
+                    if follow.offersStyle { stylePicker }
+                    PickyGithubNoteField(saved: follow.note) { actions.setAutoManage(nil, nil, $0) }
                 }
             }
+            if let failure = follow.failure { autoManageFailureLine(failure) }
         }
     }
 
-    /// "대응 방식: 물어보고 대응 ⌄", a pop-up of the styles, then the chosen style's instruction on one line and the way to its editor.
+    /// The Host refused the last change here: one line, so the picker or the note that snapped back says why. Its own words are the tooltip.
+    private func autoManageFailureLine(_ failure: PickyGithubPopoverPresentation.Follow.Failure) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.space2) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(PickyHUDTypography.labelSemibold)
+                .foregroundColor(DS.Colors.destructiveText)
+                .frame(width: 14)
+                .accessibilityHidden(true)
+            Text(L10n.t("hud.github.pr.follow.failed"))
+                .font(PickyHUDTypography.status)
+                .foregroundColor(DS.Colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .help(failure.detail)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// "대응 방식: [물어보고 대응 ⌄]": the system's pop-up button in Picky's quiet control chrome (rounded surface, border, chevron, a
+    /// brighter hover, a focus ring, and the native press and keyboard behavior), so it does not read as plain text. Then the chosen
+    /// style's instruction on one line and the way to its editor. Choosing a style sends the style only: not the switch, so a paused PR
+    /// stays paused.
     private var stylePicker: some View {
         let chosen = presentation.chosenStyle
         return VStack(alignment: .leading, spacing: DS.Spacing.space2) {
             HStack(spacing: DS.Spacing.space2) {
-                Text(L10n.t("hud.github.pr.follow.mode") + ":")
+                Text(L10n.t("hud.github.pr.follow.mode.label"))
                     .font(PickyHUDTypography.statusMedium)
                     .foregroundColor(DS.Colors.textSecondary)
-                // A pop-up with the system's own look: the label is the name, and the menu draws its indicator.
-                Menu {
-                    ForEach(presentation.styleChoices) { choice in
-                        Toggle(choice.menuTitle, isOn: Binding(get: { choice.isChosen }, set: { _ in actions.setAutoManage(true, choice.id, nil) }))
-                    }
-                } label: {
-                    Text(verbatim: chosen.name)
-                        .font(PickyHUDTypography.labelSemibold)
-                }
-                .menuStyle(.borderlessButton)
+                    .layoutPriority(1)
+                PickyNativeMenuPicker(
+                    title: L10n.t("hud.github.pr.follow.mode"),
+                    selection: Binding(get: { chosen.id }, set: { actions.setAutoManage(nil, $0, nil) }),
+                    options: presentation.styleChoices.map { PickyNativeMenuOption(value: $0.id, title: $0.menuTitle) }
+                )
+                .environment(\.pickyUsesSubtleMenuChrome, true)
+                .controlSize(.small)
                 .fixedSize()
-                .help(L10n.t("hud.github.pr.follow.mode"))
-                .accessibilityLabel(L10n.t("hud.github.pr.follow.mode"))
-                .accessibilityValue(chosen.name)
             }
             if !chosen.preview.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.space2) {
@@ -1368,7 +1395,7 @@ private struct PickyGithubNoteField: View {
                 .onSubmit(commit)
                 .onChange(of: draft) { _, text in
                     if PickyGithubResponseStyleLimits.length(text) > PickyGithubResponseStyleLimits.noteMax {
-                        draft = String(text.prefix(PickyGithubResponseStyleLimits.noteMax))
+                        draft = PickyGithubResponseStyleLimits.clamp(text, to: PickyGithubResponseStyleLimits.noteMax)
                     }
                 }
                 .onChange(of: isFocused) { _, focused in

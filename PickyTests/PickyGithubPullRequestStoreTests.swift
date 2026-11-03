@@ -156,15 +156,62 @@ struct PickyGithubPullRequestStoreTests {
         let store = makeStore(recorder)
         let summary = F.summary(activity: F.activity())
         store.handOff(sessionID: "a", summary: summary)
-        store.setAutoManage(sessionID: "a", summary: summary, on: true, styleID: "act", note: "e2e too")
-        store.setAutoManage(sessionID: "a", summary: summary, on: false, styleID: "act", note: "e2e too")
+        store.setAutoManage(sessionID: "a", summary: summary, on: true)
+        store.setAutoManage(sessionID: "a", summary: summary, on: false)
         store.relink(sessionID: "a", repo: "orbitlab/api", number: 44)
         await store.settleForTesting()
         #expect(recorder.sent.map(\.type) == [.githubHandOff, .githubSetAutoManage, .githubSetAutoManage, .githubRelink])
-        #expect(recorder.sent[1].on == true && recorder.sent[1].styleId == "act" && recorder.sent[1].note == "e2e too")
-        // Turning it off sends no style and no note.
-        #expect(recorder.sent[2].on == false && recorder.sent[2].styleId == nil && recorder.sent[2].note == nil)
+        #expect(recorder.sent[1].on == true && recorder.sent[1].styleId == nil && recorder.sent[1].note == nil)
+        #expect(recorder.sent[2].on == false)
         #expect(recorder.sent[3].number == 44)
+    }
+
+    /// A style or a note changes on its own: the switch is not part of the message, so a PR the safety net paused stays paused and its
+    /// day's count is kept. Only the switch, or "다시 시작", says `on`. The note goes whatever the switch says.
+    @Test func aStyleOrNoteChangeSendsNoSwitchSoItNeverRestartsAPausedPullRequest() async {
+        let recorder = Recorder()
+        let store = makeStore(recorder)
+        let summary = F.summary(activity: F.activity())
+        store.setAutoManage(sessionID: "a", summary: summary, styleID: "act")
+        store.setAutoManage(sessionID: "a", summary: summary, note: "e2e too")
+        store.setAutoManage(sessionID: "a", summary: summary, note: "")
+        store.setAutoManage(sessionID: "a", summary: summary, on: true)
+        await store.settleForTesting()
+        #expect(recorder.sent.map(\.on) == [nil, nil, nil, true])
+        #expect(recorder.sent[0].styleId == "act" && recorder.sent[0].note == nil)
+        #expect(recorder.sent[1].styleId == nil && recorder.sent[1].note == "e2e too")
+        // An empty note is sent as such: it clears the note.
+        #expect(recorder.sent[2].note == "")
+    }
+
+    @Test func aRefusedAutoManageChangeIsKeptForThePopoverUntilTheNextTryOrTheNextOpening() async {
+        let recorder = Recorder()
+        let store = makeStore(recorder)
+        let summary = F.summary(activity: F.activity())
+        store.apply(F.update([("a", [summary], [])]))
+
+        store.setAutoManage(sessionID: "a", summary: summary, styleID: "gone")
+        await store.settleForTesting()
+        #expect(store.handleError(commandID: recorder.sent[0].id, message: "There is no response style gone.") == true)
+        #expect(store.model(for: "a").autoManageFailure == "There is no response style gone.")
+        // The section shows one line for it, the Host's words beside it.
+        let shown = PickyGithubPopoverPresentation.make(summary, inputs: store.model(for: "a").popoverInputs)
+        #expect(shown.follow.failure == .init(detail: "There is no response style gone."))
+
+        // The next try starts clean, and the Host taking it leaves nothing to show.
+        store.setAutoManage(sessionID: "a", summary: summary, styleID: "act")
+        #expect(store.model(for: "a").autoManageFailure == nil)
+        await store.settleForTesting()
+        store.settle(commandID: recorder.sent[1].id)
+        #expect(store.handleError(commandID: recorder.sent[1].id, message: "late") == true)
+        #expect(store.model(for: "a").autoManageFailure == nil)
+
+        // Opening the popover again forgets an old refusal.
+        store.setAutoManage(sessionID: "a", summary: summary, note: "x")
+        await store.settleForTesting()
+        _ = store.handleError(commandID: recorder.sent[2].id, message: "no")
+        store.popoverOpened(sessionID: "a", summary: summary)
+        #expect(store.model(for: "a").autoManageFailure == nil)
     }
 
     @Test func aHandOffNamesTheStyleOrCarriesAOneOffInstructionAndNeverBoth() async {

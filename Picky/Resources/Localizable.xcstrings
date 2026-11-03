@@ -52155,7 +52155,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "How to respond"
+            "value": "Response style"
           }
         },
         "ko": {
@@ -52219,13 +52219,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Edit %@"
+            "value": "Edit “%@”"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 편집"
+            "value": "“%@” 편집"
           }
         }
       }
@@ -52331,7 +52331,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use as the default style"
+            "value": "Use as the default response style"
           }
         },
         "ko": {
@@ -52347,7 +52347,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This is the default now. Choosing another style as the default changes it."
+            "value": "This is the default response style now. Choosing another one as the default changes it."
           }
         },
         "ko": {
@@ -52395,7 +52395,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "PRs that chose it follow the default style."
+            "value": "PRs that chose it follow the default response style."
           }
         },
         "ko": {
@@ -52427,13 +52427,77 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The default goes back to “%@”, and PRs that chose this style follow it."
+            "value": "The default response style goes back to “%@”, and PRs that chose this one follow it."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "기본 대응 방식이 %@ 방식으로 돌아가고, 이 방식을 고른 PR도 그 방식을 따라가요."
+            "value": "기본 대응 방식이 다시 “%@” 방식이 되고, 이 방식을 고른 PR도 그 방식을 따라가요."
+          }
+        }
+      }
+    },
+    "hub.github.styles.discard.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard your changes?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "변경한 내용을 버릴까요?"
+          }
+        }
+      }
+    },
+    "hub.github.styles.discard.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What you haven't saved will be lost."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장하지 않은 내용은 사라져요."
+          }
+        }
+      }
+    },
+    "hub.github.styles.discard.keep": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep editing"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계속 편집"
+          }
+        }
+      }
+    },
+    "hub.github.styles.discard.confirm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "버리기"
           }
         }
       }
@@ -54971,13 +55035,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uses the “%@” style."
+            "value": "Uses the “%@” response style."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 방식으로 맡겨요."
+            "value": "“%@” 방식으로 맡겨요."
           }
         }
       }
@@ -55019,7 +55083,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Pickle is responding the way “%@” says."
+            "value": "The Pickle is responding with the “%@” response style."
           }
         },
         "ko": {
@@ -56031,13 +56095,29 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "How to respond"
+            "value": "Response style"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
             "value": "대응 방식"
+          }
+        }
+      }
+    },
+    "hud.github.pr.follow.mode.label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Response style:"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대응 방식:"
           }
         }
       }
@@ -56063,13 +56143,29 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hand over another way"
+            "value": "Hand over with another response style"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다른 방식으로 맡기기"
+            "value": "다른 대응 방식으로 맡기기"
+          }
+        }
+      }
+    },
+    "hud.github.pr.follow.failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save the setting. Try again in a moment."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요."
           }
         }
       }
@@ -56207,13 +56303,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Edit %@"
+            "value": "Edit “%@”"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 편집"
+            "value": "“%@” 편집"
           }
         }
       }

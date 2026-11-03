@@ -10,7 +10,7 @@ Versions and licenses were taken from the pinned inputs: `agentd/package.json`, 
 
 | Component | Version | License | Copyright | Full text |
 | --- | --- | --- | --- | --- |
-| [Sparkle](https://github.com/sparkle-project/Sparkle) (embedded as `Sparkle.framework`) | 2.9.1 | MIT, plus the external licenses Sparkle lists (bsdiff, sais-lite, ed25519, SUSignatureVerifier) | Andy Matuschak, Elgato Systems GmbH, Kornel Lesiński, Mayur Pawashe, C.W. Betts, Petroules Corporation, Big Nerd Ranch, and the authors named in the file | `licenses/sparkle-LICENSE.txt` |
+| [Sparkle](https://github.com/sparkle-project/Sparkle) (embedded as `Sparkle.framework`) | 2.10.1 | MIT, plus the external licenses Sparkle lists (bsdiff, sais-lite, ed25519, SUSignatureVerifier) | Andy Matuschak, Elgato Systems GmbH, Kornel Lesiński, Mayur Pawashe, C.W. Betts, Petroules Corporation, Big Nerd Ranch, and the authors named in the file | `licenses/sparkle-LICENSE.txt` |
 | [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) (statically linked, plus `SwiftTerm_SwiftTerm.bundle`) | revision `86456ca32aaa81cadb4ca8dbe8be4546ffbccd18` (no release tag) | MIT | Miguel de Icaza; xterm.js authors; SourceLair Private Company; Christopher Jeffrey | `licenses/swiftterm-LICENSE.txt` |
 
 Syntax highlighting in the review window (local package `Packages/PickySyntax`, statically linked; each grammar also ships a `TreeSitter*.bundle` of query files):
@@ -82,8 +82,8 @@ Source: Nerd Fonts `license-audit.md` at tag v3.4.0. CC BY 4.0 glyphs (Codicons,
 
 | Component | Version | License | Full text |
 | --- | --- | --- | --- |
-| [Node.js](https://nodejs.org) (`Contents/Resources/agentd-runtime/bin/node`, darwin-arm64 build from nodejs.org) | 24.18.1 (pinned by `agentd/package.json#engines.node`) | MIT. Node's license file also lists the licenses of the components compiled into the binary (V8, OpenSSL, ICU, zlib, and others). | `licenses/node-LICENSE.txt` |
-| [npm](https://github.com/npm/cli) CLI (`Contents/Resources/agentd-runtime/lib/node_modules/npm`) | 11.16.0 (the version inside Node 24.18.1) | Artistic-2.0 | `licenses/npm-LICENSE.txt` |
+| [Node.js](https://nodejs.org) (`Contents/Resources/agentd-runtime/bin/node`, darwin-arm64 build from nodejs.org) | 24.22.2 (pinned by `agentd/package.json#engines.node`) | MIT. Node's license file also lists the licenses of the components compiled into the binary (V8, OpenSSL, ICU, zlib, and others). | `licenses/node-LICENSE.txt` |
+| [npm](https://github.com/npm/cli) CLI (`Contents/Resources/agentd-runtime/lib/node_modules/npm`) | 11.19.1 (the version inside Node 24.22.2) | Artistic-2.0 | `licenses/npm-LICENSE.txt` |
 
 npm ships its own bundled dependencies under `agentd-runtime/lib/node_modules/npm/node_modules/`. Each keeps its license file in its own folder.
 

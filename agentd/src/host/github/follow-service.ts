@@ -194,6 +194,8 @@ interface CachedStatus {
 
 interface LinkCheck {
   checkedAtMs: number;
+  /** The session's folder as last read, so a client's PR lookup in that folder can find the session. */
+  cwd?: string;
   branch?: string;
   /** When the branch was last looked up on GitHub, and what it had. */
   lookedUpAtMs?: number;
@@ -471,6 +473,7 @@ export class GithubFollowService {
       return;
     }
     if (!info.cwd || !this.isTracked(sessionId)) return;
+    next.cwd = info.cwd;
     const branch = await this.deps.readBranch(info.cwd);
     next.branch = branch;
     this.dropOtherBranchRows(sessionId, branch);
@@ -482,6 +485,29 @@ export class GithubFollowService {
     if (check?.lookedUpAtMs !== undefined && check.branch === branch && nowMs - check.lookedUpAtMs < NO_PR_RECHECK_MS) return;
     next.lookedUpAtMs = nowMs;
     await this.linkBranchPullRequest(sessionId, info.cwd, branch);
+  }
+
+  /**
+   * A client's PR badge lookup (the same `gh pr list` as `linkBranchPullRequest`) found an open pull request on `branch` in `cwd`.
+   * A shown session in that folder is looked at on the next pass instead of its next round, which would otherwise come up to
+   * `LINK_INTERVAL_MS` later, plus `NO_PR_RECHECK_MS` when the branch had no PR the last time it was looked up. Without this the
+   * badge shows the PR minutes before the chip gets its reviews and CI.
+   *
+   * Nothing is looked at again for a PR that is followed already (by any session), one the session unlinked, or a session that
+   * follows an open PR of this branch, so a badge that keeps asking does not keep `gh` busy.
+   */
+  pullRequestSeen(cwd: string, branch: string, ref: PrRef): void {
+    if (!this.watching() || this.deps.store.getFollowed(ref)) return;
+    const followed = this.deps.store.listFollowed();
+    let due = false;
+    for (const [sessionId, check] of this.linkChecks) {
+      if (check.cwd !== cwd || !this.isTracked(sessionId) || this.deps.store.isUnlinked(sessionId, ref)) continue;
+      if (followed.some((record) => record.sessionId === sessionId && record.state === "open" && (record.branch === undefined || record.branch === branch))) continue;
+      const { lookedUpAtMs: _lookedUp, ...rest } = check;
+      this.linkChecks.set(sessionId, { ...rest, checkedAtMs: 0 });
+      due = true;
+    }
+    if (due) this.kick();
   }
 
   /** A branch change makes the old branch's open PR no longer this Pickle's. A merged or closed one keeps its 14 days. */

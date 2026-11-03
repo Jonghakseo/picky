@@ -20,7 +20,7 @@ import { GithubFollowService } from "./github/follow-service.js";
 import { answerAgentGithubRequest } from "./github/agent-requests.js";
 import { handOffFollowUp } from "./github/pr-handoff-message.js";
 import { GithubConnectorError } from "./github/connector-service.js";
-import { findPullRequest, readBranch, resolveRepo } from "./github/repository-lookup.js";
+import { findPullRequest, observingPullRequestAnswers, readBranch, resolveRepo } from "./github/repository-lookup.js";
 import { SessionCommands } from "./session-commands.js";
 import { resolveHostPort } from "./environment.js";
 import { probeDaemonInstance } from "./daemon-probe.js";
@@ -270,7 +270,9 @@ githubFollow = new GithubFollowService({
 githubFollow.start();
 // With no app connected the card never looks at `gh`; the pull requests followed before the Host restarted still need to be watched.
 if (githubFollowStore.listFollowed().length > 0) void github.service.refresh();
-sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, pickleFoldersStore, repository: repositoryWorker, github: github.service, githubFollow, ...(inbox ? { inbox } : {}), ...(alarms ? { alarms } : {}), onClientBootstrapped: (send) => completionRouter.deliverHeldNotices(send), log: logHost });
+// A client's PR badge that finds an open pull request lets the follow service link that Pickle now, not on its next round.
+const clientRepository = observingPullRequestAnswers(repositoryWorker, (cwd, branch, ref) => githubFollow?.pullRequestSeen(cwd, branch, ref));
+sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, pickleFoldersStore, repository: clientRepository, github: github.service, githubFollow, ...(inbox ? { inbox } : {}), ...(alarms ? { alarms } : {}), onClientBootstrapped: (send) => completionRouter.deliverHeldNotices(send), log: logHost });
 // The app's spawn request goes through the lifecycle, so a session that already has a child home is lent before its child starts.
 server = new HostServer({ port: hostPort, token, supervisor: { spawnPickleDaemon: (request) => childLifecycle.spawnForApp(request), releasePickleDaemon: (sessionId, generation) => supervisor.releasePickleDaemon(sessionId, generation), releaseAllPickleDaemons: () => supervisor.releaseAllPickleDaemons(), list: () => supervisor.list() }, ready: adoptionDone, sessions });
 

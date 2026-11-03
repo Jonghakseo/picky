@@ -73,3 +73,46 @@ function githubRepoOfPullRequestUrl(url: string): string | undefined {
   const match = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/\d+/.exec(url);
   return match?.[1];
 }
+
+/**
+ * The runner the clients' repository queries go through, unchanged, except that a PR badge answer naming an open pull request on
+ * github.com is also told to `onOpenPullRequest`: the follow service links the Pickle in that folder now instead of on its next
+ * round. The answer reaches the client exactly as the worker gave it; a part that cannot be read is simply not told.
+ */
+export function observingPullRequestAnswers(
+  runner: RepositoryQueryRunner,
+  onOpenPullRequest: (cwd: string, branch: string, ref: { repo: string; number: number }) => void,
+): RepositoryQueryRunner {
+  return {
+    runRemote: (request, sink) => runner.runRemote(request, sink),
+    start: (request, sink) => {
+      const { query } = request;
+      if (query.kind !== "pullRequest" || request.fingerprintOnly) return runner.start(request, sink);
+      const bodies: string[] = [];
+      return runner.start(request, {
+        failed: () => sink.failed(),
+        part: (part) => {
+          bodies.push(part.body);
+          sink.part(part);
+          if (!part.final) return;
+          const ref = openPullRequestOf(bodies.join(""));
+          if (ref) onOpenPullRequest(request.cwd, query.branch, ref);
+        },
+      });
+    },
+  };
+}
+
+function openPullRequestOf(body: string): { repo: string; number: number } | undefined {
+  let document: RepositoryDocument;
+  try {
+    document = JSON.parse(body) as RepositoryDocument;
+  } catch {
+    return undefined;
+  }
+  if (document.kind !== "pullRequest" || "error" in document || !document.pullRequest) return undefined;
+  const { state, url, number } = document.pullRequest;
+  if (state !== "open" && state !== "draft") return undefined;
+  const repo = githubRepoOfPullRequestUrl(url);
+  return repo === undefined ? undefined : { repo, number };
+}

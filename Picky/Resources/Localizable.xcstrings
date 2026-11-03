@@ -53305,17 +53305,17 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ask Picky or a Pickle to remind you about something later, and it arrives here when it's due."
+            "value" : "Ask %@ or a Pickle to remind you about something later, and it arrives here when it's due."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "나중에 다시 볼 일을 Picky나 Pickle에게 맡기면 정한 때에 여기로 와요."
+            "value" : "나중에 다시 볼 일을 %@ 또는 Pickle에게 맡기면 정한 때에 여기로 와요."
           }
         }
       },
-      "comment" : "Inbox page when it has no items at all. An example request follows."
+      "comment" : "Inbox page when it has no items at all. %@ is the user's name for the main agent (Picky by default). An example request follows."
     },
     "hub.inbox.usage.warning" : {
       "localizations" : {
@@ -56819,17 +56819,17 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ask Picky or a Pickle something like “remind me next Monday,” and it waits here until it arrives."
+            "value" : "Ask %@ or a Pickle something like “remind me next Monday,” and it waits here until it arrives."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Picky나 Pickle에게 ‘다음 주 월요일에 다시 알려줘’처럼 부탁하면 도착 전까지 여기서 기다려요."
+            "value" : "%@ 또는 Pickle에게 ‘다음 주 월요일에 다시 알려줘’처럼 부탁하면 도착 전까지 여기서 기다려요."
           }
         }
       },
-      "comment" : "Under the empty Scheduled tab title. Example requests follow."
+      "comment" : "Under the empty Scheduled tab title. %@ is the user's name for the main agent (Picky by default). 'or'/'또는' avoids a Korean particle that depends on the name. An example request follows."
     },
     "hub.inbox.empty.done.title" : {
       "localizations" : {

@@ -31,6 +31,8 @@ enum PickyHubInboxEmptyKind: Equatable {
 /// Fills the space the list and detail card would take, so switching to an empty tab does not move the layout.
 struct PickyHubInboxEmptyState: View {
     let kind: PickyHubInboxEmptyKind
+    /// The user's name for the main agent, used in the copy that says who to ask.
+    let mainAgentName: String
     /// Opens the next scheduled item in the 예정 tab.
     let onOpenNext: (PickyInboxItemSummary) -> Void
 
@@ -48,7 +50,7 @@ struct PickyHubInboxEmptyState: View {
                 .foregroundColor(PickyHubTheme.Colors.textPrimary)
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
-            Text(messageKey)
+            Text(verbatim: L10n.t(messageKey, mainAgentName))
                 .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
                 .foregroundColor(PickyHubTheme.Colors.textSecondary)
                 .multilineTextAlignment(.center)
@@ -79,7 +81,8 @@ struct PickyHubInboxEmptyState: View {
         }
     }
 
-    private var messageKey: LocalizedStringKey {
+    /// Every message takes the main agent's name as its one argument; most ignore it.
+    private var messageKey: String {
         switch kind {
         case .inbox: "hub.inbox.empty.message"
         case .remainingWithNext: "hub.inbox.empty.remaining.next.message"

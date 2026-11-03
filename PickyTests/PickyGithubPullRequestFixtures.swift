@@ -85,6 +85,35 @@ enum PickyGithubFixtures {
         )
     }
 
+    /// The Host's response styles as the app lists them: the two built-ins (unedited, or `act` edited) and a custom one, in the language
+    /// the app shows. The default is `defaultID`.
+    static func styles(language: PickyGithubStyleLanguage = .ko, defaultID: String = "ask", actEdited: Bool = false) -> [PickyGithubResponseStyle] {
+        let ko = language == .ko
+        let boundary = ko
+            ? "PR을 병합하거나 닫지 말고, force push나 기준 브랜치 변경도 하지 마세요. 리뷰 대화를 해결 처리하지 마세요. 설계 결정이 필요하거나 이 PR 밖의 작업을 요구하면 코드를 바꾸지 말고 사용자에게 물어보세요."
+            : "Never merge the pull request, close it, force-push, or change its base branch. Do not resolve review threads. If a review needs a design decision or asks for work outside this pull request, ask the user instead of changing code."
+        let ask = ko
+            ? "리뷰와 코멘트를 읽은 뒤, 코드를 고치기 전에 ask_user_question으로 어떻게 대응할지 사용자에게 물어보세요. "
+            : "Read it, then ask the user how to respond with ask_user_question before you change any code. "
+        let act = ko
+            ? "이 PR의 리뷰와 CI 범위 안에서 처리하세요. 요청받은 내용을 고치고, 커밋하고, push하고, 고친 대화에는 답글을 남기고, 리뷰를 다시 요청하세요. "
+            : "Handle it inside this pull request's review and CI scope: fix what is asked, commit, push, reply on the threads you fixed, and re-request review. "
+        let actEditedText = ko
+            ? "이 PR의 리뷰와 CI 범위 안에서 처리하세요. 고친 뒤 테스트를 돌리고 push하세요. 병합은 하지 마세요."
+            : "Handle it inside this pull request's review and CI scope. Run the tests after you fix it, then push. Do not merge."
+        let ci = ko
+            ? "실패한 CI 작업의 로그를 gh로 읽고, 원인을 고쳐 커밋하고 push하세요. 리뷰와 코멘트에는 답하지 말고 그 때문에 코드를 바꾸지도 마세요. "
+            : "Read the failing CI job's log with gh, fix the cause, commit, and push. Do not answer reviews or comments, and do not change code because of them. "
+        return [
+            PickyGithubResponseStyle(id: "ask", name: ko ? "물어보고 대응" : "Ask first", instruction: ask + boundary, builtIn: .ask, isDefault: defaultID == "ask"),
+            PickyGithubResponseStyle(
+                id: "act", name: ko ? "알아서 대응" : "Act on its own", instruction: actEdited ? actEditedText : act + boundary, builtIn: .act,
+                isDefault: defaultID == "act", edited: actEdited ? true : nil
+            ),
+            PickyGithubResponseStyle(id: "style-ci", name: ko ? "CI만 고치기" : "Fix CI only", instruction: ci + boundary, builtIn: nil, isDefault: defaultID == "style-ci"),
+        ]
+    }
+
     static func update(
         revision: Int = 1,
         full: Bool = true,

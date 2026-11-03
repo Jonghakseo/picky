@@ -44,6 +44,8 @@ struct PickyHubDependencies {
     var github = PickyGithubConnectorStore(environment: .inert)
     /// The pull requests the Host follows, for the card's list of followed PRs. The default has no connection.
     var githubPullRequests = PickyGithubPullRequestStore(environment: .inert)
+    /// The GitHub response styles, listed and edited on the card. The same store the PR popover reads; the default has no connection.
+    var githubResponseStyles = PickyGithubResponseStyleStore(environment: .inert)
     /// The unsent conversation message. Held here so it survives setup replacing the page.
     let conversationDraft = PickyHubConversationDraftStore()
 

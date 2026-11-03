@@ -16,6 +16,8 @@ struct PickyHubConnectorsSection: View {
     @ObservedObject var model: PickyHubConnectorsViewModel
     /// The GitHub card's state. It sits in the same grid, but the Host keeps it apart from the daemon's connectors.
     @ObservedObject var github: PickyGithubConnectorStore
+    /// The GitHub card's response styles and the editor it opens.
+    @ObservedObject var githubStyles: PickyGithubResponseStyleStore
     /// The pull requests the Host follows, listed on the GitHub card, and how to open the Pickle of a row.
     var githubPullRequests: PickyGithubPullRequestStore?
     var pickleTitle: (String) -> String? = { _ in nil }
@@ -58,7 +60,10 @@ struct PickyHubConnectorsSection: View {
                     onAction: perform,
                     onGmailConfirmation: { isOn in Task { await model.setGmailConfirmation(isOn) } },
                     onExample: onUseExample,
-                    trailing: AnyView(PickyHubGithubCard(store: github, pullRequests: githubPullRequests, pickleTitle: pickleTitle, onOpenPickle: onOpenPickle))
+                    trailing: AnyView(PickyHubGithubCard(
+                        store: github, styles: githubStyles, pullRequests: githubPullRequests, pickleTitle: pickleTitle, onOpenPickle: onOpenPickle,
+                        onEditStyle: presentStyleEditor
+                    ))
                 )
             }
 
@@ -120,6 +125,14 @@ struct PickyHubConnectorsSection: View {
                     Task { await model.connect(.google, googleServices: services) }
                 }
             )
+        }
+    }
+
+    /// The editor of a response style (nil adds one), above the page like the Google dialog.
+    private func presentStyleEditor(_ styleID: String?) {
+        let store = githubStyles
+        modalHost.present(width: 540, accessibilityLabel: L10n.t(styleID == nil ? "hub.github.styles.edit.titleNew" : "hub.github.styles.edit.title")) {
+            PickyHubGithubStyleDialog(store: store, styleID: styleID, onClose: { modalHost.dismiss() })
         }
     }
 
@@ -620,7 +633,7 @@ private struct PickyHubGoogleServiceRow: View {
 }
 
 /// A square check box that keeps the Toggle's VoiceOver and Space-key behavior.
-private struct PickyHubCheckboxToggleStyle: ToggleStyle {
+struct PickyHubCheckboxToggleStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
         Button {
             configuration.isOn.toggle()

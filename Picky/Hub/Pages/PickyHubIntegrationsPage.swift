@@ -33,6 +33,7 @@ struct PickyHubIntegrationsPage: View {
                 PickyHubConnectorsSection(
                     model: connectors,
                     github: dependencies.github,
+                    githubStyles: dependencies.githubResponseStyles,
                     githubPullRequests: dependencies.githubPullRequests,
                     pickleTitle: { id in dependencies.sessionListViewModel.sessions.first { $0.id == id }?.title },
                     onOpenPickle: { dependencies.pickleOpener.open($0) },

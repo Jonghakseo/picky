@@ -52150,6 +52150,454 @@
         }
       }
     },
+    "hub.github.styles.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How to respond"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대응 방식"
+          }
+        }
+      }
+    },
+    "hub.github.styles.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The instruction sent to the Pickle with new activity. Picky adds the PR details."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 활동을 맡길 때 Pickle에게 함께 보내는 지시예요. PR 정보는 Picky가 붙여요."
+          }
+        }
+      }
+    },
+    "hub.github.styles.add": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add response style"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대응 방식 추가"
+          }
+        }
+      }
+    },
+    "hub.github.styles.default": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기본"
+          }
+        }
+      }
+    },
+    "hub.github.styles.row.accessibility": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 편집"
+          }
+        }
+      }
+    },
+    "hub.github.styles.edit.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit response style"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대응 방식 편집"
+          }
+        }
+      }
+    },
+    "hub.github.styles.edit.titleNew": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add response style"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대응 방식 추가"
+          }
+        }
+      }
+    },
+    "hub.github.styles.edit.builtIn": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Built in"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기본 제공"
+          }
+        }
+      }
+    },
+    "hub.github.styles.edit.name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이름"
+          }
+        }
+      }
+    },
+    "hub.github.styles.edit.instruction": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instruction"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지시"
+          }
+        }
+      }
+    },
+    "hub.github.styles.edit.reset": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset to default"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기본값으로 되돌리기"
+          }
+        }
+      }
+    },
+    "hub.github.styles.edit.makeDefault": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use as the default style"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기본 대응 방식으로 쓰기"
+          }
+        }
+      }
+    },
+    "hub.github.styles.edit.makeDefault.locked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is the default now. Choosing another style as the default changes it."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 기본 대응 방식이에요. 다른 방식을 기본으로 정하면 바뀌어요."
+          }
+        }
+      }
+    },
+    "hub.github.styles.edit.delete": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "삭제"
+          }
+        }
+      }
+    },
+    "hub.github.styles.delete.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the “%@” response style?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” 대응 방식을 삭제할까요?"
+          }
+        }
+      }
+    },
+    "hub.github.styles.delete.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PRs that chose it follow the default style."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 방식을 고른 PR은 기본 대응 방식을 따라요."
+          }
+        }
+      }
+    },
+    "hub.github.styles.edit.save": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장"
+          }
+        }
+      }
+    },
+    "hub.github.styles.delete.detail.default": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The default goes back to “%@”, and PRs that chose this style follow it."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기본 대응 방식이 %@ 방식으로 돌아가고, 이 방식을 고른 PR도 그 방식을 따라가요."
+          }
+        }
+      }
+    },
+    "hub.github.styles.preview.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What the Pickle receives"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pickle이 받는 메시지"
+          }
+        }
+      }
+    },
+    "hub.github.styles.preview.example": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Example PR"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예시 PR 기준"
+          }
+        }
+      }
+    },
+    "hub.github.styles.preview.note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review text is not included. The Pickle reads it with gh."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "리뷰 본문은 넣지 않아요. Pickle이 gh로 직접 읽어요."
+          }
+        }
+      }
+    },
+    "hub.github.styles.problem.emptyName": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a name."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이름을 입력해 주세요."
+          }
+        }
+      }
+    },
+    "hub.github.styles.problem.nameTooLong": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names can be up to 40 characters."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이름은 40자까지 쓸 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.github.styles.problem.nameTaken": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A response style with this name already exists."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "같은 이름의 대응 방식이 이미 있어요."
+          }
+        }
+      }
+    },
+    "hub.github.styles.problem.emptyInstruction": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter an instruction."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지시를 입력해 주세요."
+          }
+        }
+      }
+    },
+    "hub.github.styles.problem.instructionTooLong": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instructions can be up to 2,000 characters."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지시는 2,000자까지 쓸 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.github.styles.failure.notFound": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This response style no longer exists. Close this window and check the list."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 대응 방식이 이미 없어졌어요. 창을 닫고 목록을 확인해 주세요."
+          }
+        }
+      }
+    },
+    "hub.github.styles.failure.other": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't handle the request. Try again in a moment."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요."
+          }
+        }
+      }
+    },
     "hub.github.watch.detail": {
       "localizations": {
         "en": {
@@ -54523,13 +54971,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Pickle reads the new activity and fixes it inside this PR. It is told not to merge or close the PR."
+            "value": "Uses the “%@” style."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle이 새 활동을 읽고 이 PR 안에서 고쳐요. 병합·PR 닫기는 하지 않도록 지시해요."
+            "value": "%@ 방식으로 맡겨요."
           }
         }
       }
@@ -55594,70 +56042,6 @@
         }
       }
     },
-    "hud.github.pr.follow.mode.ask": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ask first"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "물어보고 대응"
-          }
-        }
-      }
-    },
-    "hud.github.pr.follow.mode.act": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Act on its own"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "알아서 대응"
-          }
-        }
-      }
-    },
-    "hud.github.pr.follow.mode.ask.detail": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The Pickle reads the review or the failure log and asks how to proceed before it changes anything."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pickle이 리뷰나 실패 기록을 읽고, 고치기 전에 어떻게 할지 물어봐요."
-          }
-        }
-      }
-    },
-    "hud.github.pr.follow.mode.act.detail": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The Pickle fixes it, commits, pushes, and requests review again. It is told not to merge or close the PR."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pickle이 고치고 커밋·push한 뒤 리뷰를 다시 요청해요. 병합·PR 닫기는 하지 않도록 지시해요."
-          }
-        }
-      }
-    },
     "hud.github.pr.follow.watchingOff": {
       "localizations": {
         "en": {
@@ -55670,6 +56054,214 @@
           "stringUnit": {
             "state": "translated",
             "value": "통합에서 PR 따라가기가 꺼져 있어요."
+          }
+        }
+      }
+    },
+    "hud.github.pr.event.handOff.menu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hand over another way"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 방식으로 맡기기"
+          }
+        }
+      }
+    },
+    "hud.github.pr.event.handOff.compose": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write one and hand over…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "직접 써서 맡기기…"
+          }
+        }
+      }
+    },
+    "hud.github.pr.event.compose.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instruction for this time only"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이번에만 보낼 지시"
+          }
+        }
+      }
+    },
+    "hud.github.pr.event.compose.caption": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky adds the PR details."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PR 정보는 Picky가 붙여요."
+          }
+        }
+      }
+    },
+    "hud.github.pr.event.compose.caption.noNote": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky adds the PR details. This PR's added note is not sent."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PR 정보는 Picky가 붙여요. 이 PR에 덧붙인 말은 보내지 않아요."
+          }
+        }
+      }
+    },
+    "hud.github.pr.event.compose.tooLong": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instructions can be up to 2,000 characters."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지시는 2,000자까지 쓸 수 있어요."
+          }
+        }
+      }
+    },
+    "hud.github.pr.event.compose.send": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hand over this time only"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이번만 이렇게 맡기기"
+          }
+        }
+      }
+    },
+    "hud.github.pr.follow.style.defaultSuffix": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (default)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (기본)"
+          }
+        }
+      }
+    },
+    "hud.github.pr.follow.style.edit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "편집"
+          }
+        }
+      }
+    },
+    "hud.github.pr.follow.style.edit.accessibility": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 편집"
+          }
+        }
+      }
+    },
+    "hud.github.pr.follow.note.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add for this PR only"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 PR에만 덧붙일 말"
+          }
+        }
+      }
+    },
+    "hud.github.pr.follow.note.optional": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optional"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택"
+          }
+        }
+      }
+    },
+    "hud.github.pr.follow.note.placeholder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "e.g. also run the e2e tests"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예: e2e 테스트까지 돌려줘"
           }
         }
       }

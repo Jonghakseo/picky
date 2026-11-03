@@ -156,15 +156,38 @@ struct PickyGithubPullRequestStoreTests {
         let store = makeStore(recorder)
         let summary = F.summary(activity: F.activity())
         store.handOff(sessionID: "a", summary: summary)
-        store.setAutoManage(sessionID: "a", summary: summary, on: true, mode: .act)
-        store.setAutoManage(sessionID: "a", summary: summary, on: false, mode: .act)
+        store.setAutoManage(sessionID: "a", summary: summary, on: true, styleID: "act", note: "e2e too")
+        store.setAutoManage(sessionID: "a", summary: summary, on: false, styleID: "act", note: "e2e too")
         store.relink(sessionID: "a", repo: "orbitlab/api", number: 44)
         await store.settleForTesting()
         #expect(recorder.sent.map(\.type) == [.githubHandOff, .githubSetAutoManage, .githubSetAutoManage, .githubRelink])
-        #expect(recorder.sent[1].on == true && recorder.sent[1].styleId == "act")
-        // Turning it off sends no style.
-        #expect(recorder.sent[2].on == false && recorder.sent[2].styleId == nil)
+        #expect(recorder.sent[1].on == true && recorder.sent[1].styleId == "act" && recorder.sent[1].note == "e2e too")
+        // Turning it off sends no style and no note.
+        #expect(recorder.sent[2].on == false && recorder.sent[2].styleId == nil && recorder.sent[2].note == nil)
         #expect(recorder.sent[3].number == 44)
+    }
+
+    @Test func aHandOffNamesTheStyleOrCarriesAOneOffInstructionAndNeverBoth() async {
+        let recorder = Recorder()
+        let store = makeStore(recorder)
+        let summary = F.summary(activity: F.activity())
+        store.handOff(sessionID: "a", summary: summary)
+        store.handOff(sessionID: "a", summary: summary, styleID: "style-ci")
+        store.handOff(sessionID: "a", summary: summary, styleID: "style-ci", instruction: "이번만 e2e까지 돌려 줘")
+        await store.settleForTesting()
+        // Neither: the Host uses the PR's own style, or the default one.
+        #expect(recorder.sent[0].styleId == nil && recorder.sent[0].instruction == nil)
+        #expect(recorder.sent[1].styleId == "style-ci" && recorder.sent[1].instruction == nil)
+        // The user's own words replace any style: the Host refuses a message that names both.
+        #expect(recorder.sent[2].styleId == nil && recorder.sent[2].instruction == "이번만 e2e까지 돌려 줘")
+    }
+
+    @Test func theStyleEditorOfThePopoverOpensIntegrationsWithThatStyleWaiting() {
+        let recorder = Recorder()
+        let store = makeStore(recorder)
+        store.editStyle(styleID: "act")
+        #expect(recorder.integrationsOpened == 1)
+        #expect(store.styles.takeEditorRequest() == .style(id: "act"))
     }
 
     @Test func aRefusedHandOffKeepsTheHostsWordsUntilTheNextTryAndAnAckClearsTheWait() async {

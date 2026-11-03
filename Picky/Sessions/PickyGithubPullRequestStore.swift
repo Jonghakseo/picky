@@ -112,6 +112,8 @@ final class PickyGithubPullRequestStore {
     @ObservationIgnored let unlinkNotices = PassthroughSubject<UnlinkNotice, Never>()
     @ObservationIgnored let relinkFailureNotices = PassthroughSubject<RelinkFailureNotice, Never>()
     @ObservationIgnored private let environment: Environment
+    /// The response styles the popover picks from and the hand-off menu lists. The Hub card edits them through the same store.
+    @ObservationIgnored let styles: PickyGithubResponseStyleStore
     @ObservationIgnored private var models: [String: PickyGithubSessionModel] = [:]
     @ObservationIgnored private var lastRevision = -1
     /// The sessions the app shows, as last asked for. Sent again after a reconnect.
@@ -126,14 +128,20 @@ final class PickyGithubPullRequestStore {
     @ObservationIgnored private var sendTail: Task<Void, Never> = Task {}
     @ObservationIgnored private var observation: Task<Void, Never>?
 
-    init(environment: Environment) {
+    init(environment: Environment, styles: PickyGithubResponseStyleStore? = nil) {
         self.environment = environment
+        self.styles = styles ?? PickyGithubResponseStyleStore(environment: .inert)
     }
 
     /// A store that sends through `client` and follows its events. Subscribe before the connection starts: the Host sends the
     /// whole picture as soon as the app registers.
-    convenience init(client: any PickyAgentClient, log: @escaping (String) -> Void, openIntegrations: @escaping () -> Void = {}) {
-        self.init(environment: .init(send: { [client] in try await client.send($0) }, log: log, openIntegrations: openIntegrations))
+    convenience init(
+        client: any PickyAgentClient,
+        log: @escaping (String) -> Void,
+        openIntegrations: @escaping () -> Void = {},
+        styles: PickyGithubResponseStyleStore? = nil
+    ) {
+        self.init(environment: .init(send: { [client] in try await client.send($0) }, log: log, openIntegrations: openIntegrations), styles: styles)
         let events = client.events
         observation = Task { @MainActor [weak self] in
             for await event in events {
@@ -361,11 +369,15 @@ final class PickyGithubPullRequestStore {
         model(for: sessionID).laterActivityAt = summary.activity?.at
     }
 
-    /// "Pickle에게 맡기기". A Host that could not reach the Pickle says so, and the popover shows its words.
-    func handOff(sessionID: String, summary: PickyGithubPullRequestSummary) {
+    /// "Pickle에게 맡기기". With neither argument the Host uses the PR's own style (or the default one), plus the PR's note. `styleID`
+    /// picks another style from the menu; `instruction` is a one-off text ("직접 써서 맡기기…") that is sent instead of any style, with
+    /// no note. A Host that could not reach the Pickle says so, and the popover shows its words.
+    func handOff(sessionID: String, summary: PickyGithubPullRequestSummary, styleID: String? = nil, instruction: String? = nil) {
         let model = self.model(for: sessionID)
         model.handOffFailure = nil
-        let command = PickyCommandEnvelope.githubHandOff(sessionId: sessionID, repo: summary.repo, number: summary.number)
+        let command = PickyCommandEnvelope.githubHandOff(
+            sessionId: sessionID, repo: summary.repo, number: summary.number, styleId: instruction == nil ? styleID : nil, instruction: instruction
+        )
         pendingHandOffs[command.id] = sessionID
         send(command, label: "hand off", onFailure: { [weak self] in
             self?.pendingHandOffs.removeValue(forKey: command.id)
@@ -373,9 +385,19 @@ final class PickyGithubPullRequestStore {
         })
     }
 
-    /// "이 PR 자동관리" and its response mode; also "다시 켜기" after the safety net paused it.
-    func setAutoManage(sessionID: String, summary: PickyGithubPullRequestSummary, on: Bool, mode: PickyGithubResponseMode) {
-        send(.githubSetAutoManage(sessionId: sessionID, repo: summary.repo, number: summary.number, on: on, styleId: on ? mode.rawValue : nil), label: "auto manage")
+    /// "이 PR 자동관리", the style it hands over with, and the PR's own note; also "다시 켜기" after the safety net paused it. A nil
+    /// `styleID` or `note` leaves it as it was, an empty `note` clears it.
+    func setAutoManage(sessionID: String, summary: PickyGithubPullRequestSummary, on: Bool, styleID: String? = nil, note: String? = nil) {
+        send(
+            .githubSetAutoManage(sessionId: sessionID, repo: summary.repo, number: summary.number, on: on, styleId: on ? styleID : nil, note: on ? note : nil),
+            label: "auto manage"
+        )
+    }
+
+    /// The popover's "편집" beside the chosen style: Hub > Integrations opens with that style's editor.
+    func editStyle(styleID: String) {
+        styles.requestEditor(.style(id: styleID))
+        environment.openIntegrations()
     }
 
     /// "PR과의 연결 끊기". Nothing changes on GitHub, so there is no question; the undo toast is the way back.

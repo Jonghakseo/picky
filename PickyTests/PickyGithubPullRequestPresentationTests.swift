@@ -23,11 +23,12 @@ struct PickyGithubPullRequestPresentationTests {
         requestedAgain: Set<String> = [],
         laterAt: Date? = nil,
         handOffFailure: String? = nil,
-        watching: Bool = true
+        watching: Bool = true,
+        styles: [PickyGithubResponseStyle] = []
     ) -> PickyGithubPopoverPresentation {
         PickyGithubPopoverPresentation.make(summary, inputs: .init(
             detail: detail, action: action, requestedAgain: requestedAgain, laterActivityAt: laterAt, handOffFailure: handOffFailure,
-            watching: watching, now: F.now
+            watching: watching, styles: styles, now: F.now
         ))
     }
 
@@ -141,10 +142,7 @@ struct PickyGithubPullRequestPresentationTests {
             let summary = F.summary(state: state, autoManage: true, activity: F.activity(.comment, reviews: 0, comments: 1, handling: .none))
             #expect(popover(summary).event?.mode == .manual)
             #expect(popover(summary).canHandOff)
-            // "고쳐요" speaks of this PR as open: no such line under a finished one.
-            #expect(popover(summary).event?.showsHandOffCaption == false)
         }
-        #expect(popover(F.summary(activity: F.activity())).event?.showsHandOffCaption == true)
     }
 
     @Test func theBoxIsHiddenWhileTheCardsSwitchIsOffAndShrinksToOneLineAfterLater() {
@@ -444,6 +442,30 @@ struct PickyGithubPullRequestPresentationTests {
         let until = F.now.addingTimeInterval(14 * 86_400)
         #expect(popover(F.summary(state: .merged, followUntil: until)).follow.lock == .finished(until: until, merged: true))
         #expect(popover(F.summary(state: .closed)).follow.lock == .finished(until: nil, merged: false))
+    }
+
+    @Test func theStylesAreListedWithTheDefaultMarkedAndThePullRequestsOwnChosen() {
+        let styles = [
+            PickyGithubResponseStyle(id: "ask", name: "물어보고 대응", instruction: "리뷰를 읽고\n물어보세요.", builtIn: .ask, isDefault: true),
+            PickyGithubResponseStyle(id: "style-ci", name: "CI만 고치기", instruction: "CI를 고치세요.", builtIn: nil, isDefault: false),
+        ]
+        let presentation = popover(F.summary(autoManage: true, responseStyleId: "style-ci", responseStyleName: "CI만 고치기"), styles: styles)
+        #expect(presentation.styleChoices.map(\.id) == ["ask", "style-ci"])
+        #expect(presentation.styleChoices.map(\.isDefault) == [true, false])
+        #expect(presentation.chosenStyle.id == "style-ci" && presentation.chosenStyle.instruction == "CI를 고치세요.")
+        // The one-line preview under the picker never breaks the line.
+        #expect(presentation.styleChoices[0].preview == "리뷰를 읽고 물어보세요.")
+    }
+
+    @Test func beforeTheHostSendsItsListThePullRequestsOwnStyleStillHasAName() {
+        let presentation = popover(F.summary(responseStyleId: "act", responseStyleName: "알아서 대응"))
+        #expect(presentation.styleChoices.count == 1)
+        #expect(presentation.chosenStyle.id == "act" && presentation.chosenStyle.name == "알아서 대응" && presentation.chosenStyle.preview.isEmpty)
+    }
+
+    @Test func theNoteOfThePullRequestIsWhatTheFieldStartsWith() {
+        #expect(popover(F.summary(autoManage: true, note: "e2e도 돌려줘")).follow.note == "e2e도 돌려줘")
+        #expect(popover(F.summary(autoManage: true)).follow.note.isEmpty)
     }
 
     @Test func thePauseShowsOnlyWhereAutoManagementWasOn() {

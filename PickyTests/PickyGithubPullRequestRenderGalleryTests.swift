@@ -55,11 +55,16 @@ struct PickyGithubPullRequestRenderGalleryTests {
         var screenVisibleHeight: CGFloat?
         /// Also drawn in English (the longest labels).
         var alsoEnglish = false
+        /// The Host's response styles; nil is the standard list (the two built-ins and one of the user's own) in the scene's language.
+        var styles: [PickyGithubResponseStyle]?
+        /// "직접 써서 맡기기…" is open. `composeText` replaces what it starts with, the style's own instruction.
+        var composing = false
+        var composeText: String?
 
-        var presentation: PickyGithubPopoverPresentation {
+        func presentation(language: Language) -> PickyGithubPopoverPresentation {
             PickyGithubPopoverPresentation.make(summary, inputs: .init(
                 detail: detail, action: action, requestedAgain: requestedAgain, laterActivityAt: laterAt,
-                handOffFailure: handOffFailure, watching: watching, now: F.now
+                handOffFailure: handOffFailure, watching: watching, styles: styles ?? F.styles(language: language.styleLanguage), now: F.now
             ))
         }
     }
@@ -67,6 +72,7 @@ struct PickyGithubPullRequestRenderGalleryTests {
     private enum Language: String {
         case ko, en
 
+        var styleLanguage: PickyGithubStyleLanguage { self == .ko ? .ko : .en }
         var choice: PickyLanguage { self == .ko ? .korean : .english }
         var locale: Locale { Locale(identifier: self == .ko ? "ko_KR" : "en_US") }
     }
@@ -90,7 +96,7 @@ struct PickyGithubPullRequestRenderGalleryTests {
                         written.append(chipName)
                     }
                     for scene in popoverScenes() where language == .ko || scene.alsoEnglish {
-                        let png = try render(popoverView(scene), appearance: appearance, language: language, fontScale: scene.fontScale, settles: scene.screenVisibleHeight != nil)
+                        let png = try render(popoverView(scene, language: language), appearance: appearance, language: language, fontScale: scene.fontScale, settles: scene.screenVisibleHeight != nil)
                         let name = "popover-\(scene.name)-\(appearance.rawValue)-\(language.rawValue).png"
                         try png.write(to: output.appendingPathComponent(name), options: .atomic)
                         written.append(name)
@@ -167,11 +173,11 @@ struct PickyGithubPullRequestRenderGalleryTests {
             unresolved: 2, threadsTotal: 9, ci: F.ci(.running, total: 12, passed: 11, running: 1), mergeState: .blocked
         )
         let reviewersNow = [F.reviewer("kim-reviewer", .approved), F.reviewer("lee-lead", .changesRequested)]
-        func event(handling: PickyGithubActivity.Handling, autoManage: Bool, styleId: String = "ask") -> PickyGithubPullRequestSummary {
+        func event(handling: PickyGithubActivity.Handling, autoManage: Bool, styleId: String = "ask", styleName: String? = nil, note: String? = nil) -> PickyGithubPullRequestSummary {
             F.summary(
                 reviewDecision: .changesRequested, reviewers: reviewersNow, requestedReviewers: ["park-qa"], unresolved: 4, threadsTotal: 9,
-                ci: failingCI, mergeState: .blocked, autoManage: autoManage, responseStyleId: styleId,
-                activity: F.activity(.review, reviews: 1, comments: 3, handling: handling)
+                ci: failingCI, mergeState: .blocked, autoManage: autoManage, responseStyleId: styleId, responseStyleName: styleName ?? "Ask first", note: note,
+                activity: F.activity(.review, reviews: 1, comments: 3, handling: handling, styleName: handling == .handed ? styleName : nil)
             )
         }
         let autoMergeOn = F.summary(
@@ -199,6 +205,23 @@ struct PickyGithubPullRequestRenderGalleryTests {
             PopoverScene(name: "12-blocked-130", summary: blocked, detail: blockedDetail(blocked), fontScale: 1.3, alsoEnglish: true),
             PopoverScene(name: "12b-blocked-scroll", summary: blocked, detail: blockedDetail(blocked), scrollMaxHeight: 260),
             PopoverScene(name: "13-requested", summary: waiting, requestedAgain: ["kim-reviewer", "lee-lead"]),
+            // Auto-management on: the style picker (a native pop-up, drawn closed), the chosen style's instruction, and the PR's own note.
+            PopoverScene(name: "11-follow-style", summary: F.summary(
+                reviewDecision: .reviewRequired, reviewers: reviewers, requestedReviewers: ["park-qa"], unresolved: 2, threadsTotal: 9,
+                ci: F.ci(.running, total: 12, passed: 11, running: 1), mergeState: .blocked, autoManage: true
+            ), alsoEnglish: true),
+            PopoverScene(name: "11-follow-style-130", summary: F.summary(
+                reviewDecision: .reviewRequired, requestedReviewers: ["park-qa"], ci: F.ci(.running, total: 12, passed: 11, running: 1),
+                mergeState: .blocked, autoManage: true
+            ), fontScale: 1.3, alsoEnglish: true),
+            PopoverScene(name: "11b-follow-custom-note", summary: F.summary(
+                reviewDecision: .reviewRequired, requestedReviewers: ["park-qa"], ci: F.ci(.running, total: 12, passed: 11, running: 1),
+                mergeState: .blocked, autoManage: true, responseStyleId: "style-ci", responseStyleName: "CI만 고치기", note: "e2e 테스트까지 돌려줘"
+            )),
+            PopoverScene(name: "11c-follow-paused", summary: F.summary(
+                reviewDecision: .reviewRequired, requestedReviewers: ["park-qa"], ci: F.ci(.running, total: 12, passed: 11, running: 1),
+                mergeState: .blocked, autoManage: true, autoManagePaused: true
+            )),
             PopoverScene(name: "13b-auto-merge-on", summary: autoMergeOn),
             PopoverScene(name: "13b-auto-merge-on-130", summary: autoMergeOn, fontScale: 1.3, alsoEnglish: true),
             // The screen's height decides the scrolling part: the parts that do not scroll (header, box, footer) are measured at 130%.
@@ -206,13 +229,27 @@ struct PickyGithubPullRequestRenderGalleryTests {
                 name: "12c-scroll-cap-event-130", summary: event(handling: .none, autoManage: false), detail: blockedDetail(event(handling: .none, autoManage: false)),
                 fontScale: 1.3, screenVisibleHeight: 760
             ),
-            PopoverScene(name: "14-event-off", summary: event(handling: .none, autoManage: false)),
-            PopoverScene(name: "14b-event-later", summary: event(handling: .none, autoManage: false), laterAt: F.activity().at),
+            // The hand-over is a split button; its menu is native and does not render. The caption says which style it uses.
+            PopoverScene(name: "14-event-off", summary: event(handling: .none, autoManage: false), alsoEnglish: true),
+            PopoverScene(name: "14-event-off-130", summary: event(handling: .none, autoManage: false), fontScale: 1.3, alsoEnglish: true),
+            PopoverScene(name: "14b-event-later", summary: event(handling: .none, autoManage: false), laterAt: F.activity().at, alsoEnglish: true),
+            PopoverScene(name: "14e-event-chosen-style", summary: event(handling: .none, autoManage: false, styleId: "style-ci")),
+            // "직접 써서 맡기기…": the box holds a field that starts with the style's own instruction, and one primary button.
+            PopoverScene(name: "14f-compose", summary: event(handling: .none, autoManage: false), alsoEnglish: true, composing: true),
+            PopoverScene(name: "14f-compose-130", summary: event(handling: .none, autoManage: false), fontScale: 1.3, composing: true),
+            PopoverScene(name: "14g-compose-after-later", summary: event(handling: .none, autoManage: false), laterAt: F.activity().at, composing: true),
+            PopoverScene(
+                name: "14h-compose-note-too-long", summary: event(handling: .none, autoManage: false, note: "e2e 테스트까지 돌려줘"),
+                composing: true, composeText: String(repeating: "가", count: 2_001)
+            ),
+            PopoverScene(name: "14i-compose-note", summary: event(handling: .none, autoManage: false, note: "e2e 테스트까지 돌려줘"), composing: true, composeText: "이번에는 CI 로그만 보고 lint를 고쳐 줘."),
             PopoverScene(name: "14c-event-hand-off-refused", summary: event(handling: .none, autoManage: false), handOffFailure: "The Pickle could not be reached: the Pickle's session did not answer."),
             // The Pickle took the activity (or the user opened it on GitHub) while the hand-off failed: the failure has a box of its own.
             PopoverScene(name: "14d-hand-off-refused-no-activity", summary: ready, handOffFailure: "The Pickle could not be reached: the Pickle's session did not answer."),
             PopoverScene(name: "15-event-ask", summary: event(handling: .asking, autoManage: true)),
             PopoverScene(name: "16-event-act", summary: event(handling: .acting, autoManage: true, styleId: "act")),
+            // Any other style than the two built-ins as written is named: "asking" and "acting" would not be true of it.
+            PopoverScene(name: "16c-event-handed", summary: event(handling: .handed, autoManage: true, styleId: "style-ci", styleName: "CI만 고치기"), alsoEnglish: true),
             PopoverScene(name: "16b-ci-stopped", summary: F.summary(
                 ci: F.ci(.failing, total: 12, passed: 11, failing: 1), mergeState: .blocked, autoManage: true, autoManagePaused: true,
                 activity: F.activity(.ci, actor: nil, reviews: 0, ciFailures: 1, failingJob: "lint", ciAttempts: 5)
@@ -234,7 +271,7 @@ struct PickyGithubPullRequestRenderGalleryTests {
             PopoverScene(name: "22-merged", summary: F.summary(
                 number: 801, title: "독 레이아웃 이동 기준 정리", state: .merged, reviewDecision: .approved, ci: F.ci(.passing, total: 9, passed: 9),
                 followUntil: F.now.addingTimeInterval(14 * 86_400)
-            )),
+            ), alsoEnglish: true),
             // A comment arrived after the merge: it is the user's to hand over, never "곧 알려요".
             PopoverScene(name: "22b-merged-activity", summary: F.summary(
                 number: 801, title: "독 레이아웃 이동 기준 정리", state: .merged, reviewDecision: .approved, ci: F.ci(.passing, total: 9, passed: 9),
@@ -246,6 +283,10 @@ struct PickyGithubPullRequestRenderGalleryTests {
                 number: 801, title: "독 레이아웃 이동 기준 정리", state: .merged, reviewDecision: .approved, ci: F.ci(.passing, total: 9, passed: 9),
                 followUntil: F.now.addingTimeInterval(14 * 86_400)
             ), action: .notice(.merge, message: "The head branch is in a fork.")),
+            // Merged or closed: no switch and no picker, one plain line where the section was.
+            PopoverScene(name: "22d-closed", summary: F.summary(
+                number: 790, title: "Remote 페어링 문구 다듬기", state: .closed, ci: F.ci(.failing, total: 5, passed: 4, failing: 1), followUntil: F.now.addingTimeInterval(14 * 86_400)
+            ), alsoEnglish: true),
             PopoverScene(name: "23-unreadable", summary: F.summary(
                 number: 809, title: "우편함 첨부 보관 위치 변경", reviewDecision: .changesRequested, unresolved: 2, threadsTotal: 3,
                 ci: F.ci(.failing, total: 12, passed: 11, failing: 1), mergeState: .blocked, autoManage: true, unreadable: true
@@ -253,9 +294,11 @@ struct PickyGithubPullRequestRenderGalleryTests {
         ]
     }
 
-    private func popoverView(_ scene: PopoverScene) -> some View {
-        PickyGithubPopoverContent(
-            summary: scene.summary, presentation: scene.presentation, initialConfirm: scene.confirm,
+    private func popoverView(_ scene: PopoverScene, language: Language) -> some View {
+        let presentation = scene.presentation(language: language)
+        return PickyGithubPopoverContent(
+            summary: scene.summary, presentation: presentation, initialConfirm: scene.confirm,
+            initialCompose: scene.composing ? (scene.composeText ?? presentation.chosenStyle.instruction) : nil,
             screenVisibleHeight: scene.screenVisibleHeight, scrollMaxHeight: scene.screenVisibleHeight == nil ? scene.scrollMaxHeight : nil
         )
             .background(RoundedRectangle(cornerRadius: DS.CornerRadius.surface, style: .continuous).fill(DS.Colors.surface2))

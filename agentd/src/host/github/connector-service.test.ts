@@ -22,11 +22,19 @@ interface Harness {
   install: { calls: number; progress: (progress: GhInstallProgress) => void; finish: (tool?: GhTool) => void; fail: (error: Error) => void };
   login: { purposes: LoginPurpose[]; prompt: (code: string) => void; end: (outcome: GhLoginOutcome) => void; cancelled: number };
   last: () => GithubConnectorSnapshot;
+  /** The next status read takes the login as it is now and answers only when the returned function is called. */
+  holdAuth: () => () => void;
 }
 
 /** Every outside effect is a fake the test drives: `gh` lookup, the status, the download, the login, the clock. */
 function harness(initial: { tool?: GhTool; auth?: GhAuthReading } = {}): Harness {
   const store = new MemoryGithubWatchStore();
+  let held: Promise<void> | undefined;
+  const holdAuth = (): (() => void) => {
+    let release: () => void = () => {};
+    held = new Promise((resolve) => { release = () => { held = undefined; resolve(); }; });
+    return release;
+  };
   const world = { tool: initial.tool, auth: initial.auth ?? connected, throttle: { mode: "normal" } as Throttle };
   let progress: (progress: GhInstallProgress) => void = () => {};
   let finishInstall: () => void = () => {};
@@ -38,7 +46,11 @@ function harness(initial: { tool?: GhTool; auth?: GhAuthReading } = {}): Harness
   const deps: GithubConnectorDeps = {
     store,
     locate: async () => world.tool,
-    readAuth: async () => world.auth,
+    readAuth: async () => {
+      const reading = world.auth;
+      await held;
+      return reading;
+    },
     installer: {
       pinnedVersion: PINNED,
       install: ({ signal, onProgress }) =>
@@ -63,7 +75,7 @@ function harness(initial: { tool?: GhTool; auth?: GhAuthReading } = {}): Harness
   const service = new GithubConnectorService(deps);
   const seen: GithubConnectorSnapshot[] = [];
   const client: GithubConnectorClient = { sendGithubConnector: (snapshot) => seen.push(snapshot) };
-  return { service, store, seen, client, world, install, login, last: () => seen.at(-1) as GithubConnectorSnapshot };
+  return { service, store, seen, client, world, install, login, last: () => seen.at(-1) as GithubConnectorSnapshot, holdAuth };
 }
 
 // Everything is faked and resolves in microtasks, so a fixed number of turns is deterministic here (no timer or I/O is involved).
@@ -156,6 +168,21 @@ describe("the card state", () => {
     await vi.advanceTimersByTimeAsync(60 * 60_000 + 100);
     expect(h.last().accountChanged).toBeUndefined();
     expect(h.last().login).toBe("monalisa");
+  });
+});
+
+describe("looking again", () => {
+  it("answers a refresh asked while a look runs with a look that started after it", async () => {
+    // A login finished while the earlier look had already read "signed out": joining that look would leave the card signed out.
+    const h = harness({ tool: brew, auth: { kind: "signedOut" } });
+    const release = h.holdAuth();
+    h.service.attach(h.client);
+    await flushPromises();
+    h.world.auth = connected;
+    const refreshed = h.service.refresh();
+    release();
+    await refreshed;
+    expect(h.last()).toMatchObject({ state: "connected", login: "octocat" });
   });
 });
 

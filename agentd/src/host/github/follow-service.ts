@@ -181,6 +181,11 @@ const MISSING_STRIKES = 2;
 const RESEND_UNCHANGED_MS = 60_000;
 /** The watch looks at the active `gh` login this often at most (docs/github-connector-plan.md 4.5); the card's own refresh looks at it too. */
 const ACCOUNT_RECHECK_MS = 15 * 60_000;
+/**
+ * While `gh` is not usable the loop looks at it again by itself, first after this long and then twice as long each time, up to
+ * `ACCOUNT_RECHECK_MS`. One failed look (a network blip) would otherwise leave every PR unwatched until the user opens the card.
+ */
+const INACTIVE_RECHECK_FIRST_MS = 60_000;
 
 interface CachedStatus {
   status: PullRequestStatus;
@@ -220,6 +225,8 @@ export class GithubFollowService {
   private lastWatching = true;
   private lastLogin: string | undefined;
   private lastAccountCheckMs = 0;
+  private inactiveRecheckAtMs: number | undefined;
+  private inactiveRecheckGapMs = INACTIVE_RECHECK_FIRST_MS;
   private unsubscribe: (() => void) | undefined;
   private stopped = true;
 
@@ -326,6 +333,27 @@ export class GithubFollowService {
     await this.deps.connector.refresh().catch((error: unknown) => this.log("github account recheck failed", { error: message(error) }));
   }
 
+  /** `gh` is not usable: looks at it again on a growing gap while there is something to watch (see `INACTIVE_RECHECK_FIRST_MS`). */
+  private async recheckWhileInactive(): Promise<void> {
+    if (!this.deps.connector.refresh) return;
+    const state = this.deps.connector.snapshot().state;
+    // The first look, a download, and a login each end with a look of their own.
+    if (state === "checking" || state === "installing" || state === "signingIn") return;
+    if (this.sessionsToLook().size === 0) return;
+    const nowMs = this.now();
+    this.inactiveRecheckAtMs ??= nowMs + this.inactiveRecheckGapMs;
+    if (nowMs < this.inactiveRecheckAtMs) {
+      this.wakeAt(this.inactiveRecheckAtMs);
+      return;
+    }
+    this.inactiveRecheckGapMs = Math.min(this.inactiveRecheckGapMs * 2, ACCOUNT_RECHECK_MS);
+    this.inactiveRecheckAtMs = nowMs + this.inactiveRecheckGapMs;
+    this.wakeAt(this.inactiveRecheckAtMs);
+    // This look also stands for the account recheck, so the first pass after it works does not look again at once.
+    this.lastAccountCheckMs = nowMs;
+    await this.deps.connector.refresh().catch((error: unknown) => this.log("github recheck while not connected failed", { error: message(error) }));
+  }
+
   private watching(): boolean {
     return this.deps.watchStore.read().enabled;
   }
@@ -367,6 +395,8 @@ export class GithubFollowService {
     this.wakeAtMs = undefined;
     try {
       if (this.active()) {
+        this.inactiveRecheckAtMs = undefined;
+        this.inactiveRecheckGapMs = INACTIVE_RECHECK_FIRST_MS;
         this.forgetIdleSessions();
         await this.recheckAccount();
         const throttle = this.deps.queue.throttle();
@@ -381,6 +411,8 @@ export class GithubFollowService {
         }
         await this.settlePass();
         await this.handOffPass();
+      } else {
+        await this.recheckWhileInactive();
       }
     } catch (error) {
       this.log("github follow pass failed", { error: message(error) });
@@ -821,9 +853,8 @@ export class GithubFollowService {
     this.flush();
   }
 
-  /** "다시 연결": the PR is followed again by this session. */
+  /** "다시 연결": the PR is followed again by this session. The unlinked row stays until that worked, so a refusal keeps it. */
   async relink(sessionId: string, ref: PrRef): Promise<void> {
-    this.deps.store.removeUnlinked(sessionId, ref);
     await this.follow(sessionId, { ...ref }, false);
   }
 
@@ -1045,7 +1076,6 @@ export class GithubFollowService {
       repo = info?.cwd ? await this.deps.resolveRepo(info.cwd) : undefined;
       if (repo === undefined) throw new GithubConnectorError("githubInvalid", "Give the repository as owner/name: the Pickle's folder does not name a GitHub repository.");
     }
-    this.deps.store.removeUnlinked(sessionId, { repo, number: request.number });
     return this.follow(sessionId, { repo, number: request.number }, request.move === true);
   }
 
@@ -1058,16 +1088,10 @@ export class GithubFollowService {
   }
 
   private async follow(sessionId: string, ref: PrRef, move: boolean): Promise<FollowedPullRequest> {
-    if (!this.active()) throw new GithubConnectorError("githubNotSignedIn", "GitHub is not connected. Ask the user to connect it in Hub > Integrations.");
+    await this.ensureConnected();
     if (!splitRepo(ref.repo)) throw new GithubConnectorError("githubInvalid", "The repository must be owner/name.");
-    const existing = this.deps.store.getFollowed(ref);
-    if (existing?.sessionId === sessionId) {
-      const cached = this.statuses.get(prKey(existing))?.status;
-      return { repo: existing.repo, number: existing.number, url: cached?.url ?? `https://github.com/${existing.repo}/pull/${existing.number}`, title: cached?.title ?? "", state: existing.state, alreadyFollowing: true };
-    }
-    if (existing && !move) {
-      throw new GithubConnectorError("githubFollowedElsewhere", `Another Pickle (${existing.sessionId}) watches ${ref.repo}#${ref.number}. Ask the user whether to move it here, then call pr_follow again with move: true.`);
-    }
+    const before = this.ownerCheck(sessionId, ref, move);
+    if (before.kind === "already") return before.result;
     const nowMs = this.now();
     const probe = newFollowedRecord({ repo: ref.repo, number: ref.number, sessionId, origin: "manual", nowMs });
     // Read it first: a number that names nothing, or a PR this account cannot see, is told now.
@@ -1082,6 +1106,10 @@ export class GithubFollowService {
     const { statuses } = parseStatusBatch(read.data ?? undefined, aliases);
     const status = statuses.get(prKey(probe));
     if (!status) throw new GithubConnectorError("githubNotFound", `${ref.repo}#${ref.number} was not found, or this GitHub account cannot see it.`);
+    // Another Pickle may have linked it while GitHub answered: the owner is looked at again, so only `move` takes it.
+    const after = this.ownerCheck(sessionId, ref, move);
+    if (after.kind === "already") return after.result;
+    const existing = after.existing;
     if (existing) {
       this.deps.store.removeFollowed(existing);
       this.forgetPullRequest(existing);
@@ -1089,11 +1117,49 @@ export class GithubFollowService {
     }
     const record = { ...probe, repo: status.repo, state: status.state, ...(status.state === "open" ? {} : { followUntilMs: nowMs + 14 * 24 * 3_600_000 }) };
     this.deps.store.saveFollowed(record);
+    this.forgetUnlinked(sessionId, ref, status.repo);
     await this.applyStatus(record, status, cadence);
     this.dirty.add(sessionId);
     this.flush();
     this.kick();
     return { repo: status.repo, number: status.number, url: status.url, title: status.title, state: status.state, alreadyFollowing: false, ...(existing ? { movedFrom: existing.sessionId } : {}) };
+  }
+
+  /**
+   * Refuses a follow while `gh` is not usable. A stored "not connected" may be old (the look that set it failed once, or `gh` was
+   * fixed outside Picky), so it looks at `gh` once more before it says so. A running login or download is told as busy.
+   */
+  private async ensureConnected(): Promise<void> {
+    if (this.active()) return;
+    const state = this.deps.connector.snapshot().state;
+    if (state === "signingIn" || state === "installing") {
+      throw new GithubConnectorError("githubBusy", "GitHub sign-in or the gh download is still running in Hub > Integrations. Try again when it finishes.");
+    }
+    await this.deps.connector.refresh?.().catch((error: unknown) => this.log("github look before follow failed", { error: message(error) }));
+    if (!this.active()) throw new GithubConnectorError("githubNotSignedIn", "GitHub is not connected. Ask the user to connect it in Hub > Integrations.");
+  }
+
+  /** Who follows the PR now: this session (nothing to do), another one (refused without `move`), or nobody. */
+  private ownerCheck(sessionId: string, ref: PrRef, move: boolean): { kind: "already"; result: FollowedPullRequest } | { kind: "free"; existing: FollowedPrRecord | undefined } {
+    const existing = this.deps.store.getFollowed(ref);
+    if (existing?.sessionId === sessionId) {
+      if (this.forgetUnlinked(sessionId, ref, existing.repo)) this.flush();
+      const cached = this.statuses.get(prKey(existing))?.status;
+      return { kind: "already", result: { repo: existing.repo, number: existing.number, url: cached?.url ?? `https://github.com/${existing.repo}/pull/${existing.number}`, title: cached?.title ?? "", state: existing.state, alreadyFollowing: true } };
+    }
+    if (existing && !move) {
+      throw new GithubConnectorError("githubFollowedElsewhere", `Another Pickle (${existing.sessionId}) watches ${ref.repo}#${ref.number}. Ask the user whether to move it here, then call pr_follow again with move: true.`);
+    }
+    return { kind: "free", existing };
+  }
+
+  /** The session follows the PR now, so its "unlinked" row goes (under the name asked for and the one GitHub gave). True when one went. */
+  private forgetUnlinked(sessionId: string, ref: PrRef, repo: string): boolean {
+    const refs = repo === ref.repo ? [ref] : [ref, { repo, number: ref.number }];
+    if (!refs.some((entry) => this.deps.store.isUnlinked(sessionId, entry))) return false;
+    for (const entry of refs) this.deps.store.removeUnlinked(sessionId, entry);
+    this.dirty.add(sessionId);
+    return true;
   }
 
   // MARK: Sending

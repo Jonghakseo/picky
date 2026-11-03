@@ -70,6 +70,7 @@ export class GithubConnectorService {
   private tool: GhTool | undefined;
   private auth: GhAuthReading | undefined;
   private refreshing: Promise<void> | undefined;
+  private refreshingAgain: Promise<void> | undefined;
   private installing: { progress: GhInstallProgress; abort: AbortController } | undefined;
   private installFailure: Failure | undefined;
   private lastProgressEmitMs = 0;
@@ -195,12 +196,22 @@ export class GithubConnectorService {
 
   // MARK: Looking at gh
 
-  /** Finds `gh` and reads its login. Calls made while one is running share it. */
+  /**
+   * Finds `gh` and reads its login. A call made while a look is running waits for one more look that starts after it, because the
+   * running one may have read `gh` before a login or an install that the caller just finished. Calls made meanwhile share that look.
+   */
   refresh(): Promise<void> {
-    this.refreshing ??= this.look().finally(() => {
-      this.refreshing = undefined;
+    if (!this.refreshing) {
+      this.refreshing = this.look().finally(() => {
+        this.refreshing = undefined;
+      });
+      return this.refreshing;
+    }
+    this.refreshingAgain ??= this.refreshing.then(() => {
+      this.refreshingAgain = undefined;
+      return this.refresh();
     });
-    return this.refreshing;
+    return this.refreshingAgain;
   }
 
   private async look(): Promise<void> {

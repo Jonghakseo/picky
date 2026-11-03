@@ -46,15 +46,15 @@ describe("pr_follow and pr_unfollow", () => {
     const [follow] = createPickyGithubTools(access, "s-pay");
     const text = await run(follow!, { pr: "https://github.com/orbitlab/picky/pull/812" });
     expect(access.calls).toEqual([["follow", "s-pay", { repo: "orbitlab/picky", number: 812 }]]);
-    expect(text).toContain('Now following orbitlab/picky#812 ("Follow PRs")');
+    expect(text).toContain('Now watching orbitlab/picky#812 ("Follow PRs")');
     expect(text).toContain("Auto-management is off unless the user turns it on");
   });
 
-  it("pass move only when the agent says so, and say when the Pickle already follows or the PR was moved", async () => {
+  it("pass move only when the agent says so, and say when the Pickle already watches or the PR was moved", async () => {
     const access = new FakeAccess();
     const [follow] = createPickyGithubTools(access, "s1");
     access.result = { repo: "o/r", number: 7, alreadyFollowing: true };
-    expect(await run(follow!, { pr: "o/r#7" })).toBe("This Pickle already follows o/r#7.");
+    expect(await run(follow!, { pr: "o/r#7" })).toBe("This Pickle already watches o/r#7.");
     access.result = { repo: "o/r", number: 7, alreadyFollowing: false, movedFrom: "s0" };
     expect(await run(follow!, { pr: "o/r#7", move: true })).toContain("moved from another Pickle (s0)");
     expect(access.calls.map((call) => call[2])).toEqual([{ repo: "o/r", number: 7 }, { repo: "o/r", number: 7, move: true }]);

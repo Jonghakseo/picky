@@ -221,7 +221,7 @@ completionLinks = new CompletionLinks({
   // Agents' mailbox tools: their daemon names the session, so the post needs no further proof.
   ...(mailbox ? { inbox: (sessionId: string, operation: InboxAgentOperation) => answerAgentInboxRequest(mailbox, sessionId, operation) } : {}),
   // Pickles' pull request tools (`pr_follow`, `pr_unfollow`), answered by the Host's follow.
-  github: (sessionId, operation) => (githubFollow ? answerAgentGithubRequest(githubFollow, sessionId, operation) : Promise.reject(new GithubConnectorError("githubUnavailable", "Following pull requests is not available yet."))),
+  github: (sessionId, operation) => (githubFollow ? answerAgentGithubRequest(githubFollow, sessionId, operation) : Promise.reject(new GithubConnectorError("githubUnavailable", "Watching pull requests is not available yet."))),
   log: logHost,
 });
 // The Pickles the primary asks the Host for are created in a child through the same lifecycle a client's creation command uses.

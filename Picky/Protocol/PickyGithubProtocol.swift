@@ -146,7 +146,7 @@ nonisolated struct PickyGithubConnectorUpdate: Decodable, Equatable, Sendable {
     let throttleMode: PickyGithubThrottleMode?
     /// Sent for an hour after the active account changed: the card says so once.
     let accountChanged: PickyGithubAccountChange?
-    /// The "PR 따라가기" master switch.
+    /// The "PR 지켜보기" master switch.
     let watching: Bool
 
     init(

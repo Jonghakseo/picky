@@ -89,7 +89,7 @@ final class PickyGithubConnectorStore: ObservableObject {
         .make(update: update, commandError: commandError, watchingOverride: pendingWatching, now: now)
     }
 
-    /// The "PR 따라가기" switch as the user last set it. False before the Host has said anything.
+    /// The "PR 지켜보기" switch as the user last set it. False before the Host has said anything.
     var isWatching: Bool { pendingWatching ?? update?.watching ?? false }
 
     /// The account the Host watches with, once `gh` is signed in with enough permission.

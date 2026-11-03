@@ -3,7 +3,7 @@
 //  PickyTests
 //
 //  What the Hub's GitHub card shows for each state the Host reports: the one status line, the buttons, whether the
-//  "PR 따라가기" switch is there, and what a failure code says. Text is not pinned (it is localized); the structure
+//  "PR 지켜보기" switch is there, and what a failure code says. Text is not pinned (it is localized); the structure
 //  and the choice of message are.
 //
 

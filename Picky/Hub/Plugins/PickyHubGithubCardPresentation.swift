@@ -3,7 +3,7 @@
 //  Picky
 //
 //  What the Hub's GitHub card shows for the Host's connector state (docs/github-connector-plan.md 4): the state label,
-//  the one status line, the progress bar or the one-time code panel, the "PR 따라가기" switch, the `gh` source line, and
+//  the one status line, the progress bar or the one-time code panel, the "PR 지켜보기" switch, the `gh` source line, and
 //  the buttons. Pure, so every state can be checked without rendering. Every state keeps an icon and words, so none
 //  relies on color. The card says one thing per state and offers one main action.
 //

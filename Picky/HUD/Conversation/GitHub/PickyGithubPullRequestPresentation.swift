@@ -347,7 +347,7 @@ struct PickyGithubPopoverPresentation: Equatable {
     }
 
     enum FollowLock: Equatable {
-        /// The card's "PR 따라가기" switch is off.
+        /// The card's "PR 지켜보기" switch is off.
         case watchingOff
         /// Merged or closed: only human comments are taken until `until`.
         case finished(until: Date?, merged: Bool)

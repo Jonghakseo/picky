@@ -38,6 +38,6 @@ Picky는 보고 있는 화면에서 바로 묻는 Mac 앱이에요. 궁금한 �
 - [터미널로 이어가기](terminal-resume.md): 피클의 Pi 세션을 내 터미널에서 이어 쓰고, 한 일을 카드로 가져와요.
 - [예약 작업](scheduled-jobs.md): 반복 일정을 말로 만들고, Hub 캘린더에서 실행 기록과 예정을 확인해요.
 - [MCP 서버 연결](mcp-servers.md): MCP 서버를 추가하고, 메인 에이전트만 쓰게 할지 정해요.
-- [GitHub PR 따라가기](github-pr.md): 피클이 올린 PR의 리뷰·CI를 HUD에서 보고, 새 리뷰나 CI 실패를 피클에게 맡겨요.
+- [GitHub PR 지켜보기](github-pr.md): 피클이 올린 PR의 리뷰·CI를 HUD에서 보고, 새 리뷰나 CI 실패를 피클에게 맡겨요.
 - [폰에서 이어가기](phone-access.md): 웹 접속을 켜고 폰을 미리 연결해 두면 자리를 비운 사이에도 피클을 확인하고 답할 수 있어요. Mac이 잠자기 상태가 아니고 Picky가 실행 중이어야 하며, 직접 마련한 Tailscale Serve나 Cloudflare Tunnel 경로가 필요해요.
 - [Pi에서 Picky로 넘기기](pi-handoff.md): Pi 터미널에서 하던 일을 새 피클로 넘겨 이어가요.

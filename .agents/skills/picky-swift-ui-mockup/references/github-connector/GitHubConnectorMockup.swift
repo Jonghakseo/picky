@@ -157,16 +157,16 @@ struct ProposedGitHubCard: View {
     private var followToggle: some View {
         HStack(alignment: .top, spacing: PickyHubTheme.Spacing.field) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: "PR 따라가기")
+                Text(verbatim: "PR 지켜보기")
                     .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
                     .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                Text(verbatim: "Pickle 작업 폴더의 브랜치로 열린 PR을 자동으로 따라가요. PR마다 자동관리를 켜려면 Pickle 카드의 PR 배지를 누르세요.")
+                Text(verbatim: "Pickle 작업 폴더의 브랜치로 열린 PR을 자동으로 지켜봐요. PR마다 자동관리를 켜려면 Pickle 카드의 PR 배지를 누르세요.")
                     .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                     .foregroundColor(PickyHubTheme.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
-            Toggle("PR 따라가기", isOn: $following)
+            Toggle("PR 지켜보기", isOn: $following)
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .tint(PickyHubTheme.Colors.action)
@@ -175,7 +175,7 @@ struct ProposedGitHubCard: View {
 
     private func followedList(_ rows: [FollowedPR]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(verbatim: "따라가는 PR \(rows.count)개")
+            Text(verbatim: "지켜보는 PR \(rows.count)개")
                 .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
                 .foregroundColor(PickyHubTheme.Colors.textTertiary)
             ForEach(rows) { row in
@@ -343,7 +343,7 @@ struct CardScene: View {
             .init(id: "04-signed-out", title: "로그인 필요", note: "gh는 있지만 github.com에 로그인된 계정이 없을 때. 아래에 어떤 gh를 쓰는지 표시합니다.", state: .signedOut),
             .init(id: "05-signing-in", title: "로그인 중", note: "gh가 stderr로 준 일회용 코드를 크게 보여 줍니다. 브라우저는 버튼을 눌렀을 때만 엽니다. 5분 제한.", state: .signingIn(code: "8F2C-41DA", remaining: "4:12")),
             .init(id: "06-missing-scopes", title: "권한 부족", note: "토큰 범위에 repo가 없을 때만 나타납니다. 웹 로그인 사용자는 거의 보지 않습니다.", state: .missingScopes(account: "Jonghakseo")),
-            .init(id: "07-connected", title: "연결됨, PR 따라가기 켬", note: "연결 해제 버튼은 두지 않습니다(로그아웃은 gh의 일). 따라가는 PR의 최근 상태를 보여 줍니다.", state: .connected(account: "Jonghakseo", notice: nil, rows: rows)),
+            .init(id: "07-connected", title: "연결됨, PR 지켜보기 켬", note: "연결 해제 버튼은 두지 않습니다(로그아웃은 gh의 일). 지켜보는 PR의 최근 상태를 보여 줍니다.", state: .connected(account: "Jonghakseo", notice: nil, rows: rows)),
             .init(id: "08-account-changed", title: "gh 계정이 바뀜", note: "gh auth switch를 감지하면 한 번 알리고, 새 계정이 읽을 수 없는 PR은 행에 \"볼 수 없어요\"로 표시합니다. 이유는 위 안내 줄이 말합니다.", state: .connected(account: "orbitlab-dev", notice: "gh 계정이 @Jonghakseo에서 @orbitlab-dev로 바뀌었어요. 이제 이 계정으로 PR을 확인해요.", rows: changedRows)),
         ]
 

@@ -167,7 +167,7 @@ export class RelayGithub {
   }
 
   private following(): GithubFollowService {
-    if (!this.follow) throw new GithubConnectorError("githubUnavailable", "Following pull requests is not available in this Host.");
+    if (!this.follow) throw new GithubConnectorError("githubUnavailable", "Watching pull requests is not available in this Host.");
     return this.follow;
   }
 }

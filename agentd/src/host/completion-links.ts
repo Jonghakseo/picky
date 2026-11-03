@@ -357,8 +357,8 @@ export class CompletionLinks {
     const parsed = GithubRequestedFrameSchema.safeParse(raw);
     if (!parsed.success) return refuse("githubInvalid", "The GitHub request is not valid.");
     const { sessionId, operation } = parsed.data;
-    if (entry.child && entry.child.sessionId !== sessionId) return refuse("githubInvalid", "A Pickle's daemon can only follow pull requests for its own Pickle.");
-    if (!this.options.github) return refuse("githubUnavailable", "Following pull requests is not available.");
+    if (entry.child && entry.child.sessionId !== sessionId) return refuse("githubInvalid", "A Pickle's daemon can only watch pull requests for its own Pickle.");
+    if (!this.options.github) return refuse("githubUnavailable", "Watching pull requests is not available.");
     void this.options.github(sessionId, operation).then(
       (result) => { this.write(entry, { type: "completeGithubRequest", requestId, result }); },
       (error: unknown) => {

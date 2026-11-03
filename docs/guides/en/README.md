@@ -38,6 +38,6 @@ Picky is a Mac app for asking about what is on your screen. Mark what you mean, 
 - [Continue in your terminal](terminal-resume.md): Continue a Pickle's Pi session in your own terminal, then bring the work back to its card.
 - [Scheduled jobs](scheduled-jobs.md): Create a recurring job by asking, then check its runs and plan in the Hub calendar.
 - [Connect an MCP server](mcp-servers.md): Add an MCP server and choose whether only the main agent can use it.
-- [Follow GitHub pull requests](github-pr.md): Check reviews and CI on the PRs your Pickles open from the HUD, and hand a new review or CI failure to the Pickle.
+- [Watch GitHub pull requests](github-pr.md): Check reviews and CI on the PRs your Pickles open from the HUD, and hand a new review or CI failure to the Pickle.
 - [Continue on your phone](phone-access.md): Turn on web access and pair your phone ahead of time to check on Pickles and answer them while you're away. The Mac must be awake with Picky running, and you need a path you set up yourself, Tailscale Serve or Cloudflare Tunnel.
 - [Hand a Pi session to Picky](pi-handoff.md): Hand the work from a Pi terminal to a new Pickle and keep going.

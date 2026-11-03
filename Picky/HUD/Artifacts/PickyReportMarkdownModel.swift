@@ -64,7 +64,7 @@ enum PickyMarkdownLineBreakTag {
     }
 
     /// End of the code span opened by `fence`: the next backtick run of the same length.
-    private static func closingFence(_ fence: String, in text: String, from start: String.Index) -> String.Index? {
+    static func closingFence(_ fence: String, in text: String, from start: String.Index) -> String.Index? {
         var index = start
         while index < text.endIndex {
             guard text[index] == "`" else {
@@ -76,6 +76,55 @@ enum PickyMarkdownLineBreakTag {
             index = runEnd
         }
         return nil
+    }
+}
+
+/// Foundation's Markdown parser follows GFM and strikes through text between
+/// single tildes, so a Korean sentence with two ranges such as `11~12%` and
+/// `250~300명` loses everything in between to a strikethrough. Only `~~text~~`
+/// counts as strikethrough here: a lone `~` outside code spans is escaped
+/// before parsing so it renders as the character itself.
+enum PickyMarkdownSingleTilde {
+    static func escaped(_ text: String) -> String {
+        guard text.contains("~") else { return text }
+        var output = ""
+        var index = text.startIndex
+        while index < text.endIndex {
+            let character = text[index]
+            if character == "`" {
+                let fenceEnd = text[index...].firstIndex { $0 != "`" } ?? text.endIndex
+                let fence = String(text[index..<fenceEnd])
+                if let close = PickyMarkdownLineBreakTag.closingFence(fence, in: text, from: fenceEnd) {
+                    output += text[index..<close]
+                    index = close
+                } else {
+                    output += fence
+                    index = fenceEnd
+                }
+                continue
+            }
+            if character == "\\" {
+                // Keep an existing escape and the character it escapes together.
+                let next = text.index(after: index)
+                let end = next < text.endIndex ? text.index(after: next) : next
+                output += text[index..<end]
+                index = end
+                continue
+            }
+            if character == "~" {
+                let runEnd = text[index...].firstIndex { $0 != "~" } ?? text.endIndex
+                if text.distance(from: index, to: runEnd) == 1 {
+                    output += "\\~"
+                } else {
+                    output += text[index..<runEnd]
+                }
+                index = runEnd
+                continue
+            }
+            output.append(character)
+            index = text.index(after: index)
+        }
+        return output
     }
 }
 
@@ -243,7 +292,7 @@ struct PickyReportMarkdownRenderer {
     }
 
     private func computeInlineAttributedString(for markdown: String) -> AttributedString {
-        let markdown = PickyMarkdownLineBreakTag.normalizedInline(markdown)
+        let markdown = PickyMarkdownSingleTilde.escaped(PickyMarkdownLineBreakTag.normalizedInline(markdown))
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         if let attributed = try? AttributedString(markdown: markdown, options: options) {
             return attributed

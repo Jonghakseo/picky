@@ -187,7 +187,7 @@ enum PickyBubbleLayout {
 enum PickyBubbleMarkdown {
     static func attributedText(for text: String) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        if var attributed = try? AttributedString(markdown: text, options: options) {
+        if var attributed = try? AttributedString(markdown: PickyMarkdownSingleTilde.escaped(text), options: options) {
             stripPickyDeepLinkAttributes(&attributed)
             return attributed
         }

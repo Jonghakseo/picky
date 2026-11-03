@@ -286,6 +286,27 @@ struct PickyMarkdownInlineTextViewTests {
         #expect(surroundingStyle == nil)
     }
 
+    @Test func singleTildeRangesStayLiteralWithoutStrikethrough() {
+        let attributed = PickyMarkdownInlineTextView.buildAttributedString(from: [
+            .paragraph("약 **11~12%**(하루 250~300명), `a~b` 그리고 ~~old~~ 값")
+        ])
+
+        #expect(attributed.string == "약 11~12%(하루 250~300명), a~b 그리고 old 값")
+        let full = NSRange(location: 0, length: attributed.length)
+        var struck: [String] = []
+        attributed.enumerateAttribute(.strikethroughStyle, in: full) { value, range, _ in
+            if value != nil { struck.append((attributed.string as NSString).substring(with: range)) }
+        }
+        #expect(struck == ["old"])
+    }
+
+    @Test func cursorBubbleKeepsSingleTildeRangesLiteral() {
+        let attributed = PickyBubbleMarkdown.attributedText(for: "11~12%와 250~300명")
+
+        #expect(String(attributed.characters) == "11~12%와 250~300명")
+        #expect(attributed.runs.allSatisfy { $0.inlinePresentationIntent?.contains(.strikethrough) != true })
+    }
+
     @Test func emptyBlockListProducesEmptyString() {
         let attributed = PickyMarkdownInlineTextView.buildAttributedString(from: [])
         #expect(attributed.string.isEmpty)

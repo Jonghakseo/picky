@@ -7,7 +7,7 @@ export interface GithubWatchRecord {
   login?: string;
   /** The notification feed's `Last-Modified`, sent back as `If-Modified-Since`. */
   lastModified?: string;
-  /** The card's "PR 따라가기" switch (default on). Off stops the watch and every auto-management. */
+  /** The card's "PR 지켜보기" switch (default on). Off stops the watch and every auto-management. */
   enabled: boolean;
   rateLimit: RateLimitState;
   lastSuccessAtMs?: number;

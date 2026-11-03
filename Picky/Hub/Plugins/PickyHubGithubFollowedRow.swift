@@ -2,7 +2,7 @@
 //  PickyHubGithubFollowedRow.swift
 //  Picky
 //
-//  One row of the GitHub card's "따라가는 PR" list (docs/github-connector-plan.md 5.1): the pull request, the Pickle that follows
+//  One row of the GitHub card's "지켜보는 PR" list (docs/github-connector-plan.md 5.1): the pull request, the Pickle that follows
 //  it, and the one thing worth saying about it now. A row opens its Pickle. Pure, so the choice of status can be checked directly.
 //
 

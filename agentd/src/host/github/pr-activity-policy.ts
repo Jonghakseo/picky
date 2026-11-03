@@ -29,7 +29,7 @@ export interface ActivityContext {
   watchLogin: string | undefined;
   /** The PR's author. A Pickle may push and reply with a folder-specific account that is also the PR's author. */
   prAuthorLogin: string | undefined;
-  /** Whether new activity is noted at all: false while the card's "PR 따라가기" is off. */
+  /** Whether new activity is noted at all: false while the card's "PR 지켜보기" is off. */
   watching: boolean;
 }
 

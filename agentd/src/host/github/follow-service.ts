@@ -443,7 +443,7 @@ export class GithubFollowService {
     next.branch = branch;
     this.dropOtherBranchRows(sessionId, branch);
     if (branch === undefined || branch === "" || branch === "HEAD") return;
-    // With the card's "PR 따라가기" switch off nothing new is followed by itself; the cleanup above still runs. Nothing is noted as
+    // With the card's "PR 지켜보기" switch off nothing new is followed by itself; the cleanup above still runs. Nothing is noted as
     // looked up, so turning the switch on looks at the branch on the next round.
     if (!this.watching()) return;
     if (this.deps.store.listFollowed().some((record) => record.sessionId === sessionId && record.state === "open")) return;
@@ -792,14 +792,14 @@ export class GithubFollowService {
 
   private requireFollowed(sessionId: string, ref: PrRef): FollowedPrRecord {
     const record = this.deps.store.getFollowed(ref);
-    if (!record || record.sessionId !== sessionId) throw new GithubConnectorError("githubNotFound", `Session ${sessionId} does not follow ${ref.repo}#${ref.number}.`);
+    if (!record || record.sessionId !== sessionId) throw new GithubConnectorError("githubNotFound", `Session ${sessionId} does not watch ${ref.repo}#${ref.number}.`);
     return record;
   }
 
   /** `on` absent keeps the switch and the pause as they are: a style or a note changes on its own, and only an explicit `true` ends a pause. */
   setAutoManage(sessionId: string, ref: PrRef, on: boolean | undefined, change: { mode?: "ask" | "act" | undefined; styleId?: string | undefined; note?: string | undefined } = {}): void {
     const record = this.requireFollowed(sessionId, ref);
-    if (on && !this.watching()) throw new GithubConnectorError("githubInvalid", "PR following is switched off in the GitHub card.");
+    if (on && !this.watching()) throw new GithubConnectorError("githubInvalid", "Watch PRs is switched off in the GitHub card.");
     if (on && record.state !== "open") throw new GithubConnectorError("githubInvalid", "Auto-management ends when the pull request is merged or closed.");
     // The style wins over the legacy mode of a client that has no styles; either must name a style that exists.
     const styleId = change.styleId ?? change.mode;
@@ -1045,7 +1045,7 @@ export class GithubFollowService {
   /** `pr_unfollow`: the same as the user's "PR과의 연결 끊기". */
   unfollowFromAgent(sessionId: string, request: { repo?: string; number: number }): { repo: string; number: number } {
     const record = this.deps.store.listFollowed().find((entry) => entry.sessionId === sessionId && entry.number === request.number && (request.repo === undefined || entry.repo.toLowerCase() === request.repo.toLowerCase()));
-    if (!record) throw new GithubConnectorError("githubNotFound", `This Pickle does not follow pull request #${request.number}.`);
+    if (!record) throw new GithubConnectorError("githubNotFound", `This Pickle does not watch pull request #${request.number}.`);
     this.unlink(sessionId, record);
     return { repo: record.repo, number: record.number };
   }
@@ -1059,7 +1059,7 @@ export class GithubFollowService {
       return { repo: existing.repo, number: existing.number, url: cached?.url ?? `https://github.com/${existing.repo}/pull/${existing.number}`, title: cached?.title ?? "", state: existing.state, alreadyFollowing: true };
     }
     if (existing && !move) {
-      throw new GithubConnectorError("githubFollowedElsewhere", `Another Pickle (${existing.sessionId}) follows ${ref.repo}#${ref.number}. Ask the user whether to move it here, then call pr_follow again with move: true.`);
+      throw new GithubConnectorError("githubFollowedElsewhere", `Another Pickle (${existing.sessionId}) watches ${ref.repo}#${ref.number}. Ask the user whether to move it here, then call pr_follow again with move: true.`);
     }
     const nowMs = this.now();
     const probe = newFollowedRecord({ repo: ref.repo, number: ref.number, sessionId, origin: "manual", nowMs });

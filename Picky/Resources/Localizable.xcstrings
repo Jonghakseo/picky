@@ -52168,13 +52168,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Follow PRs"
+            "value": "Watch PRs"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "PR 따라가기"
+            "value": "PR 지켜보기"
           }
         }
       }
@@ -52462,7 +52462,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "기본 대응 방식이 다시 “%@” 방식이 되고, 이 방식을 고른 PR도 그 방식을 따라가요."
+            "value": "기본 대응 방식이 다시 “%@” 방식이 되고, 이 방식을 고른 PR도 그 방식으로 바뀌어요."
           }
         }
       }
@@ -52696,13 +52696,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Follows the PR open for the branch in a Pickle's work folder. To turn on auto-management for one PR, press the PR badge on the Pickle's card."
+            "value": "Watches the PR open for the branch in a Pickle's work folder. To turn on auto-management for one PR, press the PR badge on the Pickle's card."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "피클 작업 폴더의 브랜치로 열린 PR을 자동으로 따라가요. PR마다 자동관리를 켜려면 피클 카드의 PR 배지를 누르세요."
+            "value": "피클 작업 폴더의 브랜치로 열린 PR을 자동으로 지켜봐요. PR마다 자동관리를 켜려면 피클 카드의 PR 배지를 누르세요."
           }
         }
       }
@@ -56157,13 +56157,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Follow PRs is off in Integrations."
+            "value": "Watch PRs is off in Integrations."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "통합에서 PR 따라가기가 꺼져 있어요."
+            "value": "통합에서 PR 지켜보기가 꺼져 있어요."
           }
         }
       }
@@ -56656,13 +56656,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Following %lld PR"
+                  "value": "Watching %lld PR"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Following %lld PRs"
+                  "value": "Watching %lld PRs"
                 }
               }
             }
@@ -56671,7 +56671,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "따라가는 PR %lld개"
+            "value": "지켜보는 PR %lld개"
           }
         }
       }

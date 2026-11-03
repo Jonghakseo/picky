@@ -3,7 +3,7 @@
 //  Picky
 //
 //  The GitHub card in the services grid of Hub > Integrations (docs/github-connector-plan.md 4). It is not one of the
-//  daemon's connectors: the Host finds or downloads `gh`, runs the device login, and keeps the "PR 따라가기" switch, and
+//  daemon's connectors: the Host finds or downloads `gh`, runs the device login, and keeps the "PR 지켜보기" switch, and
 //  `PickyGithubConnectorStore` carries that state here. There is no disconnect button on purpose: signing out is `gh`'s
 //  business, and Picky logging it out would also end the Pickles' own GitHub work.
 //
@@ -75,7 +75,7 @@ struct PickyHubGithubCard: View {
 /// The card's drawing, from a presentation. No store, so a render or a test can show any state.
 struct PickyHubGithubCardContent: View {
     let presentation: PickyGithubCardPresentation
-    /// The Pickles that follow a pull request; listed while the "PR 따라가기" switch is on.
+    /// The Pickles that follow a pull request; listed while the "PR 지켜보기" switch is on.
     var followedRows: [PickyHubGithubFollowedRow] = []
     /// The response styles, listed under the switch while it is on.
     var styleRows: [PickyHubGithubStyleRow] = []

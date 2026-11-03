@@ -4,30 +4,30 @@ import type { GithubAgentResult, GithubFollowAccess } from "../domain/github-fol
 
 /**
  * The pull request tools of one Pickle (docs/github-connector-plan.md 5.1). One extension belongs to one runtime handle, so the tools
- * know which session they run in and the Host needs no proof of who asks. Pickles only: the main agent has no PR to follow.
+ * know which session they run in and the Host needs no proof of who asks. Pickles only: the main agent has no PR to watch.
  *
- * Picky already follows the pull request of a Pickle's own branch. These tools are for a pull request the user names: somebody
+ * Picky already watches the pull request of a Pickle's own branch. These tools are for a pull request the user names: somebody
  * else's, another repository's, or one the user unlinked and wants back.
  */
 export const PICKY_GITHUB_EXTENSION_NAME = "picky-github";
 
 const FOLLOW_DESCRIPTION = [
-  "Follow a GitHub pull request for the user in Picky: its review state and CI show on this Pickle's PR chip, and the user can let you handle new reviews and CI failures.",
-  "Use it when the user asks you to follow, watch, or track a pull request (\"follow PR #812\", \"keep an eye on this PR\"), or to connect one back after they unlinked it.",
-  "Picky already follows the pull request of your own branch, so do not call it for that one.",
+  "Watch a GitHub pull request for the user in Picky: its review state and CI show on this Pickle's PR chip, and the user can let you handle new reviews and CI failures.",
+  "Use it when the user asks you to watch, follow, or track a pull request (\"watch PR #812\", \"keep an eye on this PR\"), or to connect one back after they unlinked it.",
+  "Picky already watches the pull request of your own branch, so do not call it for that one.",
   "Give a pull request URL, or owner/name together with the number, or just the number for the repository of your folder.",
-  "One pull request belongs to one Pickle. If another Pickle follows it, the result says so: ask the user whether to move it here, and only then call again with move set to true.",
+  "One pull request belongs to one Pickle. If another Pickle watches it, the result says so: ask the user whether to move it here, and only then call again with move set to true.",
   "It needs the user's GitHub connection; if it is missing, tell the user to connect GitHub in Hub > Integrations.",
 ].join(" ");
 
 const UNFOLLOW_DESCRIPTION = [
-  "Stop following a pull request in Picky: its chip, new-activity dot, and auto-management leave this Pickle, and Picky will not link it to this Pickle again by its branch.",
-  "Use it when the user asks you to stop following a pull request, or says one is not this Pickle's. It changes nothing on GitHub.",
+  "Stop watching a pull request in Picky: its chip, new-activity dot, and auto-management leave this Pickle, and Picky will not link it to this Pickle again by its branch.",
+  "Use it when the user asks you to stop watching a pull request, or says one is not this Pickle's. It changes nothing on GitHub.",
 ].join(" ");
 
 const FollowParams = Type.Object({
   pr: Type.String({ description: "A pull request URL (https://github.com/owner/name/pull/812), owner/name#812, #812, or 812." }),
-  move: Type.Optional(Type.Boolean({ description: "Take it from another Pickle that follows it. Only after the user agreed." })),
+  move: Type.Optional(Type.Boolean({ description: "Take it from another Pickle that watches it. Only after the user agreed." })),
 });
 
 const UnfollowParams = Type.Object({
@@ -64,9 +64,9 @@ export function createPickyGithubExtension(access: GithubFollowAccess, sessionId
 export function createPickyGithubTools(access: GithubFollowAccess, sessionId: string): ToolDefinition[] {
   const follow = defineTool({
     name: "pr_follow",
-    label: "Follow pull request",
+    label: "Watch pull request",
     description: FOLLOW_DESCRIPTION,
-    promptSnippet: "pr_follow: follow a GitHub pull request the user named, so Picky shows and watches it for this Pickle.",
+    promptSnippet: "pr_follow: watch a GitHub pull request the user named, so Picky shows and watches it for this Pickle.",
     parameters: FollowParams,
     execute: async (_toolCallId, params) => {
       const input = params as { pr: string; move?: boolean };
@@ -77,14 +77,14 @@ export function createPickyGithubTools(access: GithubFollowAccess, sessionId: st
   });
   const unfollow = defineTool({
     name: "pr_unfollow",
-    label: "Unfollow pull request",
+    label: "Stop watching pull request",
     description: UNFOLLOW_DESCRIPTION,
-    promptSnippet: "pr_unfollow: stop following a pull request in Picky for this Pickle.",
+    promptSnippet: "pr_unfollow: stop watching a pull request in Picky for this Pickle.",
     parameters: UnfollowParams,
     execute: async (_toolCallId, params) => {
       const reference = parsePullRequestReference((params as { pr: string }).pr);
       const result = await access.unfollow(sessionId, reference);
-      return { content: [{ type: "text" as const, text: `Stopped following ${result.repo}#${result.number}. Picky will not link it to this Pickle again by its branch; the user can connect it back.` }], details: { repo: result.repo, number: result.number } };
+      return { content: [{ type: "text" as const, text: `Stopped watching ${result.repo}#${result.number}. Picky will not link it to this Pickle again by its branch; the user can connect it back.` }], details: { repo: result.repo, number: result.number } };
     },
   });
   return [follow, unfollow];
@@ -92,7 +92,7 @@ export function createPickyGithubTools(access: GithubFollowAccess, sessionId: st
 
 function describeFollow(result: GithubAgentResult): string {
   const subject = `${result.repo}#${result.number}${result.title ? ` ("${result.title}")` : ""}`;
-  if (result.alreadyFollowing) return `This Pickle already follows ${subject}.`;
+  if (result.alreadyFollowing) return `This Pickle already watches ${subject}.`;
   const moved = result.movedFrom ? ` It was moved from another Pickle (${result.movedFrom}).` : "";
-  return `Now following ${subject}${result.state && result.state !== "open" ? ` (${result.state})` : ""}.${moved} Its review and CI state show on this Pickle's PR chip. Auto-management is off unless the user turns it on.`;
+  return `Now watching ${subject}${result.state && result.state !== "open" ? ` (${result.state})` : ""}.${moved} Its review and CI state show on this Pickle's PR chip. Auto-management is off unless the user turns it on.`;
 }

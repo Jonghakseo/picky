@@ -99,7 +99,7 @@ export const GithubCommandSchema = z.discriminatedUnion("type", [
   CommandBaseSchema.extend({ type: z.literal("githubCancelLogin") }),
   /** `gh auth refresh --scopes repo`, run like the login. */
   CommandBaseSchema.extend({ type: z.literal("githubAddScopes") }),
-  /** The "PR 따라가기" switch of the card. It is kept in the Host (`github_watch`). */
+  /** The "PR 지켜보기" switch of the card. It is kept in the Host (`github_watch`). */
   CommandBaseSchema.extend({ type: z.literal("githubSetWatching"), enabled: z.boolean() }),
   // MARK: Followed pull requests (docs/github-connector-plan.md 11.3)
   /**
@@ -239,7 +239,7 @@ export const GithubConnectorUpdatedEventSchema = EventBaseSchema.extend({
    * says so once. The Host keeps it in the state for an hour (`ACCOUNT_NOTICE_MS`) and drops it then.
    */
   accountChanged: z.object({ from: z.string(), to: z.string() }).optional(),
-  /** The "PR 따라가기" switch. */
+  /** The "PR 지켜보기" switch. */
   watching: z.boolean(),
 });
 export type GithubConnectorUpdatedEvent = z.infer<typeof GithubConnectorUpdatedEventSchema>;

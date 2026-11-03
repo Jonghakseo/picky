@@ -8,7 +8,7 @@ export class GithubRequestError extends Error {
   }
 }
 
-export const GITHUB_UNAVAILABLE = "The Host that follows pull requests is not connected";
+export const GITHUB_UNAVAILABLE = "The Host that watches pull requests is not connected";
 const GITHUB_TIMEOUT = "GitHub did not answer in time";
 /** A follow reads the pull request once; a tool call should not hang longer than a read can take. */
 const GITHUB_REQUEST_TIMEOUT_MS = 45_000;

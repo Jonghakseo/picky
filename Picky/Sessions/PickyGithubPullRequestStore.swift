@@ -38,7 +38,7 @@ final class PickyGithubSessionModel {
     fileprivate(set) var requestedAgain: Set<String> = []
     /// The activity the user chose 나중에 for; the popover's box stays collapsed until another one arrives.
     fileprivate(set) var laterActivityAt: Date?
-    /// The card's "PR 따라가기" switch. Off, the chip shows no new-activity mark.
+    /// The card's "PR 지켜보기" switch. Off, the chip shows no new-activity mark.
     fileprivate(set) var watching = true
     /// Why the last "피클에게 맡기기" did not arrive (the Host's words), until the next try or the next answer. Empty means unknown.
     fileprivate(set) var handOffFailure: String?
@@ -78,7 +78,7 @@ final class PickyGithubPullRequestStore {
             guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
             NSWorkspace.shared.open(url)
         }
-        /// Opens Hub > Integrations (the GitHub card), from a popover whose "PR 따라가기" switch is off.
+        /// Opens Hub > Integrations (the GitHub card), from a popover whose "PR 지켜보기" switch is off.
         var openIntegrations: () -> Void = {}
 
         /// Sends nothing: for a Hub that has no connection (unit tests, renders).

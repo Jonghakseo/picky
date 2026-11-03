@@ -91,6 +91,26 @@ struct PickyGithubPullRequestStoreTests {
         #expect(!store.model(for: "later").hasUnreadActivity)
     }
 
+    @Test func openingThePopoverTurnsTheDotOffUntilAnotherActivityArrives() {
+        let store = makeStore(Recorder())
+        let first = F.summary(activity: F.activity())
+        store.apply(F.update(revision: 1, [("a", [first], [])]))
+        store.popoverOpened(sessionID: "a", summary: first)
+        store.popoverClosed(sessionID: "a")
+        #expect(!store.model(for: "a").hasUnreadActivity)
+        #expect(!PickyGithubChipPresentation.make(first, watching: true, activitySeen: store.model(for: "a").isActivitySeen(first)).hasUnreadActivity)
+
+        let next = F.summary(activity: F.activity(.comment, at: F.now))
+        store.apply(F.update(revision: 2, [("a", [next], [])]))
+        #expect(store.model(for: "a").hasUnreadActivity)
+
+        // One that arrives while the popover is open is seen as it comes.
+        store.popoverOpened(sessionID: "a", summary: next)
+        let third = F.summary(activity: F.activity(.comment, at: F.now.addingTimeInterval(60)))
+        store.apply(F.update(revision: 3, [("a", [third], [])]))
+        #expect(!store.model(for: "a").hasUnreadActivity)
+    }
+
     @Test func theDetailIsKeptOnlyForThePullRequestTheSessionShows() {
         let store = makeStore(Recorder())
         let summary = F.summary(unresolved: 2, threadsTotal: 2)

@@ -831,7 +831,7 @@ struct PickyConversationContextLineView: View {
     @ViewBuilder
     private var pullRequestChip: some View {
         if let model = githubModel, let summary = model.primary, let githubStore {
-            let presentation = PickyGithubChipPresentation.make(summary, watching: model.watching)
+            let presentation = PickyGithubChipPresentation.make(summary, watching: model.watching, activitySeen: model.isActivitySeen(summary))
             let label = presentation.accessibilityLabel(title: summary.title)
             Button(action: { isPullRequestPopoverPresented.toggle() }) {
                 PickyGithubPullRequestChipView(presentation: presentation)

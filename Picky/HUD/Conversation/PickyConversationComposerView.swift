@@ -996,10 +996,11 @@ struct PickyConversationComposerView: View {
         )
     }
 
-    /// A timed send stores plain text, so anything that would travel as an image
-    /// or a screen capture keeps the timed rows disabled.
+    /// A timed send stores plain text and cannot carry the armed screen capture,
+    /// so that keeps the timed rows disabled. Attachment chips do not: every send
+    /// already hands them over as file paths appended to the text.
     private var carriesScreenContext: Bool {
-        !attachments.isEmpty || isScreenContextArmed
+        isScreenContextArmed
     }
 
     private func selectSendTiming(_ timing: PickySendTiming) {
@@ -1242,8 +1243,8 @@ struct PickyConversationComposerView: View {
         }
     }
 
-    /// Timed sends never carry the composer's screen attachments: delayed-action
-    /// stores plain text, so the paths would be sent as text instead of images.
+    /// Attachment chips ride along as file paths appended to the text, the same
+    /// way an immediate send delivers them; delayed-action stores that text as is.
     private func submitScheduled(delayMs: Int) {
         let text = PickyComposerPolicy.submissionText(draft: draft, attachmentPaths: attachments.map(\.path))
         guard !text.isEmpty, let submission = takeDraftOptimistically() else { return }

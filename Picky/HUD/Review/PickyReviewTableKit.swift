@@ -449,7 +449,7 @@ final class PickyReviewLineTableView: NSTableView {
     private func trackTextSelection(from row: Int, line: PickyReviewSelectableLine, side: PickyReviewLineSide?, point: NSPoint, event: NSEvent) {
         if !selectedRowIndexes.isEmpty { deselectAll(nil) }
         let granularity = PickyReviewTextGranularity(clickCount: event.clickCount)
-        let hit = PickyReviewTextPosition(row: row, key: line.key, offset: PickyReviewLineGlyphs.characterIndex(in: line.text, atX: point.x - line.textX))
+        let hit = PickyReviewTextPosition(row: row, key: line.key, offset: line.offset(atX: point.x, y: point.y - rect(ofRow: row).minY))
         let anchor: (start: PickyReviewTextPosition, end: PickyReviewTextPosition)
         if event.modifierFlags.contains(.shift), granularity == .character, let current = textAnchor, textSelection?.side == side {
             anchor = current
@@ -504,7 +504,7 @@ final class PickyReviewLineTableView: NSTableView {
         let y = min(max(location.y, bounds.minY), bounds.maxY - 1)
         let row = row(at: NSPoint(x: bounds.midX, y: y))
         guard row >= 0, let line = selectableLine(row, side) else { return nil }
-        let offset = PickyReviewLineGlyphs.characterIndex(in: line.text, atX: max(location.x, line.codeMinX) - line.textX)
+        let offset = line.offset(atX: max(location.x, line.codeMinX), y: y - rect(ofRow: row).minY)
         return (PickyReviewTextPosition(row: row, key: line.key, offset: offset), line.text)
     }
 

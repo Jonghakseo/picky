@@ -92,6 +92,13 @@ struct PickyReportMarkdownRenderer {
         /// A fence whose info string starts with `mermaid`. Renderers draw it as
         /// a diagram when the layout engine can, and as a code block otherwise.
         case mermaid(String)
+        /// Lines that start with `>`, without the markers, joined by newlines.
+        case quote(String)
+
+        /// A quote as Markdown source again, for renderers that show it as a plain paragraph.
+        static func quotedSource(_ text: String) -> String {
+            text.components(separatedBy: "\n").map { $0.isEmpty ? ">" : "> \($0)" }.joined(separator: "\n")
+        }
     }
 
     func blocks(from markdown: String) -> [Block] {
@@ -175,6 +182,20 @@ struct PickyReportMarkdownRenderer {
                 flushParagraph()
                 blocks.append(heading)
                 index += 1
+                continue
+            }
+
+            if line.hasPrefix(">") {
+                flushParagraph()
+                var quoted: [String] = []
+                while index < lines.count {
+                    let next = lines[index].trimmingCharacters(in: .whitespaces)
+                    guard next.hasPrefix(">") else { break }
+                    let body = next.dropFirst()
+                    quoted.append(String(body.first == " " ? body.dropFirst() : body))
+                    index += 1
+                }
+                blocks.append(.quote(quoted.joined(separator: "\n").trimmingCharacters(in: .newlines)))
                 continue
             }
 
@@ -374,6 +395,7 @@ struct PickyReportBlockPresentation: Identifiable, Equatable {
         case .table(let headers, let rows, _): "table|\(headers.joined(separator: "|"))|\(rows.map { $0.joined(separator: "|") }.joined(separator: "\\n"))"
         case .codeBlock(let text): "code|\(text)"
         case .mermaid(let text): "mermaid|\(text)"
+        case .quote(let text): "quote|\(text)"
         }
     }
 
@@ -383,7 +405,7 @@ struct PickyReportBlockPresentation: Identifiable, Equatable {
         }
 
         switch block {
-        case .heading(_, let text), .paragraph(let text), .bullet(let text), .codeBlock(let text), .mermaid(let text):
+        case .heading(_, let text), .paragraph(let text), .bullet(let text), .codeBlock(let text), .mermaid(let text), .quote(let text):
             return rendered(text)
         case .table(let headers, let rows, _):
             return ([headers] + rows).flatMap { $0 }.map(rendered).joined(separator: " ")

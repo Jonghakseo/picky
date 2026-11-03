@@ -104,7 +104,7 @@ struct PickyMainAgentMarkdownText: View {
                 .font(font(forHeadingLevel: level))
                 .foregroundStyle(DS.Colors.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
-        case .paragraph(let text):
+        case .paragraph(let text), .quote(let text):
             Text(renderer.inlineAttributedString(for: text, strongEmphasisFont: usesHubTypography ? .system(size: density.bodySize * fontScale, weight: .semibold) : nil))
                 .pickyFont(size: density.bodySize, weight: usesHubTypography ? .regular : .medium)
                 .lineSpacing(density.lineSpacing * fontScale)

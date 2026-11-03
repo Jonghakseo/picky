@@ -489,6 +489,48 @@ struct PickyReviewDiffTableTests {
         #expect(anchor.side == .new && anchor.startLine == 1 && anchor.endLine == 3)
     }
 
+    @Test(arguments: PickyReviewDiffLayout.allCases)
+    func wrappedLinesGrowTheirRowAndSelectFromTheVisualLineUnderThePointer(layout: PickyReviewDiffLayout) async throws {
+        // Sixty distinct words, far wider than the viewer.
+        let text = (1...60).map { "w\($0)" }.joined(separator: " ")
+        let file = PickyReviewFileDiff(path: "Sources/Words.swift", status: .modified, hunks: [
+            PickyReviewHunk(header: "@@ -1,1 +1,1 @@", lines: [PickyReviewDiffLine(kind: .context, oldNumber: 1, newNumber: 1, text: text)]),
+        ])
+        let store = PickyReviewStore(
+            context: PickyReviewSessionContext(sessionID: "pickle", title: "Pickle", cwd: "/repo", isRunning: { false }, send: { _ in }),
+            loader: SingleDiffLoader(files: [file]),
+            layoutPreference: PickyReviewLayoutPreference(load: { layout }, save: { _ in })
+        )
+        let (host, window) = Self.openWindow(store)
+        defer { window.close() }
+        await store.open(.changes(.uncommitted)).value
+        try await Self.settle(host)
+        let table = try #require(Self.descendants(of: host, as: PickyReviewLineTableView.self).first)
+        let row = try #require(store.diffRows.firstIndex { if case .line = $0 { true } else if case .splitLine = $0 { true } else { false } })
+        #expect(try #require(table.codeScroll).maximum > 0, "unwrapped, the line scrolls sideways")
+        #expect(table.rect(ofRow: row).height == PickyReviewMetrics.lineHeight)
+
+        store.setWrapsLines(true)
+        try await Self.settle(host)
+        #expect(try #require(table.codeScroll).maximum == 0, "wrapped, nothing scrolls sideways")
+        let rect = table.rect(ofRow: row)
+        #expect(rect.height >= PickyReviewMetrics.lineHeight * 2)
+
+        // A double-click at the start of the second visual line takes the word that starts it.
+        let board = Self.privatePasteboard()
+        defer { board.releaseGlobally() }
+        table.pasteboard = board
+        let codeX = layout == .split
+            ? PickyReviewRowView.halfRects(visible: table.visibleRect, height: 0).right.minX + PickyReviewSplitGutter.textX
+            : PickyReviewDiffGutter.textX
+        let point = NSPoint(x: codeX + 2, y: rect.minY + PickyReviewMetrics.lineHeight * 1.5)
+        Self.drag(in: table, from: point, to: point, clickCount: 2)
+        table.copy(nil)
+        let word = try #require(board.string(forType: .string))
+        let number = try #require(Int(word.dropFirst()), "copied \(word)")
+        #expect(word.hasPrefix("w") && number > 5 && number < 60, "a word from the second visual line, not w1")
+    }
+
     @Test func aDoubleClickSelectsAWord() async throws {
         let (store, table, window) = try await Self.selectionViewer(layout: .unified)
         defer { window.close() }
@@ -542,13 +584,16 @@ struct PickyReviewDiffTableTests {
         let (store, table, clip, window) = try await Self.readingDiff(at: 20)
         defer { window.close() }
         let row = try #require(Self.lineRow(in: store, table: table, near: clip.bounds.maxY - PickyReviewMetrics.lineHeight))
-        let before = clip.bounds.minY
+        // Where the line shows, not the clip's offset: AppKit estimates the heights of rows far above
+        // the view until it lays them out, so the offset can change while nothing on screen moves.
+        let lineOnScreen = { table.rect(ofRow: row).minY - clip.bounds.minY }
+        let before = lineOnScreen()
         let gutter = NSPoint(x: PickyReviewDiffGutter.markerX + 2, y: table.rect(ofRow: row).midY)
 
         Self.drag(in: table, from: gutter, to: gutter)
         try await Self.settle(try #require(window.contentView))
 
-        #expect(abs(clip.bounds.minY - before) < 0.5, "opening the editor moves nothing, even off the bottom")
+        #expect(abs(lineOnScreen() - before) < 0.5, "opening the editor moves nothing, even off the bottom")
         let field = try #require(window.firstResponder as? NSTextView, "the editor takes the keyboard")
 
         field.insertText("x", replacementRange: field.selectedRange())
@@ -557,7 +602,7 @@ struct PickyReviewDiffTableTests {
         let input = try #require(field.enclosingScrollView)
         let shown = input.convert(input.bounds, to: table)
         #expect(shown.minY >= clip.bounds.minY && shown.maxY <= clip.bounds.maxY + 0.5, "typing shows the input")
-        #expect(clip.bounds.minY - before <= PickyReviewDraftCell.height, "and moves no further than the editor")
+        #expect(before - lineOnScreen() <= PickyReviewDraftCell.height, "and moves no further than the editor")
     }
 
     @Test func markingAFileAboveViewedLeavesTheLinesInView() async throws {

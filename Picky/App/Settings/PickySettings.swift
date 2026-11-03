@@ -741,6 +741,8 @@ struct PickySettings: Codable, Equatable {
     /// Height of the review sidebar's branch and commit area the user dragged
     /// to; nil fits the commits.
     var reviewTimelineHeight: Double?
+    /// Whether review windows wrap long lines instead of scrolling sideways.
+    var reviewWrapsLines: Bool
     /// Persisted dock layout for user-created Pickle groups. Source of truth
     /// for top-level icon/group order; ungrouped sessions live as
     /// `.session(id)` entries and groups as `.group(PickyDockGroup)` with
@@ -867,6 +869,7 @@ struct PickySettings: Codable, Equatable {
         reviewDiffLayout: PickyReviewDiffLayout = .unified,
         reviewSidebarWidth: Double? = nil,
         reviewTimelineHeight: Double? = nil,
+        reviewWrapsLines: Bool = false,
         dockLayout: PickyDockLayout = .empty,
         remoteAccess: PickyRemoteAccessSettings = .defaults,
         inbox: PickyInboxSettings = .defaults,
@@ -956,6 +959,7 @@ struct PickySettings: Codable, Equatable {
         self.reviewDiffLayout = reviewDiffLayout
         self.reviewSidebarWidth = reviewSidebarWidth
         self.reviewTimelineHeight = reviewTimelineHeight
+        self.reviewWrapsLines = reviewWrapsLines
         self.dockLayout = dockLayout
         self.remoteAccess = remoteAccess
         self.inbox = inbox
@@ -1058,6 +1062,7 @@ struct PickySettings: Codable, Equatable {
             reviewDiffLayout: .unified,
             reviewSidebarWidth: nil,
             reviewTimelineHeight: nil,
+            reviewWrapsLines: false,
             dockLayout: .empty,
             remoteAccess: .defaults,
             inbox: .defaults,
@@ -1205,6 +1210,7 @@ struct PickySettings: Codable, Equatable {
         case reviewDiffLayout
         case reviewSidebarWidth
         case reviewTimelineHeight
+        case reviewWrapsLines
         case dockLayout
         case remoteAccess
         case inbox
@@ -1317,6 +1323,7 @@ struct PickySettings: Codable, Equatable {
         reviewDiffLayout = (try? container.decodeIfPresent(PickyReviewDiffLayout.self, forKey: .reviewDiffLayout)) ?? defaults.reviewDiffLayout
         reviewSidebarWidth = (try? container.decodeIfPresent(Double.self, forKey: .reviewSidebarWidth)) ?? defaults.reviewSidebarWidth
         reviewTimelineHeight = (try? container.decodeIfPresent(Double.self, forKey: .reviewTimelineHeight)) ?? defaults.reviewTimelineHeight
+        reviewWrapsLines = (try? container.decodeIfPresent(Bool.self, forKey: .reviewWrapsLines)) ?? defaults.reviewWrapsLines
         // Missing dockLayout means the user is on a pre-grouping build. Decode
         // as empty and let `PickySessionListViewModel` rehydrate from the
         // legacy manualOrder UserDefaults so existing reorders survive the

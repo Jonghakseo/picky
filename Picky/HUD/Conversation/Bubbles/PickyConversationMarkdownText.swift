@@ -86,6 +86,9 @@ struct PickyConversationMarkdownText: View {
                 inlineBuffer.append(.heading(level: level, text: text))
             case .paragraph(let text):
                 inlineBuffer.append(.paragraph(text))
+            case .quote(let text):
+                // Bubbles keep a quote as the text the agent wrote.
+                inlineBuffer.append(.paragraph(PickyReportMarkdownRenderer.Block.quotedSource(text)))
             case .bullet(let text):
                 inlineBuffer.append(.bullet(text))
             case .table(let headers, let rows, _):

@@ -101,7 +101,7 @@ struct PickyMarkdownReportView: View {
     ) -> PickyMarkdownBlockSpacing.Kind {
         switch block {
         case .heading: .heading
-        case .paragraph: .paragraph
+        case .paragraph, .quote: .paragraph
         case .bullet: .bullet
         case .table, .codeBlock, .mermaid: .embedded
         }
@@ -168,6 +168,18 @@ struct PickyMarkdownReportView: View {
                     .lineSpacing(scaled(Self.bodyLineSpacing))
                     .fixedSize(horizontal: false, vertical: true)
             }
+            .frame(maxWidth: scaled(Self.textColumnMaxWidth), alignment: .leading)
+        case .quote(let text):
+            HStack(alignment: .top, spacing: scaled(12)) {
+                Rectangle()
+                    .fill(DS.Colors.borderStrong)
+                    .frame(width: 3)
+                Text(styledInline(text, baseColor: DS.Colors.textSecondary))
+                    .font(.system(size: scaled(Self.bodyBaseSize), weight: .regular, design: .default)) // design-token-exception: report prose follows the report's own zoom, like its paragraphs
+                    .lineSpacing(scaled(Self.bodyLineSpacing))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: scaled(Self.textColumnMaxWidth), alignment: .leading)
         case .table(let headers, let rows, _):
             tableView(headers: headers, rows: rows)

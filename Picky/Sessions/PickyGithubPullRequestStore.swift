@@ -38,6 +38,9 @@ final class PickyGithubSessionModel {
     fileprivate(set) var requestedAgain: Set<String> = []
     /// The activity the user chose 나중에 for; the popover's box stays collapsed until another one arrives.
     fileprivate(set) var laterActivityAt: Date?
+    /// The activity (its `at`, per pull request `id`) the user has seen by opening the popover: the chip's dot stays off for it,
+    /// while the popover's box still offers to hand it over. Another activity brings the dot back. Kept for this app run only.
+    fileprivate(set) var seenActivityAt: [String: Date] = [:]
     /// The card's "PR 지켜보기" switch. Off, the chip shows no new-activity mark.
     fileprivate(set) var watching = true
     /// Why the last "피클에게 맡기기" did not arrive (the Host's words), until the next try or the next answer. Empty means unknown.
@@ -57,7 +60,13 @@ final class PickyGithubSessionModel {
 
     /// A human review, a human comment, or a CI failure the user has not handled: the blue dot on the chip and the dock row.
     var hasUnreadActivity: Bool {
-        watching && summaries.contains { $0.activity != nil && !$0.isUnreadable }
+        watching && summaries.contains { !$0.isUnreadable && !isActivitySeen($0) && $0.activity != nil }
+    }
+
+    /// The user already opened the popover while this activity was there.
+    func isActivitySeen(_ summary: PickyGithubPullRequestSummary) -> Bool {
+        guard let at = summary.activity?.at else { return false }
+        return seenActivityAt[summary.id] == at
     }
 
     var popoverInputs: PickyGithubPopoverPresentation.Inputs {
@@ -241,6 +250,11 @@ final class PickyGithubPullRequestStore {
                 model.summaries = entry.pullRequests
                 touched = true
             }
+            // Activity that arrives while the popover is open is seen as it comes.
+            if let open = openPopovers[entry.sessionId],
+               let summary = entry.pullRequests.first(where: { $0.repo == open.repo && $0.number == open.number }) {
+                Self.markSeen(summary, in: model)
+            }
             if model.unlinked != entry.unlinked {
                 model.unlinked = entry.unlinked
                 touched = true
@@ -366,7 +380,13 @@ final class PickyGithubPullRequestStore {
         model.handOffFailure = nil
         model.autoManageFailure = nil
         openPopovers[sessionID] = (summary.repo, summary.number)
+        Self.markSeen(summary, in: model)
         send(.githubPullRequestDetail(sessionId: sessionID, repo: summary.repo, number: summary.number, open: true), label: "detail open")
+    }
+
+    private static func markSeen(_ summary: PickyGithubPullRequestSummary, in model: PickyGithubSessionModel) {
+        guard let at = summary.activity?.at, model.seenActivityAt[summary.id] != at else { return }
+        model.seenActivityAt[summary.id] = at
     }
 
     func popoverClosed(sessionID: String) {
@@ -374,7 +394,7 @@ final class PickyGithubPullRequestStore {
         send(.githubPullRequestDetail(sessionId: sessionID, repo: pullRequest.repo, number: pullRequest.number, open: false), label: "detail close")
     }
 
-    /// "나중에": the popover's box collapses; the chip's dot stays until the user hands it over or opens GitHub.
+    /// "나중에": the popover's box collapses. The chip's dot went off when the popover opened.
     func collapseActivity(sessionID: String, summary: PickyGithubPullRequestSummary) {
         model(for: sessionID).laterActivityAt = summary.activity?.at
     }

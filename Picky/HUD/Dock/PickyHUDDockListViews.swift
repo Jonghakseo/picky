@@ -231,11 +231,6 @@ struct PickyHUDDockSessionRow: View {
     @Environment(\.pickyDockCompactLayout) private var environmentCompactLayout
     @Environment(\.pickyDockHorizontalLayout) private var environmentHorizontalLayout
     @Environment(\.pickyCronScheduleStore) private var cronScheduleStore
-    @Environment(\.pickyGithubPullRequestStore) private var githubStore
-
-    /// A human review, comment, or CI failure on this Pickle's pull request is waiting: the chip's blue dot, repeated here so
-    /// a collapsed card still shows that a person's decision is needed. Read from this session's model only.
-    private var hasPullRequestActivity: Bool { githubStore?.model(for: session.id).hasUnreadActivity ?? false }
 
     private var isScreenContextTarget: Bool { isScreenContextArmed || isScreenContextSticky }
     private var isSelected: Bool { isOpened || isActive }
@@ -563,18 +558,9 @@ struct PickyHUDDockSessionRow: View {
             Circle()
                 .fill(DS.Colors.notification)
                 .frame(width: metrics.rowUnreadDotSide, height: metrics.rowUnreadDotSide)
-        } else if hasPullRequestActivity {
-            pullRequestActivityDot
         } else if PickyHUDDockRowStatusPresentation.needsResponse(session.status) {
             PickyDockAttentionDot(status: session.status, side: metrics.rowAttentionDotSide)
         }
-    }
-
-    private var pullRequestActivityDot: some View {
-        Circle()
-            .fill(DS.Colors.accent)
-            .frame(width: metrics.rowUnreadDotSide, height: metrics.rowUnreadDotSide)
-            .accessibilityHidden(true)
     }
 
     /// Label-lane half of the trailing accessory. Unread and attention marks
@@ -610,7 +596,6 @@ struct PickyHUDDockSessionRow: View {
                 PickyShortcutKeyBadge(label: "\(shortcutNumber)")
                     .transition(.opacity)
             } else {
-                if hasPullRequestActivity { pullRequestActivityDot }
                 if isUnread {
                     Circle()
                         .fill(DS.Colors.notification)
@@ -655,7 +640,6 @@ struct PickyHUDDockSessionRow: View {
     private var accessibilityValue: String {
         var parts = [PickyHUDDockRowStatusPresentation.label(session.status)]
         if isUnread { parts.append(L10n.t("dock.unread")) }
-        if hasPullRequestActivity { parts.append(L10n.t("dock.pr.activity")) }
         if let schedule = nextSchedule() { parts.append(schedule.text(now: Date())) }
         return parts.joined(separator: ", ")
     }

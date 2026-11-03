@@ -65,7 +65,8 @@ struct PickyGithubChipPresentation: Equatable {
         }
     }
 
-    static func make(_ summary: PickyGithubPullRequestSummary, watching: Bool) -> PickyGithubChipPresentation {
+    /// `activitySeen`: the user opened the popover while this activity was there, so the dot is off for it.
+    static func make(_ summary: PickyGithubPullRequestSummary, watching: Bool, activitySeen: Bool = false) -> PickyGithubChipPresentation {
         let state = displayState(of: summary)
         // What an account that cannot see the pull request last read of it is not drawn as if it were current.
         let isOpenish = (state == .open || state == .draft) && !summary.isUnreadable
@@ -76,7 +77,7 @@ struct PickyGithubChipPresentation: Equatable {
             unresolvedThreads: isOpenish ? summary.threads.unresolved : 0,
             ci: isOpenish ? ci(of: summary.ci.state) : .none,
             // The Host stops producing new activity while the card's switch is off; a leftover one is not shown either.
-            hasUnreadActivity: watching && !summary.isUnreadable && summary.activity != nil
+            hasUnreadActivity: watching && !summary.isUnreadable && !activitySeen && summary.activity != nil
         )
     }
 

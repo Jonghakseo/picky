@@ -135,7 +135,6 @@ private struct PickyHubInboxContent: View {
     private func emptyState(_ kind: PickyHubInboxEmptyKind) -> some View {
         PickyHubInboxEmptyState(
             kind: kind,
-            onExample: { dependencies.fillConversation(withExample: $0) },
             onOpenNext: { item in
                 // Select first so the tab change keeps this item instead of picking the first row.
                 store.select(item.id)

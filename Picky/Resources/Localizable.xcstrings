@@ -53305,17 +53305,17 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ask Picky or a Pickle to remind you about something later, and it arrives here when it's due. Pick a request below to put it in the conversation field."
+            "value" : "Ask Picky or a Pickle to remind you about something later, and it arrives here when it's due."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "나중에 다시 볼 일을 Picky나 Pickle에게 맡기면 정한 때에 여기로 와요. 아래 문장을 누르면 대화 입력창에 들어가요."
+            "value" : "나중에 다시 볼 일을 Picky나 Pickle에게 맡기면 정한 때에 여기로 와요."
           }
         }
       },
-      "comment" : "Inbox page when it has no items at all. Example requests follow."
+      "comment" : "Inbox page when it has no items at all. An example request follows."
     },
     "hub.inbox.usage.warning" : {
       "localizations" : {
@@ -56899,40 +56899,6 @@
       },
       "comment" : "VoiceOver label of the next scheduled item button. %1$@ is the title, %2$@ when it arrives."
     },
-    "hub.inbox.empty.example.review" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remind me to review this PR again tomorrow at 9 AM"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "내일 아침 9시에 이 PR 리뷰 다시 알려줘"
-          }
-        }
-      },
-      "comment" : "Example request on the empty inbox. Pressing it fills the conversation field."
-    },
-    "hub.inbox.empty.example.release" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "After next Tuesday's release, leave me a list of what to do"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "다음 주 화요일 배포 끝나면 할 일 정리해서 남겨줘"
-          }
-        }
-      },
-      "comment" : "Example request on the empty inbox. Pressing it fills the conversation field."
-    },
     "hub.inbox.empty.example.weekly" : {
       "localizations" : {
         "en" : {
@@ -56948,7 +56914,7 @@
           }
         }
       },
-      "comment" : "Example request on the empty inbox. Pressing it fills the conversation field."
+      "comment" : "Example request shown as text on the empty inbox. Not a button."
     }
   },
   "version": "1.0"

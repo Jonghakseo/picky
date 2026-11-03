@@ -177,12 +177,15 @@ describe("the followed pull request commands", () => {
       await expect.poll(() => cli.client.framesOfType("ack").length).toBe(acks + 1);
     };
     await send("a1", "githubSetAutoManage", { on: true, mode: "act", note: "n" });
+    // A style or note change says nothing about the switch: the follow keeps it (and a pause).
+    await send("a1b", "githubSetAutoManage", { styleId: "act", note: "" });
     await send("a2", "githubUnlink", {});
     await send("a3", "githubRelink", {});
     await send("a4", "githubHandOff", {});
     await send("a5", "githubDismissActivity", {});
     expect(calls).toEqual([
       ["setAutoManage", "s1", REF, true, { mode: "act", styleId: undefined, note: "n" }],
+      ["setAutoManage", "s1", REF, undefined, { mode: undefined, styleId: "act", note: "" }],
       ["unlink", "s1", REF],
       ["relink", "s1", REF],
       ["handOff", "s1", REF, { styleId: undefined, instruction: undefined }],

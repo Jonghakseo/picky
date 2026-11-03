@@ -757,7 +757,7 @@ export class GithubFollowService {
   private async deliver(record: FollowedPrRecord, counts: ReturnType<typeof allCounts>, trigger: HandOffTrigger, choice: { styleId?: string; instruction?: string } = {}): Promise<ResponseStyle | undefined> {
     const input = this.handOffInput(record, counts, trigger);
     const chosen = this.instructionFor(record, this.styleList(), choice);
-    const text = joinHandOff({ context: buildHandOffContext(input), instruction: chosen.instruction, ...(chosen.note === undefined ? {} : { note: chosen.note }) });
+    const text = joinHandOff({ context: buildHandOffContext(input, this.language()), instruction: chosen.instruction, ...(chosen.note === undefined ? {} : { note: chosen.note }) });
     await this.deps.handOff(record.sessionId, text, buildHandOffReference(input));
     return chosen.style;
   }
@@ -796,7 +796,8 @@ export class GithubFollowService {
     return record;
   }
 
-  setAutoManage(sessionId: string, ref: PrRef, on: boolean, change: { mode?: "ask" | "act" | undefined; styleId?: string | undefined; note?: string | undefined } = {}): void {
+  /** `on` absent keeps the switch and the pause as they are: a style or a note changes on its own, and only an explicit `true` ends a pause. */
+  setAutoManage(sessionId: string, ref: PrRef, on: boolean | undefined, change: { mode?: "ask" | "act" | undefined; styleId?: string | undefined; note?: string | undefined } = {}): void {
     const record = this.requireFollowed(sessionId, ref);
     if (on && !this.watching()) throw new GithubConnectorError("githubInvalid", "PR following is switched off in the GitHub card.");
     if (on && record.state !== "open") throw new GithubConnectorError("githubInvalid", "Auto-management ends when the pull request is merged or closed.");
@@ -1022,7 +1023,7 @@ export class GithubFollowService {
     const real = record !== undefined && counts !== undefined && totalOf(counts) > 0;
     const header: HandOffInput = real ? this.handOffInput(record, counts, "user") : record ? { ...EXAMPLE_HAND_OFF, repo: record.repo, number: record.number, url: this.handOffInput(record, EXAMPLE_HAND_OFF.counts, "user").url } : EXAMPLE_HAND_OFF;
     const chosen = this.instructionFor(record, this.styleList(), { styleId: input.styleId, instruction: input.instruction?.trim() });
-    const context = buildHandOffContext(header);
+    const context = buildHandOffContext(header, this.language());
     const parts = { context, instruction: chosen.instruction, ...(chosen.note === undefined ? {} : { note: chosen.note }) };
     return { text: joinHandOff(parts), ...parts, example: !real };
   }

@@ -17,6 +17,11 @@ export const STYLE_NAME_MAX = 40;
 export const STYLE_INSTRUCTION_MAX = 2000;
 export const NOTE_MAX = 500;
 
+/**
+ * Every limit above counts UTF-16 code units, which is what JavaScript's `string.length` and zod's `.max()` count (and what Swift's
+ * `utf16.count` gives): the wire schema and these checks must agree, so an emoji is two units everywhere, not one here and two there.
+ */
+
 /** What the Host keeps for a style. A built-in has a row only while one of its fields is edited; an absent field is the default. */
 export interface StoredResponseStyle {
   id: string;
@@ -107,22 +112,20 @@ export class StyleInvalid extends Error {
 /** The name or the instruction as it is stored: trimmed, and within the limits the card shows. */
 export function cleanName(text: string): string {
   const name = text.trim();
-  const length = [...name].length;
-  if (length < 1 || length > STYLE_NAME_MAX) throw new StyleInvalid(`A response style's name is 1 to ${STYLE_NAME_MAX} characters.`);
+  if (name.length < 1 || name.length > STYLE_NAME_MAX) throw new StyleInvalid(`A response style's name is 1 to ${STYLE_NAME_MAX} characters (UTF-16 units).`);
   return name;
 }
 
 export function cleanInstruction(text: string): string {
   const instruction = text.trim();
-  const length = [...instruction].length;
-  if (length < 1 || length > STYLE_INSTRUCTION_MAX) throw new StyleInvalid(`A response style's instruction is 1 to ${STYLE_INSTRUCTION_MAX} characters.`);
+  if (instruction.length < 1 || instruction.length > STYLE_INSTRUCTION_MAX) throw new StyleInvalid(`A response style's instruction is 1 to ${STYLE_INSTRUCTION_MAX} characters (UTF-16 units).`);
   return instruction;
 }
 
 /** A pull request's own note: empty clears it. */
 export function cleanNote(text: string): string | undefined {
   const note = text.trim();
-  if ([...note].length > NOTE_MAX) throw new StyleInvalid(`A pull request's note is at most ${NOTE_MAX} characters.`);
+  if (note.length > NOTE_MAX) throw new StyleInvalid(`A pull request's note is at most ${NOTE_MAX} characters (UTF-16 units).`);
   return note === "" ? undefined : note;
 }
 

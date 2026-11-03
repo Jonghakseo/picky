@@ -286,9 +286,10 @@ extension PickyCommandEnvelope {
     }
 
     /// "이 PR 자동관리", its response style, and the PR's own note. Fields left nil stay as they were; an empty `note` clears it.
-    /// Turning it on again after the safety net stopped it also ends that stop.
+    /// `on` nil keeps the switch and a pause the safety net made: a style or note change is sent that way. Only an explicit `true`
+    /// turns it on again and ends that pause.
     static func githubSetAutoManage(
-        sessionId: String, repo: String, number: Int, on: Bool, styleId: String? = nil, note: String? = nil,
+        sessionId: String, repo: String, number: Int, on: Bool? = nil, styleId: String? = nil, note: String? = nil,
         id: String = PickyGithubCommandID.makePullRequest()
     ) -> PickyCommandEnvelope {
         var command = pullRequest(.githubSetAutoManage, sessionId: sessionId, repo: repo, number: number, id: id)

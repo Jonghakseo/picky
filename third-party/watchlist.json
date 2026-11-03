@@ -406,11 +406,11 @@
           "repo": "migueldeicaza/SwiftTerm"
         }
       ],
-      "version": "86456ca32aaa81cadb4ca8dbe8be4546ffbccd18",
+      "version": "1.18.0",
       "pins": [
         {
           "path": "Picky.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved",
-          "contains": "86456ca32aaa81cadb4ca8dbe8be4546ffbccd18"
+          "contains": "7691f85b222a67a66b58499e1b2647443cf0dda7"
         }
       ],
       "packages": [
@@ -423,7 +423,8 @@
       ],
       "watchFor": [
         "Rendering performance, input method, and graphics protocol support.",
-        "A tagged release to move to (the pin is a bare revision)."
+        "1.19.0 and later run a SwiftPM build tool plugin (SwiftTermBuildInfoPlugin) that xcodebuild refuses without plugin validation; moving past 1.18.0 needs a decision on trusting it or skipping validation in every build script.",
+        "The 2.0 IO layer (1.99.x previews) changes the APIs PickySwiftTermView subclasses."
       ],
       "security": {
         "level": "normal",

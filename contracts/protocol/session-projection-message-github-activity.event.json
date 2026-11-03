@@ -15,7 +15,7 @@
         "kind": "user_text",
         "createdAt": "2026-11-03T05:40:00.000Z",
         "originatedBy": "user",
-        "text": "Picky: there is new activity on pull request orbitlab/picky#6296 (https://github.com/orbitlab/picky/pull/6296), which you follow.\nCame in: 2 new reviews, and CI failed (job \"lint\").",
+        "text": "There is new activity on pull request orbitlab/picky#6296 (https://github.com/orbitlab/picky/pull/6296).\nCame in: 2 new reviews, and CI failed (job \"lint\").",
         "githubActivity": {
           "repo": "orbitlab/picky",
           "number": 6296,

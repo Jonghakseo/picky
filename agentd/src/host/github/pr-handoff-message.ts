@@ -45,8 +45,8 @@ const MAX_NAMED_ACTORS = 5;
 export function buildHandOffContext(input: HandOffInput, language: StyleLanguage): string {
   const ko = language === "ko";
   const lines = ko
-    ? [`Picky: 따라가고 있는 PR ${input.repo}#${input.number} (${input.url})에 새 활동이 있어요.`, `들어온 것: ${describeCounts(input, language)}.`]
-    : [`Picky: there is new activity on pull request ${input.repo}#${input.number} (${input.url}), which you follow.`, `Came in: ${describeCounts(input, language)}.`];
+    ? [`PR ${input.repo}#${input.number} (${input.url})에 새 활동이 있어요.`, `들어온 것: ${describeCounts(input, language)}.`]
+    : [`There is new activity on pull request ${input.repo}#${input.number} (${input.url}).`, `Came in: ${describeCounts(input, language)}.`];
   if (input.unresolvedThreads !== undefined) lines.push(ko ? `해결되지 않은 리뷰 스레드: ${input.unresolvedThreads}개.` : `Unresolved review threads: ${input.unresolvedThreads}.`);
   lines.push(
     ko

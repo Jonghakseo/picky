@@ -592,7 +592,7 @@ describe("SessionSupervisor", () => {
     const session = await supervisor.create(context("initial"));
     runtime.handle!.isStreaming = true;
     const githubActivity = { repo: "orbitlab/picky", number: 812, url: "https://github.com/orbitlab/picky/pull/812", trigger: "autoManage" as const, reviews: 2, ciFailed: {} };
-    const instruction = "Picky: there is new activity on pull request orbitlab/picky#812 (https://github.com/orbitlab/picky/pull/812), which you follow.\nCame in: 2 new reviews.";
+    const instruction = "There is new activity on pull request orbitlab/picky#812 (https://github.com/orbitlab/picky/pull/812).\nCame in: 2 new reviews.";
 
     await supervisor.followUp(session.id, instruction, { ...context("handoff"), source: "system", githubActivity });
     await waitUntil(() => (supervisor.get(session.id)?.queuedFollowUps?.length ?? 0) === 1);

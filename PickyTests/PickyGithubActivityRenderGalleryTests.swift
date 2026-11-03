@@ -59,7 +59,7 @@ struct PickyGithubActivityRenderGalleryTests {
     ]
 
     private func chat(_ reference: PickyGithubActivityReference) -> some View {
-        var handOff = message("u2", "Picky: there is new activity on pull request orbitlab/picky#6296 (\(reference.url)), which you follow.")
+        var handOff = message("u2", "There is new activity on pull request orbitlab/picky#6296 (\(reference.url)).")
         handOff.githubActivity = reference
         return VStack(alignment: .leading, spacing: DS.Spacing.space2) {
             PickyUserBubbleView(message: message("u1", "로그인 페이지 테스트가 깨져. 고쳐줘"), timestamp: nil)

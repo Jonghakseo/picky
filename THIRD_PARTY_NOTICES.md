@@ -98,13 +98,11 @@ npm ships its own bundled dependencies under `agentd-runtime/lib/node_modules/np
 - `@ryan_nookpi/pi-extension-enhanced-bash` 0.1.0 and `@ryan_nookpi/pi-extension-subagent` 0.6.1 are vendored under `agentd/vendor/async-task-providers/` with a local timing patch (see `PROVENANCE.txt` there). Both are MIT, copyright (c) 2026 Jonghak Seo.
 - The built-in Task engine under `agentd/src/runtime/task/` is a port of `@ryan_nookpi/pi-extension-task` 0.0.1, MIT, copyright (c) 2026 Jonghak Seo. The license text is in `agentd/src/runtime/task/PROVENANCE.md`.
 
-## 5. msedge-tts 2.0.7
+## 5. msedge-tts 2.1.1
 
 Picky's optional Edge TTS adapter uses [msedge-tts](https://github.com/Migushthe2nd/MsEdgeTTS), copyright Migushthe2nd and contributors.
 
 Licensed under the MIT License. The package's complete license text is in `licenses/npm-packages.txt` and ships with the dependency at `agentd/node_modules/msedge-tts/LICENSE`.
-
-Picky applies `patches/msedge-tts@2.0.7.patch`, a small reliability patch that propagates initial speech-config and synthesis WebSocket send failures to the package's returned Promise or audio stream. This prevents an unhandled Node rejection from terminating the local daemon before Picky can use its macOS Speech fallback.
 
 ## 6. npm packages inside the app
 
@@ -248,7 +246,7 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 | mime-types | 2.1.35 | MIT | agentd runtime |
 | minimatch | 10.2.6 | BlueOak-1.0.0 | agentd runtime |
 | ms | 2.1.3 | MIT | agentd runtime |
-| msedge-tts | 2.0.7 | MIT | agentd runtime |
+| msedge-tts | 2.1.1 | MIT | agentd runtime |
 | node-domexception | 1.0.0 | MIT | agentd runtime |
 | node-fetch | 3.3.2 | MIT | agentd runtime |
 | openai | 7.19.0 | Apache-2.0 | agentd runtime |

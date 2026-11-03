@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { Readable } from "node:stream";
 import { MsEdgeTTS } from "msedge-tts";
 import { describe, expect, it } from "vitest";
-import { EDGE_TTS_MAX_INPUT_CHARACTERS, EdgeTTSService, EdgeTTSServiceError, escapeSSMLText, type EdgeTTSClient, type EdgeTTSEndpoint } from "./edge-tts-service.js";
+import { EDGE_TTS_MAX_INPUT_CHARACTERS, EdgeTTSService, EdgeTTSServiceError, escapeSSMLText, type EdgeTTSClient } from "./edge-tts-service.js";
 
 function client(overrides: Partial<EdgeTTSClient> = {}): EdgeTTSClient {
   return {
@@ -16,7 +16,10 @@ function client(overrides: Partial<EdgeTTSClient> = {}): EdgeTTSClient {
   };
 }
 
-describe("patched msedge-tts", () => {
+// Picky relies on msedge-tts to report connection and send failures through
+// its Promise or audio stream. An unhandled rejection would end the daemon
+// before the app can fall back to macOS Speech.
+describe("msedge-tts failure containment", () => {
   it("ignores late WebSocket frames after a canceled request removes its streams", () => {
     const tts = new MsEdgeTTS() as unknown as {
       _pushAudioData: (data: Buffer, requestId: string) => void;
@@ -60,11 +63,15 @@ describe("patched msedge-tts", () => {
       class FailingWebSocket {
         static OPEN = 1;
         constructor() {
+          this.CONNECTING = 0;
           this.OPEN = 1;
+          this.CLOSED = 3;
           this.readyState = 1;
           queueMicrotask(() => this.onopen());
         }
+        once() {}
         send(_message, callback) { callback(new Error("initial speech.config send failed")); }
+        close() { this.readyState = this.CLOSED; }
       }
       require(websocketEntry);
       require.cache[websocketEntry].exports = FailingWebSocket;
@@ -115,82 +122,6 @@ describe("patched msedge-tts", () => {
 });
 
 describe("EdgeTTSService", () => {
-  it("starts at the new endpoint, switches both ways on 403, and keeps the working endpoint", async () => {
-    let available: EdgeTTSEndpoint = "legacy";
-    const attempts: EdgeTTSEndpoint[] = [];
-    const service = new EdgeTTSService((endpoint) => client({
-      setMetadata: async () => {
-        attempts.push(endpoint);
-        if (endpoint !== available) throw new Error("Edge TTS WebSocket error: Unexpected server response: 403");
-      },
-      toStream: () => {
-        // A pooled connection may reconnect internally when it has gone idle.
-        if (endpoint !== available) {
-          const stream = new Readable({ read() {} });
-          queueMicrotask(() => stream.destroy(new Error("Unexpected server response: 403")));
-          attempts.push(endpoint);
-          return { audioStream: stream };
-        }
-        return { audioStream: Readable.from([Buffer.from(endpoint)]) };
-      },
-    }));
-    try {
-      await expect(service.synthesize("one", "ko-KR-SunHiNeural")).resolves.toEqual(Buffer.from("legacy"));
-      // Another voice needs a new connection and must start at the remembered endpoint.
-      await expect(service.synthesize("two", "en-US-AriaNeural")).resolves.toEqual(Buffer.from("legacy"));
-      available = "new";
-      await expect(service.synthesize("three", "ko-KR-SunHiNeural")).resolves.toEqual(Buffer.from("new"));
-      await expect(service.synthesize("four", "en-US-AriaNeural")).resolves.toEqual(Buffer.from("new"));
-      expect(attempts).toEqual(["new", "legacy", "legacy", "legacy", "new", "new"]);
-    } finally {
-      service.dispose();
-    }
-  });
-
-  it("tries each endpoint only once when both return 403 and closes failed clients", async () => {
-    const attempts: EdgeTTSEndpoint[] = [];
-    let closed = 0;
-    const service = new EdgeTTSService((endpoint) => client({
-      setMetadata: async () => {
-        attempts.push(endpoint);
-        throw new Error("Unexpected server response: 403");
-      },
-      close: () => { closed += 1; },
-    }));
-    await expect(service.synthesize("hello", "ko-KR-SunHiNeural")).rejects.toMatchObject({ statusCode: 502 });
-    expect(attempts).toEqual(["new", "legacy"]);
-    expect(closed).toBe(2);
-    // Neither endpoint succeeded, so do not remember the failed fallback.
-    await expect(service.synthesize("again", "ko-KR-SunHiNeural")).rejects.toMatchObject({ statusCode: 502 });
-    expect(attempts).toEqual(["new", "legacy", "new", "legacy"]);
-  });
-
-  it.each(["Unexpected server response: 429", "Unexpected server response: 503", "ECONNRESET"])(
-    "does not switch endpoints for %s", async (message) => {
-      const attempts: EdgeTTSEndpoint[] = [];
-      const service = new EdgeTTSService((endpoint) => {
-        attempts.push(endpoint);
-        return client({ setMetadata: async () => { throw new Error(message); } });
-      });
-      await expect(service.synthesize("hello", "ko-KR-SunHiNeural")).rejects.toMatchObject({ statusCode: 502 });
-      expect(attempts).toEqual(["new"]);
-    },
-  );
-
-  it("does not open the fallback after cancellation races with a 403", async () => {
-    const controller = new AbortController();
-    const attempts: EdgeTTSEndpoint[] = [];
-    const service = new EdgeTTSService((endpoint) => {
-      attempts.push(endpoint);
-      return client({ setMetadata: async () => {
-        controller.abort();
-        throw new Error("Unexpected server response: 403");
-      } });
-    });
-    await expect(service.synthesize("hello", "ko-KR-SunHiNeural", controller.signal)).rejects.toMatchObject({ statusCode: 499 });
-    expect(attempts).toEqual(["new"]);
-  });
-
   it("escapes text before giving it to the package SSML template", async () => {
     let streamedInput: string | undefined;
     const service = new EdgeTTSService(() => client({
@@ -293,7 +224,7 @@ describe("EdgeTTSService", () => {
     await service.synthesize("three", "ko-KR-SunHiNeural");
 
     // One connection served all three sequential requests, and setMetadata ran
-    // once (real msedge-tts throws on a 2nd metadata call without options).
+    // once because a reused client skips the metadata round trip.
     expect(created).toBe(1);
     expect(metadataCalls).toBe(1);
     expect(closed).toBe(0);
@@ -328,39 +259,21 @@ describe("EdgeTTSService", () => {
 
   it("warms an idle connection that the next request reuses without a new client", async () => {
     let created = 0;
-    const metadataOptions: unknown[] = [];
+    let metadataCalls = 0;
     const service = new EdgeTTSService(() => {
       created += 1;
       return client({
-        setMetadata: async (_voice, _format, options) => { metadataOptions.push(options); },
+        setMetadata: async () => { metadataCalls += 1; },
       });
     });
     try {
       await service.warm("ko-KR-SunHiNeural");
-      // A second warm reconfirms the same idle client; msedge-tts only accepts
-      // a repeated setMetadata when options are passed.
+      // A second warm reconfirms the same idle client instead of opening another.
       await service.warm("ko-KR-SunHiNeural");
       await expect(service.synthesize("hello", "ko-KR-SunHiNeural")).resolves.toEqual(Buffer.from("mp3"));
       expect(created).toBe(1);
-      expect(metadataOptions).toEqual([{}, {}]);
-    } finally {
-      service.dispose();
-    }
-  });
-
-  it("warm-up falls back on 403 and the next request starts at the working endpoint", async () => {
-    const attempts: EdgeTTSEndpoint[] = [];
-    const service = new EdgeTTSService((endpoint) => client({
-      setMetadata: async () => {
-        attempts.push(endpoint);
-        if (endpoint === "new") throw new Error("Unexpected server response: 403");
-      },
-      toStream: () => ({ audioStream: Readable.from([Buffer.from(endpoint)]) }),
-    }));
-    try {
-      await service.warm("ko-KR-SunHiNeural");
-      await expect(service.synthesize("hello", "ko-KR-SunHiNeural")).resolves.toEqual(Buffer.from("legacy"));
-      expect(attempts).toEqual(["new", "legacy"]);
+      // The request reuses the warmed configuration without another setMetadata.
+      expect(metadataCalls).toBe(2);
     } finally {
       service.dispose();
     }

@@ -71,7 +71,7 @@ export const InboxCommandResultEventSchema = EventBaseSchema.extend({
   commandId: z.string(),
   item: InboxItemSchema.optional(),
   items: z.array(InboxItemSummarySchema).optional(),
-  /** `addInboxItem`: the post replaced an earlier item with the same key. */
+  /** `addInboxItem`: the post replaced an item with the same key that had not arrived yet. */
   replaced: z.boolean().optional(),
 });
 

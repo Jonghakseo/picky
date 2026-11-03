@@ -63,8 +63,10 @@ nonisolated struct PickyInboxItemSummary: Decodable, Equatable, Identifiable, Se
     let openedAt: Date?
     let doneAt: Date?
     let attachmentCount: Int
-    /// How many times a post with the same key replaced this item.
+    /// How many times a post with the same key replaced this item before it arrived.
     let updates: Int
+    /// Items a source posted with the same key share it; the detail lists them as one topic. Opaque; nil without a key.
+    let topic: String?
 
     init(
         id: String,
@@ -78,7 +80,8 @@ nonisolated struct PickyInboxItemSummary: Decodable, Equatable, Identifiable, Se
         openedAt: Date? = nil,
         doneAt: Date? = nil,
         attachmentCount: Int = 0,
-        updates: Int = 0
+        updates: Int = 0,
+        topic: String? = nil
     ) {
         self.id = id
         self.title = title
@@ -92,6 +95,7 @@ nonisolated struct PickyInboxItemSummary: Decodable, Equatable, Identifiable, Se
         self.doneAt = doneAt
         self.attachmentCount = attachmentCount
         self.updates = updates
+        self.topic = topic
     }
 }
 

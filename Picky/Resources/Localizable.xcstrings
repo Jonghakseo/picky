@@ -54275,6 +54275,74 @@
       },
       "comment" : "%1$@ is a time of day."
     },
+    "hub.inbox.topic.menu" : {
+      "comment" : "Inbox detail button beside the title: opens the items the same source posted on this topic, this one included. %1$lld is how many.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld on this topic"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "같은 주제 %1$lld개"
+          }
+        }
+      }
+    },
+    "hub.inbox.topic.latest" : {
+      "comment" : "Inbox detail link in the metadata line of an older item on a topic: opens the newest item that arrived on it.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show latest"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "최신 우편 보기"
+          }
+        }
+      }
+    },
+    "hub.inbox.topic.state.done" : {
+      "comment" : "Inbox topic menu: marks a row whose item is in the Handled tab.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Handled"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "처리함"
+          }
+        }
+      }
+    },
+    "hub.inbox.topic.state.scheduled" : {
+      "comment" : "Inbox topic menu: marks a row whose item has not arrived yet.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scheduled"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "예정"
+          }
+        }
+      }
+    },
     "hub.inbox.time.yesterday" : {
       "localizations" : {
         "en" : {

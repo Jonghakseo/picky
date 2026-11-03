@@ -211,23 +211,50 @@ describe("states", () => {
 });
 
 describe("keys and limits", () => {
-  it("replaces the item a source posted with the same key, as new again, without counting another post", async () => {
-    const first = await service.post({ title: "주간 리포트", body: "v1", key: "weekly", source: { kind: "cron", cronJobId: "weekly-deps" } });
-    await service.markOpened(first.item.id);
-    const second = await service.post({ title: "주간 리포트", body: "v2", key: "weekly", source: { kind: "cron", cronJobId: "weekly-deps" } });
+  const weeklyJob: InboxSource = { kind: "cron", cronJobId: "weekly-deps" };
+
+  it("replaces the scheduled item a source posted with the same key, without counting another post", async () => {
+    const first = await service.post({ title: "주간 리포트", body: "v1", key: "weekly", deliverAt: START + HOUR, source: weeklyJob });
+    const second = await service.post({ title: "주간 리포트", body: "v2", key: "weekly", deliverAt: START + 2 * HOUR, source: weeklyJob });
 
     expect(second.replaced).toBe(true);
-    expect(second.item).toMatchObject({ id: first.item.id, body: "v2", state: "new", updates: 1 });
+    expect(second.item).toMatchObject({ id: first.item.id, body: "v2", state: "scheduled", updates: 1, topic: first.item.topic });
     expect(await service.list()).toHaveLength(1);
+  });
 
-    const other = await service.post({ title: "주간 리포트", body: "x", key: "weekly", source: { kind: "cron", cronJobId: "other-job" } });
-    expect(other.replaced).toBe(false);
+  it("keeps an item that arrived as it was and adds the next post with its key as a new item on the same topic", async () => {
+    const first = await service.post({ title: "주간 리포트", body: "v1", key: "weekly", source: weeklyJob });
+    await service.setDone(first.item.id, true);
+    const second = await service.post({ title: "주간 리포트", body: "v2", key: "weekly", source: weeklyJob });
+
+    expect(second.replaced).toBe(false);
+    expect(second.item).toMatchObject({ state: "new", body: "v2", updates: 0 });
+    expect(second.item.id).not.toBe(first.item.id);
+    expect(await service.get(first.item.id)).toMatchObject({ body: "v1", state: "done" });
+    expect(second.item.topic).toBeDefined();
+    expect(second.item.topic).toBe(first.item.topic);
+
+    const otherSource = await service.post({ title: "주간 리포트", key: "weekly", source: { kind: "cron", cronJobId: "other-job" } });
+    const noKey = await service.post({ title: "주간 리포트", source: weeklyJob });
+    expect(otherSource.item.topic).not.toBe(first.item.topic);
+    expect(noKey.item.topic).toBeUndefined();
+  });
+
+  it("does not replace an item that arrived and was sent back to the schedule", async () => {
+    const first = await service.post({ title: "배포 후 팔로업", body: "v1", key: "followup", source: pickle });
+    await service.reschedule(first.item.id, { deliverAt: START + HOUR });
+
+    const second = await service.post({ title: "배포 후 팔로업", body: "v2", key: "followup", deliverAt: START + 2 * HOUR, source: pickle });
+
+    expect(second.replaced).toBe(false);
+    expect(await service.get(first.item.id)).toMatchObject({ body: "v1", state: "scheduled" });
+    expect(second.item.topic).toBe(first.item.topic);
   });
 
   it("allows five new items per source an hour, then only replacements, and frees the source after the hour", async () => {
-    for (let n = 0; n < 5; n += 1) await service.post({ title: `item ${n}`, key: `k${n}`, source: pickle });
+    for (let n = 0; n < 5; n += 1) await service.post({ title: `item ${n}`, key: `k${n}`, deliverAt: START + HOUR, source: pickle });
     await expect(service.post({ title: "sixth", source: pickle })).rejects.toMatchObject({ code: "inboxRateLimited" });
-    await expect(service.post({ title: "item 0 updated", key: "k0", source: pickle })).resolves.toMatchObject({ replaced: true });
+    await expect(service.post({ title: "item 0 updated", key: "k0", deliverAt: START + HOUR, source: pickle })).resolves.toMatchObject({ replaced: true });
     await expect(service.post({ title: "another source", source: { kind: "pickle", sessionId: "s-other" } })).resolves.toMatchObject({ replaced: false });
 
     vi.setSystemTime(START + HOUR + 1);
@@ -259,27 +286,27 @@ describe("attachments", () => {
     expect(await service.list()).toEqual([]);
   });
 
-  it("keeps the files of the item a same-key post replaces when the new post cannot be saved, and swaps them when it can", async () => {
+  it("keeps the files of the scheduled item a same-key post replaces when the new post cannot be saved, and swaps them when it can", async () => {
     const first = path.join(root, "first.txt");
     const second = path.join(root, "second.txt");
     await writeFile(first, "one");
     await writeFile(second, "two");
     const attachmentsDir = path.join(root, "Host", "inbox-attachments");
-    const { item } = await service.post({ title: "보고서", key: "report", attachments: [first], source: pickle });
+    const { item } = await service.post({ title: "보고서", key: "report", attachments: [first], deliverAt: START + HOUR, source: pickle });
     vi.spyOn(store, "save").mockImplementationOnce(() => { throw new Error("disk is full"); });
 
-    await expect(service.post({ title: "보고서", key: "report", attachments: [second], source: pickle })).rejects.toMatchObject({ code: "inboxWriteFailed" });
+    await expect(service.post({ title: "보고서", key: "report", attachments: [second], deliverAt: START + HOUR, source: pickle })).rejects.toMatchObject({ code: "inboxWriteFailed" });
     expect(await readFile(item.attachments[0]!.path, "utf8")).toBe("one");
     expect(await readdir(attachmentsDir)).toEqual([item.id]);
 
-    const { item: replaced } = await service.post({ title: "보고서", key: "report", attachments: [second], source: pickle });
+    const { item: replaced } = await service.post({ title: "보고서", key: "report", attachments: [second], deliverAt: START + HOUR, source: pickle });
     expect(replaced.id).toBe(item.id);
     expect(replaced.attachments).toMatchObject([{ name: "second.txt" }]);
     expect(await readFile(replaced.attachments[0]!.path, "utf8")).toBe("two");
     expect(await readdir(path.join(attachmentsDir, item.id))).toEqual(["second.txt"]);
     expect(await readdir(attachmentsDir)).toEqual([item.id]);
 
-    await service.post({ title: "보고서", key: "report", source: pickle });
+    await service.post({ title: "보고서", key: "report", deliverAt: START + HOUR, source: pickle });
     expect(await readdir(attachmentsDir)).toEqual([]);
   });
 
@@ -289,7 +316,7 @@ describe("attachments", () => {
     await writeFile(first, "one");
     await writeFile(second, "two");
     const attachmentsDir = path.join(root, "Host", "inbox-attachments");
-    const { item } = await service.post({ title: "보고서", key: "report", attachments: [first], source: pickle });
+    const { item } = await service.post({ title: "보고서", key: "report", attachments: [first], deliverAt: START + HOUR, source: pickle });
     // The earlier folder is set aside first (move 1); the move of the new files into its place (move 2) is the one that fails.
     let moves = 0;
     service.stop();
@@ -300,7 +327,7 @@ describe("attachments", () => {
       await rename(from, to);
     });
 
-    await expect(service.post({ title: "새 제목", key: "report", attachments: [second], source: pickle })).rejects.toMatchObject({ code: "inboxAttachmentInvalid" });
+    await expect(service.post({ title: "새 제목", key: "report", attachments: [second], deliverAt: START + HOUR, source: pickle })).rejects.toMatchObject({ code: "inboxAttachmentInvalid" });
     expect((await service.get(item.id)).title).toBe("보고서");
     expect(await readFile(item.attachments[0]!.path, "utf8")).toBe("one");
     expect(await readdir(attachmentsDir)).toEqual([item.id]);

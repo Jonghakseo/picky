@@ -26,7 +26,8 @@
       "deliverAt": "2026-11-02T04:30:00.000Z",
       "deliveredAt": "2026-11-02T04:30:00.000Z",
       "attachmentCount": 1,
-      "updates": 3
+      "updates": 3,
+      "topic": "3f1c9a0b7d2e4c51"
     },
     {
       "id": "inbox-3",

@@ -175,6 +175,7 @@ private struct PickyHubInboxContent: View {
         let route = continuationRoute(for: item)
         return PickyHubInboxDetail(
             item: item,
+            topicItems: PickyHubInboxPresentation.topicItems(of: item, in: store.visibleItems),
             content: store.loadedItems[item.id],
             sourceLabel: PickyHubInboxPresentation.sourceLabel(item.source, mainAgentName: identity.displayName),
             continueTarget: PickyHubInboxContinuation.targetName(route: route, source: item.source, mainAgentName: identity.displayName),
@@ -191,7 +192,8 @@ private struct PickyHubInboxContent: View {
                 openSource: { openSource(of: item) },
                 copyLink: { copyLink(of: item) },
                 delete: { store.requestRemoval(item.id) },
-                send: { sendContinuation(for: item) }
+                send: { sendContinuation(for: item) },
+                openItem: { openItem($0) }
             )
         )
         // A new item selected starts with its own field and no old failure.
@@ -241,6 +243,13 @@ private struct PickyHubInboxContent: View {
     }
 
     // MARK: - What the buttons do
+
+    /// Opens an item on the same topic in the tab it is in. Selects first, so the tab change keeps it instead of picking the first row.
+    private func openItem(_ id: String) {
+        guard let target = store.item(id: id) else { return }
+        store.select(target.id)
+        tab = PickyInboxStore.Tab(state: target.state)
+    }
 
     private func continuationRoute(for item: PickyInboxItemSummary) -> PickyHubInboxContinuation.Route {
         let sessions = dependencies.sessionListViewModel

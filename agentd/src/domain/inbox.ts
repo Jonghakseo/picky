@@ -48,8 +48,13 @@ export const InboxItemSummarySchema = z.object({
   openedAt: isoTimestamp.optional(),
   doneAt: isoTimestamp.optional(),
   attachmentCount: z.number().int().nonnegative(),
-  /** How many times a post with the same key replaced this item. */
+  /** How many times a post with the same key replaced this item before it arrived. */
   updates: z.number().int().nonnegative(),
+  /**
+   * Items a source posted with the same key share this value; the app shows them together as one topic. Opaque. Absent for an
+   * item posted without a key.
+   */
+  topic: z.string().optional(),
 });
 export type InboxItemSummary = z.infer<typeof InboxItemSummarySchema>;
 

@@ -19,7 +19,7 @@ const POST_DESCRIPTION = [
   "Do not use it for an answer you can give in the conversation, for progress updates, for a plain notice that work finished, or for a question that blocks your work (use ask_user_question).",
   "When the time depends on the user's schedule (a weekly release, a meeting), use what memory says; otherwise ask. Tell the user the delivery time you set.",
   "Write in the user's language: a one-line title they will recognize, and a markdown body that reads without this conversation.",
-  "To update an item you posted before (a weekly report, a changed plan), post again with the same key: it replaces the earlier item instead of adding one.",
+  "Give posts on the same subject the same key (a weekly report, a follow-up and its correction): the user sees them together as one topic. An item that has arrived is never changed; a new post with its key arrives as a new item, so to correct one, post the correction with the same key. While an item with the key has not arrived yet, a new post with the key replaces it.",
 ].join(" ");
 
 const READ_DESCRIPTION = [
@@ -35,7 +35,7 @@ const PostParams = Type.Object({
   deliverAt: Type.Optional(Type.String({ description: "When the item should arrive: an ISO time with a UTC offset, such as 2026-11-04T15:30:00+09:00. At most 90 days ahead. Omit to deliver now." })),
   deliverInMinutes: Type.Optional(Type.Integer({ minimum: 1, description: "Alternative to deliverAt: minutes from now." })),
   attachments: Type.Optional(Type.Array(Type.String(), { description: "Absolute paths of files to keep with the item. The inbox stores its own copies." })),
-  key: Type.Optional(Type.String({ description: "A stable name for this item, such as weekly-deps. Posting again with the same key replaces the earlier item." })),
+  key: Type.Optional(Type.String({ description: "A stable name for the topic, such as weekly-deps. Posts with the same key are shown together; one that has not arrived yet is replaced." })),
 });
 
 const MainPostParams = Type.Object({
@@ -84,7 +84,7 @@ export function createPickyInboxTools(access: InboxAccess, sessionId: string, no
       const when = item.state === "scheduled" && item.deliverAt ? `It arrives at ${item.deliverAt}.` : "It is in the inbox now.";
       return {
         // No picky:// link here: Picky opens the first such link in a reply at once, so the agent would open the inbox on every post.
-        content: [{ type: "text" as const, text: `${replaced ? "Replaced the earlier inbox item" : "Left an inbox item"} ${item.id} ("${item.title}"). ${when}` }],
+        content: [{ type: "text" as const, text: `${replaced ? "Replaced the inbox item that had not arrived yet" : "Left an inbox item"} ${item.id} ("${item.title}"). ${when}` }],
         details: { itemId: item.id, state: item.state, replaced },
       };
     },

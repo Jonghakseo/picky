@@ -181,6 +181,19 @@ const MIGRATIONS: readonly Migration[] = [
       UPDATE github_followed_pr SET response_style_id = response_mode;
     `,
   },
+  {
+    // Posts with the same key became a topic (docs/inbox-plan.md 4.1): an item that has arrived is never rewritten, so a later
+    // post with its key is a new item, and the key no longer has to be unique. `first_delivered_at` remembers that an item arrived
+    // even after "remind me again" sends it back to the schedule, so only an item that never arrived is replaced. Items sent back
+    // before this migration cannot be told apart and stay replaceable.
+    version: 8,
+    sql: `
+      DROP INDEX inbox_items_dedupe;
+      CREATE INDEX inbox_items_topic ON inbox_items (source_key, dedupe_key) WHERE dedupe_key IS NOT NULL;
+      ALTER TABLE inbox_items ADD COLUMN first_delivered_at INTEGER;
+      UPDATE inbox_items SET first_delivered_at = delivered_at WHERE delivered_at IS NOT NULL;
+    `,
+  },
 ];
 
 export class PickyDatabase {

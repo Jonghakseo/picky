@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { PickyDatabase } from "./picky-db.js";
 import { inboxItemState } from "./inbox-policy.js";
 import type { InboxAttachment, InboxItem, InboxItemState, InboxItemSummary, InboxSource } from "./inbox-protocol.js";
@@ -16,6 +17,8 @@ export interface InboxRecord {
   updatedAt: number;
   deliverAt?: number;
   deliveredAt?: number;
+  /** When the item first arrived. Kept when "remind me again" sends it back to the schedule; the store fills it in on save. */
+  firstDeliveredAt?: number;
   openedAt?: number;
   doneAt?: number;
   updates: number;
@@ -42,7 +45,7 @@ const optionalInteger = (row: SqlRow, column: string): number | undefined => {
   return typeof value === "number" ? value : undefined;
 };
 
-const SUMMARY_COLUMNS = "id, title, '' AS body, attachments, attachment_bytes, source_kind, source_label, source_session_id, source_task_id, source_cron_job_id, source_key, dedupe_key, created_at, updated_at, deliver_at, delivered_at, opened_at, done_at, updates";
+const SUMMARY_COLUMNS = "id, title, '' AS body, attachments, attachment_bytes, source_kind, source_label, source_session_id, source_task_id, source_cron_job_id, source_key, dedupe_key, created_at, updated_at, deliver_at, delivered_at, first_delivered_at, opened_at, done_at, updates";
 
 /** Reads one row of `inbox_items`. The table is the Host's own, so a column of the wrong type is a bug, not input to tolerate. */
 function fromRow(row: SqlRow): InboxRecord {
@@ -73,6 +76,8 @@ function fromRow(row: SqlRow): InboxRecord {
   if (deliverAt !== undefined) record.deliverAt = deliverAt;
   const deliveredAt = optionalInteger(row, "delivered_at");
   if (deliveredAt !== undefined) record.deliveredAt = deliveredAt;
+  const firstDeliveredAt = optionalInteger(row, "first_delivered_at");
+  if (firstDeliveredAt !== undefined) record.firstDeliveredAt = firstDeliveredAt;
   const openedAt = optionalInteger(row, "opened_at");
   if (openedAt !== undefined) record.openedAt = openedAt;
   const doneAt = optionalInteger(row, "done_at");
@@ -81,6 +86,14 @@ function fromRow(row: SqlRow): InboxRecord {
 }
 
 const iso = (ms: number): string => new Date(ms).toISOString();
+
+/**
+ * Names the topic of items a source posted with the same key, so a client can show them together without learning how the Host
+ * tells sources apart. Opaque and stable: the same source and key always give the same value.
+ */
+export function inboxTopic(sourceKey: string, dedupeKey: string): string {
+  return createHash("sha256").update(sourceKey).update("\u0000").update(dedupeKey).digest("hex").slice(0, 16);
+}
 
 export function inboxRecordState(record: InboxRecord): InboxItemState {
   return inboxItemState(record);
@@ -100,6 +113,7 @@ export function toInboxSummary(record: InboxRecord): InboxItemSummary {
     ...(record.doneAt !== undefined ? { doneAt: iso(record.doneAt) } : {}),
     attachmentCount: record.attachments.length,
     updates: record.updates,
+    ...(record.dedupeKey !== undefined ? { topic: inboxTopic(record.sourceKey, record.dedupeKey) } : {}),
   };
 }
 
@@ -119,8 +133,14 @@ export class InboxStore {
     return row ? fromRow(row) : undefined;
   }
 
-  findByKey(sourceKey: string, dedupeKey: string): InboxRecord | undefined {
-    const row = this.database.db.prepare("SELECT * FROM inbox_items WHERE source_key = ? AND dedupe_key = ?").get(sourceKey, dedupeKey);
+  /**
+   * The item a post with this key replaces: one of the source's that has never arrived. An item that arrived stays as it was; the
+   * post becomes a new item on the same topic. There is at most one, because a post with the key replaces it instead of adding.
+   */
+  findReplaceable(sourceKey: string, dedupeKey: string): InboxRecord | undefined {
+    const row = this.database.db
+      .prepare("SELECT * FROM inbox_items WHERE source_key = ? AND dedupe_key = ? AND delivered_at IS NULL AND first_delivered_at IS NULL ORDER BY created_at DESC LIMIT 1")
+      .get(sourceKey, dedupeKey);
     return row ? fromRow(row) : undefined;
   }
 
@@ -168,18 +188,20 @@ export class InboxStore {
       const db = this.database.db;
       db.prepare(`
         INSERT INTO inbox_items (id, title, body, attachments, attachment_bytes, source_kind, source_label, source_session_id, source_task_id,
-          source_cron_job_id, source_key, dedupe_key, created_at, updated_at, deliver_at, delivered_at, opened_at, done_at, updates)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          source_cron_job_id, source_key, dedupe_key, created_at, updated_at, deliver_at, delivered_at, first_delivered_at, opened_at, done_at, updates)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET title = excluded.title, body = excluded.body, attachments = excluded.attachments,
           attachment_bytes = excluded.attachment_bytes, source_kind = excluded.source_kind, source_label = excluded.source_label,
           source_session_id = excluded.source_session_id, source_task_id = excluded.source_task_id, source_cron_job_id = excluded.source_cron_job_id,
           source_key = excluded.source_key, dedupe_key = excluded.dedupe_key, updated_at = excluded.updated_at, deliver_at = excluded.deliver_at,
-          delivered_at = excluded.delivered_at, opened_at = excluded.opened_at, done_at = excluded.done_at, updates = excluded.updates
+          delivered_at = excluded.delivered_at, first_delivered_at = COALESCE(inbox_items.first_delivered_at, excluded.first_delivered_at),
+          opened_at = excluded.opened_at, done_at = excluded.done_at, updates = excluded.updates
       `).run(
         record.id, record.title, record.body, JSON.stringify(record.attachments), record.attachmentBytes,
         record.source.kind, record.source.label ?? null, record.source.sessionId ?? null, record.source.taskId ?? null, record.source.cronJobId ?? null,
         record.sourceKey, record.dedupeKey ?? null, record.createdAt, record.updatedAt,
-        record.deliverAt ?? null, record.deliveredAt ?? null, record.openedAt ?? null, record.doneAt ?? null, record.updates,
+        record.deliverAt ?? null, record.deliveredAt ?? null, record.firstDeliveredAt ?? record.deliveredAt ?? null,
+        record.openedAt ?? null, record.doneAt ?? null, record.updates,
       );
       if (options.countPost) db.prepare("INSERT INTO inbox_posts (source_key, posted_at) VALUES (?, ?)").run(record.sourceKey, record.createdAt);
       return this.bumpRevision();

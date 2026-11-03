@@ -200,6 +200,8 @@ The page has three tabs:
 - **Remaining** (shown first): arrived items you have not marked handled. New ones have a blue dot. Opening an item does not finish it; choose **Handled** when you are done, or **Remind me again** to send it back to the schedule, for example when a release slipped.
 - **Handled**: kept until you delete them. **Back to remaining** returns one.
 
+Items on the same subject, such as a weekly report or a follow-up and its correction, stay separate items in their own tabs and are never changed after they arrive. When an item has others on its topic, **N on this topic** beside its title lists them all, wherever each one is; pick one to open it.
+
 Below an item, type in **Continue with …** to answer whoever left it: the Pickle that wrote it if it is still in the dock, otherwise Picky. The agent reads the item itself, so you can just write "the release is out, go ahead". The link button copies a `picky://inbox/…` link; paste it into any conversation and the agent reads that item. Delete shows **Undo** for a few seconds.
 
 The menu bar icon and the **Inbox** row in the sidebar show how many new items arrived. **Arrival notices** at the top of the page turns the short notice in the dock on or off; the counts stay either way. Attachments are copies kept by Picky, so they stay even if the original file moves. Items stay until you delete them; when the inbox nears its limit (2,000 items or 2 GB of attachments) the page suggests deleting handled ones.

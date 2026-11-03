@@ -18,7 +18,7 @@ export const INBOX_LIMITS = {
   itemAttachmentsMaxBytes: 50 * MB,
   maxItems: 2_000,
   maxAttachmentBytes: 2 * 1024 * MB,
-  /** New items one source may post in an hour. Replacing an item through its key does not count. */
+  /** New items one source may post in an hour. Replacing a scheduled item through its key does not count. */
   postsPerSourcePerHour: 5,
   postWindowMs: HOUR_MS,
   /** Items one source may have waiting for their time. */
@@ -102,12 +102,12 @@ export interface InboxPostCounts {
   attachmentBytes: number;
 }
 
-/** Refuses a post the limits do not allow. `replacing` is true when the post replaces an item through its key. */
+/** Refuses a post the limits do not allow. `replacing` is true when the post replaces a scheduled item through its key. */
 export function checkInboxPost(counts: InboxPostCounts, post: { replacing: boolean; scheduled: boolean; attachmentBytes: number }): void {
   if (!post.replacing && counts.recentPosts >= INBOX_LIMITS.postsPerSourcePerHour) {
     throw new InboxPolicyError(
       "inboxRateLimited",
-      `This source already posted ${INBOX_LIMITS.postsPerSourcePerHour} items in the last hour. Post again with the same key to update an earlier item instead.`,
+      `This source already posted ${INBOX_LIMITS.postsPerSourcePerHour} items in the last hour. To change an item that has not arrived yet, post again with its key.`,
     );
   }
   if (post.scheduled && counts.scheduled >= INBOX_LIMITS.scheduledPerSource) {

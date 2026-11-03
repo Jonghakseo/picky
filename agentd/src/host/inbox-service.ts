@@ -37,7 +37,7 @@ export interface InboxPostRequest {
 
 export interface InboxPostResult {
   item: InboxItem;
-  /** True when the post replaced an earlier item with the same key from the same source. */
+  /** True when the post replaced an item with the same key from the same source that had not arrived yet. */
   replaced: boolean;
 }
 
@@ -175,7 +175,8 @@ export class InboxService {
       const deliverAt = this.policy(() => validateDeliverAt(request.deliverAt, now));
       const sourceKey = inboxSourceKey(request.source);
       const key = request.key?.trim() || undefined;
-      const existing = key ? this.options.store.findByKey(sourceKey, key) : undefined;
+      // Only an item that never arrived is replaced; once one has, a post with its key is a new item on the same topic.
+      const existing = key ? this.options.store.findReplaceable(sourceKey, key) : undefined;
       const files = await this.inspectAttachments(request.attachments ?? []);
       const attachmentBytes = files.reduce((sum, file) => sum + file.size, 0);
       const counts = this.options.store.counts(sourceKey, now - INBOX_LIMITS.postWindowMs, existing?.id);

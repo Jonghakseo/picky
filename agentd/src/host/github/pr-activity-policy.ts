@@ -265,19 +265,20 @@ export function afterPickleSettled(record: FollowedPrRecord, nowMs: number, sett
 }
 
 /**
- * Turns auto-management on or off for one PR, and sets its response style and note when they are given (the note's empty text clears
+ * Turns auto-management on or off for one PR (`on` absent leaves the switch and a pause alone), and sets its response style and note when they are given (the note's empty text clears
  * it). Turning it on again after the safety net stopped it clears that stop.
  */
-export function withAutoManage(record: FollowedPrRecord, on: boolean, change: { styleId?: string | undefined; note?: string | undefined }): FollowedPrRecord {
-  const next: FollowedPrRecord = { ...record, autoManage: on };
+export function withAutoManage(record: FollowedPrRecord, on: boolean | undefined, change: { styleId?: string | undefined; note?: string | undefined }): FollowedPrRecord {
+  const next: FollowedPrRecord = { ...record, autoManage: on ?? record.autoManage };
   if (change.styleId !== undefined) next.responseStyleId = change.styleId;
   if (change.note !== undefined) {
     if (change.note === "") delete next.note;
     else next.note = change.note;
   }
-  // Only a real turning on (from off, or from the safety net's stop) starts the day's count over: a client that saves the note or the
-  // style of a PR that is already running sends `on: true` again, and that must not give the hand-off limit a fresh start.
-  if (on && (!record.autoManage || record.autoManagePaused)) {
+  // Only an explicit turning on (from off, or from the safety net's stop) starts the day's count over. A style or note change sends no
+  // `on`, so it neither ends a pause nor gives the hand-off limit a fresh start; an older client that resends `on: true` with a note
+  // to a PR that is already running keeps its count as well.
+  if (on === true && (!record.autoManage || record.autoManagePaused)) {
     next.autoManagePaused = false;
     next.handoffTimesMs = [];
   }

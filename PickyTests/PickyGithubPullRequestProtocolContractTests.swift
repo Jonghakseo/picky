@@ -66,6 +66,10 @@ struct PickyGithubPullRequestProtocolContractTests {
             "github-set-auto-manage-on.command.json": .githubSetAutoManage(
                 sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812, on: true, styleId: "style-3b1c", note: "e2e 테스트까지 돌려줘", id: "github-cmd-auto-001"
             ),
+            // A style or note change names no switch: the Host keeps the switch and a pause as they are.
+            "github-set-auto-manage-style-only.command.json": .githubSetAutoManage(
+                sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812, styleId: "style-3b1c", note: "e2e 테스트까지 돌려줘", id: "github-cmd-auto-009"
+            ),
             "github-set-auto-manage-off.command.json": .githubSetAutoManage(sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812, on: false, id: "github-cmd-auto-002"),
             "github-unlink.command.json": .githubUnlink(sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812, id: "github-cmd-unlink-001"),
             "github-relink.command.json": .githubRelink(sessionId: "pickle-3f9a", repo: "orbitlab/picky", number: 812, id: "github-cmd-relink-001"),

@@ -117,7 +117,8 @@ export const GithubCommandSchema = z.discriminatedUnion("type", [
     language: GithubStyleLanguageSchema.optional(),
   }),
   /**
-   * "이 PR 자동관리", its response style, and the PR's own note. Turning it on again also ends a pause the safety net made. `styleId`
+   * "이 PR 자동관리", its response style, and the PR's own note. `on: true` also ends a pause the safety net made; `on` left out keeps
+   * the switch and the pause as they are (the app sends a style or note change that way). Older clients always sent `on`. `styleId`
    * (a built-in or custom style) wins over the legacy `mode`. Fields left out stay as they were; `note: ""` clears the note.
    */
   CommandBaseSchema.extend({
@@ -125,7 +126,7 @@ export const GithubCommandSchema = z.discriminatedUnion("type", [
     sessionId: z.string().min(1),
     repo: GithubRepoSchema,
     number: GithubNumberSchema,
-    on: z.boolean(),
+    on: z.boolean().optional(),
     mode: GithubResponseModeSchema.optional(),
     styleId: z.string().min(1).max(100).optional(),
     note: z.string().max(GITHUB_NOTE_MAX).optional(),

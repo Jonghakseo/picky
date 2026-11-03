@@ -458,22 +458,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         wirePushToTalkControlHandler(on: hudAgentClientRouter)
         wirePickySettingsControlHandler(on: hudAgentClientRouter)
         wireFeedbackCLIResponder(on: hudAgentClientRouter)
-        hudAgentClientRouter.deviceControlHandler = { [weak self] event in
-            guard let self else { return .refused(next: .appUnavailable, detail: "Picky is shutting down.") }
-            return await self.deviceControlCoordinator.handle(event)
-        }
-        hudAgentClientRouter.deviceControlSignalHandler = { [weak self] signal in
-            self?.deviceControlCoordinator.handle(signal)
-        }
-        // Guide mode and device control never run together: the guide stays out while a run is active,
-        // and a run with input is refused while a guide is up.
-        companionManager.guideMode.isDeviceControlActive = { [weak self] in self?.deviceControlCoordinator.executor.isBusy ?? false }
-        // The mascot's device control visits are pointer requests like any other, so they go through the reducer.
-        companionManager.mainActivity.deviceControlMascot.sink = { [weak self] event, correlation in
-            self?.companionManager.interactionCoordinator.accept(event, correlation: correlation)
-        }
-        // The main stop control (the cancel pill, esc twice) also ends a device control run, which belongs to no main turn.
-        companionManager.mainCancelPillPanelManager.onCancelRequested = { [weak self] _ in self?.deviceControlCoordinator.cancelActiveRun() }
+        wireDeviceControl(on: hudAgentClientRouter)
         wireCoreSettingsMirror(on: hudAgentClientRouter)
         wireDebugControl(on: hudAgentClientRouter)
         // Wire the appearance store and shared settings store into singletons that live
@@ -775,6 +760,25 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// `picky feedback` lands in the same outbox as the feedback form.
+    private func wireDeviceControl(on router: PickyAgentClientRouter) {
+        router.deviceControlHandler = { [weak self] event in
+            guard let self else { return .refused(next: .appUnavailable, detail: "Picky is shutting down.") }
+            return await self.deviceControlCoordinator.handle(event)
+        }
+        router.deviceControlSignalHandler = { [weak self] signal in
+            self?.deviceControlCoordinator.handle(signal)
+        }
+        // Guide mode and device control never run together: the guide stays out while a run is active,
+        // and a run with input is refused while a guide is up.
+        companionManager.guideMode.isDeviceControlActive = { [weak self] in self?.deviceControlCoordinator.executor.isBusy ?? false }
+        // The mascot's device control visits are pointer requests like any other, so they go through the reducer.
+        companionManager.mainActivity.deviceControlMascot.sink = { [weak self] event, correlation in
+            self?.companionManager.interactionCoordinator.accept(event, correlation: correlation)
+        }
+        // The main stop control (the cancel pill, esc twice) also ends a device control run, which belongs to no main turn.
+        companionManager.mainCancelPillPanelManager.onCancelRequested = { [weak self] _ in self?.deviceControlCoordinator.cancelActiveRun() }
+    }
+
     private func wireFeedbackCLIResponder(on router: PickyAgentClientRouter) {
         let responder = PickyFeedbackCLIResponder(
             submitter: PickyFeedbackExternalSubmitter(enqueue: { try await PickyFeedbackOutboxCenter.shared.enqueue($0) }),

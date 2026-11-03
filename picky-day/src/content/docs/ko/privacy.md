@@ -1,7 +1,7 @@
 ---
 title: 개인정보 처리 안내
 description: Picky 앱, 선택형 Picky 계정, Picky 웹사이트가 수집하는 정보를 안내해요.
-lastUpdated: 2026-10-31
+lastUpdated: 2026-11-03
 ---
 
 Picky는 로컬 우선 앱이에요. 앱, 선택형 계정, 웹사이트는 동작이 달라서 이 안내도 나눠서 설명해요.
@@ -37,6 +37,8 @@ Picky Hub의 **통합**에서 Notion과 Google Workspace를 내 계정으로 연
 - **데이터가 가는 곳**: Google 데이터는 내 Mac과 Google 사이로, Notion 데이터는 내 Mac과 Notion 서비스 사이로 오가요. 작업에 쓰려고 읽은 내용은 대화의 일부가 되어서, 답을 만들려고 내가 설정한 AI 모델 제공자에게 보내질 수 있어요. 그 제공자는 자기 약관에 따라 처리해요.
 - **내 Mac에 남는 내용**: 읽은 내용은 그 대화 기록으로도 내 Mac에 남아요. Picky의 대화 파일과 Pi의 세션 파일(`~/.pi/agent/sessions` 아래)에 들어가요. Picky에서 피클을 지우면 Picky의 파일은 지워지지만 Pi의 세션 파일은 남을 수 있어요. 그 파일은 직접 지울 수 있어요.
 - **사용 방식**: 내가 요청한 작업을 하는 데만 써요. 이 데이터를 광고에 쓰거나 판매하거나 AI 모델 학습에 쓰지 않아요. Google API에서 받은 정보를 Picky가 쓰고 옮기는 방식은 제한적 사용(Limited Use) 요건을 포함한 [Google API 서비스 사용자 데이터 정책](https://developers.google.com/terms/api-services-user-data-policy)을 따라요. 원문은 다음과 같아요. "Picky's use and transfer of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements."
+- **AI 모델**: Picky는 Google 사용자 데이터를 AI·머신러닝 모델을 개발하거나 개선하거나 학습하는 데 쓰지 않고, 그런 목적으로 다른 AI 서비스에 보내지도 않아요. Google 데이터는 내가 요청한 작업에 필요할 때만 AI 모델에 전달되고, 받는 곳은 내가 Picky에 설정한 제공자뿐이에요. Picky는 그 제공자를 운영하지 않고, 제공자에게서 이 데이터를 돌려받지도 않아요. Google Workspace API에서 받은 원본 데이터나 가공 데이터는 제한적 사용(Limited Use) 요건을 포함한 Google 사용자 데이터 정책에 따라 써요.
+- **보호 방식**: 데이터는 내 Mac과 Google 사이에서 암호화된 HTTPS 연결로 오가요. 로그인 정보는 내 Mac의 키체인에 있고, Picky 서버는 Google 데이터나 토큰을 받지 않아요.
 - **연결 해제와 삭제**: Picky Hub의 서비스 카드에서 **연결 해제**를 누르세요. Google은 키체인에서 로그인 정보를 지우고 Google에 권한 철회를 요청해요. Mac이 오프라인이면 이 Mac의 로그인 정보는 지워지지만 Google 쪽 권한은 남아 있어요. 이때는 Google 계정의 [서드 파티 앱 및 서비스](https://myaccount.google.com/connections)에서 Picky를 지워 주세요. 오프라인이 아니어도 언제든 그곳에서 지울 수 있어요. Notion은 **연결 해제**가 이 Mac에서 로그아웃해요.
 
 ## 이 웹사이트

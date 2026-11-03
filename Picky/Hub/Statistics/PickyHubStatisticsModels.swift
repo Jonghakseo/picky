@@ -168,6 +168,36 @@ struct PickyHubCacheHitDay: Equatable, Identifiable {
     var id: String { day }
 }
 
+enum PickyHubUsageOwner: String, Codable, Equatable {
+    case main
+    case pickle
+}
+
+/// Which usage the 사용량 tab shows.
+enum PickyHubUsageScope: CaseIterable, Hashable {
+    case all
+    case main
+    case pickles
+
+    func includes(_ owner: PickyHubUsageOwner?) -> Bool {
+        switch self {
+        case .all: true
+        case .main: owner == .main
+        case .pickles: owner == .pickle
+        }
+    }
+}
+
+/// Tokens spent by the main agent and by Pickles over one window.
+struct PickyHubUsageOwnerSplit: Equatable {
+    var mainTokens = 0
+    var pickleTokens = 0
+
+    var totalTokens: Int { mainTokens + pickleTokens }
+    var mainShare: Double { totalTokens == 0 ? 0 : Double(mainTokens) / Double(totalTokens) }
+    var pickleShare: Double { totalTokens == 0 ? 0 : Double(pickleTokens) / Double(totalTokens) }
+}
+
 /// A single model turn's usage, day-stamped so the client can filter by period.
 struct PickyHubUsageSample: Codable, Equatable {
     let day: String
@@ -180,6 +210,9 @@ struct PickyHubUsageSample: Codable, Equatable {
     /// Parts of `cacheTokens`. Both are missing from history recorded before the split.
     var cacheReadTokens: Int? = nil
     var cacheWriteTokens: Int? = nil
+    /// Main agent or Pickle. Missing from older daemons, so such samples
+    /// count only toward the combined view.
+    var owner: PickyHubUsageOwner? = nil
 
     var cacheUsage: PickyHubCacheUsage? {
         guard let cacheReadTokens, let cacheWriteTokens else { return nil }
@@ -421,16 +454,13 @@ enum PickyHubStatisticsAggregator {
         in snapshot: PickyHubStatisticsSnapshot,
         start: Date?,
         project: String? = nil,
+        scope: PickyHubUsageScope = .all,
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> PickyHubUsageSummary {
-        let startDay = start.map { dayString($0, calendar: calendar) }
-        let endDay = dayString(now, calendar: calendar)
-        let samples = snapshot.usageSamples.filter { sample in
-            if sample.day > endDay { return false }
-            if let startDay, sample.day < startDay { return false }
+        let samples = usageSamples(in: snapshot, start: start, now: now, calendar: calendar).filter { sample in
             if let project, sample.project != project { return false }
-            return true
+            return scope.includes(sample.owner)
         }
         var input = 0, output = 0, cache = 0
         var excludesUnsplitCache = false
@@ -478,6 +508,41 @@ enum PickyHubStatisticsAggregator {
             cacheHitDays: cacheHitDays,
             excludesUnsplitCache: excludesUnsplitCache
         )
+    }
+
+    /// Main-agent and Pickle tokens from `start` through `now`. Samples
+    /// without an owner belong to neither side.
+    static func usageOwnerSplit(
+        in snapshot: PickyHubStatisticsSnapshot,
+        start: Date?,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> PickyHubUsageOwnerSplit {
+        var split = PickyHubUsageOwnerSplit()
+        for sample in usageSamples(in: snapshot, start: start, now: now, calendar: calendar) {
+            let tokens = sample.inputTokens + sample.outputTokens + sample.cacheTokens
+            switch sample.owner {
+            case .main: split.mainTokens += tokens
+            case .pickle: split.pickleTokens += tokens
+            case nil: break
+            }
+        }
+        return split
+    }
+
+    private static func usageSamples(
+        in snapshot: PickyHubStatisticsSnapshot,
+        start: Date?,
+        now: Date,
+        calendar: Calendar
+    ) -> [PickyHubUsageSample] {
+        let startDay = start.map { dayString($0, calendar: calendar) }
+        let endDay = dayString(now, calendar: calendar)
+        return snapshot.usageSamples.filter { sample in
+            if sample.day > endDay { return false }
+            if let startDay, sample.day < startDay { return false }
+            return true
+        }
     }
 
     private static func modelKey(_ sample: PickyHubUsageSample) -> String {

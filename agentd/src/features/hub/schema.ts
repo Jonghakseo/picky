@@ -43,6 +43,8 @@ const PickyHubUsageSampleSchema = z.object({
   provider: z.string(),
   model: z.string(),
   project: z.string().nullable().optional(),
+  // Main agent or Pickle. Older daemons omit it.
+  owner: z.enum(["main", "pickle"]).optional(),
   inputTokens: z.number().int().nonnegative(),
   outputTokens: z.number().int().nonnegative(),
   cacheTokens: z.number().int().nonnegative(),

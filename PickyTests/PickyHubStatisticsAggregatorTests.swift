@@ -84,6 +84,34 @@ struct PickyHubStatisticsAggregatorTests {
         #expect(summary.models.count == 1)
     }
 
+    @Test func usageScopeSeparatesMainAgentFromPicklesUnderTheSameProject() {
+        let now = date("2026-07-16T12:00:00Z")
+        func sample(_ owner: PickyHubUsageOwner?, input: Int, day: String = "2026-07-15") -> PickyHubUsageSample {
+            var sample = usage(day: day, project: "Picky", input: input, output: 0, cache: 0)
+            sample.owner = owner
+            return sample
+        }
+        let snapshot = PickyHubStatisticsSnapshot(generatedAt: now, records: [], usageSamples: [
+            sample(.main, input: 30),
+            sample(.pickle, input: 70),
+            // An older daemon sent no owner: it counts toward the combined view only.
+            sample(nil, input: 5),
+            // Outside the window.
+            sample(.main, input: 1_000, day: "2026-06-01")
+        ], pendingClassificationCount: 0)
+        let start = date("2026-07-10T00:00:00Z")
+        func total(_ scope: PickyHubUsageScope) -> Int {
+            PickyHubStatisticsAggregator.usageSummary(in: snapshot, start: start, scope: scope, now: now, calendar: calendar).totalTokens
+        }
+
+        #expect(total(.all) == 105)
+        #expect(total(.main) == 30)
+        #expect(total(.pickles) == 70)
+        let split = PickyHubStatisticsAggregator.usageOwnerSplit(in: snapshot, start: start, now: now, calendar: calendar)
+        #expect(split == PickyHubUsageOwnerSplit(mainTokens: 30, pickleTokens: 70))
+        #expect(split.mainShare == 0.3)
+    }
+
     @Test func cacheHitRateCountsOnlyUsageThatReportsCacheReadsAndWrites() {
         let now = date("2026-07-16T12:00:00Z")
         func sample(_ day: String, _ model: String, input: Int, read: Int?, write: Int?, cache: Int? = nil) -> PickyHubUsageSample {

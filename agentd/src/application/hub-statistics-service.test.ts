@@ -53,8 +53,8 @@ describe("HubStatisticsService", () => {
     // The Pickle owns its own transcript; the main agent's usage is attributed to no Pickle.
     expect(snapshot.records[0]).toMatchObject({ id: "pickle-1", title: "Newest", project: "picky", totalTokens: 39 });
     expect(snapshot.usageSamples).toEqual(expect.arrayContaining([
-      expect.objectContaining({ day: "2026-09-02", provider: "anthropic", project: "picky", inputTokens: 10, outputTokens: 20, cacheTokens: 9 }),
-      expect.objectContaining({ day: "2026-09-02", provider: "openai", project: "Picky", inputTokens: 1, outputTokens: 2, cacheTokens: 7 }),
+      expect.objectContaining({ day: "2026-09-02", provider: "anthropic", project: "picky", owner: "pickle", inputTokens: 10, outputTokens: 20, cacheTokens: 9 }),
+      expect.objectContaining({ day: "2026-09-02", provider: "openai", project: "Picky", owner: "main", inputTokens: 1, outputTokens: 2, cacheTokens: 7 }),
     ]));
     expect(snapshot.pendingClassificationCount).toBe(1);
   });
@@ -88,6 +88,48 @@ describe("HubStatisticsService", () => {
     const snapshot = await new HubStatisticsService(root).snapshot();
 
     expect(snapshot.records.map((record) => record.id)).toEqual(["released-1"]);
+  });
+
+  it("keeps main-agent and Pickle usage apart even when both fall under the Picky project", async () => {
+    const root = await mkdtemp(join(tmpdir(), "picky-hub-usage-owner-"));
+    const sessions = join(root, "sessions");
+    const pickleFile = join(root, "home-pickle.jsonl");
+    const mainFile = join(root, "main.jsonl");
+    await mkdir(sessions, { recursive: true });
+    // Same day, provider, and model; only the owner tells them apart.
+    await writeFile(pickleFile, JSON.stringify(assistantEntry("pickle-answer")));
+    await writeFile(mainFile, JSON.stringify(assistantEntry("main-answer", { usage: { input: 1, output: 2, cacheRead: 0, cacheWrite: 0 } })));
+    await writeFile(join(sessions, "home.json"), JSON.stringify(session("home", 1, { piSessionFilePath: pickleFile, cwd: "~" })));
+    await writeFile(join(root, "picky.json"), JSON.stringify({ sessionFilePath: mainFile, messages: [] }));
+
+    const snapshot = await new HubStatisticsService(root).snapshot();
+
+    const picky = snapshot.usageSamples.filter((sample) => sample.project === "Picky");
+    expect(picky).toHaveLength(2);
+    expect(picky.find((sample) => sample.owner === "main")).toMatchObject({ inputTokens: 1, outputTokens: 2 });
+    expect(picky.find((sample) => sample.owner === "pickle")).toMatchObject({ inputTokens: 10, outputTokens: 20 });
+  });
+
+  it("keeps main-agent usage from earlier transcripts after the main agent rolls over", async () => {
+    const root = await mkdtemp(join(tmpdir(), "picky-hub-usage-main-rollover-"));
+    const first = join(root, "main-1.jsonl");
+    const second = join(root, "main-2.jsonl");
+    await writeFile(first, JSON.stringify(assistantEntry("before", { usage: { input: 5, output: 0, cacheRead: 0, cacheWrite: 0 } })));
+    await writeFile(second, JSON.stringify(assistantEntry("after", { usage: { input: 7, output: 0, cacheRead: 0, cacheWrite: 0 } })));
+    const mainInput = (snapshot: Awaited<ReturnType<HubStatisticsService["snapshot"]>>) => snapshot.usageSamples
+      .filter((sample) => sample.owner === "main")
+      .reduce((total, sample) => total + sample.inputTokens, 0);
+
+    await writeFile(join(root, "picky.json"), JSON.stringify({ sessionFilePath: first, messages: [] }));
+    expect(mainInput(await new HubStatisticsService(root).snapshot())).toBe(5);
+
+    // Rollover: the state now points at a fresh transcript, and the old one may be gone.
+    await writeFile(join(root, "picky.json"), JSON.stringify({ sessionFilePath: second, messages: [] }));
+    await rm(first);
+    const service = new HubStatisticsService(root);
+    expect(mainInput(await service.snapshot())).toBe(12);
+    // Reading again does not count the current transcript twice.
+    expect(mainInput(await service.snapshot())).toBe(12);
   });
 
   it("counts each stable Pi message ID once across shared paths, fork copies, and the main agent", async () => {

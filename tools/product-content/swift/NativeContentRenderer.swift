@@ -242,7 +242,7 @@ enum ContentRenderer {
         states["quick-ask"] = s; try frame("quick-ask",tr("빠른 입력으로 묻기", "Ask with Quick Input"),s,camera:camera,work:work)
         s = base(); s.quickInput = 1; s.quickInputLayer = "quick-delegate"; s.captureBorder = 1; s.showBrowser = false
         s.cursor = CGPoint(x: 430,y: 555); s.windows = [StageOverlay(name: "quotes", origin: CGPoint(x: 56,y: 10))]
-        states["quote-ask"] = s; try frame("quote-ask",tr("견적 비교를 Pickle에 요청", "Ask for a quote-comparison Pickle"),s,camera:Camera(zoom:1.1,focus:CGPoint(x:710,y:400)),work:work)
+        states["quote-ask"] = s; try frame("quote-ask",tr("견적 비교를 피클에 요청", "Ask for a quote-comparison Pickle"),s,camera:Camera(zoom:1.1,focus:CGPoint(x:710,y:400)),work:work)
         for (id,layer,done,notes) in [("quote-working","quote-working",false,true),("quote-followup","quote-followup",false,true),("quote-done","quote-done",true,false)] {
             s = quoteScene(layer,done:done,notes:notes); states[id] = s
             try frame(id,tr("견적 비교 대화", "Quote comparison conversation"),s,camera:cardCamera,work:work)
@@ -416,7 +416,7 @@ struct ContentPoster<Content:View>: View {
             // The coding scenes read their sample repository through the Host's repository
             // queries, which this offscreen renderer has no Host for; --skip-dev leaves them out.
             if !CommandLine.arguments.contains("--skip-dev") {
-                try await DevContentScenes.render(copyFile:copyFile,work:work)
+                try await DevContentScenes.render(copyFile:copyFile,work:work,repositoryRoot:repo)
             }
         }
         do {

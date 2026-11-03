@@ -7,7 +7,8 @@ import SwiftUI
 // 09-review, 10-projects and 11-terminal.
 //
 // Production: the Dock with project groups, the conversation card (its git chip and the
-// review window read a throwaway repository that render.sh creates with dev-repo.sh), the
+// review window read a throwaway repository that render.sh creates with dev-repo.sh, through
+// DevRepositoryQueries, which runs the Host's repository query code without a Host), the
 // review window with a comment added through the real draft path, and the card's bottom
 // terminal (resize grip and Local Terminal panel on SwiftTerm).
 // Sample data: every conversation, the repository, and the terminal text, which is fed to
@@ -169,11 +170,15 @@ enum DevContentScenes {
 
     /// Renders the layers, then 09-review, 10-projects and 11-terminal into
     /// `work/screenshots/` like the other landing images.
-    static func render(copyFile: URL, work: URL) async throws {
+    static func render(copyFile: URL, work: URL, repositoryRoot: URL) async throws {
         guard let repo = ProcessInfo.processInfo.environment["PICKY_PRODUCT_CONTENT_DEV_REPO"], !repo.isEmpty else {
             throw StageError.bitmap("PICKY_PRODUCT_CONTENT_DEV_REPO is not set; run tools/product-content/render.sh")
         }
         DevContentFixtures.repo = repo
+        // The git chip and the review window ask the Host; this answers with the Host's own query code.
+        let queries = DevRepositoryQueries(repositoryRoot: repositoryRoot)
+        PickyGitRepositoryStatusHostSource.shared.queries = queries
+        repositoryQueries = queries
         let copy = try JSONDecoder().decode([String: Words].self, from: Data(contentsOf: copyFile))
         try await renderLayers()
         let language = StageLang.isEnglish ? "en" : "ko"
@@ -202,6 +207,8 @@ enum DevContentScenes {
         }
     }
 
+    private static var repositoryQueries: (any PickyRepositoryQuerying)?
+
     /// Scene 3 shows the follow-up that scene 2's review window produced.
     private static func renderLayers() async throws {
         let commands = IntermediateStage.commands()
@@ -226,6 +233,7 @@ enum DevContentScenes {
         let review = PickyReviewStore(
             context: PickyReviewSessionContext(sessionID: "payment-retry", title: DevContentFixtures.retryTitle,
                                                cwd: DevContentFixtures.repo, isRunning: { false }, send: { _ in }),
+            loader: PickyReviewHostLoader(queries: repositoryQueries!),
             layoutPreference: PickyReviewLayoutPreference(load: { .unified }, save: { _ in }))
         await review.open(.changes(.uncommitted)).value
         precondition(review.diffFiles.count == 2, "expected 2 changed files, got \(review.diffFiles.map(\.path))")

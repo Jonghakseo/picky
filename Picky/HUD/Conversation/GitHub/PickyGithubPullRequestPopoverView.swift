@@ -1380,7 +1380,7 @@ private struct PickyGithubNoteField: View {
                     .font(PickyHUDTypography.meta)
                     .foregroundColor(DS.Colors.textTertiary)
             }
-            TextField("", text: $draft, prompt: Text(L10n.t("hud.github.pr.follow.note.placeholder")))
+            TextField("", text: $draft, prompt: Text(L10n.t("hud.github.pr.follow.note.placeholder")).foregroundColor(DS.Colors.textTertiary))
                 .textFieldStyle(.plain)
                 .font(PickyHUDTypography.status)
                 .foregroundColor(DS.Colors.textPrimary)

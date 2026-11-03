@@ -116,17 +116,17 @@ Picky는 포함하기로 한 화면을 함께 보냅니다. 처음엔 화면이 
 	</Figure>
 </FigureRow>
 
-## 피벗 다음 작업은 Pickle에 맡겼습니다
+## 피벗 다음 작업은 피클에 맡겼습니다
 
 피벗으로 합계를 낸 뒤에도 할 일이 남습니다. 지난달과 비교해 매출이 늘거나 줄어든 거래처를 정리하고, 입금 대기 건을 모아 보고서 초안을 써야 합니다.
 
-이 작업은 Pickle에 맡겼습니다. Pickle은 Picky 안에서 따로 실행되는 작업입니다. 매출 시트를 CSV로 내려받아 두고 “거래처별로 지난달 대비 증감이랑 입금 대기 건 정리해서 보고서 초안 써 줘”라고 보냈습니다. 그동안 저는 보고서 문서에 다음 달 목표를 적었고(사실 반쯤은 도크를 힐끔거렸습니다), 진행 상황은 화면 오른쪽 위 도크에서 확인했습니다. 도크에는 실행 중인지, 제 답을 기다리는지, 끝났는지가 표시됩니다.
+이 작업은 피클에 맡겼습니다. 피클은 Picky 안에서 따로 실행되는 작업입니다. 매출 시트를 CSV로 내려받아 두고 “거래처별로 지난달 대비 증감이랑 입금 대기 건 정리해서 보고서 초안 써 줘”라고 보냈습니다. 그동안 저는 보고서 문서에 다음 달 목표를 적었고(사실 반쯤은 도크를 힐끔거렸습니다), 진행 상황은 화면 오른쪽 위 도크에서 확인했습니다. 도크에는 실행 중인지, 제 답을 기다리는지, 끝났는지가 표시됩니다.
 
-<Figure src="/images/blog/picky-vs-chatgpt-desktop/report-background-ko.png" alt="10월 매출 보고서 문서를 쓰는 동안 화면 오른쪽 위 도크 맨 위에 ‘월말 보고서 초안’ Pickle이 실행 중으로 표시된 화면">
-	보고서 초안은 Pickle이 쓰고, 저는 문서 작업을 계속합니다. 진행 상황은 오른쪽 위 도크에 표시됩니다.
+<Figure src="/images/blog/picky-vs-chatgpt-desktop/report-background-ko.png" alt="10월 매출 보고서 문서를 쓰는 동안 화면 오른쪽 위 도크 맨 위에 ‘월말 보고서 초안’ 피클이 실행 중으로 표시된 화면">
+	보고서 초안은 피클이 쓰고, 저는 문서 작업을 계속합니다. 진행 상황은 오른쪽 위 도크에 표시됩니다.
 </Figure>
 
-초안이 끝나면 답과 만든 파일이 Pickle 카드에 모입니다. 긴 답은 보고서 창으로 열면 목차를 보면서 읽을 수 있습니다. 웹 접속을 켜 두면 휴대폰에서도 진행 상황을 확인하고 지시를 보낼 수 있습니다.
+초안이 끝나면 답과 만든 파일이 피클 카드에 모입니다. 긴 답은 보고서 창으로 열면 목차를 보면서 읽을 수 있습니다. 웹 접속을 켜 두면 휴대폰에서도 진행 상황을 확인하고 지시를 보낼 수 있습니다.
 
 ## ChatGPT로 하던 일을 Picky에서 하는 방법
 
@@ -138,10 +138,10 @@ Picky는 포함하기로 한 화면을 함께 보냅니다. 처음엔 화면이 
 		다른 앱에서 할 일을 부탁하면 Picky가 직접 클릭하고 입력합니다. 처음 조작하기 전에 확인을 받습니다.
 	</Card>
 	<Card title="조사하고 보고서 받기">
-		Pickle에 맡기면 다른 일을 하는 동안 진행됩니다. 결과는 보고서 창과 Pickle 카드에서 확인합니다.
+		피클에 맡기면 다른 일을 하는 동안 진행됩니다. 결과는 보고서 창과 피클 카드에서 확인합니다.
 	</Card>
 	<Card title="휴대폰에서 이어 보기">
-		웹 접속을 켜면 휴대폰에서 Pickle 진행 상황을 보고, 질문에 답하고, 지시를 보낼 수 있습니다.
+		웹 접속을 켜면 휴대폰에서 피클 진행 상황을 보고, 질문에 답하고, 지시를 보낼 수 있습니다.
 	</Card>
 </CardGrid>
 
@@ -156,8 +156,8 @@ Picky는 포함하기로 한 화면을 함께 보냅니다. 처음엔 화면이 
 | 답이 나타나는 곳 | ChatGPT 대화 | 커서 옆 말풍선, 눌러야 할 곳 옆 번호 카드 |
 | “어디 눌러?”에 답하는 방식 | 대화에서 설명 | 단계별 안내. 누를 곳에 파란 고리 |
 | 앱 대신 조작하기 | Computer Use. 지원 지역에서 Work와 Codex로 | 앱 조작. 처음 조작하기 전에 물어봄 |
-| 오래 걸리는 일 | Work와 Codex | Task와 Pickle. 도크에서 상태 확인, 결과는 보고서 창 |
-| 휴대폰에서 이어 보기 | ChatGPT 모바일 앱 | 웹 접속을 켜면 휴대폰에서 Pickle 확인과 지시 |
+| 오래 걸리는 일 | Work와 Codex | Task와 피클. 도크에서 상태 확인, 결과는 보고서 창 |
+| 휴대폰에서 이어 보기 | ChatGPT 모바일 앱 | 웹 접속을 켜면 휴대폰에서 피클 확인과 지시 |
 | AI 모델 | OpenAI 모델 | 연결한 ChatGPT 또는 Claude 계정의 모델 |
 | 대화 기록 | Appshot은 세션 파일에 로컬 저장. 클라우드 Work 대화는 웹·모바일과 동기화 | Mac에 저장. 모델에 보낸 내용은 제공자가 자기 약관에 따라 처리 |
 | 지원 환경 | macOS 14 이상(Apple silicon, Intel), Windows, 웹, 모바일 | macOS 14.2 이상 Apple silicon Mac |
@@ -192,4 +192,4 @@ Picky는 포함하기로 한 화면을 함께 보냅니다. 처음엔 화면이 
 - OpenAI, [Computer Use](https://learn.chatgpt.com/docs/computer-use)
 - OpenAI, [Downloading the ChatGPT macOS app](https://help.openai.com/en/articles/9275200-using-the-chatgpt-macos-app)
 - OpenAI, [새 ChatGPT 데스크톱 앱으로 옮기기](https://help.openai.com/articles/20001276)
-- Picky 사용 설명서, [화면 표시와 단계별 안내](/docs/manual/drawing-screen-highlights/), [Mac 앱 조작](/docs/manual/operating-mac-apps/), [Task와 Pickle](/docs/manual/quick-input-text-input/#tasks-and-pickle-choices) (영어)
+- Picky 사용 설명서, [화면 표시와 단계별 안내](/docs/manual/drawing-screen-highlights/), [Mac 앱 조작](/docs/manual/operating-mac-apps/), [Task와 피클](/docs/manual/quick-input-text-input/#tasks-and-pickle-choices) (영어)

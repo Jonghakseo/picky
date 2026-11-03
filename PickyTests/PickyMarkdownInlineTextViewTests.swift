@@ -307,6 +307,41 @@ struct PickyMarkdownInlineTextViewTests {
         #expect(attributed.runs.allSatisfy { $0.inlinePresentationIntent?.contains(.strikethrough) != true })
     }
 
+    /// Punctuation inside `**` with a Korean particle attached outside used to
+    /// leave the asterisks visible (CommonMark flanking rules).
+    @Test(arguments: [
+        ("**\"인용\"**은 중요", "\"인용\"은 중요", "\"인용\""),
+        ("**API(v2)**를 호출", "API(v2)를 호출", "API(v2)"),
+        ("한글**(괄호)**다", "한글(괄호)다", "(괄호)"),
+        ("**강조**는", "강조는", "강조")
+    ])
+    func koreanAttachedBoldRendersWithoutAsterisks(input: String, expected: String, bold: String) {
+        let attributed = PickyMarkdownInlineTextView.buildAttributedString(from: [.paragraph(input)])
+
+        #expect(attributed.string == expected)
+        let range = (attributed.string as NSString).range(of: bold)
+        let font = attributed.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont
+        #expect(font?.fontDescriptor.symbolicTraits.contains(.bold) == true)
+    }
+
+    @Test func asterisksWithoutKoreanNeighborsKeepCommonMarkMeaning() {
+        let attributed = PickyMarkdownInlineTextView.buildAttributedString(from: [
+            .paragraph("2*(3+4)*5 and `**\"x\"**은`")
+        ])
+
+        #expect(attributed.string == "2*(3+4)*5 and **\"x\"**은")
+    }
+
+    @Test func cursorBubbleRendersKoreanAttachedBold() {
+        let attributed = PickyBubbleMarkdown.attributedText(for: "**API(v2)**를 호출")
+
+        #expect(String(attributed.characters) == "API(v2)를 호출")
+        let boldText = attributed.runs
+            .filter { $0.inlinePresentationIntent?.contains(.stronglyEmphasized) == true }
+            .map { String(attributed[$0.range].characters) }
+        #expect(boldText == ["API(v2)"])
+    }
+
     @Test func emptyBlockListProducesEmptyString() {
         let attributed = PickyMarkdownInlineTextView.buildAttributedString(from: [])
         #expect(attributed.string.isEmpty)

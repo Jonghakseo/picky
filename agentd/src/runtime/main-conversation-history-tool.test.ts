@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildMainAgentBootstrapPair, buildMainAgentPrompt } from "../prompt-builder.js";
 import type { PickyContextPacket } from "../protocol.js";
-import { createMainConversationHistoryTool, searchMainConversationHistory } from "./main-conversation-history-tool.js";
+import { createMainConversationHistoryTool, localMessageTime, searchMainConversationHistory } from "./main-conversation-history-tool.js";
 
 let root: string;
 let clock: number;
@@ -39,6 +39,21 @@ afterEach(async () => {
   await fs.rm(root, { recursive: true, force: true });
 });
 
+describe("localMessageTime", () => {
+  const originalTimeZone = process.env.TZ;
+  afterEach(() => {
+    if (originalTimeZone === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTimeZone;
+  });
+
+  it("shows a stored UTC time as the Mac's local time with its offset", () => {
+    process.env.TZ = "Asia/Seoul";
+    expect(localMessageTime("2026-11-03T05:25:38.631Z")).toBe("2026-11-03 14:25 +09:00");
+    process.env.TZ = "America/New_York";
+    expect(localMessageTime("2026-11-03T05:25:38.631Z")).toBe("2026-11-03 00:25 -05:00");
+  });
+});
+
 describe("conversation_history", () => {
   it("finds what the user asked in an earlier main session, without Pickle sessions or captured context", async () => {
     await writeMainSession("2026-11-01T00-00-00-000Z_a.jsonl", [["totp가 뭐의 약자야?", "Time-based One-Time Password예요."]]);
@@ -50,6 +65,9 @@ describe("conversation_history", () => {
     const text = result.content.map((part) => ("text" in part ? part.text : "")).join("\n");
 
     expect(text).toContain("user: totp가 뭐의 약자야?");
+    // Shown in the Mac's local time, while paging still takes the stored ISO time.
+    expect(text).toMatch(/\[2026-11-01 \d{2}:\d{2} [+-]\d{2}:\d{2}\] user: totp/);
+    expect(text).toMatch(/before="2026-11-01T\d{2}:\d{2}:00\.000Z"/);
     expect(text).toContain("assistant: Time-based One-Time Password예요.");
     expect(text).not.toContain("화면을 고쳤어요");
     expect(text).not.toContain("dash.cloudflare.com");

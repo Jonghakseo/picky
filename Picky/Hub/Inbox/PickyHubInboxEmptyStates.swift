@@ -31,8 +31,6 @@ enum PickyHubInboxEmptyKind: Equatable {
 /// Fills the space the list and detail card would take, so switching to an empty tab does not move the layout.
 struct PickyHubInboxEmptyState: View {
     let kind: PickyHubInboxEmptyKind
-    /// Puts an example request in the conversation field. Never sends it.
-    let onExample: (String) -> Void
     /// Opens the next scheduled item in the 예정 tab.
     let onOpenNext: (PickyInboxItemSummary) -> Void
 
@@ -96,7 +94,7 @@ struct PickyHubInboxEmptyState: View {
         case .remainingWithNext(let item):
             PickyHubInboxNextArrivalButton(item: item) { onOpenNext(item) }
         case .inbox, .remaining, .scheduled:
-            PickyHubInboxExampleRequests(onSelect: onExample)
+            PickyHubInboxExampleRequests()
         case .done:
             EmptyView()
         }
@@ -157,65 +155,26 @@ struct PickyHubInboxNextArrivalButton: View {
     }
 }
 
-/// Requests the user can start from. Pressing one fills the conversation field; the user sends it.
+/// Requests that show how to ask. Text only: nothing happens when the user clicks it.
 struct PickyHubInboxExampleRequests: View {
-    let onSelect: (String) -> Void
-
     private static let exampleKeys = [
-        "hub.inbox.empty.example.review",
-        "hub.inbox.empty.example.release",
         "hub.inbox.empty.example.weekly",
     ]
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
             Text("hub.connectors.examples.title.connected")
                 .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
                 .foregroundColor(PickyHubTheme.Colors.textTertiary)
                 .accessibilityAddTraits(.isHeader)
             ForEach(Self.exampleKeys, id: \.self) { key in
-                let text = L10n.t(key)
-                PickyHubInboxExampleButton(text: text) { onSelect(text) }
-            }
-        }
-    }
-}
-
-private struct PickyHubInboxExampleButton: View {
-    let text: String
-    let action: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isHovering = false
-    @FocusState private var isFocused: Bool
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: "text.bubble")
-                    .pickyFont(size: 11, weight: .medium)
-                    .foregroundColor(PickyHubTheme.Colors.action)
-                    .accessibilityHidden(true)
-                Text(verbatim: text)
-                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
-                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                Text(verbatim: "\u{201C}\(L10n.t(key))\u{201D}")
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
+                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
+                    .pickyHubSelectableText()
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .frame(minHeight: PickyHubTheme.Control.minimumHeight)
-            .pickyHubCard(
-                radius: PickyHubTheme.Radius.control,
-                fill: isHovering ? PickyHubTheme.Colors.actionTint : PickyHubTheme.Colors.surface
-            )
-            .contentShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous))
         }
-        .buttonStyle(PickyHubPressStyle())
-        .focused($isFocused)
-        .pickyHubFocusRing(isFocused: isFocused, cornerRadius: PickyHubTheme.Radius.control)
-        .onHover { isHovering = $0 }
-        .animation(reduceMotion ? nil : PickyHubTheme.Motion.hover, value: isHovering)
-        .accessibilityLabel(Text(L10n.t("hub.connectors.examples.accessibility", text)))
-        .accessibilityHint(Text("hub.connectors.examples.hint"))
     }
 }

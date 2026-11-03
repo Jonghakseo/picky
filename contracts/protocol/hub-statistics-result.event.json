@@ -40,6 +40,32 @@
         "cacheTokens": 20,
         "cacheReadTokens": 15,
         "cacheWriteTokens": 5
+      },
+      {
+        "day": "2026-09-01",
+        "provider": "anthropic",
+        "model": "fixture-model",
+        "project": "picky",
+        "owner": "task",
+        "inputTokens": 40,
+        "outputTokens": 10,
+        "cacheTokens": 8,
+        "cacheReadTokens": 6,
+        "cacheWriteTokens": 2
+      }
+    ],
+    "recentUsageSamples": [
+      {
+        "hourStart": "2026-08-31T23:00:00.000Z",
+        "provider": "anthropic",
+        "model": "fixture-model",
+        "project": "picky",
+        "owner": "cron",
+        "inputTokens": 1,
+        "outputTokens": 1,
+        "cacheTokens": 2,
+        "cacheReadTokens": 1,
+        "cacheWriteTokens": 1
       }
     ],
     "pendingClassificationCount": 0,

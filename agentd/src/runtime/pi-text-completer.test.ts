@@ -85,6 +85,41 @@ describe("PiTextCompleter with a model Picky chose", () => {
     expect(completeSimple.mock.calls[0]?.[2]).toMatchObject({ maxTokens: 8_000, reasoning: "low" });
   });
 
+  it("reports the tokens of a reply, including one that failed", async () => {
+    const usage = { input: 11, output: 22, cacheRead: 33, cacheWrite: 44 };
+    const completeSimple = vi.fn()
+      .mockResolvedValueOnce({ content: [{ type: "text", text: "ok" }], stopReason: "stop", usage })
+      .mockResolvedValueOnce({ content: [], stopReason: "error", errorMessage: "overloaded", usage });
+    const onUsage = vi.fn();
+    const completer = new PiTextCompleter({
+      createServices: async () => services(completeSimple),
+      agentDir: "/tmp/agent",
+      modelSelection: () => ({ pattern: "anthropic/authenticated-low-cost" }),
+      maxTokensCap: 8_000,
+      onUsage,
+    });
+
+    await completer.complete({ system: "s", prompt: "p" });
+    await expect(completer.complete({ system: "s", prompt: "p" })).rejects.toThrow("overloaded");
+
+    expect(onUsage).toHaveBeenCalledTimes(2);
+    expect(onUsage.mock.calls[0]?.[0]).toMatchObject({
+      provider: "anthropic", model: "authenticated-low-cost", inputTokens: 11, outputTokens: 22, cacheReadTokens: 33, cacheWriteTokens: 44,
+    });
+  });
+
+  it("does not let a failing usage callback break the completion", async () => {
+    const completeSimple = vi.fn().mockResolvedValue({ content: [{ type: "text", text: "ok" }], stopReason: "stop", usage: { input: 1, output: 1 } });
+    const completer = new PiTextCompleter({
+      createServices: async () => services(completeSimple),
+      agentDir: "/tmp/agent",
+      modelSelection: () => ({ pattern: "anthropic/authenticated-low-cost" }),
+      onUsage: () => { throw new Error("disk full"); },
+    });
+
+    expect(await completer.complete({ system: "s", prompt: "p" })).toBe("ok");
+  });
+
   it("offers only the given tool, unforced and strict, and returns its call's arguments", async () => {
     const completeSimple = vi.fn().mockResolvedValue({
       content: [{ type: "thinking", thinking: "..." }, { type: "toolCall", id: "t1", name: "submit", arguments: { changes: [] } }],

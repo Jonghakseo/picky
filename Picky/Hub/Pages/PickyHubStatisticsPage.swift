@@ -109,7 +109,7 @@ struct PickyHubStatisticsPage: View {
                             onOpen: openPickle
                         )
                     case .usage:
-                        PickyHubStatisticsUsageTab(snapshot: snapshot)
+                        PickyHubStatisticsUsageTab(snapshot: snapshot, identity: dependencies.mainAgentIdentity)
                     }
                 }
                 .padding(.top, PickyHubTheme.Spacing.group)
@@ -168,23 +168,36 @@ extension PickyHubStatisticsTab {
     }
 }
 
-private struct PickyHubStatisticsUsageTab: View {
-    /// The page filter belongs to the rhythm tab, so usage keeps one fixed window.
-    static let dayCount = 30
-
+struct PickyHubStatisticsUsageTab: View {
     let snapshot: PickyHubStatisticsSnapshot
-    var now = Date()
-    @State private var scope: PickyHubUsageScope = .all
+    /// The main agent's usage carries the name the user gave it.
+    @ObservedObject var identity: PickyMainAgentIdentityStore
+    let now: Date
+    /// The page filter belongs to the rhythm tab, so usage keeps its own window.
+    @State private var period: PickyHubUsagePeriod
+    @State private var scope: PickyHubUsageScope
 
-    private var start: Date {
-        let calendar = Calendar.current
-        return calendar.date(byAdding: .day, value: -(Self.dayCount - 1), to: calendar.startOfDay(for: now)) ?? now
+    init(
+        snapshot: PickyHubStatisticsSnapshot,
+        identity: PickyMainAgentIdentityStore,
+        now: Date = Date(),
+        period: PickyHubUsagePeriod = .default,
+        scope: PickyHubUsageScope = .all
+    ) {
+        self.snapshot = snapshot
+        self.identity = identity
+        self.now = now
+        _period = State(initialValue: period)
+        _scope = State(initialValue: scope)
     }
 
+    private var granularity: PickyHubUsageGranularity { period.isHourly ? .hour : .day }
+
     var body: some View {
-        let summary = PickyHubStatisticsAggregator.usageSummary(in: snapshot, start: start, scope: scope, now: now)
+        let summary = PickyHubStatisticsAggregator.usageSummary(in: snapshot, usagePeriod: period, scope: scope, now: now)
+        let split = PickyHubStatisticsAggregator.usageOwnerSplit(in: snapshot, usagePeriod: period, now: now)
         VStack(alignment: .leading, spacing: 0) {
-            header
+            header(owners: split.segments.map(\.owner))
             if summary.totalTokens == 0 {
                 PickyHubEmptyState(
                     systemImage: "chart.line.uptrend.xyaxis",
@@ -193,12 +206,9 @@ private struct PickyHubStatisticsUsageTab: View {
                 )
             } else {
                 PickyHubUsageSummaryCards(summary: summary)
-                if scope == .all {
-                    let split = PickyHubStatisticsAggregator.usageOwnerSplit(in: snapshot, start: start, now: now)
-                    if split.totalTokens > 0 {
-                        PickyHubUsageOwnerSplitCard(split: split)
-                            .padding(.top, PickyHubTheme.Spacing.field)
-                    }
+                if scope == .all, !split.segments.isEmpty {
+                    PickyHubUsageOwnerSplitCard(split: split, mainAgentName: identity.displayName)
+                        .padding(.top, PickyHubTheme.Spacing.field)
                 }
                 if summary.excludesUnsplitCache {
                     PickyHubInlineStatus(tone: .neutral, message: L10n.t("hub.stats.usage.cacheHitRate.unsplitNotice"))
@@ -216,27 +226,37 @@ private struct PickyHubStatisticsUsageTab: View {
         }
     }
 
-    /// Section title with the 전체 / 메인 에이전트 / 피클 switch beside it,
-    /// or below it when the content column is too narrow.
-    private var header: some View {
+    /// Section title with the period and owner switches beside it, or below
+    /// it when the content column is too narrow.
+    private func header(owners: [PickyHubUsageOwner]) -> some View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.field) {
-                PickyHubSubsectionTitle(title: "hub.stats.usage.recent.title")
+                PickyHubSubsectionTitle(title: period.recentTitleKey)
                 Spacer(minLength: 0)
-                scopePicker
+                controls(owners: owners)
             }
             VStack(alignment: .leading, spacing: 0) {
-                PickyHubSubsectionTitle(title: "hub.stats.usage.recent.title")
-                scopePicker
+                PickyHubSubsectionTitle(title: period.recentTitleKey)
+                controls(owners: owners)
                     .padding(.bottom, 12)
             }
         }
     }
 
-    private var scopePicker: some View {
-        Picker(L10n.t("hub.stats.usage.scope.accessibility"), selection: $scope) {
-            ForEach(PickyHubUsageScope.allCases, id: \.self) { scope in
-                Text(verbatim: scope.title).tag(scope)
+    private func controls(owners: [PickyHubUsageOwner]) -> some View {
+        // A selected owner stays listed after a shorter window leaves it without usage.
+        var choices: [PickyHubUsageScope] = [.all] + owners.map { .owner($0) }
+        if !choices.contains(scope) { choices.append(scope) }
+        return HStack(spacing: PickyHubTheme.Spacing.field) {
+            periodPicker
+            if choices.count > 1 { scopePicker(choices) }
+        }
+    }
+
+    private var periodPicker: some View {
+        Picker(L10n.t("hub.stats.usage.period.accessibility"), selection: $period) {
+            ForEach(PickyHubUsagePeriod.allCases, id: \.self) { period in
+                Text(verbatim: period.title).tag(period)
             }
         }
         .pickerStyle(.segmented)
@@ -244,10 +264,22 @@ private struct PickyHubStatisticsUsageTab: View {
         .fixedSize()
     }
 
+    /// A menu rather than segments: up to six choices, one of them a user-chosen name.
+    private func scopePicker(_ choices: [PickyHubUsageScope]) -> some View {
+        Picker(L10n.t("hub.stats.usage.scope.accessibility"), selection: $scope) {
+            ForEach(choices, id: \.self) { choice in
+                Text(verbatim: choice.title(mainAgentName: identity.displayName)).tag(choice)
+            }
+        }
+        .pickerStyle(.menu)
+        .labelsHidden()
+        .fixedSize()
+    }
+
     private func usageChart(summary: PickyHubUsageSummary) -> some View {
-        let days = PickyHubStatisticsAggregator.continuousDays(summary.days, start: start, now: now)
+        let days = chartDays(summary.days)
         return VStack(alignment: .leading, spacing: 0) {
-            PickyHubSubsectionTitle(title: "hub.stats.usage.chart.title")
+            PickyHubSubsectionTitle(title: period.isHourly ? "hub.stats.usage.chart.title.hour" : "hub.stats.usage.chart.title")
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
                 HStack(spacing: PickyHubTheme.Spacing.related) {
                     Circle().fill(PickyHubTheme.Colors.action).frame(width: 8, height: 8)
@@ -255,7 +287,7 @@ private struct PickyHubStatisticsUsageTab: View {
                         .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                         .foregroundColor(PickyHubTheme.Colors.textSecondary)
                 }
-                PickyHubUsageLineChart(days: days)
+                PickyHubUsageLineChart(days: days, granularity: granularity)
             }
             .padding(PickyHubTheme.Spacing.cardInset)
             .pickyHubCard(radius: PickyHubTheme.Radius.card, fill: PickyHubTheme.Colors.canvas)
@@ -265,9 +297,14 @@ private struct PickyHubStatisticsUsageTab: View {
     }
 
     private func cacheHitChart(summary: PickyHubUsageSummary) -> some View {
-        let days = PickyHubStatisticsAggregator.continuousCacheHitDays(summary.cacheHitDays, start: start, now: now)
+        let days: [PickyHubCacheHitDay]
+        if let start = period.startDate(now: now, calendar: .current) {
+            days = PickyHubStatisticsAggregator.continuousCacheHitDays(summary.cacheHitDays, start: start, now: now)
+        } else {
+            days = PickyHubStatisticsAggregator.continuousCacheHitHours(summary.cacheHitDays, now: now)
+        }
         return VStack(alignment: .leading, spacing: 0) {
-            PickyHubSubsectionTitle(title: "hub.stats.usage.cacheHitChart.title")
+            PickyHubSubsectionTitle(title: period.isHourly ? "hub.stats.usage.cacheHitChart.title.hour" : "hub.stats.usage.cacheHitChart.title")
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
                 HStack(spacing: PickyHubTheme.Spacing.related) {
                     Circle().fill(PickyHubTheme.Colors.action).frame(width: 8, height: 8)
@@ -275,47 +312,103 @@ private struct PickyHubStatisticsUsageTab: View {
                         .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                         .foregroundColor(PickyHubTheme.Colors.textSecondary)
                 }
-                PickyHubCacheHitRateChart(days: days)
+                PickyHubCacheHitRateChart(days: days, granularity: granularity)
             }
             .padding(PickyHubTheme.Spacing.cardInset)
             .pickyHubCard(radius: PickyHubTheme.Radius.card, fill: PickyHubTheme.Colors.canvas)
         }
     }
+
+    private func chartDays(_ days: [PickyHubUsageDay]) -> [PickyHubUsageDay] {
+        if let start = period.startDate(now: now, calendar: .current) {
+            return PickyHubStatisticsAggregator.continuousDays(days, start: start, now: now)
+        }
+        return PickyHubStatisticsAggregator.continuousHours(days, now: now)
+    }
 }
 
-extension PickyHubUsageScope {
+extension PickyHubUsagePeriod {
     var title: String {
         switch self {
-        case .all: L10n.t("hub.stats.usage.scope.all")
-        case .main: L10n.t("hub.stats.usage.scope.main")
-        case .pickles: L10n.t("hub.stats.usage.scope.pickles")
+        case .day: L10n.t("hub.stats.usage.period.day")
+        case .week: L10n.t("hub.stats.usage.period.week")
+        case .month: L10n.t("hub.stats.usage.period.month")
+        }
+    }
+
+    var recentTitleKey: LocalizedStringKey {
+        switch self {
+        case .day: "hub.stats.usage.recent.title.day"
+        case .week: "hub.stats.usage.recent.title.week"
+        case .month: "hub.stats.usage.recent.title"
         }
     }
 }
 
-/// 전체 only: how the window's tokens divide between the main agent and Pickles.
+extension PickyHubUsageOwner {
+    /// `mainAgentName` is the name the user gave the main agent.
+    func title(mainAgentName: String) -> String {
+        switch self {
+        case .main: mainAgentName
+        case .pickle: L10n.t("hub.stats.usage.scope.pickles")
+        case .task: L10n.t("hub.stats.usage.scope.task")
+        case .cron: L10n.t("hub.stats.usage.scope.cron")
+        case .memoryCleanup: L10n.t("hub.stats.usage.scope.memoryCleanup")
+        }
+    }
+
+    /// Steps of Action Blue, then the neutral `muted`: none of the status
+    /// colors, since an owner is not a state. The legend names each one.
+    var color: Color {
+        switch self {
+        case .main: PickyHubTheme.Colors.action.opacity(0.4)
+        case .pickle: PickyHubTheme.Colors.action
+        case .task: PickyHubTheme.Colors.action.opacity(0.7)
+        case .cron: PickyHubTheme.Colors.action.opacity(0.25)
+        case .memoryCleanup: PickyHubTheme.Colors.muted
+        }
+    }
+}
+
+extension PickyHubUsageScope {
+    func title(mainAgentName: String) -> String {
+        switch self {
+        case .all: L10n.t("hub.stats.usage.scope.all")
+        case .owner(let owner): owner.title(mainAgentName: mainAgentName)
+        }
+    }
+}
+
+/// 전체 only: how the window's tokens divide between owners.
 private struct PickyHubUsageOwnerSplitCard: View {
     let split: PickyHubUsageOwnerSplit
+    let mainAgentName: String
 
-    private static let mainColor = PickyHubTheme.Colors.action.opacity(0.4)
-    private static let pickleColor = PickyHubTheme.Colors.action
+    private static let segmentSpacing: CGFloat = 2
 
     var body: some View {
+        let segments = split.segments
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
             GeometryReader { proxy in
-                HStack(spacing: split.mainTokens > 0 && split.pickleTokens > 0 ? 2 : 0) {
-                    Rectangle().fill(Self.mainColor)
-                        .frame(width: mainWidth(in: proxy.size.width))
-                    Rectangle().fill(Self.pickleColor)
+                let widths = Self.widths(for: segments, in: proxy.size.width)
+                HStack(spacing: Self.segmentSpacing) {
+                    ForEach(Array(segments.enumerated()), id: \.element.id) { index, segment in
+                        Rectangle().fill(segment.owner.color)
+                            .frame(width: widths[index])
+                    }
                 }
                 .clipShape(Capsule())
             }
             .frame(height: 10)
             .accessibilityHidden(true)
-            HStack(alignment: .top, spacing: PickyHubTheme.Spacing.group) {
-                legend(color: Self.mainColor, title: PickyHubUsageScope.main.title, tokens: split.mainTokens, share: split.mainShare)
-                legend(color: Self.pickleColor, title: PickyHubUsageScope.pickles.title, tokens: split.pickleTokens, share: split.pickleShare)
-                Spacer(minLength: 0)
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: 140), spacing: PickyHubTheme.Spacing.group, alignment: .topLeading)],
+                alignment: .leading,
+                spacing: PickyHubTheme.Spacing.field
+            ) {
+                ForEach(segments) { segment in
+                    legend(segment, shareText: shareText(segment.share, segmentCount: segments.count))
+                }
             }
         }
         .padding(PickyHubTheme.Spacing.cardInset)
@@ -323,38 +416,43 @@ private struct PickyHubUsageOwnerSplitCard: View {
         .pickyHubCard()
     }
 
-    /// A side with any tokens stays visible even when its share rounds to nothing.
-    private func mainWidth(in width: CGFloat) -> CGFloat {
+    /// Proportional widths that fill `width`. A segment with any tokens stays
+    /// visible even when its share rounds to nothing; the others give up the room.
+    static func widths(for segments: [PickyHubUsageOwnerSplit.Segment], in width: CGFloat) -> [CGFloat] {
+        guard !segments.isEmpty else { return [] }
         let minimum: CGFloat = 4
-        let proportional = width * split.mainShare
-        guard split.mainTokens > 0 else { return 0 }
-        guard split.pickleTokens > 0 else { return width }
-        return min(max(proportional, minimum), width - minimum)
+        let available = max(0, width - segmentSpacing * CGFloat(segments.count - 1))
+        let raw = segments.map { CGFloat($0.share) * available }
+        let small = raw.filter { $0 < minimum }.count
+        let largeTotal = raw.filter { $0 >= minimum }.reduce(0, +)
+        guard small > 0, largeTotal > 0 else { return raw.map { max($0, minimum) } }
+        let scale = max(0, available - CGFloat(small) * minimum) / largeTotal
+        return raw.map { $0 < minimum ? minimum : $0 * scale }
     }
 
-    /// Neither side reads as 0% or 100% while both have usage.
-    private func shareText(_ share: Double, tokens: Int) -> String {
-        let bothUsed = split.mainTokens > 0 && split.pickleTokens > 0
-        if bothUsed, share < 0.005 { return "<1%" }
-        if bothUsed, share >= 0.995 { return ">99%" }
+    /// No owner reads as 0% or 100% while another has usage.
+    private func shareText(_ share: Double, segmentCount: Int) -> String {
+        if segmentCount > 1, share < 0.005 { return "<1%" }
+        if segmentCount > 1, share >= 0.995 { return ">99%" }
         return PickyHubStatisticsPresentation.percent(share)
     }
 
-    private func legend(color: Color, title: String, tokens: Int, share: Double) -> some View {
+    private func legend(_ segment: PickyHubUsageOwnerSplit.Segment, shareText: String) -> some View {
         VStack(alignment: .leading, spacing: DS.Spacing.space1) {
             HStack(spacing: PickyHubTheme.Spacing.related) {
-                Circle().fill(color).frame(width: 8, height: 8)
+                Circle().fill(segment.owner.color).frame(width: 8, height: 8)
                     .accessibilityHidden(true)
-                Text(verbatim: title)
+                Text(verbatim: segment.owner.title(mainAgentName: mainAgentName))
                     .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                     .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                    .lineLimit(1)
             }
             HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.related) {
-                Text(verbatim: PickyHubTokenFormatter.string(tokens))
+                Text(verbatim: PickyHubTokenFormatter.string(segment.tokens))
                     .pickyFont(size: PickyHubTheme.Typography.cardTitle, weight: .semibold)
                     .monospacedDigit()
                     .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                Text(verbatim: shareText(share, tokens: tokens))
+                Text(verbatim: shareText)
                     .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
                     .monospacedDigit()
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)

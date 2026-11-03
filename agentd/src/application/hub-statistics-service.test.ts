@@ -132,6 +132,120 @@ describe("HubStatisticsService", () => {
     expect(mainInput(await service.snapshot())).toBe(12);
   });
 
+  it("counts Task, cron, and memory cleanup usage under their own owners, and keeps Task and cron totals after their files go", async () => {
+    const root = await mkdtemp(join(tmpdir(), "picky-hub-usage-owners-"));
+    try {
+      const taskFile = join(root, "main-tasks", "task-1", "session.jsonl");
+      const agentDirs = [join(root, "pi-user"), join(root, "pi-picky")];
+      const cronFiles = [
+        join(agentDirs[0]!, "cron", "runs", "job-a", "run-1.session.jsonl"),
+        join(agentDirs[1]!, "cron", "runs", "job-b", "run-2.session.jsonl"),
+      ];
+      const usage = (input: number) => ({ usage: { input, output: 0, cacheRead: 0, cacheWrite: 0 } });
+      await mkdir(join(root, "main-tasks", "task-1"), { recursive: true });
+      await writeFile(taskFile, JSON.stringify(assistantEntry("task-answer", usage(3))));
+      for (const [index, file] of cronFiles.entries()) {
+        await mkdir(join(file, ".."), { recursive: true });
+        await writeFile(file, JSON.stringify(assistantEntry(`cron-answer-${index}`, usage(10 * (index + 1)))));
+      }
+      await mkdir(join(root, "Statistics"), { recursive: true });
+      await writeFile(
+        join(root, "Statistics", "memory-cleanup-usage.jsonl"),
+        `${JSON.stringify(assistantEntry("cleanup-answer", usage(7)))}\n`,
+      );
+      const inputByOwner = (snapshot: Awaited<ReturnType<HubStatisticsService["snapshot"]>>) => {
+        const totals: Record<string, number> = {};
+        for (const sample of snapshot.usageSamples) totals[sample.owner ?? "none"] = (totals[sample.owner ?? "none"] ?? 0) + sample.inputTokens;
+        return totals;
+      };
+
+      const before = await new HubStatisticsService(root, { cronAgentDirs: agentDirs }).snapshot();
+      expect(inputByOwner(before)).toEqual({ task: 3, cron: 30, memoryCleanup: 7 });
+
+      // Retention removes the Task folder and cron prunes its runs; the totals stay.
+      await rm(join(root, "main-tasks"), { recursive: true });
+      await rm(join(root, "pi-user"), { recursive: true });
+      await rm(join(root, "pi-picky"), { recursive: true });
+      const after = await new HubStatisticsService(root, { cronAgentDirs: agentDirs }).snapshot();
+      expect(inputByOwner(after)).toEqual({ task: 3, cron: 30, memoryCleanup: 7 });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("records a Task's usage in history before its folder is purged", async () => {
+    const root = await mkdtemp(join(tmpdir(), "picky-hub-usage-preserve-task-"));
+    try {
+      const taskFile = join(root, "main-tasks", "task-1", "session.jsonl");
+      await mkdir(join(root, "main-tasks", "task-1"), { recursive: true });
+      await writeFile(taskFile, JSON.stringify(assistantEntry("task-answer", { usage: { input: 3, output: 0, cacheRead: 0, cacheWrite: 0 } })));
+      await new HubStatisticsService(root).preserveTaskUsage([taskFile]);
+      await rm(join(root, "main-tasks"), { recursive: true });
+
+      const snapshot = await new HubStatisticsService(root).snapshot();
+
+      expect(snapshot.usageSamples.filter((sample) => sample.owner === "task").map((sample) => sample.inputTokens)).toEqual([3]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("reads a history file written before Task and cron usage were kept", async () => {
+    const root = await mkdtemp(join(tmpdir(), "picky-hub-usage-old-history-"));
+    try {
+      await mkdir(join(root, "Statistics"), { recursive: true });
+      await writeFile(join(root, "Statistics", "history.json"), JSON.stringify({
+        version: 1,
+        records: {},
+        usage: { old: [{ day: "2026-08-01", provider: "anthropic", model: "claude", inputTokens: 4, outputTokens: 0, cacheTokens: 0 }] },
+      }));
+
+      const snapshot = await new HubStatisticsService(root).snapshot();
+
+      expect(snapshot.usageSamples).toMatchObject([{ owner: "pickle", inputTokens: 4 }]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("sums the last 24 hours by UTC hour per owner and leaves older messages out", async () => {
+    const root = await mkdtemp(join(tmpdir(), "picky-hub-usage-recent-"));
+    try {
+      const now = Date.parse("2026-09-02T12:30:00.000Z");
+      const hour = (iso: string, id: string, input: number) => assistantEntry(id, {
+        timestamp: Date.parse(iso),
+        usage: { input, output: 1, cacheRead: 2, cacheWrite: 3 },
+      });
+      const taskFile = join(root, "main-tasks", "task-1", "session.jsonl");
+      const mainFile = join(root, "main.jsonl");
+      await mkdir(join(root, "main-tasks", "task-1"), { recursive: true });
+      await writeFile(taskFile, [
+        hour("2026-09-02T10:05:00.000Z", "t1", 1),
+        hour("2026-09-02T10:55:00.000Z", "t2", 2),
+        // Just outside the window.
+        hour("2026-09-01T12:00:00.000Z", "t-old", 100),
+      ].map((entry) => JSON.stringify(entry)).join("\n"));
+      await writeFile(mainFile, JSON.stringify(hour("2026-09-02T11:10:00.000Z", "m1", 5)));
+      await writeFile(join(root, "picky.json"), JSON.stringify({ sessionFilePath: mainFile, messages: [] }));
+
+      const snapshot = await new HubStatisticsService(root, { now: () => now }).snapshot();
+
+      expect(snapshot.generatedAt).toBe("2026-09-02T12:30:00.000Z");
+      expect(snapshot.recentUsageSamples).toEqual([
+        {
+          hourStart: "2026-09-02T10:00:00.000Z", provider: "anthropic", model: "claude", project: "Picky", owner: "task",
+          inputTokens: 3, outputTokens: 2, cacheTokens: 10, cacheReadTokens: 4, cacheWriteTokens: 6,
+        },
+        {
+          hourStart: "2026-09-02T11:00:00.000Z", provider: "anthropic", model: "claude", project: "Picky", owner: "main",
+          inputTokens: 5, outputTokens: 1, cacheTokens: 5, cacheReadTokens: 2, cacheWriteTokens: 3,
+        },
+      ]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("counts each stable Pi message ID once across shared paths, fork copies, and the main agent", async () => {
     const root = await mkdtemp(join(tmpdir(), "picky-hub-usage-dedup-"));
     const sessions = join(root, "sessions");

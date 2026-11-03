@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { usageSampleTokens, type PickleStatisticsRecord, type PickleUsageSample } from "../domain/pickle-statistics.js";
+import { localDayOf, usageSampleTokens, type PickleStatisticsRecord, type PickleUsageSample } from "../domain/pickle-statistics.js";
 
 /**
  * Statistics outlive their Pickles. Archived Pickles are purged after 30 days
@@ -17,7 +17,20 @@ export interface HubStatisticsHistory {
    * Absent from history written before main usage was kept.
    */
   mainUsage?: Record<string, PickleUsageSample[]>;
+  /**
+   * Usage of Task workers and cron runs by transcript path. Both transcripts are deleted by retention
+   * (Tasks after 30 days, cron runs by the cron package), so only the history keeps their totals.
+   * Absent from history written before these owners were counted.
+   */
+  otherUsage?: Partial<Record<HistoryUsageOwner, Record<string, PickleUsageSample[]>>>;
 }
+
+/** Owners whose usage is remembered by transcript path. */
+export type HistoryUsageOwner = "task" | "cron";
+export type LiveOtherUsage = Partial<Record<HistoryUsageOwner, ReadonlyMap<string, readonly PickleUsageSample[]>>>;
+
+/** Cron runs are frequent, so their per-run entries go once every day of them is far outside any usage view. */
+const OTHER_USAGE_RETENTION_DAYS = 100;
 
 export const EMPTY_HUB_STATISTICS_HISTORY: HubStatisticsHistory = { version: 1, records: {}, usage: {} };
 
@@ -58,6 +71,10 @@ const HistorySchema = z.object({
   records: z.record(z.string(), HistoryRecordSchema),
   usage: z.record(z.string(), z.array(HistoryUsageSchema)),
   mainUsage: z.record(z.string(), z.array(HistoryUsageSchema)).optional(),
+  otherUsage: z.object({
+    task: z.record(z.string(), z.array(HistoryUsageSchema)).optional(),
+    cron: z.record(z.string(), z.array(HistoryUsageSchema)).optional(),
+  }).optional(),
 });
 
 export function parseHubStatisticsHistory(raw: unknown): HubStatisticsHistory {
@@ -81,6 +98,8 @@ export function mergeHubStatisticsHistory(
   liveRecords: readonly PickleStatisticsRecord[],
   liveUsageBySession: ReadonlyMap<string, readonly PickleUsageSample[]>,
   liveMainUsage?: { transcriptPath: string; samples: readonly PickleUsageSample[] },
+  liveOtherUsage?: LiveOtherUsage,
+  nowMs: number = Date.now(),
 ): HistoryMergeResult {
   const records: Record<string, PickleStatisticsRecord> = { ...history.records };
   const usage: Record<string, PickleUsageSample[]> = { ...history.usage };
@@ -99,10 +118,45 @@ export function mergeHubStatisticsHistory(
   // Same rule as a Pickle: an unreadable or empty transcript keeps what was recorded.
   const mainUsage = { ...history.mainUsage };
   if (liveMainUsage && liveMainUsage.samples.length > 0) mainUsage[liveMainUsage.transcriptPath] = [...liveMainUsage.samples];
-  const next: HubStatisticsHistory = Object.keys(mainUsage).length > 0
-    ? { version: 1, records, usage, mainUsage }
-    : { version: 1, records, usage };
+  const otherUsage = mergeOtherUsage(history.otherUsage, liveOtherUsage, nowMs);
+  const next: HubStatisticsHistory = {
+    version: 1,
+    records,
+    usage,
+    ...(Object.keys(mainUsage).length > 0 ? { mainUsage } : {}),
+    ...(otherUsage ? { otherUsage } : {}),
+  };
   return { history: next, retiredRecords, retiredUsage };
+}
+
+/**
+ * Same rule as the main agent: a transcript that was read replaces what was recorded for its path,
+ * and one that is gone or empty keeps it. Entries whose days all fall before the retention window go.
+ */
+export function mergeOtherUsage(
+  recorded: HubStatisticsHistory["otherUsage"],
+  live: LiveOtherUsage | undefined,
+  nowMs: number,
+): HubStatisticsHistory["otherUsage"] {
+  const cutoffDay = localDayOf(nowMs - OTHER_USAGE_RETENTION_DAYS * 24 * 60 * 60 * 1000) ?? "";
+  const result: NonNullable<HubStatisticsHistory["otherUsage"]> = {};
+  for (const owner of ["task", "cron"] as const) {
+    const merged: Record<string, PickleUsageSample[]> = { ...recorded?.[owner] };
+    for (const [path, samples] of live?.[owner] ?? []) {
+      if (samples.length > 0) merged[path] = [...samples];
+    }
+    for (const [path, samples] of Object.entries(merged)) {
+      const stillLive = (live?.[owner]?.get(path)?.length ?? 0) > 0;
+      if (!stillLive && samples.every((sample) => sample.day < cutoffDay)) delete merged[path];
+    }
+    if (Object.keys(merged).length > 0) result[owner] = merged;
+  }
+  return Object.keys(result).length > 0 ? result : undefined;
+}
+
+/** Every recorded sample of a path-keyed owner, tagged with that owner. */
+export function recordedOtherUsageSamples(history: HubStatisticsHistory, owner: HistoryUsageOwner): PickleUsageSample[] {
+  return Object.values(history.otherUsage?.[owner] ?? {}).flat();
 }
 
 /** Reset clears work classifications everywhere, including retired Pickles. */

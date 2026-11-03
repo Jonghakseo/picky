@@ -43,8 +43,8 @@ const PickyHubUsageSampleSchema = z.object({
   provider: z.string(),
   model: z.string(),
   project: z.string().nullable().optional(),
-  // Main agent or Pickle. Older daemons omit it.
-  owner: z.enum(["main", "pickle"]).optional(),
+  // Who spent the tokens. Older daemons omit it, and only know main and pickle.
+  owner: z.enum(["main", "pickle", "task", "cron", "memoryCleanup"]).optional(),
   inputTokens: z.number().int().nonnegative(),
   outputTokens: z.number().int().nonnegative(),
   cacheTokens: z.number().int().nonnegative(),
@@ -52,10 +52,25 @@ const PickyHubUsageSampleSchema = z.object({
   cacheReadTokens: z.number().int().nonnegative().optional(),
   cacheWriteTokens: z.number().int().nonnegative().optional(),
 });
+const PickyHubRecentUsageSampleSchema = z.object({
+  /** Start of the UTC hour. */
+  hourStart: isoTimestamp,
+  provider: z.string(),
+  model: z.string(),
+  project: z.string().nullable().optional(),
+  owner: z.enum(["main", "pickle", "task", "cron", "memoryCleanup"]).optional(),
+  inputTokens: z.number().int().nonnegative(),
+  outputTokens: z.number().int().nonnegative(),
+  cacheTokens: z.number().int().nonnegative(),
+  cacheReadTokens: z.number().int().nonnegative(),
+  cacheWriteTokens: z.number().int().nonnegative(),
+});
 export const PickyHubStatisticsSnapshotSchema = z.object({
   generatedAt: isoTimestamp,
   records: z.array(PickyHubPickleRecordSchema),
   usageSamples: z.array(PickyHubUsageSampleSchema),
+  // The last 24 hours by hour. Older daemons omit it.
+  recentUsageSamples: z.array(PickyHubRecentUsageSampleSchema).optional(),
   pendingClassificationCount: z.number().int().nonnegative(),
   // Legacy snapshots predate the consent field. Treat omission as disabled.
   classificationEnabled: z.boolean().default(false),

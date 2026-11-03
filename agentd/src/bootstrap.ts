@@ -43,6 +43,7 @@ import { PiSubscriptionCredentials } from "./runtime/pi-subscription-credentials
 import { UsageLimitsService } from "./application/usage-limits-service.js";
 import { PiTextCompleter, type TextCompletionModelChoice } from "./runtime/pi-text-completer.js";
 import { HubStatisticsService } from "./application/hub-statistics-service.js";
+import { memoryCleanupUsageJournalPath, memoryCleanupUsageRecorder } from "./application/memory-cleanup-usage-journal.js";
 import { PickleClassifier } from "./application/pickle-classifier.js";
 import { MemoryFileStore } from "./features/memory/memory-store.js";
 import { MemoryDreamingService } from "./features/memory-dreaming/dreaming-service.js";
@@ -331,6 +332,16 @@ function enterFolderWhenItReturns(config: AgentdConfig, stabilization: ProcessCw
   if (mover) enterFolderAfterResume(runtime, mover);
 }
 
+/**
+ * Cron runs leave their Pi transcripts under the agent directory of the Pi that ran them: the one this daemon was
+ * launched with, the user's own `~/.pi/agent`, or Picky's dedicated Pi directory.
+ */
+function createHubStatisticsService(config: AgentdConfig): HubStatisticsService {
+  return new HubStatisticsService(config.appSupportDir, {
+    cronAgentDirs: [getAgentDir(), join(homedir(), ".pi", "agent"), join(config.appSupportDir, "Pi")],
+  });
+}
+
 /** One writer: child daemons share the app support folder but never own core settings. */
 function createCoreSettingsStore(config: AgentdConfig): CoreSettingsStore | undefined {
   return config.mode === "primary"
@@ -356,7 +367,13 @@ function createMemoryDreaming(
   return new MemoryDreamingService({
     memory,
     store: new MemoryDreamingStore(join(config.appSupportDir, "MemoryDreaming")),
-    completer: new PiTextCompleter({ cwd: config.mainAgentCwd, modelSelection: () => memoryCleanupModel(coreSettings, mainTasks), maxTokensCap: "model" }),
+    completer: new PiTextCompleter({
+      cwd: config.mainAgentCwd,
+      modelSelection: () => memoryCleanupModel(coreSettings, mainTasks),
+      maxTokensCap: "model",
+      // Cleanup runs in memory and leaves no transcript, so its tokens go to the Hub's usage journal.
+      onUsage: memoryCleanupUsageRecorder(memoryCleanupUsageJournalPath(config.appSupportDir)),
+    }),
     compactions: fileCompactionSources(config.appSupportDir, () => hubStatistics.loadSessions()),
     archives: fileArchiveSources(() => hubStatistics.loadSessions(), summarizeArchivedSession),
     projectIdOf: (cwd) => memoryProjectIdOfCwd(cwd),
@@ -448,7 +465,8 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
 
   // The main agent creates Pickles through pickle_delegation and manages them with the internal CLI.
   // Child daemons run one Pickle session and never receive that primary-only CLI environment.
-  const mainTaskBundle = createMainTaskBundle(config, overrides, currentDefaultCwd, pickleCreationRef);
+  const hubStatistics = config.mode === "primary" ? createHubStatisticsService(config) : undefined;
+  const mainTaskBundle = createMainTaskBundle(config, overrides, currentDefaultCwd, pickleCreationRef, hubStatistics);
   mainTaskBundleRef.current = mainTaskBundle;
   const mainTaskOptions = mainTaskBundle ? { mainTasks: mainTaskBundle.service } : {};
   const primaryMain = config.mode === "primary"
@@ -489,7 +507,6 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
   supervisorRef.current = supervisor;
   childIdleRef.current = createChildIdleRelease(config, supervisor, () => server);
 
-  const hubStatistics = config.mode === "primary" ? new HubStatisticsService(config.appSupportDir) : undefined;
   const pickleClassifier = hubStatistics
     ? new PickleClassifier({
         statistics: hubStatistics,
@@ -629,6 +646,7 @@ function createMainTaskBundle(
   overrides: ComposeOverrides,
   currentDefaultCwd: { value: string },
   pickleCreationRef: { current?: (request: PickleCreationRequest) => Promise<PickleCreationResult> },
+  hubStatistics: Pick<HubStatisticsService, "preserveTaskUsage"> | undefined,
 ): MainTaskBundle | undefined {
   if (config.mode !== "primary" || config.useMockRuntime || overrides.mainRuntimeFactory) return undefined;
   const evaluation = new MainTaskEvaluationContext();
@@ -636,6 +654,8 @@ function createMainTaskBundle(
     directory: join(config.appSupportDir, "main-tasks"),
     maxConcurrency: MAIN_TASK_MAX_CONCURRENCY,
     purgeSettledTasks: config.purgeStaleArchivedSessions !== false,
+    // The Hub counts Task usage; a purged Task's transcript must reach its history before the folder goes.
+    ...(hubStatistics ? { preservePurgedUsage: (sessionFiles: readonly string[]) => hubStatistics.preserveTaskUsage(sessionFiles) } : {}),
     createWorker: createPickyTaskWorkerFactory({ internalBinDir: join(config.appSupportDir, "bin") }),
     evaluate: (record, snapshot, signal) => evaluation.evaluate(record, snapshot, signal),
     createPickle: async (request) => {

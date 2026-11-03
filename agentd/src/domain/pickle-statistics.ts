@@ -41,8 +41,32 @@ export interface PickleStatisticsRecord {
   totalTokens: number;
 }
 
-/** Who spent the tokens: the always-on main agent or a Pickle. */
-export type PickleUsageOwner = "main" | "pickle";
+/**
+ * Who spent the tokens: the always-on main agent, a Pickle, a Task worker the main agent delegated to,
+ * a cron job that runs without a session, or the memory cleanup.
+ */
+export type PickleUsageOwner = "main" | "pickle" | "task" | "cron" | "memoryCleanup";
+
+/** One hour of usage inside the last day. Computed per snapshot, never stored. */
+export interface PickleRecentUsageSample {
+  /** ISO 8601 UTC start of the hour. */
+  hourStart: string;
+  provider: string;
+  model: string;
+  project?: string;
+  owner?: PickleUsageOwner;
+  inputTokens: number;
+  outputTokens: number;
+  cacheTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+}
+
+export interface OwnedPiUsageEntry {
+  entry: PiUsageEntry;
+  owner: PickleUsageOwner;
+  project?: string;
+}
 
 export interface PickleUsageSample {
   day: string;
@@ -260,6 +284,51 @@ export function mergeUsageSamples(samples: readonly PickleUsageSample[]): Pickle
   return sortedUsageSamples(totals.values());
 }
 
+const HOUR_MS = 60 * 60 * 1000;
+export const RECENT_USAGE_WINDOW_MS = 24 * HOUR_MS;
+
+/** Sums entries from the last 24 hours (up to `nowMs`) by UTC hour, provider, model, project, and owner. */
+export function aggregateRecentUsageSamples(entries: readonly OwnedPiUsageEntry[], nowMs: number): PickleRecentUsageSample[] {
+  const cutoff = nowMs - RECENT_USAGE_WINDOW_MS;
+  const totals = new Map<string, PickleRecentUsageSample>();
+  for (const { entry, owner, project } of entries) {
+    const time = timestampMs(entry.timestamp);
+    if (time === undefined || time <= cutoff || time > nowMs) continue;
+    const hourStart = new Date(Math.floor(time / HOUR_MS) * HOUR_MS).toISOString();
+    const key = [hourStart, entry.provider, entry.model, project ?? "", owner].join("\u0000");
+    const current = totals.get(key) ?? {
+      hourStart,
+      provider: entry.provider,
+      model: entry.model,
+      ...(project ? { project } : {}),
+      owner,
+      inputTokens: 0,
+      outputTokens: 0,
+      cacheTokens: 0,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+    };
+    current.inputTokens += entry.inputTokens;
+    current.outputTokens += entry.outputTokens;
+    current.cacheTokens += entry.cacheReadTokens + entry.cacheWriteTokens;
+    current.cacheReadTokens += entry.cacheReadTokens;
+    current.cacheWriteTokens += entry.cacheWriteTokens;
+    totals.set(key, current);
+  }
+  return [...totals.values()].sort((lhs, rhs) => (
+    lhs.hourStart.localeCompare(rhs.hourStart)
+    || lhs.provider.localeCompare(rhs.provider)
+    || lhs.model.localeCompare(rhs.model)
+    || (lhs.project ?? "").localeCompare(rhs.project ?? "")
+    || (lhs.owner ?? "").localeCompare(rhs.owner ?? "")
+  ));
+}
+
+/** The local calendar day, as usage samples label their day. */
+export function localDayOf(timestampMsValue: number): string | undefined {
+  return localDay(timestampMsValue);
+}
+
 export function classificationFingerprint(input: string): string {
   return createHash("sha256").update(input).digest("hex");
 }
@@ -279,13 +348,16 @@ function hasCacheSplit(sample: PickleUsageSample): boolean {
   return sample.cacheReadTokens !== undefined && sample.cacheWriteTokens !== undefined;
 }
 
+function timestampMs(timestamp: PiUsageEntry["timestamp"]): number | undefined {
+  const time = typeof timestamp === "number" ? timestamp : typeof timestamp === "string" ? Date.parse(timestamp) : undefined;
+  return time !== undefined && Number.isFinite(time) ? time : undefined;
+}
+
 function localDay(timestamp: PiUsageEntry["timestamp"]): string | undefined {
-  const date = typeof timestamp === "number"
-    ? new Date(timestamp)
-    : typeof timestamp === "string"
-      ? new Date(timestamp)
-      : undefined;
-  if (!date || Number.isNaN(date.getTime())) return undefined;
+  const time = timestampMs(timestamp);
+  if (time === undefined) return undefined;
+  const date = new Date(time);
+  if (Number.isNaN(date.getTime())) return undefined;
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `${date.getFullYear()}-${month}-${day}`;

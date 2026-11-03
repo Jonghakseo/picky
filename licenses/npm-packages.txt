@@ -522,6 +522,50 @@ Apache License
 
 ------------------------------------------------------------------------------
 [5] Applies to:
+    @earendil-works/pi-agent-core@1.5.0
+    @earendil-works/pi-ai@1.5.0
+    @earendil-works/pi-codemode@1.5.0
+    @earendil-works/pi-coding-agent@1.5.0
+    @earendil-works/pi-mcp@1.5.0
+    @earendil-works/pi-schema@1.5.0
+    @earendil-works/pi-telemetry@1.5.0
+    @earendil-works/pi-tui@1.5.0
+
+No license file in the published package; the text below comes from:
+    @earendil-works/pi-agent-core@1.5.0: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-ai@1.5.0: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-codemode@1.5.0: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-coding-agent@1.5.0: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-mcp@1.5.0: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-schema@1.5.0: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-telemetry@1.5.0: the LICENSE of the upstream repository github.com/earendil-works/pi
+    @earendil-works/pi-tui@1.5.0: the LICENSE of the upstream repository github.com/earendil-works/pi
+
+
+MIT License
+
+Copyright (c) 2025 Mario Zechner
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+------------------------------------------------------------------------------
+[6] Applies to:
     @google/genai@2.21.0
     chrome-devtools-mcp@1.12.0
     gaxios@7.3.0
@@ -736,48 +780,6 @@ Apache License
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
-
-------------------------------------------------------------------------------
-[6] Applies to:
-    @earendil-works/pi-agent-core@1.4.0
-    @earendil-works/pi-ai@1.4.0
-    @earendil-works/pi-codemode@1.4.0
-    @earendil-works/pi-coding-agent@1.4.0
-    @earendil-works/pi-mcp@1.4.0
-    @earendil-works/pi-telemetry@1.4.0
-    @earendil-works/pi-tui@1.4.0
-
-No license file in the published package; the text below comes from:
-    @earendil-works/pi-agent-core@1.4.0: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-ai@1.4.0: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-codemode@1.4.0: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-coding-agent@1.4.0: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-mcp@1.4.0: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-telemetry@1.4.0: the LICENSE of the upstream repository github.com/earendil-works/pi
-    @earendil-works/pi-tui@1.4.0: the LICENSE of the upstream repository github.com/earendil-works/pi
-
-
-MIT License
-
-Copyright (c) 2025 Mario Zechner
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
 
 ------------------------------------------------------------------------------
 [7] Applies to:
@@ -1066,6 +1068,68 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ------------------------------------------------------------------------------
 [11] Applies to:
+    @isaacs/nonrecursive-glob-match@1.0.3
+    lru-cache@11.5.2
+
+
+# Blue Oak Model License
+
+Version 1.0.0
+
+## Purpose
+
+This license gives everyone as much permission to work with
+this software as possible, while protecting contributors
+from liability.
+
+## Acceptance
+
+In order to receive this license, you must agree to its
+rules.  The rules of this license are both obligations
+under that agreement and conditions to your license.
+You must not do anything with this software that triggers
+a rule that you cannot or will not follow.
+
+## Copyright
+
+Each contributor licenses you to do everything with this
+software that would otherwise infringe that contributor's
+copyright in it.
+
+## Notices
+
+You must ensure that everyone who gets a copy of
+any part of this software from you, with or without
+changes, also gets the text of this license or a link to
+<https://blueoakcouncil.org/license/1.0.0>.
+
+## Excuse
+
+If anyone notifies you in writing that you have not
+complied with [Notices](#notices), you can keep your
+license by taking all practical steps to comply within 30
+days after the notice.  If you do not do so, your license
+ends immediately.
+
+## Patent
+
+Each contributor licenses you to do everything with this
+software that would otherwise infringe any patent claims
+they can license or become able to license.
+
+## Reliability
+
+No contributor can revoke this license.
+
+## No Liability
+
+***As far as the law allows, this software comes as is,
+without any warranty or condition, and no contributor
+will be liable to anyone for any damages related to this
+software or this license, under any kind of legal claim.***
+
+------------------------------------------------------------------------------
+[12] Applies to:
     @preact/signals-core@1.14.4
     @preact/signals@2.11.3
 
@@ -1093,7 +1157,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[12] Applies to:
+[13] Applies to:
     @ryan_nookpi/pi-extension-enhanced-bash@0.1.0
     @ryan_nookpi/pi-extension-subagent@0.6.1
 
@@ -1121,7 +1185,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[13] Applies to:
+[14] Applies to:
     chalk@6.0.0
     get-east-asian-width@1.6.0
 
@@ -1137,7 +1201,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[14] Applies to:
+[15] Applies to:
     combined-stream@1.0.8
     delayed-stream@1.0.0
 
@@ -1163,7 +1227,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[15] Applies to:
+[16] Applies to:
     cross-spawn@7.0.6
     proper-lockfile@4.1.2
 
@@ -1191,7 +1255,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[16] Applies to:
+[17] Applies to:
     dunder-proto@1.0.1
     math-intrinsics@1.1.0
 
@@ -1219,7 +1283,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[17] Applies to:
+[18] Applies to:
     json-schema-to-ts@3.1.1
     ts-algebra@2.0.0
 
@@ -1247,7 +1311,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[18] Applies to:
+[19] Applies to:
     jwa@2.0.1
     jws@4.0.1
 
@@ -1271,7 +1335,7 @@ FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TOR
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[19] Applies to:
+[20] Applies to:
     readable-stream@3.6.2
     string_decoder@1.3.0
 
@@ -1325,7 +1389,7 @@ IN THE SOFTWARE.
 """
 
 ------------------------------------------------------------------------------
-[20] Applies to:
+[21] Applies to:
     retry@0.12.0
     retry@0.13.1
 
@@ -1353,7 +1417,7 @@ Felix Geisendörfer (felix@debuggable.com)
  THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[21] Applies to:
+[22] Applies to:
     typebox@1.3.27
     typebox@1.3.7
 
@@ -1383,9 +1447,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[22] Applies to:
+[23] Applies to:
     undici-types@7.18.2
-    undici@8.10.2
+    undici@8.12.3
 
 
 MIT License
@@ -1411,7 +1475,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[23] Applies to:
+[24] Applies to:
     @anthropic-ai/sdk@0.129.0
 
 
@@ -1424,7 +1488,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[24] Applies to:
+[25] Applies to:
     @aws-sdk/client-bedrock-runtime@3.1127.0
 
 
@@ -1631,7 +1695,7 @@ Apache License
    limitations under the License.
 
 ------------------------------------------------------------------------------
-[25] Applies to:
+[26] Applies to:
     @aws/lambda-invoke-store@0.3.0
 
 
@@ -1811,7 +1875,7 @@ Apache License
       of your accepting any such warranty or additional liability.
 
 ------------------------------------------------------------------------------
-[26] Applies to:
+[27] Applies to:
     @babel/runtime@7.29.7
 
 
@@ -1839,7 +1903,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[27] Applies to:
+[28] Applies to:
     @silvia-odwyer/photon-node@0.3.4
 
 
@@ -2046,7 +2110,7 @@ Apache License
    limitations under the License.
 
 ------------------------------------------------------------------------------
-[28] Applies to:
+[29] Applies to:
     @stablelib/base64@1.0.1
 
 
@@ -2073,7 +2137,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[29] Applies to:
+[30] Applies to:
     @types/node@24.13.3
 
 
@@ -2100,7 +2164,7 @@ MIT License
     SOFTWARE
 
 ------------------------------------------------------------------------------
-[30] Applies to:
+[31] Applies to:
     @types/retry@0.12.0
 
 
@@ -2127,7 +2191,7 @@ MIT License
     SOFTWARE
 
 ------------------------------------------------------------------------------
-[31] Applies to:
+[32] Applies to:
     asynckit@0.4.0
 
 
@@ -2154,7 +2218,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[32] Applies to:
+[33] Applies to:
     axios@1.18.1
 
 
@@ -2167,7 +2231,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[33] Applies to:
+[34] Applies to:
     balanced-match@4.0.4
 
 
@@ -2196,7 +2260,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[34] Applies to:
+[35] Applies to:
     base64-js@1.5.1
 
 
@@ -2223,7 +2287,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[35] Applies to:
+[36] Applies to:
     bignumber.js@9.3.1
 
 
@@ -2254,7 +2318,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[36] Applies to:
+[37] Applies to:
     bowser@2.14.1
 
 
@@ -2299,7 +2363,7 @@ programs and associated documentation files created by the
 Original Author, when distributed with the Software.
 
 ------------------------------------------------------------------------------
-[37] Applies to:
+[38] Applies to:
     brace-expansion@5.0.12
 
 
@@ -2328,7 +2392,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[38] Applies to:
+[39] Applies to:
     buffer-equal-constant-time@1.0.1
 
 
@@ -2346,7 +2410,7 @@ Redistribution and use in source and binary forms, with or without modification,
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ------------------------------------------------------------------------------
-[39] Applies to:
+[40] Applies to:
     buffer@6.0.3
 
 
@@ -2373,7 +2437,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[40] Applies to:
+[41] Applies to:
     commander@14.0.3
 
 
@@ -2401,7 +2465,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[41] Applies to:
+[42] Applies to:
     debug@4.4.3
 
 
@@ -2426,7 +2490,7 @@ WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN 
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[42] Applies to:
+[43] Applies to:
     diff@8.0.4
 
 
@@ -2461,7 +2525,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ------------------------------------------------------------------------------
-[43] Applies to:
+[44] Applies to:
     ecdsa-sig-formatter@1.0.11
 
 
@@ -2668,7 +2732,7 @@ Apache License
    limitations under the License.
 
 ------------------------------------------------------------------------------
-[44] Applies to:
+[45] Applies to:
     es-set-tostringtag@2.1.0
 
 
@@ -2695,7 +2759,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[45] Applies to:
+[46] Applies to:
     extend@3.0.2
 
 
@@ -2723,7 +2787,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[46] Applies to:
+[47] Applies to:
     fast-sha256@1.3.0
 
 
@@ -2753,7 +2817,7 @@ OTHER DEALINGS IN THE SOFTWARE.
 For more information, please refer to <http://unlicense.org>
 
 ------------------------------------------------------------------------------
-[47] Applies to:
+[48] Applies to:
     fetch-blob@3.2.0
 
 
@@ -2780,7 +2844,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[48] Applies to:
+[49] Applies to:
     follow-redirects@1.16.0
 
 
@@ -2804,7 +2868,7 @@ WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[49] Applies to:
+[50] Applies to:
     form-data@4.0.6
 
 
@@ -2829,7 +2893,7 @@ Copyright (c) 2012 Felix Geisendörfer (felix@debuggable.com) and contributors
  THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[50] Applies to:
+[51] Applies to:
     formdata-polyfill@4.0.10
 
 
@@ -2856,7 +2920,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[51] Applies to:
+[52] Applies to:
     function-bind@1.1.2
 
 
@@ -2881,7 +2945,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[52] Applies to:
+[53] Applies to:
     get-intrinsic@1.3.0
 
 
@@ -2908,7 +2972,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[53] Applies to:
+[54] Applies to:
     get-proto@1.0.1
 
 
@@ -2935,7 +2999,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[54] Applies to:
+[55] Applies to:
     gopd@1.2.0
 
 
@@ -2962,7 +3026,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[55] Applies to:
+[56] Applies to:
     graceful-fs@4.2.11
 
 
@@ -2983,7 +3047,7 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
 IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ------------------------------------------------------------------------------
-[56] Applies to:
+[57] Applies to:
     grok-mermaid@0.2.3
 
 
@@ -3194,7 +3258,7 @@ Copyright 2026 Alexey Zaytsev
    limitations under the License.
 
 ------------------------------------------------------------------------------
-[57] Applies to:
+[58] Applies to:
     has-symbols@1.1.0
 
 
@@ -3221,7 +3285,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[58] Applies to:
+[59] Applies to:
     has-tostringtag@1.0.2
 
 
@@ -3248,7 +3312,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[59] Applies to:
+[60] Applies to:
     hasown@2.0.4
 
 
@@ -3275,7 +3339,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[60] Applies to:
+[61] Applies to:
     highlight.js@10.7.3
 
 
@@ -3310,7 +3374,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ------------------------------------------------------------------------------
-[61] Applies to:
+[62] Applies to:
     hosted-git-info@9.0.3
 
 
@@ -3329,7 +3393,7 @@ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 
 ------------------------------------------------------------------------------
-[62] Applies to:
+[63] Applies to:
     ieee754@1.2.1
 
 
@@ -3346,7 +3410,7 @@ Redistribution and use in source and binary forms, with or without modification,
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ------------------------------------------------------------------------------
-[63] Applies to:
+[64] Applies to:
     ignore@7.0.8
 
 
@@ -3373,7 +3437,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[64] Applies to:
+[65] Applies to:
     inherits@2.0.4
 
 
@@ -3394,7 +3458,7 @@ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 
 ------------------------------------------------------------------------------
-[65] Applies to:
+[66] Applies to:
     isomorphic-ws@5.0.0
 
 
@@ -3421,7 +3485,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[66] Applies to:
+[67] Applies to:
     jiti@2.7.0
 
 
@@ -3448,7 +3512,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-[67] Applies to:
+[68] Applies to:
     json-bigint@1.0.0
 
 
@@ -3474,7 +3538,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-[68] Applies to:
+[69] Applies to:
     jsonrepair@3.15.0
 
 
@@ -3487,7 +3551,7 @@ Permission to use, copy, modify, and/or distribute this software for any purpose
 THE SOFTWARE IS PROVIDED "AS IS" AND ISC DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL ISC BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ------------------------------------------------------------------------------
-[69] Applies to:
+[70] Applies to:
     jsqr@1.4.0
 
 
@@ -3694,67 +3758,6 @@ Apache License
    limitations under the License.
 
 ------------------------------------------------------------------------------
-[70] Applies to:
-    lru-cache@11.5.2
-
-
-# Blue Oak Model License
-
-Version 1.0.0
-
-## Purpose
-
-This license gives everyone as much permission to work with
-this software as possible, while protecting contributors
-from liability.
-
-## Acceptance
-
-In order to receive this license, you must agree to its
-rules.  The rules of this license are both obligations
-under that agreement and conditions to your license.
-You must not do anything with this software that triggers
-a rule that you cannot or will not follow.
-
-## Copyright
-
-Each contributor licenses you to do everything with this
-software that would otherwise infringe that contributor's
-copyright in it.
-
-## Notices
-
-You must ensure that everyone who gets a copy of
-any part of this software from you, with or without
-changes, also gets the text of this license or a link to
-<https://blueoakcouncil.org/license/1.0.0>.
-
-## Excuse
-
-If anyone notifies you in writing that you have not
-complied with [Notices](#notices), you can keep your
-license by taking all practical steps to comply within 30
-days after the notice.  If you do not do so, your license
-ends immediately.
-
-## Patent
-
-Each contributor licenses you to do everything with this
-software that would otherwise infringe any patent claims
-they can license or become able to license.
-
-## Reliability
-
-No contributor can revoke this license.
-
-## No Liability
-
-***As far as the law allows, this software comes as is,
-without any warranty or condition, and no contributor
-will be liable to anyone for any damages related to this
-software or this license, under any kind of legal claim.***
-
-------------------------------------------------------------------------------
 [71] Applies to:
     marked-cjk-friendly@0.1.2
 
@@ -3892,7 +3895,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
 [75] Applies to:
-    minimatch@10.2.6
+    minimatch@11.0.3
 
 
 # Blue Oak Model License

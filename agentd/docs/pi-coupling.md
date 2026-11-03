@@ -702,6 +702,42 @@ system messages는 `0.86`~`0.99.0`에서 이미 들어왔다. 세션 파일 버�
   macOS bash abort 수정(#11252)은 다른 경로(process group 종료)라 다음 bump에서 다시 확인한다.
 - async task 특성 테스트의 SDK 버전 가드를 `1.4.0`으로 바꾼다. 기대 동작은 그대로다.
 
+### 1.4.0 -> 1.5.0
+
+공식 근거: [Pi CHANGELOG](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/CHANGELOG.md).
+`pi-ai`, `pi-coding-agent`, `pi-tui`만 함께 올린다. 제거·이름 변경된 공개 API는 없다.
+
+- Breaking: tool 인자 검증이 `@earendil-works/pi-schema`로 바뀌어 `Type.Refine()`, `Type.BigInt()`,
+  `Type.Undefined()`, codec, `Format.Set()`이 더 이상 적용되지 않는다. `agentd/src`의 도구 스키마는
+  `typebox`에서 직접 가져온 JSON Schema 범위의 `Type.*`만 쓰고, TypeBox 검증 메시지 문구에 기대는
+  코드도 없다. 모델이 보는 검증 실패 문구가 pi-schema 형식으로 바뀌는 것만 상속한다.
+- `pi-ai`가 TypeBox를 다시 내보내지 않는다. agentd와 vendored provider는 `pi-ai`에서 타입
+  (`Message` 등)만 가져오므로 영향이 없고, 사용자 확장의 `Type` import는 Pi 로더가 compat entry로 잇는다.
+- MCP OAuth 기본값이 `clientRegistration: "auto"`(Client ID Metadata Document 우선)로 바뀌었다.
+  `auto`는 `clientName`이 있으면 항상 동적 등록을 쓰는데(`offersClientMetadataDocument`), Notion
+  프리셋(`NOTION_PRESET_CONFIG`)이 `clientName: "Picky"`를 주므로 Notion 로그인은 그대로 동적 등록이다.
+  사용자가 Hub에서 추가한 다른 MCP 서버는 서버가 지원하면 CIMD로 로그인한다. 기존 등록 클라이언트는
+  redirect URI가 같으면 유지된다.
+- `picky-mcp.ts`가 공개 export 없이 읽는 내부 모듈(`extensions/mcp/config.js`, `core/mcp-servers.js`,
+  `extensions/mcp/cli.js`, `core/auth-storage.js`)은 쓰는 export와 타입이 그대로다. `core/mcp-servers.js`에
+  `isClientMetadataDocumentCallback`이 추가되고 `clientRegistration` 타입에 `"auto"`가 생긴 것뿐이다.
+  `pi-mcp`의 OAuth 저장 타입도 바뀌지 않아 `picky-mcp-credentials.ts` 저장소와 호환된다.
+- SDK 세션의 compaction이 저장된 OAuth 토큰을 명시적 API 키로 넘기던 문제(#11520), 세션 쓰기 실패 뒤
+  메모리에만 남은 엔트리 때문에 재개 세션이 기록을 잃던 문제(#11460), 큰 tool call 스트리밍의
+  delta별 재파싱(#9265), 같은 active tool을 다른 순서로 다시 설정할 때의 system prompt 재갱신(#11495)
+  수정은 `handle.compact()`, 세션 저장, `setActiveToolsByName`/`setActiveTools` 경로로 그대로 상속한다.
+- 신뢰가 필요한 리소스가 없는 프로젝트에서도 저장된 "Do not trust" 결정이 자동 신뢰보다 우선하게 된
+  수정(#10947)은 `ctx.isProjectTrusted()`의 반환값에만 영향을 준다. Picky는 그 값을 `loadMcpConfig`에
+  그대로 넘기므로 수정만 상속한다.
+- 기본 OpenAI 모델 변경(`gpt-6.1-sol`)은 Picky가 `model-bundles.ts`로 모델을 직접 고르므로 영향이 없다.
+  `pi.exec()` 수정은 agentd와 vendored provider가 그 API를 쓰지 않아 해당하지 않는다.
+- lockfile 변화는 Pi 계열 패키지, 새 `pi-schema`, glob DoS 수정이 가져온 `minimatch` 11과
+  `@isaacs/nonrecursive-glob-match`, 보안 권고에 따른 `undici` 8.12.3이다.
+- macOS bash abort 수정(#11252)은 실행 중 명령의 process group을 먼저 멈추는 다른 경로다.
+  `dist/core/tools/bash.js`는 1.4.0과 같고 cwd 검사 뒤 abort를 다시 확인하지 않으므로, 기존 패치를
+  `patches/pi-coding-agent@1.5.0.patch`로 옮긴다(내용과 hash 동일).
+- async task 특성 테스트의 SDK 버전 가드를 `1.5.0`으로 바꾼다. 기대 동작은 그대로다.
+
 ## Backward-compatibility policy
 
 - **Capability sniffs (T2) MUST stay non-fatal.** A pi version that drops

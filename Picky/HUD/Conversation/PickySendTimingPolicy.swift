@@ -85,7 +85,8 @@ enum PickySendTimingPolicy {
     /// `isPluginInstalled == false` keeps the timed rows visible but disabled so
     /// the menu explains what is missing instead of hiding the capability.
     /// `carriesScreenContext` disables them too: a timed message is stored as
-    /// plain text, so attachments and armed screen context cannot ride along.
+    /// plain text, so an armed screen capture cannot ride along. Attachment chips
+    /// can, because they are sent as file paths in the text.
     static func options(
         now: Date = Date(),
         canSendAfterCurrentReply: Bool,

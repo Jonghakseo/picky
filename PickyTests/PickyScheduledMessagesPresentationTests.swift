@@ -251,8 +251,8 @@ struct PickyScheduledMessagesPresentationTests {
         #expect(PickySendTiming.at(now).delayMilliseconds(now: now.addingTimeInterval(5)) == 1000)
     }
 
-    /// A timed message is stored as plain text, so a screenshot or an armed
-    /// screen capture cannot travel with it.
+    /// A timed message is stored as plain text, so an armed screen capture
+    /// cannot travel with it.
     @Test func sendTimingMenuDisablesTimedRowsWhileTheDraftCarriesScreenContext() {
         let options = PickySendTimingPolicy.options(
             now: now,

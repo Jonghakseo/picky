@@ -21,7 +21,7 @@ struct PickyGithubPlaceholderRows: View {
         VStack(alignment: .leading, spacing: DS.Spacing.space2) {
             ForEach(0..<count, id: \.self) { index in
                 HStack(alignment: .top, spacing: DS.Spacing.space2) {
-                    RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    RoundedRectangle(cornerRadius: 2, style: .continuous) // design-token-exception: 12pt skeleton icon; DS radii would turn it into a circle
                         .fill(DS.Colors.surface3)
                         .frame(width: 12, height: 12)
                     VStack(alignment: .leading, spacing: DS.Spacing.space1) {
@@ -38,7 +38,7 @@ struct PickyGithubPlaceholderRows: View {
     }
 
     private func bar(width: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: 3, style: .continuous)
+        RoundedRectangle(cornerRadius: 3, style: .continuous) // design-token-exception: 10pt skeleton text bar; DS radii would turn it into a pill
             .fill(DS.Colors.surface3)
             .frame(width: width, height: 10)
     }

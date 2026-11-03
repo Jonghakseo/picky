@@ -1985,6 +1985,35 @@ describe("SessionSupervisor", () => {
     await expect(handle!.followUp({ text: "deferred cron input", imagePaths: [] })).rejects.toThrow(/disposed/);
   });
 
+  it("carries a summary of the old main session into the session a tool registry change starts", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-toggle-tool-registry-memo-"));
+    const mainRuntime = new ResumeTrackingRuntime();
+    const summarized: string[] = [];
+    const supervisor = new SessionSupervisor(new ManualRuntime(), new SessionStore(dir), {
+      mainRuntime,
+      mainCustomToolsBuilder: (disabled) =>
+        disabled.has("read_picky_user_guide") ? [] : [{ name: "read_picky_user_guide" } as never],
+      summarizeMainSessionFile: async (file) => {
+        summarized.push(file);
+        return "앞서 TOTP 약자를 물어봄";
+      },
+    });
+    await supervisor.route(context("totp가 뭐의 약자야?"));
+    await waitUntil(() => mainRuntime.handle !== undefined);
+    const oldHandle = mainRuntime.handle!;
+    oldHandle.emit({ type: "log", line: "pi session: /tmp/old-main-session.jsonl" });
+    oldHandle.emit({ type: "status", status: "completed", summary: "Completed" });
+    await waitUntil(() => supervisor.mainAgentSessionInfo().sessionFilePath === "/tmp/old-main-session.jsonl");
+
+    await supervisor.setDisabledBuiltinTools(["read_picky_user_guide"]);
+    await waitUntil(() => oldHandle.disposes === 1);
+    await supervisor.route(context("아까 totp가 뭐랬지?"));
+    await waitUntil(() => mainRuntime.handle !== oldHandle);
+
+    expect(summarized).toEqual(["/tmp/old-main-session.jsonl"]);
+    expect(mainRuntime.handle?.bootstrapInjections.at(-1)?.user).toContain("앞서 TOTP 약자를 물어봄");
+  });
+
   it("resumes the stored main session when startup restores a tool the user turned off", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-restore-disabled-tools-"));
     const store = new SessionStore(dir);
@@ -6036,7 +6065,11 @@ describe("SessionSupervisor", () => {
       messages: [{ role: "user", text: "이전 질문", createdAt: new Date().toISOString() }],
     });
     const mainRuntime = new ResumableRuntime();
-    const supervisor = new SessionSupervisor(new ManualRuntime(), store, { mainRuntime });
+    const supervisor = new SessionSupervisor(new ManualRuntime(), store, {
+      mainRuntime,
+      // The whole old session, summarized: older than the recent messages the memo lists.
+      summarizeMainSessionFile: async (file) => (file === bloatedSessionFile ? "TOTP는 시간 기반 일회용 비밀번호라고 답함" : undefined),
+    });
     await supervisor.load();
 
     // Teardown cleared the session file pointer and carried a compact summary as a memo.
@@ -6044,12 +6077,14 @@ describe("SessionSupervisor", () => {
     expect(afterLoad.sessionFilePath).toBeUndefined();
     expect(afterLoad.lastRolloverReason).toBe("restart");
     expect(afterLoad.compactSummary).toContain("이전 질문");
+    expect(afterLoad.compactSummary).toContain("TOTP는 시간 기반 일회용 비밀번호라고 답함");
 
     await supervisor.route(context("재시작 후 질문"));
 
     // No resume: a fresh session is created and seeded with the carried summary.
     expect(mainRuntime.resumeCalls).toEqual([]);
     expect(mainRuntime.handle?.bootstrapInjections.at(-1)?.user).toContain("이전 질문");
+    expect(mainRuntime.handle?.bootstrapInjections.at(-1)?.user).toContain("TOTP는 시간 기반 일회용 비밀번호라고 답함");
     expect(supervisor.listMainMessages().map((message) => message.text)).toEqual(["이전 질문", "재시작 후 질문"]);
   });
 

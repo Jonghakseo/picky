@@ -733,14 +733,15 @@
         }
       ],
       "provenance": "agentd/src/runtime/vcc/PROVENANCE.md",
-      "usedFor": "Summarizes archived Pickles for memory cleanup the way vcc-ko compacts a session.",
+      "usedFor": "Compacts the main agent's Pi session and summarizes it for the memo a new main session starts with, whether or not the user installed the plugin; summarizes archived Pickles for memory cleanup.",
       "usedIn": [
         "agentd/src/runtime/vcc/",
+        "agentd/src/bootstrap.ts",
         "agentd/src/features/memory-dreaming/archive-sources.ts"
       ],
       "watchFor": [
-        "Summarizer changes in packages/vcc-ko (core/, extract/).",
-        "Changes to the hook's cut rule (buildOwnCut) or brief budget (RANKED_BRIEF_*), mirrored in archive-summary.ts."
+        "Summarizer changes in packages/vcc-ko (core/, extract/, core/token-estimate.ts).",
+        "Changes to the hook's cut rule (buildOwnCut, applyTailBudget, resolveSmartKeepUserTurns) or brief budget (RANKED_BRIEF_*), mirrored in main-compaction.ts and archive-summary.ts."
       ],
       "security": {
         "level": "low",

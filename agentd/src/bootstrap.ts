@@ -23,6 +23,8 @@ import { qualifyAsyncProviders } from "./runtime/qualified-async-providers.js";
 import { ConservativeMockTaskRouter } from "./task-router.js";
 import { createPickyAskUserQuestionTool } from "./runtime/ask-user-question-tool.js";
 import { createReadPickyUserGuideTool, readPickyUserGuide } from "./runtime/user-guide-tool.js";
+import { createMainConversationHistoryTool } from "./runtime/main-conversation-history-tool.js";
+import { createPickyMainCompactionExtension, summarizeMainSessionFile } from "./runtime/vcc/main-compaction.js";
 import { enterFolderAfterResume, moveProcessCwd, stabilizeChildProcessCwd, type ProcessCwdStabilizerResult } from "./process-cwd.js";
 import { ThinkingLevelSchema, type ThinkingLevel } from "./protocol.js";
 import type { AgentRuntime, RuntimeTextCompleter } from "./runtime/types.js";
@@ -481,7 +483,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     enableAsyncTasksForSession: (id) => canHostAsyncTasks(config, supervisorRef, hostedAsync, id),
     forwardPickleCompletionToPrimary,
     mainCustomToolsBuilder,
-    onDisabledBuiltinToolsChanged,
+    onDisabledBuiltinToolsChanged, summarizeMainSessionFile,
     ...mainTaskOptions,
   });
   supervisorRef.current = supervisor;
@@ -770,6 +772,7 @@ function buildPrimaryMainRuntime(
     createPickyAskUserQuestionTool(),
     createReadPickyUserGuideTool(readPickyUserGuide),
     ...(mainTasks ? [createMainTaskTool(mainTasks.service, mainTasks.evaluation), createPickleDelegationTool(mainTasks.service)] : []),
+    createMainConversationHistoryTool({ currentSessionFile: () => supervisorRef.current?.mainAgentSessionInfo().sessionFilePath }),
   ];
   const toolsBuilder = (disabled: ReadonlySet<string>) => allBuiltinTools.filter((tool) => !disabled.has(tool.name));
 
@@ -803,6 +806,8 @@ function buildPrimaryMainRuntime(
           supervisorRef.current?.mainAgentDisplayName() ?? config.mainAgentDisplayName ?? DEFAULT_MAIN_AGENT_DISPLAY_NAME,
         )),
         ...(mainTasks ? [mainTasks.evaluation.extension()] : []),
+        // Main compaction always uses the bundled vcc-ko summarizer, whatever the user installed.
+        createPickyMainCompactionExtension(),
       ],
       ...(mainTasks ? { extensionsOverride: withoutExtensionTaskTools } : {}),
     },

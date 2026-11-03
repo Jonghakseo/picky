@@ -87,6 +87,10 @@ export interface SessionSupervisorOptions {
   // from mainCustomToolsBuilder: prompt content and the tool registry have different
   // invalidation costs, and only the latter needs a fresh handle.
   onDisabledBuiltinToolsChanged?: (disabled: ReadonlySet<string>) => void;
+  // Summarizes a main Pi session file the way main compaction would, for the memo a new main
+  // session starts with (restart teardown, built-in tool switch). Lives in runtime/ with the
+  // vcc summarizer; without it the memo carries only recent messages.
+  summarizeMainSessionFile?: (sessionFile: string) => Promise<string | undefined>;
   /** Test seam for privacy-safe lifecycle evidence; production defaults to logLifecycleEvent. */
   lifecycleEventLogger?: (event: string, fields: Record<string, LogField>) => void;
   /** Injectable timer boundary keeps follow-up stall detection deterministic in tests. */

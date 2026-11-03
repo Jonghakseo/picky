@@ -1,3 +1,4 @@
+import { MAIN_BOOTSTRAP_MARKER } from "./domain/main-conversation-text.js";
 import type { PickyContextPacket } from "./protocol.js";
 
 export interface BuiltPrompt {
@@ -136,7 +137,7 @@ export function buildMainAgentBootstrapPair(
     : optionsOrSummary ?? {};
   const trimmedSummary = options.compactSummary?.trim();
   const user = [
-    "This message was not sent by the user. It is a one-time bootstrap notice injected by Picky agentd when a Picky session starts.",
+    `This message was not sent by the user. ${MAIN_BOOTSTRAP_MARKER}`,
     "Subsequent `# Picky turn` messages will only carry each turn's user request and captured context. Keep the standing instructions below in effect for the entire session.",
     "",
     "## Standing Picky persona and routing",

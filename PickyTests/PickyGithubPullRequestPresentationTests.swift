@@ -84,6 +84,29 @@ struct PickyGithubPullRequestPresentationTests {
         #expect(chip.number == 7 && chip.review == .none && chip.ci == .none && chip.unresolvedThreads == 0 && !chip.hasUnreadActivity)
     }
 
+    // MARK: Dock mark
+
+    @Test func theDockMarkShowsOnlyWhileAnOpenPullRequestIsHandedOverByItself() {
+        typealias Badge = PickyHUDDockGithubBadgeState
+        #expect(Badge.resolve([F.summary(autoManage: true)], watching: true) == .managing)
+        #expect(Badge.resolve([F.summary(isDraft: true, autoManage: true)], watching: true) == .managing)
+        // Off, finished, unseen by the account, or with the card's switch off: nothing is handed over, so no mark.
+        #expect(Badge.resolve([F.summary()], watching: true) == nil)
+        #expect(Badge.resolve([F.summary(state: .merged, autoManage: true)], watching: true) == nil)
+        #expect(Badge.resolve([F.summary(state: .closed, autoManage: true)], watching: true) == nil)
+        #expect(Badge.resolve([F.summary(autoManage: true, unreadable: true)], watching: true) == nil)
+        #expect(Badge.resolve([F.summary(autoManage: true)], watching: false) == nil)
+        #expect(Badge.resolve([], watching: true) == nil)
+    }
+
+    @Test func theDockMarkIsPausedOnlyWhenNoAutoManagedPullRequestStillHandsOver() {
+        typealias Badge = PickyHUDDockGithubBadgeState
+        let paused = F.summary(number: 1, autoManage: true, autoManagePaused: true)
+        #expect(Badge.resolve([paused], watching: true) == .paused)
+        #expect(Badge.resolve([paused, F.summary(number: 2, autoManage: true)], watching: true) == .managing)
+        #expect(Badge.resolve([paused, F.summary(number: 2)], watching: true) == .paused)
+    }
+
     // MARK: Which pull request a session shows
 
     @Test func anOpenPullRequestComesBeforeAFinishedOneAndTheNewestFirst() {

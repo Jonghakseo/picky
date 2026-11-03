@@ -137,6 +137,9 @@ struct PickyHUDDockRowGlyph: View {
     let side: CGFloat
     /// Corner for the scheduled-run clock; `nil` when nothing is scheduled.
     var scheduleBadgeAlignment: Alignment? = nil
+    /// GitHub auto-management mark and its corner; `nil` state draws nothing.
+    var githubBadgeState: PickyHUDDockGithubBadgeState? = nil
+    var githubBadgeAlignment: Alignment = .topLeading
 
     var body: some View {
         let color = PickyDockPickleStatusVisual.color(status)
@@ -165,6 +168,7 @@ struct PickyHUDDockRowGlyph: View {
         }
         .frame(width: side * 1.25, height: side * 1.25)
         .pickyDockScheduleBadge(scheduleBadgeAlignment)
+        .pickyDockGithubBadge(githubBadgeState, alignment: githubBadgeAlignment)
         .accessibilityHidden(true)
     }
 
@@ -231,6 +235,7 @@ struct PickyHUDDockSessionRow: View {
     @Environment(\.pickyDockCompactLayout) private var environmentCompactLayout
     @Environment(\.pickyDockHorizontalLayout) private var environmentHorizontalLayout
     @Environment(\.pickyCronScheduleStore) private var cronScheduleStore
+    @Environment(\.pickyGithubPullRequestStore) private var githubStore
 
     private var isScreenContextTarget: Bool { isScreenContextArmed || isScreenContextSticky }
     private var isSelected: Bool { isOpened || isActive }
@@ -252,6 +257,19 @@ struct PickyHUDDockSessionRow: View {
         if isHorizontalCompact { return .bottomLeading }
         if let compactLayout { return compactLayout.iconOnLeadingEdge ? .bottomTrailing : .bottomLeading }
         return .bottomTrailing
+    }
+    /// Reads only this session's GitHub model, so another Pickle's pull request never redraws this row.
+    private var githubBadgeState: PickyHUDDockGithubBadgeState? {
+        guard let model = githubStore?.model(for: session.id) else { return nil }
+        return PickyHUDDockGithubBadgeState.resolve(model.summaries, watching: model.watching)
+    }
+
+    /// The top corner away from the labels: the clock takes a bottom corner and the unread and attention marks the top corner
+    /// that faces the labels, so this one is free in every layout.
+    private var githubBadgeAlignment: Alignment {
+        if isHorizontalCompact { return .topLeading }
+        if let compactLayout { return compactLayout.iconOnLeadingEdge ? .topLeading : .topTrailing }
+        return .topLeading
     }
     private var showsDetailLine: Bool { metrics.showsRowDetailLine }
     private var showsShortcut: Bool { isCommandShortcutHintVisible && shortcutNumber != nil }
@@ -498,7 +516,9 @@ struct PickyHUDDockSessionRow: View {
             todoState: session.todoState,
             isScreenContextTarget: isScreenContextTarget,
             side: metrics.rowGlyphSide,
-            scheduleBadgeAlignment: scheduleBadgeAlignment
+            scheduleBadgeAlignment: scheduleBadgeAlignment,
+            githubBadgeState: githubBadgeState,
+            githubBadgeAlignment: githubBadgeAlignment
         )
     }
 
@@ -641,6 +661,7 @@ struct PickyHUDDockSessionRow: View {
         var parts = [PickyHUDDockRowStatusPresentation.label(session.status)]
         if isUnread { parts.append(L10n.t("dock.unread")) }
         if let schedule = nextSchedule() { parts.append(schedule.text(now: Date())) }
+        if let githubBadgeState { parts.append(githubBadgeState.accessibilityText) }
         return parts.joined(separator: ", ")
     }
 

@@ -26156,6 +26156,38 @@
         }
       }
     },
+    "dock.github.autoManage": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PR auto-managed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PR 자동관리 중"
+          }
+        }
+      }
+    },
+    "dock.github.autoManagePaused": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PR auto-management paused"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PR 자동관리 멈춤"
+          }
+        }
+      }
+    },
     "hud.archive.deleteAll.accessibility": {
       "localizations": {
         "en": {

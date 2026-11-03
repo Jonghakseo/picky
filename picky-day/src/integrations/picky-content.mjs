@@ -301,7 +301,7 @@ function generateGuides() {
 		const intro =
 			lang === "en"
 				? "Learn one feature at a time in a few steps, from asking by voice to Pickles and phone access."
-				: "말로 묻기부터 Pickle, 폰 연결까지 기능 하나씩 몇 단계로 따라 해 보세요.";
+				: "말로 묻기부터 피클, 폰 연결까지 기능 하나씩 몇 단계로 따라 해 보세요.";
 		const list = Object.entries(GUIDE_LEVELS)
 			.map(([level, label]) => {
 				const items = catalog.filter((g) => g.level === level);
@@ -317,7 +317,7 @@ function generateGuides() {
 				description:
 					lang === "en"
 						? "Short step-by-step Picky guides with animations, from first questions to Pickles, plugins, and phone access."
-						: "첫 질문부터 Pickle, 플러그인, 휴대폰 접속까지 Picky 기능을 애니메이션과 함께 단계별로 보여 주는 짧은 가이드예요.",
+						: "첫 질문부터 피클, 플러그인, 휴대폰 접속까지 Picky 기능을 애니메이션과 함께 단계별로 보여 주는 짧은 가이드예요.",
 				sidebar: { label: lang === "en" ? "All guides" : "전체 가이드", order: 0 },
 			}) +
 				`${intro}\n\n${list}\n`,

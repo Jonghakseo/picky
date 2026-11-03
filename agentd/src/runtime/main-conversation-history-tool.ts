@@ -151,9 +151,9 @@ export function formatMainHistory(messages: readonly MainHistoryMessage[], query
 }
 
 const HistoryParams = Type.Object({
-  query: Type.Optional(Type.String({ description: "Words the message contains, in the language it was written in. Every word must appear. Omit to list the latest messages." })),
-  before: Type.Optional(Type.String({ description: "ISO time; only messages before it. Use the time the previous call suggests to page further back." })),
-  limit: Type.Optional(Type.Number({ description: `How many messages to return, 1-${MAX_LIMIT}. Default ${DEFAULT_LIMIT}.` })),
+  query: Type.Optional(Type.String({ description: "Words that must all appear, in the message's language. Omit for the latest messages." })),
+  before: Type.Optional(Type.String({ description: "ISO time; return only older messages. Use it to page back." })),
+  limit: Type.Optional(Type.Number({ description: `1-${MAX_LIMIT}, default ${DEFAULT_LIMIT}.` })),
 });
 
 type ToolText = { content: Array<{ type: "text"; text: string }>; details: Record<string, unknown>; isError?: true };
@@ -164,10 +164,10 @@ export function createMainConversationHistoryTool(port: MainConversationHistoryP
     name: MAIN_CONVERSATION_HISTORY_TOOL,
     label: "Conversation history",
     description:
-      "Search the user's whole conversation with you, including messages from earlier sessions that compaction or a restart removed from your context. Returns matching user messages, your replies, and Task or Pickle notices with their times.",
-    promptSnippet: `${MAIN_CONVERSATION_HISTORY_TOOL}: search earlier messages of this conversation, including ones no longer in your context.`,
+      "Search your past conversation with the user, including messages dropped from context. Covers only this main conversation; for work inside a Pickle or Task, use `picky pickle-list` or the Task tool.",
+    promptSnippet: `${MAIN_CONVERSATION_HISTORY_TOOL}: search earlier messages of this main conversation.`,
     promptGuidelines: [
-      `When the user refers to something said earlier that you cannot see in your context, search it with ${MAIN_CONVERSATION_HISTORY_TOOL} before answering, and answer from what you find instead of saying it is gone.`,
+      `If the user mentions something said earlier that is not in your context, search ${MAIN_CONVERSATION_HISTORY_TOOL} before saying you don't know.`,
     ],
     parameters: HistoryParams,
     async execute(_toolCallId, params): Promise<ToolText> {

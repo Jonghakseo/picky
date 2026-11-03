@@ -53305,16 +53305,17 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ask Picky or a Pickle to “remind me about this next week.”"
+            "value" : "Ask Picky or a Pickle to remind you about something later, and it arrives here when it's due. Pick a request below to put it in the conversation field."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Picky나 Pickle에게 ‘이거 다음 주에 다시 알려줘’라고 부탁해 보세요."
+            "value" : "나중에 다시 볼 일을 Picky나 Pickle에게 맡기면 정한 때에 여기로 와요. 아래 문장을 누르면 대화 입력창에 들어가요."
           }
         }
-      }
+      },
+      "comment" : "Inbox page when it has no items at all. Example requests follow."
     },
     "hub.inbox.usage.warning" : {
       "localizations" : {
@@ -56744,6 +56745,210 @@
           }
         }
       }
+    },
+    "hub.inbox.empty.remaining.title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You're all caught up"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "확인할 우편을 모두 처리했어요"
+          }
+        }
+      },
+      "comment" : "Inbox Remaining tab when it has no items."
+    },
+    "hub.inbox.empty.remaining.next.message" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scheduled items arrive here when they're due."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "예약한 우편은 정한 때에 여기로 와요."
+          }
+        }
+      },
+      "comment" : "Under the empty Remaining tab title when an item is scheduled. The next scheduled item follows."
+    },
+    "hub.inbox.empty.remaining.message" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask to be reminded, and it arrives here when it's due."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다시 알려 달라고 부탁하면 그때 여기로 와요."
+          }
+        }
+      },
+      "comment" : "Under the empty Remaining tab title when nothing is scheduled. Example requests follow."
+    },
+    "hub.inbox.empty.scheduled.title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing scheduled"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "예약된 우편이 없어요"
+          }
+        }
+      },
+      "comment" : "Inbox Scheduled tab when it has no items."
+    },
+    "hub.inbox.empty.scheduled.message" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask Picky or a Pickle something like “remind me next Monday,” and it waits here until it arrives."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Picky나 Pickle에게 ‘다음 주 월요일에 다시 알려줘’처럼 부탁하면 도착 전까지 여기서 기다려요."
+          }
+        }
+      },
+      "comment" : "Under the empty Scheduled tab title. Example requests follow."
+    },
+    "hub.inbox.empty.done.title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing handled yet"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "아직 처리한 우편이 없어요"
+          }
+        }
+      },
+      "comment" : "Inbox Handled tab when it has no items."
+    },
+    "hub.inbox.empty.done.message" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Items you mark Handled in Remaining collect here."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "남은 것에서 ‘처리했어요’를 누른 우편이 여기에 모여요."
+          }
+        }
+      },
+      "comment" : "Under the empty Handled tab title. 'Handled'/'처리했어요' is the detail's mark-done button (hub.inbox.action.done)."
+    },
+    "hub.inbox.empty.next.label" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next · %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다음 우편 · %@"
+          }
+        }
+      },
+      "comment" : "Above the next scheduled item's title in the empty Remaining tab. %@ is when it arrives."
+    },
+    "hub.inbox.empty.next.accessibility" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next item: %1$@, arrives %2$@. Opens in Scheduled."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다음 우편: %1$@, %2$@에 도착. 예정 탭에서 열어요."
+          }
+        }
+      },
+      "comment" : "VoiceOver label of the next scheduled item button. %1$@ is the title, %2$@ when it arrives."
+    },
+    "hub.inbox.empty.example.review" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remind me to review this PR again tomorrow at 9 AM"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "내일 아침 9시에 이 PR 리뷰 다시 알려줘"
+          }
+        }
+      },
+      "comment" : "Example request on the empty inbox. Pressing it fills the conversation field."
+    },
+    "hub.inbox.empty.example.release" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After next Tuesday's release, leave me a list of what to do"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다음 주 화요일 배포 끝나면 할 일 정리해서 남겨줘"
+          }
+        }
+      },
+      "comment" : "Example request on the empty inbox. Pressing it fills the conversation field."
+    },
+    "hub.inbox.empty.example.weekly" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On Friday afternoon, summarize what I did this week"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "금요일 오후에 이번 주 한 일 요약해 줘"
+          }
+        }
+      },
+      "comment" : "Example request on the empty inbox. Pressing it fills the conversation field."
     }
   },
   "version": "1.0"

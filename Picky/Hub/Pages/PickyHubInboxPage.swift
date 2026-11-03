@@ -49,11 +49,7 @@ private struct PickyHubInboxContent: View {
                     .padding(.bottom, PickyHubTheme.Spacing.group)
 
                 if store.visibleItems.isEmpty {
-                    PickyHubEmptyState(
-                        systemImage: "envelope",
-                        title: "hub.inbox.empty.title",
-                        message: "hub.inbox.empty.message"
-                    )
+                    emptyState(.inbox)
                 } else {
                     if store.usage?.isNearLimit == true {
                         PickyHubInlineStatus(tone: .warning, message: L10n.t("hub.inbox.usage.warning"))
@@ -65,7 +61,11 @@ private struct PickyHubInboxContent: View {
                     }
                     tabRow
                         .padding(.bottom, PickyHubTheme.Spacing.field)
-                    browser(isCompact: isCompact)
+                    if store.count(in: tab) == 0 {
+                        emptyState(.forTab(tab, nextArrival: PickyHubInboxPresentation.nextArrival(store.visibleItems)))
+                    } else {
+                        browser(isCompact: isCompact)
+                    }
                 }
             }
             .padding(.horizontal, PickyHubTheme.Layout.contentHorizontalPadding)
@@ -131,6 +131,18 @@ private struct PickyHubInboxContent: View {
     }
 
     // MARK: - List and detail
+
+    private func emptyState(_ kind: PickyHubInboxEmptyKind) -> some View {
+        PickyHubInboxEmptyState(
+            kind: kind,
+            onExample: { dependencies.fillConversation(withExample: $0) },
+            onOpenNext: { item in
+                // Select first so the tab change keeps this item instead of picking the first row.
+                store.select(item.id)
+                tab = .scheduled
+            }
+        )
+    }
 
     private func browser(isCompact: Bool) -> some View {
         HStack(spacing: 0) {

@@ -64,7 +64,7 @@ enum PickyMarkdownLineBreakTag {
     }
 
     /// End of the code span opened by `fence`: the next backtick run of the same length.
-    static func closingFence(_ fence: String, in text: String, from start: String.Index) -> String.Index? {
+    private static func closingFence(_ fence: String, in text: String, from start: String.Index) -> String.Index? {
         var index = start
         while index < text.endIndex {
             guard text[index] == "`" else {
@@ -79,52 +79,112 @@ enum PickyMarkdownLineBreakTag {
     }
 }
 
-/// Foundation's Markdown parser follows GFM and strikes through text between
-/// single tildes, so a Korean sentence with two ranges such as `11~12%` and
-/// `250~300명` loses everything in between to a strikethrough. Only `~~text~~`
-/// counts as strikethrough here: a lone `~` outside code spans is escaped
-/// before parsing so it renders as the character itself.
-enum PickyMarkdownSingleTilde {
-    static func escaped(_ text: String) -> String {
-        guard text.contains("~") else { return text }
+/// Prepares inline Markdown for Foundation's parser, which follows GFM and
+/// CommonMark to the letter in two places that misrender Korean text.
+///
+/// - A pair of single tildes strikes through, so a sentence with two ranges
+///   such as `11~12%` and `250~300` loses everything in between. Only
+///   `~~text~~` strikes through here: a lone `~` is escaped.
+/// - A `**` or `~~` run with punctuation on its inner side and a letter on
+///   its outer side can neither open nor close (the flanking rules), so
+///   `**API(v2)**를` shows the asterisks. English puts a space there; Korean
+///   attaches the particle. When the outer neighbor is a CJK character, a
+///   word joiner goes between the run and the punctuation so the run counts
+///   as a delimiter. Renderers remove the joiner with `removingJoiners`.
+///
+/// Code spans and backslash escapes pass through unchanged.
+enum PickyInlineMarkdownSource {
+    static let joiner: Character = "\u{2060}"
+
+    static func prepared(_ text: String) -> String {
+        guard text.contains("~") || text.contains("*") else { return text }
+        let characters = Array(text)
         var output = ""
-        var index = text.startIndex
-        while index < text.endIndex {
-            let character = text[index]
+        var index = 0
+        while index < characters.count {
+            let character = characters[index]
             if character == "`" {
-                let fenceEnd = text[index...].firstIndex { $0 != "`" } ?? text.endIndex
-                let fence = String(text[index..<fenceEnd])
-                if let close = PickyMarkdownLineBreakTag.closingFence(fence, in: text, from: fenceEnd) {
-                    output += text[index..<close]
-                    index = close
-                } else {
-                    output += fence
-                    index = fenceEnd
-                }
+                let fenceEnd = runEnd(of: character, in: characters, from: index)
+                let close = closingFence(length: fenceEnd - index, in: characters, from: fenceEnd) ?? fenceEnd
+                output.append(contentsOf: characters[index..<close])
+                index = close
                 continue
             }
             if character == "\\" {
-                // Keep an existing escape and the character it escapes together.
-                let next = text.index(after: index)
-                let end = next < text.endIndex ? text.index(after: next) : next
-                output += text[index..<end]
+                let end = min(index + 2, characters.count)
+                output.append(contentsOf: characters[index..<end])
                 index = end
                 continue
             }
-            if character == "~" {
-                let runEnd = text[index...].firstIndex { $0 != "~" } ?? text.endIndex
-                if text.distance(from: index, to: runEnd) == 1 {
-                    output += "\\~"
-                } else {
-                    output += text[index..<runEnd]
-                }
-                index = runEnd
+            guard character == "~" || character == "*" else {
+                output.append(character)
+                index += 1
                 continue
             }
-            output.append(character)
-            index = text.index(after: index)
+            let end = runEnd(of: character, in: characters, from: index)
+            if character == "~", end - index == 1 {
+                output += "\\~"
+                index = end
+                continue
+            }
+            let previous = index > 0 ? characters[index - 1] : nil
+            let next = end < characters.count ? characters[end] : nil
+            if let previous, isPunctuation(previous), let next, isCJK(next) {
+                output.append(joiner)
+            }
+            output.append(contentsOf: characters[index..<end])
+            if let previous, isCJK(previous), let next, isPunctuation(next) {
+                output.append(joiner)
+            }
+            index = end
         }
         return output
+    }
+
+    static func removingJoiners(_ text: String) -> String {
+        text.contains(joiner) ? text.filter { $0 != joiner } : text
+    }
+
+    static func removeJoiners(from attributed: inout AttributedString) {
+        let joiner = String(joiner)
+        while let range = attributed.range(of: joiner) {
+            attributed.removeSubrange(range)
+        }
+    }
+
+    private static func runEnd(of character: Character, in characters: [Character], from start: Int) -> Int {
+        var end = start
+        while end < characters.count, characters[end] == character { end += 1 }
+        return end
+    }
+
+    private static func closingFence(length: Int, in characters: [Character], from start: Int) -> Int? {
+        var index = start
+        while index < characters.count {
+            guard characters[index] == "`" else {
+                index += 1
+                continue
+            }
+            let end = runEnd(of: "`", in: characters, from: index)
+            if end - index == length { return end }
+            index = end
+        }
+        return nil
+    }
+
+    private static func isPunctuation(_ character: Character) -> Bool {
+        character.isPunctuation || character.isSymbol
+    }
+
+    private static func isCJK(_ character: Character) -> Bool {
+        guard let scalar = character.unicodeScalars.first else { return false }
+        switch scalar.value {
+        case 0x1100...0x11FF, 0x3040...0x30FF, 0x3130...0x318F, 0x3400...0x4DBF,
+             0x4E00...0x9FFF, 0xAC00...0xD7AF, 0xF900...0xFAFF:
+            return true
+        default:
+            return false
+        }
     }
 }
 
@@ -292,9 +352,13 @@ struct PickyReportMarkdownRenderer {
     }
 
     private func computeInlineAttributedString(for markdown: String) -> AttributedString {
-        let markdown = PickyMarkdownSingleTilde.escaped(PickyMarkdownLineBreakTag.normalizedInline(markdown))
+        let markdown = PickyMarkdownLineBreakTag.normalizedInline(markdown)
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        if let attributed = try? AttributedString(markdown: markdown, options: options) {
+        if var attributed = try? AttributedString(
+            markdown: PickyInlineMarkdownSource.prepared(markdown),
+            options: options
+        ) {
+            PickyInlineMarkdownSource.removeJoiners(from: &attributed)
             return attributed
         }
         return AttributedString(markdown)

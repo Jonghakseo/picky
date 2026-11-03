@@ -393,7 +393,7 @@ extension PickyMarkdownInlineTextView {
         let text = PickyMarkdownLineBreakTag.normalizedInline(text)
         let attributed: AttributedString
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        if let parsed = try? AttributedString(markdown: PickyMarkdownSingleTilde.escaped(text), options: options) {
+        if let parsed = try? AttributedString(markdown: PickyInlineMarkdownSource.prepared(text), options: options) {
             attributed = parsed
         } else {
             attributed = AttributedString(text)
@@ -401,7 +401,7 @@ extension PickyMarkdownInlineTextView {
 
         let result = NSMutableAttributedString()
         for run in attributed.runs {
-            let substring = String(attributed[run.range].characters)
+            let substring = PickyInlineMarkdownSource.removingJoiners(String(attributed[run.range].characters))
             guard !substring.isEmpty else { continue }
 
             var traits = baseFont.fontDescriptor.symbolicTraits

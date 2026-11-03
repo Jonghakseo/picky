@@ -1,7 +1,7 @@
 ---
 title: Privacy
 description: What the Picky app, the optional Picky account, and the Picky website collect.
-lastUpdated: 2026-10-31
+lastUpdated: 2026-11-03
 ---
 
 Picky is a local-first app, and this notice keeps the app, the optional account, and the website apart because they behave differently.
@@ -37,6 +37,8 @@ In Picky Hub, under **Integrations**, you can connect Notion and Google Workspac
 - **Where the data goes**: Google data travels between your Mac and Google, and Notion data between your Mac and Notion's service. What Picky reads for a task becomes part of the conversation, so it may be sent to the AI model provider you set up to produce an answer. That provider handles it under its own terms.
 - **What stays on your Mac**: what Picky reads also stays in that conversation's history on your Mac, in Picky's conversation file and in Pi's session file (under `~/.pi/agent/sessions`). Deleting a Pickle in Picky removes Picky's file, but Pi's session file can remain. You can delete it yourself.
 - **How Picky uses it**: only to do the tasks you ask for. Picky does not use this data for advertising, does not sell it, and does not use it to train AI models. Picky's use and transfer of information received from Google APIs will adhere to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
+- **AI models**: Picky does not use Google user data to develop, improve, or train AI or machine-learning models, and does not send it to any AI service for that purpose. Google data reaches an AI model only when a task you asked for needs it, and only the provider you configured in Picky receives it. Picky does not operate that provider and does not receive the data back from it. The use of raw or derived user data received from Google Workspace APIs will adhere to the Google User Data Policy, including the Limited Use requirements.
+- **How it is protected**: data moves between your Mac and Google over encrypted HTTPS connections. Sign-in details stay in your Mac's Keychain, and Picky's servers never receive Google data or tokens.
 - **Disconnecting and deletion**: choose **Disconnect** on the service's card in Picky Hub. For Google, Picky deletes the sign-in details from your Keychain and asks Google to revoke its access. If your Mac is offline, the local details are still deleted, but Google's access stays until you remove Picky under [Third-party apps & services](https://myaccount.google.com/connections) in your Google Account. You can always remove it there. For Notion, **Disconnect** signs out on your Mac.
 
 ## This website

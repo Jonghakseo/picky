@@ -79,6 +79,12 @@ enum PickyHubInboxPresentation {
 
     static func arrivedAt(_ item: PickyInboxItemSummary) -> Date { item.deliveredAt ?? item.createdAt }
 
+    /// The scheduled item that arrives first, for the empty 남은 것 tab. Items without a time come last.
+    static func nextArrival(_ items: [PickyInboxItemSummary]) -> PickyInboxItemSummary? {
+        items.filter { $0.state == .scheduled }
+            .min { ($0.deliverAt ?? .distantFuture) < ($1.deliverAt ?? .distantFuture) }
+    }
+
     /// A scheduled item that came in later than it was meant to, because the Mac slept or Picky was off.
     private static let lateArrivalThreshold: TimeInterval = 120
 

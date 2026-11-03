@@ -35,7 +35,7 @@
       "en": "Let the research run. Keep writing."
     },
     "subtitle": {
-      "ko": "Pickle은 일마다 따로 이어가는 대화예요. 진행 중인 일, 내 답이 필요한 일, 끝난 일을 도크에서 확인해요.",
+      "ko": "피클은 일마다 따로 이어가는 대화예요. 진행 중인 일, 내 답이 필요한 일, 끝난 일을 도크에서 확인해요.",
       "en": "A Pickle is a separate conversation for one piece of work. See what is running, what needs your answer, and what is done in the Dock."
     }
   },
@@ -95,7 +95,7 @@
       "en": "Every project, at the same time"
     },
     "subtitle": {
-      "ko": "프로젝트별 그룹으로 Pickle을 나눠 돌리고, 내 답을 기다리는 일은 도크에서 바로 확인해요.",
+      "ko": "프로젝트별 그룹으로 피클을 나눠 돌리고, 내 답을 기다리는 일은 도크에서 바로 확인해요.",
       "en": "Run Pickles side by side in project groups, and see which one needs you from the Dock."
     }
   },
@@ -105,7 +105,7 @@
       "en": "Check it yourself in the terminal below"
     },
     "subtitle": {
-      "ko": "Pickle이 고친 코드를 그 폴더의 터미널에서 바로 돌려 보고, 같은 대화에서 이어서 맡겨요.",
+      "ko": "피클이 고친 코드를 그 폴더의 터미널에서 바로 돌려 보고, 같은 대화에서 이어서 맡겨요.",
       "en": "Run what the Pickle changed in its own folder, then keep going in the same conversation."
     }
   }

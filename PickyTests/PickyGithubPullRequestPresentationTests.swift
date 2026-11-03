@@ -468,6 +468,26 @@ struct PickyGithubPullRequestPresentationTests {
         #expect(popover(F.summary(autoManage: true)).follow.note.isEmpty)
     }
 
+    /// The note rides on every hand-off of the PR, by hand too: it is offered while the PR is open and following is on, whatever the
+    /// auto switch says. The style picker is only for auto-management. A merged or closed PR, and a card switch that is off, offer neither.
+    @Test func theNoteIsOfferedWheneverThePullRequestIsOpenAndFollowedButTheStylePickerOnlyWhileAutoManagementRuns() {
+        let off = popover(F.summary(autoManage: false, note: "e2e도 돌려줘")).follow
+        #expect(off.offersNote && !off.offersStyle && off.note == "e2e도 돌려줘")
+        let on = popover(F.summary(autoManage: true)).follow
+        #expect(on.offersNote && on.offersStyle)
+        #expect(!popover(F.summary(state: .merged)).follow.offersNote)
+        #expect(!popover(F.summary(state: .closed, autoManage: true)).follow.offersStyle)
+        #expect(!popover(F.summary(autoManage: true), watching: false).follow.offersNote)
+    }
+
+    @Test func aRefusalOfTheSectionsLastChangeBecomesItsFailureLine() {
+        #expect(popover(F.summary(autoManage: true)).follow.failure == nil)
+        let refused = PickyGithubPopoverPresentation.make(F.summary(autoManage: true), inputs: .init(autoManageFailure: "  There is no response style gone.\n"))
+        #expect(refused.follow.failure == .init(detail: "There is no response style gone."))
+        // Empty means the Host gave no words: the line is still there.
+        #expect(PickyGithubPopoverPresentation.make(F.summary(), inputs: .init(autoManageFailure: "")).follow.failure == .init(detail: ""))
+    }
+
     @Test func thePauseShowsOnlyWhereAutoManagementWasOn() {
         #expect(popover(F.summary(autoManage: true, autoManagePaused: true)).follow.isPaused)
         #expect(!popover(F.summary(autoManage: false, autoManagePaused: true)).follow.isPaused)

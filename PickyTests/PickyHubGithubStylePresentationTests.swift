@@ -40,6 +40,24 @@ struct PickyHubGithubStylePresentationTests {
         #expect(problems(name: String(repeating: "🙂", count: 21)) == [.nameTooLong])
     }
 
+    /// The note field cuts what is typed or pasted at the Host's limit. The cut is in UTF-16 units, the Host's unit, and never leaves half
+    /// of a surrogate pair behind: a character that does not fit whole goes, and a text within the limit is untouched.
+    @Test func aClampCutsByUtf16UnitsWithoutSplittingASurrogatePair() {
+        let limits = PickyGithubResponseStyleLimits.self
+        #expect(limits.clamp("그대로 둬요", to: 500) == "그대로 둬요")
+        #expect(limits.clamp("abcdef", to: 3) == "abc")
+        // "😀" is two units: it fits whole or not at all.
+        #expect(limits.clamp("a😀b", to: 2) == "a")
+        #expect(limits.clamp("a😀b", to: 3) == "a😀")
+        let long = String(repeating: "😀", count: 400)
+        let cut = limits.clamp(long, to: limits.noteMax)
+        #expect(limits.length(cut) == limits.noteMax && cut == String(repeating: "😀", count: 250))
+        // An odd limit lands in the middle of a pair: one unit less is kept, and the result is still valid text.
+        let odd = limits.clamp(long, to: 499)
+        #expect(limits.length(odd) == 498 && odd == String(repeating: "😀", count: 249))
+        #expect(limits.clamp("", to: 0).isEmpty)
+    }
+
     @Test func aRowShowsTheInstructionOnOneLineAndMarksTheDefault() {
         let style = PickyGithubResponseStyle(id: "ask", name: "물어보고 대응", instruction: "리뷰를 읽고,\n\n물어보세요.  ", builtIn: .ask, isDefault: true)
         let row = PickyHubGithubStyleRow.make(style)

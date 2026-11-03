@@ -131,8 +131,15 @@ struct PickyHubConnectorsSection: View {
     /// The editor of a response style (nil adds one), above the page like the Google dialog.
     private func presentStyleEditor(_ styleID: String?) {
         let store = githubStyles
-        modalHost.present(width: 540, accessibilityLabel: L10n.t(styleID == nil ? "hub.github.styles.edit.titleNew" : "hub.github.styles.edit.title")) {
-            PickyHubGithubStyleDialog(store: store, styleID: styleID, onClose: { modalHost.dismiss() })
+        // Esc, the backdrop, the close button, and "취소" all end in `modalHost.dismiss()`, which asks the gate first: unsaved changes are
+        // asked about once, and while the delete question is open Esc only folds it.
+        let gate = PickyHubGithubStyleDialogGate()
+        modalHost.present(
+            width: 540,
+            accessibilityLabel: L10n.t(styleID == nil ? "hub.github.styles.edit.titleNew" : "hub.github.styles.edit.title"),
+            canDismiss: { gate.attemptClose() }
+        ) {
+            PickyHubGithubStyleDialog(store: store, styleID: styleID, gate: gate, onClose: { modalHost.dismiss() })
         }
     }
 

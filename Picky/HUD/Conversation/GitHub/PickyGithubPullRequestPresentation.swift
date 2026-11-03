@@ -358,8 +358,21 @@ struct PickyGithubPopoverPresentation: Equatable {
         let lock: FollowLock?
         /// The safety net stopped it: "다시 켜기".
         let isPaused: Bool
-        /// What the user wants added to every hand-off of this PR; empty when nothing.
+        /// What the user wants added to every hand-off of this PR; empty when nothing. It is shown and editable whenever the PR is open and
+        /// following is on (`lock == nil`), whatever the switch says: it rides on manual hand-offs too.
         let note: String
+        /// The Host refused the last change of this section: the one line the section shows. Nil when nothing failed; the Host's own words
+        /// are in `detail` (empty when it gave none).
+        let failure: Failure?
+
+        struct Failure: Equatable {
+            let detail: String
+        }
+
+        /// Whether the section offers the PR's note: the PR is open and the card's following switch is on.
+        var offersNote: Bool { lock == nil }
+        /// Whether the section offers the response style picker: only while auto-management is on and running.
+        var offersStyle: Bool { isOn && lock == nil }
     }
 
     /// One response style as the popover lists it: in the picker of the auto-management section and in the hand-over menu.
@@ -422,6 +435,8 @@ struct PickyGithubPopoverPresentation: Equatable {
         var laterActivityAt: Date?
         /// The Host's refusal of the last "Pickle에게 맡기기". Empty when it gave no reason.
         var handOffFailure: String?
+        /// The Host's refusal of the last change in the auto-management section. Empty when it gave no reason.
+        var autoManageFailure: String?
         var watching = true
         /// The Host's response styles. Empty until it has sent them.
         var styles: [PickyGithubResponseStyle] = []
@@ -460,7 +475,7 @@ struct PickyGithubPopoverPresentation: Equatable {
             failure: failure,
             actionNotice: actionNotice(inputs.action),
             standaloneHandOffFailure: event == nil && !unreadable ? handOffFailure(inputs.handOffFailure) : nil,
-            follow: follow(summary, watching: inputs.watching, merged: state == .merged),
+            follow: follow(summary, watching: inputs.watching, merged: state == .merged, failure: inputs.autoManageFailure),
             styleChoices: choices,
             chosenStyle: choices.first { $0.isChosen } ?? choices[0],
             showsFollow: !unreadable,
@@ -740,7 +755,7 @@ struct PickyGithubPopoverPresentation: Equatable {
         text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
-    private static func follow(_ summary: PickyGithubPullRequestSummary, watching: Bool, merged: Bool) -> Follow {
+    private static func follow(_ summary: PickyGithubPullRequestSummary, watching: Bool, merged: Bool, failure: String?) -> Follow {
         let lock: FollowLock?
         if summary.state != .open {
             lock = .finished(until: summary.followUntil, merged: merged)
@@ -749,7 +764,10 @@ struct PickyGithubPopoverPresentation: Equatable {
         } else {
             lock = nil
         }
-        return Follow(isOn: summary.autoManage, lock: lock, isPaused: summary.autoManage && summary.autoManagePaused, note: summary.note ?? "")
+        return Follow(
+            isOn: summary.autoManage, lock: lock, isPaused: summary.autoManage && summary.autoManagePaused, note: summary.note ?? "",
+            failure: failure.map { Follow.Failure(detail: $0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        )
     }
 
     // MARK: Words for the buttons

@@ -42,6 +42,9 @@ final class PickyGithubSessionModel {
     fileprivate(set) var watching = true
     /// Why the last "Pickle에게 맡기기" did not arrive (the Host's words), until the next try or the next answer. Empty means unknown.
     fileprivate(set) var handOffFailure: String?
+    /// Why the Host refused the last change of the auto-management section (its switch, response style, or note): its words, until the
+    /// next try or the next time the popover opens. Empty means the Host gave none.
+    fileprivate(set) var autoManageFailure: String?
     /// Why the last "다시 연결" of a pull request (its `id`) was refused, until the next try.
     fileprivate(set) var relinkFailures: [String: String] = [:]
 
@@ -58,7 +61,7 @@ final class PickyGithubSessionModel {
     }
 
     var popoverInputs: PickyGithubPopoverPresentation.Inputs {
-        .init(detail: detail, action: action, requestedAgain: requestedAgain, laterActivityAt: laterActivityAt, handOffFailure: handOffFailure, watching: watching, now: Date())
+        .init(detail: detail, action: action, requestedAgain: requestedAgain, laterActivityAt: laterActivityAt, handOffFailure: handOffFailure, autoManageFailure: autoManageFailure, watching: watching, now: Date())
     }
 }
 
@@ -122,8 +125,9 @@ final class PickyGithubPullRequestStore {
     @ObservationIgnored private var openPopovers: [String: (repo: String, number: Int)] = [:]
     /// Actions waiting for the Host's `githubActionResult`.
     @ObservationIgnored private var pendingActions: [String: (sessionID: String, kind: PickyGithubActionKind, login: String?)] = [:]
-    /// Hand-offs and relinks waiting for the Host's `ack` or `error`, by command id.
+    /// Hand-offs, auto-management changes, and relinks waiting for the Host's `ack` or `error`, by command id.
     @ObservationIgnored private var pendingHandOffs: [String: String] = [:]
+    @ObservationIgnored private var pendingAutoManage: [String: String] = [:]
     @ObservationIgnored private var pendingRelinks: [String: (sessionID: String, repo: String, number: Int, reportsInToast: Bool)] = [:]
     @ObservationIgnored private var sendTail: Task<Void, Never> = Task {}
     @ObservationIgnored private var observation: Task<Void, Never>?
@@ -212,6 +216,7 @@ final class PickyGithubPullRequestStore {
         }
         pendingActions.removeAll()
         pendingHandOffs.removeAll()
+        pendingAutoManage.removeAll()
         pendingRelinks.removeAll()
     }
 
@@ -314,6 +319,9 @@ final class PickyGithubPullRequestStore {
         if let sessionID = pendingHandOffs.removeValue(forKey: commandID), let model = models[sessionID] {
             model.handOffFailure = message
         }
+        if let sessionID = pendingAutoManage.removeValue(forKey: commandID), let model = models[sessionID] {
+            model.autoManageFailure = message
+        }
         if let pending = pendingRelinks.removeValue(forKey: commandID) { reportRelinkFailure(pending, reason: message) }
         return true
     }
@@ -330,6 +338,7 @@ final class PickyGithubPullRequestStore {
     /// The Host took a command: what waited for its answer is done.
     func settle(commandID: String) {
         pendingHandOffs.removeValue(forKey: commandID)
+        pendingAutoManage.removeValue(forKey: commandID)
         pendingRelinks.removeValue(forKey: commandID)
     }
 
@@ -355,6 +364,7 @@ final class PickyGithubPullRequestStore {
         default: break
         }
         model.handOffFailure = nil
+        model.autoManageFailure = nil
         openPopovers[sessionID] = (summary.repo, summary.number)
         send(.githubPullRequestDetail(sessionId: sessionID, repo: summary.repo, number: summary.number, open: true), label: "detail open")
     }
@@ -385,13 +395,21 @@ final class PickyGithubPullRequestStore {
         })
     }
 
-    /// "이 PR 자동관리", the style it hands over with, and the PR's own note; also "다시 켜기" after the safety net paused it. A nil
-    /// `styleID` or `note` leaves it as it was, an empty `note` clears it.
-    func setAutoManage(sessionID: String, summary: PickyGithubPullRequestSummary, on: Bool, styleID: String? = nil, note: String? = nil) {
-        send(
-            .githubSetAutoManage(sessionId: sessionID, repo: summary.repo, number: summary.number, on: on, styleId: on ? styleID : nil, note: on ? note : nil),
-            label: "auto manage"
+    /// "이 PR 자동관리", the style it hands over with, and the PR's own note. A nil `on` leaves the switch and a pause the safety net made
+    /// alone: a style or note change is sent that way, so it never restarts a paused PR. Only `on: true` (the switch, or "다시 시작") ends
+    /// the pause. A nil `styleID` or `note` leaves it as it was, an empty `note` clears it. The note and the style are sent whatever the
+    /// switch says: the note rides on every hand-off of the PR, by hand too. A refusal is kept for the section's one-line failure.
+    func setAutoManage(sessionID: String, summary: PickyGithubPullRequestSummary, on: Bool? = nil, styleID: String? = nil, note: String? = nil) {
+        let model = self.model(for: sessionID)
+        model.autoManageFailure = nil
+        let command = PickyCommandEnvelope.githubSetAutoManage(
+            sessionId: sessionID, repo: summary.repo, number: summary.number, on: on, styleId: styleID, note: note
         )
+        pendingAutoManage[command.id] = sessionID
+        send(command, label: "auto manage", onFailure: { [weak self] in
+            self?.pendingAutoManage.removeValue(forKey: command.id)
+            model.autoManageFailure = ""
+        })
     }
 
     /// The popover's "편집" beside the chosen style: Hub > Integrations opens with that style's editor.

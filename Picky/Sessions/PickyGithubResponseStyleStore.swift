@@ -22,14 +22,30 @@ nonisolated extension PickyGithubStyleLanguage {
     }
 }
 
-/// What the Host and the editor allow. The Host counts UTF-16 units (a JavaScript string's length), so the app counts the same way:
-/// a name the app accepts is never refused for its length.
+/// What the Host and the editor allow. All three limits count UTF-16 units: the Host's wire schema (zod's `.max()`) and its own checks
+/// count a JavaScript string's `length`, which is the same number as Swift's `utf16.count`. The app counts that way too, so a name
+/// the app accepts is never refused for its length (an emoji is two units everywhere).
 nonisolated enum PickyGithubResponseStyleLimits {
     static let nameMax = 40
     static let instructionMax = 2000
     static let noteMax = 500
 
     static func length(_ text: String) -> Int { text.utf16.count }
+
+    /// `text` cut to at most `max` UTF-16 units. The cut falls between characters of the scalar view, never inside a surrogate pair:
+    /// a character that would not fit whole is dropped with everything after it.
+    static func clamp(_ text: String, to max: Int) -> String {
+        guard length(text) > max else { return text }
+        var kept = String.UnicodeScalarView()
+        var units = 0
+        for scalar in text.unicodeScalars {
+            let width = scalar.utf16.count
+            guard units + width <= max else { break }
+            units += width
+            kept.append(scalar)
+        }
+        return String(kept)
+    }
 }
 
 /// Why the Host did not take a style command.
@@ -235,7 +251,8 @@ final class PickyGithubResponseStyleStore: ObservableObject {
         send(.githubSetDefaultResponseStyle(styleId: styleID), as: .setDefault, label: "set default style")
     }
 
-    /// Asks for the message `instruction` would send, with the Host's fixed example header. Only the newest request's answer is kept.
+    /// Asks for the message `instruction` would send, with the Host's fixed example header (in the language the app showed the Host).
+    /// An empty instruction is allowed: the editor shows the header from the moment it opens. Only the newest request's answer is kept.
     func requestPreview(instruction: String) {
         let command = PickyCommandEnvelope.githubResponsePreview(instruction: instruction)
         previewCommandID = command.id

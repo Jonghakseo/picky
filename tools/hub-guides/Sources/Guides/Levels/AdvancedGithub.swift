@@ -14,6 +14,10 @@ enum AdvGithub {
     static let sessionID = "login"
     static let repo = "you/shop"
     static var prTitle: String { tr("로그인 테스트 고치기", "Fix login tests") }
+    /// The Host's response styles in the guide's language: the popover's caption names one. (Step 1 crops the Hub card above its
+    /// "Response style" list so the followed rows its caption talks about stay in view.)
+    static var styles: [PickyGithubResponseStyle] { F.styles(language: StageLang.isEnglish ? .en : .ko) }
+    static var askStyleName: String { tr("물어보고 대응", "Ask first") }
 
     // MARK: Summaries
 
@@ -24,7 +28,7 @@ enum AdvGithub {
             reviewDecision: .approved,
             reviewers: [F.reviewer("kim-reviewer", .approved), F.reviewer("lee-lead", .approved)],
             ci: F.ci(.passing, total: 12, passed: 12), mergeState: .clean,
-            mergeMethods: [.merge, .squash, .rebase], deleteBranchOnMerge: true
+            mergeMethods: [.merge, .squash, .rebase], deleteBranchOnMerge: true, responseStyleName: askStyleName
         )
     }
 
@@ -35,7 +39,7 @@ enum AdvGithub {
             reviewDecision: .changesRequested,
             reviewers: [F.reviewer("kim-reviewer", .approved), F.reviewer("lee-lead", .changesRequested)],
             requestedReviewers: ["park-qa"], unresolved: 4, threadsTotal: 9,
-            ci: F.ci(.failing, total: 12, passed: 10, failing: 1, running: 1), mergeState: .blocked,
+            ci: F.ci(.failing, total: 12, passed: 10, failing: 1, running: 1), mergeState: .blocked, responseStyleName: askStyleName,
             activity: F.activity(.review, reviews: 1, comments: 3)
         )
     }
@@ -129,7 +133,7 @@ enum AdvGithub {
     /// The popover's content with every section drawn (nothing scrolls offscreen), on the popover frame the other guides use.
     static func renderPopover(_ name: String, summary: PickyGithubPullRequestSummary) throws {
         let presentation = PickyGithubPopoverPresentation.make(summary, inputs: .init(
-            detail: nil, action: .idle, requestedAgain: [], laterActivityAt: nil, handOffFailure: nil, watching: true, now: F.now))
+            detail: nil, action: .idle, requestedAgain: [], laterActivityAt: nil, handOffFailure: nil, watching: true, styles: styles, now: F.now))
         try StageLayers.render(name) {
             AdvPopoverFrame {
                 PickyGithubPopoverContent(summary: summary, presentation: presentation, scrollMaxHeight: .infinity)
@@ -162,7 +166,9 @@ enum AdvGithub {
         GuideFrame(replacement: AnyView(AdvCrop(layer: "adv-hub-github", rect: CGRect(x: 0, y: 0, width: 760, height: 475))))
     }
 
-    static func popoverClip(_ suffix: String, pointer: @escaping @MainActor () -> CGPoint) -> GuideClip {
+    /// `zoom` and `focusY` keep the whole popover in view (and the staged menu bar out of it): the event popover also draws the PR's note field, and its English text
+    /// wraps longer than the Korean.
+    static func popoverClip(_ suffix: String, zoom: Double = 1.25, focusY: Double = 385, pointer: @escaping @MainActor () -> CGPoint) -> GuideClip {
         GuideClip.still {
             var s = DesktopState()
             s.showBrowser = false
@@ -171,10 +177,10 @@ enum AdvGithub {
             s.dock = "adv-dock-gh-\(suffix)"
             s.card = "adv-card-gh-\(suffix)"
             s.aboveHUD = [StageOverlay(name: "adv-gh-popover-\(suffix)", origin: popoverOrigin)]
-            return GuideFrame(desktop: s, camera: Camera(zoom: 1.25, focus: CGPoint(x: DesktopState.size.width, y: 385)))
+            return GuideFrame(desktop: s, camera: Camera(zoom: zoom, focus: CGPoint(x: DesktopState.size.width, y: focusY)))
         }
     }
 
     static let chipPopover = popoverClip("ready") { chipPoint }
-    static let eventPopover = popoverClip("event") { handOffPoint }
+    static let eventPopover = popoverClip("event", zoom: 1.1, focusY: 459) { handOffPoint }
 }

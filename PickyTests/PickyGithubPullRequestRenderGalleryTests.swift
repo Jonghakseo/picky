@@ -45,6 +45,8 @@ struct PickyGithubPullRequestRenderGalleryTests {
         var requestedAgain: Set<String> = []
         var laterAt: Date?
         var handOffFailure: String?
+        /// The Host refused the last change of the auto-management section.
+        var autoManageFailure: String?
         var watching = true
         var confirm: PickyGithubPopoverContent.Confirm?
         /// The app's font scale (the Settings slider): 1.3 is the largest the plan checks the popover at.
@@ -64,7 +66,8 @@ struct PickyGithubPullRequestRenderGalleryTests {
         func presentation(language: Language) -> PickyGithubPopoverPresentation {
             PickyGithubPopoverPresentation.make(summary, inputs: .init(
                 detail: detail, action: action, requestedAgain: requestedAgain, laterActivityAt: laterAt,
-                handOffFailure: handOffFailure, watching: watching, styles: styles ?? F.styles(language: language.styleLanguage), now: F.now
+                handOffFailure: handOffFailure, autoManageFailure: autoManageFailure, watching: watching,
+                styles: styles ?? F.styles(language: language.styleLanguage), now: F.now
             ))
         }
     }
@@ -222,6 +225,16 @@ struct PickyGithubPullRequestRenderGalleryTests {
                 reviewDecision: .reviewRequired, requestedReviewers: ["park-qa"], ci: F.ci(.running, total: 12, passed: 11, running: 1),
                 mergeState: .blocked, autoManage: true, autoManagePaused: true
             )),
+            // Auto-management off: the PR's note is still offered (it rides on every hand-off, by hand too), and the picker is not.
+            PopoverScene(name: "11d-follow-off-note", summary: F.summary(
+                reviewDecision: .reviewRequired, requestedReviewers: ["park-qa"], ci: F.ci(.running, total: 12, passed: 11, running: 1),
+                mergeState: .blocked, autoManage: false, note: "e2e 테스트까지 돌려줘"
+            ), alsoEnglish: true),
+            // The Host refused the last change: one line in the section.
+            PopoverScene(name: "11e-follow-failed", summary: F.summary(
+                reviewDecision: .reviewRequired, requestedReviewers: ["park-qa"], ci: F.ci(.running, total: 12, passed: 11, running: 1),
+                mergeState: .blocked, autoManage: true
+            ), autoManageFailure: "There is no response style style-gone.", alsoEnglish: true),
             PopoverScene(name: "13b-auto-merge-on", summary: autoMergeOn),
             PopoverScene(name: "13b-auto-merge-on-130", summary: autoMergeOn, fontScale: 1.3, alsoEnglish: true),
             // The screen's height decides the scrolling part: the parts that do not scroll (header, box, footer) are measured at 130%.
@@ -233,6 +246,9 @@ struct PickyGithubPullRequestRenderGalleryTests {
             PopoverScene(name: "14-event-off", summary: event(handling: .none, autoManage: false), alsoEnglish: true),
             PopoverScene(name: "14-event-off-130", summary: event(handling: .none, autoManage: false), fontScale: 1.3, alsoEnglish: true),
             PopoverScene(name: "14b-event-later", summary: event(handling: .none, autoManage: false), laterAt: F.activity().at, alsoEnglish: true),
+            // After 나중에 the button still sends the PR's style: the line under the activity says which, with a custom one by name.
+            PopoverScene(name: "14b-event-later-custom", summary: event(handling: .none, autoManage: false, styleId: "style-ci", styleName: "CI만 고치기"), laterAt: F.activity().at, alsoEnglish: true),
+            PopoverScene(name: "14b-event-later-130", summary: event(handling: .none, autoManage: false), laterAt: F.activity().at, fontScale: 1.3),
             PopoverScene(name: "14e-event-chosen-style", summary: event(handling: .none, autoManage: false, styleId: "style-ci")),
             // "직접 써서 맡기기…": the box holds a field that starts with the style's own instruction, and one primary button.
             PopoverScene(name: "14f-compose", summary: event(handling: .none, autoManage: false), alsoEnglish: true, composing: true),

@@ -9,7 +9,7 @@ import { GithubFollowService, type FollowDeps, type FollowClient, type GhActionO
 import { MemoryGithubFollowStore, newFollowedRecord } from "./follow-store.js";
 import type { PickyGithubActivityReference } from "../../protocol-github-activity.js";
 import type { PickyMessagePresentation } from "../../protocol-message-presentation.js";
-import type { GithubPullRequestSummary, GithubPullRequestsUpdatedEvent } from "./protocol.js";
+import type { GithubConnectorState, GithubPullRequestSummary, GithubPullRequestsUpdatedEvent } from "./protocol.js";
 import type { PickleRunInfo } from "./pr-activity-policy.js";
 import { GithubReadQueue } from "./read-queue.js";
 import { BUILT_IN_DEFAULTS } from "./response-styles.js";
@@ -45,7 +45,12 @@ class Harness {
   throttle: { mode: "normal" | "stopped"; untilMs?: number } = { mode: "normal" };
   /** The `gh` account the card reports, and the ways the service hears about a change of it. */
   connectorLogin = "me";
+  /** The card's state, and the one a look at `gh` finds (unset: the look changes nothing). */
+  connectorState: GithubConnectorState = "connected";
+  stateAfterLook: GithubConnectorState | undefined;
   accountLooks = 0;
+  /** Runs once GitHub answered a read and before the service sees the answer. */
+  onGraphqlAnswered: (() => void) | undefined;
   readonly connectorListeners = new Set<() => void>();
   readonly queue: GithubReadQueue;
   readonly service: GithubFollowService;
@@ -61,14 +66,24 @@ class Harness {
     const deps: FollowDeps = {
       store: this.store,
       watchStore: this.watchStore,
-      queue: { graphql: (...args) => this.queue.graphql(...args), rest: (...args) => this.queue.rest(...args), write: (work) => this.queue.write(work), throttle: () => this.throttle, noteExternalLimit: (headers) => this.queue.noteExternalLimit(headers) },
+      queue: {
+        graphql: async (...args) => {
+          const answer = await this.queue.graphql(...args);
+          this.onGraphqlAnswered?.();
+          return answer;
+        }, rest: (...args) => this.queue.rest(...args), write: (work) => this.queue.write(work), throttle: () => this.throttle, noteExternalLimit: (headers) => this.queue.noteExternalLimit(headers) },
       connector: {
-        snapshot: () => ({ state: "connected", watching: true, revision: 1, login: this.connectorLogin }),
+        snapshot: () => ({ state: this.connectorState, watching: true, revision: 1, login: this.connectorLogin }),
         subscribe: (listener) => {
           this.connectorListeners.add(listener);
           return () => void this.connectorListeners.delete(listener);
         },
-        refresh: async () => void (this.accountLooks += 1),
+        refresh: async () => {
+          this.accountLooks += 1;
+          if (this.stateAfterLook === undefined || this.stateAfterLook === this.connectorState) return;
+          this.connectorState = this.stateAfterLook;
+          for (const listener of [...this.connectorListeners]) listener();
+        },
       },
       readSession: async (sessionId) => {
         const session = this.sessions.get(sessionId);
@@ -254,6 +269,95 @@ describe("unlinking", () => {
     await h.service.relink("s1", REF);
     expect(h.summary("s1")).toMatchObject({ number: 812, origin: "manual" });
     expect(h.store.listUnlinked()).toEqual([]);
+  });
+});
+
+describe("relinking while gh is not usable", () => {
+  async function unlinked(): Promise<void> {
+    await h.linked();
+    h.service.unlink("s1", REF);
+  }
+
+  it("keeps the unlinked row when the relink is refused, so it can be tried again", async () => {
+    await unlinked();
+    h.connectorState = "statusFailed";
+    await expect(h.service.relink("s1", REF)).rejects.toMatchObject({ code: "githubNotSignedIn" });
+    expect(h.store.isUnlinked("s1", REF)).toBe(true);
+    // An unlinked PR is not brought back by the branch link once gh works again: only another relink does.
+    h.connectorState = "connected";
+    await h.after(6 * MIN);
+    expect(h.store.getFollowed(REF)).toBeUndefined();
+    await h.service.relink("s1", REF);
+    expect(h.store.getFollowed(REF)?.sessionId).toBe("s1");
+    expect(h.store.isUnlinked("s1", REF)).toBe(false);
+  });
+
+  it("looks at gh once more before it refuses, and follows when gh answers again", async () => {
+    await unlinked();
+    h.connectorState = "statusFailed";
+    h.stateAfterLook = "connected";
+    await h.service.relink("s1", REF);
+    expect(h.accountLooks).toBe(1);
+    expect(h.store.getFollowed(REF)?.sessionId).toBe("s1");
+    expect(h.events.at(-1)?.sessions.find((session) => session.sessionId === "s1")).toMatchObject({ unlinked: [], pullRequests: [{ number: 812 }] });
+  });
+
+  it("says a running sign-in is busy instead of not connected", async () => {
+    await unlinked();
+    h.connectorState = "signingIn";
+    await expect(h.service.relink("s1", REF)).rejects.toMatchObject({ code: "githubBusy" });
+    expect(h.accountLooks).toBe(0);
+    expect(h.store.isUnlinked("s1", REF)).toBe(true);
+  });
+
+  it("does not take the PR from a Pickle that linked it while GitHub answered", async () => {
+    await unlinked();
+    h.session("s2", "feature");
+    h.onGraphqlAnswered = () => {
+      h.onGraphqlAnswered = undefined;
+      h.store.saveFollowed(newFollowedRecord({ repo: REPO, number: 812, sessionId: "s2", origin: "auto", branch: "feature", nowMs: h.nowMs }));
+    };
+    await expect(h.service.relink("s1", REF)).rejects.toMatchObject({ code: "githubFollowedElsewhere" });
+    expect(h.store.getFollowed(REF)?.sessionId).toBe("s2");
+    expect(h.store.isUnlinked("s1", REF)).toBe(true);
+  });
+});
+
+describe("while gh is not usable", () => {
+  it("looks at gh again by itself on a growing gap, and links the Pickle's PR once gh works", async () => {
+    h.github.add(fakePr({ repo: REPO, number: 812, branch: "feature" }));
+    h.session("s1", "feature");
+    h.service.trackSessions(h.client, ["s1"]);
+    h.connectorState = "statusFailed";
+    await h.after(0);
+    expect(h.accountLooks).toBe(0);
+    await h.after(MIN);
+    expect(h.accountLooks).toBe(1);
+    await h.after(MIN);
+    expect(h.accountLooks).toBe(1);
+    await h.after(MIN);
+    expect(h.accountLooks).toBe(2);
+    expect(h.store.getFollowed(REF)).toBeUndefined();
+
+    h.stateAfterLook = "connected";
+    await h.after(4 * MIN);
+    expect(h.accountLooks).toBe(3);
+    await h.after(0);
+    expect(h.store.getFollowed(REF)).toMatchObject({ sessionId: "s1", origin: "auto" });
+  });
+
+  it("leaves a running sign-in alone and does not look when nothing is shown or followed", async () => {
+    h.connectorState = "signingIn";
+    h.session("s1", "feature");
+    h.service.trackSessions(h.client, ["s1"]);
+    await h.after(30 * MIN);
+    expect(h.accountLooks).toBe(0);
+
+    h.connectorState = "signedOut";
+    h.service.trackSessions(h.client, []);
+    await h.after(30 * MIN);
+    await h.after(30 * MIN);
+    expect(h.accountLooks).toBe(0);
   });
 });
 

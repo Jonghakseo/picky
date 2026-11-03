@@ -28,6 +28,8 @@ export interface Reviewer {
   verdict: ReviewerVerdict;
   /** The review was written on a commit that is not the head now. */
   reviewedBeforeHead: boolean;
+  /** A GitHub App or bot account (Copilot, a code-review app): listed, but not someone whose approval is expected. */
+  isBot: boolean;
 }
 
 export type CiState = "passing" | "failing" | "running" | "none";

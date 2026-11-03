@@ -43,9 +43,17 @@ struct PickyGithubChipPresentation: Equatable {
         }
     }
 
+    /// "1/2": of the people asked to review, how many approve. Set while the review is `.waiting` and at least two people are
+    /// in it, so "승인됨" means everyone approved even when the repository's rule needs fewer approvals than were asked for.
+    struct Approvals: Equatable {
+        let approved: Int
+        let total: Int
+    }
+
     let number: Int
     let state: State
     let review: Review
+    var approvals: Approvals? = nil
     /// Unresolved review threads; shown after the review glyph when above zero.
     let unresolvedThreads: Int
     let ci: CI
@@ -74,6 +82,7 @@ struct PickyGithubChipPresentation: Equatable {
             number: summary.number,
             state: state,
             review: isOpenish ? review(of: summary) : .none,
+            approvals: isOpenish ? approvals(of: summary) : nil,
             unresolvedThreads: isOpenish ? summary.threads.unresolved : 0,
             ci: isOpenish ? ci(of: summary.ci.state) : .none,
             // The Host stops producing new activity while the card's switch is off; a leftover one is not shown either.
@@ -101,8 +110,29 @@ struct PickyGithubChipPresentation: Equatable {
         }
     }
 
-    /// The decision GitHub reports, else what the reviewers' latest reviews say; waiting only when someone is asked.
+    /// The decision GitHub reports, else what the reviewers' latest reviews say; waiting only when someone is asked. Changes
+    /// requested comes first; otherwise someone asked who has not approved yet keeps it waiting, whatever GitHub's rule needs.
     static func review(of summary: PickyGithubPullRequestSummary) -> Review {
+        let decided = githubReview(of: summary)
+        if decided != .changesRequested, approvals(of: summary) != nil { return .waiting }
+        return decided
+    }
+
+    /// Everyone asked or who reviewed (bots aside), and those whose latest review approves and who are not asked again. Nil
+    /// with fewer than two people, or once all of them approve.
+    static func approvals(of summary: PickyGithubPullRequestSummary) -> Approvals? {
+        let requested = Set(summary.requestedReviewers)
+        var people = requested
+        var approved = Set<String>()
+        for reviewer in summary.reviewers where !reviewer.isBot {
+            people.insert(reviewer.login)
+            if reviewer.verdict == .approved, !requested.contains(reviewer.login) { approved.insert(reviewer.login) }
+        }
+        guard people.count >= 2, approved.count < people.count else { return nil }
+        return Approvals(approved: approved.count, total: people.count)
+    }
+
+    private static func githubReview(of summary: PickyGithubPullRequestSummary) -> Review {
         switch summary.reviewDecision {
         case .approved: return .approved
         case .changesRequested: return .changesRequested
@@ -125,7 +155,23 @@ struct PickyGithubChipPresentation: Equatable {
 
     // MARK: Words
 
-    var reviewLabel: String? { review.labelKey.map { L10n.t($0) } }
+    var reviewLabel: String? { Self.reviewLabel(review, approvals: approvals) }
+
+    /// "1/2 승인" while people are still to approve, else the review's own word.
+    static func reviewLabel(_ review: Review, approvals: Approvals?) -> String? {
+        if review == .waiting, let approvals {
+            return L10n.t("hud.github.pr.review.approvalCount", Int64(approvals.approved), Int64(approvals.total))
+        }
+        return review.labelKey.map { L10n.t($0) }
+    }
+
+    /// The same count read aloud: "2명 중 1명 승인" instead of "1 slash 2".
+    private var reviewAccessibilityLabel: String? {
+        if review == .waiting, let approvals {
+            return L10n.t("hud.github.pr.review.approvalCount.accessibility", Int64(approvals.approved), Int64(approvals.total))
+        }
+        return reviewLabel
+    }
 
     var ciLabel: String? { ci.labelKey.map { L10n.t($0) } }
 
@@ -134,7 +180,7 @@ struct PickyGithubChipPresentation: Equatable {
         var parts = [L10n.t("hud.github.pr.chip.accessibility", String(number), title)]
         if let word = stateWordKey { parts.append(L10n.t(word)) }
         if showsProgress {
-            if let reviewLabel { parts.append(reviewLabel) }
+            if let reviewAccessibilityLabel { parts.append(reviewAccessibilityLabel) }
             if unresolvedThreads > 0 { parts.append(L10n.t("hud.github.pr.threads.chip", Int64(unresolvedThreads))) }
             if let ciLabel { parts.append(ciLabel) }
         }
@@ -408,6 +454,7 @@ struct PickyGithubPopoverPresentation: Equatable {
     let unreadableNotice: String?
     let showsPullRequestSections: Bool
     let reviewState: PickyGithubChipPresentation.Review
+    let reviewApprovals: PickyGithubChipPresentation.Approvals?
     let reviewers: [ReviewerRow]
     let threads: ThreadsSection?
     let ci: CISection?
@@ -479,6 +526,7 @@ struct PickyGithubPopoverPresentation: Equatable {
             unreadableNotice: unreadable ? L10n.t("hud.github.pr.unreadable.notice") : nil,
             showsPullRequestSections: isOpenish,
             reviewState: chip.review,
+            reviewApprovals: chip.approvals,
             reviewers: reviewers,
             threads: threads,
             ci: ci,

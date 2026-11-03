@@ -272,6 +272,8 @@ export const GithubReviewerSchema = z.object({
   verdict: z.enum(["approved", "changesRequested", "commented", "dismissed"]),
   /** Written on a commit that is not the head now: the popover offers "다시 요청". */
   reviewedBeforeHead: z.boolean(),
+  /** A GitHub App or bot account: the app does not count it among the people expected to approve. */
+  isBot: z.boolean(),
 });
 
 export const GithubActivitySchema = z.object({

@@ -72,6 +72,26 @@ nonisolated struct PickyGithubReviewer: Decodable, Equatable, Sendable {
     let verdict: PickyGithubReviewVerdict
     /// Written on a commit that is not the head now: the popover offers "다시 요청".
     let reviewedBeforeHead: Bool
+    /// A GitHub App or bot account: listed, but not counted among the people expected to approve.
+    let isBot: Bool
+
+    init(login: String, verdict: PickyGithubReviewVerdict, reviewedBeforeHead: Bool, isBot: Bool = false) {
+        self.login = login
+        self.verdict = verdict
+        self.reviewedBeforeHead = reviewedBeforeHead
+        self.isBot = isBot
+    }
+
+    private enum CodingKeys: String, CodingKey { case login, verdict, reviewedBeforeHead, isBot }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        login = try container.decode(String.self, forKey: .login)
+        verdict = try container.decode(PickyGithubReviewVerdict.self, forKey: .verdict)
+        reviewedBeforeHead = try container.decode(Bool.self, forKey: .reviewedBeforeHead)
+        // A Host from before the field reads every reviewer as a person.
+        isBot = try container.decodeIfPresent(Bool.self, forKey: .isBot) ?? false
+    }
 }
 
 nonisolated struct PickyGithubActivity: Decodable, Equatable, Sendable {

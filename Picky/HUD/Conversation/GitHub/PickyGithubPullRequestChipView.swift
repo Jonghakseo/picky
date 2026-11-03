@@ -4,7 +4,8 @@
 //
 //  The PR chip of the conversation card's context line (docs/github-connector-plan.md 5.5): the number in the PR's state color,
 //  then the review verdict, the unresolved-thread count, and the CI mark of an open pull request, and a blue dot when something
-//  new is waiting. A review that is only waiting draws nothing (it is how every open pull request starts), and CI is its glyph
+//  new is waiting. A review that is only waiting draws nothing (it is how every open pull request starts) unless two or more
+//  people are asked, which draws the approval count ("1/2"); CI is its glyph
 //  alone. The geometry (5 x 2 padding, the 0.5pt outline, the 5% light and 10% dark tint) is the badge's before it,
 //  so the context line does not shift. Every glyph has its own shape, so no state is color alone.
 //
@@ -110,7 +111,17 @@ struct PickyGithubPullRequestChipView: View {
     /// The review verdict, the thread count, and the CI mark, after the number. Approved with CI passing is one check, not two.
     @ViewBuilder
     private var progressGlyphs: some View {
-        if let symbol = presentation.review.symbol {
+        if presentation.review == .waiting, let approvals = presentation.approvals {
+            // Not everyone asked has approved: an open check and the count, in the neutral color, so it never reads as done.
+            HStack(spacing: 2) {
+                Image(systemName: "checkmark.circle")
+                    .font(PickyHUDTypography.metaSemibold)
+                Text(verbatim: "\(approvals.approved)/\(approvals.total)")
+                    .font(PickyHUDTypography.metaMonospacedSemibold)
+            }
+            .foregroundColor(DS.Colors.textSecondary)
+            .accessibilityHidden(true)
+        } else if let symbol = presentation.review.symbol {
             Image(systemName: symbol)
                 .font(PickyHUDTypography.metaSemibold)
                 .foregroundColor(presentation.review.color)

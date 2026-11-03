@@ -16,8 +16,8 @@ enum PickyGithubFixtures {
         .init(state: state, total: total, passed: passed, failing: failing, running: running)
     }
 
-    static func reviewer(_ login: String, _ verdict: PickyGithubReviewVerdict, stale: Bool = false) -> PickyGithubReviewer {
-        .init(login: login, verdict: verdict, reviewedBeforeHead: stale)
+    static func reviewer(_ login: String, _ verdict: PickyGithubReviewVerdict, stale: Bool = false, bot: Bool = false) -> PickyGithubReviewer {
+        .init(login: login, verdict: verdict, reviewedBeforeHead: stale, isBot: bot)
     }
 
     static func activity(

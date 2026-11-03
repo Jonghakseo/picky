@@ -155,7 +155,7 @@ describe("linking a Pickle to its pull request", () => {
       origin: "auto",
       autoManage: false,
       reviewDecision: "changesRequested",
-      reviewers: [{ login: "alice", verdict: "changesRequested", reviewedBeforeHead: true }],
+      reviewers: [{ login: "alice", verdict: "changesRequested", reviewedBeforeHead: true, isBot: false }],
       requestedReviewers: ["bob"],
       threads: { unresolved: 1, total: 2 },
       ci: { state: "failing", total: 2, passed: 1, failing: 1, running: 0 },

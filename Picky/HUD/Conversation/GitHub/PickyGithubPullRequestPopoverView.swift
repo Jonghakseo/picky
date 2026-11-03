@@ -581,10 +581,11 @@ struct PickyGithubPopoverContent: View {
         let state = presentation.reviewState
         return checklistRow(
             .reviews,
-            symbol: reviewRowSymbol(state),
+            symbol: reviewRowSymbol(state, approvals: presentation.reviewApprovals),
             symbolColor: state.color,
             titleKey: "hud.github.pr.section.reviews",
-            trailing: state.labelKey.map { L10n.t($0) } ?? (presentation.reviewers.isEmpty ? L10n.t("hud.github.pr.reviews.none") : nil),
+            trailing: PickyGithubChipPresentation.reviewLabel(state, approvals: presentation.reviewApprovals)
+                ?? (presentation.reviewers.isEmpty ? L10n.t("hud.github.pr.reviews.none") : nil),
             trailingColor: state == .none || state == .waiting ? DS.Colors.textSecondary : state.color
         ) {
             if presentation.reviewers.isEmpty {
@@ -596,10 +597,11 @@ struct PickyGithubPopoverContent: View {
         }
     }
 
-    private func reviewRowSymbol(_ state: PickyGithubChipPresentation.Review) -> String {
+    private func reviewRowSymbol(_ state: PickyGithubChipPresentation.Review, approvals: PickyGithubChipPresentation.Approvals?) -> String {
         switch state {
         case .approved: "checkmark.circle.fill"
         case .changesRequested: "arrow.uturn.backward.circle.fill"
+        case .waiting where (approvals?.approved ?? 0) > 0: "checkmark.circle"
         case .none, .waiting: "eye"
         }
     }

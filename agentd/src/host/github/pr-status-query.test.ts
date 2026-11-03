@@ -49,10 +49,20 @@ describe("reading the answer", () => {
     expect(status.reviewDecision).toBe("none");
     expect(status.mergeStateStatus).toBe("UNKNOWN");
     expect(status.autoMerge).toEqual({ enabledBy: "octocat" });
-    expect(status.reviewers).toEqual([{ login: "a", verdict: "approved", reviewedBeforeHead: false }, { login: "b", verdict: "commented", reviewedBeforeHead: false }]);
+    expect(status.reviewers).toEqual([{ login: "a", verdict: "approved", reviewedBeforeHead: false, isBot: false }, { login: "b", verdict: "commented", reviewedBeforeHead: false, isBot: false }]);
     expect(status.requestedReviewers).toEqual(["c"]);
     // Only the first 50 threads are in the batch; the total is GitHub's own count.
     expect(status.threads).toEqual({ unresolved: 1, total: 80 });
+  });
+
+  it("marks bot reviewers and leaves out the author's own replies, so the app counts only people expected to approve", () => {
+    const latestReviews = { nodes: [
+      { state: "APPROVED", author: { login: "kim", __typename: "User" }, commit: { oid: "h1" } },
+      { state: "COMMENTED", author: { login: "copilot-pull-request-reviewer", __typename: "Bot" }, commit: { oid: "h1" } },
+      { state: "COMMENTED", author: { login: "me", __typename: "User" }, commit: { oid: "h1" } },
+    ] };
+    const status = parseStatusBatch({ p0: repository({ pullRequest: pr({ author: { login: "me" }, latestReviews }) }) }, aliases).statuses.get("o/r#1")!;
+    expect(status.reviewers.map((reviewer) => [reviewer.login, reviewer.isBot])).toEqual([["kim", false], ["copilot-pull-request-reviewer", true]]);
   });
 
   it("counts a null alias as unseen only when GitHub reports nothing but NOT_FOUND beside it", () => {

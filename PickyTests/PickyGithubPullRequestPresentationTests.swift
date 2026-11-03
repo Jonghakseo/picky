@@ -61,6 +61,35 @@ struct PickyGithubPullRequestPresentationTests {
         #expect(PickyGithubChipPresentation.make(none, watching: true).review == .none)
     }
 
+    @Test func approvalStaysWaitingWithACountUntilEveryoneAskedApproves() {
+        typealias Approvals = PickyGithubChipPresentation.Approvals
+        func chip(_ summary: PickyGithubPullRequestSummary) -> PickyGithubChipPresentation { .make(summary, watching: true) }
+        // The reported case: the repository's rule needs one approval, so GitHub says approved while the second person is asked.
+        let oneOfTwo = chip(F.summary(reviewDecision: .approved, reviewers: [F.reviewer("kim", .approved)], requestedReviewers: ["park"]))
+        #expect(oneOfTwo.review == .waiting && oneOfTwo.approvals == Approvals(approved: 1, total: 2))
+        let noneYet = chip(F.summary(reviewDecision: .reviewRequired, requestedReviewers: ["kim", "park"]))
+        #expect(noneYet.review == .waiting && noneYet.approvals == Approvals(approved: 0, total: 2))
+        // Asked again after approving: that approval no longer counts.
+        let askedAgain = chip(F.summary(reviewDecision: .approved, reviewers: [F.reviewer("kim", .approved), F.reviewer("park", .approved)], requestedReviewers: ["park"]))
+        #expect(askedAgain.review == .waiting && askedAgain.approvals == Approvals(approved: 1, total: 2))
+        // A person who only commented is still to approve; a bot's review is not.
+        let commented = chip(F.summary(reviewDecision: .approved, reviewers: [F.reviewer("kim", .approved), F.reviewer("park", .commented)]))
+        #expect(commented.review == .waiting && commented.approvals == Approvals(approved: 1, total: 2))
+        let withBot = chip(F.summary(reviewDecision: .approved, reviewers: [F.reviewer("kim", .approved), F.reviewer("copilot-pull-request-reviewer", .commented, bot: true)]))
+        #expect(withBot.review == .approved && withBot.approvals == nil)
+        // Everyone approved, or one reviewer: the plain verdict, no count.
+        let both = chip(F.summary(reviewDecision: .approved, reviewers: [F.reviewer("kim", .approved), F.reviewer("park", .approved)]))
+        #expect(both.review == .approved && both.approvals == nil)
+        let single = chip(F.summary(reviewDecision: .reviewRequired, requestedReviewers: ["kim"]))
+        #expect(single.review == .waiting && single.approvals == nil)
+        // Changes requested comes before the count.
+        let changes = chip(F.summary(reviewDecision: .changesRequested, reviewers: [F.reviewer("kim", .approved), F.reviewer("park", .changesRequested)]))
+        #expect(changes.review == .changesRequested)
+        // The popover's reviews row reads the same count.
+        let sheet = popover(F.summary(reviewDecision: .approved, reviewers: [F.reviewer("kim", .approved)], requestedReviewers: ["park"]))
+        #expect(sheet.reviewState == .waiting && sheet.reviewApprovals == Approvals(approved: 1, total: 2))
+    }
+
     @Test func aFinishedOrDraftPullRequestShowsItsStateWord() {
         let merged = PickyGithubChipPresentation.make(F.summary(state: .merged, reviewDecision: .approved, ci: F.ci(.passing, total: 3, passed: 3)), watching: true)
         let closed = PickyGithubChipPresentation.make(F.summary(state: .closed), watching: true)

@@ -110,26 +110,23 @@
           "npm": "msedge-tts"
         }
       ],
-      "version": "2.0.7",
+      "version": "2.1.1",
       "pins": [
         {
           "path": "agentd/package.json",
-          "contains": "\"msedge-tts\": \"2.0.7\""
-        },
-        {
-          "path": "patches/msedge-tts@2.0.7.patch"
+          "contains": "\"msedge-tts\": \"2.1.1\""
         }
       ],
       "packages": [
         "npm:msedge-tts"
       ],
-      "usedFor": "Optional Edge TTS voice. Picky patches it so WebSocket send failures reject the returned Promise instead of crashing the daemon.",
+      "usedFor": "Optional Edge TTS voice. The package owns the Read Aloud endpoint and its Sec-MS-GEC signature; agentd/src/edge-tts-service.ts pools connections, escapes input, and bounds each request.",
       "usedIn": [
-        "agentd/src/edge-tts-service.ts",
-        "patches/msedge-tts@2.0.7.patch"
+        "agentd/src/edge-tts-service.ts"
       ],
       "watchFor": [
-        "An upstream fix for send-failure propagation, which would let us drop the patch.",
+        "Endpoint or Sec-MS-GEC signature changes after Microsoft blocks the current handshake (the 2.1.1 v2 signature restored speech.platform.bing.com).",
+        "Regressions in send-failure and late-frame handling that would let a WebSocket error reach the daemon as an unhandled rejection (guarded by agentd/src/edge-tts-service.test.ts).",
         "New voices, output formats, or prosody options."
       ],
       "security": {

@@ -57,7 +57,6 @@ final class PickyExtensionsSectionViewModel: ObservableObject {
         let name: String
         let kind: PickyBundledPluginKind
         var status: PickyBundledPluginStatus
-        var description: String
         var isBusy: Bool
     }
 
@@ -85,7 +84,6 @@ final class PickyExtensionsSectionViewModel: ObservableObject {
                 status: PickyBundledPluginStatus(
                     PickyExtensionInstaller.status(named: name, bundleResourceURL: bundleResourceURL, homeURL: homeURL)
                 ),
-                description: Self.description(for: name, kind: .extension),
                 isBusy: false
             )
         }
@@ -97,7 +95,6 @@ final class PickyExtensionsSectionViewModel: ObservableObject {
                 status: PickyBundledPluginStatus(
                     PickySkillInstaller.status(named: name, bundleResourceURL: bundleResourceURL, homeURL: homeURL)
                 ),
-                description: Self.description(for: name, kind: .skill),
                 isBusy: false
             )
         }
@@ -194,16 +191,17 @@ final class PickyExtensionsSectionViewModel: ObservableObject {
         }
     }
 
-    private static func description(for name: String, kind: PickyBundledPluginKind) -> String {
+    /// Resolved when shown, so the description follows the main agent's current name.
+    static func description(for name: String, kind: PickyBundledPluginKind, mainAgentName: String) -> String {
         switch (kind, name) {
         case (.extension, "picky-handoff"):
             return L10n.t("status.extensions.pickyHandoff.description")
         case (.skill, "picky-cli"):
             return L10n.t("status.extensions.pickyCLI.description")
         case (.skill, "picky-device"):
-            return L10n.t("status.extensions.pickyDevice.description")
+            return L10n.t("status.extensions.pickyDevice.description", mainAgentName)
         case (.skill, "picky-chrome"):
-            return L10n.t("status.extensions.pickyChrome.description")
+            return L10n.t("status.extensions.pickyChrome.description", mainAgentName)
         default:
             return name
         }
@@ -215,6 +213,7 @@ final class PickyExtensionsSectionViewModel: ObservableObject {
 }
 
 struct CompanionPanelExtensionsSection: View {
+    @Environment(\.pickyMainAgentName) private var mainAgentName
     @StateObject private var viewModel = PickyExtensionsSectionViewModel()
     @EnvironmentObject private var pluginReloadController: PickyPluginReloadController
     /// Name of the row whose info popover is currently open. macOS hover
@@ -406,15 +405,16 @@ struct CompanionPanelExtensionsSection: View {
     }
 
     private func tooltipText(for row: PickyExtensionsSectionViewModel.Row) -> String {
+        let description = PickyExtensionsSectionViewModel.description(for: row.name, kind: row.kind, mainAgentName: mainAgentName)
         switch row.status {
         case .developerOverride(let target):
-            return row.description + "\n\n" + L10n.t("status.extensions.state.developerOverride", target)
+            return description + "\n\n" + L10n.t("status.extensions.state.developerOverride", target)
         case .conflict(let reason):
-            return row.description + "\n\n" + L10n.t("status.extensions.state.conflict", reason)
+            return description + "\n\n" + L10n.t("status.extensions.state.conflict", reason)
         case .legacySymlink:
-            return row.description + "\n\n" + L10n.t("status.extensions.state.legacySymlink")
+            return description + "\n\n" + L10n.t("status.extensions.state.legacySymlink")
         case .installed, .outdated, .notInstalled, .bundleMissing:
-            return row.description
+            return description
         }
     }
 

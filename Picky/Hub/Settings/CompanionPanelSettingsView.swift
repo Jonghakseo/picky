@@ -13,6 +13,7 @@ import SwiftUI
 struct CompanionPanelSettingsView: View {
     @ObservedObject var viewModel: PickySettingsViewModel
     @Environment(\.pickyAppFontScale) private var fontScale
+    @Environment(\.pickyMainAgentName) private var mainAgentName
     let companionManager: CompanionManager
     @ObservedObject var mainConversation: PickyMainAgentConversationStore
     /// Hub owns page and group headings, so embedded routes keep only their
@@ -389,7 +390,7 @@ struct CompanionPanelSettingsView: View {
     /// Hub shows these rows inside the Pi runtime card's tools disclosure.
     private var builtinToolRows: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PickyHubSettingsCardNote(text: "settings.section.builtinTools.note")
+            PickyHubSettingsCardNote(text: PickyL10nKey("settings.section.builtinTools.note", argument: mainAgentName))
             let tools = PickyBuiltinTool.allCases
             ForEach(Array(tools.enumerated()), id: \.element) { index, tool in
                 builtinToolRow(tool: tool, showsDivider: index != tools.count - 1)

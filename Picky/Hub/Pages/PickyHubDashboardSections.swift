@@ -192,6 +192,7 @@ struct PickyHubDashboardUpcomingCard: View {
 struct PickyHubDashboardBadgeStrip: View {
     let board: PickyHubBadgeBoard
     let onOpen: () -> Void
+    @Environment(\.pickyMainAgentName) private var mainAgentName
     @State private var isHovering = false
 
     var body: some View {
@@ -267,7 +268,7 @@ struct PickyHubDashboardBadgeStrip: View {
         .accessibilityHint(Text("hub.dashboard.badge.open"))
     }
 
-    private var highlight: PickyHubDashboardBadgeHighlight { PickyHubDashboardBadgeHighlight(board: board) }
+    private var highlight: PickyHubDashboardBadgeHighlight { PickyHubDashboardBadgeHighlight(board: board, mainAgentName: mainAgentName) }
 }
 
 struct PickyHubDashboardBadgeHighlight: Equatable {
@@ -286,22 +287,22 @@ struct PickyHubDashboardBadgeHighlight: Equatable {
     let rule: String?
     let progress: Progress?
 
-    init(board: PickyHubBadgeBoard) {
+    init(board: PickyHubBadgeBoard, mainAgentName: String) {
         if let recent = board.recentlyEarned, let tier = recent.tier {
             symbol = recent.track.systemImage
             self.tier = tier
             eyebrow = L10n.t("hub.dashboard.badge.recent")
-            name = PickyHubBadgePresentation.name(recent.track)
+            name = PickyHubBadgePresentation.name(recent.track, mainAgentName: mainAgentName)
             chipTier = tier
-            rule = PickyHubBadgePresentation.rule(recent.track, tier: tier)
+            rule = PickyHubBadgePresentation.rule(recent.track, tier: tier, mainAgentName: mainAgentName)
             progress = nil
         } else if let next = board.nextGoal, let tier = next.nextTier {
             symbol = next.track.systemImage
             self.tier = tier
             eyebrow = L10n.t("hub.dashboard.badge.next")
-            name = PickyHubBadgePresentation.name(next.track)
+            name = PickyHubBadgePresentation.name(next.track, mainAgentName: mainAgentName)
             chipTier = tier
-            rule = PickyHubBadgePresentation.rule(next.track, tier: tier)
+            rule = PickyHubBadgePresentation.rule(next.track, tier: tier, mainAgentName: mainAgentName)
             progress = Progress(
                 text: PickyHubBadgePresentation.progress(next, toward: tier),
                 fraction: next.fraction,

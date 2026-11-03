@@ -164,6 +164,7 @@ private struct PickyHubTierChip: View {
 // MARK: - Banner and sections
 
 private struct PickyHubBadgeBanner: View {
+    @Environment(\.pickyMainAgentName) private var mainAgentName
     let board: PickyHubBadgeBoard
 
     var body: some View {
@@ -218,10 +219,10 @@ private struct PickyHubBadgeBanner: View {
 
     private var title: String {
         if let recent = board.recentlyEarned, let tier = recent.tier {
-            return L10n.t("hub.stats.badges.recentMedal", PickyHubBadgePresentation.name(recent.track, tier: tier))
+            return L10n.t("hub.stats.badges.recentMedal", PickyHubBadgePresentation.name(recent.track, tier: tier, mainAgentName: mainAgentName))
         }
         if let next = board.nextGoal, let tier = next.nextTier {
-            return L10n.t("hub.stats.badges.next.title", PickyHubBadgePresentation.name(next.track, tier: tier))
+            return L10n.t("hub.stats.badges.next.title", PickyHubBadgePresentation.name(next.track, tier: tier, mainAgentName: mainAgentName))
         }
         return L10n.t("hub.stats.badges.allEarned")
     }
@@ -230,20 +231,21 @@ private struct PickyHubBadgeBanner: View {
         guard let next = board.nextGoal, let tier = next.nextTier else { return nil }
         let progress = PickyHubBadgePresentation.progress(next, toward: tier)
         if board.recentlyEarned != nil {
-            return L10n.t("hub.stats.badges.next.detail", PickyHubBadgePresentation.name(next.track, tier: tier), progress)
+            return L10n.t("hub.stats.badges.next.detail", PickyHubBadgePresentation.name(next.track, tier: tier, mainAgentName: mainAgentName), progress)
         }
-        return "\(PickyHubBadgePresentation.rule(next.track, tier: tier)) · \(progress)"
+        return "\(PickyHubBadgePresentation.rule(next.track, tier: tier, mainAgentName: mainAgentName)) · \(progress)"
     }
 }
 
 private struct PickyHubBadgeSectionHeader: View {
+    @Environment(\.pickyMainAgentName) private var mainAgentName
     let section: PickyHubBadgeSection
     let badges: [PickyHubBadge]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline) {
-                Text(verbatim: section == .picky ? "Picky" : "Pickle")
+                Text(verbatim: section == .picky ? mainAgentName : "Pickle")
                     .pickyFont(size: PickyHubTheme.Typography.cardTitle, weight: .semibold)
                     .foregroundColor(PickyHubTheme.Colors.textPrimary)
                     .accessibilityAddTraits(.isHeader)
@@ -258,7 +260,7 @@ private struct PickyHubBadgeSectionHeader: View {
                 .foregroundColor(PickyHubTheme.Colors.textSecondary)
             }
             if section == .picky {
-                Text(L10n.t("hub.stats.badges.pickyNote"))
+                Text(L10n.t("hub.stats.badges.pickyNote", mainAgentName))
                     .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -271,6 +273,7 @@ private struct PickyHubBadgeSectionHeader: View {
 // MARK: - Tile and detail
 
 private struct PickyHubBadgeTile: View {
+    @Environment(\.pickyMainAgentName) private var mainAgentName
     let badge: PickyHubBadge
     let isNew: Bool
     @Environment(\.locale) private var locale
@@ -301,12 +304,12 @@ private struct PickyHubBadgeTile: View {
                     }
                 }
                 .padding(.top, DS.Spacing.space1)
-            Text(verbatim: PickyHubBadgePresentation.name(badge.track))
+            Text(verbatim: PickyHubBadgePresentation.name(badge.track, mainAgentName: mainAgentName))
                 .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
                 .foregroundColor(badge.tier == nil ? PickyHubTheme.Colors.textSecondary : PickyHubTheme.Colors.textPrimary)
                 .multilineTextAlignment(.center)
             PickyHubTierPips(tier: badge.tier)
-            Text(verbatim: PickyHubBadgePresentation.rule(badge.track, tier: badge.nextTier ?? .gold))
+            Text(verbatim: PickyHubBadgePresentation.rule(badge.track, tier: badge.nextTier ?? .gold, mainAgentName: mainAgentName))
                 .pickyFont(size: 11, weight: .regular)
                 .foregroundColor(PickyHubTheme.Colors.textTertiary)
                 .multilineTextAlignment(.center)
@@ -342,12 +345,13 @@ private struct PickyHubBadgeTile: View {
         )
         .contentShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(PickyHubBadgePresentation.accessibilityLabel(badge))
+        .accessibilityLabel(PickyHubBadgePresentation.accessibilityLabel(badge, mainAgentName: mainAgentName))
     }
 }
 
 /// Every medal of one badge: its requirement and when it was earned.
 struct PickyHubBadgeDetail: View {
+    @Environment(\.pickyMainAgentName) private var mainAgentName
     let badge: PickyHubBadge
     @Environment(\.locale) private var locale
 
@@ -356,7 +360,7 @@ struct PickyHubBadgeDetail: View {
             HStack(spacing: PickyHubTheme.Spacing.field) {
                 PickyHubMedalDisc(symbol: badge.track.systemImage, tier: badge.tier, size: 48)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: PickyHubBadgePresentation.name(badge.track))
+                    Text(verbatim: PickyHubBadgePresentation.name(badge.track, mainAgentName: mainAgentName))
                         .pickyFont(size: PickyHubTheme.Typography.cardTitle, weight: .semibold)
                         .foregroundColor(PickyHubTheme.Colors.textPrimary)
                     PickyHubTierChip(
@@ -397,7 +401,7 @@ struct PickyHubBadgeDetail: View {
                 Text(verbatim: PickyHubBadgePresentation.tierName(tier))
                     .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
                     .foregroundColor(earnedAt == nil ? PickyHubTheme.Colors.textSecondary : PickyHubMedalStyle.label(tier))
-                Text(verbatim: PickyHubBadgePresentation.rule(badge.track, tier: tier))
+                Text(verbatim: PickyHubBadgePresentation.rule(badge.track, tier: tier, mainAgentName: mainAgentName))
                     .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -421,12 +425,14 @@ struct PickyHubBadgeDetail: View {
 // MARK: - Presentation
 
 enum PickyHubBadgePresentation {
-    static func name(_ track: PickyHubBadgeTrack) -> String {
-        L10n.t("hub.stats.badge.\(track.rawValue).name")
+    /// Every badge string gets the main agent's name. Names take it as their only argument; rules take it after the
+    /// target (`%2$@`), so a rule without a name still reads the target first. Strings that do not name it ignore it.
+    static func name(_ track: PickyHubBadgeTrack, mainAgentName: String) -> String {
+        L10n.t("hub.stats.badge.\(track.rawValue).name", mainAgentName)
     }
 
-    static func name(_ track: PickyHubBadgeTrack, tier: PickyHubBadgeTier) -> String {
-        L10n.t("hub.stats.badge.nameWithTier", name(track), tierName(tier))
+    static func name(_ track: PickyHubBadgeTrack, tier: PickyHubBadgeTier, mainAgentName: String) -> String {
+        L10n.t("hub.stats.badge.nameWithTier", name(track, mainAgentName: mainAgentName), tierName(tier))
     }
 
     static func tierName(_ tier: PickyHubBadgeTier) -> String {
@@ -437,10 +443,10 @@ enum PickyHubBadgePresentation {
         }
     }
 
-    static func rule(_ track: PickyHubBadgeTrack, tier: PickyHubBadgeTier) -> String {
+    static func rule(_ track: PickyHubBadgeTrack, tier: PickyHubBadgeTier, mainAgentName: String) -> String {
         let key = "hub.stats.badge.\(track.rawValue).rule"
-        if track == .tokens { return L10n.t(key, PickyHubTokenFormatter.string(track.target(tier))) }
-        return L10n.t(key, track.target(tier))
+        if track == .tokens { return L10n.t(key, PickyHubTokenFormatter.string(track.target(tier)), mainAgentName) }
+        return L10n.t(key, track.target(tier), mainAgentName)
     }
 
     static func progress(_ badge: PickyHubBadge, toward tier: PickyHubBadgeTier) -> String {
@@ -451,9 +457,9 @@ enum PickyHubBadgePresentation {
         return "\(badge.progress) / \(target)"
     }
 
-    static func accessibilityLabel(_ badge: PickyHubBadge) -> String {
+    static func accessibilityLabel(_ badge: PickyHubBadge, mainAgentName: String) -> String {
         let medal = badge.tier.map { L10n.t("hub.stats.badge.a11y.medal", tierName($0)) } ?? L10n.t("hub.stats.badge.noMedal")
-        var parts = [name(badge.track), medal]
+        var parts = [name(badge.track, mainAgentName: mainAgentName), medal]
         if let next = badge.nextTier {
             parts.append(L10n.t("hub.stats.badge.toNext", tierName(next), progress(badge, toward: next)))
         }

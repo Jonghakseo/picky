@@ -391,15 +391,21 @@ struct PickyHubStatisticsHighlightsTests {
         #expect(badge(after, .renovator).progress == 100)
     }
 
+    /// A renamed main agent appears under its own name, never "Picky", and each rule still shows its target.
     @MainActor @Test func everyBadgeHasANameAndARuleForEachMedal() throws {
-        try LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
-            for track in PickyHubBadgeTrack.allCases {
-                #expect(!PickyHubBadgePresentation.name(track).hasPrefix("hub.stats."), "\(track)")
-                for tier in PickyHubBadgeTier.allCases {
-                    let rule = PickyHubBadgePresentation.rule(track, tier: tier)
-                    #expect(!rule.hasPrefix("hub.stats."), "\(track)")
-                    #expect(!rule.contains("%"), "\(track)")
+        for language in [PickyLanguage.korean, .english] {
+            try LocaleManager.shared.withTemporaryChoiceForTesting(language) {
+                for track in PickyHubBadgeTrack.allCases {
+                    let name = PickyHubBadgePresentation.name(track, mainAgentName: "자비스")
+                    #expect(!name.hasPrefix("hub.stats.") && !name.contains("Picky") && !name.contains("%"), "\(track)")
+                    for tier in PickyHubBadgeTier.allCases {
+                        let rule = PickyHubBadgePresentation.rule(track, tier: tier, mainAgentName: "자비스")
+                        #expect(!rule.hasPrefix("hub.stats."), "\(track)")
+                        #expect(!rule.contains("%") && !rule.contains("Picky"), "\(track)")
+                        if track != .tokens { #expect(rule.filter(\.isNumber).contains("\(track.target(tier))"), "\(track)") }
+                    }
                 }
+                #expect(PickyHubBadgePresentation.rule(.hello, tier: .bronze, mainAgentName: "자비스").contains("자비스"))
             }
         }
         #expect(PickyHubBadgeTrack.allCases.allSatisfy { $0.targets.count == 3 && $0.targets == $0.targets.sorted() && Set($0.targets).count == 3 })

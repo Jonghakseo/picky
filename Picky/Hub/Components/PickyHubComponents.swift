@@ -12,6 +12,10 @@ import SwiftUI
 
 // MARK: - Content measure
 
+private struct PickyMainAgentNameKey: EnvironmentKey {
+    static let defaultValue = PickyMainAgentNamePolicy.defaultName
+}
+
 private struct PickyHubContentWidthKey: EnvironmentKey {
     static let defaultValue: CGFloat = PickyHubTheme.Layout.contentMaxWidth
 }
@@ -29,6 +33,13 @@ extension EnvironmentValues {
     var pickyHubTypographyEnabled: Bool {
         get { self[PickyHubTypographyEnabledKey.self] }
         set { self[PickyHubTypographyEnabledKey.self] = newValue }
+    }
+
+    /// The user's name for the main agent, provided by the hub root. Copy that names the main agent as the one
+    /// talking or working reads it; copy about the app itself stays "Picky".
+    var pickyMainAgentName: String {
+        get { self[PickyMainAgentNameKey.self] }
+        set { self[PickyMainAgentNameKey.self] = newValue }
     }
 
     /// Width of the main content column, provided above each page by the hub

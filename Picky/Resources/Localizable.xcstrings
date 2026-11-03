@@ -12893,16 +12893,17 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Starting folder for new Picky work."
+            "value": "Starting folder for new work."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "새 Picky 작업을 시작할 폴더예요."
+            "value": "새 작업을 시작할 폴더예요."
           }
         }
-      }
+      },
+      "comment": "Main agent settings summary for its working folder."
     },
     "settings.mainAgent.warning.workspace": {
       "localizations": {
@@ -13523,16 +13524,17 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Changes apply to Picky. Some tool changes interrupt the current response; others take effect on the next request."
+            "value": "Changes apply to %@. Some tool changes interrupt the current response; others take effect on the next request."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "변경사항은 Picky에 적용돼요. 도구에 따라 현재 응답이 중단되거나 다음 요청부터 적용돼요."
+            "value": "변경사항은 %@에게 적용돼요. 도구에 따라 현재 응답이 중단되거나 다음 요청부터 적용돼요."
           }
         }
-      }
+      },
+      "comment": "Built-in tools note. These switches apply to the main agent only; %@ is the user's name for it."
     },
     "settings.section.builtinTools.subtitle": {
       "localizations": {
@@ -45878,16 +45880,17 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rules and decisions Picky and Pickles keep using across conversations."
+            "value": "Rules and decisions %@ and Pickles keep using across conversations."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky와 Pickle이 다른 대화에서도 참고하는 규칙과 결정이에요."
+            "value": "%@·Pickle이 다른 대화에서도 참고하는 규칙과 결정이에요."
           }
         }
-      }
+      },
+      "comment": "Memory page subtitle. %@ is the user's name for the main agent. Korean joins with a middle dot so the particle follows Pickle, not the name."
     },
     "hub.memory.loading": {
       "localizations": {
@@ -46478,16 +46481,17 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "What should Picky and Pickles remember?"
+            "value": "What should %@ and Pickles remember?"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky와 Pickle이 기억할 내용을 적어 주세요."
+            "value": "%@·Pickle이 기억할 내용을 적어 주세요."
           }
         }
-      }
+      },
+      "comment": "Memory editor placeholder. %@ is the user's name for the main agent."
     },
     "hub.memory.editor.scope": {
       "localizations": {
@@ -48331,16 +48335,17 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Where new Picky work starts. If you change it, copy your AGENTS.md instructions to the new folder."
+            "value": "Where new work starts. If you change it, copy your AGENTS.md instructions to the new folder."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "새 Picky 작업을 시작할 폴더예요. 바꾸면 AGENTS.md에 쓴 지침도 새 폴더로 옮겨 주세요."
+            "value": "새 작업을 시작할 폴더예요. 바꾸면 AGENTS.md에 쓴 지침도 새 폴더로 옮겨 주세요."
           }
         }
-      }
+      },
+      "comment": "Main agent settings detail for its working folder."
     },
     "settings.models.card.title": {
       "localizations": {
@@ -49313,32 +49318,34 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hi, Picky"
+            "value": "Hi, %@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "안녕, Picky"
+            "value": "안녕, %@"
           }
         }
-      }
+      },
+      "comment": "Badge name. %@ is the user's name for the main agent (Picky by default)."
     },
     "hub.stats.badge.hello.rule": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Talk to Picky %lld times"
+            "value": "Talk to %2$@ %1$lld times"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky에게 말 걸기 %lld번"
+            "value": "%2$@에게 말 걸기 %1$lld번"
           }
         }
-      }
+      },
+      "comment": "Badge rule. %1$lld is the target count, %2$@ the user's name for the main agent."
     },
     "hub.stats.badge.voice.name": {
       "localizations": {
@@ -49409,32 +49416,34 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky Every Day"
+            "value": "%@ Every Day"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky와 매일"
+            "value": "매일 만나는 %@"
           }
         }
-      }
+      },
+      "comment": "Badge name. %@ is the user's name for the main agent. Korean avoids a particle that depends on the name."
     },
     "hub.stats.badge.dailyPicky.rule": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Talk to Picky %lld days in a row"
+            "value": "Talk to %2$@ %1$lld days in a row"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld일 연속 Picky와 대화"
+            "value": "%1$lld일 연속 %2$@에게 말 걸기"
           }
         }
-      }
+      },
+      "comment": "Badge rule. %1$lld is the number of days, %2$@ the user's name for the main agent."
     },
     "hub.stats.badge.screenGuide.name": {
       "localizations": {
@@ -49521,16 +49530,17 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld Tasks finished by Picky"
+            "value": "%1$lld Tasks finished by %2$@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky가 끝낸 작업 %lld개"
+            "value": "%2$@에게 맡겨 끝낸 작업 %1$lld개"
           }
         }
-      }
+      },
+      "comment": "Badge rule. %1$lld is the target count, %2$@ the user's name for the main agent."
     },
     "hub.stats.badge.manager.name": {
       "localizations": {
@@ -49553,16 +49563,17 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld Pickles Picky sent work to"
+            "value": "%1$lld Pickles %2$@ sent work to"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky가 일을 맡긴 Pickle %lld개"
+            "value": "%2$@에게서 일을 받은 Pickle %1$lld개"
           }
         }
-      }
+      },
+      "comment": "Badge rule. %1$lld is the target count, %2$@ the user's name for the main agent."
     },
     "hub.stats.badge.alarms.name": {
       "localizations": {
@@ -50065,16 +50076,17 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Most Picky badges count activity from this update on."
+            "value": "Most %@ badges count activity from this update on."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky 배지는 대부분 이번 업데이트 이후 활동부터 세요."
+            "value": "%@ 배지는 대부분 이번 업데이트 이후 활동부터 세요."
           }
         }
-      }
+      },
+      "comment": "Under the main agent's badge section. %@ is the user's name for the main agent."
     },
     "settings.builtinTools.tool.deviceControl.description" : {
       "comment" : "Built-in tool description in Settings.",
@@ -50270,13 +50282,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lets Pickles read and operate pages in your signed-in Chrome the way Picky does. Picky doesn't ask first, and refuses when Operate apps is off or Chrome is in Apps Picky won't operate."
+            "value" : "Lets Pickles read and operate pages in your signed-in Chrome the way %@ does. It doesn't ask first, and refuses when Operate apps is off or Chrome is in Apps Picky won't operate."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Picky처럼 Pickle도 로그인된 Chrome 페이지를 읽고 직접 조작해요. 조작 전에 묻지 않고, 앱 조작을 끄거나 Chrome을 조작하지 않을 앱에 넣으면 거절해요."
+            "value" : "%@처럼 Pickle도 로그인된 Chrome 페이지를 읽고 직접 조작해요. 조작 전에 묻지 않고, 앱 조작을 끄거나 Chrome을 조작하지 않을 앱에 넣으면 거절해요."
           }
         }
       }
@@ -50306,13 +50318,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lets Pickles click and type in Mac apps the way Picky does, to finish the job. Picky doesn't ask first, and refuses when Operate apps is off or the app is in Apps Picky won't operate."
+            "value" : "Lets Pickles click and type in Mac apps the way %@ does, to finish the job. It doesn't ask first, and refuses when Operate apps is off or the app is in Apps Picky won't operate."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Picky처럼 Pickle도 Mac 앱을 직접 누르고 입력하며 일을 끝까지 처리해요. 조작 전에 묻지 않고, 앱 조작을 끄거나 조작하지 않을 앱에 넣으면 거절해요."
+            "value" : "%@처럼 Pickle도 Mac 앱을 직접 누르고 입력하며 일을 끝까지 처리해요. 조작 전에 묻지 않고, 앱 조작을 끄거나 조작하지 않을 앱에 넣으면 거절해요."
           }
         }
       }
@@ -53356,17 +53368,17 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Picky task"
+            "value" : "%@ task"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Picky 작업"
+            "value" : "%@ 작업"
           }
         }
       },
-      "comment" : "Inbox source: a background Task of the main agent. Followed by \" · name\"."
+      "comment" : "Inbox source for an item from one of the main agent's Tasks. %@ is the user's name for the main agent (Picky by default)."
     },
     "hub.inbox.source.pickle" : {
       "localizations" : {

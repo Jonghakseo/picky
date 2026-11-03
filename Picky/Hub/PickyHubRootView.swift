@@ -15,6 +15,7 @@ struct PickyHubRootView: View {
     @ObservedObject private var navigator: PickyHubNavigator
     @ObservedObject private var modalHost: PickyHubModalHost
     @ObservedObject private var settingsViewModel: PickySettingsViewModel
+    @ObservedObject private var identity: PickyMainAgentIdentityStore
     @StateObject private var pageMountLifecycle: PickyHubPageMountLifecycle
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focusedSidebarControl: String?
@@ -26,6 +27,7 @@ struct PickyHubRootView: View {
         _navigator = ObservedObject(wrappedValue: dependencies.navigator)
         _modalHost = ObservedObject(wrappedValue: dependencies.modalHost)
         _settingsViewModel = ObservedObject(wrappedValue: dependencies.settingsViewModel)
+        _identity = ObservedObject(wrappedValue: dependencies.mainAgentIdentity)
         _pageMountLifecycle = StateObject(
             wrappedValue: PickyHubPageMountLifecycle(initialPage: dependencies.navigator.selectedPage)
         )
@@ -53,6 +55,7 @@ struct PickyHubRootView: View {
         .environmentObject(navigator)
         .environmentObject(modalHost)
         .environment(\.pickyHubTypographyEnabled, true)
+        .environment(\.pickyMainAgentName, identity.displayName)
     }
 
     private var workspace: some View {

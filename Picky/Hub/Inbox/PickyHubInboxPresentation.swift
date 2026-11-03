@@ -28,7 +28,7 @@ enum PickyHubInboxPresentation {
         let kindName: String
         switch source.kind {
         case .main: return label ?? mainAgentName
-        case .task: kindName = L10n.t("hub.inbox.source.task")
+        case .task: kindName = L10n.t("hub.inbox.source.task", mainAgentName)
         case .pickle: kindName = L10n.t("hub.inbox.source.pickle")
         case .cron: kindName = L10n.t("hub.inbox.source.cron")
         case .cli: kindName = L10n.t("hub.inbox.source.cli")

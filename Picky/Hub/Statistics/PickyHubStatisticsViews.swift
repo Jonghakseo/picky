@@ -57,8 +57,32 @@ enum PickyHubStatisticsPresentation {
     }
 }
 
+/// What one point of a usage chart stands for.
+enum PickyHubUsageGranularity {
+    case day
+    case hour
+
+    /// Axis text for a bucket key (`PickyHubUsageDay.day`).
+    func axisLabel(_ key: String, locale: Locale) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        switch self {
+        case .day:
+            guard let date = PickyHubStatisticsAggregator.date(fromDay: key) else { return key }
+            formatter.dateFormat = "M/d"
+            return formatter.string(from: date)
+        case .hour:
+            guard let date = PickyHubStatisticsAggregator.hourDate(fromKey: key) else { return key }
+            // "15" in 24-hour locales, "3 PM" in 12-hour ones.
+            formatter.setLocalizedDateFormatFromTemplate("j")
+            return formatter.string(from: date)
+        }
+    }
+}
+
 struct PickyHubUsageLineChart: View {
     let days: [PickyHubUsageDay]
+    var granularity: PickyHubUsageGranularity = .day
     @Environment(\.locale) private var locale
     @Environment(\.pickyAppFontScale) private var fontScale
 
@@ -99,7 +123,7 @@ struct PickyHubUsageLineChart: View {
                         .position(x: inset + CGFloat(index) * step, y: y)
                 }
                 ForEach(labelIndices, id: \.self) { index in
-                    Text(axisLabel(days[index].day))
+                    Text(granularity.axisLabel(days[index].day, locale: locale))
                         .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                         .foregroundColor(PickyHubTheme.Colors.textTertiary)
                         .lineLimit(1)
@@ -110,16 +134,10 @@ struct PickyHubUsageLineChart: View {
         }
         .frame(height: 160)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("hub.stats.usage.chart.accessibility"))
-        .accessibilityValue(days.map { "\($0.day): \(PickyHubTokenFormatter.string($0.totalTokens))" }.joined(separator: ", "))
-    }
-
-    private func axisLabel(_ day: String) -> String {
-        guard let date = PickyHubStatisticsAggregator.date(fromDay: day) else { return day }
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.dateFormat = "M/d"
-        return formatter.string(from: date)
+        .accessibilityLabel(Text(granularity == .hour ? "hub.stats.usage.chart.accessibility.hour" : "hub.stats.usage.chart.accessibility"))
+        .accessibilityValue(days.map {
+            "\(granularity.axisLabel($0.day, locale: locale)): \(PickyHubTokenFormatter.string($0.totalTokens))"
+        }.joined(separator: ", "))
     }
 }
 
@@ -127,6 +145,7 @@ struct PickyHubUsageLineChart: View {
 /// rather than a rescaled wiggle. Days without a rate break the line.
 struct PickyHubCacheHitRateChart: View {
     let days: [PickyHubCacheHitDay]
+    var granularity: PickyHubUsageGranularity = .day
     @Environment(\.locale) private var locale
     @Environment(\.pickyAppFontScale) private var fontScale
 
@@ -180,7 +199,7 @@ struct PickyHubCacheHitRateChart: View {
                     }
                 }
                 ForEach(labelIndices, id: \.self) { index in
-                    Text(axisLabel(days[index].day))
+                    Text(granularity.axisLabel(days[index].day, locale: locale))
                         .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                         .foregroundColor(PickyHubTheme.Colors.textTertiary)
                         .lineLimit(1)
@@ -193,15 +212,7 @@ struct PickyHubCacheHitRateChart: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("hub.stats.usage.cacheHitChart.title"))
         .accessibilityValue(days.compactMap { day in
-            day.hitRate.map { "\(day.day): \(PickyHubStatisticsPresentation.percent($0))" }
+            day.hitRate.map { "\(granularity.axisLabel(day.day, locale: locale)): \(PickyHubStatisticsPresentation.percent($0))" }
         }.joined(separator: ", "))
-    }
-
-    private func axisLabel(_ day: String) -> String {
-        guard let date = PickyHubStatisticsAggregator.date(fromDay: day) else { return day }
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.dateFormat = "M/d"
-        return formatter.string(from: date)
     }
 }

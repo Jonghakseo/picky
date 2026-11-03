@@ -293,12 +293,21 @@ describe("protocol contract fixtures", () => {
           createdAt: "2026-09-01T00:00:00.000Z", lastActivityAt: "2026-09-02T00:00:00.000Z",
           followUpCount: 1, delegationCount: 2, reviewCount: 3, category: "fix",
         }],
-        usageSamples: [{ day: "2026-09-02", provider: "anthropic", model: "claude", project: "picky", inputTokens: 1, outputTokens: 2, cacheTokens: 3 }],
+        usageSamples: [{ day: "2026-09-02", provider: "anthropic", model: "claude", project: "picky", owner: "cron", inputTokens: 1, outputTokens: 2, cacheTokens: 3 }],
+        recentUsageSamples: [{
+          hourStart: "2026-09-07T05:00:00.000Z", provider: "anthropic", model: "claude", owner: "memoryCleanup",
+          inputTokens: 1, outputTokens: 2, cacheTokens: 3, cacheReadTokens: 1, cacheWriteTokens: 2,
+        }],
         pendingClassificationCount: 0,
       },
     })).toMatchObject({
       type: "hubStatisticsResult",
-      snapshot: { records: [{ category: "fix" }], classificationEnabled: false },
+      snapshot: {
+        records: [{ category: "fix" }],
+        usageSamples: [{ owner: "cron" }],
+        recentUsageSamples: [{ hourStart: "2026-09-07T05:00:00.000Z", owner: "memoryCleanup" }],
+        classificationEnabled: false,
+      },
     });
   });
 

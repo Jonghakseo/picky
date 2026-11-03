@@ -113,7 +113,8 @@ extension PickyHubPickleRecord {
 }
 
 struct PickyHubUsageDay: Codable, Equatable, Identifiable {
-    /// `yyyy-MM-dd` in the local calendar of the machine that recorded it.
+    /// `yyyy-MM-dd` in the local calendar of the machine that recorded it. In
+    /// the hourly window it is the hour's bucket key (see `PickyHubStatisticsAggregator.hourKey`).
     let day: String
     let totalTokens: Int
 
@@ -168,38 +169,102 @@ struct PickyHubCacheHitDay: Equatable, Identifiable {
     var id: String { day }
 }
 
-enum PickyHubUsageOwner: String, Codable, Equatable {
+/// Who spent the tokens. The order is the order of the split bar and legend.
+enum PickyHubUsageOwner: String, Codable, Equatable, CaseIterable {
     case main
     case pickle
+    /// A Task the main agent delegated to a background worker.
+    case task
+    /// A scheduled job that ran without a Pi session.
+    case cron
+    case memoryCleanup
+
+    /// An owner this app does not know (a newer daemon) decodes as `nil`, so
+    /// the sample counts toward the combined total only and the snapshot survives.
+    fileprivate static func lenient<Key: CodingKey>(
+        _ container: KeyedDecodingContainer<Key>, forKey key: Key
+    ) -> PickyHubUsageOwner? {
+        guard let raw = try? container.decodeIfPresent(String.self, forKey: key) else { return nil }
+        return PickyHubUsageOwner(rawValue: raw)
+    }
 }
 
 /// Which usage the 사용량 tab shows.
-enum PickyHubUsageScope: CaseIterable, Hashable {
+enum PickyHubUsageScope: Hashable {
     case all
-    case main
-    case pickles
+    case owner(PickyHubUsageOwner)
 
     func includes(_ owner: PickyHubUsageOwner?) -> Bool {
         switch self {
         case .all: true
-        case .main: owner == .main
-        case .pickles: owner == .pickle
+        case .owner(let wanted): owner == wanted
         }
     }
 }
 
-/// Tokens spent by the main agent and by Pickles over one window.
-struct PickyHubUsageOwnerSplit: Equatable {
-    var mainTokens = 0
-    var pickleTokens = 0
+/// How far back the 사용량 tab looks. A day is the last 24 hours in hourly
+/// steps; the longer windows are whole local days ending today.
+enum PickyHubUsagePeriod: CaseIterable, Hashable {
+    case day
+    case week
+    case month
 
-    var totalTokens: Int { mainTokens + pickleTokens }
-    var mainShare: Double { totalTokens == 0 ? 0 : Double(mainTokens) / Double(totalTokens) }
-    var pickleShare: Double { totalTokens == 0 ? 0 : Double(pickleTokens) / Double(totalTokens) }
+    static let `default`: PickyHubUsagePeriod = .month
+
+    var isHourly: Bool { self == .day }
+
+    /// Local days the window covers, today included. `nil` for the hourly window.
+    var dayCount: Int? {
+        switch self {
+        case .day: nil
+        case .week: 7
+        case .month: 30
+        }
+    }
+
+    /// First local day of a daily window.
+    func startDate(now: Date, calendar: Calendar) -> Date? {
+        guard let dayCount else { return nil }
+        return calendar.date(byAdding: .day, value: -(dayCount - 1), to: calendar.startOfDay(for: now))
+    }
+}
+
+/// Tokens spent per owner over one window.
+struct PickyHubUsageOwnerSplit: Equatable {
+    struct Segment: Equatable, Identifiable {
+        let owner: PickyHubUsageOwner
+        let tokens: Int
+        let share: Double
+
+        var id: PickyHubUsageOwner { owner }
+    }
+
+    private(set) var tokensByOwner: [PickyHubUsageOwner: Int] = [:]
+
+    init(tokens: [PickyHubUsageOwner: Int] = [:]) {
+        tokensByOwner = tokens.filter { $0.value > 0 }
+    }
+
+    mutating func add(_ tokens: Int, to owner: PickyHubUsageOwner) {
+        guard tokens > 0 else { return }
+        tokensByOwner[owner, default: 0] += tokens
+    }
+
+    var totalTokens: Int { tokensByOwner.values.reduce(0, +) }
+
+    /// Owners with tokens, in `PickyHubUsageOwner` order.
+    var segments: [Segment] {
+        let total = totalTokens
+        return PickyHubUsageOwner.allCases.compactMap { owner in
+            guard let tokens = tokensByOwner[owner], tokens > 0 else { return nil }
+            return Segment(owner: owner, tokens: tokens, share: Double(tokens) / Double(total))
+        }
+    }
 }
 
 /// A single model turn's usage, day-stamped so the client can filter by period.
 struct PickyHubUsageSample: Codable, Equatable {
+    /// `yyyy-MM-dd`. Samples built from the hourly list carry the hour's bucket key instead.
     let day: String
     let provider: String
     let model: String
@@ -210,13 +275,75 @@ struct PickyHubUsageSample: Codable, Equatable {
     /// Parts of `cacheTokens`. Both are missing from history recorded before the split.
     var cacheReadTokens: Int? = nil
     var cacheWriteTokens: Int? = nil
-    /// Main agent or Pickle. Missing from older daemons, so such samples
-    /// count only toward the combined view.
+    /// Who spent it. Missing from older daemons and for owners this app does
+    /// not know, so such samples count only toward the combined view.
     var owner: PickyHubUsageOwner? = nil
 
     var cacheUsage: PickyHubCacheUsage? {
         guard let cacheReadTokens, let cacheWriteTokens else { return nil }
         return PickyHubCacheUsage(inputTokens: inputTokens, readTokens: cacheReadTokens, writeTokens: cacheWriteTokens)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case day, provider, model, project, inputTokens, outputTokens, cacheTokens
+        case cacheReadTokens, cacheWriteTokens, owner
+    }
+}
+
+extension PickyHubUsageSample {
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            day: try container.decode(String.self, forKey: .day),
+            provider: try container.decode(String.self, forKey: .provider),
+            model: try container.decode(String.self, forKey: .model),
+            project: try container.decodeIfPresent(String.self, forKey: .project),
+            inputTokens: try container.decode(Int.self, forKey: .inputTokens),
+            outputTokens: try container.decode(Int.self, forKey: .outputTokens),
+            cacheTokens: try container.decode(Int.self, forKey: .cacheTokens),
+            cacheReadTokens: try container.decodeIfPresent(Int.self, forKey: .cacheReadTokens),
+            cacheWriteTokens: try container.decodeIfPresent(Int.self, forKey: .cacheWriteTokens),
+            owner: PickyHubUsageOwner.lenient(container, forKey: .owner)
+        )
+    }
+}
+
+/// Usage of the last 24 hours in hourly steps. The daemon computes it on every
+/// snapshot and does not store it.
+struct PickyHubHourlyUsageSample: Codable, Equatable {
+    /// Start of the UTC hour the usage fell in.
+    let hourStart: Date
+    let provider: String
+    let model: String
+    let project: String?
+    let inputTokens: Int
+    let outputTokens: Int
+    let cacheTokens: Int
+    var cacheReadTokens: Int? = nil
+    var cacheWriteTokens: Int? = nil
+    var owner: PickyHubUsageOwner? = nil
+
+    private enum CodingKeys: String, CodingKey {
+        case hourStart, provider, model, project, inputTokens, outputTokens, cacheTokens
+        case cacheReadTokens, cacheWriteTokens, owner
+    }
+}
+
+extension PickyHubHourlyUsageSample {
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            hourStart: try container.decode(Date.self, forKey: .hourStart),
+            provider: try container.decode(String.self, forKey: .provider),
+            model: try container.decode(String.self, forKey: .model),
+            project: try container.decodeIfPresent(String.self, forKey: .project),
+            inputTokens: try container.decode(Int.self, forKey: .inputTokens),
+            outputTokens: try container.decode(Int.self, forKey: .outputTokens),
+            cacheTokens: try container.decode(Int.self, forKey: .cacheTokens),
+            cacheReadTokens: try container.decodeIfPresent(Int.self, forKey: .cacheReadTokens),
+            cacheWriteTokens: try container.decodeIfPresent(Int.self, forKey: .cacheWriteTokens),
+            owner: PickyHubUsageOwner.lenient(container, forKey: .owner)
+        )
     }
 }
 
@@ -224,6 +351,8 @@ struct PickyHubStatisticsSnapshot: Codable, Equatable {
     let generatedAt: Date
     let records: [PickyHubPickleRecord]
     let usageSamples: [PickyHubUsageSample]
+    /// The last 24 hours in hourly steps. Missing from older daemons.
+    let recentUsageSamples: [PickyHubHourlyUsageSample]
     /// Present when the classifier is still catching up on some Pickles.
     let pendingClassificationCount: Int
     /// Missing from older daemons and therefore fail-closed for privacy.
@@ -233,18 +362,20 @@ struct PickyHubStatisticsSnapshot: Codable, Equatable {
         generatedAt: Date,
         records: [PickyHubPickleRecord],
         usageSamples: [PickyHubUsageSample],
+        recentUsageSamples: [PickyHubHourlyUsageSample] = [],
         pendingClassificationCount: Int,
         classificationEnabled: Bool = false
     ) {
         self.generatedAt = generatedAt
         self.records = records
         self.usageSamples = usageSamples
+        self.recentUsageSamples = recentUsageSamples
         self.pendingClassificationCount = pendingClassificationCount
         self.classificationEnabled = classificationEnabled
     }
 
     private enum CodingKeys: String, CodingKey {
-        case generatedAt, records, usageSamples, pendingClassificationCount, classificationEnabled
+        case generatedAt, records, usageSamples, recentUsageSamples, pendingClassificationCount, classificationEnabled
     }
 
     init(from decoder: Decoder) throws {
@@ -252,6 +383,7 @@ struct PickyHubStatisticsSnapshot: Codable, Equatable {
         generatedAt = try container.decode(Date.self, forKey: .generatedAt)
         records = try container.decode([PickyHubPickleRecord].self, forKey: .records)
         usageSamples = try container.decode([PickyHubUsageSample].self, forKey: .usageSamples)
+        recentUsageSamples = try container.decodeIfPresent([PickyHubHourlyUsageSample].self, forKey: .recentUsageSamples) ?? []
         pendingClassificationCount = try container.decode(Int.self, forKey: .pendingClassificationCount)
         classificationEnabled = try container.decodeIfPresent(Bool.self, forKey: .classificationEnabled) ?? false
     }
@@ -449,6 +581,19 @@ enum PickyHubStatisticsAggregator {
         )
     }
 
+    /// Usage over one of the 사용량 tab's windows. The hourly window reads the
+    /// daemon's last-24-hours list, the others the day-stamped history.
+    static func usageSummary(
+        in snapshot: PickyHubStatisticsSnapshot,
+        usagePeriod: PickyHubUsagePeriod,
+        project: String? = nil,
+        scope: PickyHubUsageScope = .all,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> PickyHubUsageSummary {
+        summarize(usageSamples(in: snapshot, usagePeriod: usagePeriod, now: now, calendar: calendar), project: project, scope: scope)
+    }
+
     /// Usage from `start` (inclusive, `nil` for all time) through `now`.
     static func usageSummary(
         in snapshot: PickyHubStatisticsSnapshot,
@@ -458,7 +603,15 @@ enum PickyHubStatisticsAggregator {
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> PickyHubUsageSummary {
-        let samples = usageSamples(in: snapshot, start: start, now: now, calendar: calendar).filter { sample in
+        summarize(usageSamples(in: snapshot, start: start, now: now, calendar: calendar), project: project, scope: scope)
+    }
+
+    private static func summarize(
+        _ windowSamples: [PickyHubUsageSample],
+        project: String?,
+        scope: PickyHubUsageScope
+    ) -> PickyHubUsageSummary {
+        let samples = windowSamples.filter { sample in
             if let project, sample.project != project { return false }
             return scope.includes(sample.owner)
         }
@@ -510,24 +663,46 @@ enum PickyHubStatisticsAggregator {
         )
     }
 
-    /// Main-agent and Pickle tokens from `start` through `now`. Samples
-    /// without an owner belong to neither side.
+    /// Tokens per owner over one of the 사용량 tab's windows. Samples without a
+    /// known owner belong to no segment.
+    static func usageOwnerSplit(
+        in snapshot: PickyHubStatisticsSnapshot,
+        usagePeriod: PickyHubUsagePeriod,
+        project: String? = nil,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> PickyHubUsageOwnerSplit {
+        ownerSplit(usageSamples(in: snapshot, usagePeriod: usagePeriod, now: now, calendar: calendar), project: project)
+    }
+
+    /// Tokens per owner from `start` through `now`.
     static func usageOwnerSplit(
         in snapshot: PickyHubStatisticsSnapshot,
         start: Date?,
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> PickyHubUsageOwnerSplit {
+        ownerSplit(usageSamples(in: snapshot, start: start, now: now, calendar: calendar), project: nil)
+    }
+
+    private static func ownerSplit(_ samples: [PickyHubUsageSample], project: String?) -> PickyHubUsageOwnerSplit {
         var split = PickyHubUsageOwnerSplit()
-        for sample in usageSamples(in: snapshot, start: start, now: now, calendar: calendar) {
-            let tokens = sample.inputTokens + sample.outputTokens + sample.cacheTokens
-            switch sample.owner {
-            case .main: split.mainTokens += tokens
-            case .pickle: split.pickleTokens += tokens
-            case nil: break
-            }
+        for sample in samples {
+            if let project, sample.project != project { continue }
+            guard let owner = sample.owner else { continue }
+            split.add(sample.inputTokens + sample.outputTokens + sample.cacheTokens, to: owner)
         }
         return split
+    }
+
+    private static func usageSamples(
+        in snapshot: PickyHubStatisticsSnapshot,
+        usagePeriod: PickyHubUsagePeriod,
+        now: Date,
+        calendar: Calendar
+    ) -> [PickyHubUsageSample] {
+        if usagePeriod.isHourly { return hourlyUsageSamples(in: snapshot, now: now) }
+        return usageSamples(in: snapshot, start: usagePeriod.startDate(now: now, calendar: calendar), now: now, calendar: calendar)
     }
 
     private static func usageSamples(
@@ -542,6 +717,62 @@ enum PickyHubStatisticsAggregator {
             if sample.day > endDay { return false }
             if let startDay, sample.day < startDay { return false }
             return true
+        }
+    }
+
+    // MARK: Hourly window
+
+    /// The 24 hours ending with the hour `now` falls in, oldest first. Hours
+    /// are UTC hours, the same buckets the daemon cuts.
+    static func hourStarts(now: Date) -> [Date] {
+        let current = hourStart(now)
+        return (0..<hourCount).reversed().map { current.addingTimeInterval(-TimeInterval($0) * 3_600) }
+    }
+
+    /// Bucket key of an hour in `PickyHubUsageDay.day`: epoch seconds of its start.
+    static func hourKey(_ date: Date) -> String {
+        String(Int(hourStart(date).timeIntervalSince1970))
+    }
+
+    static func hourDate(fromKey key: String) -> Date? {
+        Int(key).map { Date(timeIntervalSince1970: TimeInterval($0)) }
+    }
+
+    private static let hourCount = 24
+
+    private static func hourStart(_ date: Date) -> Date {
+        Date(timeIntervalSince1970: (date.timeIntervalSince1970 / 3_600).rounded(.down) * 3_600)
+    }
+
+    private static func hourlyUsageSamples(in snapshot: PickyHubStatisticsSnapshot, now: Date) -> [PickyHubUsageSample] {
+        let hours = hourStarts(now: now)
+        guard let first = hours.first, let last = hours.last else { return [] }
+        return snapshot.recentUsageSamples.compactMap { sample in
+            let hour = hourStart(sample.hourStart)
+            guard hour >= first, hour <= last else { return nil }
+            return PickyHubUsageSample(
+                day: hourKey(hour), provider: sample.provider, model: sample.model, project: sample.project,
+                inputTokens: sample.inputTokens, outputTokens: sample.outputTokens, cacheTokens: sample.cacheTokens,
+                cacheReadTokens: sample.cacheReadTokens, cacheWriteTokens: sample.cacheWriteTokens, owner: sample.owner
+            )
+        }
+    }
+
+    /// All 24 hours ending now, with zero where nothing was spent.
+    static func continuousHours(_ days: [PickyHubUsageDay], now: Date = Date()) -> [PickyHubUsageDay] {
+        let byHour = Dictionary(days.map { ($0.day, $0.totalTokens) }, uniquingKeysWith: +)
+        return hourStarts(now: now).map { hour in
+            let key = hourKey(hour)
+            return PickyHubUsageDay(day: key, totalTokens: byHour[key] ?? 0)
+        }
+    }
+
+    /// All 24 hours ending now, with `nil` where no rate was recorded.
+    static func continuousCacheHitHours(_ days: [PickyHubCacheHitDay], now: Date = Date()) -> [PickyHubCacheHitDay] {
+        let byHour = Dictionary(days.map { ($0.day, $0.hitRate) }, uniquingKeysWith: { lhs, _ in lhs })
+        return hourStarts(now: now).map { hour in
+            let key = hourKey(hour)
+            return PickyHubCacheHitDay(day: key, hitRate: byHour[key] ?? nil)
         }
     }
 

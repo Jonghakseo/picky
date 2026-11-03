@@ -8,12 +8,17 @@ import { createInterface } from "node:readline";
 import { PickyMainAgentStateSchema, type PickyAgentSession } from "../protocol.js";
 import { parseStoredSession } from "../session-store.js";
 import {
+  aggregateRecentUsageSamples,
   aggregateUsageSamples,
+  RECENT_USAGE_WINDOW_MS,
   mergeUsageSamples,
   pickleStatisticsRecord,
   projectNameForCwd,
+  type OwnedPiUsageEntry,
   type PickleClassifications,
+  type PickleRecentUsageSample,
   type PickleStatisticsRecord,
+  type PickleUsageOwner,
   type PickleUsageSample,
   type PiUsageEntry,
 } from "../domain/pickle-statistics.js";
@@ -22,15 +27,21 @@ import {
   clearHistoryClassifications,
   EMPTY_HUB_STATISTICS_HISTORY,
   mergeHubStatisticsHistory,
+  mergeOtherUsage,
   parseHubStatisticsHistory,
+  recordedOtherUsageSamples,
   type HistoryMergeResult,
   type HubStatisticsHistory,
+  type LiveOtherUsage,
 } from "./hub-statistics-history.js";
+import { memoryCleanupUsageJournalPath } from "./memory-cleanup-usage-journal.js";
 
 export interface HubStatisticsSnapshot {
   generatedAt: string;
   records: PickleStatisticsRecord[];
   usageSamples: PickleUsageSample[];
+  /** The last 24 hours by hour, computed for this snapshot and never stored. */
+  recentUsageSamples?: PickleRecentUsageSample[];
   pendingClassificationCount: number;
   /** Explicit user consent for sending bounded Pickle metadata to a model. */
   classificationEnabled: boolean;
@@ -61,6 +72,12 @@ export interface HubStatisticsServiceOptions {
   parsePiUsageJsonl?: (filePath: string) => Promise<PiUsageEntry[]>;
   /** File reads and deletions, replaceable to observe cache reads or inject unlink failures. */
   fileSystem?: HubStatisticsFileSystem;
+  /**
+   * Pi agent directories whose `cron/runs/<job>/<run>.session.jsonl` transcripts count as cron usage.
+   * Missing directories count as none. Defaults to none, so a test never reads the developer's own runs.
+   */
+  cronAgentDirs?: readonly string[];
+  now?: () => number;
 }
 
 export interface HubStatisticsFileSystem {
@@ -73,8 +90,24 @@ interface UsageSource {
   project: string;
   /** Stable tie breaker when more than one Picky record owns one transcript. */
   owner: string;
-  /** Absent for the main agent, whose usage belongs to no Pickle. */
+  kind: PickleUsageOwner;
+  /** Set for a Pickle's own transcript. */
   sessionId?: string;
+  /** A main-agent transcript from before a rollover: read for the last day only, since history keeps its totals. */
+  previousMain?: true;
+}
+
+interface LoadedUsage {
+  /** The current main-agent transcript's usage, which belongs to no Pickle. */
+  main?: { transcriptPath: string; samples: PickleUsageSample[] };
+  /** Usage of the Pickle that owns each transcript after message deduplication. */
+  samplesBySession: Map<string, PickleUsageSample[]>;
+  /** Task and cron usage by transcript path. */
+  other: { task: Map<string, PickleUsageSample[]>; cron: Map<string, PickleUsageSample[]> };
+  /** Memory cleanup usage from its journal, which is itself the permanent record. */
+  memoryCleanup: PickleUsageSample[];
+  /** Every counted entry with its owner, for the hourly view. */
+  entries: OwnedPiUsageEntry[];
 }
 
 export interface ClassificationState {
@@ -88,9 +121,14 @@ interface ClassificationSettings {
   classificationEnabled: boolean;
 }
 
+/** Usage no Pickle owns belongs to Picky itself, like the main agent's. */
+const TASK_PROJECT = "Picky";
 const EMPTY_CLASSIFICATIONS: PickleClassifications = { version: 1, entries: {} };
 const DEFAULT_CLASSIFICATION_SETTINGS: ClassificationSettings = { version: 1, classificationEnabled: false };
 const MAX_PI_USAGE_CACHE_ENTRIES = 64;
+/** Cron runs are read while their transcript changed this recently; older ones are already in history or past any view. */
+const CRON_TRANSCRIPT_WINDOW_MS = 40 * 24 * 60 * 60 * 1000;
+const CRON_TRANSCRIPT_SUFFIX = ".session.jsonl";
 const PI_USAGE_DERIVED_CACHE_VERSION = "v1";
 const PI_USAGE_DERIVED_RECORD_KEYS = new Set(["version", "sourcePath", "mtimeMs", "size", "entries"]);
 
@@ -102,6 +140,8 @@ export class HubStatisticsService implements HubStatisticsServiceLike {
   private readonly piUsageDerivedCacheDirectory: string;
   private readonly parsePiUsage: (filePath: string) => Promise<PiUsageEntry[]>;
   private readonly fileSystem: HubStatisticsFileSystem;
+  private readonly cronAgentDirs: readonly string[];
+  private readonly now: () => number;
   /** Insertion order is LRU order, with the oldest entry first. */
   private readonly piUsageCache = new Map<string, CachedPiSessionUsage>();
   private readonly piUsageReads = new Map<string, Promise<PiUsageEntry[]>>();
@@ -119,6 +159,31 @@ export class HubStatisticsService implements HubStatisticsServiceLike {
     this.piUsageDerivedCacheDirectory = join(appSupportDir, "Statistics", "pi-usage-cache", PI_USAGE_DERIVED_CACHE_VERSION);
     this.parsePiUsage = options.parsePiUsageJsonl ?? parsePiUsageJsonl;
     this.fileSystem = options.fileSystem ?? { readFile, unlink };
+    this.cronAgentDirs = [...new Set((options.cronAgentDirs ?? []).map((dir) => resolve(dir)))];
+    this.now = options.now ?? Date.now;
+  }
+
+  /**
+   * Records the usage of Task transcripts about to be deleted, so totals do not shrink with retention.
+   * Resolves once the history holds them; rejects when it could not be written.
+   */
+  async preserveTaskUsage(sessionFiles: readonly string[]): Promise<void> {
+    const live = new Map<string, PickleUsageSample[]>();
+    const seenMessageIds = new Set<string>();
+    for (const filePath of sessionFiles.map(normalizePiUsageSourcePath).sort()) {
+      const entries = (await this.readPiUsage(filePath)).filter((entry) => {
+        if (seenMessageIds.has(entry.messageId)) return false;
+        seenMessageIds.add(entry.messageId);
+        return true;
+      });
+      live.set(filePath, aggregateUsageSamples(entries, TASK_PROJECT));
+    }
+    await this.enqueueHistoryPersistence(async () => {
+      const { history, serialized } = await this.readHistory();
+      const otherUsage = mergeOtherUsage(history.otherUsage, { task: live }, this.now());
+      const next = JSON.stringify({ ...history, ...(otherUsage ? { otherUsage } : {}) });
+      if (next !== serialized) await this.writeHistory(next);
+    });
   }
 
   async snapshot(): Promise<HubStatisticsSnapshot> {
@@ -235,11 +300,12 @@ export class HubStatisticsService implements HubStatisticsServiceLike {
     classifications: PickleClassifications,
     classificationEnabled: boolean,
   ): Promise<HubStatisticsSnapshot> {
-    const usage = await this.loadUsage(sessions);
+    const nowMs = this.now();
+    const usage = await this.loadUsage(sessions, nowMs);
     const liveRecords = sessions.map((session) => (
       pickleStatisticsRecord(session, classifications.entries[session.id], { homeDir: homedir() })
     ));
-    const merged = await this.recordHistory(liveRecords, usage.samplesBySession, usage.main);
+    const merged = await this.recordHistory(liveRecords, usage.samplesBySession, usage.main, { task: usage.other.task, cron: usage.other.cron }, nowMs);
     const liveIds = new Set(liveRecords.map((record) => record.id));
     const records = [
       ...liveRecords.map((record) => merged.history.records[record.id] ?? record),
@@ -253,11 +319,15 @@ export class HubStatisticsService implements HubStatisticsServiceLike {
     const usageSamples = mergeUsageSamples([
       ...Object.values(merged.history.mainUsage ?? {}).flat().map((sample) => ({ ...sample, owner: "main" as const })),
       ...Object.values(merged.history.usage).flat().map((sample) => ({ ...sample, owner: "pickle" as const })),
+      ...recordedOtherUsageSamples(merged.history, "task").map((sample) => ({ ...sample, owner: "task" as const })),
+      ...recordedOtherUsageSamples(merged.history, "cron").map((sample) => ({ ...sample, owner: "cron" as const })),
+      ...usage.memoryCleanup.map((sample) => ({ ...sample, owner: "memoryCleanup" as const })),
     ]);
     return {
-      generatedAt: new Date().toISOString(),
+      generatedAt: new Date(nowMs).toISOString(),
       records,
       usageSamples,
+      recentUsageSamples: aggregateRecentUsageSamples(usage.entries, nowMs),
       // Only Pickles still on disk can be classified.
       pendingClassificationCount: records.filter((record) => liveIds.has(record.id) && record.category === "unclassified").length,
       classificationEnabled,
@@ -269,11 +339,13 @@ export class HubStatisticsService implements HubStatisticsServiceLike {
     liveRecords: readonly PickleStatisticsRecord[],
     usageBySession: ReadonlyMap<string, readonly PickleUsageSample[]>,
     mainUsage: { transcriptPath: string; samples: readonly PickleUsageSample[] } | undefined,
+    otherUsage: LiveOtherUsage,
+    nowMs: number,
   ): Promise<HistoryMergeResult> {
     let result: HistoryMergeResult | undefined;
     await this.enqueueHistoryPersistence(async () => {
       const { history, serialized } = await this.readHistory();
-      result = mergeHubStatisticsHistory(history, liveRecords, usageBySession, mainUsage);
+      result = mergeHubStatisticsHistory(history, liveRecords, usageBySession, mainUsage, otherUsage, nowMs);
       const next = JSON.stringify(result.history);
       if (next === serialized) return;
       try {
@@ -283,7 +355,7 @@ export class HubStatisticsService implements HubStatisticsServiceLike {
         logAgentd("hub statistics history write failed", { path: this.historyPath, error: messageOf(error) });
       }
     });
-    return result ?? mergeHubStatisticsHistory(EMPTY_HUB_STATISTICS_HISTORY, liveRecords, usageBySession, mainUsage);
+    return result ?? mergeHubStatisticsHistory(EMPTY_HUB_STATISTICS_HISTORY, liveRecords, usageBySession, mainUsage, otherUsage, nowMs);
   }
 
   private async readHistory(): Promise<{ history: HubStatisticsHistory; serialized?: string }> {
@@ -361,20 +433,24 @@ export class HubStatisticsService implements HubStatisticsServiceLike {
     }
   }
 
-  private async loadUsage(sessions: readonly PickyAgentSession[]): Promise<{
-    /** The current main-agent transcript's usage, which belongs to no Pickle. */
-    main?: { transcriptPath: string; samples: PickleUsageSample[] };
-    /** Usage of the Pickle that owns each transcript after message deduplication. */
-    samplesBySession: Map<string, PickleUsageSample[]>;
-  }> {
+  private async loadUsage(sessions: readonly PickyAgentSession[], nowMs: number): Promise<LoadedUsage> {
     const sources: UsageSource[] = sessions.flatMap((session) => session.piSessionFilePath ? [{
       filePath: normalizePiUsageSourcePath(session.piSessionFilePath),
       project: projectNameForCwd(session.cwd, homedir()),
       owner: `pickle:${session.id}`,
+      kind: "pickle" as const,
       sessionId: session.id,
     }] : []);
     const mainSessionPath = await this.readMainAgentSessionPath();
-    if (mainSessionPath) sources.push({ filePath: normalizePiUsageSourcePath(mainSessionPath), project: "Picky", owner: "main" });
+    if (mainSessionPath) sources.push({ filePath: normalizePiUsageSourcePath(mainSessionPath), project: "Picky", owner: "main", kind: "main" });
+    sources.push(
+      ...await this.previousMainSources(mainSessionPath, nowMs),
+      ...await this.taskSources(),
+      ...await this.cronSources(nowMs),
+    );
+    const journalPath = normalizePiUsageSourcePath(memoryCleanupUsageJournalPath(this.appSupportDir));
+    // Unlike a transcript, the journal is absent until the first cleanup, which is no reason to touch the cache.
+    if (await changedSince(journalPath, 0)) sources.push({ filePath: journalPath, project: TASK_PROJECT, owner: "memoryCleanup", kind: "memoryCleanup" });
 
     // First choose one deterministic owner per physical transcript. Then deduplicate
     // Pi's stable message IDs across copied fork transcripts.
@@ -384,26 +460,88 @@ export class HubStatisticsService implements HubStatisticsServiceLike {
     this.retainPiUsageSources(ownedSources);
     try {
       const seenMessageIds = new Set<string>();
-      let main: { transcriptPath: string; samples: PickleUsageSample[] } | undefined;
-      const samplesBySession = new Map<string, PickleUsageSample[]>();
+      const loaded: LoadedUsage = {
+        samplesBySession: new Map(),
+        other: { task: new Map(), cron: new Map() },
+        memoryCleanup: [],
+        entries: [],
+      };
       for (const source of ownedSources) {
         const uniqueEntries = (await this.readPiUsage(source.filePath)).filter((entry) => {
           if (seenMessageIds.has(entry.messageId)) return false;
           seenMessageIds.add(entry.messageId);
           return true;
         });
+        for (const entry of uniqueEntries) {
+          loaded.entries.push({ entry, owner: source.kind, ...(source.project ? { project: source.project } : {}) });
+        }
+        if (source.previousMain) continue;
         const sourceSamples = aggregateUsageSamples(uniqueEntries, source.project);
-        if (source.sessionId) {
-          samplesBySession.set(source.sessionId, [...(samplesBySession.get(source.sessionId) ?? []), ...sourceSamples]);
-        } else {
-          main = { transcriptPath: source.filePath, samples: sourceSamples };
+        switch (source.kind) {
+          case "pickle":
+            loaded.samplesBySession.set(source.sessionId!, [...(loaded.samplesBySession.get(source.sessionId!) ?? []), ...sourceSamples]);
+            break;
+          case "main":
+            loaded.main = { transcriptPath: source.filePath, samples: sourceSamples };
+            break;
+          case "task":
+          case "cron":
+            loaded.other[source.kind].set(source.filePath, sourceSamples);
+            break;
+          case "memoryCleanup":
+            loaded.memoryCleanup.push(...sourceSamples);
+            break;
         }
       }
       await this.pruneMissingPiUsageDerivedRecords();
-      return { ...(main ? { main } : {}), samplesBySession };
+      return loaded;
     } finally {
       this.releasePiUsageSources(ownedSources);
     }
+  }
+
+  /** Main transcripts from before a rollover, which the history knows by path, if one changed within the last day. */
+  private async previousMainSources(currentPath: string | undefined, nowMs: number): Promise<UsageSource[]> {
+    const { history } = await this.readHistory();
+    const current = currentPath ? normalizePiUsageSourcePath(currentPath) : undefined;
+    const sources: UsageSource[] = [];
+    for (const recordedPath of Object.keys(history.mainUsage ?? {})) {
+      const filePath = normalizePiUsageSourcePath(recordedPath);
+      if (filePath === current || !await changedSince(filePath, nowMs - RECENT_USAGE_WINDOW_MS)) continue;
+      sources.push({ filePath, project: "Picky", owner: "main", kind: "main", previousMain: true });
+    }
+    return sources;
+  }
+
+  /** The private transcript of each Task worker that is still on disk. */
+  private async taskSources(): Promise<UsageSource[]> {
+    const directory = join(this.appSupportDir, "main-tasks");
+    const sources: UsageSource[] = [];
+    for (const entry of await directoryEntries(directory)) {
+      if (!entry.isDirectory()) continue;
+      // A Task that never ran has no transcript yet.
+      const filePath = normalizePiUsageSourcePath(join(directory, entry.name, "session.jsonl"));
+      if (await changedSince(filePath, 0)) sources.push({ filePath, project: TASK_PROJECT, owner: `task:${entry.name}`, kind: "task" });
+    }
+    return sources;
+  }
+
+  /** Cron run transcripts changed recently, under each configured agent directory. */
+  private async cronSources(nowMs: number): Promise<UsageSource[]> {
+    const sources: UsageSource[] = [];
+    for (const agentDir of this.cronAgentDirs) {
+      const runsDir = join(agentDir, "cron", "runs");
+      for (const job of await directoryEntries(runsDir)) {
+        if (!job.isDirectory()) continue;
+        for (const run of await directoryEntries(join(runsDir, job.name))) {
+          if (!run.isFile() || !run.name.endsWith(CRON_TRANSCRIPT_SUFFIX)) continue;
+          const filePath = normalizePiUsageSourcePath(join(runsDir, job.name, run.name));
+          if (!await changedSince(filePath, nowMs - CRON_TRANSCRIPT_WINDOW_MS)) continue;
+          sources.push({ filePath, project: TASK_PROJECT, owner: `cron:${job.name}`, kind: "cron" });
+        }
+      }
+    }
+    return sources;
   }
 
   private async readMainAgentSessionPath(): Promise<string | undefined> {
@@ -620,6 +758,25 @@ function piUsageEntry(value: unknown): PiUsageEntry | undefined {
     cacheReadTokens: numberValue(usage.cacheRead),
     cacheWriteTokens: numberValue(usage.cacheWrite),
   };
+}
+
+async function directoryEntries(directory: string): Promise<Dirent<string>[]> {
+  try {
+    return await readdir(directory, { withFileTypes: true, encoding: "utf8" });
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    // A missing or unreadable folder just means that owner has no usage to show.
+    if (code !== "ENOENT" && code !== "ENOTDIR") logAgentd("hub statistics folder skipped", { path: directory, error: messageOf(error) });
+    return [];
+  }
+}
+
+async function changedSince(filePath: string, sinceMs: number): Promise<boolean> {
+  try {
+    return (await stat(filePath)).mtimeMs >= sinceMs;
+  } catch {
+    return false;
+  }
 }
 
 function compareUsageSources(lhs: UsageSource, rhs: UsageSource): number {

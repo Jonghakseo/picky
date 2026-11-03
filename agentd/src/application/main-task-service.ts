@@ -60,6 +60,11 @@ export interface MainTaskServiceDependencies {
   log(message: string, fields?: Record<string, string | number | boolean | undefined>): void;
   /** Follows the "Delete archived Pickles automatically" setting. Defaults to keeping everything. */
   purgeSettledTasks?: boolean;
+  /**
+   * Awaited with the transcripts of the Tasks about to be purged, before their folders go, so their token usage
+   * can be recorded elsewhere. A rejection keeps the Tasks until the next start.
+   */
+  preservePurgedUsage?(sessionFiles: readonly string[]): Promise<void>;
   now?: () => number;
 }
 
@@ -166,7 +171,22 @@ export class MainTaskService {
       if (decision.fromTaskId) referenced.add(decision.fromTaskId);
       if (decision.taskId) referenced.add(decision.taskId);
     }
-    const removed = this.manager.purge((record) => !referenced.has(record.id) && shouldPurgeSettledTask(record, now));
+    const shouldPurge = (record: Readonly<TaskRecord>) => !referenced.has(record.id) && shouldPurgeSettledTask(record, now);
+    const preserve = this.deps.preservePurgedUsage;
+    if (!preserve) {
+      this.purgeWhere(shouldPurge);
+      return;
+    }
+    const doomed = this.manager.list().filter(shouldPurge).map((record) => record.sessionFile);
+    if (doomed.length === 0) return;
+    void preserve(doomed).then(
+      () => { if (!this.closed) this.purgeWhere(shouldPurge); },
+      (error: unknown) => this.deps.log("settled main tasks kept, usage not recorded", { error: error instanceof Error ? error.message : String(error) }),
+    );
+  }
+
+  private purgeWhere(shouldPurge: (record: Readonly<TaskRecord>) => boolean): void {
+    const removed = this.manager.purge(shouldPurge);
     if (removed.length > 0) {
       this.deps.log("settled main tasks purged", { count: removed.length, retentionDays: SETTLED_TASK_RETENTION_DAYS });
     }

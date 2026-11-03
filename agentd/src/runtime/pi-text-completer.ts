@@ -19,8 +19,21 @@ export interface PiTextCompleterOptions {
    * default model: Picky's model settings are its own. The function may throw to explain why no model is chosen.
    */
   modelSelection?: "lowCost" | (() => TextCompletionModelChoice);
+  /** Called with the tokens each model reply spent, including a reply that failed or was cut off. Must not throw. */
+  onUsage?: (usage: TextCompletionUsage) => void;
   /** Upper bound on `maxTokens`. Defaults to the classification budget. `"model"` sets no bound of Picky's own: the model's maximum. */
   maxTokensCap?: number | "model";
+}
+
+/** What one model reply spent. */
+export interface TextCompletionUsage {
+  provider: string;
+  model: string;
+  timestamp: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
 }
 
 interface LowCostModel {
@@ -53,6 +66,8 @@ interface CompletionInput {
   /** Model turns allowed with `helpers`; after them the helpers refuse and ask for `tool`. Default 8. */
   maxTurns?: number;
 }
+
+interface ReplyUsage { input?: number; output?: number; cacheRead?: number; cacheWrite?: number }
 
 const DEFAULT_MAX_TURNS = 8;
 /** Turns past `maxTurns` the model gets to call `tool` before the run is stopped. */
@@ -121,6 +136,7 @@ export class PiTextCompleter implements RuntimeTextCompleter {
       messages: [{ role: "user", content: [{ type: "text", text: input.prompt }], timestamp: Date.now() }],
       ...(input.tool ? { tools: [strictTool(input.tool)] } : {}),
     }, { maxTokens, signal: input.signal, ...(reasoning ? { reasoning } : {}), ...(input.tool ? { toolChoice: "auto" as const } : {}) });
+    this.reportUsage(model, response.usage);
     const reply = readReply(response, input.tool?.name);
     // These calls open no session, so the session stream timing log never sees them. Record the outcome (no text).
     logAgentd("pi text completion", {
@@ -192,6 +208,7 @@ export class PiTextCompleter implements RuntimeTextCompleter {
       if (event.type !== "turn_end") return;
       turns += 1;
       const message = event.message as { role?: string; stopReason?: string; errorMessage?: string };
+      if (message.role === "assistant") this.reportUsage(model, (message as { usage?: ReplyUsage }).usage);
       if (message.role === "assistant") lastStop = { stopReason: message.stopReason ?? "", errorMessage: message.errorMessage };
       if (submitted === undefined && turns > maxTurns + SUBMIT_GRACE_TURNS) void session.abort();
     });
@@ -211,6 +228,23 @@ export class PiTextCompleter implements RuntimeTextCompleter {
     });
     if (submitted !== undefined) return submitted;
     throw unsubmittedError({ aborted: input.signal?.aborted === true, overTurns: turns > maxTurns + SUBMIT_GRACE_TURNS, lastStop, label, maxTokens: model.maxTokens, maxTurns, toolName: tool.name });
+  }
+
+  private reportUsage(model: { provider: string; id: string }, usage: ReplyUsage | undefined): void {
+    if (!this.options.onUsage || !usage) return;
+    try {
+      this.options.onUsage({
+        provider: model.provider,
+        model: model.id,
+        timestamp: Date.now(),
+        inputTokens: usage.input ?? 0,
+        outputTokens: usage.output ?? 0,
+        cacheReadTokens: usage.cacheRead ?? 0,
+        cacheWriteTokens: usage.cacheWrite ?? 0,
+      });
+    } catch (error) {
+      logAgentd("pi text completion usage callback failed", { error: error instanceof Error ? error.message : String(error) });
+    }
   }
 
   private async resolveModel(services: AgentSessionServices) {

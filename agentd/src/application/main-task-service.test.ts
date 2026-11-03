@@ -616,11 +616,11 @@ describe("settled Task retention", () => {
     writeFileSync(path.join(root, "decisions.json"), JSON.stringify(decisions));
   }
 
-  function open(root: string, purgeSettledTasks: boolean, at = now) {
+  function open(root: string, purgeSettledTasks: boolean, at = now, extra: Partial<MainTaskServiceDependencies> = {}) {
     const service = new MainTaskService({
       directory: root, maxConcurrency: 4, createWorker: (o, e) => new FakeWorker(o, e), evaluate: async () => choice,
       createPickle: async () => ({ sessionId: "p" }), defaultCwd: () => defaultFolder, log: () => {},
-      purgeSettledTasks, now: () => at,
+      purgeSettledTasks, now: () => at, ...extra,
     });
     services.push(service);
     return service;
@@ -648,6 +648,39 @@ describe("settled Task retention", () => {
     expect(existsSync(path.join(root, id(1)))).toBe(false);
     expect(existsSync(path.join(root, id(4)))).toBe(false);
     expect(existsSync(path.join(root, id(2), "session.jsonl"))).toBe(true);
+  });
+
+  it("hands the transcripts of Tasks it is about to purge to the usage recorder first, and purges once it resolves", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "main-task-retention-"));
+    roots.push(root);
+    seed(root, [
+      { id: id(1), status: "completed", updatedAt: old, completionDelivered: true },
+      { id: id(2), status: "completed", updatedAt: recent, completionDelivered: true },
+    ]);
+    let seenWhileFolderExisted: boolean | undefined;
+    const preservePurgedUsage = vi.fn(async (files: readonly string[]) => {
+      seenWhileFolderExisted = files.every((file) => existsSync(file));
+    });
+
+    const service = open(root, true, now, { preservePurgedUsage });
+
+    expect(preservePurgedUsage).toHaveBeenCalledWith([path.join(root, id(1), "session.jsonl")]);
+    await vi.waitFor(() => expect(existsSync(path.join(root, id(1)))).toBe(false));
+    expect(seenWhileFolderExisted).toBe(true);
+    expect(service.listTasks().map((task) => task.id)).toEqual([id(2)]);
+  });
+
+  it("keeps Tasks whose usage could not be recorded until the next start", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "main-task-retention-"));
+    roots.push(root);
+    seed(root, [{ id: id(1), status: "completed", updatedAt: old, completionDelivered: true }]);
+    const log = vi.fn();
+
+    const service = open(root, true, now, { preservePurgedUsage: async () => { throw new Error("disk full"); }, log });
+
+    await vi.waitFor(() => expect(log).toHaveBeenCalledWith("settled main tasks kept, usage not recorded", { error: "disk full" }));
+    expect(service.listTasks().map((task) => task.id)).toEqual([id(1)]);
+    expect(existsSync(path.join(root, id(1), "session.jsonl"))).toBe(true);
   });
 
   it("keeps a Task whose stop never confirmed, even when its last update is older than the retention window", () => {

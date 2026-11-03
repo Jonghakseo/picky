@@ -21103,13 +21103,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No AI usage was recorded in the last 30 days. Recorded usage from Picky tasks appears here when available."
+            "value": "No AI usage was recorded in this period. Recorded usage from Picky tasks appears here when available."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "최근 30일 동안 기록된 AI 사용량이 없어요. Picky 작업에서 기록된 사용량이 생기면 이곳에 표시돼요."
+            "value": "이 기간에는 기록된 AI 사용량이 없어요. Picky 작업에서 기록된 사용량이 생기면 이곳에 표시돼요."
           }
         }
       }
@@ -21334,22 +21334,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "전체"
-          }
-        }
-      }
-    },
-    "hub.stats.usage.scope.main": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Main agent"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "메인 에이전트"
           }
         }
       }
@@ -57307,6 +57291,198 @@
         }
       },
       "comment" : "Example request shown as text on the empty inbox. Not a button."
+    },
+    "hub.stats.usage.period.day": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "24 hours"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "24시간"
+          }
+        }
+      }
+    },
+    "hub.stats.usage.period.week": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7 days"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7일"
+          }
+        }
+      }
+    },
+    "hub.stats.usage.period.month": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 days"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30일"
+          }
+        }
+      }
+    },
+    "hub.stats.usage.period.accessibility": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usage period"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사용량 기간"
+          }
+        }
+      }
+    },
+    "hub.stats.usage.recent.title.day": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last 24 hours"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최근 24시간 사용량"
+          }
+        }
+      }
+    },
+    "hub.stats.usage.recent.title.week": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last 7 days"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최근 7일 사용량"
+          }
+        }
+      }
+    },
+    "hub.stats.usage.chart.title.hour": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usage by hour"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시간별 사용량"
+          }
+        }
+      }
+    },
+    "hub.stats.usage.chart.accessibility.hour": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI usage by hour"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시간별 AI 사용량"
+          }
+        }
+      }
+    },
+    "hub.stats.usage.scope.task": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Background tasks"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "백그라운드 작업"
+          }
+        }
+      }
+    },
+    "hub.stats.usage.scope.cron": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scheduled jobs"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예약 작업"
+          }
+        }
+      }
+    },
+    "hub.stats.usage.scope.memoryCleanup": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory cleanup"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모리 정리"
+          }
+        }
+      }
+    },
+    "hub.stats.usage.cacheHitChart.title.hour": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cache hit rate by hour"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시간별 캐시 적중률"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

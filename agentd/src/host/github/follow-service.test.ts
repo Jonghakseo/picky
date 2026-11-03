@@ -181,6 +181,38 @@ describe("linking a Pickle to its pull request", () => {
     expect(h.store.listFollowed()).toEqual([]);
   });
 
+  it("links at once when a client's PR badge finds the PR its last round missed, and asks GitHub only once for it", async () => {
+    h.session("s1", "feature");
+    h.service.trackSessions(h.client, ["s1"]);
+    await h.service.pass();
+    expect(h.lookups).toEqual(["feature"]);
+    // The Pickle opens its PR right after: the next round would not ask about this branch for minutes.
+    h.github.add(fakePr({ repo: REPO, number: 812, branch: "feature" }));
+    await h.after(10_000);
+    expect(h.summary("s1")).toBeUndefined();
+    h.service.pullRequestSeen("/work/s1", "feature", REF);
+    await h.after(1_000);
+    expect(h.summary("s1")).toMatchObject({ repo: REPO, number: 812, state: "open" });
+    // The badge keeps asking; the PR is followed now, so nothing is looked up again.
+    h.service.pullRequestSeen("/work/s1", "feature", REF);
+    await h.after(1_000);
+    expect(h.lookups).toEqual(["feature", "feature"]);
+  });
+
+  it("does not look again for a badge's PR the user unlinked or in another Pickle's folder", async () => {
+    h.session("s1", "feature");
+    h.session("s2", "other");
+    h.service.trackSessions(h.client, ["s1", "s2"]);
+    await h.service.pass();
+    h.github.add(fakePr({ repo: REPO, number: 812, branch: "feature" }));
+    h.store.addUnlinked({ sessionId: "s1", ...REF, unlinkedAtMs: h.nowMs });
+    h.service.pullRequestSeen("/work/s1", "feature", REF);
+    h.service.pullRequestSeen("/work/elsewhere", "feature", REF);
+    await h.after(1_000);
+    expect(h.lookups).toEqual(["feature", "other"]);
+    expect(h.store.listFollowed()).toEqual([]);
+  });
+
   it("does not link a PR the user unlinked, one that is followed by another Pickle, or a merged one", async () => {
     h.github.add(fakePr({ repo: REPO, number: 812, branch: "feature" }));
     h.github.add(fakePr({ repo: REPO, number: 5, branch: "old", state: "MERGED" }));

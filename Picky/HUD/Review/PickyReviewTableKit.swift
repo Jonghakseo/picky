@@ -1095,6 +1095,21 @@ extension NSTableView {
         CATransaction.commit()
     }
 
+    /// Gives `rows` their new heights at once. A view-based table animates
+    /// `noteHeightOfRows` by default, and a cell reloaded mid-animation already
+    /// has its new height, so the row view's shrink is applied to it a second
+    /// time and it ends up with none: its code disappears until a scroll
+    /// rebuilds the row. Apple's documented way to turn the animation off is a
+    /// zero-duration animation context.
+    func pickyReviewNoteHeightsChanged(_ rows: IndexSet) {
+        guard !rows.isEmpty else { return }
+        NSAnimationContext.beginGrouping()
+        NSAnimationContext.current.duration = 0
+        NSAnimationContext.current.allowsImplicitAnimation = false
+        noteHeightOfRows(withIndexesChanged: rows)
+        NSAnimationContext.endGrouping()
+    }
+
     func pickyReviewReuse<Cell: NSView>(_ identifier: String, make: () -> Cell) -> Cell {
         let id = NSUserInterfaceItemIdentifier(identifier)
         if let view = makeView(withIdentifier: id, owner: nil) as? Cell { return view }

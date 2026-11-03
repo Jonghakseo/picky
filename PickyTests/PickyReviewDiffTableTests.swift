@@ -531,6 +531,118 @@ struct PickyReviewDiffTableTests {
         #expect(word.hasPrefix("w") && number > 5 && number < 60, "a word from the second visual line, not w1")
     }
 
+    // MARK: Wrapped lines when a viewer opens
+
+    /// Lines of every length: some wrap at a narrow width, some never do.
+    private static let mixedLengthLines = [
+        "import { useIsomorphicLayoutEffect } from '@orbitlab/hooks';",
+        "import { PopConfirm } from '@orbitlab/ui';",
+        "",
+        "type Props = {",
+        "  locale?: RouterLanguage;",
+        "};",
+        "    }",
+        "  }, [locale]);",
+        "  return null;",
+    ]
+
+    private static func wrappingStore(layout: PickyReviewDiffLayout) -> PickyReviewStore {
+        let lines = mixedLengthLines.enumerated().map {
+            PickyReviewDiffLine(kind: .context, oldNumber: $0.offset + 1, newNumber: $0.offset + 1, text: $0.element)
+        }
+        let file = PickyReviewFileDiff(path: "web/Layer.tsx", status: .modified, hunks: [
+            PickyReviewHunk(header: "@@ -1,9 +1,9 @@", lines: lines),
+        ])
+        var preference = PickyReviewLayoutPreference(load: { layout }, save: { _ in })
+        preference.loadWrapsLines = { true }
+        return PickyReviewStore(
+            context: PickyReviewSessionContext(sessionID: "pickle", title: "Pickle", cwd: "/repo", isRunning: { false }, send: { _ in }),
+            loader: SingleDiffLoader(files: [file], fileLines: mixedLengthLines),
+            layoutPreference: preference
+        )
+    }
+
+    /// Every code row on screen fills its row and shows its text.
+    private static func expectCodeRowsDrawn(
+        _ table: NSTableView,
+        in window: NSWindow,
+        textX: CGFloat,
+        lineText: (Int) -> String?
+    ) throws {
+        window.displayIfNeeded()
+        let pixels = try ViewerPixels(window)
+        var checked = 0
+        for row in 0..<table.numberOfRows {
+            guard let text = lineText(row) else { continue }
+            let rect = table.rect(ofRow: row)
+            let cell = try #require(table.view(atColumn: 0, row: row, makeIfNecessary: false), "row \(row) is on screen")
+            #expect(cell.frame.height == rect.height, "the cell for \"\(text)\" fills its row: \(cell.frame.height) of \(rect.height)")
+            guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
+            let onWindow = table.convert(rect, to: nil)
+            let code = NSRect(x: onWindow.minX + textX, y: onWindow.minY + 2, width: 200, height: onWindow.height - 4)
+            #expect(pixels.hasInk(code), "\"\(text)\" is drawn")
+            checked += 1
+        }
+        #expect(checked == mixedLengthLines.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count)
+    }
+
+    /// The reported bug: with wrapping on, the first pass broke lines while the
+    /// viewer had no width yet, and the animated re-measure at the real width
+    /// left every line whose height changed in a cell with no height. Only
+    /// short lines showed until a scroll rebuilt the rows.
+    @Test(arguments: PickyReviewDiffLayout.allCases)
+    func wrappedDiffLinesShowTheirCodeWhenTheWindowOpens(layout: PickyReviewDiffLayout) async throws {
+        let store = Self.wrappingStore(layout: layout)
+        let (host, window) = Self.openWindow(store)
+        defer { window.close() }
+        await store.open(.changes(.uncommitted)).value
+        try await Self.settle(host)
+        let table = try #require(Self.descendants(of: host, as: PickyReviewLineTableView.self).first)
+        try Self.expectCodeRowsDrawn(table, in: window, textX: layout == .split ? PickyReviewSplitGutter.textX : PickyReviewDiffGutter.textX) { row in
+            switch store.diffRows[row] {
+            case .line(let ref): store.diffFiles[ref.file].hunks[ref.hunk].lines[ref.line].text
+            case .splitLine(let ref): ref.left.map { store.diffFiles[ref.file].hunks[ref.hunk].lines[$0].text }
+            default: nil
+            }
+        }
+    }
+
+    /// Narrowing the sidebar widens the viewer: wrapped lines take fewer visual
+    /// lines and their rows shrink, the same re-measure as the first open.
+    @Test func wrappedDiffLinesStayDrawnWhenTheViewerWidens() async throws {
+        let store = Self.wrappingStore(layout: .unified)
+        store.setSidebarWidth(PickyReviewSidebarWidthPolicy.maximumWidth)
+        let (host, window) = Self.openWindow(store)
+        defer { window.close() }
+        await store.open(.changes(.uncommitted)).value
+        try await Self.settle(host)
+        let table = try #require(Self.descendants(of: host, as: PickyReviewLineTableView.self).first)
+        let longRow = try #require(Self.lineRows(store).first)
+        #expect(table.rect(ofRow: longRow).height > PickyReviewMetrics.lineHeight, "the long import wraps in the narrow viewer")
+
+        store.setSidebarWidth(PickyReviewSidebarWidthPolicy.minimumWidth)
+        try await Self.settle(host)
+        #expect(table.rect(ofRow: longRow).height == PickyReviewMetrics.lineHeight, "the long import fits once the viewer widens")
+        try Self.expectCodeRowsDrawn(table, in: window, textX: PickyReviewDiffGutter.textX) { row in
+            guard case .line(let ref) = store.diffRows[row] else { return nil }
+            return store.diffFiles[ref.file].hunks[ref.hunk].lines[ref.line].text
+        }
+    }
+
+    @Test func wrappedFileLinesShowTheirCodeWhenTheFileOpens() async throws {
+        let store = Self.wrappingStore(layout: .unified)
+        let (host, window) = Self.openWindow(store)
+        defer { window.close() }
+        await store.open(.changes(.uncommitted)).value
+        store.openFile(path: "web/Layer.tsx", line: nil)
+        try await Self.settle(host)
+        let table = try #require(Self.descendants(of: host, as: PickyReviewLineTableView.self).first)
+        try Self.expectCodeRowsDrawn(table, in: window, textX: PickyReviewFileGutter.textX) { row in
+            guard case .line(let number) = store.fileRows[row] else { return nil }
+            return Self.mixedLengthLines[number - 1]
+        }
+    }
+
     @Test func aDoubleClickSelectsAWord() async throws {
         let (store, table, window) = try await Self.selectionViewer(layout: .unified)
         defer { window.close() }

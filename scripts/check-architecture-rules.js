@@ -1633,6 +1633,37 @@ function checkCursorRectBoundary() {
   }
 }
 
+// A view-based NSTableView animates noteHeightOfRows. A cell reloaded during
+// that animation already has its new height, and the row view's shrink is
+// applied to it again, leaving it with none: with wrapped lines the review
+// window opened showing only its short lines until a scroll (2026-11). The
+// table kit's helper turns the animation off and is the only caller.
+const rowHeightNoteOwner = "Picky/HUD/Review/PickyReviewTableKit.swift";
+
+function hasRowHeightNote(source) {
+  return /\bnoteHeightOfRows\s*\(/.test(stripSwiftCommentsAndStrings(source));
+}
+
+function checkRowHeightNoteBoundary() {
+  for (const file of walk("Picky", (candidate) => candidate.endsWith(".swift"))) {
+    if (rel(file) === rowHeightNoteOwner) continue;
+    if (hasRowHeightNote(fs.readFileSync(file, "utf8"))) {
+      addError(
+        `${rel(file)}: noteHeightOfRows animates, and a row reloaded mid-animation ends up with a zero-height cell; ` +
+          `call pickyReviewNoteHeightsChanged (see ${rowHeightNoteOwner}).`,
+      );
+    }
+  }
+  const blocked = [
+    "tableView.noteHeightOfRows(withIndexesChanged: rows)",
+    "self.tableView.noteHeightOfRows (withIndexesChanged: IndexSet(integer: row))",
+  ];
+  const allowed = ["// noteHeightOfRows(withIndexesChanged:)", 'Text("noteHeightOfRows(")', "tableView.pickyReviewNoteHeightsChanged(rows)"];
+  if (blocked.some((sample) => !hasRowHeightNote(sample)) || allowed.some(hasRowHeightNote)) {
+    addError("row height note boundary self-test failed.");
+  }
+}
+
 // Vision OCR reads the same offscreen render differently from run to run
 // ("Read this first" became "Read this tirst" and blocked a release in
 // 2026-10), so a test that asserts on recognized text is not deterministic.
@@ -1766,6 +1797,11 @@ function main() {
     finish();
     return;
   }
+  if (process.argv.includes("--self-test=row-height-note")) {
+    checkRowHeightNoteBoundary();
+    finish();
+    return;
+  }
   if (process.argv.includes("--self-test=app-storage")) {
     checkAppStorageBoundary();
     finish();
@@ -1819,6 +1855,7 @@ function main() {
     checkRepeatForeverBoundary();
     checkAppRunsNoGit();
     checkCursorRectBoundary();
+    checkRowHeightNoteBoundary();
     checkTestTextRecognitionBoundary();
     checkGlobalPointerMonitorBoundary();
     checkFileSizeRatchet();

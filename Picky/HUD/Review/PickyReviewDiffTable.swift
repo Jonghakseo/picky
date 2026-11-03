@@ -695,7 +695,7 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
         updateColumnWidth()
         // Wrapped lines break again at the new width.
         if snapshot.wrapsLines, wrapWidth != wrapCacheWidth {
-            tableView.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<snapshot.rows.count))
+            tableView.pickyReviewNoteHeightsChanged(IndexSet(integersIn: 0..<snapshot.rows.count))
             let visible = tableView.rows(in: tableView.visibleRect)
             if visible.length > 0 {
                 tableView.reloadData(forRowIndexes: IndexSet(integersIn: visible.location..<NSMaxRange(visible)), columnIndexes: IndexSet(integer: 0))
@@ -708,7 +708,7 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
             default: return false
             }
         })
-        if !commentRows.isEmpty { tableView.noteHeightOfRows(withIndexesChanged: commentRows) }
+        if !commentRows.isEmpty { tableView.pickyReviewNoteHeightsChanged(commentRows) }
     }
 
     @objc private func clipBoundsChanged() {
@@ -1249,7 +1249,7 @@ final class PickyReviewDiffTableController: NSObject, NSTableViewDataSource, NST
         DispatchQueue.main.async { [weak self] in
             guard let self, let file = self.snapshot.files.firstIndex(where: { $0.path == path }),
                   let row = self.snapshot.rows.firstIndex(of: .markdownPreview(file: file)) else { return }
-            self.tableView.noteHeightOfRows(withIndexesChanged: IndexSet(integer: row))
+            self.tableView.pickyReviewNoteHeightsChanged(IndexSet(integer: row))
         }
     }
 

@@ -341,7 +341,7 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
         updateColumnWidth()
         // Wrapped lines break again at the new width.
         if snapshot.wrapsLines, wrapWidth != wrapCacheWidth {
-            tableView.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<snapshot.rows.count))
+            tableView.pickyReviewNoteHeightsChanged(IndexSet(integersIn: 0..<snapshot.rows.count))
             let visible = tableView.rows(in: tableView.visibleRect)
             if visible.length > 0 {
                 tableView.reloadData(forRowIndexes: IndexSet(integersIn: visible.location..<NSMaxRange(visible)), columnIndexes: IndexSet(integer: 0))
@@ -352,7 +352,7 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
             if case .comment = snapshot.rows[$0] { return true }
             return false
         })
-        if !commentRows.isEmpty { tableView.noteHeightOfRows(withIndexesChanged: commentRows) }
+        if !commentRows.isEmpty { tableView.pickyReviewNoteHeightsChanged(commentRows) }
     }
 
     @objc private func clipBoundsChanged() {

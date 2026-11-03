@@ -865,21 +865,28 @@ export class GithubFollowService {
     }
     if (this.unreadable.has(key)) return undefined;
     this.popovers.set(key, this.now() + POPOVER_HINT_MS);
-    await this.readBatches([record], "user", cadenceFor(this.deps.queue.throttle().mode));
-    this.flush();
-    // The read just found that this account cannot see it: the summary says so, and there are no threads to list.
-    if (this.unreadable.has(key)) return undefined;
     const split = splitRepo(record.repo);
     if (!split) throw new GithubConnectorError("githubInvalid", "The repository name is not valid.");
+    // The queue sends one request at a time, so the popover's own list goes first: the threads and CI jobs arrive after one round
+    // trip, and the summary read queued right behind it refreshes the chip without holding the list back.
+    const detailRead = this.deps.queue.graphql(DETAIL_QUERY, { owner: split.owner, name: split.name, number: record.number }, { priority: "user", key: `detail:${key}` });
+    const statusRead = this.readBatches([record], "user", cadenceFor(this.deps.queue.throttle().mode))
+      .then(() => this.flush())
+      .catch(() => undefined);
     let read: GraphqlRead;
     try {
-      read = await this.deps.queue.graphql(DETAIL_QUERY, { owner: split.owner, name: split.name, number: record.number }, { priority: "user", key: `detail:${key}` });
+      read = await detailRead;
     } catch (error) {
       throw new GithubConnectorError("githubUnavailable", message(error));
     }
     const known = this.statuses.get(key)?.status;
     const detail = read.data === undefined ? undefined : parseDetail(read.data, record, known ? { unresolvedTotal: known.threads.unresolved, threadsTotal: known.threads.total } : undefined);
-    if (!detail) throw new GithubConnectorError("githubNotFound", read.errors?.[0]?.message ?? "GitHub did not return this pull request.");
+    if (!detail) {
+      // No pull request in the answer: the summary read decides whether this account just cannot see it (no threads to list then).
+      await statusRead;
+      if (this.unreadable.has(key)) return undefined;
+      throw new GithubConnectorError("githubNotFound", read.errors?.[0]?.message ?? "GitHub did not return this pull request.");
+    }
     return detailReply(sessionId, detail, this.now());
   }
 

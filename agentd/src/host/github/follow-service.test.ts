@@ -833,9 +833,19 @@ describe("reading", () => {
     await expect(h.service.detail("s1", { repo: REPO, number: 1 }, true)).rejects.toMatchObject({ code: "githubNotFound" });
   });
 
+  it("reads the popover's list before refreshing the summary, so the threads do not wait for it", async () => {
+    await h.linked();
+    const before = h.github.graphqlQueries.length;
+    await h.service.detail("s1", REF, true);
+    await h.after(0);
+    const sent = h.github.graphqlQueries.slice(before).map((query) => (query.includes("PrDetail") ? "detail" : query.includes("PrStatus") ? "status" : "other"));
+    expect(sent.slice(0, 2)).toEqual(["detail", "status"]);
+  });
+
   it("reads a PR whose popover is open every 30 seconds until it closes", async () => {
     await h.linked();
     await h.service.detail("s1", REF, true);
+    await h.after(0); // the summary read that opening queued behind the list
     const reads = (): number => h.github.graphqlQueries.filter((query) => query.includes("PrStatus")).length;
     const opened = reads();
     await h.after(31_000);

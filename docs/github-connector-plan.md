@@ -176,12 +176,23 @@ gh auth login --web --hostname github.com --git-protocol https --skip-ssh-key
 **칩**
 
 - 번호(`#812`)를 PR 상태 색(`DS.Integration.GitHub`)으로 쓴다. 상태 글자는 열림일 때 빼고, 초안·병합됨·닫힘일 때만 붙인다.
-- 열림과 초안이면 번호 뒤에 리뷰 아이콘과 CI 표시를 붙인다. 리뷰는 승인됨(원 안 ✓), 변경 요청(되돌림), 리뷰 대기(눈)다. CI는 통과(✓), 실패(엑스), 진행 중(점선 원)과 "CI" 글자다. 색만으로 구분하지 않도록 아이콘 모양이 다르다. 각 아이콘의 도움말과 접근성 라벨은 "승인됨", "CI 실패"처럼 글로 쓴다.
+- 열림과 초안이면 번호 뒤에 리뷰 판정과 CI 표시를 붙인다. 리뷰는 승인됨(원 안 ✓)과 변경 요청(되돌림)만 그린다. 리뷰 대기는 열린 PR이 늘 거치는 상태라 아무것도 그리지 않는다(2026-11 정리 전에는 눈 아이콘이었다). CI는 통과(✓), 실패(엑스), 진행 중(점선 원) 아이콘만 쓰고 "CI" 글자는 붙이지 않는다. 승인됨이고 CI도 통과면 ✓ 하나만 남긴다. 색만으로 구분하지 않도록 아이콘 모양이 다르다. 접근성 라벨은 "리뷰 대기", "CI 실패"처럼 그리지 않은 상태까지 글로 쓴다.
 - 해결 안 된 리뷰 대화가 있으면 리뷰 아이콘 뒤에 말풍선과 수를 붙인다(`3`). 0이면 붙이지 않는다. 승인됐어도 남은 대화가 있으면 보인다.
 - 사용자가 아직 확인하지 않은 사람의 리뷰, 코멘트, CI 실패가 있으면 칩 오른쪽 위에 파란 점을 찍는다. 자동관리 여부와 상관없다. 통합 카드에서 지켜보기를 끄면 찍지 않는다. 팝오버를 열면 그때 있던 활동은 본 것으로 치고 점을 끈다(앱 메모리에만 두는 표시라 Host의 활동과 팝오버의 맡기기 상자는 그대로 남는다). 그 뒤 새 활동이 오면 다시 찍는다. 독의 Pickle 행에는 찍지 않는다(2026-11, 독 아이콘의 점이 읽음·주의 점과 겹쳐 혼란스럽다는 피드백).
 - 병합됨·닫힘이면 리뷰와 CI를 빼고 결과만 남긴다.
 
 **팝오버** (칩을 누르면 연다. GitHub로 바로 가지 않는다)
+
+2026-11에 배치를 정리했다(시안: `.agents/skills/picky-swift-ui-mockup/references/github-connector/GitHubPullRequestPopoverCleanupMockup.swift`). 예전에는 아래 구역이 모두 같은 무게로 펼쳐져 있었고, 무엇을 해야 하는지(병합 상태)가 맨 아래에 있었다. 지금 순서는 이렇다.
+
+1. 머리: 번호, 제목, `저장소 · 브랜치 → 기준 브랜치`. 상태 글자는 열림일 때 뺀다(번호 색이 말한다).
+2. 상태 줄: 병합 가능 여부 한 문장과 그 상태의 버튼 하나(병합, 브랜치 최신화, 자동 병합 켜기, 자동 병합 끄기). 병합할 수 없으면 꺼진 병합 버튼을 그리지 않는다. 자동 병합 설명은 버튼 도움말로 옮겼다. 확인 상자, 실패, 진행 중 표시는 이 줄 바로 아래에 뜬다.
+3. 새 활동 상자(아래 설명).
+4. 체크리스트: 리뷰, 해결 안 된 대화, CI가 한 상자 안의 한 줄짜리 행이다. 행을 누르면 목록이 열린다. 누군가 고쳐야 하는 행(해결 안 된 대화, 실패한 CI)만 처음부터 열려 있다. 리뷰 행은 판정이 이미 줄에 있어서 닫혀 있고, "다시 요청"은 열면 보인다.
+5. 자동관리 한 줄: 스위치와, 켜져 있으면 대응 방식 이름(덧붙일 말이 있으면 그 뒤에). 대응 방식과 덧붙일 말은 설정 버튼을 눌러야 열린다. 일시정지, 지켜보기 꺼짐, 저장 실패는 접혀 있어도 보인다.
+6. 끝: "GitHub에서 열기", 마지막 확인 시각, ⋯ 메뉴("PR과의 연결 끊기").
+
+각 부분의 내용은 다음과 같다.
 
 - 머리: 번호, 제목, 상태, `저장소 · 브랜치 → 기준 브랜치`.
 - 새 활동: 무엇이 왔는지. 자동관리가 꺼져 있으면 [나중에] [Pickle에게 맡기기], 켜져 있으면 Pickle이 하고 있는 일("확인하고 있어요", "대응하고 있어요")을 보여 준다.
@@ -195,7 +206,7 @@ gh auth login --web --hostname github.com --git-protocol https --skip-ssh-key
 **데이터**
 
 - 칩과 팝오버의 리뷰·CI 표시는 gh가 로그인돼 있으면 통합 카드 설정과 상관없이 보인다. 지금 배지와 같은 조건이다. 새 활동 점과 자동관리만 통합 카드의 지켜보기에 묶인다.
-- 해결 안 된 대화 수는 `gh pr view --json` 필드에 없다. 수와 해결 여부는 5.7의 묶음 조회에 들어 있고, 팝오버를 열 때만 그 PR 하나의 대화 목록을 GraphQL로 더 읽는다: `pullRequest.reviewThreads(first: 100) { totalCount nodes { isResolved isOutdated path line comments(first: 1) { totalCount nodes { author { login } bodyText } } } }`. 100개를 넘으면 다음 쪽을 읽는다. cli/cli #14860에서 `isResolved`, `isOutdated`, `path`, 작성자가 오는 것을 확인했다(2026-11-02).
+- 해결 안 된 대화 수는 `gh pr view --json` 필드에 없다. 수와 해결 여부는 5.7의 묶음 조회에 들어 있고, 팝오버를 열 때만 그 PR 하나의 대화 목록을 GraphQL로 더 읽는다. 읽기 창구는 한 번에 요청 하나만 보내므로(5.7), 팝오버를 열면 이 목록 질의를 먼저 보내고 칩을 새로 고치는 묶음 조회는 그 뒤에 보낸다. 목록이 GitHub 왕복 한 번 만에 온다(2026-11 전에는 묶음 조회가 끝난 뒤에 보내서 두 번을 기다렸다). 답이 오기 전에는 대화와 실패·진행 중 CI 수만큼(3개까지) 회색 자리표시 행을 그려서 상자 높이가 튀지 않게 한다. 질의: `pullRequest.reviewThreads(first: 100) { totalCount nodes { isResolved isOutdated path line comments(first: 1) { totalCount nodes { author { login } bodyText } } } }`. 100개를 넘으면 다음 쪽을 읽는다. cli/cli #14860에서 `isResolved`, `isOutdated`, `path`, 작성자가 오는 것을 확인했다(2026-11-02).
 - PR을 찾는 질의(`gh pr list`, `agentd/src/domain/repository/pull-request.ts`의 `LIST_FIELDS`)는 그대로 두고, 찾은 PR의 리뷰·대화·CI는 5.7의 묶음 조회로 읽는다. PR마다 `gh pr view`를 따로 부르지 않는다.
 - 갱신은 지금 배지의 캐시 규칙(5분 지나면 다시 읽음)을 따르되, 지켜보는 PR은 감시(5.2)가 받은 변화로 바로 고친다. 진행 중인 CI가 있으면 팝오버가 열려 있는 동안 30초마다 다시 읽는다.
 - 결과는 저장소 질의 응답(`contracts/repository/`)에 필드를 더한다. 앱은 지금처럼 gh를 실행하지 않는다.
@@ -206,7 +217,7 @@ gh auth login --web --hostname github.com --git-protocol https --skip-ssh-key
 - 간격은 4pt 스케일(`DS.Spacing.space1`~`space3`), radius는 `compact`/`control`/`surface`, 그림자는 `elevation.transient`. 칩의 여백(5×2)과 tint 비율은 지금 production 배지 값을 그대로 쓴다.
 - 문장은 `PickyHUDTypography.status`(11pt), 행 이름은 `labelMedium`, 구역 제목은 `metaSemibold`, 시각은 `meta`다. 10.5pt meta로 설명 문장을 쓰지 않는다.
 - 한 상태에 주 버튼은 하나다. 새 활동이 있으면 "Pickle에게 맡기기", 병합할 수 있으면 병합, 최신화가 필요하면 최신화가 주 버튼이고, 병합할 수 없으면 주 버튼이 없다.
-- 대응 방식 선택은 native `Picker(.segmented)`다. 팝오버는 `pickyInstantPopover`로 띄운다.
+- 대응 방식 선택은 native 팝업 버튼(`PickyNativeMenuPicker`)이다. 팝오버는 `pickyInstantPopover`로 띄운다.
 
 ### 5.6 팝오버의 PR 동작
 

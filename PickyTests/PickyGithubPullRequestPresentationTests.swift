@@ -384,8 +384,11 @@ struct PickyGithubPullRequestPresentationTests {
     @Test func threadRowsComeFromTheDetailAndMoreIsCountedFromIt() {
         let summary = F.summary(unresolved: 5, threadsTotal: 9, ci: F.ci(.failing, total: 12, passed: 10, failing: 1, running: 1))
         // Before the Host answers there is a count and no rows.
-        let before = popover(summary).threads
-        #expect(before?.unresolved == 5 && before?.total == 9 && before?.rows.isEmpty == true && before?.moreCount == 0)
+        let before = popover(summary)
+        #expect(before.threads?.unresolved == 5 && before.threads?.total == 9 && before.threads?.rows.isEmpty == true && before.threads?.moreCount == 0)
+        // Placeholders stand where the rows will be: as many threads as the list shows (3 at most), and the failing and running jobs.
+        #expect(before.threads?.placeholderCount == 3)
+        #expect(before.ci?.placeholderCount == 2)
 
         let detail = F.detail(
             sessionID: "s", for: summary,
@@ -404,6 +407,15 @@ struct PickyGithubPullRequestPresentationTests {
         #expect(after.ci?.rows.map(\.kind) == [.failing, .running, .passed])
         #expect(after.ci?.rows.first?.url != nil)
         #expect(after.ci?.state == .failing)
+        #expect(after.threads?.placeholderCount == 0 && after.ci?.placeholderCount == 0)
+    }
+
+    @Test func theChecklistOpensOnlyWhatSomeoneHasToFix() {
+        let failing = F.summary(reviewDecision: .changesRequested, unresolved: 2, threadsTotal: 2, ci: F.ci(.failing, total: 3, passed: 2, failing: 1))
+        #expect(popover(failing).defaultExpandedRows == [.threads, .ci])
+        // Waiting for a review with CI still running: every row is one line.
+        let waiting = F.summary(reviewDecision: .reviewRequired, requestedReviewers: ["park-qa"], ci: F.ci(.running, total: 3, passed: 2, running: 1))
+        #expect(popover(waiting).defaultExpandedRows.isEmpty)
     }
 
     @Test func aThreadOrJobLinkThatIsNotAPlainWebAddressIsNotShownAsALink() {

@@ -82,6 +82,10 @@ describe("buildPickyRuntimeContract", () => {
     expect(contract).toContain("Never say Task IDs, revision numbers, or folder paths");
   });
 
+  it("tells the model to write Pickle as 피클 in Korean replies", () => {
+    expect(buildPickyRuntimeContract(new Set())).toContain("write a Pickle as 피클");
+  });
+
   it("retires the old default of handing any non-trivial work to a Pickle", () => {
     const contract = buildPickyRuntimeContract(new Set());
 

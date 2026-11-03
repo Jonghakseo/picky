@@ -125,7 +125,7 @@ const DelegationParams = Type.Object({
   title: Type.Optional(Type.String({ description: "Short label of the work, in the user's language." })),
   instructions: Type.Optional(Type.String({ description: "Self-contained brief for whoever does the work: goal, constraints, key paths or URLs, expected result." })),
   cwd: Type.Optional(Type.String({ description: "Absolute working folder of the work, such as the repository root." })),
-  question: Type.Optional(Type.String({ description: "A yes/no question in the user's language asking whether to hand the work to a Pickle, for example \"이 수정은 Pickle로 맡길까요?\". Never mention Task: users do not know that term. Picky shows the answer choices itself." })),
+  question: Type.Optional(Type.String({ description: "A yes/no question in the user's language asking whether to hand the work to a Pickle, for example \"이 수정은 피클로 맡길까요?\". Never mention Task: users do not know that term. Picky shows the answer choices itself." })),
   fromTaskId: Type.Optional(Type.String({ description: "The Task this Pickle takes over, for create or ask. It is stopped before the Pickle starts, and its findings are carried over." })),
   group: Type.Optional(Type.String({ description: "Dock group name for create or ask. The group is created when it does not exist." })),
   context: Type.Optional(Type.Union([Type.Literal("current"), Type.Literal("none")], {
@@ -289,7 +289,7 @@ async function askDecision(port: MainTaskToolPort, params: DelegationInput, ctx:
 export function delegationChoiceLabels(params: Pick<DelegationInput, "title" | "question">): { question: string; pickle: string; task: string } {
   const korean = /[\u3131-\u318e\uac00-\ud7a3]/.test(`${params.question ?? ""}${params.title ?? ""}`);
   return korean
-    ? { question: "Pickle로 맡길까요?", pickle: "Pickle로 맡기기", task: "맡기지 않기" }
+    ? { question: "피클로 맡길까요?", pickle: "피클로 맡기기", task: "맡기지 않기" }
     : { question: "Hand this to a Pickle?", pickle: "Hand to Pickle", task: "Don't hand off" };
 }
 

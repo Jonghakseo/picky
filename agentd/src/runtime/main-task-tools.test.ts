@@ -87,7 +87,7 @@ function setup(answer: Answer, worktreesRoot?: string) {
 
 const repo = mkdtempSync(path.join(os.tmpdir(), "main-task-tools-repo-"));
 afterAll(() => rmSync(repo, { recursive: true, force: true }));
-const ask = { action: "ask", title: "CSV 내보내기", instructions: "Add CSV export to billing", cwd: repo, question: "이 수정은 Pickle로 맡길까요?" };
+const ask = { action: "ask", title: "CSV 내보내기", instructions: "Add CSV export to billing", cwd: repo, question: "이 수정은 피클로 맡길까요?" };
 
 describe("pickle_delegation", () => {
   it("offers only Hand to Pickle or Don't hand off, and starts nothing when the form is closed", async () => {
@@ -95,7 +95,7 @@ describe("pickle_delegation", () => {
     const outcome = await delegate(ask);
     // "Task" is an internal term: the choices are fixed product copy, whatever the model writes.
     expect(asked[0]).toMatchObject({
-      questions: [{ id: "choice", type: "radio", prompt: "이 수정은 Pickle로 맡길까요?", allowOther: false, options: [{ value: "pickle", label: "Pickle로 맡기기" }, { value: "task", label: "맡기지 않기" }] }],
+      questions: [{ id: "choice", type: "radio", prompt: "이 수정은 피클로 맡길까요?", allowOther: false, options: [{ value: "pickle", label: "피클로 맡기기" }, { value: "task", label: "맡기지 않기" }] }],
     });
     expect(outcome.details.state).toBe("pending");
     expect(outcome.content[0].text).toContain("stays pending");

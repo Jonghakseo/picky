@@ -109,6 +109,33 @@ enum PickyHubInboxPresentation {
         ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
     }
 
+    // MARK: - Topic
+
+    /// Items a source posted with the same key: every one shows by itself in its own tab, and the detail lists them together.
+    /// `item` included, newest first (one still scheduled on top). Just `item` when it was posted without a key.
+    static func topicItems(of item: PickyInboxItemSummary, in items: [PickyInboxItemSummary]) -> [PickyInboxItemSummary] {
+        guard let topic = item.topic else { return [item] }
+        return items.filter { $0.topic == topic }.sorted { topicDate($0) > topicDate($1) }
+    }
+
+    /// The newest item on the topic that arrived, when the open one is not it: the detail offers a way to it.
+    static func latestArrived(in topicItems: [PickyInboxItemSummary], otherThan id: String) -> PickyInboxItemSummary? {
+        guard let latest = topicItems.filter({ $0.state != .scheduled }).max(by: { arrivedAt($0) < arrivedAt($1) }),
+              latest.id != id else { return nil }
+        return latest
+    }
+
+    /// The time a topic menu row shows: the time of day for today, otherwise the date (with the year when it is not this year).
+    static func topicRowTime(_ item: PickyInboxItemSummary, now: Date = Date(), calendar: Calendar = .current, locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String {
+        let date = topicDate(item)
+        let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+        if calendar.isDate(date, inSameDayAs: now) { return date.formatted(style.hour().minute()) }
+        return date.formatted(calendar.isDate(date, equalTo: now, toGranularity: .year) ? style.month().day() : style.year().month().day())
+    }
+
+    /// When an item arrived, or when a scheduled one will.
+    private static func topicDate(_ item: PickyInboxItemSummary) -> Date { item.deliveredAt ?? item.deliverAt ?? item.createdAt }
+
     // MARK: - Reminding again
 
     /// Presets spaced for mail, which comes back far less often than a message is scheduled: tomorrow, three days, and a

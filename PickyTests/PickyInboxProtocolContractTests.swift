@@ -81,11 +81,13 @@ struct PickyInboxProtocolContractTests {
         #expect(arrived.source.kind == .main)
         #expect(arrived.attachmentCount == 1)
         #expect(arrived.updates == 3)
+        #expect(arrived.topic == "3f1c9a0b7d2e4c51")
         #expect(arrived.deliveredAt != nil && arrived.openedAt == nil)
 
         let handled = snapshot.items[2]
         #expect(handled.source == PickyInboxSource(kind: .cli, label: "deploy-bot"))
         #expect(handled.doneAt != nil)
+        #expect(handled.topic == nil)
     }
 
     @Test func anArrivalCarriesTheItem() throws {

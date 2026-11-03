@@ -20,9 +20,13 @@ struct PickyHubInboxDetail: View {
         var copyLink: () -> Void
         var delete: () -> Void
         var send: () -> Void
+        /// Opens another item on the same topic, in its own tab.
+        var openItem: (String) -> Void
     }
 
     let item: PickyInboxItemSummary
+    /// Every item on `item`'s topic, `item` included, newest first; just `item` when it has no topic.
+    let topicItems: [PickyInboxItemSummary]
     /// The body and attachments, once the Host answered; the summary above them does not wait for it.
     let content: PickyInboxItem?
     let sourceLabel: String
@@ -38,17 +42,24 @@ struct PickyHubInboxDetail: View {
 
     @State private var isRemindPresented = false
     @State private var isChangeTimePresented = false
+    @State private var isTopicPresented = false
     @State private var didCopyLink = false
     @FocusState private var isDraftFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-                Text(verbatim: item.title)
-                    .pickyFont(size: PickyHubTheme.Typography.cardTitle, weight: .semibold)
-                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .pickyHubSelectableText()
+                HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.related) {
+                    Text(verbatim: item.title)
+                        .pickyFont(size: PickyHubTheme.Typography.cardTitle, weight: .semibold)
+                        .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .pickyHubSelectableText()
+                    if topicItems.count > 1 {
+                        Spacer(minLength: 0)
+                        topicButton
+                    }
+                }
                 metadata
             }
             .padding(.bottom, PickyHubTheme.Spacing.field)
@@ -100,9 +111,24 @@ struct PickyHubInboxDetail: View {
             Text(verbatim: PickyHubInboxPresentation.metadataParts(item).joined(separator: " · "))
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
+            if item.state != .scheduled, let latest = PickyHubInboxPresentation.latestArrived(in: topicItems, otherThan: item.id) {
+                Text(verbatim: "·")
+                PickyHubInboxInlineLink(title: "hub.inbox.topic.latest") { actions.openItem(latest.id) }
+            }
         }
         .pickyFont(size: PickyHubTheme.Typography.caption)
         .foregroundColor(PickyHubTheme.Colors.textTertiary)
+    }
+
+    /// "같은 주제 N개 ▾": the items the same source posted with this one's key, wherever each one is.
+    private var topicButton: some View {
+        PickyHubInboxTopicButton(count: topicItems.count, isPresented: isTopicPresented) { isTopicPresented = true }
+            .pickyInstantPopover(isPresented: $isTopicPresented, arrowEdge: .top) {
+                PickyHubInboxTopicMenu(items: topicItems, currentID: item.id) { id in
+                    isTopicPresented = false
+                    if id != item.id { actions.openItem(id) }
+                }
+            }
     }
 
     private func scheduledBanner(_ deliverAt: Date) -> some View {
@@ -256,5 +282,59 @@ struct PickyHubInboxDetail: View {
 
     private var deleteButton: some View {
         PickyHubInboxQuietIconButton(title: L10n.t("hub.inbox.action.delete"), systemImage: "trash", action: actions.delete)
+    }
+}
+
+/// The quiet menu button beside the title of an item on a topic.
+private struct PickyHubInboxTopicButton: View {
+    let count: Int
+    let isPresented: Bool
+    let action: () -> Void
+    @State private var isHovering = false
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Text(verbatim: L10n.t("hub.inbox.topic.menu", count))
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
+                    .monospacedDigit()
+                Image(systemName: "chevron.down")
+                    .pickyFont(size: 9, weight: .semibold)
+                    .accessibilityHidden(true)
+            }
+            .foregroundColor(isHovering || isPresented ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textSecondary)
+            .padding(.horizontal, PickyHubTheme.Control.horizontalInset)
+            .frame(minHeight: PickyHubTheme.Control.minimumHeight)
+            .background(
+                RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)
+                    .fill(isHovering || isPresented ? PickyHubTheme.Colors.navHighlight : Color.clear)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .focused($isFocused)
+        .pickyHubFocusRing(isFocused: isFocused, cornerRadius: PickyHubTheme.Radius.control)
+        .onHover { isHovering = $0 }
+        .fixedSize()
+    }
+}
+
+/// A link that sits inside the caption-sized metadata line, where `PickyHubTextLink`'s body size would not fit.
+private struct PickyHubInboxInlineLink: View {
+    let title: PickyL10nKey
+    let action: () -> Void
+    @State private var isHovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Text(l10n: title)
+                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+                .foregroundColor(PickyHubTheme.Colors.action)
+                .underline(isHovering)
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovering = $0 }
+        .fixedSize()
     }
 }

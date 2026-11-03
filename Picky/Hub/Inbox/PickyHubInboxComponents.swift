@@ -162,6 +162,92 @@ struct PickyHubInboxQuietIconButton: View {
     }
 }
 
+/// The items on the open one's topic, newest first, whatever tab each is in. A check marks the open one; the right column
+/// says where the others are, in the tabs' words. Picking one opens it in its own tab.
+struct PickyHubInboxTopicMenu: View {
+    let items: [PickyInboxItemSummary]
+    let currentID: String
+    let onSelect: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(items) { item in
+                PickyHubInboxTopicMenuRow(item: item, isCurrent: item.id == currentID) { onSelect(item.id) }
+            }
+        }
+        .padding(6)
+        .frame(width: 380)
+    }
+}
+
+private struct PickyHubInboxTopicMenuRow: View {
+    let item: PickyInboxItemSummary
+    let isCurrent: Bool
+    let action: () -> Void
+    @State private var isHovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: PickyHubTheme.Spacing.related) {
+                Image(systemName: "checkmark")
+                    .pickyFont(size: 10, weight: .semibold)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                    .opacity(isCurrent ? 1 : 0)
+                    .frame(width: 12)
+                    .accessibilityHidden(true)
+                Text(verbatim: PickyHubInboxPresentation.topicRowTime(item))
+                    .pickyFont(size: PickyHubTheme.Typography.caption)
+                    .monospacedDigit()
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                    .frame(width: 72, alignment: .leading)
+                    .lineLimit(1)
+                Text(verbatim: item.title)
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: item.state == .new ? .semibold : .regular)
+                    .foregroundColor(item.state == .done ? PickyHubTheme.Colors.textSecondary : PickyHubTheme.Colors.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: PickyHubTheme.Spacing.related)
+                stateLabel
+            }
+            .padding(.horizontal, 8)
+            .frame(minHeight: PickyHubTheme.Control.minimumHeight)
+            .background(
+                RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)
+                    .fill(isCurrent || isHovering ? PickyHubTheme.Colors.navHighlight : Color.clear)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovering = $0 }
+        .accessibilityAddTraits(isCurrent ? [.isSelected] : [])
+    }
+
+    @ViewBuilder private var stateLabel: some View {
+        switch item.state {
+        case .new:
+            Circle()
+                .fill(PickyHubTheme.Colors.action)
+                .frame(width: 7, height: 7)
+                .accessibilityLabel(Text(l10n: "hub.inbox.row.new"))
+        case .pending:
+            EmptyView()
+        case .done:
+            Text(l10n: "hub.inbox.topic.state.done")
+                .pickyFont(size: PickyHubTheme.Typography.caption)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                .fixedSize()
+        case .scheduled:
+            HStack(spacing: 3) {
+                Image(systemName: "clock").pickyFont(size: 10, weight: .medium).accessibilityHidden(true)
+                Text(l10n: "hub.inbox.topic.state.scheduled")
+            }
+            .pickyFont(size: PickyHubTheme.Typography.caption)
+            .foregroundColor(PickyHubTheme.Colors.textTertiary)
+            .fixedSize()
+        }
+    }
+}
+
 /// When an item should arrive, for "remind me again" and "change time": the composer's "when to send" menu (presets
 /// with their times, then "Custom time"), titled with the inbox action and limited to the Host's 90 days.
 struct PickyHubInboxReminderMenu: View {

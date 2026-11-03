@@ -114,8 +114,8 @@ it("turns the response mode of a PR followed before the styles into the built-in
   };
   record(1, "ask");
   record(2, "act");
-  // The file as a build before the styles left it: no style columns, no style tables.
-  before.db.exec("DROP TABLE github_response_style; DROP TABLE github_style_settings; ALTER TABLE github_followed_pr DROP COLUMN response_style_id; ALTER TABLE github_followed_pr DROP COLUMN note; DELETE FROM schema_migrations WHERE version >= 7;");
+  // The file as a build before the styles left it: no style columns, no style tables (and no inbox topics).
+  before.db.exec("DROP INDEX inbox_items_topic; ALTER TABLE inbox_items DROP COLUMN first_delivered_at; CREATE UNIQUE INDEX inbox_items_dedupe ON inbox_items (source_key, dedupe_key) WHERE dedupe_key IS NOT NULL; DROP TABLE github_response_style; DROP TABLE github_style_settings; ALTER TABLE github_followed_pr DROP COLUMN response_style_id; ALTER TABLE github_followed_pr DROP COLUMN note; DELETE FROM schema_migrations WHERE version >= 7;");
   expect(before.version()).toBe(6);
   before.close();
 

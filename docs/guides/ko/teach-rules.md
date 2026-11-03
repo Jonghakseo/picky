@@ -12,7 +12,7 @@ order: 18
 
 ## 1
 
-눌러서 말하기 단축키(기본값 Control + Option)를 누른 채, 계속 지켜 줬으면 하는 규칙을 말해요. 예를 들면 "앞으로 쇼핑몰 작업은 ~/Projects/shop에서 Pickle로 시작해줘"처럼요.
+눌러서 말하기 단축키(기본값 Control + Option)를 누른 채, 계속 지켜 줬으면 하는 규칙을 말해요. 예를 들면 "앞으로 쇼핑몰 작업은 ~/Projects/shop에서 피클로 시작해줘"처럼요.
 
 ![Picky에게 규칙 가르치기 (1)](../../../Picky/Resources/HubGuides/guide-teach-rules-1-ko.gif)
 

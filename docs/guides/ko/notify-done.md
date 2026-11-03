@@ -8,7 +8,7 @@ order: 12
 
 # 끝나면 알림 받기
 
-다른 일을 하다가도 끝난 때를 알 수 있어요. Pickle마다 완료 알림을 켜 두면 macOS 알림으로 알려줘요.
+다른 일을 하다가도 끝난 때를 알 수 있어요. 피클마다 완료 알림을 켜 두면 macOS 알림으로 알려줘요.
 
 ## 1
 
@@ -18,12 +18,12 @@ order: 12
 
 ## 2
 
-이 Pickle의 카드가 닫힌 상태에서 작업이 끝나면 macOS 알림을 받아요. 알림이 오지 않으면 macOS 시스템 설정의 알림에서 Picky의 알림 허용 여부를 확인해요.
+이 피클의 카드가 닫힌 상태에서 작업이 끝나면 macOS 알림을 받아요. 알림이 오지 않으면 macOS 시스템 설정의 알림에서 Picky의 알림 허용 여부를 확인해요.
 
 ![끝나면 알림 받기 (2)](../../../Picky/Resources/HubGuides/guide-notify-done-2-ko.gif)
 
 ## 3
 
-알림을 누르면 Hub를 열지 않고 그 Pickle 카드가 바로 열려요.
+알림을 누르면 Hub를 열지 않고 그 피클 카드가 바로 열려요.
 
 ![끝나면 알림 받기 (3)](../../../Picky/Resources/HubGuides/guide-notify-done-3-ko.gif)

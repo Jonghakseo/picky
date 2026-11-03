@@ -46,7 +46,7 @@ extension IntermediateGuides {
 
     static var slashCommands: [PickySlashCommand] { [
         PickySlashCommand(name: "compact", description: tr("오래된 대화를 압축해요", "Compact older context"), source: .builtin),
-        PickySlashCommand(name: "name", description: tr("Pickle 이름을 바꿔요", "Rename this Pickle"), source: .builtin),
+        PickySlashCommand(name: "name", description: tr("피클 이름을 바꿔요", "Rename this Pickle"), source: .builtin),
         PickySlashCommand(name: "tree", description: tr("이전 메시지로 되돌아가요", "Rewind to an earlier message"), source: .builtin),
     ] }
     static var slashStates: [(draft: String, prefix: String?, items: [PickyAutocompleteItem])] {

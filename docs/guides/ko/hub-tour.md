@@ -12,7 +12,7 @@ order: 7
 
 ## 1
 
-메뉴 막대의 Picky 아이콘을 누르면 Hub가 창으로 열려요. 창을 닫아도 Picky와 Pickle은 그대로 실행돼요.
+메뉴 막대의 Picky 아이콘을 누르면 Hub가 창으로 열려요. 창을 닫아도 Picky와 피클은 그대로 실행돼요.
 
 ![Hub 둘러보기 (1)](../../../Picky/Resources/HubGuides/guide-hub-tour-1-ko.gif)
 

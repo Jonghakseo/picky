@@ -159,7 +159,7 @@ struct PickyHubDashboardSummaryTests {
             let run = PickyHubDashboardUpcomingRun(jobID: "j", name: "아침 브리핑", date: now, repeats: true)
             #expect(PickyHubDashboardSummaryPolicy.greetingSummary(
                 todayCount: 1, attentionCount: 2, nextRun: run, nextRunTime: { _ in "오늘 15:00" }
-            ) == "오늘 Pickle 1개를 시작했어요. 확인할 일이 2개 있어요.")
+            ) == "오늘 피클 1개를 시작했어요. 확인할 일이 2개 있어요.")
             #expect(PickyHubDashboardSummaryPolicy.greetingSummary(
                 todayCount: 0, attentionCount: 0, nextRun: run, nextRunTime: { _ in "오늘 15:00" }
             ) == "다음 예정: 오늘 15:00 아침 브리핑")

@@ -14,7 +14,15 @@ import Foundation
 /// Providers cap the number of prompt terms, so this type owns the cap. The
 /// name and anything the user typed sit ahead of screen terms and survive it.
 struct PickyTranscriptionVocabulary: Equatable {
-    static let defaultTermsText = "Picky, Pickle"
+    /// The default before Korean got 피키 and 피클; settings files may still hold it.
+    static let legacyDefaultTermsText = "Picky, Pickle"
+    /// The terms the frequent-words field starts with. Korean speech spells the
+    /// product names 피키 and 피클, so a Korean interface adds them.
+    static var defaultTermsText: String {
+        LocaleManager.nonisolatedEffectiveLocale.identifier.lowercased().hasPrefix("ko")
+            ? "Picky, Pickle, 피키, 피클"
+            : "Picky, Pickle"
+    }
     /// Providers send at most this many terms in the transcription prompt.
     static let maximumKeytermCount = 40
 

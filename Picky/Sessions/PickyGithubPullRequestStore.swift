@@ -40,7 +40,7 @@ final class PickyGithubSessionModel {
     fileprivate(set) var laterActivityAt: Date?
     /// The card's "PR 따라가기" switch. Off, the chip shows no new-activity mark.
     fileprivate(set) var watching = true
-    /// Why the last "Pickle에게 맡기기" did not arrive (the Host's words), until the next try or the next answer. Empty means unknown.
+    /// Why the last "피클에게 맡기기" did not arrive (the Host's words), until the next try or the next answer. Empty means unknown.
     fileprivate(set) var handOffFailure: String?
     /// Why the Host refused the last change of the auto-management section (its switch, response style, or note): its words, until the
     /// next try or the next time the popover opens. Empty means the Host gave none.
@@ -379,7 +379,7 @@ final class PickyGithubPullRequestStore {
         model(for: sessionID).laterActivityAt = summary.activity?.at
     }
 
-    /// "Pickle에게 맡기기". With neither argument the Host uses the PR's own style (or the default one), plus the PR's note. `styleID`
+    /// "피클에게 맡기기". With neither argument the Host uses the PR's own style (or the default one), plus the PR's note. `styleID`
     /// picks another style from the menu; `instruction` is a one-off text ("직접 써서 맡기기…") that is sent instead of any style, with
     /// no note. A Host that could not reach the Pickle says so, and the popover shows its words.
     func handOff(sessionID: String, summary: PickyGithubPullRequestSummary, styleID: String? = nil, instruction: String? = nil) {

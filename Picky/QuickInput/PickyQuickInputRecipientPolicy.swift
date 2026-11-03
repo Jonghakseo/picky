@@ -18,6 +18,6 @@ enum PickyQuickInputRecipientPolicy {
         guard !sessionID.isEmpty else { return .main }
 
         let label = targetLabel?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return .pickle(sessionID: sessionID, label: label.isEmpty ? "Pickle" : label)
+        return .pickle(sessionID: sessionID, label: label.isEmpty ? L10n.t("common.pickle") : label)
     }
 }

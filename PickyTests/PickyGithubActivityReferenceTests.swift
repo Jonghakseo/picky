@@ -60,7 +60,7 @@ struct PickyGithubActivityReferenceTests {
         )
 
         LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
-            #expect(PickyGithubActivityReferencePresentation.sentence(for: byUser) == "PR #6296 새 활동을 Pickle에게 맡겼어요 · 리뷰 2개 · CI 실패")
+            #expect(PickyGithubActivityReferencePresentation.sentence(for: byUser) == "PR #6296 새 활동을 피클에게 맡겼어요 · 리뷰 2개 · CI 실패")
             #expect(PickyGithubActivityReferencePresentation.sentence(for: byAutoManage) == "자동관리로 PR #6296 새 활동을 맡겼어요 · 리뷰 1개 · 코멘트 3개")
         }
         LocaleManager.shared.withTemporaryChoiceForTesting(.english) {

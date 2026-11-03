@@ -21,7 +21,7 @@ enum PickyHubInboxPresentation {
         }
     }
 
-    /// "Picky", "Pickle · 결제 모듈 리팩터", "명령줄 · deploy-bot". The label is what the source called itself, so it is shown as is.
+    /// "Picky", "피클 · 결제 모듈 리팩터", "명령줄 · deploy-bot". The label is what the source called itself, so it is shown as is.
     static func sourceLabel(_ source: PickyInboxSource, mainAgentName: String) -> String {
         let trimmed = source.label?.trimmingCharacters(in: .whitespacesAndNewlines)
         let label = trimmed?.isEmpty == false ? trimmed : nil

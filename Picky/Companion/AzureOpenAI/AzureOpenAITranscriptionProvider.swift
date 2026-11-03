@@ -35,8 +35,8 @@ final class AzureOpenAITranscriptionProvider: BuddyTranscriptionProvider {
             let vocabularyLine = vocabulary.isEmpty ? "" : "\n주요 용어: \(vocabulary)."
             return """
             이 음성은 Picky macOS 앱을 조작하는 한국어/영어 혼합 명령입니다.
-            "Picky"는 앱 이름이며 "피키"로 불릴 수 있습니다.
-            "Pickle"은 Picky 안의 작업 세션 이름이고, "Pi"는 로컬 코딩 에이전트 이름입니다.
+            "Picky"는 앱 이름이며 한국어로 말하면 "피키"라고 적습니다.
+            "Pickle"은 Picky 안의 작업 세션 이름이며 한국어로 말하면 "피클"이라고 적습니다. "Pi"는 로컬 코딩 에이전트 이름입니다.
             제품명과 개발 용어는 그대로 보존하고, 말한 내용을 요약하지 말고 그대로 전사하세요.\(vocabularyLine)
             """
         } else {

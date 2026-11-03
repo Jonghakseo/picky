@@ -212,7 +212,7 @@ struct PickyGithubPopoverPresentation: Equatable {
     /// The box that says what came: manual hand-off, queued, or what the Pickle is doing.
     struct Event: Equatable {
         enum Mode: Equatable {
-            /// Auto-management is off (or stopped): the user chooses 나중에 or Pickle에게 맡기기.
+            /// Auto-management is off (or stopped): the user chooses 나중에 or 피클에게 맡기기.
             case manual
             /// Auto-management is on and the Host will pass it on shortly.
             case queued
@@ -230,7 +230,7 @@ struct PickyGithubPopoverPresentation: Equatable {
         /// The Host could not pass it to the Pickle: its words, in the box that offers the button.
         let handOffFailure: HandOffFailure?
 
-        /// Whether the box offers "Pickle에게 맡기기" as its primary button.
+        /// Whether the box offers "피클에게 맡기기" as its primary button.
         var offersHandOff: Bool { mode == .manual || mode == .collapsed }
     }
 
@@ -410,7 +410,7 @@ struct PickyGithubPopoverPresentation: Equatable {
     let failure: Failure?
     /// A merge that went through but left the remote branch standing: said next to the header, since the merge area is gone.
     let actionNotice: ActionNotice?
-    /// The Host's refusal of "Pickle에게 맡기기" when there is no activity box to show it in: a box of its own at the top.
+    /// The Host's refusal of "피클에게 맡기기" when there is no activity box to show it in: a box of its own at the top.
     let standaloneHandOffFailure: HandOffFailure?
     let follow: Follow
     /// Every style the Host lists, the default marked and this PR's own chosen. Before the Host has sent its list, only the PR's.
@@ -433,7 +433,7 @@ struct PickyGithubPopoverPresentation: Equatable {
         var requestedAgain: Set<String> = []
         /// The activity the user chose 나중에 for: the box stays collapsed until another one arrives.
         var laterActivityAt: Date?
-        /// The Host's refusal of the last "Pickle에게 맡기기". Empty when it gave no reason.
+        /// The Host's refusal of the last "피클에게 맡기기". Empty when it gave no reason.
         var handOffFailure: String?
         /// The Host's refusal of the last change in the auto-management section. Empty when it gave no reason.
         var autoManageFailure: String?
@@ -673,7 +673,7 @@ struct PickyGithubPopoverPresentation: Equatable {
     }
 
     /// Which buttons the merge area shows. Nothing without write permission; GitHub's refusal is the answer when it is unknown.
-    /// One primary button per state: while the activity box offers "Pickle에게 맡기기", the merge and update buttons are secondary.
+    /// One primary button per state: while the activity box offers "피클에게 맡기기", the merge and update buttons are secondary.
     static func mergeArea(_ summary: PickyGithubPullRequestSummary, failedKind: PickyGithubActionKind?, eventOffersHandOff: Bool = false) -> MergeArea {
         guard summary.viewerCanWrite else { return .none }
         if let autoMerge = summary.autoMerge {

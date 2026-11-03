@@ -120,8 +120,8 @@ struct PickyHubConnectorsRenderGalleryTests {
         let connected = PickyGithubConnectorUpdate(revision: 1, state: .connected, login: "Jonghakseo", tool: tool, install: nil, loginSession: nil, failure: nil, throttledUntil: nil, throttleMode: nil, accountChanged: nil)
         func rows() -> [PickyHubGithubFollowedRow] {
             [
-                .make(.init(sessionID: "a", summary: F.summary(number: 812, activity: F.activity(.review, reviews: 2)), hasUnreadActivity: true), pickleTitle: english ? "Payment cache Pickle" : "결제 캐시 정리 Pickle"),
-                .make(.init(sessionID: "b", summary: F.summary(repo: "Jonghakseo/picky", number: 809, title: english ? "Move mailbox attachments" : "우편함 첨부 보관 위치 변경", ci: F.ci(.failing, total: 5, passed: 4, failing: 1)), hasUnreadActivity: false), pickleTitle: english ? "Mailbox Pickle" : "우편함 Pickle"),
+                .make(.init(sessionID: "a", summary: F.summary(number: 812, activity: F.activity(.review, reviews: 2)), hasUnreadActivity: true), pickleTitle: english ? "Payment cache Pickle" : "결제 캐시 정리 피클"),
+                .make(.init(sessionID: "b", summary: F.summary(repo: "Jonghakseo/picky", number: 809, title: english ? "Move mailbox attachments" : "우편함 첨부 보관 위치 변경", ci: F.ci(.failing, total: 5, passed: 4, failing: 1)), hasUnreadActivity: false), pickleTitle: english ? "Mailbox Pickle" : "우편함 피클"),
             ]
         }
         func card(defaultID: String = "ask") -> AnyView {
@@ -209,19 +209,19 @@ struct PickyHubConnectorsRenderGalleryTests {
             .make(.init(sessionID: pickle, summary: summary, hasUnreadActivity: unread), pickleTitle: pickle)
         }
         let rows = [
-            row(F.summary(number: 812, activity: F.activity(.review, reviews: 2)), "결제 캐시 정리 Pickle", unread: true),
-            row(F.summary(repo: "Jonghakseo/picky", number: 809, title: "우편함 첨부 보관 위치 변경", ci: F.ci(.failing, total: 5, passed: 4, failing: 1)), "우편함 Pickle"),
-            row(F.summary(repo: "Jonghakseo/picky", number: 801, title: "독 레이아웃 이동 기준 정리", reviewDecision: .approved), "독 정리 Pickle"),
+            row(F.summary(number: 812, activity: F.activity(.review, reviews: 2)), "결제 캐시 정리 피클", unread: true),
+            row(F.summary(repo: "Jonghakseo/picky", number: 809, title: "우편함 첨부 보관 위치 변경", ci: F.ci(.failing, total: 5, passed: 4, failing: 1)), "우편함 피클"),
+            row(F.summary(repo: "Jonghakseo/picky", number: 801, title: "독 레이아웃 이동 기준 정리", reviewDecision: .approved), "독 정리 피클"),
         ]
         // Enough rows that the list scrolls inside the card: two and a half show at once.
         let manyRows = rows + [
-            row(F.summary(repo: "Jonghakseo/picky", number: 798, title: "알람 시간 파서 정리", reviewDecision: .approved), "알람 Pickle"),
-            row(F.summary(repo: "Jonghakseo/picky", number: 795, title: "HUD 독 행 높이 고정", ci: F.ci(.failing, total: 3, passed: 2, failing: 1)), "독 행 Pickle"),
-            row(F.summary(repo: "Jonghakseo/picky", number: 790, title: "Remote 페어링 문구 다듬기"), "문구 Pickle"),
-            row(F.summary(repo: "Jonghakseo/picky", number: 786, title: "빌드 캐시 경로 정리", reviewDecision: .approved), "빌드 Pickle"),
+            row(F.summary(repo: "Jonghakseo/picky", number: 798, title: "알람 시간 파서 정리", reviewDecision: .approved), "알람 피클"),
+            row(F.summary(repo: "Jonghakseo/picky", number: 795, title: "HUD 독 행 높이 고정", ci: F.ci(.failing, total: 3, passed: 2, failing: 1)), "독 행 피클"),
+            row(F.summary(repo: "Jonghakseo/picky", number: 790, title: "Remote 페어링 문구 다듬기"), "문구 피클"),
+            row(F.summary(repo: "Jonghakseo/picky", number: 786, title: "빌드 캐시 경로 정리", reviewDecision: .approved), "빌드 피클"),
         ]
         var changedRows = rows
-        changedRows[1] = row(F.summary(repo: "Jonghakseo/picky", number: 809, title: "우편함 첨부 보관 위치 변경", unreadable: true), "우편함 Pickle")
+        changedRows[1] = row(F.summary(repo: "Jonghakseo/picky", number: 809, title: "우편함 첨부 보관 위치 변경", unreadable: true), "우편함 피클")
         let homebrew = PickyGithubTool(source: .homebrew, version: "2.99.0")
         let states: [(String, PickyGithubConnectorUpdate?)] = [
             ("10-github-checking", nil),

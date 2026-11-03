@@ -284,7 +284,7 @@ struct PickyGithubPopoverContent: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// "Pickle에게 맡기기" was refused and there is no activity left to hang the failure on: it sits on its own at the top.
+    /// "피클에게 맡기기" was refused and there is no activity left to hang the failure on: it sits on its own at the top.
     private func standaloneHandOffFailureBox(_ failure: PickyGithubPopoverPresentation.HandOffFailure) -> some View {
         handOffFailureBox(failure)
             .padding(DS.Spacing.space2)

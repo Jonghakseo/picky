@@ -21,7 +21,7 @@ struct PickyHubGithubFollowedRow: Equatable, Identifiable {
     let sessionID: String
     let number: Int
     let title: String
-    /// "orbitlab/api · 결제 캐시 정리 Pickle".
+    /// "orbitlab/api · 결제 캐시 정리 피클".
     let detail: String
     let status: Status
     let hasUnreadActivity: Bool

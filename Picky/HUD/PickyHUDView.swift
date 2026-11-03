@@ -869,7 +869,7 @@ struct PickyHUDView: View {
 
     private func finishArchive(_ sessionID: String) {
         let title = visibleSessions.first(where: { $0.id == sessionID })?.title
-            ?? viewModel.sessionCard(sessionID: sessionID)?.title ?? "Pickle"
+            ?? viewModel.sessionCard(sessionID: sessionID)?.title ?? L10n.t("common.pickle")
         utilityPanelOpenSessionIDs.remove(sessionID)
         if heldSession?.sessionID == sessionID { heldSession = nil }
         onArchiveUndoRequested(sessionID, title)

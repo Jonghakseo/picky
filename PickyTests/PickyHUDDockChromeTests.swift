@@ -184,7 +184,7 @@ struct PickyHUDDockChromeTests {
 
     private static func mailNotice(othersCount: Int = 0) -> PickyHUDDockMailPresentation {
         PickyHUDDockMailPresentation(
-            itemID: "mail", title: "PR #812 배포 후 팔로업 2개", sourceLabel: "Pickle · 결제 모듈 리팩터", othersCount: othersCount)
+            itemID: "mail", title: "PR #812 배포 후 팔로업 2개", sourceLabel: "피클 · 결제 모듈 리팩터", othersCount: othersCount)
     }
 
     @Test func compactRailReservesPresetWidthButOnlyVisibleChromeClaimsDesktopInput() throws {

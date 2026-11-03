@@ -25,14 +25,18 @@ struct PickyQuickInputRecipientPolicyTests {
         ) == .pickle(sessionID: "pickle-session", label: "Investigate logs"))
     }
 
-    @Test func preservesPickleFallbackLabelForMissingOrBlankLabel() {
-        #expect(PickyQuickInputRecipientPolicy.resolve(
-            screenContextTargetSessionID: "pickle-session",
-            targetLabel: nil
-        ) == .pickle(sessionID: "pickle-session", label: "Pickle"))
-        #expect(PickyQuickInputRecipientPolicy.resolve(
-            screenContextTargetSessionID: "pickle-session",
-            targetLabel: " \n\t "
-        ) == .pickle(sessionID: "pickle-session", label: "Pickle"))
+    @MainActor @Test func fallbackLabelFollowsTheInterfaceLanguageForMissingOrBlankLabel() {
+        for (choice, name) in [(PickyLanguage.korean, "피클"), (.english, "Pickle")] {
+            LocaleManager.shared.withTemporaryChoiceForTesting(choice) {
+                #expect(PickyQuickInputRecipientPolicy.resolve(
+                    screenContextTargetSessionID: "pickle-session",
+                    targetLabel: nil
+                ) == .pickle(sessionID: "pickle-session", label: name))
+                #expect(PickyQuickInputRecipientPolicy.resolve(
+                    screenContextTargetSessionID: "pickle-session",
+                    targetLabel: " \n\t "
+                ) == .pickle(sessionID: "pickle-session", label: name))
+            }
+        }
     }
 }

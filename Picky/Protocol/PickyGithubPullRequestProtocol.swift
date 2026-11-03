@@ -309,7 +309,7 @@ extension PickyCommandEnvelope {
         pullRequest(.githubRelink, sessionId: sessionId, repo: repo, number: number, id: id)
     }
 
-    /// "Pickle에게 맡기기". `instruction` is a one-off text ("직접 써서 맡기기…"): it is sent instead of a style's and the PR's note is
+    /// "피클에게 맡기기". `instruction` is a one-off text ("직접 써서 맡기기…"): it is sent instead of a style's and the PR's note is
     /// not added. Otherwise `styleId` names the style; with neither, the PR's chosen style or the default one is used. Not both.
     static func githubHandOff(
         sessionId: String, repo: String, number: Int, styleId: String? = nil, instruction: String? = nil,

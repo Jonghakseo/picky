@@ -20,9 +20,26 @@ struct GroqTranscriptionSettingsTests {
         let legacyJSON = #"{"defaultCwd": "/tmp", "sttProvider": "openai"}"#.data(using: .utf8)!
         let settings = try JSONDecoder().decode(PickySettings.self, from: legacyJSON)
 
-        #expect(settings.sttVocabulary == "Picky, Pickle")
+        #expect(settings.sttVocabulary == PickyTranscriptionVocabulary.defaultTermsText)
+        #expect(settings.sttVocabulary.hasPrefix("Picky, Pickle"))
         #expect(settings.sttIncludesContextTerms == true)
         #expect(GroqTranscriptionDefaults.modelName(from: settings) == "whisper-large-v3")
+    }
+
+    @MainActor @Test func koreanInterfaceStartsWithKoreanSpellingsOfTheProductNames() throws {
+        let legacyDefault = #"{"sttVocabulary": "Picky, Pickle"}"#.data(using: .utf8)!
+        let custom = #"{"sttVocabulary": "Picky, 오르빗랩"}"#.data(using: .utf8)!
+
+        LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+            #expect(PickyTranscriptionVocabulary.parseTerms(PickyTranscriptionVocabulary.defaultTermsText)
+                == ["Picky", "Pickle", "피키", "피클"])
+            #expect(try! JSONDecoder().decode(PickySettings.self, from: legacyDefault).sttVocabulary
+                == PickyTranscriptionVocabulary.defaultTermsText)
+            #expect(try! JSONDecoder().decode(PickySettings.self, from: custom).sttVocabulary == "Picky, 오르빗랩")
+        }
+        LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
+            #expect(PickyTranscriptionVocabulary.parseTerms(PickyTranscriptionVocabulary.defaultTermsText) == ["Picky", "Pickle"])
+        }
     }
 
     @Test func groqSettingsSurviveSaveAndLoad() throws {

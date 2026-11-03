@@ -12,7 +12,7 @@ import SwiftUI
 
 /// The words and the link of that line, apart from the view so a test reads them without drawing anything.
 enum PickyGithubActivityReferencePresentation {
-    /// "PR #6296 새 활동을 Pickle에게 맡겼어요 · 리뷰 2개 · CI 실패"
+    /// "PR #6296 새 활동을 피클에게 맡겼어요 · 리뷰 2개 · CI 실패"
     static func sentence(for reference: PickyGithubActivityReference) -> String {
         let key = reference.trigger == .autoManage ? "hud.githubActivity.handedByAutoManage" : "hud.githubActivity.handedByUser"
         var parts = [L10n.t(key, String(reference.number))]

@@ -10,7 +10,7 @@
 import Foundation
 
 nonisolated struct PickyGithubActivityReference: Codable, Equatable, Sendable {
-    /// Who handed it over: the person pressing "Pickle에게 맡기기", or the Host through auto-management.
+    /// Who handed it over: the person pressing "피클에게 맡기기", or the Host through auto-management.
     enum Trigger: String, Codable, Equatable, Sendable {
         case user, autoManage
     }

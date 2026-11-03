@@ -636,7 +636,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "오전 5–9시 Pickle %lld개"
+            "value": "오전 5–9시 피클 %lld개"
           }
         }
       }
@@ -668,7 +668,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "12–14시 Pickle %lld개"
+            "value": "12–14시 피클 %lld개"
           }
         }
       }
@@ -700,7 +700,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "주말에 Pickle %lld개"
+            "value": "주말에 피클 %lld개"
           }
         }
       }
@@ -732,7 +732,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "한 프로젝트에서 Pickle %lld개"
+            "value": "한 프로젝트에서 피클 %lld개"
           }
         }
       }
@@ -828,7 +828,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "한 Pickle에 후속 요청 %lld번"
+            "value": "한 피클에 후속 요청 %lld번"
           }
         }
       }
@@ -860,7 +860,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "한 Pickle에서 하위 에이전트 %lld개"
+            "value": "한 피클에서 하위 에이전트 %lld개"
           }
         }
       }
@@ -892,7 +892,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "결과물이 있는 Pickle %lld개 완료"
+            "value": "결과물이 있는 피클 %lld개 완료"
           }
         }
       }
@@ -924,7 +924,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "한 Pickle에서 도구 호출 %lld번"
+            "value": "한 피클에서 도구 호출 %lld번"
           }
         }
       }
@@ -956,7 +956,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "파일 %lld개를 바꾼 Pickle 완료"
+            "value": "파일 %lld개를 바꾼 피클 완료"
           }
         }
       }
@@ -990,7 +990,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "메시지를 보내지 못했어요. 이 Pickle을 다시 시작하는 중이에요. 잠시 후 다시 보내 주세요."
+            "value": "메시지를 보내지 못했어요. 이 피클을 다시 시작하는 중이에요. 잠시 후 다시 보내 주세요."
           }
         }
       }
@@ -1007,7 +1007,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "메시지를 보내지 못했어요. 이 Pickle은 더 이어서 실행할 수 없어요. 복제해서 이어가 주세요."
+            "value": "메시지를 보내지 못했어요. 이 피클은 더 이어서 실행할 수 없어요. 복제해서 이어가 주세요."
           }
         }
       }
@@ -1137,7 +1137,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다시 시작하지 못했어요. 복제하면 같은 대화 기록으로 새 Pickle을 시작해요."
+            "value": "다시 시작하지 못했어요. 복제하면 같은 대화 기록으로 새 피클을 시작해요."
           }
         }
       }
@@ -1154,7 +1154,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다시 시작하지 못했어요. 새 Pickle을 시작해 이어서 작업해 주세요."
+            "value": "다시 시작하지 못했어요. 새 피클을 시작해 이어서 작업해 주세요."
           }
         }
       }
@@ -1171,7 +1171,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 Pickle을 이어서 실행할 수 없어요"
+            "value": "이 피클을 이어서 실행할 수 없어요"
           }
         }
       }
@@ -1205,7 +1205,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 Pickle을 다시 시작했어요"
+            "value": "이 피클을 다시 시작했어요"
           }
         }
       }
@@ -1239,7 +1239,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 Pickle을 다시 시작하는 중이에요"
+            "value": "이 피클을 다시 시작하는 중이에요"
           }
         }
       }
@@ -1625,7 +1625,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enhanced Bash는 이제 Pickle에 기본으로 들어 있어요. 설치하지 않아도 Pickle에서 그대로 쓸 수 있으니 삭제해도 괜찮아요."
+            "value": "Enhanced Bash는 이제 피클에 기본으로 들어 있어요. 설치하지 않아도 피클에서 그대로 쓸 수 있으니 삭제해도 괜찮아요."
           }
         }
       }
@@ -1641,7 +1641,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "서브에이전트는 이제 Pickle에 기본으로 들어 있어요. 설치하지 않아도 Pickle에서 그대로 쓸 수 있으니 삭제해도 괜찮아요."
+            "value": "서브에이전트는 이제 피클에 기본으로 들어 있어요. 설치하지 않아도 피클에서 그대로 쓸 수 있으니 삭제해도 괜찮아요."
           }
         }
       }
@@ -1657,7 +1657,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bash Async가 하던 일은 이제 Pickle에 기본으로 들어 있어요. 설치하지 않아도 되니 삭제해도 괜찮아요."
+            "value": "Bash Async가 하던 일은 이제 피클에 기본으로 들어 있어요. 설치하지 않아도 되니 삭제해도 괜찮아요."
           }
         }
       }
@@ -1753,7 +1753,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "빌드·테스트처럼 오래 걸리는 명령을 끊지 않고 뒤에서 계속 돌리고, 끝나면 결과를 알려 줘요. Pickle에는 기본으로 들어 있어요."
+            "value": "빌드·테스트처럼 오래 걸리는 명령을 끊지 않고 뒤에서 계속 돌리고, 끝나면 결과를 알려 줘요. 피클에는 기본으로 들어 있어요."
           }
         }
       }
@@ -2767,7 +2767,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 Pickle을 보관할까요?"
+            "value": "이 피클을 보관할까요?"
           }
         }
       }
@@ -2799,7 +2799,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle을 보관하지 못했어요"
+            "value": "피클을 보관하지 못했어요"
           }
         }
       }
@@ -4036,6 +4036,23 @@
         }
       }
     },
+    "common.pickle": {
+      "comment": "The product term for one work session, used where a title or label is missing.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pickle"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클"
+          }
+        }
+      }
+    },
     "common.quit": {
       "localizations": {
         "en": {
@@ -4177,7 +4194,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "선택한 Pickle의 대기열에 후속 요청을 추가했어요."
+            "value": "선택한 피클의 대기열에 후속 요청을 추가했어요."
           }
         }
       }
@@ -4193,7 +4210,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "선택한 Pickle에 메시지를 전달했어요."
+            "value": "선택한 피클에 메시지를 전달했어요."
           }
         }
       }
@@ -4261,7 +4278,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "입력을 이 Pickle에 고정"
+            "value": "입력을 이 피클에 고정"
           }
         }
       }
@@ -4278,7 +4295,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다음 입력을 이 Pickle로 보내기"
+            "value": "다음 입력을 이 피클로 보내기"
           }
         }
       }
@@ -4394,7 +4411,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "최근 작업 폴더가 없어요. 폴더를 선택해 Pickle을 시작하세요."
+            "value": "최근 작업 폴더가 없어요. 폴더를 선택해 피클을 시작하세요."
           }
         }
       }
@@ -4458,7 +4475,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "그룹 이름을 정하고, 원하면 Pickle을 추가하세요"
+            "value": "그룹 이름을 정하고, 원하면 피클을 추가하세요"
           }
         }
       }
@@ -4698,7 +4715,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "읽지 않은 Pickle %lld개"
+            "value": "읽지 않은 피클 %lld개"
           }
         }
       }
@@ -4714,7 +4731,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 시작"
+            "value": "피클 시작"
           }
         }
       }
@@ -4747,7 +4764,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@에서 Pickle 시작"
+            "value": "%@에서 피클 시작"
           }
         }
       }
@@ -5038,7 +5055,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 Pickle은 더 이상 사용할 수 없어요."
+            "value": "이 피클은 더 이상 사용할 수 없어요."
           }
         }
       }
@@ -5950,7 +5967,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "큰 작업을 여러 에이전트에게 나눠 동시에 맡겨요. Pickle에는 기본으로 들어 있어요."
+            "value": "큰 작업을 여러 에이전트에게 나눠 동시에 맡겨요. 피클에는 기본으로 들어 있어요."
           }
         }
       }
@@ -6559,7 +6576,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 보관"
+            "value": "피클 보관"
           }
         }
       }
@@ -6575,7 +6592,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 그룹의 모든 Pickle을 보관해요. 보관 목록에서 다시 복원할 수 있어요."
+            "value": "이 그룹의 모든 피클을 보관해요. 보관 목록에서 다시 복원할 수 있어요."
           }
         }
       }
@@ -6592,7 +6609,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "\"%@\" 그룹을 삭제하고 Pickle을 보관할까요?"
+            "value": "\"%@\" 그룹을 삭제하고 피클을 보관할까요?"
           }
         }
       }
@@ -6608,7 +6625,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle %1$lld개, 안 읽음 %2$lld개"
+            "value": "피클 %1$lld개, 안 읽음 %2$lld개"
           }
         }
       }
@@ -6704,7 +6721,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 그룹에 Pickle을 만들어요"
+            "value": "이 그룹에 피클을 만들어요"
           }
         }
       }
@@ -6720,7 +6737,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "그룹에 Pickle 생성"
+            "value": "그룹에 피클 생성"
           }
         }
       }
@@ -6768,7 +6785,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "그룹 삭제 및 Pickle 보관"
+            "value": "그룹 삭제 및 피클 보관"
           }
         }
       }
@@ -6816,7 +6833,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "그룹 해제 (Pickle 유지)"
+            "value": "그룹 해제 (피클 유지)"
           }
         }
       }
@@ -7172,7 +7189,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle을 보관했어요"
+            "value": "피클을 보관했어요"
           }
         }
       }
@@ -7252,7 +7269,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "보관된 Pickle을 모두 영구 삭제해요. 작업 중이거나 입력 대기 중인 Pickle도 포함하며, 연결된 작업은 중지해요. 삭제는 되돌릴 수 없어요."
+            "value": "보관된 피클을 모두 영구 삭제해요. 작업 중이거나 입력 대기 중인 피클도 포함하며, 연결된 작업은 중지해요. 삭제는 되돌릴 수 없어요."
           }
         }
       }
@@ -7268,7 +7285,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "보관된 Pickle %lld개를 모두 삭제할까요?"
+            "value": "보관된 피클 %lld개를 모두 삭제할까요?"
           }
         }
       }
@@ -7300,7 +7317,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "보관된 Pickle 전체 삭제"
+            "value": "보관된 피클 전체 삭제"
           }
         }
       }
@@ -7316,7 +7333,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "보관된 Pickle이 없어요."
+            "value": "보관된 피클이 없어요."
           }
         }
       }
@@ -7348,7 +7365,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "보관된 Pickle"
+            "value": "보관된 피클"
           }
         }
       }
@@ -7511,7 +7528,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle의 파일 결과물"
+            "value": "피클의 파일 결과물"
           }
         }
       }
@@ -7575,7 +7592,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 Pickle이 저장한 파일은 여기에 표시돼요."
+            "value": "이 피클이 저장한 파일은 여기에 표시돼요."
           }
         }
       }
@@ -7879,7 +7896,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다음 음성 또는 빠른 텍스트 입력을 이 Pickle로 보내요"
+            "value": "다음 음성 또는 빠른 텍스트 입력을 이 피클로 보내요"
           }
         }
       }
@@ -10841,7 +10858,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 작업 패널"
+            "value": "피클 작업 패널"
           }
         }
       }
@@ -11130,7 +11147,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 작업이 실패했어요"
+            "value": "피클 작업이 실패했어요"
           }
         }
       }
@@ -11851,7 +11868,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "전달 대상으로 지정한 Pickle에 눌러서 말하기·빠른 입력으로 보내는 요청에 적용돼요. 작업 중이 아니면 어느 방식이든 바로 시작해요."
+            "value": "전달 대상으로 지정한 피클에 눌러서 말하기·빠른 입력으로 보내는 요청에 적용돼요. 작업 중이 아니면 어느 방식이든 바로 시작해요."
           }
         }
       }
@@ -11899,7 +11916,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "메인 에이전트 작업 폴더의 AGENTS.md에서 말투와 Pickle 작업 배분 지침을 편집해요. 현재 대화에 변경사항을 적용하려면 메인 에이전트 대화를 초기화하거나 앱을 재시작해 주세요."
+            "value": "메인 에이전트 작업 폴더의 AGENTS.md에서 말투와 피클 작업 배분 지침을 편집해요. 현재 대화에 변경사항을 적용하려면 메인 에이전트 대화를 초기화하거나 앱을 재시작해 주세요."
           }
         }
       }
@@ -11931,7 +11948,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "입력 대상 Pickle에 전달하는 방식"
+            "value": "입력 대상 피클에 전달하는 방식"
           }
         }
       }
@@ -11947,7 +11964,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "전달 대상으로 지정한 Pickle에 음성이나 빠른 입력을 보낼 때, 응답이 끝날 때까지 기다릴지 작업 중에 전달할지 선택해요. 작업 중이 아니면 바로 시작해요."
+            "value": "전달 대상으로 지정한 피클에 음성이나 빠른 입력을 보낼 때, 응답이 끝날 때까지 기다릴지 작업 중에 전달할지 선택해요. 작업 중이 아니면 바로 시작해요."
           }
         }
       }
@@ -12188,7 +12205,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 모델"
+            "value": "피클 모델"
           }
         }
       }
@@ -12204,7 +12221,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "새로 생성되는 Pickle의 초기 모델로만 사용돼요. 실행 중인 Pickle은 별도로 모델을 변경할 수 있어요."
+            "value": "새로 생성되는 피클의 초기 모델로만 사용돼요. 실행 중인 피클은 별도로 모델을 변경할 수 있어요."
           }
         }
       }
@@ -12284,7 +12301,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "새 Pickle의 초기 추론 수준으로 사용해요. 실행 중인 Pickle은 각각 변경할 수 있어요."
+            "value": "새 피클의 초기 추론 수준으로 사용해요. 실행 중인 피클은 각각 변경할 수 있어요."
           }
         }
       }
@@ -12819,7 +12836,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "프리셋은 메인 에이전트, 새 Pickle, 작업 모델을 한 번에 바꿔요. 실행 중인 Pickle과 작업은 원래 모델로 계속해요."
+            "value": "프리셋은 메인 에이전트, 새 피클, 작업 모델을 한 번에 바꿔요. 실행 중인 피클과 작업은 원래 모델로 계속해요."
           }
         }
       }
@@ -12980,7 +12997,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "새 Pickle 완료 시 메인 에이전트에 보고"
+            "value": "새 피클 완료 시 메인 에이전트에 보고"
           }
         }
       }
@@ -12996,7 +13013,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "새 Pickle 완료 시 macOS 알림"
+            "value": "새 피클 완료 시 macOS 알림"
           }
         }
       }
@@ -13012,7 +13029,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "새 Pickle에만 적용돼요. 기존 Pickle의 완료 알림 설정은 바뀌지 않아요."
+            "value": "새 피클에만 적용돼요. 기존 피클의 완료 알림 설정은 바뀌지 않아요."
           }
         }
       }
@@ -13480,7 +13497,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "보관된 Pickle"
+            "value": "보관된 피클"
           }
         }
       }
@@ -13497,7 +13514,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky를 시작할 때 보관한 지 30일이 지난 Pickle을 영구 삭제해요. 삭제하면 되돌릴 수 없어요."
+            "value": "Picky를 시작할 때 보관한 지 30일이 지난 피클을 영구 삭제해요. 삭제하면 되돌릴 수 없어요."
           }
         }
       }
@@ -13514,7 +13531,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "30일 지난 보관 Pickle 자동 삭제"
+            "value": "30일 지난 보관 피클 자동 삭제"
           }
         }
       }
@@ -13725,7 +13742,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle"
+            "value": "피클"
           }
         }
       }
@@ -13837,7 +13854,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "첫 번째 읽지 않은 Pickle을 열거나 마지막으로 연 Pickle로 돌아가요."
+            "value": "첫 번째 읽지 않은 피클을 열거나 마지막으로 연 피클로 돌아가요."
           }
         }
       }
@@ -13853,7 +13870,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 열기"
+            "value": "피클 열기"
           }
         }
       }
@@ -15290,7 +15307,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "명령 한 줄로 Picky에 메시지를 보내거나 Pickle을 만들 수 있어요."
+            "value": "명령 한 줄로 Picky에 메시지를 보내거나 피클을 만들 수 있어요."
           }
         }
       }
@@ -15418,7 +15435,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "진행 중인 Pickle 작업 %lld개와 메인 에이전트의 현재 응답이 중단돼요. 대화 기록을 정리 중인 Pickle은 정리가 끝나면 자동으로 다시 불러와요."
+            "value": "진행 중인 피클 작업 %lld개와 메인 에이전트의 현재 응답이 중단돼요. 대화 기록을 정리 중인 피클은 정리가 끝나면 자동으로 다시 불러와요."
           }
         }
       }
@@ -15466,7 +15483,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "진행 중인 Pickle 작업 %lld개가 중단돼요. 대화 기록을 정리 중인 Pickle은 정리가 끝나면 자동으로 다시 불러와요."
+            "value": "진행 중인 피클 작업 %lld개가 중단돼요. 대화 기록을 정리 중인 피클은 정리가 끝나면 자동으로 다시 불러와요."
           }
         }
       }
@@ -15578,7 +15595,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle %lld개는 진행 중인 작업 때문에 건너뜀"
+            "value": "피클 %lld개는 진행 중인 작업 때문에 건너뜀"
           }
         }
       }
@@ -15594,7 +15611,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle %lld개 다시 불러옴"
+            "value": "피클 %lld개 다시 불러옴"
           }
         }
       }
@@ -16463,7 +16480,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "현재 모델을 새 Pickle 기본값으로 설정"
+            "value": "현재 모델을 새 피클 기본값으로 설정"
           }
         }
       }
@@ -16479,7 +16496,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "현재 추론 수준을 새 Pickle 기본값으로 설정"
+            "value": "현재 추론 수준을 새 피클 기본값으로 설정"
           }
         }
       }
@@ -16799,7 +16816,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 중지"
+            "value": "피클 중지"
           }
         }
       }
@@ -16815,7 +16832,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 작업을 중지해요. 대기 텍스트는 입력란으로 옮기지만, 대기 중인 화면 첨부는 복원할 수 없어요."
+            "value": "피클 작업을 중지해요. 대기 텍스트는 입력란으로 옮기지만, 대기 중인 화면 첨부는 복원할 수 없어요."
           }
         }
       }
@@ -17423,7 +17440,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle을 중지하지 않고 Dock에서 숨겨요. 6초 안에 되돌릴 수 있어요."
+            "value": "피클을 중지하지 않고 Dock에서 숨겨요. 6초 안에 되돌릴 수 있어요."
           }
         }
       }
@@ -17439,7 +17456,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 보관"
+            "value": "피클 보관"
           }
         }
       }
@@ -17455,7 +17472,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 보관 (⌘⌫)"
+            "value": "피클 보관 (⌘⌫)"
           }
         }
       }
@@ -17471,7 +17488,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle을 중지하지 않고 이 카드를 닫아요"
+            "value": "피클을 중지하지 않고 이 카드를 닫아요"
           }
         }
       }
@@ -17487,7 +17504,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 대화 카드 닫기"
+            "value": "피클 대화 카드 닫기"
           }
         }
       }
@@ -17503,7 +17520,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 대화 카드 닫기 (Esc 또는 ⌘W)"
+            "value": "피클 대화 카드 닫기 (Esc 또는 ⌘W)"
           }
         }
       }
@@ -17535,7 +17552,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 상태: %@"
+            "value": "피클 상태: %@"
           }
         }
       }
@@ -17551,7 +17568,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 상태: %@, 다음 입력 대상"
+            "value": "피클 상태: %@, 다음 입력 대상"
           }
         }
       }
@@ -17567,7 +17584,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다음 음성 또는 빠른 텍스트 입력을 이 Pickle로 보내요. 해제하려면 클릭하거나 ⌘K를 누르세요. 계속 보내려면 길게 눌러 고정하세요."
+            "value": "다음 음성 또는 빠른 텍스트 입력을 이 피클로 보내요. 해제하려면 클릭하거나 ⌘K를 누르세요. 계속 보내려면 길게 눌러 고정하세요."
           }
         }
       }
@@ -17583,7 +17600,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle을 고정 대상으로 설정"
+            "value": "피클을 고정 대상으로 설정"
           }
         }
       }
@@ -17599,7 +17616,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 상태: %@, 입력 대상 고정됨"
+            "value": "피클 상태: %@, 입력 대상 고정됨"
           }
         }
       }
@@ -17615,7 +17632,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "음성과 빠른 입력을 계속 이 Pickle로 보내요. 고정을 풀려면 다시 클릭하세요. 대상을 바꾸려면 다른 Pickle의 입력 대상 배지를 클릭하고, 고정하려면 그 배지를 길게 누르세요."
+            "value": "음성과 빠른 입력을 계속 이 피클로 보내요. 고정을 풀려면 다시 클릭하세요. 대상을 바꾸려면 다른 피클의 입력 대상 배지를 클릭하고, 고정하려면 그 배지를 길게 누르세요."
           }
         }
       }
@@ -17647,7 +17664,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 대상 전환"
+            "value": "피클 대상 전환"
           }
         }
       }
@@ -17663,7 +17680,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 제목"
+            "value": "피클 제목"
           }
         }
       }
@@ -18705,7 +18722,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "새 Pickle을 표시하는 데 시간이 걸리고 있어요. 다시 시도해 주세요."
+            "value": "새 피클을 표시하는 데 시간이 걸리고 있어요. 다시 시도해 주세요."
           }
         }
       }
@@ -19201,7 +19218,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "하던 일과 별개로 Pickle을 하나 더 맡길 때"
+            "value" : "하던 일과 별개로 피클을 하나 더 맡길 때"
           }
         }
       }
@@ -19233,7 +19250,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pickle에게 앱 입력을 맡겨 두고 다른 일을 할 때"
+            "value" : "피클에게 앱 입력을 맡겨 두고 다른 일을 할 때"
           }
         }
       }
@@ -19249,7 +19266,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pickle이 시스템 대화상자까지 넘기며 일을 끝내야 할 때"
+            "value" : "피클이 시스템 대화상자까지 넘기며 일을 끝내야 할 때"
           }
         }
       }
@@ -19265,7 +19282,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "로그인해야 보이는 페이지를 Pickle에게 읽게 할 때"
+            "value" : "로그인해야 보이는 페이지를 피클에게 읽게 할 때"
           }
         }
       }
@@ -19281,7 +19298,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pickle에게 열린 탭의 양식 입력을 맡길 때"
+            "value" : "피클에게 열린 탭의 양식 입력을 맡길 때"
           }
         }
       }
@@ -19665,7 +19682,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "오늘 Pickle %lld개를 시작했어요."
+            "value": "오늘 피클 %lld개를 시작했어요."
           }
         }
       }
@@ -20109,7 +20126,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle을 시작했어요."
+            "value": "피클을 시작했어요."
           }
         }
       }
@@ -20525,7 +20542,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "표시할 Pickle이 없어요"
+            "value": "표시할 피클이 없어요"
           }
         }
       }
@@ -20617,7 +20634,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "아직 분류되지 않은 Pickle이 %lld개 있어요."
+            "value": "아직 분류되지 않은 피클이 %lld개 있어요."
           }
         }
       }
@@ -20633,7 +20650,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle별 작업 기록"
+            "value": "피클별 작업 기록"
           }
         }
       }
@@ -20745,7 +20762,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "후속 지시, 위임, 검토는 완료한 작업 수가 아니라 각 Pickle에서 주고받은 횟수예요."
+            "value": "후속 지시, 위임, 검토는 완료한 작업 수가 아니라 각 피클에서 주고받은 횟수예요."
           }
         }
       }
@@ -21305,7 +21322,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "대부분의 작업은 새 Pickle에서 필요한 내용을 하나씩 물어보며 진행해요. 시작한 Pickle은 나중에 이어서 할 수 있어요. 앱 사용법 배우기는 메인 에이전트 대화에서 진행해요."
+            "value": "대부분의 작업은 새 피클에서 필요한 내용을 하나씩 물어보며 진행해요. 시작한 피클은 나중에 이어서 할 수 있어요. 앱 사용법 배우기는 메인 에이전트 대화에서 진행해요."
           }
         }
       }
@@ -21321,7 +21338,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle을 시작했어요"
+            "value": "피클을 시작했어요"
           }
         }
       }
@@ -21337,7 +21354,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "새 Pickle이 열렸어요. 첫 질문을 준비하고 있어요."
+            "value": "새 피클이 열렸어요. 첫 질문을 준비하고 있어요."
           }
         }
       }
@@ -21369,7 +21386,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 열기"
+            "value": "피클 열기"
           }
         }
       }
@@ -21401,7 +21418,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "새 Pickle이 작업할 폴더를 선택하세요."
+            "value": "새 피클이 작업할 폴더를 선택하세요."
           }
         }
       }
@@ -22538,7 +22555,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 및 작업 공간"
+            "value": "피클 및 작업 공간"
           }
         }
       }
@@ -22938,7 +22955,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "대화, Pickle 기록, 설정은 기본적으로 이 Mac에 보관돼요. AI·음성 제공업체를 사용하면 요청 텍스트, 음성 또는 선택한 화면 맥락이 해당 제공업체로 전송될 수 있어요."
+            "value": "대화, 피클 기록, 설정은 기본적으로 이 Mac에 보관돼요. AI·음성 제공업체를 사용하면 요청 텍스트, 음성 또는 선택한 화면 맥락이 해당 제공업체로 전송될 수 있어요."
           }
         }
       }
@@ -23098,7 +23115,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "저장된 작업 분류를 삭제해요. AI 작업 분류가 켜져 있으면 기존 Pickle도 다시 분류될 수 있어요. 작업 기록, AI 사용량, 분류 설정은 유지돼요."
+            "value": "저장된 작업 분류를 삭제해요. AI 작업 분류가 켜져 있으면 기존 피클도 다시 분류될 수 있어요. 작업 기록, AI 사용량, 분류 설정은 유지돼요."
           }
         }
       }
@@ -23242,7 +23259,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "새 Pickle의 완료 결과를 메인 에이전트 대화에서 알려드려요."
+            "value": "새 피클의 완료 결과를 메인 에이전트 대화에서 알려드려요."
           }
         }
       }
@@ -23258,7 +23275,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "새 Pickle이 완료되면 macOS 알림으로 알려드려요."
+            "value": "새 피클이 완료되면 macOS 알림으로 알려드려요."
           }
         }
       }
@@ -23274,7 +23291,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 작업이 실패하면 macOS 알림으로 알려드려요."
+            "value": "피클 작업이 실패하면 macOS 알림으로 알려드려요."
           }
         }
       }
@@ -23435,7 +23452,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 작업 폴더를 고를 때 목록 위쪽에 표시할 폴더예요."
+            "value": "피클 작업 폴더를 고를 때 목록 위쪽에 표시할 폴더예요."
           }
         }
       }
@@ -23483,7 +23500,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "최근 Pickle을 시작할 때 사용한 폴더예요."
+            "value": "최근 피클을 시작할 때 사용한 폴더예요."
           }
         }
       }
@@ -23547,7 +23564,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "첫 지시가 전달됐는지 확인하지 못했어요. 다시 보내기 전에 이 Pickle을 열어 확인해 주세요."
+            "value": "첫 지시가 전달됐는지 확인하지 못했어요. 다시 보내기 전에 이 피클을 열어 확인해 주세요."
           }
         }
       }
@@ -23563,7 +23580,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "기존 Pickle 열기"
+            "value": "기존 피클 열기"
           }
         }
       }
@@ -23643,7 +23660,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "켜면 분류 대상 Pickle의 제목, 짧은 사용자 메시지 발췌 최대 5개, 도구 이름과 사용 횟수, 활동 횟수, 변경 파일 수, 서브에이전트 수를 설정한 모델 범위에서 허용된 인증된 AI 제공업체에 보내요. 모델 사용 한도를 소모하거나 비용이 발생할 수 있어요. 끄면 새 작업을 분류용으로 보내지 않아요. 기존 분류 결과와 이 Mac의 통계는 유지돼요."
+            "value": "켜면 분류 대상 피클의 제목, 짧은 사용자 메시지 발췌 최대 5개, 도구 이름과 사용 횟수, 활동 횟수, 변경 파일 수, 서브에이전트 수를 설정한 모델 범위에서 허용된 인증된 AI 제공업체에 보내요. 모델 사용 한도를 소모하거나 비용이 발생할 수 있어요. 끄면 새 작업을 분류용으로 보내지 않아요. 기존 분류 결과와 이 Mac의 통계는 유지돼요."
           }
         }
       }
@@ -25435,7 +25452,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle을 보관했어요. 실행 취소할 수 있어요."
+            "value": "피클을 보관했어요. 실행 취소할 수 있어요."
           }
         }
       }
@@ -25467,7 +25484,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "새 Pickle이 작업할 폴더를 선택하세요."
+            "value": "새 피클이 작업할 폴더를 선택하세요."
           }
         }
       }
@@ -25531,7 +25548,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "모서리를 끌어 Pickle 카드 크기를 조절하세요. 두 번 클릭하면 원래 크기로 돌아가요."
+            "value": "모서리를 끌어 피클 카드 크기를 조절하세요. 두 번 클릭하면 원래 크기로 돌아가요."
           }
         }
       }
@@ -25547,7 +25564,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 독 이동 핸들"
+            "value": "피클 독 이동 핸들"
           }
         }
       }
@@ -25563,7 +25580,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "끌어서 Pickle 독을 이동하세요. 화면 중앙을 넘으면 반대쪽 가장자리로 옮겨져요. 두 번 클릭하면 가로·세로 배치를 전환해요."
+            "value": "끌어서 피클 독을 이동하세요. 화면 중앙을 넘으면 반대쪽 가장자리로 옮겨져요. 두 번 클릭하면 가로·세로 배치를 전환해요."
           }
         }
       }
@@ -25611,7 +25628,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "추가할 Pickle"
+            "value": "추가할 피클"
           }
         }
       }
@@ -25627,7 +25644,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "추가할 Pickle이 없어요. 그룹을 먼저 만들고 나중에 Pickle을 끌어다 놓을 수 있어요."
+            "value": "추가할 피클이 없어요. 그룹을 먼저 만들고 나중에 피클을 끌어다 놓을 수 있어요."
           }
         }
       }
@@ -25643,7 +25660,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이름 없는 Pickle"
+            "value": "이름 없는 피클"
           }
         }
       }
@@ -25755,7 +25772,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "클릭하면 열거나 닫아요. 1.2초 동안 누르면 이 Pickle을 보관해요."
+            "value": "클릭하면 열거나 닫아요. 1.2초 동안 누르면 이 피클을 보관해요."
           }
         }
       }
@@ -25787,7 +25804,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "보관된 Pickle 전체 삭제"
+            "value": "보관된 피클 전체 삭제"
           }
         }
       }
@@ -25803,7 +25820,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 복원"
+            "value": "피클 복원"
           }
         }
       }
@@ -25819,7 +25836,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 삭제 확인"
+            "value": "피클 삭제 확인"
           }
         }
       }
@@ -25835,7 +25852,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 삭제"
+            "value": "피클 삭제"
           }
         }
       }
@@ -25899,7 +25916,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 터미널은 다른 Pickle 패널에 열려 있어요."
+            "value": "이 터미널은 다른 피클 패널에 열려 있어요."
           }
         }
       }
@@ -26699,7 +26716,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "\"%@\" 그룹에 Pickle 시작"
+            "value": "\"%@\" 그룹에 피클 시작"
           }
         }
       }
@@ -27275,7 +27292,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 기본 작업 폴더가 없거나 폴더가 아닌 경로예요: %@"
+            "value": "피클 기본 작업 폴더가 없거나 폴더가 아닌 경로예요: %@"
           }
         }
       }
@@ -28075,7 +28092,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "메시지를 보낼 Pickle을 선택해 주세요."
+            "value": "메시지를 보낼 피클을 선택해 주세요."
           }
         }
       }
@@ -28091,7 +28108,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "메시지를 보내려면 이 Pickle을 먼저 복원해 주세요."
+            "value": "메시지를 보내려면 이 피클을 먼저 복원해 주세요."
           }
         }
       }
@@ -28107,7 +28124,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다시 시도할 Pickle을 찾지 못했어요."
+            "value": "다시 시도할 피클을 찾지 못했어요."
           }
         }
       }
@@ -28203,7 +28220,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 이름을 바꾸지 못했어요. %1$@"
+            "value": "피클 이름을 바꾸지 못했어요. %1$@"
           }
         }
       }
@@ -28235,7 +28252,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 Pickle이 시작 또는 종료 중이에요. 잠시 후 다시 시도해 주세요."
+            "value": "이 피클이 시작 또는 종료 중이에요. 잠시 후 다시 시도해 주세요."
           }
         }
       }
@@ -28267,7 +28284,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 Pickle과 동기화가 끊겨 다시 연결하고 있어요."
+            "value": "이 피클과 동기화가 끊겨 다시 연결하고 있어요."
           }
         }
       }
@@ -28283,7 +28300,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle의 현재 상태를 복구하지 못했어요: %@"
+            "value": "피클의 현재 상태를 복구하지 못했어요: %@"
           }
         }
       }
@@ -28299,7 +28316,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 상태 저장소를 사용할 수 없어요."
+            "value": "피클 상태 저장소를 사용할 수 없어요."
           }
         }
       }
@@ -28315,7 +28332,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "올바르지 않은 상태 데이터로 인해 Pickle을 업데이트하지 못했어요."
+            "value": "올바르지 않은 상태 데이터로 인해 피클을 업데이트하지 못했어요."
           }
         }
       }
@@ -28331,7 +28348,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "초기 상태를 불러오지 못해 Pickle을 업데이트하지 못했어요."
+            "value": "초기 상태를 불러오지 못해 피클을 업데이트하지 못했어요."
           }
         }
       }
@@ -28507,7 +28524,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle을 삭제하지 못해 보관 목록에 남겨 뒀어요. %1$@"
+            "value": "피클을 삭제하지 못해 보관 목록에 남겨 뒀어요. %1$@"
           }
         }
       }
@@ -28699,7 +28716,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "진행 중인 Pickle이 %lld개 있어요"
+            "value": "진행 중인 피클이 %lld개 있어요"
           }
         }
       }
@@ -28731,7 +28748,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "MCP 서버를 연결하면 메인 에이전트와 Pickle이 외부 도구와 데이터를 쓸 수 있어요. 설정은 Pi와 같은 mcp.json에 저장돼요."
+            "value": "MCP 서버를 연결하면 메인 에이전트와 피클이 외부 도구와 데이터를 쓸 수 있어요. 설정은 Pi와 같은 mcp.json에 저장돼요."
           }
         }
       }
@@ -28875,7 +28892,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "메인 에이전트와 Pickle"
+            "value": "메인 에이전트와 피클"
           }
         }
       }
@@ -31168,7 +31185,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "응답이 빨라질 수 있지만 AI 제공업체가 더 높은 요금을 청구해요. Picky에 표시되는 비용에는 Fast 모드 추가 요금이 전부 반영되지 않을 수 있어요. 이 Pickle에만 적용돼요."
+            "value": "응답이 빨라질 수 있지만 AI 제공업체가 더 높은 요금을 청구해요. Picky에 표시되는 비용에는 Fast 모드 추가 요금이 전부 반영되지 않을 수 있어요. 이 피클에만 적용돼요."
           }
         }
       },
@@ -31365,7 +31382,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 Pickle 설정"
+            "value": "이 피클 설정"
           }
         }
       }
@@ -31381,7 +31398,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 Pickle의 모델·생각 수준·Fast 모드·완료 알림"
+            "value": "이 피클의 모델·생각 수준·Fast 모드·완료 알림"
           }
         }
       }
@@ -31397,7 +31414,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 Pickle 설정"
+            "value": "이 피클 설정"
           }
         }
       }
@@ -31589,7 +31606,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 Pickle 설정으로 돌아가기"
+            "value": "이 피클 설정으로 돌아가기"
           }
         }
       }
@@ -31669,7 +31686,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다른 Pickle에서 받아쓰는 중이에요"
+            "value": "다른 피클에서 받아쓰는 중이에요"
           }
         }
       }
@@ -32248,7 +32265,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "연결한 기기는 이 Mac의 Pickle과 메인 대화를 열고, 지시를 보내고, 셸 명령이 포함된 작업을 실행할 수 있어요. 아는 기기만 연결하고 쓰지 않는 기기는 연결을 해제해 주세요."
+            "value": "연결한 기기는 이 Mac의 피클과 메인 대화를 열고, 지시를 보내고, 셸 명령이 포함된 작업을 실행할 수 있어요. 아는 기기만 연결하고 쓰지 않는 기기는 연결을 해제해 주세요."
           }
         }
       }
@@ -33544,7 +33561,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "기본 브라우저에서 Picky를 열어요. 처음 여는 브라우저는 코드 없이 바로 연결돼요. 넓은 창에서는 Pickle 목록과 대화를 함께 볼 수 있어요."
+            "value": "기본 브라우저에서 Picky를 열어요. 처음 여는 브라우저는 코드 없이 바로 연결돼요. 넓은 창에서는 피클 목록과 대화를 함께 볼 수 있어요."
           }
         }
       }
@@ -34262,7 +34279,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 명예의 전당"
+            "value": "피클 명예의 전당"
           }
         }
       }
@@ -34317,7 +34334,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "매일 Pickle을 1개 이상 맡겼어요."
+            "value": "매일 피클을 1개 이상 맡겼어요."
           }
         }
       }
@@ -34333,7 +34350,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "오늘 Pickle을 맡기면 연속 기록이 시작돼요."
+            "value": "오늘 피클을 맡기면 연속 기록이 시작돼요."
           }
         }
       }
@@ -34480,7 +34497,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "지금까지 Pickle %1$lld개 · 활동한 날 %2$lld일"
+            "value": "지금까지 피클 %1$lld개 · 활동한 날 %2$lld일"
           }
         }
       }
@@ -34519,7 +34536,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@: Pickle %2$lld개"
+            "value": "%1$@: 피클 %2$lld개"
           }
         }
       }
@@ -34654,7 +34671,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$lld시: Pickle %2$lld개"
+            "value": "%1$lld시: 피클 %2$lld개"
           }
         }
       }
@@ -34762,7 +34779,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle %lld개"
+            "value": "피클 %lld개"
           }
         }
       }
@@ -34874,7 +34891,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "자정 이후 Pickle %lld개"
+            "value": "자정 이후 피클 %lld개"
           }
         }
       }
@@ -34906,7 +34923,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "하루에 Pickle %lld개"
+            "value": "하루에 피클 %lld개"
           }
         }
       }
@@ -34938,7 +34955,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "후속 지시 없이 끝난 Pickle %lld개"
+            "value": "후속 지시 없이 끝난 피클 %lld개"
           }
         }
       }
@@ -34986,7 +35003,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "지금까지 Pickle이 남긴 것"
+            "value": "지금까지 피클이 남긴 것"
           }
         }
       }
@@ -35082,7 +35099,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이번 달 수치는 이번 달에 시작한 Pickle 기준이에요. 바꾼 파일은 Pickle이 작업 결과로 보고한 파일이고, 결과물에는 리포트·링크·파일이 포함돼요."
+            "value": "이번 달 수치는 이번 달에 시작한 피클 기준이에요. 바꾼 파일은 피클이 작업 결과로 보고한 파일이고, 결과물에는 리포트·링크·파일이 포함돼요."
           }
         }
       }
@@ -35114,7 +35131,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "가장 오래 일한 Pickle"
+            "value": "가장 오래 일한 피클"
           }
         }
       }
@@ -35130,7 +35147,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "파일을 가장 많이 바꾼 Pickle"
+            "value": "파일을 가장 많이 바꾼 피클"
           }
         }
       }
@@ -35146,7 +35163,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "서브에이전트를 가장 많이 쓴 Pickle"
+            "value": "서브에이전트를 가장 많이 쓴 피클"
           }
         }
       }
@@ -35162,7 +35179,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "가장 많이 주고받은 Pickle"
+            "value": "가장 많이 주고받은 피클"
           }
         }
       }
@@ -35178,7 +35195,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "토큰을 가장 많이 쓴 Pickle"
+            "value": "토큰을 가장 많이 쓴 피클"
           }
         }
       }
@@ -35390,7 +35407,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle이 작업을 마치면 여기에 기록이 쌓여요."
+            "value": "피클이 작업을 마치면 여기에 기록이 쌓여요."
           }
         }
       }
@@ -35423,7 +35440,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 끌어 놓기"
+            "value": "피클 끌어 놓기"
           }
         }
       }
@@ -35474,7 +35491,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 독 크기"
+            "value": "피클 독 크기"
           }
         }
       }
@@ -35554,7 +35571,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "재시작 전, 작업 중인 Pickle이 있으면 먼저 물어볼게요."
+            "value": "재시작 전, 작업 중인 피클이 있으면 먼저 물어볼게요."
           }
         }
       }
@@ -35837,7 +35854,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle이 이어받았어요. 아래 결과는 작업이 그때까지 한 내용이에요."
+            "value": "피클이 이어받았어요. 아래 결과는 작업이 그때까지 한 내용이에요."
           }
         }
       },
@@ -36126,7 +36143,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle로 맡길지 골라 주세요."
+            "value": "피클로 맡길지 골라 주세요."
           }
         }
       },
@@ -36143,7 +36160,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle을 만드는 중이에요"
+            "value": "피클을 만드는 중이에요"
           }
         }
       },
@@ -36160,7 +36177,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle을 만들지 못했어요."
+            "value": "피클을 만들지 못했어요."
           }
         }
       },
@@ -36177,7 +36194,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle로 맡기기"
+            "value": "피클로 맡기기"
           }
         }
       },
@@ -36245,7 +36262,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle로 맡겼어요"
+            "value": "피클로 맡겼어요"
           }
         }
       },
@@ -36296,7 +36313,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 열기"
+            "value": "피클 열기"
           }
         }
       },
@@ -36347,7 +36364,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle로 넘김"
+            "value": "피클로 넘김"
           }
         }
       },
@@ -37922,7 +37939,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "예: Picky, Pickle, 오르빗랩"
+            "value": "예: Picky, 피클, 오르빗랩"
           }
         }
       }
@@ -38466,7 +38483,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "새 Pickle을 시작하지 못했어요"
+            "value": "새 피클을 시작하지 못했어요"
           }
         }
       }
@@ -38482,7 +38499,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 이름을 바꾸지 못했어요"
+            "value": "피클 이름을 바꾸지 못했어요"
           }
         }
       }
@@ -38498,7 +38515,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle을 복제하지 못했어요"
+            "value": "피클을 복제하지 못했어요"
           }
         }
       }
@@ -38530,7 +38547,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "그룹을 삭제하고 Pickle을 보관하지 못했어요"
+            "value": "그룹을 삭제하고 피클을 보관하지 못했어요"
           }
         }
       }
@@ -39795,7 +39812,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle에 보내기"
+            "value": "피클에 보내기"
           }
         }
       }
@@ -39811,7 +39828,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "검토 내용을 이 Pickle에 보내요 (⇧⌘↩)"
+            "value": "검토 내용을 이 피클에 보내요 (⇧⌘↩)"
           }
         }
       }
@@ -39917,7 +39934,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle에 검토 보내기"
+            "value": "피클에 검토 보내기"
           }
         }
       }
@@ -39933,7 +39950,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle이 작업 중이에요. 지금 응답이 끝나면 아래 내용이 후속 요청으로 전달돼요."
+            "value": "피클이 작업 중이에요. 지금 응답이 끝나면 아래 내용이 후속 요청으로 전달돼요."
           }
         }
       }
@@ -39949,7 +39966,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "보내면 Pickle이 아래 내용으로 바로 이어서 작업해요."
+            "value": "보내면 피클이 아래 내용으로 바로 이어서 작업해요."
           }
         }
       }
@@ -40499,7 +40516,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 Pickle 폴더의 변경사항과 파일을 별도 창에서 열어요"
+            "value": "이 피클 폴더의 변경사항과 파일을 별도 창에서 열어요"
           }
         }
       }
@@ -40697,7 +40714,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle이 받을 메시지"
+            "value": "피클이 받을 메시지"
           }
         }
       }
@@ -41232,7 +41249,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 열기"
+            "value": "피클 열기"
           }
         }
       }
@@ -41606,7 +41623,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "코드나 파일 작업은 Pickle에게 맡길 수 있어요."
+            "value": "코드나 파일 작업은 피클에게 맡길 수 있어요."
           }
         }
       }
@@ -41691,7 +41708,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle이 진행하지 못하고 있어요. 작업을 열어 이유를 확인해 주세요."
+            "value": "피클이 진행하지 못하고 있어요. 작업을 열어 이유를 확인해 주세요."
           }
         }
       }
@@ -41725,7 +41742,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle이 작업을 마쳤어요."
+            "value": "피클이 작업을 마쳤어요."
           }
         }
       }
@@ -41742,7 +41759,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle이 작업을 끝내지 못했어요."
+            "value": "피클이 작업을 끝내지 못했어요."
           }
         }
       }
@@ -41759,7 +41776,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle이 별도 작업으로 진행해요. 기다리는 동안 이 대화에서 다른 요청을 할 수 있어요."
+            "value": "피클이 별도 작업으로 진행해요. 기다리는 동안 이 대화에서 다른 요청을 할 수 있어요."
           }
         }
       }
@@ -41776,7 +41793,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 Pickle의 상태를 지금 확인할 수 없어요. 아직 불러오는 중이거나 이 Mac에서 삭제됐을 수 있어요."
+            "value": "이 피클의 상태를 지금 확인할 수 없어요. 아직 불러오는 중이거나 이 Mac에서 삭제됐을 수 있어요."
           }
         }
       }
@@ -41793,7 +41810,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle이 답을 기다리고 있어요. 작업을 열어 답해 주세요."
+            "value": "피클이 답을 기다리고 있어요. 작업을 열어 답해 주세요."
           }
         }
       }
@@ -41827,7 +41844,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle"
+            "value": "피클"
           }
         }
       }
@@ -41878,7 +41895,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "macOS 알림은 켜 둔 경우에만 도착해요. 이 Pickle은 알림을 켜지 않았어요. 결과는 이 카드와 도크의 Pickle 카드에서 볼 수 있어요."
+            "value": "macOS 알림은 켜 둔 경우에만 도착해요. 이 피클은 알림을 켜지 않았어요. 결과는 이 카드와 도크의 피클 카드에서 볼 수 있어요."
           }
         }
       }
@@ -41895,7 +41912,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 Pickle은 macOS 알림을 켜 두었어요. 이 카드와 도크의 Pickle 카드에서도 결과를 볼 수 있어요."
+            "value": "이 피클은 macOS 알림을 켜 두었어요. 이 카드와 도크의 피클 카드에서도 결과를 볼 수 있어요."
           }
         }
       }
@@ -42014,7 +42031,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 열기"
+            "value": "피클 열기"
           }
         }
       }
@@ -44956,7 +44973,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "메인 에이전트 · Pickle · 작업 · Pi 터미널"
+            "value": "메인 에이전트 · 피클 · 작업 · Pi 터미널"
           }
         }
       }
@@ -45363,7 +45380,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 Pickle"
+            "value": "이 피클"
           }
         }
       }
@@ -45380,7 +45397,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다른 Pickle"
+            "value": "다른 피클"
           }
         }
       }
@@ -45886,7 +45903,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@·Pickle이 다른 대화에서도 참고하는 규칙과 결정이에요."
+            "value": "%@·피클이 다른 대화에서도 참고하는 규칙과 결정이에요."
           }
         }
       },
@@ -46487,7 +46504,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@·Pickle이 기억할 내용을 적어 주세요."
+            "value": "%@·피클이 기억할 내용을 적어 주세요."
           }
         }
       },
@@ -48004,7 +48021,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 Pickle이 이어서 작업할 폴더를 선택하세요."
+            "value": "이 피클이 이어서 작업할 폴더를 선택하세요."
           }
         }
       }
@@ -48374,7 +48391,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "대화와 Pickle"
+            "value": "대화와 피클"
           }
         }
       }
@@ -48422,7 +48439,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "새 Pickle"
+            "value": "새 피클"
           }
         }
       }
@@ -48438,7 +48455,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "새로 만드는 Pickle의 시작값이에요."
+            "value": "새로 만드는 피클의 시작값이에요."
           }
         }
       }
@@ -48567,7 +48584,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "작업 중인 Pickle에 보낼 때"
+            "value": "작업 중인 피클에 보낼 때"
           }
         }
       }
@@ -48583,7 +48600,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "폴더를 고르지 않은 새 Pickle이 여기서 시작해요."
+            "value": "폴더를 고르지 않은 새 피클이 여기서 시작해요."
           }
         }
       }
@@ -48807,7 +48824,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "보관된 Pickle %lld개"
+            "value": "보관된 피클 %lld개"
           }
         }
       },
@@ -48840,7 +48857,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "켜면 Pickle 제목과 사용 요약을 AI 제공업체에 보내 통계를 분류해요. 비용이 들 수 있어요."
+            "value": "켜면 피클 제목과 사용 요약을 AI 제공업체에 보내 통계를 분류해요. 비용이 들 수 있어요."
           }
         }
       }
@@ -49172,7 +49189,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle"
+            "value": "피클"
           }
         }
       }
@@ -49569,7 +49586,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%2$@에게서 일을 받은 Pickle %1$lld개"
+            "value": "%2$@에게서 일을 받은 피클 %1$lld개"
           }
         }
       },
@@ -49730,7 +49747,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "누적 Pickle %lld개"
+            "value": "누적 피클 %lld개"
           }
         }
       }
@@ -50100,7 +50117,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "메인 에이전트와 Pickle이 다른 앱을 백그라운드에서 클릭하고 입력할 수 있게 해요. 끄면 앱 조작 요청을 모두 거절해요."
+            "value" : "메인 에이전트와 피클이 다른 앱을 백그라운드에서 클릭하고 입력할 수 있게 해요. 끄면 앱 조작 요청을 모두 거절해요."
           }
         }
       }
@@ -50288,7 +50305,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@처럼 Pickle도 로그인된 Chrome 페이지를 읽고 직접 조작해요. 조작 전에 묻지 않고, 앱 조작을 끄거나 Chrome을 조작하지 않을 앱에 넣으면 거절해요."
+            "value" : "%@처럼 피클도 로그인된 Chrome 페이지를 읽고 직접 조작해요. 조작 전에 묻지 않고, 앱 조작을 끄거나 Chrome을 조작하지 않을 앱에 넣으면 거절해요."
           }
         }
       }
@@ -50324,7 +50341,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@처럼 Pickle도 Mac 앱을 직접 누르고 입력하며 일을 끝까지 처리해요. 조작 전에 묻지 않고, 앱 조작을 끄거나 조작하지 않을 앱에 넣으면 거절해요."
+            "value" : "%@처럼 피클도 Mac 앱을 직접 누르고 입력하며 일을 끝까지 처리해요. 조작 전에 묻지 않고, 앱 조작을 끄거나 조작하지 않을 앱에 넣으면 거절해요."
           }
         }
       }
@@ -50669,7 +50686,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "자주 쓰는 서비스를 내 계정으로 연결하면 메인 에이전트와 Pickle이 문서와 일정을 찾아 읽고 작업할 수 있어요. 로그인 정보는 이 Mac에만 저장돼요."
+            "value": "자주 쓰는 서비스를 내 계정으로 연결하면 메인 에이전트와 피클이 문서와 일정을 찾아 읽고 작업할 수 있어요. 로그인 정보는 이 Mac에만 저장돼요."
           }
         }
       }
@@ -51757,7 +51774,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle이 올린 PR을 지켜보다가 리뷰나 CI 결과가 오면 그 Pickle 카드에 알려요."
+            "value": "피클이 올린 PR을 지켜보다가 리뷰나 CI 결과가 오면 그 피클 카드에 알려요."
           }
         }
       }
@@ -52189,7 +52206,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "새 활동을 맡길 때 Pickle에게 함께 보내는 지시예요. PR 정보는 Picky가 붙여요."
+            "value": "새 활동을 맡길 때 피클에게 함께 보내는 지시예요. PR 정보는 Picky가 붙여요."
           }
         }
       }
@@ -52525,7 +52542,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle이 받는 메시지"
+            "value": "피클이 받는 메시지"
           }
         }
       }
@@ -52557,7 +52574,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "리뷰 본문은 넣지 않아요. Pickle이 gh로 직접 읽어요."
+            "value": "리뷰 본문은 넣지 않아요. 피클이 gh로 직접 읽어요."
           }
         }
       }
@@ -52685,7 +52702,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle 작업 폴더의 브랜치로 열린 PR을 자동으로 따라가요. PR마다 자동관리를 켜려면 Pickle 카드의 PR 배지를 누르세요."
+            "value": "피클 작업 폴더의 브랜치로 열린 PR을 자동으로 따라가요. PR마다 자동관리를 켜려면 피클 카드의 PR 배지를 누르세요."
           }
         }
       }
@@ -53323,7 +53340,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "나중에 다시 볼 일을 %@ 또는 Pickle에게 맡기면 정한 때에 여기로 와요."
+            "value" : "나중에 다시 볼 일을 %@ 또는 피클에게 맡기면 정한 때에 여기로 와요."
           }
         }
       },
@@ -53391,7 +53408,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pickle"
+            "value" : "피클"
           }
         }
       },
@@ -53476,7 +53493,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pickle 열기"
+            "value" : "피클 열기"
           }
         }
       },
@@ -54198,7 +54215,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "‘%@’ Pickle이 Chrome에 연결하려고 해요."
+            "value" : "‘%@’ 피클이 Chrome에 연결하려고 해요."
           }
         }
       }
@@ -55038,7 +55055,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle에게 맡기기"
+            "value": "피클에게 맡기기"
           }
         }
       }
@@ -55070,7 +55087,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle에게 곧 알려요."
+            "value": "피클에게 곧 알려요."
           }
         }
       }
@@ -55086,7 +55103,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle이 확인하고 있어요. 어떻게 대응할지 카드에서 물어봐요."
+            "value": "피클이 확인하고 있어요. 어떻게 대응할지 카드에서 물어봐요."
           }
         }
       }
@@ -55102,7 +55119,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle이 “%@” 방식으로 대응하고 있어요."
+            "value": "피클이 “%@” 방식으로 대응하고 있어요."
           }
         }
       }
@@ -55118,7 +55135,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle이 대응하고 있어요. 고친 뒤 push하고 리뷰를 다시 요청해요."
+            "value": "피클이 대응하고 있어요. 고친 뒤 push하고 리뷰를 다시 요청해요."
           }
         }
       }
@@ -55986,7 +56003,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle에게 맡기지 못했어요"
+            "value": "피클에게 맡기지 못했어요"
           }
         }
       }
@@ -56098,7 +56115,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "리뷰가 달리거나 CI가 실패하면 Pickle에 알려줘요."
+            "value": "리뷰가 달리거나 CI가 실패하면 피클에 알려줘요."
           }
         }
       }
@@ -56686,7 +56703,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "누르면 이 Pickle을 열어요"
+            "value": "누르면 이 피클을 열어요"
           }
         }
       }
@@ -56719,7 +56736,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "PR #%1$@ 새 활동을 Pickle에게 맡겼어요"
+            "value": "PR #%1$@ 새 활동을 피클에게 맡겼어요"
           }
         }
       }
@@ -56837,7 +56854,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 또는 Pickle에게 ‘다음 주 월요일에 다시 알려줘’처럼 부탁하면 도착 전까지 여기서 기다려요."
+            "value" : "%@ 또는 피클에게 ‘다음 주 월요일에 다시 알려줘’처럼 부탁하면 도착 전까지 여기서 기다려요."
           }
         }
       },

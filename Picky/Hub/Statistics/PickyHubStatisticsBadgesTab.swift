@@ -245,7 +245,7 @@ private struct PickyHubBadgeSectionHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline) {
-                Text(verbatim: section == .picky ? mainAgentName : "Pickle")
+                Text(verbatim: section == .picky ? mainAgentName : L10n.t("common.pickle"))
                     .pickyFont(size: PickyHubTheme.Typography.cardTitle, weight: .semibold)
                     .foregroundColor(PickyHubTheme.Colors.textPrimary)
                     .accessibilityAddTraits(.isHeader)

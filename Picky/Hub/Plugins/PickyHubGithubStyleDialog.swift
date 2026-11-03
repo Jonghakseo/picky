@@ -399,7 +399,7 @@ struct PickyHubGithubStyleDialog: View {
 
 // MARK: - Preview
 
-/// "Pickle이 받는 메시지": the message a hand-off sends, in the two parts the Host builds. The header is Picky's (muted, as the Host
+/// "피클이 받는 메시지": the message a hand-off sends, in the two parts the Host builds. The header is Picky's (muted, as the Host
 /// wrote it); under the divider is the user's instruction, as typed. The two are told apart by tone and the divider alone.
 struct PickyHubGithubStylePreview: View {
     @ObservedObject var store: PickyGithubResponseStyleStore

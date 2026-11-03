@@ -1255,7 +1255,12 @@ struct PickySettings: Codable, Equatable {
         elevenLabsSTTLanguage = try container.decodeIfPresent(String.self, forKey: .elevenLabsSTTLanguage) ?? defaults.elevenLabsSTTLanguage
         groqSTTModel = try container.decodeIfPresent(String.self, forKey: .groqSTTModel) ?? defaults.groqSTTModel
         groqSTTLanguage = try container.decodeIfPresent(String.self, forKey: .groqSTTLanguage) ?? defaults.groqSTTLanguage
-        sttVocabulary = try container.decodeIfPresent(String.self, forKey: .sttVocabulary) ?? defaults.sttVocabulary
+        // A file that still holds the old untouched default ("Picky, Pickle") follows the current default,
+        // so a Korean interface picks up 피키 and 피클 without the user editing the field.
+        let storedVocabulary = try container.decodeIfPresent(String.self, forKey: .sttVocabulary)
+        sttVocabulary = storedVocabulary == PickyTranscriptionVocabulary.legacyDefaultTermsText
+            ? defaults.sttVocabulary
+            : storedVocabulary ?? defaults.sttVocabulary
         sttIncludesContextTerms = try container.decodeIfPresent(Bool.self, forKey: .sttIncludesContextTerms) ?? defaults.sttIncludesContextTerms
         appearance = try container.decodeIfPresent(PickyAppearanceMode.self, forKey: .appearance) ?? defaults.appearance
         notifications = try container.decodeIfPresent(PickyNotificationPreferences.self, forKey: .notifications) ?? defaults.notifications

@@ -57,7 +57,7 @@ enum PickyHUDDockRowStatusPresentation {
         let trimmed = session.title.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty { return trimmed }
         let leaf = (session.cwd ?? "").split(separator: "/").last.map(String.init) ?? ""
-        return leaf.isEmpty ? "Pickle" : leaf
+        return leaf.isEmpty ? L10n.t("common.pickle") : leaf
     }
 }
 

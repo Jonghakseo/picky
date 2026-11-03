@@ -330,7 +330,7 @@ enum PickyHUDDockLabelPolicy {
         let normalized = string
             .replacingOccurrences(of: "\\s+", with: "", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !normalized.isEmpty else { return "Pickle" }
+        guard !normalized.isEmpty else { return L10n.t("common.pickle") }
 
         var usedUnits = 0.0
         var label = ""

@@ -286,7 +286,7 @@ struct PickyTests {
         #expect(PickyHUDDockLabelPolicy.compactLabel("부하개선작업") == "부하개선")
         #expect(PickyHUDDockLabelPolicy.compactLabel("login fix") == "loginf")
         #expect(PickyHUDDockLabelPolicy.compactLabel("예약API개선") == "예약API")
-        #expect(PickyHUDDockLabelPolicy.compactLabel("   ") == "Pickle")
+        #expect(PickyHUDDockLabelPolicy.compactLabel("   ") == L10n.t("common.pickle"))
     }
 
     @Test func quickInputPanelReservesRoomForItsShadows() throws {

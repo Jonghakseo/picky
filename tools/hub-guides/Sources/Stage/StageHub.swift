@@ -120,7 +120,7 @@ final class StageHubFixture {
                 title: tr("할인 계산을 고치고 리포트 다시 실행", "Fix the discount math and rerun the report"),
                 instructions: tr("pricing.py에서 퍼센트 할인을 100으로 나누도록 고친 뒤 리포트를 다시 실행", "Fix pricing.py so a percent discount is divided by 100, then rerun the report."),
                 cwd: "/Users/you/shop",
-                question: tr("할인 계산 수정을 Pickle에게 맡길까요?", "Hand the discount fix to a Pickle?"),
+                question: tr("할인 계산 수정을 피클에게 맡길까요?", "Hand the discount fix to a Pickle?"),
                 createdAt: conversationStart.addingTimeInterval(190.5),
                 updatedAt: conversationStart.addingTimeInterval(190.5),
                 fromTaskId: "task-gallery-report",

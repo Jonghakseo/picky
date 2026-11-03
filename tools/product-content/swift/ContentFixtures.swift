@@ -35,12 +35,12 @@ enum ContentFixtures {
     }
 
     static var delegatePrompt: String {
-        tr("Pickle로 ~/Documents/Quotes 비교",
+        tr("피클로 ~/Documents/Quotes 비교",
            "Pickle: compare ~/Documents/Quotes")
     }
 
     static var delegateReply: String {
-        tr("Pickle을 만들었어요. 진행 상황과 결과는 도크에서 볼 수 있어요.",
+        tr("피클을 만들었어요. 진행 상황과 결과는 도크에서 볼 수 있어요.",
            "I created a Pickle. You can follow its progress and results in the Dock.")
     }
 

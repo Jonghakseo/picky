@@ -8,7 +8,7 @@ import SwiftUI
 enum AdvCopy {
     // teach-rules
     static var ruleSpoken: String {
-        tr("앞으로 쇼핑몰 작업은 ~/Projects/shop에서 Pickle로 시작해줘",
+        tr("앞으로 쇼핑몰 작업은 ~/Projects/shop에서 피클로 시작해줘",
            "From now on, start Pickles for my shop project in ~/Projects/shop")
     }
     static var ruleReply: String {
@@ -16,7 +16,7 @@ enum AdvCopy {
            "Got it. I saved this rule in **AGENTS.md**.")
     }
     static var ruleLine: String {
-        tr("- 쇼핑몰 작업은 ~/Projects/shop에서 Pickle을 시작한다.",
+        tr("- 쇼핑몰 작업은 ~/Projects/shop에서 피클을 시작한다.",
            "- Start Pickles for the shop project in ~/Projects/shop.")
     }
 

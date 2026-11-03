@@ -159,7 +159,7 @@ enum AdvGithub {
         CGPoint(x: DesktopState.cardOrigin.x - (320 + AdvPopover.margin) - 14, y: DesktopState.cardOrigin.y - AdvPopover.margin + 10)
     }
 
-    /// The right end of "Pickle에게 맡기기" in the event popover (layer points 318,196 from the layer's top-leading corner), so the arrow does not hide the label.
+    /// The right end of "피클에게 맡기기" in the event popover (layer points 318,196 from the layer's top-leading corner), so the arrow does not hide the label.
     static var handOffPoint: CGPoint { CGPoint(x: popoverOrigin.x + 318, y: popoverOrigin.y + 196) }
 
     static let hubCard = GuideClip.still {

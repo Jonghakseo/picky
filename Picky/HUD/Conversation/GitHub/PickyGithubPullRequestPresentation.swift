@@ -276,6 +276,8 @@ struct PickyGithubPopoverPresentation: Equatable {
         let total: Int
         let rows: [ThreadRow]
         let moreCount: Int
+        /// Rows drawn as placeholders while the popover's own read has not answered: as many as the list will show.
+        let placeholderCount: Int
     }
 
     struct CIRow: Equatable, Identifiable {
@@ -305,7 +307,12 @@ struct PickyGithubPopoverPresentation: Equatable {
         let state: PickyGithubChipPresentation.CI
         let summary: String
         let rows: [CIRow]
+        /// Job rows drawn as placeholders until the popover's read lists the jobs that fail or run.
+        let placeholderCount: Int
     }
+
+    /// The one-line rows of the checklist (reviews, threads, CI). Each opens to its list.
+    enum ChecklistRow: Hashable { case reviews, threads, ci }
 
     enum MergeTone: Equatable { case ready, blocked, behind, waiting }
 
@@ -406,6 +413,8 @@ struct PickyGithubPopoverPresentation: Equatable {
     let ci: CISection?
     let mergeLine: MergeLine?
     let mergeArea: MergeArea
+    /// The checklist rows that start open: unresolved threads and a failing job.
+    let defaultExpandedRows: Set<ChecklistRow>
     /// Set while an action is running: the buttons give way to this text.
     let working: String?
     let failure: Failure?
@@ -455,6 +464,9 @@ struct PickyGithubPopoverPresentation: Equatable {
         if case .working(let kind, let login) = inputs.action { (sendingKind, sendingLogin) = (kind, login) } else { (sendingKind, sendingLogin) = (nil, nil) }
         let failure = failure(inputs.action)
         let choices = styleChoices(summary, styles: inputs.styles)
+        let reviewers = isOpenish ? reviewerRows(summary, requestedAgain: inputs.requestedAgain, sendingLogin: sendingLogin) : []
+        let threads = isOpenish ? threadsSection(summary, detail: inputs.detail) : nil
+        let ci = isOpenish ? ciSection(summary, detail: inputs.detail) : nil
 
         return PickyGithubPopoverPresentation(
             header: Header(
@@ -467,11 +479,12 @@ struct PickyGithubPopoverPresentation: Equatable {
             unreadableNotice: unreadable ? L10n.t("hud.github.pr.unreadable.notice") : nil,
             showsPullRequestSections: isOpenish,
             reviewState: chip.review,
-            reviewers: isOpenish ? reviewerRows(summary, requestedAgain: inputs.requestedAgain, sendingLogin: sendingLogin) : [],
-            threads: isOpenish ? threadsSection(summary, detail: inputs.detail) : nil,
-            ci: isOpenish ? ciSection(summary, detail: inputs.detail) : nil,
+            reviewers: reviewers,
+            threads: threads,
+            ci: ci,
             mergeLine: isOpenish ? mergeLine(summary) : nil,
             mergeArea: isOpenish ? mergeArea(summary, failedKind: failure?.kind, eventOffersHandOff: event?.offersHandOff == true) : .none,
+            defaultExpandedRows: defaultExpandedRows(threads: threads, ci: ci),
             working: sendingKind.map { workingText($0) },
             failure: failure,
             actionNotice: actionNotice(inputs.action),
@@ -589,6 +602,15 @@ struct PickyGithubPopoverPresentation: Equatable {
         return rows
     }
 
+    /// What someone has to fix opens by itself (unresolved threads, a failing job). A row that only reports stays one line, and so do
+    /// the reviews: their verdict is already on the row, and "다시 요청" is one click away.
+    static func defaultExpandedRows(threads: ThreadsSection?, ci: CISection?) -> Set<ChecklistRow> {
+        var rows: Set<ChecklistRow> = []
+        if let threads, threads.unresolved > 0 { rows.insert(.threads) }
+        if ci?.state == .failing { rows.insert(.ci) }
+        return rows
+    }
+
     // MARK: Threads
 
     private static func threadsSection(_ summary: PickyGithubPullRequestSummary, detail: PickyGithubPullRequestDetail?) -> ThreadsSection? {
@@ -606,7 +628,10 @@ struct PickyGithubPopoverPresentation: Equatable {
         }
         let loadedMore = detail?.moreThreads ?? 0
         let more = detail == nil ? 0 : loadedMore
-        return ThreadsSection(unresolved: summary.threads.unresolved, total: summary.threads.total, rows: Array(rows), moreCount: more)
+        return ThreadsSection(
+            unresolved: summary.threads.unresolved, total: summary.threads.total, rows: Array(rows), moreCount: more,
+            placeholderCount: detail == nil ? min(summary.threads.unresolved, 3) : 0
+        )
     }
 
     // MARK: CI
@@ -630,7 +655,7 @@ struct PickyGithubPopoverPresentation: Equatable {
         if passed > 0 {
             rows.append(CIRow(kind: .passed, title: L10n.t("hud.github.pr.ci.passedRow", Int64(passed)), url: nil))
         }
-        return CISection(state: state, summary: text, rows: rows)
+        return CISection(state: state, summary: text, rows: rows, placeholderCount: detail == nil ? min(ci.failing + ci.running, 3) : 0)
     }
 
     // MARK: Merge

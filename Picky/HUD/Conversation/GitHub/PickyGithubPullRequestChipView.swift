@@ -3,8 +3,9 @@
 //  Picky
 //
 //  The PR chip of the conversation card's context line (docs/github-connector-plan.md 5.5): the number in the PR's state color,
-//  then the review glyph, the unresolved-thread count, and the CI mark of an open pull request, and a blue dot when something
-//  new is waiting. The geometry (5 x 2 padding, the 0.5pt outline, the 5% light and 10% dark tint) is the badge's before it,
+//  then the review verdict, the unresolved-thread count, and the CI mark of an open pull request, and a blue dot when something
+//  new is waiting. A review that is only waiting draws nothing (it is how every open pull request starts), and CI is its glyph
+//  alone. The geometry (5 x 2 padding, the 0.5pt outline, the 5% light and 10% dark tint) is the badge's before it,
 //  so the context line does not shift. Every glyph has its own shape, so no state is color alone.
 //
 
@@ -24,8 +25,7 @@ extension PickyGithubChipPresentation.State {
 extension PickyGithubChipPresentation.Review {
     var symbol: String? {
         switch self {
-        case .none: nil
-        case .waiting: "eye"
+        case .none, .waiting: nil
         case .approved: "checkmark.circle.fill"
         case .changesRequested: "arrow.uturn.backward.circle.fill"
         }
@@ -107,7 +107,7 @@ struct PickyGithubPullRequestChipView: View {
         .fixedSize()
     }
 
-    /// The review glyph, the thread count, and the CI mark, after the number.
+    /// The review verdict, the thread count, and the CI mark, after the number. Approved with CI passing is one check, not two.
     @ViewBuilder
     private var progressGlyphs: some View {
         if let symbol = presentation.review.symbol {
@@ -126,15 +126,11 @@ struct PickyGithubPullRequestChipView: View {
             .foregroundColor(DS.Colors.textSecondary)
             .accessibilityHidden(true)
         }
-        if let symbol = presentation.ci.symbol {
-            HStack(spacing: 2) {
-                Image(systemName: symbol)
-                    .font(PickyHUDTypography.badgeIconBold)
-                Text(verbatim: "CI")
-                    .font(PickyHUDTypography.metaSemibold)
-            }
-            .foregroundColor(presentation.ci.color)
-            .accessibilityHidden(true)
+        if let symbol = presentation.ci.symbol, !(presentation.ci == .passing && presentation.review == .approved) {
+            Image(systemName: symbol)
+                .font(PickyHUDTypography.badgeIconBold)
+                .foregroundColor(presentation.ci.color)
+                .accessibilityHidden(true)
         }
     }
 }

@@ -62,6 +62,8 @@ struct PickyGithubPullRequestRenderGalleryTests {
         /// "직접 써서 맡기기…" is open. `composeText` replaces what it starts with, the style's own instruction.
         var composing = false
         var composeText: String?
+        /// The auto-management row's settings (style and note) are open.
+        var followSettingsOpen = false
 
         func presentation(language: Language) -> PickyGithubPopoverPresentation {
             PickyGithubPopoverPresentation.make(summary, inputs: .init(
@@ -212,15 +214,15 @@ struct PickyGithubPullRequestRenderGalleryTests {
             PopoverScene(name: "11-follow-style", summary: F.summary(
                 reviewDecision: .reviewRequired, reviewers: reviewers, requestedReviewers: ["park-qa"], unresolved: 2, threadsTotal: 9,
                 ci: F.ci(.running, total: 12, passed: 11, running: 1), mergeState: .blocked, autoManage: true
-            ), alsoEnglish: true),
+            ), alsoEnglish: true, followSettingsOpen: true),
             PopoverScene(name: "11-follow-style-130", summary: F.summary(
                 reviewDecision: .reviewRequired, requestedReviewers: ["park-qa"], ci: F.ci(.running, total: 12, passed: 11, running: 1),
                 mergeState: .blocked, autoManage: true
-            ), fontScale: 1.3, alsoEnglish: true),
+            ), fontScale: 1.3, alsoEnglish: true, followSettingsOpen: true),
             PopoverScene(name: "11b-follow-custom-note", summary: F.summary(
                 reviewDecision: .reviewRequired, requestedReviewers: ["park-qa"], ci: F.ci(.running, total: 12, passed: 11, running: 1),
                 mergeState: .blocked, autoManage: true, responseStyleId: "style-ci", responseStyleName: "CI만 고치기", note: "e2e 테스트까지 돌려줘"
-            )),
+            ), followSettingsOpen: true),
             PopoverScene(name: "11c-follow-paused", summary: F.summary(
                 reviewDecision: .reviewRequired, requestedReviewers: ["park-qa"], ci: F.ci(.running, total: 12, passed: 11, running: 1),
                 mergeState: .blocked, autoManage: true, autoManagePaused: true
@@ -229,7 +231,7 @@ struct PickyGithubPullRequestRenderGalleryTests {
             PopoverScene(name: "11d-follow-off-note", summary: F.summary(
                 reviewDecision: .reviewRequired, requestedReviewers: ["park-qa"], ci: F.ci(.running, total: 12, passed: 11, running: 1),
                 mergeState: .blocked, autoManage: false, note: "e2e 테스트까지 돌려줘"
-            ), alsoEnglish: true),
+            ), alsoEnglish: true, followSettingsOpen: true),
             // The Host refused the last change: one line in the section.
             PopoverScene(name: "11e-follow-failed", summary: F.summary(
                 reviewDecision: .reviewRequired, requestedReviewers: ["park-qa"], ci: F.ci(.running, total: 12, passed: 11, running: 1),
@@ -315,6 +317,7 @@ struct PickyGithubPullRequestRenderGalleryTests {
         return PickyGithubPopoverContent(
             summary: scene.summary, presentation: presentation, initialConfirm: scene.confirm,
             initialCompose: scene.composing ? (scene.composeText ?? presentation.chosenStyle.instruction) : nil,
+            initialFollowSettingsOpen: scene.followSettingsOpen,
             screenVisibleHeight: scene.screenVisibleHeight, scrollMaxHeight: scene.screenVisibleHeight == nil ? scene.scrollMaxHeight : nil
         )
             .background(RoundedRectangle(cornerRadius: DS.CornerRadius.surface, style: .continuous).fill(DS.Colors.surface2))

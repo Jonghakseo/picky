@@ -462,9 +462,11 @@ struct PickyConversationContextLineView: View {
         HStack(spacing: DS.Spacing.space1) {
             Button(action: { isDetailsPresented.toggle() }) {
                 HStack(spacing: DS.Spacing.space1) {
-                    Image(systemName: contextSummaryIconName)
-                        .font(PickyHUDTypography.metaSemibold)
-                        .accessibilityHidden(true)
+                    if let contextSummaryIconName {
+                        Image(systemName: contextSummaryIconName)
+                            .font(PickyHUDTypography.metaSemibold)
+                            .accessibilityHidden(true)
+                    }
                     contextSummaryText
                     Spacer(minLength: 0)
                 }
@@ -614,8 +616,9 @@ struct PickyConversationContextLineView: View {
         }
     }
 
-    private var contextSummaryIconName: String {
-        if gitStatus != nil { return "point.3.connected.trianglepath.dotted" }
+    /// A repository line reads as "repo - branch" on its own; the git glyph in front of it read as an unknown symbol.
+    private var contextSummaryIconName: String? {
+        if gitStatus != nil { return nil }
         if session.compactCwdDescription != nil { return "folder" }
         return "link"
     }
@@ -1065,7 +1068,6 @@ struct PickyConversationContextLineView: View {
     private func branchLabel(status: PickyGitRepositoryStatus) -> some View {
         Button(action: openBranchReview) {
             HStack(spacing: 4) {
-                Image(systemName: "point.3.connected.trianglepath.dotted")
                 Text(status.branchDisplayName)
                     .font(PickyHUDTypography.labelMonospacedMedium)
                     .lineLimit(1)

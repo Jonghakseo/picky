@@ -30,6 +30,14 @@ struct PickyReviewSelectableLine {
     let codeMinX: CGFloat
     /// Where this line's code area ends, in row coordinates.
     let codeMaxX: CGFloat
+    /// Where the line breaks when the viewer wraps long lines.
+    var wrap: PickyReviewWrappedLine?
+
+    /// The caret offset under a point; `y` is measured from the top of the line's row.
+    func offset(atX x: CGFloat, y: CGFloat) -> Int {
+        guard let wrap else { return PickyReviewLineGlyphs.characterIndex(in: text, atX: x - textX) }
+        return PickyReviewLineWrap.characterIndex(in: text, wrap: wrap, x: x - textX, y: y)
+    }
 }
 
 /// A caret position: before the UTF-16 offset `offset` of the line at `row`.

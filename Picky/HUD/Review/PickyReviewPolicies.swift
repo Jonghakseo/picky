@@ -102,6 +102,10 @@ nonisolated enum PickyReviewDiffRow: Equatable, Sendable {
     /// After the last hunk of a file that was only read in part.
     case truncatedNotice(file: Int)
     case hunkHeader(file: Int, hunk: Int)
+    /// Unchanged lines hidden after a file's last hunk.
+    case hiddenBelow(file: Int)
+    /// A Markdown file rendered instead of its lines.
+    case markdownPreview(file: Int)
     case line(PickyReviewLineRef)
     case splitLine(PickyReviewSplitRef)
     case comment(index: Int)
@@ -125,7 +129,9 @@ enum PickyReviewDiffRowBuilder {
         layout: PickyReviewDiffLayout = .unified,
         collapsedPaths: Set<String>,
         comments: [PickyReviewComment],
-        draft: PickyReviewDraft?
+        draft: PickyReviewDraft?,
+        hiddenBelow: Set<Int> = [],
+        previewFiles: Set<Int> = []
     ) -> Output {
         let commentsByAnchor = PickyReviewCommentIndex(comments: comments, editingCommentID: draft?.editingCommentID, numbering: numbering)
         let changesDraft = draft?.origin == .changes ? draft : nil
@@ -147,6 +153,11 @@ enum PickyReviewDiffRowBuilder {
                 if PickyReviewCollapsePolicy.startsCollapsed(file) { rows.append(.notice(file: fileIndex)) }
                 // Collapsing hides the lines, not the fact that they are only the first part of the file.
                 if file.isTruncated { rows.append(.truncatedNotice(file: fileIndex)) }
+                rows.append(.fileGap(file: fileIndex))
+                continue
+            }
+            if previewFiles.contains(fileIndex) {
+                rows.append(.markdownPreview(file: fileIndex))
                 rows.append(.fileGap(file: fileIndex))
                 continue
             }
@@ -185,6 +196,7 @@ enum PickyReviewDiffRowBuilder {
                     }
                 }
             }
+            if hiddenBelow.contains(fileIndex) { rows.append(.hiddenBelow(file: fileIndex)) }
             if file.isTruncated { rows.append(.truncatedNotice(file: fileIndex)) }
             rows.append(.fileGap(file: fileIndex))
         }

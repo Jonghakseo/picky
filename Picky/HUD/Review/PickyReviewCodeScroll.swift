@@ -101,12 +101,14 @@ final class PickyReviewCodeView: NSView {
         var highlights = PickyReviewLineHighlights()
         /// The font the text is set in, so ⌘+ and ⌘- redraw the line.
         var font = PickyReviewFonts.code
+        /// Where the line breaks when the viewer wraps long lines; nil keeps it on one line that scrolls sideways.
+        var wrap: PickyReviewWrappedLine?
     }
 
     var content = Content() {
         didSet {
             guard content != oldValue else { return }
-            if content.text != oldValue.text || content.font != oldValue.font { layoutTiles() }
+            if content.text != oldValue.text || content.font != oldValue.font || content.wrap != oldValue.wrap { layoutTiles() }
             tiles.forEach { $0.setNeedsDisplay() }
         }
     }
@@ -148,6 +150,8 @@ final class PickyReviewCodeView: NSView {
 
     override func layout() {
         super.layout()
+        // Wrapped text fills the code area, which follows the viewer's width.
+        if content.wrap != nil, textWidth != max(1, bounds.width) { layoutTiles() }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         strip.frame = CGRect(x: -offset, y: 0, width: textWidth, height: bounds.height)
@@ -183,7 +187,9 @@ final class PickyReviewCodeView: NSView {
 
     private func layoutTiles() {
         // Past the last character: the sliver of a selected line break.
-        textWidth = ceil(PickyReviewLineGlyphs.drawnWidth(content.text) + PickyReviewMetrics.codeCharacterWidth)
+        textWidth = content.wrap == nil
+            ? ceil(PickyReviewLineGlyphs.drawnWidth(content.text) + PickyReviewMetrics.codeCharacterWidth)
+            : max(1, bounds.width)
         let count = max(1, Int((textWidth / Self.tileWidth).rounded(.up)))
         while tiles.count > count { tiles.removeLast().removeFromSuperlayer() }
         while tiles.count < count {
@@ -218,6 +224,10 @@ final class PickyReviewCodeView: NSView {
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
         // Layers draw outside AppKit's drawing pass; resolve DS colors for this view.
         effectiveAppearance.performAsCurrentDrawingAppearance {
+            if let wrap = content.wrap {
+                PickyReviewLineWrap.draw(content.text, wrap: wrap, spans: content.spans, emphasis: content.emphasis, highlights: content.highlights, x: 0, font: content.font)
+                return
+            }
             PickyReviewLineGlyphs.drawCode(
                 content.text,
                 spans: content.spans,

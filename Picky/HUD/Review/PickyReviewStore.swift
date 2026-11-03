@@ -10,157 +10,6 @@
 import Combine
 import Foundation
 
-/// What the review window shows, as last loaded.
-nonisolated struct PickyReviewShownContent: Sendable {
-    let repository: PickyReviewRepository
-    let scope: PickyReviewScope
-    /// The file versions the Files viewer shows.
-    var filesRevision: PickyReviewRevision = .workingTree
-    /// The local branch the timeline shows; nil is the checked-out one.
-    var branch: String? = nil
-    let diff: PickyReviewDiff?
-    let commits: [PickyReviewCommit]?
-    /// The file list and open file count only while the Files viewer shows them.
-    let listing: PickyReviewFileListing?
-    let openFile: PickyReviewShownFile?
-}
-
-nonisolated struct PickyReviewShownFile: Sendable {
-    let path: String
-    let content: PickyReviewFileContent
-}
-
-/// The reads of one change check. The sequence is the same for every loader; what differs is how the large answers are
-/// compared: by value (read everything again) or, for the Host loader, by fingerprint when it remembers the answer behind
-/// what the window shows.
-nonisolated struct PickyReviewChangeReads: Sendable {
-    /// Nil when the folder is gone. Throws when the read itself failed, which says nothing about the folder.
-    var probe: @Sendable (String) async throws -> PickyReviewRepository?
-    var commitHashes: @Sendable (PickyReviewRepository, String?) async throws -> [String]
-    var diffChanged: @Sendable (PickyReviewDiff, PickyReviewRepository, PickyReviewScope) async -> Bool
-    var listingChanged: @Sendable (PickyReviewFileListing, PickyReviewRepository, PickyReviewRevision) async -> Bool
-    var fileChanged: @Sendable (PickyReviewShownFile, PickyReviewRepository, PickyReviewRevision) async -> Bool
-
-    /// Reads everything again and compares values.
-    static func byValue(_ loader: PickyReviewLoading) -> PickyReviewChangeReads {
-        PickyReviewChangeReads(
-            probe: { try await loader.probe(cwd: $0) },
-            commitHashes: { try await loader.listCommitHashes(repository: $0, branch: $1) },
-            diffChanged: { shown, repository, scope in
-                guard let current = try? await loader.loadDiff(repository: repository, scope: scope) else { return false }
-                return current != shown
-            },
-            listingChanged: { shown, repository, revision in await loader.listFiles(repository: repository, revision: revision) != shown },
-            fileChanged: { shown, repository, revision in
-                await loader.readFile(repository: repository, path: shown.path, revision: revision) != shown.content
-            }
-        )
-    }
-}
-
-/// Whether a refresh would show something else. Runs off the main actor:
-/// comparing a large diff is not free.
-nonisolated enum PickyReviewChangeCheck {
-    static func differs(_ shown: PickyReviewShownContent, cwd: String, loader: PickyReviewLoading) async -> Bool {
-        await differs(shown, cwd: cwd, reads: .byValue(loader))
-    }
-
-    static func differs(_ shown: PickyReviewShownContent, cwd: String, reads: PickyReviewChangeReads) async -> Bool {
-        let probed: PickyReviewRepository?
-        do { probed = try await reads.probe(cwd) } catch { return false } // a read that failed says nothing about the folder
-        guard let repository = probed else { return true }
-        if repository != shown.repository { return true }
-        if repository.isGitRepository {
-            // Commits' changes are fixed; new or rewritten history is not. The hashes are small, so they are compared by value.
-            if let commits = shown.commits, let current = try? await reads.commitHashes(repository, shown.branch),
-               current != commits.map(\.hash) {
-                return true
-            }
-            if shown.scope.revision == .workingTree, let diff = shown.diff, await reads.diffChanged(diff, repository, shown.scope) {
-                return true
-            }
-        }
-        let revision = shown.filesRevision
-        if let listing = shown.listing, await reads.listingChanged(listing, repository, revision) { return true }
-        if let file = shown.openFile, await reads.fileChanged(file, repository, revision) { return true }
-        return false
-    }
-}
-
-/// Where the window's layout choices (diff layout, sidebar width) live
-/// between windows and app runs.
-struct PickyReviewLayoutPreference {
-    let load: () -> PickyReviewDiffLayout
-    let save: (PickyReviewDiffLayout) -> Void
-    var loadSidebarWidth: () -> CGFloat? = { nil }
-    var saveSidebarWidth: (CGFloat?) -> Void = { _ in }
-    var loadTimelineHeight: () -> CGFloat? = { nil }
-    var saveTimelineHeight: (CGFloat?) -> Void = { _ in }
-
-    /// Not persisted: tests and previews.
-    static var inMemory: PickyReviewLayoutPreference {
-        PickyReviewLayoutPreference(load: { .unified }, save: { _ in })
-    }
-
-    @MainActor
-    static func backed(by settingsStore: PickySettingsStore) -> PickyReviewLayoutPreference {
-        let persistence = PickySettingsPersistenceCoordinator.shared(for: settingsStore)
-        return PickyReviewLayoutPreference(
-            load: { settingsStore.load().reviewDiffLayout },
-            save: { layout in persistence.enqueue { $0.reviewDiffLayout = layout } },
-            loadSidebarWidth: { settingsStore.load().reviewSidebarWidth.map { CGFloat($0) } },
-            saveSidebarWidth: { width in persistence.enqueue { $0.reviewSidebarWidth = width.map(Double.init) } },
-            loadTimelineHeight: { settingsStore.load().reviewTimelineHeight.map { CGFloat($0) } },
-            saveTimelineHeight: { height in persistence.enqueue { $0.reviewTimelineHeight = height.map(Double.init) } }
-        )
-    }
-}
-
-/// How wide the review window's sidebar may be.
-nonisolated enum PickyReviewSidebarWidthPolicy {
-    static let defaultWidth: CGFloat = 300
-    static let minimumWidth: CGFloat = 200
-    static let maximumWidth: CGFloat = 640
-    /// The changes or files viewer keeps at least this much room.
-    static let minimumContentWidth: CGFloat = 420
-
-    /// The width to lay out: the saved choice (or the default), kept between
-    /// the minimum and what the window leaves after the viewer's minimum.
-    static func width(saved: CGFloat?, windowWidth: CGFloat) -> CGFloat {
-        let upper = max(minimumWidth, min(maximumWidth, windowWidth - minimumContentWidth))
-        return min(max(saved ?? defaultWidth, minimumWidth), upper)
-    }
-}
-
-/// How tall the sidebar's branch and commit area may be. Without a dragged
-/// height it fits the commits, up to `fitFraction` of the sidebar.
-nonisolated enum PickyReviewTimelineHeightPolicy {
-    static let fitFraction: CGFloat = 0.45
-    /// Room for the branch button and about one commit.
-    static let minimumHeight: CGFloat = 120
-    /// The file tree below keeps at least this much.
-    static let minimumFileTreeHeight: CGFloat = 160
-
-    static func height(_ height: CGFloat, sidebarHeight: CGFloat) -> CGFloat {
-        let upper = max(minimumHeight, sidebarHeight - minimumFileTreeHeight)
-        return min(max(height, minimumHeight), upper)
-    }
-}
-
-/// How the window reaches the Pickle that owns it.
-struct PickyReviewSessionContext {
-    let sessionID: String
-    let title: String
-    let cwd: String?
-    /// Read at send time to tell the user when the message will be delivered.
-    let isRunning: () -> Bool
-    /// Delivers the review as a follow-up: queued behind a running response,
-    /// or started right away when the Pickle is idle.
-    let send: (String) async throws -> Void
-    /// Other Pickles' folders, so the branch picker can name the branches they have checked out.
-    var otherPickles: () -> [PickyReviewPickleFolder] = { [] }
-}
-
 @MainActor
 final class PickyReviewStore: ObservableObject {
     enum Phase<Value: Equatable>: Equatable {
@@ -201,6 +50,8 @@ final class PickyReviewStore: ObservableObject {
     // What Find searches follows the viewer, the layout, and the loaded content.
     @Published private(set) var mode: PickyReviewMode = .changes { didSet { if mode != oldValue { find.sourceChanged() } } }
     @Published private(set) var layout: PickyReviewDiffLayout { didSet { if layout != oldValue { find.sourceChanged() } } }
+    /// Long lines wrap at the viewer's width instead of scrolling sideways, in both viewers.
+    @Published private(set) var wrapsLines: Bool
     @Published private(set) var scope: PickyReviewScope = .uncommitted {
         didSet {
             let shownRevision = Self.filesRevision(scope: oldValue, point: filesPoint)
@@ -229,6 +80,12 @@ final class PickyReviewStore: ObservableObject {
     @Published private(set) var diff: Phase<PickyReviewDiff> = .idle {
         didSet {
             treeCache = [:]
+            // Revealed lines and the new-side text they come from belong to the diff they were read for.
+            if diff != oldValue {
+                revealedLines = [:]
+                newSideTexts = [:]
+            }
+            shownDiffCache = nil
             find.sourceChanged()
         }
     }
@@ -236,6 +93,8 @@ final class PickyReviewStore: ObservableObject {
     @Published private(set) var openFilePath: String?
     @Published private(set) var openFile: Phase<PickyReviewFileContent> = .idle { didSet { find.sourceChanged() } }
     @Published private(set) var collapsedPaths = Set<String>()
+    /// Markdown files shown rendered instead of as lines, in both viewers. Not saved between windows.
+    @Published private(set) var markdownPreviewPaths = Set<String>()
     @Published private(set) var viewedPaths = Set<String>()
     @Published private(set) var comments: [PickyReviewComment] = []
     @Published private(set) var draft: PickyReviewDraft?
@@ -312,6 +171,17 @@ final class PickyReviewStore: ObservableObject {
         didSet { if treeCache.isEmpty { defaultCollapsedFoldersCache = nil } }
     }
     private var defaultCollapsedFoldersCache: Set<String>?
+    /// New-side lines the reviewer revealed around the hunks, by file path.
+    private var revealedLines: [String: IndexSet] = [:]
+    /// The diff's new side of each file a reveal needed, read once per diff.
+    private var newSideTexts: [String: NewSideText] = [:]
+    private enum NewSideText: Equatable {
+        case loading
+        case loaded([String])
+        /// Unreadable, or not the version the diff was made from (it changed since): nothing can be revealed.
+        case unavailable
+    }
+    private var shownDiffCache: (files: [PickyReviewFileDiff], gaps: [Int: PickyReviewFileGaps])?
     private var diffToken = 0
     private var fileToken = 0
     private var listingToken = 0
@@ -336,6 +206,7 @@ final class PickyReviewStore: ObservableObject {
         self.layout = layoutPreference.load()
         self.sidebarWidth = layoutPreference.loadSidebarWidth()
         self.timelineHeight = layoutPreference.loadTimelineHeight()
+        self.wrapsLines = layoutPreference.loadWrapsLines()
         // Unsent work from before a restart. Sent comments are never saved.
         if let saved = draftPersistence.load(context.sessionID) {
             comments = saved.comments.filter { !$0.isSent }
@@ -350,7 +221,7 @@ final class PickyReviewStore: ObservableObject {
         switch mode {
         case .changes:
             var lines: [PickyReviewFindModel.Line] = []
-            for (fileIndex, file) in diffFiles.enumerated() {
+            for (fileIndex, file) in shownDiff.files.enumerated() where !markdownPreviewPaths.contains(file.path) {
                 for (hunkIndex, hunk) in file.hunks.enumerated() {
                     switch layout {
                     case .unified:
@@ -371,7 +242,8 @@ final class PickyReviewStore: ObservableObject {
             }
             return lines
         case .files:
-            guard case .loaded(.text(let text, _)) = openFile else { return [] }
+            // A rendered Markdown file has no lines on screen to find in.
+            guard case .loaded(.text(let text, _)) = openFile, !(openFilePath.map { markdownPreviewPaths.contains($0) } ?? false) else { return [] }
             return text.enumerated().map { .init(key: .file(line: $0.offset + 1), text: $0.element) }
         }
     }
@@ -1135,6 +1007,14 @@ final class PickyReviewStore: ObservableObject {
     }
 
     /// Switches between one column and side by side, keeping the current file in view.
+    /// Wraps long lines at the viewer's width, or lets them scroll sideways again. New windows keep the choice.
+    func setWrapsLines(_ wraps: Bool) {
+        guard wrapsLines != wraps else { return }
+        wrapsLines = wraps
+        layoutPreference.saveWrapsLines(wraps)
+        rebuildRows()
+    }
+
     func select(layout next: PickyReviewDiffLayout) {
         guard layout != next else { return }
         layout = next
@@ -1197,6 +1077,122 @@ final class PickyReviewStore: ObservableObject {
         guard let path = openFilePath else { return }
         scrollToken += 1
         fileScrollRequest = ScrollRequest(path: path, line: line, token: scrollToken)
+    }
+
+    // MARK: - Unchanged lines around the hunks
+
+    /// The diff as the Changes viewer shows it: each file's revealed lines
+    /// joined to its hunks, and the gaps that are still hidden.
+    var shownDiff: (files: [PickyReviewFileDiff], gaps: [Int: PickyReviewFileGaps]) {
+        if let shownDiffCache { return shownDiffCache }
+        var files: [PickyReviewFileDiff] = []
+        var gaps: [Int: PickyReviewFileGaps] = [:]
+        for (index, file) in diffFiles.enumerated() {
+            let text = newSideTexts[file.path]
+            guard text != .unavailable else {
+                files.append(file)
+                continue
+            }
+            let lines: [String]? = if case .loaded(let lines) = text { lines } else { nil }
+            let shown = PickyReviewContextExpansion.apply(file, newLines: lines, revealed: revealedLines[file.path] ?? IndexSet())
+            files.append(shown.file)
+            if shown.gaps != .none { gaps[index] = shown.gaps }
+        }
+        let value = (files, gaps)
+        shownDiffCache = value
+        return value
+    }
+
+    /// Reveals the hidden lines that start at new-side line `first`. The first
+    /// reveal in a file reads its new side; a version that no longer matches the
+    /// diff reveals nothing and marks the window as having new changes.
+    @discardableResult
+    func revealHiddenLines(path: String, first: Int, direction: PickyReviewExpandDirection) -> Task<Void, Never>? {
+        guard let file = diffFile(path: path), PickyReviewContextExpansion.canExpand(file) else { return nil }
+        return withNewSide(of: file) { [weak self] lines in
+            self?.reveal(file: file, lines: lines, first: first, direction: direction)
+        }
+    }
+
+    /// Runs `body` with the diff's new side of `file`, reading it first if needed.
+    /// Nothing runs while it loads, or when it cannot be read or no longer matches the diff.
+    @discardableResult
+    private func withNewSide(of file: PickyReviewFileDiff, _ body: @escaping ([String]) -> Void) -> Task<Void, Never>? {
+        let path = file.path
+        switch newSideTexts[path] {
+        case .loading, .unavailable:
+            return nil
+        case .loaded(let lines):
+            body(lines)
+            return nil
+        case nil:
+            guard let loaded = diff.value, let repository = loadedRepository, file.status != .deleted, !file.isBinary else { return nil }
+            newSideTexts[path] = .loading
+            let session = sessionToken
+            return Task { [weak self] in
+                guard let self else { return }
+                let content = await self.loader.readFile(repository: repository, path: path, revision: loaded.numbering.newSide)
+                guard session == self.sessionToken, self.diff.value == loaded, self.newSideTexts[path] == .loading else { return }
+                // A file read only in part has no reliable end to reveal or render up to.
+                if case .text(let lines, false) = content,
+                   PickyReviewContextExpansion.matches(file, newLines: lines) {
+                    self.newSideTexts[path] = .loaded(lines)
+                    body(lines)
+                } else {
+                    self.newSideTexts[path] = .unavailable
+                    // The file changed since the diff was read; a refresh shows the new diff.
+                    if case .text = content, loaded.scope.revision == .workingTree { self.hasNewChanges = true }
+                    self.shownDiffCache = nil
+                    self.rebuildDiffRows()
+                }
+            }
+        }
+    }
+
+    // MARK: - Markdown preview
+
+    static func isMarkdown(path: String) -> Bool {
+        PickyReviewSyntaxLanguage.language(forPath: path) == .markdown
+    }
+
+    /// Whether a changed file can be shown rendered: a Markdown file with a new side to read.
+    static func canPreviewMarkdown(_ file: PickyReviewFileDiff) -> Bool {
+        isMarkdown(path: file.path) && !file.isBinary && !file.isUnreadable && file.status != .deleted
+    }
+
+    /// Shows a Markdown file rendered, or as lines again. The Changes viewer
+    /// renders the diff's new side, read once like revealed lines.
+    func setMarkdownPreview(_ isOn: Bool, path: String) {
+        guard Self.isMarkdown(path: path), markdownPreviewPaths.contains(path) != isOn else { return }
+        if isOn { markdownPreviewPaths.insert(path) } else { markdownPreviewPaths.remove(path) }
+        if isOn, let file = diffFile(path: path), Self.canPreviewMarkdown(file) {
+            withNewSide(of: file) { [weak self] _ in self?.rebuildDiffRows() }
+        }
+        rebuildRows()
+        find.sourceChanged()
+    }
+
+    /// What the Changes viewer renders for a previewed file.
+    private func markdownPreview(for file: PickyReviewFileDiff) -> PickyReviewMarkdownPreview? {
+        guard markdownPreviewPaths.contains(file.path), Self.canPreviewMarkdown(file) else { return nil }
+        switch newSideTexts[file.path] {
+        case .loaded(let lines): return .text(lines.joined(separator: "\n"))
+        case .unavailable: return .unavailable
+        case .loading, nil: return .loading
+        }
+    }
+
+    private func reveal(file: PickyReviewFileDiff, lines: [String], first: Int, direction: PickyReviewExpandDirection) {
+        let revealed = revealedLines[file.path] ?? IndexSet()
+        let gaps = PickyReviewContextExpansion.apply(file, newLines: lines, revealed: revealed).gaps
+        let hidden = gaps.above.values.first { $0.first == first } ?? gaps.below.flatMap { $0.first == first ? $0 : nil }
+        if let hidden, let range = PickyReviewContextExpansion.linesToReveal(hidden, direction: direction, lineCount: lines.count) {
+            revealedLines[file.path, default: IndexSet()].insert(integersIn: range)
+        }
+        // Even without new lines the gaps may have changed: the file's end is known now.
+        shownDiffCache = nil
+        rebuildDiffRows()
+        find.sourceChanged()
     }
 
     // MARK: - Collapse and viewed
@@ -1393,26 +1389,38 @@ final class PickyReviewStore: ObservableObject {
     }
 
     private func rebuildDiffRows() {
-        let files = diffFiles
+        let shown = shownDiff
+        let files = shown.files
         let numbering = diffNumbering
+        var previews: [Int: PickyReviewMarkdownPreview] = [:]
+        if !markdownPreviewPaths.isEmpty {
+            for (index, file) in files.enumerated() {
+                if let preview = markdownPreview(for: file) { previews[index] = preview }
+            }
+        }
         let output = PickyReviewDiffRowBuilder.build(
             files: files,
             numbering: numbering,
             layout: layout,
             collapsedPaths: collapsedPaths,
             comments: comments,
-            draft: draft
+            draft: draft,
+            hiddenBelow: Set(shown.gaps.compactMap { $0.value.below == nil ? nil : $0.key }),
+            previewFiles: Set(previews.keys)
         )
         diffSnapshot = PickyReviewDiffSnapshot(
             rows: output.rows,
             headerRowByFile: output.headerRowByFile,
             maxLineLength: output.maxLineLength,
             files: files,
+            gaps: shown.gaps,
+            markdownPreviews: previews,
             comments: comments,
             draft: draft,
             numbering: numbering,
             scope: diff.value?.scope,
-            layout: layout
+            layout: layout,
+            wrapsLines: wrapsLines
         )
         diffRowsVersion += 1
     }
@@ -1432,7 +1440,8 @@ final class PickyReviewStore: ObservableObject {
             rows: PickyReviewFileRowBuilder.build(path: path, lineCount: lines.count, numbering: numbering, comments: comments, draft: draft),
             comments: comments,
             draft: draft,
-            numbering: numbering
+            numbering: numbering,
+            wrapsLines: wrapsLines
         )
         fileRowsVersion += 1
     }
@@ -1471,6 +1480,7 @@ final class PickyReviewStore: ObservableObject {
         openFile = .idle
         diffSnapshot = PickyReviewDiffSnapshot()
         fileSnapshot = PickyReviewFileSnapshot()
+        markdownPreviewPaths = []
         diffRowsVersion += 1
         fileRowsVersion += 1
         currentDiffPath = nil

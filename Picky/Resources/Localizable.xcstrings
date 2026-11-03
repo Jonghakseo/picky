@@ -1108,6 +1108,273 @@
         }
       }
     },
+    "hud.review.hiddenLines.count": {
+      "comment": "Label on a row of the diff where unchanged lines are hidden. %1$lld: number of hidden lines.",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld hidden line"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld hidden lines"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "숨겨진 줄 %1$lld개"
+          }
+        }
+      }
+    },
+    "hud.review.hiddenLines.expandAll": {
+      "comment": "Tooltip and VoiceOver action of the button that reveals a short run of hidden lines at once.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show all hidden lines"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "숨겨진 줄 모두 펼치기"
+          }
+        }
+      }
+    },
+    "hud.review.hiddenLines.expandDown": {
+      "comment": "Tooltip and VoiceOver action of the button that reveals hidden lines below a hunk. %1$lld: how many lines one click reveals.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show %1$lld lines below"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아래로 %1$lld줄 펼치기"
+          }
+        }
+      }
+    },
+    "hud.review.hiddenLines.expandUp": {
+      "comment": "Tooltip and VoiceOver action of the button that reveals hidden lines above a hunk. %1$lld: how many lines one click reveals.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show %1$lld lines above"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "위로 %1$lld줄 펼치기"
+          }
+        }
+      }
+    },
+    "hud.review.hiddenLines.more": {
+      "comment": "Label under a file's last hunk when the file may go on but its length is not known yet.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More lines below"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아래 줄 더 보기"
+          }
+        }
+      }
+    },
+    "hud.review.markdown.accessibilityLabel": {
+      "comment": "VoiceOver label of the Code / Preview control for Markdown files.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markdown view"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markdown 보기 방식"
+          }
+        }
+      }
+    },
+    "hud.review.markdown.code": {
+      "comment": "Segment that shows a Markdown file as lines of code in the review window.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "코드"
+          }
+        }
+      }
+    },
+    "hud.review.markdown.loading": {
+      "comment": "Shown while a Markdown file is read for its preview.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading preview…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "미리보기를 불러오는 중…"
+          }
+        }
+      }
+    },
+    "hud.review.markdown.notice": {
+      "comment": "Line above a rendered Markdown file in the diff.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows the whole file after the change. Comment on lines in the code view."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "변경 후 파일 전체를 보여 줘요. 줄 코멘트는 코드 보기에서 남길 수 있어요."
+          }
+        }
+      }
+    },
+    "hud.review.markdown.notice.files": {
+      "comment": "Line above a rendered Markdown file in the Files viewer.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comment on lines in the code view."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "줄 코멘트는 코드 보기에서 남길 수 있어요."
+          }
+        }
+      }
+    },
+    "hud.review.markdown.preview": {
+      "comment": "Segment that shows a Markdown file rendered in the review window.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "미리보기"
+          }
+        }
+      }
+    },
+    "hud.review.markdown.unavailable": {
+      "comment": "Shown instead of a Markdown preview when the file could not be read or changed since the diff.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't show a preview. Refresh to read the file again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "미리보기를 표시하지 못했어요. 새로고침하면 파일을 다시 읽어요."
+          }
+        }
+      }
+    },
+    "hud.review.wrap": {
+      "comment": "Tooltip and VoiceOver label of the review toolbar toggle that wraps long lines.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wrap lines"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자동 줄바꿈"
+          }
+        }
+      }
+    },
+    "hud.review.wrap.off": {
+      "comment": "VoiceOver value of the wrap toggle while long lines scroll sideways.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "꺼짐"
+          }
+        }
+      }
+    },
+    "hud.review.wrap.on": {
+      "comment": "VoiceOver value of the wrap toggle while lines wrap.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "켜짐"
+          }
+        }
+      }
+    },
     "hud.runtimeRecovery.duplicate": {
       "comment": "Banner button that duplicates a Pickle which cannot continue.",
       "localizations": {

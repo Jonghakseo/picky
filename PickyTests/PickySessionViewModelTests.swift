@@ -5390,6 +5390,24 @@ struct PickySessionViewModelTests {
         ])
     }
 
+    @Test func markdownReportRendererParsesQuotesAndBubblesKeepTheirSource() {
+        let markdown = """
+        Intro
+        > First line
+        >
+        >Second paragraph
+        After
+        """
+        let blocks = PickyReportMarkdownRenderer().blocks(from: markdown)
+
+        #expect(blocks == [
+            .paragraph("Intro"),
+            .quote("First line\n\nSecond paragraph"),
+            .paragraph("After"),
+        ])
+        #expect(PickyReportMarkdownRenderer.Block.quotedSource("First line\n\nSecond paragraph") == "> First line\n>\n> Second paragraph")
+    }
+
     @Test func markdownReportRendererParsesGithubStyleTables() throws {
         let markdown = """
         Before

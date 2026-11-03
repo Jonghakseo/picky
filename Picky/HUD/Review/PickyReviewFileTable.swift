@@ -38,9 +38,9 @@ final class PickyReviewFileLineCell: PickyReviewFlippedView, PickyReviewCodeHost
         fatalError("init(coder:) is not supported")
     }
 
-    func configure(number: Int, text: String, mark: PickyReviewChangeMarks.Mark?, removedBefore: Int, hovered: Bool, spans: [PickyReviewSyntaxSpan]?, highlights: PickyReviewLineHighlights) {
+    func configure(number: Int, text: String, mark: PickyReviewChangeMarks.Mark?, removedBefore: Int, hovered: Bool, spans: [PickyReviewSyntaxSpan]?, highlights: PickyReviewLineHighlights, wrap: PickyReviewWrappedLine? = nil) {
         self.number = number
-        code.content = PickyReviewCodeView.Content(text: text, spans: spans, highlights: highlights)
+        code.content = PickyReviewCodeView.Content(text: text, spans: spans, highlights: highlights, wrap: wrap)
         self.mark = mark
         self.removedBefore = removedBefore
         isHovered = hovered
@@ -82,11 +82,11 @@ final class PickyReviewFileLineCell: PickyReviewFlippedView, PickyReviewCodeHost
         let label = String(number) as NSString
         let size = label.size(withAttributes: numberAttributes)
         label.draw(
-            at: NSPoint(x: PickyReviewFileGutter.markerBarWidth + PickyReviewFileGutter.numberWidth - size.width - DS.Spacing.space1, y: (bounds.height - size.height) / 2),
+            at: NSPoint(x: PickyReviewFileGutter.markerBarWidth + PickyReviewFileGutter.numberWidth - size.width - DS.Spacing.space1, y: (PickyReviewMetrics.lineHeight - size.height) / 2),
             withAttributes: numberAttributes
         )
         if isHovered {
-            PickyReviewLineGlyphs.drawCommentAffordance(at: NSPoint(x: PickyReviewFileGutter.affordanceX, y: bounds.midY))
+            PickyReviewLineGlyphs.drawCommentAffordance(at: NSPoint(x: PickyReviewFileGutter.affordanceX, y: PickyReviewMetrics.lineHeight / 2))
         }
     }
 
@@ -124,6 +124,9 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
     private var snapshot = PickyReviewFileSnapshot()
     private var lines: [String] { snapshot.lines }
     private var rowByLine: [Int: Int] = [:]
+    /// Line breaks of wrapped lines by line number, valid for `wrapCacheWidth`.
+    private var wrapCache: [Int: PickyReviewWrappedLine] = [:]
+    private var wrapCacheWidth: CGFloat = 0
     private var syntaxLanguage: PickyReviewSyntaxLanguage?
     private var syntaxKey: Int?
     private var hasRestoredScroll = false
@@ -227,6 +230,7 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
                 }
             }
             renderedFindVersion = store.find.version
+            wrapCache = [:]
             updateColumnWidth()
             tableView.reloadData()
             if let anchor { restore(anchor) }
@@ -271,9 +275,28 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
         column.width = visible
         let longest = lines.reduce(80) { max($0, min($1.utf16.count, PickyReviewDiffRowBuilder.maxDrawnCharacters)) }
         codeScroll.setExtent(
-            contentWidth: CGFloat(longest + 4) * PickyReviewMetrics.codeCharacterWidth + PickyReviewMetrics.trailingInset,
+            // Wrapped lines never run past the code area: nothing scrolls sideways.
+            contentWidth: snapshot.wrapsLines ? 0 : CGFloat(longest + 4) * PickyReviewMetrics.codeCharacterWidth + PickyReviewMetrics.trailingInset,
             visibleWidth: max(0, visible - PickyReviewFileGutter.textX)
         )
+    }
+
+    private var wrapWidth: CGFloat {
+        max(PickyReviewMetrics.codeCharacterWidth * 8, scrollView.contentSize.width - PickyReviewFileGutter.textX - PickyReviewMetrics.trailingInset)
+    }
+
+    /// Where line `number` breaks, or nil while the viewer scrolls long lines sideways.
+    private func wrap(line number: Int) -> PickyReviewWrappedLine? {
+        guard snapshot.wrapsLines, lines.indices.contains(number - 1) else { return nil }
+        let width = wrapWidth
+        if width != wrapCacheWidth {
+            wrapCache = [:]
+            wrapCacheWidth = width
+        }
+        if let known = wrapCache[number] { return known }
+        let value = PickyReviewLineWrap.layout(lines[number - 1], width: width)
+        wrapCache[number] = value
+        return value
     }
 
     private func scroll(toLine line: Int, contextLines: Int = 3) {
@@ -316,6 +339,15 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
 
     @objc private func clipFrameChanged() {
         updateColumnWidth()
+        // Wrapped lines break again at the new width.
+        if snapshot.wrapsLines, wrapWidth != wrapCacheWidth {
+            tableView.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<snapshot.rows.count))
+            let visible = tableView.rows(in: tableView.visibleRect)
+            if visible.length > 0 {
+                tableView.reloadData(forRowIndexes: IndexSet(integersIn: visible.location..<NSMaxRange(visible)), columnIndexes: IndexSet(integer: 0))
+            }
+            return
+        }
         let commentRows = IndexSet(snapshot.rows.indices.filter {
             if case .comment = snapshot.rows[$0] { return true }
             return false
@@ -349,7 +381,8 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
             text: lines[number - 1],
             textX: PickyReviewFileGutter.textX - codeScroll.offset,
             codeMinX: PickyReviewFileGutter.textX,
-            codeMaxX: tableView.bounds.maxX
+            codeMaxX: tableView.bounds.maxX,
+            wrap: wrap(line: number)
         )
     }
 
@@ -433,7 +466,7 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         switch snapshot.rows[row] {
-        case .line: PickyReviewMetrics.lineHeight
+        case .line(let number): PickyReviewMetrics.lineHeight * CGFloat(wrap(line: number)?.rowCount ?? 1)
         case .comment(let index):
             PickyReviewCommentLayout.height(
                 for: snapshot.comments[index].text,
@@ -471,7 +504,8 @@ final class PickyReviewFileTableController: NSObject, NSTableViewDataSource, NST
                 removedBefore: marks.removalsBefore[number] ?? 0,
                 hovered: self.tableView.hoveredRow == row,
                 spans: syntaxSpans(line: number),
-                highlights: highlights(row: row, number: number)
+                highlights: highlights(row: row, number: number),
+                wrap: wrap(line: number)
             )
             cell.setCodeOffset(codeScroll.offset)
             return cell

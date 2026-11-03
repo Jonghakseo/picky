@@ -315,6 +315,10 @@ const SWIFT_STATE_EXCEPTIONS = new Map([
     owner: "mac-app",
     reason: "Height of the review window's commit area on this Mac, like reviewSidebarWidth.",
   }],
+  ["settings:reviewWrapsLines", {
+    owner: "mac-app",
+    reason: "Whether this Mac's review window wraps long lines instead of scrolling them sideways, like reviewDiffLayout.",
+  }],
   ["settings:inbox", {
     owner: "mac-app",
     reason: "Whether an arriving inbox item shows in this Mac's dock or as a macOS banner (inbox.arrivalNotices). Only the Mac app draws those notices; the Host keeps the items and the menu bar count does not depend on it.",

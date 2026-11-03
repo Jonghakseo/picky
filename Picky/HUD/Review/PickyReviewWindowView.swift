@@ -270,6 +270,16 @@ struct PickyReviewToolbar: View {
                     }
                 )
             }
+            if store.loadedRepository != nil {
+                // One segment that stays selected while lines wrap, in the same track as the layout control.
+                PickyReviewSegmentedControl(
+                    segments: [.init(id: "wrap", title: L10n.t("hud.review.wrap"), systemImage: "arrow.turn.down.left")],
+                    selectedID: store.wrapsLines ? "wrap" : "",
+                    accessibilityLabel: L10n.t("hud.review.wrap"),
+                    onSelect: { _ in store.setWrapsLines(!store.wrapsLines) }
+                )
+                .accessibilityValue(L10n.t(store.wrapsLines ? "hud.review.wrap.on" : "hud.review.wrap.off"))
+            }
             Button(action: { store.refresh() }) {
                 Image(systemName: "arrow.clockwise")
                     .font(PickyHUDTypography.supportingSemibold)
@@ -454,6 +464,14 @@ struct PickyReviewFilesPane: View {
             }
             if lines.isEmpty {
                 PickyReviewEmptyState(systemImage: "doc", title: L10n.t("hud.review.file.empty"), detail: nil, actionTitle: nil, action: nil)
+            } else if store.markdownPreviewPaths.contains(path) {
+                PickyReviewInlineNotice(text: L10n.t("hud.review.markdown.notice.files"))
+                ScrollView {
+                    PickyMarkdownReportView(blocks: PickyReportBlockPresentation.blocks(from: lines.joined(separator: "\n")))
+                        .padding(.horizontal, DS.Spacing.space6)
+                        .padding(.vertical, DS.Spacing.space4)
+                }
+                .background(DS.Colors.surface1)
             } else {
                 PickyReviewFileTableRepresentable(store: store, find: store.find)
             }
@@ -503,7 +521,18 @@ struct PickyReviewFileHeader: View {
                     .foregroundColor(DS.Colors.textTertiary)
             }
             Spacer(minLength: DS.Spacing.space2)
-            if !marks.blockStarts.isEmpty {
+            if PickyReviewStore.isMarkdown(path: path), case .loaded(.text) = store.openFile {
+                PickyReviewSegmentedControl(
+                    segments: [
+                        .init(id: "code", title: L10n.t("hud.review.markdown.code")),
+                        .init(id: "preview", title: L10n.t("hud.review.markdown.preview")),
+                    ],
+                    selectedID: store.markdownPreviewPaths.contains(path) ? "preview" : "code",
+                    accessibilityLabel: L10n.t("hud.review.markdown.accessibilityLabel"),
+                    onSelect: { id in store.setMarkdownPreview(id == "preview", path: path) }
+                )
+            }
+            if !marks.blockStarts.isEmpty, !store.markdownPreviewPaths.contains(path) {
                 headerButton("chevron.up", help: L10n.t("hud.review.file.previousChange")) {
                     if let line = marks.previousBlock(before: store.fileTopLine + 3) ?? marks.blockStarts.last { store.scrollOpenFile(toLine: line) }
                 }

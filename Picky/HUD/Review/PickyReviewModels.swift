@@ -459,11 +459,16 @@ struct PickyReviewDiffSnapshot {
     var headerRowByFile: [Int: Int] = [:]
     var maxLineLength = 80
     var files: [PickyReviewFileDiff] = []
+    /// Unchanged lines still hidden around each file's hunks, by file index.
+    var gaps: [Int: PickyReviewFileGaps] = [:]
+    /// Markdown files shown rendered, by file index.
+    var markdownPreviews: [Int: PickyReviewMarkdownPreview] = [:]
     var comments: [PickyReviewComment] = []
     var draft: PickyReviewDraft?
     var numbering = PickyReviewNumbering.files(.workingTree)
     var scope: PickyReviewScope?
     var layout = PickyReviewDiffLayout.unified
+    var wrapsLines = false
 }
 
 /// The Files viewer's counterpart of `PickyReviewDiffSnapshot`.
@@ -474,6 +479,16 @@ struct PickyReviewFileSnapshot {
     var comments: [PickyReviewComment] = []
     var draft: PickyReviewDraft?
     var numbering = PickyReviewNumbering.files(.workingTree)
+    var wrapsLines = false
+}
+
+/// What the Changes viewer renders for a Markdown file shown as a preview.
+nonisolated enum PickyReviewMarkdownPreview: Equatable, Sendable {
+    case loading
+    /// The file after the change.
+    case text(String)
+    /// Unreadable, or changed since the diff was read.
+    case unavailable
 }
 
 struct PickyReviewDraft: Equatable {

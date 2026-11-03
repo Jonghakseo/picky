@@ -470,6 +470,9 @@ struct PickyHubButton: View {
     /// True when `title` is final text (it may carry a user-chosen name), so it
     /// is shown and announced as-is instead of being looked up as a key.
     var titleIsLiteral = false
+    /// A key the button answers to (`.defaultAction`, `.cancelAction`). The face is drawn over a native button that takes the press,
+    /// so the key is carried by a hidden SwiftUI button beside it.
+    var keyboardShortcut: KeyboardShortcut? = nil
     let action: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var parentEnabled
@@ -511,6 +514,16 @@ struct PickyHubButton: View {
                                  onPressedChanged: { isPressed = $0 })
         }
         .disabled(isBusy || !isEnabled)
+        .background {
+            if let keyboardShortcut {
+                Button(action: action) { EmptyView() }
+                    .keyboardShortcut(keyboardShortcut)
+                    .disabled(isBusy || !isEnabled || !parentEnabled)
+                    .frame(width: 0, height: 0)
+                    .opacity(0)
+                    .accessibilityHidden(true)
+            }
+        }
         .pickyHubFocusRing(isFocused: isFocused, cornerRadius: PickyHubTheme.Radius.control)
         .onHover { isHovering = $0 }
         .animation(reduceMotion ? nil : PickyHubTheme.Motion.hover, value: isHovering)

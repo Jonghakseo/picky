@@ -198,12 +198,6 @@ nonisolated enum PickyGithubLinkPolicy {
 
 // MARK: - Popover
 
-/// The two built-in response styles (`ask`, `act`), which the popover's segmented control still offers. Not a wire type: the Host's
-/// styles are `PickyGithubResponseStyle`. Transitional, until the style picker replaces the control.
-enum PickyGithubResponseMode: String, CaseIterable {
-    case ask, act
-}
-
 struct PickyGithubPopoverPresentation: Equatable {
     // MARK: Pieces
 
@@ -235,9 +229,6 @@ struct PickyGithubPopoverPresentation: Equatable {
         let mode: Mode
         /// The Host could not pass it to the Pickle: its words, in the box that offers the button.
         let handOffFailure: HandOffFailure?
-        /// The line under a manual box that says what the Pickle does with it. It speaks of fixing inside this PR, so a merged or
-        /// closed one has none.
-        let showsHandOffCaption: Bool
 
         /// Whether the box offers "Pickle에게 맡기기" as its primary button.
         var offersHandOff: Bool { mode == .manual || mode == .collapsed }
@@ -364,10 +355,27 @@ struct PickyGithubPopoverPresentation: Equatable {
 
     struct Follow: Equatable {
         let isOn: Bool
-        let mode: PickyGithubResponseMode
         let lock: FollowLock?
         /// The safety net stopped it: "다시 켜기".
         let isPaused: Bool
+        /// What the user wants added to every hand-off of this PR; empty when nothing.
+        let note: String
+    }
+
+    /// One response style as the popover lists it: in the picker of the auto-management section and in the hand-over menu.
+    struct StyleChoice: Equatable, Identifiable {
+        let id: String
+        let name: String
+        /// The instruction in one line, for the preview under the picker. Empty before the Host has sent its list.
+        let preview: String
+        /// The full instruction: what "직접 써서 맡기기…" starts from.
+        let instruction: String
+        let isDefault: Bool
+        /// The style a hand-over of this PR uses.
+        let isChosen: Bool
+
+        /// The name as a menu row shows it: the default style says so.
+        var menuTitle: String { isDefault ? L10n.t("hud.github.pr.follow.style.defaultSuffix", name) : name }
     }
 
     // MARK: Values
@@ -392,6 +400,10 @@ struct PickyGithubPopoverPresentation: Equatable {
     /// The Host's refusal of "Pickle에게 맡기기" when there is no activity box to show it in: a box of its own at the top.
     let standaloneHandOffFailure: HandOffFailure?
     let follow: Follow
+    /// Every style the Host lists, the default marked and this PR's own chosen. Before the Host has sent its list, only the PR's.
+    let styleChoices: [StyleChoice]
+    /// The style a hand-over of this PR uses (an entry of `styleChoices`).
+    let chosenStyle: StyleChoice
     /// False for a pull request the account cannot see: auto-management would have nothing to read.
     let showsFollow: Bool
     let canHandOff: Bool
@@ -411,6 +423,8 @@ struct PickyGithubPopoverPresentation: Equatable {
         /// The Host's refusal of the last "Pickle에게 맡기기". Empty when it gave no reason.
         var handOffFailure: String?
         var watching = true
+        /// The Host's response styles. Empty until it has sent them.
+        var styles: [PickyGithubResponseStyle] = []
         var now = Date()
     }
 
@@ -424,6 +438,7 @@ struct PickyGithubPopoverPresentation: Equatable {
         let sendingLogin: String?
         if case .working(let kind, let login) = inputs.action { (sendingKind, sendingLogin) = (kind, login) } else { (sendingKind, sendingLogin) = (nil, nil) }
         let failure = failure(inputs.action)
+        let choices = styleChoices(summary, styles: inputs.styles)
 
         return PickyGithubPopoverPresentation(
             header: Header(
@@ -446,6 +461,8 @@ struct PickyGithubPopoverPresentation: Equatable {
             actionNotice: actionNotice(inputs.action),
             standaloneHandOffFailure: event == nil && !unreadable ? handOffFailure(inputs.handOffFailure) : nil,
             follow: follow(summary, watching: inputs.watching, merged: state == .merged),
+            styleChoices: choices,
+            chosenStyle: choices.first { $0.isChosen } ?? choices[0],
             showsFollow: !unreadable,
             canHandOff: event?.offersHandOff == true,
             checkedText: L10n.t("hud.github.pr.footer.checked", PickyHUDDockRelativeTimePresentation.text(for: summary.checkedAt, relativeTo: inputs.now))
@@ -474,8 +491,7 @@ struct PickyGithubPopoverPresentation: Equatable {
         let detail = mode == .collapsed ? "" : eventDetail(activity, now: inputs.now)
         return Event(
             title: title, detail: detail, mode: mode,
-            handOffFailure: mode == .manual || mode == .collapsed ? failure : nil,
-            showsHandOffCaption: summary.state == .open
+            handOffFailure: mode == .manual || mode == .collapsed ? failure : nil
         )
     }
 
@@ -705,6 +721,25 @@ struct PickyGithubPopoverPresentation: Equatable {
 
     // MARK: Auto-management
 
+    /// The styles to pick from. The PR's own is the one `summary` names; a Host that has not sent its list yet leaves only that one,
+    /// with no instruction to show.
+    static func styleChoices(_ summary: PickyGithubPullRequestSummary, styles: [PickyGithubResponseStyle]) -> [StyleChoice] {
+        let listed = styles.map { style in
+            StyleChoice(
+                id: style.id, name: style.name, preview: oneLine(style.instruction), instruction: style.instruction,
+                isDefault: style.isDefault, isChosen: style.id == summary.responseStyleId
+            )
+        }
+        if listed.contains(where: \.isChosen) { return listed }
+        // The list has not arrived, or does not hold the style the summary names: the summary's own is shown.
+        return [StyleChoice(id: summary.responseStyleId, name: summary.responseStyleName, preview: "", instruction: "", isDefault: false, isChosen: true)] + listed
+    }
+
+    /// The text on one line: line breaks and runs of spaces become one space.
+    static func oneLine(_ text: String) -> String {
+        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
     private static func follow(_ summary: PickyGithubPullRequestSummary, watching: Bool, merged: Bool) -> Follow {
         let lock: FollowLock?
         if summary.state != .open {
@@ -714,7 +749,7 @@ struct PickyGithubPopoverPresentation: Equatable {
         } else {
             lock = nil
         }
-        return Follow(isOn: summary.autoManage, mode: PickyGithubResponseMode(rawValue: summary.responseStyleId) ?? .ask, lock: lock, isPaused: summary.autoManage && summary.autoManagePaused)
+        return Follow(isOn: summary.autoManage, lock: lock, isPaused: summary.autoManage && summary.autoManagePaused, note: summary.note ?? "")
     }
 
     // MARK: Words for the buttons

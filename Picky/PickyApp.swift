@@ -219,8 +219,12 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     private lazy var githubPullRequestStore = PickyGithubPullRequestStore(
         client: hudAgentClientRouter,
         log: { pickySessionLog($0) },
-        openIntegrations: { _ = PickyDeepLinkDispatcher.shared.handle(PickyDeepLink.integrationsURL) }
+        openIntegrations: { _ = PickyDeepLinkDispatcher.shared.handle(PickyDeepLink.integrationsURL) },
+        styles: githubResponseStyleStore
     )
+    /// The GitHub response styles ("대응 방식"): the Hub card edits them and the PR popover picks from them. It also tells the Host
+    /// which language the app shows.
+    private lazy var githubResponseStyleStore = PickyGithubResponseStyleStore(client: hudAgentClientRouter, log: { pickySessionLog($0) })
     /// Tells the Host which Pickles the dock shows, so it follows their pull requests.
     private var githubTrackedSessionsCancellable: AnyCancellable?
     private lazy var hudOverlayManager = PickyHUDOverlayManager(
@@ -547,7 +551,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             onPrepareFirstPickle: { [weak self] in self?.onboardingCoordinator.prepareFirstPickle() },
             inbox: inboxStore,
             github: githubStore,
-            githubPullRequests: githubPullRequestStore
+            githubPullRequests: githubPullRequestStore,
+            githubResponseStyles: githubResponseStyleStore
         )
         let hubWindowController = PickyHubWindowController(dependencies: hubDependencies)
         self.hubWindowController = hubWindowController

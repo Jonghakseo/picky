@@ -24,6 +24,6 @@ The context line on a Pickle's card shows a PR badge. Press it to see reviews, u
 
 ## 3
 
-A new review or CI failure appears in a box at the top of the badge's panel. Press “Hand to the Pickle” and the Pickle reads the new activity and fixes it inside this PR; it is told not to merge or close the PR. To skip pressing it each time, turn on “Manage this PR automatically”; it then lets you choose “Ask first” or “Act on its own”. “Later” folds the box into one line.
+A new review or CI failure appears in a box at the top of the badge's panel. Press “Hand to the Pickle” and the Pickle reads the new activity and responds. The response style decides how: the line under the box says which one is used, and the arrow lets you pick another style or choose “Write one and hand over…” to give an instruction for this time only. To skip pressing it each time, turn on “Manage this PR automatically” and pick a style; text in “Add for this PR only” goes along every time this PR is handed over. You can edit styles or add your own on the GitHub card in Hub Integrations. “Later” folds the box into one line.
 
 ![Follow GitHub pull requests (3)](../../../Picky/Resources/HubGuides/guide-github-pr-3-en.png)

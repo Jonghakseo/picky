@@ -14,24 +14,42 @@ import SwiftUI
 /// The card bound to the app's GitHub store.
 struct PickyHubGithubCard: View {
     @ObservedObject var store: PickyGithubConnectorStore
+    /// The response styles listed under the switch.
+    @ObservedObject var styles: PickyGithubResponseStyleStore
     /// The pull requests the Host follows. Nil where the card has none to list (renders).
     var pullRequests: PickyGithubPullRequestStore?
     /// A Pickle's name, nil when it is gone from this Mac: its pull request is not listed.
     var pickleTitle: (String) -> String? = { _ in nil }
     var onOpenPickle: (String) -> Void = { _ in }
+    /// Opens the editor of a response style (nil: a new one) on the Hub's modal host.
+    var onEditStyle: (String?) -> Void = { _ in }
 
     var body: some View {
         PickyHubGithubCardContent(
             presentation: store.presentation(now: Date()),
             followedRows: followedRows,
+            styleRows: styles.styles.map(PickyHubGithubStyleRow.make),
             onAction: perform,
             onWatchingChange: { store.setWatching($0) },
-            onOpenPickle: onOpenPickle
+            onOpenPickle: onOpenPickle,
+            onEditStyle: { onEditStyle($0) },
+            onAddStyle: { onEditStyle(nil) }
         )
         .task { store.refresh() }
+        // The popover's "편집" asks for an editor and opens this page: the request waits here until the card shows.
+        .onAppear(perform: openRequestedEditor)
+        .onChange(of: styles.editorRequest) { _, _ in openRequestedEditor() }
         // The user may have signed in or out in a terminal while Picky was in the background.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             store.refresh()
+        }
+    }
+
+    private func openRequestedEditor() {
+        guard let target = styles.takeEditorRequest() else { return }
+        switch target {
+        case .style(let id): onEditStyle(id)
+        case .newStyle: onEditStyle(nil)
         }
     }
 
@@ -59,9 +77,13 @@ struct PickyHubGithubCardContent: View {
     let presentation: PickyGithubCardPresentation
     /// The Pickles that follow a pull request; listed while the "PR 따라가기" switch is on.
     var followedRows: [PickyHubGithubFollowedRow] = []
+    /// The response styles, listed under the switch while it is on.
+    var styleRows: [PickyHubGithubStyleRow] = []
     var onAction: (PickyGithubCardPresentation.Action) -> Void = { _ in }
     var onWatchingChange: (Bool) -> Void = { _ in }
     var onOpenPickle: (String) -> Void = { _ in }
+    var onEditStyle: (String) -> Void = { _ in }
+    var onAddStyle: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -79,6 +101,9 @@ struct PickyHubGithubCardContent: View {
             }
             if let watching = presentation.watching {
                 watchToggle(isOn: watching).padding(.top, PickyHubTheme.Spacing.field)
+                if watching, !styleRows.isEmpty {
+                    responseStyles.padding(.top, PickyHubTheme.Spacing.field)
+                }
                 if watching, !followedRows.isEmpty {
                     followedPullRequests.padding(.top, PickyHubTheme.Spacing.field)
                 }
@@ -201,6 +226,30 @@ struct PickyHubGithubCardContent: View {
         }
     }
 
+    /// "대응 방식": the instructions a Pickle can be handed new activity with, the default marked. A row opens its editor.
+    private var responseStyles: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("hub.github.styles.title")
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                Text("hub.github.styles.detail")
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            VStack(spacing: 6) {
+                ForEach(styleRows) { row in
+                    PickyHubGithubStyleRowButton(row: row) { onEditStyle(row.id) }
+                }
+            }
+            .padding(.top, PickyHubTheme.Spacing.related + 2)
+            PickyHubButton(title: "hub.github.styles.add", role: .secondary, systemImage: "plus", action: onAddStyle)
+                .padding(.top, PickyHubTheme.Spacing.related + 2)
+        }
+    }
+
     /// A row for each Pickle that follows a pull request. Pressing a row opens that Pickle.
     private var followedPullRequests: some View {
         PickyHubGithubFollowedList(rows: followedRows, onOpenPickle: onOpenPickle)
@@ -272,6 +321,61 @@ private struct PickyHubGithubFollowedList: View {
                 }
             }
         }
+    }
+}
+
+/// One response style of the card's list: its name (the default marked), its instruction on one line, and a pencil. Pressing it opens the
+/// editor; the row answers the pointer and the keyboard like the followed rows beside it.
+private struct PickyHubGithubStyleRowButton: View {
+    let row: PickyHubGithubStyleRow
+    let action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isHovering = false
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        Button(action: action) {
+            HStack(alignment: .center, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(verbatim: row.name)
+                            .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
+                            .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                            .lineLimit(1)
+                        if row.isDefault { PickyHubBadgePill(text: L10n.t("hub.github.styles.default")) }
+                    }
+                    Text(verbatim: row.preview)
+                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                Spacer(minLength: 6)
+                Image(systemName: "pencil")
+                    .pickyFont(size: 12, weight: .medium)
+                    .foregroundColor(isHovering ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.textTertiary)
+                    .frame(width: 24, height: 24)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, DS.Spacing.space3)
+            .padding(.vertical, DS.Spacing.space2)
+            .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(PickyHubTheme.Colors.canvas))
+            .overlay(
+                RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)
+                    .stroke(isHovering ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.borderSoft, lineWidth: 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous))
+        }
+        .buttonStyle(PickyHubPressStyle())
+        .focused($isFocused)
+        .pickyHubFocusRing(isFocused: isFocused, cornerRadius: PickyHubTheme.Radius.control)
+        .onHover { isHovering = $0 }
+        .animation(reduceMotion ? nil : PickyHubTheme.Motion.hover, value: isHovering)
+        .help(row.accessibilityLabel)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(row.accessibilityLabel)
+        .accessibilityValue(row.accessibilityValue)
     }
 }
 

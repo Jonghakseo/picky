@@ -473,6 +473,7 @@ struct PickyHubMemoryDetailDialog: View {
 // MARK: - Editor
 
 struct PickyHubMemoryEditorDialog: View {
+    @Environment(\.pickyMainAgentName) private var mainAgentName
     @ObservedObject var model: PickyHubMemoryViewModel
     let original: PickyMemoryEntry?
     @State var draft: PickyMemoryDraft
@@ -515,7 +516,7 @@ struct PickyHubMemoryEditorDialog: View {
             field("hub.memory.editor.content") {
                 ZStack(alignment: .topLeading) {
                     if draft.content.isEmpty {
-                        Text("hub.memory.editor.content.placeholder")
+                        Text(verbatim: L10n.t("hub.memory.editor.content.placeholder", mainAgentName))
                             .pickyFont(size: PickyHubTheme.Typography.body, weight: .regular)
                             .foregroundColor(PickyHubTheme.Colors.textTertiary)
                             .padding(.horizontal, 5) // design-token-exception: TextEditor's NSTextView line fragment padding, so the placeholder sits where typed text starts

@@ -26,11 +26,19 @@ import SwiftUI
 
 struct PickyL10nKey: Hashable, ExpressibleByStringLiteral {
     let key: String
+    /// Fills the key's one `%@`, such as the user's name for the main agent.
+    let argument: String?
 
-    init(_ key: String) { self.key = key }
-    init(stringLiteral value: String) { key = value }
+    init(_ key: String, argument: String? = nil) {
+        self.key = key
+        self.argument = argument
+    }
+    init(stringLiteral value: String) {
+        key = value
+        argument = nil
+    }
 
-    var resolved: String { L10n.t(key) }
+    var resolved: String { argument.map { L10n.t(key, $0) } ?? L10n.t(key) }
 }
 
 extension Text {

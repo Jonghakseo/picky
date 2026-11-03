@@ -141,11 +141,25 @@ function excerpt(text: string, terms: readonly string[]): string {
   return `${start > 0 ? "…" : ""}${slice}${start + MESSAGE_CHARS < flat.length ? "…" : ""}`;
 }
 
+/**
+ * The Mac's local time with its UTC offset, such as `2026-11-03 14:25 +09:00`. Session files store
+ * UTC, and a model reading `05:25Z` tends to tell the user "5:25" for a question asked at 14:25.
+ */
+export function localMessageTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const offsetMinutes = -date.getTimezoneOffset();
+  const sign = offsetMinutes >= 0 ? "+" : "-";
+  const offset = `${sign}${pad(Math.floor(Math.abs(offsetMinutes) / 60))}:${pad(Math.abs(offsetMinutes) % 60)}`;
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())} ${offset}`;
+}
+
 export function formatMainHistory(messages: readonly MainHistoryMessage[], query: string | undefined): string {
   if (messages.length === 0) return query ? `No earlier message contains all of: ${query}. Try fewer or different words.` : "No earlier messages.";
   const terms = (query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   // Oldest first reads like the conversation; the note says how to page further back.
-  const lines = [...messages].reverse().map((message) => `[${message.at}] ${message.role}: ${excerpt(message.text, terms)}`);
+  const lines = [...messages].reverse().map((message) => `[${localMessageTime(message.at)}] ${message.role}: ${excerpt(message.text, terms)}`);
   lines.push("", `Newest first search, shown oldest first. For older matches, call again with before="${messages.at(-1)!.at}".`);
   return lines.join("\n");
 }

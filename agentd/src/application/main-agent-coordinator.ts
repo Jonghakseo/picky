@@ -523,11 +523,14 @@ export class MainAgentCoordinator {
     // Pi resolves the custom-tool registry when a handle is created, so a changed tool set is
     // only observable on a fresh handle. Prompt-only identifiers skip this teardown.
     const currentHandle = this.mainHandle;
+    const previousSessionFile = this.mainState.sessionFilePath?.trim();
     this.detachMainHandleForInterruption();
     // As with reset, do not revive a detached session just to clear cron's
     // draining lease. Deferred session jobs wait for a real Pi successor.
     if (currentHandle) await this.disposeMainHandle(currentHandle, "builtin-tools-switch");
-    await this.patchMainState({ sessionFilePath: undefined });
+    // The next handle starts a new Pi session, so it gets a memo of this one like a restart does.
+    const memo = previousSessionFile ? await this.freshSessionMemo("builtin-tools-switch", previousSessionFile) : {};
+    await this.patchMainState({ sessionFilePath: undefined, ...memo });
   }
 
   /** Pushes the refreshed custom-tool list and reports whether the registry actually changed. */
@@ -863,19 +866,26 @@ export class MainAgentCoordinator {
       return; // Missing/unreadable file: nothing to bound; the resume path handles it.
     }
     if (textBytes < MAIN_AGENT_RESTART_TEARDOWN_SESSION_BYTES) return;
-    const reason = "restart";
-    const summary = buildMainAgentRolloverSummary(reason, this.mainState, this.mainRolloverPickleSessions());
+    const memo = await this.freshSessionMemo("restart", sessionFilePath);
+    logAgentd("main restart teardown", { previousSessionFilePath: this.mainState.sessionFilePath, turns: this.mainState.epochTurnCount ?? 0, summaryChars: memo.compactSummary.length, sessionFileBytes, textBytes });
+    await this.patchMainState({ sessionFilePath: undefined, ...memo });
+  }
+
+  /**
+   * The memo and epoch reset for a main session that ends here and continues in a new Pi session:
+   * the previous session file summarized as a compaction would, plus recent messages and Pickles.
+   */
+  private async freshSessionMemo(reason: string, previousSessionFile: string) {
+    let conversation: string | undefined;
+    try {
+      conversation = await this.deps.options.summarizeMainSessionFile?.(previousSessionFile);
+    } catch (error) {
+      logAgentd("main session summary failed", { reason, error: error instanceof Error ? error.message : String(error) });
+    }
+    const compactSummary = buildMainAgentRolloverSummary(reason, this.mainState, this.mainRolloverPickleSessions(), conversation);
     const now = new Date().toISOString();
-    logAgentd("main restart teardown", { previousSessionFilePath: this.mainState.sessionFilePath, turns: this.mainState.epochTurnCount ?? 0, summaryChars: summary.length, sessionFileBytes, textBytes });
-    await this.patchMainState({
-      sessionFilePath: undefined,
-      compactSummary: summary,
-      epochStartedAt: now,
-      epochTurnCount: 0,
-      lastRolloverAt: now,
-      lastRolloverReason: reason,
-      contextUsage: undefined,
-    });
+    logAgentd("main session memo built", { reason, conversationChars: conversation?.length ?? 0, memoChars: compactSummary.length });
+    return { compactSummary, epochStartedAt: now, epochTurnCount: 0, lastRolloverAt: now, lastRolloverReason: reason, contextUsage: undefined };
   }
 
   private mainRolloverPickleSessions() {

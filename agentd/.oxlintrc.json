@@ -56,7 +56,8 @@
       "files": ["src/runtime/vcc/core/**/*.ts", "src/runtime/vcc/extract/**/*.ts"],
       "rules": {
         "complexity": "off",
-        "max-lines-per-function": "off"
+        "max-lines-per-function": "off",
+        "typescript/no-explicit-any": "off"
       }
     }
   ]

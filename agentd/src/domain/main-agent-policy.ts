@@ -1,4 +1,5 @@
 import type { EventEnvelope, PickyMainAgentState } from "../protocol.js";
+import { MAIN_CONVERSATION_HISTORY_TOOL } from "./main-conversation-text.js";
 import { sliceUtf16Safe } from "./safe-truncate.js";
 
 export type QuickReplyEvent = Extract<EventEnvelope, { type: "quickReply" }>;
@@ -40,9 +41,15 @@ export function piSessionImageDataChars(fileText: string): number {
 }
 // Main-agent tool names retired in favor of the picky CLI; kept disabled for compatibility.
 export const RETIRED_PICKLE_CLI_CAPABILITIES = new Set(["picky_start_pickle", "picky_pickle_sessions", "picky_steer_pickle", "picky_abort_pickle", "picky_manage_pickle_groups"]);
-export const MAIN_AGENT_COMPACT_SUMMARY_LIMIT = 4_000;
-export const MAIN_AGENT_SUMMARY_MESSAGE_LIMIT = 16;
+export const MAIN_AGENT_COMPACT_SUMMARY_LIMIT = 12_000;
+/** Most recent messages a rollover memo lists; the character budget below usually stops it first. */
+export const MAIN_AGENT_SUMMARY_MESSAGE_LIMIT = 40;
 export const MAIN_AGENT_SUMMARY_PICKLE_SESSION_LIMIT = 10;
+const MAIN_AGENT_MEMO_CONVERSATION_CHARS = 7_000;
+const MAIN_AGENT_MEMO_RECENT_CHARS = 3_000;
+const MAIN_AGENT_MEMO_MESSAGE_CHARS = 300;
+const CONVERSATION_SUMMARY_OPEN = "<conversation-summary>";
+const CONVERSATION_SUMMARY_CLOSE = "</conversation-summary>";
 
 export function normalizeMainAgentState(state: PickyMainAgentState): PickyMainAgentState {
   const compactSummary = state.compactSummary ? truncateMainSummaryText(state.compactSummary, MAIN_AGENT_COMPACT_SUMMARY_LIMIT) : undefined;
@@ -70,24 +77,53 @@ export function mainRolloverReason(state: PickyMainAgentState): string | undefin
   return undefined;
 }
 
-// Builds the carried-forward memo (recent messages + Pickle sessions) for a main rollover.
-export function buildMainAgentRolloverSummary(reason: string, state: PickyMainAgentState, pickleSessions: readonly MainRolloverPickleSession[]): string {
+/**
+ * Builds the memo a new main Pi session starts with: a summary of the whole previous conversation
+ * (`conversationSummary`, made from the previous session file; else the one the last memo carried),
+ * the latest messages that fit the budget, and recent Pickles. Earlier memos are not nested: the
+ * conversation summary already covers them.
+ */
+export function buildMainAgentRolloverSummary(
+  reason: string,
+  state: PickyMainAgentState,
+  pickleSessions: readonly MainRolloverPickleSession[],
+  conversationSummary?: string,
+): string {
   const lines = [`Rollover reason: ${reason}`, `Previous epoch turns: ${state.epochTurnCount ?? 0}`];
-  const previousSummary = state.compactSummary?.trim();
-  if (previousSummary) lines.push("", "Prior rollover summary:", truncateMainSummaryText(previousSummary, 1_200));
-  const recentMessages = state.messages.slice(-MAIN_AGENT_SUMMARY_MESSAGE_LIMIT);
-  if (recentMessages.length > 0) {
-    lines.push("", "Recent visible messages:");
-    for (const message of recentMessages) {
-      const role = message.role === "user" ? "User" : "Assistant";
-      lines.push(`- ${role}: ${truncateMainSummaryText(message.text, 360)}`);
-    }
+  const conversation = conversationSummary?.trim() || (state.compactSummary ? memoConversationSummary(state.compactSummary) : undefined);
+  if (conversation) {
+    lines.push("", "Conversation summary:", CONVERSATION_SUMMARY_OPEN, truncateMainSummaryText(conversation, MAIN_AGENT_MEMO_CONVERSATION_CHARS), CONVERSATION_SUMMARY_CLOSE);
   }
+  const recentMessages = recentMessageLines(state.messages);
+  if (recentMessages.length > 0) lines.push("", "Recent visible messages:", ...recentMessages);
   if (pickleSessions.length > 0) {
     lines.push("", "Recent Pickle sessions:");
     for (const session of pickleSessions) lines.push(`- ${session.id} | ${session.title} | status=${session.status}`);
   }
+  lines.push("", `Older messages are not listed here; search them with \`${MAIN_CONVERSATION_HISTORY_TOOL}\`.`);
   return truncateMainSummaryText(lines.join("\n"), MAIN_AGENT_COMPACT_SUMMARY_LIMIT);
+}
+
+/** The conversation summary a rollover memo carries, or undefined for a memo without one. */
+export function memoConversationSummary(memo: string): string | undefined {
+  const open = memo.indexOf(CONVERSATION_SUMMARY_OPEN);
+  const close = memo.indexOf(CONVERSATION_SUMMARY_CLOSE, open + CONVERSATION_SUMMARY_OPEN.length);
+  if (open < 0 || close < 0) return undefined;
+  return memo.slice(open + CONVERSATION_SUMMARY_OPEN.length, close).trim() || undefined;
+}
+
+/** Newest messages first until the budget is spent, then listed in conversation order. */
+function recentMessageLines(messages: readonly PickyMainAgentState["messages"][number][]): string[] {
+  const lines: string[] = [];
+  let used = 0;
+  for (const message of messages.slice(-MAIN_AGENT_SUMMARY_MESSAGE_LIMIT).reverse()) {
+    const role = message.role === "user" ? "User" : "Assistant";
+    const line = `- ${role}: ${truncateMainSummaryText(message.text, MAIN_AGENT_MEMO_MESSAGE_CHARS)}`;
+    if (lines.length > 0 && used + line.length > MAIN_AGENT_MEMO_RECENT_CHARS) break;
+    lines.unshift(line);
+    used += line.length + 1;
+  }
+  return lines;
 }
 
 export function quickReplyOriginFromContextSource(source: string | undefined): QuickReplyMetadata["originSource"] {

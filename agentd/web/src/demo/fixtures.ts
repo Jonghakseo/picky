@@ -52,7 +52,7 @@ const longAnswer = `점검을 마쳤어요. 보관 플로우에서 바뀐 것은
 
 1. 보관 버튼이 카드가 아니라 Dock 아이콘에 붙어요.
 2. 보관 직후 5초 안에는 되돌리기가 뜹니다.
-3. 보관한 Pickle은 목록 맨 아래 보관함으로 갑니다.
+3. 보관한 피클은 목록 맨 아래 보관함으로 갑니다.
 
 | 경로 | 이전 | 지금 |
 |---|---|---|
@@ -612,7 +612,7 @@ export const demoMain: RemoteMainState = {
       id: "decision-csv-export",
       state: "pickle",
       title: "청구 페이지에 CSV 내보내기 추가",
-      question: "이 일은 Pickle로 맡길까요?",
+      question: "이 일은 피클로 맡길까요?",
       instructions: "청구 페이지에서 인보이스를 CSV로 내려받게 만들고 테스트까지 해 줘.",
       cwd: "/Users/you/src/product",
       createdAt: at(38),
@@ -623,7 +623,7 @@ export const demoMain: RemoteMainState = {
       id: "decision-login-fix",
       state: "pending",
       title: "인증 클라이언트 재시도 버그 수정",
-      question: "인증 클라이언트 수정은 Pickle로 맡길까요?",
+      question: "인증 클라이언트 수정은 피클로 맡길까요?",
       instructions: "src/auth/client.ts의 재시도 로직을 고치고 회귀 테스트를 추가해 줘.",
       cwd: "/Users/you/src/product",
       createdAt: at(15),
@@ -636,7 +636,7 @@ export const demoMain: RemoteMainState = {
     { id: "mm3", role: "assistant", text: "세 앱의 요금제와 무료 한도를 표로 정리했어요. 가장 싼 건 B 앱 연간 요금제예요.", createdAt: at(46) },
     { id: "mm4", role: "user", text: "청구 페이지에 CSV 내보내기 추가해 줘", createdAt: at(38) },
     { id: "mm5", role: "assistant", text: "제품 코드를 바꾸는 일이라 먼저 여쭤볼게요.", createdAt: at(38) },
-    { id: "mm6", role: "assistant", text: "CSV 내보내기는 Pickle에 맡겼어요. 진행 상황은 Picky 도크에서 볼 수 있어요.", createdAt: at(37) },
+    { id: "mm6", role: "assistant", text: "CSV 내보내기는 피클에 맡겼어요. 진행 상황은 Picky 도크에서 볼 수 있어요.", createdAt: at(37) },
     { id: "mm7", role: "user", text: "로그인이 두 번 재시도되는 원인 찾아 줘", createdAt: at(20) },
     { id: "mm8", role: "assistant", text: "로그를 보고 원인을 찾아볼게요. 끝나면 알려 줄게요.", createdAt: at(20) },
     { id: "mm9", role: "assistant", text: "원인은 인증 클라이언트예요. 재시도 횟수를 두 번 세고 있어요. 고치려면 제품 코드를 바꿔야 해요.", createdAt: at(15) },

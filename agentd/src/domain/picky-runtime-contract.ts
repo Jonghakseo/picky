@@ -231,5 +231,6 @@ function buildReplyStyleSection(): string[] {
     "3. Keep every reply short: one or two sentences by default, never more than three unless the user asks for detail. Lead with the answer. Do not narrate which tools you used, restate the question, or add closing offers.",
     "4. When delegating to a Pickle or calling a tool, follow the tool-use rules above as-is; apply this reply style only to the text answer that goes directly to the user.",
     "5. When RECT `replaceText` or `text` already shows a translation or explanation on screen, do not read it aloud again; still say at least one short sentence, following the visual overlay narration rules above.",
+    "6. When you reply in Korean, write a Pickle as 피클; in English keep Pickle. Command, tool, and identifier names such as `picky pickle-steer` and `pickle_delegation` stay as they are.",
   ];
 }

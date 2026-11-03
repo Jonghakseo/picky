@@ -332,7 +332,7 @@ export class DemoTransport implements Transport {
         const now = new Date().toISOString();
         const created: PickyAgentSession = {
           id: sessionId,
-          title: command.cwd.split("/").pop() ?? "새 Pickle",
+          title: command.cwd.split("/").pop() ?? "새 피클",
           status: "queued",
           cwd: command.cwd,
           createdAt: now,
@@ -409,7 +409,7 @@ export class DemoTransport implements Transport {
       const reply: PickySessionMessage = {
         id: `demo-a-${(this.counter += 1)}`,
         kind: "agent_text",
-        text: `"${text.slice(0, 40)}" 요청을 데모 모드에서 받았어요. 실제 Pickle은 맥에서 돌아요.`,
+        text: `"${text.slice(0, 40)}" 요청을 데모 모드에서 받았어요. 실제 피클은 맥에서 돌아요.`,
         createdAt: new Date().toISOString(),
       };
       const held = this.sessions.get(sessionId);

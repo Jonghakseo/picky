@@ -40,7 +40,7 @@
   "remote.room.tasks.resume": { "ko": "이어가기", "en": "Resume" },
   "remote.room.tasks.resume.accessibility": { "ko": "%@ 이어가기", "en": "Resume %@" },
   "remote.room.tasks.blockers": { "ko": "막힌 부분", "en": "Blockers" },
-  "remote.room.tasks.handoff": { "ko": "이 작업은 Pickle이 이어받았어요", "en": "A Pickle took this over" },
+  "remote.room.tasks.handoff": { "ko": "이 작업은 피클이 이어받았어요", "en": "A Pickle took this over" },
   "remote.room.tasks.status.queued": { "ko": "차례 기다리는 중", "en": "Queued" },
   "remote.room.tasks.status.running": { "ko": "진행 중", "en": "Running" },
   "remote.room.tasks.status.stopping": { "ko": "중지하는 중", "en": "Stopping" },
@@ -49,10 +49,10 @@
   "remote.room.tasks.status.blocked": { "ko": "확인 필요", "en": "Needs input" },
   "remote.room.tasks.status.cancelled": { "ko": "중지했어요", "en": "Stopped" },
   "remote.room.tasks.status.interrupted": { "ko": "끊겼어요", "en": "Interrupted" },
-  "remote.room.delegation.title": { "ko": "Pickle로 맡길까요?", "en": "Hand this to a Pickle?" },
-  "remote.room.delegation.pickle": { "ko": "Pickle로 맡기기", "en": "Hand to Pickle" },
+  "remote.room.delegation.title": { "ko": "피클로 맡길까요?", "en": "Hand this to a Pickle?" },
+  "remote.room.delegation.pickle": { "ko": "피클로 맡기기", "en": "Hand to Pickle" },
   "remote.room.delegation.task": { "ko": "맡기지 않기", "en": "Don't hand off" },
   "remote.room.delegation.cancel": { "ko": "요청 취소", "en": "Cancel request" },
-  "remote.room.delegation.pickleFailed": { "ko": "Pickle을 만들지 못했어요", "en": "Couldn't create the Pickle" },
+  "remote.room.delegation.pickleFailed": { "ko": "피클을 만들지 못했어요", "en": "Couldn't create the Pickle" },
   "remote.room.delegation.retry": { "ko": "다시 맡기기", "en": "Try again" }
 }

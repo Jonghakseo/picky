@@ -66,7 +66,10 @@ struct PickyHubGithubFollowedRow: Equatable, Identifiable {
         switch PickyGithubChipPresentation.review(of: summary) {
         case .changesRequested: return Status(symbol: "arrow.uturn.backward.circle", text: L10n.t("hud.github.pr.review.changesRequested"), tone: .warning)
         case .approved: return Status(symbol: "checkmark.circle", text: L10n.t("hud.github.pr.review.approved"), tone: .success)
-        case .waiting: return Status(symbol: "eye", text: L10n.t("hud.github.pr.review.waiting"), tone: .neutral)
+        case .waiting:
+            let approvals = PickyGithubChipPresentation.approvals(of: summary)
+            let text = PickyGithubChipPresentation.reviewLabel(.waiting, approvals: approvals) ?? L10n.t("hud.github.pr.review.waiting")
+            return Status(symbol: (approvals?.approved ?? 0) > 0 ? "checkmark.circle" : "eye", text: text, tone: .neutral)
         case .none:
             if summary.ci.state == .running { return Status(symbol: "circle.dotted", text: L10n.t("hud.github.pr.ci.running"), tone: .neutral) }
             return Status(symbol: "arrow.triangle.pull", text: L10n.t("hud.context.pr.state.open"), tone: .neutral)

@@ -143,7 +143,7 @@ function readStatus(ref: PrRef, repository: Record<string, unknown>): PullReques
     reviewDecision: readDecision(asString(pr.reviewDecision)),
     mergeStateStatus: readMergeState(asString(pr.mergeStateStatus)),
     autoMerge: readAutoMerge(asRecord(pr.autoMergeRequest)),
-    reviewers: readReviewers(asRecord(pr.latestReviews), headSha),
+    reviewers: readReviewers(asRecord(pr.latestReviews), headSha, authorLogin),
     requestedReviewers: asArray(asRecord(pr.reviewRequests)?.nodes)
       .map((node) => asString(asRecord(asRecord(node)?.requestedReviewer)?.login))
       .filter((login): login is string => login !== undefined),
@@ -188,16 +188,17 @@ function readActor(value: unknown): Actor | undefined {
   return { login, isBot: actor?.__typename === "Bot" || login.endsWith("[bot]") };
 }
 
-function readReviewers(latest: Record<string, unknown> | undefined, headSha: string): Reviewer[] {
+/** The author's own replies in review threads come back as "commented" reviews; they are not a reviewer of their own PR. */
+function readReviewers(latest: Record<string, unknown> | undefined, headSha: string, authorLogin: string | undefined): Reviewer[] {
   const reviewers: Reviewer[] = [];
   for (const node of asArray(latest?.nodes)) {
     const review = asRecord(node);
     const author = readActor(review?.author);
     const verdict = readVerdict(asString(review?.state));
-    if (!author || !verdict) continue;
+    if (!author || !verdict || author.login === authorLogin) continue;
     // `gh pr view` leaves the commit empty; GraphQL has it. A review with no commit is not claimed to be old.
     const reviewed = asString(asRecord(review?.commit)?.oid);
-    reviewers.push({ login: author.login, verdict, reviewedBeforeHead: reviewed !== undefined && reviewed !== "" && reviewed !== headSha });
+    reviewers.push({ login: author.login, verdict, reviewedBeforeHead: reviewed !== undefined && reviewed !== "" && reviewed !== headSha, isBot: author.isBot });
   }
   return reviewers;
 }

@@ -54935,6 +54935,38 @@
         }
       }
     },
+    "hud.github.pr.review.approvalCount": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld/%2$lld approved"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld/%2$lld 승인"
+          }
+        }
+      }
+    },
+    "hud.github.pr.review.approvalCount.accessibility": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld of %2$lld approved"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$lld명 중 %1$lld명 승인"
+          }
+        }
+      }
+    },
     "hud.github.pr.review.approved": {
       "localizations": {
         "en": {

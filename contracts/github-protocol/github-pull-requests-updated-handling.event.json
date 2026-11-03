@@ -25,12 +25,14 @@
             {
               "login": "reviewer-one",
               "verdict": "changesRequested",
-              "reviewedBeforeHead": true
+              "reviewedBeforeHead": true,
+              "isBot": false
             },
             {
               "login": "reviewer-two",
               "verdict": "approved",
-              "reviewedBeforeHead": false
+              "reviewedBeforeHead": false,
+              "isBot": false
             }
           ],
           "requestedReviewers": [
@@ -99,12 +101,14 @@
             {
               "login": "reviewer-one",
               "verdict": "changesRequested",
-              "reviewedBeforeHead": true
+              "reviewedBeforeHead": true,
+              "isBot": false
             },
             {
               "login": "reviewer-two",
               "verdict": "approved",
-              "reviewedBeforeHead": false
+              "reviewedBeforeHead": false,
+              "isBot": false
             }
           ],
           "requestedReviewers": [

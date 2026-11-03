@@ -371,11 +371,11 @@
           "repo": "sparkle-project/Sparkle"
         }
       ],
-      "version": "2.9.1",
+      "version": "2.10.1",
       "pins": [
         {
           "path": "Picky.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved",
-          "contains": "066e75a8b3e99962685d6a90cdd5293ebffd9261"
+          "contains": "ab7d71291238df6e0492143b120c9b696a35f603"
         }
       ],
       "packages": [
@@ -872,11 +872,11 @@
           "repo": "nodejs/node"
         }
       ],
-      "version": "24.18.1",
+      "version": "24.22.2",
       "pins": [
         {
           "path": "agentd/package.json",
-          "contains": "\"node\": \"24.18.1\""
+          "contains": "\"node\": \"24.22.2\""
         }
       ],
       "usedFor": "Runs the Host, daemons, gateway, and CLI inside Picky.app (Contents/Resources/agentd-runtime).",

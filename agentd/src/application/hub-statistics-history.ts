@@ -11,6 +11,12 @@ export interface HubStatisticsHistory {
   version: 1;
   records: Record<string, PickleStatisticsRecord>;
   usage: Record<string, PickleUsageSample[]>;
+  /**
+   * Main-agent usage by Pi transcript path. The main agent starts a new
+   * transcript on every rollover, so only the history remembers earlier ones.
+   * Absent from history written before main usage was kept.
+   */
+  mainUsage?: Record<string, PickleUsageSample[]>;
 }
 
 export const EMPTY_HUB_STATISTICS_HISTORY: HubStatisticsHistory = { version: 1, records: {}, usage: {} };
@@ -51,6 +57,7 @@ const HistorySchema = z.object({
   version: z.literal(1),
   records: z.record(z.string(), HistoryRecordSchema),
   usage: z.record(z.string(), z.array(HistoryUsageSchema)),
+  mainUsage: z.record(z.string(), z.array(HistoryUsageSchema)).optional(),
 });
 
 export function parseHubStatisticsHistory(raw: unknown): HubStatisticsHistory {
@@ -73,6 +80,7 @@ export function mergeHubStatisticsHistory(
   history: HubStatisticsHistory,
   liveRecords: readonly PickleStatisticsRecord[],
   liveUsageBySession: ReadonlyMap<string, readonly PickleUsageSample[]>,
+  liveMainUsage?: { transcriptPath: string; samples: readonly PickleUsageSample[] },
 ): HistoryMergeResult {
   const records: Record<string, PickleStatisticsRecord> = { ...history.records };
   const usage: Record<string, PickleUsageSample[]> = { ...history.usage };
@@ -88,7 +96,13 @@ export function mergeHubStatisticsHistory(
   const retiredUsage = Object.entries(usage)
     .filter(([id]) => !liveIds.has(id))
     .flatMap(([, samples]) => samples);
-  return { history: { version: 1, records, usage }, retiredRecords, retiredUsage };
+  // Same rule as a Pickle: an unreadable or empty transcript keeps what was recorded.
+  const mainUsage = { ...history.mainUsage };
+  if (liveMainUsage && liveMainUsage.samples.length > 0) mainUsage[liveMainUsage.transcriptPath] = [...liveMainUsage.samples];
+  const next: HubStatisticsHistory = Object.keys(mainUsage).length > 0
+    ? { version: 1, records, usage, mainUsage }
+    : { version: 1, records, usage };
+  return { history: next, retiredRecords, retiredUsage };
 }
 
 /** Reset clears work classifications everywhere, including retired Pickles. */

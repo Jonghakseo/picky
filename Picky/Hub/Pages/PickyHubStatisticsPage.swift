@@ -174,6 +174,7 @@ private struct PickyHubStatisticsUsageTab: View {
 
     let snapshot: PickyHubStatisticsSnapshot
     var now = Date()
+    @State private var scope: PickyHubUsageScope = .all
 
     private var start: Date {
         let calendar = Calendar.current
@@ -181,9 +182,9 @@ private struct PickyHubStatisticsUsageTab: View {
     }
 
     var body: some View {
-        let summary = PickyHubStatisticsAggregator.usageSummary(in: snapshot, start: start, now: now)
+        let summary = PickyHubStatisticsAggregator.usageSummary(in: snapshot, start: start, scope: scope, now: now)
         VStack(alignment: .leading, spacing: 0) {
-            PickyHubSubsectionTitle(title: "hub.stats.usage.recent.title")
+            header
             if summary.totalTokens == 0 {
                 PickyHubEmptyState(
                     systemImage: "chart.line.uptrend.xyaxis",
@@ -192,6 +193,13 @@ private struct PickyHubStatisticsUsageTab: View {
                 )
             } else {
                 PickyHubUsageSummaryCards(summary: summary)
+                if scope == .all {
+                    let split = PickyHubStatisticsAggregator.usageOwnerSplit(in: snapshot, start: start, now: now)
+                    if split.totalTokens > 0 {
+                        PickyHubUsageOwnerSplitCard(split: split)
+                            .padding(.top, PickyHubTheme.Spacing.field)
+                    }
+                }
                 if summary.excludesUnsplitCache {
                     PickyHubInlineStatus(tone: .neutral, message: L10n.t("hub.stats.usage.cacheHitRate.unsplitNotice"))
                         .padding(.top, PickyHubTheme.Spacing.related)
@@ -206,6 +214,34 @@ private struct PickyHubStatisticsUsageTab: View {
                     .padding(.top, PickyHubTheme.Spacing.group)
             }
         }
+    }
+
+    /// Section title with the 전체 / 메인 에이전트 / 피클 switch beside it,
+    /// or below it when the content column is too narrow.
+    private var header: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.field) {
+                PickyHubSubsectionTitle(title: "hub.stats.usage.recent.title")
+                Spacer(minLength: 0)
+                scopePicker
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                PickyHubSubsectionTitle(title: "hub.stats.usage.recent.title")
+                scopePicker
+                    .padding(.bottom, 12)
+            }
+        }
+    }
+
+    private var scopePicker: some View {
+        Picker(L10n.t("hub.stats.usage.scope.accessibility"), selection: $scope) {
+            ForEach(PickyHubUsageScope.allCases, id: \.self) { scope in
+                Text(verbatim: scope.title).tag(scope)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
     }
 
     private func usageChart(summary: PickyHubUsageSummary) -> some View {
@@ -244,6 +280,88 @@ private struct PickyHubStatisticsUsageTab: View {
             .padding(PickyHubTheme.Spacing.cardInset)
             .pickyHubCard(radius: PickyHubTheme.Radius.card, fill: PickyHubTheme.Colors.canvas)
         }
+    }
+}
+
+extension PickyHubUsageScope {
+    var title: String {
+        switch self {
+        case .all: L10n.t("hub.stats.usage.scope.all")
+        case .main: L10n.t("hub.stats.usage.scope.main")
+        case .pickles: L10n.t("hub.stats.usage.scope.pickles")
+        }
+    }
+}
+
+/// 전체 only: how the window's tokens divide between the main agent and Pickles.
+private struct PickyHubUsageOwnerSplitCard: View {
+    let split: PickyHubUsageOwnerSplit
+
+    private static let mainColor = PickyHubTheme.Colors.action.opacity(0.4)
+    private static let pickleColor = PickyHubTheme.Colors.action
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+            GeometryReader { proxy in
+                HStack(spacing: split.mainTokens > 0 && split.pickleTokens > 0 ? 2 : 0) {
+                    Rectangle().fill(Self.mainColor)
+                        .frame(width: mainWidth(in: proxy.size.width))
+                    Rectangle().fill(Self.pickleColor)
+                }
+                .clipShape(Capsule())
+            }
+            .frame(height: 10)
+            .accessibilityHidden(true)
+            HStack(alignment: .top, spacing: PickyHubTheme.Spacing.group) {
+                legend(color: Self.mainColor, title: PickyHubUsageScope.main.title, tokens: split.mainTokens, share: split.mainShare)
+                legend(color: Self.pickleColor, title: PickyHubUsageScope.pickles.title, tokens: split.pickleTokens, share: split.pickleShare)
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(PickyHubTheme.Spacing.cardInset)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .pickyHubCard()
+    }
+
+    /// A side with any tokens stays visible even when its share rounds to nothing.
+    private func mainWidth(in width: CGFloat) -> CGFloat {
+        let minimum: CGFloat = 4
+        let proportional = width * split.mainShare
+        guard split.mainTokens > 0 else { return 0 }
+        guard split.pickleTokens > 0 else { return width }
+        return min(max(proportional, minimum), width - minimum)
+    }
+
+    /// Neither side reads as 0% or 100% while both have usage.
+    private func shareText(_ share: Double, tokens: Int) -> String {
+        let bothUsed = split.mainTokens > 0 && split.pickleTokens > 0
+        if bothUsed, share < 0.005 { return "<1%" }
+        if bothUsed, share >= 0.995 { return ">99%" }
+        return PickyHubStatisticsPresentation.percent(share)
+    }
+
+    private func legend(color: Color, title: String, tokens: Int, share: Double) -> some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.space1) {
+            HStack(spacing: PickyHubTheme.Spacing.related) {
+                Circle().fill(color).frame(width: 8, height: 8)
+                    .accessibilityHidden(true)
+                Text(verbatim: title)
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.related) {
+                Text(verbatim: PickyHubTokenFormatter.string(tokens))
+                    .pickyFont(size: PickyHubTheme.Typography.cardTitle, weight: .semibold)
+                    .monospacedDigit()
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                Text(verbatim: shareText(share, tokens: tokens))
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
+                    .monospacedDigit()
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+            }
+            .pickyHubSelectableText()
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

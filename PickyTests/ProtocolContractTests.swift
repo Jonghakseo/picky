@@ -414,6 +414,7 @@ struct ProtocolContractTests {
         let sample = try #require(result.snapshot?.usageSamples.first)
         #expect(sample.cacheReadTokens == 15)
         #expect(sample.cacheWriteTokens == 5)
+        #expect(sample.owner == .pickle)
 
         let legacy = Data(#"{"day":"2026-09-01","provider":"anthropic","model":"m","inputTokens":1,"outputTokens":2,"cacheTokens":3}"#.utf8)
         let unsplit = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyHubUsageSample.self, from: legacy)

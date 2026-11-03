@@ -239,7 +239,7 @@ export class HubStatisticsService implements HubStatisticsServiceLike {
     const liveRecords = sessions.map((session) => (
       pickleStatisticsRecord(session, classifications.entries[session.id], { homeDir: homedir() })
     ));
-    const merged = await this.recordHistory(liveRecords, usage.samplesBySession);
+    const merged = await this.recordHistory(liveRecords, usage.samplesBySession, usage.main);
     const liveIds = new Set(liveRecords.map((record) => record.id));
     const records = [
       ...liveRecords.map((record) => merged.history.records[record.id] ?? record),
@@ -249,9 +249,10 @@ export class HubStatisticsService implements HubStatisticsServiceLike {
         category: classifications.entries[record.id]?.category ?? record.category,
       })),
     ].sort((lhs, rhs) => rhs.lastActivityAt.localeCompare(lhs.lastActivityAt));
+    // Pickle usage comes from history so archived and deleted Pickles still count.
     const usageSamples = mergeUsageSamples([
-      ...usage.unownedSamples,
-      ...Object.values(merged.history.usage).flat(),
+      ...Object.values(merged.history.mainUsage ?? {}).flat().map((sample) => ({ ...sample, owner: "main" as const })),
+      ...Object.values(merged.history.usage).flat().map((sample) => ({ ...sample, owner: "pickle" as const })),
     ]);
     return {
       generatedAt: new Date().toISOString(),
@@ -267,11 +268,12 @@ export class HubStatisticsService implements HubStatisticsServiceLike {
   private async recordHistory(
     liveRecords: readonly PickleStatisticsRecord[],
     usageBySession: ReadonlyMap<string, readonly PickleUsageSample[]>,
+    mainUsage: { transcriptPath: string; samples: readonly PickleUsageSample[] } | undefined,
   ): Promise<HistoryMergeResult> {
     let result: HistoryMergeResult | undefined;
     await this.enqueueHistoryPersistence(async () => {
       const { history, serialized } = await this.readHistory();
-      result = mergeHubStatisticsHistory(history, liveRecords, usageBySession);
+      result = mergeHubStatisticsHistory(history, liveRecords, usageBySession, mainUsage);
       const next = JSON.stringify(result.history);
       if (next === serialized) return;
       try {
@@ -281,7 +283,7 @@ export class HubStatisticsService implements HubStatisticsServiceLike {
         logAgentd("hub statistics history write failed", { path: this.historyPath, error: messageOf(error) });
       }
     });
-    return result ?? mergeHubStatisticsHistory(EMPTY_HUB_STATISTICS_HISTORY, liveRecords, usageBySession);
+    return result ?? mergeHubStatisticsHistory(EMPTY_HUB_STATISTICS_HISTORY, liveRecords, usageBySession, mainUsage);
   }
 
   private async readHistory(): Promise<{ history: HubStatisticsHistory; serialized?: string }> {
@@ -360,8 +362,8 @@ export class HubStatisticsService implements HubStatisticsServiceLike {
   }
 
   private async loadUsage(sessions: readonly PickyAgentSession[]): Promise<{
-    /** Main-agent usage, which belongs to no Pickle. */
-    unownedSamples: PickleUsageSample[];
+    /** The current main-agent transcript's usage, which belongs to no Pickle. */
+    main?: { transcriptPath: string; samples: PickleUsageSample[] };
     /** Usage of the Pickle that owns each transcript after message deduplication. */
     samplesBySession: Map<string, PickleUsageSample[]>;
   }> {
@@ -382,7 +384,7 @@ export class HubStatisticsService implements HubStatisticsServiceLike {
     this.retainPiUsageSources(ownedSources);
     try {
       const seenMessageIds = new Set<string>();
-      const unownedSamples: PickleUsageSample[] = [];
+      let main: { transcriptPath: string; samples: PickleUsageSample[] } | undefined;
       const samplesBySession = new Map<string, PickleUsageSample[]>();
       for (const source of ownedSources) {
         const uniqueEntries = (await this.readPiUsage(source.filePath)).filter((entry) => {
@@ -394,11 +396,11 @@ export class HubStatisticsService implements HubStatisticsServiceLike {
         if (source.sessionId) {
           samplesBySession.set(source.sessionId, [...(samplesBySession.get(source.sessionId) ?? []), ...sourceSamples]);
         } else {
-          unownedSamples.push(...sourceSamples);
+          main = { transcriptPath: source.filePath, samples: sourceSamples };
         }
       }
       await this.pruneMissingPiUsageDerivedRecords();
-      return { unownedSamples, samplesBySession };
+      return { ...(main ? { main } : {}), samplesBySession };
     } finally {
       this.releasePiUsageSources(ownedSources);
     }

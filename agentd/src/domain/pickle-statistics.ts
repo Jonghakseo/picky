@@ -41,11 +41,16 @@ export interface PickleStatisticsRecord {
   totalTokens: number;
 }
 
+/** Who spent the tokens: the always-on main agent or a Pickle. */
+export type PickleUsageOwner = "main" | "pickle";
+
 export interface PickleUsageSample {
   day: string;
   provider: string;
   model: string;
   project?: string;
+  /** Set on snapshot samples; stored per-Pickle history omits it. */
+  owner?: PickleUsageOwner;
   inputTokens: number;
   outputTokens: number;
   /** Cache read plus cache write tokens. */
@@ -231,12 +236,13 @@ export function mergeUsageSamples(samples: readonly PickleUsageSample[]): Pickle
     const split = hasCacheSplit(sample);
     // Unsplit history never merges into split samples, or its input would
     // silently join the hit-rate denominator.
-    const key = [sample.day, sample.provider, sample.model, sample.project ?? "", split ? "split" : "unsplit"].join("\u0000");
+    const key = [sample.day, sample.provider, sample.model, sample.project ?? "", sample.owner ?? "", split ? "split" : "unsplit"].join("\u0000");
     const current = totals.get(key) ?? {
       day: sample.day,
       provider: sample.provider,
       model: sample.model,
       ...(sample.project ? { project: sample.project } : {}),
+      ...(sample.owner ? { owner: sample.owner } : {}),
       inputTokens: 0,
       outputTokens: 0,
       cacheTokens: 0,
@@ -264,6 +270,7 @@ function sortedUsageSamples(samples: Iterable<PickleUsageSample>): PickleUsageSa
     || lhs.provider.localeCompare(rhs.provider)
     || lhs.model.localeCompare(rhs.model)
     || (lhs.project ?? "").localeCompare(rhs.project ?? "")
+    || (lhs.owner ?? "").localeCompare(rhs.owner ?? "")
     || Number(hasCacheSplit(lhs)) - Number(hasCacheSplit(rhs))
   ));
 }

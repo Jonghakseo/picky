@@ -1,0 +1,772 @@
+import path from "node:path";
+import type { Command } from "commander";
+import type { z } from "zod";
+import { readOptionalCliCallerContext } from "./caller-context.js";
+import { AlarmTimeError, formatAlarmTime, parseAlarmAt } from "./alarm-time.js";
+import { MeetingCommandResultEventSchema } from "../host/meeting-protocol.js";
+import type { PickyCliCallerContext } from "../domain/picky-cli-context.js";
+import type {
+  MeetingAction,
+  MeetingActionKind,
+  MeetingAttendee,
+  MeetingDetail,
+  MeetingEvent,
+  MeetingSegment,
+  MeetingSummary,
+} from "../domain/meeting.js";
+
+/** `picky meeting-*`: the input mistakes the CLI reports with exit code 64 before anything is sent. */
+export class MeetingCliInputError extends Error {}
+
+type MeetingFrame = { type: string; [key: string]: unknown };
+type MeetingCommandResult = z.infer<typeof MeetingCommandResultEventSchema>;
+
+const DEFAULT_GROQ_MODEL = "whisper-large-v3-turbo";
+const ACTION_KINDS: readonly MeetingActionKind[] = ["draft", "pickle", "mine"];
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Arguments
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+/** `apple`, `groq` (the default Groq model), or `groq:<model>`. */
+export function parseMeetingTranscriber(value: string): string {
+  const text = value.trim().toLowerCase();
+  if (text === "apple") return "apple";
+  if (text === "groq") return `groq:${DEFAULT_GROQ_MODEL}`;
+  if (/^groq:[a-z0-9.\-]+$/.test(text)) return text;
+  throw new MeetingCliInputError(`Invalid transcriber "${value}". Use apple, groq, or groq:<model>`);
+}
+
+const SINCE_PATTERN = /^(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m(?:in)?)?$/i;
+
+/** `--since 3h`, `90m`, `2d`, `1h30m`: the time that long before `now`, as an ISO timestamp. */
+export function parseMeetingSince(value: string, now: Date): string {
+  const text = value.trim();
+  const match = SINCE_PATTERN.exec(text);
+  if (!text || !match || (match[1] === undefined && match[2] === undefined && match[3] === undefined)) {
+    throw new MeetingCliInputError(`Invalid --since "${value}". Use minutes, hours, or days, such as 90m, 3h, or 2d`);
+  }
+  const minutes = Number(match[1] ?? 0) * 1440 + Number(match[2] ?? 0) * 60 + Number(match[3] ?? 0);
+  if (minutes <= 0) throw new MeetingCliInputError("--since must be at least one minute");
+  return new Date(now.getTime() - minutes * 60_000).toISOString();
+}
+
+/** A time for an event or a recording: past times are fine because meetings are usually linked after they happen. */
+export function parseMeetingTime(value: string, now: Date, flag: string, options: { allowPast?: boolean } = { allowPast: true }): Date {
+  try {
+    return parseAlarmAt(value, now, options);
+  } catch (error) {
+    if (error instanceof AlarmTimeError) throw new MeetingCliInputError(`${flag}: ${error.message}`);
+    throw error;
+  }
+}
+
+const OFFSET_PATTERN = /^(\d+):(\d{2})(?::(\d{2}))?$/;
+
+/** `04:12` (minutes:seconds) or `1:04:12`: a position in the recording, in milliseconds. */
+export function parseRecordingOffset(value: string, flag: string): number {
+  const match = OFFSET_PATTERN.exec(value.trim());
+  const invalid = new MeetingCliInputError(`Invalid ${flag} "${value}". Use mm:ss or h:mm:ss, such as 04:12`);
+  if (!match) throw invalid;
+  const [hours, minutes, seconds] = match[3] === undefined ? [0, Number(match[1]), Number(match[2])] : [Number(match[1]), Number(match[2]), Number(match[3])];
+  if (seconds > 59 || (match[3] !== undefined && minutes > 59)) throw invalid;
+  return ((hours * 60 + minutes) * 60 + seconds) * 1000;
+}
+
+/** `Name` or `Name <email>`. */
+export function parseMeetingAttendee(value: string): MeetingAttendee {
+  const text = value.trim();
+  const withEmail = /^(.*?)\s*<([^<>\s]+)>$/.exec(text);
+  const name = (withEmail ? withEmail[1]! : text).trim();
+  if (!name) throw new MeetingCliInputError(`Invalid --attendee "${value}". Use "Name" or "Name <email>"`);
+  return withEmail ? { name, email: withEmail[2]! } : { name };
+}
+
+export function parseActionNumber(value: string): number {
+  if (!/^\d+$/.test(value.trim()) || Number(value) < 1) throw new MeetingCliInputError(`Invalid action number "${value}". Use the number shown by meeting-actions`);
+  return Number(value);
+}
+
+export function parseActionKind(value: string): MeetingActionKind {
+  const kind = value.trim().toLowerCase() as MeetingActionKind;
+  if (!ACTION_KINDS.includes(kind)) throw new MeetingCliInputError(`Invalid --kind "${value}". Use draft, pickle, or mine`);
+  return kind;
+}
+
+function parseLimit(value: string): number {
+  if (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 500) throw new MeetingCliInputError(`Invalid --limit "${value}". Use 1 to 500`);
+  return Number(value);
+}
+
+function requireText(value: string | undefined, flag: string): string {
+  const text = value?.trim();
+  if (!text) throw new MeetingCliInputError(`${flag} must not be empty`);
+  return text;
+}
+
+interface EventOptions {
+  event?: string;
+  at?: string;
+  end?: string;
+  attendee?: string[];
+  origin?: string;
+}
+
+/** `--event google:<id>` makes the values google's; `--origin screen` says they were read from a screen. */
+function parseEventSource(options: EventOptions): { ref?: string; origin: MeetingEvent["origin"] } {
+  const origin = options.origin?.trim().toLowerCase();
+  if (origin !== undefined && origin !== "manual" && origin !== "screen") throw new MeetingCliInputError(`Invalid --origin "${options.origin}". Use manual or screen`);
+  if (options.event === undefined) return { origin: origin ?? "manual" };
+  const ref = options.event.trim();
+  if (!/^google:\S+$/.test(ref)) throw new MeetingCliInputError(`Invalid --event "${options.event}". Use google:<eventId>`);
+  if (origin) throw new MeetingCliInputError("--origin does not apply to a --event link");
+  return { ref, origin: "google" };
+}
+
+/**
+ * The event record of a meeting. Picky keeps the values itself, so the title and the start are always passed here, whatever
+ * calendar (or screen) they were read from. `--event google:<id>` only adds the link to the external event.
+ */
+export function buildMeetingEvent(title: string | undefined, options: EventOptions, now: Date, extra: { requireEnd?: boolean; allowPast?: boolean } = {}): MeetingEvent {
+  const flagsHint = "pass the event's title and start time (--title and --at) because Picky does not read calendars itself yet";
+  if (!title?.trim()) throw new MeetingCliInputError(`An event needs a title: ${flagsHint}`);
+  if (options.at === undefined) throw new MeetingCliInputError(`An event needs a start time: ${flagsHint}`);
+  const allowPast = extra.allowPast ?? true;
+  const start = parseMeetingTime(options.at, now, "--at", { allowPast });
+  const end = options.end !== undefined ? parseMeetingTime(options.end, now, "--end", { allowPast }) : undefined;
+  if (end && end.getTime() <= start.getTime()) throw new MeetingCliInputError("--end must be after --at");
+  const { ref, origin } = parseEventSource(options);
+  return {
+    title: title.trim(),
+    start: start.toISOString(),
+    ...(end ? { end: end.toISOString() } : {}),
+    attendees: (options.attendee ?? []).map(parseMeetingAttendee),
+    origin,
+    ...(ref ? { ref } : {}),
+  };
+}
+
+/** The event flags of commands where the event is optional: nothing means no event; `--event` asks for one. */
+function optionalEvent(title: string | undefined, options: EventOptions, now: Date): MeetingEvent | undefined {
+  const given = options.event !== undefined;
+  if (!given) {
+    if (options.end !== undefined || (options.attendee?.length ?? 0) > 0 || options.origin !== undefined) {
+      throw new MeetingCliInputError("--end, --attendee, and --origin describe an event: add --event google:<eventId> with --title and --at, or use meeting-link afterwards");
+    }
+    return undefined;
+  }
+  return buildMeetingEvent(title, options, now);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Command frames
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+export interface MeetingBuildContext {
+  cwd: string;
+  now: Date;
+  callerContext?: PickyCliCallerContext;
+}
+
+export interface MeetingListOptions {
+  since?: string;
+  upcoming?: boolean;
+  imported?: boolean;
+  limit?: string;
+}
+
+export function buildMeetingListCommand(options: MeetingListOptions, now: Date): MeetingFrame {
+  if (options.upcoming && options.imported) throw new MeetingCliInputError("Pass at most one of --upcoming and --imported");
+  return {
+    type: "listMeetings",
+    ...(options.since !== undefined ? { since: parseMeetingSince(options.since, now) } : {}),
+    ...(options.upcoming ? { upcoming: true } : {}),
+    ...(options.imported ? { imported: true } : {}),
+    ...(options.limit !== undefined ? { limit: parseLimit(options.limit) } : {}),
+  };
+}
+
+export function buildMeetingTranscriptCommand(meetingId: string, options: { from?: string; to?: string; run?: string }): MeetingFrame {
+  const fromMs = options.from !== undefined ? parseRecordingOffset(options.from, "--from") : undefined;
+  const toMs = options.to !== undefined ? parseRecordingOffset(options.to, "--to") : undefined;
+  if (fromMs !== undefined && toMs !== undefined && toMs <= fromMs) throw new MeetingCliInputError("--to must be after --from");
+  return {
+    type: "getMeetingTranscript",
+    meetingId,
+    ...(options.run !== undefined ? { runId: requireText(options.run, "--run") } : {}),
+    ...(fromMs !== undefined ? { fromMs } : {}),
+    ...(toMs !== undefined ? { toMs } : {}),
+  };
+}
+
+export interface MeetingRecordStartOptions extends EventOptions {
+  title?: string;
+  meeting?: string;
+  switch?: boolean;
+}
+
+/** `meeting-record-start`. The caller context lets the Host refuse a recording that was asked for from the phone. */
+export function buildMeetingRecordStartCommand(options: MeetingRecordStartOptions, context: MeetingBuildContext): MeetingFrame {
+  const event = optionalEvent(options.title, options, context.now);
+  return {
+    type: "startMeetingRecording",
+    ...(options.meeting !== undefined ? { meetingId: requireText(options.meeting, "--meeting") } : {}),
+    ...(options.title !== undefined ? { title: requireText(options.title, "--title") } : {}),
+    ...(event ? { event } : {}),
+    ...(options.switch ? { switchRecording: true } : {}),
+    ...(context.callerContext ? { callerContext: context.callerContext } : {}),
+  };
+}
+
+export interface MeetingImportOptions extends EventOptions {
+  title?: string;
+  transcriber?: string;
+}
+
+export function buildMeetingImportCommand(file: string, options: MeetingImportOptions, context: MeetingBuildContext): MeetingFrame {
+  const event = optionalEvent(options.title, options, context.now);
+  const at = options.at !== undefined ? parseMeetingTime(options.at, context.now, "--at") : undefined;
+  return {
+    type: "importMeeting",
+    path: path.resolve(context.cwd, requireText(file, "<file>")),
+    ...(options.title !== undefined ? { title: requireText(options.title, "--title") } : {}),
+    ...(at ? { at: at.toISOString() } : {}),
+    ...(event ? { event } : {}),
+    ...(options.transcriber !== undefined ? { transcriber: parseMeetingTranscriber(options.transcriber) } : {}),
+  };
+}
+
+export function buildMeetingLinkCommand(meetingId: string, options: EventOptions & { title?: string }, now: Date): MeetingFrame {
+  return { type: "linkMeetingEvent", meetingId, event: buildMeetingEvent(options.title, options, now) };
+}
+
+/** An upcoming meeting must start in the future. */
+export function buildMeetingPlanCommand(title: string, options: EventOptions, now: Date): MeetingFrame {
+  return { type: "planMeeting", event: buildMeetingEvent(title, options, now, { allowPast: false }) };
+}
+
+export function buildMeetingEditCommand(meetingId: string, options: { title?: string; attendee?: string[]; clearAttendees?: boolean }): MeetingFrame {
+  const attendees = options.attendee ?? [];
+  if (options.clearAttendees && attendees.length > 0) throw new MeetingCliInputError("Pass --attendee or --clear-attendees, not both");
+  if (options.title === undefined && attendees.length === 0 && !options.clearAttendees) {
+    throw new MeetingCliInputError("Nothing to change: pass --title, --attendee, or --clear-attendees");
+  }
+  return {
+    type: "editMeeting",
+    meetingId,
+    ...(options.title !== undefined ? { title: requireText(options.title, "--title") } : {}),
+    ...(options.clearAttendees ? { attendees: [] } : attendees.length > 0 ? { attendees: attendees.map(parseMeetingAttendee) } : {}),
+  };
+}
+
+export function buildMeetingRetranscribeCommand(meetingId: string, options: { transcriber?: string }): MeetingFrame {
+  if (options.transcriber === undefined) throw new MeetingCliInputError("Pass --transcriber apple, groq, or groq:<model>");
+  return { type: "retranscribeMeeting", meetingId, transcriber: parseMeetingTranscriber(options.transcriber) };
+}
+
+export function buildMeetingActionAddCommand(meetingId: string, title: string, options: { at?: string; kind?: string }): MeetingFrame {
+  return {
+    type: "addMeetingAction",
+    meetingId,
+    title: requireText(title, "<action>"),
+    ...(options.kind !== undefined ? { kind: parseActionKind(options.kind) } : {}),
+    ...(options.at !== undefined ? { evidenceMs: parseRecordingOffset(options.at, "--at") } : {}),
+  };
+}
+
+export function buildMeetingActionEditCommand(meetingId: string, number: string, options: { title?: string; kind?: string }): MeetingFrame {
+  if (options.title === undefined && options.kind === undefined) throw new MeetingCliInputError("Nothing to change: pass --title or --kind");
+  return {
+    type: "editMeetingAction",
+    meetingId,
+    number: parseActionNumber(number),
+    ...(options.title !== undefined ? { title: requireText(options.title, "--title") } : {}),
+    ...(options.kind !== undefined ? { kind: parseActionKind(options.kind) } : {}),
+  };
+}
+
+/** `meeting-handoff`: one Pickle per action by default (`--each`), or one for all of them (`--group`). */
+export function buildMeetingHandoffCommand(
+  meetingId: string,
+  numbers: string[],
+  options: { each?: boolean; group?: boolean; cwd?: string },
+  context: MeetingBuildContext,
+): MeetingFrame {
+  if (options.each && options.group) throw new MeetingCliInputError("Pass --each or --group, not both");
+  const parsed = [...new Set(numbers.map(parseActionNumber))];
+  if (parsed.length === 0) throw new MeetingCliInputError("Pass at least one action number");
+  if (parsed.length > 50) throw new MeetingCliInputError("At most 50 actions can be handed off at once");
+  return {
+    type: "handOffMeetingActions",
+    meetingId,
+    numbers: parsed,
+    mode: options.group ? "group" : "each",
+    ...(options.cwd !== undefined ? { cwd: path.resolve(context.cwd, requireText(options.cwd, "--cwd")) } : {}),
+    ...(context.callerContext ? { callerContext: context.callerContext } : {}),
+  };
+}
+
+/** Deleting cannot be undone, so it needs `--yes`. */
+export function buildMeetingDeleteCommand(type: "deleteMeeting" | "deleteMeetingAudio", meetingId: string, options: { yes?: boolean }): MeetingFrame {
+  if (!options.yes) {
+    const what = type === "deleteMeeting" ? "deletes the meeting with its transcripts, notes, and actions" : "deletes the original audio (transcripts, notes, and actions stay)";
+    throw new MeetingCliInputError(`This ${what} and cannot be undone. Run it again with --yes only if the user asked for it`);
+  }
+  return { type, meetingId };
+}
+
+export function buildMeetingSettingsCommand(options: { transcriber?: string }): MeetingFrame {
+  return options.transcriber !== undefined
+    ? { type: "setMeetingSettings", transcriber: parseMeetingTranscriber(options.transcriber) }
+    : { type: "getMeetingSettings" };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Output (English, compact, stable: agents read it)
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+function pad(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+/** `33m`, `1h05m`, `45s`. */
+export function formatMeetingDuration(ms: number): string {
+  const seconds = Math.round(ms / 1000);
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  return minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h${pad(minutes % 60)}m`;
+}
+
+/** `04:12`, or `1:04:12` past an hour. */
+export function formatRecordingOffset(ms: number): string {
+  const total = Math.floor(ms / 1000);
+  const hours = Math.floor(total / 3600);
+  const rest = `${pad(Math.floor((total % 3600) / 60))}:${pad(total % 60)}`;
+  return hours > 0 ? `${hours}:${rest}` : rest;
+}
+
+function waitNote(meeting: MeetingSummary): string {
+  if (meeting.wait?.reason === "needsApp") return "waiting for the Picky app";
+  if (meeting.wait?.reason === "groqBudget") return meeting.wait.resumeAt ? `waiting for Groq until ${formatAlarmTime(meeting.wait.resumeAt)}` : "waiting for Groq";
+  return "";
+}
+
+/** `m_7f2  ready  2026-11-04 14:58  33m  Partner call  [actions 1/3 open] (event 15:00)` */
+export function describeMeeting(meeting: MeetingSummary): string {
+  const when = meeting.startedAt ?? meeting.event?.start;
+  const parts = [meeting.id, meeting.status, when ? formatAlarmTime(when) : "-"];
+  if (meeting.durationMs !== undefined) parts.push(formatMeetingDuration(meeting.durationMs));
+  parts.push(meeting.title);
+  let line = parts.join("  ");
+  if (meeting.source === "imported") line += "  [imported]";
+  if (meeting.interrupted) line += "  [interrupted]";
+  if (meeting.actionCounts.total > 0) line += `  [actions ${meeting.actionCounts.open}/${meeting.actionCounts.total} open]`;
+  const note = waitNote(meeting);
+  if (note) line += `  (${note})`;
+  if (meeting.failure) line += `  (failed: ${meeting.failure})`;
+  return line;
+}
+
+function describeEvent(event: MeetingEvent): string {
+  const end = event.end ? `-${formatAlarmTime(event.end).replace(/^\d{4}-\d{2}-\d{2} /, "")}` : "";
+  const ref = event.ref ? ` ${event.ref}` : "";
+  return `${event.title}, ${formatAlarmTime(event.start)}${end} (${event.origin}${ref})`;
+}
+
+function describeAttendee(attendee: MeetingAttendee): string {
+  return attendee.email ? `${attendee.name} <${attendee.email}>` : attendee.name;
+}
+
+export function describeMeetingAction(action: MeetingAction): string {
+  let line = `#${action.number}  ${action.status}  ${action.kind}  ${action.title}`;
+  if (action.pickleSessionId) line += `  -> ${action.pickleSessionId}`;
+  if (action.reason) line += `  (${action.reason})`;
+  return line;
+}
+
+export function formatMeetingDetail(meeting: MeetingDetail): string {
+  const lines = [describeMeeting(meeting)];
+  if (meeting.event) lines.push(`event: ${describeEvent(meeting.event)}`);
+  if (meeting.event && meeting.event.attendees.length > 0) lines.push(`attendees: ${meeting.event.attendees.map(describeAttendee).join(", ")}`);
+  if (meeting.transcriber) lines.push(`transcriber: ${meeting.transcriber}${meeting.visibleRunId ? ` (run ${meeting.visibleRunId})` : ""}`);
+  lines.push(`folder: ${meeting.folder}`);
+  for (const file of meeting.audio) lines.push(`audio: ${file.role} ${file.path} (${file.bytes} bytes)`);
+  for (const run of meeting.runs) lines.push(`run: ${run.id}  ${run.state}  ${run.transcriber}  ${formatAlarmTime(run.createdAt)}${run.error ? `  (${run.error})` : ""}`);
+  if (meeting.notes) {
+    lines.push("", "summary:", meeting.notes.summary.trim());
+    if (meeting.notes.decisions.length > 0) lines.push("", "decisions:", ...meeting.notes.decisions.map((decision) => `- ${decision}`));
+  }
+  if (meeting.actions.length > 0) lines.push("", "actions:", ...meeting.actions.map(describeMeetingAction));
+  return lines.join("\n");
+}
+
+export function describeSegment(segment: MeetingSegment): string {
+  const speaker = segment.speaker ? `${segment.speaker}: ` : "";
+  return `[${formatRecordingOffset(segment.startMs)}] ${speaker}${segment.text}${segment.suspect ? " (?)" : ""}`;
+}
+
+function meetingRef(result: MeetingCommandResult, fallbackId?: string): string {
+  return result.meeting?.id ?? fallbackId ?? "?";
+}
+
+/** The values of one answer, without the envelope fields, for `--json`. */
+export function meetingResultPayload(result: MeetingCommandResult): Record<string, unknown> {
+  const { meeting, meetings, segments, hits, actions, settings, pickles, duplicate } = result;
+  return {
+    ...(meeting !== undefined ? { meeting } : {}),
+    ...(meetings !== undefined ? { meetings } : {}),
+    ...(segments !== undefined ? { segments } : {}),
+    ...(hits !== undefined ? { hits } : {}),
+    ...(actions !== undefined ? { actions } : {}),
+    ...(settings !== undefined ? { settings } : {}),
+    ...(pickles !== undefined ? { pickles } : {}),
+    ...(duplicate !== undefined ? { duplicate } : {}),
+  };
+}
+
+function matchMeetingCommandResult(event: unknown, commandId: string): MeetingCommandResult | null {
+  const parsed = MeetingCommandResultEventSchema.safeParse(event);
+  return parsed.success && parsed.data.commandId === commandId ? parsed.data : null;
+}
+
+export interface MeetingCliDeps {
+  /** Sends one command through the Host's session endpoint and resolves with the event `matchEvent` accepts. */
+  send<T>(command: { type: string; [key: string]: unknown }, matchEvent: (event: unknown, commandId: string) => T | null): Promise<T>;
+  run(action: () => Promise<void>): Promise<void>;
+  fail(message: string, code: number): never;
+}
+
+function collect(value: string, previous: string[]): string[] {
+  return [...previous, value];
+}
+
+const EVENT_TIME_HELP = 'HH:MM today, "YYYY-MM-DD HH:MM" (local time), or an ISO timestamp with an offset';
+
+interface MeetingCliKit {
+  program: Command;
+  /** Builds the frame (input errors exit 64), sends it, and prints the answer. */
+  exec(json: boolean | undefined, build: () => MeetingFrame, render: (result: MeetingCommandResult) => string): Promise<void>;
+  /** The caller context of a Picky session, for the commands the Host checks it on. */
+  caller(): { callerContext?: PickyCliCallerContext };
+}
+
+/**
+ * `picky meeting-*` (docs/meeting-mode-plan.md 4.6). The Host answers them itself; the screens send the same commands.
+ * Not in step 1: meeting-brief and meeting-auto-record.
+ */
+export function registerMeetingCommands(program: Command, deps: MeetingCliDeps): void {
+  const fail = deps.fail;
+  const input = <T>(read: () => T): T => {
+    try {
+      return read();
+    } catch (error) {
+      if (error instanceof MeetingCliInputError) fail(error.message, 64);
+      throw error;
+    }
+  };
+  const kit: MeetingCliKit = {
+    program,
+    exec: async (json, build, render) => {
+      await deps.run(async () => {
+        const result = await deps.send(input(build), matchMeetingCommandResult);
+        process.stdout.write(json ? `${JSON.stringify({ schemaVersion: 1, ...meetingResultPayload(result) }, null, 2)}\n` : `${render(result)}\n`);
+      });
+    },
+    caller: () => {
+      const callerContext = readOptionalCliCallerContext(process.env);
+      return callerContext ? { callerContext } : {};
+    },
+  };
+  registerReadingCommands(kit);
+  registerRecordingCommands(kit);
+  registerEventCommands(kit);
+  registerTranscriptCommands(kit);
+  registerActionCommands(kit);
+}
+
+function eventOptions(command: Command): Command {
+  return command
+    .option("--end <time>", `When the event ends: ${EVENT_TIME_HELP}`)
+    .option("--attendee <person>", 'An attendee, "Name" or "Name <email>". Repeat for several', collect, [] as string[]);
+}
+
+function registerReadingCommands({ program, exec, caller }: MeetingCliKit): void {
+  program
+    .command("meeting-list")
+    .description("List meetings, recording first and then newest first. Planned (upcoming) meetings are included unless filtered.")
+    .option("--since <duration>", "Only meetings that started (or were planned) within this long ago, such as 90m, 3h, or 2d")
+    .option("--upcoming", "Only planned meetings that have not started")
+    .option("--imported", "Only imported recordings")
+    .option("--limit <n>", "At most this many meetings (1 to 500)")
+    .option("--json", "Emit { schemaVersion: 1, meetings } to stdout")
+    .addHelpText("after", `
+Use this to find "the meeting from earlier": the id column works in every other meeting command, and \`latest\` stands for the most
+recently started recorded or imported meeting.
+
+Examples:
+  $ picky meeting-list --since 6h
+  $ picky meeting-list --upcoming --json
+`)
+    .action(async (options: MeetingListOptions & { json?: boolean }) => {
+      await exec(options.json, () => buildMeetingListCommand(options, new Date()), (result) => {
+        const meetings = result.meetings ?? [];
+        return meetings.length === 0 ? "(no meetings)" : meetings.map(describeMeeting).join("\n");
+      });
+    });
+
+  program
+    .command("meeting-show <meeting>")
+    .description("Print one meeting in full: event, audio, transcript runs, summary, decisions, and actions. <meeting> is an id or `latest`.")
+    .option("--json", "Emit { schemaVersion: 1, meeting } to stdout")
+    .action(async (meetingId: string, options: { json?: boolean }) => {
+      await exec(options.json, () => ({ type: "getMeeting", meetingId }), (result) => formatMeetingDetail(result.meeting!));
+    });
+
+  program
+    .command("meeting-search <query>")
+    .description("Search what was said in every meeting (or one). Queries under three characters scan for the exact text.")
+    .option("--meeting <meeting>", "Only this meeting (id or `latest`)")
+    .option("--json", "Emit { schemaVersion: 1, hits } to stdout")
+    .action(async (query: string, options: { meeting?: string; json?: boolean }) => {
+      await exec(
+        options.json,
+        () => ({ type: "searchMeetings", query: requireText(query, "<query>"), ...(options.meeting !== undefined ? { meetingId: requireText(options.meeting, "--meeting") } : {}) }),
+        (result) => {
+          const hits = result.hits ?? [];
+          return hits.length === 0 ? "(no matches)" : hits.map((hit) => `${hit.meetingId}  ${hit.meetingTitle}  ${describeSegment(hit.segment)}`).join("\n");
+        },
+      );
+    });
+
+  program
+    .command("meeting-transcript <meeting>")
+    .description("Print the transcript the meeting shows, as `[mm:ss] me|them: text` lines. `me` is the microphone, `them` the other side.")
+    .option("--from <mm:ss>", "Start at this position in the recording, such as 04:00")
+    .option("--to <mm:ss>", "Stop at this position, such as 06:00")
+    .option("--run <runId>", "Read another transcript run (see meeting-show)")
+    .option("--json", "Emit { schemaVersion: 1, segments } to stdout")
+    .action(async (meetingId: string, options: { from?: string; to?: string; run?: string; json?: boolean }) => {
+      await exec(options.json, () => buildMeetingTranscriptCommand(meetingId, options), (result) => {
+        const segments = result.segments ?? [];
+        return segments.length === 0 ? "(no transcript)" : segments.map(describeSegment).join("\n");
+      });
+    });
+}
+
+function registerRecordingCommands({ program, exec, caller }: MeetingCliKit): void {
+  eventOptions(
+    program
+      .command("meeting-record-start")
+      .description("Start recording a meeting on this Mac (needs the Picky app). Refused when it was asked for from the phone.")
+      .option("--title <title>", "Meeting title")
+      .option("--meeting <meeting>", "Record this planned meeting instead of making a new one")
+      .option("--switch", "Another meeting is recording: finish it, hand it to transcription, and record this one")
+      .option("--event <ref>", "Link an external event, google:<eventId>. Needs --title and --at: Picky keeps the event's own values")
+      .option("--at <time>", `The event's start (with --event): ${EVENT_TIME_HELP}`)
+      .option("--origin <origin>", "Where the event values came from: manual (default) or screen")
+      .option("--json", "Emit { schemaVersion: 1, meeting } to stdout"),
+  ).action(async (options: MeetingRecordStartOptions & { json?: boolean }) => {
+    await exec(options.json, () => buildMeetingRecordStartCommand(options, { cwd: process.cwd(), now: new Date(), ...caller() }), (result) => `Recording started (${meetingRef(result)})`);
+  });
+
+  for (const [name, type, verb, past] of [
+    ["meeting-record-pause", "pauseMeetingRecording", "Pause", "paused"],
+    ["meeting-record-resume", "resumeMeetingRecording", "Resume", "resumed"],
+    ["meeting-record-stop", "stopMeetingRecording", "Stop", "stopped; transcription follows"],
+  ] as const) {
+    program
+      .command(`${name} [meeting]`)
+      .description(`${verb} the recording${name === "meeting-record-stop" ? " and hand it to transcription" : ""}. Without [meeting] it is the one recording now.`)
+      .option("--json", "Emit { schemaVersion: 1, meeting } to stdout")
+      .action(async (meetingId: string | undefined, options: { json?: boolean }) => {
+        await exec(options.json, () => ({ type, ...(meetingId !== undefined ? { meetingId } : {}) }), (result) => `Recording ${past} (${meetingRef(result, meetingId)})`);
+      });
+  }
+
+  program
+    .command("meeting-import <file>")
+    .description("Import an audio file as a meeting and transcribe it. Picky copies the file; the same content imports once.")
+    .option("--title <title>", "Meeting title (default: the file name)")
+    .option("--at <time>", `When it was recorded: ${EVENT_TIME_HELP}`)
+    .option("--event <ref>", "Link an external event, google:<eventId>. Needs --title and --at: Picky keeps the event's own values")
+    .option("--end <time>", `When the event ends (with --event)`)
+    .option("--attendee <person>", 'An attendee of the event (with --event), "Name" or "Name <email>". Repeat for several', collect, [] as string[])
+    .option("--origin <origin>", "Where the event values came from: manual (default) or screen")
+    .option("--transcriber <name>", "apple, groq, or groq:<model> (default: the meeting setting)")
+    .option("--json", "Emit { schemaVersion: 1, meeting, duplicate? } to stdout")
+    .action(async (file: string, options: MeetingImportOptions & { json?: boolean }) => {
+      await exec(options.json, () => buildMeetingImportCommand(file, options, { cwd: process.cwd(), now: new Date() }), (result) =>
+        result.duplicate ? `Already imported (${meetingRef(result)})` : `Meeting imported (${meetingRef(result)}, ${result.meeting?.status ?? "transcribing"})`);
+    });
+}
+
+function registerEventCommands({ program, exec, caller }: MeetingCliKit): void {
+  eventOptions(
+    program
+      .command("meeting-link <meeting>")
+      .description("Link a meeting to an event: its title, start, end, and attendees become the meeting's event record. Works without a calendar connection.")
+      .option("--title <title>", "The event's title (required)")
+      .option("--at <time>", `The event's start (required): ${EVENT_TIME_HELP}`)
+      .option("--event <ref>", "Also keep the external event link, google:<eventId>")
+      .option("--origin <origin>", "Where the values came from: manual (default) or screen, such as another calendar app on the screen")
+      .option("--json", "Emit { schemaVersion: 1, meeting } to stdout")
+      .addHelpText("after", `
+Examples:
+  $ picky meeting-link latest --title "Partner call" --at 15:00 --end 15:30 --attendee "Jiwon Kim <jiwon@example.com>"
+`),
+  ).action(async (meetingId: string, options: EventOptions & { title?: string; json?: boolean }) => {
+    await exec(options.json, () => buildMeetingLinkCommand(meetingId, options, new Date()), (result) => `Meeting linked to ${describeEvent(result.meeting!.event!)} (${meetingRef(result, meetingId)})`);
+  });
+
+  program
+    .command("meeting-unlink <meeting>")
+    .description("Remove the event link of a meeting (the meeting itself stays).")
+    .option("--json", "Emit { schemaVersion: 1, meeting } to stdout")
+    .action(async (meetingId: string, options: { json?: boolean }) => {
+      await exec(options.json, () => ({ type: "unlinkMeetingEvent", meetingId }), (result) => `Meeting unlinked (${meetingRef(result, meetingId)})`);
+    });
+
+  eventOptions(
+    program
+      .command("meeting-plan <title>")
+      .description("Add an upcoming meeting that has not happened yet. Start recording it later with meeting-record-start --meeting <id>.")
+      .option("--at <time>", `Start, in the future (required): ${EVENT_TIME_HELP}`)
+      .option("--event <ref>", "Also keep the external event link, google:<eventId>")
+      .option("--origin <origin>", "Where the values came from: manual (default) or screen")
+      .option("--json", "Emit { schemaVersion: 1, meeting } to stdout"),
+  ).action(async (title: string, options: EventOptions & { json?: boolean }) => {
+    await exec(options.json, () => buildMeetingPlanCommand(title, options, new Date()), (result) => `Meeting planned (${meetingRef(result)}, ${describeEvent(result.meeting!.event!)})`);
+  });
+
+  program
+    .command("meeting-plan-cancel <meeting>")
+    .description("Remove a planned meeting that has not started.")
+    .action(async (meetingId: string) => {
+      await exec(false, () => ({ type: "cancelPlannedMeeting", meetingId }), () => `Planned meeting cancelled (${meetingId})`);
+    });
+
+  program
+    .command("meeting-edit <meeting>")
+    .description("Change a meeting's title or attendees. --attendee replaces the whole attendee list.")
+    .option("--title <title>", "New title")
+    .option("--attendee <person>", 'An attendee, "Name" or "Name <email>". Repeat for several', collect, [] as string[])
+    .option("--clear-attendees", "Remove all attendees")
+    .option("--json", "Emit { schemaVersion: 1, meeting } to stdout")
+    .action(async (meetingId: string, options: { title?: string; attendee?: string[]; clearAttendees?: boolean; json?: boolean }) => {
+      await exec(options.json, () => buildMeetingEditCommand(meetingId, options), (result) => `Meeting updated (${meetingRef(result, meetingId)})`);
+    });
+}
+
+function registerTranscriptCommands({ program, exec, caller }: MeetingCliKit): void {
+  program
+    .command("meeting-retranscribe <meeting>")
+    .description("Transcribe the audio again with another transcriber. The earlier transcript is kept as a run; switch with meeting-use-transcript.")
+    .option("--transcriber <name>", "apple, groq, or groq:<model> (required)")
+    .option("--json", "Emit { schemaVersion: 1, meeting } to stdout")
+    .action(async (meetingId: string, options: { transcriber?: string; json?: boolean }) => {
+      await exec(options.json, () => buildMeetingRetranscribeCommand(meetingId, options), (result) => `Transcribing again (${meetingRef(result, meetingId)})`);
+    });
+
+  program
+    .command("meeting-use-transcript <meeting> <run>")
+    .description("Show a different transcript run for the meeting (run ids are in meeting-show).")
+    .option("--json", "Emit { schemaVersion: 1, meeting } to stdout")
+    .action(async (meetingId: string, runId: string, options: { json?: boolean }) => {
+      await exec(options.json, () => ({ type: "useMeetingTranscript", meetingId, runId: requireText(runId, "<run>") }), (result) => `Transcript ${runId} is now shown (${meetingRef(result, meetingId)})`);
+    });
+
+  program
+    .command("meeting-summarize <meeting>")
+    .description("Write the summary again from the shown transcript. Only open actions are replaced; handed-off and finished ones stay.")
+    .option("--json", "Emit { schemaVersion: 1, meeting } to stdout")
+    .action(async (meetingId: string, options: { json?: boolean }) => {
+      await exec(options.json, () => ({ type: "summarizeMeeting", meetingId }), (result) => `Summarizing (${meetingRef(result, meetingId)})`);
+    });
+
+  program
+    .command("meeting-settings")
+    .description("Show the meeting settings, or change them.")
+    .option("--transcriber <name>", "Final transcriber for new meetings: apple, groq, or groq:<model>. The live text while recording is always Apple")
+    .option("--json", "Emit { schemaVersion: 1, settings } to stdout")
+    .action(async (options: { transcriber?: string; json?: boolean }) => {
+      await exec(options.json, () => buildMeetingSettingsCommand(options), (result) => `transcriber: ${result.settings?.transcriber ?? "?"}`);
+    });
+}
+
+function registerActionCommands({ program, exec, caller }: MeetingCliKit): void {
+  program
+    .command("meeting-actions <meeting>")
+    .description("List a meeting's actions as `#number status kind title`. Statuses: open, handing, running, done.")
+    .option("--json", "Emit { schemaVersion: 1, actions } to stdout")
+    .action(async (meetingId: string, options: { json?: boolean }) => {
+      await exec(options.json, () => ({ type: "listMeetingActions", meetingId }), (result) => {
+        const actions = result.actions ?? [];
+        return actions.length === 0 ? "(no actions)" : actions.map(describeMeetingAction).join("\n");
+      });
+    });
+
+  program
+    .command("meeting-action-add <meeting> <action>")
+    .description("Add an action the summary missed.")
+    .option("--at <mm:ss>", "Where in the recording it was said, such as 04:12")
+    .option("--kind <kind>", "draft (an email draft), pickle (work for a Pickle), or mine (the user's own)")
+    .option("--json", "Emit { schemaVersion: 1, actions } to stdout")
+    .action(async (meetingId: string, title: string, options: { at?: string; kind?: string; json?: boolean }) => {
+      await exec(options.json, () => buildMeetingActionAddCommand(meetingId, title, options), (result) => `Action added (${meetingRef(result, meetingId)})`);
+    });
+
+  program
+    .command("meeting-action-edit <meeting> <number>")
+    .description("Change an action's title or kind.")
+    .option("--title <title>", "New title")
+    .option("--kind <kind>", "draft, pickle, or mine")
+    .option("--json", "Emit { schemaVersion: 1, actions } to stdout")
+    .action(async (meetingId: string, number: string, options: { title?: string; kind?: string; json?: boolean }) => {
+      await exec(options.json, () => buildMeetingActionEditCommand(meetingId, number, options), () => `Action #${number} updated (${meetingId})`);
+    });
+
+  program
+    .command("meeting-action-done <meeting> <number>")
+    .description("Mark an action done, or with --undo put it back among the open ones.")
+    .option("--undo", "Mark it not done")
+    .option("--json", "Emit { schemaVersion: 1, actions } to stdout")
+    .action(async (meetingId: string, number: string, options: { undo?: boolean; json?: boolean }) => {
+      await exec(options.json, () => ({ type: "setMeetingActionDone", meetingId, number: parseActionNumber(number), done: options.undo !== true }), () => `Action #${number} ${options.undo ? "marked open again" : "marked done"} (${meetingId})`);
+    });
+
+  program
+    .command("meeting-handoff <meeting> <numbers...>")
+    .description("Hand open actions to Pickles: one Pickle per action (--each, the default) or one for all of them (--group). Draft actions leave a Gmail draft and send nothing.")
+    .option("--each", "One Pickle per action (default)")
+    .option("--group", "One Pickle for all the actions")
+    .option("--cwd <folder>", "Folder the Pickles work in (default: the Host's default)")
+    .option("--json", "Emit { schemaVersion: 1, pickles } to stdout")
+    .addHelpText("after", `
+Examples:
+  $ picky meeting-handoff latest 1 3 --group --cwd ~/Documents/partner
+`)
+    .action(async (meetingId: string, numbers: string[], options: { each?: boolean; group?: boolean; cwd?: string; json?: boolean }) => {
+      await exec(options.json, () => buildMeetingHandoffCommand(meetingId, numbers, options, { cwd: process.cwd(), now: new Date(), ...caller() }), (result) => {
+        const pickles = result.pickles ?? [];
+        return pickles.length === 0
+          ? "No Pickle started"
+          : pickles.map((pickle) => `Action ${pickle.numbers.map((number) => `#${number}`).join(", ")} handed to Pickle ${pickle.sessionId}`).join("\n");
+      });
+    });
+
+  program
+    .command("meeting-delete <meeting>")
+    .description("Delete a meeting with its audio, transcripts, notes, and actions. Cannot be undone; refused while it is recording.")
+    .option("--yes", "Confirm. Use only when the user asked to delete it")
+    .action(async (meetingId: string, options: { yes?: boolean }) => {
+      await exec(false, () => buildMeetingDeleteCommand("deleteMeeting", meetingId, options), () => `Meeting deleted (${meetingId})`);
+    });
+
+  program
+    .command("meeting-audio-delete <meeting>")
+    .description("Delete a meeting's audio files and keep its transcripts, notes, and actions. Cannot be undone.")
+    .option("--yes", "Confirm. Use only when the user asked to delete the audio")
+    .action(async (meetingId: string, options: { yes?: boolean }) => {
+      await exec(false, () => buildMeetingDeleteCommand("deleteMeetingAudio", meetingId, options), () => `Meeting audio deleted (${meetingId})`);
+    });
+}

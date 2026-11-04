@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PrimaryClientLink, type PickleCreationHandler } from "./primary-client-link.js";
+import type { MeetingSummaryRequest } from "../domain/meeting.js";
+import { createMeetingSummarizer } from "./meeting-summary-link.js";
+import { DEFAULT_MEETING_SUMMARY_TIMEOUT_MS, PrimaryClientLink, type PickleCreationHandler } from "./primary-client-link.js";
 import type { UpstreamSocketHandlers } from "./upstream-link.js";
 
 /** The primary's side of one connection: it answers `getCoreSettings` with whatever `settings` holds. */
@@ -263,5 +265,106 @@ describe("the user's default Pickle folder", () => {
     connections[0]!.onMessage(withFolder(7));
 
     expect(folders).toEqual(["/work/one", "/work/two"]);
+  });
+});
+
+describe("the meeting summarizer over the primary link", () => {
+  const request: MeetingSummaryRequest = { meetingId: "meeting-1", title: "Weekly sync", attendees: ["Minji Kim"], transcript: "[00:12] them: I will send the sheet.", keptActions: ["Book the room"] };
+  const notes = { summary: "A short sync.", decisions: [], actions: [{ title: "Send the sheet", kind: "draft", evidenceMs: 12_000, quote: "I will send the sheet." }] };
+
+  function summarizerSetup() {
+    const connections: PrimaryConnection[] = [];
+    const link = new PrimaryClientLink({
+      connector: (_target, handlers) => {
+        const connection: PrimaryConnection = { handlers, sent: [] };
+        connections.push(connection);
+        return { send: (text) => { connection.sent.push(JSON.parse(text) as PrimaryConnection["sent"][number]); }, close: () => {} };
+      },
+      primaryPort: () => 1000,
+    });
+    const summarizer = createMeetingSummarizer(link);
+    const connect = (): PrimaryConnection => { link.start(); connections.at(-1)?.handlers.onMessage(JSON.stringify({ type: "hello" })); return connections.at(-1) as PrimaryConnection; };
+    const answer = (connection: PrimaryConnection, commandId: string, body: Record<string, unknown>): void => {
+      connection.handlers.onMessage(JSON.stringify({ id: "event", protocolVersion: "x", timestamp: "2026-11-05T09:00:00.000Z", type: "meetingSummaryResult", commandId, ...body }));
+    };
+    const askedIds = (connection: PrimaryConnection): string[] => connection.sent.filter((command) => command.type === "summarizeMeetingTranscript").map((command) => command.id as string);
+    return { connections, summarizer, connect, answer, askedIds };
+  }
+
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("sends the request over the existing connection and resolves each caller with the answer carrying its own command id", async () => {
+    const { summarizer, connect, answer, askedIds } = summarizerSetup();
+    const connection = connect();
+    const first = summarizer.summarize(request);
+    const second = summarizer.summarize({ ...request, meetingId: "meeting-2" });
+    const [firstId, secondId] = askedIds(connection) as [string, string];
+    expect(connection.sent.find((command) => command.id === firstId)).toMatchObject({ meetingId: "meeting-1", transcript: request.transcript, keptActions: ["Book the room"], attendees: ["Minji Kim"] });
+    expect(connection.sent.find((command) => command.id === secondId)).toMatchObject({ meetingId: "meeting-2" });
+
+    answer(connection, "someone-elses-command", { ok: true, result: { summary: "ignored", decisions: [], actions: [] } });
+    answer(connection, secondId, { ok: true, result: { ...notes, summary: "Second." } });
+    answer(connection, firstId, { ok: true, result: notes });
+    expect(await second).toMatchObject({ summary: "Second." });
+    expect(await first).toEqual(notes);
+  });
+
+  it("rejects with the primary's reason when it answers ok: false", async () => {
+    const { summarizer, connect, answer, askedIds } = summarizerSetup();
+    const connection = connect();
+    const pending = summarizer.summarize(request);
+    answer(connection, askedIds(connection)[0] as string, { ok: false, error: "The model returned an error." });
+    await expect(pending).rejects.toThrow("The model returned an error.");
+  });
+
+  it("rejects an answer that is not a valid result instead of handing it on", async () => {
+    const { summarizer, connect, answer, askedIds } = summarizerSetup();
+    const connection = connect();
+    const pending = summarizer.summarize(request);
+    answer(connection, askedIds(connection)[0] as string, { ok: true, result: { summary: "No actions list." } });
+    await expect(pending).rejects.toThrow(/expected shape/);
+  });
+
+  it("rejects after the timeout, and an answer that comes later changes nothing", async () => {
+    vi.useFakeTimers();
+    const { summarizer, connect, answer, askedIds } = summarizerSetup();
+    const connection = connect();
+    const pending = summarizer.summarize(request);
+    const settled = expect(pending).rejects.toThrow(/did not answer .* within 180 seconds/);
+    await vi.advanceTimersByTimeAsync(DEFAULT_MEETING_SUMMARY_TIMEOUT_MS);
+    await settled;
+    expect(() => answer(connection, askedIds(connection)[0] as string, { ok: true, result: notes })).not.toThrow();
+  });
+
+  it("rejects at once while there is no connection to the primary", async () => {
+    const { summarizer, connect, askedIds } = summarizerSetup();
+    await expect(summarizer.summarize(request)).rejects.toThrow(/not reachable/);
+    const connection = connect();
+    expect(askedIds(connection)).toEqual([]);
+  });
+
+  it("rejects a request in flight when the connection drops, and a request on the next connection works", async () => {
+    vi.useFakeTimers();
+    const { connections, summarizer, connect, answer, askedIds } = summarizerSetup();
+    const first = connect();
+    const lost = summarizer.summarize(request);
+    const rejected = expect(lost).rejects.toThrow(/connection to the primary closed/);
+    first.handlers.onClose();
+    await rejected;
+
+    await vi.advanceTimersByTimeAsync(100);
+    connections[1]?.handlers.onMessage(JSON.stringify({ type: "hello" }));
+    const again = summarizer.summarize(request);
+    answer(connections[1] as PrimaryConnection, askedIds(connections[1] as PrimaryConnection)[0] as string, { ok: true, result: notes });
+    expect(await again).toEqual(notes);
+  });
+
+  it("stops waiting when the caller aborts", async () => {
+    const { summarizer, connect } = summarizerSetup();
+    connect();
+    const controller = new AbortController();
+    const pending = summarizer.summarize(request, controller.signal);
+    controller.abort();
+    await expect(pending).rejects.toThrow(/cancelled/);
   });
 });

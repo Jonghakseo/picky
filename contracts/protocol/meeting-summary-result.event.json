@@ -1,0 +1,16 @@
+{
+  "id": "event-meeting-summary-result",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-05T09:00:00.000Z",
+  "type": "meetingSummaryResult",
+  "commandId": "cmd-summarize-meeting-transcript",
+  "ok": true,
+  "result": {
+    "suggestedTitle": "Pricing follow-up",
+    "summary": "The team agreed to share the pricing sheet this week.",
+    "decisions": ["Send the pricing sheet before the weekend."],
+    "actions": [
+      { "title": "Minji sends the pricing sheet by Friday", "kind": "draft", "evidenceMs": 12000, "quote": "I will send the pricing sheet by Friday." }
+    ]
+  }
+}

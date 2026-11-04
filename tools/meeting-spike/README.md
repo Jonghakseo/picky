@@ -13,4 +13,12 @@ swiftc -O tools/meeting-spike/meeting-spike.swift -o /tmp/meetingspike/meeting-s
 - `analyze <dir>`: 시스템 오디오가 마이크에 얼마나 늦게, 얼마나 크게 다시 들어가는지(`echo.json`).
 - `score <dir> --reference <txt>`: 정답 글과 비교한 글자 오류율(CER, 공백과 문장부호 제외).
 
+`probes.swift`는 기획서 8.6의 기술 점검용이다. 빌드는 `swiftc -O tools/meeting-spike/probes.swift -o /tmp/meetingspike/probes`.
+
+- `write-forever <파일>`과 `readable <파일>...`: 녹음 중 강제 종료 시험. 확장자로 형식을 고른다(`.m4a`, `.caf`, `.aac`는 AAC, `.wav`, `.pcm.caf`는 LPCM). 다른 셸에서 `kill -9`로 끊고 `readable`로 읽힌 길이를 본다.
+- `live <파일> [--fast]`: 파일을 100ms 버퍼로 실시간처럼 SpeechAnalyzer에 넣고, 갱신마다 화면에 보일 글자 수를 출력한다.
+- `vocab <파일> --context "a,b"`: SpeechTranscriber와 DictationTranscriber를 어휘 힌트 있을 때와 없을 때로 비교한다.
+- `mic-users`: 지금 마이크 입력을 쓰는 프로세스.
+- `engine-tap <초> [--vpio]`: 받아쓰기처럼 AVAudioEngine으로 마이크를 받는다. `--vpio`는 회의 앱처럼 음성처리를 켠다.
+
 회의 폴더는 기획서 5.1의 구조를 따른다(`audio/`, `transcripts/`, `meeting.json`). 실제 회의 녹음은 개인 정보이므로 저장소에 넣지 않는다.

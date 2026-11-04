@@ -212,6 +212,9 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     /// The Host's inbox (우편함), read from the agent client from the first launch event on. The Hub page, the sidebar
     /// badge, and the menu bar icon draw this one store.
     private lazy var inboxStore = PickyInboxStore(client: hudAgentClientRouter, log: { pickySessionLog($0) })
+    /// The Host's meetings (docs/meeting-mode-plan.md), read from the agent client from the first launch event on. The Hub page
+    /// and the settings draw this one store; the meeting coordinator sets its worker.
+    private lazy var meetingStore = PickyMeetingStore(client: hudAgentClientRouter, log: { pickySessionLog($0) })
     /// The Host's GitHub connector state (docs/github-connector-plan.md), read from the agent client from the first launch
     /// event on so the Integrations card has it before the page opens.
     private lazy var githubStore = PickyGithubConnectorStore(client: hudAgentClientRouter, log: { pickySessionLog($0) })
@@ -535,6 +538,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             onOpenVoicePractice: { [weak self] in self?.onboardingCoordinator.openVoicePractice() },
             onPrepareFirstPickle: { [weak self] in self?.onboardingCoordinator.prepareFirstPickle() },
             inbox: inboxStore,
+            meetings: meetingStore,
             github: githubStore,
             githubPullRequests: githubPullRequestStore,
             githubResponseStyles: githubResponseStyleStore

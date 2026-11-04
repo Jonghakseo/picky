@@ -1,0 +1,8 @@
+{
+  "id": "meeting-cmd-list-001",
+  "protocolVersion": "2026-08-25",
+  "type": "listMeetings",
+  "since": "2026-11-04T00:00:00.000Z",
+  "upcoming": false,
+  "limit": 20
+}

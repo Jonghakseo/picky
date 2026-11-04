@@ -57,7 +57,7 @@ struct PickyRepositoryQueryBrokerTests {
         try await eventually { connection.queries.count == 1 }
         let id = try #require(connection.queries.first?.id)
         #expect(connection.queries.first?.cwd == "/work")
-        #expect(connection.queries.first?.query == .probe)
+        #expect(connection.queries.first?.query == .repository(.probe))
 
         connection.broker.receive(part(id, 1, final: false, body: "B"))
         connection.broker.receive(part(id, 0, final: false, body: "A"))

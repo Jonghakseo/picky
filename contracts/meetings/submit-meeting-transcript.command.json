@@ -1,0 +1,31 @@
+{
+  "id": "meeting-cmd-submit-001",
+  "protocolVersion": "2026-08-25",
+  "type": "submitMeetingTranscript",
+  "meetingId": "meeting-ready-1",
+  "generation": 2,
+  "runId": "run-groq-1",
+  "durationMs": 2528000,
+  "sentSeconds": 2528.5,
+  "segments": [
+    {
+      "startMs": 238000,
+      "endMs": 251000,
+      "speaker": "them",
+      "text": "가격표는 언제쯤 받아 볼 수 있을까요?"
+    },
+    {
+      "startMs": 252000,
+      "endMs": 260000,
+      "speaker": "me",
+      "text": "가격표는 제가 오늘 오후까지 메일로 보내드릴게요.",
+      "suspect": false
+    },
+    {
+      "startMs": 261000,
+      "endMs": 268000,
+      "text": "자막 한 줄",
+      "suspect": true
+    }
+  ]
+}

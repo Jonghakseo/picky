@@ -1,0 +1,7 @@
+{
+  "id": "meeting-cmd-search-001",
+  "protocolVersion": "2026-08-25",
+  "type": "searchMeetings",
+  "query": "가격표",
+  "meetingId": "meeting-ready-1"
+}

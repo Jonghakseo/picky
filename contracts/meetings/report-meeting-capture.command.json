@@ -1,0 +1,19 @@
+{
+  "id": "meeting-cmd-report-001",
+  "protocolVersion": "2026-08-25",
+  "type": "reportMeetingCapture",
+  "meetingId": "meeting-recording-1",
+  "generation": 3,
+  "state": "finished",
+  "files": [
+    {
+      "role": "system",
+      "path": "/Users/me/Library/Application Support/Picky/Host/meetings/meeting-recording-1/audio/system.m4a",
+      "bytes": 1048576,
+      "durationMs": 60000
+    }
+  ],
+  "interrupted": true,
+  "startedAt": "2026-11-05T01:00:00.000Z",
+  "endedAt": "2026-11-05T01:01:00.000Z"
+}

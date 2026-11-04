@@ -12,11 +12,13 @@ enum PickyQueueClearKind: String, Codable, Equatable {
     case steering, followUp, all
 }
 
-/// The envelope's `kind`: `clearQueue` names a `PickyQueueClearKind`, `githubAction` a `PickyGithubActionKind`. The wire has one
-/// field for both, so this holds both vocabularies (the spellings are the commands' own).
+/// The envelope's `kind`: `clearQueue` names a `PickyQueueClearKind`, `githubAction` a `PickyGithubActionKind`, the meeting action
+/// commands a `PickyMeetingActionKind`. The wire has one field for all, so this holds every vocabulary (the spellings are the
+/// commands' own).
 enum PickyCommandKind: String, Codable, Equatable {
     case steering, followUp, all
     case merge, enableAutoMerge, disableAutoMerge, updateBranch, addReviewer
+    case draft, pickle, mine
 
     init(_ kind: PickyQueueClearKind) {
         switch kind {
@@ -37,10 +39,12 @@ enum PickyCommandKind: String, Codable, Equatable {
     }
 }
 
-/// The envelope's `mode`: `setGlobalModelScope` names a `PickyRuntimeModelScopeMode`. (`githubSetAutoManage` took a response mode
+/// The envelope's `mode`: `setGlobalModelScope` names a `PickyRuntimeModelScopeMode`, `handOffMeetingActions` a
+/// `PickyMeetingHandOffMode`. (`githubSetAutoManage` took a response mode
 /// here before the response styles; it names a style in `styleId` now, and the Host still reads the old `mode` from older clients.)
 enum PickyCommandMode: String, Codable, Equatable {
     case all, exact
+    case each, group
 
     init(_ mode: PickyRuntimeModelScopeMode) {
         switch mode {

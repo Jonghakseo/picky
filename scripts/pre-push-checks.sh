@@ -239,6 +239,7 @@ run_step "third-party watchlist" node scripts/check-third-party-watchlist.js
 run_step "test environment isolation guard" python3 scripts/check-test-environment-isolation.py
 run_step "UI design token guard" python3 scripts/lint-ui-design-tokens.py
 run_step "UI design token baseline provenance" python3 scripts/lint-ui-design-tokens.py --verify-baseline
+run_step "localization catalog completeness" scripts/check-localizations.sh
 run_step "release helper tests" python3 -m unittest discover -s scripts/tests -p 'test_*.py'
 
 require_command pnpm "Install pnpm 10.15.1 or run Corepack setup."

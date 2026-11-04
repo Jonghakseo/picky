@@ -147,6 +147,26 @@ describe("what the model is asked", () => {
     expect(prompt).toContain(TRANSCRIPT);
   });
 
+  it("caps the memo section by count and by characters and says how many were left out", async () => {
+    const many = Array.from({ length: 45 }, (_, index) => `memo number ${index + 1}`);
+    const seenCount: Array<{ prompt: string }> = [];
+    await ask(new MeetingNotesService({ completer: fixedCompleter(notes(), seenCount) }), new FakeSocket(), many);
+    const byCount = seenCount[0]?.prompt ?? "";
+    expect(byCount).toContain("- memo number 30\n");
+    expect(byCount).not.toContain("memo number 31");
+    expect(byCount).toContain("15 later memos omitted");
+
+    const long = ["a".repeat(6000), "b".repeat(6000), "c".repeat(100)];
+    const seenChars: Array<{ prompt: string }> = [];
+    await ask(new MeetingNotesService({ completer: fixedCompleter(notes(), seenChars) }), new FakeSocket(), long);
+    const byChars = seenChars[0]?.prompt ?? "";
+    const section = byChars.slice(byChars.indexOf("The user's own notes"), byChars.indexOf("Transcript:"));
+    expect(section).toContain("a".repeat(6000));
+    expect(section).not.toContain("c".repeat(100));
+    expect(section.length).toBeLessThan(8400);
+    expect(section).toContain("1 later memo omitted");
+  });
+
   it("has no memo section when there are no memos", async () => {
     const seen: Array<{ prompt: string }> = [];
     await ask(new MeetingNotesService({ completer: fixedCompleter(notes(), seen) }));

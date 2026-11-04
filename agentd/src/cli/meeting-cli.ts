@@ -234,6 +234,7 @@ export function buildMeetingImportCommand(file: string, options: MeetingImportOp
     ...(at ? { at: at.toISOString() } : {}),
     ...(event ? { event } : {}),
     ...(options.transcriber !== undefined ? { transcriber: parseMeetingTranscriber(options.transcriber) } : {}),
+    ...(context.callerContext ? { callerContext: context.callerContext } : {}),
   };
 }
 
@@ -601,7 +602,7 @@ function registerRecordingCommands({ program, exec, caller }: MeetingCliKit): vo
       .description(`${verb} the recording${name === "meeting-record-stop" ? " and hand it to transcription" : ""}. Without [meeting] it is the one recording now.`)
       .option("--json", "Emit { schemaVersion: 1, meeting } to stdout")
       .action(async (meetingId: string | undefined, options: { json?: boolean }) => {
-        await exec(options.json, () => ({ type, ...(meetingId !== undefined ? { meetingId } : {}) }), (result) => `Recording ${past} (${meetingRef(result, meetingId)})`);
+        await exec(options.json, () => ({ type, ...(meetingId !== undefined ? { meetingId } : {}), ...caller() }), (result) => `Recording ${past} (${meetingRef(result, meetingId)})`);
       });
   }
 
@@ -625,7 +626,7 @@ Examples:
   $ picky meeting-import ~/Downloads/weekly.vtt --title "Weekly sync"
 `)
     .action(async (file: string, options: MeetingImportOptions & { json?: boolean }) => {
-      await exec(options.json, () => buildMeetingImportCommand(file, options, { cwd: process.cwd(), now: new Date() }), (result) =>
+      await exec(options.json, () => buildMeetingImportCommand(file, options, { cwd: process.cwd(), now: new Date(), ...caller() }), (result) =>
         result.duplicate ? `Already imported (${meetingRef(result)})` : `Meeting imported (${meetingRef(result)}, ${result.meeting?.status ?? "transcribing"})`);
     });
 }

@@ -492,6 +492,17 @@ describe("NoPhoneCapture", () => {
     expect(await code(call("resumeMeetingRecording", {}, { remote: true }))).toBe("meetingRemoteRefused");
     expect((await call("listMeetings")).meetings![0]!.status).toBe("paused");
   });
+
+  it("refuses a text transcript import from the phone, and still imports audio from it", async () => {
+    service.attachWorker(worker);
+    const file = path.join(root, "phone.vtt");
+    await writeFile(file, "WEBVTT\n\n00:00:02.000 --> 00:00:05.000\nhello\n");
+    expect(await code(call("importMeeting", { path: file }, { remote: true }))).toBe("meetingRemoteRefused");
+    expect((await call("listMeetings")).meetings).toEqual([]);
+
+    const audio = await meetingOf(call("importMeeting", { path: await recordingFile() }, { remote: true }));
+    expect(audio).toMatchObject({ source: "imported", status: "transcribing" });
+  });
 });
 
 describe("the summary", () => {
@@ -1087,9 +1098,10 @@ describe("finishing a Groq wait with Apple", () => {
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(worker.ofType("meetingTranscriptionRequested")).toHaveLength(2);
 
-    // What the app then submits for that run is the transcript.
+    // What the app then submits for that run is the transcript, and the Mac finished it, so the run and the meeting say `apple`.
     await submitTranscript(meeting.id);
     await expect.poll(() => summarizer.requests.length).toBe(1);
+    expect(await detail(meeting.id)).toMatchObject({ transcriber: "apple", runs: [{ id: request.runId, transcriber: "apple" }] });
   });
 
   it("is refused unless the run waits for Groq's share", async () => {

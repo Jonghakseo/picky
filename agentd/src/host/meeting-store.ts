@@ -466,10 +466,11 @@ export class MeetingStore {
     return row ? runFromRow(row) : undefined;
   }
 
-  updateRun(id: string, patch: { state?: TranscriptRunRecord["state"]; finishedAt?: number; sentSeconds?: number; error?: string | null }): void {
+  updateRun(id: string, patch: { state?: TranscriptRunRecord["state"]; transcriber?: string; finishedAt?: number; sentSeconds?: number; error?: string | null }): void {
     const assignments: string[] = [];
     const values: Array<string | number | null> = [];
     if (patch.state !== undefined) { assignments.push("state = ?"); values.push(patch.state); }
+    if (patch.transcriber !== undefined) { assignments.push("transcriber = ?"); values.push(patch.transcriber); }
     if (patch.finishedAt !== undefined) { assignments.push("finished_at = ?"); values.push(patch.finishedAt); }
     if (patch.sentSeconds !== undefined) { assignments.push("sent_seconds = ?"); values.push(patch.sentSeconds); }
     if (patch.error !== undefined) { assignments.push("error = ?"); values.push(patch.error); }

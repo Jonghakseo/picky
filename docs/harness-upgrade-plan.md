@@ -197,13 +197,32 @@ Cron을 Host 안으로 옮기면 이 수명이 예약에도 걸린다. 사용자
 
 앱이 없는 동안: 화면 맥락, 기기 제어, 음성, 알림 배너는 앱이 Host에 등록하는 기능이다. 앱이 없으면 쓸 수 없다. 그런 기능이 필요한 실행은 기다리거나 이유를 남기고 실패하며, 결과는 우편함에 남아 앱이 뜨면 보인다.
 
+기본값(2026-11-04 사용자 결정, 10절 결정 13): 켜짐. 앱을 닫아도 Host가 돌고, 로그인할 때도 앱과 상관없이 Host가 시작한다. 지금의 Cron 데몬이 앱과 상관없이 돌던 것과 같다.
+
+앱이 지금 쥐고 있어서 Host 쪽으로 옮겨야 하는 것:
+
+| 무엇 | 지금 | 앱이 꺼진 동안 |
+| --- | --- | --- |
+| 원격 게이트웨이(폰 접속) | 앱의 자식 프로세스다(`Picky/Remote/PickyRemoteGatewayLauncher.swift`). 2026-11-04 이 Mac에서도 게이트웨이의 부모가 앱이었다 | 원격 접속을 켠 사용자는 Host가 게이트웨이를 띄운다. 그래야 앱을 닫아도 폰에서 이어 쓴다 |
+| 잠자기 방지 | 앱이 원격 접속 중에만 `ProcessInfo.beginActivity(.idleSystemSleepDisabled)`를 쥔다(`Picky/Remote/PickyRemoteAccessController.swift`) | 실행 중인 일이나 곧 돌 예약이 있으면 Host가 쥔다. Host는 플랫폼 중립이므로 플랫폼 어댑터(`agentd/src/platform/`)로 둔다. macOS에서는 `/usr/bin/caffeinate -i -w <Host pid>`가 후보다. `-i`는 유휴 잠자기를 막고 `-w`는 그 프로세스가 끝나면 함께 풀린다(`man caffeinate`) |
+| 알림 배너, 커서 말풍선, 음성 | 앱이 그린다 | 결과를 우편함에 남기고, 원격 접속이 켜져 있으면 폰 Web Push로 보낸다 |
+
+끄는 길:
+
+- Hub 설정에 "앱을 닫아도 계속 실행" 스위치를 둔다. 끄면 LaunchAgent 등록을 풀고 지금처럼 Host가 앱과 함께 끝난다. 예약은 앱이 켜져 있을 때만 돈다는 것을 같은 자리에 한 줄로 적는다.
+- 메뉴의 종료는 둘로 나눈다. 창만 닫는 종료(Host는 계속), 백그라운드까지 끄는 종료(Host도 멈추고 다음에 앱을 열거나 로그인할 때 다시 시작). 문구는 `picky-ux-writing` 스킬로 정한다.
+- macOS도 끄는 길을 준다. `SMAppService.register()`는 "subject to user approval"로 등록하고, 사용자는 시스템 설정의 로그인 항목에서 끌 수 있다. 앱은 `SMAppService.status`로 상태를 읽고 필요하면 `openSystemSettingsLoginItems()`로 그 화면을 연다([SMAppService](https://developer.apple.com/documentation/servicemanagement/smappservice)).
+- Apple 배포 가이드는 "macOS 26 이상에서 앱이 시작한 백그라운드 작업이 앱 종료 뒤에도 남아 있으면, 남겨 둘지 사용자에게 묻는다"고 적는다([Manage login items and background tasks on Mac](https://support.apple.com/guide/deployment/manage-login-items-background-tasks-mac-depdca572563/web)). 이 Mac은 macOS 27.0.1이다. 이 확인 창이 LaunchAgent로 띄운 Host에도 뜨는지, 사용자가 허용하지 않으면 Host가 어떻게 되는지 실제 Mac에서 확인한다. 허용하지 않은 사용자에게는 앱이 꺼진 동안 예약이 멈춘다는 것을 Hub에 보인다. 그러면 Picky가 따로 첫 종료 안내를 띄울 필요가 없다.
+
+비용(2026-11-04 이 Mac, `ps` RSS 기준): Host 246MB, primary 1,381MB(3시간 가동), 원격 게이트웨이 357MB, 실행 중이던 Pickle child 3개 184~364MB, 앱 597MB. 쉬는 child는 지금도 10분 뒤 내려간다(`application/child-idle-release.ts`). 앱이 붙어 있지 않고 메인이 쉬는 동안 primary가 메인 런타임을 내려놓으면 얼마가 주는지 A2에서 잰다.
+
 먼저 확인할 것:
 
 - **환경 변수.** 지금은 앱이 사용자 셸의 PATH를 만들어 데몬에 넘긴다(`Picky/PickyAgentDaemonLauncher.swift`의 `augmentedExecutablePATH`). launchd가 띄운 Host는 최소 PATH로 시작하므로 Host가 직접 만들어야 한다. 그러지 않으면 Pickle이 `brew`, `mise`, `gh` 같은 도구를 찾지 못한다.
 - **업데이트.** Sparkle이 앱 번들을 바꿔도 돌고 있는 Host는 옛 번들의 코드다. 마무리하고 바꾸는 절차가 필요하다. Cron 패키지가 `update-runtime`으로 풀던 문제와 같다.
 - **권한.** launchd가 띄운 프로세스가 문서 폴더 같은 곳을 읽을 때 macOS 개인정보 보호 권한(TCC)이 어느 앱에 붙는지 바뀔 수 있다. 실제 Mac에서 확인한다.
-- **알리기.** 앱을 닫아도 일이 계속된다는 것을 처음 한 번 알리고, 완전히 끄는 길을 둔다. 기본값은 10절 결정 13이다.
-- **개발 하네스.** 이 모드가 들어가면 앱을 다시 시작해도 실행 중인 Pickle이 끊기지 않는다. 그때 `AGENTS.md`의 앱 재시작 금지 규칙을 다시 볼 수 있다.
+- **개발 빌드.** `scripts/run-dev-signed-app.sh`의 개발 빌드는 번들 ID가 `com.jonghakseo.picky.dev`로 다르지만, 지원 폴더(`~/Library/Application Support/Picky`, `Picky/Context/PickyAppSupport.swift`)와 Host 포트 17631은 릴리즈 빌드와 같다. 두 번들이 각자 LaunchAgent를 등록하면 Host 두 개가 같은 폴더와 포트를 두고 다툰다. 지원 폴더 하나에 Host 하나만 뜨도록 잠그고, 개발 빌드의 백그라운드 모드는 기본 꺼짐으로 둔다.
+- **개발 하네스.** 이 모드가 들어가면 앱을 다시 시작해도 실행 중인 Pickle이 끊기지 않는다. 그때 `AGENTS.md`의 앱 재시작 금지 규칙을 다시 볼 수 있다. 같은 문서의 패키지 앱 스모크 기대값("quitting the app closes the Host, its daemons, and the port")은 A2를 출시하는 커밋에서 고친다.
 
 Host를 다른 기기로 옮기는 일은 이 문서의 범위가 아니다. 그러려면 화면 맥락, 기기 제어, 로컬 저장소, Keychain을 Mac 앱이 원격 Host에 제공하는 기능으로 바꾸고, 실행과 원본을 Mac에 둔다는 정책 문구(`AGENTS.md`, [계정 서비스 계획](./account-services-plan.md) 결정 4, 멀티 플랫폼 계획 9절)를 고쳐야 한다. [수퍼하네스 계획](./super-harness-plan.md) 결정 7에서 따로 정한다.
 
@@ -578,7 +597,7 @@ Memory Layer는 지금처럼 매 턴 제목 인덱스를 보여 주고 `memory_r
 | --- | --- | --- | --- |
 | 0 측정 | 지금 수치: 기억 항목 수(범위·단계별, 내용은 열지 않음), Cron job과 예약 메시지의 수와 종류, `conversation_history` 호출 수 | 수치가 기록된다 | 수퍼하네스 단계 0 |
 | A 기반 | Host 시계와 기존 기능의 이동, 가드 셋, 객체 ID 규칙, `recall.db`와 색인 워커 | 알람, 우편함, dreaming, GitHub 테스트가 그대로 통과한다. Host 중계 지연 p99가 이전과 같다(`docs/perf-profiling.md` 방식) | |
-| A2 Host 분리 | 4.5의 LaunchAgent Host, 앱의 재연결과 버전 교체, Host가 만드는 PATH | 앱을 끝내도 Host와 실행 중인 Pickle이 남고 다시 뜬 앱이 붙는다. 앱 업데이트 시나리오에서 실행 중인 일이 끝난 뒤 Host가 바뀐다. launchd가 띄운 Host에서 Pickle의 파일 접근 권한을 실제 Mac으로 확인한다 | 수퍼하네스 결정 4 |
+| A2 Host 분리 | 4.5의 LaunchAgent Host(기본 켜짐), 앱의 재연결과 버전 교체, Host가 만드는 PATH, Host가 띄우는 원격 게이트웨이, Host가 쥐는 잠자기 방지, 끄는 길 | 앱을 끝내도 Host와 실행 중인 Pickle이 남고 다시 뜬 앱이 붙는다. 앱 업데이트 시나리오에서 실행 중인 일이 끝난 뒤 Host가 바뀐다. launchd가 띄운 Host에서 Pickle의 파일 접근 권한을 실제 Mac으로 확인한다 | 수퍼하네스 결정 4 |
 | B 일정 엔진 | 규칙과 실행 기록 표, Cron과 예약 메시지 포트, `cron`·`delay` 도구, `schedules` 프로토콜, Hub 캘린더 통합, 이전 | 원본에서 녹화한 픽스처를 포트가 통과한다. 실제 Host 하네스에서 네 대상(Pickle, 메인, Task, 예약 메시지)의 가짜 시계 시나리오가 통과한다. 임시 HOME에서 이전 시나리오가 통과한다 | 기획서 B 단계 2(Routine)의 바탕. 단계 3의 내장 Cron을 앞당긴다(10절 결정 1) |
 | C Recall | 색인 만들기와 처음 채우기, `recall` 도구, 완료 알림의 ID, 기억 연결 | 과거 작업에서 답을 아는 평가 질문 30개로 상위 5건 적중률과 호출당 토큰을 잰다. 기준은 재기 전에 숫자로 정한다 | 수퍼하네스 C4 |
 | D 작업 보드 | `board` 도구, 클레임(폴더, 빌드 캐시), 인계 항목, 턴 입력 요약, dreaming 연결 | 두 Pickle이 같은 저장소에서 일하는 시나리오에서 겹침을 알린다. 요약을 붙인 뒤에도 메인의 캐시 적중률이 떨어지지 않는다 | 수퍼하네스 C10 |
@@ -603,7 +622,7 @@ A가 끝나면 A2, B, C, D는 나란히 갈 수 있다. B의 이전(5.7)만은 A
 | 10 | Pickle과 Task의 완료 이벤트를 규칙의 `on`에 쓸지(Pickle이 끝나면 다른 Pickle이 시작) | 보류한다. 기록과 메인 요약에만 쓴다. 기획서 B F04·F05의 재개 조건을 따른다 | 6.2 |
 | 11 | Memory Layer 내재화 시점 | 기획서 B 단계 3 그대로. 그때까지는 색인이 ID를 붙인다 | 4.1, 8.5 |
 | 12 | 화면 이름 | `picky-ux-writing` 스킬로 정한다 | 6.7 |
-| 13 | Host를 앱과 따로 켜 두는 모드의 기본값과 끄는 길 | 예약·트리거나 실행 중인 일이 있으면 켜 두는 것을 기본으로 하고, 앱을 처음 닫을 때 알린다. Host와 primary가 앱 없이 쓰는 메모리를 잰 뒤 정한다 | 4.5 |
+| 13 | Host를 앱과 따로 켜 두는 모드의 기본값과 끄는 길 | **정함(2026-11-04, 사용자).** 기본 켜짐. 로그인할 때도 시작한다. 끄는 길은 Hub 스위치, 백그라운드까지 끄는 종료, macOS 로그인 항목 셋이다. 메모리 비용은 A2에서 잰다 | 4.5 |
 
 ## 11. 하지 않는 것
 

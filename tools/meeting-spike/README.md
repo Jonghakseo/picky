@@ -1,0 +1,16 @@
+# 회의 기록 모드 0단계 스파이크
+
+[`docs/meeting-mode-plan.md`](../../docs/meeting-mode-plan.md) 6절 0단계의 측정 도구다. 제품 코드가 아니다. 화면 녹화와 마이크 권한이 있는 프로세스(예: Picky가 띄운 터미널·agentd 아래)에서 실행한다. 녹음에는 macOS 15 이상, Apple 전사에는 macOS 26 이상이 필요하다.
+
+```bash
+mkdir -p /tmp/meetingspike
+swiftc -O tools/meeting-spike/meeting-spike.swift -o /tmp/meetingspike/meeting-spike
+```
+
+- `record --seconds <n> --out <dir>`: ScreenCaptureKit으로 시스템 오디오와 마이크를 두 트랙으로 녹음한다. 끝나면 트랙을 시작 시각으로 맞추고, 보관 형식(AAC 16kHz 모노 32kbps) `system.m4a`, `mic.m4a`와 전사 입력 `mix.wav`를 만든다. `*.caf`는 녹음 원본(48kHz Float32)이라 크다.
+- `import <파일> --out <dir>`: 녹음 파일 하나를 `audio/original.<ext>`로 복사하고 SHA-256과 `mix.wav`를 만든다. AVFoundation이 여는 오디오와 영상의 첫 오디오 트랙을 받는다.
+- `transcribe <dir> --engine apple|groq [--model whisper-large-v3-turbo] [--prompt "이름, 용어"] [--keychain]`: `transcripts/<engine>.json`과 `.md`를 쓴다. 녹음한 회의면 조각마다 "me/them"을 붙인다. Groq은 `GROQ_API_KEY`를 쓰고, `--keychain`이면 Picky 설정에 저장한 키를 읽는다(macOS가 허용을 물을 수 있다). 보낸 초, 과금 초(조각당 최소 10초), 요청 수를 기록한다.
+- `analyze <dir>`: 시스템 오디오가 마이크에 얼마나 늦게, 얼마나 크게 다시 들어가는지(`echo.json`).
+- `score <dir> --reference <txt>`: 정답 글과 비교한 글자 오류율(CER, 공백과 문장부호 제외).
+
+회의 폴더는 기획서 5.1의 구조를 따른다(`audio/`, `transcripts/`, `meeting.json`). 실제 회의 녹음은 개인 정보이므로 저장소에 넣지 않는다.

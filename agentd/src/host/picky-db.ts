@@ -194,6 +194,123 @@ const MIGRATIONS: readonly Migration[] = [
       UPDATE inbox_items SET first_delivered_at = delivered_at WHERE delivered_at IS NOT NULL;
     `,
   },
+  {
+    // Meeting mode (docs/meeting-mode-plan.md 5.2). Times are epoch milliseconds, except the linked event's own start and end, which
+    // stay the ISO text the caller gave. `generation` is bumped when a meeting is retranscribed or starts recording (a deleted meeting's row
+    // is gone, which drops its reports the same way), and a worker report for an older one is dropped. `awaiting_capture` is set from the moment a stop is accepted until the worker
+    // reports the finished tracks. `next_action_number` keeps action numbers from ever being reused. `title_set` says the title came
+    // from the user or an event, so a summary does not replace it. The search index is a trigram FTS5 table over the segment text
+    // (queries under three characters use LIKE, which the index cannot serve).
+    version: 9,
+    sql: `
+      CREATE TABLE IF NOT EXISTS meetings (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        title_set INTEGER NOT NULL DEFAULT 0,
+        source TEXT NOT NULL CHECK (source IN ('recorded', 'imported', 'planned')),
+        status TEXT NOT NULL CHECK (status IN ('planned', 'recording', 'paused', 'transcribing', 'waitingApp', 'summarizing', 'ready', 'failed')),
+        generation INTEGER NOT NULL DEFAULT 0,
+        started_at INTEGER,
+        ended_at INTEGER,
+        duration_ms INTEGER,
+        content_hash TEXT,
+        bytes INTEGER NOT NULL DEFAULT 0,
+        interrupted INTEGER NOT NULL DEFAULT 0,
+        awaiting_capture INTEGER NOT NULL DEFAULT 0,
+        wait_reason TEXT CHECK (wait_reason IN ('needsApp', 'groqBudget')),
+        wait_resume_at INTEGER,
+        failure TEXT,
+        visible_run_id TEXT,
+        transcriber TEXT,
+        notes_item_id TEXT,
+        next_action_number INTEGER NOT NULL DEFAULT 1,
+        auto_record INTEGER NOT NULL DEFAULT 0,
+        briefing_item_id TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      ) STRICT;
+      CREATE UNIQUE INDEX IF NOT EXISTS meetings_content_hash ON meetings (content_hash) WHERE content_hash IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS meetings_status ON meetings (status);
+      CREATE TABLE IF NOT EXISTS meeting_events (
+        meeting_id TEXT PRIMARY KEY REFERENCES meetings (id) ON DELETE CASCADE,
+        version INTEGER NOT NULL DEFAULT 0,
+        title TEXT NOT NULL,
+        start_at TEXT NOT NULL,
+        end_at TEXT,
+        attendees TEXT NOT NULL DEFAULT '[]',
+        origin TEXT NOT NULL CHECK (origin IN ('manual', 'screen', 'google')),
+        ref TEXT
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS meeting_audio (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        meeting_id TEXT NOT NULL REFERENCES meetings (id) ON DELETE CASCADE,
+        role TEXT NOT NULL CHECK (role IN ('system', 'mic', 'original')),
+        rel_path TEXT NOT NULL,
+        format TEXT,
+        duration_ms INTEGER,
+        bytes INTEGER NOT NULL DEFAULT 0
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS meeting_audio_meeting ON meeting_audio (meeting_id);
+      CREATE TABLE IF NOT EXISTS transcript_runs (
+        id TEXT PRIMARY KEY,
+        meeting_id TEXT NOT NULL REFERENCES meetings (id) ON DELETE CASCADE,
+        transcriber TEXT NOT NULL,
+        language TEXT,
+        state TEXT NOT NULL CHECK (state IN ('queued', 'running', 'done', 'failed')),
+        created_at INTEGER NOT NULL,
+        finished_at INTEGER,
+        sent_seconds REAL,
+        error TEXT
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS transcript_runs_meeting ON transcript_runs (meeting_id);
+      CREATE TABLE IF NOT EXISTS transcript_segments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        run_id TEXT NOT NULL REFERENCES transcript_runs (id) ON DELETE CASCADE,
+        start_ms INTEGER NOT NULL,
+        end_ms INTEGER NOT NULL,
+        speaker TEXT CHECK (speaker IN ('me', 'them')),
+        text TEXT NOT NULL,
+        confidence REAL,
+        suspect INTEGER NOT NULL DEFAULT 0
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS transcript_segments_run ON transcript_segments (run_id, start_ms);
+      CREATE VIRTUAL TABLE IF NOT EXISTS transcript_segments_fts USING fts5(text, content='transcript_segments', content_rowid='id', tokenize='trigram');
+      CREATE TRIGGER IF NOT EXISTS transcript_segments_ai AFTER INSERT ON transcript_segments BEGIN
+        INSERT INTO transcript_segments_fts (rowid, text) VALUES (new.id, new.text);
+      END;
+      CREATE TRIGGER IF NOT EXISTS transcript_segments_ad AFTER DELETE ON transcript_segments BEGIN
+        INSERT INTO transcript_segments_fts (transcript_segments_fts, rowid, text) VALUES ('delete', old.id, old.text);
+      END;
+      CREATE TABLE IF NOT EXISTS meeting_notes (
+        meeting_id TEXT PRIMARY KEY REFERENCES meetings (id) ON DELETE CASCADE,
+        summary TEXT NOT NULL,
+        decisions TEXT NOT NULL DEFAULT '[]',
+        run_id TEXT NOT NULL,
+        inbox_item_id TEXT,
+        created_at INTEGER NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS meeting_actions (
+        meeting_id TEXT NOT NULL REFERENCES meetings (id) ON DELETE CASCADE,
+        number INTEGER NOT NULL,
+        title TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('draft', 'pickle', 'mine')),
+        status TEXT NOT NULL CHECK (status IN ('open', 'handing', 'running', 'done')),
+        evidence_ms INTEGER,
+        quote TEXT,
+        pickle_session_id TEXT,
+        reason TEXT,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (meeting_id, number)
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS meeting_actions_pickle ON meeting_actions (pickle_session_id) WHERE pickle_session_id IS NOT NULL;
+      CREATE TABLE IF NOT EXISTS meeting_settings (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        transcriber TEXT NOT NULL DEFAULT 'apple',
+        revision INTEGER NOT NULL DEFAULT 0
+      ) STRICT;
+      INSERT OR IGNORE INTO meeting_settings (id) VALUES (1);
+    `,
+  },
 ];
 
 export class PickyDatabase {

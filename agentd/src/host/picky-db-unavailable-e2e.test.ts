@@ -16,7 +16,7 @@ afterEach(async () => {
 });
 
 describe("a Host whose picky.db cannot be opened", () => {
-  it("still serves sessions, answers mailbox and alarm commands with their own unavailable error, and does not touch the file", async () => {
+  it("still serves sessions, answers mailbox, alarm, and meeting commands with their own unavailable error, and does not touch the file", async () => {
     const garbage = Buffer.from("this is not a SQLite database, only text that is long enough to look like a file ".repeat(8));
     host = await startRealHost({ seed: async (dir) => {
       await mkdir(join(dir, "Host"), { recursive: true });
@@ -32,6 +32,7 @@ describe("a Host whose picky.db cannot be opened", () => {
     // The Host owns both command families, so it says what is wrong itself instead of a daemon answering with a schema error.
     expect(await client.requestRaw({ type: "listInboxItems" })).toMatchObject({ type: "error", code: "inboxUnavailable" });
     expect(await client.requestRaw({ type: "listAlarms" })).toMatchObject({ type: "error", code: "alarmsUnavailable" });
+    expect(await client.requestRaw({ type: "listMeetings" })).toMatchObject({ type: "error", code: "meetingsUnavailable" });
 
     const sessionId = "session-without-picky-db";
     expect((await client.request({ type: "createEmptyPickleSession", sessionId, context: contextPacket("context-1", host.supportDir) }, 120_000)).type).toBe("ack");

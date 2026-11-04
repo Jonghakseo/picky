@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { homedir } from "node:os";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseParentPid, startParentExitWatcher } from "../parent-watchdog.js";
@@ -9,6 +11,10 @@ import { PickyDatabase, pickyDatabasePath } from "./picky-db.js";
 import { InboxStore } from "./inbox-store.js";
 import { InboxService, inboxAttachmentsDir } from "./inbox-service.js";
 import { answerAgentInboxRequest } from "./inbox-agent-requests.js";
+import { MeetingStore } from "./meeting-store.js";
+import { MeetingService } from "./meeting-service.js";
+import { meetingsDir } from "./meeting-folders.js";
+import { createMeetingSummarizer } from "./meeting-summary-link.js";
 import type { InboxAgentOperation } from "../domain/inbox.js";
 import { AlarmService } from "../features/alarms/alarm-service.js";
 import { SqliteAlarmStorage, legacyAlarmsPath } from "./alarm-storage.js";
@@ -77,12 +83,17 @@ const recordedForThisApp = respawnRecordsFor(recorded, appRunId);
 // The Host's one client connection to the primary: it holds `pickleCreation` (the primary asks the Host to create Pickles) and reads the
 // core settings that decide a new Pickle's model and thinking level.
 const connector = createWsUpstreamConnector(token);
+/** The user's default Pickle folder as the primary last reported it; the folder a meeting's Pickles start in when none is named. */
+let defaultPickleCwd = env.PICKY_DEFAULT_CWD?.trim() || homedir();
 const pickleAgentSettings: PrimaryClientLink = new PrimaryClientLink({
   connector,
   primaryPort: () => supervisor.primaryPort(),
   createPickle: (request) => pickleCreator.create(request),
   // The default Pickle folder in the connection file follows the user's setting.
-  onDefaultCwd: (cwd) => connectionFile?.setDefaultCwd(cwd),
+  onDefaultCwd: (cwd) => {
+    defaultPickleCwd = cwd;
+    connectionFile?.setDefaultCwd(cwd);
+  },
   log: logHost,
 });
 /** The file clients find the Host by. Created once the Host listens, written again when the primary is ready or a setting it holds changes. */
@@ -194,20 +205,49 @@ const completionRouter = new CompletionRouter({
 let pickyDatabase: PickyDatabase | undefined;
 let inbox: InboxService | undefined;
 let alarms: AlarmService | undefined;
+let meetings: MeetingService | undefined;
 try {
   pickyDatabase = new PickyDatabase(pickyDatabasePath(appSupportDir));
   inbox = new InboxService({ store: new InboxStore(pickyDatabase), attachmentsDir: inboxAttachmentsDir(appSupportDir), log: logHost });
   inbox.start();
   alarms = new AlarmService(new SqliteAlarmStorage(pickyDatabase, legacyAlarmsPath(appSupportDir)));
+  // Meetings (docs/meeting-mode-implementation.md): the Host is their one writer. The app records and transcribes for it; the primary writes
+  // the summary (`createMeetingSummarizer`), which lands in the mailbox; handed-off actions become Pickles through the creator below.
+  meetings = new MeetingService({
+    store: new MeetingStore(pickyDatabase),
+    rootDir: meetingsDir(appSupportDir),
+    summarizer: createMeetingSummarizer(pickleAgentSettings),
+    mailbox: inbox,
+    pickles: {
+      defaultCwd: () => defaultPickleCwd,
+      create: async ({ title, instructions, cwd }) => {
+        const settings = pickleAgentSettings.current();
+        const created = await pickleCreator.create({
+          context: { id: `context-meeting-${randomUUID()}`, source: "system", capturedAt: new Date().toISOString(), cwd, screenshots: [], inkMarks: [], warnings: [] },
+          title,
+          instructions,
+          cwd,
+          notifyMainOnCompletion: settings?.notifyMainOnCompletion === true,
+          notifyMacOSOnCompletion: settings?.notifyMacOSOnCompletion === true,
+        });
+        return { sessionId: created.sessionId };
+      },
+    },
+    log: logHost,
+  });
+  meetings.start();
 } catch (error) {
-  logHost("picky.db unavailable, starting without the mailbox and alarms", { error: error instanceof Error ? error.message : String(error) });
+  logHost("picky.db unavailable, starting without the mailbox, alarms, and meetings", { error: error instanceof Error ? error.message : String(error) });
   inbox?.stop();
   alarms?.close();
+  meetings?.stop();
   pickyDatabase?.close();
   inbox = undefined;
   alarms = undefined;
+  meetings = undefined;
   pickyDatabase = undefined;
 }
+const meetingService = meetings;
 const mailbox = inbox;
 // The Hub's GitHub card (docs/github-connector-plan.md): `gh` lookup, install, login, the PR-follow switch. Without a `picky.db` the switch lives in memory.
 const githubWatchStore = pickyDatabase ? new SqliteGithubWatchStore(pickyDatabase) : new MemoryGithubWatchStore();
@@ -215,7 +255,11 @@ const github = createGithubConnector({ appSupportDir, store: githubWatchStore, e
 completionLinks = new CompletionLinks({
   connector,
   topology: childLifecycle,
-  route: (completion) => completionRouter.route(completion),
+  route: (completion) => {
+    // A finished Pickle finishes the meeting actions it ran, whatever channel its completion goes to.
+    meetingService?.pickleCompleted(completion.sessionId).catch((error: unknown) => logHost("meeting actions were not updated for a finished Pickle", { sessionId: completion.sessionId, error: error instanceof Error ? error.message : String(error) }));
+    return completionRouter.route(completion);
+  },
   idleRelease: childLifecycle,
   onIdleReleaseApproved: (sessionId, cronSessionDelegate) => cronSessionDelegates.noteIdleRelease(sessionId, cronSessionDelegate),
   // Agents' mailbox tools: their daemon names the session, so the post needs no further proof.
@@ -272,7 +316,7 @@ githubFollow.start();
 if (githubFollowStore.listFollowed().length > 0) void github.service.refresh();
 // A client's PR badge that finds an open pull request lets the follow service link that Pickle now, not on its next round.
 const clientRepository = observingPullRequestAnswers(repositoryWorker, (cwd, branch, ref) => githubFollow?.pullRequestSeen(cwd, branch, ref));
-sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, pickleFoldersStore, repository: clientRepository, github: github.service, githubFollow, ...(inbox ? { inbox } : {}), ...(alarms ? { alarms } : {}), onClientBootstrapped: (send) => completionRouter.deliverHeldNotices(send), log: logHost });
+sessions = new SessionEndpoint({ topology: childLifecycle, connector, directory, ready: sessionsReady, dockLayoutStore, pickleFoldersStore, repository: clientRepository, github: github.service, githubFollow, ...(inbox ? { inbox } : {}), ...(alarms ? { alarms } : {}), ...(meetingService ? { meetings: meetingService } : {}), onClientBootstrapped: (send) => completionRouter.deliverHeldNotices(send), log: logHost });
 // The app's spawn request goes through the lifecycle, so a session that already has a child home is lent before its child starts.
 server = new HostServer({ port: hostPort, token, supervisor: { spawnPickleDaemon: (request) => childLifecycle.spawnForApp(request), releasePickleDaemon: (sessionId, generation) => supervisor.releasePickleDaemon(sessionId, generation), releaseAllPickleDaemons: () => supervisor.releaseAllPickleDaemons(), list: () => supervisor.list() }, ready: adoptionDone, sessions });
 
@@ -375,6 +419,7 @@ async function shutdown(): Promise<void> {
   logHost("shutting down");
   scheduledMessageWake.stop();
   inbox?.stop();
+  meetingService?.stop();
   alarms?.close();
   // Before the children stop: their exits must not take leases again. Without the Host's leases the cron daemon resumes those Pickles itself.
   const cronLeasesReleased = cronSessionDelegates.stop();

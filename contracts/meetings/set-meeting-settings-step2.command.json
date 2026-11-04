@@ -1,0 +1,10 @@
+{
+  "id": "meeting-cmd-settings-002",
+  "protocolVersion": "2026-08-25",
+  "type": "setMeetingSettings",
+  "calendarSync": false,
+  "briefings": true,
+  "briefingLeadMinutes": 20,
+  "detectCalls": false,
+  "liveCandidates": true
+}

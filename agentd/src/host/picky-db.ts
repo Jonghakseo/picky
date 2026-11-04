@@ -326,6 +326,28 @@ const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX IF NOT EXISTS meeting_memos_meeting ON meeting_memos (meeting_id, created_at);
     `,
   },
+  {
+    // Meeting mode step 2: calendar sync, briefings, auto-record, live candidates. The settings columns default to on, like the contract.
+    // `user_edited` says the user changed a Google-origin event's title or attendees, so a calendar sync leaves it alone. `description` is the calendar event's text, kept only for the briefing. `meeting_dismissed_events`
+    // remembers the Google events the user cancelled, deleted, or unlinked a meeting from, so a sync does not make them again. `live_candidates`
+    // is the JSON list of promises the live transcript suggests. An inbox item's source keeps the meeting it opens (`source_meeting_id`).
+    version: 11,
+    sql: `
+      ALTER TABLE meeting_settings ADD COLUMN calendar_sync INTEGER NOT NULL DEFAULT 1;
+      ALTER TABLE meeting_settings ADD COLUMN briefings INTEGER NOT NULL DEFAULT 1;
+      ALTER TABLE meeting_settings ADD COLUMN briefing_lead_minutes INTEGER NOT NULL DEFAULT 10;
+      ALTER TABLE meeting_settings ADD COLUMN detect_calls INTEGER NOT NULL DEFAULT 1;
+      ALTER TABLE meeting_settings ADD COLUMN live_candidates INTEGER NOT NULL DEFAULT 1;
+      ALTER TABLE meeting_events ADD COLUMN user_edited INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE meeting_events ADD COLUMN description TEXT;
+      ALTER TABLE meetings ADD COLUMN live_candidates TEXT NOT NULL DEFAULT '[]';
+      CREATE TABLE IF NOT EXISTS meeting_dismissed_events (
+        ref TEXT PRIMARY KEY,
+        dismissed_at INTEGER NOT NULL
+      ) STRICT;
+      ALTER TABLE inbox_items ADD COLUMN source_meeting_id TEXT;
+    `,
+  },
 ];
 
 export class PickyDatabase {

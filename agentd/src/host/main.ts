@@ -14,7 +14,7 @@ import { answerAgentInboxRequest } from "./inbox-agent-requests.js";
 import { MeetingStore } from "./meeting-store.js";
 import { MeetingService } from "./meeting-service.js";
 import { meetingsDir } from "./meeting-folders.js";
-import { createMeetingSummarizer } from "./meeting-summary-link.js";
+import { createMeetingBriefer, createMeetingCalendar, createMeetingCandidateFinder, createMeetingSummarizer } from "./meeting-summary-link.js";
 import type { InboxAgentOperation } from "../domain/inbox.js";
 import { AlarmService } from "../features/alarms/alarm-service.js";
 import { SqliteAlarmStorage, legacyAlarmsPath } from "./alarm-storage.js";
@@ -217,6 +217,10 @@ try {
     store: new MeetingStore(pickyDatabase),
     rootDir: meetingsDir(appSupportDir),
     summarizer: createMeetingSummarizer(pickleAgentSettings),
+    // Step 2: the primary reads the calendar, writes the briefings, and finds promises in the live text. Briefings and summaries land in the mailbox.
+    calendar: createMeetingCalendar(pickleAgentSettings),
+    briefer: createMeetingBriefer(pickleAgentSettings),
+    candidateFinder: createMeetingCandidateFinder(pickleAgentSettings),
     mailbox: inbox,
     pickles: {
       defaultCwd: () => defaultPickleCwd,

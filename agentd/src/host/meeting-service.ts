@@ -7,6 +7,9 @@ import type {
   MeetingActionKind,
   MeetingAttendee,
   MeetingAudioRole,
+  MeetingBriefer,
+  MeetingCalendar,
+  MeetingCandidateFinder,
   MeetingDetail,
   MeetingEvent,
   MeetingMemo,
@@ -19,7 +22,6 @@ import type {
   MeetingTranscriptRun,
 } from "../domain/meeting.js";
 import type { LogField } from "../local-log.js";
-import type { InboxPostRequest, InboxPostResult } from "./inbox-service.js";
 import {
   copyOriginal,
   createMeetingFolder,
@@ -46,7 +48,10 @@ import {
   transcriptText,
   type HandoffAction,
 } from "./meeting-policy.js";
-import type { MeetingCommand, MeetingErrorCode } from "./meeting-protocol.js";
+import { MeetingError } from "./meeting-error.js";
+import { longestDuration, toAction, toEvent, toMemo, toRun } from "./meeting-mappers.js";
+import { MeetingPlanner, meetingSource, type CalendarSyncResult, type MeetingMailbox } from "./meeting-planning.js";
+import type { MeetingCommand } from "./meeting-protocol.js";
 import { MEETING_WORKER_COMMAND_TYPES } from "./meeting-protocol.js";
 import { RemoteTurnOrigins } from "./remote-turn-origins.js";
 import { decodeTranscriptBytes, MAX_TEXT_TRANSCRIPT_BYTES, parseTranscriptText, TranscriptTextError, type ParsedTranscript } from "./meeting-transcript-text.js";
@@ -60,11 +65,8 @@ import {
   type TranscriptRunRecord,
 } from "./meeting-store.js";
 
-export class MeetingError extends Error {
-  constructor(readonly code: MeetingErrorCode, message: string) {
-    super(message);
-  }
-}
+export { MeetingError };
+export type { CalendarSyncResult, MeetingMailbox };
 
 export interface MeetingsSnapshot {
   revision: number;
@@ -103,6 +105,8 @@ export interface MeetingCommandResult {
   settings?: MeetingSettings;
   pickles?: Array<{ numbers: number[]; sessionId: string }>;
   duplicate?: boolean;
+  /** `syncMeetingCalendar`: what the sync did. */
+  calendar?: CalendarSyncResult;
 }
 
 /** How the Host starts a Pickle for meeting actions (`PickleCreator.create` in the real Host). */
@@ -112,10 +116,6 @@ export interface MeetingPickles {
   defaultCwd(): string;
 }
 
-export interface MeetingMailbox {
-  post(request: InboxPostRequest): Promise<InboxPostResult>;
-}
-
 export interface MeetingServiceOptions {
   store: MeetingStore;
   /** `<appSupportDir>/Host/meetings`. */
@@ -123,6 +123,12 @@ export interface MeetingServiceOptions {
   summarizer: MeetingSummarizer;
   mailbox: MeetingMailbox;
   pickles: MeetingPickles;
+  /** Step 2 links to the primary: the calendar sync, the briefing writer, and the live candidate finder. Without one, that part does nothing. */
+  calendar?: MeetingCalendar;
+  briefer?: MeetingBriefer;
+  candidateFinder?: MeetingCandidateFinder;
+  /** How often the calendar is read while the Host runs. */
+  syncIntervalMs?: number;
   now?: () => number;
   idFactory?: () => string;
   /** Longest wait between checks for a Groq wait that came due. Short checks against the wall clock survive the Mac sleeping, as the mailbox's do. */
@@ -140,8 +146,8 @@ const iso = (ms: number): string => new Date(ms).toISOString();
 
 const normalizeTitle = (title: string): string => title.replace(/\s+/g, " ").trim().toLowerCase();
 
-/** Every command but the handoff and the import runs inside the line of changes (those two do their slow work outside it). */
-type LineCommandType = Exclude<MeetingCommand["type"], "handOffMeetingActions" | "importMeeting">;
+/** Every command but the handoff, the import, the calendar sync, and the briefing runs inside the line of changes (those do their slow work outside it). */
+type LineCommandType = Exclude<MeetingCommand["type"], "handOffMeetingActions" | "importMeeting" | "syncMeetingCalendar" | "writeMeetingBriefing">;
 
 interface PendingSummary {
   token: number;
@@ -182,11 +188,33 @@ export class MeetingService {
   private readonly now: () => number;
   private readonly idFactory: () => string;
   private readonly checkIntervalMs: number;
+  /** The calendar sync, briefings, automatic recording, and live candidates (plan 4.1, 4.2). */
+  private readonly planner: MeetingPlanner;
 
   constructor(private readonly options: MeetingServiceOptions) {
     this.now = options.now ?? Date.now;
     this.idFactory = options.idFactory ?? (() => `m_${randomUUID().replace(/-/g, "").slice(0, 10)}`);
     this.checkIntervalMs = options.checkIntervalMs ?? 15_000;
+    this.planner = new MeetingPlanner({
+      store: options.store,
+      mailbox: options.mailbox,
+      calendar: options.calendar,
+      briefer: options.briefer,
+      candidateFinder: options.candidateFinder,
+      now: this.now,
+      checkIntervalMs: this.checkIntervalMs,
+      syncIntervalMs: options.syncIntervalMs,
+      log: options.log,
+      port: {
+        line: (work) => this.serialize(work),
+        patch: (record, patch) => this.patch(record, patch),
+        changed: () => { this.dirty = true; },
+        newId: () => this.newId(),
+        removeMeeting: (record, removal) => this.remove(record, removal),
+        hasWorker: () => this.worker !== undefined,
+        startRecording: async (record, switchRecording) => { await this.startRecording({ meetingId: record.id, switchRecording }, {}); },
+      },
+    });
   }
 
   private get store(): MeetingStore {
@@ -207,6 +235,7 @@ export class MeetingService {
       await removeLeftoverCopies(this.options.rootDir);
       this.scheduleCheck();
     });
+    this.planner.start();
   }
 
   /** A handoff claims actions (`handing`) and makes its Pickles outside the line; a Host that stopped in between never finishes it, so those actions are offered again. */
@@ -230,6 +259,7 @@ export class MeetingService {
     this.stopped = true;
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
+    this.planner.stop();
     for (const pending of this.summaries.values()) pending.controller.abort();
     this.summaries.clear();
   }
@@ -300,6 +330,9 @@ export class MeetingService {
     if (command.type === "handOffMeetingActions") return this.handOff(command);
     // An import hashes and copies a file that may be gigabytes, so only its commit runs inside the line.
     if (command.type === "importMeeting") return this.importFile(command, context);
+    // The calendar and the briefing writer are the primary's: they are asked outside the line, and only their results come back through it.
+    if (command.type === "syncMeetingCalendar") return this.syncCalendar();
+    if (command.type === "writeMeetingBriefing") return this.writeBriefing(command);
     return this.serialize(() => this.run(command, context));
   }
 
@@ -342,7 +375,9 @@ export class MeetingService {
     deleteMeetingAudio: async (command) => ({ meeting: await this.deleteAudio(this.resolve(command.meetingId)) }),
 
     getMeetingSettings: () => ({ settings: this.store.settings() }),
-    setMeetingSettings: (command) => ({ settings: this.changeSettings(command.transcriber) }),
+    setMeetingSettings: async (command) => ({ settings: await this.changeSettings(command) }),
+    setMeetingAutoRecord: (command, context) => ({ meeting: this.setAutoRecord(this.resolve(command.meetingId), command.on, context) }),
+    reportMeetingLiveText: (command) => this.liveText(command),
 
     reportMeetingCapture: (command) => this.captureReport(command),
     submitMeetingTranscript: (command) => this.transcriptSubmitted(command),
@@ -354,12 +389,43 @@ export class MeetingService {
     return this.store.search(command.query, { ...(meetingId !== undefined ? { meetingId } : {}), limit: SEARCH_LIMIT });
   }
 
-  private changeSettings(transcriber: string | undefined): MeetingSettings {
-    if (transcriber !== undefined) {
-      this.store.saveSettings({ ...this.store.settings(), transcriber });
-      this.dirty = true;
-    }
-    return this.store.settings();
+  private async changeSettings(command: Extract<MeetingCommand, { type: "setMeetingSettings" }>): Promise<MeetingSettings> {
+    const before = this.store.settings();
+    const { id: _id, protocolVersion: _version, type: _type, ...given } = command;
+    const next: MeetingSettings = { ...before, ...Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined)) };
+    if (JSON.stringify(next) === JSON.stringify(before)) return before;
+    this.store.saveSettings(next);
+    this.dirty = true;
+    // Briefings that have not arrived follow a new lead; a calendar just turned on is read at the next clock check.
+    if (next.briefingLeadMinutes !== before.briefingLeadMinutes) await this.planner.leadChanged();
+    if (next.calendarSync && !before.calendarSync) this.planner.syncSoon();
+    return next;
+  }
+
+  private async syncCalendar(): Promise<MeetingCommandResult> {
+    const calendar = await this.planner.syncNow();
+    return this.serialize(() => ({ calendar, meetings: this.list({ upcoming: true }) }));
+  }
+
+  /** Writes the briefing outside the line (the primary takes seconds); the answer is the meeting as it is afterwards. */
+  private async writeBriefing(command: Extract<MeetingCommand, { type: "writeMeetingBriefing" }>): Promise<MeetingCommandResult> {
+    const meetingId = await this.serialize(() => this.resolve(command.meetingId).id);
+    await this.planner.writeBriefing(meetingId, { automatic: false, deliverAt: command.deliverAt !== undefined ? Date.parse(command.deliverAt) : undefined });
+    return this.serialize(() => ({ meeting: this.detail(this.resolve(meetingId)) }));
+  }
+
+  /** Turning it on is refused for the phone like a start: the Mac would start capturing its audio later without anyone there to see it. */
+  private setAutoRecord(record: MeetingRecord, on: boolean, context: MeetingCommandContext): MeetingDetail {
+    if (on && context.remote) throw new MeetingError("meetingRemoteRefused", "A request from the phone cannot set a meeting to record on the Mac. Set it on the Mac.");
+    if (on && record.status !== "planned") throw new MeetingError("meetingWrongState", "Only a planned meeting can be set to record on its own.");
+    if (record.autoRecord !== on) this.patch(record, { autoRecord: on });
+    return this.detail(this.store.getMeeting(record.id)!);
+  }
+
+  /** About every two minutes while recording: the live lines go to the candidate finder, which never holds the capture. */
+  private liveText(command: Extract<MeetingCommand, { type: "reportMeetingLiveText" }>): MeetingCommandResult {
+    this.planner.liveText(command);
+    return {};
   }
 
   private async cancelPlanned(record: MeetingRecord): Promise<MeetingCommandResult> {
@@ -378,7 +444,7 @@ export class MeetingService {
 
   // MARK: Reading
 
-  private list(command: Extract<MeetingCommand, { type: "listMeetings" }>): MeetingSummary[] {
+  private list(command: Pick<Extract<MeetingCommand, { type: "listMeetings" }>, "since" | "upcoming" | "imported" | "limit">): MeetingSummary[] {
     const since = command.since !== undefined ? Date.parse(command.since) : undefined;
     const events = this.store.allEvents();
     let records = this.store.listMeetings();
@@ -447,6 +513,9 @@ export class MeetingService {
       ...(record.transcriber === TEXT_TRANSCRIBER ? { textOnly: true } : {}),
       actionCounts: counts ?? { total: 0, open: 0, handing: 0, running: 0, done: 0 },
       ...(record.notesItemId !== undefined ? { notesItemId: record.notesItemId } : {}),
+      autoRecord: record.autoRecord,
+      ...(record.briefingItemId !== undefined ? { briefingItemId: record.briefingItemId } : {}),
+      liveCandidates: record.liveCandidates ?? [],
       bytes: record.bytes,
       createdAt: iso(record.createdAt),
       updatedAt: iso(record.updatedAt),
@@ -479,7 +548,7 @@ export class MeetingService {
 
   // MARK: Recording
 
-  private async startRecording(command: Extract<MeetingCommand, { type: "startMeetingRecording" }>, context: MeetingCommandContext): Promise<MeetingDetail> {
+  private async startRecording(command: Pick<Extract<MeetingCommand, { type: "startMeetingRecording" }>, "meetingId" | "switchRecording" | "title" | "event">, context: MeetingCommandContext): Promise<MeetingDetail> {
     if (context.remote) throw new MeetingError("meetingRemoteRefused", "A request from the phone cannot start recording on the Mac. Start it on the Mac.");
     const worker = this.requireWorker();
     const now = this.now();
@@ -875,7 +944,7 @@ export class MeetingService {
         const title = result.suggestedTitle?.replace(/\s+/g, " ").trim();
         this.store.saveNotes({ meetingId, summary: result.summary, decisions: result.decisions, runId, createdAt: now, ...(record.notesItemId !== undefined ? { inboxItemId: record.notesItemId } : {}) });
         this.store.updateMeeting(meetingId, {
-          status: "ready", failure: null, updatedAt: now,
+          status: "ready", failure: null, updatedAt: now, liveCandidates: [],
           ...(title && !record.titleSet && !event ? { title: title.slice(0, 300) } : {}),
         });
       });
@@ -885,6 +954,7 @@ export class MeetingService {
       return;
     }
     this.dirty = true;
+    this.planner.forgetLive(meetingId);
     await this.postNotes(this.store.getMeeting(meetingId)!, result);
   }
 
@@ -927,7 +997,8 @@ export class MeetingService {
         title: notesMailTitle(record.title, open.length),
         body: notesMailBody(result, open),
         key: `meeting:${record.id}`,
-        source: { kind: "cli", label: "회의" },
+        // The app opens the meeting from the item and shows its live action list; the body stays the plain text for the CLI and the phone.
+        source: meetingSource(record.title, record.id),
       });
       const notes = this.store.getNotes(record.id);
       if (notes) this.store.saveNotes({ ...notes, inboxItemId: item.id });
@@ -1095,6 +1166,9 @@ export class MeetingService {
 
   private unlinkEvent(record: MeetingRecord): MeetingDetail {
     if (record.status === "planned") throw new MeetingError("meetingWrongState", "A planned meeting is its event. Cancel it instead.");
+    const event = this.store.getEvent(record.id);
+    // The user took this event off the meeting: a calendar sync does not plan it again.
+    if (event?.ref) this.store.dismissEvent(event.ref, this.now());
     this.store.setEvent(record.id, undefined);
     this.patch(record, {});
     return this.detail(this.store.getMeeting(record.id)!);
@@ -1123,6 +1197,8 @@ export class MeetingService {
         title: record.title, start: iso(record.startedAt ?? record.createdAt), attendees, origin: "manual",
       });
     }
+    // A calendar sync must not undo what the user changed by hand in an event it wrote.
+    if (this.store.getEvent(record.id)?.origin === "google") this.store.markEventEdited(record.id);
     this.patch(record, command.title !== undefined ? { title: command.title, titleSet: true } : {});
     return this.detail(this.store.getMeeting(record.id)!);
   }
@@ -1301,8 +1377,13 @@ export class MeetingService {
 
   // MARK: Deleting
 
-  private async remove(record: MeetingRecord): Promise<void> {
+  private async remove(record: MeetingRecord, removal: { dismiss: boolean } = { dismiss: true }): Promise<void> {
     this.abortSummary(record.id);
+    this.planner.forget(record.id);
+    // A briefing that has not arrived is taken back with its meeting; a Google event the user removed is not planned again by the next sync.
+    await this.planner.withdrawBriefing(record);
+    const event = this.store.getEvent(record.id);
+    if (removal.dismiss && event?.ref) this.store.dismissEvent(event.ref, this.now());
     // No run id: the worker drops every transcription of this meeting, whatever its run. Its late answer would be dropped here anyway.
     if (this.store.openRun(record.id)) this.worker?.sendWorkerEvent({ type: "meetingTranscriptionCancelled", meetingId: record.id });
     this.store.deleteMeeting(record.id);
@@ -1367,52 +1448,4 @@ export class MeetingService {
   private log(event: string, fields?: Record<string, LogField>): void {
     this.options.log?.(event, fields);
   }
-}
-
-function longestDuration(files: ReadonlyArray<{ durationMs?: number | undefined }>): number | undefined {
-  const durations = files.flatMap((file) => (file.durationMs !== undefined ? [file.durationMs] : []));
-  return durations.length > 0 ? Math.max(...durations) : undefined;
-}
-
-function toEvent(record: MeetingEventRecord): MeetingEvent {
-  return {
-    title: record.title,
-    start: record.start,
-    ...(record.end !== undefined ? { end: record.end } : {}),
-    attendees: record.attendees,
-    origin: record.origin,
-    ...(record.ref !== undefined ? { ref: record.ref } : {}),
-  };
-}
-
-function toAction(record: MeetingActionRecord): MeetingAction {
-  return {
-    meetingId: record.meetingId,
-    number: record.number,
-    title: record.title,
-    kind: record.kind as MeetingActionKind,
-    status: record.status,
-    ...(record.evidenceMs !== undefined ? { evidenceMs: record.evidenceMs } : {}),
-    ...(record.quote !== undefined ? { quote: record.quote } : {}),
-    ...(record.pickleSessionId !== undefined ? { pickleSessionId: record.pickleSessionId } : {}),
-    ...(record.reason !== undefined ? { reason: record.reason } : {}),
-    updatedAt: iso(record.updatedAt),
-  };
-}
-
-function toMemo(record: MeetingMemoRecord): MeetingMemo {
-  return { id: record.id, text: record.text, ...(record.atMs !== undefined ? { atMs: record.atMs } : {}), createdAt: iso(record.createdAt) };
-}
-
-function toRun(run: TranscriptRunRecord): MeetingTranscriptRun {
-  return {
-    id: run.id,
-    meetingId: run.meetingId,
-    transcriber: run.transcriber,
-    state: run.state,
-    createdAt: iso(run.createdAt),
-    ...(run.finishedAt !== undefined ? { finishedAt: iso(run.finishedAt) } : {}),
-    ...(run.sentSeconds !== undefined ? { sentSeconds: run.sentSeconds } : {}),
-    ...(run.error !== undefined ? { error: run.error } : {}),
-  };
 }

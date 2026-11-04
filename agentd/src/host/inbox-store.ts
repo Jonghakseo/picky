@@ -45,7 +45,7 @@ const optionalInteger = (row: SqlRow, column: string): number | undefined => {
   return typeof value === "number" ? value : undefined;
 };
 
-const SUMMARY_COLUMNS = "id, title, '' AS body, attachments, attachment_bytes, source_kind, source_label, source_session_id, source_task_id, source_cron_job_id, source_key, dedupe_key, created_at, updated_at, deliver_at, delivered_at, first_delivered_at, opened_at, done_at, updates";
+const SUMMARY_COLUMNS = "id, title, '' AS body, attachments, attachment_bytes, source_kind, source_label, source_session_id, source_task_id, source_cron_job_id, source_meeting_id, source_key, dedupe_key, created_at, updated_at, deliver_at, delivered_at, first_delivered_at, opened_at, done_at, updates";
 
 /** Reads one row of `inbox_items`. The table is the Host's own, so a column of the wrong type is a bug, not input to tolerate. */
 function fromRow(row: SqlRow): InboxRecord {
@@ -58,6 +58,8 @@ function fromRow(row: SqlRow): InboxRecord {
   if (taskId !== undefined) source.taskId = taskId;
   const cronJobId = optionalText(row, "source_cron_job_id");
   if (cronJobId !== undefined) source.cronJobId = cronJobId;
+  const meetingId = optionalText(row, "source_meeting_id");
+  if (meetingId !== undefined) source.meetingId = meetingId;
   const record: InboxRecord = {
     id: text(row, "id"),
     title: text(row, "title"),
@@ -188,18 +190,18 @@ export class InboxStore {
       const db = this.database.db;
       db.prepare(`
         INSERT INTO inbox_items (id, title, body, attachments, attachment_bytes, source_kind, source_label, source_session_id, source_task_id,
-          source_cron_job_id, source_key, dedupe_key, created_at, updated_at, deliver_at, delivered_at, first_delivered_at, opened_at, done_at, updates)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          source_cron_job_id, source_meeting_id, source_key, dedupe_key, created_at, updated_at, deliver_at, delivered_at, first_delivered_at, opened_at, done_at, updates)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET title = excluded.title, body = excluded.body, attachments = excluded.attachments,
           attachment_bytes = excluded.attachment_bytes, source_kind = excluded.source_kind, source_label = excluded.source_label,
           source_session_id = excluded.source_session_id, source_task_id = excluded.source_task_id, source_cron_job_id = excluded.source_cron_job_id,
-          source_key = excluded.source_key, dedupe_key = excluded.dedupe_key, updated_at = excluded.updated_at, deliver_at = excluded.deliver_at,
+          source_meeting_id = excluded.source_meeting_id, source_key = excluded.source_key, dedupe_key = excluded.dedupe_key, updated_at = excluded.updated_at, deliver_at = excluded.deliver_at,
           delivered_at = excluded.delivered_at, first_delivered_at = COALESCE(inbox_items.first_delivered_at, excluded.first_delivered_at),
           opened_at = excluded.opened_at, done_at = excluded.done_at, updates = excluded.updates
       `).run(
         record.id, record.title, record.body, JSON.stringify(record.attachments), record.attachmentBytes,
         record.source.kind, record.source.label ?? null, record.source.sessionId ?? null, record.source.taskId ?? null, record.source.cronJobId ?? null,
-        record.sourceKey, record.dedupeKey ?? null, record.createdAt, record.updatedAt,
+        record.source.meetingId ?? null, record.sourceKey, record.dedupeKey ?? null, record.createdAt, record.updatedAt,
         record.deliverAt ?? null, record.deliveredAt ?? null, record.firstDeliveredAt ?? record.deliveredAt ?? null,
         record.openedAt ?? null, record.doneAt ?? null, record.updates,
       );

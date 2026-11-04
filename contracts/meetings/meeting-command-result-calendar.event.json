@@ -1,0 +1,41 @@
+{
+  "id": "meeting-event-result-calendar-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-05T01:06:00.000Z",
+  "type": "meetingCommandResult",
+  "commandId": "meeting-cmd-sync-001",
+  "calendar": {
+    "state": "synced",
+    "created": 2,
+    "updated": 1,
+    "cancelled": 0
+  },
+  "meetings": [
+    {
+      "id": "meeting-planned-1",
+      "title": "채용 인터뷰",
+      "source": "planned",
+      "status": "planned",
+      "event": {
+        "title": "채용 인터뷰",
+        "start": "2026-11-06T06:30:00.000Z",
+        "end": "2026-11-06T07:30:00.000Z",
+        "attendees": [],
+        "origin": "screen"
+      },
+      "interrupted": false,
+      "actionCounts": {
+        "total": 0,
+        "open": 0,
+        "handing": 0,
+        "running": 0,
+        "done": 0
+      },
+      "bytes": 0,
+      "createdAt": "2026-11-04T09:30:00.000Z",
+      "updatedAt": "2026-11-04T09:30:00.000Z",
+      "autoRecord": true,
+      "briefingItemId": "inbox-brief-1"
+    }
+  ]
+}

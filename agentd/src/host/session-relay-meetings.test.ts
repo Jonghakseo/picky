@@ -124,6 +124,30 @@ describe("meetings through the session endpoint", () => {
     expect(app.client.framesOfType("meetingCaptureRequested")).toEqual([]);
   });
 
+  it("refuses to turn on recording by itself for a phone's gateway connection, and lets it turn it off", async () => {
+    const app = connect();
+    app.send(register("r1", ["meetings", "meetingWorker"]));
+    const phone = connect();
+    phone.send(register("r2", ["meetings"], "core"));
+    await network.quiesce();
+    const cli = connect();
+    cli.send(command("p0", "planMeeting", { event: { title: "다음 회의", start: "2026-11-06T06:30:00.000Z", origin: "manual" } }));
+    await settled(cli.client, "p0");
+    const planned = cli.client.framesOfType("meetingCommandResult")[0]!.meeting as { id: string };
+
+    phone.send(command("p1", "setMeetingAutoRecord", { meetingId: planned.id, on: true }));
+    await settled(phone.client, "p1");
+    expect(phone.client.framesOfType("error")[0]).toMatchObject({ commandId: "p1", code: "meetingRemoteRefused" });
+
+    cli.send(command("c1", "setMeetingAutoRecord", { meetingId: planned.id, on: true }));
+    await settled(cli.client, "c1");
+    expect(cli.client.framesOfType("meetingCommandResult").at(-1)?.meeting).toMatchObject({ id: planned.id, autoRecord: true });
+
+    phone.send(command("p2", "setMeetingAutoRecord", { meetingId: planned.id, on: false }));
+    await settled(phone.client, "p2");
+    expect(phone.client.framesOfType("meetingCommandResult").at(-1)?.meeting).toMatchObject({ id: planned.id, autoRecord: false });
+  });
+
   it("takes worker reports only from the connection that registered as the worker", async () => {
     const app = connect();
     app.send(register("r1", ["meetings", "meetingWorker"]));

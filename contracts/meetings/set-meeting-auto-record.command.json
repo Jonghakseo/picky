@@ -1,0 +1,7 @@
+{
+  "id": "meeting-cmd-autorecord-001",
+  "protocolVersion": "2026-08-25",
+  "type": "setMeetingAutoRecord",
+  "meetingId": "meeting-planned-1",
+  "on": true
+}

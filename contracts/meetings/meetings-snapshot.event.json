@@ -21,7 +21,18 @@
       },
       "bytes": 0,
       "createdAt": "2026-11-05T01:00:00.000Z",
-      "updatedAt": "2026-11-05T01:00:00.000Z"
+      "updatedAt": "2026-11-05T01:00:00.000Z",
+      "autoRecord": false,
+      "liveCandidates": [
+        {
+          "atMs": 312000,
+          "title": "가격표를 다음 주까지 보내기"
+        },
+        {
+          "atMs": 488000,
+          "title": "계약서 초안 정리"
+        }
+      ]
     },
     {
       "id": "meeting-ready-1",
@@ -106,7 +117,9 @@
       },
       "bytes": 0,
       "createdAt": "2026-11-04T09:30:00.000Z",
-      "updatedAt": "2026-11-04T09:30:00.000Z"
+      "updatedAt": "2026-11-04T09:30:00.000Z",
+      "autoRecord": true,
+      "briefingItemId": "inbox-brief-1"
     },
     {
       "id": "meeting-failed-1",
@@ -133,6 +146,11 @@
     }
   ],
   "settings": {
-    "transcriber": "groq:whisper-large-v3-turbo"
+    "transcriber": "groq:whisper-large-v3-turbo",
+    "calendarSync": true,
+    "briefings": true,
+    "briefingLeadMinutes": 15,
+    "detectCalls": false,
+    "liveCandidates": true
   }
 }

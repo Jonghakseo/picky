@@ -19,6 +19,7 @@ struct PickyHUDDockMinimizedPresentation<ExpandedRail: View>: View {
     @ViewBuilder var expandedRail: () -> ExpandedRail
     @Environment(\.pickyDockAlarm) private var dockAlarm
     @Environment(\.pickyDockMail) private var dockMail
+    @Environment(\.pickyDockMeeting) private var dockMeeting
 
     @ViewBuilder var body: some View {
         if !isLoading {
@@ -27,7 +28,8 @@ struct PickyHUDDockMinimizedPresentation<ExpandedRail: View>: View {
                 let size = PickyHUDDockMinimizedGeometry.railSize(
                     projection: projection, activeSessionIDs: activeSessionIDs,
                     dockSide: dockSide, metrics: metrics,
-                    availableRailLength: availableRailLength, hasAlarm: dockAlarm != nil, hasMail: dockMail != nil
+                    availableRailLength: availableRailLength, hasAlarm: dockAlarm != nil, hasMail: dockMail != nil,
+                    hasMeeting: dockMeeting != nil
                 )
                 let origin = PickyHUDPlacement.minimizedButtonOrigin(
                     dockSide: dockSide, metrics: metrics, railSize: size
@@ -92,17 +94,19 @@ enum PickyHUDDockMinimizedGeometry {
         availableRailLength: CGFloat,
         fontScale: CGFloat = PickyAppFontScaleStore.staticCGScale,
         hasAlarm: Bool = false,
-        hasMail: Bool = false
+        hasMail: Bool = false,
+        hasMeeting: Bool = false
     ) -> CGSize {
         let contentLength = PickyHUDDockRailLayoutPolicy.contentLength(
             projection: projection, activeSessionIDs: activeSessionIDs,
-            dockSide: dockSide, metrics: metrics, fontScale: fontScale, hasAlarm: hasAlarm, hasMail: hasMail
+            dockSide: dockSide, metrics: metrics, fontScale: fontScale, hasAlarm: hasAlarm, hasMail: hasMail,
+            hasMeeting: hasMeeting
         )
         let length = PickyHUDDockOverflowPolicy.layout(
             contentLength: contentLength, availableLength: availableRailLength,
             fixedChromeLength: PickyHUDDockRailLayoutPolicy.fixedChromeLength(
                 dockSide: dockSide, metrics: metrics, hasDockAddUtility: !projection.items.isEmpty,
-                fontScale: fontScale, hasAlarm: hasAlarm, hasMail: hasMail
+                fontScale: fontScale, hasAlarm: hasAlarm, hasMail: hasMail, hasMeeting: hasMeeting
             )
         ).railLength
         let cross = PickyHUDDockRailLayoutPolicy.crossSize(dockSide: dockSide, metrics: metrics, fontScale: fontScale)

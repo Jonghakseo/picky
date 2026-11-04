@@ -133,6 +133,7 @@ struct PickyHUDDockRailView: View {
     @Environment(\.pickyAppFontScale) var fontScale
     @Environment(\.pickyDockAlarm) var dockAlarm
     @Environment(\.pickyDockMail) var dockMail
+    @Environment(\.pickyDockMeeting) var dockMeeting
 
     /// macOS Dock-style pull-out. While dragging a row or group clearly away
     /// from the dock on the cross axis, a release archives the Pickle (after a
@@ -326,7 +327,7 @@ struct PickyHUDDockRailView: View {
 
     var resolvedHorizontalPreviewTarget: PickyHUDDockPreviewTarget {
         PickyHUDDockPreviewTargetPolicy.resolve(isDockHovered: isDockHovered, hasAlarm: dockAlarm != nil, hasMail: dockMail != nil,
-                                                activeSessionID: activeSessionID, hovered: expansion.previewTarget)
+                                                hasMeeting: dockMeeting != nil, activeSessionID: activeSessionID, hovered: expansion.previewTarget)
     }
 
     private func horizontalHover(_ target: PickyHUDDockPreviewTarget, inside: Bool) {
@@ -366,7 +367,7 @@ struct PickyHUDDockRailView: View {
             activeSessionIDs: activeSessionIDSet,
             dockSide: dockSide,
             metrics: metrics,
-            fontScale: fontScale, hasAlarm: dockAlarm != nil, hasMail: dockMail != nil
+            fontScale: fontScale, hasAlarm: dockAlarm != nil, hasMail: dockMail != nil, hasMeeting: dockMeeting != nil
         )
     }
 
@@ -383,7 +384,7 @@ struct PickyHUDDockRailView: View {
                 dockSide: dockSide,
                 metrics: metrics,
                 hasDockAddUtility: !projection.items.isEmpty,
-                fontScale: fontScale, hasAlarm: dockAlarm != nil, hasMail: dockMail != nil
+                fontScale: fontScale, hasAlarm: dockAlarm != nil, hasMail: dockMail != nil, hasMeeting: dockMeeting != nil
             )
         )
     }

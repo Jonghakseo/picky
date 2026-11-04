@@ -39,6 +39,8 @@ enum PickyHUDDockPreviewTarget: Equatable {
     case alarm
     /// The mailbox's arrival notice, after the alarm.
     case mail
+    /// The meeting row (recording, summarizing, or ready), after the mailbox.
+    case meeting
 }
 
 /// Which target the horizontal rail's name row shows.
@@ -46,11 +48,14 @@ enum PickyHUDDockPreviewTargetPolicy {
     /// A ringing or missed alarm owns the name row until the user acts on it;
     /// the mailbox's arrival notice owns it next, for as long as it shows.
     /// Hovering another cell only borrows the row while the pointer is there.
+    /// A meeting row stays for as long as a recording or its notes do, so it
+    /// never outranks the open Pickle; it only fills the row when nothing else would.
     /// Otherwise the open Pickle, then whatever the pointer last hovered.
     static func resolve(
         isDockHovered: Bool,
         hasAlarm: Bool,
         hasMail: Bool = false,
+        hasMeeting: Bool = false,
         activeSessionID: String?,
         hovered: PickyHUDDockPreviewTarget?
     ) -> PickyHUDDockPreviewTarget {
@@ -58,7 +63,7 @@ enum PickyHUDDockPreviewTargetPolicy {
         if !isDockHovered, hasMail { return .mail }
         if !isDockHovered, let activeSessionID { return .session(activeSessionID) }
         return hovered ?? (hasAlarm ? .alarm : nil) ?? (hasMail ? .mail : nil)
-            ?? activeSessionID.map(PickyHUDDockPreviewTarget.session) ?? .newPickle
+            ?? activeSessionID.map(PickyHUDDockPreviewTarget.session) ?? (hasMeeting ? .meeting : nil) ?? .newPickle
     }
 }
 

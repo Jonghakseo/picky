@@ -208,12 +208,13 @@ struct PickyHUDDockAlarmOthersBadge: View {
 
 /// Puts the notices before the rail's list as fixed chrome, each set apart by
 /// a separator: a row on top of a vertical rail, a cell at the start of a
-/// horizontal one. The alarm comes first and the mailbox's arrival notice
-/// under it, both read from the environment. Without a notice the list is unchanged. The two notices share
-/// one flat stack.
+/// horizontal one. The alarm comes first, the mailbox's arrival notice under
+/// it, and the meeting row last, all read from the environment. Without a
+/// notice the list is unchanged. The notices share one flat stack.
 struct PickyHUDDockNoticeLead<List: View>: View {
     @Environment(\.pickyDockAlarm) private var alarm
     @Environment(\.pickyDockMail) private var mail
+    @Environment(\.pickyDockMeeting) private var meeting
     let orientation: PickyHUDDockOrientation
     let metrics: PickyHUDDockMetrics
     let cellSide: CGFloat
@@ -223,7 +224,7 @@ struct PickyHUDDockNoticeLead<List: View>: View {
     @ViewBuilder let list: () -> List
 
     var body: some View {
-        if alarm == nil && mail == nil {
+        if alarm == nil && mail == nil && meeting == nil {
             list()
         } else if orientation == .horizontal {
             HStack(spacing: 0) {
@@ -235,6 +236,11 @@ struct PickyHUDDockNoticeLead<List: View>: View {
                 if let mail {
                     PickyHUDDockMailCell(presentation: mail, side: cellSide)
                         .onHover { onCellHover(.mail, $0) }
+                    horizontalSeparator
+                }
+                if let meeting {
+                    PickyHUDDockMeetingCell(presentation: meeting, side: cellSide)
+                        .onHover { onCellHover(.meeting, $0) }
                     horizontalSeparator
                 }
                 list()
@@ -253,6 +259,12 @@ struct PickyHUDDockNoticeLead<List: View>: View {
                     PickyHUDDockAlarmSeparator(thickness: metrics.chromeSeparatorThickness)
                         .frame(width: crossSize)
                 }
+                if let meeting {
+                    PickyHUDDockMeetingRow(presentation: meeting, metrics: metrics)
+                        .frame(width: crossSize)
+                    PickyHUDDockAlarmSeparator(thickness: metrics.chromeSeparatorThickness)
+                        .frame(width: crossSize)
+                }
                 list()
             }
         }
@@ -262,6 +274,24 @@ struct PickyHUDDockNoticeLead<List: View>: View {
         Rectangle().fill(DS.Colors.borderSubtle)
             .frame(width: metrics.chromeSeparatorThickness, height: metrics.utilityButtonSide - 6)
             .frame(width: metrics.horizontalCompactSeparatorWidth, height: cellSide)
+    }
+}
+
+/// The horizontal name row's content while a notice is the preview target: the alarm's, the mailbox's, or the meeting's.
+struct PickyHUDDockNoticeNameRow: View {
+    @Environment(\.pickyDockAlarm) private var alarm
+    @Environment(\.pickyDockMail) private var mail
+    @Environment(\.pickyDockMeeting) private var meeting
+    let target: PickyHUDDockPreviewTarget
+    let metrics: PickyHUDDockMetrics
+
+    @ViewBuilder var body: some View {
+        switch target {
+        case .alarm: PickyHUDDockAlarmNameRow(presentation: alarm, metrics: metrics)
+        case .mail: PickyHUDDockMailNameRow(presentation: mail, metrics: metrics)
+        case .meeting: PickyHUDDockMeetingNameRow(presentation: meeting, metrics: metrics)
+        default: EmptyView()
+        }
     }
 }
 

@@ -111,3 +111,76 @@ export function handoffTitle(meetingTitle: string, actions: ReadonlyArray<{ titl
   const title = actions.length === 1 ? first : `${meetingTitle} (${actions.length})`;
   return title.length > 120 ? `${title.slice(0, 119)}…` : title;
 }
+
+// MARK: Step 2: calendar sync, briefings, live candidates
+
+/** How far ahead a calendar sync reads, and how often it runs. */
+export const CALENDAR_SYNC_WINDOW_MS = 36 * 60 * 60_000;
+export const CALENDAR_SYNC_INTERVAL_MS = 15 * 60_000;
+/** A briefing is written this long before it arrives, so the primary has time and a late tick still lands before the meeting. */
+export const BRIEFING_HEAD_START_MS = 15 * 60_000;
+/** Only meetings starting within this window are briefed. */
+export const BRIEFING_WINDOW_MS = 24 * 60 * 60_000;
+export const BRIEFING_PAST_MEETINGS = 5;
+export const LIVE_CANDIDATES_CAP = 20;
+/** A planned meeting that was not recorded in time stops being recorded on its own this long after it should have started (when it has no end). */
+export const AUTO_RECORD_OPEN_MS = 60 * 60_000;
+
+/** What `MeetingCalendar` gives for one event, as far as the planner reads it. */
+export interface PlannableEvent {
+  status: "confirmed" | "tentative" | "cancelled";
+  allDay: boolean;
+  attendees: ReadonlyArray<{ self?: boolean | undefined }>;
+  conferenceUrl?: string | undefined;
+}
+
+/** Whether a calendar event becomes a planned meeting: a real meeting (someone else is invited, or there is a call link), not an all-day entry, not cancelled. */
+export function isPlannableEvent(event: PlannableEvent): boolean {
+  if (event.status === "cancelled" || event.allDay) return false;
+  return event.attendees.some((attendee) => attendee.self !== true) || (event.conferenceUrl?.trim() ?? "") !== "";
+}
+
+const normalizeText = (value: string): string => value.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+
+/** The same title, or one inside the other, or most words in common (a weekly "Partner sync" and "Partner sync: Q4"). */
+export function similarTitle(a: string, b: string): boolean {
+  const left = normalizeText(a);
+  const right = normalizeText(b);
+  if (left === "" || right === "") return false;
+  if (left === right) return true;
+  const [short, long] = left.length <= right.length ? [left, right] : [right, left];
+  if ([...short].length >= 4 && long.includes(short)) return true;
+  const leftWords = new Set(left.split(/[^\p{L}\p{N}]+/u).filter((word) => word !== ""));
+  const rightWords = new Set(right.split(/[^\p{L}\p{N}]+/u).filter((word) => word !== ""));
+  if (leftWords.size === 0 || rightWords.size === 0) return false;
+  const shared = [...leftWords].filter((word) => rightWords.has(word)).length;
+  return shared / Math.min(leftWords.size, rightWords.size) >= 0.6 && shared >= 2;
+}
+
+/** At least one attendee in common, by email when both have one, by name otherwise. */
+export function sharesAttendee(a: ReadonlyArray<{ name: string; email?: string | undefined }>, b: ReadonlyArray<{ name: string; email?: string | undefined }>): boolean {
+  return a.some((left) => b.some((right) => {
+    if (left.email && right.email) return left.email.trim().toLowerCase() === right.email.trim().toLowerCase();
+    return normalizeText(left.name) === normalizeText(right.name);
+  }));
+}
+
+/** The briefing's mailbox title, within the mailbox's 120 characters: the meeting's title gives way, not the suffix. */
+export function briefingMailTitle(meetingTitle: string): string {
+  const suffix = " 브리핑";
+  const room = 120 - [...suffix].length;
+  const characters = [...meetingTitle.replace(/\s+/g, " ").trim()];
+  const head = characters.length > room ? `${characters.slice(0, room - 1).join("")}…` : characters.join("");
+  return `${head}${suffix}`;
+}
+
+/** New live lines as the candidate finder reads them: `[mm:ss] me: text`. */
+export function liveLinesText(lines: ReadonlyArray<{ atMs: number; speaker?: "me" | "them" | undefined; text: string }>): string {
+  return lines
+    .filter((line) => line.text.trim() !== "")
+    .map((line) => `[${formatMeetingTime(line.atMs)}] ${line.speaker ? `${line.speaker}: ` : ""}${line.text.trim()}`)
+    .join("\n");
+}
+
+/** `normalizeText` for comparing candidate titles. */
+export const candidateKey = (title: string): string => normalizeText(title);

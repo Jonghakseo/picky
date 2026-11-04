@@ -13,6 +13,7 @@ import type {
   MeetingEvent,
   MeetingMemo,
   MeetingSegment,
+  MeetingSettings,
   MeetingSummary,
 } from "../domain/meeting.js";
 
@@ -331,10 +332,62 @@ export function buildMeetingDeleteCommand(type: "deleteMeeting" | "deleteMeeting
   return { type, meetingId };
 }
 
-export function buildMeetingSettingsCommand(options: { transcriber?: string }): MeetingFrame {
-  return options.transcriber !== undefined
-    ? { type: "setMeetingSettings", transcriber: parseMeetingTranscriber(options.transcriber) }
-    : { type: "getMeetingSettings" };
+/** `on` or `off` (also true/false, yes/no, 1/0). */
+export function parseOnOff(value: string, flag: string): boolean {
+  const text = value.trim().toLowerCase();
+  if (["on", "true", "yes", "1"].includes(text)) return true;
+  if (["off", "false", "no", "0"].includes(text)) return false;
+  throw new MeetingCliInputError(`Invalid ${flag} "${value}". Use on or off`);
+}
+
+/** `10m`, `1h`, `1h30m`, or a bare number of minutes: how long before a meeting its briefing arrives (1 to 120 minutes). */
+export function parseBriefLead(value: string): number {
+  const text = value.trim();
+  const match = /^(?:(\d+)h)?(?:(\d+)m(?:in)?)?$|^(\d+)$/i.exec(text);
+  const minutes = match && text !== "" ? (match[3] !== undefined ? Number(match[3]) : Number(match[1] ?? 0) * 60 + Number(match[2] ?? 0)) : Number.NaN;
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 120) throw new MeetingCliInputError(`Invalid --brief-lead "${value}". Use 1 to 120 minutes, such as 10m or 1h`);
+  return minutes;
+}
+
+export interface MeetingSettingsOptions {
+  transcriber?: string;
+  calendarSync?: string;
+  briefings?: string;
+  briefLead?: string;
+  detectCalls?: string;
+  liveCandidates?: string;
+}
+
+/** Without flags it reads the settings; with any, it changes those and prints the result. */
+export function buildMeetingSettingsCommand(options: MeetingSettingsOptions): MeetingFrame {
+  const changes: Record<string, unknown> = {
+    ...(options.transcriber !== undefined ? { transcriber: parseMeetingTranscriber(options.transcriber) } : {}),
+    ...(options.calendarSync !== undefined ? { calendarSync: parseOnOff(options.calendarSync, "--calendar-sync") } : {}),
+    ...(options.briefings !== undefined ? { briefings: parseOnOff(options.briefings, "--briefings") } : {}),
+    ...(options.briefLead !== undefined ? { briefingLeadMinutes: parseBriefLead(options.briefLead) } : {}),
+    ...(options.detectCalls !== undefined ? { detectCalls: parseOnOff(options.detectCalls, "--detect-calls") } : {}),
+    ...(options.liveCandidates !== undefined ? { liveCandidates: parseOnOff(options.liveCandidates, "--live-candidates") } : {}),
+  };
+  return Object.keys(changes).length > 0 ? { type: "setMeetingSettings", ...changes } : { type: "getMeetingSettings" };
+}
+
+/** `meeting-brief`: write the briefing of a planned meeting now. `--at` is when it arrives (default: the briefing lead before the start). */
+export function buildMeetingBriefCommand(meetingId: string, options: { at?: string }, now: Date): MeetingFrame {
+  return {
+    type: "writeMeetingBriefing",
+    meetingId,
+    ...(options.at !== undefined ? { deliverAt: parseMeetingTime(options.at, now, "--at", { allowPast: false }).toISOString() } : {}),
+  };
+}
+
+/** `meeting-auto-record`: record a planned meeting on its own when it starts. The caller context lets the Host refuse turning it on from the phone. */
+export function buildMeetingAutoRecordCommand(meetingId: string, state: string, context: MeetingBuildContext): MeetingFrame {
+  return {
+    type: "setMeetingAutoRecord",
+    meetingId,
+    on: parseOnOff(state, "<on|off>"),
+    ...(context.callerContext ? { callerContext: context.callerContext } : {}),
+  };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -376,6 +429,7 @@ export function describeMeeting(meeting: MeetingSummary): string {
   let line = parts.join("  ");
   if (meeting.source === "imported") line += meeting.textOnly ? "  [imported text]" : "  [imported]";
   if (meeting.interrupted) line += "  [interrupted]";
+  if (meeting.autoRecord && meeting.status === "planned") line += "  [records on its own]";
   if (meeting.actionCounts.total > 0) line += `  [actions ${meeting.actionCounts.open}/${meeting.actionCounts.total} open]`;
   const note = waitNote(meeting);
   if (note) line += `  (${note})`;
@@ -406,6 +460,8 @@ export function formatMeetingDetail(meeting: MeetingDetail): string {
   if (meeting.event && meeting.event.attendees.length > 0) lines.push(`attendees: ${meeting.event.attendees.map(describeAttendee).join(", ")}`);
   if (meeting.transcriber) lines.push(`transcriber: ${meeting.transcriber}${meeting.visibleRunId ? ` (run ${meeting.visibleRunId})` : ""}`);
   if (meeting.textOnly) lines.push("text transcript: no audio, so it cannot be transcribed again");
+  if (meeting.briefingItemId) lines.push(`briefing: mailbox item ${meeting.briefingItemId}`);
+  if (meeting.liveCandidates.length > 0) lines.push("", "possible actions heard so far:", ...meeting.liveCandidates.map((candidate) => `- [${formatRecordingOffset(candidate.atMs)}] ${candidate.title}`));
   lines.push(`folder: ${meeting.folder}`);
   for (const file of meeting.audio) lines.push(`audio: ${file.role} ${file.path} (${file.bytes} bytes)`);
   for (const run of meeting.runs) lines.push(`run: ${run.id}  ${run.state}  ${run.transcriber}  ${formatAlarmTime(run.createdAt)}${run.error ? `  (${run.error})` : ""}`);
@@ -434,7 +490,7 @@ function meetingRef(result: MeetingCommandResult, fallbackId?: string): string {
 
 /** The values of one answer, without the envelope fields, for `--json`. */
 export function meetingResultPayload(result: MeetingCommandResult): Record<string, unknown> {
-  const { meeting, meetings, segments, hits, actions, settings, pickles, duplicate } = result;
+  const { meeting, meetings, segments, hits, actions, settings, pickles, duplicate, calendar } = result;
   return {
     ...(meeting !== undefined ? { meeting } : {}),
     ...(meetings !== undefined ? { meetings } : {}),
@@ -444,6 +500,7 @@ export function meetingResultPayload(result: MeetingCommandResult): Record<strin
     ...(settings !== undefined ? { settings } : {}),
     ...(pickles !== undefined ? { pickles } : {}),
     ...(duplicate !== undefined ? { duplicate } : {}),
+    ...(calendar !== undefined ? { calendar } : {}),
   };
 }
 
@@ -473,10 +530,7 @@ interface MeetingCliKit {
   caller(): { callerContext?: PickyCliCallerContext };
 }
 
-/**
- * `picky meeting-*` (docs/meeting-mode-plan.md 4.6). The Host answers them itself; the screens send the same commands.
- * Not in step 1: meeting-brief and meeting-auto-record.
- */
+/** `picky meeting-*` (docs/meeting-mode-plan.md 4.6). The Host answers them itself; the screens send the same commands. */
 export function registerMeetingCommands(program: Command, deps: MeetingCliDeps): void {
   const fail = deps.fail;
   const input = <T>(read: () => T): T => {
@@ -503,6 +557,7 @@ export function registerMeetingCommands(program: Command, deps: MeetingCliDeps):
   registerReadingCommands(kit);
   registerRecordingCommands(kit);
   registerEventCommands(kit);
+  registerPlanningCommands(kit);
   registerTranscriptCommands(kit);
   registerActionCommands(kit);
 }
@@ -747,9 +802,68 @@ Examples:
     .command("meeting-settings")
     .description("Show the meeting settings, or change them.")
     .option("--transcriber <name>", "Final transcriber for new meetings: apple, groq, or groq:<model>. The live text while recording is always Apple")
+    .option("--calendar-sync <on|off>", "Read upcoming events from the connected Google Calendar into planned meetings")
+    .option("--briefings <on|off>", "Write a briefing before planned meetings that have attendees")
+    .option("--brief-lead <duration>", "How long before the start a briefing arrives, 1 to 120 minutes, such as 10m or 1h")
+    .option("--detect-calls <on|off>", "The app asks whether to record when a call app starts using the microphone")
+    .option("--live-candidates <on|off>", "While recording, look for promises in the live transcript about every two minutes")
     .option("--json", "Emit { schemaVersion: 1, settings } to stdout")
-    .action(async (options: { transcriber?: string; json?: boolean }) => {
-      await exec(options.json, () => buildMeetingSettingsCommand(options), (result) => `transcriber: ${result.settings?.transcriber ?? "?"}`);
+    .action(async (options: MeetingSettingsOptions & { json?: boolean }) => {
+      await exec(options.json, () => buildMeetingSettingsCommand(options), (result) => describeSettings(result.settings));
+    });
+}
+
+/** One setting per line, as the flags of `meeting-settings` name them. */
+export function describeSettings(settings: MeetingSettings | undefined): string {
+  if (!settings) return "transcriber: ?";
+  const onOff = (value: boolean): string => (value ? "on" : "off");
+  return [
+    `transcriber: ${settings.transcriber}`,
+    `calendar-sync: ${onOff(settings.calendarSync)}`,
+    `briefings: ${onOff(settings.briefings)}`,
+    `brief-lead: ${settings.briefingLeadMinutes}m`,
+    `detect-calls: ${onOff(settings.detectCalls)}`,
+    `live-candidates: ${onOff(settings.liveCandidates)}`,
+  ].join("\n");
+}
+
+/** What `meeting-sync` printed for one calendar sync. */
+function describeCalendarSync(calendar: MeetingCommandResult["calendar"]): string {
+  if (!calendar) return "Calendar synced";
+  if (calendar.state === "off") return "Calendar sync is off (picky meeting-settings --calendar-sync on)";
+  if (calendar.state === "notConnected") return "No calendar is connected, so nothing changed";
+  return `Calendar synced: ${calendar.created} planned, ${calendar.updated} updated, ${calendar.cancelled} cancelled`;
+}
+
+function registerPlanningCommands({ program, exec, caller }: MeetingCliKit): void {
+  program
+    .command("meeting-sync")
+    .description("Read the connected Google Calendar now (the next day and a half) and plan, update, or cancel the upcoming meetings to match. The Host also does this every 15 minutes. With no calendar connected nothing changes.")
+    .option("--json", "Emit { schemaVersion: 1, meetings, calendar } to stdout")
+    .action(async (options: { json?: boolean }) => {
+      await exec(options.json, () => ({ type: "syncMeetingCalendar" }), (result) => {
+        const upcoming = result.meetings ?? [];
+        return [describeCalendarSync(result.calendar), ...upcoming.map(describeMeeting)].join("\n");
+      });
+    });
+
+  program
+    .command("meeting-brief <meeting>")
+    .description("Write the briefing of a planned meeting now (the primary reads the earlier meetings with the same people or title). It arrives in the mailbox before the meeting; writing again replaces one that has not arrived yet. It can take a minute.")
+    .option("--at <time>", `When it arrives (default: the briefing lead before the start; now if that has passed): ${EVENT_TIME_HELP}`)
+    .option("--json", "Emit { schemaVersion: 1, meeting } to stdout")
+    .action(async (meetingId: string, options: { at?: string; json?: boolean }) => {
+      await exec(options.json, () => buildMeetingBriefCommand(meetingId, options, new Date()), (result) =>
+        result.meeting?.briefingItemId ? `Briefing written (${meetingRef(result, meetingId)}, mailbox item ${result.meeting.briefingItemId})` : `No briefing was posted (${meetingRef(result, meetingId)}): the meeting changed while it was written`);
+    });
+
+  program
+    .command("meeting-auto-record <meeting> <state>")
+    .description("Record a planned meeting on its own when it starts (<state> is on or off). Needs the Picky app open at the start. Turning it on is refused when it was asked for from the phone.")
+    .option("--json", "Emit { schemaVersion: 1, meeting } to stdout")
+    .action(async (meetingId: string, state: string, options: { json?: boolean }) => {
+      await exec(options.json, () => buildMeetingAutoRecordCommand(meetingId, state, { cwd: process.cwd(), now: new Date(), ...caller() }), (result) =>
+        `${result.meeting?.autoRecord ? "Will record on its own when it starts" : "Will not record on its own"} (${meetingRef(result, meetingId)})`);
     });
 }
 

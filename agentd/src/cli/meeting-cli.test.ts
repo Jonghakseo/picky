@@ -2,6 +2,8 @@ import { Command } from "commander";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildMeetingActionAddCommand,
+  buildMeetingAutoRecordCommand,
+  buildMeetingBriefCommand,
   buildMeetingDeleteCommand,
   buildMeetingEditCommand,
   buildMeetingHandoffCommand,
@@ -10,9 +12,11 @@ import {
   buildMeetingListCommand,
   buildMeetingPlanCommand,
   buildMeetingRecordStartCommand,
+  buildMeetingSettingsCommand,
   buildMeetingTranscriptCommand,
   describeMeeting,
   MeetingCliInputError,
+  parseBriefLead,
   parseMeetingAttendee,
   parseMeetingTranscriber,
   registerMeetingCommands,
@@ -180,7 +184,7 @@ describe("meeting arguments", () => {
 describe("meeting commands end to end (argv to Host frame and output)", () => {
   const summary: MeetingSummary = {
     id: "m_7f2", title: "Partner call", source: "recorded", status: "ready", startedAt: local(14, 58), durationMs: 33 * 60_000, interrupted: false,
-    actionCounts: { total: 3, open: 2, handing: 0, running: 0, done: 1 }, bytes: 1, createdAt: local(14, 58), updatedAt: local(15, 31),
+    actionCounts: { total: 3, open: 2, handing: 0, running: 0, done: 1 }, bytes: 1, autoRecord: false, liveCandidates: [], createdAt: local(14, 58), updatedAt: local(15, 31),
   };
 
   afterEach(() => vi.restoreAllMocks());
@@ -315,11 +319,88 @@ describe("meeting commands end to end (argv to Host frame and output)", () => {
       [["meeting-audio-delete", "m_1", "--yes"], "deleteMeetingAudio"],
       [["meeting-settings"], "getMeetingSettings"],
       [["meeting-settings", "--transcriber", "apple"], "setMeetingSettings"],
+      [["meeting-settings", "--calendar-sync", "off", "--briefings", "on", "--brief-lead", "20m", "--detect-calls", "off", "--live-candidates", "on"], "setMeetingSettings"],
+      [["meeting-sync"], "syncMeetingCalendar"],
+      [["meeting-brief", "m_1", "--at", "2099-01-01T09:50:00Z"], "writeMeetingBriefing"],
+      [["meeting-auto-record", "m_1", "on"], "setMeetingAutoRecord"],
     ];
     for (const [argv, type] of commands) {
       const run = await runCli(argv, { meeting: { ...summary, event: { title: "T", start: local(10, 0), attendees: [], origin: "manual" }, audio: [], folder: "/f", actions: [], runs: [] }, settings: { transcriber: "apple" } });
       expect(run.failures, argv.join(" ")).toEqual([]);
       expect(run.frames.map((frame) => frame.type), argv.join(" ")).toEqual([type]);
     }
+  });
+});
+
+describe("meeting planning commands", () => {
+  it("changes only the settings named, reading the briefing lead in minutes or hours and on/off in plain words", () => {
+    expect(buildMeetingSettingsCommand({})).toEqual({ type: "getMeetingSettings" });
+    expect(buildMeetingSettingsCommand({ calendarSync: "off", briefings: "on", briefLead: "20m", detectCalls: "no", liveCandidates: "true" })).toEqual({
+      type: "setMeetingSettings", calendarSync: false, briefings: true, briefingLeadMinutes: 20, detectCalls: false, liveCandidates: true,
+    });
+    expect(buildMeetingSettingsCommand({ briefLead: "1h" })).toEqual({ type: "setMeetingSettings", briefingLeadMinutes: 60 });
+    expect(parseBriefLead("15")).toBe(15);
+    for (const bad of ["", "0m", "3h", "soon", "10x"]) expect(() => parseBriefLead(bad), bad).toThrow(MeetingCliInputError);
+    expect(() => buildMeetingSettingsCommand({ briefings: "maybe" })).toThrow(MeetingCliInputError);
+  });
+
+  it("writes a briefing now, arriving at --at when given, and not in the past", () => {
+    expect(buildMeetingBriefCommand("m_1", {}, NOW)).toEqual({ type: "writeMeetingBriefing", meetingId: "m_1" });
+    expect(buildMeetingBriefCommand("m_1", { at: "2026-11-04 16:00" }, NOW)).toEqual({ type: "writeMeetingBriefing", meetingId: "m_1", deliverAt: local(16, 0) });
+    expect(() => buildMeetingBriefCommand("m_1", { at: "2026-11-04 10:00" }, NOW)).toThrow(MeetingCliInputError);
+  });
+
+  it("names the caller on auto-record so the Host can refuse it from the phone, and takes on or off only", () => {
+    expect(buildMeetingAutoRecordCommand("m_1", "on", { ...context, callerContext: CALLER })).toEqual({ type: "setMeetingAutoRecord", meetingId: "m_1", on: true, callerContext: CALLER });
+    expect(buildMeetingAutoRecordCommand("m_1", "off", context)).toEqual({ type: "setMeetingAutoRecord", meetingId: "m_1", on: false });
+    expect(() => buildMeetingAutoRecordCommand("m_1", "sometimes", context)).toThrow(MeetingCliInputError);
+  });
+
+  describe("their output", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    async function run(argv: string[], answer: Record<string, unknown>): Promise<string> {
+      const out: string[] = [];
+      vi.spyOn(process.stdout, "write").mockImplementation((chunk) => (out.push(String(chunk)), true));
+      const program = new Command().exitOverride();
+      registerMeetingCommands(program, {
+        send: async (_frame, match) => {
+          const result = match({ id: "e1", protocolVersion: PROTOCOL_VERSION, timestamp: NOW.toISOString(), type: "meetingCommandResult", commandId: "c1", ...answer }, "c1");
+          if (!result) throw new Error("the answer was not a meetingCommandResult");
+          return result;
+        },
+        run: async (action) => action(),
+        fail: (message) => { throw new Error(message); },
+      });
+      await program.parseAsync(["node", "picky", ...argv]);
+      return out.join("");
+    }
+
+    const planned = {
+      id: "m_9", title: "Kickoff", source: "planned", status: "planned", interrupted: false, autoRecord: true, briefingItemId: "inbox-1", liveCandidates: [],
+      event: { title: "Kickoff", start: local(16, 0), attendees: [], origin: "google", ref: "google:abc" },
+      actionCounts: { total: 0, open: 0, handing: 0, running: 0, done: 0 }, bytes: 0, createdAt: local(9, 0), updatedAt: local(9, 0),
+    };
+
+    it("says what the calendar sync did, or why it did nothing, and lists the upcoming meetings", async () => {
+      const synced = await run(["meeting-sync"], { calendar: { state: "synced", created: 2, updated: 1, cancelled: 0 }, meetings: [planned] });
+      expect(synced).toContain("Calendar synced: 2 planned, 1 updated, 0 cancelled");
+      expect(synced).toContain("m_9  planned");
+      expect(synced).toContain("[records on its own]");
+      expect(await run(["meeting-sync"], { calendar: { state: "notConnected", created: 0, updated: 0, cancelled: 0 }, meetings: [] })).toBe("No calendar is connected, so nothing changed\n");
+      expect(await run(["meeting-sync"], { calendar: { state: "off", created: 0, updated: 0, cancelled: 0 }, meetings: [] })).toContain("--calendar-sync on");
+      expect(JSON.parse(await run(["meeting-sync", "--json"], { calendar: { state: "synced", created: 1, updated: 0, cancelled: 0 }, meetings: [] }))).toEqual({
+        schemaVersion: 1, meetings: [], calendar: { state: "synced", created: 1, updated: 0, cancelled: 0 },
+      });
+    });
+
+    it("prints every setting, and the briefing it wrote", async () => {
+      const settings = { transcriber: "apple", calendarSync: true, briefings: false, briefingLeadMinutes: 15, detectCalls: true, liveCandidates: false };
+      expect(await run(["meeting-settings"], { settings })).toBe(
+        "transcriber: apple\ncalendar-sync: on\nbriefings: off\nbrief-lead: 15m\ndetect-calls: on\nlive-candidates: off\n",
+      );
+      expect(await run(["meeting-brief", "m_9"], { meeting: { ...planned, audio: [], folder: "/f", actions: [], runs: [], memos: [] } })).toBe("Briefing written (m_9, mailbox item inbox-1)\n");
+      expect(await run(["meeting-auto-record", "m_9", "on"], { meeting: { ...planned, audio: [], folder: "/f", actions: [], runs: [], memos: [] } })).toBe("Will record on its own when it starts (m_9)\n");
+    });
   });
 });

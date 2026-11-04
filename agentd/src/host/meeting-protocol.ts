@@ -226,6 +226,16 @@ export const MeetingCommandResultEventSchema = EventBaseSchema.extend({
   pickles: z.array(z.object({ numbers: z.array(Number1), sessionId: z.string() })).optional(),
   /** `importMeeting`: the same file was imported before; `meeting` is that one. */
   duplicate: z.boolean().optional(),
+  /**
+   * `syncMeetingCalendar`: what the sync did. `off`: the setting is off. `notConnected`: no calendar is connected, so nothing changed.
+   * `unavailable` is never sent as an answer (the command fails with the reason instead); it is the state a background sync ends in.
+   */
+  calendar: z.object({
+    state: z.enum(["synced", "off", "notConnected", "unavailable"]),
+    created: z.number().int().nonnegative(),
+    updated: z.number().int().nonnegative(),
+    cancelled: z.number().int().nonnegative(),
+  }).optional(),
 });
 
 /** Every meeting without transcripts, to clients that registered `meetings`. Recording first, then newest first. */

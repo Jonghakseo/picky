@@ -100,8 +100,10 @@ export class RelayMeetings {
    * relayed (`RemoteTurnOrigins`). Such a caller may not start or resume Mac capture or import a text file, the same as a phone's own connection.
    */
   private async verifyCaller(command: MeetingCommand): Promise<boolean> {
-    // Start and resume capture the Mac's audio; a hand-off makes Pickles; a text import reads a file on the Mac. Pause and stop stay open to the phone.
+    // Start and resume capture the Mac's audio, and so does recording on its own later (turning it on); a hand-off makes Pickles; a text import
+    // reads a file on the Mac. Pause, stop, and turning automatic recording off stay open to the phone.
     const verified = command.type === "startMeetingRecording" || command.type === "resumeMeetingRecording" || command.type === "handOffMeetingActions"
+      || (command.type === "setMeetingAutoRecord" && command.on)
       || (command.type === "importMeeting" && TEXT_IMPORT_EXTENSIONS.has(path.extname(command.path).slice(1).toLowerCase()));
     if (!verified) return false;
     const caller = PickyCliCallerContextSchema.optional().parse(command.callerContext);

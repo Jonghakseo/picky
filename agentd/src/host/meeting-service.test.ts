@@ -526,7 +526,11 @@ describe("the summary", () => {
     expect(ready.actionCounts).toMatchObject({ total: 3, open: 3 });
     const items = await inbox.list();
     expect(items).toHaveLength(1);
-    expect(await inbox.get(items[0]!.id)).toMatchObject({ title: "주간 회의 정리: 할 일 3개", body: expect.stringContaining("가격표 보내기 (00:01)") });
+    // The item names its meeting, so the app opens the meeting from it and shows the live action list; the body stays the text the CLI and the phone read.
+    expect(await inbox.get(items[0]!.id)).toMatchObject({
+      title: "주간 회의 정리: 할 일 3개", body: expect.stringContaining("가격표 보내기 (00:01)"), source: { kind: "meeting", label: "주간 회의", meetingId: meeting.id },
+    });
+    expect(items[0]).toMatchObject({ source: { kind: "meeting", meetingId: meeting.id } });
     expect(ready.notesItemId).toBe(items[0]!.id);
   });
 
@@ -879,11 +883,11 @@ describe("events and planned meetings", () => {
 
 describe("settings", () => {
   it("defaults to Apple, keeps the choice, and applies it to the next import unless that import names its own", async () => {
-    expect((await call("getMeetingSettings")).settings).toEqual({ transcriber: "apple" });
-    expect((await call("setMeetingSettings", { transcriber: "groq:whisper-large-v3-turbo" })).settings).toEqual({ transcriber: "groq:whisper-large-v3-turbo" });
+    expect((await call("getMeetingSettings")).settings).toMatchObject({ transcriber: "apple" });
+    expect((await call("setMeetingSettings", { transcriber: "groq:whisper-large-v3-turbo" })).settings).toMatchObject({ transcriber: "groq:whisper-large-v3-turbo" });
     service.stop();
     service = build();
-    expect((await call("getMeetingSettings")).settings).toEqual({ transcriber: "groq:whisper-large-v3-turbo" });
+    expect((await call("getMeetingSettings")).settings).toMatchObject({ transcriber: "groq:whisper-large-v3-turbo" });
 
     service.attachWorker(worker);
     const byDefault = await importFile();

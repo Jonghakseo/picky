@@ -11,6 +11,11 @@ import type {
 } from "../domain/meeting.js";
 import type { PickyDatabase } from "./picky-db.js";
 
+export interface LiveCandidate {
+  atMs: number;
+  title: string;
+}
+
 /** One row of `meetings`, with times as epoch milliseconds. */
 export interface MeetingRecord {
   id: string;
@@ -37,6 +42,8 @@ export interface MeetingRecord {
   nextActionNumber: number;
   autoRecord: boolean;
   briefingItemId?: string;
+  /** While recording: promises the live transcript suggests, newest last. Absent when there are none. */
+  liveCandidates?: LiveCandidate[];
   createdAt: number;
   updatedAt: number;
 }
@@ -62,10 +69,13 @@ export type MeetingPatch = Partial<{
   transcriber: string | null;
   notesItemId: string | null;
   nextActionNumber: number;
+  autoRecord: boolean;
+  briefingItemId: string | null;
+  liveCandidates: LiveCandidate[];
   updatedAt: number;
 }>;
 
-const PATCH_COLUMNS: Record<keyof MeetingPatch, { column: string; kind: "text" | "number" | "boolean" }> = {
+const PATCH_COLUMNS: Record<keyof MeetingPatch, { column: string; kind: "text" | "number" | "boolean" | "json" }> = {
   title: { column: "title", kind: "text" },
   titleSet: { column: "title_set", kind: "boolean" },
   source: { column: "source", kind: "text" },
@@ -85,11 +95,18 @@ const PATCH_COLUMNS: Record<keyof MeetingPatch, { column: string; kind: "text" |
   transcriber: { column: "transcriber", kind: "text" },
   notesItemId: { column: "notes_item_id", kind: "text" },
   nextActionNumber: { column: "next_action_number", kind: "number" },
+  autoRecord: { column: "auto_record", kind: "boolean" },
+  briefingItemId: { column: "briefing_item_id", kind: "text" },
+  liveCandidates: { column: "live_candidates", kind: "json" },
   updatedAt: { column: "updated_at", kind: "number" },
 };
 
 export interface MeetingEventRecord extends MeetingEvent {
   version: number;
+  /** The user changed this event's title or attendees by hand, so a calendar sync leaves it as it is. */
+  userEdited: boolean;
+  /** The calendar event's own text, kept only to brief the meeting; it is not part of the event the clients see. */
+  description?: string;
 }
 
 export interface MeetingAudioRecord {
@@ -219,20 +236,25 @@ function meetingFromRow(row: SqlRow): MeetingRecord {
   if (notesItemId !== undefined) record.notesItemId = notesItemId;
   const briefingItemId = optionalText(row, "briefing_item_id");
   if (briefingItemId !== undefined) record.briefingItemId = briefingItemId;
+  const liveCandidates = JSON.parse(optionalText(row, "live_candidates") ?? "[]") as LiveCandidate[];
+  if (liveCandidates.length > 0) record.liveCandidates = liveCandidates;
   return record;
 }
 
 function eventFromRow(row: SqlRow): MeetingEventRecord {
   const end = optionalText(row, "end_at");
   const ref = optionalText(row, "ref");
+  const description = optionalText(row, "description");
   return {
     version: integer(row, "version"),
+    userEdited: integer(row, "user_edited") === 1,
     title: text(row, "title"),
     start: text(row, "start_at"),
     ...(end !== undefined ? { end } : {}),
     attendees: JSON.parse(text(row, "attendees")) as MeetingAttendee[],
     origin: text(row, "origin") as MeetingEvent["origin"],
     ...(ref !== undefined ? { ref } : {}),
+    ...(description !== undefined ? { description } : {}),
   };
 }
 
@@ -334,24 +356,24 @@ export class MeetingStore {
   insertMeeting(record: MeetingRecord): void {
     this.db.prepare(`INSERT INTO meetings (
       id, title, title_set, source, status, generation, started_at, ended_at, duration_ms, content_hash, bytes, interrupted, awaiting_capture,
-      wait_reason, wait_resume_at, failure, visible_run_id, transcriber, notes_item_id, next_action_number, auto_record, briefing_item_id, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      wait_reason, wait_resume_at, failure, visible_run_id, transcriber, notes_item_id, next_action_number, auto_record, briefing_item_id, live_candidates, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       record.id, record.title, record.titleSet ? 1 : 0, record.source, record.status, record.generation,
       record.startedAt ?? null, record.endedAt ?? null, record.durationMs ?? null, record.contentHash ?? null, record.bytes,
       record.interrupted ? 1 : 0, record.awaitingCapture ? 1 : 0, record.waitReason ?? null, record.waitResumeAt ?? null,
       record.failure ?? null, record.visibleRunId ?? null, record.transcriber ?? null, record.notesItemId ?? null,
-      record.nextActionNumber, record.autoRecord ? 1 : 0, record.briefingItemId ?? null, record.createdAt, record.updatedAt,
+      record.nextActionNumber, record.autoRecord ? 1 : 0, record.briefingItemId ?? null, JSON.stringify(record.liveCandidates ?? []), record.createdAt, record.updatedAt,
     );
   }
 
   updateMeeting(id: string, patch: MeetingPatch): void {
     const assignments: string[] = [];
     const values: Array<string | number | null> = [];
-    for (const [field, value] of Object.entries(patch) as Array<[keyof MeetingPatch, string | number | boolean | null | undefined]>) {
+    for (const [field, value] of Object.entries(patch) as Array<[keyof MeetingPatch, string | number | boolean | LiveCandidate[] | null | undefined]>) {
       if (value === undefined) continue;
       const spec = PATCH_COLUMNS[field];
       assignments.push(`${spec.column} = ?`);
-      values.push(spec.kind === "boolean" ? (value ? 1 : 0) : (value as string | number | null));
+      values.push(spec.kind === "boolean" ? (value ? 1 : 0) : spec.kind === "json" ? JSON.stringify(value) : (value as string | number | null));
     }
     if (assignments.length === 0) return;
     this.db.prepare(`UPDATE meetings SET ${assignments.join(", ")} WHERE id = ?`).run(...values, id);
@@ -414,19 +436,46 @@ export class MeetingStore {
   }
 
   /**
-   * Replaces the event, raising its version; an absent one is removed. `meeting_events.version` is written for step 2's refresh compare
-   * (a calendar event that changed since it was linked); nothing reads it in step 1.
+   * Replaces the event, raising its version; an absent one is removed. The version is what a calendar sync compares: it writes an event it
+   * read only if the row still has the version the sync saw. `userEdited` is kept unless the caller says otherwise.
    */
-  setEvent(meetingId: string, event: MeetingEvent | undefined): void {
+  setEvent(meetingId: string, event: MeetingEvent | undefined, options: { userEdited?: boolean; description?: string | null } = {}): void {
     const current = this.getEvent(meetingId);
     if (!event) {
       this.db.prepare("DELETE FROM meeting_events WHERE meeting_id = ?").run(meetingId);
       return;
     }
-    this.db.prepare(`INSERT INTO meeting_events (meeting_id, version, title, start_at, end_at, attendees, origin, ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    const userEdited = options.userEdited ?? current?.userEdited ?? false;
+    const description = options.description === undefined ? current?.description ?? null : options.description;
+    this.db.prepare(`INSERT INTO meeting_events (meeting_id, version, title, start_at, end_at, attendees, origin, ref, user_edited, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (meeting_id) DO UPDATE SET version = excluded.version, title = excluded.title, start_at = excluded.start_at, end_at = excluded.end_at,
-      attendees = excluded.attendees, origin = excluded.origin, ref = excluded.ref`)
-      .run(meetingId, (current?.version ?? 0) + 1, event.title, event.start, event.end ?? null, JSON.stringify(event.attendees ?? []), event.origin, event.ref ?? null);
+      attendees = excluded.attendees, origin = excluded.origin, ref = excluded.ref, user_edited = excluded.user_edited, description = excluded.description`)
+      .run(meetingId, (current?.version ?? 0) + 1, event.title, event.start, event.end ?? null, JSON.stringify(event.attendees ?? []), event.origin, event.ref ?? null, userEdited ? 1 : 0, description);
+  }
+
+  /** The user changed the event by hand: a sync leaves it alone from now on. The version rises, so a sync that read it earlier drops its write. */
+  markEventEdited(meetingId: string): void {
+    this.db.prepare("UPDATE meeting_events SET user_edited = 1, version = version + 1 WHERE meeting_id = ?").run(meetingId);
+  }
+
+  /** The meeting whose event links this external event, if any. */
+  findByEventRef(ref: string): MeetingRecord | undefined {
+    const row = this.db.prepare("SELECT m.* FROM meetings m JOIN meeting_events e ON e.meeting_id = m.id WHERE e.ref = ? ORDER BY m.created_at LIMIT 1").get(ref) as SqlRow | undefined;
+    return row ? meetingFromRow(row) : undefined;
+  }
+
+  /** An external event the user cancelled, deleted, or unlinked a meeting from: a calendar sync does not plan it again. */
+  dismissEvent(ref: string, at: number): void {
+    this.db.prepare("INSERT INTO meeting_dismissed_events (ref, dismissed_at) VALUES (?, ?) ON CONFLICT (ref) DO UPDATE SET dismissed_at = excluded.dismissed_at").run(ref, at);
+  }
+
+  isEventDismissed(ref: string): boolean {
+    return this.db.prepare("SELECT 1 AS found FROM meeting_dismissed_events WHERE ref = ?").get(ref) !== undefined;
+  }
+
+  /** Forgets dismissals older than `before`: the sync only reads a day and a half ahead, so an old one no longer matters. */
+  pruneDismissedEvents(before: number): void {
+    this.db.prepare("DELETE FROM meeting_dismissed_events WHERE dismissed_at < ?").run(before);
   }
 
   // MARK: Audio
@@ -598,12 +647,20 @@ export class MeetingStore {
   // MARK: Settings
 
   settings(): MeetingSettings {
-    const row = this.db.prepare("SELECT transcriber FROM meeting_settings WHERE id = 1").get() as SqlRow;
-    return { transcriber: text(row, "transcriber") };
+    const row = this.db.prepare("SELECT transcriber, calendar_sync, briefings, briefing_lead_minutes, detect_calls, live_candidates FROM meeting_settings WHERE id = 1").get() as SqlRow;
+    return {
+      transcriber: text(row, "transcriber"),
+      calendarSync: integer(row, "calendar_sync") === 1,
+      briefings: integer(row, "briefings") === 1,
+      briefingLeadMinutes: integer(row, "briefing_lead_minutes"),
+      detectCalls: integer(row, "detect_calls") === 1,
+      liveCandidates: integer(row, "live_candidates") === 1,
+    };
   }
 
   saveSettings(settings: MeetingSettings): void {
-    this.db.prepare("UPDATE meeting_settings SET transcriber = ? WHERE id = 1").run(settings.transcriber);
+    this.db.prepare("UPDATE meeting_settings SET transcriber = ?, calendar_sync = ?, briefings = ?, briefing_lead_minutes = ?, detect_calls = ?, live_candidates = ? WHERE id = 1")
+      .run(settings.transcriber, settings.calendarSync ? 1 : 0, settings.briefings ? 1 : 0, settings.briefingLeadMinutes, settings.detectCalls ? 1 : 0, settings.liveCandidates ? 1 : 0);
   }
 
   revision(): number {

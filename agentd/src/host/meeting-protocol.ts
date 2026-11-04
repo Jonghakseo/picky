@@ -146,7 +146,23 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
 
   // Settings.
   CommandBaseSchema.extend({ type: z.literal("getMeetingSettings") }),
-  CommandBaseSchema.extend({ type: z.literal("setMeetingSettings"), transcriber: MeetingTranscriberSchema.optional() }),
+  CommandBaseSchema.extend({
+    type: z.literal("setMeetingSettings"),
+    transcriber: MeetingTranscriberSchema.optional(),
+    calendarSync: z.boolean().optional(),
+    briefings: z.boolean().optional(),
+    briefingLeadMinutes: z.number().int().min(1).max(120).optional(),
+    detectCalls: z.boolean().optional(),
+    liveCandidates: z.boolean().optional(),
+  }),
+
+  // Step 2: planned meetings from the calendar, briefings, auto-record.
+  /** Read the calendar now instead of waiting for the next sync. */
+  CommandBaseSchema.extend({ type: z.literal("syncMeetingCalendar") }),
+  /** Write (or rewrite) the briefing of a planned meeting. Without `deliverAt` it arrives `briefingLeadMinutes` before the start. */
+  CommandBaseSchema.extend({ type: z.literal("writeMeetingBriefing"), meetingId: MeetingIdSchema, deliverAt: isoTimestamp.optional() }),
+  /** Record a planned meeting on its own when it starts. Refused for remote callers like `startMeetingRecording`. */
+  CommandBaseSchema.extend({ type: z.literal("setMeetingAutoRecord"), meetingId: MeetingIdSchema, on: z.boolean(), callerContext: PickyCliCallerContextSchema.optional() }),
 
   // Worker (the app). Each names the meeting's `generation`; the Host drops reports for an older one (a deleted or restarted meeting).
   CommandBaseSchema.extend({
@@ -171,6 +187,13 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
     sentSeconds: z.number().nonnegative().optional(),
     segments: z.array(MeetingSegmentSchema),
   }),
+  /** About every two minutes while recording (when `liveCandidates` is on): the live lines since the last report. */
+  CommandBaseSchema.extend({
+    type: z.literal("reportMeetingLiveText"),
+    meetingId: MeetingIdSchema,
+    generation: z.number().int().nonnegative(),
+    lines: z.array(z.object({ atMs: z.number().int().nonnegative(), speaker: z.enum(["me", "them"]).optional(), text: z.string().max(2000) })).max(400),
+  }),
   CommandBaseSchema.extend({
     type: z.literal("failMeetingTranscript"),
     meetingId: MeetingIdSchema,
@@ -187,7 +210,7 @@ export const MEETING_COMMAND_TYPES: ReadonlySet<string> = new Set(
   MeetingCommandSchema.options.map((option) => option.shape.type.value as string),
 );
 /** The commands only the registered worker may send. */
-export const MEETING_WORKER_COMMAND_TYPES: ReadonlySet<string> = new Set(["reportMeetingCapture", "submitMeetingTranscript", "failMeetingTranscript"]);
+export const MEETING_WORKER_COMMAND_TYPES: ReadonlySet<string> = new Set(["reportMeetingCapture", "submitMeetingTranscript", "failMeetingTranscript", "reportMeetingLiveText"]);
 
 /** The answer to one command, sent to the client that asked and followed by its `ack`. */
 export const MeetingCommandResultEventSchema = EventBaseSchema.extend({

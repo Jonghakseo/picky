@@ -10,7 +10,8 @@ import { isoTimestamp } from "../protocol-base.js";
 /** The main agent's session id, the one the daemon gives its runtime handle. */
 export const MAIN_AGENT_SESSION_ID = "picky";
 
-export const InboxSourceKindSchema = z.enum(["main", "task", "pickle", "cron", "cli"]);
+/** `meeting`: the Host's meeting service (summaries and briefings); `meetingId` names the meeting the item opens. */
+export const InboxSourceKindSchema = z.enum(["main", "task", "pickle", "cron", "cli", "meeting"]);
 export type InboxSourceKind = z.infer<typeof InboxSourceKindSchema>;
 
 export const InboxSourceSchema = z.object({
@@ -20,6 +21,7 @@ export const InboxSourceSchema = z.object({
   sessionId: z.string().optional(),
   taskId: z.string().optional(),
   cronJobId: z.string().optional(),
+  meetingId: z.string().optional(),
 });
 export type InboxSource = z.infer<typeof InboxSourceSchema>;
 

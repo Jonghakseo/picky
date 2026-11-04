@@ -1,4 +1,4 @@
-import type { MeetingSummarizer } from "../domain/meeting.js";
+import type { MeetingBriefer, MeetingCalendar, MeetingCandidateFinder, MeetingSummarizer } from "../domain/meeting.js";
 import type { PrimaryClientLink } from "./primary-client-link.js";
 
 /**
@@ -11,4 +11,18 @@ export function createMeetingSummarizer(link: Pick<PrimaryClientLink, "summarize
   return {
     summarize: (request, signal) => link.summarizeMeeting(request, signal),
   };
+}
+
+/**
+ * Step 2 links to the primary (calendar listing, briefing writer, live candidate finder). Placeholders until the primary side lands:
+ * they reject, so sync and briefings report "not available" and live candidates stay empty.
+ */
+export function createMeetingCalendar(_link: PrimaryClientLink): MeetingCalendar {
+  return { listEvents: () => Promise.reject(new Error("The calendar link is not available yet.")) };
+}
+export function createMeetingBriefer(_link: PrimaryClientLink): MeetingBriefer {
+  return { brief: () => Promise.reject(new Error("The briefing writer is not available yet.")) };
+}
+export function createMeetingCandidateFinder(_link: PrimaryClientLink): MeetingCandidateFinder {
+  return { find: () => Promise.reject(new Error("The live candidate finder is not available yet.")) };
 }

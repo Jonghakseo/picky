@@ -228,7 +228,9 @@ if [ "$TEST_MODE" = --swift-tests ]; then
   exit 0
 fi
 
-require_command node "Install Node.js 22.19.0."
+# engines.node in agentd/package.json is the single source for the Node version.
+node_pin="$(sed -n 's/.*"node": *"\([0-9.]*\)".*/\1/p' "$SCRIPT_ROOT/agentd/package.json" | head -1)"
+require_command node "Install Node.js ${node_pin:-from agentd/package.json engines.node}."
 
 # Fail fast on architectural regressions, including the file-size ratchet, before
 # invoking any slower dependency checks, builds, or test suites.

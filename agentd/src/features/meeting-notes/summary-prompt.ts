@@ -1,0 +1,85 @@
+import type { MeetingSummaryRequest } from "../../domain/meeting.js";
+import type { BudgetedTranscript } from "./transcript-budget.js";
+
+/** Same shape as `RuntimeCompletionTool` in runtime/types.ts (that file imports the Pi SDK; this one stays in the web typecheck). */
+export interface MeetingSummaryTool {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+}
+
+export const MAX_SUMMARY_ACTIONS = 30;
+
+/**
+ * Strict providers want every property listed as required, so the optional fields are nullable here and
+ * `summary-service.ts` turns null back into "absent" before validating against `MeetingSummaryResultSchema`.
+ */
+export const MEETING_SUMMARY_TOOL: MeetingSummaryTool = {
+  name: "submit_meeting_notes",
+  description: "Submit the meeting notes: a summary, the decisions, and the action items. Call it once. Do not answer in text.",
+  parameters: {
+    type: "object",
+    additionalProperties: false,
+    required: ["suggestedTitle", "summary", "decisions", "actions"],
+    properties: {
+      suggestedTitle: { type: ["string", "null"], description: "A short title when the transcript makes one obvious and the given title is generic or a file name; otherwise null." },
+      summary: { type: "string", description: "A short summary in the transcript's language: what the meeting was about and where it ended up." },
+      decisions: { type: "array", items: { type: "string" }, description: "What was decided, one short sentence each, in the transcript's language. Empty when nothing was decided." },
+      actions: {
+        type: "array",
+        maxItems: MAX_SUMMARY_ACTIONS,
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["title", "kind", "time", "quote"],
+          properties: {
+            title: { type: "string", description: "Who will do what, in the transcript's language, as one short line." },
+            kind: { type: "string", enum: ["draft", "pickle", "mine"] },
+            time: { type: ["string", "null"], description: "The timestamp inside the brackets of the line where the promise or request was made, copied exactly (for example 12:34). Null when unsure." },
+            quote: { type: ["string", "null"], description: "A short exact quote (one sentence at most) from that line, copied verbatim, without the timestamp and speaker prefix. Null when unsure." },
+          },
+        },
+      },
+    },
+  },
+};
+
+export const MEETING_SUMMARY_SYSTEM_PROMPT = [
+  "You turn one meeting transcript into notes for the person who attended (\"me\" in the transcript).",
+  "",
+  "Language: write the summary, the decisions, and the action titles in the language the transcript is spoken in. If the speakers mix languages, use the main one.",
+  "",
+  "Transcript format: each line starts with a timestamp in brackets, [mm:ss] (minutes can pass 59), then the speaker: \"me\" is the user, \"them\" is everyone else (the transcriber cannot tell several other people apart). An imported recording has no speaker. Lines can contain recognition mistakes.",
+  "",
+  "Summary: a few sentences or a short list. What the meeting was about, the main points, where it ended up. Do not retell the meeting in order.",
+  "",
+  "Decisions: only things the speakers agreed on or settled. Do not list ideas that were only discussed.",
+  "",
+  "Actions: only concrete promises or requests, that is, who will do what. A topic that was merely discussed is not an action. Give each action:",
+  "- title: names who does what, short, in the transcript's language.",
+  "- time and quote: the bracket timestamp of the line where it was said, and a short exact quote from that line. Copy the quote verbatim, including any recognition mistakes. Never reword it.",
+  "- kind: \"draft\" when the work is writing a message or an email to someone; \"pickle\" when it is research, a document, or code that an assistant can do on the computer; \"mine\" when only the user can do it (a call, a decision, a visit, a purchase).",
+  "Do not repeat an action listed under \"Already handled actions\". If an action has no clear owner, still list it when someone clearly asked for it.",
+  "",
+  "Names: the attendee list gives the correct spelling of names. The transcriber often misspells names; when a name in the transcript is obviously a misspelling of an attendee, use the attendee's spelling in the summary, decisions, and action titles. Keep quotes verbatim even then.",
+  "",
+  "Be faithful. Do not invent facts, names, dates, or promises that are not in the transcript. An empty list is a good answer when nothing qualifies.",
+  "",
+  "Submit the result by calling submit_meeting_notes exactly once. Do not answer in text.",
+].join("\n");
+
+export function buildMeetingSummaryPrompt(request: MeetingSummaryRequest, transcript: BudgetedTranscript): string {
+  const sections: string[] = [`Meeting title: ${request.title.trim() || "(none)"}`];
+  sections.push(request.attendees.length > 0 ? `Attendees:\n${request.attendees.map((name) => `- ${name}`).join("\n")}` : "Attendees: (not known)");
+  if (request.keptActions.length > 0) {
+    sections.push(`Already handled actions (do not repeat them):\n${request.keptActions.map((title) => `- ${title}`).join("\n")}`);
+  }
+  if (transcript.cut) {
+    sections.push(
+      `The transcript is too long to read in full, so it was cut to ${transcript.keptLines} of ${transcript.totalLines} lines: the start and the end are whole, and the middle is an even sample. `
+      + "Lines marked \"[... N lines omitted ...]\" are missing. Do not guess what the omitted lines said.",
+    );
+  }
+  sections.push(`Transcript:\n<transcript>\n${transcript.text}\n</transcript>`);
+  return sections.join("\n\n");
+}

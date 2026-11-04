@@ -381,6 +381,8 @@ const EXTERNAL_ONLY_PROTOCOL_COMMANDS = new Set([
   "recordSystemNote",
   // Google tools in a Pickle's own daemon ask the primary for the granted services and a short-lived token, per call; the app never sends it.
   "getConnectorAccess",
+  // The Host's client link asks the primary to turn a meeting transcript into notes (meeting mode, unit T3); the app never sends it.
+  "summarizeMeetingTranscript",
 ]);
 const EXTERNAL_ONLY_PROTOCOL_EVENTS = new Set([
   "dockGroupsSnapshot",
@@ -412,6 +414,8 @@ const EXTERNAL_ONLY_PROTOCOL_EVENTS = new Set([
   "githubRequested",
   // The primary's answer to `getConnectorAccess`, to the Google tool that asked. It carries an access token; the app never decodes it.
   "connectorAccess",
+  // The primary's answer to `summarizeMeetingTranscript`, to the Host's client link that asked; the app never decodes it.
+  "meetingSummaryResult",
 ]);
 
 // Reads the `type: z.literal("...")` discriminators of a `const <name> = [ ... ]`

@@ -1,0 +1,9 @@
+{
+  "id": "event-meeting-summary-result-failed",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-05T09:00:00.000Z",
+  "type": "meetingSummaryResult",
+  "commandId": "cmd-summarize-meeting-transcript",
+  "ok": false,
+  "error": "The model answered without calling submit_meeting_notes."
+}

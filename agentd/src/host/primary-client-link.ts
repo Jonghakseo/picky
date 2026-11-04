@@ -1,4 +1,5 @@
 import { PROTOCOL_VERSION } from "../protocol-base.js";
+import { MeetingSummaryResultSchema, type MeetingSummaryRequest, type MeetingSummaryResult } from "../domain/meeting.js";
 import type { PickleCreationRequest, PickleCreationResult } from "../application/pickle-completion-bridge.js";
 import type { PickyAgentSession } from "../protocol.js";
 import { PRIMARY_DAEMON } from "./session-directory.js";
@@ -54,6 +55,16 @@ export const DEFAULT_SETTINGS_REFRESH_MS = 1_000;
 /** What the primary asks the Host for through `pickleCreationRequested`, without the request id the link answers by. */
 export type PickleCreationHandler = (request: PickleCreationRequest & { notifyMainOnCompletion: boolean; notifyMacOSOnCompletion: boolean }) => Promise<PickleCreationResult>;
 
+/** A model call over a long transcript; bounded so that a stuck primary cannot hold a meeting in `summarizing` forever. */
+export const DEFAULT_MEETING_SUMMARY_TIMEOUT_MS = 180_000;
+
+interface PendingMeetingSummary {
+  resolve: (result: MeetingSummaryResult) => void;
+  reject: (error: Error) => void;
+  timer: ReturnType<typeof setTimeout>;
+  cleanup: () => void;
+}
+
 export interface PrimaryClientLinkOptions {
   connector: UpstreamConnector;
   /** The primary's port while it is ready. */
@@ -65,6 +76,8 @@ export interface PrimaryClientLinkOptions {
   /** One line for the Host's log; given the event and scalar fields only. */
   log?: (event: string, fields?: Record<string, string | number | boolean>) => void;
   refreshTimeoutMs?: number;
+  /** How long `summarizeMeeting` waits for the primary's answer. */
+  meetingSummaryTimeoutMs?: number;
   backoff?: BackoffOptions;
 }
 
@@ -74,7 +87,7 @@ export interface PrimaryClientLinkOptions {
  * answer back as `completePickleCreation`), and it keeps the core settings that decide how a new Pickle's child starts: it asks for
  * the current snapshot and then keeps the newest broadcast, so a change made after the Host started reaches the next child. It
  * ignores every other frame the primary broadcasts. The link reconnects by itself while the primary is alive; a primary that
- * restarts is asked again on its new connection. The write-lease commands travel on `PrimaryLeaseClient`, which stays separate.
+ * restarts is asked again on its new connection. It also carries the meeting summarizer's requests (`summarizeMeeting`). The write-lease commands travel on `PrimaryLeaseClient`, which stays separate.
  */
 export class PrimaryClientLink implements PickleAgentSettingsSource {
   private readonly link: UpstreamLink;
@@ -83,6 +96,7 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
   /** Set once the unreadable defaults were logged, cleared when they are read again, so an outage is one line. */
   private defaultsUnreadableLogged = false;
   private waiters: Array<() => void> = [];
+  private readonly summaries = new Map<string, PendingMeetingSummary>();
   private commandCount = 0;
 
   constructor(private readonly options: PrimaryClientLinkOptions) {
@@ -96,7 +110,7 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
         this.ask();
       },
       onMessage: (text) => this.read(text),
-      onDown: () => this.release(),
+      onDown: () => this.connectionLost("The connection to the primary closed before it answered."),
     });
   }
 
@@ -107,7 +121,42 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
 
   stop(): void {
     this.link.stop();
-    this.release();
+    this.connectionLost("The connection to the primary was stopped before it answered.");
+  }
+
+  /**
+   * Asks the primary to turn a meeting transcript into notes and resolves with the validated result (docs/meeting-mode-implementation.md, unit T3).
+   * Rejects at once when there is no connection to the primary, when the connection drops before the answer, when the primary answers
+   * `ok: false` or something that is not a `MeetingSummaryResult`, and after `meetingSummaryTimeoutMs`. The primary has no way to cancel
+   * a call; an aborted request only stops waiting for it.
+   */
+  summarizeMeeting(request: MeetingSummaryRequest, signal?: AbortSignal): Promise<MeetingSummaryResult> {
+    if (signal?.aborted) return Promise.reject(new Error("The meeting summary was cancelled."));
+    if (!this.link.hasSocket) return Promise.reject(new Error("The primary is not reachable, so the meeting cannot be summarized now."));
+    return new Promise<MeetingSummaryResult>((resolve, reject) => {
+      const id = this.nextCommandId();
+      const settle = (finish: () => void): void => {
+        const pending = this.summaries.get(id);
+        if (!pending) return;
+        this.summaries.delete(id);
+        clearTimeout(pending.timer);
+        pending.cleanup();
+        finish();
+      };
+      const timeoutMs = this.options.meetingSummaryTimeoutMs ?? DEFAULT_MEETING_SUMMARY_TIMEOUT_MS;
+      const timer = setTimeout(() => settle(() => reject(new Error(`The primary did not answer the meeting summary within ${Math.round(timeoutMs / 1000)} seconds.`))), timeoutMs);
+      timer.unref?.();
+      const onAbort = (): void => settle(() => reject(new Error("The meeting summary was cancelled.")));
+      signal?.addEventListener("abort", onAbort, { once: true });
+      this.summaries.set(id, {
+        resolve: (result) => settle(() => resolve(result)),
+        reject: (error) => settle(() => reject(error)),
+        timer,
+        cleanup: () => signal?.removeEventListener("abort", onAbort),
+      });
+      // Registered before the send: an answer may arrive inside it.
+      this.sendCommand({ type: "summarizeMeetingTranscript", ...request }, id);
+    });
   }
 
   current(): PickleAgentSettings | undefined {
@@ -140,9 +189,12 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
     this.sendCommand({ type: "getCoreSettings" });
   }
 
-  private sendCommand(body: Record<string, unknown>): string {
+  private nextCommandId(): string {
     this.commandCount += 1;
-    const id = `host-link-${this.commandCount}`;
+    return `host-link-${this.commandCount}`;
+  }
+
+  private sendCommand(body: Record<string, unknown>, id = this.nextCommandId()): string {
     this.link.send(JSON.stringify({ id, protocolVersion: PROTOCOL_VERSION, ...body }));
     return id;
   }
@@ -151,6 +203,26 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
     // The primary broadcasts every projection to this connection too; skip those without parsing them.
     if (text.includes('"type":"coreSettingsSnapshot"')) this.readSettings(text);
     else if (text.includes('"type":"pickleCreationRequested"')) this.readCreationRequest(text);
+    else if (text.includes('"type":"meetingSummaryResult"')) this.readMeetingSummary(text);
+  }
+
+  private readMeetingSummary(text: string): void {
+    let frame: { type?: unknown; commandId?: unknown; ok?: unknown; result?: unknown; error?: unknown };
+    try {
+      frame = JSON.parse(text) as typeof frame;
+    } catch {
+      return;
+    }
+    if (frame.type !== "meetingSummaryResult" || typeof frame.commandId !== "string") return;
+    const pending = this.summaries.get(frame.commandId);
+    if (!pending) return;
+    if (frame.ok !== true) {
+      pending.reject(new Error(typeof frame.error === "string" && frame.error ? frame.error : "The primary could not summarize the meeting."));
+      return;
+    }
+    const parsed = MeetingSummaryResultSchema.safeParse(frame.result);
+    if (parsed.success) pending.resolve(parsed.data);
+    else pending.reject(new Error("The primary's meeting summary was not in the expected shape."));
   }
 
   private readSettings(text: string): void {
@@ -224,6 +296,12 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
 
   private complete(requestId: string, fields: { createdSessionId?: string; title?: string; cwd?: string; session?: PickyAgentSession; errorMessage?: string }): void {
     this.sendCommand({ type: "completePickleCreation", requestId, ...fields });
+  }
+
+  /** The connection went down or the link stopped: settings waiters go on, and no summary will be answered on it. */
+  private connectionLost(reason: string): void {
+    this.release();
+    for (const pending of [...this.summaries.values()]) pending.reject(new Error(reason));
   }
 
   private release(): void {

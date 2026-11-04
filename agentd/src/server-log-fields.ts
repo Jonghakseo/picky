@@ -9,6 +9,7 @@ import { connectorEventLogFields } from "./features/connectors/log-fields.js";
 import { feedbackEventLogFields } from "./features/feedback/log-fields.js";
 import { memoryEventLogFields } from "./features/memory/log-fields.js";
 import { memoryDreamingEventLogFields } from "./features/memory-dreaming/log-fields.js";
+import { meetingNotesEventLogFields } from "./features/meeting-notes/log-fields.js";
 import type { EventEnvelope, parseCommand } from "./protocol.js";
 
 // eslint-disable-next-line complexity, max-lines-per-function -- This exhaustive protocol projection intentionally mirrors every command variant without executing behavior.
@@ -186,6 +187,8 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
       return { commandId: command.id, type: command.type, enabled: command.enabled ? 1 : 0 };
     case "getUsageLimits":
       return { commandId: command.id, type: command.type, force: command.force ? 1 : 0 };
+    case "summarizeMeetingTranscript":
+      return { commandId: command.id, type: command.type, meetingId: command.meetingId, transcriptChars: command.transcript.length, attendees: command.attendees.length, keptActions: command.keptActions.length };
     case "listConnectors": return { commandId: command.id, type: command.type };
     case "connectConnector":
       return { commandId: command.id, type: command.type, connectorId: command.connectorId, services: command.googleServices?.join(",") };
@@ -318,9 +321,9 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
       return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, records: event.snapshot?.records.length, samples: event.snapshot?.usageSamples.length, errorChars: event.errorMessage?.length };
     case "usageLimitsResult":
       return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, providers: event.snapshot?.providers.length, errorChars: event.errorMessage?.length ?? undefined };
+    case "meetingSummaryResult": return meetingNotesEventLogFields(event);
     case "mainTasksUpdated": return { eventId: event.id, type: event.type, tasks: event.tasks.length, decisions: event.decisions.length };
-    case "mainTaskModelPresets":
-      return { eventId: event.id, type: event.type, commandId: event.commandId, automatic: event.automatic ? 1 : 0 };
+    case "mainTaskModelPresets": return { eventId: event.id, type: event.type, commandId: event.commandId, automatic: event.automatic ? 1 : 0 };
     case "alarmsUpdated": case "alarmCommandResult": return { eventId: event.id, type: event.type, commandId: event.type === "alarmCommandResult" ? event.commandId : undefined, alarms: event.alarms.length };
     case "mcpServerList": return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, servers: event.servers.length, configErrors: event.configErrors.length };
     case "cronJobCommandResult": return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, errorCode: event.errorCode };

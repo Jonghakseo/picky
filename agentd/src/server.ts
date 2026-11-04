@@ -66,6 +66,7 @@ import { usageLimitsCommandHandlers, type UsageLimitsPort } from "./features/usa
 import { memoryCommandHandlers, type MemoryPort } from "./features/memory/handlers.js";
 import { MemoryFileStore } from "./features/memory/memory-store.js";
 import { memoryDreamingCommandHandlers, type MemoryDreamingPort } from "./features/memory-dreaming/handlers.js";
+import { meetingNotesCommandHandlers, type MeetingNotesPort } from "./features/meeting-notes/handlers.js";
 import type { MemoryDreamingState } from "./features/memory-dreaming/schema.js";
 import { mainTasksCommandHandlers, type MainTaskModelsPort, type MainTasksPort } from "./features/main-tasks/handlers.js";
 import { alarmsCommandHandlers, type AlarmsPort } from "./features/alarms/handlers.js";
@@ -135,6 +136,7 @@ export interface AgentdServerOptions {
   mainTaskModels?: MainTaskModelsPort;
   /** Primary daemon only: alarms that ring on the daemon's clock. */
   alarms?: AlarmsPort & { onChange(listener: (alarms: Alarm[]) => void): () => void };
+  meetingNotes?: MeetingNotesPort; // Primary daemon only: summarizes a meeting transcript for the Host (meeting mode, unit T3).
   /** Primary daemon only: memory cleanup (docs/memory-dreaming.md). */
   memoryDreaming?: MemoryDreamingPort & { onChange(listener: (state: MemoryDreamingState) => void): () => void };
   /** Child daemon only: the idle clock. It sees every command, and commits a release the Host approved. */
@@ -1035,11 +1037,7 @@ export class AgentdServer {
         connectors: this.options.connectors,
         send: (socket, event) => { this.send(socket, event); },
       }),
-      ...usageLimitsCommandHandlers({
-        socket: ws,
-        usageLimits: this.options.usageLimits,
-        send: (socket, event) => { this.send(socket, event); },
-      }),
+      ...usageLimitsCommandHandlers({ socket: ws, usageLimits: this.options.usageLimits, send: (socket, event) => { this.send(socket, event); } }),
       ...memoryCommandHandlers({
         socket: ws,
         memory: this.memory,
@@ -1050,6 +1048,7 @@ export class AgentdServer {
         dreaming: this.options.memoryDreaming,
         send: (socket, event) => { this.send(socket, event); },
       }),
+      ...meetingNotesCommandHandlers({ socket: ws, meetingNotes: this.options.meetingNotes, send: (socket, event) => { this.send(socket, event); } }),
       ...mainTasksCommandHandlers({
         socket: ws,
         mainTasks: this.options.mainTasks,

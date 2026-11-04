@@ -265,8 +265,10 @@ struct PickyMeetingCardCallbacks {
     /// A question about the finished meeting. Nil hides the field.
     var onAsk: ((String) -> Void)?
     var onOpenMeetingPage: () -> Void = {}
-    /// Skip the remaining Groq work and finish with Apple.
+    /// Skip the Groq transcription that is running and transcribe the whole recording with Apple.
     var onFinishWithApple: () -> Void = {}
+    /// Groq's share ran out partway: keep what it did and transcribe only the rest with Apple.
+    var onFinishRestWithApple: () -> Void = {}
     /// "선택한 N개 처리하기" with the selected action numbers.
     var onProcessSelected: ([Int]) -> Void = { _ in }
     var onOpenPickle: (Int) -> Void = { _ in }
@@ -412,6 +414,15 @@ enum PickyMeetingCardPolicy {
 
     static func processButtonTitle(selectedCount: Int) -> PickyMeetingCopy {
         PickyMeetingCopy("meeting.card.process", .count(selectedCount))
+    }
+
+    /// What the field says for a moment after a send: the memo is kept, or the question went to Picky.
+    static func composerConfirmation(for phase: PickyMeetingCardPhase) -> PickyMeetingCopy? {
+        switch phase {
+        case .live, .liveUnavailable: PickyMeetingCopy("meeting.card.composer.memo.done")
+        case .done: PickyMeetingCopy("meeting.card.composer.ask.done")
+        case .summarizing, .groqBudgetWait: nil
+        }
     }
 
     static func composerPlaceholder(for phase: PickyMeetingCardPhase) -> PickyMeetingCopy? {

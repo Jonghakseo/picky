@@ -58,6 +58,7 @@ struct PickyMeetingCoordinatorTests {
         let sent: Sent
         let capture: FakeCapture
         let coordinator: PickyMeetingCoordinator
+        let progress: PickyGroqProgressStore
     }
 
     private func makeRig(
@@ -68,7 +69,7 @@ struct PickyMeetingCoordinatorTests {
         let capture = FakeCapture()
         let progress = PickyGroqProgressStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("PickyMeetingCoordinatorTests-\(UUID().uuidString)"))
         let coordinator = PickyMeetingCoordinator(store: store, capture: capture, transcriber: FakeTranscriber(handler: transcriber), groqProgress: progress)
-        return Rig(store: store, sent: sent, capture: capture, coordinator: coordinator)
+        return Rig(store: store, sent: sent, capture: capture, coordinator: coordinator, progress: progress)
     }
 
     private func capture(_ meetingID: String, _ generation: Int, _ action: PickyMeetingCaptureAction, folder: String = "/tmp/picky-meetings/m") -> PickyMeetingCaptureRequest {
@@ -149,11 +150,13 @@ struct PickyMeetingCoordinatorTests {
 
     // MARK: - Transcription
 
-    private func request(meetingId: String = "a", runId: String = "run-1", transcriber: String = PickyMeetingTranscriber.apple) -> PickyMeetingTranscriptionRequest {
+    private func request(
+        meetingId: String = "a", runId: String = "run-1", transcriber: String = PickyMeetingTranscriber.apple, remainder: PickyMeetingTranscriptionRemainder? = nil
+    ) -> PickyMeetingTranscriptionRequest {
         PickyMeetingTranscriptionRequest(
             meetingId: meetingId, generation: 6, runId: runId, transcriber: transcriber,
             audio: [PickyMeetingAudioFile(role: .system, path: "/tmp/picky-meetings/a/audio/system.m4a", bytes: 10, durationMs: 60_000)],
-            vocabulary: ["Maya"]
+            vocabulary: ["Maya"], remainder: remainder
         )
     }
 
@@ -270,5 +273,102 @@ struct PickyMeetingCoordinatorTests {
 
         #expect(report.type == .failMeetingTranscript && report.retryAt == nil)
         #expect(report.error?.contains("Groq API key") == true)
+    }
+
+    // MARK: - Finishing a waiting Groq run with Apple
+
+    /// What a fake transcriber saw, read after it ran.
+    private nonisolated final class JobBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var jobs: [PickyMeetingTranscriptionJob] = []
+        func add(_ job: PickyMeetingTranscriptionJob) { lock.withLock { jobs.append(job) } }
+        var all: [PickyMeetingTranscriptionJob] { lock.withLock { jobs } }
+    }
+
+    /// Two of three planned pieces done: the first 20 minutes, 1190 audio seconds sent.
+    private func savedGroqProgress(finishedChunks: Int = 2) -> PickyGroqTranscriptionProgress {
+        PickyGroqTranscriptionProgress(
+            model: "whisper-large-v3-turbo",
+            plan: ["0.0-600.0", "600.0-1200.0", "1200.0-1800.0"],
+            finishedChunks: finishedChunks, sentSeconds: 1_190,
+            segments: [
+                .init(startMs: 1_000, endMs: 5_000, text: "첫 줄", suspect: false),
+                .init(startMs: 700_000, endMs: 710_000, text: "스무 분 안의 줄", suspect: true),
+            ]
+        )
+    }
+
+    @Test func theAppleRemainderKeepsWhatGroqDidAndHandsAppleOnlyTheRestInOneRun() async throws {
+        let seen = JobBox()
+        let rig = makeRig(transcriber: { job in
+            seen.add(job)
+            // The real transcriber returns the kept lines and Apple's for the rest as one transcript.
+            let kept = job.remainder?.keptSegments ?? []
+            return PickyMeetingTranscriptionOutput(
+                durationMs: 1_800_000, sentSeconds: job.remainder?.sentSeconds ?? 0,
+                segments: kept + [PickyMeetingTranscribedSegment(startMs: 1_300_000, endMs: 1_310_000, text: "Apple이 받아쓴 줄")]
+            )
+        })
+        rig.progress.save(savedGroqProgress(), runID: "run-1")
+        rig.coordinator.meetingTranscriptionRequested(request(transcriber: PickyMeetingTranscriber.groqTurbo, remainder: .apple))
+        let reports = try await waitForReports(rig, 1)
+        try await Task.sleep(for: .milliseconds(50))
+        await rig.store.settleForTesting()
+
+        let job = try #require(seen.all.first)
+        #expect(seen.all.count == 1 && job.transcriber == PickyMeetingTranscriber.apple && job.runID == "run-1")
+        #expect(job.remainder?.startMs == 1_200_000)
+        #expect(job.remainder?.keptSegments.map(\.text) == ["첫 줄", "스무 분 안의 줄"])
+        #expect(job.remainder?.keptSegments.map(\.suspect) == [false, true])
+        #expect(job.remainder?.sentSeconds == 1_190)
+
+        // One run goes to the Host: Groq's lines, then Apple's, with the usage Groq already had.
+        #expect(rig.sent.commands.count == 1)
+        let report = reports[0]
+        #expect(report.type == .submitMeetingTranscript && report.runId == "run-1" && report.generation == 6)
+        #expect(report.segments?.map(\.text) == ["첫 줄", "스무 분 안의 줄", "Apple이 받아쓴 줄"])
+        #expect(report.sentSeconds == 1_190)
+        // The kept pieces are used up once the run is whole.
+        #expect(rig.progress.savedProgress(runID: "run-1") == nil)
+    }
+
+    @Test func theAppleRemainderWithNothingSavedLetsAppleDoTheWholeRecording() async throws {
+        let seen = JobBox()
+        let rig = makeRig(transcriber: { job in
+            seen.add(job)
+            return PickyMeetingTranscriptionOutput(durationMs: 60_000, sentSeconds: 0, segments: [])
+        })
+        rig.coordinator.meetingTranscriptionRequested(request(transcriber: PickyMeetingTranscriber.groqTurbo, remainder: .apple))
+        _ = try await waitForReports(rig, 1)
+
+        let job = try #require(seen.all.first)
+        #expect(job.transcriber == PickyMeetingTranscriber.apple)
+        #expect(job.remainder?.startMs == 0 && job.remainder?.keptSegments.isEmpty == true && job.remainder?.sentSeconds == 0)
+    }
+
+    @Test func aRequestWithoutARemainderRunsTheRequestedTranscriberOverTheWholeRecording() async throws {
+        let seen = JobBox()
+        let rig = makeRig(transcriber: { job in
+            seen.add(job)
+            return PickyMeetingTranscriptionOutput(durationMs: 60_000, sentSeconds: 0, segments: [])
+        })
+        // Progress from the same run is Groq's own to resume, not the coordinator's to hand to Apple.
+        rig.progress.save(savedGroqProgress(), runID: "run-1")
+        rig.coordinator.meetingTranscriptionRequested(request(transcriber: PickyMeetingTranscriber.groqTurbo))
+        _ = try await waitForReports(rig, 1)
+
+        let job = try #require(seen.all.first)
+        #expect(job.transcriber == PickyMeetingTranscriber.groqTurbo && job.remainder == nil)
+        #expect(rig.progress.savedProgress(runID: "run-1") != nil)
+    }
+
+    @Test func anAppleRemainderThatFailsKeepsGroqsPiecesForANewTry() async throws {
+        let rig = makeRig(transcriber: { _ in throw PickyMeetingTranscriptionError.speechPermissionDenied })
+        rig.progress.save(savedGroqProgress(), runID: "run-1")
+        rig.coordinator.meetingTranscriptionRequested(request(transcriber: PickyMeetingTranscriber.groqTurbo, remainder: .apple))
+        let report = try await waitForReports(rig, 1)[0]
+
+        #expect(report.type == .failMeetingTranscript && report.retryAt == nil)
+        #expect(rig.progress.savedProgress(runID: "run-1")?.finishedChunks == 2)
     }
 }

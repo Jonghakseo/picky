@@ -11,11 +11,11 @@ struct PickyMeetingHUDDockTests {
     private func presentation(
         _ phase: PickyHUDDockMeetingPhase, title: String = "11월 가격 정책 회의",
         onOpen: @escaping () -> Void = {}, onStop: @escaping () -> Void = {}, onDismiss: @escaping () -> Void = {},
-        onContinue: @escaping () -> Void = {}, onSwitch: @escaping () -> Void = {}
+        onContinue: @escaping () -> Void = {}, onSwitch: @escaping () -> Void = {}, onRetry: @escaping () -> Void = {}
     ) -> PickyHUDDockMeetingPresentation {
         PickyHUDDockMeetingPresentation(
             meetingID: "m1", title: title, phase: phase,
-            onOpen: onOpen, onStop: onStop, onDismiss: onDismiss, onContinue: onContinue, onSwitch: onSwitch)
+            onOpen: onOpen, onStop: onStop, onDismiss: onDismiss, onContinue: onContinue, onSwitch: onSwitch, onRetry: onRetry)
     }
 
     private func content(_ phase: PickyHUDDockMeetingPhase) -> PickyHUDDockMeetingContent {
@@ -96,6 +96,20 @@ struct PickyMeetingHUDDockTests {
         }
     }
 
+    @Test func aFailedMeetingOffersTheRetryItsFailureNeedsAndStaysInTheWarningTone() {
+        for retry in [PickyHUDDockMeetingRetry.summarize, .transcribe] {
+            let failed = content(.failed(retry: retry))
+            #expect(failed.tone == .warning && failed.glyph == .failed, "\(retry)")
+            #expect(failed.buttons.map(\.role) == [.dismiss, .retry], "\(retry)")
+            #expect(failed.buttons.last?.isProminent == true && failed.buttons.last?.isDestructive == false)
+        }
+        let summarize = content(.failed(retry: .summarize))
+        let transcribe = content(.failed(retry: .transcribe))
+        // The two failures say different things and offer different retries.
+        #expect(summarize.detail != transcribe.detail)
+        #expect(summarize.buttons.last?.title != transcribe.buttons.last?.title)
+    }
+
     @Test func readyShowsTheActionCountOnlyWhenThereAreActions() {
         func key(_ count: Int) -> String? {
             if case .text(let copy) = content(.ready(actionCount: count)).detail { copy.key } else { nil }
@@ -109,11 +123,11 @@ struct PickyMeetingHUDDockTests {
         let presentation = presentation(
             .recording(elapsed: 1, lastWords: nil),
             onOpen: { calls.append("open") }, onStop: { calls.append("stop") }, onDismiss: { calls.append("dismiss") },
-            onContinue: { calls.append("continue") }, onSwitch: { calls.append("switch") })
-        for role: PickyHUDDockMeetingButtonRole in [.open, .stop, .dismiss, .continueRecording, .switchRecording] {
+            onContinue: { calls.append("continue") }, onSwitch: { calls.append("switch") }, onRetry: { calls.append("retry") })
+        for role: PickyHUDDockMeetingButtonRole in [.open, .stop, .dismiss, .continueRecording, .switchRecording, .retry] {
             presentation.perform(role)
         }
-        #expect(calls == ["open", "stop", "dismiss", "continue", "switch"])
+        #expect(calls == ["open", "stop", "dismiss", "continue", "switch", "retry"])
     }
 
     // MARK: Rail

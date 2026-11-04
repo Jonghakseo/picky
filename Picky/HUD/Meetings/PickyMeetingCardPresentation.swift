@@ -180,8 +180,20 @@ struct PickyMeetingCardLine: Identifiable, Equatable {
     let text: String
     /// Apple still revises a line until it is final.
     let isFinal: Bool
-    /// "마야 님에게 가격표 메일": a possible action the line contains, shown as a chip under it.
-    let actionCandidate: String?
+    /// "마야 님에게 가격표 메일": the possible actions the Host found near this line, each shown as a chip under it.
+    let actionCandidates: [String]
+
+    init(id: String, speaker: PickyMeetingCardSpeaker?, text: String, isFinal: Bool, actionCandidates: [String] = []) {
+        self.id = id
+        self.speaker = speaker
+        self.text = text
+        self.isFinal = isFinal
+        self.actionCandidates = actionCandidates
+    }
+
+    init(id: String, speaker: PickyMeetingCardSpeaker?, text: String, isFinal: Bool, actionCandidate: String?) {
+        self.init(id: id, speaker: speaker, text: text, isFinal: isFinal, actionCandidates: actionCandidate.map { [$0] } ?? [])
+    }
 }
 
 enum PickyMeetingCardHealth: Equatable {
@@ -198,6 +210,8 @@ struct PickyMeetingCardLive: Equatable {
     var health: PickyMeetingCardHealth
     /// The one-time reminder to tell attendees about the recording.
     var showsConsentNotice: Bool
+    /// Candidates whose line scrolled off the card: a short list under the lines.
+    var strayCandidates: [String] = []
 }
 
 struct PickyMeetingCardDone: Equatable {
@@ -346,9 +360,9 @@ enum PickyMeetingCardPolicy {
         Array(lines.suffix(visibleLiveLineLimit))
     }
 
-    /// Candidates across the whole transcript, not only the visible lines.
-    static func candidateCount(_ lines: [PickyMeetingCardLine]) -> Int {
-        lines.filter { $0.actionCandidate != nil }.count
+    /// Candidates across the whole transcript, not only the visible lines: the ones under a line and the ones listed apart.
+    static func candidateCount(_ live: PickyMeetingCardLive) -> Int {
+        live.lines.reduce(0) { $0 + $1.actionCandidates.count } + live.strayCandidates.count
     }
 
     static func healthNotice(_ health: PickyMeetingCardHealth) -> PickyMeetingCopy? {

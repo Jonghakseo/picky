@@ -1228,6 +1228,8 @@ extension CompanionAppDelegate {
             dockState: noticePanels.dockMeetingState,
             cardPanel: cardPanel,
             handoffWindow: handoffWindow,
+            // Asks "기록할까요?" when a call app uses the microphone while nothing records (Hub > 회의 > 통화 감지).
+            callDetector: PickyMeetingCallDetector(source: PickyCoreAudioInputProcessMonitor(log: { pickySessionLog($0) })),
             environment: .init(
                 pickleTitle: { id in sessions.sessions.first { $0.id == id }?.title },
                 pinnedFolders: { sessions.pinnedPickleCwds },
@@ -1237,6 +1239,7 @@ extension CompanionAppDelegate {
                     self?.meetingStore.select(id)
                     self?.statusItemController?.present(deepLink: PickyDeepLink(tab: .hub(.meetings)))
                 },
+                openInboxItem: { [weak self] in self?.openInboxItem(id: $0) },
                 copyToPasteboard: { text in
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(text, forType: .string)

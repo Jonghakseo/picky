@@ -18,6 +18,8 @@ enum PickyHubInboxPresentation {
         case .pickle: "bubble.left.and.text.bubble.right"
         case .cron: "calendar"
         case .cli: "terminal"
+        case .meeting: "waveform"
+        case .unknown: "tray"
         }
     }
 
@@ -27,11 +29,13 @@ enum PickyHubInboxPresentation {
         let label = trimmed?.isEmpty == false ? trimmed : nil
         let kindName: String
         switch source.kind {
-        case .main: return label ?? mainAgentName
+        case .main, .unknown: return label ?? mainAgentName
         case .task: kindName = L10n.t("hub.inbox.source.task", mainAgentName)
         case .pickle: kindName = L10n.t("hub.inbox.source.pickle")
         case .cron: kindName = L10n.t("hub.inbox.source.cron")
         case .cli: kindName = L10n.t("hub.inbox.source.cli")
+        // The post's title already names the meeting, so the source says only what kind of post it is.
+        case .meeting: return L10n.t("hub.inbox.source.meeting")
         }
         guard let label else { return kindName }
         return "\(kindName) · \(label)"
@@ -44,7 +48,36 @@ enum PickyHubInboxPresentation {
         case .task: "hub.inbox.open.task"
         case .pickle: "hub.inbox.open.pickle"
         case .cron: "hub.inbox.open.cron"
-        case .cli: nil
+        case .cli, .unknown: nil
+        case .meeting: "hub.inbox.open.meeting"
+        }
+    }
+
+    // MARK: - Meeting posts
+
+    /// What a meeting post (the summary a recording leaves, or a briefing before it) says about its meeting.
+    enum MeetingPostKind: Equatable {
+        case briefing
+        case summary
+    }
+
+    /// A post is the meeting's briefing when the meeting names it so; every other post of a meeting is its summary.
+    static func meetingPostKind(of item: PickyInboxItemSummary, meeting: PickyMeetingSummary?) -> MeetingPostKind {
+        meeting?.briefingItemId == item.id ? .briefing : .summary
+    }
+
+    /// "회의 브리핑 · 11:00", "회의 · 42분": the source line of a meeting post, from the meeting it belongs to. Without the meeting
+    /// (not in the list yet, or deleted) it is just "회의".
+    static func meetingSourceLabel(item: PickyInboxItemSummary, meeting: PickyMeetingSummary?, calendar: Calendar = .current, locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String {
+        guard let meeting else { return L10n.t("hub.inbox.source.meeting") }
+        switch meetingPostKind(of: item, meeting: meeting) {
+        case .briefing:
+            guard let start = meeting.event?.start else { return L10n.t("hub.inbox.source.meeting.briefing") }
+            let time = start.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone))
+            return L10n.t("hub.inbox.source.meeting.briefing.time", time)
+        case .summary:
+            guard let duration = meeting.durationMs, duration >= 30_000 else { return L10n.t("hub.inbox.source.meeting") }
+            return L10n.t("hub.inbox.source.meeting.duration", PickyHubMeetingsPresentation.durationText(milliseconds: duration))
         }
     }
 

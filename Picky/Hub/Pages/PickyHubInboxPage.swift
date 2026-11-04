@@ -18,6 +18,7 @@ struct PickyHubInboxPage: View {
         PickyHubInboxContent(
             dependencies: dependencies,
             store: dependencies.inbox,
+            meetings: dependencies.meetings,
             identity: dependencies.mainAgentIdentity,
             settingsViewModel: dependencies.settingsViewModel
         )
@@ -27,6 +28,8 @@ struct PickyHubInboxPage: View {
 private struct PickyHubInboxContent: View {
     let dependencies: PickyHubDependencies
     @ObservedObject var store: PickyInboxStore
+    /// The meetings behind the mailbox's meeting posts: their live action lists and the briefing's auto-record switch.
+    @ObservedObject var meetings: PickyMeetingStore
     @ObservedObject var identity: PickyMainAgentIdentityStore
     @ObservedObject var settingsViewModel: PickySettingsViewModel
 
@@ -151,7 +154,7 @@ private struct PickyHubInboxContent: View {
                     ForEach(store.items(in: tab)) { item in
                         PickyHubInboxRow(
                             item: item,
-                            sourceLabel: PickyHubInboxPresentation.sourceLabel(item.source, mainAgentName: identity.displayName),
+                            sourceLabel: sourceLabel(for: item),
                             isSelected: item.id == store.selectedItemID
                         ) { store.select(item.id) }
                     }
@@ -177,9 +180,10 @@ private struct PickyHubInboxContent: View {
             item: item,
             topicItems: PickyHubInboxPresentation.topicItems(of: item, in: store.visibleItems),
             content: store.loadedItems[item.id],
-            sourceLabel: PickyHubInboxPresentation.sourceLabel(item.source, mainAgentName: identity.displayName),
+            sourceLabel: sourceLabel(for: item),
             continueTarget: PickyHubInboxContinuation.targetName(route: route, source: item.source, mainAgentName: identity.displayName),
             canOpenSource: canOpenSource(of: item),
+            meetingPost: meetingPost(for: item),
             draft: Binding(get: { drafts[item.id] ?? "" }, set: { drafts[item.id] = $0 }),
             isSending: sendingItemID == item.id,
             sendFailed: failedSendItemID == item.id,
@@ -198,6 +202,64 @@ private struct PickyHubInboxContent: View {
         )
         // A new item selected starts with its own field and no old failure.
         .id(item.id)
+        // A meeting's post draws the meeting's actions, which the store loads in full; it asks again when the meeting changed.
+        .task(id: MeetingLoadKey(meetingID: item.source.kind == .meeting ? item.source.meetingId : nil, updatedAt: item.source.meetingId.flatMap { meetings.meeting(id: $0)?.updatedAt })) {
+            await loadMeetingDetail(of: item)
+        }
+    }
+
+    private struct MeetingLoadKey: Equatable {
+        let meetingID: String?
+        let updatedAt: Date?
+    }
+
+    /// The row's and the header's source line. A meeting's post says what it is (briefing or summary) from its meeting.
+    private func sourceLabel(for item: PickyInboxItemSummary) -> String {
+        guard item.source.kind == .meeting else {
+            return PickyHubInboxPresentation.sourceLabel(item.source, mainAgentName: identity.displayName)
+        }
+        return PickyHubInboxPresentation.meetingSourceLabel(item: item, meeting: item.source.meetingId.flatMap { meetings.meeting(id: $0) })
+    }
+
+    private func meetingPost(for item: PickyInboxItemSummary) -> PickyHubInboxMeetingPost? {
+        guard item.source.kind == .meeting else { return nil }
+        let meetingID = item.source.meetingId
+        let summary = meetingID.flatMap { meetings.meeting(id: $0) }
+        let pickles = dependencies.pickleOpener
+        return PickyHubInboxMeetingPost(
+            kind: PickyHubInboxPresentation.meetingPostKind(of: item, meeting: summary),
+            meetingStatus: summary?.status,
+            autoRecord: summary?.recordsAutomatically ?? false,
+            actions: meetingID.flatMap { meetings.details[$0]?.actions } ?? [],
+            canOpenPickle: { pickles.canOpen($0) },
+            setActionDone: { number, done in
+                guard let meetingID else { return }
+                Task { @MainActor in _ = try? await meetings.setActionDone(meetingID, number: number, done: done) }
+            },
+            handOff: { numbers in
+                guard let meetingID else { return }
+                handOffMeetingActions(meetingID, numbers)
+            },
+            openPickle: { pickles.open($0) },
+            setAutoRecord: { on in
+                guard let meetingID else { return }
+                Task { @MainActor in _ = try? await meetings.setAutoRecord(meetingID, on: on) }
+            }
+        )
+    }
+
+    private func loadMeetingDetail(of item: PickyInboxItemSummary) async {
+        guard item.source.kind == .meeting, let id = item.source.meetingId, meetings.meeting(id: id) != nil else { return }
+        _ = try? await meetings.get(id)
+    }
+
+    /// The meetings page hands actions to Pickles through the hand-off window when the app has one; else each gets its own.
+    private func handOffMeetingActions(_ meetingID: String, _ numbers: [Int]) {
+        if let onHandOff = dependencies.onHandOffMeetingActions {
+            onHandOff(meetingID, numbers)
+            return
+        }
+        Task { @MainActor in _ = try? await meetings.handOff(meetingID, numbers: numbers, mode: .each) }
     }
 
     /// Shown for a few seconds after a deletion; the Host removes the item when the bar goes away.
@@ -262,7 +324,8 @@ private struct PickyHubInboxContent: View {
             guard let id = item.source.sessionId else { return false }
             return dependencies.pickleOpener.canOpen(id)
         case .main, .task, .cron: return true
-        case .cli: return false
+        case .meeting: return item.source.meetingId.map { meetings.meeting(id: $0) != nil } ?? false
+        case .cli, .unknown: return false
         }
     }
 
@@ -272,7 +335,11 @@ private struct PickyHubInboxContent: View {
         case .pickle:
             if let id = item.source.sessionId, dependencies.pickleOpener.canOpen(id) { dependencies.pickleOpener.open(id) }
         case .cron: navigator.select(.calendar)
-        case .cli: break
+        case .meeting:
+            guard let id = item.source.meetingId, meetings.meeting(id: id) != nil else { break }
+            meetings.select(id)
+            navigator.select(.meetings)
+        case .cli, .unknown: break
         }
     }
 

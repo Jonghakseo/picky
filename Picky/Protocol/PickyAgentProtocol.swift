@@ -107,7 +107,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
     var sessionIds: [String]?
     var entryId: String?
     var generation: Int?
-    var lines: [String]?
+    var lines: PickyCommandLines?
     var cursorLine: Int?
     var cursorCol: Int?
     var force: Bool?
@@ -151,6 +151,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
     var memberSessionIds: [String]?, colorRaw: Int?, isCollapsed: Bool?, destination: PickyDockSessionDestination?, placement: PickyDockPlacement?, pinned: [String]?, recent: [String]?, cwds: [String]?, query: PickyCommandQuery?, fingerprintOnly: Bool?, commandId: String?, done: Bool?, deliverAt: String?, now: Bool?, refresh: Bool?, repo: String?, number: Int?, on: Bool?, open: Bool?, method: PickyGithubMergeMethod?, headSha: String?, deleteBranch: Bool?, rebase: Bool?, login: String? // pull request commands: `repo`, `number` (PickyGithubPullRequestProtocol.swift); `refresh`: `githubStatus` rechecks `gh`; `done`, `deliverAt` (ISO), `now`: inbox, item in `itemId`; repository queries (`cwd`: the folder): PickyRepositoryProtocol.swift
     /// Meeting commands, answered by the Host itself (PickyMeetingProtocol.swift); `title`, `cwd`, `kind`, `mode`, `number`, `done`, `generation`, `callerContext`, `query` are shared. Dates travel as ISO strings.
     var meetingId: String?, runId: String?, since: Date?, upcoming: Bool?, imported: Bool?, limit: Int?, fromMs: Int?, toMs: Int?, switchRecording: Bool?, path: String?, at: Date?, event: PickyMeetingCalendarEvent?, transcriber: String?, attendees: [PickyMeetingAttendee]?, numbers: [Int]?, evidenceMs: Int?, memoId: String?, atMs: Int?
+    var calendarSync: Bool?, briefings: Bool?, briefingLeadMinutes: Int?, detectCalls: Bool?, liveCandidates: Bool? // `setMeetingSettings` (step 2)
     var state: PickyMeetingCaptureState?, files: [PickyMeetingAudioFile]?, interrupted: Bool?, startedAt: Date?, endedAt: Date?, error: String?, durationMs: Int?, sentSeconds: Double?, segments: [PickyMeetingSegment]?, retryAt: Date? // the worker's reports
     var styleId: String?, note: String?, instruction: String?, language: PickyGithubStyleLanguage?, makeDefault: Bool? // GitHub response styles (PickyGithubResponseStyleProtocol.swift); a style's name travels in `name`
 
@@ -287,7 +288,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
         self.disabledBuiltinTools = disabledBuiltinTools
         self.sources = sources
         self.generation = generation
-        self.lines = lines
+        self.lines = lines.map(PickyCommandLines.text)
         self.cursorLine = cursorLine
         self.cursorCol = cursorCol
         self.force = force
@@ -401,7 +402,7 @@ enum PickyCommandType: String, Codable, Equatable {
     case seedDockLayout, createDockGroup, renameDockGroup, setDockGroupColor, setDockGroupCollapsedDefault, removeDockGroup, addDockGroupMembers, removeDockGroupMembers, moveDockSession, moveDockGroup // Host-handled
     case seedPickleFolders, recordPickleFolder, removeRecentPickleFolder, forgetFrequentPickleFolder, pinPickleFolder, unpinPickleFolder, reorderPinnedPickleFolders, queryRepository, cancelRepositoryQuery, runRepositoryRemote, getInboxItem, markInboxItemOpened, setInboxItemDone, rescheduleInboxItem, removeInboxItem, githubStatus, githubInstall, githubCancelInstall, githubLogin, githubCancelLogin, githubAddScopes, githubSetWatching, githubTrackSessions, githubSetAutoManage, githubUnlink, githubRelink, githubHandOff, githubDismissActivity, githubPullRequestDetail, githubAction // Host-handled (the GitHub commands: PickyGithubProtocol.swift)
     case listMeetings, getMeeting, getMeetingTranscript, searchMeetings, startMeetingRecording, pauseMeetingRecording, resumeMeetingRecording, stopMeetingRecording, importMeeting, linkMeetingEvent, unlinkMeetingEvent, planMeeting, cancelPlannedMeeting, editMeeting, retranscribeMeeting, useMeetingTranscript, summarizeMeeting, addMeetingMemo, removeMeetingMemo, finishMeetingTranscriptWithApple // Host-handled (the meeting commands: PickyMeetingProtocol.swift)
-    case listMeetingActions, addMeetingAction, editMeetingAction, setMeetingActionDone, handOffMeetingActions, deleteMeeting, deleteMeetingAudio, getMeetingSettings, setMeetingSettings, reportMeetingCapture, submitMeetingTranscript, failMeetingTranscript // Host-handled; the last three are the worker's reports
+    case listMeetingActions, addMeetingAction, editMeetingAction, setMeetingActionDone, handOffMeetingActions, deleteMeeting, deleteMeetingAudio, getMeetingSettings, setMeetingSettings, reportMeetingCapture, submitMeetingTranscript, failMeetingTranscript, syncMeetingCalendar, writeMeetingBriefing, setMeetingAutoRecord, reportMeetingLiveText // Host-handled; reportMeetingCapture, submitMeetingTranscript, failMeetingTranscript, and reportMeetingLiveText are the worker's reports
     case githubResponseStyles, githubSaveResponseStyle, githubDeleteResponseStyle, githubResetResponseStyle, githubSetDefaultResponseStyle, githubResponsePreview // Host-handled (the response styles: PickyGithubResponseStyleProtocol.swift)
     case installPackage
     case removePackage

@@ -34,6 +34,8 @@ enum PickyMeetingPresentationBuilder {
             case meeting
             /// `meeting` is the planned one whose time came while another records.
             case handover(recordingID: String)
+            /// `meeting` is a planned one that starts soon (or just started) while nothing records.
+            case upcoming
         }
 
         var meeting: PickyMeetingSummary
@@ -43,17 +45,24 @@ enum PickyMeetingPresentationBuilder {
     /// A planned meeting this close to starting (or already started, for a while) asks whether to move the recording.
     static let handoverLead: TimeInterval = 60
     static let handoverGrace: TimeInterval = 15 * 60
+    /// The upcoming row shows from the briefing's lead time before the start (10 minutes unless the settings say otherwise) until
+    /// ten minutes after it, when a meeting nobody recorded stops asking.
+    static let upcomingGrace: TimeInterval = 10 * 60
 
     /// - Parameters:
     ///   - observed: meetings seen recording or processing since the app started; a `ready` meeting shows only if it is one of them,
     ///     so old meetings do not come back on every launch.
     ///   - dismissed: rows the user closed, as `id:kind`.
     ///   - handoverDeclined: planned meetings the user chose to skip.
+    ///   - upcomingDismissed: planned meetings whose upcoming row the user closed.
+    ///   - upcomingLead: how long before its start a planned meeting shows (the settings' briefing lead time).
     static func dockChoice(
         meetings: [PickyMeetingSummary],
         observed: Set<String>,
         dismissed: Set<String>,
         handoverDeclined: Set<String>,
+        upcomingDismissed: Set<String> = [],
+        upcomingLead: TimeInterval = TimeInterval(PickyMeetingSettings.defaultBriefingLeadMinutes * 60),
         now: Date
     ) -> DockChoice? {
         if let recording = meetings.first(where: { $0.status == .recording || $0.status == .paused }) {
@@ -61,6 +70,10 @@ enum PickyMeetingPresentationBuilder {
                 return DockChoice(meeting: next, kind: .handover(recordingID: recording.id))
             }
             return DockChoice(meeting: recording, kind: .meeting)
+        }
+        // A meeting that starts soon is what the user is about to need; it comes before notes or progress of earlier ones.
+        if let upcoming = nextUpcoming(meetings: meetings, dismissed: upcomingDismissed, lead: upcomingLead, now: now) {
+            return DockChoice(meeting: upcoming, kind: .upcoming)
         }
         let processing = meetings
             .filter { [.transcribing, .waitingApp, .summarizing].contains($0.status) && !dismissed.contains(dismissalKey($0.id, .processing)) }
@@ -89,6 +102,51 @@ enum PickyMeetingPresentationBuilder {
         }
     }
 
+    /// The planned meeting that starts within `lead` (or started less than ten minutes ago), soonest first. A meeting that is
+    /// recording, or was closed, is not planned any more or is in `dismissed`.
+    static func nextUpcoming(meetings: [PickyMeetingSummary], dismissed: Set<String>, lead: TimeInterval, now: Date) -> PickyMeetingSummary? {
+        meetings
+            .filter { meeting in
+                guard meeting.status == .planned, !dismissed.contains(meeting.id), let start = meeting.event?.start else { return false }
+                return start.timeIntervalSince(now) <= lead && now.timeIntervalSince(start) <= upcomingGrace
+            }
+            .min { ($0.event?.start ?? .distantFuture) < ($1.event?.start ?? .distantFuture) }
+    }
+
+    /// The dock's one meeting row: a meeting (see `dockChoice`) or a call the app noticed. A call is asked about only when no
+    /// meeting is recording and no planned one is about to start, and it comes before notes and progress of finished meetings.
+    enum DockRow: Equatable {
+        case meeting(DockChoice)
+        case detectedCall(PickyDetectedCall)
+    }
+
+    static func dockRow(
+        meetings: [PickyMeetingSummary],
+        observed: Set<String>,
+        dismissed: Set<String>,
+        handoverDeclined: Set<String>,
+        upcomingDismissed: Set<String> = [],
+        upcomingLead: TimeInterval = TimeInterval(PickyMeetingSettings.defaultBriefingLeadMinutes * 60),
+        detectedCall: PickyDetectedCall?,
+        dismissedCalls: Set<String>,
+        now: Date
+    ) -> DockRow? {
+        let choice = dockChoice(
+            meetings: meetings, observed: observed, dismissed: dismissed, handoverDeclined: handoverDeclined,
+            upcomingDismissed: upcomingDismissed, upcomingLead: upcomingLead, now: now
+        )
+        if let choice, isLiveOrUpcoming(choice) { return .meeting(choice) }
+        if let detectedCall, !dismissedCalls.contains(detectedCall.id) { return .detectedCall(detectedCall) }
+        return choice.map(DockRow.meeting)
+    }
+
+    private static func isLiveOrUpcoming(_ choice: DockChoice) -> Bool {
+        switch choice.kind {
+        case .handover, .upcoming: true
+        case .meeting: choice.meeting.status == .recording || choice.meeting.status == .paused
+        }
+    }
+
     private static func nextPlanned(meetings: [PickyMeetingSummary], excluding declined: Set<String>, now: Date) -> PickyMeetingSummary? {
         meetings
             .filter { meeting in
@@ -104,6 +162,12 @@ enum PickyMeetingPresentationBuilder {
         let meeting = choice.meeting
         if case .handover = choice.kind {
             return .handover(nextTitle: meeting.title, startsAt: meeting.event?.start)
+        }
+        if case .upcoming = choice.kind {
+            guard let start = meeting.event?.start else { return nil }
+            // Whole minutes, rounded up: "10분 뒤" until the clock reaches the start, then "곧 시작해요".
+            let minutes = max(0, Int((start.timeIntervalSince(now) / 60).rounded(.up)))
+            return .upcoming(minutes: minutes, startsAt: start, hasBriefing: meeting.briefingItemId != nil)
         }
         switch meeting.status {
         case .recording:
@@ -125,6 +189,10 @@ enum PickyMeetingPresentationBuilder {
         case .planned:
             return nil
         }
+    }
+
+    static func dockPhase(for call: PickyDetectedCall) -> PickyHUDDockMeetingPhase {
+        .detectedCall(appName: call.appName)
     }
 
     /// A failed meeting that has a transcript is summarized again; one without is transcribed again.
@@ -170,8 +238,14 @@ enum PickyMeetingPresentationBuilder {
             guard let live, !isUnavailable(live.health) else {
                 return make(.liveUnavailable(isPaused: isPaused, health: cardHealth(live?.health)))
             }
+            // The promises the Host found sit under their nearest line; those whose line scrolled off the card are listed apart.
+            let placement = PickyMeetingCandidatePlacement.place(
+                meeting.liveCandidates ?? [], lines: live.lines, visibleLineLimit: PickyMeetingCardPolicy.visibleLiveLineLimit
+            )
             return make(.live(PickyMeetingCardLive(
-                lines: live.lines.map(cardLine), isPaused: isPaused, health: cardHealth(live.health), showsConsentNotice: showsConsentNotice
+                lines: live.lines.map { cardLine($0, candidates: placement.byLineID[$0.id] ?? []) },
+                isPaused: isPaused, health: cardHealth(live.health), showsConsentNotice: showsConsentNotice,
+                strayCandidates: placement.stray
             )))
         case .transcribing, .waitingApp, .summarizing:
             let minutes = (meeting.durationMs ?? 0) / 60_000
@@ -211,11 +285,11 @@ enum PickyMeetingPresentationBuilder {
         }
     }
 
-    private static func cardLine(_ line: PickyMeetingLiveLine) -> PickyMeetingCardLine {
+    private static func cardLine(_ line: PickyMeetingLiveLine, candidates: [String]) -> PickyMeetingCardLine {
         PickyMeetingCardLine(
             id: String(line.id),
             speaker: line.speaker.map { $0 == .me ? PickyMeetingCardSpeaker.me : .them },
-            text: line.text, isFinal: line.isFinal, actionCandidate: nil
+            text: line.text, isFinal: line.isFinal, actionCandidates: candidates
         )
     }
 

@@ -33,6 +33,8 @@ struct PickyHubInboxDetail: View {
     /// The name the write-back field speaks to.
     let continueTarget: String
     let canOpenSource: Bool
+    /// What a meeting's post adds: its live action list and, for a briefing, the auto-record switch. Nil for any other post.
+    let meetingPost: PickyHubInboxMeetingPost?
     @Binding var draft: String
     let isSending: Bool
     let sendFailed: Bool
@@ -78,6 +80,9 @@ struct PickyHubInboxDetail: View {
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: PickyHubTheme.Spacing.related, alignment: .leading)], alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
                                 ForEach(content.attachments) { PickyHubInboxAttachmentChip(attachment: $0) }
                             }
+                        }
+                        if let meetingPost, meetingPost.showsActions {
+                            PickyHubInboxMeetingActionsSection(post: meetingPost, isCompact: isCompact)
                         }
                     } else {
                         ProgressView().controlSize(.small)
@@ -198,11 +203,12 @@ struct PickyHubInboxDetail: View {
             }
         } else if isCompact {
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-                HStack(spacing: PickyHubTheme.Spacing.related) { stateButton; remindButton }
+                HStack(spacing: PickyHubTheme.Spacing.related) { autoRecordButton; stateButton; remindButton }
                 HStack(spacing: PickyHubTheme.Spacing.related) { openButton; Spacer(minLength: 0); linkButton; deleteButton }
             }
         } else {
             HStack(spacing: PickyHubTheme.Spacing.related) {
+                autoRecordButton
                 stateButton
                 remindButton
                 openButton
@@ -213,18 +219,32 @@ struct PickyHubInboxDetail: View {
         }
     }
 
-    /// The main button while the item still needs handling; a quiet way back once it is handled.
+    /// A briefing's own main button: record the meeting by itself when it starts, or (switched on) turn that off again.
+    @ViewBuilder private var autoRecordButton: some View {
+        if let meetingPost, meetingPost.offersAutoRecord, item.state != .done {
+            if meetingPost.autoRecord {
+                PickyHubButton(title: "hub.inbox.meeting.autoRecord.on", role: .secondary, systemImage: "checkmark.circle.fill") { meetingPost.setAutoRecord(false) }.fixedSize()
+            } else {
+                PickyHubButton(title: "hub.inbox.meeting.autoRecord", role: .primary, systemImage: "mic") { meetingPost.setAutoRecord(true) }.fixedSize()
+            }
+        }
+    }
+
+    /// The main button while the item still needs handling; a quiet way back once it is handled. A briefing that offers
+    /// auto-record gives its main button to that.
     @ViewBuilder private var stateButton: some View {
         if item.state == .done {
             PickyHubButton(title: "hub.inbox.action.backToRemaining", role: .secondary, systemImage: "arrow.uturn.backward", action: actions.markPending).fixedSize()
         } else {
-            PickyHubButton(title: "hub.inbox.action.done", role: .primary, systemImage: "checkmark", action: actions.markDone).fixedSize()
+            let offersAutoRecord = meetingPost?.offersAutoRecord == true
+            PickyHubButton(title: "hub.inbox.action.done", role: offersAutoRecord ? .secondary : .primary, systemImage: "checkmark", action: actions.markDone).fixedSize()
         }
     }
 
-    /// Puts a delivered item back on the schedule, for example when the release it waits for slipped.
+    /// Puts a delivered item back on the schedule, for example when the release it waits for slipped. A briefing is about one
+    /// moment, so it has no reminder.
     @ViewBuilder private var remindButton: some View {
-        if item.state != .done {
+        if item.state != .done, meetingPost?.kind != .briefing {
             PickyHubButton(title: "hub.inbox.action.remind", role: .secondary, systemImage: "clock.arrow.circlepath") { isRemindPresented = true }
                 .fixedSize()
                 .pickyInstantPopover(isPresented: $isRemindPresented, arrowEdge: .top) {

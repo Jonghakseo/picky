@@ -70,6 +70,9 @@ struct PickyMeetingHUDRenderGalleryTests {
         ("ready", .ready(actionCount: 4)),
         ("failed-summarize", .failed(retry: .summarize)),
         ("failed-transcribe", .failed(retry: .transcribe)),
+        ("upcoming-briefing", .upcoming(minutes: 10, startsAt: Date(timeIntervalSince1970: 1_777_777_800), hasBriefing: true)),
+        ("upcoming", .upcoming(minutes: 3, startsAt: Date(timeIntervalSince1970: 1_777_777_800), hasBriefing: false)),
+        ("detected-call", .detectedCall(appName: "Zoom")),
     ]
 
     private func dockStrip(metrics: PickyHUDDockMetrics, hover: Bool) -> some View {
@@ -86,7 +89,7 @@ struct PickyMeetingHUDRenderGalleryTests {
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(DS.Colors.borderSubtle, lineWidth: 1))
     }
 
-    private func live(health: PickyMeetingCardHealth = .listening, paused: Bool = false, consent: Bool = true) -> PickyMeetingCardPhase {
+    private func live(health: PickyMeetingCardHealth = .listening, paused: Bool = false, consent: Bool = true, strayCandidates: [String] = []) -> PickyMeetingCardPhase {
         let lines: [(String, PickyMeetingCardSpeaker, String, Bool, String?)] = [
             ("1", .them, "가격표는 언제쯤 받아 볼 수 있을까요?", true, nil),
             ("2", .me, "가격표는 제가 오늘 오후까지 메일로 보내드릴게요.", true, "마야 님에게 가격표 메일"),
@@ -96,7 +99,7 @@ struct PickyMeetingHUDRenderGalleryTests {
         ]
         return .live(PickyMeetingCardLive(
             lines: lines.map { PickyMeetingCardLine(id: $0.0, speaker: $0.1, text: $0.2, isFinal: $0.3, actionCandidate: $0.4) },
-            isPaused: paused, health: health, showsConsentNotice: consent))
+            isPaused: paused, health: health, showsConsentNotice: consent, strayCandidates: strayCandidates))
     }
 
     private func card(_ phase: PickyMeetingCardPhase) -> PickyMeetingCardView {
@@ -227,6 +230,7 @@ struct PickyMeetingHUDRenderGalleryTests {
             AnyView(rail(side: .bottom, preset: .large, phase: .recording(elapsed: 1421, lastWords: "가격표에는 20% 기준으로"), hover: false))
         })
         scenes.append(Scene(id: "card-live") { AnyView(card(live())) })
+        scenes.append(Scene(id: "card-live-stray") { AnyView(card(live(consent: false, strayCandidates: ["견적서 다시 보내기", "다음 주 화요일까지 일정 공유"]))) })
         scenes.append(Scene(id: "card-live-warning") { AnyView(card(live(health: .stalled, paused: false, consent: false))) })
         scenes.append(Scene(id: "card-live-unavailable") { AnyView(card(.liveUnavailable(isPaused: false, health: .listening))) })
         scenes.append(Scene(id: "card-summarizing") {

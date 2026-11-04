@@ -449,6 +449,7 @@ struct CompanionPanelSettingsView: View {
 
             if let meetings {
                 PickyHubMeetingTranscriberSettingsCard(store: meetings)
+                PickyHubMeetingAutomationSettingsCard(store: meetings)
             }
 
             PickyHubSettingsCard("settings.voice.card.tts") {

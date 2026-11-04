@@ -214,6 +214,12 @@ nonisolated struct PickyMeetingSummary: Codable, Equatable, Identifiable, Sendab
     let actionCounts: PickyMeetingActionCounts
     /// The summary post in the mailbox, once posted.
     let notesItemId: String?
+    /// A planned meeting records on its own when it starts (the briefing's "시작하면 바로 기록하기"). Absent from older Hosts.
+    let autoRecord: Bool?
+    /// The briefing post (scheduled or arrived) for a planned meeting.
+    let briefingItemId: String?
+    /// While recording: promises the live transcript suggests so far, newest last. Absent from older Hosts.
+    let liveCandidates: [PickyMeetingLiveCandidate]?
     let bytes: Int
     let createdAt: Date
     let updatedAt: Date
@@ -235,6 +241,9 @@ nonisolated struct PickyMeetingSummary: Codable, Equatable, Identifiable, Sendab
         textOnly: Bool? = nil,
         actionCounts: PickyMeetingActionCounts = PickyMeetingActionCounts(),
         notesItemId: String? = nil,
+        autoRecord: Bool? = nil,
+        briefingItemId: String? = nil,
+        liveCandidates: [PickyMeetingLiveCandidate]? = nil,
         bytes: Int = 0,
         createdAt: Date,
         updatedAt: Date? = nil
@@ -255,6 +264,9 @@ nonisolated struct PickyMeetingSummary: Codable, Equatable, Identifiable, Sendab
         self.textOnly = textOnly
         self.actionCounts = actionCounts
         self.notesItemId = notesItemId
+        self.autoRecord = autoRecord
+        self.briefingItemId = briefingItemId
+        self.liveCandidates = liveCandidates
         self.bytes = bytes
         self.createdAt = createdAt
         self.updatedAt = updatedAt ?? createdAt
@@ -262,6 +274,19 @@ nonisolated struct PickyMeetingSummary: Codable, Equatable, Identifiable, Sendab
 
     /// A transcript imported as text: no audio to play, and nothing to transcribe again.
     var isTextOnly: Bool { textOnly == true }
+
+    var recordsAutomatically: Bool { autoRecord == true }
+}
+
+/// A promise the live transcript suggests, `atMs` into the recording. The Host keeps at most 20 and clears them once the notes exist.
+nonisolated struct PickyMeetingLiveCandidate: Codable, Equatable, Hashable, Sendable {
+    let atMs: Int
+    let title: String
+
+    init(atMs: Int, title: String) {
+        self.atMs = atMs
+        self.title = title
+    }
 }
 
 nonisolated struct PickyMeetingNotes: Codable, Equatable, Sendable {
@@ -388,8 +413,78 @@ nonisolated struct PickyMeetingSearchHit: Decodable, Equatable, Identifiable, Se
 nonisolated struct PickyMeetingSettings: Codable, Equatable, Sendable {
     /// Final transcription. The live view during recording is always Apple.
     let transcriber: String
+    /// Read upcoming events from the connected Google Calendar into planned meetings.
+    let calendarSync: Bool
+    /// Write a briefing post before planned meetings that have attendees.
+    let briefings: Bool
+    /// How long before the start the briefing arrives, and the upcoming row shows.
+    let briefingLeadMinutes: Int
+    /// The app asks "기록할까요?" when a call app starts using the microphone. Kept by the Host, acted on by the app.
+    let detectCalls: Bool
+    /// While recording, look for promises in the live transcript about every two minutes.
+    let liveCandidates: Bool
 
-    init(transcriber: String) { self.transcriber = transcriber }
+    static let defaultBriefingLeadMinutes = 10
+
+    init(
+        transcriber: String,
+        calendarSync: Bool = true,
+        briefings: Bool = true,
+        briefingLeadMinutes: Int = PickyMeetingSettings.defaultBriefingLeadMinutes,
+        detectCalls: Bool = true,
+        liveCandidates: Bool = true
+    ) {
+        self.transcriber = transcriber
+        self.calendarSync = calendarSync
+        self.briefings = briefings
+        self.briefingLeadMinutes = briefingLeadMinutes
+        self.detectCalls = detectCalls
+        self.liveCandidates = liveCandidates
+    }
+
+    private enum CodingKeys: String, CodingKey { case transcriber, calendarSync, briefings, briefingLeadMinutes, detectCalls, liveCandidates }
+
+    /// A Host from before step 2 sends only the transcriber; the rest read as the Host's defaults.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        transcriber = try container.decode(String.self, forKey: .transcriber)
+        calendarSync = try container.decodeIfPresent(Bool.self, forKey: .calendarSync) ?? true
+        briefings = try container.decodeIfPresent(Bool.self, forKey: .briefings) ?? true
+        briefingLeadMinutes = try container.decodeIfPresent(Int.self, forKey: .briefingLeadMinutes) ?? Self.defaultBriefingLeadMinutes
+        detectCalls = try container.decodeIfPresent(Bool.self, forKey: .detectCalls) ?? true
+        liveCandidates = try container.decodeIfPresent(Bool.self, forKey: .liveCandidates) ?? true
+    }
+}
+
+/// The settings a change names; nil leaves a value alone. One `setMeetingSettings` carries any of them.
+nonisolated struct PickyMeetingSettingsChange: Equatable, Sendable {
+    var transcriber: String?
+    var calendarSync: Bool?
+    var briefings: Bool?
+    var briefingLeadMinutes: Int?
+    var detectCalls: Bool?
+    var liveCandidates: Bool?
+
+    init(transcriber: String? = nil, calendarSync: Bool? = nil, briefings: Bool? = nil, briefingLeadMinutes: Int? = nil, detectCalls: Bool? = nil, liveCandidates: Bool? = nil) {
+        self.transcriber = transcriber
+        self.calendarSync = calendarSync
+        self.briefings = briefings
+        self.briefingLeadMinutes = briefingLeadMinutes
+        self.detectCalls = detectCalls
+        self.liveCandidates = liveCandidates
+    }
+
+    /// `settings` with this change applied.
+    func applied(to settings: PickyMeetingSettings) -> PickyMeetingSettings {
+        PickyMeetingSettings(
+            transcriber: transcriber ?? settings.transcriber,
+            calendarSync: calendarSync ?? settings.calendarSync,
+            briefings: briefings ?? settings.briefings,
+            briefingLeadMinutes: briefingLeadMinutes ?? settings.briefingLeadMinutes,
+            detectCalls: detectCalls ?? settings.detectCalls,
+            liveCandidates: liveCandidates ?? settings.liveCandidates
+        )
+    }
 }
 
 // MARK: - Events
@@ -775,8 +870,38 @@ extension PickyCommandEnvelope {
     }
 
     static func setMeetingSettings(transcriber: String?, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        setMeetingSettings(PickyMeetingSettingsChange(transcriber: transcriber), id: id)
+    }
+
+    static func setMeetingSettings(_ change: PickyMeetingSettingsChange, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
         var command = meetingCommand(.setMeetingSettings, id: id)
-        command.transcriber = transcriber
+        command.transcriber = change.transcriber
+        command.calendarSync = change.calendarSync
+        command.briefings = change.briefings
+        command.briefingLeadMinutes = change.briefingLeadMinutes
+        command.detectCalls = change.detectCalls
+        command.liveCandidates = change.liveCandidates
+        return command
+    }
+
+    // Step 2: planned meetings from the calendar, briefings, auto-record.
+
+    /// Reads the calendar now instead of waiting for the next sync.
+    static func syncMeetingCalendar(id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        meetingCommand(.syncMeetingCalendar, id: id)
+    }
+
+    /// Writes (or rewrites) a planned meeting's briefing. Without `deliverAt` it arrives `briefingLeadMinutes` before the start.
+    static func writeMeetingBriefing(_ meetingId: String, deliverAt: Date? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.writeMeetingBriefing, meetingId: meetingId, id: id)
+        command.deliverAt = deliverAt.map { ISO8601DateFormatter().string(from: $0) }
+        return command
+    }
+
+    /// Records a planned meeting on its own when it starts.
+    static func setMeetingAutoRecord(_ meetingId: String, on: Bool, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.setMeetingAutoRecord, meetingId: meetingId, id: id)
+        command.on = on
         return command
     }
 
@@ -822,6 +947,14 @@ extension PickyCommandEnvelope {
         return command
     }
 
+    /// About every two minutes while recording (when `liveCandidates` is on): the final live lines since the last report.
+    static func reportMeetingLiveText(_ meetingId: String, generation: Int, lines: [PickyMeetingLiveTextLine], id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.reportMeetingLiveText, meetingId: meetingId, id: id)
+        command.generation = generation
+        command.lines = .meetingLive(lines)
+        return command
+    }
+
     /// `retryAt`: Groq's share is used up; the Host shows `wait.groqBudget` and asks again at this time.
     static func failMeetingTranscript(_ meetingId: String, generation: Int, runId: String, error: String, retryAt: Date? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
         var command = meetingCommand(.failMeetingTranscript, meetingId: meetingId, id: id)
@@ -830,6 +963,43 @@ extension PickyCommandEnvelope {
         command.error = error
         command.retryAt = retryAt
         return command
+    }
+}
+
+/// One final line of the live transcript, as `reportMeetingLiveText` carries it.
+nonisolated struct PickyMeetingLiveTextLine: Codable, Equatable, Sendable {
+    /// Where in the recording the line was said, in milliseconds.
+    let atMs: Int
+    let speaker: PickyMeetingSpeaker?
+    let text: String
+
+    init(atMs: Int, speaker: PickyMeetingSpeaker? = nil, text: String) {
+        self.atMs = atMs
+        self.speaker = speaker
+        self.text = text
+    }
+}
+
+/// The `lines` of a command: plain text lines (autocomplete) or the live transcript lines a meeting worker reports.
+nonisolated enum PickyCommandLines: Codable, Equatable, Sendable {
+    case text([String])
+    case meetingLive([PickyMeetingLiveTextLine])
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .text(let lines): try container.encode(lines)
+        case .meetingLive(let lines): try container.encode(lines)
+        }
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let text = try? container.decode([String].self) {
+            self = .text(text)
+        } else {
+            self = .meetingLive(try container.decode([PickyMeetingLiveTextLine].self))
+        }
     }
 }
 

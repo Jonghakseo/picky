@@ -21,6 +21,8 @@ final class PickyMeetingHUDController {
         var focusPickle: (String) -> Void
         /// Opens the Hub's meeting page with the meeting selected.
         var openMeetingPage: (String) -> Void
+        /// Opens the mailbox with this item selected: the upcoming row's "브리핑".
+        var openInboxItem: (String) -> Void = { _ in }
         var copyToPasteboard: (String) -> Void
         /// A command the user gave failed; say so outside the card.
         var reportProblem: (String) -> Void
@@ -34,6 +36,8 @@ final class PickyMeetingHUDController {
     private let dockState: PickyHUDDockMeetingState
     private let cardPanel: PickyMeetingCardPanelController
     private let handoffWindow: PickyMeetingHandoffWindowController
+    private let callDetector: PickyMeetingCallDetector?
+    private let consentNotices: PickyMeetingConsentNoticeStore
     private let environment: Environment
     private var cancellables: Set<AnyCancellable> = []
 
@@ -41,7 +45,9 @@ final class PickyMeetingHUDController {
     private var observed: Set<String> = []
     private var dismissed: Set<String> = []
     private var handoverDeclined: Set<String> = []
-    private var consentDismissed: Set<String> = []
+    /// Planned meetings whose "곧 시작" row the user closed, and calls the user said no to ("괜찮아요"), by call id.
+    private var upcomingDismissed: Set<String> = []
+    private var dismissedCalls: Set<String> = []
     private var openCardMeetingID: String?
     private var detailRequests: [String: Date] = [:]
     private var lastDockKey: DockKey?
@@ -60,6 +66,8 @@ final class PickyMeetingHUDController {
         dockState: PickyHUDDockMeetingState,
         cardPanel: PickyMeetingCardPanelController,
         handoffWindow: PickyMeetingHandoffWindowController,
+        callDetector: PickyMeetingCallDetector? = nil,
+        consentNotices: PickyMeetingConsentNoticeStore? = nil,
         environment: Environment
     ) {
         self.store = store
@@ -67,6 +75,8 @@ final class PickyMeetingHUDController {
         self.dockState = dockState
         self.cardPanel = cardPanel
         self.handoffWindow = handoffWindow
+        self.callDetector = callDetector
+        self.consentNotices = consentNotices ?? PickyMeetingConsentNoticeStore(fileURL: PickyMeetingConsentNoticeStore.defaultFileURL())
         self.environment = environment
         cardPanel.onClose = { [weak self] in self?.closeCard() }
         cardPanel.model.callbacks = cardCallbacks()
@@ -85,14 +95,25 @@ final class PickyMeetingHUDController {
             live.$lines.map { _ in }.eraseToAnyPublisher(),
             live.$health.map { _ in }.eraseToAnyPublisher(),
             live.$elapsed.map { _ in }.eraseToAnyPublisher(),
+            // The settings say whether to listen for calls and how early the upcoming row shows.
+            store.$settings.map { _ in }.eraseToAnyPublisher(),
             // A planned meeting's time comes without any event, so the handover check also runs on a slow clock.
             Timer.publish(every: 20, on: .main, in: .common).autoconnect().map { _ in }.eraseToAnyPublisher(),
         ]
+        if let callDetector { triggersFromDetector(callDetector) }
         // `@Published` emits before it stores; hop to the next turn so `refresh` reads the new values.
         Publishers.MergeMany(triggers)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.refresh() }
             .store(in: &cancellables)
+    }
+
+    private var detectorCancellable: AnyCancellable?
+
+    private func triggersFromDetector(_ detector: PickyMeetingCallDetector) {
+        detectorCancellable = detector.$call
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.refresh() }
     }
 
     /// Re-derives everything the HUD shows. Cheap and idempotent: each target only changes when its value does.
@@ -103,6 +124,8 @@ final class PickyMeetingHUDController {
             observed.insert(meeting.id)
         }
         let recording = meetings.first { $0.status == .recording || $0.status == .paused }
+        // Listening for calls waits for the Host's settings: before them nothing says whether the user turned it off.
+        callDetector?.setEnabled(store.settings?.detectCalls == true)
         refreshDock(meetings: meetings, now: now)
         refreshNewMenu(recording: recording)
         refreshCard(meetings: meetings, now: now)
@@ -117,30 +140,89 @@ final class PickyMeetingHUDController {
     // MARK: - Dock row
 
     private func refreshDock(meetings: [PickyMeetingSummary], now: Date) {
-        guard let choice = PickyMeetingPresentationBuilder.dockChoice(
-            meetings: meetings, observed: observed, dismissed: dismissed, handoverDeclined: handoverDeclined, now: now
-        ), let phase = PickyMeetingPresentationBuilder.dockPhase(for: choice, live: liveSnapshot(for: choice.meeting.id), now: now) else {
-            if dockState.presentation != nil { dockState.presentation = nil }
-            lastDockKey = nil
+        let lead = TimeInterval((store.settings?.briefingLeadMinutes ?? PickyMeetingSettings.defaultBriefingLeadMinutes) * 60)
+        guard let row = PickyMeetingPresentationBuilder.dockRow(
+            meetings: meetings, observed: observed, dismissed: dismissed, handoverDeclined: handoverDeclined,
+            upcomingDismissed: upcomingDismissed, upcomingLead: lead,
+            detectedCall: callDetector?.call, dismissedCalls: dismissedCalls, now: now
+        ) else {
+            clearDock()
             return
         }
-        let key = DockKey(meetingID: choice.meeting.id, title: choice.meeting.title, phase: phase)
+        switch row {
+        case .meeting(let choice):
+            guard let phase = PickyMeetingPresentationBuilder.dockPhase(for: choice, live: liveSnapshot(for: choice.meeting.id), now: now) else {
+                clearDock()
+                return
+            }
+            presentDock(meetingID: choice.meeting.id, title: choice.meeting.title, phase: phase) { [self] in
+                meetingPresentation(choice, phase: phase)
+            }
+        case .detectedCall(let call):
+            presentDock(meetingID: "call:\(call.id)", title: call.appName, phase: PickyMeetingPresentationBuilder.dockPhase(for: call)) { [self] in
+                callPresentation(call)
+            }
+        }
+    }
+
+    private func clearDock() {
+        if dockState.presentation != nil { dockState.presentation = nil }
+        lastDockKey = nil
+    }
+
+    /// Writes the row only when what it shows changed; `make` builds the row with its buttons.
+    private func presentDock(meetingID: String, title: String, phase: PickyHUDDockMeetingPhase, make: () -> PickyHUDDockMeetingPresentation) {
+        let key = DockKey(meetingID: meetingID, title: title, phase: phase)
         guard key != lastDockKey else { return }
         lastDockKey = key
+        dockState.presentation = make()
+    }
+
+    private func meetingPresentation(_ choice: PickyMeetingPresentationBuilder.DockChoice, phase: PickyHUDDockMeetingPhase) -> PickyHUDDockMeetingPresentation {
         let id = choice.meeting.id
         let status = choice.meeting.status
-        dockState.presentation = PickyHUDDockMeetingPresentation(
+        let briefingItemID = choice.meeting.briefingItemId
+        return PickyHUDDockMeetingPresentation(
             meetingID: id, title: choice.meeting.title, phase: phase,
             // A failed meeting has no card (nothing to read yet): its row opens the Hub's page, where the failure is explained.
+            // So does a meeting that has not started: there is nothing to see on a card yet.
             onOpen: { [weak self] in
-                if status == .failed { self?.environment.openMeetingPage(id) } else { self?.toggleCard(id) }
+                if status == .failed || status == .planned { self?.environment.openMeetingPage(id) } else { self?.toggleCard(id) }
             },
             onStop: { [weak self] in self?.stop(id) },
-            onDismiss: { [weak self] in self?.dismiss(id, status: status) },
+            onDismiss: { [weak self] in
+                if status == .planned { self?.dismissUpcoming(id) } else { self?.dismiss(id, status: status) }
+            },
             onContinue: { [weak self] in self?.declineHandover(id) },
             onSwitch: { [weak self] in self?.switchRecording(to: id) },
-            onRetry: { [weak self] in self?.retry(id) }
+            onRetry: { [weak self] in self?.retry(id) },
+            onStart: { [weak self] in self?.startPlanned(id) },
+            onBriefing: { [weak self] in
+                guard let briefingItemID else { return }
+                self?.environment.openInboxItem(briefingItemID)
+            }
         )
+    }
+
+    private func callPresentation(_ call: PickyDetectedCall) -> PickyHUDDockMeetingPresentation {
+        PickyHUDDockMeetingPresentation(
+            meetingID: "call:\(call.id)", title: call.appName, phase: PickyMeetingPresentationBuilder.dockPhase(for: call),
+            onDismiss: { [weak self] in self?.dismissCall(call) },
+            onStart: { [weak self] in self?.startRecording(call: call) }
+        )
+    }
+
+    private func dismissUpcoming(_ id: String) {
+        upcomingDismissed.insert(id)
+        lastDockKey = nil
+        refresh()
+    }
+
+    /// "괜찮아요": this call is not asked about again; a later call of the same app is a new one.
+    private func dismissCall(_ call: PickyDetectedCall) {
+        dismissedCalls.insert(call.id)
+        lastDockKey = nil
+        refresh()
     }
 
     private func dismiss(_ id: String, status: PickyMeetingStatus) {
@@ -210,7 +292,7 @@ final class PickyMeetingHUDController {
         let presentation = PickyMeetingPresentationBuilder.card(
             for: meeting, detail: store.details[id], live: liveSnapshot(for: id),
             groqFinishedMilliseconds: coordinator.groqFinishedMilliseconds[id],
-            showsConsentNotice: meeting.status == .recording && !consentDismissed.contains(id),
+            showsConsentNotice: meeting.status == .recording && !consentNotices.isDismissed(id),
             pickleTitle: environment.pickleTitle, now: now
         )
         guard let presentation else {
@@ -245,7 +327,7 @@ final class PickyMeetingHUDController {
         callbacks.onCopyConsentNotice = { [weak self] in self?.environment.copyToPasteboard(L10n.t("meeting.card.consent.message")) }
         callbacks.onDismissConsentNotice = { [weak self] in
             guard let id = self?.openCardMeetingID else { return }
-            self?.consentDismissed.insert(id)
+            self?.consentNotices.dismiss(id)
             self?.lastCard = nil
             self?.refresh()
         }
@@ -280,6 +362,23 @@ final class PickyMeetingHUDController {
     func startRecording() {
         run { [weak self] store in
             let meeting = try await store.startRecording()
+            self?.openCard(meeting.id)
+        }
+    }
+
+    /// "기록 시작" on the upcoming row: records the planned meeting itself, so its notes and actions land on it.
+    private func startPlanned(_ plannedID: String) {
+        run { [weak self] store in
+            let meeting = try await store.startRecording(meetingID: plannedID)
+            self?.openCard(meeting.id)
+        }
+    }
+
+    /// "기록 시작" on a detected call: a new meeting titled after the app, with no event.
+    private func startRecording(call: PickyDetectedCall) {
+        let title = PickyMeetingCopy("meeting.dock.detected.title", .string(call.appName)).text
+        run { [weak self] store in
+            let meeting = try await store.startRecording(title: title)
             self?.openCard(meeting.id)
         }
     }

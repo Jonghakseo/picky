@@ -62,13 +62,18 @@ struct PickyMeetingCoordinatorTests {
     }
 
     private func makeRig(
-        transcriber: @escaping @Sendable (PickyMeetingTranscriptionJob) async throws -> PickyMeetingTranscriptionOutput = { _ in throw PickyMeetingTranscriptionError.failed("unused") }
+        transcriber: @escaping @Sendable (PickyMeetingTranscriptionJob) async throws -> PickyMeetingTranscriptionOutput = { _ in throw PickyMeetingTranscriptionError.failed("unused") },
+        now: @escaping () -> Date = { Date() },
+        liveTextCheckInterval: Duration = .seconds(20)
     ) -> Rig {
         let sent = Sent()
         let store = PickyMeetingStore(environment: .init(send: { sent.commands.append($0) }, log: { _ in }))
         let capture = FakeCapture()
         let progress = PickyGroqProgressStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("PickyMeetingCoordinatorTests-\(UUID().uuidString)"))
-        let coordinator = PickyMeetingCoordinator(store: store, capture: capture, transcriber: FakeTranscriber(handler: transcriber), groqProgress: progress)
+        let coordinator = PickyMeetingCoordinator(
+            store: store, capture: capture, transcriber: FakeTranscriber(handler: transcriber), groqProgress: progress,
+            now: now, liveTextCheckInterval: liveTextCheckInterval
+        )
         return Rig(store: store, sent: sent, capture: capture, coordinator: coordinator, progress: progress)
     }
 
@@ -87,6 +92,67 @@ struct PickyMeetingCoordinatorTests {
     }
 
     private struct WaitFailure: Error { let count: Int }
+
+    // MARK: - Live text for the Host's candidate finder
+
+    private final class TestClock {
+        var date = Date(timeIntervalSince1970: 5_000)
+    }
+
+    private func settingsSnapshot(liveCandidates: Bool) -> PickyMeetingsSnapshot {
+        PickyMeetingsSnapshot(revision: 1, meetings: [], settings: PickyMeetingSettings(transcriber: "apple", liveCandidates: liveCandidates))
+    }
+
+    @Test func whileRecordingTheFinalLiveLinesGoToTheHostAboutEveryTwoMinutes() async throws {
+        let clock = TestClock()
+        let rig = makeRig(now: { clock.date }, liveTextCheckInterval: .milliseconds(10))
+        rig.store.apply(settingsSnapshot(liveCandidates: true))
+        rig.coordinator.meetingCaptureRequested(capture("a", 7, .start))
+        _ = try await waitForReports(rig, 1)
+
+        rig.capture.live.updateElapsed(61, now: 61)
+        rig.capture.live.apply(text: "가격표는 제가 보낼게요", isFinal: true, speaker: .me, now: 61)
+        // Less than two minutes in: nothing goes out yet.
+        try await Task.sleep(for: .milliseconds(80))
+        #expect(rig.sent.commands.map(\.type) == [.reportMeetingCapture])
+
+        clock.date.addTimeInterval(125)
+        let commands = try await waitForReports(rig, 2)
+        let report = commands[1]
+        #expect(report.type == .reportMeetingLiveText && report.meetingId == "a" && report.generation == 7)
+        #expect(report.lines == .meetingLive([PickyMeetingLiveTextLine(atMs: 61_000, speaker: .me, text: "가격표는 제가 보낼게요")]))
+
+        // The same line is not sent twice.
+        clock.date.addTimeInterval(125)
+        try await Task.sleep(for: .milliseconds(80))
+        #expect(rig.sent.commands.count == 2)
+    }
+
+    @Test func withCandidatesTurnedOffNothingIsReportedAndNothingWaitsForTheHost() async throws {
+        let clock = TestClock()
+        let rig = makeRig(now: { clock.date }, liveTextCheckInterval: .milliseconds(10))
+        rig.store.apply(settingsSnapshot(liveCandidates: false))
+        rig.coordinator.meetingCaptureRequested(capture("a", 1, .start))
+        _ = try await waitForReports(rig, 1)
+        rig.capture.live.apply(text: "약속", isFinal: true, speaker: .them, now: 10)
+        clock.date.addTimeInterval(300)
+        try await Task.sleep(for: .milliseconds(120))
+        #expect(rig.sent.commands.map(\.type) == [.reportMeetingCapture])
+    }
+
+    @Test func endingTheRecordingStopsTheLiveReports() async throws {
+        let clock = TestClock()
+        let rig = makeRig(now: { clock.date }, liveTextCheckInterval: .milliseconds(10))
+        rig.store.apply(settingsSnapshot(liveCandidates: true))
+        rig.coordinator.meetingCaptureRequested(capture("a", 1, .start))
+        _ = try await waitForReports(rig, 1)
+        rig.coordinator.meetingCaptureRequested(capture("a", 1, .stop))
+        _ = try await waitForReports(rig, 2)
+        rig.capture.live.apply(text: "끝난 뒤의 말", isFinal: true, speaker: .them, now: 10)
+        clock.date.addTimeInterval(300)
+        try await Task.sleep(for: .milliseconds(120))
+        #expect(rig.sent.commands.map(\.type) == [.reportMeetingCapture, .reportMeetingCapture])
+    }
 
     // MARK: - Recording
 

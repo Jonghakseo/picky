@@ -205,10 +205,10 @@ private final class ReminderTicks: @unchecked Sendable {
 struct PickyHUDDockPreviewTargetPolicyTests {
     @Test func anAlarmOwnsTheNameRowUntilAnotherCellIsHovered() {
         let resolve = PickyHUDDockPreviewTargetPolicy.resolve
-        #expect(resolve(false, true, false, "s1", .session("s2")) == .alarm)
-        #expect(resolve(true, true, false, "s1", .session("s2")) == .session("s2"))
-        #expect(resolve(true, true, false, nil, nil) == .alarm)
-        #expect(resolve(false, false, false, "s1", nil) == .session("s1"))
-        #expect(resolve(true, false, false, nil, nil) == .newPickle)
+        #expect(resolve(false, true, false, false, "s1", .session("s2")) == .alarm)
+        #expect(resolve(true, true, false, false, "s1", .session("s2")) == .session("s2"))
+        #expect(resolve(true, true, false, false, nil, nil) == .alarm)
+        #expect(resolve(false, false, false, false, "s1", nil) == .session("s1"))
+        #expect(resolve(true, false, false, false, nil, nil) == .newPickle)
     }
 }

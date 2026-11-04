@@ -205,6 +205,19 @@ struct PickyMeetingProtocolTests {
         #expect(recovery.meetings == [PickyMeetingRecoveryItem(meetingId: "meeting-recording-1", generation: 3, folder: capture.folder)])
     }
 
+    @Test func aTranscriptionCancelledEventNamesTheRunOrEveryRunOfTheMeeting() throws {
+        func decode(_ extra: String) throws -> PickyMeetingEvent {
+            let json = """
+            {"id":"e1","protocolVersion":"2026-08-25","timestamp":"2026-11-05T01:30:00.000Z","type":"meetingTranscriptionCancelled","meetingId":"m1"\(extra)}
+            """
+            let envelope = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: Data(json.utf8))
+            guard case .meeting(let event) = envelope.event else { throw Failure.notAMeetingEvent("cancelled") }
+            return event
+        }
+        #expect(try decode(#","runId":"run-1""#) == .transcriptionCancelled(PickyMeetingTranscriptionCancelRequest(meetingId: "m1", runId: "run-1")))
+        #expect(try decode("") == .transcriptionCancelled(PickyMeetingTranscriptionCancelRequest(meetingId: "m1")))
+    }
+
     @Test func anUnknownErrorCodeStaysARefusalTheAppDoesNotName() {
         let known = PickyMeetingCommandError.refused(code: "meetingRecordingBusy", message: "busy")
         #expect(known.meetingCode == .meetingRecordingBusy && known.isRecordingBusy)

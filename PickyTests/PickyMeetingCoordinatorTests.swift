@@ -149,9 +149,9 @@ struct PickyMeetingCoordinatorTests {
 
     // MARK: - Transcription
 
-    private func request(transcriber: String = PickyMeetingTranscriber.apple) -> PickyMeetingTranscriptionRequest {
+    private func request(meetingId: String = "a", runId: String = "run-1", transcriber: String = PickyMeetingTranscriber.apple) -> PickyMeetingTranscriptionRequest {
         PickyMeetingTranscriptionRequest(
-            meetingId: "a", generation: 6, runId: "run-1", transcriber: transcriber,
+            meetingId: meetingId, generation: 6, runId: runId, transcriber: transcriber,
             audio: [PickyMeetingAudioFile(role: .system, path: "/tmp/picky-meetings/a/audio/system.m4a", bytes: 10, durationMs: 60_000)],
             vocabulary: ["Maya"]
         )
@@ -174,6 +174,83 @@ struct PickyMeetingCoordinatorTests {
             PickyMeetingSegment(startMs: 0, endMs: 2_000, speaker: .them, text: "Hello"),
             PickyMeetingSegment(startMs: 2_000, endMs: 3_000, text: "um", suspect: true),
         ])
+    }
+
+    /// Lets a test see whether a fake transcriber started and whether its work was cancelled.
+    private nonisolated final class RunProbe: @unchecked Sendable {
+        private let lock = NSLock()
+        private var started: Set<String> = []
+        private var cancelled: Set<String> = []
+        func didStart(_ run: String) { lock.withLock { _ = started.insert(run) } }
+        func didCancel(_ run: String) { lock.withLock { _ = cancelled.insert(run) } }
+        func hasStarted(_ run: String) -> Bool { lock.withLock { started.contains(run) } }
+        func wasCancelled(_ run: String) -> Bool { lock.withLock { cancelled.contains(run) } }
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<500 where !condition() { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(condition())
+    }
+
+    @Test func aCancelledTranscriptionStopsAndNothingIsReportedForIt() async throws {
+        let probe = RunProbe()
+        let rig = makeRig(transcriber: { job in
+            probe.didStart(job.runID)
+            do { try await Task.sleep(for: .seconds(60)) } catch { probe.didCancel(job.runID); throw error }
+            return PickyMeetingTranscriptionOutput(durationMs: 1, sentSeconds: 0, segments: [])
+        })
+        rig.coordinator.meetingTranscriptionRequested(request(transcriber: PickyMeetingTranscriber.groqTurbo))
+        try await waitUntil { probe.hasStarted("run-1") }
+
+        rig.coordinator.meetingTranscriptionCancelled(PickyMeetingTranscriptionCancelRequest(meetingId: "a", runId: "run-1"))
+        try await waitUntil { probe.wasCancelled("run-1") }
+        try await Task.sleep(for: .milliseconds(50))
+        await rig.store.settleForTesting()
+
+        #expect(rig.sent.commands.isEmpty)
+    }
+
+    @Test func aCancelWithoutARunStopsEveryRunOfTheMeetingIncludingOneStillWaiting() async throws {
+        let probe = RunProbe()
+        let rig = makeRig(transcriber: { job in
+            probe.didStart(job.runID)
+            do { try await Task.sleep(for: .seconds(60)) } catch { probe.didCancel(job.runID); throw error }
+            return PickyMeetingTranscriptionOutput(durationMs: 1, sentSeconds: 0, segments: [])
+        })
+        rig.coordinator.meetingTranscriptionRequested(request(runId: "run-1"))
+        try await waitUntil { probe.hasStarted("run-1") }
+        // Different meeting, so the first run is not replaced; it waits in line behind run-1.
+        rig.coordinator.meetingTranscriptionRequested(request(meetingId: "b", runId: "run-b"))
+        // Both cancels arrive before run-1 unwinds, so run-b is stopped while it is still queued.
+        rig.coordinator.meetingTranscriptionCancelled(PickyMeetingTranscriptionCancelRequest(meetingId: "a"))
+        rig.coordinator.meetingTranscriptionCancelled(PickyMeetingTranscriptionCancelRequest(meetingId: "b"))
+        try await waitUntil { probe.wasCancelled("run-1") }
+        try await Task.sleep(for: .milliseconds(100))
+        await rig.store.settleForTesting()
+
+        #expect(!probe.hasStarted("run-b"))
+        #expect(rig.sent.commands.isEmpty)
+    }
+
+    @Test func aNewRequestForTheMeetingCancelsTheRunItReplaces() async throws {
+        let probe = RunProbe()
+        let rig = makeRig(transcriber: { job in
+            probe.didStart(job.runID)
+            if job.runID == "run-1" {
+                do { try await Task.sleep(for: .seconds(60)) } catch { probe.didCancel(job.runID); throw error }
+            }
+            return PickyMeetingTranscriptionOutput(durationMs: 5, sentSeconds: 0, segments: [])
+        })
+        rig.coordinator.meetingTranscriptionRequested(request(runId: "run-1"))
+        try await waitUntil { probe.hasStarted("run-1") }
+        rig.coordinator.meetingTranscriptionRequested(request(runId: "run-2"))
+        let reports = try await waitForReports(rig, 1)
+        try await Task.sleep(for: .milliseconds(50))
+        await rig.store.settleForTesting()
+
+        #expect(probe.wasCancelled("run-1"))
+        #expect(rig.sent.commands.count == 1)
+        #expect(reports[0].type == .submitMeetingTranscript && reports[0].runId == "run-2")
     }
 
     @Test func anExhaustedGroqShareAsksTheHostToTryAgainWhenItRenews() async throws {

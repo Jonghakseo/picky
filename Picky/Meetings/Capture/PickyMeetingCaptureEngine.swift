@@ -38,14 +38,22 @@ nonisolated final class PickyMeetingCaptureEngine: NSObject, SCStreamOutput, SCS
     private let feedsLiveView: Bool
 
     // Everything below is touched on `queue` only, apart from `stream`, `micEngine`, and `startedAt` (the owner's calls).
-    private var timeline = PickyMeetingCaptureTimeline(origin: PickyMeetingCaptureEngine.hostSeconds())
+    private var timeline = PickyMeetingCaptureTimeline(origin: PickyMeetingCaptureEngine.hostSeconds()) {
+        didSet { publishDuration() }
+    }
     private var writers: [PickyMeetingTrackRole: PickyMeetingTrackWriter] = [:]
     private var envelopes: [PickyMeetingTrackRole: PickyMeetingLevelEnvelope] = [:]
     private var mixer = PickyMeetingTrackMixer()
     private var peaks: [PickyMeetingTrackRole: Float] = [.system: PickyMeetingAudio.floorDB, .mic: PickyMeetingAudio.floorDB]
     private var lastLevelFlush: TimeInterval = 0
     private var failed = false
-    private var endedAtHost: TimeInterval?
+    private var endedAtHost: TimeInterval? {
+        didSet { publishDuration() }
+    }
+    /// What `recordedDuration` reads from any thread: a copy of the timeline that `queue` keeps current, so the main
+    /// actor never waits behind the AAC encoding and disk writes on `queue`.
+    private let durationLock = NSLock()
+    private var durationSnapshot = (timeline: PickyMeetingCaptureTimeline(origin: PickyMeetingCaptureEngine.hostSeconds()), endedAtHost: TimeInterval?.none)
     private var stream: SCStream?
     private var micEngine: AVAudioEngine?
     private var startedAt = Date()
@@ -131,10 +139,15 @@ nonisolated final class PickyMeetingCaptureEngine: NSObject, SCStreamOutput, SCS
         queue.sync { timeline.resume(at: now) }
     }
 
-    /// Recorded seconds so far, paused time not counted.
+    /// Recorded seconds so far, paused time not counted. Safe to call from any thread without waiting for `queue`.
     var recordedDuration: TimeInterval {
         let now = Self.hostSeconds()
-        return queue.sync { timeline.recordedDuration(at: endedAtHost ?? now) }
+        let snapshot = durationLock.withLock { durationSnapshot }
+        return snapshot.timeline.recordedDuration(at: snapshot.endedAtHost ?? now)
+    }
+
+    private func publishDuration() {
+        durationLock.withLock { durationSnapshot = (timeline, endedAtHost) }
     }
 
     /// Loudness of each track between two recording positions (seconds), for naming the speaker of a live line.

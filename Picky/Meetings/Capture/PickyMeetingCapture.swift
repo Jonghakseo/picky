@@ -131,7 +131,8 @@ final class PickyMeetingCapture: PickyMeetingCapturing {
         clock = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
-                guard let self, !Task.isCancelled, let engine = self.engine, !self.isPaused else { continue }
+                guard let self else { return }
+                guard !Task.isCancelled, let engine = self.engine, !self.isPaused else { continue }
                 self.live.updateElapsed(engine.recordedDuration, now: Self.uptime)
             }
         }

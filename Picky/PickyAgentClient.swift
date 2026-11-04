@@ -706,6 +706,7 @@ private extension PickyEventEnvelope {
             case .commandResult(let result): return "type=meetingCommandResult id=\(id) command=\(result.commandId) meeting=\(result.meeting?.id ?? "none")"
             case .captureRequested(let request): return "type=meetingCaptureRequested id=\(id) meeting=\(request.meetingId) generation=\(request.generation) action=\(request.action.rawValue)"
             case .transcriptionRequested(let request): return "type=meetingTranscriptionRequested id=\(id) meeting=\(request.meetingId) generation=\(request.generation) run=\(request.runId) files=\(request.audio.count)"
+            case .transcriptionCancelled(let request): return "type=meetingTranscriptionCancelled id=\(id) meeting=\(request.meetingId) run=\(request.runId ?? "all")"
             case .recoveryRequested(let request): return "type=meetingRecoveryRequested id=\(id) meetings=\(request.meetings.count)"
             }
         case .githubConnectorUpdated(let update):

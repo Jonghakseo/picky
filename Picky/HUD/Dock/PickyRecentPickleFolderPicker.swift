@@ -20,14 +20,14 @@ enum PickyRecentPickleFolderPickerPurpose {
 
     var title: String {
         switch self {
-        case .newPickle: L10n.t("dock.recentFolders.title")
+        case .newPickle: L10n.t("dock.newMenu")
         case .continuePickle: L10n.t("hud.workingFolder.picker.title")
         }
     }
 
     var detail: String {
         switch self {
-        case .newPickle: L10n.t("dock.startPickle")
+        case .newPickle: L10n.t("dock.newMenu.folderHint")
         case .continuePickle: L10n.t("hud.workingFolder.picker.detail")
         }
     }
@@ -214,16 +214,18 @@ struct PickyRecentPickleFolderPickerView: View {
         .frame(width: 286)
     }
 
+    /// The detail sits under the title: it says what choosing a folder does, which reads as a sentence.
     private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
+        VStack(alignment: .leading, spacing: 2) {
             Text(purpose.title)
                 .pickyFont(size: 14, weight: .medium)
                 .foregroundStyle(DS.Colors.textPrimary)
-            Spacer()
             Text(purpose.detail)
                 .pickyFont(size: 11, weight: .medium)
                 .foregroundStyle(DS.Colors.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var folderList: some View {

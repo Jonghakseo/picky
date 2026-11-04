@@ -71,7 +71,7 @@ extension PickyHUDDockRailView {
                     Spacer(minLength: 0)
                 }
             case .newPickle:
-                Text(L10n.t("dock.startPickle"))
+                Text(L10n.t("dock.newMenu"))
                     .font(PickyHUDTypography.supporting)
                 Spacer(minLength: 0)
             case .alarm: PickyHUDDockAlarmNameRow(presentation: dockAlarm, metrics: metrics)

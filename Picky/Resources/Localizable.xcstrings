@@ -577,6 +577,54 @@
         }
       }
     },
+    "dock.newMenu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새로 만들기"
+          }
+        }
+      }
+    },
+    "dock.newMenu.folderHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick a folder to start a Pickle there"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "폴더를 고르면 그 폴더에서 피클이 시작돼요"
+          }
+        }
+      }
+    },
+    "dock.newMenu.hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start a new Pickle or group"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클이나 그룹을 새로 만들어요"
+          }
+        }
+      }
+    },
     "dock.pin.pin": {
       "localizations": {
         "en": {
@@ -4919,22 +4967,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "드래그해 고정 폴더의 순서를 바꾸세요"
-          }
-        }
-      }
-    },
-    "dock.recentFolders.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recent folders"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "최근 폴더"
           }
         }
       }

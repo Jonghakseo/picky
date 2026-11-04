@@ -412,7 +412,7 @@ The dock row's glyph color, trailing dot, and completion flash reflect these sta
 | Right-click / Control-click | Opens the dock context menu. Use **Pin Input to This Pickle** to keep routing voice and Quick Input here, or **Send Next Input to This Pickle** for one message only. The menu also provides Compact, **Move to Group**, **Remove from Group** (for grouped Pickles), Archive, and Stop; Stop is disabled when the Pickle can no longer be stopped. |
 | Drag the tab on the dock's inner edge | Resizes the dock between **S**, **M**, and **L** on this display only. The tab appears while the pointer is over the dock. Each display remembers its own size, just like its dock position and orientation; there is no size selector in Settings. |
 | Click the ribbon at the top corner of the expanded vertical dock | Pins the dock open on this display: the ribbon turns blue and hangs lower, and the dock no longer collapses when the pointer leaves. Click it again to unpin. Each display remembers its own pin across restarts. The ribbon sits on the name side, opposite the handle, and hides while the dock is collapsed. |
-| Click the `+` slot | Opens a popover with pinned, frequent, and recent folders, **Choose Folder…**, and **New Group…**. |
+| Click **New** (`+`) | Opens the **New** popover with pinned, frequent, and recent folders, **Choose Folder…**, and **New Group…**. |
 | Drag the dock handle | Move the dock along or across screen edges. The dock may tuck partly off-screen, but its handle slot stays visible so it remains grabbable. |
 | Double-click the dock handle | Toggle the dock between vertical and horizontal layouts. |
 | Click the notch at the bottom (right in horizontal mode) | Minimize the dock to a Picky logo button at the handle end. Click that button to expand the dock, or drag it to move the minimized dock without expanding it. While minimized, a badge on the button counts unread Pickles (the same Pickles that show an unread dot in the expanded dock). |
@@ -433,7 +433,7 @@ If the Pickles do not all fit, scroll through the list; the handle and action bu
 
 ### 7.3 Creating an empty Pickle
 
-Click the `+` slot in the dock to open the **Recent folders** popover:
+Click **New** (`+`) in the dock to open the **New** popover. Its subtitle reads "Pick a folder to start a Pickle there":
 
 - Pick a pinned, frequent, or recent working folder to start an empty Pickle there immediately.
 - **Frequent** lists folders where 3 or more Pickles started in the last 30 days, most-used first, counting Pickles from the CLI, the main agent, and handoffs too. Each folder appears in only one section. The remove button on a frequent folder resets its count.
@@ -450,7 +450,7 @@ Group related Pickles under a header in the dock. A group uses a colored folder 
 
 Create a group:
 
-- Click the `+` slot → **New Group…**, give it a name, and optionally pick initial Pickles and an accent color.
+- Click **New** (`+`) → **New Group…**, give it a name, and optionally pick initial Pickles and an accent color.
 - A new group opens expanded. An expanded group with no Pickles shows a **Drop a Pickle** placeholder; drag Pickles onto it, or click it to start a Pickle in that group. In the vertical dock, the placeholder has the same size as a Pickle row, shows **Start Pickle** on hover, and shows **Drop here** while a dragged Pickle is over it.
 - In the horizontal dock, an expanded group with Pickles ends in a narrow `+` slot inside its card. Click it to start a Pickle in that group from a recent folder.
 

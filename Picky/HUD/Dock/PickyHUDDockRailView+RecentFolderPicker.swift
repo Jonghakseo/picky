@@ -104,7 +104,7 @@ extension PickyHUDDockRailView {
             } label: {
                 if dockSide.orientation == .vertical {
                     PickyHUDDockCompactUtilityLabel(
-                        title: L10n.t("dock.startPickle"), symbol: "plus", metrics: metrics,
+                        title: L10n.t("dock.newMenu"), symbol: "plus", metrics: metrics,
                         height: isEmptyDock ? metrics.rowHeight(fontScale: fontScale) : metrics.utilityButtonSide
                     )
                     .foregroundStyle(DS.Colors.accentText)
@@ -126,8 +126,8 @@ extension PickyHUDDockRailView {
             .buttonStyle(PickyHUDDockUtilityButtonStyle()),
             anchorGroupID: nil
         )
-        .accessibilityLabel(L10n.t("dock.startPickle"))
-        .accessibilityHint(L10n.t("dock.startPickle.hint"))
+        .accessibilityLabel(L10n.t("dock.newMenu"))
+        .accessibilityHint(L10n.t("dock.newMenu.hint"))
     }
 
     /// The empty dock's add action fills one row (vertical) or chip (horizontal).

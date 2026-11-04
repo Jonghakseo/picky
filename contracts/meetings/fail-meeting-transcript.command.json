@@ -1,0 +1,10 @@
+{
+  "id": "meeting-cmd-fail-001",
+  "protocolVersion": "2026-08-25",
+  "type": "failMeetingTranscript",
+  "meetingId": "meeting-ready-1",
+  "generation": 2,
+  "runId": "run-groq-2",
+  "error": "groq budget used up",
+  "retryAt": "2026-11-05T05:00:00.000Z"
+}

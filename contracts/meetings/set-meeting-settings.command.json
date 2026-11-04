@@ -1,0 +1,6 @@
+{
+  "id": "meeting-cmd-settings-001",
+  "protocolVersion": "2026-08-25",
+  "type": "setMeetingSettings",
+  "transcriber": "groq:whisper-large-v3-turbo"
+}

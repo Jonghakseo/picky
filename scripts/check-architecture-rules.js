@@ -514,7 +514,7 @@ function swiftDecodedEventTypes(source) {
 }
 
 // The messages the Host's session endpoint answers or sends itself (step 2e, 2f, 3a-3): the `type: z.literal(...)` of the dock layout,
-// Pickle folder, repository, inbox, and GitHub connector protocols, and the session removal event (no command schema: the Host only sends it).
+// Pickle folder, repository, inbox, meeting, and GitHub connector protocols, and the session removal event (no command schema: the Host only sends it).
 function hostHandledProtocolMessages() {
   const commands = new Set();
   const events = new Set();
@@ -528,6 +528,11 @@ function hostHandledProtocolMessages() {
     ["agentd/src/host/inbox-protocol.ts", "InboxCommandSchema", "InboxCommandResultEventSchema"],
     ["agentd/src/host/inbox-protocol.ts", undefined, "InboxSnapshotEventSchema"],
     ["agentd/src/host/inbox-protocol.ts", undefined, "InboxItemArrivedEventSchema"],
+    ["agentd/src/host/meeting-protocol.ts", "MeetingCommandSchema", "MeetingCommandResultEventSchema"],
+    ["agentd/src/host/meeting-protocol.ts", undefined, "MeetingsSnapshotEventSchema"],
+    ["agentd/src/host/meeting-protocol.ts", undefined, "MeetingCaptureRequestedEventSchema"],
+    ["agentd/src/host/meeting-protocol.ts", undefined, "MeetingTranscriptionRequestedEventSchema"],
+    ["agentd/src/host/meeting-protocol.ts", undefined, "MeetingRecoveryRequestedEventSchema"],
     ["agentd/src/host/github/protocol.ts", "GithubCommandSchema", "GithubConnectorUpdatedEventSchema"],
   ]) {
     const source = read(file);

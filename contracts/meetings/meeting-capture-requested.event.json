@@ -1,0 +1,11 @@
+{
+  "id": "meeting-event-capture-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-05T01:00:00.500Z",
+  "type": "meetingCaptureRequested",
+  "meetingId": "meeting-recording-1",
+  "generation": 3,
+  "action": "start",
+  "folder": "/Users/me/Library/Application Support/Picky/Host/meetings/meeting-recording-1",
+  "title": "주간 1:1"
+}

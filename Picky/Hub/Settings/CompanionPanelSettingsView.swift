@@ -19,6 +19,8 @@ struct CompanionPanelSettingsView: View {
     /// Hub owns page and group headings, so embedded routes keep only their
     /// controls and save/error affordances instead of nesting panel navigation.
     let presentation: CompanionPanelSettingsPresentation
+    /// The Host's meetings, for the card that picks the meeting transcriber. Absent where the page has no Host connection.
+    let meetings: PickyMeetingStore?
     @State private var mainAgentCwdDraft: String = ""
     @State private var piBinaryPathDraft: String = ""
     @State private var piCodingAgentDirDraft: String = ""
@@ -62,12 +64,14 @@ struct CompanionPanelSettingsView: View {
         companionManager: CompanionManager,
         mainConversation: PickyMainAgentConversationStore,
         route: Binding<CompanionPanelSettingsRoute>,
-        presentation: CompanionPanelSettingsPresentation = .embedded
+        presentation: CompanionPanelSettingsPresentation = .embedded,
+        meetings: PickyMeetingStore? = nil
     ) {
         self.viewModel = viewModel
         self.companionManager = companionManager
         self.mainConversation = mainConversation
         self.presentation = presentation
+        self.meetings = meetings
         _route = route
         _oauthLoginController = StateObject(
             wrappedValue: PickyPiOAuthLoginController(
@@ -441,6 +445,10 @@ struct CompanionPanelSettingsView: View {
                 PickyHubSettingsRowContent(showsDivider: false) {
                     sttProviderFields
                 }
+            }
+
+            if let meetings {
+                PickyHubMeetingTranscriberSettingsCard(store: meetings)
             }
 
             PickyHubSettingsCard("settings.voice.card.tts") {

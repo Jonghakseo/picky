@@ -1,0 +1,555 @@
+//
+//  PickyHubMeetingDetail.swift
+//  Picky
+//
+//  The right side of the meetings page: the selected meeting's title and facts, and three tabs. 정리 holds the notes and the
+//  action list, 전사 the transcript (`PickyHubMeetingTranscript.swift`), 정보 the facts and the deletions. What the buttons do
+//  is the page's business; this view only draws and reports. Layout and tokens follow the approved mockup
+//  (build/render-gallery/meeting-final-src/MeetingFinalMockup.swift, scenes 09 to 12).
+//
+
+import SwiftUI
+
+enum PickyHubMeetingDetailTab: Equatable, CaseIterable {
+    case notes, transcript, info
+
+    var titleKey: PickyL10nKey {
+        switch self {
+        case .notes: "hub.meetings.tab.notes"
+        case .transcript: "hub.meetings.tab.transcript"
+        case .info: "hub.meetings.tab.info"
+        }
+    }
+}
+
+struct PickyHubMeetingDetailView: View {
+    struct Actions {
+        var retry: (PickyHubMeetingsPresentation.Retry) -> Void
+        var setActionDone: (Int, Bool) -> Void
+        var handOff: ([Int]) -> Void
+        var openPickle: (String) -> Void
+        var canOpenPickle: (String) -> Bool
+        /// The transcript of a run, or of the one the meeting shows when nil.
+        var loadTranscript: (String?) async throws -> [PickyMeetingSegment]
+        var retranscribe: (String) -> Void
+        var useTranscript: (String) -> Void
+        var deleteMeeting: () -> Void
+        var deleteAudio: () -> Void
+    }
+
+    let summary: PickyMeetingSummary
+    /// The meeting in full, once the Host answered; the title and the facts above it do not wait for it.
+    let detail: PickyMeetingDetail?
+    @Binding var tab: PickyHubMeetingDetailTab
+    @Binding var transcriptFocus: PickyHubMeetingTranscriptFocus?
+    /// At the narrowest window the facts stack and the action chips go under their titles.
+    let isCompact: Bool
+    /// What is being done for this meeting right now, so its button can show that it is busy.
+    let busy: Set<String>
+    let actions: Actions
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+                .padding(.bottom, PickyHubTheme.Spacing.field)
+            Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1)
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .padding(PickyHubTheme.Spacing.cardInset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    // MARK: - Header
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: summary.title)
+                .pickyFont(size: PickyHubTheme.Typography.cardTitle, weight: .semibold)
+                .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+                .pickyHubSelectableText()
+            facts
+            HStack(spacing: 4) {
+                ForEach(PickyHubMeetingDetailTab.allCases, id: \.self) { candidate in
+                    PickyHubMeetingTabButton(titleKey: candidate.titleKey, isSelected: tab == candidate) { tab = candidate }
+                }
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    @ViewBuilder private var facts: some View {
+        let items = factItems
+        if isCompact {
+            VStack(alignment: .leading, spacing: 4) { ForEach(items) { PickyHubMeetingFact(symbol: $0.symbol, text: $0.text) } }
+        } else {
+            // One line when the facts fit, stacked when a long attendee list or transcriber name would cut them off.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { ForEach(items) { PickyHubMeetingFact(symbol: $0.symbol, text: $0.text).fixedSize() } }
+                VStack(alignment: .leading, spacing: 4) { ForEach(items) { PickyHubMeetingFact(symbol: $0.symbol, text: $0.text) } }
+            }
+        }
+    }
+
+    private struct FactItem: Identifiable {
+        let symbol: String
+        let text: String
+        var id: String { symbol }
+    }
+
+    private var factItems: [FactItem] {
+        var items = [FactItem(symbol: "calendar", text: PickyHubMeetingsPresentation.whenText(summary))]
+        if let names = PickyHubMeetingsPresentation.attendeeNames(summary) { items.append(FactItem(symbol: "person.2", text: names)) }
+        if let transcriber = summary.transcriber {
+            var text = PickyHubMeetingsPresentation.transcriberName(transcriber)
+            if summary.bytes > 0 { text += " · \(PickyHubMeetingsPresentation.sizeText(summary.bytes))" }
+            items.append(FactItem(symbol: "waveform", text: text))
+        }
+        return items
+    }
+
+    // MARK: - Tabs
+
+    @ViewBuilder private var content: some View {
+        switch tab {
+        case .notes: notesTab
+        case .transcript:
+            PickyHubMeetingTranscriptView(
+                summary: summary,
+                runs: detail?.runs ?? [],
+                actions: detail?.actions ?? [],
+                focus: $transcriptFocus,
+                isCompact: isCompact,
+                busy: busy,
+                load: actions.loadTranscript,
+                onRetranscribe: actions.retranscribe,
+                onUseTranscript: actions.useTranscript
+            )
+        case .info: infoTab
+        }
+    }
+
+    // MARK: - 정리
+
+    private var notesTab: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+                if let banner = PickyHubMeetingsPresentation.banner(summary) {
+                    PickyHubMeetingBanner(
+                        message: banner,
+                        isWorking: PickyHubMeetingsPresentation.isWorking(summary),
+                        isFailure: summary.status == .failed,
+                        retry: PickyHubMeetingsPresentation.retry(for: summary),
+                        isRetrying: busy.contains(PickyHubMeetingsBusy.retry),
+                        onRetry: actions.retry
+                    )
+                }
+                if summary.interrupted {
+                    PickyHubInlineStatus(tone: .warning, message: L10n.t("hub.meetings.interrupted"))
+                }
+                if let notes = detail?.notes {
+                    PickyMainAgentMarkdownText(markdown: notes.summary, density: .reading)
+                    if !notes.decisions.isEmpty { decisions(notes.decisions) }
+                } else if summary.status == .ready {
+                    emptyNote("hub.meetings.notes.empty")
+                } else if summary.status == .planned {
+                    emptyNote("hub.meetings.notes.planned")
+                }
+                if let detail, !detail.actions.isEmpty { actionList(detail.actions) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, PickyHubTheme.Spacing.field)
+        }
+    }
+
+    private func emptyNote(_ key: PickyL10nKey) -> some View {
+        Text(l10n: key)
+            .pickyFont(size: PickyHubTheme.Typography.bodySmall)
+            .foregroundColor(PickyHubTheme.Colors.textTertiary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func decisions(_ decisions: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            sectionLabel(L10n.t("hub.meetings.decisions"))
+            ForEach(Array(decisions.enumerated()), id: \.offset) { _, decision in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(verbatim: "•").foregroundColor(PickyHubTheme.Colors.textTertiary)
+                    Text(verbatim: decision)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .pickyHubSelectableText()
+                }
+                .pickyFont(size: PickyHubTheme.Typography.body)
+                .foregroundColor(PickyHubTheme.Colors.textPrimary)
+            }
+        }
+    }
+
+    private func actionList(_ list: [PickyMeetingAction]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            sectionLabel(L10n.t("hub.meetings.actions.title", list.count))
+            VStack(spacing: 0) {
+                ForEach(list) { action in
+                    PickyHubMeetingActionRow(
+                        action: action,
+                        isStacked: isCompact,
+                        canOpenPickle: action.pickleSessionId.map(actions.canOpenPickle) ?? false,
+                        onToggleDone: { actions.setActionDone(action.number, $0) },
+                        onHandOff: { actions.handOff([action.number]) },
+                        onOpenPickle: { if let id = action.pickleSessionId { actions.openPickle(id) } }
+                    )
+                    if action.id != list.last?.id {
+                        Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1)
+                    }
+                }
+            }
+            .padding(.horizontal, 12)
+            .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(PickyHubTheme.Colors.surface))
+        }
+    }
+
+    private func sectionLabel(_ text: String) -> some View {
+        Text(verbatim: text)
+            .pickyFont(size: PickyHubTheme.Typography.caption, weight: .semibold)
+            .foregroundColor(PickyHubTheme.Colors.textTertiary)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    // MARK: - 정보
+
+    private var isCapturing: Bool { summary.status == .recording || summary.status == .paused }
+
+    private var infoTab: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+                VStack(spacing: 0) {
+                    infoRow("hub.meetings.info.time", value: timeValue)
+                    if let names = PickyHubMeetingsPresentation.attendeeNames(summary) {
+                        infoRow("hub.meetings.info.attendees", value: names)
+                    }
+                    if let transcriber = summary.transcriber {
+                        infoRow("hub.meetings.info.transcriber", value: PickyHubMeetingsPresentation.transcriberName(transcriber))
+                    }
+                    infoRow("hub.meetings.info.size", value: sizeValue, showsDivider: false)
+                }
+                .padding(.horizontal, 12)
+                .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(PickyHubTheme.Colors.surface))
+                deleteButtons
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, PickyHubTheme.Spacing.field)
+        }
+    }
+
+    private var timeValue: String {
+        var text = PickyHubMeetingsPresentation.whenText(summary)
+        if let duration = summary.durationMs { text += " · \(PickyHubMeetingsPresentation.durationText(milliseconds: duration))" }
+        return text
+    }
+
+    private var sizeValue: String {
+        guard summary.bytes > 0 else { return L10n.t("hub.meetings.info.size.none") }
+        return PickyHubMeetingsPresentation.sizeText(summary.bytes)
+    }
+
+    private func infoRow(_ key: PickyL10nKey, value: String, showsDivider: Bool = true) -> some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.field) {
+                Text(l10n: key)
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall)
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                    .frame(width: 72, alignment: .leading)
+                Text(verbatim: value)
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .pickyHubSelectableText()
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 9)
+            if showsDivider { Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1) }
+        }
+    }
+
+    @ViewBuilder private var deleteButtons: some View {
+        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+            HStack(spacing: PickyHubTheme.Spacing.related) {
+                PickyHubButton(
+                    title: "hub.meetings.deleteAudio",
+                    role: .secondary,
+                    systemImage: "waveform.slash",
+                    isBusy: busy.contains(PickyHubMeetingsBusy.deleteAudio),
+                    isEnabled: !isCapturing && !(detail?.audio.isEmpty ?? true),
+                    action: actions.deleteAudio
+                )
+                .fixedSize()
+                PickyHubButton(
+                    title: "hub.meetings.delete",
+                    role: .danger,
+                    systemImage: "trash",
+                    isBusy: busy.contains(PickyHubMeetingsBusy.delete),
+                    isEnabled: !isCapturing,
+                    action: actions.deleteMeeting
+                )
+                .fixedSize()
+            }
+            if isCapturing {
+                Text(l10n: "hub.meetings.delete.recordingNote")
+                    .pickyFont(size: PickyHubTheme.Typography.caption)
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+/// The keys the page uses to say which command of a meeting is in flight.
+enum PickyHubMeetingsBusy {
+    static let retry = "retry"
+    static let delete = "delete"
+    static let deleteAudio = "deleteAudio"
+    static let retranscribe = "retranscribe"
+    static let useTranscript = "useTranscript"
+}
+
+// MARK: - Pieces
+
+private struct PickyHubMeetingFact: View {
+    let symbol: String
+    let text: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol)
+                .pickyFont(size: 11, weight: .medium)
+                .accessibilityHidden(true)
+            Text(verbatim: text)
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+        .pickyFont(size: PickyHubTheme.Typography.caption)
+        .foregroundColor(PickyHubTheme.Colors.textTertiary)
+    }
+}
+
+private struct PickyHubMeetingTabButton: View {
+    let titleKey: PickyL10nKey
+    let isSelected: Bool
+    let action: () -> Void
+    @State private var isHovering = false
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        Button(action: action) {
+            Text(l10n: titleKey)
+                .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: isSelected ? .semibold : .regular)
+                .foregroundColor(isSelected ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textSecondary)
+                .padding(.horizontal, 12)
+                .frame(minHeight: PickyHubTheme.Control.minimumHeight)
+                .background(
+                    RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)
+                        .fill(isSelected || isHovering ? PickyHubTheme.Colors.navHighlight : Color.clear)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .focused($isFocused)
+        .pickyHubFocusRing(isFocused: isFocused, cornerRadius: PickyHubTheme.Radius.control)
+        .onHover { isHovering = $0 }
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+}
+
+/// What the meeting is doing or why it stopped, with the retry when it failed.
+private struct PickyHubMeetingBanner: View {
+    let message: String
+    let isWorking: Bool
+    let isFailure: Bool
+    let retry: PickyHubMeetingsPresentation.Retry?
+    let isRetrying: Bool
+    let onRetry: (PickyHubMeetingsPresentation.Retry) -> Void
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 8) {
+            if isWorking {
+                ProgressView().controlSize(.small)
+            } else {
+                Image(systemName: isFailure ? "exclamationmark.circle" : "info.circle")
+                    .pickyFont(size: 12, weight: .semibold)
+                    .accessibilityHidden(true)
+            }
+            Text(verbatim: message)
+                .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if let retry {
+                PickyHubButton(
+                    title: retry == .summarize ? "hub.meetings.retry.summarize" : "hub.meetings.retry.transcribe",
+                    role: .secondary,
+                    systemImage: "arrow.clockwise",
+                    isBusy: isRetrying
+                ) { onRetry(retry) }
+                .fixedSize()
+            }
+        }
+        .foregroundColor(isFailure ? PickyHubTheme.Colors.warning : PickyHubTheme.Colors.action)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .frame(minHeight: PickyHubTheme.Control.minimumHeight)
+        .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(isFailure ? PickyHubTheme.Colors.surface : PickyHubTheme.Colors.actionTint))
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// One action of the meeting. The Host owns its state; this draws it and reports what the user pressed.
+struct PickyHubMeetingActionRow: View {
+    let action: PickyMeetingAction
+    /// Narrow panes put the chip under the quote instead of beside the title.
+    let isStacked: Bool
+    let canOpenPickle: Bool
+    let onToggleDone: (Bool) -> Void
+    let onHandOff: () -> Void
+    let onOpenPickle: () -> Void
+
+    private var chip: PickyHubMeetingsPresentation.ActionChip { PickyHubMeetingsPresentation.chip(for: action) }
+    private var isFinished: Bool { action.status == .done }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            leading.padding(.top, 1)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: "\(action.number). \(action.title)")
+                    .pickyFont(size: PickyHubTheme.Typography.body, weight: .medium)
+                    .foregroundColor(isFinished ? PickyHubTheme.Colors.textSecondary : PickyHubTheme.Colors.textPrimary)
+                    .strikethrough(isFinished, color: PickyHubTheme.Colors.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .pickyHubSelectableText()
+                if action.evidenceMs != nil || action.quote != nil { evidence }
+                if let reason = action.reason, action.status == .open {
+                    Text(verbatim: reason)
+                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+                        .foregroundColor(PickyHubTheme.Colors.warning)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if isStacked { trailing.padding(.top, 3) }
+            }
+            Spacer(minLength: 6)
+            if !isStacked { trailing }
+        }
+        .padding(.vertical, 9)
+    }
+
+    private var evidence: some View {
+        HStack(spacing: 4) {
+            if let evidenceMs = action.evidenceMs {
+                Text(verbatim: PickyHubMeetingsPresentation.clock(milliseconds: evidenceMs))
+                    .monospacedDigit()
+                    .foregroundColor(PickyHubTheme.Colors.action)
+            }
+            if let quote = action.quote {
+                Text(verbatim: "“\(quote)”").lineLimit(1).truncationMode(.tail)
+            }
+        }
+        .pickyFont(size: PickyHubTheme.Typography.caption)
+        .foregroundColor(PickyHubTheme.Colors.textTertiary)
+    }
+
+    @ViewBuilder private var leading: some View {
+        switch action.status {
+        case .open:
+            if action.reason != nil {
+                Image(systemName: "exclamationmark.circle")
+                    .font(.system(size: 15))
+                    .foregroundColor(PickyHubTheme.Colors.warning)
+                    .accessibilityHidden(true)
+            } else {
+                doneToggle(isDone: false)
+            }
+        case .done: doneToggle(isDone: true)
+        case .running: PickyHubMeetingProgressRing()
+        case .handing: PickyHubMeetingProgressRing().opacity(0.6)
+        }
+    }
+
+    private func doneToggle(isDone: Bool) -> some View {
+        Button { onToggleDone(!isDone) } label: {
+            Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundColor(isDone ? PickyHubTheme.Colors.success : PickyHubTheme.Colors.textTertiary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(l10n: isDone ? "hub.meetings.action.markOpen" : "hub.meetings.action.markDone"))
+    }
+
+    @ViewBuilder private var trailing: some View {
+        switch chip {
+        case .handOff(let again):
+            if again {
+                chipButton("hub.meetings.action.handOffAgain", symbol: "arrow.clockwise", tone: .accent, isEnabled: true, action: onHandOff)
+            } else if action.kind == .draft {
+                chipButton("hub.meetings.action.handOffDraft", symbol: "envelope", tone: .neutral, isEnabled: true, action: onHandOff)
+            } else {
+                chipButton("hub.meetings.action.handOff", symbol: "arrow.turn.up.right", tone: .accent, isEnabled: true, action: onHandOff)
+            }
+        case .mine: chipLabel("hub.meetings.action.mine", symbol: nil, tone: .quiet)
+        case .handing: chipLabel("hub.meetings.action.handing", symbol: nil, tone: .quiet)
+        case .running:
+            chipButton("hub.meetings.action.running", symbol: "arrow.up.right", tone: .accent, isEnabled: canOpenPickle, action: onOpenPickle)
+        case .done(let sessionID):
+            if sessionID != nil {
+                chipButton("hub.meetings.action.donePickle", symbol: "arrow.up.right", tone: .success, isEnabled: canOpenPickle, action: onOpenPickle)
+            } else {
+                chipLabel("hub.meetings.action.done", symbol: nil, tone: .success)
+            }
+        }
+    }
+
+    private enum ChipTone { case neutral, accent, success, quiet }
+
+    private func chipButton(_ key: PickyL10nKey, symbol: String?, tone: ChipTone, isEnabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) { chipLabel(key, symbol: symbol, tone: tone) }
+            .buttonStyle(PickyHubPressStyle())
+            .disabled(!isEnabled)
+    }
+
+    private func chipLabel(_ key: PickyL10nKey, symbol: String?, tone: ChipTone) -> some View {
+        let color: Color = switch tone {
+        case .neutral: PickyHubTheme.Colors.textSecondary
+        case .accent: PickyHubTheme.Colors.action
+        case .success: PickyHubTheme.Colors.success
+        case .quiet: PickyHubTheme.Colors.textTertiary
+        }
+        let background: Color = switch tone {
+        case .neutral: PickyHubTheme.Colors.navHighlight
+        case .accent: PickyHubTheme.Colors.action.opacity(0.12)
+        case .success: PickyHubTheme.Colors.success.opacity(0.12)
+        case .quiet: .clear
+        }
+        return HStack(spacing: 4) {
+            if let symbol { Image(systemName: symbol).font(.system(size: 10, weight: .semibold)).accessibilityHidden(true) }
+            Text(l10n: key).lineLimit(1)
+        }
+        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .semibold)
+        .foregroundColor(color)
+        .padding(.horizontal, 8)
+        .frame(height: 26)
+        .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(background))
+        .fixedSize()
+        .contentShape(Rectangle())
+    }
+}
+
+private struct PickyHubMeetingProgressRing: View {
+    var body: some View {
+        ZStack {
+            Circle().stroke(PickyHubTheme.Colors.action.opacity(0.25), lineWidth: 2)
+            Circle().trim(from: 0, to: 0.62)
+                .stroke(PickyHubTheme.Colors.action, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+        .frame(width: 14, height: 14)
+        .padding(1)
+        .accessibilityHidden(true)
+    }
+}

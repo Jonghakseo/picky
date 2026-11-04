@@ -1,0 +1,7 @@
+{
+  "id": "meeting-cmd-start-001",
+  "protocolVersion": "2026-08-25",
+  "type": "startMeetingRecording",
+  "title": "주간 1:1",
+  "switchRecording": true
+}

@@ -1,0 +1,7 @@
+{
+  "id": "meeting-cmd-retranscribe-001",
+  "protocolVersion": "2026-08-25",
+  "type": "retranscribeMeeting",
+  "meetingId": "meeting-ready-1",
+  "transcriber": "groq:whisper-large-v3-turbo"
+}

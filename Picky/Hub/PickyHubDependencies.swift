@@ -40,6 +40,10 @@ struct PickyHubDependencies {
     var onPrepareFirstPickle: (() -> Void)? = nil
     /// The inbox the page, the sidebar, and the menu bar share. The default has no connection (unit tests, renders).
     var inbox = PickyInboxStore(environment: .inert)
+    /// The Host's meetings for the Hub page and the transcriber setting. The default has no connection (unit tests, renders).
+    var meetings = PickyMeetingStore(environment: .inert)
+    /// Opens the hand-off window for these actions of a meeting. Absent until the window exists; the meetings page then hands each action to its own Pickle.
+    var onHandOffMeetingActions: ((_ meetingID: String, _ numbers: [Int]) -> Void)? = nil
     /// The Host's GitHub connector state for the Integrations card. The default has no connection (unit tests, renders).
     var github = PickyGithubConnectorStore(environment: .inert)
     /// The pull requests the Host follows, for the card's list of followed PRs. The default has no connection.

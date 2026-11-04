@@ -1,0 +1,12 @@
+{
+  "id": "meeting-cmd-handoff-001",
+  "protocolVersion": "2026-08-25",
+  "type": "handOffMeetingActions",
+  "meetingId": "meeting-ready-1",
+  "numbers": [
+    2,
+    3
+  ],
+  "mode": "group",
+  "cwd": "/Users/me/work/billing"
+}

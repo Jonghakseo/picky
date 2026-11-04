@@ -1,0 +1,13 @@
+{
+  "id": "meeting-event-recovery-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-05T01:30:00.000Z",
+  "type": "meetingRecoveryRequested",
+  "meetings": [
+    {
+      "meetingId": "meeting-recording-1",
+      "generation": 3,
+      "folder": "/Users/me/Library/Application Support/Picky/Host/meetings/meeting-recording-1"
+    }
+  ]
+}

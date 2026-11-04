@@ -39,7 +39,7 @@ struct PickyHubSidebarView: View {
             .accessibilityLabel(Text("hub.brand.accessibilityLabel"))
 
             ScrollView(.vertical) {
-                // Twelve rows must leave Settings reachable above the footer at the default 720pt height (the list scrolls).
+                // Thirteen rows must leave Settings reachable above the footer at the default 720pt height (the list scrolls).
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(PickyHubPage.allCases) { page in
                         PickyHubNavRow(page: page, isSelected: navigator.selectedPage == page, badgeCount: page == .inbox ? inbox.newCount : 0) {

@@ -1,0 +1,9 @@
+{
+  "id": "meeting-cmd-import-001",
+  "protocolVersion": "2026-08-25",
+  "type": "importMeeting",
+  "path": "/Users/me/Downloads/현장 미팅.m4a",
+  "title": "현장 미팅",
+  "at": "2026-11-03T08:02:00.000Z",
+  "transcriber": "groq:whisper-large-v3"
+}

@@ -193,7 +193,7 @@ extension PickyCommandEnvelope {
         id: String = "cmd-\(UUID().uuidString)"
     ) -> PickyCommandEnvelope {
         var command = PickyCommandEnvelope(id: id, type: .queryRepository, cwd: cwd)
-        command.query = query
+        command.query = .repository(query)
         command.fingerprintOnly = fingerprintOnly ? true : nil
         return command
     }

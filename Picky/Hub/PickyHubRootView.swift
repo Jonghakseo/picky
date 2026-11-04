@@ -130,6 +130,8 @@ struct PickyHubRootView: View {
             PickyHubConversationPage(dependencies: dependencies)
         case .inbox:
             PickyHubInboxPage(dependencies: dependencies)
+        case .meetings:
+            PickyHubMeetingsPage(dependencies: dependencies)
         case .remote:
             PickyHubRemotePage(dependencies: dependencies)
         case .settings:

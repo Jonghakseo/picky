@@ -1,0 +1,361 @@
+//
+//  PickyHubMeetingsPage.swift
+//  Picky
+//
+//  The meetings page (회의): every meeting Picky recorded or imported, and the ones planned. The Host keeps the meetings
+//  (`PickyMeetingStore` draws its snapshot); this page lists them by day, shows the selected one, and sends the user's
+//  choices back as the same commands `picky meeting-*` sends. Layout and tokens follow the approved mockup
+//  (build/render-gallery/meeting-final-src/MeetingFinalMockup.swift, scenes 09 to 12). docs/meeting-mode-plan.md 4.5 and 4.6
+//  describe the behavior.
+//
+
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct PickyHubMeetingsPage: View {
+    let dependencies: PickyHubDependencies
+
+    var body: some View {
+        PickyHubMeetingsContent(dependencies: dependencies, store: dependencies.meetings)
+    }
+}
+
+private struct PickyHubMeetingsContent: View {
+    let dependencies: PickyHubDependencies
+    @ObservedObject var store: PickyMeetingStore
+
+    private enum Notice: Equatable {
+        case error(String)
+        case info(String)
+    }
+
+    @State private var isActive = false
+    @State private var searchText = ""
+    @State private var searchPhase = PickyHubMeetingSearchPhase.idle
+    @State private var tab = PickyHubMeetingDetailTab.notes
+    @State private var transcriptFocus: PickyHubMeetingTranscriptFocus?
+    @State private var notice: Notice?
+    @State private var busy: Set<String> = []
+    @State private var isDropTargeted = false
+
+    /// Below this viewport width (the window's 760pt minimum) the list narrows and the detail stacks.
+    private static let compactViewportWidth: CGFloat = 710
+
+    private var navigator: PickyHubNavigator { dependencies.navigator }
+    private var trimmedSearch: String { searchText.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        GeometryReader { viewport in
+            let isCompact = viewport.size.width < Self.compactViewportWidth
+            VStack(alignment: .leading, spacing: 0) {
+                header(isCompact: isCompact)
+                    .padding(.bottom, PickyHubTheme.Spacing.group)
+                if let notice {
+                    noticeView(notice)
+                        .padding(.bottom, PickyHubTheme.Spacing.related)
+                }
+                if store.meetings.isEmpty {
+                    emptyState
+                } else {
+                    browser(isCompact: isCompact)
+                }
+            }
+            .padding(.horizontal, PickyHubTheme.Layout.contentHorizontalPadding)
+            .padding(.top, PickyHubTheme.Layout.contentTopPadding)
+            .padding(.bottom, PickyHubTheme.Layout.contentHorizontalPadding)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .overlay { if isDropTargeted { dropOverlay } }
+        }
+        .background(PickyHubTheme.Colors.canvas)
+        .dropDestination(for: URL.self) { urls, _ in
+            importFiles(urls)
+            return true
+        } isTargeted: { isDropTargeted = $0 }
+        .onPickyHubNavigatorChange(of: { $0.isWindowVisible && $0.selectedPage == .meetings }, initial: true) { _, active in
+            isActive = active
+            reconcileSelection()
+        }
+        .onChange(of: store.meetings) { _, _ in reconcileSelection() }
+        .task(id: trimmedSearch) { await runSearch() }
+    }
+
+    // MARK: - Header
+
+    private func header(isCompact: Bool) -> some View {
+        HStack(alignment: .top, spacing: PickyHubTheme.Spacing.field) {
+            VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+                Text("hub.nav.meetings")
+                    .pickyFont(size: PickyHubTheme.Typography.pageTitle, weight: .semibold)
+                    .tracking(-0.8)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                Text(isCompact ? "hub.meetings.subtitle.compact" : "hub.meetings.subtitle")
+                    .pickyFont(size: PickyHubTheme.Typography.body)
+                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            PickyHubButton(
+                title: "hub.meetings.import",
+                role: .secondary,
+                systemImage: "square.and.arrow.down",
+                isBusy: busy.contains(Self.importKey),
+                action: presentImportPanel
+            )
+            .fixedSize()
+        }
+    }
+
+    private func noticeView(_ notice: Notice) -> some View {
+        switch notice {
+        case .error(let message):
+            PickyHubInlineStatus(tone: .error, message: message, actionTitle: "common.close") { self.notice = nil }
+        case .info(let message):
+            PickyHubInlineStatus(tone: .neutral, message: message, actionTitle: "common.close") { self.notice = nil }
+        }
+    }
+
+    private var dropOverlay: some View {
+        RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous)
+            .strokeBorder(PickyHubTheme.Colors.action, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+            .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous).fill(PickyHubTheme.Colors.actionTint.opacity(0.85)))
+            .overlay {
+                Label(L10n.t("hub.meetings.drop"), systemImage: "square.and.arrow.down")
+                    .pickyFont(size: PickyHubTheme.Typography.body, weight: .semibold)
+                    .foregroundColor(PickyHubTheme.Colors.action)
+            }
+            .padding(PickyHubTheme.Layout.contentHorizontalPadding / 2)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    // MARK: - Empty
+
+    private var emptyState: some View {
+        PickyHubEmptyState(
+            systemImage: "waveform",
+            literalTitle: L10n.t("hub.meetings.empty.title"),
+            literalMessage: L10n.t("hub.meetings.empty.message"),
+            literalActionTitle: L10n.t("hub.meetings.import"),
+            actionSystemImage: "square.and.arrow.down",
+            actionIsBusy: busy.contains(Self.importKey),
+            action: presentImportPanel
+        )
+    }
+
+    // MARK: - List and detail
+
+    private func browser(isCompact: Bool) -> some View {
+        HStack(spacing: 0) {
+            PickyHubMeetingsList(
+                meetings: store.meetings,
+                selectedID: store.selectedMeetingID,
+                searchText: $searchText,
+                searchPhase: searchPhase,
+                onSelect: { select($0) },
+                onOpenHit: openHit
+            )
+            .frame(width: isCompact ? 220 : 280)
+            Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(width: 1)
+            if let summary = store.selectedSummary {
+                PickyHubMeetingDetailView(
+                    summary: summary,
+                    detail: store.selectedDetail,
+                    tab: $tab,
+                    transcriptFocus: $transcriptFocus,
+                    isCompact: isCompact,
+                    busy: busy,
+                    actions: actions(for: summary)
+                )
+                // Another meeting starts with its own transcript find and tab state.
+                .id(summary.id)
+            } else {
+                Spacer(minLength: 0)
+            }
+        }
+        .frame(maxHeight: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous))
+        .pickyHubCard(fill: PickyHubTheme.Colors.canvas)
+    }
+
+    /// Selects a meeting. It opens on its notes, not on the tab the last one was left on.
+    private func select(_ id: String?, tab newTab: PickyHubMeetingDetailTab = .notes) {
+        if id != store.selectedMeetingID { transcriptFocus = nil }
+        tab = newTab
+        store.select(id)
+    }
+
+    /// Keeps a selection that exists. Only a visible page selects on its own.
+    private func reconcileSelection() {
+        guard isActive else { return }
+        if let selected = store.selectedMeetingID, store.meeting(id: selected) != nil { return }
+        let first = PickyHubMeetingsPresentation.sections(store.meetings).first?.meetings.first
+        select(first?.id)
+    }
+
+    // MARK: - Search
+
+    private func runSearch() async {
+        let query = trimmedSearch
+        guard !query.isEmpty else {
+            searchPhase = .idle
+            return
+        }
+        searchPhase = .loading
+        // A pause after the last key, so typing does not ask the Host once per letter.
+        try? await Task.sleep(for: .milliseconds(300))
+        guard !Task.isCancelled else { return }
+        do {
+            let hits = try await store.search(query)
+            guard !Task.isCancelled else { return }
+            searchPhase = .results(hits)
+        } catch {
+            guard !Task.isCancelled else { return }
+            searchPhase = .failed
+        }
+    }
+
+    /// Opens the meeting a search result is in, on its transcript, at that line.
+    private func openHit(_ hit: PickyMeetingSearchHit) {
+        guard store.meeting(id: hit.meetingId) != nil else { return }
+        select(hit.meetingId, tab: .transcript)
+        transcriptFocus = PickyHubMeetingTranscriptFocus(runID: hit.runId, startMs: hit.segment.startMs, query: trimmedSearch)
+    }
+
+    // MARK: - Importing
+
+    private static let importKey = "import"
+
+    private func presentImportPanel() {
+        guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        let panel = NSOpenPanel()
+        panel.title = L10n.t("hub.meetings.import.panel.title")
+        panel.message = L10n.t("hub.meetings.import.panel.message")
+        panel.prompt = L10n.t("hub.meetings.import.panel.prompt")
+        panel.allowedContentTypes = [.audio, .movie]
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        guard panel.runModal() == .OK else { return }
+        importFiles(panel.urls)
+    }
+
+    private func importFiles(_ urls: [URL]) {
+        let files = urls.filter { PickyHubMeetingsPresentation.isImportable($0) }
+        guard !files.isEmpty else {
+            notice = .error(L10n.t("hub.meetings.error.importInvalid"))
+            return
+        }
+        busy.insert(Self.importKey)
+        notice = nil
+        Task { @MainActor in
+            defer { busy.remove(Self.importKey) }
+            var failure: Error?
+            var duplicates = 0
+            for url in files {
+                do {
+                    let result = try await store.importFile(path: url.path)
+                    if result.duplicate { duplicates += 1 }
+                    searchText = ""
+                    select(result.meeting.id)
+                } catch {
+                    failure = error
+                }
+            }
+            if let failure {
+                notice = .error(PickyHubMeetingsPresentation.errorMessage(failure))
+            } else if duplicates > 0 {
+                notice = .info(L10n.t("hub.meetings.import.duplicate"))
+            }
+        }
+    }
+
+    // MARK: - What the buttons do
+
+    private func actions(for summary: PickyMeetingSummary) -> PickyHubMeetingDetailView.Actions {
+        let id = summary.id
+        let pickles = dependencies.pickleOpener
+        return .init(
+            retry: { retry in retryFailed(id, retry) },
+            setActionDone: { number, done in
+                run { _ = try await store.setActionDone(id, number: number, done: done) }
+            },
+            handOff: { numbers in handOff(id, numbers) },
+            openPickle: { pickles.open($0) },
+            canOpenPickle: { pickles.canOpen($0) },
+            loadTranscript: { runID in try await store.transcript(id, runID: runID) },
+            retranscribe: { transcriber in
+                run(busyKey: PickyHubMeetingsBusy.retranscribe) { _ = try await store.retranscribe(id, transcriber: transcriber) }
+            },
+            useTranscript: { runID in
+                run(busyKey: PickyHubMeetingsBusy.useTranscript) { _ = try await store.useTranscript(id, runID: runID) }
+            },
+            deleteMeeting: { confirmDeleteMeeting(summary) },
+            deleteAudio: { confirmDeleteAudio(summary) }
+        )
+    }
+
+    /// A failed meeting is summarized again when it has a transcript, and transcribed again (with the setting's transcriber) when not.
+    private func retryFailed(_ id: String, _ retry: PickyHubMeetingsPresentation.Retry) {
+        run(busyKey: PickyHubMeetingsBusy.retry) {
+            switch retry {
+            case .summarize: _ = try await store.summarize(id)
+            case .retranscribe: _ = try await store.retranscribe(id, transcriber: store.settings?.transcriber ?? PickyMeetingTranscriber.apple)
+            }
+        }
+    }
+
+    /// Hands actions to Pickles. The hand-off window (docs/meeting-mode-implementation.md, unit S3) takes over when the app sets
+    /// it; until then each action gets its own Pickle in the Host's default folder.
+    private func handOff(_ id: String, _ numbers: [Int]) {
+        if let onHandOff = dependencies.onHandOffMeetingActions {
+            onHandOff(id, numbers)
+            return
+        }
+        run { _ = try await store.handOff(id, numbers: numbers, mode: .each) }
+    }
+
+    private func confirmDeleteMeeting(_ summary: PickyMeetingSummary) {
+        let modalHost = dependencies.modalHost
+        modalHost.present(width: 390, accessibilityLabel: L10n.t("hub.meetings.delete.confirm.title")) {
+            PickyHubConfirmDialog(
+                title: L10n.t("hub.meetings.delete.confirm.title"),
+                message: L10n.t("hub.meetings.delete.confirm.message", summary.title),
+                confirmTitle: "hub.meetings.delete.confirm.action",
+                onCancel: { modalHost.dismiss() },
+                onConfirm: {
+                    modalHost.dismiss()
+                    run(busyKey: PickyHubMeetingsBusy.delete) { try await store.delete(summary.id) }
+                }
+            )
+        }
+    }
+
+    private func confirmDeleteAudio(_ summary: PickyMeetingSummary) {
+        let modalHost = dependencies.modalHost
+        modalHost.present(width: 390, accessibilityLabel: L10n.t("hub.meetings.deleteAudio.confirm.title")) {
+            PickyHubConfirmDialog(
+                title: L10n.t("hub.meetings.deleteAudio.confirm.title"),
+                message: L10n.t("hub.meetings.deleteAudio.confirm.message"),
+                confirmTitle: "hub.meetings.deleteAudio.confirm.action",
+                onCancel: { modalHost.dismiss() },
+                onConfirm: {
+                    modalHost.dismiss()
+                    run(busyKey: PickyHubMeetingsBusy.deleteAudio) { try await store.deleteAudio(summary.id) }
+                }
+            )
+        }
+    }
+
+    /// Runs one command. A refusal shows above the list; `busyKey` marks the button that started it until the Host answers.
+    private func run(busyKey: String? = nil, _ work: @escaping () async throws -> Void) {
+        if let busyKey { busy.insert(busyKey) }
+        notice = nil
+        Task { @MainActor in
+            defer { if let busyKey { busy.remove(busyKey) } }
+            do { try await work() } catch { notice = .error(PickyHubMeetingsPresentation.errorMessage(error)) }
+        }
+    }
+}

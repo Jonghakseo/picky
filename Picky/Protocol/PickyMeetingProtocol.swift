@@ -1,0 +1,805 @@
+//
+//  PickyMeetingProtocol.swift
+//  Picky
+//
+//  Wire models for meeting mode (docs/meeting-mode-plan.md, docs/meeting-mode-implementation.md). Like the inbox, the Host
+//  answers the meeting commands itself and never forwards them to a daemon. A client opts in by naming `meetings` in
+//  `registerAppCapabilities`; the Host then sends `meetingsSnapshot` (every meeting without transcripts) when it registers and
+//  after every change. Every user command is answered with `meetingCommandResult { commandId, ... }` and an `ack`, or with an
+//  `error` whose code is one of `PickyMeetingErrorCode`.
+//
+//  The desktop app also names `meetingWorker`. The Host then sends it the capture and transcription work
+//  (`meetingCaptureRequested`, `meetingTranscriptionRequested`, `meetingRecoveryRequested`), and the app answers with
+//  `reportMeetingCapture`, `submitMeetingTranscript`, and `failMeetingTranscript`, each naming the meeting's `generation`.
+//
+//  The TypeScript side is agentd/src/domain/meeting.ts and agentd/src/host/meeting-protocol.ts. Fixtures:
+//  contracts/meetings/*.json.
+//
+
+import Foundation
+
+// MARK: - Records
+
+/// `planned`: an upcoming meeting with no audio yet. `recording`/`paused`: the app is capturing it. `transcribing`: the app is
+/// turning its audio into text. `waitingApp`: transcription needs the app, which is not connected. `summarizing`: the primary is
+/// writing the notes. `ready`: notes and actions exist. `failed`: the last step failed and `failure` says why.
+nonisolated enum PickyMeetingStatus: String, Codable, Equatable, Sendable {
+    case planned, recording, paused, transcribing, waitingApp, summarizing, ready, failed
+}
+
+nonisolated enum PickyMeetingSource: String, Codable, Equatable, Sendable {
+    case recorded, imported, planned
+}
+
+/// The transcriber is a plain string on the wire: `apple` (on-device) or `groq:<model>`.
+nonisolated enum PickyMeetingTranscriber {
+    static let apple = "apple"
+    static let groqTurbo = "groq:whisper-large-v3-turbo"
+    static let groqAccurate = "groq:whisper-large-v3"
+
+    static func isGroq(_ transcriber: String) -> Bool { transcriber.hasPrefix("groq:") }
+}
+
+nonisolated struct PickyMeetingAttendee: Codable, Equatable, Hashable, Sendable {
+    let name: String
+    let email: String?
+
+    init(name: String, email: String? = nil) {
+        self.name = name
+        self.email = email
+    }
+}
+
+nonisolated enum PickyMeetingCalendarEventOrigin: String, Codable, Equatable, Sendable {
+    case manual, screen, google
+}
+
+/// The event a meeting belongs to: Picky's own record. `origin` says where the values came from; `ref` links an external event
+/// (`google:<eventId>`) when there is one.
+nonisolated struct PickyMeetingCalendarEvent: Codable, Equatable, Sendable {
+    let title: String
+    let start: Date
+    let end: Date?
+    let attendees: [PickyMeetingAttendee]
+    let origin: PickyMeetingCalendarEventOrigin
+    let ref: String?
+
+    init(title: String, start: Date, end: Date? = nil, attendees: [PickyMeetingAttendee] = [], origin: PickyMeetingCalendarEventOrigin = .manual, ref: String? = nil) {
+        self.title = title
+        self.start = start
+        self.end = end
+        self.attendees = attendees
+        self.origin = origin
+        self.ref = ref
+    }
+
+    private enum CodingKeys: String, CodingKey { case title, start, end, attendees, origin, ref }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        title = try container.decode(String.self, forKey: .title)
+        start = try container.decode(Date.self, forKey: .start)
+        end = try container.decodeIfPresent(Date.self, forKey: .end)
+        // The Host's schema defaults a missing list to empty.
+        attendees = try container.decodeIfPresent([PickyMeetingAttendee].self, forKey: .attendees) ?? []
+        origin = try container.decode(PickyMeetingCalendarEventOrigin.self, forKey: .origin)
+        ref = try container.decodeIfPresent(String.self, forKey: .ref)
+    }
+}
+
+nonisolated enum PickyMeetingAudioRole: String, Codable, Equatable, Sendable {
+    case system, mic, original
+}
+
+nonisolated struct PickyMeetingAudioFile: Codable, Equatable, Sendable {
+    let role: PickyMeetingAudioRole
+    /// Absolute path inside the meeting's folder.
+    let path: String
+    let bytes: Int
+    let durationMs: Int?
+
+    init(role: PickyMeetingAudioRole, path: String, bytes: Int, durationMs: Int? = nil) {
+        self.role = role
+        self.path = path
+        self.bytes = bytes
+        self.durationMs = durationMs
+    }
+}
+
+nonisolated enum PickyMeetingWaitReason: String, Codable, Equatable, Sendable {
+    case needsApp, groqBudget
+}
+
+/// Why a meeting is waiting: the app is not connected, or Groq's share is used up until `resumeAt`.
+nonisolated struct PickyMeetingWait: Codable, Equatable, Sendable {
+    let reason: PickyMeetingWaitReason
+    let resumeAt: Date?
+
+    init(reason: PickyMeetingWaitReason, resumeAt: Date? = nil) {
+        self.reason = reason
+        self.resumeAt = resumeAt
+    }
+}
+
+nonisolated enum PickyMeetingActionKind: String, Codable, Equatable, Sendable {
+    case draft, pickle, mine
+}
+
+/// `open`: not handed off. `handing`: the Host claimed it and is creating its Pickle. `running`: a Pickle works on it.
+/// `done`: finished (by the Pickle or marked by the user).
+nonisolated enum PickyMeetingActionStatus: String, Codable, Equatable, Sendable {
+    case open, handing, running, done
+}
+
+nonisolated struct PickyMeetingAction: Codable, Equatable, Identifiable, Sendable {
+    let meetingId: String
+    /// 1-based, stable for the meeting; numbers are never reused.
+    let number: Int
+    let title: String
+    let kind: PickyMeetingActionKind
+    let status: PickyMeetingActionStatus
+    /// Where in the recording the promise was made, and the words. Absent for an action the user added without one.
+    let evidenceMs: Int?
+    let quote: String?
+    let pickleSessionId: String?
+    /// Why the action went back to `open`: creation failed, or its Pickle was deleted.
+    let reason: String?
+    let updatedAt: Date
+
+    var id: String { "\(meetingId)#\(number)" }
+
+    init(
+        meetingId: String,
+        number: Int,
+        title: String,
+        kind: PickyMeetingActionKind,
+        status: PickyMeetingActionStatus,
+        evidenceMs: Int? = nil,
+        quote: String? = nil,
+        pickleSessionId: String? = nil,
+        reason: String? = nil,
+        updatedAt: Date
+    ) {
+        self.meetingId = meetingId
+        self.number = number
+        self.title = title
+        self.kind = kind
+        self.status = status
+        self.evidenceMs = evidenceMs
+        self.quote = quote
+        self.pickleSessionId = pickleSessionId
+        self.reason = reason
+        self.updatedAt = updatedAt
+    }
+}
+
+nonisolated struct PickyMeetingActionCounts: Codable, Equatable, Sendable {
+    let total: Int
+    let open: Int
+    let handing: Int
+    let running: Int
+    let done: Int
+
+    init(total: Int = 0, open: Int = 0, handing: Int = 0, running: Int = 0, done: Int = 0) {
+        self.total = total
+        self.open = open
+        self.handing = handing
+        self.running = running
+        self.done = done
+    }
+}
+
+/// One meeting as lists show it.
+nonisolated struct PickyMeetingSummary: Codable, Equatable, Identifiable, Sendable {
+    let id: String
+    let title: String
+    let source: PickyMeetingSource
+    let status: PickyMeetingStatus
+    /// Recorded: when capture started and ended. Imported: the file's recording time if known. Planned: unset.
+    let startedAt: Date?
+    let endedAt: Date?
+    let durationMs: Int?
+    let event: PickyMeetingCalendarEvent?
+    /// The capture stopped without a clean finish (the app quit or crashed); the audio up to then was kept.
+    let interrupted: Bool
+    let wait: PickyMeetingWait?
+    let failure: String?
+    /// The transcript run the meeting shows.
+    let visibleRunId: String?
+    let transcriber: String?
+    let actionCounts: PickyMeetingActionCounts
+    /// The summary post in the mailbox, once posted.
+    let notesItemId: String?
+    let bytes: Int
+    let createdAt: Date
+    let updatedAt: Date
+
+    init(
+        id: String,
+        title: String,
+        source: PickyMeetingSource,
+        status: PickyMeetingStatus,
+        startedAt: Date? = nil,
+        endedAt: Date? = nil,
+        durationMs: Int? = nil,
+        event: PickyMeetingCalendarEvent? = nil,
+        interrupted: Bool = false,
+        wait: PickyMeetingWait? = nil,
+        failure: String? = nil,
+        visibleRunId: String? = nil,
+        transcriber: String? = nil,
+        actionCounts: PickyMeetingActionCounts = PickyMeetingActionCounts(),
+        notesItemId: String? = nil,
+        bytes: Int = 0,
+        createdAt: Date,
+        updatedAt: Date? = nil
+    ) {
+        self.id = id
+        self.title = title
+        self.source = source
+        self.status = status
+        self.startedAt = startedAt
+        self.endedAt = endedAt
+        self.durationMs = durationMs
+        self.event = event
+        self.interrupted = interrupted
+        self.wait = wait
+        self.failure = failure
+        self.visibleRunId = visibleRunId
+        self.transcriber = transcriber
+        self.actionCounts = actionCounts
+        self.notesItemId = notesItemId
+        self.bytes = bytes
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt ?? createdAt
+    }
+}
+
+nonisolated struct PickyMeetingNotes: Codable, Equatable, Sendable {
+    /// Markdown: a short summary, then what was decided.
+    let summary: String
+    let decisions: [String]
+    let runId: String
+    let createdAt: Date
+}
+
+nonisolated enum PickyMeetingRunState: String, Codable, Equatable, Sendable {
+    case queued, running, done, failed
+}
+
+nonisolated struct PickyMeetingTranscriptRun: Codable, Equatable, Identifiable, Sendable {
+    let id: String
+    let meetingId: String
+    let transcriber: String
+    let state: PickyMeetingRunState
+    let createdAt: Date
+    let finishedAt: Date?
+    /// Audio seconds sent to a remote transcriber (Groq usage).
+    let sentSeconds: Double?
+    let error: String?
+
+    init(id: String, meetingId: String, transcriber: String, state: PickyMeetingRunState, createdAt: Date, finishedAt: Date? = nil, sentSeconds: Double? = nil, error: String? = nil) {
+        self.id = id
+        self.meetingId = meetingId
+        self.transcriber = transcriber
+        self.state = state
+        self.createdAt = createdAt
+        self.finishedAt = finishedAt
+        self.sentSeconds = sentSeconds
+        self.error = error
+    }
+}
+
+nonisolated enum PickyMeetingSpeaker: String, Codable, Equatable, Sendable {
+    case me, them
+}
+
+nonisolated struct PickyMeetingSegment: Codable, Equatable, Sendable {
+    let startMs: Int
+    let endMs: Int
+    /// From which recorded track was louder; absent for an imported single file.
+    let speaker: PickyMeetingSpeaker?
+    let text: String
+    /// Whisper's no-speech probability was high: maybe a hallucination.
+    let suspect: Bool?
+
+    init(startMs: Int, endMs: Int, speaker: PickyMeetingSpeaker? = nil, text: String, suspect: Bool? = nil) {
+        self.startMs = startMs
+        self.endMs = endMs
+        self.speaker = speaker
+        self.text = text
+        self.suspect = suspect
+    }
+}
+
+/// A meeting in full, which only `getMeeting` and the commands that change one return. The summary fields are flat on the wire.
+nonisolated struct PickyMeetingDetail: Decodable, Equatable, Identifiable, Sendable {
+    let summary: PickyMeetingSummary
+    let audio: [PickyMeetingAudioFile]
+    let folder: String
+    let notes: PickyMeetingNotes?
+    let actions: [PickyMeetingAction]
+    let runs: [PickyMeetingTranscriptRun]
+
+    var id: String { summary.id }
+
+    private enum CodingKeys: String, CodingKey { case audio, folder, notes, actions, runs }
+
+    init(summary: PickyMeetingSummary, audio: [PickyMeetingAudioFile] = [], folder: String = "", notes: PickyMeetingNotes? = nil, actions: [PickyMeetingAction] = [], runs: [PickyMeetingTranscriptRun] = []) {
+        self.summary = summary
+        self.audio = audio
+        self.folder = folder
+        self.notes = notes
+        self.actions = actions
+        self.runs = runs
+    }
+
+    init(from decoder: Decoder) throws {
+        summary = try PickyMeetingSummary(from: decoder)
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        audio = try container.decode([PickyMeetingAudioFile].self, forKey: .audio)
+        folder = try container.decode(String.self, forKey: .folder)
+        notes = try container.decodeIfPresent(PickyMeetingNotes.self, forKey: .notes)
+        actions = try container.decode([PickyMeetingAction].self, forKey: .actions)
+        runs = try container.decode([PickyMeetingTranscriptRun].self, forKey: .runs)
+    }
+}
+
+nonisolated struct PickyMeetingSearchHit: Decodable, Equatable, Identifiable, Sendable {
+    let meetingId: String
+    let meetingTitle: String
+    let runId: String
+    let segment: PickyMeetingSegment
+
+    var id: String { "\(meetingId)/\(runId)/\(segment.startMs)" }
+}
+
+/// Settings the Host keeps for meetings.
+nonisolated struct PickyMeetingSettings: Codable, Equatable, Sendable {
+    /// Final transcription. The live view during recording is always Apple.
+    let transcriber: String
+
+    init(transcriber: String) { self.transcriber = transcriber }
+}
+
+// MARK: - Events
+
+/// Every meeting without transcripts. Recording first, then newest first.
+nonisolated struct PickyMeetingsSnapshot: Decodable, Equatable, Sendable {
+    let revision: Int
+    let meetings: [PickyMeetingSummary]
+    let settings: PickyMeetingSettings
+}
+
+/// A Pickle `handOffMeetingActions` started, for the action numbers it covers.
+nonisolated struct PickyMeetingHandedOffPickle: Decodable, Equatable, Sendable {
+    let numbers: [Int]
+    let sessionId: String
+}
+
+/// The answer to one command, sent to the client that asked and followed by its `ack`.
+nonisolated struct PickyMeetingCommandResult: Decodable, Equatable, Sendable {
+    let commandId: String
+    let meeting: PickyMeetingDetail?
+    let meetings: [PickyMeetingSummary]?
+    let segments: [PickyMeetingSegment]?
+    let hits: [PickyMeetingSearchHit]?
+    let actions: [PickyMeetingAction]?
+    let settings: PickyMeetingSettings?
+    let pickles: [PickyMeetingHandedOffPickle]?
+    /// `importMeeting`: the same file was imported before; `meeting` is that one.
+    let duplicate: Bool?
+
+    init(
+        commandId: String,
+        meeting: PickyMeetingDetail? = nil,
+        meetings: [PickyMeetingSummary]? = nil,
+        segments: [PickyMeetingSegment]? = nil,
+        hits: [PickyMeetingSearchHit]? = nil,
+        actions: [PickyMeetingAction]? = nil,
+        settings: PickyMeetingSettings? = nil,
+        pickles: [PickyMeetingHandedOffPickle]? = nil,
+        duplicate: Bool? = nil
+    ) {
+        self.commandId = commandId
+        self.meeting = meeting
+        self.meetings = meetings
+        self.segments = segments
+        self.hits = hits
+        self.actions = actions
+        self.settings = settings
+        self.pickles = pickles
+        self.duplicate = duplicate
+    }
+}
+
+nonisolated enum PickyMeetingCaptureAction: String, Decodable, Equatable, Sendable {
+    case start, pause, resume, stop
+}
+
+/// Host to worker: start, pause, resume, or stop capture. `folder` is the meeting's folder; the app writes under `folder/recording/`.
+nonisolated struct PickyMeetingCaptureRequest: Decodable, Equatable, Sendable {
+    let meetingId: String
+    let generation: Int
+    let action: PickyMeetingCaptureAction
+    let folder: String
+    let title: String
+}
+
+/// Host to worker: transcribe these files with this transcriber and answer with `submitMeetingTranscript` or `failMeetingTranscript`.
+nonisolated struct PickyMeetingTranscriptionRequest: Decodable, Equatable, Sendable {
+    let meetingId: String
+    let generation: Int
+    let runId: String
+    let transcriber: String
+    let audio: [PickyMeetingAudioFile]
+    /// Attendee names and the meeting title, for Groq's prompt.
+    let vocabulary: [String]
+}
+
+/// One meeting the Host still has as `recording` or `paused`.
+nonisolated struct PickyMeetingRecoveryItem: Decodable, Equatable, Sendable {
+    let meetingId: String
+    let generation: Int
+    let folder: String
+}
+
+/// Host to worker, right after it registers: a worker that is not capturing these (it crashed or quit) recovers their ADTS tracks
+/// and reports `finished` with `interrupted: true`.
+nonisolated struct PickyMeetingRecoveryRequest: Decodable, Equatable, Sendable {
+    let meetings: [PickyMeetingRecoveryItem]
+}
+
+nonisolated enum PickyMeetingEvent: Equatable, Sendable {
+    case snapshot(PickyMeetingsSnapshot)
+    case commandResult(PickyMeetingCommandResult)
+    case captureRequested(PickyMeetingCaptureRequest)
+    case transcriptionRequested(PickyMeetingTranscriptionRequest)
+    case recoveryRequested(PickyMeetingRecoveryRequest)
+}
+
+/// Decodes the meeting events of the wire (`PickyEvent` calls this for each of their type names).
+nonisolated enum PickyMeetingEventDecoding {
+    /// The meeting event named `type`, or nil when `type` is not one of the five.
+    static func decodeIfMeeting(type: String, from decoder: Decoder) throws -> PickyEvent? {
+        switch type {
+        case "meetingsSnapshot": return .meeting(.snapshot(try PickyMeetingsSnapshot(from: decoder)))
+        case "meetingCommandResult": return .meeting(.commandResult(try PickyMeetingCommandResult(from: decoder)))
+        case "meetingCaptureRequested": return .meeting(.captureRequested(try PickyMeetingCaptureRequest(from: decoder)))
+        case "meetingTranscriptionRequested": return .meeting(.transcriptionRequested(try PickyMeetingTranscriptionRequest(from: decoder)))
+        case "meetingRecoveryRequested": return .meeting(.recoveryRequested(try PickyMeetingRecoveryRequest(from: decoder)))
+        default: return nil
+        }
+    }
+}
+
+// MARK: - Errors
+
+/// The `code` of the `error` that answers a refused meeting command.
+nonisolated enum PickyMeetingErrorCode: String, Equatable, Sendable {
+    case meetingNotFound, meetingInvalid
+    /// Another meeting is recording; send again with `switchRecording`.
+    case meetingRecordingBusy
+    /// The meeting is not in a state that allows this (for example deleting while recording).
+    case meetingWrongState
+    /// Recording needs the desktop app connected as the worker.
+    case meetingNoWorker
+    /// A turn that came from the phone may not start Mac capture.
+    case meetingRemoteRefused
+    /// An action was not `open` when handed off.
+    case meetingActionBusy
+    case meetingImportInvalid, meetingCallerRejected, meetingWriteFailed
+    case meetingsUnavailable
+}
+
+/// Why a meeting command did not produce a result: the Host refused it, the connection dropped, or nothing answered in time.
+nonisolated enum PickyMeetingCommandError: Error, Equatable, Sendable {
+    case refused(code: String, message: String)
+    case notSent(String)
+    case disconnected
+    case timedOut
+    /// The Host answered, but without the part of the result the command is for.
+    case malformedResult
+
+    /// The Host's code when it is one the app knows.
+    var meetingCode: PickyMeetingErrorCode? {
+        guard case .refused(let code, _) = self else { return nil }
+        return PickyMeetingErrorCode(rawValue: code)
+    }
+
+    /// The Host asked for `switchRecording`: another meeting is recording.
+    var isRecordingBusy: Bool { meetingCode == .meetingRecordingBusy }
+}
+
+// MARK: - Commands
+
+/// The ids of the meeting commands the app sends. Their failures concern only meetings, so nothing else in the app reacts to the
+/// `error` that answers one (a refused `getMeeting` must not end a main turn).
+nonisolated enum PickyMeetingCommandID {
+    private static let prefix = "meeting-cmd-"
+    static func make() -> String { "\(prefix)\(UUID().uuidString)" }
+    static func owns(_ commandID: String?) -> Bool { commandID?.hasPrefix(prefix) == true }
+}
+
+extension PickyCommandEnvelope {
+    private static func meetingCommand(_ type: PickyCommandType, meetingId: String? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = PickyCommandEnvelope(id: id, type: type)
+        command.meetingId = meetingId
+        return command
+    }
+
+    // Reading.
+
+    static func listMeetings(since: Date? = nil, upcoming: Bool? = nil, imported: Bool? = nil, limit: Int? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.listMeetings, id: id)
+        command.since = since
+        command.upcoming = upcoming
+        command.imported = imported
+        command.limit = limit
+        return command
+    }
+
+    /// `meetingId` may be `latest`: the most recently started recorded or imported meeting.
+    static func getMeeting(_ meetingId: String, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        meetingCommand(.getMeeting, meetingId: meetingId, id: id)
+    }
+
+    static func getMeetingTranscript(_ meetingId: String, runId: String? = nil, fromMs: Int? = nil, toMs: Int? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.getMeetingTranscript, meetingId: meetingId, id: id)
+        command.runId = runId
+        command.fromMs = fromMs
+        command.toMs = toMs
+        return command
+    }
+
+    static func searchMeetings(_ query: String, meetingId: String? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.searchMeetings, meetingId: meetingId, id: id)
+        command.query = .text(query)
+        return command
+    }
+
+    // Recording.
+
+    static func startMeetingRecording(meetingId: String? = nil, title: String? = nil, event: PickyMeetingCalendarEvent? = nil, switchRecording: Bool = false, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.startMeetingRecording, meetingId: meetingId, id: id)
+        command.title = title
+        command.event = event
+        command.switchRecording = switchRecording ? true : nil
+        return command
+    }
+
+    static func pauseMeetingRecording(_ meetingId: String? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        meetingCommand(.pauseMeetingRecording, meetingId: meetingId, id: id)
+    }
+
+    static func resumeMeetingRecording(_ meetingId: String? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        meetingCommand(.resumeMeetingRecording, meetingId: meetingId, id: id)
+    }
+
+    static func stopMeetingRecording(_ meetingId: String? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        meetingCommand(.stopMeetingRecording, meetingId: meetingId, id: id)
+    }
+
+    // Importing.
+
+    static func importMeeting(path: String, title: String? = nil, at: Date? = nil, event: PickyMeetingCalendarEvent? = nil, transcriber: String? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.importMeeting, id: id)
+        command.path = path
+        command.title = title
+        command.at = at
+        command.event = event
+        command.transcriber = transcriber
+        return command
+    }
+
+    // Events, planned meetings, and details.
+
+    static func linkMeetingEvent(_ meetingId: String, event: PickyMeetingCalendarEvent, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.linkMeetingEvent, meetingId: meetingId, id: id)
+        command.event = event
+        return command
+    }
+
+    static func unlinkMeetingEvent(_ meetingId: String, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        meetingCommand(.unlinkMeetingEvent, meetingId: meetingId, id: id)
+    }
+
+    static func planMeeting(event: PickyMeetingCalendarEvent, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.planMeeting, id: id)
+        command.event = event
+        return command
+    }
+
+    static func cancelPlannedMeeting(_ meetingId: String, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        meetingCommand(.cancelPlannedMeeting, meetingId: meetingId, id: id)
+    }
+
+    static func editMeeting(_ meetingId: String, title: String? = nil, attendees: [PickyMeetingAttendee]? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.editMeeting, meetingId: meetingId, id: id)
+        command.title = title
+        command.attendees = attendees
+        return command
+    }
+
+    // Transcripts and notes.
+
+    static func retranscribeMeeting(_ meetingId: String, transcriber: String, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.retranscribeMeeting, meetingId: meetingId, id: id)
+        command.transcriber = transcriber
+        return command
+    }
+
+    static func useMeetingTranscript(_ meetingId: String, runId: String, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.useMeetingTranscript, meetingId: meetingId, id: id)
+        command.runId = runId
+        return command
+    }
+
+    static func summarizeMeeting(_ meetingId: String, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        meetingCommand(.summarizeMeeting, meetingId: meetingId, id: id)
+    }
+
+    // Actions.
+
+    static func listMeetingActions(_ meetingId: String, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        meetingCommand(.listMeetingActions, meetingId: meetingId, id: id)
+    }
+
+    static func addMeetingAction(_ meetingId: String, title: String, kind: PickyMeetingActionKind? = nil, evidenceMs: Int? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.addMeetingAction, meetingId: meetingId, id: id)
+        command.title = title
+        if let kind { command.kind = PickyCommandKind(kind) }
+        command.evidenceMs = evidenceMs
+        return command
+    }
+
+    static func editMeetingAction(_ meetingId: String, number: Int, title: String? = nil, kind: PickyMeetingActionKind? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.editMeetingAction, meetingId: meetingId, id: id)
+        command.number = number
+        command.title = title
+        if let kind { command.kind = PickyCommandKind(kind) }
+        return command
+    }
+
+    static func setMeetingActionDone(_ meetingId: String, number: Int, done: Bool, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.setMeetingActionDone, meetingId: meetingId, id: id)
+        command.number = number
+        command.done = done
+        return command
+    }
+
+    /// `each` makes one Pickle per action, `group` one Pickle for all.
+    static func handOffMeetingActions(_ meetingId: String, numbers: [Int], mode: PickyMeetingHandOffMode, cwd: String? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.handOffMeetingActions, meetingId: meetingId, id: id)
+        command.numbers = numbers
+        command.mode = PickyCommandMode(mode)
+        command.cwd = cwd
+        return command
+    }
+
+    // Deleting.
+
+    static func deleteMeeting(_ meetingId: String, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        meetingCommand(.deleteMeeting, meetingId: meetingId, id: id)
+    }
+
+    /// Deletes the audio but keeps the transcripts, notes, and actions.
+    static func deleteMeetingAudio(_ meetingId: String, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        meetingCommand(.deleteMeetingAudio, meetingId: meetingId, id: id)
+    }
+
+    // Settings.
+
+    static func getMeetingSettings(id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        meetingCommand(.getMeetingSettings, id: id)
+    }
+
+    static func setMeetingSettings(transcriber: String?, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.setMeetingSettings, id: id)
+        command.transcriber = transcriber
+        return command
+    }
+
+    // Worker (the app). Each names the meeting's `generation`; the Host drops reports for an older one.
+
+    static func reportMeetingCapture(
+        _ meetingId: String,
+        generation: Int,
+        state: PickyMeetingCaptureState,
+        files: [PickyMeetingAudioFile]? = nil,
+        interrupted: Bool? = nil,
+        startedAt: Date? = nil,
+        endedAt: Date? = nil,
+        error: String? = nil,
+        id: String = PickyMeetingCommandID.make()
+    ) -> PickyCommandEnvelope {
+        var command = meetingCommand(.reportMeetingCapture, meetingId: meetingId, id: id)
+        command.generation = generation
+        command.state = state
+        command.files = files
+        command.interrupted = interrupted
+        command.startedAt = startedAt
+        command.endedAt = endedAt
+        command.error = error
+        return command
+    }
+
+    static func submitMeetingTranscript(
+        _ meetingId: String,
+        generation: Int,
+        runId: String,
+        durationMs: Int,
+        sentSeconds: Double? = nil,
+        segments: [PickyMeetingSegment],
+        id: String = PickyMeetingCommandID.make()
+    ) -> PickyCommandEnvelope {
+        var command = meetingCommand(.submitMeetingTranscript, meetingId: meetingId, id: id)
+        command.generation = generation
+        command.runId = runId
+        command.durationMs = durationMs
+        command.sentSeconds = sentSeconds
+        command.segments = segments
+        return command
+    }
+
+    /// `retryAt`: Groq's share is used up; the Host shows `wait.groqBudget` and asks again at this time.
+    static func failMeetingTranscript(_ meetingId: String, generation: Int, runId: String, error: String, retryAt: Date? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.failMeetingTranscript, meetingId: meetingId, id: id)
+        command.generation = generation
+        command.runId = runId
+        command.error = error
+        command.retryAt = retryAt
+        return command
+    }
+}
+
+nonisolated enum PickyMeetingHandOffMode: String, Equatable, Sendable {
+    case each, group
+}
+
+nonisolated enum PickyMeetingCaptureState: String, Codable, Equatable, Sendable {
+    case started, paused, resumed, finished, failed
+}
+
+// The shared `kind` and `mode` fields of the command envelope also carry the meeting action kinds and hand-off modes.
+extension PickyCommandKind {
+    init(_ kind: PickyMeetingActionKind) {
+        switch kind {
+        case .draft: self = .draft
+        case .pickle: self = .pickle
+        case .mine: self = .mine
+        }
+    }
+}
+
+extension PickyCommandMode {
+    init(_ mode: PickyMeetingHandOffMode) {
+        switch mode {
+        case .each: self = .each
+        case .group: self = .group
+        }
+    }
+}
+
+/// The `query` of a command: a repository question (`queryRepository`) or the words `searchMeetings` looks for.
+nonisolated enum PickyCommandQuery: Codable, Equatable, Sendable {
+    case repository(PickyRepositoryQuery)
+    case text(String)
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .repository(let query): try container.encode(query)
+        case .text(let text): try container.encode(text)
+        }
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let text = try? container.decode(String.self) {
+            self = .text(text)
+        } else {
+            self = .repository(try container.decode(PickyRepositoryQuery.self))
+        }
+    }
+}

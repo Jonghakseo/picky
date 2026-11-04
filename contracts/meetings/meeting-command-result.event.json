@@ -1,0 +1,129 @@
+{
+  "id": "meeting-event-result-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-05T01:05:00.000Z",
+  "type": "meetingCommandResult",
+  "commandId": "meeting-cmd-get-001",
+  "meeting": {
+    "id": "meeting-ready-1",
+    "title": "11월 가격 정책 회의",
+    "source": "recorded",
+    "status": "ready",
+    "startedAt": "2026-11-04T02:00:12.000Z",
+    "endedAt": "2026-11-04T02:42:20.000Z",
+    "durationMs": 2528000,
+    "event": {
+      "title": "11월 가격 정책 회의",
+      "start": "2026-11-04T02:00:00.000Z",
+      "end": "2026-11-04T02:45:00.000Z",
+      "attendees": [
+        {
+          "name": "마야",
+          "email": "maya@example.com"
+        },
+        {
+          "name": "하르샤"
+        }
+      ],
+      "origin": "manual"
+    },
+    "interrupted": false,
+    "visibleRunId": "run-groq-1",
+    "transcriber": "groq:whisper-large-v3-turbo",
+    "actionCounts": {
+      "total": 4,
+      "open": 1,
+      "handing": 0,
+      "running": 1,
+      "done": 2
+    },
+    "notesItemId": "inbox-notes-1",
+    "bytes": 34603008,
+    "createdAt": "2026-11-04T02:00:10.000Z",
+    "updatedAt": "2026-11-04T03:10:00.000Z",
+    "audio": [
+      {
+        "role": "system",
+        "path": "/Users/me/Library/Application Support/Picky/Host/meetings/meeting-ready-1/audio/system.m4a",
+        "bytes": 17301504,
+        "durationMs": 2528000
+      },
+      {
+        "role": "mic",
+        "path": "/Users/me/Library/Application Support/Picky/Host/meetings/meeting-ready-1/audio/mic.m4a",
+        "bytes": 17301504
+      }
+    ],
+    "folder": "/Users/me/Library/Application Support/Picky/Host/meetings/meeting-ready-1",
+    "notes": {
+      "summary": "연간 요금제 할인 폭과 출시 일정을 정했어요.\n\n**정한 것**\n- 온보딩 화면은 B안으로 확정",
+      "decisions": [
+        "온보딩 화면은 B안으로 확정",
+        "연간 요금 할인은 20%, 재무팀 확인 뒤 최종 결정"
+      ],
+      "runId": "run-groq-1",
+      "createdAt": "2026-11-04T03:05:00.000Z"
+    },
+    "actions": [
+      {
+        "meetingId": "meeting-ready-1",
+        "number": 1,
+        "title": "마야 님에게 가격표 메일 보내기",
+        "kind": "draft",
+        "status": "done",
+        "evidenceMs": 252000,
+        "quote": "가격표는 제가 오늘 오후까지 메일로 보내드릴게요",
+        "pickleSessionId": "session-draft-1",
+        "updatedAt": "2026-11-04T03:20:00.000Z"
+      },
+      {
+        "meetingId": "meeting-ready-1",
+        "number": 2,
+        "title": "결제 실패 로그에서 환불 건 추리기",
+        "kind": "pickle",
+        "status": "running",
+        "evidenceMs": 1060000,
+        "quote": "지난주 환불 몇 건이었는지 먼저 봐야 할 것 같아요",
+        "pickleSessionId": "session-refund-1",
+        "updatedAt": "2026-11-04T03:15:00.000Z"
+      },
+      {
+        "meetingId": "meeting-ready-1",
+        "number": 3,
+        "title": "대량 내보내기 PRD를 Notion에 정리",
+        "kind": "pickle",
+        "status": "open",
+        "evidenceMs": 1865000,
+        "reason": "피클을 만들지 못했어요",
+        "updatedAt": "2026-11-04T03:12:00.000Z"
+      },
+      {
+        "meetingId": "meeting-ready-1",
+        "number": 4,
+        "title": "연간 요금 할인율, 재무팀과 확인",
+        "kind": "mine",
+        "status": "done",
+        "updatedAt": "2026-11-04T03:30:00.000Z"
+      }
+    ],
+    "runs": [
+      {
+        "id": "run-apple-1",
+        "meetingId": "meeting-ready-1",
+        "transcriber": "apple",
+        "state": "done",
+        "createdAt": "2026-11-04T02:43:00.000Z",
+        "finishedAt": "2026-11-04T02:43:23.000Z"
+      },
+      {
+        "id": "run-groq-1",
+        "meetingId": "meeting-ready-1",
+        "transcriber": "groq:whisper-large-v3-turbo",
+        "state": "done",
+        "createdAt": "2026-11-04T02:44:00.000Z",
+        "finishedAt": "2026-11-04T02:44:06.000Z",
+        "sentSeconds": 2528.5
+      }
+    ]
+  }
+}

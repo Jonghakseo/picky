@@ -700,6 +700,14 @@ private extension PickyEventEnvelope {
             case .arrived(let item): return "type=inboxItemArrived id=\(id) item=\(item.id) state=\(item.state.rawValue)"
             case .commandResult(let result): return "type=inboxCommandResult id=\(id) command=\(result.commandId) item=\(result.item?.id ?? "none")"
             }
+        case .meeting(let event):
+            switch event {
+            case .snapshot(let snapshot): return "type=meetingsSnapshot id=\(id) revision=\(snapshot.revision) meetings=\(snapshot.meetings.count)"
+            case .commandResult(let result): return "type=meetingCommandResult id=\(id) command=\(result.commandId) meeting=\(result.meeting?.id ?? "none")"
+            case .captureRequested(let request): return "type=meetingCaptureRequested id=\(id) meeting=\(request.meetingId) generation=\(request.generation) action=\(request.action.rawValue)"
+            case .transcriptionRequested(let request): return "type=meetingTranscriptionRequested id=\(id) meeting=\(request.meetingId) generation=\(request.generation) run=\(request.runId) files=\(request.audio.count)"
+            case .recoveryRequested(let request): return "type=meetingRecoveryRequested id=\(id) meetings=\(request.meetings.count)"
+            }
         case .githubConnectorUpdated(let update):
             // The one-time login code stays out of the log.
             return "type=githubConnectorUpdated id=\(id) revision=\(update.revision) state=\(update.state.rawValue) watching=\(update.watching ? 1 : 0)"

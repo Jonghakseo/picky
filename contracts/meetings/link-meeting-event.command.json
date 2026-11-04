@@ -1,0 +1,21 @@
+{
+  "id": "meeting-cmd-link-001",
+  "protocolVersion": "2026-08-25",
+  "type": "linkMeetingEvent",
+  "meetingId": "meeting-ready-1",
+  "event": {
+    "title": "11월 가격 정책 회의",
+    "start": "2026-11-04T02:00:00.000Z",
+    "end": "2026-11-04T02:45:00.000Z",
+    "attendees": [
+      {
+        "name": "마야",
+        "email": "maya@example.com"
+      },
+      {
+        "name": "하르샤"
+      }
+    ],
+    "origin": "manual"
+  }
+}

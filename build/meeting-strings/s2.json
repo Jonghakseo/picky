@@ -1,0 +1,567 @@
+{
+  "hub.nav.meetings": {
+    "en": "Meetings",
+    "ko": "회의",
+    "comment": "Hub sidebar entry under the mailbox"
+  },
+  "hub.meetings.subtitle": {
+    "en": "Meetings you recorded and recordings you imported.",
+    "ko": "기록한 회의와 가져온 녹음을 모아 보여 드려요.",
+    "comment": "Meetings page subtitle"
+  },
+  "hub.meetings.subtitle.compact": {
+    "en": "Recorded meetings and imported recordings.",
+    "ko": "기록한 회의와 가져온 녹음이에요.",
+    "comment": "Meetings page subtitle at the narrowest window"
+  },
+  "hub.meetings.import": {
+    "en": "Import recording",
+    "ko": "녹음 파일 가져오기",
+    "comment": "Button that opens the file picker to import audio or video"
+  },
+  "hub.meetings.import.panel.title": {
+    "en": "Import recordings",
+    "ko": "녹음 파일 가져오기",
+    "comment": "Title of the open panel"
+  },
+  "hub.meetings.import.panel.message": {
+    "en": "Choose audio or video files to import. Picky keeps a copy and leaves the original alone.",
+    "ko": "가져올 오디오나 영상 파일을 고르세요. 원래 파일은 그대로 두고 사본을 보관해요.",
+    "comment": "Message of the open panel"
+  },
+  "hub.meetings.import.panel.prompt": {
+    "en": "Import",
+    "ko": "가져오기",
+    "comment": "Confirm button of the open panel"
+  },
+  "hub.meetings.import.duplicate": {
+    "en": "You already imported this recording. Opened that meeting.",
+    "ko": "이미 가져온 녹음이에요. 그 회의를 열었어요.",
+    "comment": "Shown when the same file was imported before"
+  },
+  "hub.meetings.drop": {
+    "en": "Drop to import",
+    "ko": "여기에 놓으면 가져와요",
+    "comment": "Overlay while dragging audio or video files over the meetings page"
+  },
+  "hub.meetings.empty.title": {
+    "en": "No meetings yet",
+    "ko": "아직 회의가 없어요",
+    "comment": "Empty state title"
+  },
+  "hub.meetings.empty.message": {
+    "en": "Meetings you record show up here. Imported recordings join the same list.",
+    "ko": "회의를 기록하면 여기에 모여요. 녹음 파일을 가져와도 같은 목록에 들어가요.",
+    "comment": "Empty state message"
+  },
+  "hub.meetings.search.placeholder": {
+    "en": "Search all meetings",
+    "ko": "모든 회의에서 찾기",
+    "comment": "Search field placeholder and accessibility label"
+  },
+  "hub.meetings.search.clear": {
+    "en": "Clear search",
+    "ko": "검색어 지우기",
+    "comment": "Accessibility label of the clear button in the search field"
+  },
+  "hub.meetings.search.loading": {
+    "en": "Searching",
+    "ko": "찾는 중이에요",
+    "comment": "Shown while a transcript search runs"
+  },
+  "hub.meetings.search.failed": {
+    "en": "Couldn't search. Try again in a moment.",
+    "ko": "검색하지 못했어요. 잠시 뒤 다시 시도해 주세요.",
+    "comment": "Shown when the transcript search failed"
+  },
+  "hub.meetings.search.none": {
+    "en": "No matches for %@",
+    "ko": "일치하는 말이 없어요: %@",
+    "comment": "Shown when no transcript line matches; %@ is the search text"
+  },
+  "hub.meetings.section.upcoming": {
+    "en": "Upcoming",
+    "ko": "다가오는 회의",
+    "comment": "List section: planned meetings"
+  },
+  "hub.meetings.section.today": {
+    "en": "Today",
+    "ko": "오늘",
+    "comment": "List section"
+  },
+  "hub.meetings.section.yesterday": {
+    "en": "Yesterday",
+    "ko": "어제",
+    "comment": "List section"
+  },
+  "hub.meetings.section.earlier": {
+    "en": "Earlier",
+    "ko": "이전",
+    "comment": "List section"
+  },
+  "hub.meetings.day.today": {
+    "en": "Today",
+    "ko": "오늘",
+    "comment": "Right edge of an upcoming meeting's row"
+  },
+  "hub.meetings.day.tomorrow": {
+    "en": "Tomorrow",
+    "ko": "내일",
+    "comment": "Right edge of an upcoming meeting's row"
+  },
+  "hub.meetings.row.imported": {
+    "en": "Imported recording",
+    "ko": "가져온 녹음",
+    "comment": "Row meta for a meeting made from an imported file"
+  },
+  "hub.meetings.status.recording": {
+    "en": "Recording",
+    "ko": "기록 중",
+    "comment": "Row meta"
+  },
+  "hub.meetings.status.paused": {
+    "en": "Paused",
+    "ko": "잠시 멈춤",
+    "comment": "Row meta"
+  },
+  "hub.meetings.status.transcribing": {
+    "en": "Transcribing",
+    "ko": "받아쓰는 중",
+    "comment": "Row meta"
+  },
+  "hub.meetings.status.waitingApp": {
+    "en": "Open Picky to transcribe",
+    "ko": "앱을 열면 받아써요",
+    "comment": "Row meta: transcription waits for the app"
+  },
+  "hub.meetings.status.waitingBudget": {
+    "en": "Waiting for Groq's limit",
+    "ko": "Groq 한도 때문에 기다려요",
+    "comment": "Row meta: Groq's hourly share is used up"
+  },
+  "hub.meetings.status.summarizing": {
+    "en": "Summarizing",
+    "ko": "정리하는 중",
+    "comment": "Row meta"
+  },
+  "hub.meetings.status.failed": {
+    "en": "Summary failed",
+    "ko": "정리 실패",
+    "comment": "Row meta"
+  },
+  "hub.meetings.row.actions.none": {
+    "en": "No action items",
+    "ko": "할 일 없음",
+    "comment": "Row meta: the meeting has no action items"
+  },
+  "hub.meetings.row.actions.open": {
+    "en": "%lld to do",
+    "ko": "할 일 %lld개 남음",
+    "comment": "Row meta: no action item was handed off yet; %lld is the count"
+  },
+  "hub.meetings.row.actions.partial": {
+    "en": "%2$lld of %1$lld handled",
+    "ko": "할 일 %1$lld개 중 %2$lld개 처리 중",
+    "comment": "Row meta: %1$lld is the number of action items, %2$lld how many were handed off or done"
+  },
+  "hub.meetings.row.actions.allHandled": {
+    "en": "All %lld handed off",
+    "ko": "할 일 %lld개 모두 맡김",
+    "comment": "Row meta: every action item was handed off"
+  },
+  "hub.meetings.row.actions.allDone": {
+    "en": "All %lld done",
+    "ko": "할 일 %lld개 모두 끝남",
+    "comment": "Row meta: every action item is done"
+  },
+  "hub.meetings.duration.underMinute": {
+    "en": "Under 1 min",
+    "ko": "1분 미만",
+    "comment": "Length of a meeting"
+  },
+  "hub.meetings.duration.minutes": {
+    "en": "%lld min",
+    "ko": "%lld분",
+    "comment": "Length of a meeting"
+  },
+  "hub.meetings.duration.hours": {
+    "en": "%lld hr",
+    "ko": "%lld시간",
+    "comment": "Length of a meeting"
+  },
+  "hub.meetings.duration.hoursMinutes": {
+    "en": "%1$lld hr %2$lld min",
+    "ko": "%1$lld시간 %2$lld분",
+    "comment": "Length of a meeting: hours, then minutes"
+  },
+  "hub.meetings.tab.notes": {
+    "en": "Notes",
+    "ko": "정리",
+    "comment": "Detail tab: summary and action items"
+  },
+  "hub.meetings.tab.transcript": {
+    "en": "Transcript",
+    "ko": "전사",
+    "comment": "Detail tab"
+  },
+  "hub.meetings.tab.info": {
+    "en": "Info",
+    "ko": "정보",
+    "comment": "Detail tab: time, attendees, size, deletion"
+  },
+  "hub.meetings.banner.recording": {
+    "en": "Recording now. Picky transcribes and summarizes it when it ends.",
+    "ko": "기록 중이에요. 끝나면 받아쓰고 정리해요.",
+    "comment": "Banner on a meeting that is recording"
+  },
+  "hub.meetings.banner.paused": {
+    "en": "Recording is paused.",
+    "ko": "기록을 잠시 멈췄어요.",
+    "comment": "Banner on a paused meeting"
+  },
+  "hub.meetings.banner.transcribing": {
+    "en": "Transcribing. Notes follow when it finishes.",
+    "ko": "받아쓰는 중이에요. 끝나면 정리해요.",
+    "comment": "Banner on a meeting being transcribed"
+  },
+  "hub.meetings.banner.waitingApp": {
+    "en": "Transcription continues when you open Picky.",
+    "ko": "Picky 앱을 열면 받아써요.",
+    "comment": "Banner: transcription needs the app"
+  },
+  "hub.meetings.banner.waitingBudget": {
+    "en": "Groq's limit is used up. Transcription continues at %@.",
+    "ko": "Groq 한도 때문에 %@에 이어서 받아써요.",
+    "comment": "Banner: %@ is a time of day"
+  },
+  "hub.meetings.banner.summarizing": {
+    "en": "Writing the notes.",
+    "ko": "정리하는 중이에요.",
+    "comment": "Banner on a meeting being summarized"
+  },
+  "hub.meetings.banner.failed": {
+    "en": "Couldn't finish this meeting's notes.",
+    "ko": "정리하지 못했어요.",
+    "comment": "Banner on a failed meeting without a reason"
+  },
+  "hub.meetings.banner.failedWithReason": {
+    "en": "Couldn't finish the notes: %@",
+    "ko": "정리하지 못했어요: %@",
+    "comment": "Banner on a failed meeting; %@ is the Host's reason"
+  },
+  "hub.meetings.retry.summarize": {
+    "en": "Summarize again",
+    "ko": "다시 정리하기",
+    "comment": "Retry button of a failed meeting that has a transcript"
+  },
+  "hub.meetings.retry.transcribe": {
+    "en": "Transcribe again",
+    "ko": "다시 받아쓰기",
+    "comment": "Retry button of a failed meeting without a transcript"
+  },
+  "hub.meetings.interrupted": {
+    "en": "The recording stopped partway. Picky kept the audio up to that point.",
+    "ko": "녹음이 중간에 끊겼어요. 그때까지의 소리는 남겨 두었어요.",
+    "comment": "Notice on a meeting whose capture stopped without a clean finish"
+  },
+  "hub.meetings.notes.empty": {
+    "en": "No notes yet.",
+    "ko": "정리된 내용이 아직 없어요.",
+    "comment": "Notes tab of a ready meeting without notes"
+  },
+  "hub.meetings.notes.planned": {
+    "en": "This meeting hasn't been recorded. Notes appear here after you record it.",
+    "ko": "아직 기록하지 않은 회의예요. 기록하면 여기에 정리가 쌓여요.",
+    "comment": "Notes tab of a planned meeting"
+  },
+  "hub.meetings.decisions": {
+    "en": "Decisions",
+    "ko": "정한 것",
+    "comment": "Heading above the list of decisions"
+  },
+  "hub.meetings.actions.title": {
+    "en": "Action items (%lld)",
+    "ko": "할 일 %lld개",
+    "comment": "Heading above the action list; %lld is the count"
+  },
+  "hub.meetings.action.markDone": {
+    "en": "Mark done",
+    "ko": "끝낸 일로 표시",
+    "comment": "Accessibility label of the check button on an open action item"
+  },
+  "hub.meetings.action.markOpen": {
+    "en": "Mark not done",
+    "ko": "다시 할 일로 돌리기",
+    "comment": "Accessibility label of the check button on a done action item"
+  },
+  "hub.meetings.action.handOff": {
+    "en": "Hand to a Pickle",
+    "ko": "피클에 맡기기",
+    "comment": "Chip on an open action item"
+  },
+  "hub.meetings.action.handOffDraft": {
+    "en": "Draft it",
+    "ko": "초안 만들기",
+    "comment": "Chip on an open draft action item: a Pickle writes the draft and leaves it unsent"
+  },
+  "hub.meetings.action.handOffAgain": {
+    "en": "Hand off again",
+    "ko": "다시 맡기기",
+    "comment": "Chip on an action item that went back to open after a failure or a deleted Pickle"
+  },
+  "hub.meetings.action.mine": {
+    "en": "Yours to do",
+    "ko": "직접 할 일",
+    "comment": "Chip on an open action item the user does themself"
+  },
+  "hub.meetings.action.handing": {
+    "en": "Creating Pickle",
+    "ko": "피클 만드는 중",
+    "comment": "Chip while the Host creates the Pickle"
+  },
+  "hub.meetings.action.running": {
+    "en": "Pickle working",
+    "ko": "피클 진행 중",
+    "comment": "Chip on an action item a Pickle works on; it opens the Pickle"
+  },
+  "hub.meetings.action.donePickle": {
+    "en": "Pickle done",
+    "ko": "피클 끝남",
+    "comment": "Chip on an action item a Pickle finished; it opens the Pickle"
+  },
+  "hub.meetings.action.done": {
+    "en": "Done",
+    "ko": "끝남",
+    "comment": "Chip on a finished action item without a Pickle"
+  },
+  "hub.meetings.transcript.find": {
+    "en": "Find in transcript",
+    "ko": "전사에서 찾기",
+    "comment": "Find field placeholder and accessibility label"
+  },
+  "hub.meetings.transcript.matches": {
+    "en": "Matches: %lld",
+    "ko": "%lld곳",
+    "comment": "Count of transcript lines that match the find text"
+  },
+  "hub.meetings.transcript.loading": {
+    "en": "Loading the transcript",
+    "ko": "전사를 불러오는 중이에요",
+    "comment": "Shown while the transcript loads"
+  },
+  "hub.meetings.transcript.loadFailed": {
+    "en": "Couldn't load the transcript.",
+    "ko": "전사를 불러오지 못했어요.",
+    "comment": "Shown when the transcript could not be loaded"
+  },
+  "hub.meetings.transcript.retry": {
+    "en": "Try again",
+    "ko": "다시 시도",
+    "comment": "Link next to the transcript load failure"
+  },
+  "hub.meetings.transcript.none": {
+    "en": "No transcript yet.",
+    "ko": "받아쓴 내용이 아직 없어요.",
+    "comment": "Transcript tab with no lines"
+  },
+  "hub.meetings.transcript.shown": {
+    "en": "Transcript shown",
+    "ko": "보고 있는 전사",
+    "comment": "Label before the transcript run picker"
+  },
+  "hub.meetings.transcript.inUse": {
+    "en": "In use",
+    "ko": "사용 중",
+    "comment": "Marks the run the meeting uses for its notes"
+  },
+  "hub.meetings.transcript.use": {
+    "en": "Use this transcript",
+    "ko": "이 전사로 쓰기",
+    "comment": "Button that makes the shown run the meeting's transcript"
+  },
+  "hub.meetings.transcript.again": {
+    "en": "Transcribe again",
+    "ko": "다른 받아쓰기로 다시",
+    "comment": "Button that opens the list of transcribers"
+  },
+  "hub.meetings.transcript.again.title": {
+    "en": "Transcribe again with",
+    "ko": "다시 받아쓸 방법",
+    "comment": "Heading of the transcriber list"
+  },
+  "hub.meetings.transcript.running": {
+    "en": "Transcribing again (%@)",
+    "ko": "다시 받아쓰는 중이에요 (%@)",
+    "comment": "Shown while another run is transcribing; %@ is the transcriber"
+  },
+  "hub.meetings.transcript.failed": {
+    "en": "Couldn't transcribe again (%@)",
+    "ko": "다시 받아쓰지 못했어요 (%@)",
+    "comment": "Shown when the newest run failed; %@ is the transcriber"
+  },
+  "hub.meetings.transcript.suspect": {
+    "en": "This line may not be accurate",
+    "ko": "받아쓴 글이 정확하지 않을 수 있어요",
+    "comment": "Tooltip on a transcript line the transcriber was unsure about"
+  },
+  "hub.meetings.transcript.actionTag": {
+    "en": "Action %1$lld · %2$@",
+    "ko": "할 일 %1$lld · %2$@",
+    "comment": "Tag under the line where an action item was promised"
+  },
+  "hub.meetings.speaker.me": {
+    "en": "Me",
+    "ko": "나",
+    "comment": "Speaker label of the microphone track"
+  },
+  "hub.meetings.speaker.them": {
+    "en": "Them",
+    "ko": "상대",
+    "comment": "Speaker label of the system audio track"
+  },
+  "hub.meetings.info.time": {
+    "en": "Time",
+    "ko": "시간",
+    "comment": "Info tab row"
+  },
+  "hub.meetings.info.attendees": {
+    "en": "Attendees",
+    "ko": "참석자",
+    "comment": "Info tab row"
+  },
+  "hub.meetings.info.transcriber": {
+    "en": "Transcriber",
+    "ko": "받아쓰기",
+    "comment": "Info tab row"
+  },
+  "hub.meetings.info.size": {
+    "en": "Size",
+    "ko": "크기",
+    "comment": "Info tab row"
+  },
+  "hub.meetings.info.size.none": {
+    "en": "None",
+    "ko": "없음",
+    "comment": "Info tab size when no audio is stored"
+  },
+  "hub.meetings.deleteAudio": {
+    "en": "Delete audio",
+    "ko": "오디오 지우기",
+    "comment": "Info tab button"
+  },
+  "hub.meetings.deleteAudio.confirm.title": {
+    "en": "Delete the audio?",
+    "ko": "오디오를 지울까요?",
+    "comment": "Confirmation title"
+  },
+  "hub.meetings.deleteAudio.confirm.message": {
+    "en": "The transcript, notes, and action items stay. The audio can't be restored, and you won't be able to transcribe it again.",
+    "ko": "전사, 정리, 할 일은 남아요. 지운 오디오는 되돌릴 수 없고 다시 받아쓸 수도 없어요.",
+    "comment": "Confirmation message"
+  },
+  "hub.meetings.deleteAudio.confirm.action": {
+    "en": "Delete audio",
+    "ko": "오디오 지우기",
+    "comment": "Confirmation button"
+  },
+  "hub.meetings.delete": {
+    "en": "Delete meeting",
+    "ko": "회의 지우기",
+    "comment": "Info tab button"
+  },
+  "hub.meetings.delete.confirm.title": {
+    "en": "Delete this meeting?",
+    "ko": "회의를 지울까요?",
+    "comment": "Confirmation title"
+  },
+  "hub.meetings.delete.confirm.message": {
+    "en": "This deletes the audio, transcript, notes, and action items of %@. The notes post in the mailbox stays. This can't be undone.",
+    "ko": "%@의 오디오, 전사, 정리, 할 일을 모두 지워요. 우편함의 정리 우편은 남아요. 되돌릴 수 없어요.",
+    "comment": "Confirmation message; %@ is the meeting title"
+  },
+  "hub.meetings.delete.confirm.action": {
+    "en": "Delete meeting",
+    "ko": "회의 지우기",
+    "comment": "Confirmation button"
+  },
+  "hub.meetings.delete.recordingNote": {
+    "en": "A meeting that is recording can't be deleted. Stop the recording first.",
+    "ko": "기록 중인 회의는 지울 수 없어요. 기록을 끝낸 뒤에 지워 주세요.",
+    "comment": "Note under the delete buttons while the meeting is recording or paused"
+  },
+  "hub.meetings.error.generic": {
+    "en": "That didn't work. Try again in a moment.",
+    "ko": "처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.",
+    "comment": "Error above the meetings list"
+  },
+  "hub.meetings.error.disconnected": {
+    "en": "Not connected to Picky. Try again once it connects.",
+    "ko": "Picky에 연결되지 않았어요. 연결되면 다시 시도해 주세요.",
+    "comment": "Error: the connection to the Host is down"
+  },
+  "hub.meetings.error.timedOut": {
+    "en": "No response. Try again in a moment.",
+    "ko": "응답이 없어요. 잠시 뒤 다시 시도해 주세요.",
+    "comment": "Error: the Host did not answer in time"
+  },
+  "hub.meetings.error.notFound": {
+    "en": "Couldn't find the meeting. It may have been deleted.",
+    "ko": "회의를 찾지 못했어요. 이미 지워졌을 수 있어요.",
+    "comment": "Error: meetingNotFound"
+  },
+  "hub.meetings.error.recordingBusy": {
+    "en": "Another meeting is recording.",
+    "ko": "다른 회의를 기록하고 있어요.",
+    "comment": "Error: meetingRecordingBusy"
+  },
+  "hub.meetings.error.wrongState": {
+    "en": "This isn't possible in the meeting's current state.",
+    "ko": "지금 회의 상태에서는 할 수 없어요.",
+    "comment": "Error: meetingWrongState"
+  },
+  "hub.meetings.error.noWorker": {
+    "en": "Recording and transcribing need the Picky app. Open it and try again.",
+    "ko": "녹음하고 받아쓰려면 Picky 앱이 필요해요. 앱을 연 뒤 다시 시도해 주세요.",
+    "comment": "Error: meetingNoWorker"
+  },
+  "hub.meetings.error.actionBusy": {
+    "en": "That action item is already handed off or being handed off.",
+    "ko": "이미 맡겼거나 맡기는 중인 할 일이에요.",
+    "comment": "Error: meetingActionBusy"
+  },
+  "hub.meetings.error.importInvalid": {
+    "en": "Can't import this file. Check that it's an audio or video file.",
+    "ko": "이 파일은 가져올 수 없어요. 오디오나 영상 파일인지 확인해 주세요.",
+    "comment": "Error: meetingImportInvalid, also shown when a dropped file is not audio or video"
+  },
+  "hub.meetings.error.writeFailed": {
+    "en": "Couldn't save. Try again in a moment.",
+    "ko": "저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.",
+    "comment": "Error: meetingWriteFailed"
+  },
+  "hub.meetings.error.unavailable": {
+    "en": "Meetings aren't available right now.",
+    "ko": "회의 기능을 지금 쓸 수 없어요.",
+    "comment": "Error: meetingsUnavailable"
+  },
+  "settings.meetings.card": {
+    "en": "Meeting transcription",
+    "ko": "회의 받아쓰기",
+    "comment": "Settings card title next to the dictation card"
+  },
+  "settings.meetings.transcriber": {
+    "en": "Transcriber",
+    "ko": "받아쓰는 방법",
+    "comment": "Settings row title"
+  },
+  "settings.meetings.transcriber.detail": {
+    "en": "The live view while recording is always Apple. Groq uses the dictation Groq key.",
+    "ko": "녹음 중 실시간 화면은 늘 Apple이 맡아요. Groq는 받아쓰기의 Groq 키를 써요.",
+    "comment": "Settings row note"
+  },
+  "settings.meetings.transcriber.failed": {
+    "en": "Couldn't change the transcriber. Try again in a moment.",
+    "ko": "받아쓰는 방법을 바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.",
+    "comment": "Settings row error"
+  }
+}

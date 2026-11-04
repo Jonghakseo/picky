@@ -165,7 +165,7 @@ struct PickyMeetingProtocolTests {
     @Test func aSnapshotCarriesTheFixtureValues() throws {
         guard case .snapshot(let snapshot) = try decodeEvent("meetings-snapshot.event.json") else { Issue.record("not a snapshot"); return }
         #expect(snapshot.revision == 12)
-        #expect(snapshot.settings == PickyMeetingSettings(transcriber: PickyMeetingTranscriber.groqTurbo))
+        #expect(snapshot.settings == PickyMeetingSettings(transcriber: PickyMeetingTranscriber.groqTurbo, briefingLeadMinutes: 15, detectCalls: false))
         #expect(snapshot.meetings.map(\.id) == ["meeting-recording-1", "meeting-ready-1", "meeting-imported-1", "meeting-planned-1", "meeting-failed-1"])
         #expect(snapshot.meetings.map(\.status) == [.recording, .ready, .waitingApp, .planned, .failed])
 

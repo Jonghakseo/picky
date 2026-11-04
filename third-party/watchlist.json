@@ -1271,6 +1271,84 @@
       "detectedBy": [
         "manual"
       ]
+    },
+    {
+      "id": "tart",
+      "name": "Tart (macOS VMs for the local UI gate POC)",
+      "kind": "binary",
+      "owner": "third-party",
+      "surface": "dev",
+      "upstreams": [
+        {
+          "repo": "openai/tart"
+        },
+        {
+          "repo": "cirruslabs/macos-image-templates"
+        }
+      ],
+      "version": "2.41.1",
+      "pins": [
+        {
+          "path": "docs/local-macos-vm-ideas.md",
+          "contains": "Tart 2.41.1"
+        },
+        {
+          "path": "scripts/vm-ui-gate/lib.sh",
+          "contains": "macos-golden-gate-vanilla:27.0"
+        }
+      ],
+      "usedFor": "Runs the WindowServer UI contracts in a disposable macOS VM cloned from a golden image (scripts/vm-ui-gate/). Proof of concept, not part of pre-push or releases.",
+      "usedIn": [
+        "scripts/vm-ui-gate/",
+        "docs/local-macos-vm-ideas.md"
+      ],
+      "watchFor": [
+        "A vanilla image for the macOS version the GitHub xcode runner moves to.",
+        "Licence changes (FSL) and the move of the repository from cirruslabs to openai.",
+        "virtiofs sharing that resolves framework symlinks, which would remove the tar staging."
+      ],
+      "security": {
+        "level": "normal",
+        "why": "Runs a VM with a shared, read-write log folder; installed by the developer, not shipped."
+      },
+      "detectedBy": [
+        "manual"
+      ],
+      "notes": "Not bundled. Installed from the GitHub release into ~/.local because the Homebrew tap formula fails on current brew."
+    },
+    {
+      "id": "ref-terminal-mac",
+      "name": "terminal-mac (macOS VM computer-use reference)",
+      "kind": "reference",
+      "owner": "third-party",
+      "surface": "reference",
+      "upstreams": [
+        {
+          "repo": "govijr/terminal-mac"
+        }
+      ],
+      "version": "7009117",
+      "pins": [
+        {
+          "path": "docs/local-macos-vm-ideas.md",
+          "contains": "7009117"
+        }
+      ],
+      "usedFor": "Studied for VM-based UI testing: the hw.model VirtualMac guard and an in-guest CGEvent input helper.",
+      "usedIn": [
+        "docs/local-macos-vm-ideas.md",
+        "scripts/vm-ui-gate/guest-run.sh"
+      ],
+      "watchFor": [
+        "Held modifier input, a guest shell, or snapshot/clone support that would make it usable for PTT tests."
+      ],
+      "security": {
+        "level": "low",
+        "why": "Design reference only."
+      },
+      "detectedBy": [
+        "manual"
+      ]
     }
   ],
   "ignored": [

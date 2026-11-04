@@ -141,6 +141,48 @@ flowchart TD
 - 할 일 목록의 원본은 `picky.db`의 회의 기록이다(5.2 `meeting_notes`). 피클 진행 상태를 목록에 비추려면 할 일과 피클 세션 id를 잇는 연결이 필요하다.
 - 회의 카드는 Pickle 카드와 같은 자리에 열리지만 Pickle 세션은 아니다(7절). 독에서 회의 행을 닫으면 카드도 사라지고, 기록은 회의 페이지에 남는다.
 
+### 4.6 Picky CLI로 하는 모든 조작
+
+회의 기능에서 화면으로 할 수 있는 일과 설정은 모두 `picky meeting-*` CLI로도 할 수 있어야 한다(2026-11-04 사용자 결정). 사용자가 "아까 회의 이 일정으로 묶어놔"라고 말하면 메인 Picky나 Pickle이 CLI로 처리한다. Google Calendar를 연결하지 않았어도 마찬가지다.
+
+**원칙**
+
+- 화면과 CLI는 같은 Host 명령을 쓴다. 회의 페이지의 버튼도 CLI도 Host의 회의 서비스에 같은 명령을 보내고, `picky.db`에 쓰는 곳은 Host 하나다. 화면에서만 되는 동작을 만들지 않는다. 새 버튼을 더하면 같은 변경에서 CLI 명령을 더한다.
+- 회의의 "일정"은 Picky가 가진 기록이다. 제목, 시작과 끝 시각, 참석자, 그리고 있으면 외부 일정 링크(`google:<eventId>`)를 회의 기록에 직접 저장한다(5.2). Google Calendar는 이 값을 채워 주는 출처 하나일 뿐이라, 연결하지 않아도 일정을 묶고, 바꾸고, 다가오는 회의를 만들 수 있다. 연결하지 않았으면 다가오는 회의는 사용자가 말하거나 CLI로 만든 것만 보인다.
+- 어느 회의인지는 에이전트가 정한다. "아까 회의"는 `meeting-list --since`로 가장 최근 회의를, "이 일정"은 사용자의 말, 선택한 글, 화면 같은 중립 컨텍스트에서 읽는다(다른 캘린더 앱 화면도 된다). 둘 이상이 맞으면 한 번 묻는다.
+- 출력은 사람이 읽는 글이 기본이고 `--json`으로 구조화된 값을 낸다. 회의, 할 일, 전사 실행에는 안정된 id가 있고 `latest`를 회의 id 자리에 쓸 수 있다.
+- 출처 검증은 우편함과 같다(4.3의 `PICKY_CLI_CONTEXT`). 메인 Picky는 `--from-main`을 붙인다.
+- 녹음 시작은 ScreenCaptureKit이 앱 안에서만 돌므로 Host가 앱에 요청한다. 앱이 떠 있지 않으면 이유를 돌려준다. 폰(PWA)에서 온 요청은 Mac의 화면 녹화와 권한 창을 건드리지 않는다는 원칙(AGENTS.md)에 따라 녹음을 시작하지 않는다. 메인 Picky의 턴이 폰에서 시작된 경우를 어떻게 구분할지는 7절에 남긴다.
+- 되돌릴 수 없는 일(회의 삭제, 원본 오디오 삭제)은 `--yes`가 있어야 하고, 에이전트는 사용자가 그렇게 말했을 때만 쓴다.
+- 명령 사용법은 메인 에이전트 규칙(`agentd/src/domain/picky-runtime-contract.ts`)에 언어 중립적으로 적는다. 우편함과 알람 규칙과 같은 자리다.
+
+**명령** (이름은 구현 때 다듬는다)
+
+| 하는 일 | 명령 |
+| --- | --- |
+| 목록, 상세 | `meeting-list [--since 3h] [--upcoming] [--imported]`, `meeting-show <id\|latest>` |
+| 검색, 전사 읽기 | `meeting-search "<검색어>" [--meeting <id>]`, `meeting-transcript <id> [--from 04:00 --to 06:00] [--run <runId>]` |
+| 녹음 | `meeting-record-start [--title] [--event <ref>]`, `meeting-record-pause`, `meeting-record-resume`, `meeting-record-stop` |
+| 가져오기 | `meeting-import <파일> [--title] [--at <시각>] [--event <ref>] [--transcriber apple\|groq[:model]]` |
+| 일정 묶기 | `meeting-link <id> --event google:<eventId>` 또는 `meeting-link <id> --title "<제목>" --at <시작> [--end <끝>] [--attendee <이름>]...`, `meeting-unlink <id>` |
+| 다가오는 회의 | `meeting-plan "<제목>" --at <시작> [--end] [--attendee]... [--brief] [--auto-record]`, `meeting-plan-cancel <id>` |
+| 회의 정보 | `meeting-edit <id> [--title] [--attendee]...` |
+| 브리핑, 자동 기록 | `meeting-brief <id\|event-ref> [--deliver-at <시각>]`, `meeting-auto-record <id\|event-ref> on\|off` |
+| 전사 | `meeting-retranscribe <id> --transcriber apple\|groq[:model]`, `meeting-use-transcript <id> <runId>`, `meeting-summarize <id>` |
+| 할 일 | `meeting-actions <id>`, `meeting-action-add <id> "<할 일>" [--at 04:12]`, `meeting-action-edit <id> <번호> [--title] [--kind draft\|pickle\|mine]`, `meeting-action-done <id> <번호>` |
+| 맡기기 | `meeting-handoff <id> <번호>... [--each\|--group] [--cwd <폴더>]`. 초안 종류는 Gmail 초안을 만들고, 피클 종류는 기존 Pickle 생성 경로로 만들어 할 일과 세션 id를 잇는다 |
+| 삭제 | `meeting-delete <id> --yes`, `meeting-audio-delete <id> --yes` |
+| 설정 | `meeting-settings [--transcriber apple\|groq[:model]] [--detect-calls on\|off] [--brief-lead 10m] [--auto-brief on\|off]` |
+
+**예: "아까 회의 이 일정으로 묶어놔" (Google 연결 없음, 화면에 다른 캘린더 앱의 "파트너 통화 15:00–15:30" 일정이 보임)**
+
+1. `picky meeting-list --since 6h --json --from-main` → 가장 최근 회의 `m_7f2` (14:58–15:31 기록).
+2. 화면 컨텍스트에서 일정의 제목, 시각, 참석자를 읽는다.
+3. `picky meeting-link m_7f2 --title "파트너 통화" --at 15:00 --end 15:30 --attendee "김지원" --from-main`
+4. 답: "방금 회의(14:58 기록)를 「파트너 통화」 15:00–15:30에 묶었어요."
+
+Google을 연결했다면 2에서 `google_calendar_list_events`로 같은 시간대 일정을 찾아 `--event google:<eventId>`로 묶는다. 시각이 겹치는 일정이 여럿이면 하나를 고르게 묻는다.
+
 ## 5. 저장
 
 ### 5.1 폴더
@@ -167,12 +209,14 @@ flowchart TD
 
 | 테이블 | 내용 |
 | --- | --- |
-| `meetings` | id, 제목, 출처(`recorded`/`imported`), 상태(`recording`, `transcribing`, `summarizing`, `ready`, `failed`), 시작·끝 시각, 길이, 연결한 일정 id와 제목, 참석자, 원본 해시, 전체 용량, 만든·고친 시각 |
+| `meetings` | id, 제목, 출처(`recorded`/`imported`/`planned`), 상태(`planned`, `recording`, `paused`, `transcribing`, `summarizing`, `ready`, `failed`), 시작·끝 시각, 길이, 원본 해시, 전체 용량, 만든·고친 시각, 자동 기록, 브리핑 우편 id |
+| `meeting_events` | 회의에 묶은 일정. Picky가 가진 값: 제목, 시작·끝 시각, 참석자(이름과 있으면 이메일), 출처(`manual`, `screen`, `google`), 외부 링크(`google:<eventId>`, 없을 수 있음). Google 일정이 바뀌면 다시 읽어 고치지만, 사용자가 직접 고친 값은 덮어쓰지 않는다 |
 | `meeting_audio` | 회의별 파일: 역할(`system`, `mic`, `original`), 상대 경로, 형식, 길이, 크기 |
 | `transcript_runs` | 전사 한 번: 전사기(`apple`, `groq:<model>`), 언어, 시작·끝 시각, 상태, 보낸 오디오 초(사용량), 오류. 다시 전사하면 새 행이 생기고 회의에는 "보이는 전사"를 가리키는 id가 있다 |
 | `transcript_segments` | 전사 조각: run id, 시작·끝 ms, 화자(`me`, `them`, 없음), 글, 신뢰도, 환각 후보 표시 |
 | `transcript_segments_fts` | `transcript_segments.text`의 FTS5 색인, `trigram` 토크나이저. 한국어 부분 일치 검색용이다. 번들 Node 24.22.2(SQLite 3.53.4)에서 동작을 확인했다. trigram은 세 글자보다 짧은 검색어("가격", "종학", "AI")를 찾지 못하므로(8.6), 짧은 검색어는 같은 테이블에 `LIKE '%검색어%'`로 찾는다. 이때는 색인을 못 쓰고 전체를 훑는다 |
-| `meeting_notes` | 정리 결과: 요약, 결정, 할 일(근거 조각 id와 시각), 만든 세션 id, 우편함 우편 id |
+| `meeting_notes` | 정리 결과: 요약, 결정, 만든 세션 id, 우편함 우편 id |
+| `meeting_actions` | 할 일: 회의 id, 번호, 제목, 종류(`draft`, `pickle`, `mine`), 상태, 근거 조각 id와 시각, 맡긴 Pickle 세션 id 또는 Gmail 초안 id. 화면 세 곳(카드, 정리 우편, 회의 페이지)과 CLI가 모두 이 행을 읽는다 |
 
 - 회의를 지우면 폴더와 행을 함께 지운다. 우편함의 회의 정리 우편은 남긴다(우편함은 사용자가 따로 지운다).
 - 메모리에는 자동으로 넣지 않는다. 회의에서 나온 사실은 dreaming 검토를 거친다.
@@ -182,13 +226,15 @@ flowchart TD
 | 단계 | 내용 | 통과 기준 |
 | --- | --- | --- |
 | 0. 스파이크 | `tools/meeting-spike/`: ScreenCaptureKit 두 트랙 녹음, 파일 가져오기, Apple(SpeechAnalyzer)과 Groq 전사, 에코·용량·사용량 측정 | 실제 한국어 회의 30분 이상에서 두 전사기의 정확도, 에코 시차, 화자 판정, 용량을 기록하고 1단계 설계를 정한다 |
-| 1. 기록 | Host 회의 저장소와 `picky.db` 테이블, 앱의 녹음기와 전사 대기열, 파일 가져오기, 회의 카드, 정리 턴, 우편함 전달, 이어서 말하기로 위임, 에이전트의 `meeting` 도구, Hub 회의 페이지(목록, 전사 보기, 용량, 삭제), 설정의 전사기 선택 | 녹음과 가져오기 모두 끝난 뒤 우편함에 근거가 붙은 할 일이 온다. 앱을 강제 종료해도 녹음이 1분 넘게 사라지지 않는다 |
-| 2. 브리핑 | 캘린더 도구 필드 확장, 아침 브리핑 크론, 지난 회의 검색 재료 | 참석자가 있는 일정마다 회의 10분 전에 브리핑 우편이 온다 |
+| 1. 기록 | Host 회의 저장소와 `picky.db` 테이블, 앱의 녹음기와 전사 대기열, 파일 가져오기, 회의 카드, 정리 턴, 우편함 전달, 맡기기 확인 창, Hub 회의 페이지(목록, 전사 보기, 용량, 삭제), 설정의 전사기 선택, 이 모든 동작의 `picky meeting-*` CLI와 메인 에이전트 규칙(4.6), 수동 일정 묶기 | 녹음과 가져오기 모두 끝난 뒤 우편함에 근거가 붙은 할 일이 온다. 앱을 강제 종료해도 녹음이 1분 넘게 사라지지 않는다 |
+| 2. 브리핑 | 캘린더 도구 필드 확장, 아침 브리핑 크론, 지난 회의 검색 재료, `meeting-plan`으로 만든 다가오는 회의의 브리핑 | 참석자가 있는 일정마다 회의 10분 전에 브리핑 우편이 온다 |
 | 3. 자동화 | 녹음 제안 자동 감지, 우편함 항목별 맡기기 버튼, Finder 열기, PWA에서 회의 읽기 | |
 
 1단계에서 하지 않는 것: 여러 상대의 화자 구분, 회의 창 위에 띄우는 자막 화면(회의 카드의 실시간 몇 줄은 1단계에 넣는다), 회의 중 이슈 생성, 팀 공유.
 
 ## 7. 열린 질문
+
+- **폰에서 시작된 턴의 녹음 요청.** 메인 Picky의 턴이 폰에서 시작돼 `meeting-record-start`를 부르면 Mac 화면 녹화가 켜진다. CLI 호출 컨텍스트에 원격 출처를 실어 거절할지, 녹음 시작만 Mac에서 확인받을지 정해야 한다.
 
 - **회의 카드의 정체.** (4.5에서 회의 기록은 `picky.db`, 카드는 Pickle이 아닌 쪽으로 기울었다.) 회의를 Pickle 세션으로 만들면 상태, 결과물, 후속 대화를 그대로 쓴다. 대신 녹음 중에는 모델 턴이 없는데 세션이 떠 있어야 하고, 회의 기록의 주인이 세션 저장소와 `picky.db`로 둘이 된다. 회의 기록은 `picky.db`에 두고, 정리 턴과 후속 대화만 회의에 연결된 Pickle이 맡는 안을 우선 검토한다.
 - **녹음 동의.** 나라와 지역마다 규정이 다르다. 매번 묻고, 상대에게 알리는 문구를 복사할 수 있게 하는 정도를 검토한다. 법적 판단은 이 문서의 범위가 아니다.

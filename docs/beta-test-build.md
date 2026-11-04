@@ -20,7 +20,7 @@ Do **not** use this flow for App Store/TestFlight distribution. The current rele
 
 Notarized releases are built on the release Mac by `scripts/release-local.sh` (see `runbook/release.md`). For a pushed tag it:
 
-1. for stable tags, dispatches the GitHub-hosted WindowServer UI gate (`.github/workflows/isolated-ui-tests.yml`); beta and alpha skip it,
+1. for stable tags, runs the WindowServer UI gate after the build in a disposable local VM (`scripts/vm-ui-gate/run.sh`), or on GitHub with `--github-ui-gate`; beta and alpha skip it,
 2. runs `./scripts/package-signed-app.sh` with `PICKY_RELEASE_CHANNEL=beta` or `stable` and the keychain Developer ID identity,
 3. re-signs nested native Node add-ons, the bundled Node runtime, and the final app with secure timestamps,
 4. creates a styled DMG with `scripts/dmg/create-styled-dmg.sh`,

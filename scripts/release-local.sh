@@ -2,29 +2,31 @@
 # Build, notarize, and publish one Picky release from this Mac.
 #
 # Replaces the build and publish jobs of the former GitHub Actions release
-# workflow. The only remote step left is the WindowServer UI-effect gate, which
-# must run on a fresh GitHub-hosted VM (docs/test-desktop-isolation.md). For
-# stable tags this script dispatches .github/workflows/isolated-ui-tests.yml at
-# the start and publishes nothing until that run succeeds. Beta and alpha tags
-# skip the gate to save GitHub-hosted macOS minutes on the private repo; the
-# stable release of the same commit still has to pass it.
+# workflow. The WindowServer UI-effect gate must run in an isolated macOS VM
+# (docs/test-desktop-isolation.md). For stable tags this script runs it after
+# the build in a disposable local VM (scripts/vm-ui-gate/run.sh against the
+# tag's worktree) and publishes nothing until it passes. --github-ui-gate runs
+# it on GitHub instead (.github/workflows/isolated-ui-tests.yml, dispatched at
+# the start). Beta and alpha tags skip the gate unless one of the gate options
+# is given; the stable release of the same commit still has to pass it.
 #
 # Usage:
 #   scripts/release-local.sh <tag> [--notes-file FILE] [--title TITLE]
-#                            [--ui-gate-run RUN_ID | --local-ui-gate LOG]
+#                            [--github-ui-gate | --ui-gate-run RUN_ID | --local-ui-gate LOG]
 #                            [--publish-only | --build-only]
 #
 #   <tag>           Pushed tag: X.Y.Z (stable), X.Y.Z-beta.N, or X.Y.Z-alpha.N.
 #   --notes-file    Release notes for a GitHub Release that does not exist yet.
 #   --title         Release title (default: the tag).
+#   --github-ui-gate Run the gate on a GitHub-hosted VM instead of the local
+#                   VM. Only when the user asks for GitHub. On a beta/alpha
+#                   tag it opts into the gate.
 #   --ui-gate-run   Reuse an existing isolated-ui-tests run for this tag
 #                   instead of dispatching a new one. On a beta/alpha tag it
 #                   opts into waiting for that run.
-#   --local-ui-gate Accept a passing UI-effect gate run on this Mac instead of
-#                   GitHub (see runbook/release.md "UI gate without GitHub").
-#                   Only when the user explicitly allows it for this release.
-#                   The log must name this tag's commit and end in a pass;
-#                   the release notes and Slack say the gate ran locally.
+#   --local-ui-gate Reuse the log of a passing local VM gate run of this tag
+#                   (scripts/vm-ui-gate/run.sh --source <tag checkout>). The
+#                   log must name this tag's commit and end in a pass.
 #   --publish-only  Skip the build and publish the artifacts a previous run left
 #                   in the release worktree (after a publish-step failure).
 #   --build-only    Build, notarize, and sign the update zip, then stop. No UI
@@ -75,17 +77,19 @@ notes_file=""
 title=""
 ui_gate_run=""
 local_ui_gate=""
+github_ui_gate=false
 publish_only=false
 build_only=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --notes-file) notes_file="$2"; shift 2 ;;
     --title) title="$2"; shift 2 ;;
+    --github-ui-gate) github_ui_gate=true; shift ;;
     --ui-gate-run) ui_gate_run="$2"; shift 2 ;;
     --local-ui-gate) local_ui_gate="$2"; shift 2 ;;
     --publish-only) publish_only=true; shift ;;
     --build-only) build_only=true; shift ;;
-    -h|--help) sed -n '2,34p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,33p' "$0"; exit 0 ;;
     -*) die "unknown option $1" ;;
     *) [[ -z "${tag}" ]] || die "only one tag"; tag="$1"; shift ;;
   esac
@@ -96,9 +100,11 @@ if [[ -n "${notes_file}" ]]; then
   notes_file="$(cd "$(dirname "${notes_file}")" && pwd)/$(basename "${notes_file}")"
 fi
 title="${title:-${tag}}"
-if [[ -n "${ui_gate_run}" && -n "${local_ui_gate}" ]]; then
-  die "--ui-gate-run and --local-ui-gate are mutually exclusive"
-fi
+gate_options=0
+[[ "${github_ui_gate}" == true ]] && gate_options=$((gate_options + 1))
+[[ -n "${ui_gate_run}" ]] && gate_options=$((gate_options + 1))
+[[ -n "${local_ui_gate}" ]] && gate_options=$((gate_options + 1))
+[[ "${gate_options}" -le 1 ]] || die "--github-ui-gate, --ui-gate-run, and --local-ui-gate are mutually exclusive"
 [[ -z "${local_ui_gate}" || -f "${local_ui_gate}" ]] || die "local UI gate log not found: ${local_ui_gate}"
 if [[ "${publish_only}" == true && "${build_only}" == true ]]; then
   die "--publish-only and --build-only are mutually exclusive"
@@ -109,6 +115,20 @@ case "${tag}" in
   *-alpha.*) channel=alpha; prerelease=true ;;
   *) channel=stable; prerelease=false ;;
 esac
+
+# vm: run scripts/vm-ui-gate/run.sh now (default for stable); github: dispatch
+# or reuse an isolated-ui-tests run; log: reuse a local VM gate log; skip.
+if [[ "${build_only}" == true ]]; then
+  ui_gate_mode=skip
+elif [[ -n "${local_ui_gate}" ]]; then
+  ui_gate_mode=log
+elif [[ "${github_ui_gate}" == true || -n "${ui_gate_run}" ]]; then
+  ui_gate_mode=github
+elif [[ "${channel}" == stable ]]; then
+  ui_gate_mode=vm
+else
+  ui_gate_mode=skip
+fi
 
 # --- Preflight -------------------------------------------------------------
 log "Preflight for ${tag} (${channel})"
@@ -132,6 +152,14 @@ export DEVELOPER_DIR="${XCODE_DEVELOPER_DIR}"
 picky_require_exact_pinned_xcode "release-local" || die "install Xcode ${PICKY_PINNED_XCODE_VERSION} or set PICKY_RELEASE_DEVELOPER_DIR"
 security find-identity -v -p codesigning | grep -qF "${PICKY_CODE_SIGN_IDENTITY}" \
   || die "signing identity not in keychain: ${PICKY_CODE_SIGN_IDENTITY}"
+if [[ "${ui_gate_mode}" == vm ]]; then
+  # Fail before a 30-minute build, not after it.
+  # shellcheck source=scripts/vm-ui-gate/lib.sh
+  . "${POLICY_ROOT}/scripts/vm-ui-gate/lib.sh"
+  vm_require_tart || die "the local VM UI gate needs tart; pass --github-ui-gate to use GitHub"
+  vm_exists "${PICKY_VM_GOLDEN}" \
+    || die "no ${PICKY_VM_GOLDEN} VM; run scripts/vm-ui-gate/provision-golden.sh or pass --github-ui-gate"
+fi
 
 repo="$(gh repo view --json nameWithOwner --jq .nameWithOwner)"
 git -C "${POLICY_ROOT}" fetch --quiet --tags origin
@@ -153,12 +181,14 @@ fi
 mkdir "${LOCK_DIR}" 2>/dev/null || die "another release-local run holds ${LOCK_DIR}"
 trap 'rm -rf "${LOCK_DIR}"' EXIT
 
-# --- UI gate (remote, runs while we build) ----------------------------------
+# --- UI gate on GitHub (remote, runs while we build) -------------------------
 if [[ "${build_only}" == true ]]; then
   echo "build-only: skipping the UI gate" >&2
-elif [[ -n "${local_ui_gate}" ]]; then
-  echo "UI gate: using the local run in ${local_ui_gate}" >&2
-elif [[ "${channel}" != stable && -z "${ui_gate_run}" ]]; then
+elif [[ "${ui_gate_mode}" == log ]]; then
+  echo "UI gate: reusing the local VM run in ${local_ui_gate}" >&2
+elif [[ "${ui_gate_mode}" == vm ]]; then
+  echo "UI gate: local VM, after the build" >&2
+elif [[ "${ui_gate_mode}" == skip ]]; then
   echo "${channel}: skipping the UI gate (stable releases only)" >&2
 elif [[ -z "${ui_gate_run}" ]]; then
   log "Dispatching isolated UI gate for ${tag}"
@@ -349,14 +379,26 @@ if [[ -n "${ui_gate_run}" ]]; then
     || die "isolated UI gate failed: https://github.com/${repo}/actions/runs/${ui_gate_run}"
   [[ "$(gh run view "${ui_gate_run}" -R "${repo}" --json conclusion --jq .conclusion)" == success ]] \
     || die "isolated UI gate did not succeed"
-elif [[ -n "${local_ui_gate}" ]]; then
-  # Written by the wrapper in runbook/release.md: the header names the tag and
-  # its commit, the footer records the gate's exit status.
+elif [[ "${ui_gate_mode}" == vm || "${ui_gate_mode}" == log ]]; then
+  if [[ "${ui_gate_mode}" == vm ]]; then
+    local_ui_gate="${HOME}/Library/Logs/picky-vm-ui-gate-${tag}.log"
+    log "Running the UI gate in a local VM (log: ${local_ui_gate})"
+    # The tag's worktree is the source; guest scripts and checks come from this
+    # checkout. A persistent cache keeps repeat releases incremental.
+    set +e
+    PICKY_DERIVED_DATA_PATH="${HOME}/Library/Caches/Picky/ReleaseUIGateDD" \
+      "${POLICY_ROOT}/scripts/vm-ui-gate/run.sh" --source "${WORKTREE}" 2>&1 | tee "${local_ui_gate}"
+    vm_gate_status=${PIPESTATUS[0]}
+    set -e
+    [[ "${vm_gate_status}" -eq 0 ]] || die "local VM UI gate failed; see ${local_ui_gate}"
+  fi
+  # scripts/vm-ui-gate/run.sh names the exact source commit first and prints
+  # the pass line last; a modified checkout carries a "+modified" suffix.
   tag_commit="$(git -C "${POLICY_ROOT}" rev-parse "${tag}^{commit}")"
-  grep -qF "local UI gate: tag ${tag} ${tag_commit}" "${local_ui_gate}" \
-    || die "${local_ui_gate} is not a local UI gate run of ${tag} (${tag_commit})"
-  grep -qF "isolated UI checks passed." "${local_ui_gate}" && grep -qE '^local UI gate exit=0 ' "${local_ui_gate}" \
-    || die "the local UI gate in ${local_ui_gate} did not pass"
+  grep -qxF "vm UI gate: source ${tag_commit}" "${local_ui_gate}" \
+    || die "${local_ui_gate} is not a local VM UI gate run of ${tag} (${tag_commit})"
+  grep -qF "VM UI gate passed." "${local_ui_gate}" \
+    || die "the local VM UI gate in ${local_ui_gate} did not pass"
 elif [[ "${channel}" == stable ]]; then
   die "stable releases need the isolated UI gate"
 fi
@@ -366,8 +408,8 @@ if [[ -n "${ui_gate_run}" ]]; then
   gate_text="<https://github.com/${repo}/actions/runs/${ui_gate_run}|UI gate run>"
   gate_note="https://github.com/${repo}/actions/runs/${ui_gate_run}"
 elif [[ -n "${local_ui_gate}" ]]; then
-  gate_text="UI gate ran locally on the release Mac, not on GitHub"
-  gate_note="ran locally on the release Mac, not on a GitHub-hosted VM"
+  gate_text="UI gate passed in a disposable local macOS VM"
+  gate_note="passed in a disposable local macOS VM (scripts/vm-ui-gate)"
 fi
 
 # --- Publish -----------------------------------------------------------------

@@ -1,10 +1,17 @@
 #!/usr/bin/env bash
-# Local VM UI gate (proof of concept). Builds the tests on this Mac, clones the
-# golden VM, and runs every WindowServer UI contract inside the guest, so the
-# developer's own desktop never loses focus. See docs/local-macos-vm-ideas.md.
+# Local VM UI gate, the default way to run the WindowServer UI contracts
+# (docs/test-desktop-isolation.md). Builds the tests on this Mac, clones the
+# golden VM, and runs every contract inside the guest, so the developer's own
+# desktop never loses focus.
 #
-#   scripts/vm-ui-gate/run.sh [--skip-build] [--only <Suite/test()>]... [--keep-vm]
+#   scripts/vm-ui-gate/run.sh [--source DIR] [--skip-build] [--only <Suite/test()>]... [--keep-vm]
 #
+#   --source DIR  Checkout to build and test (default: this checkout). The
+#                 release script passes the tag's worktree; the guest scripts
+#                 and log checks always come from this checkout.
+#
+# The first output line names the source commit ("vm UI gate: source <sha>");
+# a clean pass ends with "VM UI gate passed.". Release logs are checked for both.
 # Prerequisite: scripts/vm-ui-gate/provision-golden.sh once.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -14,13 +21,15 @@ ROOT="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel)"
 
 SKIP_BUILD=false
 KEEP_VM=false
+SOURCE="$ROOT"
 ONLY=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --skip-build) SKIP_BUILD=true ;;
     --keep-vm) KEEP_VM=true ;;
     --only) shift; ONLY+=("$1") ;;
-    *) echo "Usage: $0 [--skip-build] [--only <Suite/test()>]... [--keep-vm]" >&2; exit 64 ;;
+    --source) shift; SOURCE="$(cd "$1" && pwd)" ;;
+    *) echo "Usage: $0 [--source DIR] [--skip-build] [--only <Suite/test()>]... [--keep-vm]" >&2; exit 64 ;;
   esac
   shift
 done
@@ -31,8 +40,20 @@ if ! vm_exists "$PICKY_VM_GOLDEN"; then
   exit 1
 fi
 
-cd "$ROOT"
-DERIVED_DATA_PATH="${PICKY_DERIVED_DATA_PATH:-$HOME/Library/Caches/Picky/AgentDD}"
+source_commit="$(git -C "$SOURCE" rev-parse HEAD)"
+if [ -n "$(git -C "$SOURCE" status --porcelain --untracked-files=no)" ]; then
+  source_commit="$source_commit+modified"
+fi
+echo "vm UI gate: source $source_commit"
+
+cd "$SOURCE"
+# Another checkout gets its own persistent cache, so the agent cache of this
+# checkout keeps its incremental state.
+if [ "$SOURCE" = "$ROOT" ]; then
+  DERIVED_DATA_PATH="${PICKY_DERIVED_DATA_PATH:-$HOME/Library/Caches/Picky/AgentDD}"
+else
+  DERIVED_DATA_PATH="${PICKY_DERIVED_DATA_PATH:-$HOME/Library/Caches/Picky/VMGateSourceDD}"
+fi
 PRODUCTS="$DERIVED_DATA_PATH/Build/Products"
 if [ "$SKIP_BUILD" = false ]; then
   # shellcheck source=scripts/lib/pinned-toolchain.sh
@@ -76,7 +97,7 @@ cp "$SCRIPT_DIR/guest-run.sh" "$ROOT/scripts/validate-ui-effect-test-log.py" \
 if [ "${#ONLY[@]}" -gt 0 ]; then
   printf '%s\n' "${ONLY[@]}" > "$STAGE/selectors.txt"
 else
-  python3 "$ROOT/scripts/check-test-environment-isolation.py" --ui-effect-selectors --source-root "$ROOT" \
+  python3 "$ROOT/scripts/check-test-environment-isolation.py" --ui-effect-selectors --source-root "$SOURCE" \
     > "$STAGE/selectors.txt"
 fi
 echo "  $(wc -l < "$STAGE/selectors.txt" | tr -d ' ') contract(s), $(du -sh "$STAGE" | cut -f1)"

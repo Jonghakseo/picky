@@ -215,7 +215,7 @@ prerelease state, and numeric marketing version before packaging.
    `scripts/release-local.sh <tag> --notes-file <notes>` on the release Mac
    (`runbook/release.md`).
 2. The script:
-   - For stable tags, dispatches the GitHub-hosted WindowServer UI gate (beta and alpha skip it).
+   - For stable tags, runs the WindowServer UI gate in a local VM after the build, or dispatches it on GitHub with `--github-ui-gate` (beta and alpha skip it).
    - Runs agentd typecheck/tests on the tag source, builds the signed app,
      re-signs nested Mach-O files, and verifies the channel and Node JIT
      entitlement.

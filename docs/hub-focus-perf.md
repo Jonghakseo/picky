@@ -144,7 +144,7 @@ PY
 
 Settings 딥링크 테스트는 offscreen SwiftUI의 AX 텍스트 트리가 비어 있기 때문에 실제 렌더 이미지의 도구 식별자를 Apple Vision OCR로 확인한다. 데스크톱 캡처나 권한 요청은 없다. 이 fixture의 애니메이션 억제와 OCR 초기화 대기 한도는 성능 예산이 아니며, 런타임 하네스의 정상 motion 환경과 구분한다.
 
-일반 `./scripts/pre-push-checks.sh`와 `xcodebuild test`에서는 WindowServer 성능 suite가 비활성화된다. GitHub-hosted `isolated-ui-tests.yml`만 UI-effect 모드를 호출하며, 각 WindowServer 테스트는 새 테스트 호스트에서 한 번씩 실행한다. runner 직렬화만으로 다른 Swift Testing 작업이나 잔여 비동기 작업의 영향을 없앴다고 가정하지 않는다.
+일반 `./scripts/pre-push-checks.sh`와 `xcodebuild test`에서는 WindowServer 성능 suite가 비활성화된다. 격리 VM(기본은 로컬 VM `scripts/vm-ui-gate/run.sh`, 요청 시 GitHub-hosted `isolated-ui-tests.yml`)만 UI-effect 모드를 실행하며, 각 WindowServer 테스트는 새 테스트 호스트에서 한 번씩 실행한다. runner 직렬화만으로 다른 Swift Testing 작업이나 잔여 비동기 작업의 영향을 없앴다고 가정하지 않는다.
 
 `TEST_RUNNER_PICKY_PRE_PUSH_UI_EFFECT_TESTS=1`을 임의로 설정하지 않는다. UI-effect opt-in은 격리 워크플로가 호출한 pre-push 스크립트만 소유한다.
 

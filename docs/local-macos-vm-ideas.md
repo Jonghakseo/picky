@@ -1,7 +1,7 @@
 # 로컬 macOS VM 테스트 활용 아이디어
 
 - 작성일: 2026-11-04 (KST)
-- 상태: 아이디어 모음이다. 3절의 UI 게이트만 POC로 실행했고(2026-11-04), 나머지 항목은 실행하지 않았다. 구현이나 정책 변경을 승인한 문서가 아니며, 각 항목은 사용자가 요청할 때 따로 시작한다.
+- 상태: 아이디어 모음이다. 3절의 UI 게이트는 POC 뒤 기본 UI 게이트로 채택했다(2026-11-04, [테스트 데스크톱 격리](test-desktop-isolation.md)). 나머지 항목은 실행하지 않았다. 구현이나 정책 변경을 승인한 문서가 아니며, 각 항목은 사용자가 요청할 때 따로 시작한다.
 - 계기: [govijr/terminal-mac](https://github.com/govijr/terminal-mac)(`7009117`, 0.2.0 build 6)으로 Picky E2E를 보강할 수 있는지 검토했다.
 
 Apple Virtualization으로 이 Mac 안에 별도의 macOS 게스트를 띄우면, 개발자 데스크톱을 건드리지 않고 실제 WindowServer·TCC·설치 경로를 다룰 수 있다. 테스트·검증에 쓸 수 있는 아이디어를 모은다. 제품 런타임에서 VM을 쓰는 방향은 [로컬 컴퓨터 설계](picky-local-computer-design.md)가 다루며 이 문서의 범위가 아니다.
@@ -44,7 +44,7 @@ VM 관리는 이미 셸·clone·자동 로그인을 갖춘 도구를 쓴다.
 
 ## 3. UI 게이트 POC (2026-11-04)
 
-`scripts/vm-ui-gate/`로 GitHub-hosted UI 게이트의 7개 계약을 이 Mac의 일회용 VM에서 돌렸다. 기존 `pre-push-checks.sh --ui-effects`와 정책 문서는 바꾸지 않았다. 별도 진입점이다.
+`scripts/vm-ui-gate/`로 GitHub-hosted UI 게이트의 7개 계약을 이 Mac의 일회용 VM에서 돌렸다. 같은 날 사용자가 로컬 VM을 격리 환경으로 인정해, 이 경로가 UI 게이트의 기본이 됐다. 운영 규칙은 [테스트 데스크톱 격리](test-desktop-isolation.md)가 정본이고, 이 절은 POC 기록이다.
 
 ```sh
 scripts/vm-ui-gate/provision-golden.sh   # 한 번. Xcode 고정 버전이 바뀌면 다시
@@ -81,7 +81,6 @@ flowchart LR
 
 - GitHub-hosted 실행과 같은 커밋을 나란히 돌려 비교하지 않았다. 일치 근거는 11-02 GitHub 로그와 현재 main의 VM 결과뿐이다.
 - 반복 실행에서의 안정성(flaky 비율), 두 VM 동시 실행, 호스트가 바쁠 때의 성능 예산은 재지 않았다.
-- `pre-push-checks.sh`, 릴리즈 스크립트, 정책 문서에는 연결하지 않았다(5절 결정 사항).
 
 ## 4. 테스트·검증 활용
 
@@ -103,9 +102,9 @@ flowchart LR
 
 ## 5. 결정이 필요한 것
 
-- **로컬 UI 게이트 정책.** [테스트 데스크톱 격리](test-desktop-isolation.md)는 self-hosted runner나 저장소 변수를 대체 경로로 쓰지 않고, UI-effect 모드에 GitHub-hosted env를 요구한다. 로컬 VM을 새 격리 등급으로 인정할지, 그 판정을 POC의 `hw.model` 가드로 할지 정해야 한다. 인정하면 `--ui-effects`가 GitHub env 대신 VirtualMac 가드도 받게 하거나, `scripts/vm-ui-gate/`를 공식 진입점으로 올린다.
+- ~~로컬 UI 게이트 정책~~ 결정됨(2026-11-04): 로컬 VM을 격리 환경으로 인정하고 UI 게이트는 로컬 VM이 기본, GitHub는 요청할 때만. `--ui-effects`도 `hw.model` VirtualMac을 격리로 받는다.
 - **게스트 OS 고정.** GitHub runner 이미지의 OS가 오르면 골든도 따라가야 한다. Xcode처럼 `pinned-toolchain.sh`에 게스트 OS를 함께 고정할지 정한다.
-- **릴리즈 게이트.** stable은 지금처럼 GitHub-hosted 게이트를 유지하고 beta에만 로컬 VM 게이트를 더할지, 아니면 로컬 VM으로 일원화할지 정해야 한다.
+- **beta 게이트.** stable 릴리즈는 로컬 VM 게이트로 바뀌었다. beta·alpha는 GitHub 비용 때문에 게이트를 생략해 왔는데, 로컬 VM은 비용이 없으니 beta에도 기본으로 걸지 정해야 한다.
 
 ## 6. 남은 스파이크
 

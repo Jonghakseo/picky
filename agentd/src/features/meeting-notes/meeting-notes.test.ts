@@ -45,7 +45,7 @@ function fixedCompleter(reply: string | Error, seen: Array<{ prompt: string; sig
 class FakeSocket extends EventEmitter {}
 
 /** Runs the command through the slice's handler and returns what the asking socket was sent. */
-async function ask(service: MeetingNotesService | undefined, socket = new FakeSocket()): Promise<EventPayload[]> {
+async function ask(service: MeetingNotesService | undefined, socket = new FakeSocket(), memos?: string[]): Promise<EventPayload[]> {
   const sent: EventPayload[] = [];
   const handlers = meetingNotesCommandHandlers({
     socket: socket as unknown as WebSocket,
@@ -55,6 +55,7 @@ async function ask(service: MeetingNotesService | undefined, socket = new FakeSo
   await handlers.summarizeMeetingTranscript({
     id: "cmd-1", protocolVersion: "2026-08-25", type: "summarizeMeetingTranscript",
     meetingId: REQUEST.meetingId, title: REQUEST.title, attendees: REQUEST.attendees, transcript: REQUEST.transcript, keptActions: REQUEST.keptActions,
+    ...(memos ? { memos } : {}),
   });
   return sent;
 }
@@ -134,6 +135,22 @@ describe("what the model is asked", () => {
     expect(prompt).toContain("- Book the review room");
     expect(prompt).toContain(TRANSCRIPT);
     expect(prompt).not.toContain("omitted");
+  });
+
+  it("gets the user's memos, as sent with the command, apart from the transcript and told to weigh them", async () => {
+    const seen: Array<{ prompt: string }> = [];
+    await ask(new MeetingNotesService({ completer: fixedCompleter(notes(), seen) }), new FakeSocket(), ["[00:40] Minji owns the budget", "Send the deck to Joon"]);
+    const prompt = seen[0]?.prompt ?? "";
+    const memoSection = prompt.slice(0, prompt.indexOf("Transcript:"));
+    expect(memoSection).toContain("- [00:40] Minji owns the budget");
+    expect(memoSection).toContain("- Send the deck to Joon");
+    expect(prompt).toContain(TRANSCRIPT);
+  });
+
+  it("has no memo section when there are no memos", async () => {
+    const seen: Array<{ prompt: string }> = [];
+    await ask(new MeetingNotesService({ completer: fixedCompleter(notes(), seen) }));
+    expect(seen[0]?.prompt).not.toContain("memos");
   });
 
   it("keeps the start and the end of a long transcript, samples the middle, and says so", async () => {

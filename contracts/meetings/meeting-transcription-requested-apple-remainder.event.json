@@ -1,0 +1,29 @@
+{
+  "id": "meeting-event-transcription-002",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-04T02:50:00.000Z",
+  "type": "meetingTranscriptionRequested",
+  "meetingId": "meeting-ready-1",
+  "generation": 2,
+  "runId": "run-groq-1",
+  "transcriber": "groq:whisper-large-v3-turbo",
+  "audio": [
+    {
+      "role": "system",
+      "path": "/Users/me/Library/Application Support/Picky/Host/meetings/meeting-ready-1/audio/system.m4a",
+      "bytes": 17301504,
+      "durationMs": 2528000
+    },
+    {
+      "role": "mic",
+      "path": "/Users/me/Library/Application Support/Picky/Host/meetings/meeting-ready-1/audio/mic.m4a",
+      "bytes": 17301504
+    }
+  ],
+  "vocabulary": [
+    "11월 가격 정책 회의",
+    "마야",
+    "하르샤"
+  ],
+  "remainder": "apple"
+}

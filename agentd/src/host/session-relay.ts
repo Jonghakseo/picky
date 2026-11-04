@@ -574,6 +574,7 @@ export class SessionRelay {
     if (this.refuseWithoutPickyDb(frame)) return;
     if (commandClass(frame) === "creation" && this.placeCreationInDock(frame, text)) return;
     if (frame.type === WHOAMI_COMMAND && typeof frame.id === "string") this.rememberWhoami(frame.id);
+    this.options.meetings?.remoteTurns.noteInput(frame, isRemoteRegistration(this.registration?.frame));
     this.place({ frame, text, startedAt: Date.now(), sequence: (heldSequence += 1), kind: "ownerLinkDown" }, true);
   }
 
@@ -1412,7 +1413,7 @@ export class SessionRelay {
       return true;
     }
     const group = memberships[0];
-    this.sendToClient(JSON.stringify({ ...frame, identity: { ...frame.identity, group: group ? { id: group.id, name: group.name } : null } }));
+    this.sendToClient(JSON.stringify({ ...frame, identity: { ...frame.identity, group: group ? { id: group.id, name: group.name } : null, ...(this.options.meetings?.remoteTurns.identityField(frame.identity) ?? {}) } }));
     return true;
   }
 

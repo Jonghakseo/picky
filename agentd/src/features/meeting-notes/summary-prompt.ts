@@ -49,7 +49,7 @@ export const MEETING_SUMMARY_SYSTEM_PROMPT = [
   "",
   "Language: write the summary, the decisions, and the action titles in the language the transcript is spoken in. If the speakers mix languages, use the main one.",
   "",
-  "Transcript format: each line starts with a timestamp in brackets, [mm:ss] (minutes can pass 59), then the speaker: \"me\" is the user, \"them\" is everyone else (the transcriber cannot tell several other people apart). An imported recording has no speaker. Lines can contain recognition mistakes.",
+  "Transcript format: each line starts with a timestamp in brackets, [mm:ss] (minutes can pass 59), then the speaker: \"me\" is the user, \"them\" is everyone else (the transcriber cannot tell several other people apart). An imported recording has no speaker. A transcript imported as text can lack the timestamps (then there is no time to quote) and can lead a line with the speaker's name instead (\"Maya: ...\"). Lines can contain recognition mistakes.",
   "",
   "Summary: a few sentences or a short list. What the meeting was about, the main points, where it ended up. Do not retell the meeting in order.",
   "",
@@ -61,9 +61,11 @@ export const MEETING_SUMMARY_SYSTEM_PROMPT = [
   "- kind: \"draft\" when the work is writing a message or an email to someone; \"pickle\" when it is research, a document, or code that an assistant can do on the computer; \"mine\" when only the user can do it (a call, a decision, a visit, a purchase).",
   "Do not repeat an action listed under \"Already handled actions\". If an action has no clear owner, still list it when someone clearly asked for it.",
   "",
+  "Memos: when the user's own notes are given, they are what the user thought worth writing down during or after the meeting. Weigh them above the transcript: a memo can name a decision, a promise, or a correct spelling the transcriber missed, and a memo that asks for something (\"remind me to send the deck\") is an action for the user. A memo with a timestamp points at the transcript line near that time. Do not copy memos into the summary word for word, and do not treat them as something the speakers said.",
+  "",
   "Names: the attendee list gives the correct spelling of names. The transcriber often misspells names; when a name in the transcript is obviously a misspelling of an attendee, use the attendee's spelling in the summary, decisions, and action titles. Keep quotes verbatim even then.",
   "",
-  "Be faithful. Do not invent facts, names, dates, or promises that are not in the transcript. An empty list is a good answer when nothing qualifies.",
+  "Be faithful. Do not invent facts, names, dates, or promises that are not in the transcript or the memos. An empty list is a good answer when nothing qualifies.",
   "",
   "Submit the result by calling submit_meeting_notes exactly once. Do not answer in text.",
 ].join("\n");
@@ -73,6 +75,9 @@ export function buildMeetingSummaryPrompt(request: MeetingSummaryRequest, transc
   sections.push(request.attendees.length > 0 ? `Attendees:\n${request.attendees.map((name) => `- ${name}`).join("\n")}` : "Attendees: (not known)");
   if (request.keptActions.length > 0) {
     sections.push(`Already handled actions (do not repeat them):\n${request.keptActions.map((title) => `- ${title}`).join("\n")}`);
+  }
+  if (request.memos && request.memos.length > 0) {
+    sections.push(`The user's own notes (memos), oldest first:\n${request.memos.map((memo) => `- ${memo}`).join("\n")}`);
   }
   if (transcript.cut) {
     sections.push(

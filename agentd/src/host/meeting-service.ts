@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { type Stats } from "node:fs";
-import { rm, stat } from "node:fs/promises";
+import { readFile, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import type {
   MeetingAction,
@@ -9,6 +9,7 @@ import type {
   MeetingAudioRole,
   MeetingDetail,
   MeetingEvent,
+  MeetingMemo,
   MeetingSearchHit,
   MeetingSegment,
   MeetingSettings,
@@ -28,6 +29,7 @@ import {
   meetingFolder,
   removeLeftoverCopies,
   removeMeetingFolder,
+  TEXT_IMPORT_EXTENSIONS,
   type MeetingFolder,
 } from "./meeting-folders.js";
 import {
@@ -36,6 +38,7 @@ import {
   handoffTitle,
   HANDOFF_CONTEXT_MAX_CHARS,
   HANDOFF_CONTEXT_WINDOW_MS,
+  memoText,
   notesMailBody,
   notesMailTitle,
   titleFromFileName,
@@ -45,10 +48,13 @@ import {
 } from "./meeting-policy.js";
 import type { MeetingCommand, MeetingErrorCode } from "./meeting-protocol.js";
 import { MEETING_WORKER_COMMAND_TYPES } from "./meeting-protocol.js";
+import { RemoteTurnOrigins } from "./remote-turn-origins.js";
+import { decodeTranscriptBytes, MAX_TEXT_TRANSCRIPT_BYTES, parseTranscriptText, TranscriptTextError, type ParsedTranscript } from "./meeting-transcript-text.js";
 import {
   type MeetingActionRecord,
   type MeetingAudioRecord,
   type MeetingEventRecord,
+  type MeetingMemoRecord,
   type MeetingRecord,
   type MeetingStore,
   type TranscriptRunRecord,
@@ -78,7 +84,10 @@ export interface MeetingWorkerClient {
 
 /** Who sent a command, as far as the Host can tell. */
 export interface MeetingCommandContext {
-  /** The connection is a phone's (a gateway client): it may not start Mac capture. */
+  /**
+   * The command came from the phone: the connection is a phone's (a gateway client), or the Picky session that sent it through the CLI
+   * is working on a turn that began on the phone. Either way it may not start Mac capture.
+   */
   remote?: boolean;
   /** The worker connection the command came from, when it registered as one. */
   worker?: MeetingWorkerClient;
@@ -122,6 +131,10 @@ export interface MeetingServiceOptions {
 }
 
 const SEARCH_LIMIT = 200;
+/** The transcriber of a run read from an imported text transcript. */
+const TEXT_TRANSCRIBER = "file";
+/** A meeting keeps this many memos; more is not a note but a document. */
+const MAX_MEMOS = 500;
 
 const iso = (ms: number): string => new Date(ms).toISOString();
 
@@ -157,6 +170,8 @@ export class MeetingService {
   private readonly summaries = new Map<string, PendingSummary>();
   /** Imports that are hashing or copying, by the file's hash: a second import of the same content waits for the first instead of copying it again. */
   private readonly imports = new Map<string, Promise<unknown>>();
+  /** Where each Picky session's current turn began (the phone or the Mac), as far as the Host saw its input (`remote-turn-origins.ts`). */
+  readonly remoteTurns = new RemoteTurnOrigins();
   private readonly now: () => number;
   private readonly idFactory: () => string;
   private readonly checkIntervalMs: number;
@@ -307,6 +322,9 @@ export class MeetingService {
     retranscribeMeeting: (command) => ({ meeting: this.retranscribe(this.resolve(command.meetingId), command.transcriber) }),
     useMeetingTranscript: (command) => ({ meeting: this.useTranscript(this.resolve(command.meetingId), command.runId) }),
     summarizeMeeting: (command) => ({ meeting: this.summarizeAgain(this.resolve(command.meetingId)) }),
+    addMeetingMemo: (command) => ({ meeting: this.addMemo(this.resolve(command.meetingId), command) }),
+    removeMeetingMemo: (command) => ({ meeting: this.removeMemo(this.resolve(command.meetingId), command.memoId) }),
+    finishMeetingTranscriptWithApple: (command) => ({ meeting: this.finishWithApple(this.resolve(command.meetingId)) }),
 
     listMeetingActions: (command) => ({ actions: this.actions(this.resolve(command.meetingId).id) }),
     addMeetingAction: (command) => ({ actions: this.addAction(this.resolve(command.meetingId), command) }),
@@ -419,6 +437,7 @@ export class MeetingService {
       ...(record.failure !== undefined ? { failure: record.failure } : {}),
       ...(record.visibleRunId !== undefined ? { visibleRunId: record.visibleRunId } : {}),
       ...(record.transcriber !== undefined ? { transcriber: record.transcriber } : {}),
+      ...(record.transcriber === TEXT_TRANSCRIBER ? { textOnly: true } : {}),
       actionCounts: counts ?? { total: 0, open: 0, handing: 0, running: 0, done: 0 },
       ...(record.notesItemId !== undefined ? { notesItemId: record.notesItemId } : {}),
       bytes: record.bytes,
@@ -443,6 +462,7 @@ export class MeetingService {
       ...(notes ? { notes: { summary: notes.summary, decisions: notes.decisions, runId: notes.runId, createdAt: iso(notes.createdAt) } } : {}),
       actions: this.actions(record.id),
       runs: this.store.runsFor(record.id).map(toRun),
+      memos: this.store.memosFor(record.id).map(toMemo),
     };
   }
 
@@ -658,7 +678,7 @@ export class MeetingService {
   // MARK: Transcription
 
   /** Sends the meeting's open run to the worker, or leaves it waiting for the app. `transcriber` names the run a new request makes. */
-  private requestTranscription(record: MeetingRecord, transcriber?: string): void {
+  private requestTranscription(record: MeetingRecord, transcriber?: string, remainder?: "apple"): void {
     const audio = this.store.audioFor(record.id);
     if (audio.length === 0) {
       this.patch(record, { status: "failed", failure: "The meeting has no audio to transcribe.", waitReason: null, waitResumeAt: null });
@@ -685,7 +705,24 @@ export class MeetingService {
       transcriber: run.transcriber,
       audio: audio.map((file) => ({ role: file.role, path: path.join(folder.root, file.relPath), bytes: file.bytes, ...(file.durationMs !== undefined ? { durationMs: file.durationMs } : {}) })),
       vocabulary: transcriptionVocabulary(record.title, attendees),
+      ...(remainder !== undefined ? { remainder } : {}),
     });
+  }
+
+  /**
+   * The Groq run waits for its next share (`wait.groqBudget`): the worker is asked for the same run again with `remainder: "apple"`, so it
+   * keeps what Groq finished and transcribes the rest on the Mac. Only while that wait lasts, and only with the app connected: the wait is
+   * kept otherwise, since the request would be lost with no worker to take it.
+   */
+  private finishWithApple(record: MeetingRecord): MeetingDetail {
+    const run = this.store.openRun(record.id);
+    if (record.status !== "transcribing" || record.waitReason !== "groqBudget" || !run?.transcriber.startsWith("groq:")) {
+      throw new MeetingError("meetingWrongState", "Only a transcript that waits for Groq's next share can be finished with Apple.");
+    }
+    if (!this.worker) throw new MeetingError("meetingNoWorker", "Finishing with Apple needs the Picky app to be open. Open Picky and try again.");
+    this.patch(record, { waitReason: null, waitResumeAt: null });
+    this.requestTranscription(this.store.getMeeting(record.id)!, undefined, "apple");
+    return this.detail(this.store.getMeeting(record.id)!);
   }
 
   private setWaitingForApp(record: MeetingRecord): void {
@@ -721,6 +758,7 @@ export class MeetingService {
   }
 
   private retranscribe(record: MeetingRecord, transcriber: string): MeetingDetail {
+    if (record.transcriber === TEXT_TRANSCRIBER) throw new MeetingError("meetingWrongState", "The meeting was imported as a text transcript. It has no audio to transcribe again.");
     if (record.status === "planned" || record.status === "recording" || record.status === "paused" || record.awaitingCapture) {
       throw new MeetingError("meetingWrongState", "The meeting has no finished recording to transcribe again.");
     }
@@ -774,12 +812,14 @@ export class MeetingService {
       return;
     }
     const event = this.store.getEvent(record.id);
+    const memos = this.store.memosFor(record.id);
     const request = {
       meetingId: record.id,
       title: event?.title ?? record.title,
       attendees: (event?.attendees ?? []).map((attendee) => attendee.name),
       transcript: transcriptText(this.store.segments(runId)),
       keptActions: this.store.actionsFor(record.id).filter((action) => action.status !== "open").map((action) => action.title),
+      ...(memos.length > 0 ? { memos: memos.map(memoText) } : {}),
     };
     this.abortSummary(record.id);
     const pending: PendingSummary = { token: (this.summaryCounter += 1), controller: new AbortController() };
@@ -891,7 +931,8 @@ export class MeetingService {
   private async importFile(command: Extract<MeetingCommand, { type: "importMeeting" }>): Promise<MeetingCommandResult> {
     if (!path.isAbsolute(command.path)) throw new MeetingError("meetingImportInvalid", `The file path must be absolute: ${command.path}`);
     const extension = path.extname(command.path).slice(1).toLowerCase();
-    if (!IMPORT_EXTENSIONS.has(extension)) throw new MeetingError("meetingImportInvalid", `This file type is not supported: ${extension === "" ? "no extension" : `.${extension}`}.`);
+    const isText = TEXT_IMPORT_EXTENSIONS.has(extension);
+    if (!isText && !IMPORT_EXTENSIONS.has(extension)) throw new MeetingError("meetingImportInvalid", `This file type is not supported: ${extension === "" ? "no extension" : `.${extension}`}.`);
     let info;
     try {
       info = await stat(command.path);
@@ -899,6 +940,7 @@ export class MeetingService {
       throw new MeetingError("meetingImportInvalid", `The file was not found: ${command.path}`);
     }
     if (!info.isFile()) throw new MeetingError("meetingImportInvalid", `This is not a file: ${command.path}`);
+    if (isText && info.size > MAX_TEXT_TRANSCRIPT_BYTES) throw new MeetingError("meetingImportInvalid", `A text transcript can be at most ${MAX_TEXT_TRANSCRIPT_BYTES / (1024 * 1024)} MB: ${command.path}`);
     const { sha256 } = await hashFile(command.path);
 
     for (;;) {
@@ -914,7 +956,7 @@ export class MeetingService {
       if (existing) return { meeting: existing, duplicate: true };
       // Another import of this content may have started while the check waited its turn.
       if (this.imports.has(sha256)) continue;
-      const work = this.copyAndCommitImport(command, extension, info, sha256);
+      const work = isText ? this.copyAndCommitTextImport(command, extension, info, sha256) : this.copyAndCommitImport(command, extension, info, sha256);
       this.imports.set(sha256, work);
       try {
         return await work;
@@ -955,6 +997,74 @@ export class MeetingService {
       this.log("meeting import failed", { error: error instanceof Error ? error.message : String(error) });
       throw new MeetingError("meetingWriteFailed", `The file could not be imported: ${error instanceof Error ? error.message : String(error)}`);
     }
+  }
+
+  /**
+   * A text transcript has no audio and nothing to transcribe: it is read here, before anything is created (a file with no text leaves no
+   * folder), stored as `transcript/original.<ext>`, kept as a finished `file` run, and the meeting goes straight to summarizing.
+   */
+  private async copyAndCommitTextImport(command: Extract<MeetingCommand, { type: "importMeeting" }>, extension: string, info: Stats, sha256: string): Promise<MeetingCommandResult> {
+    let parsed: ParsedTranscript;
+    try {
+      parsed = parseTranscriptText(decodeTranscriptBytes(await readFile(command.path)), extension);
+    } catch (error) {
+      throw new MeetingError("meetingImportInvalid", error instanceof TranscriptTextError ? error.message : `The file could not be read: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    const id = this.newId();
+    let committed = false;
+    try {
+      const folder = await createMeetingFolder(this.options.rootDir, id, "text");
+      const copied = await copyOriginal(command.path, folder, extension);
+      const startedAt = command.at !== undefined ? Date.parse(command.at) : info.birthtimeMs > 0 ? info.birthtimeMs : info.mtimeMs;
+      const title = command.title ?? command.event?.title ?? titleFromFileName(command.path);
+      return await this.serialize(() => {
+        const now = this.now();
+        const runId = `run-${randomUUID().slice(0, 12)}`;
+        this.store.transaction(() => {
+          this.store.insertMeeting({
+            id, title, titleSet: command.title !== undefined || command.event !== undefined, source: "imported", status: "transcribing", generation: 1,
+            startedAt: Math.round(startedAt), bytes: copied.bytes, contentHash: sha256, interrupted: false, awaitingCapture: false, transcriber: TEXT_TRANSCRIBER,
+            visibleRunId: runId, nextActionNumber: 1, autoRecord: false, createdAt: now, updatedAt: now,
+            ...(parsed.durationMs !== undefined ? { durationMs: parsed.durationMs } : {}),
+          });
+          if (command.event) this.store.setEvent(id, command.event);
+          this.store.insertRun({ id: runId, meetingId: id, transcriber: TEXT_TRANSCRIBER, state: "done", createdAt: now });
+          this.store.updateRun(runId, { finishedAt: now });
+          this.store.insertSegments(runId, parsed.segments);
+        });
+        committed = true;
+        this.dirty = true;
+        this.startSummary(this.store.getMeeting(id)!);
+        return { meeting: this.detail(this.store.getMeeting(id)!), duplicate: false };
+      });
+    } catch (error) {
+      if (!committed) await removeMeetingFolder(this.options.rootDir, id).catch(() => undefined);
+      if (error instanceof MeetingError) throw error;
+      this.log("meeting import failed", { error: error instanceof Error ? error.message : String(error) });
+      throw new MeetingError("meetingWriteFailed", `The file could not be imported: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  // MARK: Memos
+
+  /** `atMs` is the elapsed recording time while the meeting records (or is paused), unless the caller names one; after the meeting there is none. */
+  private addMemo(record: MeetingRecord, command: Extract<MeetingCommand, { type: "addMeetingMemo" }>): MeetingDetail {
+    const text = command.text.trim();
+    if (text === "") throw new MeetingError("meetingInvalid", "A memo needs some text.");
+    if (this.store.memosFor(record.id).length >= MAX_MEMOS) throw new MeetingError("meetingInvalid", `A meeting keeps at most ${MAX_MEMOS} memos.`);
+    const now = this.now();
+    const recording = (record.status === "recording" || record.status === "paused") && record.startedAt !== undefined;
+    const atMs = command.atMs ?? (recording ? Math.max(0, now - record.startedAt!) : undefined);
+    this.store.addMemo({ id: `memo-${randomUUID().slice(0, 8)}`, meetingId: record.id, text, createdAt: now, ...(atMs !== undefined ? { atMs } : {}) });
+    this.patch(record, {});
+    return this.detail(this.store.getMeeting(record.id)!);
+  }
+
+  private removeMemo(record: MeetingRecord, memoId: string): MeetingDetail {
+    if (!this.store.getMemo(record.id, memoId)) throw new MeetingError("meetingNotFound", `Memo not found: ${memoId}`);
+    this.store.removeMemo(record.id, memoId);
+    this.patch(record, {});
+    return this.detail(this.store.getMeeting(record.id)!);
   }
 
   // MARK: Events, planned meetings, edits
@@ -1142,6 +1252,8 @@ export class MeetingService {
   /** A Pickle finished: the actions it was running are done. Called by the Host's completion routing, before the completion goes anywhere else. */
   pickleCompleted(sessionId: string): Promise<void> {
     return this.serialize(async () => {
+      // The turn is over, so it no longer came from the phone.
+      this.remoteTurns.forget(sessionId);
       const running = this.store.runningActionsOfPickle(sessionId);
       if (running.length === 0) return;
       const now = this.now();
@@ -1155,6 +1267,7 @@ export class MeetingService {
   /** A Pickle was deleted: the actions it was running go back to `open`, with the reason, so they can be handed off again. */
   sessionDeleted(sessionId: string): Promise<void> {
     return this.serialize(async () => {
+      this.remoteTurns.forget(sessionId);
       const running = this.store.runningActionsOfPickle(sessionId);
       if (running.length === 0) return;
       const now = this.now();
@@ -1184,6 +1297,7 @@ export class MeetingService {
   }
 
   private async deleteAudio(record: MeetingRecord): Promise<MeetingDetail> {
+    if (record.transcriber === TEXT_TRANSCRIBER) throw new MeetingError("meetingWrongState", "The meeting was imported as a text transcript. It has no audio to delete.");
     if (record.status === "recording" || record.status === "paused" || record.status === "transcribing" || record.status === "waitingApp") {
       throw new MeetingError("meetingWrongState", `The meeting is ${record.status}; its audio is still needed.`);
     }
@@ -1266,6 +1380,10 @@ function toAction(record: MeetingActionRecord): MeetingAction {
     ...(record.reason !== undefined ? { reason: record.reason } : {}),
     updatedAt: iso(record.updatedAt),
   };
+}
+
+function toMemo(record: MeetingMemoRecord): MeetingMemo {
+  return { id: record.id, text: record.text, ...(record.atMs !== undefined ? { atMs: record.atMs } : {}), createdAt: iso(record.createdAt) };
 }
 
 function toRun(run: TranscriptRunRecord): MeetingTranscriptRun {

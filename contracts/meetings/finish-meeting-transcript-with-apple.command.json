@@ -1,0 +1,6 @@
+{
+  "id": "meeting-cmd-finish-apple-001",
+  "protocolVersion": "2026-08-25",
+  "type": "finishMeetingTranscriptWithApple",
+  "meetingId": "meeting-ready-1"
+}

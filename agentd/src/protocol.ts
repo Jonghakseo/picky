@@ -522,6 +522,11 @@ export const PickyCliIdentitySchema = z.object({
   cwd: z.string().nullable(),
   createdAt: isoTimestamp.nullable(),
   group: z.object({ id: z.string(), name: z.string() }).nullable(),
+  /**
+   * The caller's current turn began on the phone (a request that may not drive the Mac's screen, microphone, or windows). Absent otherwise.
+   * The daemon says it for the main agent; the Host adds it for a Pickle, whose input it saw (`host/remote-turn-origins.ts`).
+   */
+  remote: z.literal(true).optional(),
 });
 export type PickyCliIdentity = z.infer<typeof PickyCliIdentitySchema>;
 

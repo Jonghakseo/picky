@@ -1,0 +1,8 @@
+{
+  "id": "meeting-cmd-memo-001",
+  "protocolVersion": "2026-08-25",
+  "type": "addMeetingMemo",
+  "meetingId": "meeting-ready-1",
+  "text": "마야 님이 예산 결정권자예요",
+  "atMs": 750000
+}

@@ -14,6 +14,8 @@ export const meetingNotesCommandSchemas = [
     attendees: z.array(z.string()).max(100),
     transcript: z.string(),
     keptActions: z.array(z.string()),
+    /** The user's own notes on the meeting, `[mm:ss] text` or plain text, oldest first. */
+    memos: z.array(z.string()).max(500).optional(),
   }),
 ] as const;
 

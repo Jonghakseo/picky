@@ -11,6 +11,7 @@ import type {
   MeetingAttendee,
   MeetingDetail,
   MeetingEvent,
+  MeetingMemo,
   MeetingSegment,
   MeetingSummary,
 } from "../domain/meeting.js";
@@ -264,6 +265,20 @@ export function buildMeetingRetranscribeCommand(meetingId: string, options: { tr
   return { type: "retranscribeMeeting", meetingId, transcriber: parseMeetingTranscriber(options.transcriber) };
 }
 
+const MEMO_MAX_CHARS = 4000;
+
+/** `meeting-memo`: a note of the user's own on the meeting. `--at` is a position in the recording; without it the Host uses the elapsed time while recording. */
+export function buildMeetingMemoCommand(meetingId: string, text: string, options: { at?: string }): MeetingFrame {
+  const memo = requireText(text, "<text>");
+  if ([...memo].length > MEMO_MAX_CHARS) throw new MeetingCliInputError(`A memo is at most ${MEMO_MAX_CHARS} characters`);
+  return {
+    type: "addMeetingMemo",
+    meetingId,
+    text: memo,
+    ...(options.at !== undefined ? { atMs: parseRecordingOffset(options.at, "--at") } : {}),
+  };
+}
+
 export function buildMeetingActionAddCommand(meetingId: string, title: string, options: { at?: string; kind?: string }): MeetingFrame {
   return {
     type: "addMeetingAction",
@@ -358,7 +373,7 @@ export function describeMeeting(meeting: MeetingSummary): string {
   if (meeting.durationMs !== undefined) parts.push(formatMeetingDuration(meeting.durationMs));
   parts.push(meeting.title);
   let line = parts.join("  ");
-  if (meeting.source === "imported") line += "  [imported]";
+  if (meeting.source === "imported") line += meeting.textOnly ? "  [imported text]" : "  [imported]";
   if (meeting.interrupted) line += "  [interrupted]";
   if (meeting.actionCounts.total > 0) line += `  [actions ${meeting.actionCounts.open}/${meeting.actionCounts.total} open]`;
   const note = waitNote(meeting);
@@ -389,6 +404,7 @@ export function formatMeetingDetail(meeting: MeetingDetail): string {
   if (meeting.event) lines.push(`event: ${describeEvent(meeting.event)}`);
   if (meeting.event && meeting.event.attendees.length > 0) lines.push(`attendees: ${meeting.event.attendees.map(describeAttendee).join(", ")}`);
   if (meeting.transcriber) lines.push(`transcriber: ${meeting.transcriber}${meeting.visibleRunId ? ` (run ${meeting.visibleRunId})` : ""}`);
+  if (meeting.textOnly) lines.push("text transcript: no audio, so it cannot be transcribed again");
   lines.push(`folder: ${meeting.folder}`);
   for (const file of meeting.audio) lines.push(`audio: ${file.role} ${file.path} (${file.bytes} bytes)`);
   for (const run of meeting.runs) lines.push(`run: ${run.id}  ${run.state}  ${run.transcriber}  ${formatAlarmTime(run.createdAt)}${run.error ? `  (${run.error})` : ""}`);
@@ -397,7 +413,13 @@ export function formatMeetingDetail(meeting: MeetingDetail): string {
     if (meeting.notes.decisions.length > 0) lines.push("", "decisions:", ...meeting.notes.decisions.map((decision) => `- ${decision}`));
   }
   if (meeting.actions.length > 0) lines.push("", "actions:", ...meeting.actions.map(describeMeetingAction));
+  if (meeting.memos.length > 0) lines.push("", "memos:", ...meeting.memos.map(describeMemo));
   return lines.join("\n");
+}
+
+/** `memo-1a2b  [04:12] Minji owns the budget`: the id is what `meeting-memo-remove` takes. */
+export function describeMemo(memo: MeetingMemo): string {
+  return `${memo.id}  ${memo.atMs !== undefined ? `[${formatRecordingOffset(memo.atMs)}] ` : ""}${memo.text}`;
 }
 
 export function describeSegment(segment: MeetingSegment): string {
@@ -540,7 +562,7 @@ Examples:
 
   program
     .command("meeting-transcript <meeting>")
-    .description("Print the transcript the meeting shows, as `[mm:ss] me|them: text` lines. `me` is the microphone, `them` the other side.")
+    .description("Print the transcript the meeting shows, as `[mm:ss] me|them: text` lines. `me` is the microphone, `them` the other side. A text transcript has no `me` or `them`: the speaker's name, if any, leads the text.")
     .option("--from <mm:ss>", "Start at this position in the recording, such as 04:00")
     .option("--to <mm:ss>", "Stop at this position, such as 06:00")
     .option("--run <runId>", "Read another transcript run (see meeting-show)")
@@ -585,15 +607,23 @@ function registerRecordingCommands({ program, exec, caller }: MeetingCliKit): vo
 
   program
     .command("meeting-import <file>")
-    .description("Import an audio file as a meeting and transcribe it. Picky copies the file; the same content imports once.")
+    .description("Import an audio or video file as a meeting and transcribe it, or a text transcript (txt, md, srt, vtt) and summarize it at once. Picky copies the file; the same content imports once.")
     .option("--title <title>", "Meeting title (default: the file name)")
     .option("--at <time>", `When it was recorded: ${EVENT_TIME_HELP}`)
     .option("--event <ref>", "Link an external event, google:<eventId>. Needs --title and --at: Picky keeps the event's own values")
     .option("--end <time>", `When the event ends (with --event)`)
     .option("--attendee <person>", 'An attendee of the event (with --event), "Name" or "Name <email>". Repeat for several', collect, [] as string[])
     .option("--origin <origin>", "Where the event values came from: manual (default) or screen")
-    .option("--transcriber <name>", "apple, groq, or groq:<model> (default: the meeting setting)")
+    .option("--transcriber <name>", "apple, groq, or groq:<model> (default: the meeting setting). Ignored for a text transcript")
     .option("--json", "Emit { schemaVersion: 1, meeting, duplicate? } to stdout")
+    .addHelpText("after", `
+A text transcript is read as it is: srt and vtt cues with their times, lines such as "[00:12:03] Maya: ..." or "Maya 00:12" followed by
+the words, or plain lines. Speaker names stay in the text ("Maya: ..."), the meeting cannot be transcribed again, and notes are written
+straight away.
+
+Examples:
+  $ picky meeting-import ~/Downloads/weekly.vtt --title "Weekly sync"
+`)
     .action(async (file: string, options: MeetingImportOptions & { json?: boolean }) => {
       await exec(options.json, () => buildMeetingImportCommand(file, options, { cwd: process.cwd(), now: new Date() }), (result) =>
         result.duplicate ? `Already imported (${meetingRef(result)})` : `Meeting imported (${meetingRef(result)}, ${result.meeting?.status ?? "transcribing"})`);
@@ -673,6 +703,35 @@ function registerTranscriptCommands({ program, exec, caller }: MeetingCliKit): v
     .option("--json", "Emit { schemaVersion: 1, meeting } to stdout")
     .action(async (meetingId: string, runId: string, options: { json?: boolean }) => {
       await exec(options.json, () => ({ type: "useMeetingTranscript", meetingId, runId: requireText(runId, "<run>") }), (result) => `Transcript ${runId} is now shown (${meetingRef(result, meetingId)})`);
+    });
+
+  program
+    .command("meeting-finish-apple <meeting>")
+    .description("A Groq transcript is waiting for its next hourly or daily share: keep what Groq already transcribed and let Apple do the rest now. Only while it waits; needs the Picky app.")
+    .option("--json", "Emit { schemaVersion: 1, meeting } to stdout")
+    .action(async (meetingId: string, options: { json?: boolean }) => {
+      await exec(options.json, () => ({ type: "finishMeetingTranscriptWithApple", meetingId }), (result) => `Finishing with Apple (${meetingRef(result, meetingId)})`);
+    });
+
+  program
+    .command("meeting-memo <meeting> <text>")
+    .description("Add a note of the user's own to a meeting. The summary reads memos and weighs them. While the meeting records, the memo is placed at the elapsed time.")
+    .option("--at <mm:ss>", "Where in the recording the memo belongs, such as 04:12 (default: now while recording, none after)")
+    .option("--json", "Emit { schemaVersion: 1, meeting } to stdout")
+    .addHelpText("after", `
+Examples:
+  $ picky meeting-memo latest "Minji owns the budget decision" --at 12:30
+`)
+    .action(async (meetingId: string, text: string, options: { at?: string; json?: boolean }) => {
+      await exec(options.json, () => buildMeetingMemoCommand(meetingId, text, options), (result) => `Memo added (${meetingRef(result, meetingId)})`);
+    });
+
+  program
+    .command("meeting-memo-remove <meeting> <memo>")
+    .description("Remove one memo (ids are in meeting-show).")
+    .option("--json", "Emit { schemaVersion: 1, meeting } to stdout")
+    .action(async (meetingId: string, memoId: string, options: { json?: boolean }) => {
+      await exec(options.json, () => ({ type: "removeMeetingMemo", meetingId, memoId: requireText(memoId, "<memo>") }), (result) => `Memo ${memoId} removed (${meetingRef(result, meetingId)})`);
     });
 
   program

@@ -112,6 +112,12 @@ struct PickyMeetingProtocolTests {
             "submit-meeting-transcript.command.json": .submitMeetingTranscript(
                 "meeting-ready-1", generation: 2, runId: "run-groq-1", durationMs: 2_528_000, sentSeconds: 2528.5, segments: segments, id: "meeting-cmd-submit-001"
             ),
+            "import-meeting-text.command.json": .importMeeting(
+                path: "/Users/me/Downloads/주간 회의.vtt", title: "주간 회의", at: try date("2026-11-03T05:00:00.000Z"), id: "meeting-cmd-import-text-001"
+            ),
+            "add-meeting-memo.command.json": .addMeetingMemo("meeting-ready-1", text: "마야 님이 예산 결정권자예요", atMs: 750_000, id: "meeting-cmd-memo-001"),
+            "remove-meeting-memo.command.json": .removeMeetingMemo("meeting-ready-1", memoId: "memo-1a2b3c4d", id: "meeting-cmd-memo-remove-001"),
+            "finish-meeting-transcript-with-apple.command.json": .finishMeetingTranscriptWithApple("meeting-ready-1", id: "meeting-cmd-finish-apple-001"),
             "fail-meeting-transcript.command.json": .failMeetingTranscript(
                 "meeting-ready-1", generation: 2, runId: "run-groq-2", error: "groq budget used up", retryAt: try date("2026-11-05T05:00:00.000Z"), id: "meeting-cmd-fail-001"
             ),

@@ -15,6 +15,7 @@ const stored: CoreSettingsValues = {
   "mainAgent.taskModelPresets": { fast: { thinking: "high" } },
   "pickleAgent.defaultCwd": "/tmp/pickles",
   "memory.cleanupModel": "",
+  "meetingNotes.model": "",
 };
 
 const everyValue = [

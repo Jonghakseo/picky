@@ -66,6 +66,8 @@ export const CoreSettingsValuesSchema = z.object({
   "pickleAgent.defaultCwd": z.string().trim().min(1).max(4096),
   /** The model memory cleanup runs with (`provider/id`). Empty follows the Task fast tier's model and thinking level. */
   "memory.cleanupModel": z.string().max(500),
+  /** The model meeting notes run with (`provider/id`). Empty follows the Task fast tier's model. Its thinking level is the fast tier's either way. */
+  "meetingNotes.model": z.string().max(500),
 }).strict();
 export type CoreSettingsValues = z.infer<typeof CoreSettingsValuesSchema>;
 export type CoreSettingKey = keyof CoreSettingsValues;

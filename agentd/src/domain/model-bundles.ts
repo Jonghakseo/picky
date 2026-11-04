@@ -1,6 +1,6 @@
 /**
  * One choice that sets every model Picky uses: the main agent, new Pickles, and the three Task
- * levels. The Mac app's settings screen offers the same bundles (`PickyModelBundle`), and
+ * levels, plus the model meeting notes run with (the bundle's fast model). The Mac app's settings screen offers the same bundles (`PickyModelBundle`), and
  * `contracts/core-settings/model-bundles.json`, generated from this file, keeps the two equal.
  *
  * Values use the core-settings encoding (`features/core-settings/schema.ts`). The main agent's
@@ -20,6 +20,8 @@ export interface ModelBundleSettings {
   "mainAgent.thinkingLevel": ThinkingLevel;
   "pickleAgent.model": string;
   "pickleAgent.thinkingLevel": ThinkingLevel;
+  /** The bundle's fast model, written explicitly; an empty value follows the Task fast level, which reads the same. */
+  "meetingNotes.model": string;
   "mainAgent.taskModelPresets": { fast: TaskModelPreset; balanced: TaskModelPreset; powerful: TaskModelPreset };
 }
 
@@ -29,6 +31,7 @@ function bundle(provider: string, models: { main: string; pickle: string; fast: 
     "mainAgent.thinkingLevel": "off",
     "pickleAgent.model": `${provider}/${models.pickle}`,
     "pickleAgent.thinkingLevel": "medium",
+    "meetingNotes.model": `${provider}/${models.fast}`,
     "mainAgent.taskModelPresets": {
       fast: { model: { provider, id: models.fast }, thinking: "high" },
       balanced: { model: { provider, id: models.balanced }, thinking: "medium" },
@@ -51,7 +54,7 @@ export const MODEL_BUNDLES: Readonly<Record<ModelBundleId, ModelBundleSettings>>
 /** Every `provider/model` a bundle uses, so a caller can check the account can use them. */
 export function modelBundlePatterns(bundle: ModelBundleSettings): string[] {
   const tasks = Object.values(bundle["mainAgent.taskModelPresets"]).map((preset) => `${preset.model.provider}/${preset.model.id}`);
-  return [...new Set([bundle["mainAgent.model"], bundle["pickleAgent.model"], ...tasks])];
+  return [...new Set([bundle["mainAgent.model"], bundle["pickleAgent.model"], bundle["meetingNotes.model"], ...tasks])];
 }
 
 /** The bundle for an account Picky signs in to; providers without one keep automatic. */
@@ -68,6 +71,7 @@ export interface FirstAccountModelBundleInput {
   settings: {
     "mainAgent.model": string;
     "pickleAgent.model": string;
+    "meetingNotes.model"?: string;
     "mainAgent.taskModelPresets": Record<string, unknown>;
   };
 }
@@ -84,6 +88,7 @@ export function firstAccountModelBundle(input: FirstAccountModelBundleInput): Mo
   const { settings } = input;
   const allAutomatic = settings["mainAgent.model"].trim() === ""
     && settings["pickleAgent.model"].trim() === ""
+    && (settings["meetingNotes.model"] ?? "").trim() === ""
     && Object.keys(settings["mainAgent.taskModelPresets"]).length === 0;
   return allAutomatic ? MODEL_BUNDLES[bundleId] : undefined;
 }

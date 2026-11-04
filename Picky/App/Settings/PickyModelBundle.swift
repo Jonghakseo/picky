@@ -3,7 +3,8 @@
 //  Picky
 //
 //  One choice that sets every model Picky uses: the main agent, new Pickles,
-//  and the three Task levels. The daemon gives a new user the bundle of the
+//  the three Task levels, and the model meeting notes run with (the bundle's
+//  fast model). The daemon gives a new user the bundle of the
 //  first account they connect; `contracts/core-settings/model-bundles.json`,
 //  generated from `agentd/src/domain/model-bundles.ts`, keeps both sides equal.
 //
@@ -17,19 +18,23 @@ struct PickyModelChoices: Equatable {
     var pickleModelPattern: String
     var pickleThinkingLevel: PickyPickleAgentThinkingLevel
     var taskModels: PickyTaskModelPresetSettings
+    /// Empty follows the Task fast level, so it reads the same as the fast model itself.
+    var meetingNotesModelPattern: String
 
     init(
         mainModelPattern: String = "",
         mainThinkingLevel: PickyMainAgentThinkingLevel = .off,
         pickleModelPattern: String = "",
         pickleThinkingLevel: PickyPickleAgentThinkingLevel = .automatic,
-        taskModels: PickyTaskModelPresetSettings = .automatic
+        taskModels: PickyTaskModelPresetSettings = .automatic,
+        meetingNotesModelPattern: String = ""
     ) {
         self.mainModelPattern = mainModelPattern
         self.mainThinkingLevel = mainThinkingLevel
         self.pickleModelPattern = pickleModelPattern
         self.pickleThinkingLevel = pickleThinkingLevel
         self.taskModels = taskModels
+        self.meetingNotesModelPattern = meetingNotesModelPattern
     }
 
     init(_ settings: PickySettings) {
@@ -38,7 +43,8 @@ struct PickyModelChoices: Equatable {
             mainThinkingLevel: settings.mainAgentThinkingLevel,
             pickleModelPattern: settings.pickleAgentModelPattern,
             pickleThinkingLevel: settings.pickleAgentThinkingLevel,
-            taskModels: settings.taskModelPresets
+            taskModels: settings.taskModelPresets,
+            meetingNotesModelPattern: settings.meetingNotesModelPattern
         )
     }
 
@@ -47,12 +53,22 @@ struct PickyModelChoices: Equatable {
         copy.mainModelPattern = mainModelPattern.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.pickleModelPattern = pickleModelPattern.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.taskModels = taskModels.normalized
+        copy.meetingNotesModelPattern = meetingNotesModelPattern.trimmingCharacters(in: .whitespacesAndNewlines)
+        return copy
+    }
+
+    /// An empty meeting notes model runs the Task fast level's model, so it counts as that model
+    /// when matching a bundle. Someone who picked a bundle before meeting notes had a setting of
+    /// their own still sees that bundle.
+    var resolvingMeetingNotesModel: PickyModelChoices {
+        var copy = normalized
+        if copy.meetingNotesModelPattern.isEmpty { copy.meetingNotesModelPattern = copy.taskModels.fast.modelPattern }
         return copy
     }
 
     /// Which bundle these choices match; `.custom` once any value differs from every bundle.
     var bundle: PickyModelBundle {
-        let current = normalized
+        let current = resolvingMeetingNotesModel
         return PickyModelBundle.selectable.first { $0.choices == current } ?? .custom
     }
 
@@ -62,6 +78,7 @@ struct PickyModelChoices: Equatable {
         settings.pickleAgentModelPattern = pickleModelPattern
         settings.pickleAgentThinkingLevel = pickleThinkingLevel
         settings.taskModelPresets = taskModels
+        settings.meetingNotesModelPattern = meetingNotesModelPattern
     }
 }
 
@@ -108,7 +125,8 @@ enum PickyModelBundle: Hashable, CaseIterable {
                 fast: PickyTaskModelPresetSetting(modelPattern: "\(provider)/\(fast)", thinkingLevel: .high),
                 balanced: PickyTaskModelPresetSetting(modelPattern: "\(provider)/\(balanced)", thinkingLevel: .medium),
                 powerful: PickyTaskModelPresetSetting(modelPattern: "\(provider)/\(powerful)", thinkingLevel: .high)
-            )
+            ),
+            meetingNotesModelPattern: "\(provider)/\(fast)"
         )
     }
 }

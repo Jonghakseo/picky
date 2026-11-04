@@ -43,6 +43,7 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
     @Binding var mainAgentFastMode: Bool
     @Binding var taskModelPresets: PickyTaskModelPresetSettings
     @Binding var memoryCleanupModelPattern: String
+    @Binding var meetingNotesModelPattern: String
     @Binding var pickleAgentModelPattern: String
     @Binding var pickleAgentThinkingLevel: PickyPickleAgentThinkingLevel
     @Binding var screenContextScope: PickyScreenContextScope
@@ -89,6 +90,7 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
         _mainAgentFastMode = settings.mainAgentFastMode
         _taskModelPresets = settings.taskModelPresets
         _memoryCleanupModelPattern = settings.memoryCleanupModelPattern
+        _meetingNotesModelPattern = settings.meetingNotesModelPattern
         _pickleAgentModelPattern = settings.pickleAgentModelPattern
         _pickleAgentThinkingLevel = settings.pickleAgentThinkingLevel
         _screenContextScope = settings.screenContextScope
@@ -167,7 +169,8 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
             mainThinkingLevel: mainAgentThinkingLevel,
             pickleModelPattern: pickleAgentModelPattern,
             pickleThinkingLevel: pickleAgentThinkingLevel,
-            taskModels: taskModelPresets
+            taskModels: taskModelPresets,
+            meetingNotesModelPattern: meetingNotesModelPattern
         )
     }
 
@@ -242,6 +245,7 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
 
             PickyHubSettingsSubheading("settings.models.section.background")
             memoryCleanupModelRow
+            meetingNotesModelRow
 
             PickyHubSettingsDetails(details: [
                 "settings.taskModels.details.level",
@@ -270,6 +274,24 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
         }
     }
 
+    /// Meeting notes' model. Unset follows the Task fast level, which the option names; its
+    /// reasoning level is always the fast level's. Pi's own default model is never used for it.
+    private var meetingNotesModelRow: some View {
+        let chosenFast = taskModelPresets[.fast].modelPattern.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fastPattern = chosenFast.isEmpty ? automaticTaskModels?[.fast]?.pattern : chosenFast
+        let presetTitle = fastPattern.map { L10n.t("settings.models.meetingNotes.taskFastValue", $0) }
+            ?? L10n.t("settings.models.meetingNotes.taskFast")
+        return PickyHubSettingsRow(
+            titleText: Text(l10n: "settings.models.meetingNotes"),
+            detailText: Text(l10n: "settings.models.meetingNotes.detail"),
+            controlMaxWidth: PickyHubSettingsLayout.pairedControlWidth
+        ) {
+            modelMenu(title: L10n.t("settings.models.meetingNotes"), selection: $meetingNotesModelPattern, automaticTitle: presetTitle)
+                .pickyHubSettingsMenuWidth(PickyHubSettingsLayout.modelMenuWidth)
+                .onChange(of: meetingNotesModelPattern) { _, _ in save() }
+        }
+    }
+
     /// Shows "Custom" only while the choices match no bundle.
     private var modelBundleRow: some View {
         let current = modelChoices.bundle
@@ -294,6 +316,7 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
         pickleAgentModelPattern = choices.pickleModelPattern
         pickleAgentThinkingLevel = choices.pickleThinkingLevel
         taskModelPresets = choices.taskModels
+        meetingNotesModelPattern = choices.meetingNotesModelPattern
         save()
     }
 

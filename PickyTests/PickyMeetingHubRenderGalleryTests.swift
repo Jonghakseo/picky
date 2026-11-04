@@ -177,4 +177,84 @@ struct PickyMeetingHubRenderGalleryTests {
             try write(editor, name: "event-editor", size: CGSize(width: 440, height: ceil(editorFit.height)), dark: false, to: output)
         }
     }
+
+    // MARK: Step 2: mailbox posts of a meeting, planned meetings, the helpers card
+
+    private func inboxDetail(briefing: Bool, width: CGFloat) -> some View {
+        let source = PickyInboxSource(kind: .meeting, label: "11월 가격 정책 회의", meetingId: "meeting-1")
+        let item = PickyInboxItemSummary(
+            id: briefing ? "brief" : "notes", title: briefing ? "11월 가격 정책 회의 브리핑" : "11월 가격 정책 회의 정리: 할 일 4개", source: source, state: .new,
+            createdAt: Self.start, deliveredAt: Self.start)
+        let body = briefing
+            ? "지난 회의(10월 22일)에서 정한 것:\n\n- 연간 요금제 할인은 15%\n- 재무팀 확인이 남은 할 일 1개\n\n오늘 정할 것: 할인율, 출시 시점."
+            : "연간 요금제 할인 폭과 출시 일정을 정했어요.\n\n- 할인율은 연간 결제에만 20%\n- 출시는 12월 첫째 주"
+        let handed: [PickyMeetingAction] = [
+            PickyMeetingAction(meetingId: "meeting-1", number: 1, title: "마야 님에게 가격표 메일", kind: .draft, status: .open, evidenceMs: 252_000, quote: "가격표는 제가 오늘 오후까지 메일로 보내드릴게요.", updatedAt: Self.start),
+            PickyMeetingAction(meetingId: "meeting-1", number: 2, title: "환불 정책 문서 갱신", kind: .pickle, status: .running, pickleSessionId: "pickle-1", updatedAt: Self.start),
+            PickyMeetingAction(meetingId: "meeting-1", number: 3, title: "경쟁사 가격 다시 조사", kind: .pickle, status: .done, pickleSessionId: "pickle-2", updatedAt: Self.start),
+        ]
+        let post = PickyHubInboxMeetingPost(
+            kind: briefing ? .briefing : .summary, meetingStatus: briefing ? .planned : .ready, autoRecord: false, actions: briefing ? [] : handed,
+            canOpenPickle: { _ in true }, setActionDone: { _, _ in }, handOff: { _ in }, openPickle: { _ in }, setAutoRecord: { _ in })
+        let meeting = PickyMeetingSummary(
+            id: "meeting-1", title: "11월 가격 정책 회의", source: briefing ? .planned : .recorded, status: briefing ? .planned : .ready,
+            durationMs: briefing ? nil : 42 * 60_000, event: PickyMeetingCalendarEvent(title: "11월 가격 정책 회의", start: Self.start), briefingItemId: briefing ? "brief" : nil, createdAt: Self.start)
+        return PickyHubInboxDetail(
+            item: item, topicItems: [item], content: PickyInboxItem(summary: item, body: body),
+            sourceLabel: PickyHubInboxPresentation.meetingSourceLabel(item: item, meeting: meeting), continueTarget: "Picky", canOpenSource: true, meetingPost: post,
+            draft: .constant(""), isSending: false, sendFailed: false, isCompact: false,
+            actions: .init(markDone: {}, markPending: {}, remind: { _ in }, receiveNow: {}, openSource: {}, copyLink: {}, delete: {}, send: {}, openItem: { _ in }))
+            .frame(width: width, height: 620, alignment: .topLeading)
+            .clipShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous))
+            .pickyHubCard(fill: PickyHubTheme.Colors.canvas)
+    }
+
+    @Test func writesMeetingStepTwoHubGalleryWhenOutputDirectoryIsRequested() throws {
+        guard let rawOutput = ProcessInfo.processInfo.environment["PICKY_MEETING_HUB_GALLERY_OUTPUT"], !rawOutput.isEmpty else { return }
+        let output = URL(fileURLWithPath: rawOutput, isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        try LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+            let spec = Self.panes[0]
+            let width = PickyHubTheme.Layout.sidebarWidth * 0 + spec.window - PickyHubTheme.Layout.sidebarWidth - PickyHubTheme.Layout.contentHorizontalPadding * 2 - 290 - 1
+            for dark in [false, true] {
+                try write(inboxDetail(briefing: false, width: width), name: "inbox-meeting-summary", size: CGSize(width: width, height: 620), dark: dark, to: output)
+                try write(inboxDetail(briefing: true, width: width), name: "inbox-meeting-briefing", size: CGSize(width: width, height: 620), dark: dark, to: output)
+            }
+
+            let soon = Self.start.addingTimeInterval(3_600)
+            func planned(_ id: String, _ title: String, _ start: Date, briefing: String?, auto: Bool) -> PickyMeetingSummary {
+                PickyMeetingSummary(
+                    id: id, title: title, source: .planned, status: .planned, event: PickyMeetingCalendarEvent(title: title, start: start, end: start.addingTimeInterval(3_600)),
+                    autoRecord: auto, briefingItemId: briefing, createdAt: Self.start)
+            }
+            let list = [
+                planned("p1", "디자인 리뷰", soon, briefing: "b1", auto: true),
+                planned("p2", "주간 1:1", soon.addingTimeInterval(86_400), briefing: "b2", auto: false),
+                planned("p3", "채용 면접", soon.addingTimeInterval(90_000), briefing: nil, auto: false),
+                summary(),
+            ]
+            let listView = PickyHubMeetingsList(
+                meetings: list, selectedID: "p1", searchText: .constant(""), searchPhase: .idle, onSelect: { _ in }, onOpenHit: { _ in },
+                briefingStates: ["p1": .arrived, "p2": .scheduled], onSetAutoRecord: { _, _ in })
+                .frame(width: 280, height: 300, alignment: .topLeading)
+                .clipShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous))
+                .pickyHubCard(fill: PickyHubTheme.Colors.canvas)
+            try write(listView, name: "list-upcoming", size: CGSize(width: 280, height: 300), dark: false, to: output)
+
+            let paneWidth = Self.paneWidth(spec)
+            let plannedPane = PickyHubMeetingDetailView(
+                summary: list[0], detail: nil, tab: .constant(.notes), transcriptFocus: .constant(nil), isCompact: false, busy: [],
+                briefing: .arrived, actions: actions([]))
+                .frame(width: paneWidth, height: 360, alignment: .topLeading)
+                .clipShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous))
+                .pickyHubCard(fill: PickyHubTheme.Colors.canvas)
+            try write(plannedPane, name: "planned-detail", size: CGSize(width: paneWidth, height: 360), dark: false, to: output)
+
+            let store = PickyMeetingStore(environment: .inert)
+            store.apply(PickyMeetingsSnapshot(revision: 1, meetings: [], settings: PickyMeetingSettings(transcriber: PickyMeetingTranscriber.apple, briefingLeadMinutes: 10)))
+            let card = PickyHubMeetingAutomationSettingsCard(store: store).frame(width: 620)
+            let fit = NSHostingView(rootView: card).fittingSize
+            try write(card, name: "settings-helpers", size: CGSize(width: 620, height: ceil(fit.height)), dark: false, to: output)
+        }
+    }
 }

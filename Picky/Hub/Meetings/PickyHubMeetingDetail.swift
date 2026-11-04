@@ -42,6 +42,12 @@ struct PickyHubMeetingDetailView: View {
         /// Opens the editor to link an event, or change the linked one.
         var editEvent: () -> Void
         var unlinkEvent: () -> Void
+        /// A planned meeting: start recording it now.
+        var startRecording: () -> Void = {}
+        /// A planned meeting: open its briefing post in the mailbox.
+        var openBriefing: () -> Void = {}
+        /// A planned meeting: record it by itself when it starts.
+        var setAutoRecord: (Bool) -> Void = { _ in }
     }
 
     let summary: PickyMeetingSummary
@@ -53,6 +59,8 @@ struct PickyHubMeetingDetailView: View {
     let isCompact: Bool
     /// What is being done for this meeting right now, so its button can show that it is busy.
     let busy: Set<String>
+    /// A planned meeting's briefing: written and waiting, in the mailbox, or not written.
+    var briefing: PickyHubMeetingsPresentation.BriefingState = .none
     let actions: Actions
 
     var body: some View {
@@ -166,6 +174,16 @@ struct PickyHubMeetingDetailView: View {
                 if summary.interrupted {
                     PickyHubInlineStatus(tone: .warning, message: L10n.t("hub.meetings.interrupted"))
                 }
+                if summary.status == .planned {
+                    PickyHubMeetingPlannedPanel(
+                        briefing: briefing,
+                        autoRecord: summary.recordsAutomatically,
+                        isStarting: busy.contains(PickyHubMeetingsBusy.start),
+                        onOpenBriefing: actions.openBriefing,
+                        onSetAutoRecord: actions.setAutoRecord,
+                        onStart: actions.startRecording
+                    )
+                }
                 if let notes = detail?.notes {
                     PickyMainAgentMarkdownText(markdown: notes.summary, density: .reading)
                     if !notes.decisions.isEmpty { decisions(notes.decisions) }
@@ -227,23 +245,14 @@ struct PickyHubMeetingDetailView: View {
     private func actionList(_ list: [PickyMeetingAction]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             sectionLabel(L10n.t("hub.meetings.actions.title", list.count))
-            VStack(spacing: 0) {
-                ForEach(list) { action in
-                    PickyHubMeetingActionRow(
-                        action: action,
-                        isStacked: isCompact,
-                        canOpenPickle: action.pickleSessionId.map(actions.canOpenPickle) ?? false,
-                        onToggleDone: { actions.setActionDone(action.number, $0) },
-                        onHandOff: { actions.handOff([action.number]) },
-                        onOpenPickle: { if let id = action.pickleSessionId { actions.openPickle(id) } }
-                    )
-                    if action.id != list.last?.id {
-                        Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1)
-                    }
-                }
-            }
-            .padding(.horizontal, 12)
-            .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(PickyHubTheme.Colors.surface))
+            PickyHubMeetingActionList(
+                actions: list,
+                isCompact: isCompact,
+                canOpenPickle: actions.canOpenPickle,
+                onToggleDone: actions.setActionDone,
+                onHandOff: { actions.handOff([$0]) },
+                onOpenPickle: actions.openPickle
+            )
         }
     }
 
@@ -405,6 +414,7 @@ enum PickyHubMeetingsBusy {
     static let retranscribe = "retranscribe"
     static let useTranscript = "useTranscript"
     static let event = "event"
+    static let start = "start"
 }
 
 // MARK: - Pieces
@@ -636,6 +646,87 @@ private struct PickyHubMeetingBanner: View {
 }
 
 /// One action of the meeting. The Host owns its state; this draws it and reports what the user pressed.
+/// What a planned meeting offers before it starts: its briefing (a link to the post), the switch that records it by itself, and
+/// a button to start now.
+struct PickyHubMeetingPlannedPanel: View {
+    let briefing: PickyHubMeetingsPresentation.BriefingState
+    let autoRecord: Bool
+    let isStarting: Bool
+    let onOpenBriefing: () -> Void
+    let onSetAutoRecord: (Bool) -> Void
+    let onStart: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let key = briefing.labelKey {
+                HStack(spacing: 8) {
+                    Image(systemName: "doc.text").pickyFont(size: 11, weight: .medium).accessibilityHidden(true)
+                    Text(l10n: key)
+                    Spacer(minLength: 0)
+                    PickyHubTextLink(title: "hub.meetings.briefing.open", action: onOpenBriefing)
+                }
+                .pickyFont(size: PickyHubTheme.Typography.bodySmall)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                .padding(.vertical, 10)
+                Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1)
+            }
+            HStack(spacing: 8) {
+                Image(systemName: "mic").pickyFont(size: 11, weight: .medium).accessibilityHidden(true)
+                Text(l10n: "hub.meetings.autoRecord")
+                Spacer(minLength: 0)
+                Toggle(L10n.t("hub.meetings.autoRecord"), isOn: Binding(get: { autoRecord }, set: onSetAutoRecord))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .tint(PickyHubTheme.Colors.action)
+            }
+            .pickyFont(size: PickyHubTheme.Typography.bodySmall)
+            .foregroundColor(PickyHubTheme.Colors.textSecondary)
+            .padding(.vertical, 8)
+            Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1)
+            HStack {
+                PickyHubButton(title: "hub.meetings.startRecording", role: .primary, systemImage: "record.circle", isBusy: isStarting, action: onStart)
+                    .fixedSize()
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 10)
+        }
+        .padding(.horizontal, 12)
+        .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(PickyHubTheme.Colors.surface))
+    }
+}
+
+/// A meeting's actions as one list of rows, the same on the meetings page and in the mailbox post of that meeting.
+struct PickyHubMeetingActionList: View {
+    let actions: [PickyMeetingAction]
+    /// Narrow panes put each row's chip under its title.
+    let isCompact: Bool
+    let canOpenPickle: (String) -> Bool
+    let onToggleDone: (Int, Bool) -> Void
+    let onHandOff: (Int) -> Void
+    let onOpenPickle: (String) -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(actions) { action in
+                PickyHubMeetingActionRow(
+                    action: action,
+                    isStacked: isCompact,
+                    canOpenPickle: action.pickleSessionId.map(canOpenPickle) ?? false,
+                    onToggleDone: { onToggleDone(action.number, $0) },
+                    onHandOff: { onHandOff(action.number) },
+                    onOpenPickle: { if let id = action.pickleSessionId { onOpenPickle(id) } }
+                )
+                if action.id != actions.last?.id {
+                    Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1)
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(PickyHubTheme.Colors.surface))
+    }
+}
+
 struct PickyHubMeetingActionRow: View {
     let action: PickyMeetingAction
     /// Narrow panes put the chip under the quote instead of beside the title.

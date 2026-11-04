@@ -17,13 +17,15 @@ struct PickyHubMeetingsPage: View {
     let dependencies: PickyHubDependencies
 
     var body: some View {
-        PickyHubMeetingsContent(dependencies: dependencies, store: dependencies.meetings)
+        PickyHubMeetingsContent(dependencies: dependencies, store: dependencies.meetings, inbox: dependencies.inbox)
     }
 }
 
 private struct PickyHubMeetingsContent: View {
     let dependencies: PickyHubDependencies
     @ObservedObject var store: PickyMeetingStore
+    /// The mailbox, for the state of each planned meeting's briefing post.
+    @ObservedObject var inbox: PickyInboxStore
 
     private enum Notice: Equatable {
         case error(String)
@@ -156,7 +158,9 @@ private struct PickyHubMeetingsContent: View {
                 searchText: $searchText,
                 searchPhase: searchPhase,
                 onSelect: { select($0) },
-                onOpenHit: openHit
+                onOpenHit: openHit,
+                briefingStates: briefingStates,
+                onSetAutoRecord: { id, on in run { _ = try await store.setAutoRecord(id, on: on) } }
             )
             .frame(width: isCompact ? 220 : 280)
             Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(width: 1)
@@ -168,6 +172,7 @@ private struct PickyHubMeetingsContent: View {
                     transcriptFocus: $transcriptFocus,
                     isCompact: isCompact,
                     busy: busy,
+                    briefing: briefingStates[summary.id] ?? .none,
                     actions: actions(for: summary)
                 )
                 // Another meeting starts with its own transcript find and tab state.
@@ -179,6 +184,15 @@ private struct PickyHubMeetingsContent: View {
         .frame(maxHeight: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous))
         .pickyHubCard(fill: PickyHubTheme.Colors.canvas)
+    }
+
+    /// Where each planned meeting's briefing stands, from the state of its post in the mailbox.
+    private var briefingStates: [String: PickyHubMeetingsPresentation.BriefingState] {
+        var states: [String: PickyHubMeetingsPresentation.BriefingState] = [:]
+        for meeting in store.meetings where meeting.status == .planned {
+            states[meeting.id] = PickyHubMeetingsPresentation.briefingState(of: meeting, postState: meeting.briefingItemId.flatMap { inbox.item(id: $0)?.state })
+        }
+        return states
     }
 
     /// Selects a meeting. It opens on its notes, not on the tab the last one was left on.
@@ -325,7 +339,10 @@ private struct PickyHubMeetingsContent: View {
             removeMemo: { memoID in run { _ = try await store.removeMemo(id, memoID: memoID) } },
             ask: { text in await askAboutMeeting(summary, text) },
             editEvent: { presentEventEditor(summary) },
-            unlinkEvent: { run(busyKey: PickyHubMeetingsBusy.event) { _ = try await store.unlink(id) } }
+            unlinkEvent: { run(busyKey: PickyHubMeetingsBusy.event) { _ = try await store.unlink(id) } },
+            startRecording: { run(busyKey: PickyHubMeetingsBusy.start) { _ = try await store.startRecording(meetingID: id) } },
+            openBriefing: { if let itemID = summary.briefingItemId { navigator.showInbox(itemID: itemID) } },
+            setAutoRecord: { on in run { _ = try await store.setAutoRecord(id, on: on) } }
         )
     }
 

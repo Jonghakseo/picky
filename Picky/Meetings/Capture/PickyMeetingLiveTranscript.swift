@@ -15,6 +15,8 @@ nonisolated struct PickyMeetingLiveLine: Identifiable, Equatable, Sendable {
     var text: String
     /// False while the recognizer may still change the words.
     var isFinal: Bool
+    /// Where in the recording the line began, in milliseconds (paused time not counted), so a promise found in it can be placed.
+    var atMs: Int = 0
 }
 
 /// Why there is no live view.
@@ -133,7 +135,7 @@ final class PickyMeetingLiveTranscript: ObservableObject {
             lines[lines.count - 1].speaker = speaker
             lines[lines.count - 1].isFinal = isFinal
         } else {
-            lines.append(PickyMeetingLiveLine(id: nextLineID, speaker: speaker, text: trimmed, isFinal: isFinal))
+            lines.append(PickyMeetingLiveLine(id: nextLineID, speaker: speaker, text: trimmed, isFinal: isFinal, atMs: Int((elapsed * 1_000).rounded())))
             nextLineID += 1
         }
         if lines.count > Self.maximumLines { lines.removeFirst(lines.count - Self.maximumLines) }

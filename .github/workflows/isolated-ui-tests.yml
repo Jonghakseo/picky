@@ -1,8 +1,9 @@
 name: Isolated UI tests
 
-# Runs only on demand. scripts/release-local.sh dispatches it for every release
-# tag and publishes nothing until it succeeds; the rest of CI runs locally
-# (pre-push hook, release script). See docs/test-desktop-isolation.md.
+# Runs only on demand, when the user asks for the GitHub gate. The default UI
+# gate is a disposable local VM (scripts/vm-ui-gate/run.sh); release-local.sh
+# dispatches this workflow only with --github-ui-gate. See
+# docs/test-desktop-isolation.md.
 on:
   workflow_dispatch:
     inputs:

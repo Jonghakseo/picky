@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the golden VM the local UI gate clones for every run (proof of concept).
+# Build the golden VM the local UI gate clones for every run.
 #
 #   scripts/vm-ui-gate/provision-golden.sh
 #

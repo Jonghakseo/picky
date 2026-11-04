@@ -376,8 +376,22 @@ def validate_pre_push_gate() -> None:
     if "test_hub_focus_perf_runner.py" not in pre_push:
         fail("pre-push must verify the Hub focus report and executed test evidence after xcodebuild")
 
+    # The local VM gate's guest script is the only other opt-in. It runs inside
+    # a disposable Apple Virtualization guest and must refuse any other
+    # hardware before it can reach the opt-in (docs/test-desktop-isolation.md).
+    guest_path = ROOT / "scripts/vm-ui-gate/guest-run.sh"
+    if guest_path.exists():
+        guest = guest_path.read_text()
+        guard = guest.find("VirtualMac*)")
+        refusal = guest.find("exit 78", guard)
+        opt_in = guest.find(assignment)
+        if guard < 0 or refusal < 0 or opt_in < 0 or not guard < refusal < opt_in:
+            fail("vm-ui-gate guest must refuse non-VirtualMac hardware (exit 78) before opting into UI-effect tests")
+        if guest.count(assignment) != 1 or "validate-ui-effect-test-log.py" not in guest:
+            fail("vm-ui-gate guest must opt in once and verify each contract's executed-test log")
+
     for shell_script in sorted((ROOT / "scripts").rglob("*.sh")):
-        if shell_script == pre_push_path:
+        if shell_script in (pre_push_path, guest_path):
             continue
         if assignment in shell_script.read_text():
             fail(f"{shell_script.relative_to(ROOT)} must not opt into UI-effect tests")

@@ -1274,7 +1274,7 @@
     },
     {
       "id": "tart",
-      "name": "Tart (macOS VMs for the local UI gate POC)",
+      "name": "Tart (macOS VMs for the local UI gate)",
       "kind": "binary",
       "owner": "third-party",
       "surface": "dev",
@@ -1297,10 +1297,11 @@
           "contains": "macos-golden-gate-vanilla:27.0"
         }
       ],
-      "usedFor": "Runs the WindowServer UI contracts in a disposable macOS VM cloned from a golden image (scripts/vm-ui-gate/). Proof of concept, not part of pre-push or releases.",
+      "usedFor": "Runs the WindowServer UI contracts in a disposable macOS VM cloned from a golden image (scripts/vm-ui-gate/). The default UI gate for development and stable releases.",
       "usedIn": [
         "scripts/vm-ui-gate/",
-        "docs/local-macos-vm-ideas.md"
+        "scripts/release-local.sh",
+        "docs/test-desktop-isolation.md"
       ],
       "watchFor": [
         "A vanilla image for the macOS version the GitHub xcode runner moves to.",

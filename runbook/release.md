@@ -133,7 +133,7 @@ git log <previous-stable-tag>..<new-stable-tag-or-HEAD> --oneline --no-merges
 
 ## 4. 태그 push + 로컬 릴리즈 실행
 
-빌드·서명·노타라이즈·배포는 이 맥에서 `scripts/release-local.sh`가 한다. GitHub Actions에 남은 것은 WindowServer UI 게이트(`isolated-ui-tests.yml`) 하나다. stable 태그만 스크립트가 시작할 때 태그 기준으로 띄우고 통과해야 배포한다. beta·alpha는 GitHub-hosted macOS 사용량을 아끼려고 UI 게이트 없이 배포하고(2026-10 결정), 같은 커밋의 stable에서 게이트를 통과해야 한다.
+빌드·서명·노타라이즈·배포는 이 맥에서 `scripts/release-local.sh`가 한다. WindowServer UI 게이트는 stable 태그에서 빌드가 끝난 뒤 일회용 로컬 VM(`scripts/vm-ui-gate/run.sh --source <태그 worktree>`)에서 돌고, 통과해야 배포한다. 사용자가 GitHub(GHA)로 하라고 할 때만 `--github-ui-gate`를 붙여 `isolated-ui-tests.yml`을 쓴다. beta·alpha는 UI 게이트 없이 배포하고(2026-10 결정), 같은 커밋의 stable에서 게이트를 통과해야 한다. 골든 VM이 없으면 먼저 `scripts/vm-ui-gate/provision-golden.sh`를 실행한다(`docs/test-desktop-isolation.md`).
 
 ### Beta
 
@@ -153,7 +153,7 @@ scripts/release-local.sh <X.Y.Z> --notes-file <release-notes-file>
 
 - 채널은 태그 형식으로 정해진다: `X.Y.Z` stable(GitHub Latest), `-beta.N` beta, `-alpha.N` alpha(둘 다 Pre-release).
 - GitHub Release는 스크립트가 게이트(stable은 UI 게이트 포함) 통과 후에 만든다. 미리 `gh release create`하지 않는다. 이미 있으면 prerelease 상태가 태그와 맞는지만 확인하고 노트를 유지한다.
-- 30~40분 걸리므로 에이전트는 백그라운드 bash(`bash`의 `runInBackground` 또는 `bash_async`)로 실행하고 완료 알림을 기다린다. 다른 `xcodebuild`가 돌고 있으면 끝난 뒤 실행한다.
+- 30~40분에 로컬 UI 게이트 몇 분이 더 걸리므로 에이전트는 백그라운드 bash(`bash`의 `runInBackground` 또는 `bash_async`)로 실행하고 완료 알림을 기다린다. 다른 `xcodebuild`가 돌고 있으면 끝난 뒤 실행한다.
 - `git push origin <tag>`의 pre-push hook이 실패하면 로그를 확인한다. **`--no-verify` 사용 금지.**
 - 필요한 로컬 입력(레포 밖): `~/.config/picky/release.env`(서명 identity, 팀, notarytool 키체인 프로필 `picky-notary`, Slack 토큰·채널), `~/.config/picky/r2-release-credentials.env`, 키체인의 Developer ID 인증서와 Sparkle EdDSA 키(계정 `ed25519`). 처음 실행하면 `sign_update`의 키체인 접근 허용 창이 뜰 수 있다.
 - 태그 소스는 전용 worktree(`~/Library/Caches/Picky/release-worktree`, `PICKY_RELEASE_WORKTREE`로 변경)에서 빌드한다. 작업 중인 체크아웃은 건드리지 않는다. 버전 정책 헬퍼는 현재 체크아웃의 것을 쓴다.
@@ -164,36 +164,30 @@ scripts/release-local.sh <X.Y.Z> --notes-file <release-notes-file>
 - UI 게이트 실패: 배포하지 않고 멈춘다. 측정 불가도 실패다. 원인을 고친 뒤 다음 버전으로 다시 낸다.
 - 설치 게이트 실패(`the update did not install over the previous build`): 배포하지 않고 멈춘다. `scripts/sparkle-install-smoke.py`가 같은 채널에 게시된 직전 build 앱에 새 update zip을 Sparkle 자체 업데이터로 설치해 본 결과다. 출력의 Sparkle 오류(예: `error 4005`)로 원인을 찾아 고친 뒤 다시 빌드한다. 건너뛰는 옵션은 없다.
 - 배포 점검 실패(`the distribution check failed`): 이미 게시된 상태다. `scripts/check-distribution-health.py`의 `FAIL` 줄을 보고 고치거나 `runbook/rollback.md`로 회수한다. Slack 알림은 나가지 않는다.
-- 배포 단계 중간 실패: 빌드 산출물은 worktree에 남아 있다. 성공한 게이트 run을 재사용해 배포만 다시 한다. 업로드는 `--clobber`, appcast는 같은 build·채널 항목 교체라 재실행해도 중복되지 않는다.
+- 배포 단계 중간 실패: 빌드 산출물은 worktree에 남아 있다. 통과한 게이트를 재사용해 배포만 다시 한다. 업로드는 `--clobber`, appcast는 같은 build·채널 항목 교체라 재실행해도 중복되지 않는다.
 
   ```bash
-  scripts/release-local.sh <tag> --publish-only --ui-gate-run <run-id>
+  scripts/release-local.sh <tag> --publish-only --local-ui-gate ~/Library/Logs/picky-vm-ui-gate-<tag>.log
+  scripts/release-local.sh <tag> --publish-only --ui-gate-run <run-id>   # GitHub로 돌린 경우
   ```
 
 - 빌드 경로만 점검: `scripts/release-local.sh <기존 태그> --build-only` (게이트·배포·Slack 없음).
 
-### UI gate without GitHub
+### UI 게이트 실패 조사
 
-GitHub가 게이트를 실행하지 못할 때(2026-10-28 0.19.5: Actions 예산 초과로 job이 시작되지 않음)만 쓴다. **사용자가 그 릴리즈에 대해 명시적으로 허락하고, 테스트 동안 맥을 쓰지 않을 때만** 진행한다. UI 계약 테스트가 실제 데스크톱에서 창 포커스와 키보드를 가져가기 때문이다. 결과는 릴리즈 노트와 Slack에 "locally"로 남는다.
+로컬 VM 게이트가 실패하면 로그 디렉터리(`build/vm-ui-gate/<시각>/`, 정책 체크아웃 기준)의 계약별 로그를 본다. 한 계약만 다시 돌리고 VM을 남겨 조사할 수 있다.
 
 ```bash
-TAG=0.19.5; WT=/private/tmp/picky-ui-gate-wt; DD=$(mktemp -d /private/tmp/PickyUIGateDD.XXXXXX)
-LOG=~/Library/Logs/picky-ui-gate-$TAG-local.log; POLICY=$PWD
-git worktree add --detach $WT $TAG && cp Signing.local.xcconfig $WT/
-defaults write -g AppleKeyboardUIMode -int 3   # 끝나면 원래 값으로 되돌린다
-(cd $WT && { echo "local UI gate: tag $TAG $(git rev-parse HEAD)"; GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted \
-  PICKY_DERIVED_DATA_PATH="$DD" "$POLICY/scripts/pre-push-checks.sh" --ui-effects; } > "$LOG" 2>&1; \
-  echo "local UI gate exit=$? $(date -u +%FT%TZ)" >> "$LOG")
-scripts/release-local.sh $TAG --publish-only --local-ui-gate "$LOG"   # 빌드가 이미 끝났으면 --publish-only
+scripts/vm-ui-gate/run.sh --source ~/Library/Caches/Picky/release-worktree --only 'Suite/test()' --keep-vm
 ```
 
-끝나면 worktree와 DerivedData를 정리한다(`lsregister -u -R` 후 삭제). `--local-ui-gate`는 로그의 첫 줄이 태그 커밋과 맞고 통과로 끝날 때만 받는다.
+VM 환경 문제가 의심되면 사용자에게 알리고, 사용자가 요청할 때만 `--github-ui-gate`로 GitHub에서 확인한다. 개발자 데스크톱에서 UI 계약을 대신 돌리지 않는다.
 
 ## 5. 배포 완료 확인
 
 스크립트가 exit 0으로 끝나고 마지막에 `Released <tag>`를 출력해야 한다. 그 사이 다음이 모두 끝난 것이다.
 
-- stable이면 GitHub-hosted `isolated-ui-tests.yml`의 WindowServer UI-effect gate 성공 (측정 불가는 실패이며, 오프스크린 검증으로 대체하지 않음). beta·alpha는 생략
+- stable이면 WindowServer UI-effect gate 성공: 기본은 로컬 VM, 요청 시 GitHub-hosted `isolated-ui-tests.yml` (측정 불가는 실패이며, 오프스크린 검증으로 대체하지 않음). beta·alpha는 생략
 - 태그 소스의 agentd typecheck·테스트와 릴리즈 헬퍼 테스트 통과
 - Developer ID 서명 및 Apple notarization 성공
 - 같은 채널의 직전 게시 build 앱에 새 update zip이 Sparkle로 실제 설치됨(설치 게이트, 게시 전)
@@ -234,10 +228,10 @@ curl -fsSL https://dl.picky.day/appcast.xml | grep -c "<sparkle:version>"
 
 - **appcast는 두 곳**: 설치된 앱은 R2 피드 `https://dl.picky.day/appcast.xml`(버킷 `picky-releases`)을 읽는다. 2026-10-17 private 전환 뒤에도 스크립트는 GitHub `auto-update` 릴리즈의 `appcast.xml`을 인증이 필요한 기록용 사본으로 갱신한다. 0.17.0 이전 빌드의 옛 GitHub 주소는 익명 요청에 404를 반환한다. `auto-update` 태그/릴리즈는 **절대 삭제 금지.** 전환 기록과 의도적으로 미룬 후속 작업은 `docs/private-distribution-migration.md`를 따른다.
 - **R2 배포**: `scripts/publish-r2-release.sh`가 dmg·update zip·R2 appcast(stable이면 `Picky.dmg`, `latest.json`까지)를 올리고 공개 URL에 새 build가 보이는지 확인한다.
-- **UI 게이트**: `.github/workflows/isolated-ui-tests.yml`은 수동 실행 전용이다. stable 릴리즈에서만 스크립트가 `gh workflow run ... -f ref=<tag>`로 띄우고(beta·alpha는 `--ui-gate-run <id>`를 줄 때만 기다림), 기본 브랜치의 정책 스크립트로 태그 소스를 검사한다. self-hosted나 로컬 데스크톱에서 대신 돌리지 않는다(`docs/test-desktop-isolation.md`). 사용자가 허락한 예외는 "UI gate without GitHub" 절을 따른다.
+- **UI 게이트**: stable 릴리즈에서 스크립트가 빌드 뒤 `scripts/vm-ui-gate/run.sh --source <worktree>`를 돌린다. 게스트 스크립트와 검사는 현재 체크아웃의 것을 쓴다. `--github-ui-gate`면 `.github/workflows/isolated-ui-tests.yml`(수동 실행 전용)을 `gh workflow run ... -f ref=<tag>`로 띄우고 기본 브랜치의 정책 스크립트로 태그 소스를 검사한다. beta·alpha는 게이트 옵션을 줄 때만 기다린다. self-hosted runner나 로컬 데스크톱에서 대신 돌리지 않는다(`docs/test-desktop-isolation.md`).
 - **나머지 CI**: agentd lint·typecheck·테스트, UI 토큰 가드, 릴리즈 헬퍼 테스트는 push 때 `scripts/pre-push-checks.sh`가, 릴리즈 때 스크립트가 태그 소스로 다시 돌린다. GitHub Actions에는 더 이상 없다.
 - **새 태그 검증**: stable=`X.Y.Z`, beta=`X.Y.Z-beta.N`, alpha=`X.Y.Z-alpha.N`. 숫자형 beta나 `*-stable` 같은 legacy 태그 재실행은 로컬 스크립트가 지원하지 않는다.
-- **동작**: 태그 checkout → agentd 테스트 → build → 중첩 Mach-O 재서명 → DMG notarize/staple → Sparkle update zip(`scripts/sparkle-update-zip.py`, 구조 검사) + `sign_update` → 설치 게이트(`scripts/sparkle-install-smoke.py`) → (UI 게이트 대기) → GitHub Release·`auto-update` appcast → R2 → 릴리즈 노트 → 배포 점검(`scripts/check-distribution-health.py`) → Slack.
+- **동작**: 태그 checkout → agentd 테스트 → build → 중첩 Mach-O 재서명 → DMG notarize/staple → Sparkle update zip(`scripts/sparkle-update-zip.py`, 구조 검사) + `sign_update` → 설치 게이트(`scripts/sparkle-install-smoke.py`) → (UI 게이트: 로컬 VM 실행 또는 GitHub run 대기) → GitHub Release·`auto-update` appcast → R2 → 릴리즈 노트 → 배포 점검(`scripts/check-distribution-health.py`) → Slack.
 - **설치 게이트**: Sparkle 바이너리 배포본에는 명령줄 업데이터가 없어서, 앱의 `Package.resolved`에 고정된 Sparkle 태그(커밋까지 확인)로 `sparkle-cli`를 한 번 빌드해 `~/Library/Caches/Picky/sparkle-cli/<버전>/`에 캐시한다. 기준 앱은 `https://dl.picky.day/appcast.xml`에서 같은 채널의, 새 build보다 낮은 최신 항목이다. 임시 폴더의 앱 사본만 바꾸고, Sparkle이 남기는 `SULastCheckTime`은 원래 값으로 되돌린다.
 - **동시 실행 금지**: 스크립트가 `$TMPDIR/picky-release-local.lock`으로 막는다. appcast는 통째로 읽고 다시 쓰므로 두 릴리즈가 겹치면 한쪽 항목이 사라진다.
 - **롤백·회수**: 문제 릴리즈의 appcast 항목 제거와 핫픽스 절차는 `runbook/rollback.md`를 따른다.

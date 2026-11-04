@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shared helpers for the local VM UI gate (proof of concept).
+# Shared helpers for the local VM UI gate.
 # See docs/local-macos-vm-ideas.md. Source this file; it defines functions only.
 
 PICKY_VM_TART="${PICKY_VM_TART:-$(command -v tart || echo "$HOME/.local/bin/tart")}"

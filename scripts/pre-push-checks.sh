@@ -22,11 +22,16 @@ case "$TEST_MODE" in
 esac
 
 # CI=true (or a self-hosted runner on a developer laptop) is not isolation.
+# Two environments are: a fresh GitHub-hosted VM, and an Apple Virtualization
+# guest, which the hardware model identifies (scripts/vm-ui-gate/ clones one
+# per run). An environment variable alone can never claim the second.
 # Refuse before starting Xcode, reading stdin, or touching the desktop.
 UI_EFFECTS=false
 if [ "$TEST_MODE" = --ui-effects ] || [ "$HUB_FOCUS_PERF_ONLY" = true ]; then
-  if [ "${GITHUB_ACTIONS:-}" != true ] || [ "${RUNNER_ENVIRONMENT:-}" != github-hosted ]; then
-    echo "❌ UI-effect tests require a GitHub-hosted macOS VM. Use the Isolated UI tests workflow; local tests never take focus." >&2
+  hardware_model="$(sysctl -n hw.model 2>/dev/null || true)"
+  if { [ "${GITHUB_ACTIONS:-}" != true ] || [ "${RUNNER_ENVIRONMENT:-}" != github-hosted ]; } &&
+     [[ "$hardware_model" != VirtualMac* ]]; then
+    echo "❌ UI-effect tests need an isolated macOS VM. Run scripts/vm-ui-gate/run.sh (local VM) or the Isolated UI tests workflow (GitHub); this desktop never loses focus to tests." >&2
     exit 78
   fi
   UI_EFFECTS=true

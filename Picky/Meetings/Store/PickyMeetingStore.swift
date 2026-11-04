@@ -8,7 +8,7 @@
 //  and each one returns what the Host answered or throws why it did not.
 //
 //  The desktop app is also the Host's one worker: capture and transcription run here. The store hands the Host's requests
-//  (`meetingCaptureRequested`, `meetingTranscriptionRequested`, `meetingRecoveryRequested`) to a `PickyMeetingWorkerHandling`
+//  (`meetingCaptureRequested`, `meetingTranscriptionRequested`, `meetingTranscriptionCancelled`, `meetingRecoveryRequested`) to a `PickyMeetingWorkerHandling`
 //  and sends the worker's reports back. The coordinator that connects the capture and transcription engines sets that handler
 //  (docs/meeting-mode-implementation.md, unit S4); a request that arrives before it is set waits for it.
 //
@@ -24,6 +24,7 @@ import Foundation
 protocol PickyMeetingWorkerHandling: AnyObject {
     func meetingCaptureRequested(_ request: PickyMeetingCaptureRequest)
     func meetingTranscriptionRequested(_ request: PickyMeetingTranscriptionRequest)
+    func meetingTranscriptionCancelled(_ request: PickyMeetingTranscriptionCancelRequest)
     func meetingRecoveryRequested(_ request: PickyMeetingRecoveryRequest)
 }
 
@@ -145,7 +146,7 @@ final class PickyMeetingStore: ObservableObject {
         switch event {
         case .snapshot(let snapshot): apply(snapshot)
         case .commandResult(let result): apply(result)
-        case .captureRequested, .transcriptionRequested, .recoveryRequested: deliverToWorker(event)
+        case .captureRequested, .transcriptionRequested, .transcriptionCancelled, .recoveryRequested: deliverToWorker(event)
         }
     }
 
@@ -193,6 +194,7 @@ final class PickyMeetingStore: ObservableObject {
         switch event {
         case .captureRequested(let request): worker.meetingCaptureRequested(request)
         case .transcriptionRequested(let request): worker.meetingTranscriptionRequested(request)
+        case .transcriptionCancelled(let request): worker.meetingTranscriptionCancelled(request)
         case .recoveryRequested(let request): worker.meetingRecoveryRequested(request)
         case .snapshot, .commandResult: break
         }

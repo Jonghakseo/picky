@@ -275,6 +275,7 @@ struct PickyMeetingStoreTests {
         var received: [String] = []
         func meetingCaptureRequested(_ request: PickyMeetingCaptureRequest) { received.append("capture:\(request.meetingId):\(request.action.rawValue):\(request.generation)") }
         func meetingTranscriptionRequested(_ request: PickyMeetingTranscriptionRequest) { received.append("transcribe:\(request.meetingId):\(request.runId)") }
+        func meetingTranscriptionCancelled(_ request: PickyMeetingTranscriptionCancelRequest) { received.append("cancel:\(request.meetingId):\(request.runId ?? "all")") }
         func meetingRecoveryRequested(_ request: PickyMeetingRecoveryRequest) { received.append("recover:\(request.meetings.map(\.meetingId).joined(separator: ","))") }
     }
 
@@ -294,6 +295,15 @@ struct PickyMeetingStoreTests {
         // Setting the same worker again does not replay what it already got.
         store.worker = worker
         #expect(worker.received.count == 3)
+    }
+
+    @Test func aCancelledTranscriptionReachesTheWorkerAfterTheRequestItCancels() {
+        let (store, _) = makeStore()
+        let worker = Worker()
+        store.worker = worker
+        store.apply(.transcriptionCancelled(PickyMeetingTranscriptionCancelRequest(meetingId: "a", runId: "run-1")))
+        store.apply(.transcriptionCancelled(PickyMeetingTranscriptionCancelRequest(meetingId: "b")))
+        #expect(worker.received == ["cancel:a:run-1", "cancel:b:all"])
     }
 
     @Test func requestsFromAConnectionThatEndedAreNotReplayedToALaterWorker() {

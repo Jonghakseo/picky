@@ -57,18 +57,25 @@ nonisolated final class PickyMeetingLiveFeed: @unchecked Sendable {
         lock.unlock()
     }
 
-    /// False when the recording already ended.
+    /// Replays what was kept, then hands over live. The sink is only set once nothing is waiting, and until then `feed`
+    /// keeps queuing, so the sink never runs on two threads at once and sees the samples in order (the recognizer's
+    /// converter is not thread-safe). False when the recording already ended.
     func install(_ newSink: @escaping @Sendable ([Float]) -> Void) -> Bool {
-        lock.lock()
-        guard !closed else { lock.unlock(); return false }
-        sink = newSink
-        let backlog = pending
-        pending = []
-        pendingCount = 0
-        if originSamples == nil { originSamples = backlog.first?.start }
-        lock.unlock()
-        for chunk in backlog { newSink(chunk.samples) }
-        return true
+        while true {
+            lock.lock()
+            guard !closed else { lock.unlock(); return false }
+            let backlog = pending
+            pending = []
+            pendingCount = 0
+            if backlog.isEmpty {
+                sink = newSink
+                lock.unlock()
+                return true
+            }
+            if originSamples == nil { originSamples = backlog.first?.start }
+            lock.unlock()
+            for chunk in backlog { newSink(chunk.samples) }
+        }
     }
 
     func close() {

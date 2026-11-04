@@ -9,7 +9,7 @@
 //  `error` whose code is one of `PickyMeetingErrorCode`.
 //
 //  The desktop app also names `meetingWorker`. The Host then sends it the capture and transcription work
-//  (`meetingCaptureRequested`, `meetingTranscriptionRequested`, `meetingRecoveryRequested`), and the app answers with
+//  (`meetingCaptureRequested`, `meetingTranscriptionRequested`, `meetingTranscriptionCancelled`, `meetingRecoveryRequested`), and the app answers with
 //  `reportMeetingCapture`, `submitMeetingTranscript`, and `failMeetingTranscript`, each naming the meeting's `generation`.
 //
 //  The TypeScript side is agentd/src/domain/meeting.ts and agentd/src/host/meeting-protocol.ts. Fixtures:
@@ -450,23 +450,37 @@ nonisolated struct PickyMeetingRecoveryRequest: Decodable, Equatable, Sendable {
     let meetings: [PickyMeetingRecoveryItem]
 }
 
+/// Host to worker: stop transcribing and send nothing back for it. The meeting was deleted (no `runId`: every run of it), or a
+/// newer run replaced the one named while it was still queued or running.
+nonisolated struct PickyMeetingTranscriptionCancelRequest: Decodable, Equatable, Sendable {
+    let meetingId: String
+    let runId: String?
+
+    init(meetingId: String, runId: String? = nil) {
+        self.meetingId = meetingId
+        self.runId = runId
+    }
+}
+
 nonisolated enum PickyMeetingEvent: Equatable, Sendable {
     case snapshot(PickyMeetingsSnapshot)
     case commandResult(PickyMeetingCommandResult)
     case captureRequested(PickyMeetingCaptureRequest)
     case transcriptionRequested(PickyMeetingTranscriptionRequest)
+    case transcriptionCancelled(PickyMeetingTranscriptionCancelRequest)
     case recoveryRequested(PickyMeetingRecoveryRequest)
 }
 
 /// Decodes the meeting events of the wire (`PickyEvent` calls this for each of their type names).
 nonisolated enum PickyMeetingEventDecoding {
-    /// The meeting event named `type`, or nil when `type` is not one of the five.
+    /// The meeting event named `type`, or nil when `type` is not one of the six.
     static func decodeIfMeeting(type: String, from decoder: Decoder) throws -> PickyEvent? {
         switch type {
         case "meetingsSnapshot": return .meeting(.snapshot(try PickyMeetingsSnapshot(from: decoder)))
         case "meetingCommandResult": return .meeting(.commandResult(try PickyMeetingCommandResult(from: decoder)))
         case "meetingCaptureRequested": return .meeting(.captureRequested(try PickyMeetingCaptureRequest(from: decoder)))
         case "meetingTranscriptionRequested": return .meeting(.transcriptionRequested(try PickyMeetingTranscriptionRequest(from: decoder)))
+        case "meetingTranscriptionCancelled": return .meeting(.transcriptionCancelled(try PickyMeetingTranscriptionCancelRequest(from: decoder)))
         case "meetingRecoveryRequested": return .meeting(.recoveryRequested(try PickyMeetingRecoveryRequest(from: decoder)))
         default: return nil
         }

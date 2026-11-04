@@ -154,4 +154,50 @@ struct PickyMeetingCaptureLiveTests {
         lonely.append(.system, start: 0, samples: [Float](repeating: 0.25, count: rate))
         #expect(lonely.drain().count == rate / 2)
     }
+
+    // MARK: - Live feed hand-over
+
+    /// Records what the recognizer's sink received and whether two calls ever overlapped.
+    private nonisolated final class SinkProbe: @unchecked Sendable {
+        private let lock = NSLock()
+        private var active = 0
+        private(set) var maxActive = 0
+        private(set) var received: [Float] = []
+        var onFirstCall: (() -> Void)?
+
+        func call(_ samples: [Float]) {
+            lock.withLock {
+                active += 1
+                maxActive = max(maxActive, active)
+            }
+            if let hook = lock.withLock({ () -> (() -> Void)? in defer { onFirstCall = nil }; return onFirstCall }) { hook() }
+            lock.withLock {
+                received += samples
+                active -= 1
+            }
+        }
+    }
+
+    @Test func audioArrivingWhileTheBacklogReplaysKeepsItsOrderAndNeverOverlapsTheSink() {
+        let feed = PickyMeetingLiveFeed()
+        feed.feed(start: 0, samples: [1])
+        feed.feed(start: 1, samples: [2])
+        let probe = SinkProbe()
+        // The capture queue delivers one more chunk while the first backlog chunk is still being converted.
+        probe.onFirstCall = {
+            let delivered = DispatchSemaphore(value: 0)
+            DispatchQueue.global().async {
+                feed.feed(start: 2, samples: [3])
+                delivered.signal()
+            }
+            _ = delivered.wait(timeout: .now() + 0.3)
+        }
+
+        #expect(feed.install { probe.call($0) })
+        feed.feed(start: 3, samples: [4])
+
+        #expect(probe.received == [1, 2, 3, 4])
+        #expect(probe.maxActive == 1)
+        #expect(feed.originSeconds == 0)
+    }
 }

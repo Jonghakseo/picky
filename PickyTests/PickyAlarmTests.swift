@@ -202,6 +202,7 @@ private final class ReminderTicks: @unchecked Sendable {
     }
 }
 
+@MainActor
 struct PickyHUDDockPreviewTargetPolicyTests {
     @Test func anAlarmOwnsTheNameRowUntilAnotherCellIsHovered() {
         let resolve = PickyHUDDockPreviewTargetPolicy.resolve

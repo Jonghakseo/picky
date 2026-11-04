@@ -9,7 +9,8 @@
 //
 //  Requests that touch the recorder run one after another in the order they arrived: a "switch recording" is a stop
 //  followed by a start, and the start must not begin until the stop has saved its files. Transcription has its own
-//  line, so a long transcript never holds up the controls. The Host drops reports of an older generation (a deleted or
+//  line, so a long transcript never holds up the controls. The Host cancels a run it no longer wants (a deleted meeting, a replaced run);
+//  a cancelled run reports nothing. The Host drops reports of an older generation (a deleted or
 //  re-transcribed meeting); this class does not second-guess that.
 //
 
@@ -33,6 +34,8 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
     private let log: (String) -> Void
     private var captureQueue: Task<Void, Never>?
     private var transcriptionQueue: Task<Void, Never>?
+    /// The transcription runs that are queued or running, so the Host can cancel one (a deleted meeting, a replaced run).
+    private var transcriptionRuns: [TranscriptionRunKey: (token: UUID, task: Task<Void, Never>)] = [:]
     /// The generation each recording the app started was asked for, so an unexpected stop reports the right one.
     private var generations: [String: Int] = [:]
     /// Recordings already reported as finished; a late stop for one of them must not report again.
@@ -72,10 +75,33 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
     }
 
     func meetingTranscriptionRequested(_ request: PickyMeetingTranscriptionRequest) {
+        // A newer request for the meeting replaces whatever it still has in flight.
+        cancelTranscriptions(meetingID: request.meetingId, runID: nil)
+        let key = TranscriptionRunKey(meetingID: request.meetingId, runID: request.runId)
+        let token = UUID()
         let previous = transcriptionQueue
-        transcriptionQueue = Task { @MainActor [self] in
+        let task = Task { @MainActor [self] in
             await previous?.value
-            await handle(request)
+            if Task.isCancelled {
+                log("meeting transcription cancelled before it started meeting=\(request.meetingId) run=\(request.runId)")
+            } else {
+                await handle(request)
+            }
+            if transcriptionRuns[key]?.token == token { transcriptionRuns[key] = nil }
+        }
+        transcriptionRuns[key] = (token, task)
+        transcriptionQueue = task
+    }
+
+    func meetingTranscriptionCancelled(_ request: PickyMeetingTranscriptionCancelRequest) {
+        cancelTranscriptions(meetingID: request.meetingId, runID: request.runId)
+    }
+
+    /// `runID` nil cancels every run of the meeting. A cancelled run sends nothing back.
+    private func cancelTranscriptions(meetingID: String, runID: String?) {
+        for (key, run) in transcriptionRuns where key.meetingID == meetingID && (runID == nil || key.runID == runID) {
+            run.task.cancel()
+            transcriptionRuns[key] = nil
         }
     }
 
@@ -233,13 +259,17 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
         let job = PickyMeetingTranscriptionJob(runID: request.runId, transcriber: request.transcriber, files: files, vocabulary: request.vocabulary)
         let transcriber = transcriber
         do {
-            let output = try await Task.detached(priority: .utility) { try await transcriber.transcribe(job) }.value
+            let output = try await Self.transcribe(job, with: transcriber)
+            // The Host cancelled this run while the last chunk finished: it has already moved on.
+            guard !Task.isCancelled else { return log("meeting transcription cancelled meeting=\(id) run=\(request.runId)") }
             groqFinishedMilliseconds[id] = nil
             try await store.submitTranscript(
                 id, generation: request.generation, runID: request.runId,
                 durationMs: output.durationMs, sentSeconds: output.sentSeconds,
                 segments: output.segments.map(Self.wireSegment)
             )
+        } catch where Task.isCancelled {
+            log("meeting transcription cancelled meeting=\(id) run=\(request.runId)")
         } catch PickyMeetingTranscriptionError.groqBudget(let resumeAt) {
             groqFinishedMilliseconds[id] = groqProgress.finishedMilliseconds(runID: request.runId)
             await failTranscript(request, error: Self.plainText(PickyMeetingTranscriptionError.groqBudget(resumeAt: resumeAt)), retryAt: resumeAt)
@@ -248,6 +278,13 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
             groqFinishedMilliseconds[id] = nil
             await failTranscript(request, error: Self.plainText(error), retryAt: nil)
         }
+    }
+
+    /// Runs off the main actor, and passes this task's cancellation on to the work, so the Groq upload, the mixdown, and the
+    /// encoder (which check for it) stop when the Host cancels the run.
+    private nonisolated static func transcribe(_ job: PickyMeetingTranscriptionJob, with transcriber: any PickyMeetingTranscribing) async throws -> PickyMeetingTranscriptionOutput {
+        let work = Task.detached(priority: .utility) { try await transcriber.transcribe(job) }
+        return try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
     }
 
     private func failTranscript(_ request: PickyMeetingTranscriptionRequest, error: String, retryAt: Date?) async {
@@ -290,6 +327,11 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
         default:
             error.localizedDescription
         }
+    }
+
+    private struct TranscriptionRunKey: Hashable {
+        let meetingID: String
+        let runID: String
     }
 
     private nonisolated static func key(_ meetingID: String, _ generation: Int) -> String { "\(meetingID)#\(generation)" }

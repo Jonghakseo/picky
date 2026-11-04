@@ -240,7 +240,7 @@ describe("RecordingIsCaptured", () => {
     expect((await detail(meeting.id)).status).toBe("recording");
   });
 
-  it("sends the finished tracks to the transcriber the settings name, with the meeting's names for the prompt", async () => {
+  it("sends the finished tracks to the transcriber the settings name, with the attendees' names (not the title) for the prompt", async () => {
     await call("setMeetingSettings", { transcriber: "groq:whisper-large-v3-turbo" });
     service.attachWorker(worker);
     const started = await meetingOf(call("startMeetingRecording", { event: { title: "파트너 통화", start: "2026-11-05T10:00:00.000Z", attendees: [{ name: "김지원" }], origin: "manual" } }));
@@ -252,7 +252,7 @@ describe("RecordingIsCaptured", () => {
     expect(finished).toMatchObject({ status: "transcribing", transcriber: "groq:whisper-large-v3-turbo", bytes: 21 });
     expect(finished.audio.map((file) => file.role).sort()).toEqual(["mic", "system"]);
     expect(worker.last("meetingTranscriptionRequested")).toMatchObject({
-      meetingId: started.id, transcriber: "groq:whisper-large-v3-turbo", vocabulary: ["파트너 통화", "김지원"],
+      meetingId: started.id, transcriber: "groq:whisper-large-v3-turbo", vocabulary: ["김지원"],
       audio: [{ role: "system", path: path.join(started.folder, "audio", "system.m4a") }, { role: "mic" }],
     });
   });
@@ -1127,5 +1127,79 @@ describe("finishing a Groq wait with Apple", () => {
 
     expect(await code(call("finishMeetingTranscriptWithApple", { meetingId: meeting.id }))).toBe("meetingNoWorker");
     expect((await detail(meeting.id)).wait?.reason).toBe("groqBudget");
+  });
+});
+
+describe("unclear transcript lines", () => {
+  const TITLE = "DX 조직 리더 포지션 세 번째 면담";
+  const HALLUCINATED = [
+    { startMs: 1_000, endMs: 5_000, speaker: "them", text: "다음 주까지 가격표를 보내드릴게요" },
+    { startMs: 6_000, endMs: 8_000, speaker: "them", text: "세 번째 면담" },
+    { startMs: 9_000, endMs: 12_000, speaker: "them", text: "면담을 통해 면담을 통해 면담을 통해" },
+    { startMs: 90_000, endMs: 91_000, speaker: "them", text: "감사합니다" },
+    { startMs: 120_000, endMs: 125_000, speaker: "them", text: "계약서는 제가 정리할게요" },
+  ];
+
+  it("keeps every line stored and marked, and leaves them out of the summary input, search, and a handoff's context", async () => {
+    service.attachWorker(worker);
+    const meeting = await importFile({ title: TITLE });
+    await expect.poll(() => worker.ofType("meetingTranscriptionRequested").length).toBe(1);
+    expect(worker.last("meetingTranscriptionRequested").vocabulary).not.toContain(TITLE);
+
+    await submitTranscript(meeting.id, HALLUCINATED);
+    await expect.poll(() => summarizer.requests.length).toBe(1);
+
+    const stored = (await call("getMeetingTranscript", { meetingId: meeting.id })).segments!;
+    expect(stored.map((segment) => [segment.text, segment.suspect === true])).toEqual([
+      ["다음 주까지 가격표를 보내드릴게요", false], ["세 번째 면담", true], ["면담을 통해", true], ["감사합니다", true], ["계약서는 제가 정리할게요", false],
+    ]);
+    expect(summarizer.requests[0]!.transcript).toBe("[00:01] them: 다음 주까지 가격표를 보내드릴게요\n[02:00] them: 계약서는 제가 정리할게요");
+    expect((await call("searchMeetings", { query: "면담을 통해" })).hits).toEqual([]);
+    expect((await call("searchMeetings", { query: "계약서는" })).hits).toHaveLength(1);
+
+    summarizer.answer({ ...NOTES, actions: [{ title: "계약서 정리", kind: "pickle", evidenceMs: 120_000 }] });
+    await untilStatus(meeting.id, "ready");
+    await call("handOffMeetingActions", { meetingId: meeting.id, numbers: [1], mode: "each" });
+    expect(pickles.created[0]!.instructions).toContain("계약서는 제가 정리할게요");
+    expect(pickles.created[0]!.instructions).not.toContain("감사합니다");
+  });
+
+  it("marks the lines of a transcript stored before the policy once, without resummarizing, and never again", async () => {
+    const meeting = await readyMeeting(NOTES, { title: TITLE });
+    const runId = new MeetingStore(database).getMeeting(meeting.id)!.visibleRunId!;
+    const store = new MeetingStore(database);
+    store.replaceSegments(runId, HALLUCINATED.map((segment) => ({ ...segment, speaker: "them" as const })));
+    service.stop();
+    const asked = summarizer.requests.length;
+
+    service = build();
+    service.start();
+    await expect.poll(async () => (await call("getMeetingTranscript", { meetingId: meeting.id })).segments!.filter((segment) => segment.suspect).length).toBe(3);
+
+    expect((await call("getMeetingTranscript", { meetingId: meeting.id })).segments).toHaveLength(5);
+    expect((await call("searchMeetings", { query: "면담을 통해" })).hits).toEqual([]);
+    expect(summarizer.requests.length).toBe(asked);
+    expect((await detail(meeting.id)).status).toBe("ready");
+
+    // The pass is recorded: lines stored later are not touched by a restart.
+    store.replaceSegments(runId, HALLUCINATED.map((segment) => ({ ...segment, speaker: "them" as const })));
+    service.stop();
+    service = build();
+    service.start();
+    await call("getMeeting", { meetingId: meeting.id });
+    expect((await call("getMeetingTranscript", { meetingId: meeting.id })).segments!.filter((segment) => segment.suspect)).toEqual([]);
+  });
+
+  it("leaves a text transcript the user imported as it is", async () => {
+    service.attachWorker(worker);
+    const file = path.join(root, "interview.txt");
+    await writeFile(file, "[00:01] 마야: 세 번째 면담\n[00:30] 마야: 감사합니다\n");
+    const meeting = await meetingOf(call("importMeeting", { path: file, title: TITLE }));
+    await expect.poll(() => summarizer.requests.length).toBe(1);
+    service.stop();
+    service = build();
+    service.start();
+    await call("getMeeting", { meetingId: meeting.id });
+    expect((await call("getMeetingTranscript", { meetingId: meeting.id })).segments!.filter((segment) => segment.suspect)).toEqual([]);
   });
 });

@@ -33,6 +33,21 @@ struct PickyMeetingTranscriptionGroqTests {
         ])
     }
 
+    @Test func aSegmentWhisperDoubtsByItsOwnNumbersIsSuspectWhateverItsNoSpeechProbability() throws {
+        let data = Data("""
+        {"segments": [
+          {"start": 0.0, "end": 2.0, "text": "정상", "no_speech_prob": 0.1, "avg_logprob": -0.35, "compression_ratio": 1.4},
+          {"start": 2.0, "end": 4.0, "text": "추측한 말", "no_speech_prob": 0.1, "avg_logprob": -1.3, "compression_ratio": 1.4},
+          {"start": 4.0, "end": 9.0, "text": "면담을 통해 면담을 통해 면담을 통해", "no_speech_prob": 0.1, "avg_logprob": -0.4, "compression_ratio": 2.9},
+          {"start": 9.0, "end": 11.0, "text": "경계", "no_speech_prob": 0.6, "avg_logprob": -1.0, "compression_ratio": 2.4}
+        ]}
+        """.utf8)
+
+        let segments = try PickyGroqVerboseJSON.parse(data, offset: 0)
+
+        #expect(segments.map(\.suspect) == [false, true, true, false])
+    }
+
     @Test func anAnswerWithTextButNoSegmentsBecomesOneSegmentOverThePiece() throws {
         let data = Data(#"{"text": " 안녕하세요"}"#.utf8)
 

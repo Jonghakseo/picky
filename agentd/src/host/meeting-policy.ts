@@ -38,11 +38,15 @@ export function memoText(memo: { text: string; atMs?: number }): string {
   return memo.atMs !== undefined ? `[${formatMeetingTime(memo.atMs)}] ${text}` : text;
 }
 
-/** Names Groq's prompt should know: the title first, then the attendees, without repeats, within the contract's limit. */
-export function transcriptionVocabulary(title: string, attendeeNames: readonly string[]): string[] {
+/**
+ * Names Groq's prompt should know: attendee names (from the event or given by the user), then the user's own terms, without repeats,
+ * within the contract's limit. Never the meeting title: Whisper says prompt text back where speech is unclear, and a title (one the
+ * summarizer wrote, even) turned into dozens of invented lines in a long interview.
+ */
+export function transcriptionVocabulary(attendeeNames: readonly string[], userTerms: readonly string[] = []): string[] {
   const seen = new Set<string>();
   const words: string[] = [];
-  for (const word of [title, ...attendeeNames]) {
+  for (const word of [...attendeeNames, ...userTerms]) {
     const trimmed = word.trim();
     if (trimmed === "" || seen.has(trimmed)) continue;
     seen.add(trimmed);

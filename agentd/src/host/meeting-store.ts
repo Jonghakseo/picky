@@ -542,13 +542,33 @@ export class MeetingStore {
     for (const segment of segments) insert.run(runId, segment.startMs, segment.endMs, segment.speaker ?? null, segment.text, segment.suspect ? 1 : 0);
   }
 
+  /** Stores `segments` as the whole transcript of the run (the full text index follows the delete and the inserts). */
+  replaceSegments(runId: string, segments: readonly MeetingSegment[]): void {
+    this.db.prepare("DELETE FROM transcript_segments WHERE run_id = ?").run(runId);
+    this.insertSegments(runId, segments);
+  }
+
+  /** Every finished run, with the file-text imports left out (the user's own words, not a transcriber's). */
+  doneAudioRuns(textTranscriber: string): TranscriptRunRecord[] {
+    return (this.db.prepare("SELECT * FROM transcript_runs WHERE state = 'done' AND transcriber <> ? ORDER BY created_at, rowid").all(textTranscriber) as SqlRow[]).map(runFromRow);
+  }
+
+  /** A one-time step the Host has taken, recorded in `host_meta` next to the alarms' import. */
+  hasHostStep(key: string): boolean {
+    return this.db.prepare("SELECT 1 AS found FROM host_meta WHERE key = ?").get(key) !== undefined;
+  }
+
+  recordHostStep(key: string): void {
+    this.db.prepare("INSERT OR IGNORE INTO host_meta (key, value) VALUES (?, 1)").run(key);
+  }
+
   segments(runId: string, range: { fromMs?: number; toMs?: number } = {}): MeetingSegment[] {
     const rows = this.db.prepare("SELECT * FROM transcript_segments WHERE run_id = ? AND end_ms >= ? AND start_ms <= ? ORDER BY start_ms, id")
       .all(runId, range.fromMs ?? 0, range.toMs ?? Number.MAX_SAFE_INTEGER) as SqlRow[];
     return rows.map(segmentFromRow);
   }
 
-  /** Searches the transcript each meeting shows (not its earlier runs). Three characters or more use the trigram index; shorter queries scan with `LIKE`. */
+  /** Searches the transcript each meeting shows (not its earlier runs), without the lines marked suspect. Three characters or more use the trigram index; shorter queries scan with `LIKE`. */
   search(query: string, options: { meetingId?: string; limit: number }): SearchRow[] {
     const trimmed = query.trim();
     if (trimmed === "") return [];
@@ -558,8 +578,8 @@ export class MeetingStore {
     const order = "ORDER BY COALESCE(m.started_at, m.created_at) DESC, s.start_ms, s.id LIMIT ?";
     const extra: Array<string | number> = options.meetingId !== undefined ? [options.meetingId, options.limit] : [options.limit];
     const rows = (useIndex
-      ? this.db.prepare(`SELECT ${columns} FROM transcript_segments_fts JOIN transcript_segments s ON s.id = transcript_segments_fts.rowid JOIN meetings m ON m.visible_run_id = s.run_id WHERE transcript_segments_fts MATCH ?${filter} ${order}`).all(ftsPhrase(trimmed), ...extra)
-      : this.db.prepare(`SELECT ${columns} FROM transcript_segments s JOIN meetings m ON m.visible_run_id = s.run_id WHERE s.text LIKE ? ESCAPE '\\'${filter} ${order}`).all(likePattern(trimmed), ...extra)) as SqlRow[];
+      ? this.db.prepare(`SELECT ${columns} FROM transcript_segments_fts JOIN transcript_segments s ON s.id = transcript_segments_fts.rowid JOIN meetings m ON m.visible_run_id = s.run_id WHERE s.suspect = 0 AND transcript_segments_fts MATCH ?${filter} ${order}`).all(ftsPhrase(trimmed), ...extra)
+      : this.db.prepare(`SELECT ${columns} FROM transcript_segments s JOIN meetings m ON m.visible_run_id = s.run_id WHERE s.suspect = 0 AND s.text LIKE ? ESCAPE '\\'${filter} ${order}`).all(likePattern(trimmed), ...extra)) as SqlRow[];
     return rows.map((row) => ({ meetingId: text(row, "meeting_id"), meetingTitle: text(row, "meeting_title"), runId: text(row, "run_id"), segment: segmentFromRow(row) }));
   }
 

@@ -10,8 +10,12 @@
 import Foundation
 
 nonisolated enum PickyGroqVerboseJSON {
-    /// A segment's `no_speech_prob` above this marks it as a possible hallucination.
+    /// A segment is a possible hallucination when Whisper itself doubts it: `no_speech_prob` above this, `avg_logprob` below
+    /// the second, or `compression_ratio` above the third. The last two are Whisper's own fallback thresholds (looping text
+    /// compresses well, and a low average log probability means the model was guessing).
     static let suspectNoSpeechProbability = 0.6
+    static let suspectAverageLogProbability = -1.0
+    static let suspectCompressionRatio = 2.4
 
     private struct Response: Decodable {
         struct Segment: Decodable {
@@ -19,10 +23,20 @@ nonisolated enum PickyGroqVerboseJSON {
             let end: Double
             let text: String
             let noSpeechProb: Double?
+            let avgLogprob: Double?
+            let compressionRatio: Double?
 
             enum CodingKeys: String, CodingKey {
                 case start, end, text
                 case noSpeechProb = "no_speech_prob"
+                case avgLogprob = "avg_logprob"
+                case compressionRatio = "compression_ratio"
+            }
+
+            var isSuspect: Bool {
+                (noSpeechProb ?? 0) > PickyGroqVerboseJSON.suspectNoSpeechProbability
+                    || (avgLogprob ?? 0) < PickyGroqVerboseJSON.suspectAverageLogProbability
+                    || (compressionRatio ?? 0) > PickyGroqVerboseJSON.suspectCompressionRatio
             }
         }
 
@@ -48,7 +62,7 @@ nonisolated enum PickyGroqVerboseJSON {
                 startMs: milliseconds(segment.start),
                 endMs: max(milliseconds(segment.start), milliseconds(segment.end)),
                 text: text,
-                suspect: (segment.noSpeechProb ?? 0) > suspectNoSpeechProbability
+                suspect: segment.isSuspect
             ))
         }
         if segments.isEmpty, let text = response.text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {

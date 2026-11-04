@@ -53,6 +53,7 @@ import { longestDuration, toAction, toEvent, toMemo, toRun } from "./meeting-map
 import { MeetingPlanner, meetingSource, type CalendarSyncResult, type MeetingMailbox } from "./meeting-planning.js";
 import type { MeetingCommand } from "./meeting-protocol.js";
 import { MEETING_WORKER_COMMAND_TYPES } from "./meeting-protocol.js";
+import { flagUnclearSegments, readableSegments, type UnclearTextContext } from "./meeting-transcript-quality.js";
 import { RemoteTurnOrigins } from "./remote-turn-origins.js";
 import { decodeTranscriptBytes, MAX_TEXT_TRANSCRIPT_BYTES, parseTranscriptText, TranscriptTextError, type ParsedTranscript } from "./meeting-transcript-text.js";
 import {
@@ -140,6 +141,8 @@ const SEARCH_LIMIT = 200;
 const SETTING_KEYS: ReadonlyArray<keyof MeetingSettings> = ["transcriber", "calendarSync", "briefings", "briefingLeadMinutes", "detectCalls", "liveCandidates"];
 /** The transcriber of a run read from an imported text transcript. */
 const TEXT_TRANSCRIBER = "file";
+/** The `host_meta` key of the one-time pass that marks unclear lines in transcripts stored before the policy existed. */
+const UNCLEAR_TEXT_PASS_KEY = "meeting-unclear-text-pass-v1";
 /** A meeting keeps this many memos; more is not a note but a document. */
 const MAX_MEMOS = 500;
 
@@ -233,10 +236,40 @@ export class MeetingService {
         this.patch(record, { status: "failed", failure: "The Host stopped before the notes were written. Summarize again." });
       }
       this.releaseInterruptedHandoffs();
+      this.cleanStoredTranscripts();
       await removeLeftoverCopies(this.options.rootDir);
       this.scheduleCheck();
     });
     this.planner.start();
+  }
+
+  /** What the unclear-text policy compares a transcript with: the names its prompt carried and the titles the meeting has. */
+  private unclearContext(record: MeetingRecord): UnclearTextContext {
+    const event = this.store.getEvent(record.id);
+    return {
+      vocabulary: transcriptionVocabulary((event?.attendees ?? []).map((attendee) => attendee.name)),
+      titles: [record.title, ...(event ? [event.title] : [])],
+    };
+  }
+
+  /**
+   * One time, at the first start after this policy shipped: the finished transcripts already stored get the same marks a new run gets, so a
+   * meeting transcribed before it is cleaned without transcribing again. A text import is the user's own words and is left alone. Nothing is
+   * summarized again here; the notes stay as they were until the user asks.
+   */
+  private cleanStoredTranscripts(): void {
+    if (this.store.hasHostStep(UNCLEAR_TEXT_PASS_KEY)) return;
+    this.store.transaction(() => {
+      for (const run of this.store.doneAudioRuns(TEXT_TRANSCRIBER)) {
+        const record = this.store.getMeeting(run.meetingId);
+        if (!record) continue;
+        const stored = this.store.segments(run.id);
+        const flagged = flagUnclearSegments(stored, this.unclearContext(record));
+        if (JSON.stringify(flagged) !== JSON.stringify(stored)) this.store.replaceSegments(run.id, flagged);
+      }
+      this.store.recordHostStep(UNCLEAR_TEXT_PASS_KEY);
+    });
+    this.dirty = true;
   }
 
   /** A handoff claims actions (`handing`) and makes its Pickles outside the line; a Host that stopped in between never finishes it, so those actions are offered again. */
@@ -722,7 +755,7 @@ export class MeetingService {
     const now = this.now();
     const finishedWithApple = this.appleRemainderRuns.delete(command.runId);
     this.store.transaction(() => {
-      this.store.insertSegments(command.runId, command.segments);
+      this.store.insertSegments(command.runId, flagUnclearSegments(command.segments, this.unclearContext(record)));
       this.store.updateRun(command.runId, {
         state: "done", finishedAt: now, error: null,
         ...(command.sentSeconds !== undefined ? { sentSeconds: command.sentSeconds } : {}),
@@ -797,7 +830,7 @@ export class MeetingService {
       runId: run.id,
       transcriber: run.transcriber,
       audio: audio.map((file) => ({ role: file.role, path: path.join(folder.root, file.relPath), bytes: file.bytes, ...(file.durationMs !== undefined ? { durationMs: file.durationMs } : {}) })),
-      vocabulary: transcriptionVocabulary(record.title, attendees),
+      vocabulary: transcriptionVocabulary(attendees),
       ...(remainder !== undefined ? { remainder } : {}),
     });
   }
@@ -910,7 +943,7 @@ export class MeetingService {
       meetingId: record.id,
       title: event?.title ?? record.title,
       attendees: (event?.attendees ?? []).map((attendee) => attendee.name),
-      transcript: transcriptText(this.store.segments(runId)),
+      transcript: transcriptText(readableSegments(this.store.segments(runId))),
       keptActions: this.store.actionsFor(record.id).filter((action) => action.status !== "open").map((action) => action.title),
       ...(memos.length > 0 ? { memos: memos.map(memoText) } : {}),
     };
@@ -1340,7 +1373,7 @@ export class MeetingService {
     let nearby: string | undefined;
     if (action.evidenceMs !== undefined && record.visibleRunId !== undefined) {
       const segments = this.store.segments(record.visibleRunId, { fromMs: Math.max(0, action.evidenceMs - HANDOFF_CONTEXT_WINDOW_MS), toMs: action.evidenceMs + HANDOFF_CONTEXT_WINDOW_MS });
-      const text = transcriptText(segments);
+      const text = transcriptText(readableSegments(segments));
       nearby = text.length > HANDOFF_CONTEXT_MAX_CHARS ? `${text.slice(0, HANDOFF_CONTEXT_MAX_CHARS)}…` : text;
     }
     return {

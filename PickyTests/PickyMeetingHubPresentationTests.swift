@@ -150,6 +150,25 @@ struct PickyMeetingHubPresentationTests {
         #expect(tags[2]?.map(\.number) == [2])
     }
 
+    @Test func unclearLinesStayOutOfTheListUntilAskedForAndTheListKeepsEverythingElseInOrder() {
+        let all = [
+            PickyMeetingSegment(startMs: 0, endMs: 4_000, text: "안녕하세요"),
+            PickyMeetingSegment(startMs: 5_000, endMs: 6_000, text: "세 번째 면담", suspect: true),
+            PickyMeetingSegment(startMs: 7_000, endMs: 9_000, text: "가격표를 보낼게요", suspect: false),
+            PickyMeetingSegment(startMs: 90_000, endMs: 91_000, text: "감사합니다", suspect: true),
+        ]
+
+        #expect(PickyHubMeetingsPresentation.unclearLineCount(all) == 2)
+        #expect(PickyHubMeetingsPresentation.listedSegments(all, showsUnclear: false).map(\.text) == ["안녕하세요", "가격표를 보낼게요"])
+        #expect(PickyHubMeetingsPresentation.listedSegments(all, showsUnclear: true) == all)
+        // An action promised on a hidden line hangs on the last line that is listed before it.
+        let tags = PickyHubMeetingsPresentation.actionTags(
+            segments: PickyHubMeetingsPresentation.listedSegments(all, showsUnclear: false),
+            actions: [action(1, evidenceMs: 5_500)]
+        )
+        #expect(tags[0]?.map(\.number) == [1])
+    }
+
     @Test func findMarksEveryMatchWhateverTheCase() {
         let text = "Price list, price tier, PRICE"
         let ranges = PickyHubMeetingsPresentation.matchRanges(in: text, query: "price")

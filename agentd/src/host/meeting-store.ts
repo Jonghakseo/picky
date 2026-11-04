@@ -107,6 +107,9 @@ export interface MeetingEventRecord extends MeetingEvent {
   userEdited: boolean;
   /** The calendar event's own text, kept only to brief the meeting; it is not part of the event the clients see. */
   description?: string;
+  /** The calendar event's place and call link, kept only to brief the meeting. */
+  location?: string;
+  conferenceUrl?: string;
 }
 
 export interface MeetingAudioRecord {
@@ -245,6 +248,8 @@ function eventFromRow(row: SqlRow): MeetingEventRecord {
   const end = optionalText(row, "end_at");
   const ref = optionalText(row, "ref");
   const description = optionalText(row, "description");
+  const location = optionalText(row, "location");
+  const conferenceUrl = optionalText(row, "conference_url");
   return {
     version: integer(row, "version"),
     userEdited: integer(row, "user_edited") === 1,
@@ -255,6 +260,8 @@ function eventFromRow(row: SqlRow): MeetingEventRecord {
     origin: text(row, "origin") as MeetingEvent["origin"],
     ...(ref !== undefined ? { ref } : {}),
     ...(description !== undefined ? { description } : {}),
+    ...(location !== undefined ? { location } : {}),
+    ...(conferenceUrl !== undefined ? { conferenceUrl } : {}),
   };
 }
 
@@ -439,18 +446,21 @@ export class MeetingStore {
    * Replaces the event, raising its version; an absent one is removed. The version is what a calendar sync compares: it writes an event it
    * read only if the row still has the version the sync saw. `userEdited` is kept unless the caller says otherwise.
    */
-  setEvent(meetingId: string, event: MeetingEvent | undefined, options: { userEdited?: boolean; description?: string | null } = {}): void {
+  setEvent(meetingId: string, event: MeetingEvent | undefined, options: { userEdited?: boolean; description?: string | null; location?: string | null; conferenceUrl?: string | null } = {}): void {
     const current = this.getEvent(meetingId);
     if (!event) {
       this.db.prepare("DELETE FROM meeting_events WHERE meeting_id = ?").run(meetingId);
       return;
     }
     const userEdited = options.userEdited ?? current?.userEdited ?? false;
-    const description = options.description === undefined ? current?.description ?? null : options.description;
-    this.db.prepare(`INSERT INTO meeting_events (meeting_id, version, title, start_at, end_at, attendees, origin, ref, user_edited, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    // Text the caller does not mention stays as it is.
+    const kept = (key: "description" | "location" | "conferenceUrl"): string | null => (options[key] !== undefined ? options[key] : current?.[key]) ?? null;
+    const [description, location, conferenceUrl] = [kept("description"), kept("location"), kept("conferenceUrl")];
+    this.db.prepare(`INSERT INTO meeting_events (meeting_id, version, title, start_at, end_at, attendees, origin, ref, user_edited, description, location, conference_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (meeting_id) DO UPDATE SET version = excluded.version, title = excluded.title, start_at = excluded.start_at, end_at = excluded.end_at,
-      attendees = excluded.attendees, origin = excluded.origin, ref = excluded.ref, user_edited = excluded.user_edited, description = excluded.description`)
-      .run(meetingId, (current?.version ?? 0) + 1, event.title, event.start, event.end ?? null, JSON.stringify(event.attendees ?? []), event.origin, event.ref ?? null, userEdited ? 1 : 0, description);
+      attendees = excluded.attendees, origin = excluded.origin, ref = excluded.ref, user_edited = excluded.user_edited, description = excluded.description,
+      location = excluded.location, conference_url = excluded.conference_url`)
+      .run(meetingId, (current?.version ?? 0) + 1, event.title, event.start, event.end ?? null, JSON.stringify(event.attendees ?? []), event.origin, event.ref ?? null, userEdited ? 1 : 0, description, location, conferenceUrl);
   }
 
   /** The user changed the event by hand: a sync leaves it alone from now on. The version rises, so a sync that read it earlier drops its write. */

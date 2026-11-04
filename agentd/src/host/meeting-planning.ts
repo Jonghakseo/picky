@@ -2,6 +2,7 @@ import type { CalendarEvent, MeetingAttendee, MeetingBriefer, MeetingCalendar, M
 import type { LogField } from "../local-log.js";
 import type { InboxItem, InboxSource } from "./inbox-protocol.js";
 import type { InboxPostRequest, InboxPostResult } from "./inbox-service.js";
+import { InboxError } from "./inbox-service.js";
 import { MeetingError } from "./meeting-error.js";
 import {
   AUTO_RECORD_OPEN_MS,
@@ -13,13 +14,14 @@ import {
   CALENDAR_SYNC_WINDOW_MS,
   candidateKey,
   defaultMeetingTitle,
+  isDeclinedEvent,
   isPlannableEvent,
   LIVE_CANDIDATES_CAP,
   liveLinesText,
   sharesAttendee,
   similarTitle,
 } from "./meeting-policy.js";
-import type { LiveCandidate, MeetingPatch, MeetingRecord, MeetingStore } from "./meeting-store.js";
+import type { LiveCandidate, MeetingEventRecord, MeetingPatch, MeetingRecord, MeetingStore } from "./meeting-store.js";
 
 /** The mailbox as meetings use it: the summary and the briefing are posted, and a briefing that has not arrived can be moved or taken back. */
 export interface MeetingMailbox {
@@ -72,11 +74,14 @@ interface LiveLine {
 }
 
 interface LiveState {
+  /** The capture generation these lines belong to: a new generation starts a new state and never inherits an old one's lines. */
+  generation: number;
   pending: LiveLine[];
   running: boolean;
 }
 
 const iso = (ms: number): string => new Date(ms).toISOString();
+const isInboxNotFound = (error: unknown): boolean => error instanceof InboxError && error.code === "inboxNotFound";
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 const DISMISS_KEEP_MS = 3 * 24 * 60 * 60_000;
 
@@ -216,7 +221,13 @@ export class MeetingPlanner {
     if (!listed.connected) return none("notConnected");
     return this.port.line(async () => {
       const result = none("synced");
-      for (const event of listed.events) await this.applyEvent(event, read.planned, result);
+      // The Host stopped while the calendar answered: nothing is written.
+      if (this.stopped) return none("unavailable");
+      for (const event of listed.events) {
+        if (this.stopped) return result;
+        await this.applyEvent(event, read.planned, result);
+      }
+      if (this.stopped) return result;
       await this.cancelVanished(listed.events, read, result);
       this.store.pruneDismissedEvents(this.now() - DISMISS_KEEP_MS);
       if (result.created + result.updated + result.cancelled > 0) this.log("meeting calendar synced", { created: result.created, updated: result.updated, cancelled: result.cancelled });
@@ -232,7 +243,8 @@ export class MeetingPlanner {
     }
     // A meeting the user already recorded (or imported into) keeps its record, whatever the calendar says now.
     if (found.status !== "planned") return;
-    if (event.status === "cancelled") {
+    // A declined event is as good as cancelled for the user; `dismiss: false` so it is planned again if they accept it later.
+    if (event.status === "cancelled" || isDeclinedEvent(event)) {
       await this.port.removeMeeting(found, { dismiss: false });
       result.cancelled += 1;
       return;
@@ -252,7 +264,7 @@ export class MeetingPlanner {
         id, title: mapped.title, titleSet: true, source: "planned", status: "planned", generation: 0, bytes: 0, interrupted: false, awaitingCapture: false,
         nextActionNumber: 1, autoRecord: false, createdAt: now, updatedAt: now,
       });
-      this.store.setEvent(id, mapped, { description: event.description ?? null });
+      this.store.setEvent(id, mapped, { description: event.description ?? null, location: event.location ?? null, conferenceUrl: event.conferenceUrl ?? null });
     });
     this.port.changed();
     return true;
@@ -266,12 +278,10 @@ export class MeetingPlanner {
     const stored = this.store.getEvent(found.id);
     if (!stored || stored.origin !== "google" || stored.userEdited || readVersion !== stored.version) return false;
     const next = toMeetingEvent(event);
-    const description = event.description ?? null;
+    const extras = { description: event.description ?? null, location: event.location ?? null, conferenceUrl: event.conferenceUrl ?? null };
     const startChanged = Date.parse(next.start) !== Date.parse(stored.start);
-    const same = next.title === stored.title && !startChanged && (next.end ?? null) === (stored.end ?? null)
-      && sameAttendees(next.attendees, stored.attendees) && description === (stored.description ?? null);
-    if (same) return false;
-    this.store.setEvent(found.id, next, { description });
+    if (!startChanged && sameEvent(next, stored, extras)) return false;
+    this.store.setEvent(found.id, next, extras);
     this.port.patch(found, { title: next.title });
     if (next.attendees.length === 0) await this.withdrawBriefing(found);
     else if (startChanged) await this.rescheduleBriefing(found, next.start);
@@ -304,7 +314,7 @@ export class MeetingPlanner {
   private async writeDueBriefings(): Promise<void> {
     const due = await this.port.line(() => {
       const settings = this.store.settings();
-      if (!settings.briefings || !this.options.briefer) return [];
+      if (this.stopped || !settings.briefings || !this.options.briefer) return [];
       const now = this.now();
       const ids: string[] = [];
       for (const record of this.store.meetingsWithStatus("planned")) {
@@ -319,6 +329,7 @@ export class MeetingPlanner {
       return ids;
     });
     for (const meetingId of due) {
+      if (this.stopped) return;
       try {
         await this.writeBriefing(meetingId, { automatic: true });
       } catch (error) {
@@ -341,6 +352,7 @@ export class MeetingPlanner {
       if (!record) throw new MeetingError("meetingNotFound", `Meeting not found: ${meetingId}`);
       if (record.status !== "planned") throw new MeetingError("meetingWrongState", "Only a planned meeting can have a briefing.");
       if (!briefer) throw new MeetingError("meetingWriteFailed", "The briefing writer is not available.");
+      if (this.stopped) throw new MeetingError("meetingWriteFailed", "The Host is stopping.");
       if (this.briefings.has(record.id)) throw new MeetingError("meetingWrongState", "A briefing is already being written for this meeting.");
       const event = this.store.getEvent(record.id);
       if (!event) throw new MeetingError("meetingWrongState", "The planned meeting has no event.");
@@ -353,6 +365,8 @@ export class MeetingPlanner {
           start: event.start,
           attendees: event.attendees.map((attendee) => attendee.name),
           ...(event.description ? { description: event.description } : {}),
+          ...(event.location ? { location: event.location } : {}),
+          ...(event.conferenceUrl ? { conferenceUrl: event.conferenceUrl } : {}),
           pastMeetings: this.pastMeetings(record, event),
         },
       };
@@ -364,7 +378,7 @@ export class MeetingPlanner {
         const record = this.store.getMeeting(meetingId);
         const event = this.store.getEvent(meetingId);
         // The meeting was cancelled, deleted, or started while the primary wrote: the briefing is dropped.
-        if (controller.signal.aborted || !record || record.status !== "planned" || !event) return;
+        if (this.stopped || controller.signal.aborted || !record || record.status !== "planned" || !event) return;
         const now = this.now();
         const start = Date.parse(event.start);
         if (options.automatic && start <= now) return;
@@ -415,12 +429,12 @@ export class MeetingPlanner {
 
   /** The event moved: a briefing that has not arrived yet arrives at the new time (now, when that has passed); one that arrived stays. */
   async rescheduleBriefing(record: MeetingRecord, start: string): Promise<void> {
-    const item = await this.scheduledBriefing(record);
-    if (!item) return;
-    const startMs = Date.parse(start);
-    const now = this.now();
-    const deliverAt = startMs - this.store.settings().briefingLeadMinutes * 60_000;
     try {
+      const item = await this.scheduledBriefing(record);
+      if (!item) return;
+      const startMs = Date.parse(start);
+      const now = this.now();
+      const deliverAt = startMs - this.store.settings().briefingLeadMinutes * 60_000;
       if (startMs <= now) await this.withdrawBriefing(record);
       else await this.options.mailbox.reschedule(item.id, deliverAt > now + 1_000 ? { deliverAt } : { now: true });
     } catch (error) {
@@ -436,27 +450,39 @@ export class MeetingPlanner {
     }
   }
 
-  /** The planned meeting is gone or has no one to brief: its briefing is taken back unless it arrived already. Also stops one being written. */
+  /**
+   * The planned meeting is gone or has no one to brief: its briefing is taken back unless it arrived already. Also stops one being written.
+   * A mailbox that fails is asked once more, so a briefing is not left to arrive for a meeting that no longer exists; a second failure is logged.
+   */
   async withdrawBriefing(record: MeetingRecord): Promise<void> {
     this.briefings.get(record.id)?.abort();
     this.briefings.delete(record.id);
-    const item = await this.scheduledBriefing(record);
-    if (!item) return;
-    try {
-      await this.options.mailbox.remove(item.id);
-      if (this.store.getMeeting(record.id)) this.port.patch(record, { briefingItemId: null });
-    } catch (error) {
-      this.log("meeting briefing could not be withdrawn", { meetingId: record.id, error: errorText(error) });
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      try {
+        const item = await this.scheduledBriefing(record);
+        if (!item) return;
+        await this.options.mailbox.remove(item.id).catch((error: unknown) => {
+          if (!isInboxNotFound(error)) throw error;
+        });
+        if (this.store.getMeeting(record.id)) this.port.patch(record, { briefingItemId: null });
+        return;
+      } catch (error) {
+        if (attempt === 2) this.log("meeting briefing could not be withdrawn", { meetingId: record.id, error: errorText(error) });
+      }
     }
   }
 
-  /** The meeting's briefing if it is still waiting to arrive. A briefing the mailbox no longer has is forgotten. */
+  /**
+   * The meeting's briefing if it is still waiting to arrive. A briefing the mailbox no longer has is forgotten; any other failure throws and
+   * leaves `briefingItemId` as it is, so the briefing is looked for again later instead of being written a second time.
+   */
   private async scheduledBriefing(record: MeetingRecord): Promise<InboxItem | undefined> {
     if (record.briefingItemId === undefined) return undefined;
     let item: InboxItem;
     try {
       item = await this.options.mailbox.get(record.briefingItemId);
-    } catch {
+    } catch (error) {
+      if (!isInboxNotFound(error)) throw error;
       if (this.store.getMeeting(record.id)) this.port.patch(record, { briefingItemId: null });
       return undefined;
     }
@@ -478,20 +504,28 @@ export class MeetingPlanner {
         const end = event.end !== undefined ? Date.parse(event.end) : start + AUTO_RECORD_OPEN_MS;
         if (now >= start && now < end) due.push({ record, start });
       }
-      if (due.length === 0 || !this.port.hasWorker()) return;
-      for (const { record } of due.sort((a, b) => a.start - b.start)) {
-        const active = this.store.activeRecording();
-        // The next meeting's automatic recording takes over from an automatic one; a recording the user started is theirs to hand over (the dock asks).
-        if (active && !active.autoRecord) {
-          this.autoRecordLeft.add(record.id);
-          this.log("meeting auto-record left to the user", { meetingId: record.id, recordingId: active.id });
-          continue;
-        }
-        try {
-          await this.port.startRecording(record, active !== undefined);
-        } catch (error) {
-          this.log("meeting auto-record could not start", { meetingId: record.id, error: errorText(error) });
-        }
+      if (this.stopped || due.length === 0 || !this.port.hasWorker()) return;
+      // Meetings that overlap and are all due: the one that started last is the one the user is in. It alone is started, the others are
+      // left, so a later pass never switches away from it.
+      due.sort((a, b) => a.start - b.start);
+      const { record } = due[due.length - 1]!;
+      const others = due.slice(0, -1).map((entry) => entry.record);
+      const active = this.store.activeRecording();
+      // The next meeting's automatic recording takes over from an automatic one; a recording the user started is theirs to hand over (the dock asks).
+      if (active && !active.autoRecord) {
+        for (const left of [...others, record]) this.autoRecordLeft.add(left.id);
+        this.log("meeting auto-record left to the user", { meetingId: record.id, recordingId: active.id });
+        return;
+      }
+      try {
+        await this.port.startRecording(record, active !== undefined);
+      } catch (error) {
+        this.log("meeting auto-record could not start", { meetingId: record.id, error: errorText(error) });
+        return;
+      }
+      for (const left of others) {
+        this.autoRecordLeft.add(left.id);
+        this.log("meeting auto-record skipped for a later meeting", { meetingId: left.id, recordingId: record.id });
       }
     });
   }
@@ -510,9 +544,17 @@ export class MeetingPlanner {
       return;
     }
     if ((record.status !== "recording" && record.status !== "paused") || !this.options.candidateFinder || !this.store.settings().liveCandidates) return;
-    const state = this.live.get(record.id) ?? { pending: [], running: false };
+    let state = this.live.get(record.id);
+    if (state && state.generation !== record.generation) {
+      // A new capture of the same meeting: the old one's lines and finder are dropped.
+      this.finders.get(record.id)?.abort();
+      state = undefined;
+    }
+    if (!state) {
+      state = { generation: record.generation, pending: [], running: false };
+      this.live.set(record.id, state);
+    }
     state.pending = [...state.pending, ...command.lines].slice(-400);
-    this.live.set(record.id, state);
     if (!state.running) void this.findCandidates(record.id, record.generation, state);
   }
 
@@ -543,6 +585,7 @@ export class MeetingPlanner {
         let found: LiveCandidate[];
         try {
           found = (await finder.find(request, controller.signal)).candidates;
+          if (this.stopped) break;
         } catch (error) {
           // Never worth more than the capture: this stretch of text is given up on.
           if (!controller.signal.aborted) this.log("meeting live candidates failed", { meetingId, error: errorText(error) });
@@ -556,7 +599,8 @@ export class MeetingPlanner {
       this.log("meeting live candidates failed", { meetingId, error: errorText(error) });
     } finally {
       state.running = false;
-      if (state.pending.length === 0) this.live.delete(meetingId);
+      // Whatever ended the loop, this state is finished; a state of a newer generation is not touched.
+      if (this.live.get(meetingId) === state) this.live.delete(meetingId);
     }
   }
 
@@ -609,6 +653,12 @@ function toMeetingEvent(event: CalendarEvent): MeetingEvent {
     origin: "google",
     ref: event.ref,
   };
+}
+
+/** Whether the calendar's event says what the stored one says, apart from its start. */
+function sameEvent(next: MeetingEvent, stored: MeetingEventRecord, extras: { description: string | null; location: string | null; conferenceUrl: string | null }): boolean {
+  return next.title === stored.title && (next.end ?? null) === (stored.end ?? null) && sameAttendees(next.attendees, stored.attendees)
+    && extras.description === (stored.description ?? null) && extras.location === (stored.location ?? null) && extras.conferenceUrl === (stored.conferenceUrl ?? null);
 }
 
 function sameAttendees(a: readonly MeetingAttendee[], b: readonly MeetingAttendee[]): boolean {

@@ -33,6 +33,8 @@ export const meetingNotesCommandSchemas = [
     start: isoTimestamp,
     attendees: z.array(z.string()).max(200),
     description: z.string().optional(),
+    location: z.string().optional(),
+    conferenceUrl: z.string().optional(),
     pastMeetings: z.array(z.object({
       title: z.string(),
       date: z.string(),

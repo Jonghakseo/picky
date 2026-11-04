@@ -21,6 +21,7 @@ import { PROTOCOL_VERSION } from "../protocol-base.js";
 import { InboxService } from "./inbox-service.js";
 import { InboxStore } from "./inbox-store.js";
 import { MeetingCommandSchema, type MeetingCommand } from "./meeting-protocol.js";
+import type { MeetingMailbox } from "./meeting-planning.js";
 import { MeetingError, MeetingService, type MeetingCommandContext, type MeetingCommandResult, type MeetingWorkerClient } from "./meeting-service.js";
 import { MeetingStore } from "./meeting-store.js";
 import { PickyDatabase } from "./picky-db.js";
@@ -120,12 +121,12 @@ const NOW = Date.parse("2026-11-05T10:00:00.000Z");
 const at = (offsetMs: number): string => new Date(NOW + offsetMs).toISOString();
 const logs: string[] = [];
 
-function build(options: { withCalendar?: boolean } = {}): MeetingService {
+function build(options: { withCalendar?: boolean; mailbox?: MeetingMailbox } = {}): MeetingService {
   return new MeetingService({
     store: new MeetingStore(database),
     rootDir: path.join(root, "Host", "meetings"),
     summarizer,
-    mailbox: inbox,
+    mailbox: options.mailbox ?? inbox,
     pickles: NO_PICKLES,
     ...(options.withCalendar === false ? {} : { calendar }),
     briefer,
@@ -278,6 +279,23 @@ describe("calendar sync", () => {
     expect(await upcoming()).toEqual([]);
   });
 
+  it("does not plan an event the user declined, and cancels the planned meeting (and its briefing) of one they decline later", async () => {
+    const declined = (response: string): CalendarEvent["attendees"] => [{ name: "나", self: true, response }, { name: "김지원", email: "jiwon@example.com" }];
+    calendar.events = [event("said-no", { attendees: declined("declined") }), event("said-yes", { start: at(20 * MINUTE), end: at(50 * MINUTE), attendees: declined("accepted") })];
+    expect(await sync()).toMatchObject({ created: 1 });
+    expect((await upcoming()).map((meeting) => meeting.event?.ref)).toEqual(["google:said-yes"]);
+    expect(await mailbox("scheduled")).toHaveLength(1);
+
+    calendar.events = [event("said-yes", { start: at(20 * MINUTE), end: at(50 * MINUTE), attendees: declined("declined") })];
+    expect(await sync()).toMatchObject({ cancelled: 1 });
+    expect(await upcoming()).toEqual([]);
+    expect(await mailbox("scheduled")).toEqual([]);
+
+    // Accepting it again plans it again: a decline is not a dismissal.
+    calendar.events = [event("said-yes", { start: at(20 * MINUTE), end: at(50 * MINUTE), attendees: declined("accepted") })];
+    expect(await sync()).toMatchObject({ created: 1 });
+  });
+
   it("does nothing without a connected calendar, with the setting off, or when the calendar cannot be read", async () => {
     calendar.events = [event("a")];
     calendar.connected = false;
@@ -297,6 +315,20 @@ describe("calendar sync", () => {
     service.stop();
     service = build({ withCalendar: false });
     expect(await sync()).toMatchObject({ state: "notConnected" });
+  });
+
+  it("writes nothing when the Host stopped while the calendar was still answering", async () => {
+    calendar.events = [event("late")];
+    calendar.hold();
+    const pending = call("syncMeetingCalendar").catch(() => undefined);
+    await expect.poll(() => calendar.calls.length).toBe(1);
+
+    service.stop();
+    calendar.release();
+    await pending;
+
+    expect(new MeetingStore(database).meetingsWithStatus("planned")).toEqual([]);
+    expect(briefer.requests).toEqual([]);
   });
 
   it("reads the calendar on its own when the Host starts, and again after the interval", async () => {
@@ -333,12 +365,14 @@ describe("briefings", () => {
     pastMeeting("m_same_person", "다른 제목의 지난 회의", [{ name: "김지원", email: "jiwon@example.com" }]);
     pastMeeting("m_same_title", "Partner sync", [{ name: "누군가" }]);
     pastMeeting("m_unrelated", "점심 약속", [{ name: "누군가" }]);
-    calendar.events = [event("soon", { title: "Partner sync: Q4", start: at(20 * MINUTE), end: at(50 * MINUTE), description: "가격 협의" })];
+    calendar.events = [event("soon", { title: "Partner sync: Q4", start: at(20 * MINUTE), end: at(50 * MINUTE), description: "가격 협의", location: "3층 회의실", conferenceUrl: "https://meet.example.com/abc" })];
 
     await sync();
 
     expect(briefer.requests).toHaveLength(1);
-    expect(briefer.requests[0]).toMatchObject({ title: "Partner sync: Q4", start: at(20 * MINUTE), attendees: ["김지원"], description: "가격 협의" });
+    expect(briefer.requests[0]).toMatchObject({
+      title: "Partner sync: Q4", start: at(20 * MINUTE), attendees: ["김지원"], description: "가격 협의", location: "3층 회의실", conferenceUrl: "https://meet.example.com/abc",
+    });
     expect(briefer.requests[0]!.pastMeetings.map((past) => past.title).sort()).toEqual(["Partner sync", "다른 제목의 지난 회의"]);
     expect(briefer.requests[0]!.pastMeetings[0]).toMatchObject({ summary: expect.stringContaining("가격을 정했어요"), openActions: ["가격표 보내기"] });
 
@@ -440,6 +474,74 @@ describe("briefings", () => {
     expect((await mailbox("new")).map((item) => item.title)).toEqual(["Event soon 브리핑"]);
   });
 
+  describe("when the mailbox misbehaves", () => {
+    /** The real mailbox, with reads and removals that can be made to fail. */
+    function unreliableMailbox() {
+      const state = { getFailure: undefined as Error | undefined, removeFailures: 0, removeCalls: 0 };
+      const mailboxPort: MeetingMailbox = {
+        post: (request) => inbox.post(request),
+        get: async (id) => {
+          if (state.getFailure) throw state.getFailure;
+          return inbox.get(id);
+        },
+        reschedule: (id, target) => inbox.reschedule(id, target),
+        remove: async (id) => {
+          state.removeCalls += 1;
+          if (state.removeFailures > 0) {
+            state.removeFailures -= 1;
+            throw new Error("The mailbox is busy.");
+          }
+          return inbox.remove(id);
+        },
+      };
+      service.stop();
+      service = build({ mailbox: mailboxPort });
+      return state;
+    }
+    const briefingItemOf = async (meetingId: string) => (await detail(meetingId)).briefingItemId;
+
+    it("forgets a briefing the mailbox no longer has, but keeps looking for one it merely could not read", async () => {
+      const state = unreliableMailbox();
+      calendar.events = [event("moving", { start: at(20 * MINUTE), end: at(50 * MINUTE) })];
+      await sync();
+      const planned = (await upcoming())[0]!;
+      const itemId = planned.briefingItemId!;
+      expect(itemId).toBeTruthy();
+
+      state.getFailure = new Error("The mailbox is busy.");
+      calendar.events = [event("moving", { start: at(40 * MINUTE), end: at(70 * MINUTE) })];
+      await sync();
+      expect(await briefingItemOf(planned.id)).toBe(itemId);
+      expect(logs).toContain("meeting briefing could not be moved");
+
+      state.getFailure = undefined;
+      calendar.events = [event("moving", { start: at(45 * MINUTE), end: at(75 * MINUTE) })];
+      await sync();
+      expect((await mailbox("scheduled"))[0]).toMatchObject({ id: itemId, deliverAt: at(35 * MINUTE) });
+
+      await inbox.remove(itemId);
+      calendar.events = [event("moving", { start: at(50 * MINUTE), end: at(80 * MINUTE) })];
+      await sync();
+      expect(await briefingItemOf(planned.id)).not.toBe(itemId);
+    });
+
+    it("tries once more to take a briefing back when its meeting is deleted, and says so when it cannot", async () => {
+      const state = unreliableMailbox();
+      calendar.events = [event("one", { start: at(20 * MINUTE), end: at(50 * MINUTE) }), event("two", { start: at(25 * MINUTE), end: at(55 * MINUTE) })];
+      await sync();
+      const [one, two] = (await upcoming()).sort((a, b) => a.title.localeCompare(b.title));
+
+      state.removeFailures = 1;
+      await call("cancelPlannedMeeting", { meetingId: one!.id });
+      expect(state.removeCalls).toBe(2);
+      expect((await mailbox("scheduled")).map((item) => item.title)).toEqual(["Event two 브리핑"]);
+
+      state.removeFailures = 2;
+      await call("cancelPlannedMeeting", { meetingId: two!.id });
+      expect(logs).toContain("meeting briefing could not be withdrawn");
+    });
+  });
+
   it("follows a changed briefing lead, and is not written at all with briefings off", async () => {
     calendar.events = [event("soon", { start: at(25 * MINUTE), end: at(60 * MINUTE) })];
     await sync();
@@ -481,6 +583,20 @@ describe("recording on its own", () => {
     nowMs = NOW + 5 * MINUTE + 1_000;
     await expect.poll(() => captureStarts(planned.id).length).toBe(1);
     expect(await detail(planned.id)).toMatchObject({ status: "recording", source: "recorded" });
+  });
+
+  it("starts only the latest one when several are due in the same tick, and never switches back to an earlier one", async () => {
+    const earlier = await plan("Earlier", -10 * MINUTE);
+    const later = await plan("Later", -2 * MINUTE);
+    service.attachWorker(worker);
+    startClock();
+    await expect.poll(() => captureStarts(later.id).length).toBe(1);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+
+    expect(captureStarts(earlier.id)).toEqual([]);
+    expect(worker.ofType("meetingCaptureRequested").map((request) => request.action)).toEqual(["start"]);
+    expect(await detail(later.id)).toMatchObject({ status: "recording" });
+    expect((await detail(earlier.id)).status).toBe("planned");
   });
 
   it("waits for the app when it is not connected at the start, and records once it is", async () => {
@@ -651,6 +767,23 @@ describe("meeting settings", () => {
     expect((await call("getMeetingSettings")).settings).toEqual(changed);
   });
 
+  it("keeps only the settings from a command, and an unchanged setting is neither saved nor sent", async () => {
+    const snapshots: unknown[] = [];
+    service.attach({ sendMeetingsSnapshot: (snapshot) => snapshots.push(snapshot) });
+    const withExtras = (fields: object): MeetingCommand => ({ ...command("setMeetingSettings", fields), callerContext: { kind: "pickle", sessionId: "s1" }, note: "x" }) as unknown as MeetingCommand;
+
+    const changed = (await service.handle(withExtras({ briefings: false }), {})).settings;
+    expect(changed).toEqual({ transcriber: "apple", calendarSync: true, briefings: false, briefingLeadMinutes: 10, detectCalls: true, liveCandidates: true });
+    expect(new MeetingStore(database).settings()).toEqual(changed);
+
+    const sent = snapshots.length;
+    const revision = new MeetingStore(database).revision();
+    await service.handle(withExtras({ briefings: false }), {});
+    await call("setMeetingSettings", {});
+    expect(snapshots).toHaveLength(sent);
+    expect(new MeetingStore(database).revision()).toBe(revision);
+  });
+
   it("is added to a file from before step 2 with the defaults, and keeps what the file had", async () => {
     const file = path.join(root, "older", "picky.db");
     const before = new PickyDatabase(file);
@@ -666,7 +799,7 @@ describe("meeting settings", () => {
       ALTER TABLE meeting_settings DROP COLUMN calendar_sync; ALTER TABLE meeting_settings DROP COLUMN briefings; ALTER TABLE meeting_settings DROP COLUMN briefing_lead_minutes;
       ALTER TABLE meeting_settings DROP COLUMN detect_calls; ALTER TABLE meeting_settings DROP COLUMN live_candidates; ALTER TABLE meeting_events DROP COLUMN user_edited;
       ALTER TABLE meeting_events DROP COLUMN description; ALTER TABLE meetings DROP COLUMN live_candidates; DROP TABLE meeting_dismissed_events;
-      ALTER TABLE inbox_items DROP COLUMN source_meeting_id; DELETE FROM schema_migrations WHERE version >= 11;
+      ALTER TABLE inbox_items DROP COLUMN source_meeting_id; ALTER TABLE meeting_events DROP COLUMN location; ALTER TABLE meeting_events DROP COLUMN conference_url; DELETE FROM schema_migrations WHERE version >= 11;
     `);
     expect(before.version()).toBe(10);
     before.close();

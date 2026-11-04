@@ -137,6 +137,7 @@ export interface MeetingServiceOptions {
 }
 
 const SEARCH_LIMIT = 200;
+const SETTING_KEYS: ReadonlyArray<keyof MeetingSettings> = ["transcriber", "calendarSync", "briefings", "briefingLeadMinutes", "detectCalls", "liveCandidates"];
 /** The transcriber of a run read from an imported text transcript. */
 const TEXT_TRANSCRIBER = "file";
 /** A meeting keeps this many memos; more is not a note but a document. */
@@ -391,9 +392,16 @@ export class MeetingService {
 
   private async changeSettings(command: Extract<MeetingCommand, { type: "setMeetingSettings" }>): Promise<MeetingSettings> {
     const before = this.store.settings();
-    const { id: _id, protocolVersion: _version, type: _type, ...given } = command;
-    const next: MeetingSettings = { ...before, ...Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined)) };
-    if (JSON.stringify(next) === JSON.stringify(before)) return before;
+    // The settings are picked by name: whatever else a command carries (a caller context, a later field) never becomes a setting.
+    const next: MeetingSettings = {
+      transcriber: command.transcriber ?? before.transcriber,
+      calendarSync: command.calendarSync ?? before.calendarSync,
+      briefings: command.briefings ?? before.briefings,
+      briefingLeadMinutes: command.briefingLeadMinutes ?? before.briefingLeadMinutes,
+      detectCalls: command.detectCalls ?? before.detectCalls,
+      liveCandidates: command.liveCandidates ?? before.liveCandidates,
+    };
+    if (SETTING_KEYS.every((key) => next[key] === before[key])) return before;
     this.store.saveSettings(next);
     this.dirty = true;
     // Briefings that have not arrived follow a new lead; a calendar just turned on is read at the next clock check.

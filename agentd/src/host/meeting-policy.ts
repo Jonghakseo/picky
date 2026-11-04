@@ -130,13 +130,18 @@ export const AUTO_RECORD_OPEN_MS = 60 * 60_000;
 export interface PlannableEvent {
   status: "confirmed" | "tentative" | "cancelled";
   allDay: boolean;
-  attendees: ReadonlyArray<{ self?: boolean | undefined }>;
+  attendees: ReadonlyArray<{ self?: boolean | undefined; response?: string | undefined }>;
   conferenceUrl?: string | undefined;
 }
 
-/** Whether a calendar event becomes a planned meeting: a real meeting (someone else is invited, or there is a call link), not an all-day entry, not cancelled. */
+/** The user said no to this event (their own attendee row answered `declined`). */
+export function isDeclinedEvent(event: Pick<PlannableEvent, "attendees">): boolean {
+  return event.attendees.some((attendee) => attendee.self === true && attendee.response === "declined");
+}
+
+/** Whether a calendar event becomes a planned meeting: a real meeting (someone else is invited, or there is a call link), not an all-day entry, not cancelled, not declined by the user. */
 export function isPlannableEvent(event: PlannableEvent): boolean {
-  if (event.status === "cancelled" || event.allDay) return false;
+  if (event.status === "cancelled" || event.allDay || isDeclinedEvent(event)) return false;
   return event.attendees.some((attendee) => attendee.self !== true) || (event.conferenceUrl?.trim() ?? "") !== "";
 }
 

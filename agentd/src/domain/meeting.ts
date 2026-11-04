@@ -276,6 +276,9 @@ export interface MeetingBriefingRequest {
   start: string;
   attendees: string[];
   description?: string;
+  /** The place and the call link of the calendar event, when it has them. */
+  location?: string;
+  conferenceUrl?: string;
   /** Earlier meetings with the same attendees or title, newest first: title, date, summary, actions still open. */
   pastMeetings: Array<{ title: string; date: string; summary: string; openActions: string[] }>;
 }

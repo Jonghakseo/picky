@@ -85,18 +85,19 @@ export class MeetingNotesService {
     return readCandidates(reply, recent, request.known);
   }
 
-  /** Memories that name an attendee or the meeting; a memory that cannot be read is no reason to skip the briefing. */
+  /** Memories that name an attendee in full or the meeting's title; a memory that cannot be read is no reason to skip the briefing. */
   private async relevantMemories(request: MeetingBriefingRequest): Promise<BriefingMemory[]> {
     if (!this.options.memory) return [];
-    const needles = [...request.attendees.flatMap((name) => [name, ...name.split(/\s+/)]), request.title]
-      .map((text) => normalize(text)).filter((text) => text.length >= 3);
+    // Whole names and the whole title only: a first name or a common word would pull in every memory that happens to share it.
+    const needles = [...request.attendees, request.title].map((text) => normalize(text)).filter((text) => text.length >= 3);
     if (needles.length === 0) return [];
+    const matchers = needles.map(wholeTextMatcher);
     try {
       const { entries } = await this.options.memory.list();
       return entries
         .filter((entry) => {
           const haystack = normalize(`${entry.title}\n${entry.content}`);
-          return needles.some((needle) => haystack.includes(needle));
+          return matchers.some((matches) => matches(haystack));
         })
         .slice(0, 6)
         .map((entry) => ({ title: entry.title, content: entry.content }));
@@ -104,6 +105,17 @@ export class MeetingNotesService {
       return [];
     }
   }
+}
+
+/**
+ * Finds `needle` as whole words: no letter or digit right before it, and none right after it. Korean may follow a name with a particle
+ * ("Jonghak Seo님은", "김지원님과"), so a Hangul letter after the needle is allowed, and for a needle that ends in Hangul only the start is checked.
+ */
+function wholeTextMatcher(needle: string): (haystack: string) => boolean {
+  const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const tail = /\p{Script=Hangul}$/u.test(needle) ? "" : "(?!(?:(?!\\p{Script=Hangul})\\p{L}|\\p{N}))";
+  const pattern = new RegExp(`(?<![\\p{L}\\p{N}])${escaped}${tail}`, "u");
+  return (haystack) => pattern.test(haystack);
 }
 
 /** Live lines since the last call are short; this only stops a runaway request from filling the context. */

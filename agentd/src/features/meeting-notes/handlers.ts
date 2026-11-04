@@ -71,6 +71,8 @@ export function meetingNotesCommandHandlers(ctx: MeetingNotesFeatureContext): Co
         start: command.start,
         attendees: command.attendees,
         ...(command.description ? { description: command.description } : {}),
+        ...(command.location ? { location: command.location } : {}),
+        ...(command.conferenceUrl ? { conferenceUrl: command.conferenceUrl } : {}),
         pastMeetings: command.pastMeetings,
       }, signal),
       (result) => ({ type: "meetingBriefingResult", commandId: command.id, ok: true, result }),

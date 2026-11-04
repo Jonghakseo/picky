@@ -24,5 +24,6 @@ export function defaultCoreSettings(appSupportDir: string): CoreSettingsValues {
     // The workspace the Mac app seeds (PickyWorkspaceSeeder.defaultWorkspacePath).
     "pickleAgent.defaultCwd": join(appSupportDir, "Workspace"),
     "memory.cleanupModel": "",
+    "meetingNotes.model": "",
   };
 }

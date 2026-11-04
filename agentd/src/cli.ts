@@ -722,7 +722,8 @@ registerInboxCommands(program, {
 });
 
 registerMeetingCommands(program, {
-  send: async (command, matchEvent) => sendCommand(await loadCliConnection(), { ...command, ...callerFields }, { matchEvent, timeoutMs: 60_000 }),
+  // A briefing waits for the primary to write it (up to 120 s on the Host's link); everything else answers at once.
+  send: async (command, matchEvent) => sendCommand(await loadCliConnection(), { ...command, ...callerFields }, { matchEvent, timeoutMs: command.type === "writeMeetingBriefing" ? 150_000 : 60_000 }),
   run: runWithErrorHandling,
   fail,
 });

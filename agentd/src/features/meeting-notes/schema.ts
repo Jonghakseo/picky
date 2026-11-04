@@ -27,7 +27,7 @@ export const meetingNotesCommandSchemas = [
   }),
   /** The Host asks for the briefing note of an upcoming meeting. */
   CommandBaseSchema.extend({
-    type: z.literal("writeMeetingBriefing"),
+    type: z.literal("composeMeetingBriefing"),
     meetingId: MeetingIdSchema,
     title: z.string(),
     start: isoTimestamp,

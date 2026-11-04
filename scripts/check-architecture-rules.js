@@ -385,7 +385,7 @@ const EXTERNAL_ONLY_PROTOCOL_COMMANDS = new Set([
   "summarizeMeetingTranscript",
   // The same link asks the primary for the user's calendar, a meeting briefing, and live action candidates (meeting mode step 2); the app never sends them.
   "listMeetingCalendarEvents",
-  "writeMeetingBriefing",
+  "composeMeetingBriefing",
   "findMeetingActionCandidates",
 ]);
 const EXTERNAL_ONLY_PROTOCOL_EVENTS = new Set([

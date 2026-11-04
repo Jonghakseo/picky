@@ -109,7 +109,7 @@ export interface PrimaryClientLinkOptions {
   refreshTimeoutMs?: number;
   /** How long `summarizeMeeting` waits for the primary's answer. */
   meetingSummaryTimeoutMs?: number;
-  /** How long `listMeetingCalendar`, `writeMeetingBriefing`, and `findMeetingCandidates` wait. */
+  /** How long `listMeetingCalendar`, `composeMeetingBriefing`, and `findMeetingCandidates` wait. */
   meetingCalendarTimeoutMs?: number;
   meetingBriefingTimeoutMs?: number;
   meetingCandidatesTimeoutMs?: number;
@@ -122,7 +122,7 @@ export interface PrimaryClientLinkOptions {
  * answer back as `completePickleCreation`), and it keeps the core settings that decide how a new Pickle's child starts: it asks for
  * the current snapshot and then keeps the newest broadcast, so a change made after the Host started reaches the next child. It
  * ignores every other frame the primary broadcasts. The link reconnects by itself while the primary is alive; a primary that
- * restarts is asked again on its new connection. It also carries the meeting requests (`summarizeMeeting`, `listMeetingCalendar`, `writeMeetingBriefing`, `findMeetingCandidates`). The write-lease commands travel on `PrimaryLeaseClient`, which stays separate.
+ * restarts is asked again on its new connection. It also carries the meeting requests (`summarizeMeeting`, `listMeetingCalendar`, `composeMeetingBriefing`, `findMeetingCandidates`). The write-lease commands travel on `PrimaryLeaseClient`, which stays separate.
  */
 export class PrimaryClientLink implements PickleAgentSettingsSource {
   private readonly link: UpstreamLink;
@@ -195,9 +195,9 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
     });
   }
 
-  writeMeetingBriefing(request: MeetingBriefingRequest, signal?: AbortSignal): Promise<MeetingBriefingResult> {
+  composeMeetingBriefing(request: MeetingBriefingRequest, signal?: AbortSignal): Promise<MeetingBriefingResult> {
     return this.askMeeting({
-      command: { type: "writeMeetingBriefing", ...request },
+      command: { type: "composeMeetingBriefing", ...request },
       reply: "meetingBriefingResult",
       noun: "meeting briefing",
       unreachable: "The primary is not reachable, so the briefing cannot be written now.",

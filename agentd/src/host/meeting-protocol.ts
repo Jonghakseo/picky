@@ -69,6 +69,7 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
   CommandBaseSchema.extend({ type: z.literal("stopMeetingRecording"), meetingId: MeetingIdSchema.optional() }),
 
   // Importing one file. The Host copies it into the meeting folder (the user's file is left alone); the same content imports once.
+  // Audio and video are transcribed; a text transcript (txt, md, srt, vtt) is read as it is and goes straight to summarizing.
   CommandBaseSchema.extend({
     type: z.literal("importMeeting"),
     path: z.string().min(1),
@@ -94,6 +95,14 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
   // Transcripts and notes.
   CommandBaseSchema.extend({ type: z.literal("retranscribeMeeting"), meetingId: MeetingIdSchema, transcriber: MeetingTranscriberSchema }),
   CommandBaseSchema.extend({ type: z.literal("useMeetingTranscript"), meetingId: MeetingIdSchema, runId: z.string().min(1) }),
+  /** A memo on the meeting. `atMs` defaults to the elapsed time while it records, nothing after. */
+  CommandBaseSchema.extend({ type: z.literal("addMeetingMemo"), meetingId: MeetingIdSchema, text: z.string().min(1).max(4000), atMs: z.number().int().nonnegative().optional() }),
+  CommandBaseSchema.extend({ type: z.literal("removeMeetingMemo"), meetingId: MeetingIdSchema, memoId: z.string().min(1) }),
+  /**
+   * The Groq run waits for the next share (`wait.groqBudget`): finish it now, keeping what Groq already transcribed and doing the
+   * rest with Apple. The Host asks the worker again for the same run with `remainder: "apple"`.
+   */
+  CommandBaseSchema.extend({ type: z.literal("finishMeetingTranscriptWithApple"), meetingId: MeetingIdSchema }),
   /** Summarize again from the visible transcript. Only open actions are replaced (plan 4.7). */
   CommandBaseSchema.extend({ type: z.literal("summarizeMeeting"), meetingId: MeetingIdSchema }),
 
@@ -221,6 +230,8 @@ export const MeetingTranscriptionRequestedEventSchema = EventBaseSchema.extend({
   audio: z.array(MeetingAudioFileSchema),
   /** Attendee names and the meeting title, for Groq's prompt (plan 3.2). */
   vocabulary: z.array(z.string()).max(60),
+  /** Keep the part of this run Groq already finished and transcribe the rest with Apple (`finishMeetingTranscriptWithApple`). */
+  remainder: z.literal("apple").optional(),
 });
 
 /**

@@ -9,6 +9,8 @@ _상태: 설계(제안) · 작성일: 2026-11-04 · 코드 조사 기준: `main`
 3. 모든 Pickle 세션이 함께 쓰는 세션 저장소. 지금은 메모리가 일부를 맡는다
 4. Chain of Recall로 장기 기억에 닿는 길
 
+2026-11-04 후속 요청으로 하나를 더했다. 세션 기록도 Picky가 SQLite로 갖고, Pickle을 지워도 기록은 남기고, `~/.pi` 안에는 세션을 두지 않고, 대화를 찾는 전용 도구와 SQL을 지원한다(8절).
+
 [수퍼하네스 계획](./super-harness-plan.md)의 C3(Trigger), C4(Recall), C7(지속), C10(공유 환경 조정)을 구현할 수준으로 내린 문서다. 계획이며 구현 승인이 아니다. 단계마다 사용자가 진행을 정한다. 기존 확정 기획과 다르게 가는 곳은 10절에 모았다.
 
 ## 1. 요약
@@ -19,13 +21,13 @@ _상태: 설계(제안) · 작성일: 2026-11-04 · 코드 조사 기준: `main`
 
 | | 하는 일 | 지금 그 일을 하는 것 |
 | --- | --- | --- |
-| F0 기반 | Host 시계 하나, 객체 ID와 링크 규칙, 색인 파일(`recall.db`), 단일 쓰기 가드, 앱과 따로 도는 Host | 기능마다 따로 둔 Host 타이머 여섯 벌, 앱과 함께 끝나는 Host |
+| F0 기반 | Host 시계 하나, 객체 ID와 링크 규칙, 대화 기록과 색인 파일(`history.db`), 단일 쓰기 가드, 앱과 따로 도는 Host | 기능마다 따로 둔 Host 타이머 여섯 벌, 앱과 함께 끝나는 Host |
 | 1 일정 엔진 | Cron과 예약 메시지를 Host가 소유한다. Cron job은 시계 어댑터에 붙은 규칙이 된다 | 외부 패키지 둘(launchd 데몬, Pickle child 안의 타이머) |
 | 2 트리거 평면 | 이벤트 봉투, 어댑터, 규칙, 실행 기록, 관리 화면 | PR 지켜보기 한 벌 |
 | 3 작업 보드 | 세션 사이에 나누는 작업 상태. 메모, 사실, 클레임, 인계 | 기억(Memory Layer) |
-| 4 Recall | 모든 객체를 ID, 요약, 링크로 색인하고 도구 하나로 찾고 따라가고 읽는다 | 메인 전용 `conversation_history`, Task 전용 `task_context` |
+| 4 대화 기록과 Recall | Picky가 대화 기록을 SQLite로 갖는다. Pickle을 지워도 말은 남고, Pi 대화 파일은 `~/.pi` 밖에 둔다. 모든 객체를 ID, 요약, 링크로 색인해 `recall` 도구로 찾고 따라가고 읽는다. 메인은 읽기 전용 SQL도 쓴다 | 메인 전용 `conversation_history`, Task 전용 `task_context`, `~/.pi/agent/sessions`에 남는 Pi 대화 파일 |
 
-순서는 F0, 일정 엔진, Recall, 작업 보드, 트리거 평면, 외부 어댑터다(9절). 가장 큰 판단은 Cron을 규칙 모델 위의 첫 어댑터로 옮기는 것이다. Cron 전용 저장 구조를 따로 만들면 트리거 평면을 세울 때 한 번 더 옮겨야 한다.
+순서는 F0, 일정 엔진, 대화 기록과 Recall, 작업 보드, 트리거 평면, 외부 어댑터다(9절). 가장 큰 판단은 Cron을 규칙 모델 위의 첫 어댑터로 옮기는 것이다. Cron 전용 저장 구조를 따로 만들면 트리거 평면을 세울 때 한 번 더 옮겨야 한다.
 
 ```mermaid
 flowchart LR
@@ -39,7 +41,7 @@ flowchart LR
     TP[트리거 평면<br/>이벤트 · 규칙 · 실행 기록]
     BD[작업 보드<br/>메모 · 사실 · 클레임 · 인계]
     DB[(picky.db)]
-    IX[색인 워커<br/>recall.db]
+    IX[기록·색인 워커<br/>history.db]
   end
   subgraph wk[작업하는 쪽]
     M[메인 Picky]
@@ -60,10 +62,10 @@ flowchart LR
   TP --- DB
   BD --- DB
   DB -- 요약과 링크 --> IX
-  M -- 요약과 링크 --> IX
-  P -- 요약과 링크 --> IX
+  M -- 말과 링크 --> IX
+  P -- 말과 링크 --> IX
   MEM -. primary가 읽어 보냄 .-> IX
-  M -- recall --> IX
+  M -- recall · SQL --> IX
   P -- recall --> IX
   T -- recall --> IX
 ```
@@ -98,13 +100,14 @@ Picky가 두 패키지를 붙이려고 쓴 코드는 agentd 1,078줄(테스트 �
 | 다른 Pickle 보기 | `picky pickle-list`는 메타데이터만 준다(요약 없음). 다른 Pickle의 대화를 읽는 명령은 없다 | `cli.ts` |
 | 검색 | `conversation_history`는 메인 세션 파일만 부분 문자열로 훑는다(기본 20건, 최대 50건, 메시지당 600자). `task_context`는 Task가 시작할 때 찍은 부모 대화 스냅샷만 본다 | `runtime/main-conversation-history-tool.ts`, `runtime/task/context.ts` |
 | 완료 알림 | 메인에 가는 Pickle 완료 프롬프트는 제목, 상태, 최종 답 전문, 산출물 목록이다. Pickle ID는 없다 | `prompt-builder.ts` `buildMainAgentPickleCompletionPrompt` |
-| 삭제 | Pickle을 지우면 Picky 세션 JSON과 child 폴더가 지워진다. `~/.pi/agent/sessions/` 아래의 Pi 대화 파일은 남는다 | `session-store.ts` `deleteSession`, `runtime/pi-sdk-runtime.ts`(`SessionManager.create(cwd)`) |
+| 삭제 | Pickle을 지우면 Picky 세션 JSON과 child 폴더가 지워진다. `~/.pi/agent/sessions/` 아래의 Pi 대화 파일은 남는다. 2026-11-04 이 Mac에는 가리키는 Picky 기록이 없는 Pickle 대화 파일이 1,110개(2.3GB) 있었다(8.2) | `session-store.ts` `deleteSession`, `runtime/pi-sdk-runtime.ts`(`SessionManager.create(cwd)`) |
 
 ### 2.3 어댑터 견본, 저장소, 검색 엔진
 
 - PR 지켜보기(`host/github/`, 29개 파일 5,621줄, 테스트 2,888줄, 픽스처 54개)가 어댑터 모양을 갖춘 유일한 구현이다. 원천과 상관없이 쓸 수 있는 부분은 단일 읽기 대기열(같은 키는 한 번, 사용자 요청 우선), 자동 읽기 몫(시간당 한도의 20%), 주기 단계(보통, 느림, 멈춤), 커서, 2분 묶음, 하루 상한과 자동 정지, 대응 방식 문장 라이브러리, 본문을 넣지 않는 넘기기 봉투다. GitHub 전용은 `gh` 관리, GraphQL 질의, 사람 활동 판정, CI 반복 카운터, PR 동작이다.
 - `picky.db`는 `node:sqlite`와 WAL을 쓰고 마이그레이션이 8개다(2026-11-02~04). 쓰는 쪽이 Host 하나라는 규칙은 생성 위치가 `host/main.ts` 한 곳이라는 사실과 주석뿐이다. 그 주석은 "메모리, Cron job 정의, 설정은 다른 주인이 쓰므로 넣지 않는다"고 적는다(`host/picky-db.ts`).
-- 번들 Node 24.22.2(SQLite 3.53.4)에서 FTS5와 `trigram`, `unicode61` 토크나이저가 동작한다. 2026-11-04 메모리 DB로 확인했다. 한국어 결과는 8.7절에 있다.
+- 번들 Node 24.22.2(SQLite 3.53.4)에서 FTS5와 `trigram`, `unicode61` 토크나이저가 동작한다. 2026-11-04 메모리 DB로 확인했다. 한국어 결과는 8.10절에 있다.
+- 같은 Node의 `node:sqlite`는 읽기 전용 연결과 권한 콜백(`DatabaseSync.setAuthorizer`)을 지원하지만, 돌고 있는 쿼리를 끊는 API는 없다. 2026-11-04 실험 결과는 8.7절에 있다.
 
 ## 3. 설계 판단
 
@@ -115,13 +118,13 @@ Picky가 두 패키지를 붙이려고 쓴 코드는 agentd 1,078줄(테스트 �
    | | 기억 | 작업 보드 | 기록 |
    | --- | --- | --- | --- |
    | 담는 것 | 오래 맞는 사실, 선호, 규칙, 결정 | 진행 중인 일의 상태. 누가 무엇을 쥐었나, 언제 확인한 사실인가, 넘길 자료 | 일어난 일. 대화, 완료 보고, Task 보고, 실행 기록, 이벤트 |
-   | 수명 | 사람이 지울 때까지 | 만료되거나 일이 끝나면 내려간다 | 원본의 보존 규칙을 따른다 |
+   | 수명 | 사람이 지울 때까지 | 만료되거나 일이 끝나면 내려간다 | 말은 Pickle을 지워도 남고 사람이 지울 때까지 간다(8.3). 나머지는 원본을 따른다 |
    | 고쳐 쓰나 | 고쳐 쓴다 | 고쳐 쓴다(revision 검사) | 쓰지 않는다 |
    | 프롬프트 | 매 턴 제목 인덱스 | 관련 있는 몇 줄만, 턴 입력에 | 넣지 않는다. Recall로 꺼낸다 |
-   | 주인 | Memory Layer 파일(지금) | Host(`picky.db`) | 원본마다(Pi 대화 파일, Task 저장소, `picky.db`) |
+   | 주인 | Memory Layer 파일(지금) | Host(`picky.db`) | 대화는 Host(`history.db`). 나머지는 원본마다(Task 저장소, `picky.db`) |
 
    기획서 B §8.1은 "안정된 선호는 저장하되 변하는 PR·branch·가격·테스트 결과는 다시 확인한다"고 정했다. 지금은 세션 사이에 무언가를 넘길 곳이 기억뿐이라, 금방 낡는 작업 상태가 매 턴 들어가는 기억 인덱스에 섞인다. 작업 보드가 그 몫을 가져간다.
-4. **원본은 각자 두고 색인은 하나만 만든다.** Pi 대화 형식은 Pi를 아는 데몬이 읽는다. 데몬이 자기 세션의 요약과 링크를 Host에 보내고, Host가 `recall.db`에 색인한다. `recall.db`는 파생 데이터라서 지우고 다시 만들 수 있다.
+4. **대화 기록은 Picky가 갖는다.** Pi의 대화 파일은 살아 있는 세션의 작업 파일로 두고, 말은 Picky가 `history.db`에 따로 쌓는다. 데몬이 턴마다 새 항목을 Host에 보내고, Host가 기록하고 색인한다. Pi가 SQLite에 직접 쓰게 하지 않는 이유는 8.1에 있다. 기억 파일과 Task 같은 다른 원본은 지금처럼 각자 두고 색인만 한다.
 5. **경계를 지나는 것에는 ID와 한 줄 요약을 붙인다.** 완료 알림, 실행 결과, 이벤트, 보드 항목은 본문 대신 ID와 요약으로 전한다. 본문은 Recall로 꺼낸다.
 6. **신뢰 표시는 따라간다.** 외부 이벤트로 시작한 실행이 쓴 보드 항목과 기록에는 "신뢰하지 않음"이 붙고, 다른 세션에 보일 때도 데이터로 인용된다. 공격 문장이 보드를 거쳐 다른 Pickle의 지시로 둔갑하는 길을 막는다. 보안 경계는 아니다. 에이전트는 셸로 파일을 읽을 수 있다.
 7. **프롬프트 캐시를 지킨다.** 메인은 프롬프트 캐시를 한 시간 유지한다(`7764ad6ff`). 시스템 프롬프트가 턴마다 바뀌면 캐시가 깨지므로, 보드 요약과 사건 요약처럼 자주 바뀌는 내용은 턴 입력에 붙인다.
@@ -132,9 +135,9 @@ Picky가 두 패키지를 붙이려고 쓴 코드는 agentd 1,078줄(테스트 �
 
 | 객체 | ID | 원본 | Recall 요약 |
 | --- | --- | --- | --- |
-| Pickle | `session-<uuid>`(지금) | `sessions/<id>/<id>.json` | 제목, `finalAnswer` 또는 `lastSummary` |
-| 대화 묶음 | `pi:<sessionId>#<entryId>`(Pi 항목 ID) | Pi 대화 파일 | 사용자 메시지와 답의 앞부분 |
-| 압축 요약 | `pi:<sessionId>#<entryId>` | Pi 대화 파일의 compaction 항목 | 요약 본문 |
+| Pickle | `session-<uuid>`(지금) | `sessions/<id>/<id>.json`(살아 있는 동안), `history.db`(지운 뒤에도) | 제목, `finalAnswer` 또는 `lastSummary` |
+| 대화 묶음 | `pi:<sessionId>#<entryId>`(Pi 항목 ID) | `history.db`(말), Pi 대화 파일(살아 있는 동안의 전부) | 사용자 메시지와 답의 앞부분 |
+| 압축 요약 | `pi:<sessionId>#<entryId>` | `history.db`, Pi 대화 파일의 compaction 항목 | 요약 본문 |
 | Task | `task-<uuid>`(지금) | `main-tasks/tasks.json` | `summary`, 보고 |
 | 위임 결정 | `delegation-<uuid>`(지금) | `main-tasks/decisions.json` | 원요청 |
 | 규칙 | `rule-<ulid>`(새로) | `picky.db` | 이름과 조건 요약 |
@@ -166,13 +169,14 @@ Host에 시계 서비스 하나를 둔다(`host/clock/`).
 | 파일 | 담는 것 | 쓰는 쪽 | 잃으면 |
 | --- | --- | --- | --- |
 | `Host/picky.db`(지금) | 우편함, 알람, PR 지켜보기에 더해 규칙, 실행 기록, 이벤트, 커서, 작업 보드 | Host 메인 스레드 | 되살릴 수 없다. 백업 대상이다 |
-| `Host/recall.db`(새로) | 객체 요약, 링크, FTS 색인, 기억 ID 대응표 | Host 색인 워커 스레드 | 원본에서 다시 만든다 |
+| `Host/history.db`(새로) | 대화 기록(8.1), 객체 요약과 링크, FTS 색인, 기억 ID 대응표 | Host 기록 워커 스레드 | 대화 기록은 되살릴 수 없다. 지운 Pickle의 말은 여기에만 있으므로 백업 대상이다. 요약, 링크, 색인은 기록과 원본에서 다시 만든다 |
 
-나누는 이유는 Host의 이벤트 루프다. Host는 모든 세션 메시지를 중계하고 `node:sqlite`는 동기식이다(`picky-db.ts` 주석은 문장을 짧게 유지하라고 적는다). FTS 검색이나 첫 색인 채우기를 중계 스레드에서 돌리면 HUD 이벤트가 늦어진다. Host는 git 질의도 이미 워커 스레드에서 돌린다(`host/repository/repository-worker-host.ts`).
+나누는 이유는 둘이다. 하나는 Host의 이벤트 루프다. Host는 모든 세션 메시지를 중계하고 `node:sqlite`는 동기식이다(`picky-db.ts` 주석은 문장을 짧게 유지하라고 적는다). 기록 쓰기, FTS 검색, 첫 가져오기를 중계 스레드에서 돌리면 HUD 이벤트가 늦어진다. Host는 git 질의도 이미 워커 스레드에서 돌린다(`host/repository/repository-worker-host.ts`). 다른 하나는 크기와 수명이다. 기록은 턴마다 자라고, 보존 기간과 지우기를 따로 다룬다(8.3).
 
 ### 4.4 가드
 
-- `PickyDatabase`를 만드는 코드는 `agentd/src/host/` 안에만 둔다. 지금은 관례이고 아키텍처 가드에 넣는다.
+- `picky.db`와 `history.db`를 여는 코드는 `agentd/src/host/` 안에만 둔다. 지금은 관례이고 아키텍처 가드에 넣는다. SQL 도구의 읽기 전용 연결도 Host가 띄운 프로세스에서만 연다(8.7).
+- `runtime/`에서 세션 폴더 없이 `SessionManager.create(cwd)`를 부르면 실패로 본다. 폴더를 넘기지 않으면 Pi가 `~/.pi/agent/sessions/`에 대화 파일을 만든다(8.2).
 - 이전이 끝나면 Swift는 예약 저장 파일을 읽지 않는다. `checkAppRunsNoGit`과 같은 방식으로 `Picky/`에서 `cron/jobs.json`과 `delayed-action` 경로 문자열을 금지한다.
 - Host가 외부 패키지 코드를 동적 import하는 경로(`cron-session-delegates.ts`)를 없앤다. Host import 가드는 템플릿 문자열로 만든 import도 실패로 본다.
 
@@ -509,21 +513,88 @@ Host 프로토콜 `triggers`(어댑터 목록과 상태, 규칙, 실행 기록) 
 - 외부 이벤트로 시작한 실행이 쓴 항목에는 "신뢰하지 않음"이 붙는다. 다른 세션의 턴 입력이나 Recall 결과에 보일 때 인용 블록으로 감싼다.
 - Pickle을 지우면 그 Pickle 범위의 항목과 클레임을 지운다. 프로젝트 범위 항목은 남긴다.
 
-## 8. Recall
+## 8. 대화 기록과 Recall
 
-### 8.1 색인하는 것
+2026-11-04 사용자가 정했다. Picky가 대화 기록을 SQLite로 갖는다. Pickle을 지워도 기록은 남기고, `~/.pi` 안에는 세션을 두지 않고, 대화를 찾는 전용 도구와 SQL을 지원한다. Recall은 이 기록 위에 선다.
 
-Pickle(제목, 최종 답), 대화 묶음(사용자 메시지와 답의 앞부분, Pi 항목 ID), 압축 요약, Task(요약, 보고), 위임 결정, 규칙과 실행 기록, 이벤트와 스레드(신뢰 요약만), 보드 항목, 기억 항목, 산출물, 우편함 항목.
+### 8.1 대화 기록과 대화 파일
 
-### 8.2 만드는 방법
+Picky의 대화 기록과 Pi의 대화 파일은 하는 일이 다르다.
 
-- **각자 보낸다.** Pickle child는 턴이 끝날 때 자기 세션의 요약과 링크를 Host에 보낸다. primary는 메인 세션, Task, 기억 파일을 보낸다. 기억 파일은 Memory Layer 패키지가 직접 쓰므로 primary가 수정 시각을 보고 바뀐 파일만 다시 읽는다. 규칙, 실행 기록, 이벤트, 보드는 Host가 스스로 넣는다.
-- **처음 채우기.** 이미 있는 대화와 Task는 primary가 조용할 때 조금씩 채운다. dreaming과 같은 조건(모든 대화가 30분 쉬었고 실행 중인 Pickle이 없음)을 쓴다.
+| | 대화 기록(`Host/history.db`) | 대화 파일(Pi JSONL) |
+| --- | --- | --- |
+| 담는 것 | 말(사용자 메시지, 답, 압축 요약). Pickle의 제목, 최종 답, 요약, 산출물 목록. 도구 이름과 성공 여부 | Pi가 이어 가기, 압축, 되감기에 쓰는 전부. 도구 인자와 결과, 이미지, thinking |
+| 쓰는 쪽 | Host의 기록 워커 하나. 데몬은 턴이 끝날 때 새 항목을 Host에 보낸다 | 그 세션을 돌리는 데몬(Pi SDK) |
+| 수명 | 사용자가 지울 때까지(8.3) | 세션이 살아 있는 동안. Pickle을 지우면 함께 지운다 |
+| 위치 | Picky 지원 폴더의 `Host/` | Picky 지원 폴더(8.2) |
+
+- Pi가 SQLite에 직접 쓰게 하지 않는다. Pi SDK의 `SessionManager`는 내부 메서드(`_persist`, `_rewriteFile`)에서 파일에 바로 쓰고, 이어 가기와 압축과 되감기가 그 파일을 읽는다(SDK `dist/core/session-manager.js`). 이것을 바꾸려면 SDK 내부를 패치하고, SDK를 올릴 때마다 다시 맞춰야 한다. 대화 파일은 Pi의 형식 그대로 두고, 기록은 Picky의 것으로 따로 쌓는다.
+- 항목은 Pi 항목 ID와 부모 ID로 넣는다. 같은 항목을 다시 보내도 한 번만 남는다. Host는 세션마다 어디까지 받았는지(커서)를 두고, child가 턴 중에 죽으면 다음에 시작할 때 커서부터 다시 보낸다.
+- 메인 턴의 사용자 메시지는 Picky가 붙인 맥락을 빼고 사용자가 한 말만 남긴다. 지금 `conversation_history`가 쓰는 `mainUserMessageText`와 같다.
+- 쓰기 전에 비밀값을 가린다(`features/memory-dreaming/principles.ts`의 `redactSecrets`). 이미지는 남기지 않고 개수만 적는다.
+- 되감기로 잘린 가지는 기록에 표시하고 검색에서 뺀다.
+
+### 8.2 대화 파일을 `~/.pi` 밖으로
+
+기획서 B §7.1은 사용자 Pi 디렉터리를 Picky의 상태 저장소로 쓰지 않는다고 정했다. 대화 파일부터 옮긴다. `~/.pi/agent`의 설정, 확장, MCP 설정은 지금처럼 쓴다. 그것을 Picky 전용으로 나누는 일은 기획서 B 단계 3이다.
+
+- 새 대화 파일은 Pickle이면 자기 폴더(`sessions/<id>/transcripts/`), 메인이면 `main-agent/transcripts/`에 만든다. Task는 지금처럼 `main-tasks/<id>/`다. `SessionManager.create(cwd, sessionDir)`에 폴더를 넘기면 된다(`runtime/pi-sdk-runtime.ts`). 다시 열 때 `SessionManager.open`은 파일이 있는 폴더를 세션 폴더로 쓰므로, 이어 가다가 새 파일이 생겨도 같은 폴더에 남는다(SDK `session-manager.js`의 `open`).
+- Pickle 폴더 안에 두면 `deleteSession`이 폴더째 지울 때 대화 파일도 함께 지워진다(`session-store.ts`).
+- 번들 서브에이전트 제공자는 `~/.pi/agent/sessions/subagents/`에 쓴다(`agentd/vendor/async-task-providers/packages/subagent/session.ts`의 `getSubagentSessionDir`). Picky가 띄운 세션에서는 부른 세션의 폴더 아래에 쓰도록 벤더 사본을 고치고, 로컬 수정을 그 폴더의 `PROVENANCE.txt`에 남긴다.
+- 터미널 이어 하기 명령은 파일 경로를 직접 넘기므로(`pi --session <경로>`, `Picky/Sessions/PickyTerminalOverlay.swift`) 그대로 동작한다. 이 명령은 기획서 B 단계 3에서 없앤다.
+- 사용자 Pi의 이어 하기 목록에 Pickle 대화가 끼지 않는다. 메인 대화 검색이 같은 폴더에 섞인 Pickle 파일을 첫 메시지로 걸러 내던 일도 필요 없어진다.
+
+이미 있는 파일은 다음과 같다. 2026-11-04 이 Mac의 `~/.pi/agent/sessions/`를 첫 사용자 메시지의 표식(`# Picky Pickle task`, 메인 시작 안내 문장)으로 나눠 셌다. 표식은 파일 끝까지 찾았다. 앞부분 512KB만 본 첫 측정은 지운 Pickle의 파일을 982개로 낮게 셌다.
+
+| 종류 | 파일 | 크기 | 처리 |
+| --- | --- | --- | --- |
+| 살아 있거나 보관한 Pickle의 대화 | 155개 | 380MB | 그 Pickle의 child가 다음에 시작할 때, 런타임을 열기 전에 자기 폴더로 옮기고 `piSessionFilePath`를 고친다 |
+| 지운 Pickle이 남긴 대화(가리키는 Picky 기록 없음) | 1,110개 | 2.3GB | 말을 기록으로 가져온 뒤, 사용자 확인을 받아 지운다(10절 결정 14) |
+| 지난 메인 대화 | 207개 | 714MB | 말을 기록으로 가져온 뒤 같은 확인으로 지운다 |
+| 지금 메인 대화 | 1개 | 5.7MB | 다음 메인 세션부터 새 위치에 만든다 |
+| 서브에이전트 폴더 | 14,906개 | 5.3GB | Picky와 사용자 Pi가 같은 폴더에 써서 가릴 수 없다. 건드리지 않는다 |
+| Picky 표식이 없는 대화 | 4,527개 | 7.1GB | 사용자 Pi의 대화로 보고 건드리지 않는다 |
+
+- 이미 있는 파일을 옮기거나 지우는 일은 Cron 이전(5.7) 뒤에 한다. 지금 Cron 패키지의 세션 job이 대화 파일 경로(`sessionFile`)로 세션을 가리키기 때문이다.
+- 알려진 한계 둘. 터미널에서 이어 쓰던 파일이라도 그 Pickle을 지웠으면 정리 대상에 들어간다. 말은 기록으로 가져온 뒤라 남는다. 또 child가 파일을 옮기는 순간 터미널 Pi가 그 파일에 쓰고 있으면, 그 Pi는 옛 경로에 새 파일을 만든다. Pi는 항목을 쓸 때마다 경로로 파일을 연다(`appendFileSync`). 같은 파일을 둘이 쓰면 지금도 생기는 문제다.
+
+### 8.3 Pickle을 지울 때
+
+지우는 쪽은 child가 깨어 있으면 child, 아니면 primary다.
+
+1. 대화 파일을 커서부터 끝까지 읽어 남은 항목을 Host에 보내고, 기록됐다는 답을 받는다. 터미널에서 이어 쓴 항목도 들어간다.
+2. Pickle의 마지막 상태를 기록에 남긴다. 제목, 작업 폴더, 프로젝트, 만든 시각, 보관한 시각, 지운 시각, 최종 답, 요약, 산출물 목록이다.
+3. Hub 통계가 사용량을 옮겨 둔다. Task 대화 파일을 지울 때 `preserveTaskUsage`로 하는 일과 같다(`application/hub-statistics-service.ts`).
+4. 대화 파일과 Pickle 폴더를 지운다. 되감기로 잘린 가지의 기록도 이때 지운다.
+
+- 1~3 가운데 하나라도 실패하면 지우지 않는다.
+- 지우는 대화 파일은 Picky가 만든 것뿐이다. 핸드오프로 고정한 Pickle이 가리키는 사용자 Pi의 파일은 지우지 않는다.
+- 30일 자동 삭제와 "모두 삭제"도 같은 순서를 따른다.
+- 남는 양: 2026-11-04 이 Mac의 Pickle 대화 1,265개(2.7GB, 2026-05부터 쌓임)에서 말(사용자 메시지, 답, 압축 요약)은 29MB로 1.1%였다. 도구 결과가 1.9GB로 69.4%였다(스크린샷 포함).
+- "기록까지 지우기"를 따로 둔다. Pickle 하나는 삭제 확인에서, 전체는 Hub에서 고른다. 기록을 얼마나 둘지는 10절 결정 15다.
+
+출시하는 커밋에서 함께 고칠 문구:
+
+| 위치 | 지금 | 바꿀 내용 |
+| --- | --- | --- |
+| `picky-day/src/content/docs/privacy.md`, `ko/privacy.md`의 "What stays on your Mac" | Pickle을 지우면 Picky의 파일은 지워지지만 Pi의 세션 파일(`~/.pi/agent/sessions`)은 남을 수 있다 | 대화 파일은 Picky 폴더에 있고 Pickle과 함께 지워진다. 말은 Mac의 대화 기록에 남고, 기록까지 지울 수 있다 |
+| `docs/user-manual.md`의 보관한 Pickle 영구 삭제 | 영구 삭제, 되돌릴 수 없음 | 말이 기록에 남는다는 것과 기록까지 지우는 길 |
+| 삭제 확인 문구(`hud.archivedList.confirmDeleteAllMessage`, `settings.pickle.archiveAutoDelete.note` 등) | "영구 삭제해요", "되돌릴 수 없어요" | 같은 내용. 문구는 `picky-ux-writing` 스킬로 정한다 |
+
+### 8.4 색인하는 것
+
+Pickle(제목, 최종 답), 대화 묶음(기록의 말, Pi 항목 ID), 압축 요약, Task(요약, 보고), 위임 결정, 규칙과 실행 기록, 이벤트와 스레드(신뢰 요약만), 보드 항목, 기억 항목, 산출물, 우편함 항목.
+
+### 8.5 만드는 방법
+
+- **말은 기록에서.** 기록 워커가 말을 넣을 때 같은 트랜잭션에서 FTS 색인에도 넣는다.
+- **다른 원본은 각자 보낸다.** primary는 Task와 기억 파일을 보낸다. 기억 파일은 Memory Layer 패키지가 직접 쓰므로 primary가 수정 시각을 보고 바뀐 파일만 다시 읽는다. 규칙, 실행 기록, 이벤트, 보드는 Host가 스스로 넣는다.
+- **처음 채우기.** 이미 있는 대화 파일(8.2의 표)과 Task는 primary가 조용할 때 조금씩 기록과 색인으로 가져온다. dreaming과 같은 조건(모든 대화가 30분 쉬었고 실행 중인 Pickle이 없음)을 쓴다.
 - **모델을 부르지 않는다.** 이미 있는 요약(압축 요약, 최종 답, Task 보고, dreaming이 보관한 Pickle을 요약한 결과)을 쓰고, 없으면 앞부분을 잘라 쓴다.
-- **비밀값을 가린다.** 색인에 넣기 전에 dreaming의 `redactSecrets`(`features/memory-dreaming/principles.ts`)를 거친다.
-- Host는 받은 것을 색인 워커 스레드에서 `recall.db`에 쓴다(4.3).
+- **비밀값을 가린다.** 말(8.1)과 마찬가지로 다른 원본의 요약도 넣기 전에 `redactSecrets`를 거친다.
+- Host는 받은 것을 기록 워커 스레드에서 `history.db`에 쓴다(4.3).
 
-### 8.3 링크
+### 8.6 링크
 
 | 관계 | 예 |
 | --- | --- |
@@ -537,33 +608,50 @@ Pickle(제목, 최종 답), 대화 묶음(사용자 메시지와 답의 앞부�
 
 `derived_from`은 이렇게 만든다. `memory_remember`가 성공하면 그 세션을 가진 데몬이 도구 인자(범위, 주제, 제목)와 Pi 항목 ID를 Host에 보내고, 색인이 그 기억 항목과 대화 묶음을 잇는다.
 
-### 8.4 도구
+### 8.7 대화 찾기와 SQL
 
-`recall` 하나로 세 가지를 한다.
+`recall`이 대화를 찾는 전용 도구다. 하나로 세 가지를 한다.
 
 | 호출 | 돌려주는 것 | 크기 |
 | --- | --- | --- |
 | `recall({ query, kinds?, scope?, since?, until? })` | 최대 8건. ID, 종류, 제목, 요약, 시각, 이웃 링크 최대 3개, 신뢰 표시 | 약 2.5KB |
 | `recall({ id })` | 그 객체의 요약, 이웃 링크 전부(페이지 단위), 본문 앞부분과 이어 읽을 `ref` | 약 3KB |
-| `recall({ ref, offset })` | 원본 본문 한 페이지 | 2,000자(`task_context`와 같은 값) |
+| `recall({ ref, offset })` | 본문 한 페이지 | 2,000자(`task_context`와 같은 값) |
 
 - 메인의 `conversation_history`는 `recall`로 바꾼다(10절 결정 7). 메인 런타임 계약과 vcc 압축 프롬프트의 안내 문장도 함께 고친다.
 - Pickle에도 `recall`을 붙인다. 지금 Pickle에는 다른 세션을 볼 도구가 없다.
 - Task worker는 `task_context`를 그대로 쓰고, `recall`은 자기 프로젝트 범위로 읽기만 한다.
-- 본문 페이지는 원본을 가진 쪽이 읽는다. Pi 대화 파일은 요청한 데몬이 직접 읽고, `picky.db`에 있는 것은 Host가 준다. `ref`는 권한 경계가 아니다. 에이전트는 읽기 도구로 파일을 직접 열 수 있다.
+- 말은 Host가 기록에서 준다. 살아 있는 세션의 도구 결과처럼 대화 파일에만 있는 것은 요청한 데몬이 그 파일을 직접 읽는다. 지운 Pickle에는 말만 남아 있다. `ref`는 권한 경계가 아니다. 에이전트는 읽기 도구로 파일을 직접 열 수 있다.
+- 메인이 Pickle의 대화 본문을 읽는 것은 사용자가 그 일을 물었을 때다([수퍼하네스 계획](./super-harness-plan.md) 7.4). `recall`과 SQL 도구의 설명에 이 규칙을 둔다.
 
-### 8.5 경계마다 ID
+**SQL.** 메인은 `history_sql` 도구로 기록에 읽기 전용 SELECT 한 문장을 보낸다. 사용자는 같은 일을 CLI `picky history-sql`로 한다. 정해 둔 뷰만 읽는다. `sessions`, `messages`, `tool_calls`, `compactions`, `tasks`, `runs`, `rules`, `events`, `board`, `artifacts`다. 뷰 이름과 열은 계약이다. 바꾸면 `contracts/history/`의 픽스처를 함께 고친다.
+
+강제하는 방법은 2026-11-04 번들 Node 24.22.2(SQLite 3.53.4)에서 확인했다.
+
+| 장치 | 확인한 것 |
+| --- | --- |
+| 읽기 전용 연결(`new DatabaseSync(path, { readOnly: true })`) | INSERT가 "attempt to write a readonly database"로 막혔다 |
+| 권한 콜백(`setAuthorizer`)으로 SELECT, 허용한 함수, 허용한 뷰의 읽기만 받는다 | 원본 테이블, 서브쿼리로 원본에 닿기, `sqlite_master`, ATTACH, 재귀 CTE가 모두 막혔다. 뷰를 거친 읽기에는 콜백이 그 뷰 이름을 넘겨 준다 |
+| 범위는 뷰 정의 안의 `in_scope()` 함수로 건다. Host가 연결마다 부른 쪽의 범위로 이 함수를 등록한다 | 범위 밖 프로젝트의 행이 뷰에서 빠졌다. 함수를 등록하지 않은 연결에서는 "no such function: in_scope"로 뷰가 열리지 않았다 |
+| FTS는 내부 테이블(`*_config`, `*_data` 등)과 FTS5가 안에서 쓰는 PRAGMA 둘(`data_version`, `page_size`)을 허용해야 돈다 | `MATCH`가 돌고, 본문은 범위가 걸린 뷰를 거쳐서만 나왔다. 원본 테이블을 읽는 FTS 열은 막혔다. 다만 범위 밖 행의 번호(rowid)는 `MATCH` 결과에 보였다 |
+| 시간 제한. 쿼리는 Host가 띄운 별도 프로세스에서 돌리고, 시간이 넘으면 그 프로세스를 끝내고 새로 띄운다 | `node:sqlite`에는 도는 쿼리를 끊는 API가 없다. 워커 스레드는 종료를 요청해도 쿼리가 끝날 때까지 3.3초를 기다렸다. 별도 프로세스는 강제 종료 뒤 2ms 안에 끝났다 |
+
+- 처음 값은 시간 2초, 결과 200행, 16KB, 칸마다 500자다.
+- 결과에는 신뢰 표시 열(`trust`)이 함께 나온다. 외부 이벤트로 시작한 실행의 말은 데이터로 다루라는 안내를 도구 설명에 둔다.
+- 메인부터 연다(10절 결정 16). Pickle은 `recall` 사용 기록을 본 뒤 정하고, 연다면 FTS 테이블은 빼고 전문 검색은 `recall`로 한다. 범위 밖 행의 번호가 보이기 때문이다. Task worker에는 열지 않는다.
+
+### 8.8 경계마다 ID
 
 - Pickle 완료가 메인에 갈 때 Pickle ID와 산출물 ID를 더한다. 지금은 제목, 상태, 최종 답 전문, 산출물 목록만 간다. 전문을 요약과 ID로 줄일지는 단계 C의 측정 뒤 정한다.
 - 규칙 실행, 이벤트 넘기기, 인계 항목도 같은 형식으로 보낸다.
 - 기억 인덱스 줄(`- [scope/tier] topic/title`)에 `mem-` ID를 붙이는 일은 Memory Layer가 외부 패키지인 동안 할 수 없다. 기획서 B 단계 3에서 기억을 내장할 때 한다(10절 결정 11).
 
-### 8.6 범위와 순위
+### 8.9 범위와 순위
 
 - 범위로 먼저 거르고 그다음에 순위를 매긴다(기획서 B §7.6). 범위는 7.2절과 같다.
 - FTS 점수가 높을수록, 최근일수록, 같은 프로젝트일수록, 지금 세션에서 링크로 가까울수록 앞에 둔다. 점수가 같으면 정리된 지식인 기억 항목을 앞에 둔다.
 
-### 8.7 한국어 검색
+### 8.10 한국어 검색
 
 번들 Node 24.22.2의 SQLite 3.53.4에서 메모리 DB로 확인했다. 문서는 "배포 실패 원인은 CI가 깨졌기 때문이다"와 "배포가 끝났다" 두 개다.
 
@@ -577,34 +665,33 @@ Pickle(제목, 최종 답), 대화 묶음(사용자 메시지와 답의 앞부�
 
 한국어 낱말은 두 글자가 많고 뒤에 조사가 붙는다. 기본은 `unicode61`로 하고 질의의 낱말마다 접두어 검색을 붙인다. 코드 식별자처럼 낱말 중간을 찾는 경우를 위해 `trigram` 색인을 함께 둘지는 단계 C의 평가 질문으로 정한다.
 
-### 8.8 장기 기억에 닿는 길
+### 8.11 장기 기억에 닿는 길
 
 Memory Layer는 지금처럼 매 턴 제목 인덱스를 보여 주고 `memory_recall`로 본문을 준다. Recall이 더하는 것은 두 가지다.
 
 1. 기억과 기록을 함께 찾는다. "지난번 pre-push가 왜 막혔지?"를 물으면 기억 항목(규칙)과 그 일을 겪은 대화(근거)가 같이 나온다.
-2. 기억에서 근거로 따라간다. 기억 항목에서 `derived_from`으로 그 기억을 남긴 대화 묶음에 가고, `ref`로 그때의 원문을 읽는다. "이 규칙은 왜 생겼나"에 답할 수 있다.
+2. 기억에서 근거로 따라간다. 기억 항목에서 `derived_from`으로 그 기억을 남긴 대화 묶음에 가서 그때 주고받은 말을 읽는다. Pickle을 지워도 말은 기록에 남으므로 이 길이 끊기지 않는다. "이 규칙은 왜 생겼나"에 답할 수 있다.
 
-### 8.9 삭제
+### 8.12 색인 지우기
 
-- 원본을 지우면 색인 행과 링크도 지운다. Pickle, Task, 규칙, 보드 항목의 삭제가 색인 워커에 알린다.
+- 원본 객체(Task, 규칙, 보드 항목)를 지우면 그 색인 행과 링크도 지운다.
+- Pickle을 지우면 대화 파일은 지우고 기록과 색인은 남긴다(8.3). "기록까지 지우기"를 고르면 그 Pickle의 기록, 색인 행, 링크를 지운다.
 - 기억 항목을 지우면 다음에 파일을 다시 읽을 때 색인에서 빠진다.
-- Pickle을 지워도 Pi 대화 파일이 남는 지금의 동작(2.2)은 Recall과 맞지 않는다. 색인에서는 빠지지만 파일은 디스크에 남는다. 10절 결정 8.
-- 2026-11-04 이 Mac에서 쟀다. Picky 세션 기록이 가리키는 대화 파일은 336개였고, 어느 기록도 가리키지 않는 Pickle 대화 파일이 982개(약 2.1GB) 있었다. 첫 사용자 메시지가 `# Picky Pickle task`로 시작하는 파일을 Pickle 대화로 셌다. 대부분은 지우거나 30일 자동 삭제된 Pickle이 남긴 것으로 보이고, 같은 Pickle의 옛 사본이 섞였을 수 있다.
 
 ## 9. 단계
 
 | 단계 | 산출물 | 다음으로 갈 증거 | 관계 |
 | --- | --- | --- | --- |
 | 0 측정 | 지금 수치: 기억 항목 수(범위·단계별, 내용은 열지 않음), Cron job과 예약 메시지의 수와 종류, `conversation_history` 호출 수 | 수치가 기록된다 | 수퍼하네스 단계 0 |
-| A 기반 | Host 시계와 기존 기능의 이동, 가드 셋, 객체 ID 규칙, `recall.db`와 색인 워커 | 알람, 우편함, dreaming, GitHub 테스트가 그대로 통과한다. Host 중계 지연 p99가 이전과 같다(`docs/perf-profiling.md` 방식) | |
+| A 기반 | Host 시계와 기존 기능의 이동, 4.4의 가드, 객체 ID 규칙, `history.db`와 기록 워커 | 알람, 우편함, dreaming, GitHub 테스트가 그대로 통과한다. Host 중계 지연 p99가 이전과 같다(`docs/perf-profiling.md` 방식) | |
 | A2 Host 분리 | 4.5의 LaunchAgent Host(기본 켜짐), 앱의 재연결과 버전 교체, Host가 만드는 PATH, Host가 띄우는 원격 게이트웨이, Host가 쥐는 잠자기 방지, 끄는 길 | 앱을 끝내도 Host와 실행 중인 Pickle이 남고 다시 뜬 앱이 붙는다. 앱 업데이트 시나리오에서 실행 중인 일이 끝난 뒤 Host가 바뀐다. launchd가 띄운 Host에서 Pickle의 파일 접근 권한을 실제 Mac으로 확인한다 | 수퍼하네스 결정 4 |
 | B 일정 엔진 | 규칙과 실행 기록 표, Cron과 예약 메시지 포트, `cron`·`delay` 도구, `schedules` 프로토콜, Hub 캘린더 통합, 이전 | 원본에서 녹화한 픽스처를 포트가 통과한다. 실제 Host 하네스에서 네 대상(Pickle, 메인, Task, 예약 메시지)의 가짜 시계 시나리오가 통과한다. 임시 HOME에서 이전 시나리오가 통과한다 | 기획서 B 단계 2(Routine)의 바탕. 단계 3의 내장 Cron을 앞당긴다(10절 결정 1) |
-| C Recall | 색인 만들기와 처음 채우기, `recall` 도구, 완료 알림의 ID, 기억 연결 | 과거 작업에서 답을 아는 평가 질문 30개로 상위 5건 적중률과 호출당 토큰을 잰다. 기준은 재기 전에 숫자로 정한다 | 수퍼하네스 C4 |
+| C 대화 기록과 Recall | 데몬에서 Host로 가는 기록, 새 대화 파일 위치, Pickle 삭제 순서, 이미 있는 파일 가져오기와 정리, 색인, `recall` 도구, 메인의 SQL 도구와 `picky history-sql`, 완료 알림의 ID, 기억 연결 | 임시 HOME의 실제 Host 하네스에서 Pickle을 만들고, 대화하고, 지운 뒤 `~/.pi/agent/sessions/`에 파일이 없고 기록에서 그 Pickle의 말과 최종 답을 찾는다. child가 턴 중에 죽은 뒤 다시 시작하면 빠진 항목이 채워진다. SQL 도구는 허용한 뷰 밖의 읽기, 쓰기, ATTACH, 재귀 CTE를 거부하고 시간이 넘으면 끊긴다. 과거 작업에서 답을 아는 평가 질문 30개로 상위 5건 적중률과 호출당 토큰을 잰다. 기준은 재기 전에 숫자로 정한다 | 수퍼하네스 C4 |
 | D 작업 보드 | `board` 도구, 클레임(폴더, 빌드 캐시), 인계 항목, 턴 입력 요약, dreaming 연결 | 두 Pickle이 같은 저장소에서 일하는 시나리오에서 겹침을 알린다. 요약을 붙인 뒤에도 메인의 캐시 적중률이 떨어지지 않는다 | 수퍼하네스 C10 |
 | E 트리거 평면 | 이벤트 봉투와 픽스처, 어댑터 인터페이스, `picky` 내부 어댑터, GitHub 이동, 규칙 화면, `trigger` 도구와 CLI | GitHub 테스트와 픽스처가 그대로 통과한다. `observe` 규칙의 기록에서 "했을 일"이 보인다 | 수퍼하네스 C3 |
 | F 외부 어댑터 | GitHub 넓힘, 일정, 메일 초안, 파일 변경 | 기획서 B F10의 재개 조건 | |
 
-A가 끝나면 A2, B, C, D는 나란히 갈 수 있다. B의 이전(5.7)만은 A2를 기다린다. E는 B의 규칙·실행 모델과 C의 색인을 쓴다. 모든 단계는 실행 중인 Picky 앱을 다시 시작하지 않고, 임의 포트와 임시 지원 폴더로 띄운 Host에서 검증한다.
+A가 끝나면 A2, B, C, D는 나란히 갈 수 있다. B의 이전(5.7)만은 A2를 기다리고, C에서 이미 있는 대화 파일을 옮기거나 지우는 일은 B의 이전 뒤에 한다(8.2). E는 B의 규칙·실행 모델과 C의 색인을 쓴다. 모든 단계는 실행 중인 Picky 앱을 다시 시작하지 않고, 임의 포트와 임시 지원 폴더로 띄운 Host에서 검증한다.
 
 ## 10. 결정할 것
 
@@ -616,23 +703,28 @@ A가 끝나면 A2, B, C, D는 나란히 갈 수 있다. B의 이전(5.7)만은 A
 | 4 | 이전 방식 | 사용자 확인 뒤 한 번. 원본 파일은 건드리지 않고 Picky가 설치한 LaunchAgent는 내린다. Picky 밖 Pi 세션의 job은 옮기지 않는다 | 5.7 |
 | 5 | 에이전트가 만든 외부 이벤트 규칙의 기본 모드 | `observe`. 사용자가 같은 턴에 켜라고 했을 때만 `auto` | 6.4 |
 | 6 | 보드와 기억을 나누고, 보드에서 기억으로 올리는 길 | 나눈다. 올리기는 사람이 하거나 dreaming이 제안한다 | 7.6 |
-| 7 | `conversation_history`를 `recall`로 바꿀지 | 바꾼다 | 8.4 |
-| 8 | Pickle을 지울 때 Pi 대화 파일도 지울지 | 지운다. Pickle이 만든 대화다. 다만 파일이 사용자 Pi와 같은 폴더(`~/.pi/agent/sessions/`)에 있으므로, Picky가 마지막으로 기록한 뒤 다른 프로그램이 이어 쓴 파일은 남긴다 | 8.9 |
-| 9 | 한국어 토크나이저 | `unicode61`과 접두어 검색으로 시작하고 단계 C 평가로 정한다 | 8.7 |
+| 7 | `conversation_history`를 `recall`로 바꿀지 | 바꾼다 | 8.7 |
+| 8 | Pickle을 지울 때 Pi 대화 파일도 지울지 | **정함(2026-11-04, 사용자).** 지운다. 그 전에 기록을 마지막 항목까지 맞추고, 말(사용자 메시지, 답, 압축 요약), 최종 답, 요약, 도구 이름, 산출물 목록은 `history.db`에 남긴다. 대화 파일은 Picky 폴더에 두고 `~/.pi`에는 세션을 두지 않는다. "기록까지 지우기"를 따로 둔다 | 8.1~8.3 |
+| 9 | 한국어 토크나이저 | `unicode61`과 접두어 검색으로 시작하고 단계 C 평가로 정한다 | 8.10 |
 | 10 | Pickle과 Task의 완료 이벤트를 규칙의 `on`에 쓸지(Pickle이 끝나면 다른 Pickle이 시작) | 보류한다. 기록과 메인 요약에만 쓴다. 기획서 B F04·F05의 재개 조건을 따른다 | 6.2 |
-| 11 | Memory Layer 내재화 시점 | 기획서 B 단계 3 그대로. 그때까지는 색인이 ID를 붙인다 | 4.1, 8.5 |
+| 11 | Memory Layer 내재화 시점 | 기획서 B 단계 3 그대로. 그때까지는 색인이 ID를 붙인다 | 4.1, 8.8 |
 | 12 | 화면 이름 | `picky-ux-writing` 스킬로 정한다 | 6.7 |
 | 13 | Host를 앱과 따로 켜 두는 모드의 기본값과 끄는 길 | **정함(2026-11-04, 사용자).** 기본 켜짐. 로그인할 때도 시작한다. 끄는 길은 Hub 스위치, 백그라운드까지 끄는 종료, macOS 로그인 항목 셋이다. 메모리 비용은 A2에서 잰다 | 4.5 |
+| 14 | 지운 Pickle이 남긴 대화 파일(1,110개, 2.3GB)과 지난 메인 대화(207개, 714MB)를 정리할지 | 말을 기록으로 가져온 뒤 사용자 확인을 받아 지운다. 서브에이전트 폴더와 Picky 표식이 없는 파일은 건드리지 않는다. Cron 이전 뒤에 한다 | 8.2 |
+| 15 | 대화 기록을 얼마나 둘지 | 기본은 계속 둔다. 2026-05부터 쌓인 Pickle 대화 1,265개의 말이 29MB였다. Hub에 보존 기간과 기록 지우기를 둔다 | 8.3 |
+| 16 | SQL 도구를 누가 쓸지 | **정함(2026-11-04, 사용자).** 메인부터 연다. Pickle은 `recall` 사용 기록을 본 뒤 정하고, 연다면 FTS는 뺀다. Task worker에는 열지 않는다 | 8.7 |
 
 ## 11. 하지 않는 것
 
 - 기록이나 색인을 Picky 서버로 보내기.
-- 사용자용 전역 검색 화면. 기획서 B F19(보류)다. Recall은 에이전트의 도구다.
+- 사용자용 전역 검색 화면. 기획서 B F19(보류)다. Recall은 에이전트의 도구이고, 사람은 CLI(`picky history-sql`)로 기록을 읽는다.
+- Pi가 SQLite에 직접 쓰도록 SDK 내부를 고치기(8.1).
 - 모든 이벤트를 모델이 판단하는 상시 감시.
 - Room과 봇 사이 인계(기획서 B F04·F05).
 - 단계 3 전에 Memory Layer 파일 형식을 바꾸기.
 - 중계 서버 전에 웹훅을 받기.
 - 원본 Cron 패키지와 Picky 포트를 함께 유지보수하기.
+- Pickle 카드 JSON(`sessions/<id>/<id>.json`)을 `history.db`로 옮기기. 2026-11-04 이 Mac에 336개(127MB, 가장 큰 것 11.8MB)가 있고, 바뀔 때마다 파일 전체를 다시 쓴다. 옮길 만하지만 Pickle마다 child가 자기 파일을 쓰는 구조를 바꾸는 일이라 따로 다룬다.
 
 ## 부록 A. 지킬 Cron 동작
 
@@ -667,7 +759,12 @@ A가 끝나면 A2, B, C, D는 나란히 갈 수 있다. B의 이전(5.7)만은 A
 | Swift `PickyCronJobReader.swift`, `PickyCronSessionScheduleStore.swift`, `PickyCronJobRecovery.swift`(합계 736줄) | `schedules` 프로토콜 클라이언트로 바꾼다 | B |
 | `features/alarms/alarm-service.ts`, `host/inbox-service.ts`, `features/memory-dreaming/dreaming-service.ts`, `host/github/follow-service.ts`의 타이머 | Host 시계를 쓴다 | A |
 | `runtime/main-conversation-history-tool.ts` | `recall` 도구로 바꾼다 | C |
+| `runtime/pi-sdk-runtime.ts`의 `SessionManager.create(cwd)` | 세션 폴더를 넘긴다(Pickle은 자기 폴더, 메인은 `main-agent/transcripts/`) | C |
+| `session-store.ts`의 `deleteSession`, `application/archived-session-purge.ts` | 지우기 전에 기록을 맞추고 사용량을 옮긴다(8.3) | C |
+| `application/hub-statistics-service.ts` | Pickle 대화 파일을 지우기 전에 사용량을 기록한다(`preserveTaskUsage`와 같은 방식) | C |
+| `agentd/vendor/async-task-providers/packages/subagent/session.ts` | 서브에이전트 대화 파일을 부른 세션의 폴더에 쓴다. 로컬 수정은 `PROVENANCE.txt`에 남긴다 | C |
+| `features/memory-dreaming/archive-sources.ts`, `runtime/vcc/archive-summary.ts`, `application/pi-session-syncer.ts`, `application/pinned-session-source.ts` | 옮긴 대화 파일이나 기록을 읽는다 | C |
 | `prompt-builder.ts`의 Pickle 완료 프롬프트 | Pickle ID와 산출물 ID를 더한다 | C |
 | `host/github/` | `github` 어댑터와 스레드 고정 규칙으로 옮긴다 | E |
 | `agentd/src/parent-watchdog.ts`, `host/adoption.ts`, `Picky/PickyAgentDaemonLauncher.swift` | Host가 앱 종료로 끝나지 않고, 앱은 돌고 있는 Host에 붙는다 | A2 |
-| 새로 | `host/clock/`, `host/triggers/`, `host/board/`, `host/recall/`, `runtime/picky-{cron,delay,trigger,board,recall}-extension.ts`, `contracts/{schedule,triggers,board,recall}/` | A~E |
+| 새로 | `host/clock/`, `host/triggers/`, `host/board/`, `host/history/`(기록, 색인, SQL 실행 프로세스), `runtime/picky-{cron,delay,trigger,board,recall,history-sql}-extension.ts`, `contracts/{schedule,triggers,board,history}/` | A~E |

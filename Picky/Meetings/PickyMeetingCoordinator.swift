@@ -32,6 +32,10 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
     private let transcriber: any PickyMeetingTranscribing
     private let groqProgress: PickyGroqProgressStore
     private let log: (String) -> Void
+    private let now: () -> Date
+    /// How often the live lines are looked at while recording; a report goes out when two minutes have passed (`PickyMeetingLiveTextBatcher`).
+    private let liveTextCheckInterval: Duration
+    private var liveTextTask: Task<Void, Never>?
     private var captureQueue: Task<Void, Never>?
     private var transcriptionQueue: Task<Void, Never>?
     /// The transcription runs that are queued or running, so the Host can cancel one (a deleted meeting, a replaced run).
@@ -46,13 +50,17 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
         capture: any PickyMeetingCapturing,
         transcriber: any PickyMeetingTranscribing,
         groqProgress: PickyGroqProgressStore,
-        log: @escaping (String) -> Void = { _ in }
+        log: @escaping (String) -> Void = { _ in },
+        now: @escaping () -> Date = { Date() },
+        liveTextCheckInterval: Duration = .seconds(20)
     ) {
         self.store = store
         self.capture = capture
         self.transcriber = transcriber
         self.groqProgress = groqProgress
         self.log = log
+        self.now = now
+        self.liveTextCheckInterval = liveTextCheckInterval
         capture.onUnexpectedStop = { [weak self] error in self?.captureStoppedUnexpectedly(error) }
         store.worker = self
     }
@@ -129,6 +137,7 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
                 finished.remove(Self.key(id, request.generation))
                 try await capture.start(meetingID: id, folder: URL(fileURLWithPath: request.folder, isDirectory: true))
                 generations[id] = request.generation
+                startLiveTextReporting(meetingID: id, generation: request.generation)
                 try await report(id, request.generation, .started)
             case .pause:
                 try await capture.pause()
@@ -184,6 +193,7 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
     private func reportFinished(_ id: String, _ generation: Int, _ result: PickyMeetingCaptureResult) async throws {
         finished.insert(Self.key(id, generation))
         generations[id] = nil
+        stopLiveTextReporting(meetingID: id)
         try await store.reportCapture(
             id, generation: generation, state: .finished,
             files: Self.audioFiles(result), interrupted: result.interrupted,
@@ -197,11 +207,46 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
 
     private func reportFailure(_ id: String, _ generation: Int, _ error: Error) async {
         generations[id] = nil
+        stopLiveTextReporting(meetingID: id)
         do {
             try await store.reportCapture(id, generation: generation, state: .failed, error: Self.plainText(error))
         } catch {
             log("meeting failure report not sent meeting=\(id): \(error)")
         }
+    }
+
+    // MARK: - Live text for the Host's candidate finder
+
+    private var liveTextMeetingID: String?
+
+    /// While the meeting records, sends the Host the final live lines about every two minutes, when "회의 중 할 일 후보 찾기" is on.
+    /// The Host looks for promises in them; capture never waits for this, and a report that does not go out is only logged.
+    private func startLiveTextReporting(meetingID: String, generation: Int) {
+        liveTextTask?.cancel()
+        liveTextMeetingID = meetingID
+        var batcher = PickyMeetingLiveTextBatcher(startedAt: now())
+        let interval = liveTextCheckInterval
+        liveTextTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: interval)
+                guard !Task.isCancelled, let self, self.capture.activeMeetingID == meetingID else { return }
+                // Off: the lines stay unreported, so turning it on later starts from what is still on the card.
+                guard self.store.settings?.liveCandidates == true else { continue }
+                guard let lines = batcher.nextBatch(lines: self.capture.live.lines, now: self.now()) else { continue }
+                do {
+                    try await self.store.reportLiveText(meetingID, generation: generation, lines: lines)
+                } catch {
+                    self.log("meeting live text not sent meeting=\(meetingID): \(error)")
+                }
+            }
+        }
+    }
+
+    private func stopLiveTextReporting(meetingID: String) {
+        guard liveTextMeetingID == meetingID else { return }
+        liveTextTask?.cancel()
+        liveTextTask = nil
+        liveTextMeetingID = nil
     }
 
     // MARK: - Recovery

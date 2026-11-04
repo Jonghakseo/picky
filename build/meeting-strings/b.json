@@ -278,5 +278,200 @@
     "en": "Sent to Picky",
     "ko": "Picky에게 물어봤어요",
     "comment": "Shown in the card's ask field for a moment after a question was sent."
+  },
+  "hub.inbox.source.meeting": {
+    "en": "Meeting",
+    "ko": "회의",
+    "comment": "Inbox: source line of a post a meeting left (its summary), when the meeting is not known."
+  },
+  "hub.inbox.source.meeting.briefing": {
+    "en": "Meeting briefing",
+    "ko": "회의 브리핑",
+    "comment": "Inbox: source line of a meeting's briefing post without a start time."
+  },
+  "hub.inbox.source.meeting.briefing.time": {
+    "en": "Meeting briefing · %@",
+    "ko": "회의 브리핑 · %@",
+    "comment": "Inbox: source line of a briefing post. %@ is the meeting's start time of day."
+  },
+  "hub.inbox.source.meeting.duration": {
+    "en": "Meeting · %@",
+    "ko": "회의 · %@",
+    "comment": "Inbox: source line of a meeting summary post. %@ is how long the meeting was, e.g. 42 min."
+  },
+  "hub.inbox.open.meeting": {
+    "en": "Open meeting",
+    "ko": "회의 열기",
+    "comment": "Inbox button that opens the meeting a post came from in the meetings page."
+  },
+  "hub.inbox.meeting.actions.title": {
+    "en": "Action items (%lld)",
+    "ko": "할 일 %lld개",
+    "comment": "Inbox meeting summary: heading above the live action list. %lld: number of actions, none handled yet."
+  },
+  "hub.inbox.meeting.actions.titleHandled": {
+    "en": "Action items (%1$lld) · %2$lld handed off or done",
+    "ko": "할 일 %1$lld개 · %2$lld개 처리 중이거나 끝남",
+    "comment": "Inbox meeting summary: heading above the live action list. %1$lld: number of actions, %2$lld: how many are handed to Pickles or done."
+  },
+  "hub.inbox.meeting.actions.sameList": {
+    "en": "Same list as the meeting page",
+    "ko": "회의 페이지와 같은 목록이에요",
+    "comment": "Inbox meeting summary: note beside the action list heading."
+  },
+  "hub.inbox.meeting.autoRecord": {
+    "en": "Record when it starts",
+    "ko": "시작하면 바로 기록하기",
+    "comment": "Inbox briefing button: record the meeting by itself when it starts."
+  },
+  "hub.inbox.meeting.autoRecord.on": {
+    "en": "Recording when it starts",
+    "ko": "시작하면 바로 기록해요",
+    "comment": "Inbox briefing button once auto-record is on; pressing it turns auto-record off."
+  },
+  "meeting.dock.upcoming": {
+    "en": "Starts in %lld min",
+    "ko": "%lld분 뒤 시작",
+    "comment": "Dock meeting row: a planned meeting starts soon, no briefing. %lld: minutes."
+  },
+  "meeting.dock.upcoming.briefing": {
+    "en": "Starts in %lld min · Briefing ready",
+    "ko": "%lld분 뒤 시작 · 브리핑 있어요",
+    "comment": "Dock meeting row: a planned meeting starts soon and has a briefing. %lld: minutes."
+  },
+  "meeting.dock.upcoming.now": {
+    "en": "Starting now",
+    "ko": "곧 시작해요",
+    "comment": "Dock meeting row: a planned meeting is due, no briefing."
+  },
+  "meeting.dock.upcoming.now.briefing": {
+    "en": "Starting now · Briefing ready",
+    "ko": "곧 시작해요 · 브리핑 있어요",
+    "comment": "Dock meeting row: a planned meeting is due and has a briefing."
+  },
+  "meeting.dock.briefing": {
+    "en": "Briefing",
+    "ko": "브리핑",
+    "comment": "Dock meeting row button: open the meeting's briefing post."
+  },
+  "meeting.dock.startRecording": {
+    "en": "Record",
+    "ko": "기록 시작",
+    "comment": "Dock meeting row button: start recording this meeting or call."
+  },
+  "meeting.dock.detected.title": {
+    "en": "%@ call",
+    "ko": "%@ 통화",
+    "comment": "Dock meeting row title for a call Picky noticed. %@ is the app, e.g. Zoom."
+  },
+  "meeting.dock.detected": {
+    "en": "On a call · Record it?",
+    "ko": "통화 중이에요 · 기록할까요?",
+    "comment": "Dock meeting row line for a call Picky noticed."
+  },
+  "meeting.dock.detected.dismiss": {
+    "en": "No thanks",
+    "ko": "괜찮아요",
+    "comment": "Dock meeting row button: do not record this call."
+  },
+  "hub.meetings.briefing.scheduled": {
+    "en": "Briefing scheduled",
+    "ko": "브리핑 예정",
+    "comment": "Meetings page: a planned meeting's briefing is written and arrives in the mailbox later."
+  },
+  "hub.meetings.briefing.arrived": {
+    "en": "Briefing ready",
+    "ko": "브리핑 있어요",
+    "comment": "Meetings page: a planned meeting's briefing is in the mailbox."
+  },
+  "hub.meetings.briefing.open": {
+    "en": "Open in mailbox",
+    "ko": "우편함에서 보기",
+    "comment": "Meetings page link that opens the briefing post in the mailbox."
+  },
+  "hub.meetings.autoRecord": {
+    "en": "Record when it starts",
+    "ko": "시작하면 바로 기록하기",
+    "comment": "Meetings page switch on a planned meeting: record it by itself when it starts."
+  },
+  "hub.meetings.autoRecord.help": {
+    "en": "Starts recording on its own when the meeting begins",
+    "ko": "회의가 시작되면 저절로 기록을 시작해요",
+    "comment": "Tooltip of the auto-record switch on a planned meeting row."
+  },
+  "hub.meetings.autoRecord.stateOn": {
+    "en": "On",
+    "ko": "켜짐",
+    "comment": "Accessibility value of the auto-record switch."
+  },
+  "hub.meetings.autoRecord.stateOff": {
+    "en": "Off",
+    "ko": "꺼짐",
+    "comment": "Accessibility value of the auto-record switch."
+  },
+  "hub.meetings.startRecording": {
+    "en": "Start recording",
+    "ko": "기록 시작",
+    "comment": "Meetings page button on a planned meeting: start recording it now."
+  },
+  "settings.meetings.automation.card": {
+    "en": "Meeting helpers",
+    "ko": "회의 도우미",
+    "comment": "Settings card title under the meeting transcription card."
+  },
+  "settings.meetings.calendarSync": {
+    "en": "Import meetings from calendar",
+    "ko": "캘린더에서 회의 가져오기",
+    "comment": "Settings row title."
+  },
+  "settings.meetings.calendarSync.detail": {
+    "en": "Turns events on your connected Google Calendar into planned meetings.",
+    "ko": "연결한 Google 캘린더의 일정을 예정된 회의로 가져와요.",
+    "comment": "Settings row note."
+  },
+  "settings.meetings.briefings": {
+    "en": "Briefing before meetings",
+    "ko": "회의 전 브리핑",
+    "comment": "Settings row title."
+  },
+  "settings.meetings.briefings.detail": {
+    "en": "Before a meeting with attendees, puts earlier meetings and open actions into your mailbox.",
+    "ko": "참석자가 있는 회의 전에 지난 회의와 남은 할 일을 정리해서 우편함에 넣어요.",
+    "comment": "Settings row note."
+  },
+  "settings.meetings.briefingLead": {
+    "en": "Briefing arrives",
+    "ko": "브리핑 도착 시각",
+    "comment": "Settings row title: how long before the meeting."
+  },
+  "settings.meetings.briefingLead.detail": {
+    "en": "Also how early the dock shows the upcoming meeting.",
+    "ko": "독에 다가오는 회의가 보이는 시점이기도 해요.",
+    "comment": "Settings row note."
+  },
+  "settings.meetings.briefingLead.option": {
+    "en": "%lld min before",
+    "ko": "%lld분 전",
+    "comment": "Settings menu option: how many minutes before the meeting."
+  },
+  "settings.meetings.detectCalls": {
+    "en": "Detect calls",
+    "ko": "통화 감지",
+    "comment": "Settings row title."
+  },
+  "settings.meetings.detectCalls.detail": {
+    "en": "When a call app starts using the microphone, asks whether to record. It never records on its own.",
+    "ko": "통화 앱이 마이크를 쓰기 시작하면 기록할지 물어봐요. 묻기만 하고 저절로 기록하지는 않아요.",
+    "comment": "Settings row note."
+  },
+  "settings.meetings.liveCandidates": {
+    "en": "Find action candidates during meetings",
+    "ko": "회의 중 할 일 후보 찾기",
+    "comment": "Settings row title."
+  },
+  "settings.meetings.liveCandidates.detail": {
+    "en": "While recording, looks for promises in the conversation about every 2 minutes, using the meeting notes model.",
+    "ko": "기록하는 동안 약 2분마다 대화에서 약속을 찾아요. 회의 정리에 쓰는 모델을 써요.",
+    "comment": "Settings row note."
   }
 }

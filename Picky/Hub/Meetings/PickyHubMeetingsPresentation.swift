@@ -112,6 +112,29 @@ enum PickyHubMeetingsPresentation {
         return L10n.t("hub.meetings.row.actions.partial", counts.total, counts.total - counts.open)
     }
 
+    /// Where a planned meeting's briefing stands: none written, written and waiting for its time to arrive in the mailbox, or in
+    /// the mailbox already.
+    enum BriefingState: Equatable {
+        case none
+        case scheduled
+        case arrived
+
+        var labelKey: PickyL10nKey? {
+            switch self {
+            case .none: nil
+            case .scheduled: "hub.meetings.briefing.scheduled"
+            case .arrived: "hub.meetings.briefing.arrived"
+            }
+        }
+    }
+
+    /// The meeting's briefing state from its post in the mailbox: `postState` is that post's state, nil when the Host names no post
+    /// or the post is not in the mailbox list (deleted).
+    static func briefingState(of meeting: PickyMeetingSummary, postState: PickyInboxItemState?) -> BriefingState {
+        guard meeting.status == .planned, meeting.briefingItemId != nil, let postState else { return .none }
+        return postState == .scheduled ? .scheduled : .arrived
+    }
+
     /// The row's second line, parts joined by a middle dot: "imported recording", the status or length, and the action progress.
     static func rowMeta(_ meeting: PickyMeetingSummary, now: Date = Date(), calendar: Calendar = .current, locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String {
         var parts: [String] = []

@@ -14,8 +14,25 @@
 
 import Foundation
 
-nonisolated enum PickyInboxSourceKind: String, Decodable, Equatable, Sendable {
+nonisolated enum PickyInboxSourceKind: Decodable, Equatable, Sendable {
     case main, task, pickle, cron, cli
+    /// The Host's meeting service: a meeting's summary or briefing. `PickyInboxSource.meetingId` names the meeting.
+    case meeting
+    /// A kind this app does not know (a newer Host). It must not fail the whole snapshot: the item is still shown, as a plain post.
+    case unknown
+
+    init(from decoder: Decoder) throws {
+        let value = try decoder.singleValueContainer().decode(String.self)
+        switch value {
+        case "main": self = .main
+        case "task": self = .task
+        case "pickle": self = .pickle
+        case "cron": self = .cron
+        case "cli": self = .cli
+        case "meeting": self = .meeting
+        default: self = .unknown
+        }
+    }
 }
 
 /// `scheduled` has not arrived yet, `new` arrived and was not opened, `pending` was opened and is not handled, `done` is handled.
@@ -30,13 +47,16 @@ nonisolated struct PickyInboxSource: Decodable, Equatable, Sendable {
     let sessionId: String?
     let taskId: String?
     let cronJobId: String?
+    /// The meeting a `meeting` item opens.
+    let meetingId: String?
 
-    init(kind: PickyInboxSourceKind, label: String? = nil, sessionId: String? = nil, taskId: String? = nil, cronJobId: String? = nil) {
+    init(kind: PickyInboxSourceKind, label: String? = nil, sessionId: String? = nil, taskId: String? = nil, cronJobId: String? = nil, meetingId: String? = nil) {
         self.kind = kind
         self.label = label
         self.sessionId = sessionId
         self.taskId = taskId
         self.cronJobId = cronJobId
+        self.meetingId = meetingId
     }
 }
 

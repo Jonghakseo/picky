@@ -225,6 +225,11 @@ final class PickyMeetingStore: ObservableObject {
         try await enqueue(.submitMeetingTranscript(meetingID, generation: generation, runId: runID, durationMs: durationMs, sentSeconds: sentSeconds, segments: segments)).value
     }
 
+    /// The final live lines since the last report, for the Host to look for promises in. Only the worker sends it, about every two minutes.
+    func reportLiveText(_ meetingID: String, generation: Int, lines: [PickyMeetingLiveTextLine]) async throws {
+        try await enqueue(.reportMeetingLiveText(meetingID, generation: generation, lines: lines)).value
+    }
+
     /// `retryAt`: Groq's share is used up; the Host shows the wait and asks again at that time.
     func failTranscript(_ meetingID: String, generation: Int, runID: String, error: String, retryAt: Date? = nil) async throws {
         try await enqueue(.failMeetingTranscript(meetingID, generation: generation, runId: runID, error: error, retryAt: retryAt)).value
@@ -422,19 +427,44 @@ final class PickyMeetingStore: ObservableObject {
     /// Changes the final transcription. The picker shows the choice at once; a refusal puts the old one back and sets
     /// `settingsChangeFailed`.
     func setTranscriber(_ transcriber: String) {
+        changeSettings(PickyMeetingSettingsChange(transcriber: transcriber))
+    }
+
+    /// Changes one or more meeting settings (calendar sync, briefings and their lead time, call detection, live candidates). Like
+    /// the transcriber, the switch shows the choice at once and a refusal puts the old values back.
+    func changeSettings(_ change: PickyMeetingSettingsChange) {
         let previous = settings
         settingsChangeFailed = false
-        settings = PickyMeetingSettings(transcriber: transcriber)
+        let next = change.applied(to: previous ?? PickyMeetingSettings(transcriber: change.transcriber ?? PickyMeetingTranscriber.apple))
+        settings = next
         Task { @MainActor [weak self] in
             do {
-                _ = try await self?.perform(.setMeetingSettings(transcriber: transcriber))
+                _ = try await self?.perform(.setMeetingSettings(change))
             } catch {
                 guard let self else { return }
                 self.environment.log("meeting settings not changed: \(error)")
                 self.settingsChangeFailed = true
-                if self.settings?.transcriber == transcriber { self.settings = previous }
+                if self.settings == next { self.settings = previous }
             }
         }
+    }
+
+    // MARK: - Calendar, briefings, auto-record
+
+    /// Reads the connected calendar now instead of waiting for the Host's next sync. Throws when the Host could not.
+    func syncCalendar() async throws {
+        _ = try await perform(.syncMeetingCalendar())
+    }
+
+    /// Writes (or rewrites) the briefing of a planned meeting. Without `deliverAt` it arrives the settings' lead time before the start.
+    func writeBriefing(_ meetingID: String, deliverAt: Date? = nil) async throws {
+        _ = try await perform(.writeMeetingBriefing(meetingID, deliverAt: deliverAt))
+    }
+
+    /// Records a planned meeting on its own when it starts. The Host refuses it for a meeting that is not planned.
+    @discardableResult
+    func setAutoRecord(_ meetingID: String, on: Bool) async throws -> PickyMeetingDetail {
+        try Self.requireMeeting(try await perform(.setMeetingAutoRecord(meetingID, on: on)))
     }
 
     // MARK: - Sending

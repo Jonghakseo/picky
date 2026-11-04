@@ -80,7 +80,7 @@ struct PickyMeetingHUDCardTests {
     @Test func theLiveCardShowsOnlyTheNewestLinesButCountsCandidatesAcrossAll() {
         let lines = (1...8).map { line($0, candidate: $0 == 1 || $0 == 7 ? "메일 보내기" : nil) }
         #expect(PickyMeetingCardPolicy.visibleLines(lines).map(\.id) == ["l4", "l5", "l6", "l7", "l8"])
-        #expect(PickyMeetingCardPolicy.candidateCount(lines) == 2)
+        #expect(PickyMeetingCardPolicy.candidateCount(PickyMeetingCardLive(lines: lines, isPaused: false, health: .listening, showsConsentNotice: false)) == 2)
         #expect(PickyMeetingCardPolicy.visibleLines(Array(lines.prefix(2))).count == 2)
     }
 

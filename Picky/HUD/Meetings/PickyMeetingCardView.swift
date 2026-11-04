@@ -143,7 +143,8 @@ struct PickyMeetingCardView: View {
                 .foregroundStyle(DS.Colors.textTertiary)
                 .padding(.top, 2) // design-token-exception: caption sits 2pt under the stack's 8pt spacing
             liveLines(live.lines)
-            controls(isPaused: live.isPaused, candidateCount: PickyMeetingCardPolicy.candidateCount(live.lines))
+            strayCandidates(live.strayCandidates)
+            controls(isPaused: live.isPaused, candidateCount: PickyMeetingCardPolicy.candidateCount(live))
         }
         .padding(DS.Spacing.space3 + 2)
     }
@@ -218,12 +219,22 @@ struct PickyMeetingCardView: View {
                             .pickyFont(size: 12.5)
                             .foregroundStyle(line.isFinal ? DS.Colors.textBody : DS.Colors.textTertiary)
                             .fixedSize(horizontal: false, vertical: true)
-                        if let candidate = line.actionCandidate { candidateChip(candidate) }
+                        ForEach(Array(line.actionCandidates.enumerated()), id: \.offset) { _, candidate in candidateChip(candidate) }
                     }
                     Spacer(minLength: 0)
                 }
                 .accessibilityElement(children: .combine)
             }
+        }
+    }
+
+    /// Promises whose line is no longer on the card: the chips, one under the other, so none is lost with the scrolling.
+    @ViewBuilder private func strayCandidates(_ titles: [String]) -> some View {
+        if !titles.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(Array(titles.enumerated()), id: \.offset) { _, title in candidateChip(title) }
+            }
+            .accessibilityElement(children: .contain)
         }
     }
 

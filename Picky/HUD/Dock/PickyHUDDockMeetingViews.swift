@@ -42,6 +42,11 @@ enum PickyHUDDockMeetingPhase: Equatable {
     case ready(actionCount: Int)
     /// The last step failed. `retry` is what the button does: write the notes again, or transcribe again.
     case failed(retry: PickyHUDDockMeetingRetry)
+    /// A planned meeting is about to start (or just did). `minutes` is how many whole minutes remain, 0 once it is due or past;
+    /// `hasBriefing` says its briefing post exists, so the row can open it.
+    case upcoming(minutes: Int, startsAt: Date, hasBriefing: Bool)
+    /// A call app started using the microphone while nothing records: asks whether to record it. `appName` is the app's name.
+    case detectedCall(appName: String)
 }
 
 /// What the dock's retry button of a failed meeting does.
@@ -66,6 +71,10 @@ struct PickyHUDDockMeetingPresentation {
     let onSwitch: () -> Void
     /// Failed: try the failed step again.
     let onRetry: () -> Void
+    /// Upcoming and detected call: start recording this meeting or call.
+    let onStart: () -> Void
+    /// Upcoming: open the briefing post in the mailbox.
+    let onBriefing: () -> Void
 
     init(
         meetingID: String,
@@ -76,7 +85,9 @@ struct PickyHUDDockMeetingPresentation {
         onDismiss: @escaping () -> Void = {},
         onContinue: @escaping () -> Void = {},
         onSwitch: @escaping () -> Void = {},
-        onRetry: @escaping () -> Void = {}
+        onRetry: @escaping () -> Void = {},
+        onStart: @escaping () -> Void = {},
+        onBriefing: @escaping () -> Void = {}
     ) {
         self.meetingID = meetingID
         self.title = title
@@ -87,6 +98,8 @@ struct PickyHUDDockMeetingPresentation {
         self.onContinue = onContinue
         self.onSwitch = onSwitch
         self.onRetry = onRetry
+        self.onStart = onStart
+        self.onBriefing = onBriefing
     }
 
     func perform(_ role: PickyHUDDockMeetingButtonRole) {
@@ -97,6 +110,8 @@ struct PickyHUDDockMeetingPresentation {
         case .continueRecording: onContinue()
         case .switchRecording: onSwitch()
         case .retry: onRetry()
+        case .start: onStart()
+        case .briefing: onBriefing()
         }
     }
 }
@@ -121,6 +136,8 @@ enum PickyHUDDockMeetingGlyphKind: Equatable {
     case waiting
     case ready
     case failed
+    case upcoming
+    case call
 }
 
 enum PickyHUDDockMeetingButtonRole: Equatable {
@@ -130,6 +147,8 @@ enum PickyHUDDockMeetingButtonRole: Equatable {
     case continueRecording
     case switchRecording
     case retry
+    case start
+    case briefing
 }
 
 struct PickyHUDDockMeetingButton: Equatable {
@@ -155,6 +174,10 @@ struct PickyHUDDockMeetingContent: Equatable {
     /// The recording timer, for rows too short to have a detail line (S and M).
     let compactTimer: String?
     let buttons: [PickyHUDDockMeetingButton]
+    /// Actions that have no room on the row but are still there: the context menu and VoiceOver list them after the buttons.
+    var extraActions: [PickyHUDDockMeetingButton] = []
+
+    var allActions: [PickyHUDDockMeetingButton] { buttons + extraActions }
 }
 
 enum PickyHUDDockMeetingPolicy {
@@ -220,6 +243,21 @@ enum PickyHUDDockMeetingPolicy {
                 tone: .warning, glyph: .failed, title: title,
                 detail: .text(PickyMeetingCopy(key)), compactTimer: nil,
                 buttons: [dismiss, button(.retry, retryKey, prominent: true)])
+        case .upcoming(let minutes, _, let hasBriefing):
+            let detail = Self.upcomingDetail(minutes: minutes, hasBriefing: hasBriefing)
+            let start = button(.start, "meeting.dock.startRecording", prominent: true)
+            // With a briefing the row offers it (the other button is the one that matters); closing the row has no room then.
+            return hasBriefing
+                ? PickyHUDDockMeetingContent(
+                    tone: .accent, glyph: .upcoming, title: title, detail: .text(detail), compactTimer: nil,
+                    buttons: [button(.briefing, "meeting.dock.briefing", prominent: false), start], extraActions: [dismiss])
+                : PickyHUDDockMeetingContent(
+                    tone: .accent, glyph: .upcoming, title: title, detail: .text(detail), compactTimer: nil, buttons: [dismiss, start])
+        case .detectedCall(let appName):
+            return PickyHUDDockMeetingContent(
+                tone: .accent, glyph: .call, title: PickyMeetingCopy("meeting.dock.detected.title", .string(appName)).text,
+                detail: .text(PickyMeetingCopy("meeting.dock.detected")), compactTimer: nil,
+                buttons: [button(.dismiss, "meeting.dock.detected.dismiss", prominent: false), button(.start, "meeting.dock.startRecording", prominent: true)])
         case .ready(let actionCount):
             let detail = actionCount > 0
                 ? PickyMeetingCopy("meeting.dock.ready", .count(actionCount))
@@ -228,6 +266,12 @@ enum PickyHUDDockMeetingPolicy {
                 tone: .success, glyph: .ready, title: title, detail: .text(detail), compactTimer: nil,
                 buttons: [dismiss, openProminent])
         }
+    }
+
+    /// "10분 뒤 시작 · 브리핑 있어요": how long until the meeting, and whether it has a briefing.
+    static func upcomingDetail(minutes: Int, hasBriefing: Bool) -> PickyMeetingCopy {
+        if minutes <= 0 { return PickyMeetingCopy(hasBriefing ? "meeting.dock.upcoming.now.briefing" : "meeting.dock.upcoming.now") }
+        return PickyMeetingCopy(hasBriefing ? "meeting.dock.upcoming.briefing" : "meeting.dock.upcoming", .count(minutes))
     }
 
     /// Live words as one line: runs of whitespace collapse, empty text is no text.
@@ -380,6 +424,8 @@ struct PickyHUDDockMeetingGlyph: View {
         case .waiting: "clock"
         case .ready: "checklist"
         case .failed: "exclamationmark.triangle.fill"
+        case .upcoming: "calendar"
+        case .call: "phone.fill"
         }
     }
 
@@ -528,6 +574,11 @@ struct PickyHUDDockMeetingRow: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(PickyHUDDockMeetingPolicy.accessibilityLabel(presentation))
         .modifier(PickyHUDDockMeetingAccessibilityActions(presentation: presentation, content: content))
+        .contextMenu {
+            ForEach(content.extraActions, id: \.role) { spec in
+                Button(spec.title.text) { presentation.perform(spec.role) }
+            }
+        }
     }
 
     /// S and M rows have one line, so the timer shares the title line there; L adds the detail line.
@@ -570,7 +621,7 @@ private struct PickyHUDDockMeetingAccessibilityActions: ViewModifier {
     let content: PickyHUDDockMeetingContent
 
     func body(content view: Content) -> some View {
-        content.buttons.reduce(AnyView(view)) { partial, spec in
+        content.allActions.reduce(AnyView(view)) { partial, spec in
             AnyView(partial.accessibilityAction(named: Text(verbatim: spec.title.text)) { presentation.perform(spec.role) })
         }
     }
@@ -595,6 +646,11 @@ struct PickyHUDDockMeetingCell: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(PickyHUDDockMeetingPolicy.accessibilityLabel(presentation))
         .modifier(PickyHUDDockMeetingAccessibilityActions(presentation: presentation, content: content))
+        .contextMenu {
+            ForEach(content.extraActions, id: \.role) { spec in
+                Button(spec.title.text) { presentation.perform(spec.role) }
+            }
+        }
     }
 }
 

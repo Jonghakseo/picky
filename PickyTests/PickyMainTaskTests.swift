@@ -192,6 +192,43 @@ struct PickyMainTaskProtocolTests {
         #expect(settings.pickleAgentModelPattern == "anthropic/claude-opus-5-5")
     }
 
+    /// Meeting notes follow the Task fast level while unset, so a bundle chosen before the setting
+    /// existed still shows as that bundle; applying a bundle writes the fast model explicitly.
+    @Test func bundleMatchTreatsAnEmptyMeetingNotesModelAsTheFastModel() throws {
+        var settings = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)
+        var olderChoices = try #require(PickyModelBundle.openAISubscription.choices)
+        olderChoices.meetingNotesModelPattern = ""
+        olderChoices.apply(to: &settings)
+        #expect(settings.meetingNotesModelPattern == "")
+        #expect(PickyModelChoices(settings).bundle == .openAISubscription)
+
+        PickyModelBundle.openAISubscription.choices!.apply(to: &settings)
+        #expect(settings.meetingNotesModelPattern == "openai-codex/gpt-6-luna")
+        #expect(PickyModelChoices(settings).bundle == .openAISubscription)
+
+        PickyModelBundle.claudeSubscription.choices!.apply(to: &settings)
+        #expect(settings.meetingNotesModelPattern == "anthropic/claude-haiku-5-5")
+
+        settings.meetingNotesModelPattern = "anthropic/claude-opus-5-5"
+        #expect(PickyModelChoices(settings).bundle == .custom)
+
+        var automatic = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)
+        automatic.meetingNotesModelPattern = "anthropic/claude-haiku-5-5"
+        #expect(PickyModelChoices(automatic).bundle == .custom)
+    }
+
+    @Test func meetingNotesModelSurvivesSavingAndTheDaemonMirror() throws {
+        var settings = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)
+        #expect(try JSONDecoder().decode(PickySettings.self, from: Data("{}".utf8)).meetingNotesModelPattern == "")
+        settings.meetingNotesModelPattern = " openai/gpt-x "
+        let decoded = try JSONDecoder().decode(PickySettings.self, from: JSONEncoder().encode(settings.normalizedPaths()))
+        #expect(decoded.meetingNotesModelPattern == "openai/gpt-x")
+        #expect(PickyCoreSettingsMapping.values(from: decoded)["meetingNotes.model"] == .string("openai/gpt-x"))
+        var received = PickySettings.defaults(appSupportRoot: FileManager.default.temporaryDirectory, seedDefaultWorkspace: false)
+        PickyCoreSettingsMapping.apply(["meetingNotes.model": .string("anthropic/claude-haiku-5-5")], to: &received)
+        #expect(received.meetingNotesModelPattern == "anthropic/claude-haiku-5-5")
+    }
+
     /// Settings from a version without Task models, or with a reasoning level
     /// this version does not know, still load instead of resetting everything.
     @Test func loadsOlderAndNewerTaskModelSettings() throws {

@@ -19,6 +19,7 @@ const appValues: CoreSettingsValues = {
   "mainAgent.taskModelPresets": {},
   "pickleAgent.defaultCwd": "/tmp/pickles",
   "memory.cleanupModel": "",
+  "meetingNotes.model": "",
 };
 
 let dir: string;

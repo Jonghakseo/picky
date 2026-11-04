@@ -42,6 +42,7 @@ enum PickyCoreSettingsMapping {
         case .mainAgentTaskModelPresets: taskModelPresetsValue(settings.taskModelPresets.normalized.wirePresets)
         case .pickleAgentDefaultCwd: .string(defaultCwd(settings))
         case .memoryCleanupModel: .string(settings.memoryCleanupModelPattern)
+        case .meetingNotesModel: .string(settings.meetingNotesModelPattern)
         }
     }
 
@@ -109,6 +110,7 @@ enum PickyCoreSettingsMapping {
             case (.pickleAgentDefaultCwd, .string(let path)):
                 settings.defaultCwd = path
             case (.memoryCleanupModel, .string(let pattern)): settings.memoryCleanupModelPattern = pattern
+            case (.meetingNotesModel, .string(let pattern)): settings.meetingNotesModelPattern = pattern
             default: continue
             }
         }

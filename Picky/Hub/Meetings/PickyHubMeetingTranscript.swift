@@ -54,6 +54,8 @@ struct PickyHubMeetingTranscriptView: View {
     /// The line a search result pointed at, scrolled to once the transcript is on screen.
     @State private var scrollTarget: Int?
     @State private var isRetranscribePresented = false
+    /// Lines the Host marked as unclear stay out of the list until the footer's toggle shows them.
+    @State private var showsUnclear = false
     /// Held, not observed: the player bar observes it, so the lines are not redrawn ten times a second while it plays.
     @State private var player = PickyMeetingPlayback()
     /// What the lines and the scrubber need of the player, lifted out of it so they change on load only, not on each tick.
@@ -63,6 +65,17 @@ struct PickyHubMeetingTranscriptView: View {
 
     private var shownRun: PickyMeetingTranscriptRun? {
         PickyHubMeetingsPresentation.shownRun(in: runs, picked: pickedRunID, visibleRunID: summary.visibleRunId)
+    }
+
+    /// The lines the list shows: the loaded ones, less the unclear ones while they are hidden.
+    private var listedSegments: [PickyMeetingSegment] {
+        guard case .loaded(let segments) = loadState else { return [] }
+        return PickyHubMeetingsPresentation.listedSegments(segments, showsUnclear: showsUnclear)
+    }
+
+    private var unclearCount: Int {
+        guard case .loaded(let segments) = loadState else { return 0 }
+        return PickyHubMeetingsPresentation.unclearLineCount(segments)
     }
 
     private var finishedRuns: [PickyMeetingTranscriptRun] { runs.filter { $0.state == .done } }
@@ -100,8 +113,8 @@ struct PickyHubMeetingTranscriptView: View {
                     .foregroundColor(PickyHubTheme.Colors.textPrimary)
                     .focused($isFindFocused)
                     .accessibilityLabel(Text(l10n: "hub.meetings.transcript.find"))
-                if case .loaded(let segments) = loadState, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Text(verbatim: L10n.t("hub.meetings.transcript.matches", PickyHubMeetingsPresentation.matchCount(segments, query: query)))
+                if case .loaded = loadState, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Text(verbatim: L10n.t("hub.meetings.transcript.matches", PickyHubMeetingsPresentation.matchCount(listedSegments, query: query)))
                         .pickyFont(size: PickyHubTheme.Typography.caption)
                         .monospacedDigit()
                 }
@@ -117,7 +130,7 @@ struct PickyHubMeetingTranscriptView: View {
 
     @ViewBuilder private var playerBar: some View {
         if !audioPaths.isEmpty {
-            let segments: [PickyMeetingSegment] = if case .loaded(let loaded) = loadState { loaded } else { [] }
+            let segments = listedSegments
             // Computed here, where a tick of the player does not redraw: only new lines, find words, or length change the marks.
             let marks = PickyHubMeetingsPresentation.hitMarks(segments, query: query, durationMs: playerDurationMs)
             PickyHubMeetingPlayerBar(player: player, marks: marks)
@@ -168,10 +181,11 @@ struct PickyHubMeetingTranscriptView: View {
             }
             Spacer(minLength: 0)
         case .loaded(let segments):
+            // A transcript that is only unclear lines is not an empty one: the footer's toggle still has them.
             if segments.isEmpty {
                 emptyText("hub.meetings.transcript.none")
             } else {
-                lines(segments)
+                lines(listedSegments)
             }
         }
     }
@@ -226,6 +240,7 @@ struct PickyHubMeetingTranscriptView: View {
                 HStack(spacing: 8) { shownLabel; runPicker; Spacer(minLength: 0) }
                 VStack(alignment: .leading, spacing: 4) { shownLabel; runPicker }
             }
+            unclearToggle
             HStack(spacing: PickyHubTheme.Spacing.related) {
                 if !isShowingVisibleRun, let shownRun {
                     PickyHubButton(
@@ -239,6 +254,18 @@ struct PickyHubMeetingTranscriptView: View {
                 if !summary.isTextOnly { retranscribeButton }
                 Spacer(minLength: 0)
             }
+        }
+    }
+
+    /// "알아듣기 어려운 줄 N개 보기": the lines the Host left out of the notes are hidden by default and shown dimmed on request.
+    @ViewBuilder private var unclearToggle: some View {
+        if unclearCount > 0 {
+            Button { showsUnclear.toggle() } label: {
+                Text(verbatim: PickyHubMeetingsPresentation.unclearToggleTitle(count: unclearCount, isShowing: showsUnclear))
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -326,7 +353,8 @@ struct PickyHubMeetingTranscriptView: View {
     private func resolveScrollTarget(in segments: [PickyMeetingSegment]) {
         guard let start = pendingFocusStart else { return }
         pendingFocusStart = nil
-        scrollTarget = segments.firstIndex { $0.startMs == start } ?? segments.lastIndex { $0.startMs <= start }
+        let listed = PickyHubMeetingsPresentation.listedSegments(segments, showsUnclear: showsUnclear)
+        scrollTarget = listed.firstIndex { $0.startMs == start } ?? listed.lastIndex { $0.startMs <= start }
     }
 }
 

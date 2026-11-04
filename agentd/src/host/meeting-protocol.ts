@@ -264,7 +264,7 @@ export const MeetingTranscriptionRequestedEventSchema = EventBaseSchema.extend({
   runId: z.string(),
   transcriber: MeetingTranscriberSchema,
   audio: z.array(MeetingAudioFileSchema),
-  /** Attendee names and the meeting title, for Groq's prompt (plan 3.2). */
+  /** Attendee names (and the user's own terms), for Groq's prompt (plan 3.2). Never the meeting title: Whisper echoes prompt text where speech is unclear. */
   vocabulary: z.array(z.string()).max(60),
   /** Keep the part of this run Groq already finished and transcribe the rest with Apple (`finishMeetingTranscriptWithApple`). */
   remainder: z.literal("apple").optional(),

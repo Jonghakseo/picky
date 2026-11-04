@@ -21,6 +21,7 @@ import {
   sharesAttendee,
   similarTitle,
 } from "./meeting-policy.js";
+import { flagUnclearSegments } from "./meeting-transcript-quality.js";
 import type { LiveCandidate, MeetingEventRecord, MeetingPatch, MeetingRecord, MeetingStore } from "./meeting-store.js";
 
 /** The mailbox as meetings use it: the summary and the briefing are posted, and a briefing that has not arrived can be moved or taken back. */
@@ -574,7 +575,7 @@ export class MeetingPlanner {
             meetingId,
             title: event?.title ?? record.title,
             attendees: (event?.attendees ?? []).map((attendee) => attendee.name),
-            recent: liveLinesText(lines),
+            recent: liveLinesText(this.readableLines(lines, event?.title ?? record.title, (event?.attendees ?? []).map((attendee) => attendee.name))),
             known: (record.liveCandidates ?? []).map((candidate) => candidate.title),
           };
         });
@@ -602,6 +603,13 @@ export class MeetingPlanner {
       // Whatever ended the loop, this state is finished; a state of a newer generation is not touched.
       if (this.live.get(meetingId) === state) this.live.delete(meetingId);
     }
+  }
+
+  /** The live lines without the ones the unclear-text policy marks (a prompt said back, a loop, a repeated scrap), so the finder reads speech. */
+  private readableLines(lines: readonly LiveLine[], title: string, attendeeNames: readonly string[]): LiveLine[] {
+    const segments = lines.map((line) => ({ startMs: line.atMs, endMs: line.atMs, ...(line.speaker ? { speaker: line.speaker } : {}), text: line.text }));
+    const flagged = flagUnclearSegments(segments, { vocabulary: attendeeNames, titles: [title] });
+    return flagged.filter((segment) => segment.suspect !== true).map((segment) => ({ atMs: segment.startMs, ...(segment.speaker ? { speaker: segment.speaker } : {}), text: segment.text }));
   }
 
   /** New candidates join the meeting's list, newest last, without repeating a title and at most twenty. Only until the notes are written. */

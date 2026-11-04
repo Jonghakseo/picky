@@ -680,6 +680,16 @@ describe("live candidates", () => {
     expect(finder.requests[1]!.known).toEqual(["가격표 보내기"]);
   });
 
+  it("does not show the finder a line that says the meeting's title back", async () => {
+    const { id, generation } = await recording();
+    finder.answers = [[]];
+
+    await asWorker("reportMeetingLiveText", { meetingId: id, generation, lines: lines("가격표를 보낼게요", "Partner call", "계약서는 제가 정리할게요") });
+    await expect.poll(() => finder.requests.length).toBe(1);
+
+    expect(finder.requests[0]!.recent).toBe("[01:00] them: 가격표를 보낼게요\n[03:00] them: 계약서는 제가 정리할게요");
+  });
+
   it("never holds the capture: the report is answered while the finder is still thinking, and a failure is dropped", async () => {
     const { id, generation } = await recording();
     finder.hold = true;

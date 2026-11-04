@@ -96,10 +96,13 @@ struct PickyHubNativeFocusTests {
                 .onAppear { probe.dialogAppeared = true }
             }
         )
+        // Wait for the dialog's own button to take focus, not just for the trigger
+        // to lose it: macOS 26 drops a request made during the insertion transition,
+        // which left the window itself as first responder (2026-11 local VM gate).
         let appeared = try await observe("dialog mounted", window: window, probe: probe) {
-            probe.dialogAppeared && !probe.triggerFocused
+            probe.dialogAppeared && !probe.triggerFocused && window.firstResponder is PickyHubHitButton
         }
-        try #require(appeared, "The production dialog must appear and move focus away from the trigger before Space")
+        try #require(appeared, "The production dialog must appear and focus one of its buttons before Space")
         window.contentView?.layoutSubtreeIfNeeded()
         try sendSpace(to: window)
         let dismissed = try await observe("dialog Cancel Space", window: window, probe: probe) {

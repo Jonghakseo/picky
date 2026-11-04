@@ -2,10 +2,16 @@ import type { MeetingNotesCompleter } from "./summary-service.js";
 
 /**
  * The mock runtime's answer (`PICKY_AGENTD_RUNTIME=mock`): deterministic, no model. Every transcript line of the form
- * `[mm:ss] speaker: ... action: <title>` becomes one `mine` action quoted from that line; the summary names the line count.
+ * `[mm:ss] speaker: ... action: <title>` becomes one `mine` action quoted from that line (or one live candidate); the summary names the line count.
+ * A briefing names the meeting title and the number of earlier meetings.
  */
 export const mockMeetingNotesCompleter: MeetingNotesCompleter = {
   async complete(input) {
+    if (input.tool?.name === "submit_meeting_briefing") {
+      const title = /^Meeting title: (.*)$/m.exec(input.prompt)?.[1] ?? "";
+      const past = (input.prompt.match(/^- .+ \(.+\)$/gm) ?? []).length;
+      return JSON.stringify({ body: `Mock briefing for ${title}: ${past} earlier meetings.` });
+    }
     const transcript = /<transcript>\n([\s\S]*)\n<\/transcript>/.exec(input.prompt)?.[1] ?? "";
     const lines = transcript.split("\n").filter((line) => line.trim() !== "");
     const actions = lines.flatMap((line) => {
@@ -14,6 +20,9 @@ export const mockMeetingNotesCompleter: MeetingNotesCompleter = {
       const quote = /^\[[^\]]*\]\s*(?:[^\s:]{1,20}:\s*)?(.*)$/.exec(line)?.[1] ?? match[2];
       return [{ title: (match[2] as string).trim(), kind: "mine", time: match[1], quote }];
     });
+    if (input.tool?.name === "submit_action_candidates") {
+      return JSON.stringify({ candidates: actions.map((action) => ({ time: action.time, title: action.title })) });
+    }
     return JSON.stringify({ suggestedTitle: null, summary: `Mock summary of ${lines.length} transcript lines.`, decisions: [], actions });
   },
 };

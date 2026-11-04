@@ -189,6 +189,12 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
       return { commandId: command.id, type: command.type, force: command.force ? 1 : 0 };
     case "summarizeMeetingTranscript":
       return { commandId: command.id, type: command.type, meetingId: command.meetingId, transcriptChars: command.transcript.length, attendees: command.attendees.length, keptActions: command.keptActions.length };
+    case "listMeetingCalendarEvents":
+      return { commandId: command.id, type: command.type, from: command.from, to: command.to };
+    case "writeMeetingBriefing":
+      return { commandId: command.id, type: command.type, meetingId: command.meetingId, attendees: command.attendees.length, pastMeetings: command.pastMeetings.length };
+    case "findMeetingActionCandidates":
+      return { commandId: command.id, type: command.type, meetingId: command.meetingId, recentChars: command.recent.length, known: command.known.length };
     case "listConnectors": return { commandId: command.id, type: command.type };
     case "connectConnector":
       return { commandId: command.id, type: command.type, connectorId: command.connectorId, services: command.googleServices?.join(",") };
@@ -321,7 +327,7 @@ export function eventLogFields(event: EventEnvelope): Record<string, string | nu
       return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, records: event.snapshot?.records.length, samples: event.snapshot?.usageSamples.length, errorChars: event.errorMessage?.length };
     case "usageLimitsResult":
       return { eventId: event.id, type: event.type, commandId: event.commandId, ok: event.ok ? 1 : 0, providers: event.snapshot?.providers.length, errorChars: event.errorMessage?.length ?? undefined };
-    case "meetingSummaryResult": return meetingNotesEventLogFields(event);
+    case "meetingSummaryResult": case "meetingCalendarEventsResult": case "meetingBriefingResult": case "meetingCandidatesResult": return meetingNotesEventLogFields(event);
     case "mainTasksUpdated": return { eventId: event.id, type: event.type, tasks: event.tasks.length, decisions: event.decisions.length };
     case "mainTaskModelPresets": return { eventId: event.id, type: event.type, commandId: event.commandId, automatic: event.automatic ? 1 : 0 };
     case "alarmsUpdated": case "alarmCommandResult": return { eventId: event.id, type: event.type, commandId: event.type === "alarmCommandResult" ? event.commandId : undefined, alarms: event.alarms.length };

@@ -5,6 +5,7 @@
  */
 import { Type, type Static, type TSchema } from "typebox";
 import type { PickyExtensionUiPresentation } from "../../protocol.js";
+import { conferenceUrl, cutText, plainDescription, type GoogleCalendarEvent } from "./google-calendar-events.js";
 import { extractGoogleFileId, limitText, type GoogleApi } from "./google-api.js";
 import type { GoogleService } from "./schema.js";
 
@@ -42,11 +43,7 @@ function defineGoogleTool<S extends TSchema>(spec: Omit<GoogleToolSpec, "paramet
   return spec;
 }
 
-interface CalendarEvent {
-  id?: string; summary?: string; location?: string; status?: string; htmlLink?: string;
-  start?: { dateTime?: string; date?: string }; end?: { dateTime?: string; date?: string };
-  attendees?: Array<{ email?: string }>;
-}
+type CalendarEvent = GoogleCalendarEvent;
 interface StructuralElement {
   paragraph?: { elements?: Array<{ textRun?: { content?: string } }> };
   table?: { tableRows?: Array<{ tableCells?: Array<{ content?: StructuralElement[] }> }> };
@@ -98,7 +95,11 @@ function eventTime(value: string, timeZone: string | undefined) {
 function summarizeEvent(event: CalendarEvent) {
   return {
     id: event.id, summary: event.summary, start: event.start?.dateTime ?? event.start?.date, end: event.end?.dateTime ?? event.end?.date,
-    location: event.location, status: event.status, attendees: event.attendees?.map((attendee) => attendee.email),
+    location: event.location, status: event.status,
+    attendees: event.attendees?.map((attendee) => ({ name: attendee.displayName, email: attendee.email, response: attendee.responseStatus })),
+    organizer: event.organizer?.displayName ?? event.organizer?.email,
+    description: event.description ? cutText(plainDescription(event.description), 1000) : undefined,
+    conferenceUrl: conferenceUrl(event),
     link: event.htmlLink,
   };
 }

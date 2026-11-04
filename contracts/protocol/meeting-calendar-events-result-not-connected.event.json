@@ -1,0 +1,10 @@
+{
+  "id": "event-meeting-calendar-events-result-not-connected",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-05T09:00:00.000Z",
+  "type": "meetingCalendarEventsResult",
+  "commandId": "cmd-list-meeting-calendar-events",
+  "ok": true,
+  "connected": false,
+  "events": []
+}

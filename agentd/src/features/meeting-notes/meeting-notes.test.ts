@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { describe, expect, it } from "vitest";
 import type { WebSocket } from "ws";
-import { MeetingSummaryResultSchema, type MeetingSummaryRequest } from "../../domain/meeting.js";
+import { MeetingSummaryResultSchema, type CalendarEvent, type MeetingSummaryRequest } from "../../domain/meeting.js";
 import type { EventPayload } from "../slice-contract.js";
 import { meetingNotesCommandHandlers, MEETING_NOTES_UNAVAILABLE } from "./handlers.js";
 import { mockMeetingNotesCompleter } from "./mock-completer.js";
@@ -197,5 +197,144 @@ describe("the mock runtime's notes", () => {
     const first = await service.summarize(request);
     expect(await service.summarize(request)).toEqual(first);
     expect(first.actions).toEqual([{ title: "send the deck", kind: "mine", evidenceMs: 130_000, quote: "action: send the deck" }]);
+  });
+});
+
+/** Runs a step 2 command through the slice's handler and returns what the asking socket was sent. */
+async function askStep2(service: MeetingNotesService | undefined, command: Record<string, unknown> & { type: string }, socket = new FakeSocket()): Promise<EventPayload[]> {
+  const sent: EventPayload[] = [];
+  const handlers = meetingNotesCommandHandlers({
+    socket: socket as unknown as WebSocket,
+    ...(service ? { meetingNotes: service } : {}),
+    send: (_socket, event) => { sent.push(event); },
+  }) as unknown as Record<string, (command: unknown) => Promise<void>>;
+  await handlers[command.type]!({ id: "cmd-2", protocolVersion: "2026-08-25", ...command });
+  return sent;
+}
+
+const BRIEFING = {
+  type: "writeMeetingBriefing", meetingId: "meeting-1", title: "가격 검토", start: "2026-11-06T10:00:00+09:00", attendees: ["Minji Kim", "Jonghak Seo"],
+  description: "Walk through the pricing sheet.",
+  pastMeetings: [{ title: "주간 싱크", date: "2026-10-30", summary: "가격표와 회의실.", openActions: ["민지가 금요일까지 가격표 공유"] }],
+};
+
+describe("listMeetingCalendarEvents", () => {
+  const event: CalendarEvent = { ref: "google:e1", title: "Sync", start: "2026-11-06T10:00:00+09:00", allDay: false, status: "confirmed", attendees: [] };
+
+  it("answers with the calendar's events and whether a calendar is connected", async () => {
+    const listEvents = async () => ({ connected: true, events: [event] });
+    const service = new MeetingNotesService({ completer: fixedCompleter("{}"), calendar: { listEvents } });
+    expect(await askStep2(service, { type: "listMeetingCalendarEvents", from: "2026-11-05T00:00:00.000Z", to: "2026-11-12T00:00:00.000Z" }))
+      .toEqual([{ type: "meetingCalendarEventsResult", commandId: "cmd-2", ok: true, connected: true, events: [event] }]);
+  });
+
+  it("answers connected: false, not an error, on a daemon that has no calendar connector", async () => {
+    const service = new MeetingNotesService({ completer: fixedCompleter("{}") });
+    expect(await askStep2(service, { type: "listMeetingCalendarEvents", from: "2026-11-05T00:00:00.000Z", to: "2026-11-12T00:00:00.000Z" }))
+      .toEqual([{ type: "meetingCalendarEventsResult", commandId: "cmd-2", ok: true, connected: false, events: [] }]);
+  });
+
+  it("answers ok: false with the reason when the calendar read fails, and says so on a daemon without the service", async () => {
+    const service = new MeetingNotesService({ completer: fixedCompleter("{}"), calendar: { listEvents: async () => { throw new Error("Google API error 500: boom"); } } });
+    const command = { type: "listMeetingCalendarEvents", from: "2026-11-05T00:00:00.000Z", to: "2026-11-12T00:00:00.000Z" };
+    expect(await askStep2(service, command)).toEqual([{ type: "meetingCalendarEventsResult", commandId: "cmd-2", ok: false, error: "Google API error 500: boom" }]);
+    expect(await askStep2(undefined, command)).toEqual([{ type: "meetingCalendarEventsResult", commandId: "cmd-2", ok: false, error: MEETING_NOTES_UNAVAILABLE }]);
+  });
+});
+
+describe("writeMeetingBriefing", () => {
+  it("answers with the model's briefing and gives it the people, the earlier meetings, and their open actions", async () => {
+    const seen: Array<{ prompt: string }> = [];
+    const [event] = await askStep2(new MeetingNotesService({ completer: fixedCompleter(JSON.stringify({ body: "  **누가·언제**\n민지와 금요일 10시.  " }), seen) }), BRIEFING);
+    expect(event).toEqual({ type: "meetingBriefingResult", commandId: "cmd-2", ok: true, result: { body: "**누가·언제**\n민지와 금요일 10시." } });
+    const prompt = seen[0]?.prompt ?? "";
+    expect(prompt).toContain("Meeting title: 가격 검토");
+    expect(prompt).toContain("- Minji Kim");
+    expect(prompt).toContain("주간 싱크 (2026-10-30)");
+    expect(prompt).toContain("- 민지가 금요일까지 가격표 공유");
+    expect(prompt).toContain("Walk through the pricing sheet.");
+  });
+
+  it("adds only the memories that name an attendee or the meeting, and still writes when memory cannot be read", async () => {
+    const seen: Array<{ prompt: string }> = [];
+    const entries = [
+      { memoryId: "a", scope: "user", projectId: null, topic: "people", title: "Minji", content: "Minji Kim prefers short pre-reads.", tier: "profile" },
+      { memoryId: "b", scope: "user", projectId: null, topic: "misc", title: "Tea", content: "Likes green tea.", tier: "note" },
+    ] as const;
+    await askStep2(new MeetingNotesService({ completer: fixedCompleter(JSON.stringify({ body: "ok" }), seen), memory: { list: async () => ({ entries: [...entries] }) } }), BRIEFING);
+    expect(seen[0]?.prompt).toContain("prefers short pre-reads");
+    expect(seen[0]?.prompt).not.toContain("green tea");
+
+    const [event] = await askStep2(new MeetingNotesService({ completer: fixedCompleter(JSON.stringify({ body: "ok" })), memory: { list: async () => { throw new Error("unreadable"); } } }), BRIEFING);
+    expect(event).toMatchObject({ ok: true, result: { body: "ok" } });
+  });
+
+  it.each([
+    ["prose instead of tool arguments", "Here is your briefing"],
+    ["an empty body", JSON.stringify({ body: "  " })],
+  ])("answers ok: false for %s", async (_name, reply) => {
+    const [event] = await askStep2(new MeetingNotesService({ completer: fixedCompleter(reply) }), BRIEFING);
+    expect(event).toMatchObject({ type: "meetingBriefingResult", commandId: "cmd-2", ok: false });
+    expect(event).not.toHaveProperty("result");
+  });
+
+  it("is deterministic with the mock runtime", async () => {
+    const service = new MeetingNotesService({ completer: mockMeetingNotesCompleter });
+    const [first] = await askStep2(service, BRIEFING);
+    expect(await askStep2(service, BRIEFING)).toEqual([first]);
+    expect(first).toMatchObject({ ok: true, result: { body: "Mock briefing for 가격 검토: 1 earlier meetings." } });
+  });
+});
+
+describe("findMeetingActionCandidates", () => {
+  const FIND = {
+    type: "findMeetingActionCandidates", meetingId: "meeting-1", title: "Weekly sync", attendees: ["Minji Kim"], known: ["Book the review room"],
+    recent: "[00:05] me: Hi.\n[00:12] them: I will send the pricing sheet by Friday.\n[75:03] them: Joon, please book the room.",
+  };
+
+  it("answers with candidates timed by their line, dropping repeats of what is known, made-up times, and anything past ten", async () => {
+    const reply = JSON.stringify({ candidates: [
+      { time: "00:12", title: "Minji sends the pricing sheet by Friday" },
+      { time: "[75:03]", title: "Joon books the room" },
+      { time: "00:12", title: "minji sends the  pricing sheet by friday" },
+      { time: "00:13", title: "A line that is not in the new lines" },
+      { time: "00:12", title: "Book the review room" },
+      { time: "00:12", title: "   " },
+    ] });
+    const [event] = await askStep2(new MeetingNotesService({ completer: fixedCompleter(reply) }), FIND);
+    expect(event).toEqual({ type: "meetingCandidatesResult", commandId: "cmd-2", ok: true, result: { candidates: [
+      { atMs: 12_000, title: "Minji sends the pricing sheet by Friday" },
+      { atMs: 4_503_000, title: "Joon books the room" },
+    ] } });
+
+    const many = JSON.stringify({ candidates: Array.from({ length: 14 }, (_, index) => ({ time: "00:12", title: `Task ${index}` })) });
+    const [capped] = await askStep2(new MeetingNotesService({ completer: fixedCompleter(many) }), FIND);
+    expect((capped as { result: { candidates: unknown[] } }).result.candidates).toHaveLength(10);
+  });
+
+  it("uses the cheap completer when one is given, with a short reply budget, and asks nothing when there are no new lines", async () => {
+    const main: Array<{ prompt: string }> = [];
+    const cheap: Array<{ prompt: string }> = [];
+    const budgets: Array<number | undefined> = [];
+    const service = new MeetingNotesService({
+      completer: fixedCompleter(JSON.stringify({ candidates: [] }), main),
+      candidateCompleter: { complete: async (input) => { cheap.push({ prompt: input.prompt }); budgets.push(input.maxTokens); return JSON.stringify({ candidates: [] }); } },
+    });
+    await askStep2(service, FIND);
+    expect(main).toEqual([]);
+    expect(cheap[0]?.prompt).toContain("- Book the review room");
+    expect(budgets[0]).toBeLessThanOrEqual(2000);
+    expect(await askStep2(service, { ...FIND, recent: "  " })).toEqual([{ type: "meetingCandidatesResult", commandId: "cmd-2", ok: true, result: { candidates: [] } }]);
+    expect(cheap).toHaveLength(1);
+  });
+
+  it("answers ok: false for a reply without a candidate list", async () => {
+    const [event] = await askStep2(new MeetingNotesService({ completer: fixedCompleter(JSON.stringify({ items: [] })) }), FIND);
+    expect(event).toMatchObject({ type: "meetingCandidatesResult", ok: false });
+  });
+
+  it("finds the action lines with the mock runtime", async () => {
+    const [event] = await askStep2(new MeetingNotesService({ completer: mockMeetingNotesCompleter }), { ...FIND, recent: "[02:10] them: action: send the deck" });
+    expect(event).toMatchObject({ ok: true, result: { candidates: [{ atMs: 130_000, title: "send the deck" }] } });
   });
 });

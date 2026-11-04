@@ -43,6 +43,8 @@ import { PiSubscriptionCredentials } from "./runtime/pi-subscription-credentials
 import { UsageLimitsService } from "./application/usage-limits-service.js";
 import { PiTextCompleter, type TextCompletionModelChoice } from "./runtime/pi-text-completer.js";
 import { MeetingNotesService } from "./features/meeting-notes/summary-service.js";
+import { CANDIDATE_MAX_TOKENS } from "./features/meeting-notes/candidates-prompt.js";
+import { createMeetingCalendarReader } from "./features/connectors/google-calendar-events.js";
 import { mockMeetingNotesCompleter } from "./features/meeting-notes/mock-completer.js";
 import { meetingNotesModel } from "./features/meeting-notes/model.js";
 import { HubStatisticsService } from "./application/hub-statistics-service.js";
@@ -389,17 +391,28 @@ function createMemoryDreaming(
  * Primary daemon only: the Host asks it to summarize meeting transcripts. The mock runtime answers deterministically without a model.
  * Like memory cleanup, it runs in memory and leaves no transcript, so its tokens go to the Hub's usage journal.
  */
-function createMeetingNotes(config: AgentdConfig, coreSettings: CoreSettingsStore | undefined, mainTasks: MainTaskBundle | undefined): MeetingNotesService | undefined {
+function createMeetingNotes(
+  config: AgentdConfig,
+  coreSettings: CoreSettingsStore | undefined,
+  mainTasks: MainTaskBundle | undefined,
+  connectors: ConnectorsAccess | undefined,
+  memory: MemoryFileStore,
+): MeetingNotesService | undefined {
   if (config.mode !== "primary") return undefined;
   const log = (event: string, fields?: Record<string, string | number | boolean>): void => logAgentd(event, fields);
   if (config.useMockRuntime) return new MeetingNotesService({ completer: mockMeetingNotesCompleter, log });
+  const completer = (maxTokensCap: number | "model") => new PiTextCompleter({
+    cwd: config.mainAgentCwd,
+    modelSelection: () => meetingNotesModel(coreSettings, mainTasks),
+    maxTokensCap,
+    onUsage: memoryCleanupUsageRecorder(memoryCleanupUsageJournalPath(config.appSupportDir)),
+  });
   return new MeetingNotesService({
-    completer: new PiTextCompleter({
-      cwd: config.mainAgentCwd,
-      modelSelection: () => meetingNotesModel(coreSettings, mainTasks),
-      maxTokensCap: "model",
-      onUsage: memoryCleanupUsageRecorder(memoryCleanupUsageJournalPath(config.appSupportDir)),
-    }),
+    completer: completer("model"),
+    // The live candidate finder runs every minute or so during a meeting, so it keeps its replies short.
+    candidateCompleter: completer(CANDIDATE_MAX_TOKENS),
+    ...(connectors ? { calendar: createMeetingCalendarReader(connectors) } : {}),
+    memory,
     log,
   });
 }
@@ -572,7 +585,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     connectors: connectors.service,
     coreSettings,
     memory,
-    memoryDreaming, meetingNotes: createMeetingNotes(config, coreSettings, mainTaskBundle),
+    memoryDreaming, meetingNotes: createMeetingNotes(config, coreSettings, mainTaskBundle, connectors.access, memory),
     ...mainTaskServerOptions(mainTaskBundle),
   });
   pickleCompletionRef.current = (request) => server.requestPickleCompletion(request);

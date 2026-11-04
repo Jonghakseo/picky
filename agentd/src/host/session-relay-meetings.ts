@@ -53,7 +53,11 @@ export class RelayMeetings {
         notRegisteredCode: "meetingWorkerNotRegistered",
         schema: MeetingCommandSchema,
         served: true,
-        attach: () => meetings.attachWorker(this.worker),
+        // The app is the only worker. A phone's gateway connection (a core client) is refused the role, so it can never be sent the Mac's
+        // capture work or answer it. `isRemote()` still reads the earlier registration while this one is being attached, hence the frame.
+        attach: (registration) => {
+          if (!isRemoteRegistration(registration)) meetings.attachWorker(this.worker);
+        },
         detach: () => meetings.detachWorker(this.worker),
         handle: () => undefined,
       },

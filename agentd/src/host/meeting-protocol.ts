@@ -22,7 +22,7 @@ import {
  * Any client may send the user commands; each is answered with `meetingCommandResult` and then the `ack`. A client that names
  * `meetings` in `registerAppCapabilities` also gets `meetingsSnapshot` when it registers and after every change. The desktop app also
  * names `meetingWorker`: the Host sends it the capture and transcription work (`meetingCaptureRequested`,
- * `meetingTranscriptionRequested`, `meetingRecoveryRequested`), and it answers with the worker commands. At most one client is the
+ * `meetingTranscriptionRequested`, `meetingTranscriptionCancelled`, `meetingRecoveryRequested`), and it answers with the worker commands. At most one client is the
  * worker; a second registration replaces the first.
  */
 
@@ -221,6 +221,17 @@ export const MeetingTranscriptionRequestedEventSchema = EventBaseSchema.extend({
   audio: z.array(MeetingAudioFileSchema),
   /** Attendee names and the meeting title, for Groq's prompt (plan 3.2). */
   vocabulary: z.array(z.string()).max(60),
+});
+
+/**
+ * Host → worker: stop transcribing. Sent when a meeting is deleted while a run is queued or running (no `runId`: every run of that
+ * meeting), and when a newer transcription or a chosen transcript replaces a run that is still open (that `runId`). The worker cancels
+ * the matching in-flight transcription and sends nothing back for it; a report that still arrives is dropped by the Host.
+ */
+export const MeetingTranscriptionCancelledEventSchema = EventBaseSchema.extend({
+  type: z.literal("meetingTranscriptionCancelled"),
+  meetingId: MeetingIdSchema,
+  runId: z.string().optional(),
 });
 
 /**

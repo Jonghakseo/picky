@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { type Stats } from "node:fs";
 import { rm, stat } from "node:fs/promises";
 import path from "node:path";
 import type {
@@ -126,8 +127,8 @@ const iso = (ms: number): string => new Date(ms).toISOString();
 
 const normalizeTitle = (title: string): string => title.replace(/\s+/g, " ").trim().toLowerCase();
 
-/** Every command but the handoff runs inside the line of changes. */
-type LineCommandType = Exclude<MeetingCommand["type"], "handOffMeetingActions">;
+/** Every command but the handoff and the import runs inside the line of changes (those two do their slow work outside it). */
+type LineCommandType = Exclude<MeetingCommand["type"], "handOffMeetingActions" | "importMeeting">;
 
 interface PendingSummary {
   token: number;
@@ -154,6 +155,8 @@ export class MeetingService {
   private stopped = false;
   private summaryCounter = 0;
   private readonly summaries = new Map<string, PendingSummary>();
+  /** Imports that are hashing or copying, by the file's hash: a second import of the same content waits for the first instead of copying it again. */
+  private readonly imports = new Map<string, Promise<unknown>>();
   private readonly now: () => number;
   private readonly idFactory: () => string;
   private readonly checkIntervalMs: number;
@@ -178,9 +181,27 @@ export class MeetingService {
       for (const record of this.store.meetingsWithStatus("summarizing")) {
         this.patch(record, { status: "failed", failure: "The Host stopped before the notes were written. Summarize again." });
       }
+      this.releaseInterruptedHandoffs();
       await removeLeftoverCopies(this.options.rootDir);
       this.scheduleCheck();
     });
+  }
+
+  /** A handoff claims actions (`handing`) and makes its Pickles outside the line; a Host that stopped in between never finishes it, so those actions are offered again. */
+  private releaseInterruptedHandoffs(): void {
+    const at = this.now();
+    const meetings = new Set<string>();
+    this.store.transaction(() => {
+      for (const action of this.store.handingActions()) {
+        const { pickleSessionId: _pickle, ...rest } = action;
+        this.store.saveAction({ ...rest, status: "open", reason: "Picky restarted before the Pickle could be created.", updatedAt: at });
+        meetings.add(action.meetingId);
+      }
+    });
+    for (const meetingId of meetings) {
+      const record = this.store.getMeeting(meetingId);
+      if (record) this.patch(record, {});
+    }
   }
 
   stop(): void {
@@ -255,6 +276,8 @@ export class MeetingService {
     }
     // A handoff makes Pickles, which takes seconds: it claims inside the line of changes and applies inside it, but waits for the Pickles outside.
     if (command.type === "handOffMeetingActions") return this.handOff(command);
+    // An import hashes and copies a file that may be gigabytes, so only its commit runs inside the line.
+    if (command.type === "importMeeting") return this.importFile(command);
     return this.serialize(() => this.run(command, context));
   }
 
@@ -274,8 +297,6 @@ export class MeetingService {
     pauseMeetingRecording: (command, context) => ({ meeting: this.pauseOrResume(command.meetingId, "pause", context) }),
     resumeMeetingRecording: (command, context) => ({ meeting: this.pauseOrResume(command.meetingId, "resume", context) }),
     stopMeetingRecording: (command) => ({ meeting: this.stopRecording(command.meetingId) }),
-
-    importMeeting: (command) => this.importFile(command),
 
     linkMeetingEvent: (command) => ({ meeting: this.linkEvent(this.resolve(command.meetingId), command.event) }),
     unlinkMeetingEvent: (command) => ({ meeting: this.unlinkEvent(this.resolve(command.meetingId)) }),
@@ -706,8 +727,7 @@ export class MeetingService {
     if (this.store.audioFor(record.id).length === 0) throw new MeetingError("meetingWrongState", "The meeting's audio was deleted, so it cannot be transcribed again.");
     // A transcript or summary of the older run that arrives later is dropped: the generation says which run the Host waits for.
     this.abortSummary(record.id);
-    const previous = this.store.openRun(record.id);
-    if (previous) this.store.updateRun(previous.id, { state: "failed", finishedAt: this.now(), error: "Replaced by a newer transcription." });
+    this.replaceOpenRun(record.id, "Replaced by a newer transcription.");
     this.patch(record, { generation: record.generation + 1, transcriber, failure: null, waitReason: null, waitResumeAt: null });
     this.requestTranscription(this.store.getMeeting(record.id)!, transcriber);
     return this.detail(this.store.getMeeting(record.id)!);
@@ -718,7 +738,22 @@ export class MeetingService {
     if (!run || run.meetingId !== record.id) throw new MeetingError("meetingNotFound", `Transcript run not found: ${runId}`);
     if (run.state !== "done") throw new MeetingError("meetingWrongState", "Only a finished transcript can be the one the meeting shows.");
     this.patch(record, { visibleRunId: runId });
+    // A newer transcription still in flight is given up for the chosen one: the meeting would wait for it forever once the worker stops it,
+    // so the notes are written from the chosen transcript instead.
+    if (this.replaceOpenRun(record.id, "Replaced by a chosen transcript.")) {
+      this.abortSummary(record.id);
+      this.startSummary(this.store.getMeeting(record.id)!);
+    }
     return this.detail(this.store.getMeeting(record.id)!);
+  }
+
+  /** Fails the meeting's queued or running run and tells the worker to stop it. Returns whether there was one. */
+  private replaceOpenRun(meetingId: string, reason: string): boolean {
+    const open = this.store.openRun(meetingId);
+    if (!open) return false;
+    this.store.updateRun(open.id, { state: "failed", finishedAt: this.now(), error: reason });
+    this.worker?.sendWorkerEvent({ type: "meetingTranscriptionCancelled", meetingId, runId: open.id });
+    return true;
   }
 
   // MARK: Summary
@@ -848,6 +883,11 @@ export class MeetingService {
 
   // MARK: Import
 
+  /**
+   * The file is checked, hashed, and copied outside the line of changes (it can be gigabytes, and every other meeting command and the CLI's
+   * 60 s wait would queue behind it); only the commit runs inside it. Imports of the same content are made one after the other by hash, so two
+   * that race never make two meetings: the second finds the first's meeting and answers `duplicate`.
+   */
   private async importFile(command: Extract<MeetingCommand, { type: "importMeeting" }>): Promise<MeetingCommandResult> {
     if (!path.isAbsolute(command.path)) throw new MeetingError("meetingImportInvalid", `The file path must be absolute: ${command.path}`);
     const extension = path.extname(command.path).slice(1).toLowerCase();
@@ -860,35 +900,61 @@ export class MeetingService {
     }
     if (!info.isFile()) throw new MeetingError("meetingImportInvalid", `This is not a file: ${command.path}`);
     const { sha256 } = await hashFile(command.path);
-    const existing = this.store.findByHash(sha256);
-    if (existing) return { meeting: this.detail(existing), duplicate: true };
 
+    for (;;) {
+      const pending = this.imports.get(sha256);
+      if (pending) {
+        await pending.catch(() => undefined);
+        continue;
+      }
+      const existing = await this.serialize(() => {
+        const found = this.store.findByHash(sha256);
+        return found ? this.detail(found) : undefined;
+      });
+      if (existing) return { meeting: existing, duplicate: true };
+      // Another import of this content may have started while the check waited its turn.
+      if (this.imports.has(sha256)) continue;
+      const work = this.copyAndCommitImport(command, extension, info, sha256);
+      this.imports.set(sha256, work);
+      try {
+        return await work;
+      } finally {
+        this.imports.delete(sha256);
+      }
+    }
+  }
+
+  private async copyAndCommitImport(command: Extract<MeetingCommand, { type: "importMeeting" }>, extension: string, info: Stats, sha256: string): Promise<MeetingCommandResult> {
     const id = this.newId();
-    const now = this.now();
     const transcriber = command.transcriber ?? this.store.settings().transcriber;
-    const folder = await createMeetingFolder(this.options.rootDir, id);
+    let committed = false;
     try {
+      const folder = await createMeetingFolder(this.options.rootDir, id);
       const copied = await copyOriginal(command.path, folder, extension);
       const startedAt = command.at !== undefined ? Date.parse(command.at) : info.birthtimeMs > 0 ? info.birthtimeMs : info.mtimeMs;
       const title = command.title ?? command.event?.title ?? titleFromFileName(command.path);
-      this.store.transaction(() => {
-        this.store.insertMeeting({
-          id, title, titleSet: command.title !== undefined || command.event !== undefined, source: "imported", status: "transcribing", generation: 1,
-          startedAt: Math.round(startedAt), bytes: copied.bytes, contentHash: sha256, interrupted: false, awaitingCapture: false, transcriber,
-          nextActionNumber: 1, autoRecord: false, createdAt: now, updatedAt: now,
+      return await this.serialize(() => {
+        const now = this.now();
+        this.store.transaction(() => {
+          this.store.insertMeeting({
+            id, title, titleSet: command.title !== undefined || command.event !== undefined, source: "imported", status: "transcribing", generation: 1,
+            startedAt: Math.round(startedAt), bytes: copied.bytes, contentHash: sha256, interrupted: false, awaitingCapture: false, transcriber,
+            nextActionNumber: 1, autoRecord: false, createdAt: now, updatedAt: now,
+          });
+          if (command.event) this.store.setEvent(id, command.event);
+          this.store.addAudio({ meetingId: id, role: "original", relPath: path.relative(folder.root, copied.path), format: extension, bytes: copied.bytes });
         });
-        if (command.event) this.store.setEvent(id, command.event);
-        this.store.addAudio({ meetingId: id, role: "original", relPath: path.relative(folder.root, copied.path), format: extension, bytes: copied.bytes });
+        committed = true;
+        this.dirty = true;
+        this.requestTranscription(this.store.getMeeting(id)!, transcriber);
+        return { meeting: this.detail(this.store.getMeeting(id)!), duplicate: false };
       });
     } catch (error) {
-      await removeMeetingFolder(this.options.rootDir, id).catch(() => undefined);
+      if (!committed) await removeMeetingFolder(this.options.rootDir, id).catch(() => undefined);
       if (error instanceof MeetingError) throw error;
       this.log("meeting import failed", { error: error instanceof Error ? error.message : String(error) });
       throw new MeetingError("meetingWriteFailed", `The file could not be imported: ${error instanceof Error ? error.message : String(error)}`);
     }
-    this.dirty = true;
-    this.requestTranscription(this.store.getMeeting(id)!, transcriber);
-    return { meeting: this.detail(this.store.getMeeting(id)!), duplicate: false };
   }
 
   // MARK: Events, planned meetings, edits
@@ -979,7 +1045,8 @@ export class MeetingService {
 
   /**
    * Claims the actions at once (`handing`), so a second click or a CLI call at the same moment finds them taken, then makes the
-   * Pickles outside the line of changes. A Pickle that cannot be made sends its actions back to `open` with the reason.
+   * Pickles outside the line of changes, writing each one's actions down as its Pickle appears. A Pickle that cannot be made sends its
+   * actions back to `open` with the reason; a Host that stops midway sends the unfinished ones back at its next start.
    */
   private async handOff(command: Extract<MeetingCommand, { type: "handOffMeetingActions" }>): Promise<MeetingCommandResult> {
     const claim = await this.serialize(() => this.claimActions(command));
@@ -987,45 +1054,53 @@ export class MeetingService {
     const groups = command.mode === "each" ? claim.actions.map((action) => [action]) : [claim.actions];
 
     // The Pickles are made one after the other, outside the line of changes: each takes seconds and other commands must not wait for them.
+    // Each group is written down inside the line as soon as its Pickle exists, so a completion or deletion that arrives while the later
+    // Pickles are still being made already finds its actions `running` with their session.
     const outcomes: Array<{ numbers: number[]; sessionId?: string; error?: string }> = [];
     for (const group of groups) {
       const numbers = group.map((action) => action.number);
+      let outcome: { numbers: number[]; sessionId?: string; error?: string };
       try {
         const created = await this.options.pickles.create({
           title: handoffTitle(claim.title, group),
           instructions: handoffInstructions({ title: claim.title, ...(claim.notes ? { summary: claim.notes.summary, decisions: claim.notes.decisions } : {}) }, group),
           cwd,
         });
-        outcomes.push({ numbers, sessionId: created.sessionId });
+        outcome = { numbers, sessionId: created.sessionId };
       } catch (error) {
-        outcomes.push({ numbers, error: error instanceof Error ? error.message : String(error) });
+        outcome = { numbers, error: error instanceof Error ? error.message : String(error) };
       }
+      outcomes.push(outcome);
+      await this.serialize(() => this.commitHandoffGroup(claim.meetingId, outcome));
     }
-    return this.serialize(async () => {
-      const at = this.now();
-      this.store.transaction(() => {
-        for (const outcome of outcomes) {
-          for (const number of outcome.numbers) {
-            const action = this.store.getAction(claim.meetingId, number);
-            if (!action || action.status !== "handing") continue;
-            const { pickleSessionId: _pickle, reason: _reason, ...rest } = action;
-            this.store.saveAction(outcome.sessionId !== undefined
-              ? { ...rest, status: "running", pickleSessionId: outcome.sessionId, updatedAt: at }
-              : { ...rest, status: "open", reason: (outcome.error ?? "The Pickle could not be created.").slice(0, 500), updatedAt: at });
-          }
-        }
-      });
+    const started = outcomes.filter((outcome): outcome is { numbers: number[]; sessionId: string } => outcome.sessionId !== undefined);
+    if (started.length === 0) {
+      throw new MeetingError("meetingWriteFailed", `The Pickle could not be created: ${outcomes[0]?.error ?? "unknown error"}`);
+    }
+    return this.serialize(() => {
       const current = this.store.getMeeting(claim.meetingId);
-      if (current) this.patch(current, {});
-      const started = outcomes.filter((outcome): outcome is { numbers: number[]; sessionId: string } => outcome.sessionId !== undefined);
-      if (started.length === 0) {
-        throw new MeetingError("meetingWriteFailed", `The Pickle could not be created: ${outcomes[0]?.error ?? "unknown error"}`);
-      }
       return {
         pickles: started.map((outcome) => ({ numbers: outcome.numbers, sessionId: outcome.sessionId })),
         ...(current ? { meeting: this.detail(current), actions: this.actions(claim.meetingId) } : {}),
       };
     });
+  }
+
+  /** One group's actions leave `handing`: `running` with the Pickle's session, or `open` again with the reason it could not be made. */
+  private commitHandoffGroup(meetingId: string, outcome: { numbers: number[]; sessionId?: string; error?: string }): void {
+    const at = this.now();
+    this.store.transaction(() => {
+      for (const number of outcome.numbers) {
+        const action = this.store.getAction(meetingId, number);
+        if (!action || action.status !== "handing") continue;
+        const { pickleSessionId: _pickle, reason: _reason, ...rest } = action;
+        this.store.saveAction(outcome.sessionId !== undefined
+          ? { ...rest, status: "running", pickleSessionId: outcome.sessionId, updatedAt: at }
+          : { ...rest, status: "open", reason: (outcome.error ?? "The Pickle could not be created.").slice(0, 500), updatedAt: at });
+      }
+    });
+    const current = this.store.getMeeting(meetingId);
+    if (current) this.patch(current, {});
   }
 
   /** Takes the actions: all must be `open`, and they become `handing` together or not at all. */
@@ -1097,6 +1172,8 @@ export class MeetingService {
 
   private async remove(record: MeetingRecord): Promise<void> {
     this.abortSummary(record.id);
+    // No run id: the worker drops every transcription of this meeting, whatever its run. Its late answer would be dropped here anyway.
+    if (this.store.openRun(record.id)) this.worker?.sendWorkerEvent({ type: "meetingTranscriptionCancelled", meetingId: record.id });
     this.store.deleteMeeting(record.id);
     this.dirty = true;
     // The row is gone first: every later report for it is dropped, and a failed folder removal leaves only files nobody reads.

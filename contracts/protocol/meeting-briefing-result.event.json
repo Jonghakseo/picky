@@ -1,0 +1,9 @@
+{
+  "id": "event-meeting-briefing-result",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-05T09:00:00.000Z",
+  "type": "meetingBriefingResult",
+  "commandId": "cmd-write-meeting-briefing",
+  "ok": true,
+  "result": { "body": "**Who and when**\nMinji Kim and you, Friday 10:00.\n\n**Left from earlier meetings**\n- Minji's pricing sheet.\n\n**To confirm today**\n- Whether the sheet is final." }
+}

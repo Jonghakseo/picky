@@ -1,0 +1,9 @@
+{
+  "id": "event-meeting-candidates-result",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-05T09:00:00.000Z",
+  "type": "meetingCandidatesResult",
+  "commandId": "cmd-find-meeting-action-candidates",
+  "ok": true,
+  "result": { "candidates": [ { "atMs": 12000, "title": "Minji sends the pricing sheet by Friday" } ] }
+}

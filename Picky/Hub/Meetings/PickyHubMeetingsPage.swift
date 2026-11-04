@@ -38,6 +38,8 @@ private struct PickyHubMeetingsContent: View {
     @State private var notice: Notice?
     @State private var busy: Set<String> = []
     @State private var isDropTargeted = false
+    /// Files chosen together, imported one confirmation at a time.
+    @State private var importQueue: [URL] = []
 
     /// Below this viewport width (the window's 760pt minimum) the list narrows and the detail stacks.
     private static let compactViewportWidth: CGFloat = 710
@@ -234,7 +236,7 @@ private struct PickyHubMeetingsContent: View {
         panel.title = L10n.t("hub.meetings.import.panel.title")
         panel.message = L10n.t("hub.meetings.import.panel.message")
         panel.prompt = L10n.t("hub.meetings.import.panel.prompt")
-        panel.allowedContentTypes = [.audio, .movie]
+        panel.allowedContentTypes = [.audio, .movie] + PickyHubMeetingsPresentation.textTranscriptContentTypes
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true
@@ -242,32 +244,57 @@ private struct PickyHubMeetingsContent: View {
         importFiles(panel.urls)
     }
 
+    /// Asks about each file in turn (which planned meeting it belongs to, which transcriber), then imports it.
     private func importFiles(_ urls: [URL]) {
         let files = urls.filter { PickyHubMeetingsPresentation.isImportable($0) }
         guard !files.isEmpty else {
             notice = .error(L10n.t("hub.meetings.error.importInvalid"))
             return
         }
-        busy.insert(Self.importKey)
         notice = nil
+        importQueue = files
+        presentNextImport()
+    }
+
+    private func presentNextImport() {
+        guard !importQueue.isEmpty else { return }
+        let url = importQueue.removeFirst()
+        let modalHost = dependencies.modalHost
+        Task { @MainActor in
+            let file = await PickyHubMeetingImportFile.inspect(url)
+            let suggestions = file.recordedAt.map {
+                PickyHubMeetingsPresentation.overlappingPlanned(store.meetings, recordedAt: $0, durationMs: file.durationMs ?? 0)
+            } ?? []
+            modalHost.present(width: 440, accessibilityLabel: L10n.t("hub.meetings.import.panel.title")) {
+                PickyHubMeetingImportSheet(
+                    file: file,
+                    suggestions: file.isText ? [] : suggestions,
+                    initialTranscriber: PickyHubMeetingsPresentation.defaultImportTranscriber(setting: store.settings?.transcriber),
+                    onCancel: {
+                        modalHost.dismiss()
+                        presentNextImport()
+                    },
+                    onImport: { arguments in
+                        modalHost.dismiss()
+                        performImport(file, arguments)
+                        presentNextImport()
+                    }
+                )
+            }
+        }
+    }
+
+    private func performImport(_ file: PickyHubMeetingImportFile, _ arguments: PickyHubMeetingsPresentation.ImportArguments) {
+        busy.insert(Self.importKey)
         Task { @MainActor in
             defer { busy.remove(Self.importKey) }
-            var failure: Error?
-            var duplicates = 0
-            for url in files {
-                do {
-                    let result = try await store.importFile(path: url.path)
-                    if result.duplicate { duplicates += 1 }
-                    searchText = ""
-                    select(result.meeting.id)
-                } catch {
-                    failure = error
-                }
-            }
-            if let failure {
-                notice = .error(PickyHubMeetingsPresentation.errorMessage(failure))
-            } else if duplicates > 0 {
-                notice = .info(L10n.t("hub.meetings.import.duplicate"))
+            do {
+                let result = try await store.importFile(path: file.url.path, event: arguments.event, transcriber: arguments.transcriber)
+                searchText = ""
+                select(result.meeting.id)
+                if result.duplicate { notice = .info(L10n.t("hub.meetings.import.duplicate")) }
+            } catch {
+                notice = .error(PickyHubMeetingsPresentation.errorMessage(error))
             }
         }
     }
@@ -293,8 +320,45 @@ private struct PickyHubMeetingsContent: View {
                 run(busyKey: PickyHubMeetingsBusy.useTranscript) { _ = try await store.useTranscript(id, runID: runID) }
             },
             deleteMeeting: { confirmDeleteMeeting(summary) },
-            deleteAudio: { confirmDeleteAudio(summary) }
+            deleteAudio: { confirmDeleteAudio(summary) },
+            addMemo: { text in run { _ = try await store.addMemo(id, text: text) } },
+            removeMemo: { memoID in run { _ = try await store.removeMemo(id, memoID: memoID) } },
+            ask: { text in await askAboutMeeting(summary, text) },
+            editEvent: { presentEventEditor(summary) },
+            unlinkEvent: { run(busyKey: PickyHubMeetingsBusy.event) { _ = try await store.unlink(id) } }
         )
+    }
+
+    /// Sends a question about the meeting to the main agent and opens the conversation, like the mailbox does for its replies.
+    private func askAboutMeeting(_ summary: PickyMeetingSummary, _ text: String) async -> Bool {
+        do {
+            _ = try await dependencies.companionManager.submitToMainAgent(
+                PickyMeetingAsk.submission(question: text, meetingTitle: summary.title, meetingID: summary.id)
+            )
+            navigator.showConversation()
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// Opens the editor for the meeting's event: a new link when it has none, else a change of the linked one.
+    private func presentEventEditor(_ summary: PickyMeetingSummary) {
+        let modalHost = dependencies.modalHost
+        let existing = summary.event
+        let draft = PickyHubMeetingsPresentation.EventDraft(event: existing, fallbackStart: PickyHubMeetingsPresentation.referenceDate(summary))
+        let label = L10n.t(existing == nil ? "hub.meetings.event.editor.link" : "hub.meetings.event.editor.edit")
+        modalHost.present(width: 440, accessibilityLabel: label) {
+            PickyHubMeetingEventEditor(
+                draft: draft,
+                isEditing: existing != nil,
+                onCancel: { modalHost.dismiss() },
+                onSave: { saved in
+                    modalHost.dismiss()
+                    run(busyKey: PickyHubMeetingsBusy.event) { _ = try await store.link(summary.id, to: saved.event(keeping: existing)) }
+                }
+            )
+        }
     }
 
     /// A failed meeting is summarized again when it has a transcript, and transcribed again (with the setting's transcriber) when not.

@@ -256,7 +256,7 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
             guard let role = PickyMeetingTrackRole(rawValue: file.role.rawValue) else { return nil }
             return PickyMeetingTrackFile(role: role, url: URL(fileURLWithPath: file.path), bytes: file.bytes, durationMs: file.durationMs ?? 0)
         }
-        let job = PickyMeetingTranscriptionJob(runID: request.runId, transcriber: request.transcriber, files: files, vocabulary: request.vocabulary)
+        let job = transcriptionJob(for: request, files: files)
         let transcriber = transcriber
         do {
             let output = try await Self.transcribe(job, with: transcriber)
@@ -268,6 +268,8 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
                 durationMs: output.durationMs, sentSeconds: output.sentSeconds,
                 segments: output.segments.map(Self.wireSegment)
             )
+            // One run is done; a Groq run that was cut short no longer needs the pieces it kept.
+            if request.remainder != nil { groqProgress.clear(runID: request.runId) }
         } catch where Task.isCancelled {
             log("meeting transcription cancelled meeting=\(id) run=\(request.runId)")
         } catch PickyMeetingTranscriptionError.groqBudget(let resumeAt) {
@@ -278,6 +280,22 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
             groqFinishedMilliseconds[id] = nil
             await failTranscript(request, error: Self.plainText(error), retryAt: nil)
         }
+    }
+
+    /// The job the request asks for. `remainder: apple` takes the Groq progress already saved for the run (its finished pieces and
+    /// where they end) and has Apple transcribe only what is left; without saved progress Apple does the whole recording.
+    private func transcriptionJob(for request: PickyMeetingTranscriptionRequest, files: [PickyMeetingTrackFile]) -> PickyMeetingTranscriptionJob {
+        guard request.remainder == .apple else {
+            return PickyMeetingTranscriptionJob(runID: request.runId, transcriber: request.transcriber, files: files, vocabulary: request.vocabulary)
+        }
+        let saved = groqProgress.savedProgress(runID: request.runId)
+        let kept = (saved?.segments ?? []).map {
+            PickyMeetingTranscribedSegment(startMs: $0.startMs, endMs: $0.endMs, text: $0.text, suspect: $0.suspect)
+        }
+        return PickyMeetingTranscriptionJob(
+            runID: request.runId, transcriber: PickyMeetingTranscriber.apple, files: files, vocabulary: request.vocabulary,
+            remainder: .init(startMs: saved?.finishedThroughMs ?? 0, keptSegments: kept, sentSeconds: saved?.sentSeconds ?? 0)
+        )
     }
 
     /// Runs off the main actor, and passes this task's cancellation on to the work, so the Groq upload, the mixdown, and the

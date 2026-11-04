@@ -35,6 +35,13 @@ struct PickyHubMeetingDetailView: View {
         var useTranscript: (String) -> Void
         var deleteMeeting: () -> Void
         var deleteAudio: () -> Void
+        var addMemo: (String) -> Void
+        var removeMemo: (String) -> Void
+        /// Sends a question about this meeting to the main agent. Answers whether it went, so the field can keep the words when not.
+        var ask: (String) async -> Bool
+        /// Opens the editor to link an event, or change the linked one.
+        var editEvent: () -> Void
+        var unlinkEvent: () -> Void
     }
 
     let summary: PickyMeetingSummary
@@ -119,6 +126,7 @@ struct PickyHubMeetingDetailView: View {
                 summary: summary,
                 runs: detail?.runs ?? [],
                 actions: detail?.actions ?? [],
+                audioPaths: PickyHubMeetingsPresentation.hasAudio(summary, detail: detail) ? (detail?.audio.map(\.path) ?? []) : [],
                 focus: $transcriptFocus,
                 isCompact: isCompact,
                 busy: busy,
@@ -133,6 +141,16 @@ struct PickyHubMeetingDetailView: View {
     // MARK: - 정리
 
     private var notesTab: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            notesScroll
+            if summary.status == .ready {
+                PickyHubMeetingAskField(ask: actions.ask)
+                    .padding(.top, PickyHubTheme.Spacing.related)
+            }
+        }
+    }
+
+    private var notesScroll: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
                 if let banner = PickyHubMeetingsPresentation.banner(summary) {
@@ -157,9 +175,29 @@ struct PickyHubMeetingDetailView: View {
                     emptyNote("hub.meetings.notes.planned")
                 }
                 if let detail, !detail.actions.isEmpty { actionList(detail.actions) }
+                if summary.status != .planned { memoSection(detail?.memos ?? []) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, PickyHubTheme.Spacing.field)
+        }
+    }
+
+    private func memoSection(_ memos: [PickyMeetingMemo]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            sectionLabel(L10n.t("hub.meetings.memos.title", memos.count))
+            if !memos.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(memos) { memo in
+                        PickyHubMeetingMemoRow(memo: memo, onRemove: { actions.removeMemo(memo.id) })
+                        if memo.id != memos.last?.id {
+                            Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1)
+                        }
+                    }
+                }
+                .padding(.horizontal, 12)
+                .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(PickyHubTheme.Colors.surface))
+            }
+            PickyHubMeetingMemoComposer(onAdd: actions.addMemo)
         }
     }
 
@@ -235,10 +273,65 @@ struct PickyHubMeetingDetailView: View {
                 }
                 .padding(.horizontal, 12)
                 .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(PickyHubTheme.Colors.surface))
+                eventSection
                 deleteButtons
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, PickyHubTheme.Spacing.field)
+        }
+    }
+
+    // MARK: Event
+
+    /// The event the meeting belongs to: its title and time, and the way to link one, change it, or let it go.
+    private var eventSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            sectionLabel(L10n.t("hub.meetings.event.title"))
+            VStack(alignment: .leading, spacing: 8) {
+                if let event = summary.event {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: event.title)
+                            .pickyFont(size: PickyHubTheme.Typography.body, weight: .medium)
+                            .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .pickyHubSelectableText()
+                        Text(verbatim: [PickyHubMeetingsPresentation.eventWhenText(event), PickyHubMeetingsPresentation.eventOriginLabel(event.origin)]
+                            .compactMap { $0 }.joined(separator: " · "))
+                            .pickyFont(size: PickyHubTheme.Typography.caption)
+                            .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                    }
+                } else {
+                    Text(l10n: "hub.meetings.event.none")
+                        .pickyFont(size: PickyHubTheme.Typography.bodySmall)
+                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if PickyHubMeetingsPresentation.canEditEvent(summary) {
+                    HStack(spacing: PickyHubTheme.Spacing.related) {
+                        PickyHubButton(
+                            title: summary.event == nil ? "hub.meetings.event.link" : "hub.meetings.event.edit",
+                            role: .secondary,
+                            systemImage: summary.event == nil ? "link" : "pencil",
+                            isBusy: busy.contains(PickyHubMeetingsBusy.event),
+                            action: actions.editEvent
+                        )
+                        .fixedSize()
+                        if summary.event != nil {
+                            PickyHubButton(
+                                title: "hub.meetings.event.unlink",
+                                role: .secondary,
+                                systemImage: "minus.circle",
+                                isBusy: busy.contains(PickyHubMeetingsBusy.event),
+                                action: actions.unlinkEvent
+                            )
+                            .fixedSize()
+                        }
+                    }
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(PickyHubTheme.Colors.surface))
         }
     }
 
@@ -311,6 +404,7 @@ enum PickyHubMeetingsBusy {
     static let deleteAudio = "deleteAudio"
     static let retranscribe = "retranscribe"
     static let useTranscript = "useTranscript"
+    static let event = "event"
 }
 
 // MARK: - Pieces
@@ -358,6 +452,145 @@ private struct PickyHubMeetingTabButton: View {
         .pickyHubFocusRing(isFocused: isFocused, cornerRadius: PickyHubTheme.Radius.control)
         .onHover { isHovering = $0 }
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+}
+
+/// One memo: the time it was written at (during the recording), its words, and a button to remove it.
+private struct PickyHubMeetingMemoRow: View {
+    let memo: PickyMeetingMemo
+    let onRemove: () -> Void
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            if let time = PickyHubMeetingsPresentation.memoTime(memo) {
+                Text(verbatim: time)
+                    .pickyFont(size: PickyHubTheme.Typography.caption)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .fixedSize()
+                    .foregroundColor(PickyHubTheme.Colors.action)
+            }
+            Text(verbatim: memo.text)
+                .pickyFont(size: PickyHubTheme.Typography.body)
+                .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+                .pickyHubSelectableText()
+            Spacer(minLength: 6)
+            Button(action: onRemove) {
+                Image(systemName: "xmark")
+                    .pickyFont(size: 10, weight: .semibold)
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PickyHubPressStyle())
+            .accessibilityLabel(Text(l10n: "hub.meetings.memo.remove"))
+        }
+        .padding(.vertical, 9)
+    }
+}
+
+/// "메모 추가": a button that opens a one-line field under the memos. It keeps its own draft, like every composer here.
+private struct PickyHubMeetingMemoComposer: View {
+    let onAdd: (String) -> Void
+    @State private var isOpen = false
+    @State private var draft = ""
+    @FocusState private var isFocused: Bool
+
+    private var canSend: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    var body: some View {
+        if isOpen {
+            HStack(spacing: PickyHubTheme.Spacing.related) {
+                TextField(L10n.t("hub.meetings.memo.placeholder"), text: $draft)
+                    .textFieldStyle(.plain)
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                    .focused($isFocused)
+                    .onSubmit(send)
+                    .onAppear { isFocused = true }
+                    .accessibilityLabel(Text(l10n: "hub.meetings.memo.placeholder"))
+                Button(action: send) {
+                    Image(systemName: "arrow.up")
+                        .pickyFont(size: 11, weight: .semibold)
+                        .foregroundColor(canSend ? PickyHubTheme.Colors.textOnAction : PickyHubTheme.Colors.textTertiary)
+                        .frame(width: 22, height: 22)
+                        .background(Circle().fill(canSend ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.navHighlight))
+                }
+                .buttonStyle(PickyHubPressStyle())
+                .disabled(!canSend)
+                .accessibilityLabel(Text(l10n: "hub.meetings.memo.add"))
+            }
+            .pickyHubInputChrome(isFocused: isFocused)
+            .onExitCommand { isOpen = false; draft = "" }
+        } else {
+            HStack {
+                PickyHubButton(title: "hub.meetings.memo.add", role: .secondary, systemImage: "plus") {
+                    isOpen = true
+                }
+                .fixedSize()
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    private func send() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        draft = ""
+        isOpen = false
+        onAdd(text)
+    }
+}
+
+/// "이 회의에 물어보기": a question about the meeting that goes to the main agent. It keeps the words when the send fails.
+private struct PickyHubMeetingAskField: View {
+    let ask: (String) async -> Bool
+    @State private var draft = ""
+    @State private var isSending = false
+    @State private var failed = false
+    @FocusState private var isFocused: Bool
+
+    private var canSend: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isSending }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: PickyHubTheme.Spacing.related) {
+                TextField(L10n.t("hub.meetings.ask.placeholder"), text: $draft)
+                    .textFieldStyle(.plain)
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                    .focused($isFocused)
+                    .onSubmit(send)
+                    .accessibilityLabel(Text(l10n: "hub.meetings.ask.placeholder"))
+                Button(action: send) {
+                    Image(systemName: "arrow.up")
+                        .pickyFont(size: 11, weight: .semibold)
+                        .foregroundColor(canSend ? PickyHubTheme.Colors.textOnAction : PickyHubTheme.Colors.textTertiary)
+                        .frame(width: 22, height: 22)
+                        .background(Circle().fill(canSend ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.navHighlight))
+                }
+                .buttonStyle(PickyHubPressStyle())
+                .disabled(!canSend)
+                .accessibilityLabel(Text(l10n: "hub.meetings.ask.send"))
+            }
+            .pickyHubInputChrome(isFocused: isFocused)
+            if failed {
+                PickyHubInlineStatus(tone: .error, message: L10n.t("hub.meetings.ask.failed"))
+            }
+        }
+    }
+
+    private func send() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard canSend else { return }
+        isSending = true
+        failed = false
+        Task { @MainActor in
+            let sent = await ask(text)
+            isSending = false
+            if sent { draft = "" } else { failed = true }
+        }
     }
 }
 
@@ -445,6 +678,8 @@ struct PickyHubMeetingActionRow: View {
             if let evidenceMs = action.evidenceMs {
                 Text(verbatim: PickyHubMeetingsPresentation.clock(milliseconds: evidenceMs))
                     .monospacedDigit()
+                    .lineLimit(1)
+                    .fixedSize()
                     .foregroundColor(PickyHubTheme.Colors.action)
             }
             if let quote = action.quote {

@@ -1,0 +1,282 @@
+{
+  "hub.meetings.transcriber.file": {
+    "en": "Text file",
+    "ko": "텍스트 파일",
+    "comment": "Hub meetings: what a transcript run made from an imported text transcript (txt, md, srt, vtt) shows as its transcriber."
+  },
+  "hub.meetings.transcript.playFrom": {
+    "en": "Play from here",
+    "ko": "여기서부터 재생",
+    "comment": "Tooltip of a transcript line's time: plays the recording from that line."
+  },
+  "hub.meetings.transcript.playFromTime": {
+    "en": "Play from %@",
+    "ko": "%@부터 재생",
+    "comment": "VoiceOver label of a transcript line's time button. %@: the time, e.g. 04:12."
+  },
+  "hub.meetings.player.play": {
+    "en": "Play",
+    "ko": "재생",
+    "comment": "Hub meeting player: play button."
+  },
+  "hub.meetings.player.pause": {
+    "en": "Pause",
+    "ko": "일시정지",
+    "comment": "Hub meeting player: pause button."
+  },
+  "hub.meetings.player.position": {
+    "en": "Playback position",
+    "ko": "재생 위치",
+    "comment": "VoiceOver label of the meeting player's scrubber; its value is the position."
+  },
+  "hub.meetings.memos.title": {
+    "en": "Memos (%lld)",
+    "ko": "메모 %lld개",
+    "comment": "Section label above the meeting's memos on the notes tab. %lld: how many."
+  },
+  "hub.meetings.memo.add": {
+    "en": "Add memo",
+    "ko": "메모 추가",
+    "comment": "Button and send label on the notes tab that adds a memo to the meeting."
+  },
+  "hub.meetings.memo.placeholder": {
+    "en": "Write a memo about this meeting",
+    "ko": "이 회의에 메모하기",
+    "comment": "Placeholder of the memo field on the meeting's notes tab."
+  },
+  "hub.meetings.memo.remove": {
+    "en": "Remove memo",
+    "ko": "메모 지우기",
+    "comment": "VoiceOver label of the button that removes one memo."
+  },
+  "hub.meetings.ask.placeholder": {
+    "en": "Ask about this meeting (e.g. Who brought up the discount?)",
+    "ko": "이 회의에 물어보기 (예: 할인율 얘기 누가 꺼냈지?)",
+    "comment": "Placeholder of the field on the notes tab that sends a question about the meeting to the main agent."
+  },
+  "hub.meetings.ask.send": {
+    "en": "Send",
+    "ko": "보내기",
+    "comment": "VoiceOver label of the send button of the ask field."
+  },
+  "hub.meetings.ask.failed": {
+    "en": "Couldn't send the question. Check that Picky is connected, then try again.",
+    "ko": "질문을 보내지 못했어요. Picky에 연결되어 있는지 확인하고 다시 시도해 주세요.",
+    "comment": "Shown under the ask field when the question did not go to the main agent. The words stay in the field."
+  },
+  "meeting.ask.prompt": {
+    "en": "About the meeting \"%1$@\" (%2$@): %3$@",
+    "ko": "회의 %1$@(%2$@)에 대해: %3$@",
+    "comment": "What the main agent reads when the user asks about a meeting. %1$@: title, %2$@: meeting id, %3$@: the question."
+  },
+  "meeting.ask.display": {
+    "en": "About the meeting \"%1$@\": %2$@",
+    "ko": "회의 %1$@에 대해: %2$@",
+    "comment": "The user's line in the conversation for a question about a meeting. %1$@: title, %2$@: the question."
+  },
+  "hub.meetings.event.title": {
+    "en": "Event",
+    "ko": "일정",
+    "comment": "Section label on the meeting's info tab for the event the meeting belongs to."
+  },
+  "hub.meetings.event.none": {
+    "en": "No event is linked to this meeting.",
+    "ko": "연결된 일정이 없어요.",
+    "comment": "Info tab: the meeting has no event."
+  },
+  "hub.meetings.event.link": {
+    "en": "Link event",
+    "ko": "일정 연결",
+    "comment": "Info tab button that opens the editor to link an event."
+  },
+  "hub.meetings.event.edit": {
+    "en": "Edit event",
+    "ko": "일정 수정",
+    "comment": "Info tab button that opens the editor for the linked event."
+  },
+  "hub.meetings.event.unlink": {
+    "en": "Unlink",
+    "ko": "연결 해제",
+    "comment": "Info tab button that removes the event link. The meeting stays."
+  },
+  "hub.meetings.event.origin.screen": {
+    "en": "Found on screen",
+    "ko": "화면에서 찾은 일정",
+    "comment": "Under an event's time: where its values came from."
+  },
+  "hub.meetings.event.origin.google": {
+    "en": "From Google Calendar",
+    "ko": "구글 캘린더에서 가져온 일정",
+    "comment": "Under an event's time: where its values came from."
+  },
+  "hub.meetings.event.editor.link": {
+    "en": "Link event",
+    "ko": "일정 연결",
+    "comment": "Title of the window that links an event to a meeting."
+  },
+  "hub.meetings.event.editor.edit": {
+    "en": "Edit event",
+    "ko": "일정 수정",
+    "comment": "Title of the window that changes the linked event."
+  },
+  "hub.meetings.event.editor.title": {
+    "en": "Title",
+    "ko": "제목",
+    "comment": "Event editor field label."
+  },
+  "hub.meetings.event.editor.title.placeholder": {
+    "en": "Meeting name",
+    "ko": "회의 이름",
+    "comment": "Event editor title placeholder."
+  },
+  "hub.meetings.event.editor.start": {
+    "en": "Starts",
+    "ko": "시작",
+    "comment": "Event editor field label for the start time."
+  },
+  "hub.meetings.event.editor.end": {
+    "en": "Ends",
+    "ko": "끝",
+    "comment": "Event editor field label for the end time."
+  },
+  "hub.meetings.event.editor.end.set": {
+    "en": "Set an end time",
+    "ko": "끝나는 시간 정하기",
+    "comment": "Event editor checkbox that turns the end time on."
+  },
+  "hub.meetings.event.editor.attendees": {
+    "en": "Attendees",
+    "ko": "참석자",
+    "comment": "Event editor field label."
+  },
+  "hub.meetings.event.editor.attendees.placeholder": {
+    "en": "Maya, Harsha <harsha@example.com>",
+    "ko": "마야, 하르샤 <harsha@example.com>",
+    "comment": "Event editor attendees placeholder."
+  },
+  "hub.meetings.event.editor.attendees.hint": {
+    "en": "Separate names with commas. Put an email in <>.",
+    "ko": "쉼표로 나누고, 이메일은 <> 안에 적어요.",
+    "comment": "Hint under the attendees field."
+  },
+  "hub.meetings.event.editor.save": {
+    "en": "Save",
+    "ko": "저장",
+    "comment": "Event editor save button."
+  },
+  "hub.meetings.import.sheet.recordedAt": {
+    "en": "Recorded %@",
+    "ko": "%@에 녹음",
+    "comment": "Import window, file line. %@: date and time, e.g. Nov 3 5:02 PM."
+  },
+  "hub.meetings.import.sheet.note": {
+    "en": "Picky keeps a copy in its folder and leaves the original file alone. One recording has no me/them split.",
+    "ko": "원래 파일은 그대로 두고, Picky 폴더에 사본을 보관해요. 녹음 하나라 나와 상대는 나누지 않아요.",
+    "comment": "Import window footnote for an audio or video file."
+  },
+  "hub.meetings.import.sheet.note.text": {
+    "en": "Picky keeps a copy in its folder and leaves the original file alone.",
+    "ko": "원래 파일은 그대로 두고, Picky 폴더에 사본을 보관해요.",
+    "comment": "Import window footnote for a text transcript."
+  },
+  "hub.meetings.import.sheet.event": {
+    "en": "Which event is this recording of?",
+    "ko": "어느 일정의 녹음인가요?",
+    "comment": "Import window group title, shown when planned meetings overlap the recording time."
+  },
+  "hub.meetings.import.sheet.noEvent": {
+    "en": "Don't link to an event",
+    "ko": "일정과 연결하지 않기",
+    "comment": "Import window choice."
+  },
+  "hub.meetings.import.sheet.noEvent.detail": {
+    "en": "Picky names the meeting from what it hears.",
+    "ko": "제목은 내용을 보고 지어 드려요",
+    "comment": "Import window: what happens without an event."
+  },
+  "hub.meetings.import.sheet.overlaps": {
+    "en": "Overlaps the recording time",
+    "ko": "녹음 시각과 겹쳐요",
+    "comment": "Import window: why an event is suggested."
+  },
+  "hub.meetings.import.sheet.overlapsAttendees": {
+    "en": "Overlaps the recording time · %lld attendees",
+    "ko": "녹음 시각과 겹쳐요 · 참석자 %lld명",
+    "comment": "Import window: why an event is suggested. %lld: attendee count."
+  },
+  "hub.meetings.import.sheet.transcriber": {
+    "en": "Transcription",
+    "ko": "받아쓰기",
+    "comment": "Import window group title."
+  },
+  "hub.meetings.import.sheet.transcriber.apple": {
+    "en": "On this Mac",
+    "ko": "이 Mac 안에서 받아써요",
+    "comment": "Import window: Apple transcriber detail."
+  },
+  "hub.meetings.import.sheet.transcriber.groqTurbo": {
+    "en": "Fast, and better with names and terms",
+    "ko": "빠르고 이름과 용어를 잘 알아봐요",
+    "comment": "Import window: Groq turbo detail."
+  },
+  "hub.meetings.import.sheet.transcriber.groqAccurate": {
+    "en": "Most accurate, takes longer",
+    "ko": "가장 정확하지만 오래 걸려요",
+    "comment": "Import window: Groq accurate detail."
+  },
+  "hub.meetings.import.sheet.textOnly": {
+    "en": "Imported without transcription",
+    "ko": "받아쓰기 없이 가져와요",
+    "comment": "Import window: a text transcript is read as it is."
+  },
+  "hub.meetings.import.sheet.confirm": {
+    "en": "Import",
+    "ko": "가져오기",
+    "comment": "Import window confirm button."
+  },
+  "hub.meetings.import.panel.message": {
+    "en": "Choose a recording, or a transcript as text (txt, md, srt, vtt). Picky keeps a copy and leaves the original file alone.",
+    "ko": "가져올 녹음 파일이나 받아쓴 글(txt, md, srt, vtt)을 고르세요. 원래 파일은 그대로 두고 사본을 보관해요.",
+    "comment": "CHANGED: open panel message, now also names text transcripts."
+  },
+  "hub.meetings.error.importInvalid": {
+    "en": "This file can't be imported. Check that it is audio, video, or a txt, md, srt, or vtt file.",
+    "ko": "이 파일은 가져올 수 없어요. 오디오, 영상, 또는 txt, md, srt, vtt 파일인지 확인해 주세요.",
+    "comment": "CHANGED: import refused, now also names text transcripts."
+  },
+  "meeting.dock.failed.summarize": {
+    "en": "Summary failed",
+    "ko": "정리 실패",
+    "comment": "Dock meeting row detail when writing the notes failed."
+  },
+  "meeting.dock.failed.transcribe": {
+    "en": "Transcription failed",
+    "ko": "받아쓰기 실패",
+    "comment": "Dock meeting row detail when transcription failed and there is no transcript."
+  },
+  "meeting.dock.retry.summarize": {
+    "en": "Summarize again",
+    "ko": "다시 정리",
+    "comment": "Dock meeting row button: write the notes again."
+  },
+  "meeting.dock.retry.transcribe": {
+    "en": "Transcribe again",
+    "ko": "다시 받아쓰기",
+    "comment": "Dock meeting row button: transcribe the recording again."
+  },
+  "meeting.card.composer.memo": {
+    "en": "Write a memo during the meeting",
+    "ko": "회의 중에 메모하기",
+    "comment": "CHANGED: placeholder of the card's field while recording (the field only takes memos)."
+  },
+  "meeting.card.composer.memo.done": {
+    "en": "Memo saved",
+    "ko": "메모해 뒀어요",
+    "comment": "Shown in the card's memo field for a moment after a memo was sent."
+  },
+  "meeting.card.composer.ask.done": {
+    "en": "Sent to Picky",
+    "ko": "Picky에게 물어봤어요",
+    "comment": "Shown in the card's ask field for a moment after a question was sent."
+  }
+}

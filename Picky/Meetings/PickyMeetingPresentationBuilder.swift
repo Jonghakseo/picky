@@ -20,9 +20,11 @@ struct PickyMeetingLiveSnapshot: Equatable {
 enum PickyMeetingPresentationBuilder {
     // MARK: - Which meeting the dock shows
 
-    /// "processing" and "ready" are dismissed separately: closing the progress row must not hide the finished notes.
+    /// "processing", "failed", and "ready" are dismissed separately: closing the progress row must not hide the finished notes, and
+    /// closing a failure must not hide the notes a retry makes.
     enum DismissalKind: String {
         case processing
+        case failed
         case ready
     }
 
@@ -64,6 +66,11 @@ enum PickyMeetingPresentationBuilder {
             .filter { [.transcribing, .waitingApp, .summarizing].contains($0.status) && !dismissed.contains(dismissalKey($0.id, .processing)) }
             .max { $0.updatedAt < $1.updatedAt }
         if let processing { return DockChoice(meeting: processing, kind: .meeting) }
+        // A failure asks for a retry, so it comes before notes that are only waiting to be read.
+        let failed = meetings
+            .filter { $0.status == .failed && observed.contains($0.id) && !dismissed.contains(dismissalKey($0.id, .failed)) }
+            .max { $0.updatedAt < $1.updatedAt }
+        if let failed { return DockChoice(meeting: failed, kind: .meeting) }
         let ready = meetings
             .filter { $0.status == .ready && observed.contains($0.id) && !dismissed.contains(dismissalKey($0.id, .ready)) }
             .max { $0.updatedAt < $1.updatedAt }
@@ -76,6 +83,7 @@ enum PickyMeetingPresentationBuilder {
     static func dismissalKind(of status: PickyMeetingStatus) -> DismissalKind? {
         switch status {
         case .transcribing, .waitingApp, .summarizing: .processing
+        case .failed: .failed
         case .ready: .ready
         default: nil
         }
@@ -112,9 +120,23 @@ enum PickyMeetingPresentationBuilder {
             return meeting.status == .waitingApp ? .waitingApp : .summarizing
         case .ready:
             return .ready(actionCount: meeting.actionCounts.total)
-        case .planned, .failed:
+        case .failed:
+            return .failed(retry: retry(for: meeting))
+        case .planned:
             return nil
         }
+    }
+
+    /// A failed meeting that has a transcript is summarized again; one without is transcribed again.
+    static func retry(for meeting: PickyMeetingSummary) -> PickyHUDDockMeetingRetry {
+        meeting.visibleRunId != nil ? .summarize : .transcribe
+    }
+
+    /// Where in the recording a memo typed now belongs, in milliseconds: the live clock when this app records the meeting, else the
+    /// time since it started. Nil when the meeting is not being recorded.
+    static func memoPosition(of meeting: PickyMeetingSummary, live: PickyMeetingLiveSnapshot?, now: Date) -> Int? {
+        guard meeting.status == .recording || meeting.status == .paused else { return nil }
+        return Int((elapsed(of: meeting, live: live, now: now) * 1_000).rounded())
     }
 
     /// The live clock when this app records the meeting; otherwise the time since it started (another run is recording it).

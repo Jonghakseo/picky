@@ -74,7 +74,8 @@ struct PickyMeetingPresentationBuilderTests {
         #expect(phase(meeting("a", .summarizing)) == .summarizing)
         #expect(phase(meeting("a", .transcribing, wait: PickyMeetingWait(reason: .groqBudget, resumeAt: resumeAt))) == .groqWait(resumeAt: resumeAt))
         #expect(phase(meeting("a", .ready, actionCounts: PickyMeetingActionCounts(total: 3, open: 3))) == .ready(actionCount: 3))
-        #expect(phase(meeting("a", .failed)) == nil)
+        #expect(phase(meeting("a", .planned)) == nil)
+        #expect(phase(meeting("a", .failed)) == .failed(retry: .transcribe))
 
         let silent = PickyMeetingLiveSnapshot(lines: [], health: .silent, elapsed: 90)
         #expect(phase(meeting("a", .recording), live: silent) == .silent(elapsed: 90))
@@ -125,5 +126,50 @@ struct PickyMeetingPresentationBuilderTests {
         #expect(sheet.drafts.map(\.number) == [1])
         #expect(sheet.pickles.map(\.number) == [2])
         #expect(sheet.initialFolder == "/work/a")
+    }
+
+    // MARK: - Failures
+
+    @Test func aMeetingThatFailedAfterTheDockSawItWorkAsksForARetryUntilTheUserClosesIt() {
+        let failed = meeting("a", .failed)
+        // An old failure from an earlier run stays out of the dock.
+        #expect(choice([failed]) == nil)
+        #expect(choice([failed], observed: ["a"])?.meeting.id == "a")
+        let failedKey = PickyMeetingPresentationBuilder.dismissalKey("a", .failed)
+        #expect(choice([failed], observed: ["a"], dismissed: [failedKey]) == nil)
+        // Closing the failure says nothing about the notes a retry makes.
+        let readyKey = PickyMeetingPresentationBuilder.dismissalKey("a", .ready)
+        #expect(choice([meeting("a", .ready)], observed: ["a"], dismissed: [failedKey])?.meeting.id == "a")
+        #expect(choice([failed], observed: ["a"], dismissed: [readyKey])?.meeting.id == "a")
+        #expect(PickyMeetingPresentationBuilder.dismissalKind(of: .failed) == .failed)
+    }
+
+    @Test func aFailureComesBeforeNotesWaitingToBeReadButNotBeforeWorkInProgress() {
+        let failed = meeting("failed", .failed, updatedAt: 100)
+        let ready = meeting("ready", .ready, updatedAt: 900)
+        let working = meeting("working", .summarizing, updatedAt: 50)
+        #expect(choice([failed, ready], observed: ["failed", "ready"])?.meeting.id == "failed")
+        #expect(choice([failed, ready, working], observed: ["failed", "ready", "working"])?.meeting.id == "working")
+    }
+
+    @Test func theRetryOfAFailedMeetingFollowsWhetherItHasATranscript() {
+        func retry(visibleRunId: String?) -> PickyHUDDockMeetingRetry {
+            PickyMeetingPresentationBuilder.retry(for: PickyMeetingSummary(
+                id: "a", title: "a", source: .recorded, status: .failed, visibleRunId: visibleRunId, createdAt: Date(timeIntervalSince1970: 0)))
+        }
+        #expect(retry(visibleRunId: "run-1") == .summarize)
+        #expect(retry(visibleRunId: nil) == .transcribe)
+    }
+
+    // MARK: - Memos
+
+    @Test func aMemoTypedWhileRecordingTakesTheCardsClockAndOneTypedLaterHasNone() {
+        let live = PickyMeetingLiveSnapshot(lines: [], health: .listening, elapsed: 252.4)
+        #expect(PickyMeetingPresentationBuilder.memoPosition(of: meeting("a", .recording), live: live, now: now) == 252_400)
+        #expect(PickyMeetingPresentationBuilder.memoPosition(of: meeting("a", .paused), live: live, now: now) == 252_400)
+        // Another run records it: count from its start.
+        let remote = meeting("a", .recording, startedAt: now.addingTimeInterval(-90))
+        #expect(PickyMeetingPresentationBuilder.memoPosition(of: remote, live: nil, now: now) == 90_000)
+        #expect(PickyMeetingPresentationBuilder.memoPosition(of: meeting("a", .ready), live: nil, now: now) == nil)
     }
 }

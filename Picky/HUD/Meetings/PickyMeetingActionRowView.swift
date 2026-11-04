@@ -48,7 +48,7 @@ struct PickyMeetingActionRowView: View {
         let time = PickyMeetingActionRowPolicy.timeLabel(row)
         if time != nil || row.quote != nil {
             HStack(spacing: 4) {
-                if let time { Text(verbatim: time).monospacedDigit().foregroundStyle(DS.Colors.accentText) }
+                if let time { Text(verbatim: time).monospacedDigit().lineLimit(1).fixedSize().foregroundStyle(DS.Colors.accentText) }
                 if let quote = row.quote, !quote.isEmpty {
                     Text(verbatim: "“\(quote)”").lineLimit(1).truncationMode(.tail)
                 }

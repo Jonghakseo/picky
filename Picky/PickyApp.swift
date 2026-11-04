@@ -1246,6 +1246,10 @@ extension CompanionAppDelegate {
                         title: L10n.t("meeting.error.title"), subtitle: nil, body: message,
                         identifier: "meeting-problem", playsSound: false, replacing: "meeting-problem"
                     )
+                },
+                submitToMainAgent: { [weak self] submission in
+                    guard let companion = self?.companionManager else { return }
+                    _ = try await companion.submitToMainAgent(submission)
                 }
             )
         )

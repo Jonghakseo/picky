@@ -153,6 +153,19 @@ struct PickyMeetingHUDCardTests {
             PickyMeetingSummarizingProgress(savedMinutes: 1, savedBytes: 1, transcriber: .apple, stage: .summarizing))) == nil)
     }
 
+    @Test func theComposerConfirmsAMemoOrAQuestionButNotWhileNothingCanBeSent() {
+        let live = PickyMeetingCardPhase.live(PickyMeetingCardLive(lines: [], isPaused: false, health: .listening, showsConsentNotice: false))
+        let done = PickyMeetingCardPhase.done(PickyMeetingCardDone(summaryMarkdown: "", actions: [], postedToInbox: false))
+        #expect(PickyMeetingCardPolicy.composerConfirmation(for: live)?.key == "meeting.card.composer.memo.done")
+        #expect(PickyMeetingCardPolicy.composerConfirmation(for: done)?.key == "meeting.card.composer.ask.done")
+        let waiting = PickyMeetingCardPhase.summarizing(PickyMeetingSummarizingProgress(savedMinutes: 1, savedBytes: 1, transcriber: .apple, stage: .summarizing))
+        #expect(PickyMeetingCardPolicy.composerConfirmation(for: waiting) == nil)
+        // Wherever the card has a field, it has something to say after a send.
+        for phase in [live, done, .liveUnavailable(isPaused: true, health: .silent)] {
+            #expect((PickyMeetingCardPolicy.composerPlaceholder(for: phase) == nil) == (PickyMeetingCardPolicy.composerConfirmation(for: phase) == nil))
+        }
+    }
+
     // MARK: Handoff
 
     private func handoff(drafts: Int, pickles: Int, suggested: PickyMeetingHandoffMode = .group) -> PickyMeetingHandoffPresentation {

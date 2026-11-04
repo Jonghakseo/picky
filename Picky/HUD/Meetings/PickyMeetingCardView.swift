@@ -27,7 +27,12 @@ struct PickyMeetingCardView: View {
             bodyContent
             if let placeholder = PickyMeetingCardPolicy.composerPlaceholder(for: presentation.phase), let submit = composerSubmit {
                 divider
-                PickyMeetingCardComposer(placeholder: placeholder.text, onSubmit: submit).padding(DS.Spacing.space2 + 2)
+                PickyMeetingCardComposer(
+                    placeholder: placeholder.text,
+                    confirmation: PickyMeetingCardPolicy.composerConfirmation(for: presentation.phase)?.text,
+                    onSubmit: submit
+                )
+                .padding(DS.Spacing.space2 + 2)
             }
         }
         .frame(width: PickyHUDDockLayout.detailWidth)
@@ -119,10 +124,12 @@ struct PickyMeetingCardView: View {
         case .summarizing(let progress): stepsBody(PickyMeetingCardPolicy.steps(for: progress),
                                                    note: PickyMeetingCopy("meeting.card.summarizing.note"),
                                                    appleShortcut: PickyMeetingCardPolicy.offersAppleShortcut(progress)
-                                                       ? PickyMeetingCopy("meeting.card.shortcut.all") : nil)
+                                                       ? PickyMeetingCopy("meeting.card.shortcut.all") : nil,
+                                                   onAppleShortcut: callbacks.onFinishWithApple)
         case .groqBudgetWait(let progress): stepsBody(PickyMeetingCardPolicy.steps(for: progress),
                                                       note: PickyMeetingCopy("meeting.card.budget.note"),
-                                                      appleShortcut: PickyMeetingCopy("meeting.card.shortcut.rest"))
+                                                      appleShortcut: PickyMeetingCopy("meeting.card.shortcut.rest"),
+                                                      onAppleShortcut: callbacks.onFinishRestWithApple)
         case .done(let done): doneBody(done)
         }
     }
@@ -256,7 +263,7 @@ struct PickyMeetingCardView: View {
         .padding(.top, DS.Spacing.space1)
     }
 
-    private func stepsBody(_ steps: [PickyMeetingStep], note: PickyMeetingCopy, appleShortcut: PickyMeetingCopy?) -> some View {
+    private func stepsBody(_ steps: [PickyMeetingStep], note: PickyMeetingCopy, appleShortcut: PickyMeetingCopy?, onAppleShortcut: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: DS.Spacing.space2 + 2) {
             ForEach(Array(steps.enumerated()), id: \.offset) { _, step in stepRow(step) }
             Text(verbatim: note.text)
@@ -267,7 +274,7 @@ struct PickyMeetingCardView: View {
             if let appleShortcut {
                 HStack {
                     Spacer()
-                    PickyMeetingCardButton(title: appleShortcut.text, symbol: nil, role: .secondary, action: callbacks.onFinishWithApple)
+                    PickyMeetingCardButton(title: appleShortcut.text, symbol: nil, role: .secondary, action: onAppleShortcut)
                 }
             }
         }
@@ -385,19 +392,27 @@ struct PickyMeetingCardButton: View {
     }
 }
 
-/// The memo or question field. It owns its draft so typing re-renders nothing else on the card.
+/// The memo or question field. It owns its draft so typing re-renders nothing else on the card. After a send it says
+/// `confirmation` in place of the placeholder for a moment, so the user sees the words went somewhere.
 struct PickyMeetingCardComposer: View {
     let placeholder: String
+    var confirmation: String?
     let onSubmit: (String) -> Void
     @State private var draft = ""
+    @State private var showsConfirmation = false
+    @State private var confirmationTask: Task<Void, Never>?
+
+    /// How long the confirmation replaces the placeholder.
+    static let confirmationDuration: Duration = .seconds(2)
 
     var body: some View {
         HStack(spacing: DS.Spacing.space2) {
-            TextField(placeholder, text: $draft)
+            TextField(showsConfirmation ? (confirmation ?? placeholder) : placeholder, text: $draft)
                 .textFieldStyle(.plain)
                 .pickyFont(size: 12)
                 .foregroundStyle(DS.Colors.textPrimary)
                 .onSubmit(send)
+                .onChange(of: draft) { _, newValue in if !newValue.isEmpty { showsConfirmation = false } }
             Button(action: send) {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 10, weight: .bold)) // design-token-exception: send glyph inside a 22pt circle.
@@ -413,6 +428,7 @@ struct PickyMeetingCardComposer: View {
         .padding(.horizontal, DS.Spacing.space2 + 2)
         .frame(height: 34)
         .background(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous).fill(DS.Colors.surface2))
+        .onDisappear { confirmationTask?.cancel() }
     }
 
     private var canSend: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -422,5 +438,13 @@ struct PickyMeetingCardComposer: View {
         guard !text.isEmpty else { return }
         draft = ""
         onSubmit(text)
+        guard confirmation != nil else { return }
+        showsConfirmation = true
+        confirmationTask?.cancel()
+        confirmationTask = Task { @MainActor in
+            try? await Task.sleep(for: Self.confirmationDuration)
+            guard !Task.isCancelled else { return }
+            showsConfirmation = false
+        }
     }
 }

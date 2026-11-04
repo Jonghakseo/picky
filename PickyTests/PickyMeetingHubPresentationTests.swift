@@ -188,11 +188,11 @@ struct PickyMeetingHubPresentationTests {
 
     // MARK: - Importing and settings
 
-    @Test func onlyAudioAndVideoFilesAreOfferedToTheHost() {
+    @Test func onlyAudioVideoAndTextTranscriptsAreOfferedToTheHost() {
         for name in ["a.m4a", "a.mp3", "a.wav", "a.aac", "a.caf", "a.flac", "a.mp4", "a.mov"] {
             #expect(PickyHubMeetingsPresentation.isImportable(URL(fileURLWithPath: "/tmp/\(name)")), "\(name) should be importable")
         }
-        for name in ["a.txt", "a.pdf", "a", "a.png"] {
+        for name in ["a.pdf", "a", "a.png", "a.docx"] {
             #expect(!PickyHubMeetingsPresentation.isImportable(URL(fileURLWithPath: "/tmp/\(name)")), "\(name) should not be importable")
         }
         #expect(!PickyHubMeetingsPresentation.isImportable(URL(string: "https://example.com/a.m4a")!))
@@ -210,5 +210,156 @@ struct PickyMeetingHubPresentationTests {
         #expect(pages.firstIndex(of: .meetings) == pages.firstIndex(of: .inbox).map { $0 + 1 })
         #expect(PickyHubPage.fromDeepLinkPath("meetings") == .meetings)
         #expect(PickyHubPage.fromDeepLinkPath("meeting") == .meetings)
+    }
+
+    // MARK: - Transcript time column
+
+    @Test func everyTimeOfAnHourLongMeetingIsWrittenWithHoursSoTheColumnLinesUp() {
+        let longest = 3_725_000 // 1:02:05
+        #expect(PickyHubMeetingsPresentation.clock(milliseconds: 238_000, inMeetingOf: longest) == "0:03:58")
+        #expect(PickyHubMeetingsPresentation.clock(milliseconds: longest, inMeetingOf: longest) == "1:02:05")
+        // A shorter meeting keeps minutes and seconds.
+        #expect(PickyHubMeetingsPresentation.clock(milliseconds: 238_000, inMeetingOf: 3_599_000) == "03:58")
+    }
+
+    @Test func theTimeColumnIsAsWideAsTheLongestTimeOfTheMeeting() {
+        #expect(PickyHubMeetingsPresentation.clockWidthSample(inMeetingOf: 59 * 60_000) == "00:00")
+        #expect(PickyHubMeetingsPresentation.clockWidthSample(inMeetingOf: 3_600_000) == "0:00:00")
+        #expect(PickyHubMeetingsPresentation.clockWidthSample(inMeetingOf: 3_725_000) == "0:00:00")
+        #expect(PickyHubMeetingsPresentation.clockWidthSample(inMeetingOf: 10 * 3_600_000) == "00:00:00")
+    }
+
+    @Test func theLongestPositionIsTheMeetingsLengthOrTheLastLineWhenThatIsLater() {
+        let segments = [PickyMeetingSegment(startMs: 0, endMs: 4_000_000, text: "a")]
+        #expect(PickyHubMeetingsPresentation.longestPosition(durationMs: 3_000_000, segments: segments) == 4_000_000)
+        #expect(PickyHubMeetingsPresentation.longestPosition(durationMs: 5_000_000, segments: segments) == 5_000_000)
+        #expect(PickyHubMeetingsPresentation.longestPosition(durationMs: nil, segments: []) == 0)
+    }
+
+    @Test func thePlayerLabelUsesTheMeetingsOwnStyleOnBothSides() {
+        #expect(PickyHubMeetingsPresentation.playerLabel(positionMs: 252_000, durationMs: 2_528_000) == "04:12 / 42:08")
+        #expect(PickyHubMeetingsPresentation.playerLabel(positionMs: 252_000, durationMs: 4_000_000) == "0:04:12 / 1:06:40")
+    }
+
+    @Test func theScrubberMarksWhereTheFindWordsAreSaidOncePerPlace() {
+        let segments = [
+            PickyMeetingSegment(startMs: 0, endMs: 1_000, text: "안녕하세요"),
+            PickyMeetingSegment(startMs: 100_000, endMs: 101_000, text: "가격은 얼마인가요"),
+            PickyMeetingSegment(startMs: 100_000, endMs: 102_000, text: "가격은 정해졌어요"),
+            PickyMeetingSegment(startMs: 500_000, endMs: 501_000, text: "가격 얘기는 여기까지"),
+        ]
+        #expect(PickyHubMeetingsPresentation.hitMarks(segments, query: "가격", durationMs: 1_000_000) == [0.1, 0.5])
+        #expect(PickyHubMeetingsPresentation.hitMarks(segments, query: "  ", durationMs: 1_000_000).isEmpty)
+        #expect(PickyHubMeetingsPresentation.hitMarks(segments, query: "가격", durationMs: 0).isEmpty)
+    }
+
+    // MARK: - Text imports and the import sheet
+
+    @Test func textTranscriptsAreOfferedToTheHostWhateverTheCaseOfTheirExtension() {
+        for name in ["a.txt", "a.md", "a.srt", "a.vtt", "A.SRT", "회의록.TXT"] {
+            #expect(PickyHubMeetingsPresentation.isImportable(URL(fileURLWithPath: "/tmp/\(name)")), "\(name) should be importable")
+            #expect(PickyHubMeetingsPresentation.isTextTranscript(URL(fileURLWithPath: "/tmp/\(name)")))
+        }
+        #expect(!PickyHubMeetingsPresentation.isTextTranscript(URL(fileURLWithPath: "/tmp/a.m4a")))
+        #expect(!PickyHubMeetingsPresentation.isImportable(URL(fileURLWithPath: "/tmp/a.docx")))
+    }
+
+    @Test func aTextFileIsImportedWithoutATranscriberAndAnAudioFileWithTheChosenOne() {
+        let event = PickyMeetingCalendarEvent(title: "현장 미팅", start: at(-1, 17), end: at(-1, 18))
+        let text = PickyHubMeetingsPresentation.importArguments(isText: true, plannedEvent: event, transcriber: PickyMeetingTranscriber.groqTurbo)
+        #expect(text == .init(event: event, transcriber: nil))
+        let audio = PickyHubMeetingsPresentation.importArguments(isText: false, plannedEvent: nil, transcriber: PickyMeetingTranscriber.groqTurbo)
+        #expect(audio == .init(event: nil, transcriber: PickyMeetingTranscriber.groqTurbo))
+    }
+
+    @Test func theImportStartsOnTheSettingsTranscriberWhenTheSheetListsIt() {
+        #expect(PickyHubMeetingsPresentation.defaultImportTranscriber(setting: PickyMeetingTranscriber.groqAccurate) == PickyMeetingTranscriber.groqAccurate)
+        #expect(PickyHubMeetingsPresentation.defaultImportTranscriber(setting: nil) == PickyMeetingTranscriber.apple)
+        #expect(PickyHubMeetingsPresentation.defaultImportTranscriber(setting: "groq:whisper-large-v4") == PickyMeetingTranscriber.apple)
+    }
+
+    @Test func aRecordingIsOfferedThePlannedMeetingsItOverlapsBestFirst() {
+        func planned(_ id: String, _ start: Date, _ end: Date?) -> PickyMeetingSummary {
+            meeting(id, status: .planned, event: PickyMeetingCalendarEvent(title: id, start: start, end: end))
+        }
+        let meetings = [
+            planned("before", at(-1, 15), at(-1, 16)),
+            planned("barely", at(-1, 17, 40), at(-1, 18)),
+            planned("main", at(-1, 17), at(-1, 18)),
+            planned("no-end", at(-1, 17, 30), nil),
+            meeting("recorded", event: PickyMeetingCalendarEvent(title: "recorded", start: at(-1, 17), end: at(-1, 18))),
+        ]
+        // A 44-minute recording that began at 17:02.
+        let result = PickyHubMeetingsPresentation.overlappingPlanned(meetings, recordedAt: at(-1, 17, 2), durationMs: 44 * 60_000)
+        #expect(result.map(\.id) == ["main", "no-end", "barely"])
+        // A clip is given a minute, so the meeting it was made in is still found.
+        #expect(PickyHubMeetingsPresentation.overlappingPlanned(meetings, recordedAt: at(-1, 17, 10), durationMs: 5_000).map(\.id) == ["main"])
+        #expect(PickyHubMeetingsPresentation.overlappingPlanned(meetings, recordedAt: at(-1, 12), durationMs: 60_000).isEmpty)
+    }
+
+    // MARK: - Event editor and memos
+
+    @Test func theEventEditorKeepsWhereTheEventCameFromAndNeedsATitleAndASensibleEnd() {
+        let existing = PickyMeetingCalendarEvent(
+            title: "가격 회의", start: at(0, 11), end: at(0, 12),
+            attendees: [PickyMeetingAttendee(name: "마야", email: "maya@example.com"), PickyMeetingAttendee(name: "하르샤")],
+            origin: .google, ref: "google:abc"
+        )
+        var draft = PickyHubMeetingsPresentation.EventDraft(event: existing, fallbackStart: at(0, 9))
+        #expect(draft.attendees == "마야 <maya@example.com>, 하르샤" && draft.hasEnd && draft.isValid)
+        draft.title = "  가격 정책 회의  "
+        let saved = draft.event(keeping: existing)
+        #expect(saved.title == "가격 정책 회의" && saved.origin == .google && saved.ref == "google:abc" && saved.attendees == existing.attendees)
+
+        draft.end = at(0, 10) // before the start
+        #expect(!draft.isValid)
+        draft.hasEnd = false
+        #expect(draft.isValid && draft.event(keeping: nil).end == nil && draft.event(keeping: nil).origin == .manual)
+        draft.title = "   "
+        #expect(!draft.isValid)
+    }
+
+    @Test func attendeesAreWrittenWithCommasAndAnAddressInAngleBrackets() {
+        let parsed = PickyHubMeetingsPresentation.EventDraft.parseAttendees("마야 <maya@example.com>,  하르샤 ,\n bob@example.com, <ghost@example.com>, ,")
+        #expect(parsed == [
+            PickyMeetingAttendee(name: "마야", email: "maya@example.com"),
+            PickyMeetingAttendee(name: "하르샤"),
+            PickyMeetingAttendee(name: "bob@example.com", email: "bob@example.com"),
+            PickyMeetingAttendee(name: "ghost@example.com", email: "ghost@example.com"),
+        ])
+    }
+
+    @Test func onlyAMeetingThatIsNotPlannedHasAnEventToLinkOrChange() {
+        #expect(PickyHubMeetingsPresentation.canEditEvent(meeting("a", status: .ready)))
+        #expect(PickyHubMeetingsPresentation.canEditEvent(meeting("a", status: .failed)))
+        #expect(!PickyHubMeetingsPresentation.canEditEvent(meeting("a", status: .planned)))
+    }
+
+    @Test func aMeetingImportedAsTextOrWithoutItsAudioHasNothingToPlay() {
+        let recorded = meeting("a")
+        let withAudio = PickyMeetingDetail(summary: recorded, audio: [PickyMeetingAudioFile(role: .system, path: "/m/a/audio/system.m4a", bytes: 1)])
+        #expect(PickyHubMeetingsPresentation.hasAudio(recorded, detail: withAudio))
+        #expect(!PickyHubMeetingsPresentation.hasAudio(recorded, detail: PickyMeetingDetail(summary: recorded)))
+        #expect(!PickyHubMeetingsPresentation.hasAudio(recorded, detail: nil))
+        let text = PickyMeetingSummary(id: "t", title: "t", source: .imported, status: .ready, textOnly: true, createdAt: Date(timeIntervalSince1970: 0))
+        #expect(!PickyHubMeetingsPresentation.hasAudio(text, detail: PickyMeetingDetail(summary: text, audio: withAudio.audio)))
+    }
+
+    @Test func aMemoShowsItsTimeOnlyWhenItWasWrittenDuringTheRecording() {
+        let during = PickyMeetingMemo(id: "1", text: "x", atMs: 252_000, createdAt: now)
+        let after = PickyMeetingMemo(id: "2", text: "y", createdAt: now)
+        #expect(PickyHubMeetingsPresentation.memoTime(during) == "04:12")
+        #expect(PickyHubMeetingsPresentation.memoTime(after) == nil)
+    }
+
+    @Test func aQuestionAboutAMeetingNamesItForTheAgentAndKeepsTheConversationsLineShortAndIdFree() {
+        let question = String(repeating: "할인율 얘기 누가 꺼냈지? ", count: 40)
+        let submission = PickyMeetingAsk.submission(question: "  \(question)  ", meetingTitle: "11월 가격 정책 회의", meetingID: "meeting-ready-1", now: now)
+        #expect(submission.transcript == submission.context.transcript)
+        #expect(submission.transcript.contains("meeting-ready-1") && submission.transcript.contains("11월 가격 정책 회의"))
+        #expect(submission.context.source == "text" && submission.context.screenshots.isEmpty && submission.context.selectedText == nil)
+        let display = submission.context.displayTranscript ?? ""
+        #expect(!display.isEmpty && display.count <= PickyMeetingAsk.displayLimit)
+        #expect(!display.contains("meeting-ready-1"))
     }
 }

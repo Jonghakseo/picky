@@ -47,6 +47,14 @@ describe("buildPickyRuntimeContract", () => {
     expect(contract).toContain("Do not expose internal tool logs verbatim");
   });
 
+  it("teaches meeting commands with --from-main and forbids --yes deletes unless the user asked", () => {
+    const contract = buildPickyRuntimeContract(new Set());
+
+    expect(contract).toContain("`picky meeting-*` with `--from-main`");
+    expect(contract).toContain("`picky meeting-list --since 6h`");
+    expect(contract).toContain("Never pass `--yes`");
+  });
+
   it("keeps spoken narration mandatory even when a RECT callout carries the translation", () => {
     const contract = buildPickyRuntimeContract(new Set());
 

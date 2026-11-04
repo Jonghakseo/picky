@@ -27,9 +27,10 @@ const OFFSET_PATTERN = /(?:Z|[+-]\d{2}:?\d{2})$/i;
 
 /**
  * `18:20` (today, local), `2026-10-23 09:30` (local), or an ISO timestamp with an offset.
- * Throws when the time is invalid or not in the future.
+ * Throws when the time is invalid or not in the future, unless `allowPast` is set (meeting
+ * commands name events that already happened, such as the call someone just left).
  */
-export function parseAlarmAt(input: string, now: Date = new Date()): Date {
+export function parseAlarmAt(input: string, now: Date = new Date(), options: { allowPast?: boolean } = {}): Date {
   const text = input.trim();
   let result: Date | undefined;
   const clock = CLOCK_PATTERN.exec(text);
@@ -38,7 +39,7 @@ export function parseAlarmAt(input: string, now: Date = new Date()): Date {
     const [hours, minutes] = [Number(clock[1]), Number(clock[2])];
     assertClock(hours, minutes, input);
     result = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hours, minutes, 0, 0);
-    if (result.getTime() <= now.getTime()) {
+    if (result.getTime() <= now.getTime() && !options.allowPast) {
       throw new AlarmTimeError(`${text} has already passed today. To set it for another day, pass --at "YYYY-MM-DD HH:MM"`);
     }
     return result;
@@ -56,7 +57,7 @@ export function parseAlarmAt(input: string, now: Date = new Date()): Date {
   if (!result) {
     throw new AlarmTimeError(`Invalid time "${input}". Use HH:MM (today), "YYYY-MM-DD HH:MM", or an ISO timestamp with an offset`);
   }
-  if (result.getTime() <= now.getTime()) throw new AlarmTimeError(`${text} has already passed`);
+  if (result.getTime() <= now.getTime() && !options.allowPast) throw new AlarmTimeError(`${text} has already passed`);
   return result;
 }
 

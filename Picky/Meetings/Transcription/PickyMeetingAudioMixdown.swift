@@ -150,6 +150,49 @@ nonisolated enum PickyMeetingAudioMixer {
         return PickyMeetingMixdown(url: url, frames: frames, mixEnvelope: mixEnvelope, speakerEnvelopes: trackEnvelopes)
     }
 
+    /// The part of the mix from `start` seconds on, as a mix of its own (for a recognizer that should skip what is done).
+    /// The envelopes stay the whole recording's, so times of a transcript of the slice plus `start` match them.
+    @concurrent
+    static func slice(_ mix: PickyMeetingMixdown, from start: TimeInterval, in directory: URL) async throws -> PickyMeetingMixdown {
+        let input = try AVAudioFile(forReading: mix.url)
+        let first = AVAudioFramePosition(max(0, start) * PickyMeetingAudio.sampleRate)
+        guard input.length > first else { throw PickyMeetingTranscriptionError.failed("empty audio slice") }
+        input.framePosition = first
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = directory.appendingPathComponent("mix-\(UUID().uuidString).caf")
+        let output = try AVAudioFile(
+            forWriting: url,
+            settings: [
+                AVFormatIDKey: kAudioFormatLinearPCM,
+                AVSampleRateKey: PickyMeetingAudio.sampleRate,
+                AVNumberOfChannelsKey: 1,
+                AVLinearPCMBitDepthKey: 16,
+                AVLinearPCMIsFloatKey: false,
+            ],
+            commonFormat: .pcmFormatFloat32,
+            interleaved: false
+        )
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: input.processingFormat, frameCapacity: 16_384) else {
+            try? FileManager.default.removeItem(at: url)
+            throw PickyMeetingTranscriptionError.failed("no audio buffer")
+        }
+        var written = 0
+        do {
+            while input.framePosition < input.length {
+                try Task.checkCancellation()
+                buffer.frameLength = 0
+                try input.read(into: buffer, frameCount: 16_384)
+                if buffer.frameLength == 0 { break }
+                try output.write(from: buffer)
+                written += Int(buffer.frameLength)
+            }
+        } catch {
+            try? FileManager.default.removeItem(at: url)
+            throw error
+        }
+        return PickyMeetingMixdown(url: url, frames: written, mixEnvelope: mix.mixEnvelope, speakerEnvelopes: mix.speakerEnvelopes)
+    }
+
     /// Encodes `start..<end` seconds of the mix as AAC 16 kHz mono 32 kbit/s m4a, the shape Groq gets (17 MB an hour).
     @concurrent
     static func encodeAAC(_ mix: PickyMeetingMixdown, from start: TimeInterval, to end: TimeInterval, into destination: URL) async throws {

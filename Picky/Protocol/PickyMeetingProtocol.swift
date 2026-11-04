@@ -31,9 +31,11 @@ nonisolated enum PickyMeetingSource: String, Codable, Equatable, Sendable {
     case recorded, imported, planned
 }
 
-/// The transcriber is a plain string on the wire: `apple` (on-device) or `groq:<model>`.
+/// The transcriber is a plain string on the wire: `apple` (on-device) or `groq:<model>`. A transcript run also names `file`
+/// when the user imported the transcript as text (txt, md, srt, vtt): nobody transcribed it.
 nonisolated enum PickyMeetingTranscriber {
     static let apple = "apple"
+    static let file = "file"
     static let groqTurbo = "groq:whisper-large-v3-turbo"
     static let groqAccurate = "groq:whisper-large-v3"
 
@@ -207,6 +209,8 @@ nonisolated struct PickyMeetingSummary: Codable, Equatable, Identifiable, Sendab
     /// The transcript run the meeting shows.
     let visibleRunId: String?
     let transcriber: String?
+    /// Imported as a text transcript: there is no audio, so there is nothing to play or transcribe again.
+    let textOnly: Bool?
     let actionCounts: PickyMeetingActionCounts
     /// The summary post in the mailbox, once posted.
     let notesItemId: String?
@@ -228,6 +232,7 @@ nonisolated struct PickyMeetingSummary: Codable, Equatable, Identifiable, Sendab
         failure: String? = nil,
         visibleRunId: String? = nil,
         transcriber: String? = nil,
+        textOnly: Bool? = nil,
         actionCounts: PickyMeetingActionCounts = PickyMeetingActionCounts(),
         notesItemId: String? = nil,
         bytes: Int = 0,
@@ -247,12 +252,16 @@ nonisolated struct PickyMeetingSummary: Codable, Equatable, Identifiable, Sendab
         self.failure = failure
         self.visibleRunId = visibleRunId
         self.transcriber = transcriber
+        self.textOnly = textOnly
         self.actionCounts = actionCounts
         self.notesItemId = notesItemId
         self.bytes = bytes
         self.createdAt = createdAt
         self.updatedAt = updatedAt ?? createdAt
     }
+
+    /// A transcript imported as text: no audio to play, and nothing to transcribe again.
+    var isTextOnly: Bool { textOnly == true }
 }
 
 nonisolated struct PickyMeetingNotes: Codable, Equatable, Sendable {
@@ -312,6 +321,22 @@ nonisolated struct PickyMeetingSegment: Codable, Equatable, Sendable {
     }
 }
 
+/// A note the user wrote about the meeting (during it, from the card, or later). The summarizer reads them.
+nonisolated struct PickyMeetingMemo: Codable, Equatable, Identifiable, Sendable {
+    let id: String
+    let text: String
+    /// Where in the recording it was written; absent for a memo written after the meeting.
+    let atMs: Int?
+    let createdAt: Date
+
+    init(id: String, text: String, atMs: Int? = nil, createdAt: Date) {
+        self.id = id
+        self.text = text
+        self.atMs = atMs
+        self.createdAt = createdAt
+    }
+}
+
 /// A meeting in full, which only `getMeeting` and the commands that change one return. The summary fields are flat on the wire.
 nonisolated struct PickyMeetingDetail: Decodable, Equatable, Identifiable, Sendable {
     let summary: PickyMeetingSummary
@@ -320,18 +345,21 @@ nonisolated struct PickyMeetingDetail: Decodable, Equatable, Identifiable, Senda
     let notes: PickyMeetingNotes?
     let actions: [PickyMeetingAction]
     let runs: [PickyMeetingTranscriptRun]
+    /// The user's memos, oldest first.
+    let memos: [PickyMeetingMemo]
 
     var id: String { summary.id }
 
-    private enum CodingKeys: String, CodingKey { case audio, folder, notes, actions, runs }
+    private enum CodingKeys: String, CodingKey { case audio, folder, notes, actions, runs, memos }
 
-    init(summary: PickyMeetingSummary, audio: [PickyMeetingAudioFile] = [], folder: String = "", notes: PickyMeetingNotes? = nil, actions: [PickyMeetingAction] = [], runs: [PickyMeetingTranscriptRun] = []) {
+    init(summary: PickyMeetingSummary, audio: [PickyMeetingAudioFile] = [], folder: String = "", notes: PickyMeetingNotes? = nil, actions: [PickyMeetingAction] = [], runs: [PickyMeetingTranscriptRun] = [], memos: [PickyMeetingMemo] = []) {
         self.summary = summary
         self.audio = audio
         self.folder = folder
         self.notes = notes
         self.actions = actions
         self.runs = runs
+        self.memos = memos
     }
 
     init(from decoder: Decoder) throws {
@@ -342,6 +370,8 @@ nonisolated struct PickyMeetingDetail: Decodable, Equatable, Identifiable, Senda
         notes = try container.decodeIfPresent(PickyMeetingNotes.self, forKey: .notes)
         actions = try container.decode([PickyMeetingAction].self, forKey: .actions)
         runs = try container.decode([PickyMeetingTranscriptRun].self, forKey: .runs)
+        // The Host's schema defaults a missing list to empty.
+        memos = try container.decodeIfPresent([PickyMeetingMemo].self, forKey: .memos) ?? []
     }
 }
 
@@ -426,6 +456,11 @@ nonisolated struct PickyMeetingCaptureRequest: Decodable, Equatable, Sendable {
     let title: String
 }
 
+nonisolated enum PickyMeetingTranscriptionRemainder: String, Decodable, Equatable, Sendable {
+    /// Keep the part of this run Groq already finished and transcribe the rest with Apple.
+    case apple
+}
+
 /// Host to worker: transcribe these files with this transcriber and answer with `submitMeetingTranscript` or `failMeetingTranscript`.
 nonisolated struct PickyMeetingTranscriptionRequest: Decodable, Equatable, Sendable {
     let meetingId: String
@@ -435,6 +470,18 @@ nonisolated struct PickyMeetingTranscriptionRequest: Decodable, Equatable, Senda
     let audio: [PickyMeetingAudioFile]
     /// Attendee names and the meeting title, for Groq's prompt.
     let vocabulary: [String]
+    /// Set when the user chose to finish a waiting Groq run now (`finishMeetingTranscriptWithApple`).
+    let remainder: PickyMeetingTranscriptionRemainder?
+
+    init(meetingId: String, generation: Int, runId: String, transcriber: String, audio: [PickyMeetingAudioFile], vocabulary: [String], remainder: PickyMeetingTranscriptionRemainder? = nil) {
+        self.meetingId = meetingId
+        self.generation = generation
+        self.runId = runId
+        self.transcriber = transcriber
+        self.audio = audio
+        self.vocabulary = vocabulary
+        self.remainder = remainder
+    }
 }
 
 /// One meeting the Host still has as `recording` or `paused`.
@@ -651,6 +698,25 @@ extension PickyCommandEnvelope {
 
     static func summarizeMeeting(_ meetingId: String, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
         meetingCommand(.summarizeMeeting, meetingId: meetingId, id: id)
+    }
+
+    /// A memo on the meeting. While it records the Host takes the elapsed time as `atMs` when none is given.
+    static func addMeetingMemo(_ meetingId: String, text: String, atMs: Int? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.addMeetingMemo, meetingId: meetingId, id: id)
+        command.text = text
+        command.atMs = atMs
+        return command
+    }
+
+    static func removeMeetingMemo(_ meetingId: String, memoId: String, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.removeMeetingMemo, meetingId: meetingId, id: id)
+        command.memoId = memoId
+        return command
+    }
+
+    /// The Groq run waits for the next share: finish it now, keeping what Groq already did and doing the rest with Apple.
+    static func finishMeetingTranscriptWithApple(_ meetingId: String, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        meetingCommand(.finishMeetingTranscriptWithApple, meetingId: meetingId, id: id)
     }
 
     // Actions.

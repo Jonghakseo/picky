@@ -5,7 +5,9 @@
 //  The 전사 tab: the meeting's transcript with time, speaker, and text, a find field that marks the words, a tag under a line
 //  where an action was promised, the picker for another transcript run, and the way to transcribe again with another
 //  transcriber. Layout and tokens follow the approved mockup (build/render-gallery/meeting-final-src/MeetingFinalMockup.swift,
-//  scene 10); the audio player of the mockup is not part of this step.
+//  scene 10). A player over the meeting's audio sits above the lines (play, a scrubber with a mark where the find words are
+//  said), and a tap on a line's time plays from there. A meeting imported as text has no audio, so it has neither the player
+//  nor "다른 받아쓰기로 다시".
 //
 
 import SwiftUI
@@ -21,6 +23,8 @@ struct PickyHubMeetingTranscriptView: View {
     let summary: PickyMeetingSummary
     let runs: [PickyMeetingTranscriptRun]
     let actions: [PickyMeetingAction]
+    /// The meeting's audio files to play, by path. Empty when it has none (imported as text, or the audio was deleted).
+    let audioPaths: [String]
     @Binding var focus: PickyHubMeetingTranscriptFocus?
     let isCompact: Bool
     let busy: Set<String>
@@ -49,6 +53,8 @@ struct PickyHubMeetingTranscriptView: View {
     /// The line a search result pointed at, scrolled to once the transcript is on screen.
     @State private var scrollTarget: Int?
     @State private var isRetranscribePresented = false
+    /// Held, not observed: the player bar observes it, so the lines are not redrawn ten times a second while it plays.
+    @State private var player = PickyMeetingPlayback()
     @FocusState private var isFindFocused: Bool
 
     private var shownRun: PickyMeetingTranscriptRun? {
@@ -65,11 +71,14 @@ struct PickyHubMeetingTranscriptView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             findRow.padding(.vertical, 10)
+            playerBar
             runStatus
             transcript
             footer.padding(.top, 8)
         }
         .task(id: LoadKey(runID: shownRun?.id, updatedAt: summary.updatedAt)) { await reload() }
+        .onChange(of: audioPaths, initial: true) { _, paths in player.load(paths: paths) }
+        .onDisappear { player.stop() }
         .onChange(of: focus, initial: true) { _, newFocus in applyFocus(newFocus) }
     }
 
@@ -95,6 +104,16 @@ struct PickyHubMeetingTranscriptView: View {
             .pickyHubInputChrome(isFocused: isFindFocused)
             .frame(maxWidth: 260)
             Spacer(minLength: 0)
+        }
+    }
+
+    // MARK: - Player
+
+    @ViewBuilder private var playerBar: some View {
+        if !audioPaths.isEmpty {
+            let segments: [PickyMeetingSegment] = if case .loaded(let loaded) = loadState { loaded } else { [] }
+            PickyHubMeetingPlayerBar(player: player, segments: segments, query: query)
+                .padding(.bottom, 10)
         }
     }
 
@@ -162,6 +181,9 @@ struct PickyHubMeetingTranscriptView: View {
 
     private func lines(_ segments: [PickyMeetingSegment]) -> some View {
         let tags = PickyHubMeetingsPresentation.actionTags(segments: segments, actions: actions)
+        let longest = PickyHubMeetingsPresentation.longestPosition(durationMs: summary.durationMs, segments: segments)
+        let clockSample = PickyHubMeetingsPresentation.clockWidthSample(inMeetingOf: longest)
+        let canSeek = !audioPaths.isEmpty
         return ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -171,7 +193,10 @@ struct PickyHubMeetingTranscriptView: View {
                             query: query,
                             tags: tags[index] ?? [],
                             isEmphasized: scrollTarget == index,
-                            isCompact: isCompact
+                            isCompact: isCompact,
+                            clock: PickyHubMeetingsPresentation.clock(milliseconds: segment.startMs, inMeetingOf: longest),
+                            clockSample: clockSample,
+                            onSeek: canSeek ? { player.seek(toMs: segment.startMs); player.play() } : nil
                         )
                         .id(index)
                     }
@@ -202,7 +227,7 @@ struct PickyHubMeetingTranscriptView: View {
                     ) { onUseTranscript(shownRun.id) }
                     .fixedSize()
                 }
-                retranscribeButton
+                if !summary.isTextOnly { retranscribeButton }
                 Spacer(minLength: 0)
             }
         }
@@ -303,15 +328,16 @@ private struct PickyHubMeetingSegmentRow: View {
     let tags: [PickyMeetingAction]
     let isEmphasized: Bool
     let isCompact: Bool
+    /// The line's time, written the way every time of this meeting is, and the same time with zeros: the column is as wide as it.
+    let clock: String
+    let clockSample: String
+    /// Plays from this line. Nil when the meeting has no audio, so the time is only a label.
+    let onSeek: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(verbatim: PickyHubMeetingsPresentation.clock(milliseconds: segment.startMs))
-                    .pickyFont(size: PickyHubTheme.Typography.caption)
-                    .monospacedDigit()
-                    .foregroundColor(PickyHubTheme.Colors.action)
-                    .frame(width: 44, alignment: .leading)
+                timeLabel
                 if let speaker = PickyHubMeetingsPresentation.speakerLabel(segment.speaker) {
                     Text(verbatim: speaker)
                         .pickyFont(size: PickyHubTheme.Typography.caption, weight: .semibold)
@@ -322,6 +348,7 @@ private struct PickyHubMeetingSegmentRow: View {
                     .pickyFont(size: PickyHubTheme.Typography.body)
                     .foregroundColor(segment.suspect == true ? PickyHubTheme.Colors.textTertiary : PickyHubTheme.Colors.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .layoutPriority(1)
                     .pickyHubSelectableText()
                 if segment.suspect == true {
                     Image(systemName: "questionmark.circle")
@@ -339,12 +366,101 @@ private struct PickyHubMeetingSegmentRow: View {
                 }
                 .pickyFont(size: PickyHubTheme.Typography.caption, weight: .semibold)
                 .foregroundColor(PickyHubTheme.Colors.action)
-                .padding(.leading, isCompact ? 84 : 100)
+                .padding(.leading, tagIndent)
             }
         }
         .padding(.vertical, 7)
         .padding(.horizontal, 6)
         .background(RoundedRectangle(cornerRadius: 6).fill(isEmphasized || !tags.isEmpty ? PickyHubTheme.Colors.actionTint : Color.clear))
+    }
+
+    /// The time never wraps: a hidden copy of the widest time sets the column, so "1:03:58" has the room "03:58" had.
+    private var timeLabel: some View {
+        let label = ZStack(alignment: .leading) {
+            Text(verbatim: clockSample).hidden()
+            Text(verbatim: clock).foregroundColor(PickyHubTheme.Colors.action)
+        }
+        .pickyFont(size: PickyHubTheme.Typography.caption)
+        .monospacedDigit()
+        .lineLimit(1)
+        .fixedSize()
+        return Group {
+            if let onSeek {
+                Button(action: onSeek) { label.contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
+                    .help(L10n.t("hub.meetings.transcript.playFrom"))
+                    .accessibilityLabel(Text(verbatim: L10n.t("hub.meetings.transcript.playFromTime", clock as NSString)))
+            } else {
+                label
+            }
+        }
+    }
+
+    /// Under the speaker column: past the time, the speaker, and their gaps (approximate widths; the tag is a hint, not a column).
+    private var tagIndent: CGFloat { isCompact ? 84 : 100 }
+}
+
+/// The player above the lines: play or pause, a scrubber that marks where the find words are said, and the position.
+private struct PickyHubMeetingPlayerBar: View {
+    @ObservedObject var player: PickyMeetingPlayback
+    let segments: [PickyMeetingSegment]
+    let query: String
+
+    var body: some View {
+        if player.isReady {
+            HStack(spacing: 10) {
+                Button { player.togglePlay() } label: {
+                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                        .pickyFont(size: 11, weight: .semibold)
+                        .foregroundColor(PickyHubTheme.Colors.textOnAction)
+                        .frame(width: 26, height: 26)
+                        .background(Circle().fill(PickyHubTheme.Colors.action))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(PickyHubPressStyle())
+                .accessibilityLabel(Text(l10n: player.isPlaying ? "hub.meetings.player.pause" : "hub.meetings.player.play"))
+                scrubber
+                Text(verbatim: PickyHubMeetingsPresentation.playerLabel(positionMs: player.positionMs, durationMs: player.durationMs))
+                    .pickyFont(size: PickyHubTheme.Typography.caption)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .fixedSize()
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+            }
+        }
+    }
+
+    private var scrubber: some View {
+        let marks = PickyHubMeetingsPresentation.hitMarks(segments, query: query, durationMs: player.durationMs)
+        let fraction = player.durationMs > 0 ? Double(player.positionMs) / Double(player.durationMs) : 0
+        return GeometryReader { geometry in
+            let width = geometry.size.width
+            ZStack(alignment: .leading) {
+                Capsule().fill(PickyHubTheme.Colors.barTrack).frame(height: 4)
+                Capsule().fill(PickyHubTheme.Colors.action).frame(width: max(0, width * fraction), height: 4)
+                ForEach(Array(marks.enumerated()), id: \.offset) { _, mark in
+                    Rectangle().fill(PickyHubTheme.Colors.warning).frame(width: 2, height: 10).offset(x: max(0, width * mark - 1))
+                }
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+                guard width > 0 else { return }
+                player.seek(toFraction: value.location.x / width)
+            })
+        }
+        .frame(height: 26)
+        .accessibilityElement()
+        .accessibilityLabel(Text(l10n: "hub.meetings.player.position"))
+        .accessibilityValue(Text(verbatim: PickyHubMeetingsPresentation.playerLabel(positionMs: player.positionMs, durationMs: player.durationMs)))
+        .accessibilityAdjustableAction { direction in
+            let step = 10_000
+            switch direction {
+            case .increment: player.seek(toMs: player.positionMs + step)
+            case .decrement: player.seek(toMs: player.positionMs - step)
+            @unknown default: break
+            }
+        }
     }
 }
 

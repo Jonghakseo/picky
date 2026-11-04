@@ -339,4 +339,50 @@ struct PickyMeetingStoreTests {
             #expect(error is SendFailure)
         }
     }
+
+    // MARK: - Memos and the Apple remainder
+
+    @Test func addingAMemoSendsItsWordsAndPositionAndReturnsTheMeetingWithIt() async throws {
+        let (store, sent) = makeStore()
+        let call = Task { try await store.addMemo("a", text: "가격표 다시", atMs: 12_000) }
+        let command = try await nextCommand(store, sent, after: 0)
+        #expect(command.type == .addMeetingMemo && command.meetingId == "a" && command.text == "가격표 다시" && command.atMs == 12_000)
+        let memo = PickyMeetingMemo(id: "memo-1", text: "가격표 다시", atMs: 12_000, createdAt: Date(timeIntervalSince1970: 50))
+        let detail = PickyMeetingDetail(summary: summary("a"), memos: [memo])
+        store.apply(.commandResult(PickyMeetingCommandResult(commandId: command.id, meeting: detail)))
+        #expect(try await call.value.memos == [memo])
+        #expect(store.details["a"]?.memos == [memo])
+    }
+
+    @Test func removingAMemoNamesIt() async throws {
+        let (store, sent) = makeStore()
+        let call = Task { try await store.removeMemo("a", memoID: "memo-1") }
+        let command = try await nextCommand(store, sent, after: 0)
+        #expect(command.type == .removeMeetingMemo && command.meetingId == "a" && command.memoId == "memo-1")
+        store.apply(.commandResult(PickyMeetingCommandResult(commandId: command.id, meeting: PickyMeetingDetail(summary: summary("a")))))
+        #expect(try await call.value.memos.isEmpty)
+    }
+
+    @Test func finishingAWaitingGroqRunWithAppleIsOneCommandAndTheHostsRefusalReachesTheCaller() async throws {
+        let (store, sent) = makeStore()
+        let call = Task { try await store.finishTranscriptWithApple("a") }
+        let command = try await nextCommand(store, sent, after: 0)
+        #expect(command.type == .finishMeetingTranscriptWithApple && command.meetingId == "a")
+        #expect(store.handleError(commandID: command.id, code: "meetingWrongState", message: "not waiting"))
+        do {
+            _ = try await call.value
+            Issue.record("expected a refusal")
+        } catch let error as PickyMeetingCommandError {
+            #expect(error.meetingCode == .meetingWrongState)
+        }
+    }
+
+    @Test func importingATextTranscriptSendsNoTranscriber() async throws {
+        let (store, sent) = makeStore()
+        let call = Task { try await store.importFile(path: "/Users/me/회의록.vtt") }
+        let command = try await nextCommand(store, sent, after: 0)
+        #expect(command.type == .importMeeting && command.path == "/Users/me/회의록.vtt" && command.transcriber == nil)
+        store.apply(.commandResult(PickyMeetingCommandResult(commandId: command.id, meeting: PickyMeetingDetail(summary: summary("t", .summarizing, source: .imported)))))
+        #expect(try await call.value.meeting.id == "t")
+    }
 }

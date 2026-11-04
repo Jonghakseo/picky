@@ -303,7 +303,7 @@ final class PickyMeetingStore: ObservableObject {
 
     // MARK: - Importing
 
-    /// Imports one audio or video file. The Host copies it; the file the user chose is left alone.
+    /// Imports one audio or video file, or a text transcript (txt, md, srt, vtt). The Host copies it; the file the user chose is left alone.
     func importFile(path: String, title: String? = nil, at: Date? = nil, event: PickyMeetingCalendarEvent? = nil, transcriber: String? = nil) async throws -> PickyMeetingImportResult {
         let result = try await perform(.importMeeting(path: path, title: title, at: at, event: event, transcriber: transcriber))
         return PickyMeetingImportResult(meeting: try Self.requireMeeting(result), duplicate: result.duplicate ?? false)
@@ -352,6 +352,24 @@ final class PickyMeetingStore: ObservableObject {
     @discardableResult
     func summarize(_ meetingID: String) async throws -> PickyMeetingDetail {
         try Self.requireMeeting(try await perform(.summarizeMeeting(meetingID)))
+    }
+
+    /// Adds a memo. While the meeting records, the Host takes the elapsed time as `atMs` when none is given.
+    @discardableResult
+    func addMemo(_ meetingID: String, text: String, atMs: Int? = nil) async throws -> PickyMeetingDetail {
+        try Self.requireMeeting(try await perform(.addMeetingMemo(meetingID, text: text, atMs: atMs)))
+    }
+
+    @discardableResult
+    func removeMemo(_ meetingID: String, memoID: String) async throws -> PickyMeetingDetail {
+        try Self.requireMeeting(try await perform(.removeMeetingMemo(meetingID, memoId: memoID)))
+    }
+
+    /// The Groq run waits for the next share: finishes it now, keeping what Groq did and doing the rest with Apple. The Host
+    /// refuses with `meetingWrongState` when the meeting is not waiting on Groq's share.
+    @discardableResult
+    func finishTranscriptWithApple(_ meetingID: String) async throws -> PickyMeetingDetail {
+        try Self.requireMeeting(try await perform(.finishMeetingTranscriptWithApple(meetingID)))
     }
 
     // MARK: - Actions

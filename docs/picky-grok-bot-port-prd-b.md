@@ -51,6 +51,8 @@ Grok Bot의 컴퓨터는 계정마다 하나인 클라우드 컴퓨터이고 사
 | 쉬는 Pickle의 child 해제와 깨우기 | `70db3adeb` | Pickle이 많아져도 버티는 기반 |
 | Quick Input에서 화면 정보 켜고 끄기 | `448e8890e` | F21, §6.5 일부 |
 
+Cron 행은 지금의 Cron 패키지 위에서 한 일이다. §9.1의 내장 Cron은 아직 없다(2026-11-04, §9.1의 현재 상태).
+
 ### 0.4 핵심 범위와 보류 범위
 
 | ID | 0.9 | 내용 |
@@ -706,6 +708,8 @@ Pi SDK 자체의 기본 subagent 기능을 가정하지 않는다. B가 구현·
 Pi가 대화에서 Routine의 목적·입력·조건·결과·승인 경계를 작성한다. 사용자는 같은 정의를 우측 패널에서 직접 작성·수정할 수도 있다. 어느 진입점이든 소유자·revision·권한 경계를 저장하고, 폼 문구를 권한으로 승격하지 않는다. scheduler는 확정된 일정과 trigger를 감지해 **원래 봇의 mailbox**로 전달한다. 실행 receipt와 대화의 결과를 연결한다.
 
 Cron은 Picky 필수 내장 서비스다. 검토된 기존 구현을 내부 모듈로 재사용할 수 있지만 사용자 Pi cron 패키지·전역 job 저장소·LaunchAgent와 연동하지 않는다. Picky 소유의 정의·Room origin·receipt와 같은 지속 대화로의 전달을 한 엔진에서 관리한다. 외부 headless Pi를 실행하지 않으며 수락·실제 실행·성공을 다른 상태로 저장한다. [C04][C05]
+
+**현재 상태 (2026-11-04).** 위는 목표 설계이고 내장 Cron은 아직 만들지 않았다. 지금 Cron은 Picky가 설치·관리하는 큐레이션 npm 패키지 `@ryan_nookpi/pi-extension-cron`이다(`agentd/src/application/cron-package-lifecycle.ts`, LaunchAgent `dev.pi.cron`). 사용자·프로젝트 job은 Picky 대화 밖에서 패키지 데몬이 띄운 헤드리스 `pi -p`로 돌고, 세션 job은 원래 세션으로 전달된다. Pickle child가 잠든 동안은 Host가 세션 lease를 잡고 child를 깨운다(`agentd/src/host/cron-session-delegates.ts`). 시간 기반 Routine의 편집·테스트·이력은 [13.2절](#132-구현-순서)의 단계 2, Cron을 필수 내장 모듈로 옮기는 일은 단계 3(13.1절 끝 문단)이다.
 
 ### 9.2 실행 정책
 

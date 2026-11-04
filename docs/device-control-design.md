@@ -45,7 +45,7 @@ flowchart TB
 | 층 | 위치 | 책임 | 하지 않는 일 |
 |---|---|---|---|
 | L0 엔진 | Cua Driver 0.38+, Picky.app의 자식 프로세스 | AX·CDP·합성 입력, 스냅샷, 창 목록 | 동의, 영수증, 연출 |
-| L1 실행기 | `Picky/DeviceControl/` (Swift) | IR 실행, 계획 문서 7절 계약, 4절 동의·빼앗기, 7.1절 경로 선택, 마스코트·HUD, 창 잠금, 감사 기록 | DSL 텍스트 해석 |
+| L1 실행기 | `Picky/DeviceControl/` (Swift) | IR 실행, 계획 문서 7절 계약, 4절 동의·빼앗기, 7.1절 경로 선택, 마스코트·HUD, 실행 잠금(지금은 앱 전체에서 하나, 4.7절), 감사 기록 | DSL 텍스트 해석 |
 | L2 브리지 | `deviceControl` 앱 capability, agentd `DeviceControlBroker` | 요청·응답 전달, 호출자 정보 부착, 앱 없음·연결 끊김 처리 | 정책 판단 |
 | L3 코어 | `agentd/src/domain/device-control/` | DSL 파서, IR 스키마, 정적 검증(동사·인자·최대 단계), 자동화 파일 읽기 | macOS 호출 |
 | L4 표면 | 도구, CLI, 스킬, 자동화 | 쓰는 쪽에 맞는 입력·출력 형식 | 안전 규칙 |
@@ -190,9 +190,17 @@ v1에서 빼는 것은 포인터를 올려 두는 동작, `DRAG`, `SCROLL`, 좌�
 
 ### 4.7 동시 실행
 
-여러 Pickle이 같은 엔진을 쓴다. 실행기는 Picky 세션마다 Cua 세션 이름을 하나씩 쓰고(계획 7절 8번), 창 단위로
-잠근다. 다른 창을 조작하는 Pickle끼리는 동시에 돌고, 같은 창은 먼저 잡은 쪽이 끝날 때까지 다른 쪽이
-`refused`(`next: window_busy`)를 받는다. 커서를 가져가는 단계(`takeover_allowed`)는 Mac 전체에서 한 번에 하나다.
+여러 Pickle이 같은 엔진을 쓴다. 실행기는 Picky 세션마다 Cua 세션 이름을 하나씩 쓴다(계획 7절 8번).
+
+**지금 구현.** 실행기는 앱 전체에서 실행 하나만 받는다(`af4a8bf11`, 2026-10-24). 실행이 도는 동안 들어온
+다른 실행은 대상 창과 상관없이 `refused`(`next: window_busy`)를 받는다. 확인만 하는 실행(`authorize`,
+`indicate`, `consentWatch` 단계만 있는 `picky chrome` 요청, 8.10절)은 이 잠금을 거치지 않아서 기다리지도
+거절되지도 않는다. 안내 모드가 떠 있으면 입력 동작이 있는 실행도 `window_busy`다(8.5절). 코드는
+`PickyDeviceControlExecutor.run`이다.
+
+**계획(구현하지 않음).** 창 단위로 잠가서 다른 창을 조작하는 Pickle끼리는 동시에 돌고, 같은 창은 먼저 잡은 쪽이
+끝날 때까지 다른 쪽이 `window_busy`를 받는다. 커서를 가져가는 단계(`takeover_allowed`)는 Mac 전체에서 한 번에
+하나다. 7절 4단계의 "창 잠금"이 이것이다.
 
 ### 4.8 예시
 
@@ -320,7 +328,7 @@ authority: background
 | 승인 거절·무응답 | `refused` | `needs_approval` |
 | 대상 0개(시간 초과) | `refused` | `observe_before_retry`, 마지막 스냅샷 첨부 |
 | 대상 여러 개 | `refused` | `correct_request`, 후보 목록 첨부 |
-| 다른 Pickle이 같은 창 사용 중 | `refused` | `window_busy` |
+| 다른 실행이 진행 중(지금은 대상 창과 상관없이, 4.7절), 안내 모드 중 입력 동작 | `refused` | `window_busy` |
 | 포커스·백그라운드 불가 | `refused` | `needs_takeover`(4절 흐름) |
 | 빼앗은 동안 사용자 입력 | `partial` | `user_took_over` |
 | 백그라운드 조작 중 사용자가 대상 창을 클릭·입력 | `partial` | `user_took_over` |
@@ -333,7 +341,7 @@ authority: background
 1. **L0·L1 뼈대.** Cua 데몬 수명(앱 시작 때가 아니라 첫 요청 때 띄우고, 유휴 시 종료), 텔레메트리 차단 설정(계획 7절 8번), IR 실행과 결과 봉투, 경로 선택. `tools/ax-control-poc/cua-compare.py` 시나리오를 IR로 옮겨 계약 테스트로 쓴다.
 2. **L2·CLI.** `deviceControl` capability, `DeviceControlBroker`, `deviceControlRequested`/`completeDeviceControl` 프로토콜(Swift·TS 호환 검사 포함), `picky device run --json`. 이 단계에서는 동의를 "매번 승인"으로만 둔다.
 3. **메인·Pickle 부착.** 2026-10-25에 CLI 통일로 바뀌었다(8.8절). 메인에 `picky device` 허용, 작업 단위 승인, 설정(켜기·항상 허용·차단 앱), 턴 취소 연결, `picky-device` 스킬. DSL 파서는 뒤로 미룬다. 마스코트 연출은 8.9절로 구현했다.
-4. **Pickle과 스킬.** Pickle 런타임 도구, Pickle 카드 승인, 창 잠금, `picky-device` 스킬, 턴 출처(`origin`) 필드.
+4. **Pickle과 스킬.** Pickle 런타임 도구, Pickle 카드 승인, 창 잠금(4.7절의 계획, 구현하지 않음), `picky-device` 스킬, 턴 출처(`origin`) 필드.
 5. **자동화.** 파일 형식, 해시 승인, 매개변수, 알람 연결, 실패 시 Pickle 생성, 성공 실행 저장.
 
 각 단계는 사용자가 요청할 때 시작한다. 1단계 전에 계획 8절의 남은 측정(다른 Space, Electron)을 마친다.

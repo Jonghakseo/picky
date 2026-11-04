@@ -786,8 +786,9 @@ function buildPrimaryMainRuntime(
     return { runtime: overridden, toolsBuilder: () => [], onDisabledBuiltinToolsChanged: () => {} };
   }
 
-  // Picky-specific main-agent tools that are not CLI operations. Pickle delegation itself
-  // intentionally uses the real `picky` command through Pi's existing bash tool.
+  // Picky-specific main-agent tools that are not CLI operations. The main agent creates Pickles
+  // only through `pickle_delegation` below; the daemon and the CLI both refuse its
+  // `picky pickle-create --from-main` (docs/picky-task-routing-plan.md 13.2).
   const allBuiltinTools: ToolDefinition[] = [
     createPickyAskUserQuestionTool(),
     createReadPickyUserGuideTool(readPickyUserGuide),

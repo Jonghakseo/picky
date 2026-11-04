@@ -84,8 +84,8 @@ struct PickyMeetingHUDRenderGalleryTests {
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(DS.Colors.borderSubtle, lineWidth: 1))
     }
 
-    private func live(health: PickyMeetingLiveHealth = .listening, paused: Bool = false, consent: Bool = true) -> PickyMeetingCardPhase {
-        let lines: [(String, PickyMeetingSpeaker, String, Bool, String?)] = [
+    private func live(health: PickyMeetingCardHealth = .listening, paused: Bool = false, consent: Bool = true) -> PickyMeetingCardPhase {
+        let lines: [(String, PickyMeetingCardSpeaker, String, Bool, String?)] = [
             ("1", .them, "가격표는 언제쯤 받아 볼 수 있을까요?", true, nil),
             ("2", .me, "가격표는 제가 오늘 오후까지 메일로 보내드릴게요.", true, "마야 님에게 가격표 메일"),
             ("3", .them, "좋아요. 연간 요금 할인은 어떻게 가져가실 건가요?", true, nil),
@@ -93,7 +93,7 @@ struct PickyMeetingHUDRenderGalleryTests {
             ("5", .them, "그럼 가격표에는 20% 기준으로 넣어 주세요.", false, nil),
         ]
         return .live(PickyMeetingCardLive(
-            lines: lines.map { PickyMeetingLiveLine(id: $0.0, speaker: $0.1, text: $0.2, isFinal: $0.3, actionCandidate: $0.4) },
+            lines: lines.map { PickyMeetingCardLine(id: $0.0, speaker: $0.1, text: $0.2, isFinal: $0.3, actionCandidate: $0.4) },
             isPaused: paused, health: health, showsConsentNotice: consent))
     }
 

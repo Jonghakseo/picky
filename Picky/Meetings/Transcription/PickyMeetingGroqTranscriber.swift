@@ -66,6 +66,14 @@ nonisolated struct PickyGroqProgressStore: Sendable {
         return progress
     }
 
+    /// How far into the recording the finished pieces reach, for the card's "first N minutes done". Nil without saved progress.
+    func finishedMilliseconds(runID: String) -> Int? {
+        guard let data = try? Data(contentsOf: url(runID)),
+              let progress = try? JSONDecoder().decode(PickyGroqTranscriptionProgress.self, from: data),
+              progress.finishedChunks > 0 else { return nil }
+        return progress.segments.map(\.endMs).max()
+    }
+
     func save(_ progress: PickyGroqTranscriptionProgress, runID: String) {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         if let data = try? JSONEncoder().encode(progress) { try? data.write(to: url(runID), options: .atomic) }

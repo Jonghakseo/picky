@@ -9,7 +9,7 @@ import Testing
 @Suite(.serialized)
 struct PickyMeetingHUDCardTests {
     private func action(
-        _ number: Int, kind: PickyMeetingActionKind = .pickle, state: PickyMeetingActionState = .open, evidenceMs: Int? = nil
+        _ number: Int, kind: PickyMeetingActionRowKind = .pickle, state: PickyMeetingActionState = .open, evidenceMs: Int? = nil
     ) -> PickyMeetingActionRow {
         PickyMeetingActionRow(number: number, title: "할 일 \(number)", kind: kind, state: state, evidenceMs: evidenceMs, quote: nil)
     }
@@ -73,8 +73,8 @@ struct PickyMeetingHUDCardTests {
             attendees: attendees, elapsed: 1421, phase: phase)
     }
 
-    private func line(_ id: Int, candidate: String? = nil) -> PickyMeetingLiveLine {
-        PickyMeetingLiveLine(id: "l\(id)", speaker: id.isMultiple(of: 2) ? .me : .them, text: "발언 \(id)", isFinal: true, actionCandidate: candidate)
+    private func line(_ id: Int, candidate: String? = nil) -> PickyMeetingCardLine {
+        PickyMeetingCardLine(id: "l\(id)", speaker: id.isMultiple(of: 2) ? .me : .them, text: "발언 \(id)", isFinal: true, actionCandidate: candidate)
     }
 
     @Test func theLiveCardShowsOnlyTheNewestLinesButCountsCandidatesAcrossAll() {

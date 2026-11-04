@@ -1,0 +1,296 @@
+//
+//  PickyMeetingCoordinator.swift
+//  Picky
+//
+//  The app's side of the Host's meeting worker. The Host decides what happens to a meeting; this class does the
+//  Mac-only work it asks for (docs/meeting-mode-implementation.md, unit S4): it records with `PickyMeetingCapture`,
+//  turns the saved audio into text with the transcriber, rebuilds a recording an earlier run never finished, and
+//  reports each outcome back through `PickyMeetingStore` with the generation the request named.
+//
+//  Requests that touch the recorder run one after another in the order they arrived: a "switch recording" is a stop
+//  followed by a start, and the start must not begin until the stop has saved its files. Transcription has its own
+//  line, so a long transcript never holds up the controls. The Host drops reports of an older generation (a deleted or
+//  re-transcribed meeting); this class does not second-guess that.
+//
+
+import Combine
+import Foundation
+
+@MainActor
+final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandling {
+    /// See `PickyCoreSettingsMirror.deinit`: every `@MainActor` class an XCTest suite releases inline opts out of the
+    /// synthesized isolated deinit (swiftlang/swift#87316, #88036).
+    nonisolated deinit {}
+
+    let capture: any PickyMeetingCapturing
+
+    /// How far Groq got before its share ran out, by meeting id, for the card's "first N minutes done".
+    @Published private(set) var groqFinishedMilliseconds: [String: Int] = [:]
+
+    private let store: PickyMeetingStore
+    private let transcriber: any PickyMeetingTranscribing
+    private let groqProgress: PickyGroqProgressStore
+    private let log: (String) -> Void
+    private var captureQueue: Task<Void, Never>?
+    private var transcriptionQueue: Task<Void, Never>?
+    /// The generation each recording the app started was asked for, so an unexpected stop reports the right one.
+    private var generations: [String: Int] = [:]
+    /// Recordings already reported as finished; a late stop for one of them must not report again.
+    private var finished: Set<String> = []
+
+    init(
+        store: PickyMeetingStore,
+        capture: any PickyMeetingCapturing,
+        transcriber: any PickyMeetingTranscribing,
+        groqProgress: PickyGroqProgressStore,
+        log: @escaping (String) -> Void = { _ in }
+    ) {
+        self.store = store
+        self.capture = capture
+        self.transcriber = transcriber
+        self.groqProgress = groqProgress
+        self.log = log
+        capture.onUnexpectedStop = { [weak self] error in self?.captureStoppedUnexpectedly(error) }
+        store.worker = self
+    }
+
+    /// The app's own wiring: the real recorder and transcribers.
+    static func live(store: PickyMeetingStore, log: @escaping (String) -> Void) -> PickyMeetingCoordinator {
+        PickyMeetingCoordinator(
+            store: store,
+            capture: PickyMeetingCapture(),
+            transcriber: PickyMeetingAudioTranscriber.live(),
+            groqProgress: PickyGroqProgressStore(directory: PickyGroqProgressStore.defaultDirectory()),
+            log: log
+        )
+    }
+
+    // MARK: - PickyMeetingWorkerHandling
+
+    func meetingCaptureRequested(_ request: PickyMeetingCaptureRequest) {
+        enqueueCapture { [self] in await handle(request) }
+    }
+
+    func meetingTranscriptionRequested(_ request: PickyMeetingTranscriptionRequest) {
+        let previous = transcriptionQueue
+        transcriptionQueue = Task { @MainActor [self] in
+            await previous?.value
+            await handle(request)
+        }
+    }
+
+    func meetingRecoveryRequested(_ request: PickyMeetingRecoveryRequest) {
+        for item in request.meetings {
+            enqueueCapture { [self] in await recover(item) }
+        }
+    }
+
+    // MARK: - Capture
+
+    private func enqueueCapture(_ work: @escaping @MainActor () async -> Void) {
+        let previous = captureQueue
+        captureQueue = Task { @MainActor in
+            await previous?.value
+            await work()
+        }
+    }
+
+    private func handle(_ request: PickyMeetingCaptureRequest) async {
+        let id = request.meetingId
+        do {
+            switch request.action {
+            case .start:
+                finished.remove(Self.key(id, request.generation))
+                try await capture.start(meetingID: id, folder: URL(fileURLWithPath: request.folder, isDirectory: true))
+                generations[id] = request.generation
+                try await report(id, request.generation, .started)
+            case .pause:
+                try await capture.pause()
+                try await report(id, request.generation, .paused)
+            case .resume:
+                try await capture.resume()
+                try await report(id, request.generation, .resumed)
+            case .stop:
+                try await stop(request)
+            }
+        } catch {
+            log("meeting capture \(request.action.rawValue) failed meeting=\(id): \(error)")
+            await reportFailure(id, request.generation, error)
+        }
+    }
+
+    private func stop(_ request: PickyMeetingCaptureRequest) async throws {
+        let id = request.meetingId
+        guard !finished.contains(Self.key(id, request.generation)) else {
+            log("meeting stop ignored, already finished meeting=\(id)")
+            return
+        }
+        let result: PickyMeetingCaptureResult
+        if capture.activeMeetingID == id {
+            result = try await capture.stop()
+        } else if let rebuilt = try await Self.recoverable(folder: URL(fileURLWithPath: request.folder, isDirectory: true)) {
+            // The recording ended some other way (the app was restarted); keep what the folder holds.
+            result = rebuilt
+        } else {
+            throw PickyMeetingCaptureError.notRecording
+        }
+        try await reportFinished(id, request.generation, result)
+    }
+
+    /// The stream ended on its own (the display changed, or the user stopped sharing from the menu bar). Keep what was
+    /// written and tell the Host the recording ended early.
+    private func captureStoppedUnexpectedly(_ error: PickyMeetingCaptureError) {
+        guard let id = capture.activeMeetingID, let generation = generations[id] else { return }
+        log("meeting capture stopped unexpectedly meeting=\(id): \(error)")
+        enqueueCapture { [self] in
+            guard capture.activeMeetingID == id else { return }
+            do {
+                var result = try await capture.stop()
+                result.interrupted = true
+                try await reportFinished(id, generation, result)
+            } catch {
+                log("meeting capture could not be saved after stopping early meeting=\(id): \(error)")
+                await reportFailure(id, generation, error)
+            }
+        }
+    }
+
+    private func reportFinished(_ id: String, _ generation: Int, _ result: PickyMeetingCaptureResult) async throws {
+        finished.insert(Self.key(id, generation))
+        generations[id] = nil
+        try await store.reportCapture(
+            id, generation: generation, state: .finished,
+            files: Self.audioFiles(result), interrupted: result.interrupted,
+            startedAt: result.startedAt, endedAt: result.endedAt
+        )
+    }
+
+    private func report(_ id: String, _ generation: Int, _ state: PickyMeetingCaptureState) async throws {
+        try await store.reportCapture(id, generation: generation, state: state)
+    }
+
+    private func reportFailure(_ id: String, _ generation: Int, _ error: Error) async {
+        generations[id] = nil
+        do {
+            try await store.reportCapture(id, generation: generation, state: .failed, error: Self.plainText(error))
+        } catch {
+            log("meeting failure report not sent meeting=\(id): \(error)")
+        }
+    }
+
+    // MARK: - Recovery
+
+    private func recover(_ item: PickyMeetingRecoveryItem) async {
+        guard capture.activeMeetingID != item.meetingId else { return }
+        do {
+            guard let result = try await Self.recoverable(folder: URL(fileURLWithPath: item.folder, isDirectory: true)) else {
+                try await store.reportCapture(item.meetingId, generation: item.generation, state: .failed, error: "Nothing could be recovered from this recording.")
+                return
+            }
+            var interrupted = result
+            interrupted.interrupted = true
+            try await reportFinished(item.meetingId, item.generation, interrupted)
+        } catch {
+            log("meeting recovery failed meeting=\(item.meetingId): \(error)")
+            await reportFailure(item.meetingId, item.generation, error)
+        }
+    }
+
+    /// Leftover ADTS tracks become the m4a files; when an earlier run already archived them and only the report was lost,
+    /// the archived files are used as they are.
+    private static func recoverable(folder: URL) async throws -> PickyMeetingCaptureResult? {
+        if let rebuilt = try await PickyMeetingCaptureRecovery.recover(folder: folder) { return rebuilt }
+        let layout = PickyMeetingFolderLayout(folder: folder)
+        let fileManager = FileManager.default
+        var files: [PickyMeetingTrackFile] = []
+        var startedAt = Date.distantFuture
+        var endedAt = Date.distantPast
+        for role in PickyMeetingFolderLayout.capturedRoles {
+            let url = layout.archived(role)
+            guard fileManager.fileExists(atPath: url.path) else { continue }
+            let attributes = try? fileManager.attributesOfItem(atPath: url.path)
+            let seconds = (try? PickyMeetingCaptureArchive.duration(of: url)) ?? 0
+            let modified = attributes?[.modificationDate] as? Date ?? Date()
+            files.append(PickyMeetingTrackFile(role: role, url: url, bytes: (attributes?[.size] as? Int) ?? 0, durationMs: Int(seconds * 1_000)))
+            endedAt = max(endedAt, modified)
+            startedAt = min(startedAt, modified.addingTimeInterval(-seconds))
+        }
+        guard !files.isEmpty else { return nil }
+        return PickyMeetingCaptureResult(
+            files: files, startedAt: startedAt, endedAt: endedAt,
+            durationMs: files.map(\.durationMs).max() ?? 0, interrupted: true
+        )
+    }
+
+    // MARK: - Transcription
+
+    private func handle(_ request: PickyMeetingTranscriptionRequest) async {
+        let id = request.meetingId
+        let files = request.audio.compactMap { file -> PickyMeetingTrackFile? in
+            guard let role = PickyMeetingTrackRole(rawValue: file.role.rawValue) else { return nil }
+            return PickyMeetingTrackFile(role: role, url: URL(fileURLWithPath: file.path), bytes: file.bytes, durationMs: file.durationMs ?? 0)
+        }
+        let job = PickyMeetingTranscriptionJob(runID: request.runId, transcriber: request.transcriber, files: files, vocabulary: request.vocabulary)
+        let transcriber = transcriber
+        do {
+            let output = try await Task.detached(priority: .utility) { try await transcriber.transcribe(job) }.value
+            groqFinishedMilliseconds[id] = nil
+            try await store.submitTranscript(
+                id, generation: request.generation, runID: request.runId,
+                durationMs: output.durationMs, sentSeconds: output.sentSeconds,
+                segments: output.segments.map(Self.wireSegment)
+            )
+        } catch PickyMeetingTranscriptionError.groqBudget(let resumeAt) {
+            groqFinishedMilliseconds[id] = groqProgress.finishedMilliseconds(runID: request.runId)
+            await failTranscript(request, error: Self.plainText(PickyMeetingTranscriptionError.groqBudget(resumeAt: resumeAt)), retryAt: resumeAt)
+        } catch {
+            log("meeting transcription failed meeting=\(id): \(error)")
+            groqFinishedMilliseconds[id] = nil
+            await failTranscript(request, error: Self.plainText(error), retryAt: nil)
+        }
+    }
+
+    private func failTranscript(_ request: PickyMeetingTranscriptionRequest, error: String, retryAt: Date?) async {
+        do {
+            try await store.failTranscript(request.meetingId, generation: request.generation, runID: request.runId, error: error, retryAt: retryAt)
+        } catch {
+            log("meeting transcription failure not reported meeting=\(request.meetingId): \(error)")
+        }
+    }
+
+    // MARK: - Wire mapping
+
+    nonisolated static func wireSegment(_ segment: PickyMeetingTranscribedSegment) -> PickyMeetingSegment {
+        PickyMeetingSegment(
+            startMs: segment.startMs, endMs: segment.endMs,
+            speaker: segment.speaker.flatMap { PickyMeetingSpeaker(rawValue: $0.rawValue) },
+            text: segment.text, suspect: segment.suspect ? true : nil
+        )
+    }
+
+    nonisolated static func audioFiles(_ result: PickyMeetingCaptureResult) -> [PickyMeetingAudioFile] {
+        result.files.compactMap { file in
+            PickyMeetingAudioRole(rawValue: file.role.rawValue).map {
+                PickyMeetingAudioFile(role: $0, path: file.url.path, bytes: file.bytes, durationMs: file.durationMs)
+            }
+        }
+    }
+
+    /// What the Host shows when a step fails. Permission problems say where to turn the permission on.
+    nonisolated static func plainText(_ error: Error) -> String {
+        switch error {
+        case PickyMeetingCaptureError.screenRecordingDenied:
+            "Screen Recording is off for Picky. Turn it on in System Settings > Privacy & Security > Screen & System Audio Recording, then record again."
+        case PickyMeetingCaptureError.microphoneDenied:
+            "Microphone access is off for Picky. Turn it on in System Settings > Privacy & Security > Microphone, then record again."
+        case PickyMeetingTranscriptionError.speechPermissionDenied:
+            "Speech Recognition is off for Picky. Turn it on in System Settings > Privacy & Security > Speech Recognition, then transcribe again."
+        case PickyMeetingTranscriptionError.groqKeyMissing:
+            "No Groq API key is saved. Add one in Picky's settings, or transcribe with Apple instead."
+        default:
+            error.localizedDescription
+        }
+    }
+
+    private nonisolated static func key(_ meetingID: String, _ generation: Int) -> String { "\(meetingID)#\(generation)" }
+}

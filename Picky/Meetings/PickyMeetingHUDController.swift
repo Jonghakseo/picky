@@ -1,0 +1,347 @@
+//
+//  PickyMeetingHUDController.swift
+//  Picky
+//
+//  Connects meeting mode to the HUD (docs/meeting-mode-implementation.md, unit S4): it watches the meeting store and the
+//  recorder's live transcript, writes the dock's meeting row and the New menu entry, keeps the meeting card panel in step,
+//  and turns the buttons on them into store commands. What each view shows is decided by `PickyMeetingPresentationBuilder`;
+//  this class owns the state the user changes (which card is open, which rows were closed) and the commands.
+//
+
+import Combine
+import Foundation
+
+@MainActor
+final class PickyMeetingHUDController {
+    struct Environment {
+        /// The title of the Pickle with this session id, for an action's "피클 · ..." chip.
+        var pickleTitle: (String) -> String?
+        var pinnedFolders: () -> [String]
+        var recentFolders: () -> [String]
+        var focusPickle: (String) -> Void
+        /// Opens the Hub's meeting page with the meeting selected.
+        var openMeetingPage: (String) -> Void
+        var copyToPasteboard: (String) -> Void
+        /// A command the user gave failed; say so outside the card.
+        var reportProblem: (String) -> Void
+        var now: () -> Date = { Date() }
+    }
+
+    private let store: PickyMeetingStore
+    private let coordinator: PickyMeetingCoordinator
+    private let dockState: PickyHUDDockMeetingState
+    private let cardPanel: PickyMeetingCardPanelController
+    private let handoffWindow: PickyMeetingHandoffWindowController
+    private let environment: Environment
+    private var cancellables: Set<AnyCancellable> = []
+
+    /// Meetings seen recording or processing since the app started; only these show "정리됨" in the dock.
+    private var observed: Set<String> = []
+    private var dismissed: Set<String> = []
+    private var handoverDeclined: Set<String> = []
+    private var consentDismissed: Set<String> = []
+    private var openCardMeetingID: String?
+    private var detailRequests: [String: Date] = [:]
+    private var lastDockKey: DockKey?
+    private var lastNewMenuState: PickyNewMenuMeetingEntry.State?
+    private var lastCard: PickyMeetingCardPresentation?
+
+    private struct DockKey: Equatable {
+        var meetingID: String
+        var title: String
+        var phase: PickyHUDDockMeetingPhase
+    }
+
+    init(
+        store: PickyMeetingStore,
+        coordinator: PickyMeetingCoordinator,
+        dockState: PickyHUDDockMeetingState,
+        cardPanel: PickyMeetingCardPanelController,
+        handoffWindow: PickyMeetingHandoffWindowController,
+        environment: Environment
+    ) {
+        self.store = store
+        self.coordinator = coordinator
+        self.dockState = dockState
+        self.cardPanel = cardPanel
+        self.handoffWindow = handoffWindow
+        self.environment = environment
+        cardPanel.onClose = { [weak self] in self?.closeCard() }
+        cardPanel.model.callbacks = cardCallbacks()
+        observe()
+        refresh()
+    }
+
+    // MARK: - Observing
+
+    private func observe() {
+        let live = coordinator.capture.live
+        let triggers: [AnyPublisher<Void, Never>] = [
+            store.$meetings.map { _ in }.eraseToAnyPublisher(),
+            store.$details.map { _ in }.eraseToAnyPublisher(),
+            coordinator.$groqFinishedMilliseconds.map { _ in }.eraseToAnyPublisher(),
+            live.$lines.map { _ in }.eraseToAnyPublisher(),
+            live.$health.map { _ in }.eraseToAnyPublisher(),
+            live.$elapsed.map { _ in }.eraseToAnyPublisher(),
+            // A planned meeting's time comes without any event, so the handover check also runs on a slow clock.
+            Timer.publish(every: 20, on: .main, in: .common).autoconnect().map { _ in }.eraseToAnyPublisher(),
+        ]
+        // `@Published` emits before it stores; hop to the next turn so `refresh` reads the new values.
+        Publishers.MergeMany(triggers)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.refresh() }
+            .store(in: &cancellables)
+    }
+
+    /// Re-derives everything the HUD shows. Cheap and idempotent: each target only changes when its value does.
+    func refresh() {
+        let now = environment.now()
+        let meetings = store.meetings
+        for meeting in meetings where [.recording, .paused, .transcribing, .waitingApp, .summarizing].contains(meeting.status) {
+            observed.insert(meeting.id)
+        }
+        let recording = meetings.first { $0.status == .recording || $0.status == .paused }
+        refreshDock(meetings: meetings, now: now)
+        refreshNewMenu(recording: recording)
+        refreshCard(meetings: meetings, now: now)
+    }
+
+    private func liveSnapshot(for meetingID: String) -> PickyMeetingLiveSnapshot? {
+        guard coordinator.capture.activeMeetingID == meetingID else { return nil }
+        let live = coordinator.capture.live
+        return PickyMeetingLiveSnapshot(lines: live.lines, health: live.health, elapsed: live.elapsed)
+    }
+
+    // MARK: - Dock row
+
+    private func refreshDock(meetings: [PickyMeetingSummary], now: Date) {
+        guard let choice = PickyMeetingPresentationBuilder.dockChoice(
+            meetings: meetings, observed: observed, dismissed: dismissed, handoverDeclined: handoverDeclined, now: now
+        ), let phase = PickyMeetingPresentationBuilder.dockPhase(for: choice, live: liveSnapshot(for: choice.meeting.id), now: now) else {
+            if dockState.presentation != nil { dockState.presentation = nil }
+            lastDockKey = nil
+            return
+        }
+        let key = DockKey(meetingID: choice.meeting.id, title: choice.meeting.title, phase: phase)
+        guard key != lastDockKey else { return }
+        lastDockKey = key
+        let id = choice.meeting.id
+        let status = choice.meeting.status
+        dockState.presentation = PickyHUDDockMeetingPresentation(
+            meetingID: id, title: choice.meeting.title, phase: phase,
+            onOpen: { [weak self] in self?.toggleCard(id) },
+            onStop: { [weak self] in self?.stop(id) },
+            onDismiss: { [weak self] in self?.dismiss(id, status: status) },
+            onContinue: { [weak self] in self?.declineHandover(id) },
+            onSwitch: { [weak self] in self?.switchRecording(to: id) }
+        )
+    }
+
+    private func dismiss(_ id: String, status: PickyMeetingStatus) {
+        guard let kind = PickyMeetingPresentationBuilder.dismissalKind(of: status) else { return }
+        dismissed.insert(PickyMeetingPresentationBuilder.dismissalKey(id, kind))
+        refresh()
+    }
+
+    private func declineHandover(_ plannedID: String) {
+        handoverDeclined.insert(plannedID)
+        lastDockKey = nil
+        refresh()
+    }
+
+    // MARK: - New menu
+
+    private func refreshNewMenu(recording: PickyMeetingSummary?) {
+        let state: PickyNewMenuMeetingEntry.State
+        if let recording {
+            state = .recording(elapsed: liveSnapshot(for: recording.id)?.elapsed ?? recording.startedAt.map { max(0, environment.now().timeIntervalSince($0)) } ?? 0)
+        } else {
+            state = .idle
+        }
+        guard state != lastNewMenuState else { return }
+        lastNewMenuState = state
+        let recordingID = recording?.id
+        dockState.newMenuEntry = PickyNewMenuMeetingEntry(
+            state: state,
+            onStart: { [weak self] in self?.startRecording() },
+            onOpenRecording: { [weak self] in
+                guard let recordingID else { return }
+                self?.openCard(recordingID)
+            }
+        )
+    }
+
+    // MARK: - Card
+
+    func openCard(_ meetingID: String) {
+        openCardMeetingID = meetingID
+        refresh()
+    }
+
+    private func toggleCard(_ meetingID: String) {
+        if openCardMeetingID == meetingID { closeCard() } else { openCard(meetingID) }
+    }
+
+    private func closeCard() {
+        openCardMeetingID = nil
+        lastCard = nil
+        cardPanel.model.presentation = nil
+        cardPanel.dismiss()
+    }
+
+    /// Called when the dock moved, resized, or hid, so the card follows.
+    func refreshCardPlacement() {
+        cardPanel.refreshPlacement()
+    }
+
+    private func refreshCard(meetings: [PickyMeetingSummary], now: Date) {
+        guard let id = openCardMeetingID else { return }
+        guard let meeting = meetings.first(where: { $0.id == id }) else {
+            closeCard()
+            return
+        }
+        ensureDetail(of: meeting)
+        let presentation = PickyMeetingPresentationBuilder.card(
+            for: meeting, detail: store.details[id], live: liveSnapshot(for: id),
+            groqFinishedMilliseconds: coordinator.groqFinishedMilliseconds[id],
+            showsConsentNotice: meeting.status == .recording && !consentDismissed.contains(id),
+            pickleTitle: environment.pickleTitle, now: now
+        )
+        guard let presentation else {
+            // Planned or failed meetings, or a finished one whose notes are still loading, have no card to show yet.
+            if meeting.status != .ready { closeCard() }
+            return
+        }
+        guard presentation != lastCard else { return }
+        lastCard = presentation
+        cardPanel.model.presentation = presentation
+        if cardPanel.isPresented { cardPanel.refreshPlacement() } else { cardPanel.present() }
+    }
+
+    /// The done card needs the notes and actions, which only a full `getMeeting` carries.
+    private func ensureDetail(of meeting: PickyMeetingSummary) {
+        guard meeting.status == .ready else { return }
+        if let held = store.details[meeting.id], held.summary.updatedAt >= meeting.updatedAt { return }
+        guard detailRequests[meeting.id] != meeting.updatedAt else { return }
+        detailRequests[meeting.id] = meeting.updatedAt
+        Task { @MainActor [store, environment] in
+            do { _ = try await store.get(meeting.id) } catch { environment.reportProblem(Self.describe(error)) }
+        }
+    }
+
+    private func cardCallbacks() -> PickyMeetingCardCallbacks {
+        var callbacks = PickyMeetingCardCallbacks()
+        callbacks.onTogglePause = { [weak self] in self?.togglePause() }
+        callbacks.onStop = { [weak self] in
+            guard let id = self?.openCardMeetingID else { return }
+            self?.stop(id)
+        }
+        callbacks.onCopyConsentNotice = { [weak self] in self?.environment.copyToPasteboard(L10n.t("meeting.card.consent.message")) }
+        callbacks.onDismissConsentNotice = { [weak self] in
+            guard let id = self?.openCardMeetingID else { return }
+            self?.consentDismissed.insert(id)
+            self?.lastCard = nil
+            self?.refresh()
+        }
+        callbacks.onOpenMeetingPage = { [weak self] in
+            guard let id = self?.openCardMeetingID else { return }
+            self?.environment.openMeetingPage(id)
+        }
+        callbacks.onFinishWithApple = { [weak self] in
+            guard let id = self?.openCardMeetingID else { return }
+            self?.run { _ = try await $0.retranscribe(id, transcriber: PickyMeetingTranscriber.apple) }
+        }
+        callbacks.onProcessSelected = { [weak self] numbers in
+            guard let id = self?.openCardMeetingID else { return }
+            self?.beginHandoff(meetingID: id, numbers: numbers)
+        }
+        callbacks.onOpenPickle = { [weak self] number in self?.openPickle(actionNumber: number) }
+        callbacks.onRetryAction = { [weak self] number in
+            guard let id = self?.openCardMeetingID else { return }
+            self?.run { _ = try await $0.handOff(id, numbers: [number], mode: .each) }
+        }
+        return callbacks
+    }
+
+    // MARK: - Commands
+
+    func startRecording() {
+        run { [weak self] store in
+            let meeting = try await store.startRecording()
+            self?.openCard(meeting.id)
+        }
+    }
+
+    private func switchRecording(to plannedID: String) {
+        run { [weak self] store in
+            let meeting = try await store.startRecording(meetingID: plannedID, switchRecording: true)
+            self?.handoverDeclined.insert(plannedID)
+            self?.openCard(meeting.id)
+        }
+    }
+
+    func stop(_ meetingID: String) {
+        run { _ = try await $0.stopRecording(meetingID) }
+    }
+
+    private func togglePause() {
+        guard let id = openCardMeetingID, let meeting = store.meetings.first(where: { $0.id == id }) else { return }
+        let resume = meeting.status == .paused
+        run { _ = resume ? try await $0.resumeRecording(id) : try await $0.pauseRecording(id) }
+    }
+
+    private func openPickle(actionNumber: Int) {
+        guard let id = openCardMeetingID,
+              let sessionID = store.details[id]?.actions.first(where: { $0.number == actionNumber })?.pickleSessionId else { return }
+        environment.focusPickle(sessionID)
+    }
+
+    /// Runs one store command; a refusal is shown outside the card, because the card may not be on screen.
+    private func run(_ command: @escaping @MainActor (PickyMeetingStore) async throws -> Void) {
+        Task { @MainActor [store, environment] in
+            do { try await command(store) } catch { environment.reportProblem(Self.describe(error)) }
+        }
+    }
+
+    private static func describe(_ error: Error) -> String {
+        if case PickyMeetingCommandError.refused(_, let message) = error { return message }
+        return String(describing: error)
+    }
+
+    // MARK: - Hand-off
+
+    /// Opens the confirmation for the card's and the Hub's "선택한 N개 처리하기".
+    func beginHandoff(meetingID: String, numbers: [Int]) {
+        Task { @MainActor [self] in
+            do {
+                let detail: PickyMeetingDetail
+                if let held = store.details[meetingID] { detail = held } else { detail = try await store.get(meetingID) }
+                let presentation = PickyMeetingPresentationBuilder.handoff(
+                    actions: detail.actions, numbers: numbers,
+                    pinnedFolders: environment.pinnedFolders(), recentFolders: environment.recentFolders()
+                )
+                guard presentation.totalCount > 0 else { return }
+                handoffWindow.present(presentation) { [weak self] choice in
+                    self?.confirmHandoff(meetingID: meetingID, presentation: presentation, choice: choice)
+                }
+            } catch {
+                environment.reportProblem(Self.describe(error))
+            }
+        }
+    }
+
+    /// Drafts and Pickle work are two Host calls: the protocol takes one split mode per call, and drafts are always one each.
+    private func confirmHandoff(meetingID: String, presentation: PickyMeetingHandoffPresentation, choice: PickyMeetingHandoffChoice) {
+        let draftNumbers = presentation.drafts.map(\.number)
+        let pickleNumbers = presentation.pickles.map(\.number)
+        let pickleMode: PickyMeetingHandOffMode = choice.mode == .group ? .group : .each
+        Task { @MainActor [store, environment] in
+            if !draftNumbers.isEmpty {
+                do { _ = try await store.handOff(meetingID, numbers: draftNumbers, mode: .each, cwd: choice.folder) } catch { environment.reportProblem(Self.describe(error)) }
+            }
+            if !pickleNumbers.isEmpty {
+                do { _ = try await store.handOff(meetingID, numbers: pickleNumbers, mode: pickleMode, cwd: choice.folder) } catch { environment.reportProblem(Self.describe(error)) }
+            }
+        }
+    }
+}

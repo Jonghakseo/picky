@@ -1,5 +1,5 @@
 //
-//  PickyMeetingTranscriber.swift
+//  PickyMeetingAudioTranscriber.swift
 //  Picky
 //
 //  The production `PickyMeetingTranscribing`: mixes the recorded tracks (or the one imported file), runs Apple or
@@ -8,7 +8,7 @@
 
 import Foundation
 
-nonisolated struct PickyMeetingTranscriber: PickyMeetingTranscribing {
+nonisolated struct PickyMeetingAudioTranscriber: PickyMeetingTranscribing {
     private let groq: PickyMeetingGroqTranscriber
     private let locale: @Sendable () -> Locale
     private let workDirectory: URL
@@ -25,8 +25,8 @@ nonisolated struct PickyMeetingTranscriber: PickyMeetingTranscribing {
 
     /// The app's own wiring: Groq settings from the dictation configuration.
     @MainActor
-    static func live() -> PickyMeetingTranscriber {
-        PickyMeetingTranscriber(groq: PickyMeetingGroqTranscriber(configuration: .live()))
+    static func live() -> PickyMeetingAudioTranscriber {
+        PickyMeetingAudioTranscriber(groq: PickyMeetingGroqTranscriber(configuration: .live()))
     }
 
     func transcribe(_ job: PickyMeetingTranscriptionJob) async throws -> PickyMeetingTranscriptionOutput {

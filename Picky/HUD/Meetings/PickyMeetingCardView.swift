@@ -141,7 +141,7 @@ struct PickyMeetingCardView: View {
         .padding(DS.Spacing.space3 + 2)
     }
 
-    private func unavailableBody(isPaused: Bool, health: PickyMeetingLiveHealth) -> some View {
+    private func unavailableBody(isPaused: Bool, health: PickyMeetingCardHealth) -> some View {
         VStack(alignment: .leading, spacing: DS.Spacing.space2) {
             healthBanner(health)
             Text(verbatim: L10n.t("meeting.card.unavailable.note"))
@@ -181,7 +181,7 @@ struct PickyMeetingCardView: View {
         .background(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous).fill(DS.Colors.surface2))
     }
 
-    @ViewBuilder private func healthBanner(_ health: PickyMeetingLiveHealth) -> some View {
+    @ViewBuilder private func healthBanner(_ health: PickyMeetingCardHealth) -> some View {
         if let notice = PickyMeetingCardPolicy.healthNotice(health) {
             HStack(alignment: .top, spacing: 6) {
                 Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10, weight: .semibold)) // design-token-exception: glyph beside 11pt notice text.
@@ -197,7 +197,7 @@ struct PickyMeetingCardView: View {
         }
     }
 
-    private func liveLines(_ lines: [PickyMeetingLiveLine]) -> some View {
+    private func liveLines(_ lines: [PickyMeetingCardLine]) -> some View {
         let visible = PickyMeetingCardPolicy.visibleLines(lines)
         return VStack(alignment: .leading, spacing: 8) {
             ForEach(visible) { line in
@@ -232,7 +232,7 @@ struct PickyMeetingCardView: View {
         .background(Capsule().fill(DS.Colors.accent.opacity(0.12)))
     }
 
-    private func speakerLabel(_ speaker: PickyMeetingSpeaker?) -> String {
+    private func speakerLabel(_ speaker: PickyMeetingCardSpeaker?) -> String {
         switch speaker {
         case .me: L10n.t("meeting.card.speaker.me")
         case .them: L10n.t("meeting.card.speaker.them")

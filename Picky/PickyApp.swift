@@ -215,6 +215,11 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     /// The Host's meetings (docs/meeting-mode-plan.md), read from the agent client from the first launch event on. The Hub page
     /// and the settings draw this one store; the meeting coordinator sets its worker.
     private lazy var meetingStore = PickyMeetingStore(client: hudAgentClientRouter, log: { pickySessionLog($0) })
+    /// Records and transcribes for the Host's meetings, and tells it how each step went (docs/meeting-mode-implementation.md, S4).
+    /// Created at launch so the Host's capture requests find their worker; the store keeps requests that arrive earlier.
+    private lazy var meetingCoordinator = PickyMeetingCoordinator.live(store: meetingStore, log: { pickySessionLog($0) })
+    /// The dock's meeting row, the New menu entry, the meeting card, and the hand-off window.
+    private var meetingHUDController: PickyMeetingHUDController?
     /// The Host's GitHub connector state (docs/github-connector-plan.md), read from the agent client from the first launch
     /// event on so the Integrations card has it before the page opens.
     private lazy var githubStore = PickyGithubConnectorStore(client: hudAgentClientRouter, log: { pickySessionLog($0) })
@@ -539,6 +544,9 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             onPrepareFirstPickle: { [weak self] in self?.onboardingCoordinator.prepareFirstPickle() },
             inbox: inboxStore,
             meetings: meetingStore,
+            onHandOffMeetingActions: { [weak self] meetingID, numbers in
+                self?.meetingHUDController?.beginHandoff(meetingID: meetingID, numbers: numbers)
+            },
             github: githubStore,
             githubPullRequests: githubPullRequestStore,
             githubResponseStyles: githubResponseStyleStore
@@ -1194,6 +1202,53 @@ extension CompanionAppDelegate {
     fileprivate func attachDockNotices() {
         hudOverlayManager.attachAlarms(companionManager.alarms)
         attachInboxArrivalNotices()
+        attachMeetings()
+    }
+
+    /// Meeting recording shows inside the docks (a row, the New menu entry) and as a card beside them. A finished meeting's
+    /// notes arrive in the mailbox, which the arrival notice above already announces.
+    fileprivate func attachMeetings() {
+        let coordinator = meetingCoordinator
+        let overlay = hudOverlayManager
+        let sessions = hudSessionViewModel
+        let appearance = appearanceStore
+        let fontScale = fontScaleStore
+        let banners = PickySystemNotificationCenter()
+        let handoffWindow = PickyMeetingHandoffWindowController.live(appearanceStore: appearance, fontScaleStore: fontScale)
+        let noticePanels = overlay.noticePanels
+        let cardPanel = PickyMeetingCardPanelController(environment: .init(
+            anchor: { [weak overlay] in overlay.flatMap { PickyMeetingCardAnchor.resolve(in: $0) } },
+            makeHostingView: PickyMeetingHandoffWindowController.makeHostingView(appearanceStore: appearance, fontScaleStore: fontScale),
+            dockVisibilityChanges: hudVisibilityStore.$snapshot.map { _ in }.eraseToAnyPublisher()
+        ))
+        noticePanels.meetingCardContains = { [weak cardPanel] in cardPanel?.contains($0) ?? false }
+        meetingHUDController = PickyMeetingHUDController(
+            store: meetingStore,
+            coordinator: coordinator,
+            dockState: noticePanels.dockMeetingState,
+            cardPanel: cardPanel,
+            handoffWindow: handoffWindow,
+            environment: .init(
+                pickleTitle: { id in sessions.sessions.first { $0.id == id }?.title },
+                pinnedFolders: { sessions.pinnedPickleCwds },
+                recentFolders: { sessions.recentPickleCwds },
+                focusPickle: { overlay.focusSession(id: $0) },
+                openMeetingPage: { [weak self] id in
+                    self?.meetingStore.select(id)
+                    self?.statusItemController?.present(deepLink: PickyDeepLink(tab: .hub(.meetings)))
+                },
+                copyToPasteboard: { text in
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(text, forType: .string)
+                },
+                reportProblem: { message in
+                    banners.deliver(
+                        title: L10n.t("meeting.error.title"), subtitle: nil, body: message,
+                        identifier: "meeting-problem", playsSound: false, replacing: "meeting-problem"
+                    )
+                }
+            )
+        )
     }
 
     /// Arrivals show in the docks, or as a macOS banner while no dock is on screen (docs/inbox-plan.md 4.4).

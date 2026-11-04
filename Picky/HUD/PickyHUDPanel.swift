@@ -28,8 +28,13 @@ final class PickyHUDPanel: PickySecureSurfacePanel {
         }
     }
     var visibleChromeFrames: [CGRect] = [] {
-        didSet { updateDockPointer(NSEvent.mouseLocation) }
+        didSet {
+            updateDockPointer(NSEvent.mouseLocation)
+            if visibleChromeFrames != oldValue { NotificationCenter.default.post(name: Self.chromeDidChange, object: self) }
+        }
     }
+    /// Posted when the dock's visible chrome changed, so a surface attached to it (the meeting card) can follow.
+    static let chromeDidChange = Notification.Name("PickyHUDPanel.chromeDidChange")
     /// Standalone surfaces (the archive undo toast) are opaque chrome edge to
     /// edge and never report `visibleChromeFrames`; they must not pass clicks
     /// through the way the dock's transparent layout reserve does.

@@ -254,7 +254,7 @@ final class PickyHUDOverlayManager {
             metrics: metrics,
             fontScale: fontScaleStore.cgValue,
             hasAlarm: noticePanels.dockAlarmState.isActive,
-            hasMail: dockMailState.isActive
+            hasMail: dockMailState.isActive, hasMeeting: noticePanels.dockMeetingState.isActive
         )
         return PickyHUDDockOverflowPolicy.layout(
             contentLength: contentLength,
@@ -268,7 +268,7 @@ final class PickyHUDOverlayManager {
                 metrics: metrics,
                 hasDockAddUtility: !projection.items.isEmpty,
                 hasAlarm: noticePanels.dockAlarmState.isActive,
-                hasMail: dockMailState.isActive
+                hasMail: dockMailState.isActive, hasMeeting: noticePanels.dockMeetingState.isActive
             )
         ).railLength
     }
@@ -356,7 +356,7 @@ final class PickyHUDOverlayManager {
         }
     }
 
-    private func displayID(at location: CGPoint) -> CGDirectDisplayID? {
+    func displayID(at location: CGPoint) -> CGDirectDisplayID? {
         let screen = NSScreen.screens.first { $0.frame.contains(location) } ?? NSScreen.main
         return screen?.pickyDisplayID
     }
@@ -639,10 +639,9 @@ final class PickyHUDOverlayManager {
             .modifier(PickyPreferredColorSchemeModifier(store: appearanceStore))
         let dockAlarmState = noticePanels.dockAlarmState
         let dockMailState = dockMailState
+        let dockMeetingState = noticePanels.dockMeetingState
         let scaledHudRoot = PickyAppFontScaleRoot(store: fontScaleStore) {
-            PickyHUDDockAlarmEnvironment(state: dockAlarmState) {
-                PickyHUDDockMailEnvironment(state: dockMailState) { hudRoot }
-            }
+            PickyHUDDockNoticeEnvironment(alarm: dockAlarmState, mail: dockMailState, meeting: dockMeetingState) { hudRoot }
         }
         let hostingView = NSHostingView(rootView: LocalizedHostingRoot { scaledHudRoot })
         hostingView.frame = NSRect(x: 0, y: 0, width: initialPanelWidth, height: collapsedHeight)

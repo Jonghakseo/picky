@@ -19,8 +19,8 @@ Pi interprets intent and chooses skills, extensions, MCPs, and tools.
 
 ## 2. Non-negotiable rules
 
-- Do not hard-code task routing in Picky. No URL/app-name rules such as "Sentry URL => Sentry flow".
-- Do not duplicate Pi skills, MCP bridge behavior, or tool policy in Picky.
+- Do not hard-code task routing in Picky. Pi's main model decides whether to answer directly, run a Task, or ask before delegating to a Pickle (`docs/picky-task-routing-plan.md`); agentd only checks approval, target, scope, and duplicate runs. No URL/app-name or keyword rules such as "Sentry URL => Sentry flow". Matching a URL to pick an artifact badge is presentation, not routing.
+- Reuse Pi's own skills, extension loading, and MCP client instead of reimplementing them. Tool behavior Picky does own (the built-in Task engine, service connectors, the MCP `pickyScope` key, Picky CLI tools) lives in agentd's runtime and feature slices with its policy documented there (`agentd/src/runtime/task/PROVENANCE.md`, `docs/connectors.md`, `agentd/src/runtime/picky-mcp.ts`). The Swift app adds no tool-selection logic.
 - Keep local-first behavior. An optional Picky-operated account backend is allowed, but login and backend availability must not gate local use. Agent/tool execution and original session/file storage stay on the Mac. Settings backup, paid inference/billing, and managed remote access require separate implementation; the authentication foundation does not add them. No remote analytics or mandatory remote STT/TTS. Remote access stays opt-in and requires device authorization, not just a Google session. The current remote path still uses the user's network connection and locally paired devices. See `docs/remote-pwa-plan.md` and `picky-backend/README.md`.
 - Long-running agents are first-class: multiple sessions, statuses, tool activity, logs, follow-up, abort, notifications, artifacts, persistence/reconnect.
 - Do not restart the running Picky app unless the user explicitly asks.

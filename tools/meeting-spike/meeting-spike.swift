@@ -3,6 +3,7 @@
 //   meeting-spike record --seconds <n> --out <dir>          ScreenCaptureKit: system audio + microphone, two tracks
 //   meeting-spike import <audio-or-video-file> --out <dir>  one file, e.g. a phone recording
 //   meeting-spike transcribe <dir> --engine apple|groq [--model whisper-large-v3-turbo] [--prompt "names"] [--keychain]
+//                            [--chunk-seconds 600] [--rpm 5]
 //   meeting-spike analyze <dir>                             echo delay/leak between the tracks
 //   meeting-spike score <dir> --reference <txt>             character error rate of every transcript in <dir>
 //
@@ -254,20 +255,22 @@ func transcribeApple(_ mix: URL) async throws -> [Segment] {
     return try await collector.value
 }
 
-/// Cuts at the quietest 100 ms between 25 s and 35 s, so a cut rarely splits a word. Silent chunks are skipped, and silence
-/// at a chunk's ends is not sent (it is billed and confuses Whisper).
-func groqChunks(_ mix: [Float]) -> [(start: Int, end: Int)] {
+/// Cuts near `target` seconds at the quietest 100 ms of the last minute before it, so a cut rarely splits a word. 16 kHz 16-bit
+/// WAV is 32 KB/s, so the target stays under 700 s to fit Groq's 25 MB free-tier upload. Silent chunks are skipped, and silence
+/// at a chunk's ends is not sent (it is billed and confuses Whisper). A target of 0 sends the whole recording as one chunk.
+func groqChunks(_ mix: [Float], target: Double) -> [(start: Int, end: Int)] {
     let env = envelope(mix, frame: 1_600)
+    let window = min(60, target / 3)
     var chunks: [(Int, Int)] = []
     var start = 0
     while start < mix.count {
         var end = mix.count
-        if mix.count - start > Int(35 * sampleRate) {
-            let lo = (start + Int(25 * sampleRate)) / 1_600, hi = (start + Int(35 * sampleRate)) / 1_600
+        if target > 0, mix.count - start > Int((target + window / 2) * sampleRate) {
+            let lo = (start + Int((target - window) * sampleRate)) / 1_600, hi = (start + Int(target * sampleRate)) / 1_600
             let quietest = (lo..<hi).min { env[$0] < env[$1] }!
             end = quietest * 1_600
         }
-        // Trim silence at both ends, keeping 300 ms: whisper-large-v3 dropped a whole chunk that began with 3.6 s of silence (plan 8.1).
+        // Trim silence at both ends, keeping 300 ms: whisper-large-v3 dropped a whole chunk that began with 3.6 s of silence (plan 8.2).
         let frames = Array((start / 1_600)..<min(env.count, max(start / 1_600 + 1, end / 1_600)))
         if let first = frames.first(where: { env[$0] > -45 }), let last = frames.last(where: { env[$0] > -45 }) {
             chunks.append((max(start, (first - 3) * 1_600), min(end, (last + 4) * 1_600)))
@@ -290,30 +293,59 @@ func groqKey(useKeychain: Bool) throws -> String {
     return key
 }
 
-func transcribeGroq(_ mix: [Float], model: String, prompt: String?, key: String, run: inout TranscriptRun) async throws -> [Segment] {
+struct GroqProgress: Codable { var model: String; var chunkSeconds: Double; var doneUntil: Int; var segments: [Segment]; var sent: Double; var billed: Double; var requests: Int }
+
+/// Paced so a meeting never takes the whole organization limit that dictation shares (plan 3.2): at most `rpm` requests a
+/// minute, and a 429 waits at least 10 s, doubling up to 2 minutes. Progress is saved after every chunk, and a rerun with
+/// the same model and chunk size continues from it.
+func transcribeGroq(_ mix: [Float], model: String, prompt: String?, key: String, chunkSeconds: Double, rpm: Double,
+                    progressURL: URL, run: inout TranscriptRun) async throws -> [Segment] {
     struct Response: Decodable { struct S: Decodable { let start: Double; let end: Double; let text: String; let no_speech_prob: Double? }; let segments: [S]? ; let text: String? }
-    var segments: [Segment] = []
-    var sent = 0.0, billed = 0.0, requests = 0
-    for (start, end) in groqChunks(mix) {
+    var progress = GroqProgress(model: model, chunkSeconds: chunkSeconds, doneUntil: 0, segments: [], sent: 0, billed: 0, requests: 0)
+    if let saved = try? JSONDecoder().decode(GroqProgress.self, from: Data(contentsOf: progressURL)), saved.model == model, saved.chunkSeconds == chunkSeconds {
+        progress = saved
+        log(String(format: "resuming at %.1fs", Double(saved.doneUntil) / sampleRate))
+    }
+    let interval = 60 / max(rpm, 0.1)
+    var lastRequest = Date.distantPast
+    for (start, end) in groqChunks(mix, target: chunkSeconds) where end > progress.doneUntil {
         let seconds = Double(end - start) / sampleRate
         let boundary = "spike-\(UUID().uuidString)"
         var body = Data()
         func field(_ name: String, _ value: String) { body.append("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".data(using: .utf8)!) }
         field("model", model); field("language", "ko"); field("response_format", "verbose_json"); field("temperature", "0")
         if let prompt { field("prompt", prompt) }
-        body.append("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"chunk.wav\"\r\nContent-Type: audio/wav\r\n\r\n".data(using: .utf8)!)
-        body.append(wavData(mix[start..<end])); body.append("\r\n--\(boundary)--\r\n".data(using: .utf8)!)
+        // A whole recording goes as AAC (about 17 MB an hour, so up to about 85 minutes), a chunk as WAV. Both must fit the 25 MB
+        // free-tier upload.
+        let file: Data, fileName: String, contentType: String
+        if chunkSeconds <= 0 {
+            let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("meeting-spike-\(UUID().uuidString).m4a")
+            try writeM4A(Array(mix[start..<end]), temporary)
+            file = try Data(contentsOf: temporary); fileName = "meeting.m4a"; contentType = "audio/mp4"
+            try? FileManager.default.removeItem(at: temporary)
+        } else {
+            file = wavData(mix[start..<end]); fileName = "chunk.wav"; contentType = "audio/wav"
+        }
+        guard file.count <= 25 * 1_000_000 else { throw SpikeError("upload is \(file.count / 1_000_000) MB, over 25 MB; use a smaller --chunk-seconds") }
+        body.append("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"\(fileName)\"\r\nContent-Type: \(contentType)\r\n\r\n".data(using: .utf8)!)
+        body.append(file); body.append("\r\n--\(boundary)--\r\n".data(using: .utf8)!)
         var request = URLRequest(url: URL(string: "https://api.groq.com/openai/v1/audio/transcriptions")!)
-        request.httpMethod = "POST"; request.httpBody = body
+        request.httpMethod = "POST"; request.httpBody = body; request.timeoutInterval = 300
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        var backoff = 10.0
         while true {
-            requests += 1
+            let pause = interval - Date().timeIntervalSince(lastRequest)
+            if pause > 0 { try await Task.sleep(nanoseconds: UInt64(pause * 1e9)) }
+            lastRequest = Date()
+            progress.requests += 1
             let (data, response) = try await URLSession.shared.data(for: request)
             let http = response as! HTTPURLResponse
             if http.statusCode == 429 {
-                let wait = Double(http.value(forHTTPHeaderField: "retry-after") ?? "") ?? 5
-                log("429, waiting \(wait)s"); try await Task.sleep(nanoseconds: UInt64(wait * 1e9)); continue
+                let wait = max(Double(http.value(forHTTPHeaderField: "retry-after") ?? "") ?? 0, backoff)
+                backoff = min(backoff * 2, 120)
+                log("429, waiting \(Int(wait))s: \(String(data: data, encoding: .utf8)?.prefix(160) ?? "")")
+                try await Task.sleep(nanoseconds: UInt64(wait * 1e9)); continue
             }
             guard http.statusCode == 200 else { throw SpikeError("Groq HTTP \(http.statusCode): \(String(data: data, encoding: .utf8) ?? "")") }
             let decoded = try JSONDecoder().decode(Response.self, from: data)
@@ -322,15 +354,17 @@ func transcribeGroq(_ mix: [Float], model: String, prompt: String?, key: String,
                 let text = s.text.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !text.isEmpty else { continue }
                 let suspect = (s.no_speech_prob ?? 0) > 0.6
-                segments.append(Segment(start: offset + s.start, end: offset + s.end, text: text, noSpeechProb: s.no_speech_prob, suspect: suspect ? true : nil))
+                progress.segments.append(Segment(start: offset + s.start, end: offset + s.end, text: text, noSpeechProb: s.no_speech_prob, suspect: suspect ? true : nil))
             }
             break
         }
-        sent += seconds; billed += max(10, seconds)
+        progress.sent += seconds; progress.billed += max(10, seconds); progress.doneUntil = end
+        try writeJSON(progress, progressURL)
         log(String(format: "chunk %.1f-%.1fs done", Double(start) / sampleRate, Double(end) / sampleRate))
     }
-    run.sentSeconds = sent; run.billedSeconds = billed; run.requests = requests
-    return segments
+    run.sentSeconds = progress.sent; run.billedSeconds = progress.billed; run.requests = progress.requests
+    try? FileManager.default.removeItem(at: progressURL)
+    return progress.segments
 }
 
 /// "me" or "them" from which recorded track was louder over the segment; nothing for an imported single file.
@@ -357,7 +391,12 @@ func transcribe(dir: URL, engine: String, args: [String]) async throws {
     case "groq":
         let model = argValue("--model", args) ?? "whisper-large-v3-turbo"
         run.engine = "groq:\(model)"; name = "groq-\(model)"
-        run.segments = try await transcribeGroq(mix, model: model, prompt: argValue("--prompt", args), key: groqKey(useKeychain: args.contains("--keychain")), run: &run)
+        let chunk = min(Double(argValue("--chunk-seconds", args) ?? "600") ?? 600, 700)
+        if argValue("--chunk-seconds", args) != nil { name += chunk <= 0 ? "-whole" : "-\(Int(chunk))s" }
+        let progressURL = dir.appendingPathComponent("transcripts/\(name).progress.json")
+        try FileManager.default.createDirectory(at: progressURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        run.segments = try await transcribeGroq(mix, model: model, prompt: argValue("--prompt", args), key: groqKey(useKeychain: args.contains("--keychain")),
+                                                chunkSeconds: chunk, rpm: Double(argValue("--rpm", args) ?? "5") ?? 5, progressURL: progressURL, run: &run)
     default: throw SpikeError("unknown engine \(engine)")
     }
     run.elapsedSeconds = Date().timeIntervalSince(clock)

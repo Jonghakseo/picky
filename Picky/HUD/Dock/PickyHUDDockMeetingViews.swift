@@ -262,6 +262,8 @@ extension EnvironmentValues {
 @MainActor
 final class PickyHUDDockMeetingState: ObservableObject {
     @Published var presentation: PickyHUDDockMeetingPresentation?
+    /// The dock's New menu entry; set while meeting recording is wired up. Read by `PickyHUDDockMeetingEnvironment`.
+    @Published var newMenuEntry: PickyNewMenuMeetingEntry?
 
     var isActive: Bool { presentation != nil }
 }
@@ -272,7 +274,25 @@ struct PickyHUDDockMeetingEnvironment<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        content().environment(\.pickyDockMeeting, state.presentation)
+        content()
+            .environment(\.pickyDockMeeting, state.presentation)
+            .environment(\.pickyNewMenuMeetingEntry, state.newMenuEntry)
+    }
+}
+
+/// The alarm's, the mailbox's, and the meeting's rows for every display's dock, in one wrapper.
+struct PickyHUDDockNoticeEnvironment<Content: View>: View {
+    let alarm: PickyHUDDockAlarmState
+    let mail: PickyHUDDockMailState
+    let meeting: PickyHUDDockMeetingState
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        PickyHUDDockAlarmEnvironment(state: alarm) {
+            PickyHUDDockMailEnvironment(state: mail) {
+                PickyHUDDockMeetingEnvironment(state: meeting, content: content)
+            }
+        }
     }
 }
 

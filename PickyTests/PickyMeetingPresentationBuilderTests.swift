@@ -1,0 +1,129 @@
+//
+//  PickyMeetingPresentationBuilderTests.swift
+//  PickyTests
+//
+//  Which meeting the dock shows and in what phase, how the Host's action states reach the card's rows, and which actions the
+//  hand-off sheet takes. These are the rules a user sees as "the row says what my meeting is doing".
+//
+
+import Foundation
+import Testing
+@testable import Picky
+
+@MainActor
+struct PickyMeetingPresentationBuilderTests {
+    private let now = Date(timeIntervalSince1970: 10_000)
+
+    private func meeting(
+        _ id: String, _ status: PickyMeetingStatus, updatedAt: TimeInterval = 100, wait: PickyMeetingWait? = nil,
+        event: PickyMeetingCalendarEvent? = nil, actionCounts: PickyMeetingActionCounts = PickyMeetingActionCounts(), startedAt: Date? = nil
+    ) -> PickyMeetingSummary {
+        PickyMeetingSummary(
+            id: id, title: "Meeting \(id)", source: status == .planned ? .planned : .recorded, status: status, startedAt: startedAt,
+            event: event, wait: wait, actionCounts: actionCounts,
+            createdAt: Date(timeIntervalSince1970: 0), updatedAt: Date(timeIntervalSince1970: updatedAt)
+        )
+    }
+
+    private func choice(
+        _ meetings: [PickyMeetingSummary], observed: Set<String> = [], dismissed: Set<String> = [], declined: Set<String> = []
+    ) -> PickyMeetingPresentationBuilder.DockChoice? {
+        PickyMeetingPresentationBuilder.dockChoice(meetings: meetings, observed: observed, dismissed: dismissed, handoverDeclined: declined, now: now)
+    }
+
+    // MARK: - Dock
+
+    @Test func aRecordingMeetingWinsOverOneThatIsBeingSummarized() {
+        let result = choice([meeting("done", .summarizing, updatedAt: 500), meeting("live", .recording)])
+        #expect(result?.meeting.id == "live")
+    }
+
+    @Test func aFinishedMeetingReturnsOnlyIfThisRunSawItWorkAndTheUserHasNotClosedIt() {
+        let ready = meeting("old", .ready)
+        #expect(choice([ready]) == nil)
+        #expect(choice([ready], observed: ["old"])?.meeting.id == "old")
+        let key = PickyMeetingPresentationBuilder.dismissalKey("old", .ready)
+        #expect(choice([ready], observed: ["old"], dismissed: [key]) == nil)
+    }
+
+    @Test func closingTheProgressRowDoesNotHideTheNotesThatFollow() {
+        let processingKey = PickyMeetingPresentationBuilder.dismissalKey("a", .processing)
+        #expect(choice([meeting("a", .summarizing)], observed: ["a"], dismissed: [processingKey]) == nil)
+        #expect(choice([meeting("a", .ready)], observed: ["a"], dismissed: [processingKey])?.meeting.id == "a")
+    }
+
+    @Test func aPlannedMeetingWhoseTimeCameAsksWhetherToMoveTheRecording() {
+        let event = PickyMeetingCalendarEvent(title: "Next", start: now.addingTimeInterval(30), end: nil, attendees: [], origin: .manual, ref: nil)
+        let planned = meeting("next", .planned, event: event)
+        let recording = meeting("live", .recording)
+
+        let result = choice([recording, planned])
+        #expect(result?.meeting.id == "next" && result?.kind == .handover(recordingID: "live"))
+        #expect(choice([recording, planned], declined: ["next"])?.meeting.id == "live")
+        // Not yet time: a meeting two minutes away leaves the recording alone.
+        let later = meeting("later", .planned, event: PickyMeetingCalendarEvent(title: "Later", start: now.addingTimeInterval(120), end: nil, attendees: [], origin: .manual, ref: nil))
+        #expect(choice([recording, later])?.meeting.id == "live")
+    }
+
+    @Test func theDockPhaseFollowsTheHostsStatusAndWait() {
+        func phase(_ summary: PickyMeetingSummary, live: PickyMeetingLiveSnapshot? = nil) -> PickyHUDDockMeetingPhase? {
+            PickyMeetingPresentationBuilder.dockPhase(for: .init(meeting: summary, kind: .meeting), live: live, now: now)
+        }
+        let resumeAt = Date(timeIntervalSince1970: 20_000)
+        #expect(phase(meeting("a", .waitingApp)) == .waitingApp)
+        #expect(phase(meeting("a", .summarizing)) == .summarizing)
+        #expect(phase(meeting("a", .transcribing, wait: PickyMeetingWait(reason: .groqBudget, resumeAt: resumeAt))) == .groqWait(resumeAt: resumeAt))
+        #expect(phase(meeting("a", .ready, actionCounts: PickyMeetingActionCounts(total: 3, open: 3))) == .ready(actionCount: 3))
+        #expect(phase(meeting("a", .failed)) == nil)
+
+        let silent = PickyMeetingLiveSnapshot(lines: [], health: .silent, elapsed: 90)
+        #expect(phase(meeting("a", .recording), live: silent) == .silent(elapsed: 90))
+        let talking = PickyMeetingLiveSnapshot(lines: [PickyMeetingLiveLine(id: 0, speaker: .them, text: "see you Friday", isFinal: true)], health: .listening, elapsed: 12)
+        #expect(phase(meeting("a", .recording), live: talking) == .recording(elapsed: 12, lastWords: "see you Friday"))
+        #expect(phase(meeting("a", .paused), live: talking) == .paused(elapsed: 12))
+    }
+
+    @Test func aRecordingAnotherRunOwnsCountsUpFromItsStartTime() {
+        let started = now.addingTimeInterval(-125)
+        let result = PickyMeetingPresentationBuilder.dockPhase(for: .init(meeting: meeting("a", .recording, startedAt: started), kind: .meeting), live: nil, now: now)
+        #expect(result == .recording(elapsed: 125, lastWords: nil))
+    }
+
+    // MARK: - Actions
+
+    private func action(_ status: PickyMeetingActionStatus, kind: PickyMeetingActionKind = .pickle, reason: String? = nil, session: String? = nil) -> PickyMeetingAction {
+        PickyMeetingAction(meetingId: "m", number: 1, title: "Send the price list", kind: kind, status: status, pickleSessionId: session, reason: reason, updatedAt: now)
+    }
+
+    @Test func anActionBackInOpenShowsWhyItCameBack() {
+        func state(_ action: PickyMeetingAction) -> PickyMeetingActionState {
+            PickyMeetingPresentationBuilder.actionRow(action, pickleTitle: { _ in nil }).state
+        }
+        #expect(state(action(.open)) == .open)
+        #expect(state(action(.open, reason: "The Pickle was deleted.")) == .pickleDeleted)
+        #expect(state(action(.open, reason: "No folder access")) == .failed(reason: "No folder access"))
+        #expect(state(action(.handing)) == .handing)
+    }
+
+    @Test func aRunningActionNamesItsPickleWhenTheDockKnowsIt() {
+        let titles = ["s1": "Refund summary"]
+        let row = PickyMeetingPresentationBuilder.actionRow(action(.running, session: "s1"), pickleTitle: { titles[$0] })
+        #expect(row.state == .running(pickleTitle: "Refund summary"))
+        let unknown = PickyMeetingPresentationBuilder.actionRow(action(.done, session: "gone"), pickleTitle: { titles[$0] })
+        #expect(unknown.state == .done(pickleTitle: nil))
+    }
+
+    // MARK: - Hand-off
+
+    @Test func theHandoffTakesOpenDraftsAndPickleWorkAndLeavesTheUsersOwnItemsOut() {
+        func make(_ number: Int, _ kind: PickyMeetingActionKind, _ status: PickyMeetingActionStatus = .open) -> PickyMeetingAction {
+            PickyMeetingAction(meetingId: "m", number: number, title: "Item \(number)", kind: kind, status: status, updatedAt: now)
+        }
+        let actions = [make(1, .draft), make(2, .pickle), make(3, .mine), make(4, .pickle, .running), make(5, .pickle)]
+        let sheet = PickyMeetingPresentationBuilder.handoff(actions: actions, numbers: [1, 2, 3, 4], pinnedFolders: ["/work/a"], recentFolders: ["/work/b"])
+
+        #expect(sheet.drafts.map(\.number) == [1])
+        #expect(sheet.pickles.map(\.number) == [2])
+        #expect(sheet.initialFolder == "/work/a")
+    }
+}

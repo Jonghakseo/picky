@@ -7,9 +7,9 @@
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Picky reads the active browser tab's URL and title only at capture time so the local agent receives accurate desktop context.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Picky uses your microphone only when you hold Control+Option to dictate a local agent task.</string>
+	<string>Picky uses your microphone only when you dictate a local agent task or record a meeting.</string>
 	<key>NSScreenCaptureUsageDescription</key>
-	<string>Picky captures screenshots only during invocation so Pi can receive neutral desktop context.</string>
+	<string>Picky captures screenshots only during invocation so Pi can receive neutral desktop context. It also records the Mac's sound while you record a meeting.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Picky uses local speech recognition to transcribe your voice when you invoke it.</string>
 	<key>SUFeedURL</key>

@@ -970,6 +970,40 @@
         }
       }
     },
+    "meeting.card.consent.message": {
+      "comment": "The sentence the recording reminder copies, to paste into the meeting chat or say aloud.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I'm recording this meeting to write up notes. Let me know if that's a problem."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의 내용을 정리하려고 녹음하고 있어요. 불편하시면 말씀해 주세요."
+          }
+        }
+      }
+    },
+    "meeting.error.title": {
+      "comment": "Title of the macOS notification when a meeting command fails.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meeting recording"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의 기록"
+          }
+        }
+      }
+    },
     "meeting.card.candidates": {
       "comment": "Count next to the recording controls. %lld: number of candidates so far.",
       "localizations": {

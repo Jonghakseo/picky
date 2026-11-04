@@ -4,13 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import WebSocket from "ws";
 import { afterEach, expect, it, vi } from "vitest";
-import { PROTOCOL_VERSION, type EventEnvelope } from "../../protocol.js";
-import { MockRuntime } from "../../runtime/mock-runtime.js";
-import { AgentdServer } from "../../server.js";
-import { SessionStore } from "../../session-store.js";
-import { SessionSupervisor } from "../../session-supervisor.js";
-import { mockMeetingNotesCompleter } from "./mock-completer.js";
-import { MeetingNotesService } from "./summary-service.js";
+import { PROTOCOL_VERSION, type EventEnvelope } from "./protocol.js";
+import { MockRuntime } from "./runtime/mock-runtime.js";
+import { AgentdServer } from "./server.js";
+import { SessionStore } from "./session-store.js";
+import { SessionSupervisor } from "./session-supervisor.js";
+import { mockMeetingNotesCompleter } from "./features/meeting-notes/mock-completer.js";
+import { MeetingNotesService } from "./features/meeting-notes/summary-service.js";
 
 const cleanups: (() => Promise<unknown> | void)[] = [];
 afterEach(async () => {

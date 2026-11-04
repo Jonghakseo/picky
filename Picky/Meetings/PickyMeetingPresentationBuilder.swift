@@ -1,0 +1,256 @@
+//
+//  PickyMeetingPresentationBuilder.swift
+//  Picky
+//
+//  Turns the Host's meeting records and the recorder's live transcript into the values the meeting views draw
+//  (docs/meeting-mode-implementation.md, unit S4). The views in `Picky/HUD/Meetings` and `PickyHUDDockMeetingViews`
+//  only render these; the rules for which meeting the dock shows and which phase each card is in live here, in pure
+//  functions, so they can be checked without a window.
+//
+
+import Foundation
+
+/// What the recorder shows right now, copied off `PickyMeetingLiveTranscript`.
+struct PickyMeetingLiveSnapshot: Equatable {
+    var lines: [PickyMeetingLiveLine]
+    var health: PickyMeetingLiveHealth
+    var elapsed: TimeInterval
+}
+
+enum PickyMeetingPresentationBuilder {
+    // MARK: - Which meeting the dock shows
+
+    /// "processing" and "ready" are dismissed separately: closing the progress row must not hide the finished notes.
+    enum DismissalKind: String {
+        case processing
+        case ready
+    }
+
+    struct DockChoice: Equatable {
+        enum Kind: Equatable {
+            /// The meeting itself: recording, being turned into notes, or ready.
+            case meeting
+            /// `meeting` is the planned one whose time came while another records.
+            case handover(recordingID: String)
+        }
+
+        var meeting: PickyMeetingSummary
+        var kind: Kind
+    }
+
+    /// A planned meeting this close to starting (or already started, for a while) asks whether to move the recording.
+    static let handoverLead: TimeInterval = 60
+    static let handoverGrace: TimeInterval = 15 * 60
+
+    /// - Parameters:
+    ///   - observed: meetings seen recording or processing since the app started; a `ready` meeting shows only if it is one of them,
+    ///     so old meetings do not come back on every launch.
+    ///   - dismissed: rows the user closed, as `id:kind`.
+    ///   - handoverDeclined: planned meetings the user chose to skip.
+    static func dockChoice(
+        meetings: [PickyMeetingSummary],
+        observed: Set<String>,
+        dismissed: Set<String>,
+        handoverDeclined: Set<String>,
+        now: Date
+    ) -> DockChoice? {
+        if let recording = meetings.first(where: { $0.status == .recording || $0.status == .paused }) {
+            if let next = nextPlanned(meetings: meetings, excluding: handoverDeclined, now: now) {
+                return DockChoice(meeting: next, kind: .handover(recordingID: recording.id))
+            }
+            return DockChoice(meeting: recording, kind: .meeting)
+        }
+        let processing = meetings
+            .filter { [.transcribing, .waitingApp, .summarizing].contains($0.status) && !dismissed.contains(dismissalKey($0.id, .processing)) }
+            .max { $0.updatedAt < $1.updatedAt }
+        if let processing { return DockChoice(meeting: processing, kind: .meeting) }
+        let ready = meetings
+            .filter { $0.status == .ready && observed.contains($0.id) && !dismissed.contains(dismissalKey($0.id, .ready)) }
+            .max { $0.updatedAt < $1.updatedAt }
+        return ready.map { DockChoice(meeting: $0, kind: .meeting) }
+    }
+
+    static func dismissalKey(_ meetingID: String, _ kind: DismissalKind) -> String { "\(meetingID):\(kind.rawValue)" }
+
+    /// The kind of row `status` is dismissed as; nil when it cannot be dismissed (recording).
+    static func dismissalKind(of status: PickyMeetingStatus) -> DismissalKind? {
+        switch status {
+        case .transcribing, .waitingApp, .summarizing: .processing
+        case .ready: .ready
+        default: nil
+        }
+    }
+
+    private static func nextPlanned(meetings: [PickyMeetingSummary], excluding declined: Set<String>, now: Date) -> PickyMeetingSummary? {
+        meetings
+            .filter { meeting in
+                guard meeting.status == .planned, !declined.contains(meeting.id), let start = meeting.event?.start else { return false }
+                return start.timeIntervalSince(now) <= handoverLead && now.timeIntervalSince(start) <= handoverGrace
+            }
+            .min { ($0.event?.start ?? .distantFuture) < ($1.event?.start ?? .distantFuture) }
+    }
+
+    // MARK: - Dock row
+
+    static func dockPhase(for choice: DockChoice, live: PickyMeetingLiveSnapshot?, now: Date) -> PickyHUDDockMeetingPhase? {
+        let meeting = choice.meeting
+        if case .handover = choice.kind {
+            return .handover(nextTitle: meeting.title, startsAt: meeting.event?.start)
+        }
+        switch meeting.status {
+        case .recording:
+            let elapsed = elapsed(of: meeting, live: live, now: now)
+            switch live?.health {
+            case .stalled?: return .stalled(elapsed: elapsed)
+            case .silent?: return .silent(elapsed: elapsed)
+            default: return .recording(elapsed: elapsed, lastWords: live?.lines.last?.text)
+            }
+        case .paused:
+            return .paused(elapsed: elapsed(of: meeting, live: live, now: now))
+        case .transcribing, .waitingApp, .summarizing:
+            if let wait = meeting.wait, wait.reason == .groqBudget, let resumeAt = wait.resumeAt { return .groqWait(resumeAt: resumeAt) }
+            return meeting.status == .waitingApp ? .waitingApp : .summarizing
+        case .ready:
+            return .ready(actionCount: meeting.actionCounts.total)
+        case .planned, .failed:
+            return nil
+        }
+    }
+
+    /// The live clock when this app records the meeting; otherwise the time since it started (another run is recording it).
+    private static func elapsed(of meeting: PickyMeetingSummary, live: PickyMeetingLiveSnapshot?, now: Date) -> TimeInterval {
+        if let live { return live.elapsed }
+        return meeting.startedAt.map { max(0, now.timeIntervalSince($0)) } ?? 0
+    }
+
+    // MARK: - Card
+
+    static func card(
+        for meeting: PickyMeetingSummary,
+        detail: PickyMeetingDetail?,
+        live: PickyMeetingLiveSnapshot?,
+        groqFinishedMilliseconds: Int?,
+        showsConsentNotice: Bool,
+        pickleTitle: (String) -> String?,
+        now: Date
+    ) -> PickyMeetingCardPresentation? {
+        let attendees = (detail?.summary.event ?? meeting.event)?.attendees.map { $0.name.isEmpty ? ($0.email ?? "") : $0.name }.filter { !$0.isEmpty } ?? []
+        let elapsed = elapsed(of: meeting, live: live, now: now)
+        func make(_ phase: PickyMeetingCardPhase) -> PickyMeetingCardPresentation {
+            PickyMeetingCardPresentation(
+                meetingID: meeting.id, title: meeting.title, startedAt: meeting.startedAt, endedAt: meeting.endedAt,
+                attendees: attendees, elapsed: elapsed, phase: phase
+            )
+        }
+        switch meeting.status {
+        case .recording, .paused:
+            let isPaused = meeting.status == .paused
+            guard let live, !isUnavailable(live.health) else {
+                return make(.liveUnavailable(isPaused: isPaused, health: cardHealth(live?.health)))
+            }
+            return make(.live(PickyMeetingCardLive(
+                lines: live.lines.map(cardLine), isPaused: isPaused, health: cardHealth(live.health), showsConsentNotice: showsConsentNotice
+            )))
+        case .transcribing, .waitingApp, .summarizing:
+            let minutes = (meeting.durationMs ?? 0) / 60_000
+            let bytes = Int64(meeting.bytes)
+            if let wait = meeting.wait, wait.reason == .groqBudget, let resumeAt = wait.resumeAt,
+               let finished = groqFinishedMilliseconds.map({ $0 / 60_000 }), finished > 0, finished < minutes {
+                return make(.groqBudgetWait(PickyMeetingGroqWaitProgress(
+                    savedMinutes: minutes, savedBytes: bytes, doneMinutes: finished, remainingMinutes: minutes - finished, resumeAt: resumeAt
+                )))
+            }
+            return make(.summarizing(PickyMeetingSummarizingProgress(
+                savedMinutes: minutes, savedBytes: bytes,
+                transcriber: PickyMeetingTranscriber.isGroq(meeting.transcriber ?? "") ? .groq : .apple,
+                stage: meeting.status == .summarizing ? .summarizing : .transcribing
+            )))
+        case .ready:
+            guard let detail else { return nil }
+            return make(.done(PickyMeetingCardDone(
+                summaryMarkdown: summaryMarkdown(detail.notes),
+                actions: detail.actions.map { actionRow($0, pickleTitle: pickleTitle) },
+                postedToInbox: meeting.notesItemId != nil
+            )))
+        case .planned, .failed:
+            return nil
+        }
+    }
+
+    private static func isUnavailable(_ health: PickyMeetingLiveHealth) -> Bool {
+        if case .unavailable = health { true } else { false }
+    }
+
+    private static func cardHealth(_ health: PickyMeetingLiveHealth?) -> PickyMeetingCardHealth {
+        switch health {
+        case .stalled?: .stalled
+        case .silent?: .silent
+        default: .listening
+        }
+    }
+
+    private static func cardLine(_ line: PickyMeetingLiveLine) -> PickyMeetingCardLine {
+        PickyMeetingCardLine(
+            id: String(line.id),
+            speaker: line.speaker.map { $0 == .me ? PickyMeetingCardSpeaker.me : .them },
+            text: line.text, isFinal: line.isFinal, actionCandidate: nil
+        )
+    }
+
+    /// The summary, then the decisions as a list. The card has no heading for them, so a bold word starts the list.
+    private static func summaryMarkdown(_ notes: PickyMeetingNotes?) -> String {
+        guard let notes else { return "" }
+        guard !notes.decisions.isEmpty else { return notes.summary }
+        let decisions = notes.decisions.map { "- \($0)" }.joined(separator: "\n")
+        return notes.summary + "\n\n**" + L10n.t("hub.meetings.decisions") + "**\n" + decisions
+    }
+
+    // MARK: - Actions
+
+    /// The Host's reason when an action went back to `open` because its Pickle was deleted.
+    static let pickleDeletedReason = "The Pickle was deleted."
+
+    static func actionRow(_ action: PickyMeetingAction, pickleTitle: (String) -> String?) -> PickyMeetingActionRow {
+        let title = action.pickleSessionId.flatMap(pickleTitle)
+        let state: PickyMeetingActionState
+        switch action.status {
+        case .open:
+            if let reason = action.reason, !reason.isEmpty {
+                state = reason == pickleDeletedReason ? .pickleDeleted : .failed(reason: reason)
+            } else {
+                state = .open
+            }
+        case .handing: state = .handing
+        case .running: state = .running(pickleTitle: title)
+        case .done: state = .done(pickleTitle: title)
+        }
+        let kind: PickyMeetingActionRowKind = switch action.kind {
+        case .draft: .draft
+        case .pickle: .pickle
+        case .mine: .mine
+        }
+        return PickyMeetingActionRow(number: action.number, title: action.title, kind: kind, state: state, evidenceMs: action.evidenceMs, quote: action.quote)
+    }
+
+    // MARK: - Hand-off
+
+    /// Splits the chosen open actions into drafts (the Pickle leaves an unsent Gmail draft) and Pickle work.
+    /// Actions that are the user's own, or no longer open, are not handed off.
+    static func handoff(
+        actions: [PickyMeetingAction],
+        numbers: [Int],
+        pinnedFolders: [String],
+        recentFolders: [String]
+    ) -> PickyMeetingHandoffPresentation {
+        let chosen = actions.filter { numbers.contains($0.number) && $0.status == .open && $0.kind != .mine }
+        let drafts = chosen.filter { $0.kind == .draft }.map { PickyMeetingHandoffItem(number: $0.number, title: $0.title) }
+        let pickles = chosen.filter { $0.kind == .pickle }.map { PickyMeetingHandoffItem(number: $0.number, title: $0.title) }
+        return PickyMeetingHandoffPresentation(
+            drafts: drafts, pickles: pickles,
+            // One Pickle per item is what the CLI does by default; the user can pick one for all.
+            suggestedMode: .each,
+            pinnedFolders: pinnedFolders, recentFolders: recentFolders,
+            initialFolder: pinnedFolders.first ?? recentFolders.first
+        )
+    }
+}

@@ -85,6 +85,10 @@ final class PickyHUDNoticePanelsController {
     private var alarmsCancellable: AnyCancellable?
     /// What every display's dock shows, injected into each HUD root.
     let dockAlarmState = PickyHUDDockAlarmState()
+    /// The meeting row and New menu entry every dock shows; `PickyMeetingHUDController` writes it.
+    let dockMeetingState = PickyHUDDockMeetingState()
+    /// Whether the meeting card panel (owned by the meeting integration) is under a screen point, for ink capture.
+    var meetingCardContains: (CGPoint) -> Bool = { _ in false }
     /// The card for Chrome's allow dialog, on one display at a time.
     private var chromeAutoAllowPanel: (displayID: CGDirectDisplayID, panel: PickyHUDPanel)?
     private var chromeAutoAllowDialogFrame: CGRect?
@@ -406,6 +410,7 @@ final class PickyHUDNoticePanelsController {
             || healthPanelsByDisplayID.values.contains { $0.isVisible && $0.frame.contains(screenPoint) }
             || alarmPanelsByDisplayID.values.contains { $0.isVisible && $0.frame.contains(screenPoint) }
             || (chromeAutoAllowPanel.map { $0.panel.isVisible && $0.panel.frame.contains(screenPoint) } ?? false)
+            || meetingCardContains(screenPoint)
     }
 
     private func noticeDisplayIDs() -> [CGDirectDisplayID] {

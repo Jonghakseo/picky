@@ -12,7 +12,7 @@ import Foundation
 
 // MARK: - Actions
 
-enum PickyMeetingActionKind: Equatable {
+enum PickyMeetingActionRowKind: Equatable {
     case draft
     case pickle
     case mine
@@ -35,7 +35,7 @@ enum PickyMeetingActionState: Equatable {
 struct PickyMeetingActionRow: Identifiable, Equatable {
     let number: Int
     let title: String
-    let kind: PickyMeetingActionKind
+    let kind: PickyMeetingActionRowKind
     let state: PickyMeetingActionState
     /// Where in the recording the promise was made.
     let evidenceMs: Int?
@@ -168,15 +168,15 @@ enum PickyMeetingActionSelectionPolicy {
 
 // MARK: - Card
 
-enum PickyMeetingSpeaker: Equatable {
+enum PickyMeetingCardSpeaker: Equatable {
     case me
     case them
 }
 
-struct PickyMeetingLiveLine: Identifiable, Equatable {
+struct PickyMeetingCardLine: Identifiable, Equatable {
     let id: String
     /// Nil when the transcript has no speaker (the second track is silent, or the source is one file).
-    let speaker: PickyMeetingSpeaker?
+    let speaker: PickyMeetingCardSpeaker?
     let text: String
     /// Apple still revises a line until it is final.
     let isFinal: Bool
@@ -184,7 +184,7 @@ struct PickyMeetingLiveLine: Identifiable, Equatable {
     let actionCandidate: String?
 }
 
-enum PickyMeetingLiveHealth: Equatable {
+enum PickyMeetingCardHealth: Equatable {
     case listening
     /// Sound arrives but Apple wrote nothing for a while.
     case stalled
@@ -193,9 +193,9 @@ enum PickyMeetingLiveHealth: Equatable {
 }
 
 struct PickyMeetingCardLive: Equatable {
-    var lines: [PickyMeetingLiveLine]
+    var lines: [PickyMeetingCardLine]
     var isPaused: Bool
-    var health: PickyMeetingLiveHealth
+    var health: PickyMeetingCardHealth
     /// The one-time reminder to tell attendees about the recording.
     var showsConsentNotice: Bool
 }
@@ -237,7 +237,7 @@ struct PickyMeetingGroqWaitProgress: Equatable {
 enum PickyMeetingCardPhase: Equatable {
     case live(PickyMeetingCardLive)
     /// Below macOS 26 there is no live transcript: the card shows the timer and the controls.
-    case liveUnavailable(isPaused: Bool, health: PickyMeetingLiveHealth)
+    case liveUnavailable(isPaused: Bool, health: PickyMeetingCardHealth)
     case summarizing(PickyMeetingSummarizingProgress)
     case groqBudgetWait(PickyMeetingGroqWaitProgress)
     case done(PickyMeetingCardDone)
@@ -340,16 +340,16 @@ enum PickyMeetingCardPolicy {
     static let visibleLiveLineLimit = 5
 
     /// The newest lines: the card shows the tail of the transcript, not a scrolling log.
-    static func visibleLines(_ lines: [PickyMeetingLiveLine]) -> [PickyMeetingLiveLine] {
+    static func visibleLines(_ lines: [PickyMeetingCardLine]) -> [PickyMeetingCardLine] {
         Array(lines.suffix(visibleLiveLineLimit))
     }
 
     /// Candidates across the whole transcript, not only the visible lines.
-    static func candidateCount(_ lines: [PickyMeetingLiveLine]) -> Int {
+    static func candidateCount(_ lines: [PickyMeetingCardLine]) -> Int {
         lines.filter { $0.actionCandidate != nil }.count
     }
 
-    static func healthNotice(_ health: PickyMeetingLiveHealth) -> PickyMeetingCopy? {
+    static func healthNotice(_ health: PickyMeetingCardHealth) -> PickyMeetingCopy? {
         switch health {
         case .listening: nil
         case .stalled: PickyMeetingCopy("meeting.card.health.stalled")

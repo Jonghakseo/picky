@@ -199,19 +199,22 @@ final class GroqTranscriptionProvider: BuddyTranscriptionProvider {
     private let vocabulary: PickyTranscriptionVocabulary?
     private let apiKeyProvider: () -> String?
     private let urlSession: URLSession
+    private let audioBudget: PickyGroqAudioBudget
 
     init(
         preferredLanguage: String?,
         modelName: String,
         vocabulary: PickyTranscriptionVocabulary?,
         apiKeyProvider: @escaping () -> String?,
-        urlSession: URLSession = .shared
+        urlSession: URLSession = .shared,
+        audioBudget: PickyGroqAudioBudget = .shared
     ) {
         self.preferredLanguage = preferredLanguage
         self.modelName = modelName
         self.vocabulary = vocabulary
         self.apiKeyProvider = apiKeyProvider
         self.urlSession = urlSession
+        self.audioBudget = audioBudget
     }
 
     var configuration: OpenAIAudioConfiguration {
@@ -227,7 +230,10 @@ final class GroqTranscriptionProvider: BuddyTranscriptionProvider {
         onFinalTranscriptReady: @escaping (String) -> Void,
         onError: @escaping (Error) -> Void
     ) async throws -> any BuddyStreamingTranscriptionSession {
-        try await OpenAITranscriptionProvider(
+        // Groq's limits are shared with meeting transcription, which keeps its own tally of what Picky sent
+        // (plan 3.2). A request that succeeded counts; one that failed does not.
+        let meter = GroqDictationAudioMeter(budget: audioBudget)
+        let session = try await OpenAITranscriptionProvider(
             configuration: configuration,
             preferredLanguage: preferredLanguage,
             modelName: modelName,
@@ -237,8 +243,58 @@ final class GroqTranscriptionProvider: BuddyTranscriptionProvider {
         ).startStreamingSession(
             hints: hints,
             onTranscriptUpdate: onTranscriptUpdate,
-            onFinalTranscriptReady: onFinalTranscriptReady,
+            onFinalTranscriptReady: { transcript in
+                meter.recordSuccessfulRequest()
+                onFinalTranscriptReady(transcript)
+            },
             onError: onError
         )
+        return GroqMeteredTranscriptionSession(wrapping: session, meter: meter)
     }
+}
+
+/// Counts the audio a dictation session hands to Groq.
+final class GroqDictationAudioMeter: @unchecked Sendable {
+    private let budget: PickyGroqAudioBudget
+    private let lock = NSLock()
+    private var seconds: TimeInterval = 0
+
+    init(budget: PickyGroqAudioBudget) {
+        self.budget = budget
+    }
+
+    func add(seconds added: TimeInterval) {
+        lock.lock()
+        seconds += added
+        lock.unlock()
+    }
+
+    func recordSuccessfulRequest() {
+        lock.lock()
+        let sent = seconds
+        lock.unlock()
+        guard sent > 0 else { return }
+        budget.record(seconds: PickyGroqAudioBudget.billedSeconds(forAudioSeconds: sent), kind: .dictation)
+    }
+}
+
+private final class GroqMeteredTranscriptionSession: BuddyStreamingTranscriptionSession {
+    private let wrapped: any BuddyStreamingTranscriptionSession
+    private let meter: GroqDictationAudioMeter
+
+    init(wrapping wrapped: any BuddyStreamingTranscriptionSession, meter: GroqDictationAudioMeter) {
+        self.wrapped = wrapped
+        self.meter = meter
+    }
+
+    var finalTranscriptFallbackDelaySeconds: TimeInterval { wrapped.finalTranscriptFallbackDelaySeconds }
+
+    func appendAudioBuffer(_ audioBuffer: AVAudioPCMBuffer) {
+        let sampleRate = audioBuffer.format.sampleRate
+        if sampleRate > 0 { meter.add(seconds: Double(audioBuffer.frameLength) / sampleRate) }
+        wrapped.appendAudioBuffer(audioBuffer)
+    }
+
+    func requestFinalTranscript() { wrapped.requestFinalTranscript() }
+    func cancel() { wrapped.cancel() }
 }

@@ -1,0 +1,7 @@
+{
+  "id": "meeting-event-cancelled-002",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-05T01:41:00.000Z",
+  "type": "meetingTranscriptionCancelled",
+  "meetingId": "meeting-recording-1"
+}

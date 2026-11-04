@@ -94,6 +94,19 @@ describe("meetings through the session endpoint", () => {
     expect(cli.client.framesOfType("error")[0]).toMatchObject({ commandId: "c1", code: "meetingNoWorker" });
   });
 
+  it("does not make a phone's gateway connection the worker, even when it asks for meetingWorker", async () => {
+    const phone = connect();
+    phone.send(register("r1", ["meetings", "meetingWorker"], "core"));
+    const cli = connect();
+    await network.quiesce();
+
+    cli.send(command("c1", "startMeetingRecording"));
+    await settled(cli.client, "c1");
+
+    expect(cli.client.framesOfType("error")[0]).toMatchObject({ commandId: "c1", code: "meetingNoWorker" });
+    expect(phone.client.framesOfType("meetingCaptureRequested")).toEqual([]);
+  });
+
   it("refuses to start capture for a phone's gateway connection, which registers as a core client", async () => {
     const app = connect();
     app.send(register("r1", ["meetings", "meetingWorker"]));

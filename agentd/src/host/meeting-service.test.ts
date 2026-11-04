@@ -2,7 +2,7 @@
  * The Host's meetings through their command surface, on a real `picky.db` and real meeting folders: the invariants of the TLA+ models
  * (docs/meeting-mode-plan.md 4.7) by the names the models give them, then import, search, settings, and snapshots.
  */
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -356,6 +356,52 @@ describe("NothingAfterDelete", () => {
     expect((await call("listMeetings")).meetings).toHaveLength(1);
   });
 
+  it("tells the worker to stop the transcription of a meeting deleted while it runs, for every run of it", async () => {
+    service.attachWorker(worker);
+    const meeting = await importFile();
+    expect(worker.ofType("meetingTranscriptionRequested")).toHaveLength(1);
+
+    await call("deleteMeeting", { meetingId: meeting.id });
+
+    expect(worker.ofType("meetingTranscriptionCancelled")).toEqual([{ type: "meetingTranscriptionCancelled", meetingId: meeting.id }]);
+  });
+
+  it("does not send a cancellation for a meeting that has no transcription under way", async () => {
+    const meeting = await readyMeeting();
+    await call("deleteMeeting", { meetingId: meeting.id });
+    expect(worker.ofType("meetingTranscriptionCancelled")).toEqual([]);
+  });
+
+  it("tells the worker to stop the run a new transcription replaces, by its run, before the new request", async () => {
+    service.attachWorker(worker);
+    const meeting = await importFile();
+    const stale = worker.last("meetingTranscriptionRequested");
+
+    await call("retranscribeMeeting", { meetingId: meeting.id, transcriber: "groq:whisper-large-v3" });
+
+    const order = worker.events.map((event) => event.type).filter((type) => type === "meetingTranscriptionCancelled" || type === "meetingTranscriptionRequested");
+    expect(order).toEqual(["meetingTranscriptionRequested", "meetingTranscriptionCancelled", "meetingTranscriptionRequested"]);
+    expect(worker.last("meetingTranscriptionCancelled")).toMatchObject({ meetingId: meeting.id, runId: stale.runId });
+  });
+
+  it("stops a newer transcription that a chosen earlier transcript replaces, and writes the notes from the chosen one", async () => {
+    const meeting = await readyMeeting();
+    const firstRun = (await detail(meeting.id)).visibleRunId!;
+    await call("retranscribeMeeting", { meetingId: meeting.id, transcriber: "groq:whisper-large-v3" });
+    const newer = worker.last("meetingTranscriptionRequested");
+    expect(newer.runId).not.toBe(firstRun);
+
+    await call("useMeetingTranscript", { meetingId: meeting.id, runId: firstRun });
+
+    expect(worker.last("meetingTranscriptionCancelled")).toMatchObject({ meetingId: meeting.id, runId: newer.runId });
+    await expect.poll(() => summarizer.requests.length).toBe(2);
+    summarizer.answer(NOTES);
+    expect((await untilStatus(meeting.id, "ready")).visibleRunId).toBe(firstRun);
+    // The worker stopped it, but even a report that still arrives changes nothing.
+    await asWorker("submitMeetingTranscript", { meetingId: meeting.id, generation: newer.generation, runId: newer.runId, durationMs: 1000, segments: SEGMENTS });
+    expect((await detail(meeting.id)).visibleRunId).toBe(firstRun);
+  });
+
   it("keeps the earlier transcript as a run and shows the new one once it arrives", async () => {
     const meeting = await readyMeeting();
     const before = await detail(meeting.id);
@@ -552,6 +598,46 @@ describe("OnePicklePerAction", () => {
     expect((await detail(meeting.id)).actions[0]!.reason).toBeUndefined();
   });
 
+  it("gives the actions of a handoff the Host never finished back as open, with a reason, when it starts again", async () => {
+    const meeting = await readyMeeting();
+    pickles.hold();
+    void call("handOffMeetingActions", { meetingId: meeting.id, numbers: [1, 2], mode: "each" }).catch(() => undefined);
+    await expect.poll(async () => (await detail(meeting.id)).actionCounts.handing).toBe(2);
+
+    service.stop();
+    service = build();
+    service.start();
+
+    await expect.poll(async () => (await detail(meeting.id)).actionCounts.handing).toBe(0);
+    const actions = (await detail(meeting.id)).actions;
+    expect(actions.map((action) => action.status)).toEqual(["open", "open", "open"]);
+    expect(actions[0]!.reason).toBe("Picky restarted before the Pickle could be created.");
+    expect(actions[0]!.pickleSessionId).toBeUndefined();
+    // The first Host's creations are still held (it is "dead"): they are never released, so they cannot write over the new Host's rows.
+  });
+
+  it("records each Pickle as running as soon as it exists, so one that finishes while the next is still being made ends done", async () => {
+    const meeting = await readyMeeting();
+    const create = pickles.create.bind(pickles);
+    let releaseSecond!: () => void;
+    const secondMayStart = new Promise<void>((resolve) => { releaseSecond = resolve; });
+    pickles.create = async (request) => {
+      if (pickles.created.length >= 1) await secondMayStart;
+      return create(request);
+    };
+
+    const handoff = call("handOffMeetingActions", { meetingId: meeting.id, numbers: [1, 2], mode: "each" });
+    await expect.poll(() => pickles.created.length).toBe(1);
+    await expect.poll(async () => (await detail(meeting.id)).actionCounts.running).toBe(1);
+
+    await service.pickleCompleted("session-1");
+    releaseSecond();
+    const result = await handoff;
+
+    expect(result.pickles).toEqual([{ numbers: [1], sessionId: "session-1" }, { numbers: [2], sessionId: "session-2" }]);
+    expect((await detail(meeting.id)).actions.map((action) => action.status)).toEqual(["done", "running", "open"]);
+  });
+
   it("refuses an action that is not open, and hands off none of the others named with it", async () => {
     const meeting = await readyMeeting();
     await call("setMeetingActionDone", { meetingId: meeting.id, number: 2, done: true });
@@ -653,6 +739,29 @@ describe("importing a file", () => {
     expect(again).toMatchObject({ duplicate: true, meeting: { id: first.id } });
     expect((await call("listMeetings")).meetings).toHaveLength(1);
     expect((await call("importMeeting", { path: source })).duplicate).toBe(true);
+  });
+
+  it("makes one meeting when the same content is imported twice at once, and answers the second as a duplicate", async () => {
+    const source = await recordingFile();
+    const copy = path.join(root, "same-content.m4a");
+    await writeFile(copy, await readFile(source));
+
+    const [first, second] = await Promise.all([call("importMeeting", { path: source }), call("importMeeting", { path: copy })]);
+
+    expect([first.duplicate, second.duplicate].sort()).toEqual([false, true]);
+    expect(first.meeting!.id).toBe(second.meeting!.id);
+    expect((await call("listMeetings")).meetings).toHaveLength(1);
+    expect(await readdir(path.join(root, "Host", "meetings"))).toEqual([first.meeting!.id]);
+  });
+
+  it("does not hold the other commands while a file is being copied", async () => {
+    const source = await recordingFile();
+    const kept = await meetingOf(call("planMeeting", { event: { title: "다음 회의", start: "2026-11-06T10:00:00.000Z", attendees: [], origin: "manual" } }));
+    const importing = call("importMeeting", { path: source });
+    const reading = call("getMeeting", { meetingId: kept.id });
+    // The read finishes without waiting for the import's hashing and copying, which start before any command gets its turn.
+    expect((await Promise.race([reading, importing.then(() => "import first")])) as unknown).not.toBe("import first");
+    await importing;
   });
 
   it("refuses a missing file, a folder, a relative path, and a type it cannot read", async () => {

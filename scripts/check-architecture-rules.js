@@ -532,6 +532,7 @@ function hostHandledProtocolMessages() {
     ["agentd/src/host/meeting-protocol.ts", undefined, "MeetingsSnapshotEventSchema"],
     ["agentd/src/host/meeting-protocol.ts", undefined, "MeetingCaptureRequestedEventSchema"],
     ["agentd/src/host/meeting-protocol.ts", undefined, "MeetingTranscriptionRequestedEventSchema"],
+    ["agentd/src/host/meeting-protocol.ts", undefined, "MeetingTranscriptionCancelledEventSchema"],
     ["agentd/src/host/meeting-protocol.ts", undefined, "MeetingRecoveryRequestedEventSchema"],
     ["agentd/src/host/github/protocol.ts", "GithubCommandSchema", "GithubConnectorUpdatedEventSchema"],
   ]) {

@@ -132,7 +132,7 @@ export interface HostProtocol {
   /** Whether this Host serves the protocol at all. */
   served: boolean;
   /** The client registered the capability (before the registration goes upstream) or no longer does (`detach`, also when the connection ends). */
-  attach?: () => void;
+  attach?: (registration: Frame) => void;
   detach?: () => void;
   handle: (command: unknown) => void;
 }
@@ -850,7 +850,7 @@ export class SessionRelay {
     for (const protocol of this.hostProtocols) {
       if (requested.includes(protocol.capability) && protocol.served) {
         this.optedIn.add(protocol.capability);
-        protocol.attach?.();
+        protocol.attach?.(clientFrame);
       } else {
         protocol.detach?.();
       }

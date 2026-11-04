@@ -103,6 +103,7 @@ export interface MeetingAudioRecord {
   bytes: number;
 }
 
+/** `transcript_runs.language` exists in the table (picky-db.ts) for a per-run language hint but nothing writes or reads it yet. */
 export interface TranscriptRunRecord {
   id: string;
   meetingId: string;
@@ -393,7 +394,10 @@ export class MeetingStore {
     return events;
   }
 
-  /** Replaces the event, raising its version; an absent one is removed. */
+  /**
+   * Replaces the event, raising its version; an absent one is removed. `meeting_events.version` is written for step 2's refresh compare
+   * (a calendar event that changed since it was linked); nothing reads it in step 1.
+   */
   setEvent(meetingId: string, event: MeetingEvent | undefined): void {
     const current = this.getEvent(meetingId);
     if (!event) {
@@ -525,6 +529,11 @@ export class MeetingStore {
 
   deleteOpenActions(meetingId: string): void {
     this.db.prepare("DELETE FROM meeting_actions WHERE meeting_id = ? AND status = 'open'").run(meetingId);
+  }
+
+  /** Actions claimed by a handoff whose Pickle is not recorded yet. */
+  handingActions(): MeetingActionRecord[] {
+    return (this.db.prepare("SELECT * FROM meeting_actions WHERE status = 'handing' ORDER BY meeting_id, number").all() as SqlRow[]).map(actionFromRow);
   }
 
   /** Actions a Pickle works on, not yet done. */

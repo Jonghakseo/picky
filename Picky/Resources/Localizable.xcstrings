@@ -1,6 +1,3406 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "meeting.handoff.confirm.none": {
+      "comment": "Primary button when nothing is selected (disabled).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hand Off"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "처리하기"
+          }
+        }
+      }
+    },
+    "meeting.handoff.confirm.pickles": {
+      "comment": "Primary button when only Pickle work is handed off. %lld: Pickles.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start %#@pickles@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클 %lld개 시작"
+          }
+        }
+      }
+    },
+    "meeting.handoff.confirm.drafts": {
+      "comment": "Primary button when only drafts are handed off. %lld: drafts.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create %#@drafts@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "초안 %lld개 만들기"
+          }
+        }
+      }
+    },
+    "meeting.handoff.confirm.both": {
+      "comment": "Primary button of the handoff sheet. %1$lld: drafts. %2$lld: Pickles.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create %#@drafts@, start %#@pickles@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "초안 %1$lld개 만들고 피클 %2$lld개 시작"
+          }
+        }
+      }
+    },
+    "meeting.handoff.context": {
+      "comment": "Note in the handoff sheet about the context the Pickles receive.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pickles also get the meeting summary and a minute of conversation around each action's quote."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클에는 회의 요약과, 할 일마다 근거 발언 앞뒤 1분을 함께 넘겨요."
+          }
+        }
+      }
+    },
+    "meeting.handoff.folder.default": {
+      "comment": "Folder row value when no folder is chosen.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default folder"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기본 폴더"
+          }
+        }
+      }
+    },
+    "meeting.handoff.folder": {
+      "comment": "Label of the folder row in the handoff sheet.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "폴더"
+          }
+        }
+      }
+    },
+    "meeting.handoff.group.detail": {
+      "comment": "Detail of the combine option.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One Pickle works through them in order"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "한 피클이 번호 순서대로 차례로 해요"
+          }
+        }
+      }
+    },
+    "meeting.handoff.group.title": {
+      "comment": "Handoff split option.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Combine into one Pickle"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클 하나에 묶기"
+          }
+        }
+      }
+    },
+    "meeting.handoff.each.detail": {
+      "comment": "Detail of the one-Pickle-per-item option. %lld: number of Pickles (two or more).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Pickles start at once"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클 %lld개가 동시에 시작해요"
+          }
+        }
+      }
+    },
+    "meeting.handoff.each.title": {
+      "comment": "Handoff split option.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One Pickle per item"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "항목마다 피클 하나씩"
+          }
+        }
+      }
+    },
+    "meeting.handoff.pickles.title": {
+      "comment": "Caption above the Pickle actions in the handoff sheet.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld for Pickles"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클에 맡길 일 %lld개"
+          }
+        }
+      }
+    },
+    "meeting.handoff.draft.detail": {
+      "comment": "Detail under a draft action in the handoff sheet.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Pickle writes the Gmail draft. You send it yourself"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클이 Gmail 초안을 만들어요. 보내기는 직접 해요"
+          }
+        }
+      }
+    },
+    "meeting.handoff.title": {
+      "comment": "Title of the handoff sheet. %lld: selected actions.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Here's how I'll handle %lld selected"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택한 %lld개를 이렇게 처리할게요"
+          }
+        }
+      }
+    },
+    "meeting.action.reason.pickleDeleted": {
+      "comment": "Line under an action whose Pickle was deleted before it finished.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Pickle was deleted, so this went back to your list"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "맡긴 피클이 지워져서 다시 할 일로 돌아왔어요"
+          }
+        }
+      }
+    },
+    "meeting.action.chip.retry": {
+      "comment": "Chip on an action that went back to open after a failure or a deleted Pickle.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hand off again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 맡기기"
+          }
+        }
+      }
+    },
+    "meeting.action.chip.doneMine": {
+      "comment": "Chip on an action the user finished themselves.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝남"
+          }
+        }
+      }
+    },
+    "meeting.action.chip.done.unnamed": {
+      "comment": "Same, when the Pickle has no title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pickle done"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클 끝남"
+          }
+        }
+      }
+    },
+    "meeting.action.chip.done": {
+      "comment": "Chip on an action whose Pickle finished; opens it. %@: Pickle title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pickle · %@ done"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클 · %@ 끝남"
+          }
+        }
+      }
+    },
+    "meeting.action.chip.running.unnamed": {
+      "comment": "Same, when the Pickle has no title yet.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pickle working"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클 진행 중"
+          }
+        }
+      }
+    },
+    "meeting.action.chip.running": {
+      "comment": "Chip on an action a Pickle is working on; opens that Pickle. %@: Pickle title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pickle · %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클 · %@"
+          }
+        }
+      }
+    },
+    "meeting.action.chip.handing": {
+      "comment": "Chip while the Host creates the action's Pickle.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting Pickle"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클 만드는 중"
+          }
+        }
+      }
+    },
+    "meeting.action.chip.mine": {
+      "comment": "Chip on an open action the user does themselves.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I'll do it"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "직접 할게요"
+          }
+        }
+      }
+    },
+    "meeting.action.chip.pickle": {
+      "comment": "Chip on an open action that a Pickle will do.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hand to Pickle"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클에 맡기기"
+          }
+        }
+      }
+    },
+    "meeting.action.chip.draft": {
+      "comment": "Chip on an open action whose result is an unsent Gmail draft.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make Gmail Draft"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gmail 초안 만들기"
+          }
+        }
+      }
+    },
+    "meeting.action.deselect": {
+      "comment": "Accessibility label of a checked action checkbox. %@: the action.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deselect %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 선택 해제"
+          }
+        }
+      }
+    },
+    "meeting.action.select": {
+      "comment": "Accessibility label of an unchecked action checkbox. %@: the action.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 선택"
+          }
+        }
+      }
+    },
+    "meeting.card.process": {
+      "comment": "Primary button on the finished meeting card. %lld: selected actions.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Handle %lld Selected"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택한 %lld개 처리하기"
+          }
+        }
+      }
+    },
+    "meeting.card.actions.selected": {
+      "comment": "Count next to the action list title. %lld: selected actions.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld selected"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld개 선택"
+          }
+        }
+      }
+    },
+    "meeting.card.actions.title": {
+      "comment": "Title above the action list on the finished meeting card. %lld: number of actions.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To do · %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝내야 할 일 %lld개"
+          }
+        }
+      }
+    },
+    "meeting.card.shortcut.rest": {
+      "comment": "Button that transcribes only the remaining part with Apple.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish the rest with Apple"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "남은 부분 Apple로 정리"
+          }
+        }
+      }
+    },
+    "meeting.card.shortcut.all": {
+      "comment": "Button that stops waiting for Groq and finishes with Apple's transcript.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Summarize now with Apple"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple 받아쓰기로 바로 정리"
+          }
+        }
+      }
+    },
+    "meeting.card.budget.note": {
+      "comment": "Note under the steps when Groq's share ran out partway.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your share for dictation is kept free. If you do not want to wait, Apple can transcribe just the rest."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "받아쓰기에 쓸 몫은 남겨 뒀어요. 기다리기 싫으면 남은 부분만 Apple로 받아써도 돼요."
+          }
+        }
+      }
+    },
+    "meeting.card.summarizing.note": {
+      "comment": "Note under the steps while the recording becomes notes.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We will tell you when it is done and put it in your Inbox. You can close this card."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝나면 알려 드리고 우편함에도 넣어 둘게요. 이 카드는 닫아도 돼요."
+          }
+        }
+      }
+    },
+    "meeting.card.step.groq.waiting.detail": {
+      "comment": "Detail of the paused Groq step.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groq's share is used up for now"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금은 Groq 몫을 다 썼어요"
+          }
+        }
+      }
+    },
+    "meeting.card.step.groq.waiting": {
+      "comment": "Paused step when Groq's share is used up. %1$lld: minutes left. %2$@: time it resumes.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refining the last %1$lld min at %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "남은 %1$lld분은 %2$@에 이어서 다듬어요"
+          }
+        }
+      }
+    },
+    "meeting.card.step.groq.partial": {
+      "comment": "Step when only part of a long recording fit Groq's share. %lld: minutes.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refined the first %lld min with Groq"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "앞 %lld분을 Groq로 다듬었어요"
+          }
+        }
+      }
+    },
+    "meeting.card.step.summarize.running": {
+      "comment": "Running version of the summarize step.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Summarizing and finding action items"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "요약하고 할 일 찾는 중"
+          }
+        }
+      }
+    },
+    "meeting.card.step.summarize": {
+      "comment": "Waiting step.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Summarize and find action items"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "요약하고 할 일 찾기"
+          }
+        }
+      }
+    },
+    "meeting.card.step.apple.done": {
+      "comment": "Finished version of the Apple step.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "받아썼어요"
+          }
+        }
+      }
+    },
+    "meeting.card.step.apple.running": {
+      "comment": "Step while Apple transcribes the recording.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribing"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "받아쓰는 중"
+          }
+        }
+      }
+    },
+    "meeting.card.step.groq.done": {
+      "comment": "Finished version of the Groq step.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refined the transcript with Groq"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groq로 받아쓰기를 다듬었어요"
+          }
+        }
+      }
+    },
+    "meeting.card.step.groq.running": {
+      "comment": "Step while Groq transcribes the recording.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refining the transcript with Groq"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groq로 받아쓰기를 다듬는 중"
+          }
+        }
+      }
+    },
+    "meeting.card.step.saved.detail": {
+      "comment": "Detail of the saved step. %1$lld: minutes. %2$@: file size, e.g. 33 MB.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld min · %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld분 · %2$@"
+          }
+        }
+      }
+    },
+    "meeting.card.step.saved": {
+      "comment": "First step while the recording becomes notes.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording saved"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록을 저장했어요"
+          }
+        }
+      }
+    },
+    "meeting.card.composer.send": {
+      "comment": "Accessibility label of the send button in the meeting card's field.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보내기"
+          }
+        }
+      }
+    },
+    "meeting.card.composer.ask": {
+      "comment": "Placeholder of the meeting card's field once the notes are ready.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask about this meeting (e.g. who brought up the discount?)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 회의에 물어보기 (예: 할인율 얘기 누가 꺼냈지?)"
+          }
+        }
+      }
+    },
+    "meeting.card.composer.memo": {
+      "comment": "Placeholder of the meeting card's field while recording.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take a note or ask during the meeting"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의 중에 메모하거나 물어보기"
+          }
+        }
+      }
+    },
+    "meeting.card.stop": {
+      "comment": "Meeting card button that ends the recording.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "End Recording"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록 끝내기"
+          }
+        }
+      }
+    },
+    "meeting.card.resume": {
+      "comment": "Meeting card button that resumes a paused recording.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이어서 기록하기"
+          }
+        }
+      }
+    },
+    "meeting.card.pause": {
+      "comment": "Meeting card button that pauses the recording.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "잠시 멈추기"
+          }
+        }
+      }
+    },
+    "meeting.card.unavailable.note": {
+      "comment": "Meeting card note below macOS 26, where there is no live transcript.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live transcription needs macOS 26 or later. Recording continues, and the transcript appears when you finish."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "실시간 받아쓰기는 macOS 26부터 쓸 수 있어요. 기록은 계속하고, 끝나면 받아써서 보여 드려요."
+          }
+        }
+      }
+    },
+    "meeting.card.health.silent": {
+      "comment": "Warning on the meeting card when neither track has sound.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No sound is coming in. Recording continues."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "소리가 들리지 않아요. 기록은 계속하고 있어요."
+          }
+        }
+      }
+    },
+    "meeting.card.health.stalled": {
+      "comment": "Warning on the meeting card when sound arrives but live transcription wrote nothing for 20 seconds.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live transcription stopped. Recording continues, and the final transcription fills the gap."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "받아쓰기가 멈췄어요. 기록은 계속하고 있어서 끝난 뒤 받아써서 메울 수 있어요."
+          }
+        }
+      }
+    },
+    "meeting.card.consent.dismiss": {
+      "comment": "Accessibility label of the x on the recording reminder.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide reminder"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "안내 닫기"
+          }
+        }
+      }
+    },
+    "meeting.card.consent.copy": {
+      "comment": "Link in the recording reminder that copies a sentence to tell attendees.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy notice"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "알림 문구 복사"
+          }
+        }
+      }
+    },
+    "meeting.card.consent.text": {
+      "comment": "One-time reminder on the meeting card while recording.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Let attendees know you are recording"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "참석자에게 기록한다고 알려 주세요"
+          }
+        }
+      }
+    },
+    "meeting.card.candidates": {
+      "comment": "Count next to the recording controls. %lld: number of candidates so far.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Action candidates: %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "할 일 후보 %lld개"
+          }
+        }
+      }
+    },
+    "meeting.card.candidate": {
+      "comment": "Chip under a live transcript line that looks like a promise. %@: the candidate action.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Action candidate · %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "할 일 후보 · %@"
+          }
+        }
+      }
+    },
+    "meeting.card.speaker.them": {
+      "comment": "Speaker label in the live transcript for the other side's sound.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Them"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "상대"
+          }
+        }
+      }
+    },
+    "meeting.card.speaker.me": {
+      "comment": "Speaker label in the live transcript for your microphone.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Me"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "나"
+          }
+        }
+      }
+    },
+    "meeting.card.live.caption": {
+      "comment": "Caption above the live transcript lines on the meeting card.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live transcript · Apple"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "실시간 받아쓰기 · Apple"
+          }
+        }
+      }
+    },
+    "meeting.card.openPage": {
+      "comment": "Link on the finished meeting card that opens the meeting's Hub page.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meeting Page"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의 페이지"
+          }
+        }
+      }
+    },
+    "meeting.card.meta.inbox": {
+      "comment": "Meeting card header once the summary post is in the Inbox.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Also in your Inbox"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "우편함에도 넣어 뒀어요"
+          }
+        }
+      }
+    },
+    "meeting.card.meta.recorded": {
+      "comment": "Meeting card header after recording. %lld: minutes.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min recorded"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld분 기록"
+          }
+        }
+      }
+    },
+    "meeting.card.meta.sources": {
+      "comment": "Meeting card header while recording: what is being recorded.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System sound and your microphone"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "상대 소리와 내 마이크"
+          }
+        }
+      }
+    },
+    "meeting.card.meta.started": {
+      "comment": "Meeting card header while recording. %@: start time.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Started %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 시작"
+          }
+        }
+      }
+    },
+    "dock.newMenu.meeting.open.hint": {
+      "comment": "Accessibility hint of dock.newMenu.meeting.open.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens the card of the meeting being recorded"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록 중인 회의 카드를 열어요"
+          }
+        }
+      }
+    },
+    "dock.newMenu.meeting.open": {
+      "comment": "Entry in the dock's New menu while a meeting is being recorded. The elapsed time follows it in a separate label.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Recording"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록 중인 회의 열기"
+          }
+        }
+      }
+    },
+    "dock.newMenu.meeting.start.hint": {
+      "comment": "Accessibility hint of dock.newMenu.meeting.start.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starts recording right away"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "누르면 바로 기록이 시작돼요"
+          }
+        }
+      }
+    },
+    "dock.newMenu.meeting.start": {
+      "comment": "Entry in the dock's New menu under New Group. Starts recording the meeting right away.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record Meeting"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의 기록 시작"
+          }
+        }
+      }
+    },
+    "meeting.dock.accessibility": {
+      "comment": "VoiceOver label of the dock meeting row. %1$@: meeting title. %2$@: its state, e.g. 23:41 · Listening.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meeting %1$@, %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의 %1$@, %2$@"
+          }
+        }
+      }
+    },
+    "meeting.dock.switch": {
+      "comment": "Dock meeting row button: end the current recording and record the next meeting.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "넘기기"
+          }
+        }
+      }
+    },
+    "meeting.dock.continue": {
+      "comment": "Dock meeting row button: stay on the current recording when the next meeting starts.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Recording"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계속 기록"
+          }
+        }
+      }
+    },
+    "meeting.dock.stop": {
+      "comment": "Dock meeting row button that ends the recording.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "End"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝내기"
+          }
+        }
+      }
+    },
+    "meeting.dock.open": {
+      "comment": "Dock meeting row button that opens the meeting card.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "열기"
+          }
+        }
+      }
+    },
+    "meeting.dock.ready.none": {
+      "comment": "Dock meeting row when the notes are ready and have no action items.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리됐어요"
+          }
+        }
+      }
+    },
+    "meeting.dock.ready": {
+      "comment": "Dock meeting row when the notes are ready. %lld: number of action items.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld to do · Ready"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "할 일 %lld개 · 정리됐어요"
+          }
+        }
+      }
+    },
+    "meeting.dock.groqWait": {
+      "comment": "Dock meeting row when Groq's hourly or daily share for meetings is used up. %@: the time transcription resumes.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continues at %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@에 이어서 받아써요"
+          }
+        }
+      }
+    },
+    "meeting.dock.waitingApp": {
+      "comment": "Dock meeting row while transcription waits for the app's transcription worker.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting to transcribe"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "받아쓰기를 기다리는 중"
+          }
+        }
+      }
+    },
+    "meeting.dock.summarizing": {
+      "comment": "Dock meeting row while the recording is turned into notes.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Summarizing"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리하는 중"
+          }
+        }
+      }
+    },
+    "meeting.dock.handover.noTime": {
+      "comment": "Same as meeting.dock.handover when the next meeting has no start time.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch recording?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "녹음을 넘길까요?"
+          }
+        }
+      }
+    },
+    "meeting.dock.handover": {
+      "comment": "Dock row title is the next meeting that just started; asks whether to end this recording and record that one. %@: the next meeting's start time.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Switch recording?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 녹음을 넘길까요?"
+          }
+        }
+      }
+    },
+    "meeting.dock.silent": {
+      "comment": "Dock meeting row: neither the system track nor the microphone has sound. Recording continues. %@: elapsed time.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · No sound detected"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 소리가 들리지 않아요"
+          }
+        }
+      }
+    },
+    "meeting.dock.stalled": {
+      "comment": "Dock meeting row: sound arrives but live transcription wrote nothing for 20 seconds. Recording continues. %@: elapsed time.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Transcription stalled"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 받아쓰기가 멈췄어요"
+          }
+        }
+      }
+    },
+    "meeting.dock.paused": {
+      "comment": "Dock meeting row while the recording is paused. %@: elapsed time.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused · %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "잠시 멈춤 · %@"
+          }
+        }
+      }
+    },
+    "meeting.dock.listening": {
+      "comment": "Dock meeting row, recording with no live words yet. %@: elapsed time, e.g. 23:41.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Listening"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 듣는 중이에요"
+          }
+        }
+      }
+    },
+    "settings.meetings.transcriber.failed": {
+      "comment": "Settings row error",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't change the transcriber. Try again in a moment."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "받아쓰는 방법을 바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "settings.meetings.transcriber.detail": {
+      "comment": "Settings row note",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The live view while recording is always Apple. Groq uses the dictation Groq key."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "녹음 중 실시간 화면은 늘 Apple이 맡아요. Groq는 받아쓰기의 Groq 키를 써요."
+          }
+        }
+      }
+    },
+    "settings.meetings.transcriber": {
+      "comment": "Settings row title",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcriber"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "받아쓰는 방법"
+          }
+        }
+      }
+    },
+    "settings.meetings.card": {
+      "comment": "Settings card title next to the dictation card",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meeting transcription"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의 받아쓰기"
+          }
+        }
+      }
+    },
+    "hub.meetings.error.unavailable": {
+      "comment": "Error: meetingsUnavailable",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meetings aren't available right now."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의 기능을 지금 쓸 수 없어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.error.writeFailed": {
+      "comment": "Error: meetingWriteFailed",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save. Try again in a moment."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장하지 못했어요. 잠시 뒤 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "hub.meetings.error.importInvalid": {
+      "comment": "Error: meetingImportInvalid, also shown when a dropped file is not audio or video",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't import this file. Check that it's an audio or video file."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 파일은 가져올 수 없어요. 오디오나 영상 파일인지 확인해 주세요."
+          }
+        }
+      }
+    },
+    "hub.meetings.error.actionBusy": {
+      "comment": "Error: meetingActionBusy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That action item is already handed off or being handed off."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미 맡겼거나 맡기는 중인 할 일이에요."
+          }
+        }
+      }
+    },
+    "hub.meetings.error.noWorker": {
+      "comment": "Error: meetingNoWorker",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording and transcribing need the Picky app. Open it and try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "녹음하고 받아쓰려면 Picky 앱이 필요해요. 앱을 연 뒤 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "hub.meetings.error.wrongState": {
+      "comment": "Error: meetingWrongState",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This isn't possible in the meeting's current state."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 회의 상태에서는 할 수 없어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.error.recordingBusy": {
+      "comment": "Error: meetingRecordingBusy",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another meeting is recording."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 회의를 기록하고 있어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.error.notFound": {
+      "comment": "Error: meetingNotFound",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't find the meeting. It may have been deleted."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의를 찾지 못했어요. 이미 지워졌을 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.error.timedOut": {
+      "comment": "Error: the Host did not answer in time",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No response. Try again in a moment."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "응답이 없어요. 잠시 뒤 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "hub.meetings.error.disconnected": {
+      "comment": "Error: the connection to the Host is down",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not connected to Picky. Try again once it connects."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky에 연결되지 않았어요. 연결되면 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "hub.meetings.error.generic": {
+      "comment": "Error above the meetings list",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That didn't work. Try again in a moment."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "처리하지 못했어요. 잠시 뒤 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "hub.meetings.delete.recordingNote": {
+      "comment": "Note under the delete buttons while the meeting is recording or paused",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A meeting that is recording can't be deleted. Stop the recording first."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록 중인 회의는 지울 수 없어요. 기록을 끝낸 뒤에 지워 주세요."
+          }
+        }
+      }
+    },
+    "hub.meetings.delete.confirm.action": {
+      "comment": "Confirmation button",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete meeting"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의 지우기"
+          }
+        }
+      }
+    },
+    "hub.meetings.delete.confirm.message": {
+      "comment": "Confirmation message; %@ is the meeting title",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This deletes the audio, transcript, notes, and action items of %@. The notes post in the mailbox stays. This can't be undone."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@의 오디오, 전사, 정리, 할 일을 모두 지워요. 우편함의 정리 우편은 남아요. 되돌릴 수 없어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.delete.confirm.title": {
+      "comment": "Confirmation title",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete this meeting?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의를 지울까요?"
+          }
+        }
+      }
+    },
+    "hub.meetings.delete": {
+      "comment": "Info tab button",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete meeting"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의 지우기"
+          }
+        }
+      }
+    },
+    "hub.meetings.deleteAudio.confirm.action": {
+      "comment": "Confirmation button",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete audio"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "오디오 지우기"
+          }
+        }
+      }
+    },
+    "hub.meetings.deleteAudio.confirm.message": {
+      "comment": "Confirmation message",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The transcript, notes, and action items stay. The audio can't be restored, and you won't be able to transcribe it again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "전사, 정리, 할 일은 남아요. 지운 오디오는 되돌릴 수 없고 다시 받아쓸 수도 없어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.deleteAudio.confirm.title": {
+      "comment": "Confirmation title",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the audio?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "오디오를 지울까요?"
+          }
+        }
+      }
+    },
+    "hub.meetings.deleteAudio": {
+      "comment": "Info tab button",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete audio"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "오디오 지우기"
+          }
+        }
+      }
+    },
+    "hub.meetings.info.size.none": {
+      "comment": "Info tab size when no audio is stored",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "없음"
+          }
+        }
+      }
+    },
+    "hub.meetings.info.size": {
+      "comment": "Info tab row",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Size"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "크기"
+          }
+        }
+      }
+    },
+    "hub.meetings.info.transcriber": {
+      "comment": "Info tab row",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcriber"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "받아쓰기"
+          }
+        }
+      }
+    },
+    "hub.meetings.info.attendees": {
+      "comment": "Info tab row",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attendees"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "참석자"
+          }
+        }
+      }
+    },
+    "hub.meetings.info.time": {
+      "comment": "Info tab row",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시간"
+          }
+        }
+      }
+    },
+    "hub.meetings.speaker.them": {
+      "comment": "Speaker label of the system audio track",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Them"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "상대"
+          }
+        }
+      }
+    },
+    "hub.meetings.speaker.me": {
+      "comment": "Speaker label of the microphone track",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Me"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "나"
+          }
+        }
+      }
+    },
+    "hub.meetings.transcript.actionTag": {
+      "comment": "Tag under the line where an action item was promised",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Action %1$lld · %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "할 일 %1$lld · %2$@"
+          }
+        }
+      }
+    },
+    "hub.meetings.transcript.suspect": {
+      "comment": "Tooltip on a transcript line the transcriber was unsure about",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This line may not be accurate"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "받아쓴 글이 정확하지 않을 수 있어요"
+          }
+        }
+      }
+    },
+    "hub.meetings.transcript.failed": {
+      "comment": "Shown when the newest run failed; %@ is the transcriber",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't transcribe again (%@)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 받아쓰지 못했어요 (%@)"
+          }
+        }
+      }
+    },
+    "hub.meetings.transcript.running": {
+      "comment": "Shown while another run is transcribing; %@ is the transcriber",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribing again (%@)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 받아쓰는 중이에요 (%@)"
+          }
+        }
+      }
+    },
+    "hub.meetings.transcript.again.title": {
+      "comment": "Heading of the transcriber list",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe again with"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 받아쓸 방법"
+          }
+        }
+      }
+    },
+    "hub.meetings.transcript.again": {
+      "comment": "Button that opens the list of transcribers",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 받아쓰기로 다시"
+          }
+        }
+      }
+    },
+    "hub.meetings.transcript.use": {
+      "comment": "Button that makes the shown run the meeting's transcript",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use this transcript"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 전사로 쓰기"
+          }
+        }
+      }
+    },
+    "hub.meetings.transcript.inUse": {
+      "comment": "Marks the run the meeting uses for its notes",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In use"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사용 중"
+          }
+        }
+      }
+    },
+    "hub.meetings.transcript.shown": {
+      "comment": "Label before the transcript run picker",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcript shown"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보고 있는 전사"
+          }
+        }
+      }
+    },
+    "hub.meetings.transcript.none": {
+      "comment": "Transcript tab with no lines",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No transcript yet."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "받아쓴 내용이 아직 없어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.transcript.retry": {
+      "comment": "Link next to the transcript load failure",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 시도"
+          }
+        }
+      }
+    },
+    "hub.meetings.transcript.loadFailed": {
+      "comment": "Shown when the transcript could not be loaded",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load the transcript."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "전사를 불러오지 못했어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.transcript.loading": {
+      "comment": "Shown while the transcript loads",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading the transcript"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "전사를 불러오는 중이에요"
+          }
+        }
+      }
+    },
+    "hub.meetings.transcript.matches": {
+      "comment": "Count of transcript lines that match the find text",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matches: %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld곳"
+          }
+        }
+      }
+    },
+    "hub.meetings.transcript.find": {
+      "comment": "Find field placeholder and accessibility label",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find in transcript"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "전사에서 찾기"
+          }
+        }
+      }
+    },
+    "hub.meetings.action.done": {
+      "comment": "Chip on a finished action item without a Pickle",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝남"
+          }
+        }
+      }
+    },
+    "hub.meetings.action.donePickle": {
+      "comment": "Chip on an action item a Pickle finished; it opens the Pickle",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pickle done"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클 끝남"
+          }
+        }
+      }
+    },
+    "hub.meetings.action.running": {
+      "comment": "Chip on an action item a Pickle works on; it opens the Pickle",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pickle working"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클 진행 중"
+          }
+        }
+      }
+    },
+    "hub.meetings.action.handing": {
+      "comment": "Chip while the Host creates the Pickle",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creating Pickle"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클 만드는 중"
+          }
+        }
+      }
+    },
+    "hub.meetings.action.mine": {
+      "comment": "Chip on an open action item the user does themself",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yours to do"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "직접 할 일"
+          }
+        }
+      }
+    },
+    "hub.meetings.action.handOffAgain": {
+      "comment": "Chip on an action item that went back to open after a failure or a deleted Pickle",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hand off again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 맡기기"
+          }
+        }
+      }
+    },
+    "hub.meetings.action.handOffDraft": {
+      "comment": "Chip on an open draft action item: a Pickle writes the draft and leaves it unsent",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draft it"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "초안 만들기"
+          }
+        }
+      }
+    },
+    "hub.meetings.action.handOff": {
+      "comment": "Chip on an open action item",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hand to a Pickle"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클에 맡기기"
+          }
+        }
+      }
+    },
+    "hub.meetings.action.markOpen": {
+      "comment": "Accessibility label of the check button on a done action item",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark not done"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 할 일로 돌리기"
+          }
+        }
+      }
+    },
+    "hub.meetings.action.markDone": {
+      "comment": "Accessibility label of the check button on an open action item",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark done"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝낸 일로 표시"
+          }
+        }
+      }
+    },
+    "hub.meetings.actions.title": {
+      "comment": "Heading above the action list; %lld is the count",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Action items (%lld)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "할 일 %lld개"
+          }
+        }
+      }
+    },
+    "hub.meetings.decisions": {
+      "comment": "Heading above the list of decisions",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decisions"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정한 것"
+          }
+        }
+      }
+    },
+    "hub.meetings.notes.planned": {
+      "comment": "Notes tab of a planned meeting",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This meeting hasn't been recorded. Notes appear here after you record it."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아직 기록하지 않은 회의예요. 기록하면 여기에 정리가 쌓여요."
+          }
+        }
+      }
+    },
+    "hub.meetings.notes.empty": {
+      "comment": "Notes tab of a ready meeting without notes",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No notes yet."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리된 내용이 아직 없어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.interrupted": {
+      "comment": "Notice on a meeting whose capture stopped without a clean finish",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recording stopped partway. Picky kept the audio up to that point."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "녹음이 중간에 끊겼어요. 그때까지의 소리는 남겨 두었어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.retry.transcribe": {
+      "comment": "Retry button of a failed meeting without a transcript",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 받아쓰기"
+          }
+        }
+      }
+    },
+    "hub.meetings.retry.summarize": {
+      "comment": "Retry button of a failed meeting that has a transcript",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Summarize again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 정리하기"
+          }
+        }
+      }
+    },
+    "hub.meetings.banner.failedWithReason": {
+      "comment": "Banner on a failed meeting; %@ is the Host's reason",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't finish the notes: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리하지 못했어요: %@"
+          }
+        }
+      }
+    },
+    "hub.meetings.banner.failed": {
+      "comment": "Banner on a failed meeting without a reason",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't finish this meeting's notes."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리하지 못했어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.banner.summarizing": {
+      "comment": "Banner on a meeting being summarized",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Writing the notes."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리하는 중이에요."
+          }
+        }
+      }
+    },
+    "hub.meetings.banner.waitingBudget": {
+      "comment": "Banner: %@ is a time of day",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groq's limit is used up. Transcription continues at %@."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groq 한도 때문에 %@에 이어서 받아써요."
+          }
+        }
+      }
+    },
+    "hub.meetings.banner.waitingApp": {
+      "comment": "Banner: transcription needs the app",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcription continues when you open Picky."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky 앱을 열면 받아써요."
+          }
+        }
+      }
+    },
+    "hub.meetings.banner.transcribing": {
+      "comment": "Banner on a meeting being transcribed",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribing. Notes follow when it finishes."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "받아쓰는 중이에요. 끝나면 정리해요."
+          }
+        }
+      }
+    },
+    "hub.meetings.banner.paused": {
+      "comment": "Banner on a paused meeting",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording is paused."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록을 잠시 멈췄어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.banner.recording": {
+      "comment": "Banner on a meeting that is recording",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording now. Picky transcribes and summarizes it when it ends."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록 중이에요. 끝나면 받아쓰고 정리해요."
+          }
+        }
+      }
+    },
+    "hub.meetings.tab.info": {
+      "comment": "Detail tab: time, attendees, size, deletion",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Info"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정보"
+          }
+        }
+      }
+    },
+    "hub.meetings.tab.transcript": {
+      "comment": "Detail tab",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcript"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "전사"
+          }
+        }
+      }
+    },
+    "hub.meetings.tab.notes": {
+      "comment": "Detail tab: summary and action items",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리"
+          }
+        }
+      }
+    },
+    "hub.meetings.duration.hoursMinutes": {
+      "comment": "Length of a meeting: hours, then minutes",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld hr %2$lld min"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld시간 %2$lld분"
+          }
+        }
+      }
+    },
+    "hub.meetings.duration.hours": {
+      "comment": "Length of a meeting",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld hr"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld시간"
+          }
+        }
+      }
+    },
+    "hub.meetings.duration.minutes": {
+      "comment": "Length of a meeting",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld분"
+          }
+        }
+      }
+    },
+    "hub.meetings.duration.underMinute": {
+      "comment": "Length of a meeting",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Under 1 min"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1분 미만"
+          }
+        }
+      }
+    },
+    "hub.meetings.row.actions.allDone": {
+      "comment": "Row meta: every action item is done",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All %lld done"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "할 일 %lld개 모두 끝남"
+          }
+        }
+      }
+    },
+    "hub.meetings.row.actions.allHandled": {
+      "comment": "Row meta: every action item was handed off",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All %lld handed off"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "할 일 %lld개 모두 맡김"
+          }
+        }
+      }
+    },
+    "hub.meetings.row.actions.partial": {
+      "comment": "Row meta: %1$lld is the number of action items, %2$lld how many were handed off or done",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$lld of %1$lld handled"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "할 일 %1$lld개 중 %2$lld개 처리 중"
+          }
+        }
+      }
+    },
+    "hub.meetings.row.actions.open": {
+      "comment": "Row meta: no action item was handed off yet; %lld is the count",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld to do"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "할 일 %lld개 남음"
+          }
+        }
+      }
+    },
+    "hub.meetings.row.actions.none": {
+      "comment": "Row meta: the meeting has no action items",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No action items"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "할 일 없음"
+          }
+        }
+      }
+    },
+    "hub.meetings.status.failed": {
+      "comment": "Row meta",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Summary failed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리 실패"
+          }
+        }
+      }
+    },
+    "hub.meetings.status.summarizing": {
+      "comment": "Row meta",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Summarizing"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리하는 중"
+          }
+        }
+      }
+    },
+    "hub.meetings.status.waitingBudget": {
+      "comment": "Row meta: Groq's hourly share is used up",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for Groq's limit"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groq 한도 때문에 기다려요"
+          }
+        }
+      }
+    },
+    "hub.meetings.status.waitingApp": {
+      "comment": "Row meta: transcription waits for the app",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Picky to transcribe"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "앱을 열면 받아써요"
+          }
+        }
+      }
+    },
+    "hub.meetings.status.transcribing": {
+      "comment": "Row meta",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribing"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "받아쓰는 중"
+          }
+        }
+      }
+    },
+    "hub.meetings.status.paused": {
+      "comment": "Row meta",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "잠시 멈춤"
+          }
+        }
+      }
+    },
+    "hub.meetings.status.recording": {
+      "comment": "Row meta",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록 중"
+          }
+        }
+      }
+    },
+    "hub.meetings.row.imported": {
+      "comment": "Row meta for a meeting made from an imported file",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imported recording"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가져온 녹음"
+          }
+        }
+      }
+    },
+    "hub.meetings.day.tomorrow": {
+      "comment": "Right edge of an upcoming meeting's row",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tomorrow"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "내일"
+          }
+        }
+      }
+    },
+    "hub.meetings.day.today": {
+      "comment": "Right edge of an upcoming meeting's row",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "오늘"
+          }
+        }
+      }
+    },
+    "hub.meetings.section.earlier": {
+      "comment": "List section",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Earlier"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이전"
+          }
+        }
+      }
+    },
+    "hub.meetings.section.yesterday": {
+      "comment": "List section",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yesterday"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "어제"
+          }
+        }
+      }
+    },
+    "hub.meetings.section.today": {
+      "comment": "List section",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "오늘"
+          }
+        }
+      }
+    },
+    "hub.meetings.section.upcoming": {
+      "comment": "List section: planned meetings",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upcoming"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다가오는 회의"
+          }
+        }
+      }
+    },
+    "hub.meetings.search.none": {
+      "comment": "Shown when no transcript line matches; %@ is the search text",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matches for %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일치하는 말이 없어요: %@"
+          }
+        }
+      }
+    },
+    "hub.meetings.search.failed": {
+      "comment": "Shown when the transcript search failed",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't search. Try again in a moment."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "검색하지 못했어요. 잠시 뒤 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "hub.meetings.search.loading": {
+      "comment": "Shown while a transcript search runs",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searching"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "찾는 중이에요"
+          }
+        }
+      }
+    },
+    "hub.meetings.search.clear": {
+      "comment": "Accessibility label of the clear button in the search field",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear search"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "검색어 지우기"
+          }
+        }
+      }
+    },
+    "hub.meetings.search.placeholder": {
+      "comment": "Search field placeholder and accessibility label",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search all meetings"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모든 회의에서 찾기"
+          }
+        }
+      }
+    },
+    "hub.meetings.empty.message": {
+      "comment": "Empty state message",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meetings you record show up here. Imported recordings join the same list."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의를 기록하면 여기에 모여요. 녹음 파일을 가져와도 같은 목록에 들어가요."
+          }
+        }
+      }
+    },
+    "hub.meetings.empty.title": {
+      "comment": "Empty state title",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No meetings yet"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아직 회의가 없어요"
+          }
+        }
+      }
+    },
+    "hub.meetings.drop": {
+      "comment": "Overlay while dragging audio or video files over the meetings page",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drop to import"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여기에 놓으면 가져와요"
+          }
+        }
+      }
+    },
+    "hub.meetings.import.duplicate": {
+      "comment": "Shown when the same file was imported before",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You already imported this recording. Opened that meeting."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이미 가져온 녹음이에요. 그 회의를 열었어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.import.panel.prompt": {
+      "comment": "Confirm button of the open panel",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가져오기"
+          }
+        }
+      }
+    },
+    "hub.meetings.import.panel.message": {
+      "comment": "Message of the open panel",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose audio or video files to import. Picky keeps a copy and leaves the original alone."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가져올 오디오나 영상 파일을 고르세요. 원래 파일은 그대로 두고 사본을 보관해요."
+          }
+        }
+      }
+    },
+    "hub.meetings.import.panel.title": {
+      "comment": "Title of the open panel",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import recordings"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "녹음 파일 가져오기"
+          }
+        }
+      }
+    },
+    "hub.meetings.import": {
+      "comment": "Button that opens the file picker to import audio or video",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import recording"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "녹음 파일 가져오기"
+          }
+        }
+      }
+    },
+    "hub.meetings.subtitle.compact": {
+      "comment": "Meetings page subtitle at the narrowest window",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorded meetings and imported recordings."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록한 회의와 가져온 녹음이에요."
+          }
+        }
+      }
+    },
+    "hub.meetings.subtitle": {
+      "comment": "Meetings page subtitle",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meetings you recorded and recordings you imported."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록한 회의와 가져온 녹음을 모아 보여 드려요."
+          }
+        }
+      }
+    },
+    "hub.nav.meetings": {
+      "comment": "Hub sidebar entry under the mailbox",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meetings"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의"
+          }
+        }
+      }
+    },
     "hub.calendar.blocked": {
       "localizations": {
         "en": {
@@ -610,17 +4010,18 @@
       }
     },
     "dock.newMenu.hint": {
+      "comment": "Accessibility hint of the dock's New button. REPLACES the existing value of dock.newMenu.hint.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Start a new Pickle or group"
+            "value": "Start a Pickle, a group, or a meeting recording"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "피클이나 그룹을 새로 만들어요"
+            "value": "피클, 그룹, 회의 기록을 새로 시작해요"
           }
         }
       }

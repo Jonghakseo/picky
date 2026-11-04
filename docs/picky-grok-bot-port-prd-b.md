@@ -709,7 +709,7 @@ Pi가 대화에서 Routine의 목적·입력·조건·결과·승인 경계를 �
 
 Cron은 Picky 필수 내장 서비스다. 검토된 기존 구현을 내부 모듈로 재사용할 수 있지만 사용자 Pi cron 패키지·전역 job 저장소·LaunchAgent와 연동하지 않는다. Picky 소유의 정의·Room origin·receipt와 같은 지속 대화로의 전달을 한 엔진에서 관리한다. 외부 headless Pi를 실행하지 않으며 수락·실제 실행·성공을 다른 상태로 저장한다. [C04][C05]
 
-**현재 상태 (2026-11-04).** 위는 목표 설계이고 내장 Cron은 아직 만들지 않았다. 지금 Cron은 Picky가 설치·관리하는 큐레이션 npm 패키지 `@ryan_nookpi/pi-extension-cron`이다(`agentd/src/application/cron-package-lifecycle.ts`, LaunchAgent `dev.pi.cron`). 사용자·프로젝트 job은 Picky 대화 밖에서 패키지 데몬이 띄운 헤드리스 `pi -p`로 돌고, 세션 job은 원래 세션으로 전달된다. Pickle child가 잠든 동안은 Host가 세션 lease를 잡고 child를 깨운다(`agentd/src/host/cron-session-delegates.ts`). 시간 기반 Routine의 편집·테스트·이력은 [13.2절](#132-구현-순서)의 단계 2, Cron을 필수 내장 모듈로 옮기는 일은 단계 3(13.1절 끝 문단)이다.
+**현재 상태 (2026-11-04).** 위는 목표 설계이고 내장 Cron은 아직 만들지 않았다. 지금 Cron은 Picky가 설치·관리하는 큐레이션 npm 패키지 `@ryan_nookpi/pi-extension-cron`이다(`agentd/src/application/cron-package-lifecycle.ts`, LaunchAgent `dev.pi.cron`). 사용자·프로젝트 job은 Picky 대화 밖에서 패키지 데몬이 띄운 헤드리스 `pi -p`로 돌고, 세션 job은 원래 세션으로 전달된다. Pickle child가 잠든 동안은 Host가 세션 lease를 잡고 child를 깨운다(`agentd/src/host/cron-session-delegates.ts`). 시간 기반 Routine의 편집·테스트·이력은 [13.2절](#132-구현-순서)의 단계 2, Cron을 필수 내장 모듈로 옮기는 일은 단계 3(13.1절 끝 문단)이다. 2026-11-04 사용자가 Cron 내재화를 단계 3보다 먼저 하기로 정했다. 설계는 [하네스 고도화 전략](./harness-upgrade-plan.md) 5절이고, 앱이 꺼져 있어도 예약이 돌도록 Host를 앱과 따로 켜 두는 모드(같은 문서 4.5)를 먼저 넣는다.
 
 ### 9.2 실행 정책
 
@@ -891,7 +891,7 @@ Pi의 구조화된 출력으로 표·차트·Routine·작업·인계 카드를 �
 | 필수 Computer provider | browser 두 target 병렬, Mac 입력 직렬화, human hold 거부·fresh-frame 복귀 | 해당 기능 완료 표시 금지 |
 | 자동 실행·ask·비밀·시연·외부 event | 기본 자동 실행, 필요한 ask의 귀속, 녹화/비밀/실제 권한 검사 | 범위 밖 실행 차단 후 경계 재검증 |
 
-0.9에서는 위 실험을 단계별로 나눈다. 사용자 Pi 없는 시작, 오염된 환경, 필수 manifest, 고정 home과 workspace, 내장 메모리·Cron, 내장 서브에이전트, 제품 내부 복구는 단계 3에서 한다. 화면 맥락은 단계 1이다. 필수 Computer provider는 단계 4에서 Mac 입력만 확인한다. 대화 없는 기억 snapshot, Room과 mailbox, 시연·외부 event 실험은 보류한다.
+0.9에서는 위 실험을 단계별로 나눈다. 사용자 Pi 없는 시작, 오염된 환경, 필수 manifest, 고정 home과 workspace, 내장 메모리·Cron, 내장 서브에이전트, 제품 내부 복구는 단계 3에서 한다. 화면 맥락은 단계 1이다. 필수 Computer provider는 단계 4에서 Mac 입력만 확인한다. 대화 없는 기억 snapshot, Room과 mailbox, 시연·외부 event 실험은 보류한다. Cron은 2026-11-04 결정으로 앞당겼다(9.1).
 
 ### 13.2 구현 순서
 

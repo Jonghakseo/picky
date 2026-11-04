@@ -120,6 +120,12 @@ export const MeetingSummarySchema = z.object({
   }),
   /** The summary post in the mailbox, once posted. */
   notesItemId: z.string().optional(),
+  /** Start recording on its own when this planned meeting starts (the briefing's "시작하면 바로 기록하기"). */
+  autoRecord: z.boolean().default(false),
+  /** The briefing post (scheduled or arrived) for this planned meeting. */
+  briefingItemId: z.string().optional(),
+  /** While recording: promises the live transcript suggests so far, newest last (at most 20). Cleared when the notes are written. */
+  liveCandidates: z.array(z.object({ atMs: z.number().int().nonnegative(), title: z.string().min(1).max(300) })).max(20).default([]),
   bytes: z.number().int().nonnegative(),
   createdAt: isoTimestamp,
   updatedAt: isoTimestamp,
@@ -192,9 +198,21 @@ export type MeetingSearchHit = z.infer<typeof MeetingSearchHitSchema>;
 export const MeetingSettingsSchema = z.object({
   /** Final transcription. The live view during recording is always Apple. */
   transcriber: MeetingTranscriberSchema,
+  /** Read upcoming events from the connected Google Calendar into planned meetings. No effect without the connection. */
+  calendarSync: z.boolean().default(true),
+  /** Write a briefing post before planned meetings that have attendees. */
+  briefings: z.boolean().default(true),
+  /** How long before the start the briefing arrives. */
+  briefingLeadMinutes: z.number().int().min(1).max(120).default(10),
+  /** The app asks "기록할까요?" when a call app starts using the microphone. App-side behavior; the Host only keeps the value. */
+  detectCalls: z.boolean().default(true),
+  /** While recording, look for promises in the live transcript about every two minutes (uses the meeting notes model). */
+  liveCandidates: z.boolean().default(true),
 });
 export type MeetingSettings = z.infer<typeof MeetingSettingsSchema>;
-export const DEFAULT_MEETING_SETTINGS: MeetingSettings = { transcriber: "apple" };
+export const DEFAULT_MEETING_SETTINGS: MeetingSettings = {
+  transcriber: "apple", calendarSync: true, briefings: true, briefingLeadMinutes: 10, detectCalls: true, liveCandidates: true,
+};
 
 /** What the Host gives the primary to summarize (`summarizeMeetingTranscript`). */
 export interface MeetingSummaryRequest {
@@ -228,4 +246,60 @@ export type MeetingSummaryResult = z.infer<typeof MeetingSummaryResultSchema>;
 /** The Host's way to the primary's summarizer (`host/meeting-summary-link.ts`). Rejects when the primary is not reachable. */
 export interface MeetingSummarizer {
   summarize(request: MeetingSummaryRequest, signal?: AbortSignal): Promise<MeetingSummaryResult>;
+}
+
+/** One event from the connected calendar, as the primary reads it (step 2 calendar sync). */
+export const CalendarEventSchema = z.object({
+  /** `google:<eventId>`; with a recurring event, the instance id. */
+  ref: z.string().min(1).max(300),
+  title: z.string().max(300),
+  start: isoTimestamp,
+  end: isoTimestamp.optional(),
+  allDay: z.boolean(),
+  status: z.enum(["confirmed", "tentative", "cancelled"]),
+  attendees: z.array(MeetingAttendeeSchema.extend({ self: z.boolean().optional(), response: z.string().optional() })).max(200),
+  organizer: z.string().max(320).optional(),
+  description: z.string().max(8000).optional(),
+  location: z.string().max(500).optional(),
+  conferenceUrl: z.string().max(1000).optional(),
+});
+export type CalendarEvent = z.infer<typeof CalendarEventSchema>;
+
+/** Rejects with a reason when no calendar is connected or the primary is unreachable; `connected: false` means no calendar. */
+export interface MeetingCalendar {
+  listEvents(input: { from: string; to: string }, signal?: AbortSignal): Promise<{ connected: boolean; events: CalendarEvent[] }>;
+}
+
+export interface MeetingBriefingRequest {
+  meetingId: string;
+  title: string;
+  start: string;
+  attendees: string[];
+  description?: string;
+  /** Earlier meetings with the same attendees or title, newest first: title, date, summary, actions still open. */
+  pastMeetings: Array<{ title: string; date: string; summary: string; openActions: string[] }>;
+}
+export const MeetingBriefingResultSchema = z.object({ body: z.string().min(1).max(8000) });
+export type MeetingBriefingResult = z.infer<typeof MeetingBriefingResultSchema>;
+/** Writes the briefing markdown in the primary (it may also read the user's memory there). */
+export interface MeetingBriefer {
+  brief(request: MeetingBriefingRequest, signal?: AbortSignal): Promise<MeetingBriefingResult>;
+}
+
+export interface MeetingCandidateRequest {
+  meetingId: string;
+  title: string;
+  attendees: string[];
+  /** New live lines since the last request, `[mm:ss] speaker: text`. */
+  recent: string;
+  /** Candidates already found, so they are not repeated. */
+  known: string[];
+}
+export const MeetingCandidateResultSchema = z.object({
+  candidates: z.array(z.object({ atMs: z.number().int().nonnegative(), title: z.string().min(1).max(300) })).max(10),
+});
+export type MeetingCandidateResult = z.infer<typeof MeetingCandidateResultSchema>;
+/** Finds promises in a stretch of live transcript (the meeting notes model, small call). */
+export interface MeetingCandidateFinder {
+  find(request: MeetingCandidateRequest, signal?: AbortSignal): Promise<MeetingCandidateResult>;
 }

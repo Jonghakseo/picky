@@ -68,6 +68,8 @@ struct PickyMeetingHUDRenderGalleryTests {
         ("waiting", .waitingApp),
         ("groq", .groqWait(resumeAt: Date(timeIntervalSince1970: 1_777_784_400))),
         ("ready", .ready(actionCount: 4)),
+        ("failed-summarize", .failed(retry: .summarize)),
+        ("failed-transcribe", .failed(retry: .transcribe)),
     ]
 
     private func dockStrip(metrics: PickyHUDDockMetrics, hover: Bool) -> some View {

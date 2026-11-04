@@ -223,4 +223,90 @@ struct PickyMeetingProtocolTests {
         #expect(unknown.meetingCode == nil && !unknown.isRecordingBusy)
         #expect(PickyMeetingCommandError.disconnected.meetingCode == nil)
     }
+
+    // MARK: - Memos, text imports, and the Apple remainder
+    //
+    // The Host's schema (agentd/src/host/meeting-protocol.ts) gained these after the fixtures above. Until fixtures for them land in
+    // contracts/meetings (expected: add-meeting-memo.command.json, remove-meeting-memo.command.json,
+    // finish-meeting-transcript-with-apple.command.json), the wire shapes are pinned here against the zod schemas.
+
+    private func wire(_ command: PickyCommandEnvelope) throws -> NSDictionary {
+        try object(JSONEncoder.pickyAgentProtocolEncoder().encode(command))
+    }
+
+    @Test func theMemoAndAppleRemainderCommandsCarryTheFieldsTheSchemaNames() throws {
+        let add = try wire(.addMeetingMemo("meeting-ready-1", text: "가격표는 내일까지", atMs: 252_000, id: "meeting-cmd-memo-001"))
+        #expect(add["type"] as? String == "addMeetingMemo" && add["meetingId"] as? String == "meeting-ready-1")
+        #expect(add["text"] as? String == "가격표는 내일까지" && add["atMs"] as? Int == 252_000)
+
+        // After the meeting a memo has no position: the field is left out, not sent as null.
+        let later = try wire(.addMeetingMemo("meeting-ready-1", text: "나중에 쓴 메모", id: "meeting-cmd-memo-002"))
+        #expect(later["atMs"] == nil)
+
+        let remove = try wire(.removeMeetingMemo("meeting-ready-1", memoId: "memo-7", id: "meeting-cmd-memo-003"))
+        #expect(remove["type"] as? String == "removeMeetingMemo" && remove["memoId"] as? String == "memo-7")
+
+        let finish = try wire(.finishMeetingTranscriptWithApple("meeting-ready-1", id: "meeting-cmd-finish-001"))
+        #expect(finish["type"] as? String == "finishMeetingTranscriptWithApple" && finish["meetingId"] as? String == "meeting-ready-1")
+        #expect(finish["transcriber"] == nil && finish["runId"] == nil)
+    }
+
+    /// The command-result fixture with the fields a text import and memos add, edited as JSON so the rest stays the fixture's.
+    private func resultEvent(editingMeeting edit: (NSMutableDictionary) -> Void) throws -> PickyMeetingEvent {
+        let root = try #require(try JSONSerialization.jsonObject(with: fixtureData("meeting-command-result.event.json"), options: [.mutableContainers]) as? NSMutableDictionary)
+        edit(try #require(root["meeting"] as? NSMutableDictionary))
+        let data = try JSONSerialization.data(withJSONObject: root)
+        let envelope = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: data)
+        guard case .meeting(let event) = envelope.event else { throw Failure.notAMeetingEvent("edited result") }
+        return event
+    }
+
+    @Test func aMeetingImportedAsTextCarriesTheFileTranscriberAndTheTextOnlyFlag() throws {
+        let event = try resultEvent { meeting in
+            meeting["transcriber"] = "file"
+            meeting["textOnly"] = true
+            meeting["audio"] = [] as NSArray
+            let runs = (meeting["runs"] as? NSArray ?? []).map { ($0 as! NSDictionary).mutableCopy() as! NSMutableDictionary }
+            runs.forEach { $0["transcriber"] = "file" }
+            meeting["runs"] = runs as NSArray
+        }
+        guard case .commandResult(let result) = event, let detail = result.meeting else { Issue.record("not a result"); return }
+        #expect(detail.summary.transcriber == PickyMeetingTranscriber.file)
+        #expect(detail.summary.textOnly == true && detail.summary.isTextOnly)
+        #expect(detail.runs.allSatisfy { $0.transcriber == PickyMeetingTranscriber.file })
+        #expect(detail.audio.isEmpty)
+    }
+
+    @Test func aMeetingWithoutTheTextOnlyFlagHasAudioToPlay() throws {
+        guard case .commandResult(let result) = try decodeEvent("meeting-command-result.event.json"), let detail = result.meeting else { Issue.record("not a result"); return }
+        #expect(detail.summary.textOnly == nil && !detail.summary.isTextOnly)
+    }
+
+    @Test func memosDecodeInTheOrderTheHostSentThemAndAMissingListIsEmpty() throws {
+        let none = try decodeEvent("meeting-command-result.event.json")
+        guard case .commandResult(let plain) = none else { Issue.record("not a result"); return }
+        #expect(plain.meeting?.memos == [])
+
+        let withMemos = try resultEvent { meeting in
+            meeting["memos"] = [
+                ["id": "memo-1", "text": "견적서 다시 보내기", "atMs": 252_000, "createdAt": "2026-11-04T02:04:12.000Z"],
+                ["id": "memo-2", "text": "끝나고 쓴 메모", "createdAt": "2026-11-04T03:00:00.000Z"],
+            ] as NSArray
+        }
+        guard case .commandResult(let result) = withMemos, let detail = result.meeting else { Issue.record("not a result"); return }
+        #expect(detail.memos.map(\.id) == ["memo-1", "memo-2"])
+        #expect(detail.memos[0].atMs == 252_000 && detail.memos[1].atMs == nil)
+        #expect(detail.memos[0].createdAt == (try date("2026-11-04T02:04:12.000Z")))
+    }
+
+    @Test func aTranscriptionRequestCanAskForTheAppleRemainder() throws {
+        guard case .transcriptionRequested(let plain) = try decodeEvent("meeting-transcription-requested.event.json") else { Issue.record("not a transcription request"); return }
+        #expect(plain.remainder == nil)
+
+        let root = try #require(try JSONSerialization.jsonObject(with: fixtureData("meeting-transcription-requested.event.json"), options: [.mutableContainers]) as? NSMutableDictionary)
+        root["remainder"] = "apple"
+        let envelope = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: JSONSerialization.data(withJSONObject: root))
+        guard case .meeting(.transcriptionRequested(let rest)) = envelope.event else { Issue.record("not a transcription request"); return }
+        #expect(rest.remainder == .apple && rest.runId == plain.runId && rest.transcriber == PickyMeetingTranscriber.groqTurbo)
+    }
 }

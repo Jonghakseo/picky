@@ -24,6 +24,8 @@ final class PickyMeetingHUDController {
         var copyToPasteboard: (String) -> Void
         /// A command the user gave failed; say so outside the card.
         var reportProblem: (String) -> Void
+        /// Sends a message to the main agent: the card's "이 회의에 물어보기".
+        var submitToMainAgent: (PickyAgentSubmission) async throws -> Void = { _ in }
         var now: () -> Date = { Date() }
     }
 
@@ -129,11 +131,15 @@ final class PickyMeetingHUDController {
         let status = choice.meeting.status
         dockState.presentation = PickyHUDDockMeetingPresentation(
             meetingID: id, title: choice.meeting.title, phase: phase,
-            onOpen: { [weak self] in self?.toggleCard(id) },
+            // A failed meeting has no card (nothing to read yet): its row opens the Hub's page, where the failure is explained.
+            onOpen: { [weak self] in
+                if status == .failed { self?.environment.openMeetingPage(id) } else { self?.toggleCard(id) }
+            },
             onStop: { [weak self] in self?.stop(id) },
             onDismiss: { [weak self] in self?.dismiss(id, status: status) },
             onContinue: { [weak self] in self?.declineHandover(id) },
-            onSwitch: { [weak self] in self?.switchRecording(to: id) }
+            onSwitch: { [weak self] in self?.switchRecording(to: id) },
+            onRetry: { [weak self] in self?.retry(id) }
         )
     }
 
@@ -251,6 +257,12 @@ final class PickyMeetingHUDController {
             guard let id = self?.openCardMeetingID else { return }
             self?.run { _ = try await $0.retranscribe(id, transcriber: PickyMeetingTranscriber.apple) }
         }
+        callbacks.onFinishRestWithApple = { [weak self] in
+            guard let id = self?.openCardMeetingID else { return }
+            self?.run { _ = try await $0.finishTranscriptWithApple(id) }
+        }
+        callbacks.onSubmitMemo = { [weak self] text in self?.addMemo(text) }
+        callbacks.onAsk = { [weak self] question in self?.ask(question) }
         callbacks.onProcessSelected = { [weak self] numbers in
             guard let id = self?.openCardMeetingID else { return }
             self?.beginHandoff(meetingID: id, numbers: numbers)
@@ -282,6 +294,33 @@ final class PickyMeetingHUDController {
 
     func stop(_ meetingID: String) {
         run { _ = try await $0.stopRecording(meetingID) }
+    }
+
+    /// Saves a note on the open card's meeting, at the recording's clock.
+    private func addMemo(_ text: String) {
+        guard let id = openCardMeetingID, let meeting = store.meeting(id: id) else { return }
+        let atMs = PickyMeetingPresentationBuilder.memoPosition(of: meeting, live: liveSnapshot(for: id), now: environment.now())
+        run { _ = try await $0.addMemo(id, text: text, atMs: atMs) }
+    }
+
+    /// Sends a question about the open card's meeting to the main agent.
+    private func ask(_ question: String) {
+        guard let id = openCardMeetingID, let meeting = store.meeting(id: id) else { return }
+        let submission = PickyMeetingAsk.submission(question: question, meetingTitle: meeting.title, meetingID: id)
+        Task { @MainActor [environment] in
+            do { try await environment.submitToMainAgent(submission) } catch { environment.reportProblem(Self.describe(error)) }
+        }
+    }
+
+    /// Tries the failed step again: summarize when there is a transcript, else transcribe with the setting's transcriber.
+    func retry(_ meetingID: String) {
+        guard let meeting = store.meeting(id: meetingID), meeting.status == .failed else { return }
+        switch PickyMeetingPresentationBuilder.retry(for: meeting) {
+        case .summarize:
+            run { _ = try await $0.summarize(meetingID) }
+        case .transcribe:
+            run { store in _ = try await store.retranscribe(meetingID, transcriber: store.settings?.transcriber ?? PickyMeetingTranscriber.apple) }
+        }
     }
 
     private func togglePause() {

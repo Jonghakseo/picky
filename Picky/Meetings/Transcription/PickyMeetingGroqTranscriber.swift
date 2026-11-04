@@ -49,6 +49,17 @@ nonisolated struct PickyGroqTranscriptionProgress: Codable, Equatable, Sendable 
     static func signature(of chunks: [PickyGroqChunkPlanner.Chunk]) -> [String] {
         chunks.map { String(format: "%.1f-%.1f", $0.start, $0.end) }
     }
+
+    /// Where the finished pieces end in the recording: the end of the last finished piece in the plan, else the last line's end.
+    /// Zero when nothing finished.
+    var finishedThroughMs: Int {
+        guard finishedChunks > 0 else { return 0 }
+        if finishedChunks <= plan.count,
+           let end = plan[finishedChunks - 1].split(separator: "-").last.flatMap({ Double($0) }) {
+            return Int((end * 1_000).rounded())
+        }
+        return segments.map(\.endMs).max() ?? 0
+    }
 }
 
 nonisolated struct PickyGroqProgressStore: Sendable {
@@ -64,6 +75,12 @@ nonisolated struct PickyGroqProgressStore: Sendable {
               let progress = try? JSONDecoder().decode(PickyGroqTranscriptionProgress.self, from: data),
               progress.model == model, progress.plan == plan else { return nil }
         return progress
+    }
+
+    /// What the run finished so far, whatever its plan (the audio is the same; the caller only reads what is done).
+    func savedProgress(runID: String) -> PickyGroqTranscriptionProgress? {
+        guard let data = try? Data(contentsOf: url(runID)) else { return nil }
+        return try? JSONDecoder().decode(PickyGroqTranscriptionProgress.self, from: data)
     }
 
     /// How far into the recording the finished pieces reach, for the card's "first N minutes done". Nil without saved progress.

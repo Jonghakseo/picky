@@ -165,15 +165,23 @@ enum PickyHubMeetingsPresentation {
         return "\(day) \(timeRange(start: start, end: end, calendar: calendar, locale: locale))"
     }
 
+    /// "Nov 4, 11:00–11:42": the date and the span of an event.
+    static func eventWhenText(_ event: PickyMeetingCalendarEvent, calendar: Calendar = .current, locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String {
+        let day = event.start.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).month().day())
+        return "\(day) \(timeRange(start: event.start, end: event.end, calendar: calendar, locale: locale))"
+    }
+
     /// The attendees' names, from the linked event. nil when there are none.
     static func attendeeNames(_ meeting: PickyMeetingSummary) -> String? {
         guard let attendees = meeting.event?.attendees, !attendees.isEmpty else { return nil }
         return attendees.map(\.name).joined(separator: ", ")
     }
 
-    /// "Apple", "Groq whisper-large-v3-turbo": the name a transcriber id stands for.
+    /// "Apple", "Groq whisper-large-v3-turbo": the name a transcriber id stands for. A transcript the user imported as text names
+    /// its file.
     static func transcriberName(_ transcriber: String) -> String {
         if transcriber == PickyMeetingTranscriber.apple { return "Apple" }
+        if transcriber == PickyMeetingTranscriber.file { return L10n.t("hub.meetings.transcriber.file") }
         if PickyMeetingTranscriber.isGroq(transcriber) { return "Groq \(transcriber.dropFirst("groq:".count))" }
         return transcriber
     }
@@ -190,6 +198,43 @@ enum PickyHubMeetingsPresentation {
         let seconds = total % 60
         if hours > 0 { return String(format: "%lld:%02lld:%02lld", hours, minutes, seconds) }
         return String(format: "%02lld:%02lld", minutes, seconds)
+    }
+
+    /// A position written the way every position of a meeting that long is: "0:03:58" in an hour-long meeting, so a column of
+    /// times lines up. Shorter meetings keep "03:58".
+    static func clock(milliseconds: Int, inMeetingOf longestMilliseconds: Int) -> String {
+        guard longestMilliseconds >= 3_600_000 else { return clock(milliseconds: milliseconds) }
+        let total = max(0, milliseconds) / 1000
+        return String(format: "%lld:%02lld:%02lld", total / 3600, (total % 3600) / 60, total % 60)
+    }
+
+    /// The widest position of a meeting that long, with every digit a zero: "00:00" under an hour, "0:00:00" past it, "00:00:00"
+    /// past ten. Set in monospaced digits it is as wide as any position in the column, at any text size.
+    static func clockWidthSample(inMeetingOf longestMilliseconds: Int) -> String {
+        String(clock(milliseconds: longestMilliseconds, inMeetingOf: longestMilliseconds).map { $0.isNumber ? Character("0") : $0 })
+    }
+
+    /// The longest position the transcript shows: the meeting's length, or the last line when that is later.
+    static func longestPosition(durationMs: Int?, segments: [PickyMeetingSegment]) -> Int {
+        max(durationMs ?? 0, segments.map(\.endMs).max() ?? 0)
+    }
+
+    /// "04:12 / 42:08" above the scrubber; both sides in the meeting's own style.
+    static func playerLabel(positionMs: Int, durationMs: Int) -> String {
+        "\(clock(milliseconds: positionMs, inMeetingOf: durationMs)) / \(clock(milliseconds: durationMs, inMeetingOf: durationMs))"
+    }
+
+    /// Where the lines that contain `query` start, as fractions of the recording, for the marks on the scrubber.
+    static func hitMarks(_ segments: [PickyMeetingSegment], query: String, durationMs: Int) -> [Double] {
+        guard durationMs > 0 else { return [] }
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+        var marks: [Double] = []
+        for segment in segments where segment.text.range(of: trimmed, options: [.caseInsensitive, .diacriticInsensitive]) != nil {
+            let mark = min(1, max(0, Double(segment.startMs) / Double(durationMs)))
+            if marks.last != mark { marks.append(mark) }
+        }
+        return marks
     }
 
     static func speakerLabel(_ speaker: PickyMeetingSpeaker?) -> String? {
@@ -337,10 +382,141 @@ enum PickyHubMeetingsPresentation {
 
     // MARK: - Importing
 
-    /// Whether a file looks like audio or video, which is what the Host can open. The Host has the last word.
+    /// Text transcripts the Host reads as they are (no audio): exports of Clova Note, Zoom, Teams, and subtitle files.
+    static let textTranscriptExtensions: Set<String> = ["txt", "md", "srt", "vtt"]
+
+    /// The file types the open panel lets through besides audio and video.
+    static var textTranscriptContentTypes: [UTType] { textTranscriptExtensions.sorted().compactMap { UTType(filenameExtension: $0) } }
+
+    static func isTextTranscript(_ url: URL) -> Bool {
+        url.isFileURL && textTranscriptExtensions.contains(url.pathExtension.lowercased())
+    }
+
+    /// Whether a file looks like audio, video, or a text transcript, which is what the Host can open. The Host has the last word.
     static func isImportable(_ url: URL) -> Bool {
+        if isTextTranscript(url) { return true }
         guard url.isFileURL, let type = UTType(filenameExtension: url.pathExtension) else { return false }
         return type.conforms(to: .audio) || type.conforms(to: .movie) || type.conforms(to: .audiovisualContent)
+    }
+
+    /// The planned meetings whose time overlaps the recording, best overlap first. The recording starts at `recordedAt` and runs
+    /// `durationMs` (a minute at least, so a clip still finds the meeting it was made in).
+    static func overlappingPlanned(_ meetings: [PickyMeetingSummary], recordedAt: Date, durationMs: Int, limit: Int = 3) -> [PickyMeetingSummary] {
+        let recordingEnd = recordedAt.addingTimeInterval(max(60, Double(durationMs) / 1_000))
+        let overlaps: [(meeting: PickyMeetingSummary, seconds: TimeInterval)] = meetings.compactMap { meeting in
+            guard meeting.status == .planned, let event = meeting.event else { return nil }
+            let end = event.end ?? event.start.addingTimeInterval(3_600)
+            let overlap = min(end, recordingEnd).timeIntervalSince(max(event.start, recordedAt))
+            return overlap > 0 ? (meeting, overlap) : nil
+        }
+        return overlaps.sorted { $0.seconds > $1.seconds }.prefix(limit).map(\.meeting)
+    }
+
+    /// What `importMeeting` is sent for one file and the user's choices. A text transcript is never transcribed, so it carries no
+    /// transcriber.
+    struct ImportArguments: Equatable {
+        var event: PickyMeetingCalendarEvent?
+        var transcriber: String?
+    }
+
+    static func importArguments(isText: Bool, plannedEvent: PickyMeetingCalendarEvent?, transcriber: String) -> ImportArguments {
+        ImportArguments(event: plannedEvent, transcriber: isText ? nil : transcriber)
+    }
+
+    /// The transcriber the import starts on: the setting, as long as it is one the sheet lists.
+    static func defaultImportTranscriber(setting: String?) -> String {
+        guard let setting, transcriberChoices.contains(setting) else { return PickyMeetingTranscriber.apple }
+        return setting
+    }
+
+    /// "44분 · 42MB · 11월 3일 17:02에 녹음" for audio; the size alone for a text file.
+    static func importMeta(durationMs: Int?, bytes: Int, recordedAt: Date?, calendar: Calendar = .current, locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String {
+        var parts: [String] = []
+        if let durationMs { parts.append(durationText(milliseconds: durationMs)) }
+        parts.append(sizeText(bytes))
+        if durationMs != nil, let recordedAt {
+            let day = recordedAt.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).month().day())
+            parts.append(L10n.t("hub.meetings.import.sheet.recordedAt", "\(day) \(timeOfDay(recordedAt, calendar: calendar, locale: locale))" as NSString))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    // MARK: - Memos
+
+    /// "04:12" for a memo written during the recording; nil for one written afterwards.
+    static func memoTime(_ memo: PickyMeetingMemo) -> String? {
+        memo.atMs.map { clock(milliseconds: $0) }
+    }
+
+    // MARK: - Event
+
+    /// What the event editor holds while it is open: the three fields of the event the Host keeps, as the user writes them.
+    struct EventDraft: Equatable {
+        var title: String
+        var start: Date
+        var hasEnd: Bool
+        var end: Date
+        /// "마야 <maya@example.com>, 하르샤": one attendee per comma.
+        var attendees: String
+
+        init(event: PickyMeetingCalendarEvent?, fallbackStart: Date) {
+            title = event?.title ?? ""
+            start = event?.start ?? fallbackStart
+            hasEnd = event?.end != nil
+            end = event?.end ?? (event?.start ?? fallbackStart).addingTimeInterval(3_600)
+            attendees = (event?.attendees ?? []).map(Self.format).joined(separator: ", ")
+        }
+
+        var trimmedTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
+        var isValid: Bool { !trimmedTitle.isEmpty && (!hasEnd || end > start) }
+
+        /// The event to send. Origin and external reference stay as `existing` had them; a new event is the user's own (`manual`).
+        func event(keeping existing: PickyMeetingCalendarEvent?) -> PickyMeetingCalendarEvent {
+            PickyMeetingCalendarEvent(
+                title: trimmedTitle, start: start, end: hasEnd ? end : nil,
+                attendees: Self.parseAttendees(attendees),
+                origin: existing?.origin ?? .manual, ref: existing?.ref
+            )
+        }
+
+        static func format(_ attendee: PickyMeetingAttendee) -> String {
+            guard let email = attendee.email, !email.isEmpty else { return attendee.name }
+            return attendee.name.isEmpty ? email : "\(attendee.name) <\(email)>"
+        }
+
+        /// Names split at commas or line breaks; `<address>` after a name is that attendee's email, and a bare address is both.
+        static func parseAttendees(_ text: String) -> [PickyMeetingAttendee] {
+            text.split(whereSeparator: { $0 == "," || $0 == "\n" }).compactMap { part in
+                let item = part.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !item.isEmpty else { return nil }
+                if let open = item.lastIndex(of: "<"), item.hasSuffix(">") {
+                    let email = String(item[item.index(after: open)..<item.index(before: item.endIndex)]).trimmingCharacters(in: .whitespaces)
+                    let name = String(item[..<open]).trimmingCharacters(in: .whitespaces)
+                    return PickyMeetingAttendee(name: name.isEmpty ? email : name, email: email.isEmpty ? nil : email)
+                }
+                if item.contains("@"), !item.contains(" ") { return PickyMeetingAttendee(name: item, email: item) }
+                return PickyMeetingAttendee(name: item)
+            }
+        }
+    }
+
+    /// Where an event came from, for the line under its title. Nil for the user's own.
+    static func eventOriginLabel(_ origin: PickyMeetingCalendarEventOrigin) -> String? {
+        switch origin {
+        case .manual: nil
+        case .screen: L10n.t("hub.meetings.event.origin.screen")
+        case .google: L10n.t("hub.meetings.event.origin.google")
+        }
+    }
+
+    /// Whether the event on the info tab can be linked, edited, or unlinked. A planned meeting is its event: the Host refuses.
+    static func canEditEvent(_ meeting: PickyMeetingSummary) -> Bool {
+        meeting.status != .planned
+    }
+
+    /// Whether the transcript tab can play and transcribe again: a meeting imported as text has no audio.
+    static func hasAudio(_ meeting: PickyMeetingSummary, detail: PickyMeetingDetail?) -> Bool {
+        !meeting.isTextOnly && !(detail?.audio.isEmpty ?? true)
     }
 
     // MARK: - Transcribers

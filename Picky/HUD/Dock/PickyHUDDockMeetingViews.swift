@@ -40,6 +40,16 @@ enum PickyHUDDockMeetingPhase: Equatable {
     /// Groq's share for this hour (or day) is used up; transcription resumes at `resumeAt`.
     case groqWait(resumeAt: Date)
     case ready(actionCount: Int)
+    /// The last step failed. `retry` is what the button does: write the notes again, or transcribe again.
+    case failed(retry: PickyHUDDockMeetingRetry)
+}
+
+/// What the dock's retry button of a failed meeting does.
+enum PickyHUDDockMeetingRetry: Equatable {
+    /// The meeting has a transcript: summarize it again.
+    case summarize
+    /// It has none: transcribe the recording again.
+    case transcribe
 }
 
 /// What the dock shows for the current meeting.
@@ -54,6 +64,8 @@ struct PickyHUDDockMeetingPresentation {
     let onContinue: () -> Void
     /// Handover: end this recording and record the next meeting.
     let onSwitch: () -> Void
+    /// Failed: try the failed step again.
+    let onRetry: () -> Void
 
     init(
         meetingID: String,
@@ -63,7 +75,8 @@ struct PickyHUDDockMeetingPresentation {
         onStop: @escaping () -> Void = {},
         onDismiss: @escaping () -> Void = {},
         onContinue: @escaping () -> Void = {},
-        onSwitch: @escaping () -> Void = {}
+        onSwitch: @escaping () -> Void = {},
+        onRetry: @escaping () -> Void = {}
     ) {
         self.meetingID = meetingID
         self.title = title
@@ -73,6 +86,7 @@ struct PickyHUDDockMeetingPresentation {
         self.onDismiss = onDismiss
         self.onContinue = onContinue
         self.onSwitch = onSwitch
+        self.onRetry = onRetry
     }
 
     func perform(_ role: PickyHUDDockMeetingButtonRole) {
@@ -82,6 +96,7 @@ struct PickyHUDDockMeetingPresentation {
         case .dismiss: onDismiss()
         case .continueRecording: onContinue()
         case .switchRecording: onSwitch()
+        case .retry: onRetry()
         }
     }
 }
@@ -105,6 +120,7 @@ enum PickyHUDDockMeetingGlyphKind: Equatable {
     case summarizing
     case waiting
     case ready
+    case failed
 }
 
 enum PickyHUDDockMeetingButtonRole: Equatable {
@@ -113,6 +129,7 @@ enum PickyHUDDockMeetingButtonRole: Equatable {
     case dismiss
     case continueRecording
     case switchRecording
+    case retry
 }
 
 struct PickyHUDDockMeetingButton: Equatable {
@@ -196,6 +213,13 @@ enum PickyHUDDockMeetingPolicy {
                 tone: .caution, glyph: .waiting, title: title,
                 detail: .text(PickyMeetingCopy("meeting.dock.groqWait", .string(PickyMeetingTimeFormat.clock(resumeAt)))),
                 compactTimer: nil, buttons: [dismiss, openProminent])
+        case .failed(let retry):
+            let key = retry == .summarize ? "meeting.dock.failed.summarize" : "meeting.dock.failed.transcribe"
+            let retryKey = retry == .summarize ? "meeting.dock.retry.summarize" : "meeting.dock.retry.transcribe"
+            return PickyHUDDockMeetingContent(
+                tone: .warning, glyph: .failed, title: title,
+                detail: .text(PickyMeetingCopy(key)), compactTimer: nil,
+                buttons: [dismiss, button(.retry, retryKey, prominent: true)])
         case .ready(let actionCount):
             let detail = actionCount > 0
                 ? PickyMeetingCopy("meeting.dock.ready", .count(actionCount))
@@ -355,6 +379,7 @@ struct PickyHUDDockMeetingGlyph: View {
         case .summarizing: "sparkles"
         case .waiting: "clock"
         case .ready: "checklist"
+        case .failed: "exclamationmark.triangle.fill"
         }
     }
 

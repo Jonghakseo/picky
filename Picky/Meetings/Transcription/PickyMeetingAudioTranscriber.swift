@@ -39,11 +39,23 @@ nonisolated struct PickyMeetingAudioTranscriber: PickyMeetingTranscribing {
         case .apple:
             let mix = try await PickyMeetingAudioMixer.mix(job.files, in: workDirectory)
             defer { mix.delete() }
-            let segments = try await PickyMeetingAppleTranscriber.transcribe(mix: mix, locale: locale())
+            let remainder = job.remainder
+            let startMs = remainder?.startMs ?? 0
+            var apple: [PickyMeetingTranscribedSegment] = []
+            // Whatever Groq finished stays; only the recording after it goes to Apple.
+            if remainder == nil || startMs + Self.minimumRemainderMilliseconds < mix.durationMs {
+                if startMs > 0 {
+                    let rest = try await PickyMeetingAudioMixer.slice(mix, from: Double(startMs) / 1_000, in: workDirectory)
+                    defer { rest.delete() }
+                    apple = try await PickyMeetingAppleTranscriber.transcribe(mix: rest, locale: locale())
+                } else {
+                    apple = try await PickyMeetingAppleTranscriber.transcribe(mix: mix, locale: locale())
+                }
+            }
             return PickyMeetingTranscriptionOutput(
                 durationMs: mix.durationMs,
-                sentSeconds: 0,
-                segments: segments.map { segment in
+                sentSeconds: remainder?.sentSeconds ?? 0,
+                segments: Self.combine(kept: remainder?.keptSegments ?? [], rest: apple, restStartMs: startMs).map { segment in
                     var named = segment
                     named.speaker = PickyMeetingSpeakerAttribution.speaker(
                         from: Double(segment.startMs) / 1_000,
@@ -54,5 +66,20 @@ nonisolated struct PickyMeetingAudioTranscriber: PickyMeetingTranscribing {
                 }
             )
         }
+    }
+
+    /// A stretch this short is silence between the last Groq piece and the end; Apple has nothing to add.
+    private static let minimumRemainderMilliseconds = 1_000
+
+    /// What Groq finished, then what Apple wrote for the recording from `restStartMs` on (its times count from there), as one
+    /// transcript in time order.
+    static func combine(kept: [PickyMeetingTranscribedSegment], rest: [PickyMeetingTranscribedSegment], restStartMs: Int) -> [PickyMeetingTranscribedSegment] {
+        let moved = rest.map { segment -> PickyMeetingTranscribedSegment in
+            var shifted = segment
+            shifted.startMs += restStartMs
+            shifted.endMs += restStartMs
+            return shifted
+        }
+        return (kept + moved).sorted { $0.startMs < $1.startMs }
     }
 }

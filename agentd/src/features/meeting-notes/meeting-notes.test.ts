@@ -269,6 +269,32 @@ describe("composeMeetingBriefing", () => {
     expect(event).toMatchObject({ ok: true, result: { body: "ok" } });
   });
 
+  it("does not pull in memories that share only a first name or part of a name with the meeting", async () => {
+    const seen: Array<{ prompt: string }> = [];
+    const entry = (memoryId: string, title: string, content: string) => ({ memoryId, scope: "user", projectId: null, topic: "misc", title, content, tier: "note" }) as const;
+    const entries = [
+      entry("first", "Kim", "Kim from accounting only answers email."),
+      entry("inside", "Names", "Minjikim is a different person."),
+      entry("whole", "Minji", "Minji Kim, the partner lead, prefers short pre-reads."),
+      entry("title", "Review", "Last time the 가격 검토 ran long."),
+      entry("particle", "People", "Jonghak Seo님은 오전 회의를 선호해요."),
+    ] as const;
+    await askStep2(new MeetingNotesService({ completer: fixedCompleter(JSON.stringify({ body: "ok" }), seen), memory: { list: async () => ({ entries: [...entries] }) } }), BRIEFING);
+    const prompt = seen[0]?.prompt ?? "";
+    expect(prompt).toContain("prefers short pre-reads");
+    expect(prompt).toContain("Last time the 가격 검토 ran long");
+    expect(prompt).toContain("오전 회의를 선호해요");
+    expect(prompt).not.toContain("only answers email");
+    expect(prompt).not.toContain("different person");
+  });
+
+  it("tells the model the place and the call link when the event has them", async () => {
+    const seen: Array<{ prompt: string }> = [];
+    await askStep2(new MeetingNotesService({ completer: fixedCompleter(JSON.stringify({ body: "ok" }), seen) }), { ...BRIEFING, location: "3층 회의실", conferenceUrl: "https://meet.example.com/abc" });
+    expect(seen[0]?.prompt).toContain("Place: 3층 회의실");
+    expect(seen[0]?.prompt).toContain("Call link: https://meet.example.com/abc");
+  });
+
   it.each([
     ["prose instead of tool arguments", "Here is your briefing"],
     ["an empty body", JSON.stringify({ body: "  " })],

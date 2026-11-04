@@ -53,6 +53,8 @@ export function buildMeetingBriefingPrompt(request: MeetingBriefingRequest, memo
     `Starts: ${request.start}`,
     request.attendees.length > 0 ? `Attendees:\n${request.attendees.map((name) => `- ${name}`).join("\n")}` : "Attendees: (not known)",
   ];
+  if (request.location?.trim()) sections.push(`Place: ${cut(request.location, 300)}`);
+  if (request.conferenceUrl?.trim()) sections.push(`Call link: ${cut(request.conferenceUrl, 500)}`);
   if (request.description?.trim()) {
     sections.push(`Event description (written by the organizer):\n<description>\n${cut(request.description, MAX_DESCRIPTION_CHARS)}\n</description>`);
   }

@@ -348,6 +348,14 @@ const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE inbox_items ADD COLUMN source_meeting_id TEXT;
     `,
   },
+  {
+    // The calendar event's place and call link, kept only for the briefing (it says where the meeting is when they are given).
+    version: 12,
+    sql: `
+      ALTER TABLE meeting_events ADD COLUMN location TEXT;
+      ALTER TABLE meeting_events ADD COLUMN conference_url TEXT;
+    `,
+  },
 ];
 
 export class PickyDatabase {

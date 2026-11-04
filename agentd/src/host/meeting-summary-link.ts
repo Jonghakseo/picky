@@ -14,15 +14,19 @@ export function createMeetingSummarizer(link: Pick<PrimaryClientLink, "summarize
 }
 
 /**
- * Step 2 links to the primary (calendar listing, briefing writer, live candidate finder). Placeholders until the primary side lands:
- * they reject, so sync and briefings report "not available" and live candidates stay empty.
+ * The Host's way to the primary's calendar listing (`PrimaryClientLink.listMeetingCalendar`). It rejects when the primary is not
+ * reachable; `connected: false` means no Google calendar is connected there.
  */
-export function createMeetingCalendar(_link: PrimaryClientLink): MeetingCalendar {
-  return { listEvents: () => Promise.reject(new Error("The calendar link is not available yet.")) };
+export function createMeetingCalendar(link: Pick<PrimaryClientLink, "listMeetingCalendar">): MeetingCalendar {
+  return { listEvents: (input, signal) => link.listMeetingCalendar(input, signal) };
 }
-export function createMeetingBriefer(_link: PrimaryClientLink): MeetingBriefer {
-  return { brief: () => Promise.reject(new Error("The briefing writer is not available yet.")) };
+
+/** The briefing writer: the primary's meeting notes model, which may also read the user's memory there. */
+export function createMeetingBriefer(link: Pick<PrimaryClientLink, "writeMeetingBriefing">): MeetingBriefer {
+  return { brief: (request, signal) => link.writeMeetingBriefing(request, signal) };
 }
-export function createMeetingCandidateFinder(_link: PrimaryClientLink): MeetingCandidateFinder {
-  return { find: () => Promise.reject(new Error("The live candidate finder is not available yet.")) };
+
+/** The live candidate finder: a small call to the primary's meeting notes model. */
+export function createMeetingCandidateFinder(link: Pick<PrimaryClientLink, "findMeetingCandidates">): MeetingCandidateFinder {
+  return { find: (request, signal) => link.findMeetingCandidates(request, signal) };
 }

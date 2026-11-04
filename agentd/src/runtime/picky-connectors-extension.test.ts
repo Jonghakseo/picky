@@ -109,6 +109,22 @@ describe("Google tool calls", () => {
     expect(cells.startsWith("<untrusted_google_content>")).toBe(true);
   });
 
+  it("gives the model the event's description, who is coming and their answers, the organizer, and the call link", async () => {
+    const { tools, load, respond } = setup(["calendar"]);
+    await load();
+    respond.mockReturnValue({ items: [{
+      id: "e1", summary: "Review", description: `${"x".repeat(1500)}`, organizer: { displayName: "Minji Kim" },
+      attendees: [{ displayName: "Jonghak Seo", email: "j@example.com", responseStatus: "accepted" }], hangoutLink: "https://meet.google.com/abc-defg-hij",
+    }] });
+    const text = (await tools.get("google_calendar_list_events")!.execute("1", {}, undefined, undefined, noUi)).content[0]!.text;
+    const event = JSON.parse(text.slice(text.indexOf("[\n"), text.lastIndexOf("]") + 1))[0];
+    expect(event).toMatchObject({
+      organizer: "Minji Kim", conferenceUrl: "https://meet.google.com/abc-defg-hij",
+      attendees: [{ name: "Jonghak Seo", email: "j@example.com", response: "accepted" }],
+    });
+    expect(event.description.length).toBe(1000);
+  });
+
   it("does not email invitations when creating an event, and sends all-day dates as dates", async () => {
     const { tools, load, calls, respond } = setup(["calendar"]);
     respond.mockReturnValue({ id: "ev1", summary: "Trip" });

@@ -1,0 +1,27 @@
+{
+  "id": "event-meeting-calendar-events-result",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-05T09:00:00.000Z",
+  "type": "meetingCalendarEventsResult",
+  "commandId": "cmd-list-meeting-calendar-events",
+  "ok": true,
+  "connected": true,
+  "events": [
+    {
+      "ref": "google:abc123_20261106T010000Z",
+      "title": "Pricing review",
+      "start": "2026-11-06T10:00:00+09:00",
+      "end": "2026-11-06T11:00:00+09:00",
+      "allDay": false,
+      "status": "confirmed",
+      "attendees": [
+        { "name": "Minji Kim", "email": "minji@example.com", "response": "accepted" },
+        { "name": "Jonghak Seo", "email": "jonghak@example.com", "self": true, "response": "needsAction" }
+      ],
+      "organizer": "Minji Kim",
+      "description": "Walk through the new pricing sheet.",
+      "location": "Room 4",
+      "conferenceUrl": "https://meet.google.com/abc-defg-hij"
+    }
+  ]
+}

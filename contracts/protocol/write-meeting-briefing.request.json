@@ -1,0 +1,13 @@
+{
+  "id": "cmd-write-meeting-briefing",
+  "protocolVersion": "2026-08-25",
+  "type": "writeMeetingBriefing",
+  "meetingId": "meeting-1",
+  "title": "Pricing review",
+  "start": "2026-11-06T10:00:00+09:00",
+  "attendees": ["Minji Kim", "Jonghak Seo"],
+  "description": "Walk through the new pricing sheet.",
+  "pastMeetings": [
+    { "title": "Weekly sync", "date": "2026-10-30", "summary": "Pricing and the review room.", "openActions": ["Minji sends the pricing sheet by Friday"] }
+  ]
+}

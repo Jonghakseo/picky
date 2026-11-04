@@ -31,6 +31,8 @@ private let eventFixtures = [
     "meeting-command-result-lists.event.json",
     "meeting-command-result.event.json",
     "meeting-recovery-requested.event.json",
+    "meeting-transcription-cancelled-all.event.json",
+    "meeting-transcription-cancelled.event.json",
     "meeting-transcription-requested.event.json",
     "meetings-snapshot.event.json",
 ]
@@ -206,16 +208,12 @@ struct PickyMeetingProtocolTests {
     }
 
     @Test func aTranscriptionCancelledEventNamesTheRunOrEveryRunOfTheMeeting() throws {
-        func decode(_ extra: String) throws -> PickyMeetingEvent {
-            let json = """
-            {"id":"e1","protocolVersion":"2026-08-25","timestamp":"2026-11-05T01:30:00.000Z","type":"meetingTranscriptionCancelled","meetingId":"m1"\(extra)}
-            """
-            let envelope = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyEventEnvelope.self, from: Data(json.utf8))
-            guard case .meeting(let event) = envelope.event else { throw Failure.notAMeetingEvent("cancelled") }
-            return event
+        #expect(try decodeEvent("meeting-transcription-cancelled.event.json")
+            == .transcriptionCancelled(PickyMeetingTranscriptionCancelRequest(meetingId: "meeting-recording-1", runId: "run-9f2c1a7b3d40")))
+        guard case .transcriptionCancelled(let all) = try decodeEvent("meeting-transcription-cancelled-all.event.json") else {
+            Issue.record("not a cancel request"); return
         }
-        #expect(try decode(#","runId":"run-1""#) == .transcriptionCancelled(PickyMeetingTranscriptionCancelRequest(meetingId: "m1", runId: "run-1")))
-        #expect(try decode("") == .transcriptionCancelled(PickyMeetingTranscriptionCancelRequest(meetingId: "m1")))
+        #expect(all.runId == nil)
     }
 
     @Test func anUnknownErrorCodeStaysARefusalTheAppDoesNotName() {

@@ -26,7 +26,8 @@
       }
     },
     "pickleAgent.defaultCwd": "/Users/me/Projects",
-    "memory.cleanupModel": ""
+    "memory.cleanupModel": "",
+    "meetingNotes.model": ""
   },
   "unsetKeys": [],
   "commandId": "cmd-update-core-settings-001"

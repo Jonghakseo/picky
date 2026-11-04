@@ -4,6 +4,7 @@
     "mainAgent.thinkingLevel": "off",
     "pickleAgent.model": "anthropic/claude-opus-5-5",
     "pickleAgent.thinkingLevel": "medium",
+    "meetingNotes.model": "anthropic/claude-haiku-5-5",
     "mainAgent.taskModelPresets": {
       "fast": {
         "model": {
@@ -33,6 +34,7 @@
     "mainAgent.thinkingLevel": "off",
     "pickleAgent.model": "openai-codex/gpt-6.1-sol",
     "pickleAgent.thinkingLevel": "medium",
+    "meetingNotes.model": "openai-codex/gpt-6-luna",
     "mainAgent.taskModelPresets": {
       "fast": {
         "model": {

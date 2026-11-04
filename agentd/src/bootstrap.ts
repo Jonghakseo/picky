@@ -389,14 +389,14 @@ function createMemoryDreaming(
  * Primary daemon only: the Host asks it to summarize meeting transcripts. The mock runtime answers deterministically without a model.
  * Like memory cleanup, it runs in memory and leaves no transcript, so its tokens go to the Hub's usage journal.
  */
-function createMeetingNotes(config: AgentdConfig, mainTasks: MainTaskBundle | undefined): MeetingNotesService | undefined {
+function createMeetingNotes(config: AgentdConfig, coreSettings: CoreSettingsStore | undefined, mainTasks: MainTaskBundle | undefined): MeetingNotesService | undefined {
   if (config.mode !== "primary") return undefined;
   const log = (event: string, fields?: Record<string, string | number | boolean>): void => logAgentd(event, fields);
   if (config.useMockRuntime) return new MeetingNotesService({ completer: mockMeetingNotesCompleter, log });
   return new MeetingNotesService({
     completer: new PiTextCompleter({
       cwd: config.mainAgentCwd,
-      modelSelection: () => meetingNotesModel(mainTasks),
+      modelSelection: () => meetingNotesModel(coreSettings, mainTasks),
       maxTokensCap: "model",
       onUsage: memoryCleanupUsageRecorder(memoryCleanupUsageJournalPath(config.appSupportDir)),
     }),
@@ -572,7 +572,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     connectors: connectors.service,
     coreSettings,
     memory,
-    memoryDreaming, meetingNotes: createMeetingNotes(config, mainTaskBundle),
+    memoryDreaming, meetingNotes: createMeetingNotes(config, coreSettings, mainTaskBundle),
     ...mainTaskServerOptions(mainTaskBundle),
   });
   pickleCompletionRef.current = (request) => server.requestPickleCompletion(request);

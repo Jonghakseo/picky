@@ -1,0 +1,10 @@
+{
+  "id": "cmd-summarize-meeting-transcript",
+  "protocolVersion": "2026-08-25",
+  "type": "summarizeMeetingTranscript",
+  "meetingId": "meeting-1",
+  "title": "Weekly sync",
+  "attendees": ["Minji Kim", "Jonghak Seo"],
+  "transcript": "[00:05] me: Hi everyone.\n[00:12] them: I will send the pricing sheet by Friday.",
+  "keptActions": ["Book the next review"]
+}

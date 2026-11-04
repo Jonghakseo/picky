@@ -42,6 +42,9 @@ import type { ConnectorsService } from "./features/connectors/connectors-service
 import { PiSubscriptionCredentials } from "./runtime/pi-subscription-credentials.js";
 import { UsageLimitsService } from "./application/usage-limits-service.js";
 import { PiTextCompleter, type TextCompletionModelChoice } from "./runtime/pi-text-completer.js";
+import { MeetingNotesService } from "./features/meeting-notes/summary-service.js";
+import { mockMeetingNotesCompleter } from "./features/meeting-notes/mock-completer.js";
+import { meetingNotesModel } from "./features/meeting-notes/model.js";
 import { HubStatisticsService } from "./application/hub-statistics-service.js";
 import { memoryCleanupUsageJournalPath, memoryCleanupUsageRecorder } from "./application/memory-cleanup-usage-journal.js";
 import { PickleClassifier } from "./application/pickle-classifier.js";
@@ -383,6 +386,25 @@ function createMemoryDreaming(
 }
 
 /**
+ * Primary daemon only: the Host asks it to summarize meeting transcripts. The mock runtime answers deterministically without a model.
+ * Like memory cleanup, it runs in memory and leaves no transcript, so its tokens go to the Hub's usage journal.
+ */
+function createMeetingNotes(config: AgentdConfig, mainTasks: MainTaskBundle | undefined): MeetingNotesService | undefined {
+  if (config.mode !== "primary") return undefined;
+  const log = (event: string, fields?: Record<string, string | number | boolean>): void => logAgentd(event, fields);
+  if (config.useMockRuntime) return new MeetingNotesService({ completer: mockMeetingNotesCompleter, log });
+  return new MeetingNotesService({
+    completer: new PiTextCompleter({
+      cwd: config.mainAgentCwd,
+      modelSelection: () => meetingNotesModel(mainTasks),
+      maxTokensCap: "model",
+      onUsage: memoryCleanupUsageRecorder(memoryCleanupUsageJournalPath(config.appSupportDir)),
+    }),
+    log,
+  });
+}
+
+/**
  * The model cleanup runs with: the one chosen in Picky's settings, or else the Task fast tier's model and thinking
  * level. Never Pi's default model, which follows Pi's own settings rather than Picky's.
  */
@@ -550,7 +572,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     connectors: connectors.service,
     coreSettings,
     memory,
-    memoryDreaming,
+    memoryDreaming, meetingNotes: createMeetingNotes(config, mainTaskBundle),
     ...mainTaskServerOptions(mainTaskBundle),
   });
   pickleCompletionRef.current = (request) => server.requestPickleCompletion(request);

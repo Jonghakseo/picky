@@ -254,7 +254,8 @@ func transcribeApple(_ mix: URL) async throws -> [Segment] {
     return try await collector.value
 }
 
-/// Cuts at the quietest 100 ms between 25 s and 35 s, so a cut rarely splits a word. Silent chunks are skipped.
+/// Cuts at the quietest 100 ms between 25 s and 35 s, so a cut rarely splits a word. Silent chunks are skipped, and silence
+/// at a chunk's ends is not sent (it is billed and confuses Whisper).
 func groqChunks(_ mix: [Float]) -> [(start: Int, end: Int)] {
     let env = envelope(mix, frame: 1_600)
     var chunks: [(Int, Int)] = []
@@ -266,8 +267,11 @@ func groqChunks(_ mix: [Float]) -> [(start: Int, end: Int)] {
             let quietest = (lo..<hi).min { env[$0] < env[$1] }!
             end = quietest * 1_600
         }
-        let loud = env[(start / 1_600)..<min(env.count, max(start / 1_600 + 1, end / 1_600))].max() ?? -100
-        if loud > -45 { chunks.append((start, end)) }
+        // Trim silence at both ends, keeping 300 ms: whisper-large-v3 dropped a whole chunk that began with 3.6 s of silence (plan 8.1).
+        let frames = Array((start / 1_600)..<min(env.count, max(start / 1_600 + 1, end / 1_600)))
+        if let first = frames.first(where: { env[$0] > -45 }), let last = frames.last(where: { env[$0] > -45 }) {
+            chunks.append((max(start, (first - 3) * 1_600), min(end, (last + 4) * 1_600)))
+        }
         start = end
     }
     return chunks

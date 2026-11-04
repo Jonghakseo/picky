@@ -170,7 +170,7 @@ These mental models should gradually become static checks.
 
 | Mental model | Static guard |
 |---|---|
-| Split by invariant, not line count | file-size ratchet warning + reviewer checklist (thresholds: 3.1) |
+| Split by invariant, not line count | file-size ratchet in `scripts/check-architecture-rules.js` (an error: pinned files and Swift type groups may only shrink, new files stop at 1500 lines) + SwiftLint length thresholds (3.1) + reviewer checklist |
 | Reducers decide | domain import rules; view-side `Task { try? await ... }` warnings |
 | Adapters translate | boundary import script for `domain/` and adapter modules |
 | Protocol changes are product changes | protocol version parity + fixture coverage checks |

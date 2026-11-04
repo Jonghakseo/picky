@@ -1,4 +1,13 @@
-import { MeetingSummaryResultSchema, type MeetingSummaryRequest, type MeetingSummaryResult } from "../../domain/meeting.js";
+import {
+  MeetingBriefingResultSchema, MeetingCandidateResultSchema, MeetingSummaryResultSchema,
+  type CalendarEvent, type MeetingBriefingRequest, type MeetingBriefingResult, type MeetingCalendar, type MeetingCandidateRequest,
+  type MeetingCandidateResult, type MeetingSummaryRequest, type MeetingSummaryResult,
+} from "../../domain/meeting.js";
+import type { MemorySnapshot } from "../memory/types.js";
+import { buildMeetingBriefingPrompt, MEETING_BRIEFING_SYSTEM_PROMPT, MEETING_BRIEFING_TOOL, type BriefingMemory } from "./briefing-prompt.js";
+import {
+  buildMeetingCandidatesPrompt, CANDIDATE_MAX_TOKENS, MAX_CANDIDATES, MEETING_CANDIDATES_SYSTEM_PROMPT, MEETING_CANDIDATES_TOOL,
+} from "./candidates-prompt.js";
 import { buildMeetingSummaryPrompt, MEETING_SUMMARY_SYSTEM_PROMPT, MEETING_SUMMARY_TOOL, type MeetingSummaryTool } from "./summary-prompt.js";
 import { budgetTranscript, DEFAULT_TRANSCRIPT_TOKEN_BUDGET } from "./transcript-budget.js";
 
@@ -9,6 +18,12 @@ export interface MeetingNotesCompleter {
 
 export interface MeetingNotesServiceOptions {
   completer: MeetingNotesCompleter;
+  /** A cheaper completer for the live candidate finder (short replies, called often). Defaults to `completer`. */
+  candidateCompleter?: MeetingNotesCompleter;
+  /** The user's primary calendar. Absent when no connector runs here (mock runtime). */
+  calendar?: MeetingCalendar;
+  /** The user's Memory Layer, read only to add what it knows about a meeting's people to a briefing. Absent when it cannot be read here. */
+  memory?: { list(): Promise<Pick<MemorySnapshot, "entries">> };
   /** Defaults to `DEFAULT_TRANSCRIPT_TOKEN_BUDGET`. */
   transcriptTokenBudget?: number;
   /** One line for the daemon's log; event and scalar fields only (never transcript text). */
@@ -38,6 +53,107 @@ export class MeetingNotesService {
     });
     return readNotes(reply, request);
   }
+
+  /** `connected: false` when there is no calendar to read here or none is connected. */
+  async listCalendarEvents(input: { from: string; to: string }, signal?: AbortSignal): Promise<{ connected: boolean; events: CalendarEvent[] }> {
+    if (!this.options.calendar) return { connected: false, events: [] };
+    return await this.options.calendar.listEvents(input, signal);
+  }
+
+  async writeBriefing(request: MeetingBriefingRequest, signal?: AbortSignal): Promise<MeetingBriefingResult> {
+    const memories = await this.relevantMemories(request);
+    const reply = await this.options.completer.complete({
+      system: MEETING_BRIEFING_SYSTEM_PROMPT,
+      prompt: buildMeetingBriefingPrompt(request, memories),
+      maxTokens: 2000,
+      ...(signal ? { signal } : {}),
+      tool: MEETING_BRIEFING_TOOL,
+    });
+    return readBriefing(reply);
+  }
+
+  async findCandidates(request: MeetingCandidateRequest, signal?: AbortSignal): Promise<MeetingCandidateResult> {
+    const recent = lastLines(request.recent, MAX_RECENT_CHARS);
+    if (recent.trim() === "") return { candidates: [] };
+    const reply = await (this.options.candidateCompleter ?? this.options.completer).complete({
+      system: MEETING_CANDIDATES_SYSTEM_PROMPT,
+      prompt: buildMeetingCandidatesPrompt({ ...request, recent }),
+      maxTokens: CANDIDATE_MAX_TOKENS,
+      ...(signal ? { signal } : {}),
+      tool: MEETING_CANDIDATES_TOOL,
+    });
+    return readCandidates(reply, recent, request.known);
+  }
+
+  /** Memories that name an attendee or the meeting; a memory that cannot be read is no reason to skip the briefing. */
+  private async relevantMemories(request: MeetingBriefingRequest): Promise<BriefingMemory[]> {
+    if (!this.options.memory) return [];
+    const needles = [...request.attendees.flatMap((name) => [name, ...name.split(/\s+/)]), request.title]
+      .map((text) => normalize(text)).filter((text) => text.length >= 3);
+    if (needles.length === 0) return [];
+    try {
+      const { entries } = await this.options.memory.list();
+      return entries
+        .filter((entry) => {
+          const haystack = normalize(`${entry.title}\n${entry.content}`);
+          return needles.some((needle) => haystack.includes(needle));
+        })
+        .slice(0, 6)
+        .map((entry) => ({ title: entry.title, content: entry.content }));
+    } catch {
+      return [];
+    }
+  }
+}
+
+/** Live lines since the last call are short; this only stops a runaway request from filling the context. */
+const MAX_RECENT_CHARS = 12_000;
+
+function lastLines(text: string, maxChars: number): string {
+  if (text.length <= maxChars) return text;
+  const tail = text.slice(text.length - maxChars);
+  const newline = tail.indexOf("\n");
+  return newline === -1 ? tail : tail.slice(newline + 1);
+}
+
+function readBriefing(reply: string): MeetingBriefingResult {
+  let raw: { body?: unknown };
+  try {
+    raw = JSON.parse(reply) as typeof raw;
+  } catch {
+    throw new Error("The model's briefing was not valid JSON.");
+  }
+  const body = typeof raw?.body === "string" ? raw.body.trim().slice(0, 8000) : "";
+  const parsed = MeetingBriefingResultSchema.safeParse({ body });
+  if (!parsed.success) throw new Error("The model's briefing was empty.");
+  return parsed.data;
+}
+
+/** Candidates whose time is not a line of the new transcript, repeats of `known`, and empty titles are dropped. */
+function readCandidates(reply: string, recent: string, known: readonly string[]): MeetingCandidateResult {
+  let raw: { candidates?: unknown };
+  try {
+    raw = JSON.parse(reply) as typeof raw;
+  } catch {
+    throw new Error("The model's action candidates were not valid JSON.");
+  }
+  if (typeof raw !== "object" || raw === null || !Array.isArray(raw.candidates)) throw new Error("The model's answer had no candidate list.");
+  const lineTimes = new Set(timedLines(recent).flatMap((line) => (line.ms === undefined ? [] : [line.ms])));
+  const seen = new Set(known.map(normalize));
+  const candidates: Array<{ atMs: number; title: string }> = [];
+  for (const entry of raw.candidates as unknown[]) {
+    if (candidates.length >= MAX_CANDIDATES) break;
+    if (typeof entry !== "object" || entry === null) continue;
+    const item = entry as { time?: unknown; title?: unknown };
+    const title = typeof item.title === "string" ? item.title.trim().slice(0, 300) : "";
+    const atMs = parseTimestamp(item.time);
+    if (title === "" || atMs === undefined || !lineTimes.has(atMs)) continue;
+    const key = normalize(title);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    candidates.push({ atMs, title });
+  }
+  return MeetingCandidateResultSchema.parse({ candidates });
 }
 
 /** Throws when the reply is not a valid notes object; a model's loose habits (null, a made-up quote) are repaired first. */

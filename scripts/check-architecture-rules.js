@@ -383,6 +383,10 @@ const EXTERNAL_ONLY_PROTOCOL_COMMANDS = new Set([
   "getConnectorAccess",
   // The Host's client link asks the primary to turn a meeting transcript into notes (meeting mode, unit T3); the app never sends it.
   "summarizeMeetingTranscript",
+  // The same link asks the primary for the user's calendar, a meeting briefing, and live action candidates (meeting mode step 2); the app never sends them.
+  "listMeetingCalendarEvents",
+  "writeMeetingBriefing",
+  "findMeetingActionCandidates",
 ]);
 const EXTERNAL_ONLY_PROTOCOL_EVENTS = new Set([
   "dockGroupsSnapshot",
@@ -416,6 +420,10 @@ const EXTERNAL_ONLY_PROTOCOL_EVENTS = new Set([
   "connectorAccess",
   // The primary's answer to `summarizeMeetingTranscript`, to the Host's client link that asked; the app never decodes it.
   "meetingSummaryResult",
+  // The primary's answers to the three requests above, to the Host's client link that asked; the app never decodes them.
+  "meetingCalendarEventsResult",
+  "meetingBriefingResult",
+  "meetingCandidatesResult",
 ]);
 
 // Reads the `type: z.literal("...")` discriminators of a `const <name> = [ ... ]`

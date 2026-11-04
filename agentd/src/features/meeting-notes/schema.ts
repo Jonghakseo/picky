@@ -1,6 +1,8 @@
 import { z } from "zod";
-import { CommandBaseSchema, EventBaseSchema } from "../../protocol-base.js";
-import { MeetingIdSchema, MeetingSummaryResultSchema } from "../../domain/meeting.js";
+import { CommandBaseSchema, EventBaseSchema, isoTimestamp } from "../../protocol-base.js";
+import {
+  CalendarEventSchema, MeetingBriefingResultSchema, MeetingCandidateResultSchema, MeetingIdSchema, MeetingSummaryResultSchema,
+} from "../../domain/meeting.js";
 
 /**
  * The Host asks the primary to turn a meeting transcript into notes (docs/meeting-mode-implementation.md, unit T3).
@@ -17,6 +19,36 @@ export const meetingNotesCommandSchemas = [
     /** The user's own notes on the meeting, `[mm:ss] text` or plain text, oldest first. */
     memos: z.array(z.string()).max(500).optional(),
   }),
+  /** Meeting mode step 2: the Host asks for the user's primary calendar between two instants (the Google connector, not a model tool). */
+  CommandBaseSchema.extend({
+    type: z.literal("listMeetingCalendarEvents"),
+    from: isoTimestamp,
+    to: isoTimestamp,
+  }),
+  /** The Host asks for the briefing note of an upcoming meeting. */
+  CommandBaseSchema.extend({
+    type: z.literal("writeMeetingBriefing"),
+    meetingId: MeetingIdSchema,
+    title: z.string(),
+    start: isoTimestamp,
+    attendees: z.array(z.string()).max(200),
+    description: z.string().optional(),
+    pastMeetings: z.array(z.object({
+      title: z.string(),
+      date: z.string(),
+      summary: z.string(),
+      openActions: z.array(z.string()),
+    })).max(20),
+  }),
+  /** The Host asks for promises in a stretch of live transcript. */
+  CommandBaseSchema.extend({
+    type: z.literal("findMeetingActionCandidates"),
+    meetingId: MeetingIdSchema,
+    title: z.string(),
+    attendees: z.array(z.string()).max(200),
+    recent: z.string(),
+    known: z.array(z.string()).max(100),
+  }),
 ] as const;
 
 export const meetingNotesEventSchemas = [
@@ -25,6 +57,30 @@ export const meetingNotesEventSchemas = [
     commandId: z.string().min(1),
     ok: z.boolean(),
     result: MeetingSummaryResultSchema.optional(),
+    error: z.string().optional(),
+  }),
+  // Meeting mode step 2. The primary answers these to the asking connection alone (the Host's client link).
+  EventBaseSchema.extend({
+    type: z.literal("meetingCalendarEventsResult"),
+    commandId: z.string().min(1),
+    ok: z.boolean(),
+    /** False when Google or its calendar permission is not connected; `events` is then empty. */
+    connected: z.boolean().optional(),
+    events: z.array(CalendarEventSchema).optional(),
+    error: z.string().optional(),
+  }),
+  EventBaseSchema.extend({
+    type: z.literal("meetingBriefingResult"),
+    commandId: z.string().min(1),
+    ok: z.boolean(),
+    result: MeetingBriefingResultSchema.optional(),
+    error: z.string().optional(),
+  }),
+  EventBaseSchema.extend({
+    type: z.literal("meetingCandidatesResult"),
+    commandId: z.string().min(1),
+    ok: z.boolean(),
+    result: MeetingCandidateResultSchema.optional(),
     error: z.string().optional(),
   }),
 ] as const;

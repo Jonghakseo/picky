@@ -1,5 +1,10 @@
 import { PROTOCOL_VERSION } from "../protocol-base.js";
-import { MeetingSummaryResultSchema, type MeetingSummaryRequest, type MeetingSummaryResult } from "../domain/meeting.js";
+import { z } from "zod";
+import {
+  CalendarEventSchema, MeetingBriefingResultSchema, MeetingCandidateResultSchema, MeetingSummaryResultSchema,
+  type CalendarEvent, type MeetingBriefingRequest, type MeetingBriefingResult, type MeetingCandidateRequest, type MeetingCandidateResult,
+  type MeetingSummaryRequest, type MeetingSummaryResult,
+} from "../domain/meeting.js";
 import type { PickleCreationRequest, PickleCreationResult } from "../application/pickle-completion-bridge.js";
 import type { PickyAgentSession } from "../protocol.js";
 import { PRIMARY_DAEMON } from "./session-directory.js";
@@ -58,12 +63,38 @@ export type PickleCreationHandler = (request: PickleCreationRequest & { notifyMa
 /** A model call over a long transcript; bounded so that a stuck primary cannot hold a meeting in `summarizing` forever. */
 export const DEFAULT_MEETING_SUMMARY_TIMEOUT_MS = 180_000;
 
-interface PendingMeetingSummary {
-  resolve: (result: MeetingSummaryResult) => void;
+/** Listing the calendar is a REST call or a few. */
+export const DEFAULT_MEETING_CALENDAR_TIMEOUT_MS = 30_000;
+/** A short model call, possibly with the user's memory read first. */
+export const DEFAULT_MEETING_BRIEFING_TIMEOUT_MS = 120_000;
+/** A small model call that repeats during a meeting; a slow answer is worth less than the next one. */
+export const DEFAULT_MEETING_CANDIDATES_TIMEOUT_MS = 45_000;
+
+/** One request to the primary that waits for the answer event carrying its command id. */
+interface PendingMeetingRequest {
+  /** The answer event's type; a frame of another type with the same id is not an answer. */
+  reply: string;
+  /** Turns an `ok: true` frame into the result, or throws the reason it cannot be used. */
+  accept: (frame: Record<string, unknown>) => void;
   reject: (error: Error) => void;
-  timer: ReturnType<typeof setTimeout>;
-  cleanup: () => void;
+  /** The primary's reason when it answers `ok: false`. */
+  failed: string;
 }
+
+interface MeetingRequestSpec<T> {
+  /** The command's type and its fields. */
+  command: Record<string, unknown> & { type: string };
+  reply: string;
+  /** What the Host waits for, as it reads in an error: "meeting summary". */
+  noun: string;
+  unreachable: string;
+  failed: string;
+  timeoutMs: number;
+  parse: (frame: Record<string, unknown>) => T | undefined;
+  signal?: AbortSignal | undefined;
+}
+
+const MEETING_REPLY_TYPES = ["meetingSummaryResult", "meetingCalendarEventsResult", "meetingBriefingResult", "meetingCandidatesResult"] as const;
 
 export interface PrimaryClientLinkOptions {
   connector: UpstreamConnector;
@@ -78,6 +109,10 @@ export interface PrimaryClientLinkOptions {
   refreshTimeoutMs?: number;
   /** How long `summarizeMeeting` waits for the primary's answer. */
   meetingSummaryTimeoutMs?: number;
+  /** How long `listMeetingCalendar`, `writeMeetingBriefing`, and `findMeetingCandidates` wait. */
+  meetingCalendarTimeoutMs?: number;
+  meetingBriefingTimeoutMs?: number;
+  meetingCandidatesTimeoutMs?: number;
   backoff?: BackoffOptions;
 }
 
@@ -87,7 +122,7 @@ export interface PrimaryClientLinkOptions {
  * answer back as `completePickleCreation`), and it keeps the core settings that decide how a new Pickle's child starts: it asks for
  * the current snapshot and then keeps the newest broadcast, so a change made after the Host started reaches the next child. It
  * ignores every other frame the primary broadcasts. The link reconnects by itself while the primary is alive; a primary that
- * restarts is asked again on its new connection. It also carries the meeting summarizer's requests (`summarizeMeeting`). The write-lease commands travel on `PrimaryLeaseClient`, which stays separate.
+ * restarts is asked again on its new connection. It also carries the meeting requests (`summarizeMeeting`, `listMeetingCalendar`, `writeMeetingBriefing`, `findMeetingCandidates`). The write-lease commands travel on `PrimaryLeaseClient`, which stays separate.
  */
 export class PrimaryClientLink implements PickleAgentSettingsSource {
   private readonly link: UpstreamLink;
@@ -96,7 +131,7 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
   /** Set once the unreadable defaults were logged, cleared when they are read again, so an outage is one line. */
   private defaultsUnreadableLogged = false;
   private waiters: Array<() => void> = [];
-  private readonly summaries = new Map<string, PendingMeetingSummary>();
+  private readonly meetingRequests = new Map<string, PendingMeetingRequest>();
   private commandCount = 0;
 
   constructor(private readonly options: PrimaryClientLinkOptions) {
@@ -131,31 +166,93 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
    * a call; an aborted request only stops waiting for it.
    */
   summarizeMeeting(request: MeetingSummaryRequest, signal?: AbortSignal): Promise<MeetingSummaryResult> {
-    if (signal?.aborted) return Promise.reject(new Error("The meeting summary was cancelled."));
-    if (!this.link.hasSocket) return Promise.reject(new Error("The primary is not reachable, so the meeting cannot be summarized now."));
-    return new Promise<MeetingSummaryResult>((resolve, reject) => {
+    return this.askMeeting({
+      command: { type: "summarizeMeetingTranscript", ...request },
+      reply: "meetingSummaryResult",
+      noun: "meeting summary",
+      unreachable: "The primary is not reachable, so the meeting cannot be summarized now.",
+      failed: "The primary could not summarize the meeting.",
+      timeoutMs: this.options.meetingSummaryTimeoutMs ?? DEFAULT_MEETING_SUMMARY_TIMEOUT_MS,
+      parse: (frame) => MeetingSummaryResultSchema.safeParse(frame.result).data,
+      signal,
+    });
+  }
+
+  /** The primary's read of the user's primary calendar. `connected: false` means no Google calendar is connected there. Same failure rules as `summarizeMeeting`. */
+  listMeetingCalendar(input: { from: string; to: string }, signal?: AbortSignal): Promise<{ connected: boolean; events: CalendarEvent[] }> {
+    return this.askMeeting({
+      command: { type: "listMeetingCalendarEvents", from: input.from, to: input.to },
+      reply: "meetingCalendarEventsResult",
+      noun: "calendar listing",
+      unreachable: "The primary is not reachable, so the calendar cannot be read now.",
+      failed: "The primary could not read the calendar.",
+      timeoutMs: this.options.meetingCalendarTimeoutMs ?? DEFAULT_MEETING_CALENDAR_TIMEOUT_MS,
+      parse: (frame) => {
+        const events = z.array(CalendarEventSchema).safeParse(frame.events ?? []);
+        return typeof frame.connected === "boolean" && events.success ? { connected: frame.connected, events: events.data } : undefined;
+      },
+      signal,
+    });
+  }
+
+  writeMeetingBriefing(request: MeetingBriefingRequest, signal?: AbortSignal): Promise<MeetingBriefingResult> {
+    return this.askMeeting({
+      command: { type: "writeMeetingBriefing", ...request },
+      reply: "meetingBriefingResult",
+      noun: "meeting briefing",
+      unreachable: "The primary is not reachable, so the briefing cannot be written now.",
+      failed: "The primary could not write the briefing.",
+      timeoutMs: this.options.meetingBriefingTimeoutMs ?? DEFAULT_MEETING_BRIEFING_TIMEOUT_MS,
+      parse: (frame) => MeetingBriefingResultSchema.safeParse(frame.result).data,
+      signal,
+    });
+  }
+
+  findMeetingCandidates(request: MeetingCandidateRequest, signal?: AbortSignal): Promise<MeetingCandidateResult> {
+    return this.askMeeting({
+      command: { type: "findMeetingActionCandidates", ...request },
+      reply: "meetingCandidatesResult",
+      noun: "action candidate search",
+      unreachable: "The primary is not reachable, so action candidates cannot be found now.",
+      failed: "The primary could not find action candidates.",
+      timeoutMs: this.options.meetingCandidatesTimeoutMs ?? DEFAULT_MEETING_CANDIDATES_TIMEOUT_MS,
+      parse: (frame) => MeetingCandidateResultSchema.safeParse(frame.result).data,
+      signal,
+    });
+  }
+
+  /**
+   * Sends one command to the primary and waits for the answer event that names it. Rejects at once when there is no connection or the
+   * signal is already aborted, when the connection drops before the answer, when the primary answers `ok: false` or something `parse`
+   * refuses, and after `timeoutMs`. The primary has no way to cancel a call; an aborted request only stops waiting for it.
+   */
+  private askMeeting<T>(spec: MeetingRequestSpec<T>): Promise<T> {
+    if (spec.signal?.aborted) return Promise.reject(new Error(`The ${spec.noun} was cancelled.`));
+    if (!this.link.hasSocket) return Promise.reject(new Error(spec.unreachable));
+    return new Promise<T>((resolve, reject) => {
       const id = this.nextCommandId();
       const settle = (finish: () => void): void => {
-        const pending = this.summaries.get(id);
-        if (!pending) return;
-        this.summaries.delete(id);
-        clearTimeout(pending.timer);
-        pending.cleanup();
+        if (!this.meetingRequests.delete(id)) return;
+        clearTimeout(timer);
+        spec.signal?.removeEventListener("abort", onAbort);
         finish();
       };
-      const timeoutMs = this.options.meetingSummaryTimeoutMs ?? DEFAULT_MEETING_SUMMARY_TIMEOUT_MS;
-      const timer = setTimeout(() => settle(() => reject(new Error(`The primary did not answer the meeting summary within ${Math.round(timeoutMs / 1000)} seconds.`))), timeoutMs);
+      const timer = setTimeout(() => settle(() => reject(new Error(`The primary did not answer the ${spec.noun} within ${Math.round(spec.timeoutMs / 1000)} seconds.`))), spec.timeoutMs);
       timer.unref?.();
-      const onAbort = (): void => settle(() => reject(new Error("The meeting summary was cancelled.")));
-      signal?.addEventListener("abort", onAbort, { once: true });
-      this.summaries.set(id, {
-        resolve: (result) => settle(() => resolve(result)),
+      const onAbort = (): void => settle(() => reject(new Error(`The ${spec.noun} was cancelled.`)));
+      spec.signal?.addEventListener("abort", onAbort, { once: true });
+      this.meetingRequests.set(id, {
+        reply: spec.reply,
+        failed: spec.failed,
+        accept: (frame) => {
+          const result = spec.parse(frame);
+          if (result === undefined) settle(() => reject(new Error(`The primary's ${spec.noun} was not in the expected shape.`)));
+          else settle(() => resolve(result));
+        },
         reject: (error) => settle(() => reject(error)),
-        timer,
-        cleanup: () => signal?.removeEventListener("abort", onAbort),
       });
       // Registered before the send: an answer may arrive inside it.
-      this.sendCommand({ type: "summarizeMeetingTranscript", ...request }, id);
+      this.sendCommand(spec.command, id);
     });
   }
 
@@ -203,26 +300,21 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
     // The primary broadcasts every projection to this connection too; skip those without parsing them.
     if (text.includes('"type":"coreSettingsSnapshot"')) this.readSettings(text);
     else if (text.includes('"type":"pickleCreationRequested"')) this.readCreationRequest(text);
-    else if (text.includes('"type":"meetingSummaryResult"')) this.readMeetingSummary(text);
+    else if (MEETING_REPLY_TYPES.some((type) => text.includes(`"type":"${type}"`))) this.readMeetingReply(text);
   }
 
-  private readMeetingSummary(text: string): void {
-    let frame: { type?: unknown; commandId?: unknown; ok?: unknown; result?: unknown; error?: unknown };
+  private readMeetingReply(text: string): void {
+    let frame: Record<string, unknown>;
     try {
       frame = JSON.parse(text) as typeof frame;
     } catch {
       return;
     }
-    if (frame.type !== "meetingSummaryResult" || typeof frame.commandId !== "string") return;
-    const pending = this.summaries.get(frame.commandId);
-    if (!pending) return;
-    if (frame.ok !== true) {
-      pending.reject(new Error(typeof frame.error === "string" && frame.error ? frame.error : "The primary could not summarize the meeting."));
-      return;
-    }
-    const parsed = MeetingSummaryResultSchema.safeParse(frame.result);
-    if (parsed.success) pending.resolve(parsed.data);
-    else pending.reject(new Error("The primary's meeting summary was not in the expected shape."));
+    if (typeof frame.commandId !== "string") return;
+    const pending = this.meetingRequests.get(frame.commandId);
+    if (!pending || frame.type !== pending.reply) return;
+    if (frame.ok !== true) pending.reject(new Error(typeof frame.error === "string" && frame.error ? frame.error : pending.failed));
+    else pending.accept(frame);
   }
 
   private readSettings(text: string): void {
@@ -298,10 +390,10 @@ export class PrimaryClientLink implements PickleAgentSettingsSource {
     this.sendCommand({ type: "completePickleCreation", requestId, ...fields });
   }
 
-  /** The connection went down or the link stopped: settings waiters go on, and no summary will be answered on it. */
+  /** The connection went down or the link stopped: settings waiters go on, and no meeting request will be answered on it. */
   private connectionLost(reason: string): void {
     this.release();
-    for (const pending of [...this.summaries.values()]) pending.reject(new Error(reason));
+    for (const pending of [...this.meetingRequests.values()]) pending.reject(new Error(reason));
   }
 
   private release(): void {

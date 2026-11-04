@@ -89,7 +89,8 @@ enum PickyHUDDockRailLayoutPolicy {
         metrics: PickyHUDDockMetrics,
         fontScale: CGFloat = PickyAppFontScaleStore.staticCGScale,
         hasAlarm: Bool = false,
-        hasMail: Bool = false
+        hasMail: Bool = false,
+        hasMeeting: Bool = false
     ) -> CGFloat {
         let list = listLength(
             projection: projection,
@@ -104,7 +105,8 @@ enum PickyHUDDockRailLayoutPolicy {
             hasDockAddUtility: !projection.items.isEmpty,
             fontScale: fontScale,
             hasAlarm: hasAlarm,
-            hasMail: hasMail
+            hasMail: hasMail,
+            hasMeeting: hasMeeting
         )
     }
 
@@ -123,18 +125,21 @@ enum PickyHUDDockRailLayoutPolicy {
     /// An empty dock moves its `+` into the list, leaving only archive here.
     /// A ringing or missed alarm is chrome too: it sits before the list and
     /// never scrolls away with it, and neither does the arrival notice of the
-    /// mailbox, which sits under the alarm.
+    /// mailbox, which sits under the alarm. A meeting row (recording, summarizing,
+    /// or ready) is chrome as well, under the mailbox.
     static func fixedChromeLength(
         dockSide: PickyHUDDockSide,
         metrics: PickyHUDDockMetrics,
         hasDockAddUtility: Bool,
         fontScale: CGFloat = PickyAppFontScaleStore.staticCGScale,
         hasAlarm: Bool = false,
-        hasMail: Bool = false
+        hasMail: Bool = false,
+        hasMeeting: Bool = false
     ) -> CGFloat {
         let alarm = hasAlarm ? PickyHUDDockAlarmLayout.length(dockSide: dockSide, metrics: metrics, fontScale: fontScale) : 0
         let mail = hasMail ? PickyHUDDockMailLayout.length(dockSide: dockSide, metrics: metrics, fontScale: fontScale) : 0
-        return alarm + mail + chromeLength(dockSide: dockSide, metrics: metrics, hasDockAddUtility: hasDockAddUtility, fontScale: fontScale)
+        let meeting = hasMeeting ? PickyHUDDockMeetingLayout.length(dockSide: dockSide, metrics: metrics, fontScale: fontScale) : 0
+        return alarm + mail + meeting + chromeLength(dockSide: dockSide, metrics: metrics, hasDockAddUtility: hasDockAddUtility, fontScale: fontScale)
     }
 
     private static func chromeLength(

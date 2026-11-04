@@ -47,6 +47,62 @@ enum PickyRecentPickleFolderPickerPurpose {
     }
 }
 
+/// The meeting entry under "New Group…". Given only while meeting recording is wired up, so the menu is unchanged without it.
+/// Idle, it starts a recording; while one runs, the same place opens the recording's card, because only one meeting records
+/// at a time.
+struct PickyNewMenuMeetingEntry {
+    enum State: Equatable {
+        case idle
+        case recording(elapsed: TimeInterval)
+    }
+
+    let state: State
+    let onStart: () -> Void
+    let onOpenRecording: () -> Void
+
+    init(state: State, onStart: @escaping () -> Void = {}, onOpenRecording: @escaping () -> Void = {}) {
+        self.state = state
+        self.onStart = onStart
+        self.onOpenRecording = onOpenRecording
+    }
+}
+
+enum PickyNewMenuMeetingEntryPolicy {
+    struct Row: Equatable {
+        let title: PickyMeetingCopy
+        let symbol: String
+        /// "23:41" while recording.
+        let elapsed: String?
+        var isRecording: Bool { elapsed != nil }
+    }
+
+    static func row(for state: PickyNewMenuMeetingEntry.State) -> Row {
+        switch state {
+        case .idle:
+            Row(title: PickyMeetingCopy("dock.newMenu.meeting.start"), symbol: "mic", elapsed: nil)
+        case .recording(let elapsed):
+            Row(title: PickyMeetingCopy("dock.newMenu.meeting.open"), symbol: "mic.fill", elapsed: PickyMeetingTimeFormat.elapsed(elapsed))
+        }
+    }
+
+    /// The menu offers a meeting only where it starts a new thing: not when it continues a Pickle in another folder.
+    static func isOffered(_ entry: PickyNewMenuMeetingEntry?, purpose: PickyRecentPickleFolderPickerPurpose) -> Bool {
+        entry != nil && purpose == .newPickle
+    }
+}
+
+private struct PickyNewMenuMeetingEntryKey: EnvironmentKey {
+    static let defaultValue: PickyNewMenuMeetingEntry? = nil
+}
+
+extension EnvironmentValues {
+    /// The meeting entry of the dock's New menu, or nil. Set by the meeting integration.
+    var pickyNewMenuMeetingEntry: PickyNewMenuMeetingEntry? {
+        get { self[PickyNewMenuMeetingEntryKey.self] }
+        set { self[PickyNewMenuMeetingEntryKey.self] = newValue }
+    }
+}
+
 struct PickyRecentPickleFolderPolicy {
     static func visibleCwds(_ cwds: [String], exists: (String) -> Bool) -> [String] {
         visibleRecentCwds(cwds, pinned: [], exists: exists)
@@ -100,31 +156,43 @@ extension View {
         onCreateGroup: ((_ name: String, _ memberIDs: [String]) -> Void)? = nil,
         purpose: PickyRecentPickleFolderPickerPurpose = .newPickle
     ) -> some View {
-        pickyInstantPopover(isPresented: isPresented, arrowEdge: arrowEdge) {
-            let _ = PickyPerf.event("new_pickle_content_build")
-            PickyRecentPickleFolderPickerView(
-                isPresented: isPresented,
-                pinnedPickleCwds: pinnedPickleCwds,
-                recentPickleCwds: recentPickleCwds,
-                frequentPickleCwds: frequentPickleCwds,
-                onCreatePickleInRecentFolder: onCreatePickleInRecentFolder,
-                onChooseFolder: onChooseFolder,
-                onRemoveRecentPickleFolder: onRemoveRecentPickleFolder,
-                onForgetFrequentPickleFolder: onForgetFrequentPickleFolder,
-                onPinPickleFolder: onPinPickleFolder,
-                onUnpinPickleFolder: onUnpinPickleFolder,
-                onReorderPinnedPickleFolders: onReorderPinnedPickleFolders,
-                availableSessionsForGroupCreation: availableSessionsForGroupCreation,
-                suggestedGroupColor: suggestedGroupColor,
-                onCreateGroup: onCreateGroup,
-                purpose: purpose
-            )
-            .onAppear {
-                PickyPerf.event("new_pickle_content_appear")
-                onPresentationAcknowledged()
+        // The popover's content does not inherit the environment, so the meeting entry is read here and handed over.
+        PickyNewMenuMeetingEntryReader { meetingEntry in
+            pickyInstantPopover(isPresented: isPresented, arrowEdge: arrowEdge) {
+                let _ = PickyPerf.event("new_pickle_content_build")
+                PickyRecentPickleFolderPickerView(
+                    isPresented: isPresented,
+                    pinnedPickleCwds: pinnedPickleCwds,
+                    recentPickleCwds: recentPickleCwds,
+                    frequentPickleCwds: frequentPickleCwds,
+                    onCreatePickleInRecentFolder: onCreatePickleInRecentFolder,
+                    onChooseFolder: onChooseFolder,
+                    onRemoveRecentPickleFolder: onRemoveRecentPickleFolder,
+                    onForgetFrequentPickleFolder: onForgetFrequentPickleFolder,
+                    onPinPickleFolder: onPinPickleFolder,
+                    onUnpinPickleFolder: onUnpinPickleFolder,
+                    onReorderPinnedPickleFolders: onReorderPinnedPickleFolders,
+                    availableSessionsForGroupCreation: availableSessionsForGroupCreation,
+                    suggestedGroupColor: suggestedGroupColor,
+                    onCreateGroup: onCreateGroup,
+                    purpose: purpose,
+                    meetingEntry: meetingEntry
+                )
+                .onAppear {
+                    PickyPerf.event("new_pickle_content_appear")
+                    onPresentationAcknowledged()
+                }
             }
         }
     }
+}
+
+/// Hands the environment's meeting entry to a view built from it.
+private struct PickyNewMenuMeetingEntryReader<Content: View>: View {
+    @Environment(\.pickyNewMenuMeetingEntry) private var entry
+    @ViewBuilder let content: (PickyNewMenuMeetingEntry?) -> Content
+
+    var body: some View { content(entry) }
 }
 
 struct PickyRecentPickleFolderPickerView: View {
@@ -143,6 +211,7 @@ struct PickyRecentPickleFolderPickerView: View {
     let suggestedGroupColor: PickyDockGroupColor
     let onCreateGroup: ((_ name: String, _ memberIDs: [String]) -> Void)?
     var purpose: PickyRecentPickleFolderPickerPurpose = .newPickle
+    var meetingEntry: PickyNewMenuMeetingEntry?
 
     /// Popover mode. Default flow shows the folder picker; tapping
     /// "New Group" swaps the same popover to the creator dialog so the
@@ -209,9 +278,37 @@ struct PickyRecentPickleFolderPickerView: View {
                 .padding(.vertical, 2)
                 .accessibilityHint(L10n.t("dock.recentFolders.newGroup.hint"))
             }
+            if PickyNewMenuMeetingEntryPolicy.isOffered(meetingEntry, purpose: purpose), let meetingEntry {
+                meetingEntryButton(meetingEntry)
+            }
         }
         .padding(14)
         .frame(width: 286)
+    }
+
+    private func meetingEntryButton(_ entry: PickyNewMenuMeetingEntry) -> some View {
+        let row = PickyNewMenuMeetingEntryPolicy.row(for: entry.state)
+        return Button {
+            PickyRecentPickleFolderPickerSelection.perform(
+                action: row.isRecording ? entry.onOpenRecording : entry.onStart,
+                dismiss: { isPresented = false }
+            )
+        } label: {
+            HStack(spacing: 6) {
+                // Idle, the icon takes the borderless button's own tint like the other entries; recording it is red.
+                Image(systemName: row.symbol)
+                    .foregroundStyle(row.isRecording ? AnyShapeStyle(DS.Colors.destructive) : AnyShapeStyle(.tint))
+                Text(row.title.text)
+                if let elapsed = row.elapsed {
+                    Text(elapsed).monospacedDigit().foregroundStyle(DS.Colors.destructiveText)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 28)
+        }
+        .buttonStyle(.borderless)
+        .padding(.vertical, 2)
+        .accessibilityLabel(row.elapsed.map { "\(row.title.text), \($0)" } ?? row.title.text)
+        .accessibilityHint(L10n.t(row.isRecording ? "dock.newMenu.meeting.open.hint" : "dock.newMenu.meeting.start.hint"))
     }
 
     /// The detail sits under the title: it says what choosing a folder does, which reads as a sentence.
@@ -272,7 +369,7 @@ struct PickyRecentPickleFolderPickerView: View {
 
                 if !pinnedPickleCwds.isEmpty, !frequentPickleCwds.isEmpty {
                     Divider()
-                        .padding(.vertical, 2)
+                        .padding(.vertical, 2) // design-token-exception: same 2pt as the New Group button above
                 }
 
                 if !frequentPickleCwds.isEmpty {

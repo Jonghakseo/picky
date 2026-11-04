@@ -1,0 +1,255 @@
+//
+//  PickyMeetingHUDRenderGalleryTests.swift
+//  PickyTests
+//
+//  Offscreen renders of the meeting HUD pieces: the dock row in every phase and size, the production rail with
+//  the row in both orientations, the meeting card in each phase, the handoff sheet, and the New menu with its meeting
+//  entry. Writes PNGs only when `PICKY_MEETING_HUD_GALLERY_OUTPUT` names an output directory, e.g. by
+//  `TEST_RUNNER_PICKY_MEETING_HUD_GALLERY_OUTPUT=/private/tmp/meeting-hud xcodebuild test -only-testing:...`.
+//  (The other galleries read a request file under the repository; a test host without access to ~/Documents
+//  blocks on that read, so this one takes the directory from the environment instead.)
+//
+
+import AppKit
+import SwiftUI
+import Testing
+@testable import Picky
+
+@MainActor
+@Suite(.serialized)
+struct PickyMeetingHUDRenderGalleryTests {
+    private struct Scene {
+        let id: String
+        let content: () -> AnyView
+    }
+
+    @Test func writesMeetingHUDGalleryWhenOutputDirectoryIsRequested() throws {
+        guard let rawOutput = ProcessInfo.processInfo.environment["PICKY_MEETING_HUD_GALLERY_OUTPUT"], !rawOutput.isEmpty else { return }
+        let output = URL(fileURLWithPath: rawOutput, isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        try LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+            for scene in scenes() {
+                for dark in [true, false] {
+                    let base = scene.content().environment(\.pickyAppFontScale, 1)
+                    let fit = NSHostingView(rootView: base.environment(\.colorScheme, dark ? .dark : .light)).fittingSize
+                    let canvas = CGSize(width: ceil(fit.width) + 40, height: ceil(fit.height) + 40)
+                    let view = base.padding(20).frame(width: canvas.width, height: canvas.height, alignment: .topLeading)
+                        .background(dark ? Color(hex: "#0E1013") : Color(hex: "#E9ECF2"))
+                        .environment(\.locale, Locale(identifier: "ko"))
+                        .environment(\.colorScheme, dark ? .dark : .light)
+                        .transaction { $0.animation = nil; $0.disablesAnimations = true }
+                    let bitmap = try #require(PickyRenderGalleryRasterizer.rasterize(
+                        view, logicalSize: canvas, scale: 2, appearance: dark ? .darkAqua : .aqua))
+                    let png = try #require(bitmap.representation(using: .png, properties: [:]))
+                    try png.write(to: output.appendingPathComponent("\(scene.id)-\(dark ? "dark" : "light").png"), options: .atomic)
+                    #expect(NSImage(data: png) != nil)
+                }
+            }
+        }
+    }
+
+    // MARK: Fixtures
+
+    private static let title = "11월 가격 정책 회의"
+    private static let start = Date(timeIntervalSince1970: 1_777_777_200)
+
+    private func dockPresentation(_ phase: PickyHUDDockMeetingPhase, title: String = PickyMeetingHUDRenderGalleryTests.title) -> PickyHUDDockMeetingPresentation {
+        PickyHUDDockMeetingPresentation(meetingID: "m1", title: title, phase: phase)
+    }
+
+    private static let dockPhases: [(String, PickyHUDDockMeetingPhase)] = [
+        ("recording", .recording(elapsed: 23 * 60 + 41, lastWords: "가격표에는 20% 기준으로 넣어 주세요")),
+        ("listening", .recording(elapsed: 12, lastWords: nil)),
+        ("paused", .paused(elapsed: 23 * 60 + 41)),
+        ("stalled", .stalled(elapsed: 23 * 60 + 41)),
+        ("silent", .silent(elapsed: 23 * 60 + 41)),
+        ("handover", .handover(nextTitle: "디자인 리뷰", startsAt: Date(timeIntervalSince1970: 1_777_780_800))),
+        ("summarizing", .summarizing),
+        ("waiting", .waitingApp),
+        ("groq", .groqWait(resumeAt: Date(timeIntervalSince1970: 1_777_784_400))),
+        ("ready", .ready(actionCount: 4)),
+    ]
+
+    private func dockStrip(metrics: PickyHUDDockMetrics, hover: Bool) -> some View {
+        VStack(spacing: 4) {
+            ForEach(Array(Self.dockPhases.enumerated()), id: \.offset) { _, entry in
+                PickyHUDDockMeetingRow(presentation: dockPresentation(entry.1), metrics: metrics)
+                    .environment(\.pickyDockMeetingRowRenderHover, hover)
+            }
+        }
+        .environment(\.pickyDockCompactLayout, PickyHUDDockCompactLayout(isExpanded: true, iconOnLeadingEdge: false))
+        .padding(6)
+        .frame(width: metrics.listWidth + 12)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(DS.Colors.surface1))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(DS.Colors.borderSubtle, lineWidth: 1))
+    }
+
+    private func live(health: PickyMeetingLiveHealth = .listening, paused: Bool = false, consent: Bool = true) -> PickyMeetingCardPhase {
+        let lines: [(String, PickyMeetingSpeaker, String, Bool, String?)] = [
+            ("1", .them, "가격표는 언제쯤 받아 볼 수 있을까요?", true, nil),
+            ("2", .me, "가격표는 제가 오늘 오후까지 메일로 보내드릴게요.", true, "마야 님에게 가격표 메일"),
+            ("3", .them, "좋아요. 연간 요금 할인은 어떻게 가져가실 건가요?", true, nil),
+            ("4", .me, "20%로 생각하고 있는데 재무팀 확인이 남아 있어요.", true, nil),
+            ("5", .them, "그럼 가격표에는 20% 기준으로 넣어 주세요.", false, nil),
+        ]
+        return .live(PickyMeetingCardLive(
+            lines: lines.map { PickyMeetingLiveLine(id: $0.0, speaker: $0.1, text: $0.2, isFinal: $0.3, actionCandidate: $0.4) },
+            isPaused: paused, health: health, showsConsentNotice: consent))
+    }
+
+    private func card(_ phase: PickyMeetingCardPhase) -> PickyMeetingCardView {
+        var callbacks = PickyMeetingCardCallbacks()
+        callbacks.onSubmitMemo = { _ in }
+        callbacks.onAsk = { _ in }
+        return PickyMeetingCardView(
+            presentation: PickyMeetingCardPresentation(
+                meetingID: "m1", title: Self.title, startedAt: Self.start, endedAt: Self.start.addingTimeInterval(42 * 60),
+                attendees: ["마야", "하르샤"], elapsed: 23 * 60 + 41, phase: phase),
+            callbacks: callbacks)
+    }
+
+    private static let actions: [PickyMeetingActionRow] = [
+        PickyMeetingActionRow(number: 1, title: "마야 님에게 가격표 메일 보내기", kind: .draft, state: .open, evidenceMs: 252_000, quote: "가격표는 제가 오늘 오후까지 메일로 보내드릴게요"),
+        PickyMeetingActionRow(number: 2, title: "결제 실패 로그에서 환불 건 추리기", kind: .pickle, state: .open, evidenceMs: 1_060_000, quote: "지난주 환불 몇 건이었는지 먼저 봐야 할 것 같아요"),
+        PickyMeetingActionRow(number: 3, title: "대량 내보내기 PRD를 Notion에 정리", kind: .pickle, state: .open, evidenceMs: 1_865_000, quote: "PRD는 다음 주 화요일까지 노션에 올릴게요"),
+        PickyMeetingActionRow(number: 4, title: "연간 요금 할인율, 재무팀과 확인", kind: .mine, state: .open, evidenceMs: 2_302_000, quote: "할인율은 재무팀이랑 한 번 더 얘기해 볼게요"),
+    ]
+
+    private static let edgeActions: [PickyMeetingActionRow] = [
+        PickyMeetingActionRow(number: 2, title: "결제 실패 로그에서 환불 건 추리기", kind: .pickle, state: .handing, evidenceMs: 1_060_000, quote: "지난주 환불 몇 건이었는지"),
+        PickyMeetingActionRow(number: 3, title: "대량 내보내기 PRD를 Notion에 정리", kind: .pickle, state: .failed(reason: "피클을 만들지 못했어요 · ~/work/billing 폴더가 없어요"), evidenceMs: 1_865_000, quote: "PRD는 다음 주 화요일까지"),
+        PickyMeetingActionRow(number: 5, title: "경쟁사 요금 페이지 캡처 모으기", kind: .pickle, state: .pickleDeleted, evidenceMs: 1_330_000, quote: "다른 데 요금 페이지도 같이 보면 좋겠어요"),
+        PickyMeetingActionRow(number: 6, title: "환불 정책 문서 갱신", kind: .pickle, state: .running(pickleTitle: "환불 정책"), evidenceMs: 400_000, quote: nil),
+        PickyMeetingActionRow(number: 7, title: "PRD 정리", kind: .pickle, state: .done(pickleTitle: "PRD 정리"), evidenceMs: nil, quote: nil),
+    ]
+
+    private static let summary = """
+    연간 요금제 할인 폭과 출시 일정을 정했어요. 온보딩은 B안으로 가고, 가격표는 오늘 마야 님에게 보내요.
+
+    **정한 것**
+    - 온보딩 화면은 B안으로 확정
+    - 연간 요금 할인은 20%로 두고, 재무팀 확인 뒤 최종 결정
+    """
+
+    private func handoff(grouped: Bool) -> PickyMeetingHandoffSheet {
+        PickyMeetingHandoffSheet(
+            presentation: PickyMeetingHandoffPresentation(
+                drafts: [PickyMeetingHandoffItem(number: 1, title: "마야 님에게 가격표 메일 보내기")],
+                pickles: [PickyMeetingHandoffItem(number: 2, title: "환불 건 추리기"), PickyMeetingHandoffItem(number: 3, title: "PRD 정리")],
+                suggestedMode: grouped ? .group : .each,
+                pinnedFolders: ["/Users/me/work/picky"], recentFolders: ["/Users/me/work/billing"],
+                initialFolder: "/Users/me/work/billing"),
+            onConfirm: { _ in }, onCancel: {})
+    }
+
+    private func newMenu(_ entry: PickyNewMenuMeetingEntry?) -> some View {
+        PickyRecentPickleFolderPickerView(
+            isPresented: .constant(true), pinnedPickleCwds: ["/Users/me/work/picky"],
+            recentPickleCwds: ["/Users/me/work/billing", "/Users/me/work/landing"],
+            onCreatePickleInRecentFolder: { _ in }, onChooseFolder: {}, onRemoveRecentPickleFolder: { _ in },
+            onPinPickleFolder: { _ in }, onUnpinPickleFolder: { _ in }, onReorderPinnedPickleFolders: { _ in },
+            availableSessionsForGroupCreation: [], suggestedGroupColor: .blue, onCreateGroup: { _, _ in },
+            meetingEntry: entry)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DS.Colors.surface1))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(DS.Colors.borderSubtle, lineWidth: 1))
+    }
+
+    // MARK: Rail
+
+    private final class EmptyArchive: PickySessionArchiveMembership, PickySessionArchiveCommands {
+        var archivedSessionIDs: [String] { [] }
+        func existingSessionStore(sessionID: String) -> PickySessionStore? { nil }
+        func unarchive(sessionID: String) {}
+        func deleteArchivedSession(sessionID: String) {}
+        func deleteArchivedSession(sessionID: String, onFailure: @escaping @MainActor (Error) -> Void) {}
+        func deleteAllArchivedSessions() {}
+        func deleteAllArchivedSessions(onFailure: @escaping @MainActor (Error) -> Void) {}
+        func stopArchivedAsyncWork(sessionID: String) async throws {}
+    }
+
+    private func session(_ id: String, _ title: String, _ status: PickySessionStatus) -> PickyHUDDockSession {
+        PickyHUDDockSession(session: PickySessionCard.fromAgentSession(PickyAgentSession(
+            id: id, title: title, status: status, cwd: "/fixture", createdAt: Date(timeIntervalSince1970: 1_777_777_777),
+            updatedAt: Date(timeIntervalSince1970: 1_777_777_777), lastSummary: "Fixture", logs: [], tools: [], artifacts: [], changedFiles: [])))
+    }
+
+    private func rail(side: PickyHUDDockSide, preset: PickyHUDDockSizePreset, phase: PickyHUDDockMeetingPhase, hover: Bool) -> some View {
+        let sessions = [session("a", "Sentry 에러 정리", .running), session("b", "PR 4448 리뷰", .waiting_for_input)]
+        let layout = PickyDockLayout(entries: sessions.map { .session(id: $0.id) })
+        let projection = PickyDockProjector.project(layout: layout, visibleSessionIDs: sessions.map(\.id))
+        let expansion = PickyHUDDockExpansionController()
+        expansion.update(pointerInside: false, heldOpen: true)
+        let archive = EmptyArchive()
+        return PickyHUDDockRailView(
+            sessions: sessions, baseProjection: projection, layout: layout,
+            activeSessionID: nil, openedSessionID: nil, screenContextTargetSessionID: nil, screenContextTargetSticky: false,
+            dockSide: side, isCommandShortcutHintVisible: false, pendingDoneFlashSessionIDs: [], unreadSessionIDs: [],
+            metrics: PickyHUDDockMetrics(preset: preset), availableRailLength: 800,
+            onOpenSession: { _ in }, onToggleScreenContextTarget: { _ in }, onToggleStickyScreenContextTarget: { _ in },
+            onCompactSession: { _ in }, onArchiveSession: { _ in }, onStopSession: { _ in }, onCreatePickle: { _ in },
+            pinnedPickleCwds: [], recentPickleCwds: [], onCreatePickleInRecentFolder: { _, _ in },
+            onRemoveRecentPickleFolder: { _ in }, onPinPickleFolder: { _ in }, onUnpinPickleFolder: { _ in },
+            onReorderPinnedPickleFolders: { _ in }, onCreateDockGroup: { _, _ in "g" }, onRenameDockGroup: { _, _ in },
+            onSetDockGroupColor: { _, _ in }, onSetDockGroupCollapsed: { _, _ in }, onRemoveDockGroup: { _, _ in },
+            onMoveSessionInDock: { _, _ in }, onMoveDockGroup: { _, _ in }, onDockHoverChanged: { _ in },
+            onAddSlotExpandedChanged: { _ in }, onDoneFlashConsumed: { _ in }, onDockHandleDragChanged: { _ in },
+            onDockHandleDragEnded: {}, onDockHandleDoubleClick: {},
+            archiveAccess: PickyHUDArchivedSessionAccess(membership: archive, commands: archive),
+            expansion: expansion
+        )
+        .environment(\.pickyDockMeeting, dockPresentation(phase))
+        .environment(\.pickyDockMeetingRowRenderHover, hover)
+    }
+
+    private func scenes() -> [Scene] {
+        var scenes: [Scene] = []
+        for preset in PickyHUDDockSizePreset.allCases {
+            let metrics = PickyHUDDockMetrics(preset: preset)
+            scenes.append(Scene(id: "dock-rows-\(preset.rawValue)") {
+                AnyView(HStack(alignment: .top, spacing: 24) {
+                    dockStrip(metrics: metrics, hover: false)
+                    dockStrip(metrics: metrics, hover: true)
+                })
+            })
+        }
+        scenes.append(Scene(id: "rail-vertical-large") {
+            AnyView(HStack(alignment: .top, spacing: 24) {
+                rail(side: .right, preset: .large, phase: .recording(elapsed: 1421, lastWords: "가격표에는 20% 기준으로 넣어 주세요"), hover: false)
+                rail(side: .right, preset: .large, phase: .stalled(elapsed: 1421), hover: true)
+            })
+        })
+        scenes.append(Scene(id: "rail-vertical-small") {
+            AnyView(rail(side: .right, preset: .small, phase: .recording(elapsed: 1421, lastWords: "가격표에는 20% 기준으로"), hover: false))
+        })
+        scenes.append(Scene(id: "rail-horizontal-large") {
+            AnyView(rail(side: .bottom, preset: .large, phase: .recording(elapsed: 1421, lastWords: "가격표에는 20% 기준으로"), hover: false))
+        })
+        scenes.append(Scene(id: "card-live") { AnyView(card(live())) })
+        scenes.append(Scene(id: "card-live-warning") { AnyView(card(live(health: .stalled, paused: false, consent: false))) })
+        scenes.append(Scene(id: "card-live-unavailable") { AnyView(card(.liveUnavailable(isPaused: false, health: .listening))) })
+        scenes.append(Scene(id: "card-summarizing") {
+            AnyView(card(.summarizing(PickyMeetingSummarizingProgress(savedMinutes: 42, savedBytes: 33_000_000, transcriber: .groq, stage: .transcribing))))
+        })
+        scenes.append(Scene(id: "card-groq-wait") {
+            AnyView(card(.groqBudgetWait(PickyMeetingGroqWaitProgress(
+                savedMinutes: 88, savedBytes: 70_000_000, doneMinutes: 80, remainingMinutes: 8, resumeAt: Date(timeIntervalSince1970: 1_777_784_400)))))
+        })
+        scenes.append(Scene(id: "card-done") {
+            AnyView(card(.done(PickyMeetingCardDone(summaryMarkdown: Self.summary, actions: Self.actions, postedToInbox: true))))
+        })
+        scenes.append(Scene(id: "card-done-edges") {
+            AnyView(card(.done(PickyMeetingCardDone(summaryMarkdown: Self.summary, actions: Self.edgeActions, postedToInbox: true))))
+        })
+        scenes.append(Scene(id: "handoff") {
+            AnyView(HStack(alignment: .top, spacing: 24) { handoff(grouped: false); handoff(grouped: true) })
+        })
+        scenes.append(Scene(id: "new-menu") {
+            AnyView(HStack(alignment: .top, spacing: 24) {
+                newMenu(nil)
+                newMenu(PickyNewMenuMeetingEntry(state: .idle))
+                newMenu(PickyNewMenuMeetingEntry(state: .recording(elapsed: 23 * 60 + 41)))
+            })
+        })
+        return scenes
+    }
+}

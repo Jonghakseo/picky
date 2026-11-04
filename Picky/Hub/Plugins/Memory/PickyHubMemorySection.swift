@@ -578,7 +578,7 @@ struct PickyHubMemoryEditorDialog: View {
             }
         }
         .padding(PickyHubTheme.Spacing.cardInset)
-        .onAppear { focusedField = original == nil ? .title : .content }
+        .pickyHubModalInitialFocus($focusedField, original == nil ? .title : .content)
     }
 
     /// `nil` is every project; otherwise one project ID.

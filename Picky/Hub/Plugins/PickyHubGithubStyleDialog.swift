@@ -175,7 +175,7 @@ struct PickyHubGithubStyleDialog: View {
             footer.padding(.top, PickyHubTheme.Spacing.field)
         }
         .padding(PickyHubTheme.Spacing.cardInset)
-        .onAppear { focus = styleID == nil ? .name : .instruction }
+        .pickyHubModalInitialFocus($focus, styleID == nil ? .name : .instruction)
         .onChange(of: name) { _, _ in refreshGate() }
         .onChange(of: instruction) { _, _ in refreshGate() }
         .onChange(of: makeDefault) { _, _ in refreshGate() }

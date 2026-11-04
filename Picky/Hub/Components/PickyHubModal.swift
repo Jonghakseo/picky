@@ -30,6 +30,10 @@ final class PickyHubModalHost: ObservableObject {
     /// Logical ownership clears immediately; SwiftUI observes the render phase.
     private(set) var presentation: Presentation?
     @Published private(set) var renderedPresentation: Presentation?
+    /// The rendered presentation whose insertion transition has finished.
+    /// macOS 26 drops a focus request made while the dialog is still being
+    /// inserted, so dialog controls request focus again once this matches.
+    @Published private(set) var settledPresentationID: UUID?
     /// The hub window; key events from other Picky windows are left alone.
     weak var window: NSWindow?
     private var escapeMonitor: Any?
@@ -61,7 +65,14 @@ final class PickyHubModalHost: ObservableObject {
             onDismiss: onDismiss
         )
         presentation = next
-        renderedPresentation = next
+        // The overlay supplies the insertion animation, including Reduce Motion;
+        // the completion waits for it like the removal path below.
+        withAnimation(nil, completionCriteria: .logicallyComplete) {
+            renderedPresentation = next
+        } completion: { [weak self] in
+            guard let self, self.renderedPresentation?.id == next.id else { return }
+            self.settledPresentationID = next.id
+        }
         installEscapeMonitor()
         return next.id
     }
@@ -153,6 +164,7 @@ struct PickyHubModalOverlay<Content: View>: View {
                     presentation.content
                     ScrollView { presentation.content }
                 }
+                    .environment(\.pickyHubModalIsSettled, host.settledPresentationID == presentation.id)
                     .frame(maxWidth: presentation.width)
                     .background(
                         RoundedRectangle(cornerRadius: PickyHubTheme.Radius.modal, style: .continuous)
@@ -179,6 +191,38 @@ struct PickyHubModalOverlay<Content: View>: View {
             }
         }
         .animation(reduceMotion ? nil : PickyHubTheme.Motion.modal, value: host.renderedPresentation?.id)
+    }
+}
+
+extension EnvironmentValues {
+    /// True once the enclosing Hub modal finished its insertion transition.
+    @Entry var pickyHubModalIsSettled = false
+}
+
+extension View {
+    /// Requests initial focus when a Hub dialog control appears, and again when
+    /// its modal settles: macOS 26 ignores the first request during insertion.
+    func pickyHubModalInitialFocus(_ focus: FocusState<Bool>.Binding) -> some View {
+        modifier(PickyHubModalInitialFocus(focus: focus, value: true))
+    }
+
+    /// Same for a field enum: focuses `value` on appear and once the modal settles.
+    func pickyHubModalInitialFocus<Value: Hashable>(_ focus: FocusState<Value?>.Binding, _ value: Value) -> some View {
+        modifier(PickyHubModalInitialFocus<Value?>(focus: focus, value: value))
+    }
+}
+
+private struct PickyHubModalInitialFocus<Value: Hashable>: ViewModifier {
+    var focus: FocusState<Value>.Binding
+    let value: Value
+    @Environment(\.pickyHubModalIsSettled) private var isSettled
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { focus.wrappedValue = value }
+            .onChange(of: isSettled) { _, settled in
+                if settled { focus.wrappedValue = value }
+            }
     }
 }
 
@@ -231,7 +275,7 @@ struct PickyHubModalCloseButton: View {
         .onHover { isHovering = $0 }
         .help(Text("common.close"))
         .accessibilityLabel(Text("common.close"))
-        .onAppear { isFocused = true }
+        .pickyHubModalInitialFocus($isFocused)
     }
 }
 
@@ -268,6 +312,6 @@ struct PickyHubConfirmDialog: View {
             .padding(.top, PickyHubTheme.Spacing.field)
         }
         .padding(PickyHubTheme.Spacing.cardInset)
-        .onAppear { cancelFocused = true }
+        .pickyHubModalInitialFocus($cancelFocused)
     }
 }

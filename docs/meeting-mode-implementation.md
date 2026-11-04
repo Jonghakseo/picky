@@ -1,6 +1,8 @@
 # 회의 기록 모드 1단계 구현 계획
 
 - 작성일: 2026-11-04 (KST)
+- 상태: 1단계 구현 완료, 앱 실행 확인 전. 리뷰에서 더한 것: `meetingTranscriptionCancelled`(지우거나 다시 전사하면 앱이 진행 중 전사를 멈춤), Host 재시작 때 `handing` 할 일 되돌리기, 맡길 때 Pickle마다 바로 연결, 가져오기의 해시·복사를 직렬 처리 밖으로, 원격 연결의 워커 등록 거절.
+- 남은 일: 폰에서 시작된 메인 턴이 CLI로 녹음을 시작하는 경우는 Host가 구분하지 못한다(데몬의 `cliIdentity`에 원격 여부가 필요). 회의 카드의 메모·질문 입력, 전사 재생 막대, 가져오기 확인 창, 일정 연결 화면, "남은 부분만 Apple로"는 아직 없다.
 - 기획: [meeting-mode-plan.md](./meeting-mode-plan.md) (결정, 유저플로우 4절, 저장 5절, TLA+ 규칙 4.7, 1단계 범위 6절)
 - 계약 코드: `agentd/src/domain/meeting.ts`(데이터), `agentd/src/host/meeting-protocol.ts`(Host 명령과 이벤트). 이 둘은 작업 단위가 함께 쓰는 정본이고, 바꿔야 하면 메인 에이전트에게 요청한다.
 

@@ -27,23 +27,50 @@ final class PickyMeetingPlayback: ObservableObject {
 
     private var players: [AVAudioPlayer] = []
     private var loadedPaths: [String] = []
+    private var loading: Task<Void, Never>?
+    private var arePlayersPrepared = false
     private var ticker: Timer?
     private var startedAt = Date.distantPast
 
-    /// Opens the files, once: asking again for the same files keeps the position. A file that cannot be opened (deleted, damaged)
-    /// is left out; when none opens the player stays unready and the page hides it.
+    /// The players a background open produced, handed to the main actor once. Nothing else touches them in between.
+    private struct OpenedAudio: @unchecked Sendable {
+        let players: [AVAudioPlayer]
+        let durationMs: Int
+    }
+
+    /// Opens the files, once: asking again for the same files keeps the position. The files open off the main actor (a long
+    /// recording takes a moment to read), so `isReady` turns true a little later. A file that cannot be opened (deleted,
+    /// damaged) is left out; when none opens the player stays unready and the page hides it.
     func load(paths: [String]) {
         guard paths != loadedPaths else { return }
         stop()
+        loading?.cancel()
         loadedPaths = paths
-        players = paths.compactMap { path in
-            guard FileManager.default.fileExists(atPath: path), let player = try? AVAudioPlayer(contentsOf: URL(fileURLWithPath: path)) else { return nil }
-            player.prepareToPlay()
-            return player
-        }
-        durationMs = Int((players.map(\.duration).max() ?? 0) * 1_000)
+        players = []
+        arePlayersPrepared = false
+        durationMs = 0
         positionMs = 0
-        isReady = !players.isEmpty && durationMs > 0
+        isReady = false
+        loading = Task { [weak self] in
+            let opened = await Task.detached(priority: .userInitiated) { Self.open(paths) }.value
+            guard let self, !Task.isCancelled, self.loadedPaths == paths else { return }
+            self.players = opened.players
+            self.durationMs = opened.durationMs
+            self.isReady = !opened.players.isEmpty && opened.durationMs > 0
+        }
+    }
+
+    /// Returns once the files of the last `load` are open or found unreadable.
+    func finishLoading() async {
+        await loading?.value
+    }
+
+    nonisolated private static func open(_ paths: [String]) -> OpenedAudio {
+        let players = paths.compactMap { path -> AVAudioPlayer? in
+            guard FileManager.default.fileExists(atPath: path) else { return nil }
+            return try? AVAudioPlayer(contentsOf: URL(fileURLWithPath: path))
+        }
+        return OpenedAudio(players: players, durationMs: Int((players.map(\.duration).max() ?? 0) * 1_000))
     }
 
     func togglePlay() {
@@ -54,6 +81,10 @@ final class PickyMeetingPlayback: ObservableObject {
         guard isReady, !isPlaying else { return }
         // Playing from the end starts over.
         if positionMs >= durationMs - 50 { setPosition(0) }
+        if !arePlayersPrepared {
+            players.forEach { $0.prepareToPlay() }
+            arePlayersPrepared = true
+        }
         startTogether()
         isPlaying = true
         startTicker()

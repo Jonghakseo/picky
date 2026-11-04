@@ -1,0 +1,253 @@
+import { z } from "zod";
+import { CommandBaseSchema, EventBaseSchema, isoTimestamp, PickyCliCallerContextSchema } from "../protocol-base.js";
+import {
+  MeetingActionKindSchema,
+  MeetingActionSchema,
+  MeetingAttendeeSchema,
+  MeetingAudioFileSchema,
+  MeetingDetailSchema,
+  MeetingEventSchema,
+  MeetingIdSchema,
+  MeetingSearchHitSchema,
+  MeetingSegmentSchema,
+  MeetingSettingsSchema,
+  MeetingSummarySchema,
+  MeetingTranscriberSchema,
+} from "../domain/meeting.js";
+
+/**
+ * The meeting messages of the Host's session endpoint (docs/meeting-mode-implementation.md). The Host answers them itself and never
+ * forwards them. Buttons and `picky meeting-*` send the same commands (plan 4.6), so every user-facing change has one path.
+ *
+ * Any client may send the user commands; each is answered with `meetingCommandResult` and then the `ack`. A client that names
+ * `meetings` in `registerAppCapabilities` also gets `meetingsSnapshot` when it registers and after every change. The desktop app also
+ * names `meetingWorker`: the Host sends it the capture and transcription work (`meetingCaptureRequested`,
+ * `meetingTranscriptionRequested`, `meetingRecoveryRequested`), and it answers with the worker commands. At most one client is the
+ * worker; a second registration replaces the first.
+ */
+
+export const MEETINGS_CAPABILITY = "meetings";
+export const MEETING_WORKER_CAPABILITY = "meetingWorker";
+
+const Number1 = z.number().int().positive();
+
+export const MeetingCommandSchema = z.discriminatedUnion("type", [
+  // Reading.
+  CommandBaseSchema.extend({
+    type: z.literal("listMeetings"),
+    /** Only meetings that started (or were planned) after this time. */
+    since: isoTimestamp.optional(),
+    upcoming: z.boolean().optional(),
+    imported: z.boolean().optional(),
+    limit: z.number().int().positive().max(500).optional(),
+  }),
+  /** `meetingId` may be `latest`: the most recently started recorded or imported meeting. */
+  CommandBaseSchema.extend({ type: z.literal("getMeeting"), meetingId: MeetingIdSchema }),
+  CommandBaseSchema.extend({
+    type: z.literal("getMeetingTranscript"),
+    meetingId: MeetingIdSchema,
+    runId: z.string().optional(),
+    fromMs: z.number().int().nonnegative().optional(),
+    toMs: z.number().int().nonnegative().optional(),
+  }),
+  /** Trigram full-text search; queries under three characters fall back to a substring scan (plan 5.2). */
+  CommandBaseSchema.extend({ type: z.literal("searchMeetings"), query: z.string().min(1).max(200), meetingId: MeetingIdSchema.optional() }),
+
+  // Recording. `callerContext` says which session asked (for the remote-origin refusal and the reply), as in `addInboxItem`.
+  CommandBaseSchema.extend({
+    type: z.literal("startMeetingRecording"),
+    /** Record a planned meeting. Without it a new meeting is made. */
+    meetingId: MeetingIdSchema.optional(),
+    title: z.string().min(1).max(300).optional(),
+    event: MeetingEventSchema.optional(),
+    /** A recording is already running: finish it and hand it to transcription first (plan 4.7). Without this the command fails. */
+    switchRecording: z.boolean().optional(),
+    callerContext: PickyCliCallerContextSchema.optional(),
+  }),
+  CommandBaseSchema.extend({ type: z.literal("pauseMeetingRecording"), meetingId: MeetingIdSchema.optional() }),
+  CommandBaseSchema.extend({ type: z.literal("resumeMeetingRecording"), meetingId: MeetingIdSchema.optional() }),
+  CommandBaseSchema.extend({ type: z.literal("stopMeetingRecording"), meetingId: MeetingIdSchema.optional() }),
+
+  // Importing one file. The Host copies it into the meeting folder (the user's file is left alone); the same content imports once.
+  CommandBaseSchema.extend({
+    type: z.literal("importMeeting"),
+    path: z.string().min(1),
+    title: z.string().min(1).max(300).optional(),
+    /** When it was recorded, if the caller knows better than the file's dates. */
+    at: isoTimestamp.optional(),
+    event: MeetingEventSchema.optional(),
+    transcriber: MeetingTranscriberSchema.optional(),
+  }),
+
+  // Event links and planned meetings, all without a calendar connection.
+  CommandBaseSchema.extend({ type: z.literal("linkMeetingEvent"), meetingId: MeetingIdSchema, event: MeetingEventSchema }),
+  CommandBaseSchema.extend({ type: z.literal("unlinkMeetingEvent"), meetingId: MeetingIdSchema }),
+  CommandBaseSchema.extend({ type: z.literal("planMeeting"), event: MeetingEventSchema }),
+  CommandBaseSchema.extend({ type: z.literal("cancelPlannedMeeting"), meetingId: MeetingIdSchema }),
+  CommandBaseSchema.extend({
+    type: z.literal("editMeeting"),
+    meetingId: MeetingIdSchema,
+    title: z.string().min(1).max(300).optional(),
+    attendees: z.array(MeetingAttendeeSchema).max(100).optional(),
+  }),
+
+  // Transcripts and notes.
+  CommandBaseSchema.extend({ type: z.literal("retranscribeMeeting"), meetingId: MeetingIdSchema, transcriber: MeetingTranscriberSchema }),
+  CommandBaseSchema.extend({ type: z.literal("useMeetingTranscript"), meetingId: MeetingIdSchema, runId: z.string().min(1) }),
+  /** Summarize again from the visible transcript. Only open actions are replaced (plan 4.7). */
+  CommandBaseSchema.extend({ type: z.literal("summarizeMeeting"), meetingId: MeetingIdSchema }),
+
+  // Actions.
+  CommandBaseSchema.extend({ type: z.literal("listMeetingActions"), meetingId: MeetingIdSchema }),
+  CommandBaseSchema.extend({
+    type: z.literal("addMeetingAction"),
+    meetingId: MeetingIdSchema,
+    title: z.string().min(1).max(500),
+    kind: MeetingActionKindSchema.optional(),
+    evidenceMs: z.number().int().nonnegative().optional(),
+  }),
+  CommandBaseSchema.extend({
+    type: z.literal("editMeetingAction"),
+    meetingId: MeetingIdSchema,
+    number: Number1,
+    title: z.string().min(1).max(500).optional(),
+    kind: MeetingActionKindSchema.optional(),
+  }),
+  CommandBaseSchema.extend({ type: z.literal("setMeetingActionDone"), meetingId: MeetingIdSchema, number: Number1, done: z.boolean() }),
+  /**
+   * Hands actions to Pickles: `each` makes one Pickle per action, `group` one Pickle for all. The Host claims the actions at once
+   * (`handing`) and refuses any that are not `open`, so a second click or a CLI call at the same time cannot make a second Pickle.
+   */
+  CommandBaseSchema.extend({
+    type: z.literal("handOffMeetingActions"),
+    meetingId: MeetingIdSchema,
+    numbers: z.array(Number1).min(1).max(50),
+    mode: z.enum(["each", "group"]),
+    cwd: z.string().min(1).optional(),
+    callerContext: PickyCliCallerContextSchema.optional(),
+  }),
+
+  // Deleting. Refused while the meeting is recording or paused.
+  CommandBaseSchema.extend({ type: z.literal("deleteMeeting"), meetingId: MeetingIdSchema }),
+  /** Deletes the audio but keeps the transcripts, notes, and actions. */
+  CommandBaseSchema.extend({ type: z.literal("deleteMeetingAudio"), meetingId: MeetingIdSchema }),
+
+  // Settings.
+  CommandBaseSchema.extend({ type: z.literal("getMeetingSettings") }),
+  CommandBaseSchema.extend({ type: z.literal("setMeetingSettings"), transcriber: MeetingTranscriberSchema.optional() }),
+
+  // Worker (the app). Each names the meeting's `generation`; the Host drops reports for an older one (a deleted or restarted meeting).
+  CommandBaseSchema.extend({
+    type: z.literal("reportMeetingCapture"),
+    meetingId: MeetingIdSchema,
+    generation: z.number().int().nonnegative(),
+    state: z.enum(["started", "paused", "resumed", "finished", "failed"]),
+    /** `finished`: the archived tracks (m4a). */
+    files: z.array(MeetingAudioFileSchema).optional(),
+    /** `finished` after a crash or quit: recovered from the ADTS tracks. */
+    interrupted: z.boolean().optional(),
+    startedAt: isoTimestamp.optional(),
+    endedAt: isoTimestamp.optional(),
+    error: z.string().optional(),
+  }),
+  CommandBaseSchema.extend({
+    type: z.literal("submitMeetingTranscript"),
+    meetingId: MeetingIdSchema,
+    generation: z.number().int().nonnegative(),
+    runId: z.string().min(1),
+    durationMs: z.number().int().nonnegative(),
+    sentSeconds: z.number().nonnegative().optional(),
+    segments: z.array(MeetingSegmentSchema),
+  }),
+  CommandBaseSchema.extend({
+    type: z.literal("failMeetingTranscript"),
+    meetingId: MeetingIdSchema,
+    generation: z.number().int().nonnegative(),
+    runId: z.string().min(1),
+    error: z.string(),
+    /** Groq's share is used up: the Host shows `wait.groqBudget` and asks again at this time. */
+    retryAt: isoTimestamp.optional(),
+  }),
+]);
+export type MeetingCommand = z.infer<typeof MeetingCommandSchema>;
+
+export const MEETING_COMMAND_TYPES: ReadonlySet<string> = new Set(
+  MeetingCommandSchema.options.map((option) => option.shape.type.value as string),
+);
+/** The commands only the registered worker may send. */
+export const MEETING_WORKER_COMMAND_TYPES: ReadonlySet<string> = new Set(["reportMeetingCapture", "submitMeetingTranscript", "failMeetingTranscript"]);
+
+/** The answer to one command, sent to the client that asked and followed by its `ack`. */
+export const MeetingCommandResultEventSchema = EventBaseSchema.extend({
+  type: z.literal("meetingCommandResult"),
+  commandId: z.string(),
+  meeting: MeetingDetailSchema.optional(),
+  meetings: z.array(MeetingSummarySchema).optional(),
+  segments: z.array(MeetingSegmentSchema).optional(),
+  hits: z.array(MeetingSearchHitSchema).optional(),
+  actions: z.array(MeetingActionSchema).optional(),
+  settings: MeetingSettingsSchema.optional(),
+  /** `handOffMeetingActions`: the Pickles started, by action number. */
+  pickles: z.array(z.object({ numbers: z.array(Number1), sessionId: z.string() })).optional(),
+  /** `importMeeting`: the same file was imported before; `meeting` is that one. */
+  duplicate: z.boolean().optional(),
+});
+
+/** Every meeting without transcripts, to clients that registered `meetings`. Recording first, then newest first. */
+export const MeetingsSnapshotEventSchema = EventBaseSchema.extend({
+  type: z.literal("meetingsSnapshot"),
+  revision: z.number().int().nonnegative(),
+  meetings: z.array(MeetingSummarySchema),
+  settings: MeetingSettingsSchema,
+});
+
+/** Host → worker: start, pause, resume, or stop capture. `folder` is the meeting's folder; the app writes under `folder/recording/`. */
+export const MeetingCaptureRequestedEventSchema = EventBaseSchema.extend({
+  type: z.literal("meetingCaptureRequested"),
+  meetingId: MeetingIdSchema,
+  generation: z.number().int().nonnegative(),
+  action: z.enum(["start", "pause", "resume", "stop"]),
+  folder: z.string(),
+  title: z.string(),
+});
+
+/** Host → worker: transcribe these files with this transcriber and answer with `submitMeetingTranscript` or `failMeetingTranscript`. */
+export const MeetingTranscriptionRequestedEventSchema = EventBaseSchema.extend({
+  type: z.literal("meetingTranscriptionRequested"),
+  meetingId: MeetingIdSchema,
+  generation: z.number().int().nonnegative(),
+  runId: z.string(),
+  transcriber: MeetingTranscriberSchema,
+  audio: z.array(MeetingAudioFileSchema),
+  /** Attendee names and the meeting title, for Groq's prompt (plan 3.2). */
+  vocabulary: z.array(z.string()).max(60),
+});
+
+/**
+ * Host → worker, right after it registers: meetings the Host still has as `recording` or `paused`. A worker that is not capturing
+ * them (it crashed or quit) recovers their ADTS tracks and reports `finished` with `interrupted: true`.
+ */
+export const MeetingRecoveryRequestedEventSchema = EventBaseSchema.extend({
+  type: z.literal("meetingRecoveryRequested"),
+  meetings: z.array(z.object({ meetingId: MeetingIdSchema, generation: z.number().int().nonnegative(), folder: z.string() })),
+});
+
+export const MeetingErrorCodeSchema = z.enum([
+  "meetingNotFound",
+  "meetingInvalid",
+  /** Another meeting is recording; resend with `switchRecording`. */
+  "meetingRecordingBusy",
+  /** The meeting is not in a state that allows this (for example deleting while recording). */
+  "meetingWrongState",
+  /** Recording needs the desktop app connected as the worker. */
+  "meetingNoWorker",
+  /** A turn that came from the phone may not start Mac capture (AGENTS.md). */
+  "meetingRemoteRefused",
+  /** An action was not `open` when handed off. */
+  "meetingActionBusy",
+  "meetingImportInvalid",
+  "meetingCallerRejected",
+  "meetingWriteFailed",
+  "meetingsUnavailable",
+]);
+export type MeetingErrorCode = z.infer<typeof MeetingErrorCodeSchema>;

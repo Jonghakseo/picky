@@ -1,0 +1,212 @@
+import { z } from "zod";
+import { isoTimestamp } from "../protocol-base.js";
+
+/**
+ * Meeting records as every side reads them (docs/meeting-mode-plan.md, docs/meeting-mode-implementation.md). The Host keeps them in
+ * `picky.db` and the meeting folder (`host/meeting-*`); the CLI and the app read and change them only through the Host's session
+ * endpoint (`host/meeting-protocol.ts`). The app records and transcribes (ScreenCaptureKit, Apple Speech, Groq) for the Host; the
+ * primary daemon writes the summary (`MeetingSummarizer`).
+ */
+
+export const MeetingIdSchema = z.string().min(1).max(128);
+
+/**
+ * `planned`: an upcoming meeting with no audio yet. `recording`/`paused`: the app is capturing it. `transcribing`: the app is turning
+ * its audio into text. `waitingApp`: transcription needs the app, which is not connected. `summarizing`: the primary is writing the
+ * notes. `ready`: notes and actions exist. `failed`: the last step failed; `failure` says why and the CLI or a button retries it.
+ */
+export const MeetingStatusSchema = z.enum(["planned", "recording", "paused", "transcribing", "waitingApp", "summarizing", "ready", "failed"]);
+export type MeetingStatus = z.infer<typeof MeetingStatusSchema>;
+
+export const MeetingSourceSchema = z.enum(["recorded", "imported", "planned"]);
+export type MeetingSource = z.infer<typeof MeetingSourceSchema>;
+
+/** `apple` (on-device) or `groq:<model>`. */
+export const MeetingTranscriberSchema = z.string().regex(/^(apple|groq:[a-z0-9.\-]+)$/);
+export type MeetingTranscriber = z.infer<typeof MeetingTranscriberSchema>;
+
+export const MeetingAttendeeSchema = z.object({ name: z.string().min(1).max(200), email: z.string().max(320).optional() });
+export type MeetingAttendee = z.infer<typeof MeetingAttendeeSchema>;
+
+/**
+ * The event a meeting belongs to: Picky's own record (plan 4.6). `origin` says where the values came from; `ref` links an external
+ * event (`google:<eventId>`) when there is one. Without a calendar connection it is `manual` or `screen` and has no `ref`.
+ */
+export const MeetingEventSchema = z.object({
+  title: z.string().min(1).max(300),
+  start: isoTimestamp,
+  end: isoTimestamp.optional(),
+  attendees: z.array(MeetingAttendeeSchema).max(100).default([]),
+  origin: z.enum(["manual", "screen", "google"]),
+  ref: z.string().max(300).optional(),
+});
+export type MeetingEvent = z.infer<typeof MeetingEventSchema>;
+
+export const MeetingAudioRoleSchema = z.enum(["system", "mic", "original"]);
+export type MeetingAudioRole = z.infer<typeof MeetingAudioRoleSchema>;
+
+export const MeetingAudioFileSchema = z.object({
+  role: MeetingAudioRoleSchema,
+  /** Absolute path inside the meeting's folder. */
+  path: z.string(),
+  bytes: z.number().int().nonnegative(),
+  durationMs: z.number().int().nonnegative().optional(),
+});
+export type MeetingAudioFile = z.infer<typeof MeetingAudioFileSchema>;
+
+/** Why a meeting is waiting: the app is not connected, or Groq's share for this hour (or day) is used up until `resumeAt`. */
+export const MeetingWaitSchema = z.object({
+  reason: z.enum(["needsApp", "groqBudget"]),
+  resumeAt: isoTimestamp.optional(),
+});
+
+export const MeetingActionKindSchema = z.enum(["draft", "pickle", "mine"]);
+export type MeetingActionKind = z.infer<typeof MeetingActionKindSchema>;
+
+/**
+ * `open`: not handed off. `handing`: the Host claimed it and is creating its Pickle (plan 4.7). `running`: a Pickle works on it.
+ * `done`: finished (by the Pickle or marked by the user). `draft` actions are handed to a Pickle too, told to leave a draft unsent.
+ */
+export const MeetingActionStatusSchema = z.enum(["open", "handing", "running", "done"]);
+export type MeetingActionStatus = z.infer<typeof MeetingActionStatusSchema>;
+
+export const MeetingActionSchema = z.object({
+  meetingId: MeetingIdSchema,
+  /** 1-based, stable for the meeting. New actions get the next number; numbers are never reused. */
+  number: z.number().int().positive(),
+  title: z.string().min(1).max(500),
+  kind: MeetingActionKindSchema,
+  status: MeetingActionStatusSchema,
+  /** Where in the recording the promise was made, and the words. Absent for an action the user added without one. */
+  evidenceMs: z.number().int().nonnegative().optional(),
+  quote: z.string().max(500).optional(),
+  pickleSessionId: z.string().optional(),
+  /** Why the action went back to `open`: creation failed, or its Pickle was deleted. Cleared when it is handed off again. */
+  reason: z.string().max(500).optional(),
+  updatedAt: isoTimestamp,
+});
+export type MeetingAction = z.infer<typeof MeetingActionSchema>;
+
+/** One meeting as lists show it. */
+export const MeetingSummarySchema = z.object({
+  id: MeetingIdSchema,
+  title: z.string(),
+  source: MeetingSourceSchema,
+  status: MeetingStatusSchema,
+  /** Recorded: when capture started and ended. Imported: the file's recording time if known. Planned: unset. */
+  startedAt: isoTimestamp.optional(),
+  endedAt: isoTimestamp.optional(),
+  durationMs: z.number().int().nonnegative().optional(),
+  event: MeetingEventSchema.optional(),
+  /** The capture stopped without a clean finish (the app quit or crashed); the audio up to then was kept. */
+  interrupted: z.boolean(),
+  wait: MeetingWaitSchema.optional(),
+  failure: z.string().optional(),
+  /** The transcript run the meeting shows. */
+  visibleRunId: z.string().optional(),
+  transcriber: MeetingTranscriberSchema.optional(),
+  actionCounts: z.object({
+    total: z.number().int().nonnegative(),
+    open: z.number().int().nonnegative(),
+    handing: z.number().int().nonnegative(),
+    running: z.number().int().nonnegative(),
+    done: z.number().int().nonnegative(),
+  }),
+  /** The summary post in the mailbox, once posted. */
+  notesItemId: z.string().optional(),
+  bytes: z.number().int().nonnegative(),
+  createdAt: isoTimestamp,
+  updatedAt: isoTimestamp,
+});
+export type MeetingSummary = z.infer<typeof MeetingSummarySchema>;
+
+export const MeetingNotesSchema = z.object({
+  /** Markdown: a short summary, then what was decided. */
+  summary: z.string(),
+  decisions: z.array(z.string()),
+  runId: z.string(),
+  createdAt: isoTimestamp,
+});
+export type MeetingNotes = z.infer<typeof MeetingNotesSchema>;
+
+export const MeetingTranscriptRunSchema = z.object({
+  id: z.string(),
+  meetingId: MeetingIdSchema,
+  transcriber: MeetingTranscriberSchema,
+  state: z.enum(["queued", "running", "done", "failed"]),
+  createdAt: isoTimestamp,
+  finishedAt: isoTimestamp.optional(),
+  /** Audio seconds sent to a remote transcriber (Groq usage). */
+  sentSeconds: z.number().nonnegative().optional(),
+  error: z.string().optional(),
+});
+export type MeetingTranscriptRun = z.infer<typeof MeetingTranscriptRunSchema>;
+
+export const MeetingSegmentSchema = z.object({
+  startMs: z.number().int().nonnegative(),
+  endMs: z.number().int().nonnegative(),
+  /** From which recorded track was louder; absent for an imported single file. */
+  speaker: z.enum(["me", "them"]).optional(),
+  text: z.string(),
+  /** Whisper's no-speech probability was high: maybe a hallucination. */
+  suspect: z.boolean().optional(),
+});
+export type MeetingSegment = z.infer<typeof MeetingSegmentSchema>;
+
+/** A meeting in full, for its page and `meeting-show`. */
+export const MeetingDetailSchema = MeetingSummarySchema.extend({
+  audio: z.array(MeetingAudioFileSchema),
+  folder: z.string(),
+  notes: MeetingNotesSchema.optional(),
+  actions: z.array(MeetingActionSchema),
+  runs: z.array(MeetingTranscriptRunSchema),
+});
+export type MeetingDetail = z.infer<typeof MeetingDetailSchema>;
+
+export const MeetingSearchHitSchema = z.object({
+  meetingId: MeetingIdSchema,
+  meetingTitle: z.string(),
+  runId: z.string(),
+  segment: MeetingSegmentSchema,
+});
+export type MeetingSearchHit = z.infer<typeof MeetingSearchHitSchema>;
+
+/** Settings the Host keeps for meetings; the app and `meeting-settings` read and change them. */
+export const MeetingSettingsSchema = z.object({
+  /** Final transcription. The live view during recording is always Apple. */
+  transcriber: MeetingTranscriberSchema,
+});
+export type MeetingSettings = z.infer<typeof MeetingSettingsSchema>;
+export const DEFAULT_MEETING_SETTINGS: MeetingSettings = { transcriber: "apple" };
+
+/** What the Host gives the primary to summarize (`summarizeMeetingTranscript`). */
+export interface MeetingSummaryRequest {
+  meetingId: string;
+  title: string;
+  attendees: string[];
+  /** Segments with `[mm:ss] speaker:` prefixes already joined, oldest first. */
+  transcript: string;
+  /** Actions already handed off or done: the summarizer must not repeat them. */
+  keptActions: string[];
+}
+
+export const MeetingSummaryActionSchema = z.object({
+  title: z.string().min(1).max(500),
+  kind: MeetingActionKindSchema,
+  evidenceMs: z.number().int().nonnegative().optional(),
+  quote: z.string().max(500).optional(),
+});
+
+export const MeetingSummaryResultSchema = z.object({
+  /** A better title than the event or file name, when the transcript makes one obvious. */
+  suggestedTitle: z.string().max(200).optional(),
+  summary: z.string(),
+  decisions: z.array(z.string()),
+  actions: z.array(MeetingSummaryActionSchema),
+});
+export type MeetingSummaryResult = z.infer<typeof MeetingSummaryResultSchema>;
+
+/** The Host's way to the primary's summarizer (`host/meeting-summary-link.ts`). Rejects when the primary is not reachable. */
+export interface MeetingSummarizer {
+  summarize(request: MeetingSummaryRequest, signal?: AbortSignal): Promise<MeetingSummaryResult>;
+}

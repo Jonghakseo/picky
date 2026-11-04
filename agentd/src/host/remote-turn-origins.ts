@@ -1,10 +1,17 @@
+const TURN_STARTING_COMMANDS: ReadonlySet<string> = new Set([
+  "followUp", "steer", "scheduleMessage", "sendScheduledMessageNow", "sendQueuedFollowUpNow", "editQueuedFollowUp",
+]);
+
 /**
  * Where each Picky session's current turn began: the phone or the Mac. A phone's request may not start Mac capture (AGENTS.md), and a
  * `picky meeting-record-start` run by a session whose turn the phone began is such a request. The daemon knows this for the main agent
  * (the app marks a phone's submit, `isMainTurnRemote`); for a Pickle only the Host sees the input, as the session endpoint relays it, so it
  * notes the origin of each turn-starting command here and the next one replaces it. A finished or deleted Pickle forgets it.
  *
- * Known limit: a turn that no client began (a scheduled message) keeps the origin of the last input until the Pickle finishes.
+ * A scheduled message starts a turn later with no client present. Its schedule lives in the owning daemon, not the Host, so the Host cannot
+ * attach the origin to the entry; it marks the Pickle when the message is scheduled (`scheduleMessage` replaces the origin like any input)
+ * and the mark stays until the next input from a client or the Pickle finishes. Known limit: a Mac input between scheduling and firing
+ * clears a phone's mark although the scheduled text came from the phone, and a phone input after a Mac schedule marks it the other way.
  */
 export class RemoteTurnOrigins {
   private readonly remote = new Set<string>();
@@ -17,10 +24,11 @@ export class RemoteTurnOrigins {
 
   /**
    * A command a client sent. Input that starts or queues a turn of a Pickle (`followUp`, `steer`, and the same two through
-   * `controlPickle`) tells where that turn began; `remote` says whether that client is a phone's. The main agent is the daemon's to tell.
+   * `controlPickle`; scheduling a message, and sending or editing a queued or scheduled one) tells where that turn began; `remote` says
+   * whether that client is a phone's. The main agent is the daemon's to tell.
    */
   noteInput(frame: Record<string, unknown>, remote: boolean): void {
-    const startsTurn = frame.type === "followUp" || frame.type === "steer" || (frame.type === "controlPickle" && (frame.pickleAction === "followUp" || frame.pickleAction === "steer"));
+    const startsTurn = TURN_STARTING_COMMANDS.has(frame.type as string) || (frame.type === "controlPickle" && (frame.pickleAction === "followUp" || frame.pickleAction === "steer"));
     if (startsTurn && typeof frame.sessionId === "string" && frame.sessionId !== "picky") this.note(frame.sessionId, remote);
   }
 

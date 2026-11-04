@@ -285,6 +285,99 @@ describe("a recording asked for by a session whose turn began on the phone", () 
     expect(cli.client.framesOfType("cliIdentity")[1]!.identity).toMatchObject({ id: "s-pay", remote: true });
   });
 
+  it("refuses a resume from a Pickle whose turn began on the phone, allows the Mac's, and leaves pause and stop open", async () => {
+    const kid = child("s-pay", 2000);
+    vouches(kid, "pickle");
+    const { app, cli } = await withApp();
+    const phone = connect();
+    phone.send(register("p0", ["meetings"], "core"));
+    await network.quiesce();
+    cli.send(command("c0", "startMeetingRecording", { title: "회의", callerContext: callerContext("s-pay") }));
+    await settled(cli.client, "c0");
+    cli.send(command("c1", "pauseMeetingRecording", { callerContext: callerContext("s-pay") }));
+    await settled(cli.client, "c1");
+
+    phone.send(command("p1", "followUp", { sessionId: "s-pay", text: "녹음 다시 시작해줘" }));
+    cli.send(command("c2", "resumeMeetingRecording", { callerContext: callerContext("s-pay") }));
+    await settled(cli.client, "c2");
+    expect(cli.client.framesOfType("error")).toMatchObject([{ commandId: "c2", code: "meetingRemoteRefused" }]);
+    expect(app.client.framesOfType("meetingCaptureRequested").map((frame) => frame.action)).toEqual(["start", "pause"]);
+
+    cli.send(command("c3", "stopMeetingRecording", { callerContext: callerContext("s-pay") }));
+    await settled(cli.client, "c3");
+    expect(cli.client.framesOfType("error")).toHaveLength(1);
+    expect(app.client.framesOfType("meetingCaptureRequested").map((frame) => frame.action)).toEqual(["start", "pause", "stop"]);
+  });
+
+  it("allows a resume from a Pickle whose turn began on the Mac", async () => {
+    const kid = child("s-pay", 2000);
+    vouches(kid, "pickle");
+    const { app, cli } = await withApp();
+    cli.send(command("c0", "startMeetingRecording", { callerContext: callerContext("s-pay") }));
+    await settled(cli.client, "c0");
+    cli.send(command("c1", "pauseMeetingRecording"));
+    await settled(cli.client, "c1");
+
+    app.send(command("a1", "followUp", { sessionId: "s-pay", text: "다시 녹음해줘" }));
+    cli.send(command("c2", "resumeMeetingRecording", { callerContext: callerContext("s-pay") }));
+    await settled(cli.client, "c2");
+
+    expect(cli.client.framesOfType("error")).toEqual([]);
+    expect(app.client.framesOfType("meetingCaptureRequested").map((frame) => frame.action)).toEqual(["start", "pause", "resume"]);
+  });
+
+  it("treats a message the phone scheduled as the phone's turn, and a queued follow-up the Mac sends now as the Mac's", async () => {
+    const kid = child("s-pay", 2000);
+    vouches(kid, "pickle");
+    const { app, cli } = await withApp();
+    const phone = connect();
+    phone.send(register("p0", ["meetings"], "core"));
+    await network.quiesce();
+
+    phone.send(command("p1", "scheduleMessage", { sessionId: "s-pay", text: "회의 녹음 시작해줘", delayMs: 60_000 }));
+    cli.send(command("c1", "startMeetingRecording", { callerContext: callerContext("s-pay") }));
+    await settled(cli.client, "c1");
+    expect(cli.client.framesOfType("error")).toMatchObject([{ commandId: "c1", code: "meetingRemoteRefused" }]);
+
+    for (const [index, type, fields] of [
+      [1, "sendScheduledMessageNow", { scheduledId: "x" }],
+      [2, "sendQueuedFollowUpNow", { itemId: "x" }],
+      [3, "editQueuedFollowUp", { itemId: "x", text: "고침" }],
+    ] as const) {
+      app.send(command(`a${index}`, type, { sessionId: "s-pay", ...fields }));
+      cli.send(command(`m${index}`, "startMeetingRecording", { switchRecording: true, callerContext: callerContext("s-pay") }));
+      await settled(cli.client, `m${index}`);
+      expect(cli.client.framesOfType("error").filter((frame) => frame.commandId === `m${index}`)).toEqual([]);
+      phone.send(command(`pp${index}`, type, { sessionId: "s-pay", ...fields }));
+      cli.send(command(`n${index}`, "startMeetingRecording", { switchRecording: true, callerContext: callerContext("s-pay") }));
+      await settled(cli.client, `n${index}`);
+      expect(cli.client.framesOfType("error").filter((frame) => frame.commandId === `n${index}`)).toMatchObject([{ code: "meetingRemoteRefused" }]);
+    }
+    expect(app.client.framesOfType("meetingCaptureRequested").length).toBeGreaterThan(0);
+  });
+
+  it("refuses a text transcript import from a Pickle whose turn began on the phone, and still imports audio", async () => {
+    const kid = child("s-pay", 2000);
+    vouches(kid, "pickle");
+    const { cli } = await withApp();
+    const phone = connect();
+    phone.send(register("p0", ["meetings"], "core"));
+    await network.quiesce();
+    const transcript = path.join(root, "notes.vtt");
+    await writeFile(transcript, "WEBVTT\n\n00:00:02.000 --> 00:00:05.000\nhello\n");
+    const audio = path.join(root, "call.m4a");
+    await writeFile(audio, "audio bytes");
+
+    phone.send(command("p1", "followUp", { sessionId: "s-pay", text: "이 파일 가져와" }));
+    cli.send(command("c1", "importMeeting", { path: transcript, callerContext: callerContext("s-pay") }));
+    cli.send(command("c2", "importMeeting", { path: audio, callerContext: callerContext("s-pay") }));
+    await settled(cli.client, "c1");
+    await settled(cli.client, "c2");
+
+    expect(cli.client.framesOfType("error")).toMatchObject([{ commandId: "c1", code: "meetingRemoteRefused" }]);
+    expect(cli.client.framesOfType("meetingCommandResult")).toMatchObject([{ commandId: "c2", meeting: { source: "imported" } }]);
+  });
+
   it("does not stop a Pickle's hand-off of meeting actions, which makes no Mac capture", async () => {
     const kid = child("s-pay", 2000);
     vouches(kid, "pickle");

@@ -172,6 +172,13 @@ export class MeetingService {
   private readonly imports = new Map<string, Promise<unknown>>();
   /** Where each Picky session's current turn began (the phone or the Mac), as far as the Host saw its input (`remote-turn-origins.ts`). */
   readonly remoteTurns = new RemoteTurnOrigins();
+  /**
+   * Runs asked to finish their Groq transcript with Apple (`finishMeetingTranscriptWithApple`). The run's transcriber must stay a value the
+   * contract allows (`apple` or `groq:<model>`, no mixed form), so when the remainder completes the run and the meeting are relabeled `apple`:
+   * the smallest honest representation, since the Mac finished the transcript. Kept in memory: after a Host restart the open run is asked
+   * again from the start without the remainder and keeps its Groq label.
+   */
+  private readonly appleRemainderRuns = new Set<string>();
   private readonly now: () => number;
   private readonly idFactory: () => string;
   private readonly checkIntervalMs: number;
@@ -292,7 +299,7 @@ export class MeetingService {
     // A handoff makes Pickles, which takes seconds: it claims inside the line of changes and applies inside it, but waits for the Pickles outside.
     if (command.type === "handOffMeetingActions") return this.handOff(command);
     // An import hashes and copies a file that may be gigabytes, so only its commit runs inside the line.
-    if (command.type === "importMeeting") return this.importFile(command);
+    if (command.type === "importMeeting") return this.importFile(command, context);
     return this.serialize(() => this.run(command, context));
   }
 
@@ -636,12 +643,18 @@ export class MeetingService {
     const record = this.openRunOf(command.meetingId, command.generation, command.runId, "transcript");
     if (!record) return {};
     const now = this.now();
+    const finishedWithApple = this.appleRemainderRuns.delete(command.runId);
     this.store.transaction(() => {
       this.store.insertSegments(command.runId, command.segments);
-      this.store.updateRun(command.runId, { state: "done", finishedAt: now, error: null, ...(command.sentSeconds !== undefined ? { sentSeconds: command.sentSeconds } : {}) });
+      this.store.updateRun(command.runId, {
+        state: "done", finishedAt: now, error: null,
+        ...(command.sentSeconds !== undefined ? { sentSeconds: command.sentSeconds } : {}),
+        ...(finishedWithApple ? { transcriber: "apple" } : {}),
+      });
     });
     this.patch(record, {
       visibleRunId: command.runId, durationMs: record.durationMs ?? command.durationMs, failure: null, waitReason: null, waitResumeAt: null,
+      ...(finishedWithApple ? { transcriber: "apple" } : {}),
     });
     this.startSummary(this.store.getMeeting(record.id)!);
     return {};
@@ -650,6 +663,7 @@ export class MeetingService {
   private transcriptFailed(command: Extract<MeetingCommand, { type: "failMeetingTranscript" }>): MeetingCommandResult {
     const record = this.openRunOf(command.meetingId, command.generation, command.runId, "failure");
     if (!record) return {};
+    this.appleRemainderRuns.delete(command.runId);
     if (command.retryAt !== undefined) {
       // Groq's share is used up: the run waits as it is, and the Host's clock asks again at the time.
       const resumeAt = Date.parse(command.retryAt);
@@ -696,6 +710,8 @@ export class MeetingService {
     const folder = this.folderOf(record.id);
     const attendees = (this.store.getEvent(record.id)?.attendees ?? []).map((attendee) => attendee.name);
     this.store.updateRun(run.id, { state: "running" });
+    if (remainder === "apple") this.appleRemainderRuns.add(run.id);
+    else this.appleRemainderRuns.delete(run.id);
     this.patch(record, { status: "transcribing", waitReason: null, waitResumeAt: null, failure: null });
     this.worker.sendWorkerEvent({
       type: "meetingTranscriptionRequested",
@@ -928,10 +944,12 @@ export class MeetingService {
    * 60 s wait would queue behind it); only the commit runs inside it. Imports of the same content are made one after the other by hash, so two
    * that race never make two meetings: the second finds the first's meeting and answers `duplicate`.
    */
-  private async importFile(command: Extract<MeetingCommand, { type: "importMeeting" }>): Promise<MeetingCommandResult> {
+  private async importFile(command: Extract<MeetingCommand, { type: "importMeeting" }>, context: MeetingCommandContext): Promise<MeetingCommandResult> {
     if (!path.isAbsolute(command.path)) throw new MeetingError("meetingImportInvalid", `The file path must be absolute: ${command.path}`);
     const extension = path.extname(command.path).slice(1).toLowerCase();
     const isText = TEXT_IMPORT_EXTENSIONS.has(extension);
+    // A text transcript is a file on the Mac that the phone (or a turn it began) chose without seeing it; audio import is unchanged.
+    if (isText && context.remote) throw new MeetingError("meetingRemoteRefused", "A request from the phone cannot import a text transcript from the Mac. Import it on the Mac.");
     if (!isText && !IMPORT_EXTENSIONS.has(extension)) throw new MeetingError("meetingImportInvalid", `This file type is not supported: ${extension === "" ? "no extension" : `.${extension}`}.`);
     let info;
     try {

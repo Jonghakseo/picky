@@ -1,6 +1,8 @@
+import path from "node:path";
 import { resolveClientProfile } from "../domain/client-profile.js";
 import { PickyCliCallerContextSchema } from "../protocol-base.js";
 import { MEETING_COMMAND_TYPES, MEETING_WORKER_CAPABILITY, MEETINGS_CAPABILITY, MeetingCommandSchema, type MeetingCommand } from "./meeting-protocol.js";
+import { TEXT_IMPORT_EXTENSIONS } from "./meeting-folders.js";
 import { MeetingError, type MeetingService, type MeetingsClient, type MeetingWorkerClient } from "./meeting-service.js";
 import type { HostProtocol } from "./session-relay.js";
 
@@ -95,10 +97,13 @@ export class RelayMeetings {
    * A command that names a caller context (a main agent or a Pickle running `picky meeting-*`) is accepted only when the daemon that
    * owns that session vouches for it (`whoami`), as the mailbox's `addInboxItem` does. Returns whether that session's current turn began
    * on the phone: the main agent's daemon says so in its identity (`remote`), and for a Pickle the Host knows it from the input it
-   * relayed (`RemoteTurnOrigins`). Such a caller may not start Mac capture, the same as a phone's own connection.
+   * relayed (`RemoteTurnOrigins`). Such a caller may not start or resume Mac capture or import a text file, the same as a phone's own connection.
    */
   private async verifyCaller(command: MeetingCommand): Promise<boolean> {
-    if (command.type !== "startMeetingRecording" && command.type !== "handOffMeetingActions") return false;
+    // Start and resume capture the Mac's audio; a hand-off makes Pickles; a text import reads a file on the Mac. Pause and stop stay open to the phone.
+    const verified = command.type === "startMeetingRecording" || command.type === "resumeMeetingRecording" || command.type === "handOffMeetingActions"
+      || (command.type === "importMeeting" && TEXT_IMPORT_EXTENSIONS.has(path.extname(command.path).slice(1).toLowerCase()));
+    if (!verified) return false;
     const caller = PickyCliCallerContextSchema.optional().parse(command.callerContext);
     if (!caller) return false;
     let reply: Frame;

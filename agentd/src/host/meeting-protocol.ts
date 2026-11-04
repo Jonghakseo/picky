@@ -64,9 +64,10 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
     switchRecording: z.boolean().optional(),
     callerContext: PickyCliCallerContextSchema.optional(),
   }),
-  CommandBaseSchema.extend({ type: z.literal("pauseMeetingRecording"), meetingId: MeetingIdSchema.optional() }),
-  CommandBaseSchema.extend({ type: z.literal("resumeMeetingRecording"), meetingId: MeetingIdSchema.optional() }),
-  CommandBaseSchema.extend({ type: z.literal("stopMeetingRecording"), meetingId: MeetingIdSchema.optional() }),
+  // Only a resume is verified against the caller's origin (it captures the Mac's audio again); pause and stop stay allowed from the phone.
+  CommandBaseSchema.extend({ type: z.literal("pauseMeetingRecording"), meetingId: MeetingIdSchema.optional(), callerContext: PickyCliCallerContextSchema.optional() }),
+  CommandBaseSchema.extend({ type: z.literal("resumeMeetingRecording"), meetingId: MeetingIdSchema.optional(), callerContext: PickyCliCallerContextSchema.optional() }),
+  CommandBaseSchema.extend({ type: z.literal("stopMeetingRecording"), meetingId: MeetingIdSchema.optional(), callerContext: PickyCliCallerContextSchema.optional() }),
 
   // Importing one file. The Host copies it into the meeting folder (the user's file is left alone); the same content imports once.
   // Audio and video are transcribed; a text transcript (txt, md, srt, vtt) is read as it is and goes straight to summarizing.
@@ -78,6 +79,8 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
     at: isoTimestamp.optional(),
     event: MeetingEventSchema.optional(),
     transcriber: MeetingTranscriberSchema.optional(),
+    /** Which session asked; a text transcript is refused when that session's turn began on the phone (it reads a Mac file). */
+    callerContext: PickyCliCallerContextSchema.optional(),
   }),
 
   // Event links and planned meetings, all without a calendar connection.

@@ -70,6 +70,24 @@ export const MEETING_SUMMARY_SYSTEM_PROMPT = [
   "Submit the result by calling submit_meeting_notes exactly once. Do not answer in text.",
 ].join("\n");
 
+/** The memo section is capped so a meeting with many or very long memos cannot crowd out the transcript. */
+export const MAX_PROMPT_MEMOS = 30;
+export const MAX_PROMPT_MEMO_CHARS = 8000;
+
+/** The oldest memos that fit the caps, in order, and how many were left out (a memo that alone exceeds what is left is cut short, not dropped). */
+function capMemos(memos: readonly string[]): { lines: string[]; omitted: number } {
+  const lines: string[] = [];
+  let chars = 0;
+  for (const memo of memos) {
+    const room = MAX_PROMPT_MEMO_CHARS - chars;
+    if (lines.length >= MAX_PROMPT_MEMOS || room <= 0) break;
+    const text = memo.length > room ? `${memo.slice(0, Math.max(0, room - 1))}…` : memo;
+    lines.push(`- ${text}`);
+    chars += memo.length;
+  }
+  return { lines, omitted: memos.length - lines.length };
+}
+
 export function buildMeetingSummaryPrompt(request: MeetingSummaryRequest, transcript: BudgetedTranscript): string {
   const sections: string[] = [`Meeting title: ${request.title.trim() || "(none)"}`];
   sections.push(request.attendees.length > 0 ? `Attendees:\n${request.attendees.map((name) => `- ${name}`).join("\n")}` : "Attendees: (not known)");
@@ -77,7 +95,9 @@ export function buildMeetingSummaryPrompt(request: MeetingSummaryRequest, transc
     sections.push(`Already handled actions (do not repeat them):\n${request.keptActions.map((title) => `- ${title}`).join("\n")}`);
   }
   if (request.memos && request.memos.length > 0) {
-    sections.push(`The user's own notes (memos), oldest first:\n${request.memos.map((memo) => `- ${memo}`).join("\n")}`);
+    const { lines, omitted } = capMemos(request.memos);
+    const note = omitted > 0 ? `\n[... ${omitted} later memo${omitted === 1 ? "" : "s"} omitted: the memos are cut to ${MAX_PROMPT_MEMOS} or ${MAX_PROMPT_MEMO_CHARS} characters ...]` : "";
+    sections.push(`The user's own notes (memos), oldest first:\n${lines.join("\n")}${note}`);
   }
   if (transcript.cut) {
     sections.push(

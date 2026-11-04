@@ -1,6 +1,975 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "settings.models.meetingNotes.taskFastValue": {
+      "comment": "Menu title when no model is chosen; %@ is the Fast level's model",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow Fast level (%@)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "빠름 단계 따르기 (%@)"
+          }
+        }
+      }
+    },
+    "settings.models.meetingNotes.taskFast": {
+      "comment": "Menu title when no model is chosen and the Fast level's model is not known yet",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow Fast level"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "빠름 단계 따르기"
+          }
+        }
+      }
+    },
+    "settings.models.meetingNotes.detail": {
+      "comment": "Detail under the Meeting notes model row. Same wording as the memory cleanup row's detail",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Writes the summary and to-dos when a meeting ends. Follows the Fast task level unless you choose a model."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의가 끝나면 요약과 할 일을 쓰는 모델이에요. 정해 두지 않으면 작업 모델의 빠름 단계를 따라가요."
+          }
+        }
+      }
+    },
+    "settings.models.meetingNotes": {
+      "comment": "Row title in Settings > Models > Background work: the model that writes a meeting's summary and action items",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meeting notes"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의 정리"
+          }
+        }
+      }
+    },
+    "meeting.card.composer.ask.done": {
+      "comment": "Shown in the card's ask field for a moment after a question was sent.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent to Picky"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky에게 물어봤어요"
+          }
+        }
+      }
+    },
+    "meeting.card.composer.memo.done": {
+      "comment": "Shown in the card's memo field for a moment after a memo was sent.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memo saved"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모해 뒀어요"
+          }
+        }
+      }
+    },
+    "meeting.dock.retry.transcribe": {
+      "comment": "Dock meeting row button: transcribe the recording again.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 받아쓰기"
+          }
+        }
+      }
+    },
+    "meeting.dock.retry.summarize": {
+      "comment": "Dock meeting row button: write the notes again.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Summarize again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 정리"
+          }
+        }
+      }
+    },
+    "meeting.dock.failed.transcribe": {
+      "comment": "Dock meeting row detail when transcription failed and there is no transcript.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcription failed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "받아쓰기 실패"
+          }
+        }
+      }
+    },
+    "meeting.dock.failed.summarize": {
+      "comment": "Dock meeting row detail when writing the notes failed.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Summary failed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리 실패"
+          }
+        }
+      }
+    },
+    "hub.meetings.import.sheet.confirm": {
+      "comment": "Import window confirm button.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가져오기"
+          }
+        }
+      }
+    },
+    "hub.meetings.import.sheet.textOnly": {
+      "comment": "Import window: a text transcript is read as it is.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imported without transcription"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "받아쓰기 없이 가져와요"
+          }
+        }
+      }
+    },
+    "hub.meetings.import.sheet.transcriber.groqAccurate": {
+      "comment": "Import window: Groq accurate detail.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Most accurate, takes longer"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가장 정확하지만 오래 걸려요"
+          }
+        }
+      }
+    },
+    "hub.meetings.import.sheet.transcriber.groqTurbo": {
+      "comment": "Import window: Groq turbo detail.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fast, and better with names and terms"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "빠르고 이름과 용어를 잘 알아봐요"
+          }
+        }
+      }
+    },
+    "hub.meetings.import.sheet.transcriber.apple": {
+      "comment": "Import window: Apple transcriber detail.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On this Mac"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Mac 안에서 받아써요"
+          }
+        }
+      }
+    },
+    "hub.meetings.import.sheet.transcriber": {
+      "comment": "Import window group title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcription"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "받아쓰기"
+          }
+        }
+      }
+    },
+    "hub.meetings.import.sheet.overlapsAttendees": {
+      "comment": "Import window: why an event is suggested. %lld: attendee count.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Overlaps the recording time · %lld attendees"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "녹음 시각과 겹쳐요 · 참석자 %lld명"
+          }
+        }
+      }
+    },
+    "hub.meetings.import.sheet.overlaps": {
+      "comment": "Import window: why an event is suggested.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Overlaps the recording time"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "녹음 시각과 겹쳐요"
+          }
+        }
+      }
+    },
+    "hub.meetings.import.sheet.noEvent.detail": {
+      "comment": "Import window: what happens without an event.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky names the meeting from what it hears."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "제목은 내용을 보고 지어 드려요"
+          }
+        }
+      }
+    },
+    "hub.meetings.import.sheet.noEvent": {
+      "comment": "Import window choice.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don't link to an event"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일정과 연결하지 않기"
+          }
+        }
+      }
+    },
+    "hub.meetings.import.sheet.event": {
+      "comment": "Import window group title, shown when planned meetings overlap the recording time.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Which event is this recording of?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "어느 일정의 녹음인가요?"
+          }
+        }
+      }
+    },
+    "hub.meetings.import.sheet.note.text": {
+      "comment": "Import window footnote for a text transcript.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky keeps a copy in its folder and leaves the original file alone."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원래 파일은 그대로 두고, Picky 폴더에 사본을 보관해요."
+          }
+        }
+      }
+    },
+    "hub.meetings.import.sheet.note": {
+      "comment": "Import window footnote for an audio or video file.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky keeps a copy in its folder and leaves the original file alone. One recording has no me/them split."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원래 파일은 그대로 두고, Picky 폴더에 사본을 보관해요. 녹음 하나라 나와 상대는 나누지 않아요."
+          }
+        }
+      }
+    },
+    "hub.meetings.import.sheet.recordedAt": {
+      "comment": "Import window, file line. %@: date and time, e.g. Nov 3 5:02 PM.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorded %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@에 녹음"
+          }
+        }
+      }
+    },
+    "hub.meetings.event.editor.save": {
+      "comment": "Event editor save button.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장"
+          }
+        }
+      }
+    },
+    "hub.meetings.event.editor.attendees.hint": {
+      "comment": "Hint under the attendees field.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separate names with commas. Put an email in <>."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "쉼표로 나누고, 이메일은 <> 안에 적어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.event.editor.attendees.placeholder": {
+      "comment": "Event editor attendees placeholder.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maya, Harsha <harsha@example.com>"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "마야, 하르샤 <harsha@example.com>"
+          }
+        }
+      }
+    },
+    "hub.meetings.event.editor.attendees": {
+      "comment": "Event editor field label.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attendees"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "참석자"
+          }
+        }
+      }
+    },
+    "hub.meetings.event.editor.end.set": {
+      "comment": "Event editor checkbox that turns the end time on.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set an end time"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝나는 시간 정하기"
+          }
+        }
+      }
+    },
+    "hub.meetings.event.editor.end": {
+      "comment": "Event editor field label for the end time.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ends"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝"
+          }
+        }
+      }
+    },
+    "hub.meetings.event.editor.start": {
+      "comment": "Event editor field label for the start time.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starts"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시작"
+          }
+        }
+      }
+    },
+    "hub.meetings.event.editor.title.placeholder": {
+      "comment": "Event editor title placeholder.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meeting name"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의 이름"
+          }
+        }
+      }
+    },
+    "hub.meetings.event.editor.title": {
+      "comment": "Event editor field label.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Title"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "제목"
+          }
+        }
+      }
+    },
+    "hub.meetings.event.editor.edit": {
+      "comment": "Title of the window that changes the linked event.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit event"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일정 수정"
+          }
+        }
+      }
+    },
+    "hub.meetings.event.editor.link": {
+      "comment": "Title of the window that links an event to a meeting.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link event"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일정 연결"
+          }
+        }
+      }
+    },
+    "hub.meetings.event.origin.google": {
+      "comment": "Under an event's time: where its values came from.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From Google Calendar"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "구글 캘린더에서 가져온 일정"
+          }
+        }
+      }
+    },
+    "hub.meetings.event.origin.screen": {
+      "comment": "Under an event's time: where its values came from.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Found on screen"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면에서 찾은 일정"
+          }
+        }
+      }
+    },
+    "hub.meetings.event.unlink": {
+      "comment": "Info tab button that removes the event link. The meeting stays.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlink"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결 해제"
+          }
+        }
+      }
+    },
+    "hub.meetings.event.edit": {
+      "comment": "Info tab button that opens the editor for the linked event.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit event"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일정 수정"
+          }
+        }
+      }
+    },
+    "hub.meetings.event.link": {
+      "comment": "Info tab button that opens the editor to link an event.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link event"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일정 연결"
+          }
+        }
+      }
+    },
+    "hub.meetings.event.none": {
+      "comment": "Info tab: the meeting has no event.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No event is linked to this meeting."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결된 일정이 없어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.event.title": {
+      "comment": "Section label on the meeting's info tab for the event the meeting belongs to.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Event"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일정"
+          }
+        }
+      }
+    },
+    "meeting.ask.display": {
+      "comment": "The user's line in the conversation for a question about a meeting. %1$@: title, %2$@: the question.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About the meeting \"%1$@\": %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의 %1$@에 대해: %2$@"
+          }
+        }
+      }
+    },
+    "meeting.ask.prompt": {
+      "comment": "What the main agent reads when the user asks about a meeting. %1$@: title, %2$@: meeting id, %3$@: the question.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About the meeting \"%1$@\" (%2$@): %3$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의 %1$@(%2$@)에 대해: %3$@"
+          }
+        }
+      }
+    },
+    "hub.meetings.ask.failed": {
+      "comment": "Shown under the ask field when the question did not go to the main agent. The words stay in the field.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't send the question. Check that Picky is connected, then try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "질문을 보내지 못했어요. Picky에 연결되어 있는지 확인하고 다시 시도해 주세요."
+          }
+        }
+      }
+    },
+    "hub.meetings.ask.send": {
+      "comment": "VoiceOver label of the send button of the ask field.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보내기"
+          }
+        }
+      }
+    },
+    "hub.meetings.ask.placeholder": {
+      "comment": "Placeholder of the field on the notes tab that sends a question about the meeting to the main agent.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask about this meeting (e.g. Who brought up the discount?)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 회의에 물어보기 (예: 할인율 얘기 누가 꺼냈지?)"
+          }
+        }
+      }
+    },
+    "hub.meetings.memo.remove": {
+      "comment": "VoiceOver label of the button that removes one memo.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove memo"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모 지우기"
+          }
+        }
+      }
+    },
+    "hub.meetings.memo.placeholder": {
+      "comment": "Placeholder of the memo field on the meeting's notes tab.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write a memo about this meeting"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 회의에 메모하기"
+          }
+        }
+      }
+    },
+    "hub.meetings.memo.add": {
+      "comment": "Button and send label on the notes tab that adds a memo to the meeting.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add memo"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모 추가"
+          }
+        }
+      }
+    },
+    "hub.meetings.memos.title": {
+      "comment": "Section label above the meeting's memos on the notes tab. %lld: how many.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memos (%lld)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모 %lld개"
+          }
+        }
+      }
+    },
+    "hub.meetings.player.position": {
+      "comment": "VoiceOver label of the meeting player's scrubber; its value is the position.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playback position"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "재생 위치"
+          }
+        }
+      }
+    },
+    "hub.meetings.player.pause": {
+      "comment": "Hub meeting player: pause button.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일시정지"
+          }
+        }
+      }
+    },
+    "hub.meetings.player.play": {
+      "comment": "Hub meeting player: play button.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "재생"
+          }
+        }
+      }
+    },
+    "hub.meetings.transcript.playFromTime": {
+      "comment": "VoiceOver label of a transcript line's time button. %@: the time, e.g. 04:12.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play from %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@부터 재생"
+          }
+        }
+      }
+    },
+    "hub.meetings.transcript.playFrom": {
+      "comment": "Tooltip of a transcript line's time: plays the recording from that line.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play from here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여기서부터 재생"
+          }
+        }
+      }
+    },
+    "hub.meetings.transcriber.file": {
+      "comment": "Hub meetings: what a transcript run made from an imported text transcript (txt, md, srt, vtt) shows as its transcriber.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text file"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "텍스트 파일"
+          }
+        }
+      }
+    },
     "meeting.handoff.confirm.none": {
       "comment": "Primary button when nothing is selected (disabled).",
       "localizations": {
@@ -801,18 +1770,18 @@
       }
     },
     "meeting.card.composer.memo": {
-      "comment": "Placeholder of the meeting card's field while recording.",
+      "comment": "CHANGED: placeholder of the card's field while recording (the field only takes memos).",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Take a note or ask during the meeting"
+            "value": "Write a memo during the meeting"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "회의 중에 메모하거나 물어보기"
+            "value": "회의 중에 메모하기"
           }
         }
       }
@@ -1617,18 +2586,18 @@
       }
     },
     "hub.meetings.error.importInvalid": {
-      "comment": "Error: meetingImportInvalid, also shown when a dropped file is not audio or video",
+      "comment": "CHANGED: import refused, now also names text transcripts.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Can't import this file. Check that it's an audio or video file."
+            "value": "This file can't be imported. Check that it is audio, video, or a txt, md, srt, or vtt file."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 파일은 가져올 수 없어요. 오디오나 영상 파일인지 확인해 주세요."
+            "value": "이 파일은 가져올 수 없어요. 오디오, 영상, 또는 txt, md, srt, vtt 파일인지 확인해 주세요."
           }
         }
       }
@@ -3334,18 +4303,18 @@
       }
     },
     "hub.meetings.import.panel.message": {
-      "comment": "Message of the open panel",
+      "comment": "CHANGED: open panel message, now also names text transcripts.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose audio or video files to import. Picky keeps a copy and leaves the original alone."
+            "value": "Choose a recording, or a transcript as text (txt, md, srt, vtt). Picky keeps a copy and leaves the original file alone."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "가져올 오디오나 영상 파일을 고르세요. 원래 파일은 그대로 두고 사본을 보관해요."
+            "value": "가져올 녹음 파일이나 받아쓴 글(txt, md, srt, vtt)을 고르세요. 원래 파일은 그대로 두고 사본을 보관해요."
           }
         }
       }

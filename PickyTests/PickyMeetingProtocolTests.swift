@@ -12,6 +12,10 @@ import Testing
 @testable import Picky
 
 private let commandFixtures = [
+    "remove-meeting-memo.command.json",
+    "import-meeting-text.command.json",
+    "finish-meeting-transcript-with-apple.command.json",
+    "add-meeting-memo.command.json",
     "add-meeting-action.command.json",
     "fail-meeting-transcript.command.json",
     "hand-off-meeting-actions.command.json",
@@ -27,6 +31,8 @@ private let commandFixtures = [
     "submit-meeting-transcript.command.json",
 ]
 private let eventFixtures = [
+    "meeting-transcription-requested-apple-remainder.event.json",
+    "meeting-command-result-text-only.event.json",
     "meeting-capture-requested.event.json",
     "meeting-command-result-lists.event.json",
     "meeting-command-result.event.json",

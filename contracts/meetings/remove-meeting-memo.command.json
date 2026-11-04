@@ -1,0 +1,7 @@
+{
+  "id": "meeting-cmd-memo-remove-001",
+  "protocolVersion": "2026-08-25",
+  "type": "removeMeetingMemo",
+  "meetingId": "meeting-ready-1",
+  "memoId": "memo-1a2b3c4d"
+}

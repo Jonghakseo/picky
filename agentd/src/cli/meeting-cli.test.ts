@@ -257,6 +257,33 @@ describe("meeting commands end to end (argv to Host frame and output)", () => {
     expect(run.out).toBe("Already imported (m_7f2)\n");
   });
 
+  it("sends a memo with its position in the recording, and none when --at is not given", async () => {
+    const detail = { ...summary, audio: [], folder: "/f", actions: [], runs: [], memos: [] };
+    const placed = await runCli(["meeting-memo", "latest", "Minji owns the budget", "--at", "12:30"], { meeting: detail });
+    expect(placed.frames[0]).toEqual({ type: "addMeetingMemo", meetingId: "latest", text: "Minji owns the budget", atMs: 750_000 });
+    expect(placed.out).toBe("Memo added (m_7f2)\n");
+
+    const plain = await runCli(["meeting-memo", "m_7f2", "Send the deck"], { meeting: detail });
+    expect(plain.frames[0]).toEqual({ type: "addMeetingMemo", meetingId: "m_7f2", text: "Send the deck" });
+
+    const bad = await runCli(["meeting-memo", "m_7f2", "x", "--at", "soon"]);
+    expect(bad.frames).toEqual([]);
+    expect(bad.failures[0]?.code).toBe(64);
+    expect((await runCli(["meeting-memo", "m_7f2", "   "])).failures[0]?.code).toBe(64);
+  });
+
+  it("shows a text-only meeting as such, with its memos and the id each is removed by", async () => {
+    const textOnly = {
+      ...summary, source: "imported", textOnly: true, transcriber: "file", visibleRunId: "run-file-1", audio: [], folder: "/f", actions: [],
+      runs: [{ id: "run-file-1", meetingId: "m_7f2", transcriber: "file", state: "done", createdAt: local(15, 0) }],
+      memos: [{ id: "memo-1a2b3c4d", text: "Minji owns the budget", atMs: 750_000, createdAt: local(15, 5) }, { id: "memo-5e6f7a8b", text: "Deck by Friday", createdAt: local(15, 6) }],
+    };
+    const run = await runCli(["meeting-show", "latest"], { meeting: textOnly });
+    expect(run.out).toContain("[imported text]");
+    expect(run.out).toContain("text transcript: no audio");
+    expect(run.out).toContain("memos:\nmemo-1a2b3c4d  [12:30] Minji owns the budget\nmemo-5e6f7a8b  Deck by Friday");
+  });
+
   it("covers every step 1 command with a frame the Host's schema accepts", async () => {
     const commands: Array<[string[], string]> = [
       [["meeting-list", "--upcoming"], "listMeetings"],
@@ -276,6 +303,9 @@ describe("meeting commands end to end (argv to Host frame and output)", () => {
       [["meeting-retranscribe", "m_1", "--transcriber", "groq:whisper-large-v3"], "retranscribeMeeting"],
       [["meeting-use-transcript", "m_1", "run-1"], "useMeetingTranscript"],
       [["meeting-summarize", "m_1"], "summarizeMeeting"],
+      [["meeting-finish-apple", "m_1"], "finishMeetingTranscriptWithApple"],
+      [["meeting-memo", "m_1", "Minji owns the budget", "--at", "12:30"], "addMeetingMemo"],
+      [["meeting-memo-remove", "m_1", "memo-1a2b3c4d"], "removeMeetingMemo"],
       [["meeting-actions", "m_1"], "listMeetingActions"],
       [["meeting-action-add", "m_1", "Call back"], "addMeetingAction"],
       [["meeting-action-edit", "m_1", "2", "--kind", "mine"], "editMeetingAction"],

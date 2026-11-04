@@ -23,9 +23,19 @@ export function titleFromFileName(file: string): string {
   return base === "" ? "Imported recording" : base.slice(0, 300);
 }
 
-/** Segments as the summarizer reads them, oldest first: `[mm:ss] me: text`. A track without a speaker has no label. */
+/**
+ * Segments as the summarizer reads them, oldest first: `[mm:ss] me: text`. A track without a speaker has no label. A text transcript
+ * that carries no times (every segment at 0) has no timestamps either, so the summarizer cannot quote a time that was never there.
+ */
 export function transcriptText(segments: readonly MeetingSegment[]): string {
-  return segments.map((segment) => `[${formatMeetingTime(segment.startMs)}] ${segment.speaker ? `${segment.speaker}: ` : ""}${segment.text.trim()}`).join("\n");
+  const timed = segments.some((segment) => segment.startMs > 0 || segment.endMs > 0);
+  return segments.map((segment) => `${timed ? `[${formatMeetingTime(segment.startMs)}] ` : ""}${segment.speaker ? `${segment.speaker}: ` : ""}${segment.text.trim()}`).join("\n");
+}
+
+/** One memo as the summarizer reads it: `[mm:ss] text` when it was written during the recording, plain text after. */
+export function memoText(memo: { text: string; atMs?: number }): string {
+  const text = memo.text.trim();
+  return memo.atMs !== undefined ? `[${formatMeetingTime(memo.atMs)}] ${text}` : text;
 }
 
 /** Names Groq's prompt should know: the title first, then the attendees, without repeats, within the contract's limit. */

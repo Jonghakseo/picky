@@ -311,6 +311,21 @@ const MIGRATIONS: readonly Migration[] = [
       INSERT OR IGNORE INTO meeting_settings (id) VALUES (1);
     `,
   },
+  {
+    // The user's own notes on a meeting (docs/meeting-mode-implementation.md). at_ms is where in the recording the memo was written; null
+    // for one written after the meeting. The summarizer reads them with the transcript.
+    version: 10,
+    sql: `
+      CREATE TABLE IF NOT EXISTS meeting_memos (
+        id TEXT PRIMARY KEY,
+        meeting_id TEXT NOT NULL REFERENCES meetings (id) ON DELETE CASCADE,
+        text TEXT NOT NULL,
+        at_ms INTEGER,
+        created_at INTEGER NOT NULL
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS meeting_memos_meeting ON meeting_memos (meeting_id, created_at);
+    `,
+  },
 ];
 
 export class PickyDatabase {

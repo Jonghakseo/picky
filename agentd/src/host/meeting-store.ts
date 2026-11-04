@@ -137,6 +137,14 @@ export interface MeetingActionRecord {
   updatedAt: number;
 }
 
+export interface MeetingMemoRecord {
+  id: string;
+  meetingId: string;
+  text: string;
+  atMs?: number;
+  createdAt: number;
+}
+
 export interface ActionCounts {
   total: number;
   open: number;
@@ -285,6 +293,17 @@ function actionFromRow(row: SqlRow): MeetingActionRecord {
     ...(pickleSessionId !== undefined ? { pickleSessionId } : {}),
     ...(reason !== undefined ? { reason } : {}),
     updatedAt: integer(row, "updated_at"),
+  };
+}
+
+function memoFromRow(row: SqlRow): MeetingMemoRecord {
+  const atMs = optionalInteger(row, "at_ms");
+  return {
+    id: text(row, "id"),
+    meetingId: text(row, "meeting_id"),
+    text: text(row, "text"),
+    ...(atMs !== undefined ? { atMs } : {}),
+    createdAt: integer(row, "created_at"),
   };
 }
 
@@ -552,6 +571,27 @@ export class MeetingStore {
       counts.set(id, entry);
     }
     return counts;
+  }
+
+  // MARK: Memos
+
+  /** The meeting's memos, oldest first. */
+  memosFor(meetingId: string): MeetingMemoRecord[] {
+    return (this.db.prepare("SELECT * FROM meeting_memos WHERE meeting_id = ? ORDER BY created_at, rowid").all(meetingId) as SqlRow[]).map(memoFromRow);
+  }
+
+  getMemo(meetingId: string, memoId: string): MeetingMemoRecord | undefined {
+    const row = this.db.prepare("SELECT * FROM meeting_memos WHERE meeting_id = ? AND id = ?").get(meetingId, memoId) as SqlRow | undefined;
+    return row ? memoFromRow(row) : undefined;
+  }
+
+  addMemo(memo: MeetingMemoRecord): void {
+    this.db.prepare("INSERT INTO meeting_memos (id, meeting_id, text, at_ms, created_at) VALUES (?, ?, ?, ?, ?)")
+      .run(memo.id, memo.meetingId, memo.text, memo.atMs ?? null, memo.createdAt);
+  }
+
+  removeMemo(meetingId: string, memoId: string): void {
+    this.db.prepare("DELETE FROM meeting_memos WHERE meeting_id = ? AND id = ?").run(meetingId, memoId);
   }
 
   // MARK: Settings

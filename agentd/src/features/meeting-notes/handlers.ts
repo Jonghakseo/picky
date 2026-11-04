@@ -35,6 +35,7 @@ export function meetingNotesCommandHandlers(ctx: MeetingNotesFeatureContext): Co
           attendees: command.attendees,
           transcript: command.transcript,
           keptActions: command.keptActions,
+          ...(command.memos && command.memos.length > 0 ? { memos: command.memos } : {}),
         }, abort.signal);
         ctx.send(ctx.socket, { type: "meetingSummaryResult", commandId: command.id, ok: true, result });
       } catch (error) {

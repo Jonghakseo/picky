@@ -17,15 +17,22 @@ export interface MeetingFolder {
   audio: string;
   /** Where the app writes the ADTS pieces while it records. */
   recording: string;
+  /** The original of a text transcript that was imported: `original.<ext>` (txt, md, srt, vtt). */
+  transcript: string;
 }
 
 export function meetingFolder(rootDir: string, meetingId: string): MeetingFolder {
   const root = path.join(rootDir, meetingId);
-  return { root, audio: path.join(root, "audio"), recording: path.join(root, "recording") };
+  return { root, audio: path.join(root, "audio"), recording: path.join(root, "recording"), transcript: path.join(root, "transcript") };
 }
 
-export async function createMeetingFolder(rootDir: string, meetingId: string): Promise<MeetingFolder> {
+/** A text transcript has no audio to archive and nothing to record, so its folder holds `transcript/` only. */
+export async function createMeetingFolder(rootDir: string, meetingId: string, kind: "audio" | "text" = "audio"): Promise<MeetingFolder> {
   const folder = meetingFolder(rootDir, meetingId);
+  if (kind === "text") {
+    await mkdir(folder.transcript, { recursive: true });
+    return folder;
+  }
   await mkdir(folder.audio, { recursive: true });
   await mkdir(folder.recording, { recursive: true });
   return folder;
@@ -46,6 +53,9 @@ export const IMPORT_EXTENSIONS: ReadonlySet<string> = new Set([
   "m4a", "mp3", "wav", "aac", "caf", "flac", "mp4", "mov", "m4v", "aiff", "aif", "ogg", "opus", "webm", "3gp", "amr",
 ]);
 
+/** Transcripts the Host reads as they are (docs/meeting-mode-implementation.md): no transcriber is involved, the notes are written at once. */
+export const TEXT_IMPORT_EXTENSIONS: ReadonlySet<string> = new Set(["txt", "md", "srt", "vtt"]);
+
 /** Hashes a file without keeping it in memory. */
 export async function hashFile(file: string): Promise<{ sha256: string; bytes: number }> {
   const hash = createHash("sha256");
@@ -61,13 +71,14 @@ export async function hashFile(file: string): Promise<{ sha256: string; bytes: n
 }
 
 /**
- * Copies the user's file to `audio/original.<ext>` the way the mailbox copies an attachment: into a temporary name next to the target,
+ * Copies the user's file to `audio/original.<ext>` (`transcript/original.<ext>` for a text transcript) the way the mailbox copies an attachment: into a temporary name next to the target,
  * then renamed, so a half-copied file never has the final name. The user's file is left alone. Returns the new file's path and size.
  */
 export async function copyOriginal(source: string, folder: MeetingFolder, extension: string): Promise<{ path: string; bytes: number }> {
-  await mkdir(folder.audio, { recursive: true });
-  const target = path.join(folder.audio, `original.${extension}`);
-  const temporary = path.join(folder.audio, `.original.${extension}.tmp-${randomUUID().slice(0, 8)}`);
+  const directory = TEXT_IMPORT_EXTENSIONS.has(extension) ? folder.transcript : folder.audio;
+  await mkdir(directory, { recursive: true });
+  const target = path.join(directory, `original.${extension}`);
+  const temporary = path.join(directory, `.original.${extension}.tmp-${randomUUID().slice(0, 8)}`);
   try {
     await pipeline(createReadStream(source), createWriteStream(temporary, { flags: "wx", mode: 0o600 }));
     await rename(temporary, target);
@@ -87,15 +98,17 @@ export async function removeLeftoverCopies(rootDir: string): Promise<void> {
     return;
   }
   for (const id of ids) {
-    const audio = meetingFolder(rootDir, id).audio;
-    let names: string[];
-    try {
-      names = await readdir(audio);
-    } catch {
-      continue;
-    }
-    for (const name of names) {
-      if (/^\.original\..+\.tmp-[0-9a-f]{8}$/.test(name)) await rm(path.join(audio, name), { force: true }).catch(() => undefined);
+    const folder = meetingFolder(rootDir, id);
+    for (const directory of [folder.audio, folder.transcript]) {
+      let names: string[];
+      try {
+        names = await readdir(directory);
+      } catch {
+        continue;
+      }
+      for (const name of names) {
+        if (/^\.original\..+\.tmp-[0-9a-f]{8}$/.test(name)) await rm(path.join(directory, name), { force: true }).catch(() => undefined);
+      }
     }
   }
 }

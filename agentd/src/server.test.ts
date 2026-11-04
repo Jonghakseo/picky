@@ -2151,6 +2151,30 @@ describe("AgentdServer", () => {
     }
   });
 
+  it("says in the main agent's identity whether its current turn came from the phone, and says nothing for a Mac turn", async () => {
+    const main = createPickyCliCallerBinding("picky");
+    main.bindPiSession("pi-main-identity");
+    const cli = await connectWithHello();
+    try {
+      const identityOf = async (id: string) => {
+        cli.ws.send(JSON.stringify({ protocolVersion: PROTOCOL_VERSION, id, type: "whoami", callerContext: main.current() }));
+        const event = await waitForEvent(cli.ws, "cliIdentity");
+        if (event.type !== "cliIdentity") throw new Error("expected cliIdentity");
+        return event.identity;
+      };
+      const remote = vi.spyOn(supervisor, "isMainTurnRemote");
+
+      remote.mockReturnValue(false);
+      expect(await identityOf("cmd-whoami-mac")).not.toHaveProperty("remote");
+
+      remote.mockReturnValue(true);
+      expect(await identityOf("cmd-whoami-phone")).toMatchObject({ kind: "picky", id: "picky", remote: true });
+    } finally {
+      main.dispose();
+      cli.ws.close();
+    }
+  });
+
   it("posts the app's main question to every client, answers the asking command with the answer from another client, and settles it", async () => {
     const app = await connectWithHello();
     const phone = await connectWithHello();

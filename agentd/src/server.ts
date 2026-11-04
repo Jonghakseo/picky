@@ -882,6 +882,8 @@ export class AgentdServer {
           cwd: (isMain ? supervisor.mainAgentSessionInfo().cwd : session!.cwd) ?? null,
           createdAt: isMain ? null : session!.createdAt,
           group: null,
+          // The main agent's turn came from a paired phone (the app marked its submit); a Pickle's origin is the Host's to add.
+          ...(isMain && supervisor.isMainTurnRemote() ? { remote: true as const } : {}),
         } });
       },
       validateCliCaller: (cmd) => { validatePickyCliContext(cmd.callerContext); },

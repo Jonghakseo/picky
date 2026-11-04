@@ -79,8 +79,8 @@ export class RelayMeetings {
     }
     const command = parsed.data;
     try {
-      await this.verifyCaller(command);
-      const result = await this.meetings.handle(command, { remote: this.port.isRemote(), worker: this.worker });
+      const callerRemote = await this.verifyCaller(command);
+      const result = await this.meetings.handle(command, { remote: this.port.isRemote() || callerRemote, worker: this.worker });
       if (this.port.stopped()) return;
       this.port.send({ type: "meetingCommandResult", commandId: command.id, ...result });
       this.port.send({ type: "ack", commandId: command.id });
@@ -93,14 +93,14 @@ export class RelayMeetings {
 
   /**
    * A command that names a caller context (a main agent or a Pickle running `picky meeting-*`) is accepted only when the daemon that
-   * owns that session vouches for it (`whoami`), as the mailbox's `addInboxItem` does. The Host cannot tell from this whether that
-   * session's turn began on the phone: the identity says who the caller is, not where the turn came from, so a phone-started turn of
-   * the main agent can still start a recording through the CLI (docs/meeting-mode-implementation.md, known gap).
+   * owns that session vouches for it (`whoami`), as the mailbox's `addInboxItem` does. Returns whether that session's current turn began
+   * on the phone: the main agent's daemon says so in its identity (`remote`), and for a Pickle the Host knows it from the input it
+   * relayed (`RemoteTurnOrigins`). Such a caller may not start Mac capture, the same as a phone's own connection.
    */
-  private async verifyCaller(command: MeetingCommand): Promise<void> {
-    if (command.type !== "startMeetingRecording" && command.type !== "handOffMeetingActions") return;
+  private async verifyCaller(command: MeetingCommand): Promise<boolean> {
+    if (command.type !== "startMeetingRecording" && command.type !== "handOffMeetingActions") return false;
     const caller = PickyCliCallerContextSchema.optional().parse(command.callerContext);
-    if (!caller) return;
+    if (!caller) return false;
     let reply: Frame;
     try {
       reply = await this.port.requestOwner(caller.sessionId, { type: "whoami", callerContext: caller }, MEETING_CALLER_CHECK_MS);
@@ -111,6 +111,7 @@ export class RelayMeetings {
     if (reply.type !== "cliIdentity" || !identity || identity.id !== caller.sessionId) {
       throw new MeetingError("meetingCallerRejected", "The caller could not be verified.");
     }
+    return identity.remote === true || this.meetings.remoteTurns.isRemote(caller.sessionId);
   }
 }
 

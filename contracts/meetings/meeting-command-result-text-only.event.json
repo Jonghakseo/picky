@@ -1,0 +1,55 @@
+{
+  "id": "meeting-event-result-003",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-05T01:10:00.000Z",
+  "type": "meetingCommandResult",
+  "commandId": "meeting-cmd-memo-001",
+  "meeting": {
+    "id": "meeting-text-1",
+    "title": "주간 회의",
+    "source": "imported",
+    "status": "ready",
+    "startedAt": "2026-11-03T05:00:00.000Z",
+    "durationMs": 1800000,
+    "interrupted": false,
+    "visibleRunId": "run-file-1",
+    "transcriber": "file",
+    "textOnly": true,
+    "actionCounts": {
+      "total": 0,
+      "open": 0,
+      "handing": 0,
+      "running": 0,
+      "done": 0
+    },
+    "bytes": 20480,
+    "createdAt": "2026-11-05T01:00:00.000Z",
+    "updatedAt": "2026-11-05T01:10:00.000Z",
+    "audio": [],
+    "folder": "/Users/me/Library/Application Support/Picky/Host/meetings/meeting-text-1",
+    "actions": [],
+    "runs": [
+      {
+        "id": "run-file-1",
+        "meetingId": "meeting-text-1",
+        "transcriber": "file",
+        "state": "done",
+        "createdAt": "2026-11-05T01:00:00.000Z",
+        "finishedAt": "2026-11-05T01:00:00.000Z"
+      }
+    ],
+    "memos": [
+      {
+        "id": "memo-1a2b3c4d",
+        "text": "마야 님이 예산 결정권자예요",
+        "atMs": 750000,
+        "createdAt": "2026-11-05T01:10:00.000Z"
+      },
+      {
+        "id": "memo-5e6f7a8b",
+        "text": "다음 주까지 가격표 확정",
+        "createdAt": "2026-11-05T01:11:00.000Z"
+      }
+    ]
+  }
+}

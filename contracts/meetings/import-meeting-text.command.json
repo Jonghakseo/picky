@@ -1,0 +1,8 @@
+{
+  "id": "meeting-cmd-import-text-001",
+  "protocolVersion": "2026-08-25",
+  "type": "importMeeting",
+  "path": "/Users/me/Downloads/주간 회의.vtt",
+  "title": "주간 회의",
+  "at": "2026-11-03T05:00:00.000Z"
+}

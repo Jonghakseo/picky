@@ -2,7 +2,8 @@
 
 - 작성일: 2026-11-04 (KST)
 - 상태: 1단계 구현 완료, 앱 실행 확인 전. 리뷰에서 더한 것: `meetingTranscriptionCancelled`(지우거나 다시 전사하면 앱이 진행 중 전사를 멈춤), Host 재시작 때 `handing` 할 일 되돌리기, 맡길 때 Pickle마다 바로 연결, 가져오기의 해시·복사를 직렬 처리 밖으로, 원격 연결의 워커 등록 거절.
-- 남은 일: 폰에서 시작된 메인 턴이 CLI로 녹음을 시작하는 경우는 Host가 구분하지 못한다(데몬의 `cliIdentity`에 원격 여부가 필요). 회의 카드의 메모·질문 입력, 전사 재생 막대, 가져오기 확인 창, 일정 연결 화면, "남은 부분만 Apple로"는 아직 없다.
+- 2차 남은 일 중 Host와 CLI 몫(2026-11-05): 텍스트 대본 가져오기(`txt`/`md`/`srt`/`vtt`, `transcript/original.<ext>`, `transcriber: "file"`, `textOnly`, 다시 전사하면 `meetingWrongState`), 메모(`addMeetingMemo`/`removeMeetingMemo`, `picky.db` 마이그레이션 10 `meeting_memos`, 정리 요청의 `memos`), "남은 부분만 Apple로"(`finishMeetingTranscriptWithApple`, 같은 run을 `remainder: "apple"`로 다시 요청), 폰에서 시작된 턴이 CLI로 녹음을 시작하는 경로의 거절(`cliIdentity.remote`, 아래 6절)을 구현했다. `picky meeting-memo`, `meeting-memo-remove`, `meeting-finish-apple`, 텍스트를 받는 `meeting-import`와 메인 에이전트 규칙, `contracts/meetings/` 픽스처가 따라간다.
+- 남은 일: 회의 카드의 메모·질문 입력, 전사 재생 막대, 가져오기 확인 창, 일정 연결 화면은 앱 쪽에서 아직 없다. Host 쪽 한계: 메모의 `atMs`는 녹음 시작부터 지난 시간(일시 정지 시간 포함)이고, 앱이 `remainder: "apple"` 요청을 받은 뒤 다시 시작하면 그 run은 Groq 전사로 다시 요청된다(남은 부분만 Apple로 하겠다는 선택은 저장하지 않는다). Pickle의 턴 출처는 Host가 릴레이한 입력(`followUp`, `steer`, `controlPickle`)으로만 알기 때문에 예약 메시지처럼 클라이언트 없이 시작된 턴은 마지막 입력의 출처를 따른다(Pickle이 끝나면 지워진다).
 - 기획: [meeting-mode-plan.md](./meeting-mode-plan.md) (결정, 유저플로우 4절, 저장 5절, TLA+ 규칙 4.7, 1단계 범위 6절)
 - 계약 코드: `agentd/src/domain/meeting.ts`(데이터), `agentd/src/host/meeting-protocol.ts`(Host 명령과 이벤트). 이 둘은 작업 단위가 함께 쓰는 정본이고, 바꿔야 하면 메인 에이전트에게 요청한다.
 
@@ -112,3 +113,11 @@ final class PickyGroqAudioBudget { /* shared with dictation; persisted under the
 - TS 검증: 자기 테스트 파일을 `pnpm --dir agentd exec vitest run <files>`로, 그리고 `pnpm --dir agentd exec tsc --noEmit`. 전체 suite는 메인 에이전트가 병합 뒤에 돌린다.
 - Swift 검증: 자기 worktree 전용 DerivedData(`mktemp -d /private/tmp/PickyMeeting<unit>DD.XXXXXX`)로 `xcodebuild build`와 자기 테스트만. 동시에 둘 이상의 Xcode 빌드가 돌지 않게 `/Users/creatrip/Documents/picky/tools/meeting-spike/xcode-lock.sh <명령>`으로 감싼다. 끝나면 AGENTS.md대로 `lsregister -u -R` 뒤에 DerivedData를 지운다.
 - 행동 테스트만 쓴다(AGENTS.md "Behavior-focused validation"). Host 서비스는 4.7의 불변식(TLA+ 모델의 이름)을 테스트 이름으로 드러낸다.
+
+## 6. 2차: 텍스트 대본, 메모, Apple 남은 부분, 폰에서 시작된 턴
+
+- 텍스트 대본(`importMeeting`): 확장자가 `txt`, `md`, `srt`, `vtt`이면 전사기 없이 Host가 읽는다(8 MB까지, UTF-8/UTF-16/EUC-KR). 원본은 `transcript/original.<ext>`로 복사하고(중복은 오디오와 같은 SHA-256), `file` run을 `done`으로 만들어 바로 정리 단계로 간다. 상태는 `summarizing`부터 시작하고 앱이 없어도 된다. 화자는 `me`/`them`이 아니므로 `speaker`는 비우고 이름을 본문 앞에 붙인다(`마야: ...`). 읽는 형식: SRT·VTT 큐(WebVTT `<v 이름>` 포함), `[00:12:03] 이름: 말`, `00:12 이름 말`, 머리 줄 뒤에 말이 오는 Zoom(`[이름] 00:12:03`)·Clova Note(`이름 00:12`), 시간 없는 줄. 시각이 시계 시각(첫 시각이 1시간 이상)이면 첫 줄 기준으로 바꾼다. 시간이 하나도 없으면 모든 세그먼트가 0이고 정리 요청의 대본에도 `[mm:ss]`를 붙이지 않는다. `textOnly`는 `transcriber === "file"`에서 나온다(새 컬럼 없음). `retranscribeMeeting`과 `deleteMeetingAudio`는 `meetingWrongState`.
+- 메모: `meeting_memos`(마이그레이션 10). `atMs`는 기록 중/잠시 멈춤이면 `now - startedAt`, 아니면 호출자가 준 값이나 없음. 상세의 `memos`와 정리 요청의 `memos`(`[mm:ss] 글` 또는 글, 쓴 순서)로 간다. 정리 프롬프트는 메모를 사용자 본인의 기록으로 보고 무겁게 읽으라고 한다. 메모를 더해도 저절로 다시 정리하지 않는다(`summarizeMeeting`으로).
+- 남은 부분만 Apple로: 실행 중인 run이 Groq이고 `wait.groqBudget`일 때만. 대기를 지우고 같은 run, 같은 generation으로 `meetingTranscriptionRequested`를 `remainder: "apple"`과 함께 다시 보낸다. 앱이 없으면 `meetingNoWorker`로 거절하고 대기는 그대로 둔다.
+- 폰에서 시작된 턴: 메인 에이전트는 앱이 폰 입력에 붙이는 `remote=true` 경고를 데몬이 이미 `isMainTurnRemote()`로 안다. `cliIdentity.identity.remote: true`(옵션, `protocol.ts`)가 그 답이다. Pickle은 데몬이 입력의 출처를 모르므로 Host가 릴레이하는 입력(`followUp`, `steer`, `controlPickle`의 두 동작)을 보고 `RemoteTurnOrigins`(`host/remote-turn-origins.ts`)에 기록한다. 출처는 그 연결이 폰의 core 등록인지로 정하고, 다음 입력이 덮어쓰며, Pickle 완료나 삭제 때 지운다. `startMeetingRecording`의 `callerContext`를 `whoami`로 확인할 때 `identity.remote`나 이 기록이 참이면 `meetingRemoteRefused`. 맡기기(`handOffMeetingActions`)는 Mac 캡처가 아니라서 막지 않는다. Host가 붙이는 `cliIdentity`(`picky whoami`)에도 같은 `remote`가 보인다.
+- 계약 변경(모두 추가형): `agentd/src/protocol.ts`의 `PickyCliIdentity.remote`, `summarizeMeetingTranscript.memos`(`features/meeting-notes/schema.ts`). `meeting.ts`와 `meeting-protocol.ts`는 바꾸지 않았다.

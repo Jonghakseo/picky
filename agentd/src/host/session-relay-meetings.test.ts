@@ -7,7 +7,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { FakeClient, FakeNetwork, FakeTopology } from "./__tests__/session-testkit.js";
+import { FakeClient, FakeNetwork, FakeTopology, type FakeConnection, type FakeDaemon } from "./__tests__/session-testkit.js";
 import { PROTOCOL_VERSION } from "../protocol-base.js";
 import { InboxService } from "./inbox-service.js";
 import { InboxStore } from "./inbox-store.js";
@@ -171,5 +171,133 @@ describe("meetings through the session endpoint", () => {
     app.send(command("c1", "listMeetings"));
     await settled(app.client, "c1");
     expect(app.client.framesOfType("error")[0]).toMatchObject({ commandId: "c1", code: "meetingsUnavailable" });
+  });
+});
+
+describe("a recording asked for by a session whose turn began on the phone", () => {
+  const callerContext = (sessionId: string) => ({ bindingId: "b", sessionId, piSessionId: "p", generation: 0 });
+
+  /** A daemon that vouches for the caller the way a real one does; the main agent's says when its turn came from the phone. */
+  function vouches(daemon: FakeDaemon, kind: "picky" | "pickle", options: { remote?: boolean } = {}): void {
+    daemon.onReceive = (connection: FakeConnection, frame) => {
+      if (frame.type !== "whoami") return;
+      const caller = frame.callerContext as { sessionId: string };
+      connection.emit({
+        type: "cliIdentity", commandId: frame.id,
+        identity: { schemaVersion: 1, kind, id: caller.sessionId, name: "caller", status: "running", cwd: null, createdAt: null, group: null, ...(options.remote ? { remote: true } : {}) },
+      });
+      connection.emit({ type: "ack", commandId: frame.id });
+    };
+  }
+
+  function child(sessionId: string, port: number): FakeDaemon {
+    const daemon = network.addDaemon(port);
+    topology.readyChild(sessionId, 1, daemon.port);
+    endpoint.topologyChanged();
+    return daemon;
+  }
+
+  async function withApp(): Promise<{ app: ReturnType<typeof connect>; cli: ReturnType<typeof connect> }> {
+    const app = connect();
+    app.send(register("r1", ["meetings", "meetingWorker"]));
+    const cli = connect();
+    await network.quiesce();
+    return { app, cli };
+  }
+
+  it("is refused when the main agent's daemon says the turn came from the phone, and starts nothing", async () => {
+    vouches(primary, "picky", { remote: true });
+    const { app, cli } = await withApp();
+
+    cli.send(command("c1", "startMeetingRecording", { title: "폰에서 시킨 회의", callerContext: callerContext("picky") }));
+    await settled(cli.client, "c1");
+
+    expect(cli.client.framesOfType("error")).toMatchObject([{ commandId: "c1", code: "meetingRemoteRefused" }]);
+    expect(app.client.framesOfType("meetingCaptureRequested")).toEqual([]);
+  });
+
+  it("starts when the main agent's turn came from the Mac", async () => {
+    vouches(primary, "picky");
+    const { app, cli } = await withApp();
+
+    cli.send(command("c1", "startMeetingRecording", { title: "Mac에서 시킨 회의", callerContext: callerContext("picky") }));
+    await settled(cli.client, "c1");
+
+    expect(cli.client.framesOfType("error")).toEqual([]);
+    expect(app.client.framesOfType("meetingCaptureRequested")).toMatchObject([{ action: "start", title: "Mac에서 시킨 회의" }]);
+  });
+
+  it("is refused for a Pickle that a follow-up from the phone is working on, and allowed once the Mac's own follow-up replaces it", async () => {
+    const kid = child("s-pay", 2000);
+    vouches(kid, "pickle");
+    const { app, cli } = await withApp();
+    const phone = connect();
+    phone.send(register("p0", ["meetings"], "core"));
+    await network.quiesce();
+
+    phone.send(command("p1", "followUp", { sessionId: "s-pay", text: "회의 녹음 시작해줘" }));
+    cli.send(command("c1", "startMeetingRecording", { title: "폰에서 시킨 회의", callerContext: callerContext("s-pay") }));
+    await settled(cli.client, "c1");
+    expect(cli.client.framesOfType("error")).toMatchObject([{ commandId: "c1", code: "meetingRemoteRefused" }]);
+    expect(app.client.framesOfType("meetingCaptureRequested")).toEqual([]);
+
+    app.send(command("a1", "followUp", { sessionId: "s-pay", text: "Mac에서 다시 시킬게요" }));
+    cli.send(command("c2", "startMeetingRecording", { title: "Mac에서 시킨 회의", callerContext: callerContext("s-pay") }));
+    await settled(cli.client, "c2");
+    expect(cli.client.framesOfType("error")).toHaveLength(1);
+    expect(app.client.framesOfType("meetingCaptureRequested")).toMatchObject([{ action: "start", title: "Mac에서 시킨 회의" }]);
+  });
+
+  it("is allowed again after the Pickle finished the phone's turn", async () => {
+    const kid = child("s-pay", 2000);
+    vouches(kid, "pickle");
+    const { app, cli } = await withApp();
+    const phone = connect();
+    phone.send(register("p0", ["meetings"], "core"));
+    await network.quiesce();
+    phone.send(command("p1", "steer", { sessionId: "s-pay", text: "녹음 시작" }));
+    cli.send(command("c1", "startMeetingRecording", { callerContext: callerContext("s-pay") }));
+    await settled(cli.client, "c1");
+    expect(cli.client.framesOfType("error")).toMatchObject([{ code: "meetingRemoteRefused" }]);
+
+    await meetings.pickleCompleted("s-pay");
+    cli.send(command("c2", "startMeetingRecording", { callerContext: callerContext("s-pay") }));
+    await settled(cli.client, "c2");
+
+    expect(app.client.framesOfType("meetingCaptureRequested")).toHaveLength(1);
+  });
+
+  it("is what `picky whoami` reports for that Pickle, and nothing is said for a Pickle the Mac drives", async () => {
+    const kid = child("s-pay", 2000);
+    vouches(kid, "pickle");
+    const { cli } = await withApp();
+    const phone = connect();
+    phone.send(register("p0", ["meetings"], "core"));
+    await network.quiesce();
+
+    cli.send(command("w1", "whoami", { callerContext: callerContext("s-pay") }));
+    await expect.poll(() => cli.client.framesOfType("cliIdentity").length).toBe(1);
+    expect(cli.client.framesOfType("cliIdentity")[0]!.identity).not.toHaveProperty("remote");
+
+    phone.send(command("p1", "followUp", { sessionId: "s-pay", text: "hi" }));
+    cli.send(command("w2", "whoami", { callerContext: callerContext("s-pay") }));
+    await expect.poll(() => cli.client.framesOfType("cliIdentity").length).toBe(2);
+    expect(cli.client.framesOfType("cliIdentity")[1]!.identity).toMatchObject({ id: "s-pay", remote: true });
+  });
+
+  it("does not stop a Pickle's hand-off of meeting actions, which makes no Mac capture", async () => {
+    const kid = child("s-pay", 2000);
+    vouches(kid, "pickle");
+    const { cli } = await withApp();
+    const phone = connect();
+    phone.send(register("p0", ["meetings"], "core"));
+    await network.quiesce();
+    phone.send(command("p1", "followUp", { sessionId: "s-pay", text: "액션 넘겨줘" }));
+
+    cli.send(command("c1", "handOffMeetingActions", { meetingId: "latest", numbers: [1], mode: "each", callerContext: callerContext("s-pay") }));
+    await settled(cli.client, "c1");
+
+    // Refused for lack of a meeting, not for where the turn came from.
+    expect(cli.client.framesOfType("error")).toMatchObject([{ commandId: "c1", code: "meetingNotFound" }]);
   });
 });

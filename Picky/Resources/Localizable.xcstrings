@@ -1,6 +1,57 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "hub.meetings.transcript.unclear.hide": {
+      "comment": "Hub meeting transcript footer toggle that hides the unclear lines again.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide unclear lines"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "알아듣기 어려운 줄 숨기기"
+          }
+        }
+      }
+    },
+    "hub.meetings.transcript.unclear.showOne": {
+      "comment": "Hub meeting transcript footer toggle when exactly one line is hidden as probably not speech.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show 1 unclear line"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "알아듣기 어려운 줄 1개 보기"
+          }
+        }
+      }
+    },
+    "hub.meetings.transcript.unclear.show": {
+      "comment": "Hub meeting transcript footer toggle: shows the lines Picky left out of the notes because they were probably not speech. %lld: how many, 2 or more.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show %lld unclear lines"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "알아듣기 어려운 줄 %lld개 보기"
+          }
+        }
+      }
+    },
     "settings.meetings.liveCandidates.detail": {
       "comment": "Settings row note.",
       "localizations": {

@@ -1,0 +1,1205 @@
+import { randomUUID } from "node:crypto";
+import { rm, stat } from "node:fs/promises";
+import path from "node:path";
+import type {
+  MeetingAction,
+  MeetingActionKind,
+  MeetingAttendee,
+  MeetingAudioRole,
+  MeetingDetail,
+  MeetingEvent,
+  MeetingSearchHit,
+  MeetingSegment,
+  MeetingSettings,
+  MeetingSummarizer,
+  MeetingSummary,
+  MeetingSummaryResult,
+  MeetingTranscriptRun,
+} from "../domain/meeting.js";
+import type { LogField } from "../local-log.js";
+import type { InboxPostRequest, InboxPostResult } from "./inbox-service.js";
+import {
+  copyOriginal,
+  createMeetingFolder,
+  hashFile,
+  IMPORT_EXTENSIONS,
+  isInsideFolder,
+  meetingFolder,
+  removeLeftoverCopies,
+  removeMeetingFolder,
+  type MeetingFolder,
+} from "./meeting-folders.js";
+import {
+  defaultMeetingTitle,
+  handoffInstructions,
+  handoffTitle,
+  HANDOFF_CONTEXT_MAX_CHARS,
+  HANDOFF_CONTEXT_WINDOW_MS,
+  notesMailBody,
+  notesMailTitle,
+  titleFromFileName,
+  transcriptionVocabulary,
+  transcriptText,
+  type HandoffAction,
+} from "./meeting-policy.js";
+import type { MeetingCommand, MeetingErrorCode } from "./meeting-protocol.js";
+import { MEETING_WORKER_COMMAND_TYPES } from "./meeting-protocol.js";
+import {
+  type MeetingActionRecord,
+  type MeetingAudioRecord,
+  type MeetingEventRecord,
+  type MeetingRecord,
+  type MeetingStore,
+  type TranscriptRunRecord,
+} from "./meeting-store.js";
+
+export class MeetingError extends Error {
+  constructor(readonly code: MeetingErrorCode, message: string) {
+    super(message);
+  }
+}
+
+export interface MeetingsSnapshot {
+  revision: number;
+  meetings: MeetingSummary[];
+  settings: MeetingSettings;
+}
+
+/** One session connection that registered `meetings`. */
+export interface MeetingsClient {
+  sendMeetingsSnapshot(snapshot: MeetingsSnapshot): void;
+}
+
+/** The one connection that registered `meetingWorker`: the Host sends it the capture and transcription work. `event` has no envelope yet. */
+export interface MeetingWorkerClient {
+  sendWorkerEvent(event: Record<string, unknown>): void;
+}
+
+/** Who sent a command, as far as the Host can tell. */
+export interface MeetingCommandContext {
+  /** The connection is a phone's (a gateway client): it may not start Mac capture. */
+  remote?: boolean;
+  /** The worker connection the command came from, when it registered as one. */
+  worker?: MeetingWorkerClient;
+}
+
+/** The fields of `meetingCommandResult` a command fills in. */
+export interface MeetingCommandResult {
+  meeting?: MeetingDetail;
+  meetings?: MeetingSummary[];
+  segments?: MeetingSegment[];
+  hits?: MeetingSearchHit[];
+  actions?: MeetingAction[];
+  settings?: MeetingSettings;
+  pickles?: Array<{ numbers: number[]; sessionId: string }>;
+  duplicate?: boolean;
+}
+
+/** How the Host starts a Pickle for meeting actions (`PickleCreator.create` in the real Host). */
+export interface MeetingPickles {
+  create(request: { title: string; instructions: string; cwd: string }): Promise<{ sessionId: string }>;
+  /** The folder a Pickle starts in when the command names none. */
+  defaultCwd(): string;
+}
+
+export interface MeetingMailbox {
+  post(request: InboxPostRequest): Promise<InboxPostResult>;
+}
+
+export interface MeetingServiceOptions {
+  store: MeetingStore;
+  /** `<appSupportDir>/Host/meetings`. */
+  rootDir: string;
+  summarizer: MeetingSummarizer;
+  mailbox: MeetingMailbox;
+  pickles: MeetingPickles;
+  now?: () => number;
+  idFactory?: () => string;
+  /** Longest wait between checks for a Groq wait that came due. Short checks against the wall clock survive the Mac sleeping, as the mailbox's do. */
+  checkIntervalMs?: number;
+  log?: (event: string, fields?: Record<string, LogField>) => void;
+}
+
+const SEARCH_LIMIT = 200;
+
+const iso = (ms: number): string => new Date(ms).toISOString();
+
+const normalizeTitle = (title: string): string => title.replace(/\s+/g, " ").trim().toLowerCase();
+
+/** Every command but the handoff runs inside the line of changes. */
+type LineCommandType = Exclude<MeetingCommand["type"], "handOffMeetingActions">;
+
+interface PendingSummary {
+  token: number;
+  controller: AbortController;
+}
+
+/**
+ * The Host's meetings (docs/meeting-mode-plan.md, docs/meeting-mode-implementation.md): the single writer of the meeting rows in
+ * `picky.db` and the meeting folders. Every user-facing change is one of the commands in `meeting-protocol.ts`; the Mac app is the
+ * worker that records and transcribes. Changes run one at a time and are published to the clients that registered `meetings` after
+ * each; the slow parts (the summary, creating Pickles) run outside that line and come back through it.
+ *
+ * The rules of plan 4.7 live here: one capture at a time; a `generation` per meeting, raised when a recording starts and when it is
+ * transcribed again, so a late report is dropped; `waitingApp` while no worker is registered; no capture started from a phone; an
+ * action is claimed (`handing`) at the moment it is handed off, goes back to `open` with a reason when its Pickle cannot be made or is
+ * deleted; a summary again only replaces `open` actions; a recording is never deleted.
+ */
+export class MeetingService {
+  private readonly clients = new Set<MeetingsClient>();
+  private worker: MeetingWorkerClient | undefined;
+  private tail: Promise<unknown> = Promise.resolve();
+  private dirty = false;
+  private timer: NodeJS.Timeout | undefined;
+  private stopped = false;
+  private summaryCounter = 0;
+  private readonly summaries = new Map<string, PendingSummary>();
+  private readonly now: () => number;
+  private readonly idFactory: () => string;
+  private readonly checkIntervalMs: number;
+
+  constructor(private readonly options: MeetingServiceOptions) {
+    this.now = options.now ?? Date.now;
+    this.idFactory = options.idFactory ?? (() => `m_${randomUUID().replace(/-/g, "").slice(0, 10)}`);
+    this.checkIntervalMs = options.checkIntervalMs ?? 15_000;
+  }
+
+  private get store(): MeetingStore {
+    return this.options.store;
+  }
+
+  // MARK: Lifecycle
+
+  /** With no worker yet, whatever waited on the app waits for it; a summary the last Host run did not finish is failed so a button can retry it. */
+  start(): void {
+    this.stopped = false;
+    void this.serialize(async () => {
+      for (const record of this.store.meetingsWithStatus("transcribing")) this.setWaitingForApp(record);
+      for (const record of this.store.meetingsWithStatus("summarizing")) {
+        this.patch(record, { status: "failed", failure: "The Host stopped before the notes were written. Summarize again." });
+      }
+      await removeLeftoverCopies(this.options.rootDir);
+      this.scheduleCheck();
+    });
+  }
+
+  stop(): void {
+    this.stopped = true;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = undefined;
+    for (const pending of this.summaries.values()) pending.controller.abort();
+    this.summaries.clear();
+  }
+
+  // MARK: Clients
+
+  attach(client: MeetingsClient): void {
+    if (this.clients.has(client)) return;
+    this.clients.add(client);
+    client.sendMeetingsSnapshot(this.snapshot());
+  }
+
+  detach(client: MeetingsClient): void {
+    this.clients.delete(client);
+  }
+
+  snapshot(): MeetingsSnapshot {
+    return { revision: this.store.revision(), meetings: this.sortedSummaries(this.store.listMeetings()), settings: this.store.settings() };
+  }
+
+  /**
+   * The app registered as the worker (a second registration replaces the first). It is told which meetings the Host still has as
+   * being captured, so it can recover what a crash left, and gets the transcription it was missing.
+   */
+  attachWorker(worker: MeetingWorkerClient): void {
+    this.worker = worker;
+    void this.serialize(async () => {
+      if (this.worker !== worker) return;
+      const stale = this.store.listMeetings().filter((record) => record.status === "recording" || record.status === "paused" || record.awaitingCapture);
+      if (stale.length > 0) {
+        worker.sendWorkerEvent({
+          type: "meetingRecoveryRequested",
+          meetings: stale.map((record) => ({ meetingId: record.id, generation: record.generation, folder: this.folderOf(record.id).root })),
+        });
+      }
+      for (const record of this.store.meetingsWithStatus("waitingApp", "transcribing")) {
+        if (record.awaitingCapture) {
+          if (record.status === "waitingApp") this.patch(record, { status: "transcribing", waitReason: null, waitResumeAt: null });
+          continue;
+        }
+        // A Groq wait that has not run out stays: the clock asks again at its time.
+        if (record.waitReason === "groqBudget" && record.waitResumeAt !== undefined && record.waitResumeAt > this.now()) continue;
+        this.requestTranscription(record);
+      }
+    });
+  }
+
+  detachWorker(worker: MeetingWorkerClient): void {
+    if (this.worker !== worker) return;
+    this.worker = undefined;
+    void this.serialize(async () => {
+      if (this.worker) return;
+      for (const record of this.store.meetingsWithStatus("transcribing")) {
+        if (record.waitReason === "groqBudget" && record.waitResumeAt !== undefined && record.waitResumeAt > this.now()) continue;
+        this.setWaitingForApp(record);
+      }
+    });
+  }
+
+  // MARK: Commands
+
+  /** Applies one command. Rejects with a `MeetingError` the relay turns into the command's error. */
+  handle(command: MeetingCommand, context: MeetingCommandContext = {}): Promise<MeetingCommandResult> {
+    if (MEETING_WORKER_COMMAND_TYPES.has(command.type) && (context.worker === undefined || context.worker !== this.worker)) {
+      return Promise.reject(new MeetingError("meetingCallerRejected", `${command.type} may be sent only by the meeting worker that registered meetingWorker.`));
+    }
+    // A handoff makes Pickles, which takes seconds: it claims inside the line of changes and applies inside it, but waits for the Pickles outside.
+    if (command.type === "handOffMeetingActions") return this.handOff(command);
+    return this.serialize(() => this.run(command, context));
+  }
+
+  private async run(command: MeetingCommand, context: MeetingCommandContext): Promise<MeetingCommandResult> {
+    const handle = this.commands[command.type as LineCommandType] as (command: MeetingCommand, context: MeetingCommandContext) => MeetingCommandResult | Promise<MeetingCommandResult>;
+    return handle(command, context);
+  }
+
+  /** What each command does inside the line of changes. A handoff is not here: it makes Pickles outside the line (`handOff`). */
+  private readonly commands: { [K in LineCommandType]: (command: Extract<MeetingCommand, { type: K }>, context: MeetingCommandContext) => MeetingCommandResult | Promise<MeetingCommandResult> } = {
+    listMeetings: (command) => ({ meetings: this.list(command) }),
+    getMeeting: (command) => ({ meeting: this.detail(this.resolve(command.meetingId)) }),
+    getMeetingTranscript: (command) => ({ segments: this.transcript(command) }),
+    searchMeetings: (command) => ({ hits: this.searchTranscripts(command) }),
+
+    startMeetingRecording: async (command, context) => ({ meeting: await this.startRecording(command, context) }),
+    pauseMeetingRecording: (command, context) => ({ meeting: this.pauseOrResume(command.meetingId, "pause", context) }),
+    resumeMeetingRecording: (command, context) => ({ meeting: this.pauseOrResume(command.meetingId, "resume", context) }),
+    stopMeetingRecording: (command) => ({ meeting: this.stopRecording(command.meetingId) }),
+
+    importMeeting: (command) => this.importFile(command),
+
+    linkMeetingEvent: (command) => ({ meeting: this.linkEvent(this.resolve(command.meetingId), command.event) }),
+    unlinkMeetingEvent: (command) => ({ meeting: this.unlinkEvent(this.resolve(command.meetingId)) }),
+    planMeeting: (command) => ({ meeting: this.plan(command.event) }),
+    cancelPlannedMeeting: async (command) => this.cancelPlanned(this.resolve(command.meetingId)),
+    editMeeting: (command) => ({ meeting: this.edit(this.resolve(command.meetingId), command) }),
+
+    retranscribeMeeting: (command) => ({ meeting: this.retranscribe(this.resolve(command.meetingId), command.transcriber) }),
+    useMeetingTranscript: (command) => ({ meeting: this.useTranscript(this.resolve(command.meetingId), command.runId) }),
+    summarizeMeeting: (command) => ({ meeting: this.summarizeAgain(this.resolve(command.meetingId)) }),
+
+    listMeetingActions: (command) => ({ actions: this.actions(this.resolve(command.meetingId).id) }),
+    addMeetingAction: (command) => ({ actions: this.addAction(this.resolve(command.meetingId), command) }),
+    editMeetingAction: (command) => ({ actions: this.editAction(this.resolve(command.meetingId), command) }),
+    setMeetingActionDone: (command) => ({ actions: this.setActionDone(this.resolve(command.meetingId), command.number, command.done) }),
+
+    deleteMeeting: async (command) => this.deleteMeeting(this.resolve(command.meetingId)),
+    deleteMeetingAudio: async (command) => ({ meeting: await this.deleteAudio(this.resolve(command.meetingId)) }),
+
+    getMeetingSettings: () => ({ settings: this.store.settings() }),
+    setMeetingSettings: (command) => ({ settings: this.changeSettings(command.transcriber) }),
+
+    reportMeetingCapture: (command) => this.captureReport(command),
+    submitMeetingTranscript: (command) => this.transcriptSubmitted(command),
+    failMeetingTranscript: (command) => this.transcriptFailed(command),
+  };
+
+  private searchTranscripts(command: Extract<MeetingCommand, { type: "searchMeetings" }>): MeetingSearchHit[] {
+    const meetingId = command.meetingId !== undefined ? this.resolve(command.meetingId).id : undefined;
+    return this.store.search(command.query, { ...(meetingId !== undefined ? { meetingId } : {}), limit: SEARCH_LIMIT });
+  }
+
+  private changeSettings(transcriber: string | undefined): MeetingSettings {
+    if (transcriber !== undefined) {
+      this.store.saveSettings({ ...this.store.settings(), transcriber });
+      this.dirty = true;
+    }
+    return this.store.settings();
+  }
+
+  private async cancelPlanned(record: MeetingRecord): Promise<MeetingCommandResult> {
+    if (record.status !== "planned") throw new MeetingError("meetingWrongState", "Only a planned meeting can be cancelled.");
+    await this.remove(record);
+    return {};
+  }
+
+  private async deleteMeeting(record: MeetingRecord): Promise<MeetingCommandResult> {
+    if (record.status === "recording" || record.status === "paused") {
+      throw new MeetingError("meetingWrongState", "A meeting that is being recorded cannot be deleted. Stop the recording first.");
+    }
+    await this.remove(record);
+    return {};
+  }
+
+  // MARK: Reading
+
+  private list(command: Extract<MeetingCommand, { type: "listMeetings" }>): MeetingSummary[] {
+    const since = command.since !== undefined ? Date.parse(command.since) : undefined;
+    const events = this.store.allEvents();
+    let records = this.store.listMeetings();
+    if (command.upcoming) records = records.filter((record) => record.status === "planned");
+    if (command.imported) records = records.filter((record) => record.source === "imported");
+    if (since !== undefined) records = records.filter((record) => this.sortKey(record, events.get(record.id)) > since);
+    const summaries = this.sortedSummaries(records, events);
+    if (command.upcoming) summaries.reverse();
+    return command.limit !== undefined ? summaries.slice(0, command.limit) : summaries;
+  }
+
+  private transcript(command: Extract<MeetingCommand, { type: "getMeetingTranscript" }>): MeetingSegment[] {
+    const record = this.resolve(command.meetingId);
+    let runId = record.visibleRunId;
+    if (command.runId !== undefined) {
+      const run = this.store.getRun(command.runId);
+      if (!run || run.meetingId !== record.id) throw new MeetingError("meetingNotFound", `Transcript run not found: ${command.runId}`);
+      runId = run.id;
+    }
+    if (runId === undefined) return [];
+    return this.store.segments(runId, { ...(command.fromMs !== undefined ? { fromMs: command.fromMs } : {}), ...(command.toMs !== undefined ? { toMs: command.toMs } : {}) });
+  }
+
+  private actions(meetingId: string): MeetingAction[] {
+    return this.store.actionsFor(meetingId).map(toAction);
+  }
+
+  /** `latest` is the most recently started recorded or imported meeting. */
+  private resolve(meetingId: string): MeetingRecord {
+    const record = meetingId === "latest" ? this.store.latestMeeting() : this.store.getMeeting(meetingId);
+    if (!record) throw new MeetingError("meetingNotFound", meetingId === "latest" ? "There is no recorded or imported meeting yet." : `Meeting not found: ${meetingId}`);
+    return record;
+  }
+
+  private sortKey(record: MeetingRecord, event: MeetingEventRecord | undefined): number {
+    return record.startedAt ?? (event ? Date.parse(event.start) : undefined) ?? record.createdAt;
+  }
+
+  /** Being captured first, then newest first. */
+  private sortedSummaries(records: MeetingRecord[], events = this.store.allEvents()): MeetingSummary[] {
+    const counts = this.store.actionCounts();
+    const rank = (record: MeetingRecord): number => (record.status === "recording" || record.status === "paused" ? 0 : 1);
+    return [...records]
+      .sort((a, b) => rank(a) - rank(b) || this.sortKey(b, events.get(b.id)) - this.sortKey(a, events.get(a.id)) || b.createdAt - a.createdAt)
+      .map((record) => this.summary(record, events.get(record.id), counts.get(record.id)));
+  }
+
+  private summary(record: MeetingRecord, event: MeetingEventRecord | undefined, counts?: { total: number; open: number; handing: number; running: number; done: number }): MeetingSummary {
+    const wait = record.waitReason
+      ? { reason: record.waitReason, ...(record.waitResumeAt !== undefined ? { resumeAt: iso(record.waitResumeAt) } : {}) }
+      : undefined;
+    return {
+      id: record.id,
+      title: record.title,
+      source: record.source,
+      status: record.status,
+      ...(record.startedAt !== undefined ? { startedAt: iso(record.startedAt) } : {}),
+      ...(record.endedAt !== undefined ? { endedAt: iso(record.endedAt) } : {}),
+      ...(record.durationMs !== undefined ? { durationMs: record.durationMs } : {}),
+      ...(event ? { event: toEvent(event) } : {}),
+      interrupted: record.interrupted,
+      ...(wait ? { wait } : {}),
+      ...(record.failure !== undefined ? { failure: record.failure } : {}),
+      ...(record.visibleRunId !== undefined ? { visibleRunId: record.visibleRunId } : {}),
+      ...(record.transcriber !== undefined ? { transcriber: record.transcriber } : {}),
+      actionCounts: counts ?? { total: 0, open: 0, handing: 0, running: 0, done: 0 },
+      ...(record.notesItemId !== undefined ? { notesItemId: record.notesItemId } : {}),
+      bytes: record.bytes,
+      createdAt: iso(record.createdAt),
+      updatedAt: iso(record.updatedAt),
+    };
+  }
+
+  private detail(record: MeetingRecord): MeetingDetail {
+    const folder = this.folderOf(record.id);
+    const notes = this.store.getNotes(record.id);
+    const counts = this.store.actionCounts().get(record.id);
+    return {
+      ...this.summary(record, this.store.getEvent(record.id), counts),
+      audio: this.store.audioFor(record.id).map((audio) => ({
+        role: audio.role,
+        path: path.join(folder.root, audio.relPath),
+        bytes: audio.bytes,
+        ...(audio.durationMs !== undefined ? { durationMs: audio.durationMs } : {}),
+      })),
+      folder: folder.root,
+      ...(notes ? { notes: { summary: notes.summary, decisions: notes.decisions, runId: notes.runId, createdAt: iso(notes.createdAt) } } : {}),
+      actions: this.actions(record.id),
+      runs: this.store.runsFor(record.id).map(toRun),
+    };
+  }
+
+  private folderOf(meetingId: string): MeetingFolder {
+    return meetingFolder(this.options.rootDir, meetingId);
+  }
+
+  // MARK: Recording
+
+  private async startRecording(command: Extract<MeetingCommand, { type: "startMeetingRecording" }>, context: MeetingCommandContext): Promise<MeetingDetail> {
+    if (context.remote) throw new MeetingError("meetingRemoteRefused", "A request from the phone cannot start recording on the Mac. Start it on the Mac.");
+    const worker = this.requireWorker();
+    const now = this.now();
+    let planned: MeetingRecord | undefined;
+    if (command.meetingId !== undefined) {
+      planned = this.resolve(command.meetingId);
+      if (planned.status === "recording" || planned.status === "paused") return this.detail(planned);
+      if (planned.status !== "planned") throw new MeetingError("meetingWrongState", "Only a planned meeting can start recording.");
+    }
+    const active = this.store.activeRecording();
+    if (active) {
+      if (!command.switchRecording) {
+        throw new MeetingError("meetingRecordingBusy", `"${active.title}" is being recorded. Stop it first, or start with switchRecording to hand it to transcription and record this one.`);
+      }
+      // The running meeting goes to transcription now, so the app never captures two; its tracks are reported when it finishes.
+      this.beginStop(active, worker);
+    }
+    let record: MeetingRecord;
+    if (planned) {
+      if (command.event) this.store.setEvent(planned.id, command.event);
+      this.patch(planned, {
+        source: "recorded",
+        status: "recording",
+        generation: planned.generation + 1,
+        startedAt: now,
+        ...(command.title !== undefined ? { title: command.title, titleSet: true } : {}),
+      });
+      await createMeetingFolder(this.options.rootDir, planned.id);
+      record = this.store.getMeeting(planned.id)!;
+    } else {
+      const id = this.newId();
+      const title = command.title ?? command.event?.title ?? defaultMeetingTitle(now);
+      record = {
+        id, title, titleSet: command.title !== undefined || command.event !== undefined, source: "recorded", status: "recording", generation: 1,
+        startedAt: now, bytes: 0, interrupted: false, awaitingCapture: false, nextActionNumber: 1, autoRecord: false, createdAt: now, updatedAt: now,
+      };
+      await createMeetingFolder(this.options.rootDir, id);
+      this.store.transaction(() => {
+        this.store.insertMeeting(record);
+        if (command.event) this.store.setEvent(id, command.event);
+      });
+      this.dirty = true;
+    }
+    worker.sendWorkerEvent({ type: "meetingCaptureRequested", meetingId: record.id, generation: record.generation, action: "start", folder: this.folderOf(record.id).root, title: record.title });
+    this.log("meeting recording requested", { meetingId: record.id });
+    return this.detail(record);
+  }
+
+  private pauseOrResume(meetingId: string | undefined, action: "pause" | "resume", context: MeetingCommandContext): MeetingDetail {
+    // Resuming captures the Mac's audio again, so it is refused for the phone like a start.
+    if (action === "resume" && context.remote) throw new MeetingError("meetingRemoteRefused", "A request from the phone cannot resume recording on the Mac. Resume it on the Mac.");
+    const worker = this.requireWorker();
+    const record = this.activeOrNamed(meetingId);
+    const target = action === "pause" ? "paused" : "recording";
+    if (record.status !== "recording" && record.status !== "paused") throw new MeetingError("meetingWrongState", `The meeting is ${record.status}; only a recording meeting can be ${action}d.`);
+    if (record.status === target) return this.detail(record);
+    // The status follows the command at once; the worker's own `paused` and `resumed` reports only confirm it, so a late one cannot undo a newer command.
+    this.patch(record, { status: target });
+    worker.sendWorkerEvent({ type: "meetingCaptureRequested", meetingId: record.id, generation: record.generation, action, folder: this.folderOf(record.id).root, title: record.title });
+    return this.detail(this.store.getMeeting(record.id)!);
+  }
+
+  private stopRecording(meetingId: string | undefined): MeetingDetail {
+    const worker = this.requireWorker();
+    const record = this.activeOrNamed(meetingId);
+    if (record.status !== "recording" && record.status !== "paused") {
+      if (record.awaitingCapture) return this.detail(record);
+      throw new MeetingError("meetingWrongState", `The meeting is ${record.status}; it is not being recorded.`);
+    }
+    this.beginStop(record, worker);
+    return this.detail(this.store.getMeeting(record.id)!);
+  }
+
+  /** The recording is handed to transcription: its status says so now, and the tracks follow with the worker's `finished` report. */
+  private beginStop(record: MeetingRecord, worker: MeetingWorkerClient): void {
+    this.patch(record, { status: "transcribing", awaitingCapture: true, endedAt: this.now(), failure: null, waitReason: null, waitResumeAt: null });
+    worker.sendWorkerEvent({ type: "meetingCaptureRequested", meetingId: record.id, generation: record.generation, action: "stop", folder: this.folderOf(record.id).root, title: record.title });
+  }
+
+  private activeOrNamed(meetingId: string | undefined): MeetingRecord {
+    if (meetingId !== undefined) return this.resolve(meetingId);
+    const active = this.store.activeRecording();
+    if (!active) throw new MeetingError("meetingNotFound", "No meeting is being recorded.");
+    return active;
+  }
+
+  private requireWorker(): MeetingWorkerClient {
+    if (!this.worker) throw new MeetingError("meetingNoWorker", "Recording needs the Picky app to be open. Open Picky and try again.");
+    return this.worker;
+  }
+
+  // MARK: Worker reports
+
+  private async captureReport(command: Extract<MeetingCommand, { type: "reportMeetingCapture" }>): Promise<MeetingCommandResult> {
+    const record = this.store.getMeeting(command.meetingId);
+    if (!record || record.generation !== command.generation) {
+      this.log("meeting capture report dropped", { meetingId: command.meetingId, state: command.state, reason: record ? "older generation" : "meeting deleted" });
+      return {};
+    }
+    // A report matters only for a meeting still being captured (or stopped and waiting for its tracks). `paused` and `resumed` only confirm
+    // what the command already set, so a late one cannot undo a newer command.
+    if (record.status !== "recording" && record.status !== "paused" && !record.awaitingCapture) return {};
+    switch (command.state) {
+      case "started":
+        if (command.startedAt !== undefined) this.patch(record, { startedAt: Date.parse(command.startedAt) });
+        break;
+      case "failed":
+        this.patch(record, { status: "failed", awaitingCapture: false, failure: command.error ?? "The recording failed.", endedAt: record.endedAt ?? this.now() });
+        break;
+      case "finished":
+        await this.captureFinished(record, command);
+        break;
+      case "paused":
+      case "resumed":
+        break;
+    }
+    return {};
+  }
+
+  /** The app archived the tracks: they are stored, and the meeting goes to transcription (or fails when nothing was captured). */
+  private async captureFinished(record: MeetingRecord, command: Extract<MeetingCommand, { type: "reportMeetingCapture" }>): Promise<void> {
+    const files = await this.checkedAudioFiles(record, command.files ?? []);
+    const startedAt = command.startedAt !== undefined ? Date.parse(command.startedAt) : record.startedAt;
+    const endedAt = command.endedAt !== undefined ? Date.parse(command.endedAt) : record.endedAt ?? this.now();
+    const interrupted = command.interrupted === true;
+    if (files.length === 0) {
+      this.patch(record, { status: "failed", awaitingCapture: false, failure: "No audio was captured.", endedAt, interrupted, ...(startedAt !== undefined ? { startedAt } : {}) });
+      return;
+    }
+    const durationMs = longestDuration(files) ?? (startedAt !== undefined ? Math.max(0, endedAt - startedAt) : undefined);
+    const transcriber = record.transcriber ?? this.store.settings().transcriber;
+    this.store.transaction(() => {
+      this.store.clearAudio(record.id);
+      for (const file of files) this.store.addAudio({ meetingId: record.id, ...file });
+    });
+    this.patch(record, {
+      awaitingCapture: false, endedAt, interrupted, transcriber, bytes: files.reduce((sum, file) => sum + file.bytes, 0),
+      ...(startedAt !== undefined ? { startedAt } : {}), ...(durationMs !== undefined ? { durationMs } : {}),
+    });
+    this.requestTranscription(this.store.getMeeting(record.id)!, transcriber);
+  }
+
+  /** The reported files as the Host stores them: each inside the meeting's `audio/` folder, as big as it is on disk. */
+  private async checkedAudioFiles(record: MeetingRecord, reported: ReadonlyArray<{ role: MeetingAudioRole; path: string; durationMs?: number | undefined }>): Promise<Array<Omit<MeetingAudioRecord, "id" | "meetingId">>> {
+    const folder = this.folderOf(record.id);
+    const files: Array<Omit<MeetingAudioRecord, "id" | "meetingId">> = [];
+    for (const file of reported) {
+      if (!isInsideFolder(folder.audio, file.path)) throw new MeetingError("meetingInvalid", `The file is outside the meeting's audio folder: ${file.path}`);
+      let bytes: number;
+      try {
+        bytes = (await stat(file.path)).size;
+      } catch {
+        throw new MeetingError("meetingInvalid", `The reported file does not exist: ${file.path}`);
+      }
+      files.push({ role: file.role, relPath: path.relative(folder.root, file.path), bytes, format: path.extname(file.path).slice(1), ...(file.durationMs !== undefined ? { durationMs: file.durationMs } : {}) });
+    }
+    return files;
+  }
+
+  private transcriptSubmitted(command: Extract<MeetingCommand, { type: "submitMeetingTranscript" }>): MeetingCommandResult {
+    const record = this.openRunOf(command.meetingId, command.generation, command.runId, "transcript");
+    if (!record) return {};
+    const now = this.now();
+    this.store.transaction(() => {
+      this.store.insertSegments(command.runId, command.segments);
+      this.store.updateRun(command.runId, { state: "done", finishedAt: now, error: null, ...(command.sentSeconds !== undefined ? { sentSeconds: command.sentSeconds } : {}) });
+    });
+    this.patch(record, {
+      visibleRunId: command.runId, durationMs: record.durationMs ?? command.durationMs, failure: null, waitReason: null, waitResumeAt: null,
+    });
+    this.startSummary(this.store.getMeeting(record.id)!);
+    return {};
+  }
+
+  private transcriptFailed(command: Extract<MeetingCommand, { type: "failMeetingTranscript" }>): MeetingCommandResult {
+    const record = this.openRunOf(command.meetingId, command.generation, command.runId, "failure");
+    if (!record) return {};
+    if (command.retryAt !== undefined) {
+      // Groq's share is used up: the run waits as it is, and the Host's clock asks again at the time.
+      const resumeAt = Date.parse(command.retryAt);
+      this.store.updateRun(command.runId, { state: "queued", error: command.error });
+      this.patch(record, { status: "transcribing", waitReason: "groqBudget", waitResumeAt: resumeAt, failure: null });
+      this.scheduleCheck();
+      return {};
+    }
+    this.store.updateRun(command.runId, { state: "failed", finishedAt: this.now(), error: command.error });
+    this.patch(record, { status: "failed", failure: command.error, waitReason: null, waitResumeAt: null });
+    return {};
+  }
+
+  /** The meeting a worker's transcript report is for, or nothing when the report is stale: the meeting is gone, restarted, or the run is not the open one. */
+  private openRunOf(meetingId: string, generation: number, runId: string, kind: string): MeetingRecord | undefined {
+    const record = this.store.getMeeting(meetingId);
+    const run = this.store.getRun(runId);
+    if (!record || record.generation !== generation || !run || run.meetingId !== record.id || (run.state !== "queued" && run.state !== "running")) {
+      this.log("meeting transcript report dropped", { meetingId, kind, reason: record ? "older generation or run" : "meeting deleted" });
+      return undefined;
+    }
+    if (record.status !== "transcribing" && record.status !== "waitingApp") return undefined;
+    return record;
+  }
+
+  // MARK: Transcription
+
+  /** Sends the meeting's open run to the worker, or leaves it waiting for the app. `transcriber` names the run a new request makes. */
+  private requestTranscription(record: MeetingRecord, transcriber?: string): void {
+    const audio = this.store.audioFor(record.id);
+    if (audio.length === 0) {
+      this.patch(record, { status: "failed", failure: "The meeting has no audio to transcribe.", waitReason: null, waitResumeAt: null });
+      return;
+    }
+    let run = this.store.openRun(record.id);
+    if (!run) {
+      run = { id: `run-${randomUUID().slice(0, 12)}`, meetingId: record.id, transcriber: transcriber ?? record.transcriber ?? this.store.settings().transcriber, state: "queued", createdAt: this.now() };
+      this.store.insertRun(run);
+    }
+    if (!this.worker) {
+      this.setWaitingForApp(record);
+      return;
+    }
+    const folder = this.folderOf(record.id);
+    const attendees = (this.store.getEvent(record.id)?.attendees ?? []).map((attendee) => attendee.name);
+    this.store.updateRun(run.id, { state: "running" });
+    this.patch(record, { status: "transcribing", waitReason: null, waitResumeAt: null, failure: null });
+    this.worker.sendWorkerEvent({
+      type: "meetingTranscriptionRequested",
+      meetingId: record.id,
+      generation: record.generation,
+      runId: run.id,
+      transcriber: run.transcriber,
+      audio: audio.map((file) => ({ role: file.role, path: path.join(folder.root, file.relPath), bytes: file.bytes, ...(file.durationMs !== undefined ? { durationMs: file.durationMs } : {}) })),
+      vocabulary: transcriptionVocabulary(record.title, attendees),
+    });
+  }
+
+  private setWaitingForApp(record: MeetingRecord): void {
+    this.patch(record, { status: "waitingApp", waitReason: "needsApp", waitResumeAt: null });
+  }
+
+  /** Asks again for the meetings whose Groq wait ran out. */
+  private releaseDueWaits(): void {
+    const now = this.now();
+    for (const record of this.store.groqWaits()) {
+      if (record.waitResumeAt === undefined || record.waitResumeAt > now) continue;
+      if (record.status !== "transcribing") continue;
+      this.patch(record, { waitReason: null, waitResumeAt: null });
+      this.requestTranscription(this.store.getMeeting(record.id)!);
+    }
+  }
+
+  private scheduleCheck(): void {
+    if (this.stopped) return;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = undefined;
+    const next = this.store.groqWaits()[0]?.waitResumeAt;
+    if (next === undefined) return;
+    const wait = Math.min(this.checkIntervalMs, Math.max(0, next - this.now()));
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      void this.serialize(async () => {
+        this.releaseDueWaits();
+        this.scheduleCheck();
+      });
+    }, wait);
+    this.timer.unref?.();
+  }
+
+  private retranscribe(record: MeetingRecord, transcriber: string): MeetingDetail {
+    if (record.status === "planned" || record.status === "recording" || record.status === "paused" || record.awaitingCapture) {
+      throw new MeetingError("meetingWrongState", "The meeting has no finished recording to transcribe again.");
+    }
+    if (this.store.audioFor(record.id).length === 0) throw new MeetingError("meetingWrongState", "The meeting's audio was deleted, so it cannot be transcribed again.");
+    // A transcript or summary of the older run that arrives later is dropped: the generation says which run the Host waits for.
+    this.abortSummary(record.id);
+    const previous = this.store.openRun(record.id);
+    if (previous) this.store.updateRun(previous.id, { state: "failed", finishedAt: this.now(), error: "Replaced by a newer transcription." });
+    this.patch(record, { generation: record.generation + 1, transcriber, failure: null, waitReason: null, waitResumeAt: null });
+    this.requestTranscription(this.store.getMeeting(record.id)!, transcriber);
+    return this.detail(this.store.getMeeting(record.id)!);
+  }
+
+  private useTranscript(record: MeetingRecord, runId: string): MeetingDetail {
+    const run = this.store.getRun(runId);
+    if (!run || run.meetingId !== record.id) throw new MeetingError("meetingNotFound", `Transcript run not found: ${runId}`);
+    if (run.state !== "done") throw new MeetingError("meetingWrongState", "Only a finished transcript can be the one the meeting shows.");
+    this.patch(record, { visibleRunId: runId });
+    return this.detail(this.store.getMeeting(record.id)!);
+  }
+
+  // MARK: Summary
+
+  private summarizeAgain(record: MeetingRecord): MeetingDetail {
+    if (record.status === "summarizing") return this.detail(record);
+    if (record.status !== "ready" && record.status !== "failed") throw new MeetingError("meetingWrongState", `The meeting is ${record.status}; it can be summarized once its transcript is ready.`);
+    if (record.visibleRunId === undefined) throw new MeetingError("meetingWrongState", "The meeting has no transcript to summarize yet.");
+    this.startSummary(record);
+    return this.detail(this.store.getMeeting(record.id)!);
+  }
+
+  /** Marks the meeting `summarizing` and asks the summarizer outside the line of changes; its answer comes back through it. */
+  private startSummary(record: MeetingRecord): void {
+    const runId = record.visibleRunId;
+    if (runId === undefined) {
+      this.patch(record, { status: "failed", failure: "The meeting has no transcript to summarize." });
+      return;
+    }
+    const event = this.store.getEvent(record.id);
+    const request = {
+      meetingId: record.id,
+      title: event?.title ?? record.title,
+      attendees: (event?.attendees ?? []).map((attendee) => attendee.name),
+      transcript: transcriptText(this.store.segments(runId)),
+      keptActions: this.store.actionsFor(record.id).filter((action) => action.status !== "open").map((action) => action.title),
+    };
+    this.abortSummary(record.id);
+    const pending: PendingSummary = { token: (this.summaryCounter += 1), controller: new AbortController() };
+    this.summaries.set(record.id, pending);
+    this.patch(record, { status: "summarizing", failure: null, waitReason: null, waitResumeAt: null });
+    const generation = record.generation;
+    void this.options.summarizer.summarize(request, pending.controller.signal).then(
+      (result) => this.serialize(() => this.summaryDone(record.id, generation, pending.token, runId, result)),
+      (error: unknown) => this.serialize(async () => this.summaryFailed(record.id, generation, pending.token, error instanceof Error ? error.message : String(error))),
+    ).catch((error: unknown) => this.log("meeting summary could not be applied", { meetingId: record.id, error: error instanceof Error ? error.message : String(error) }));
+  }
+
+  private abortSummary(meetingId: string): void {
+    this.summaries.get(meetingId)?.controller.abort();
+    this.summaries.delete(meetingId);
+  }
+
+  /** The meeting a summary answer is for, when it still is the one asked for: not deleted, not transcribed again, not asked a second time. */
+  private currentSummary(meetingId: string, generation: number, token: number): MeetingRecord | undefined {
+    const record = this.store.getMeeting(meetingId);
+    if (!record || record.generation !== generation || record.status !== "summarizing" || this.summaries.get(meetingId)?.token !== token) {
+      this.log("meeting summary dropped", { meetingId, reason: record ? "superseded" : "meeting deleted" });
+      return undefined;
+    }
+    return record;
+  }
+
+  private async summaryDone(meetingId: string, generation: number, token: number, runId: string, result: MeetingSummaryResult): Promise<void> {
+    const record = this.currentSummary(meetingId, generation, token);
+    if (!record) return;
+    this.summaries.delete(meetingId);
+    const now = this.now();
+    try {
+      this.store.transaction(() => {
+        this.mergeActions(record, result);
+        const event = this.store.getEvent(meetingId);
+        const title = result.suggestedTitle?.replace(/\s+/g, " ").trim();
+        this.store.saveNotes({ meetingId, summary: result.summary, decisions: result.decisions, runId, createdAt: now, ...(record.notesItemId !== undefined ? { inboxItemId: record.notesItemId } : {}) });
+        this.store.updateMeeting(meetingId, {
+          status: "ready", failure: null, updatedAt: now,
+          ...(title && !record.titleSet && !event ? { title: title.slice(0, 300) } : {}),
+        });
+      });
+    } catch (error) {
+      this.log("meeting notes could not be saved", { meetingId, error: error instanceof Error ? error.message : String(error) });
+      this.patch(record, { status: "failed", failure: "The notes could not be saved." });
+      return;
+    }
+    this.dirty = true;
+    await this.postNotes(this.store.getMeeting(meetingId)!, result);
+  }
+
+  private summaryFailed(meetingId: string, generation: number, token: number, message: string): void {
+    const record = this.currentSummary(meetingId, generation, token);
+    if (!record) return;
+    this.summaries.delete(meetingId);
+    this.patch(record, { status: "failed", failure: message });
+  }
+
+  /**
+   * Only `open` actions are replaced: a handed-off or finished one keeps its number and its Pickle, and a new action that repeats one
+   * of them by title is not added again. Numbers come from the meeting's counter, so a replaced action's number is never reused.
+   */
+  private mergeActions(record: MeetingRecord, result: MeetingSummaryResult): void {
+    const kept = this.store.actionsFor(record.id).filter((action) => action.status !== "open");
+    const seen = new Set(kept.map((action) => normalizeTitle(action.title)));
+    this.store.deleteOpenActions(record.id);
+    let next = record.nextActionNumber;
+    const now = this.now();
+    for (const action of result.actions) {
+      const key = normalizeTitle(action.title);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      this.store.saveAction({
+        meetingId: record.id, number: next, title: action.title, kind: action.kind, status: "open", updatedAt: now,
+        ...(action.evidenceMs !== undefined ? { evidenceMs: action.evidenceMs } : {}),
+        ...(action.quote !== undefined ? { quote: action.quote } : {}),
+      });
+      next += 1;
+    }
+    this.store.updateMeeting(record.id, { nextActionNumber: next });
+  }
+
+  /** Posts the summary to the mailbox under the key `meeting:<id>`. A refusal (the mailbox's posting limit, say) leaves the meeting ready without the item. */
+  private async postNotes(record: MeetingRecord, result: MeetingSummaryResult): Promise<void> {
+    const open = this.store.actionsFor(record.id).filter((action) => action.status === "open");
+    try {
+      const { item } = await this.options.mailbox.post({
+        title: notesMailTitle(record.title, open.length),
+        body: notesMailBody(result, open),
+        key: `meeting:${record.id}`,
+        source: { kind: "cli", label: "회의" },
+      });
+      const notes = this.store.getNotes(record.id);
+      if (notes) this.store.saveNotes({ ...notes, inboxItemId: item.id });
+      this.patch(record, { notesItemId: item.id });
+    } catch (error) {
+      this.log("meeting notes were not posted to the mailbox", { meetingId: record.id, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  // MARK: Import
+
+  private async importFile(command: Extract<MeetingCommand, { type: "importMeeting" }>): Promise<MeetingCommandResult> {
+    if (!path.isAbsolute(command.path)) throw new MeetingError("meetingImportInvalid", `The file path must be absolute: ${command.path}`);
+    const extension = path.extname(command.path).slice(1).toLowerCase();
+    if (!IMPORT_EXTENSIONS.has(extension)) throw new MeetingError("meetingImportInvalid", `This file type is not supported: ${extension === "" ? "no extension" : `.${extension}`}.`);
+    let info;
+    try {
+      info = await stat(command.path);
+    } catch {
+      throw new MeetingError("meetingImportInvalid", `The file was not found: ${command.path}`);
+    }
+    if (!info.isFile()) throw new MeetingError("meetingImportInvalid", `This is not a file: ${command.path}`);
+    const { sha256 } = await hashFile(command.path);
+    const existing = this.store.findByHash(sha256);
+    if (existing) return { meeting: this.detail(existing), duplicate: true };
+
+    const id = this.newId();
+    const now = this.now();
+    const transcriber = command.transcriber ?? this.store.settings().transcriber;
+    const folder = await createMeetingFolder(this.options.rootDir, id);
+    try {
+      const copied = await copyOriginal(command.path, folder, extension);
+      const startedAt = command.at !== undefined ? Date.parse(command.at) : info.birthtimeMs > 0 ? info.birthtimeMs : info.mtimeMs;
+      const title = command.title ?? command.event?.title ?? titleFromFileName(command.path);
+      this.store.transaction(() => {
+        this.store.insertMeeting({
+          id, title, titleSet: command.title !== undefined || command.event !== undefined, source: "imported", status: "transcribing", generation: 1,
+          startedAt: Math.round(startedAt), bytes: copied.bytes, contentHash: sha256, interrupted: false, awaitingCapture: false, transcriber,
+          nextActionNumber: 1, autoRecord: false, createdAt: now, updatedAt: now,
+        });
+        if (command.event) this.store.setEvent(id, command.event);
+        this.store.addAudio({ meetingId: id, role: "original", relPath: path.relative(folder.root, copied.path), format: extension, bytes: copied.bytes });
+      });
+    } catch (error) {
+      await removeMeetingFolder(this.options.rootDir, id).catch(() => undefined);
+      if (error instanceof MeetingError) throw error;
+      this.log("meeting import failed", { error: error instanceof Error ? error.message : String(error) });
+      throw new MeetingError("meetingWriteFailed", `The file could not be imported: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    this.dirty = true;
+    this.requestTranscription(this.store.getMeeting(id)!, transcriber);
+    return { meeting: this.detail(this.store.getMeeting(id)!), duplicate: false };
+  }
+
+  // MARK: Events, planned meetings, edits
+
+  private linkEvent(record: MeetingRecord, event: MeetingEvent): MeetingDetail {
+    this.store.setEvent(record.id, event);
+    this.patch(record, { title: event.title, titleSet: true });
+    return this.detail(this.store.getMeeting(record.id)!);
+  }
+
+  private unlinkEvent(record: MeetingRecord): MeetingDetail {
+    if (record.status === "planned") throw new MeetingError("meetingWrongState", "A planned meeting is its event. Cancel it instead.");
+    this.store.setEvent(record.id, undefined);
+    this.patch(record, {});
+    return this.detail(this.store.getMeeting(record.id)!);
+  }
+
+  private plan(event: MeetingEvent): MeetingDetail {
+    const now = this.now();
+    const id = this.newId();
+    this.store.transaction(() => {
+      this.store.insertMeeting({
+        id, title: event.title, titleSet: true, source: "planned", status: "planned", generation: 0, bytes: 0, interrupted: false, awaitingCapture: false,
+        nextActionNumber: 1, autoRecord: false, createdAt: now, updatedAt: now,
+      });
+      this.store.setEvent(id, event);
+    });
+    this.dirty = true;
+    return this.detail(this.store.getMeeting(id)!);
+  }
+
+  private edit(record: MeetingRecord, command: Extract<MeetingCommand, { type: "editMeeting" }>): MeetingDetail {
+    if (command.attendees !== undefined) {
+      const event = this.store.getEvent(record.id);
+      const attendees: MeetingAttendee[] = command.attendees;
+      // A meeting with no event gets a manual one to hold the attendees; its title stays the meeting's own.
+      this.store.setEvent(record.id, event ? { ...toEvent(event), attendees } : {
+        title: record.title, start: iso(record.startedAt ?? record.createdAt), attendees, origin: "manual",
+      });
+    }
+    this.patch(record, command.title !== undefined ? { title: command.title, titleSet: true } : {});
+    return this.detail(this.store.getMeeting(record.id)!);
+  }
+
+  // MARK: Actions
+
+  private addAction(record: MeetingRecord, command: Extract<MeetingCommand, { type: "addMeetingAction" }>): MeetingAction[] {
+    const number = record.nextActionNumber;
+    this.store.transaction(() => {
+      this.store.saveAction({
+        meetingId: record.id, number, title: command.title, kind: command.kind ?? "mine", status: "open", updatedAt: this.now(),
+        ...(command.evidenceMs !== undefined ? { evidenceMs: command.evidenceMs } : {}),
+      });
+      this.store.updateMeeting(record.id, { nextActionNumber: number + 1 });
+    });
+    this.patch(record, {});
+    return this.actions(record.id);
+  }
+
+  private editAction(record: MeetingRecord, command: Extract<MeetingCommand, { type: "editMeetingAction" }>): MeetingAction[] {
+    const action = this.requireAction(record.id, command.number);
+    if (action.status !== "open") throw new MeetingError("meetingActionBusy", `Action ${action.number} is ${action.status}; only an open action can be edited.`);
+    this.store.saveAction({ ...action, title: command.title ?? action.title, kind: command.kind ?? action.kind, updatedAt: this.now() });
+    this.patch(record, {});
+    return this.actions(record.id);
+  }
+
+  private setActionDone(record: MeetingRecord, number: number, done: boolean): MeetingAction[] {
+    const action = this.requireAction(record.id, number);
+    if (action.status === "handing") throw new MeetingError("meetingActionBusy", `Action ${action.number} is being handed off.`);
+    if (done && action.status !== "done") {
+      this.store.saveAction({ ...action, status: "done", updatedAt: this.now() });
+    } else if (!done && action.status === "done") {
+      const { pickleSessionId: _pickle, reason: _reason, ...rest } = action;
+      this.store.saveAction({ ...rest, status: "open", updatedAt: this.now() });
+    }
+    this.patch(record, {});
+    return this.actions(record.id);
+  }
+
+  private requireAction(meetingId: string, number: number): MeetingActionRecord {
+    const action = this.store.getAction(meetingId, number);
+    if (!action) throw new MeetingError("meetingNotFound", `Action ${number} was not found in this meeting.`);
+    return action;
+  }
+
+  // MARK: Handoff
+
+  /**
+   * Claims the actions at once (`handing`), so a second click or a CLI call at the same moment finds them taken, then makes the
+   * Pickles outside the line of changes. A Pickle that cannot be made sends its actions back to `open` with the reason.
+   */
+  private async handOff(command: Extract<MeetingCommand, { type: "handOffMeetingActions" }>): Promise<MeetingCommandResult> {
+    const claim = await this.serialize(() => this.claimActions(command));
+    const cwd = command.cwd ?? this.options.pickles.defaultCwd();
+    const groups = command.mode === "each" ? claim.actions.map((action) => [action]) : [claim.actions];
+
+    // The Pickles are made one after the other, outside the line of changes: each takes seconds and other commands must not wait for them.
+    const outcomes: Array<{ numbers: number[]; sessionId?: string; error?: string }> = [];
+    for (const group of groups) {
+      const numbers = group.map((action) => action.number);
+      try {
+        const created = await this.options.pickles.create({
+          title: handoffTitle(claim.title, group),
+          instructions: handoffInstructions({ title: claim.title, ...(claim.notes ? { summary: claim.notes.summary, decisions: claim.notes.decisions } : {}) }, group),
+          cwd,
+        });
+        outcomes.push({ numbers, sessionId: created.sessionId });
+      } catch (error) {
+        outcomes.push({ numbers, error: error instanceof Error ? error.message : String(error) });
+      }
+    }
+    return this.serialize(async () => {
+      const at = this.now();
+      this.store.transaction(() => {
+        for (const outcome of outcomes) {
+          for (const number of outcome.numbers) {
+            const action = this.store.getAction(claim.meetingId, number);
+            if (!action || action.status !== "handing") continue;
+            const { pickleSessionId: _pickle, reason: _reason, ...rest } = action;
+            this.store.saveAction(outcome.sessionId !== undefined
+              ? { ...rest, status: "running", pickleSessionId: outcome.sessionId, updatedAt: at }
+              : { ...rest, status: "open", reason: (outcome.error ?? "The Pickle could not be created.").slice(0, 500), updatedAt: at });
+          }
+        }
+      });
+      const current = this.store.getMeeting(claim.meetingId);
+      if (current) this.patch(current, {});
+      const started = outcomes.filter((outcome): outcome is { numbers: number[]; sessionId: string } => outcome.sessionId !== undefined);
+      if (started.length === 0) {
+        throw new MeetingError("meetingWriteFailed", `The Pickle could not be created: ${outcomes[0]?.error ?? "unknown error"}`);
+      }
+      return {
+        pickles: started.map((outcome) => ({ numbers: outcome.numbers, sessionId: outcome.sessionId })),
+        ...(current ? { meeting: this.detail(current), actions: this.actions(claim.meetingId) } : {}),
+      };
+    });
+  }
+
+  /** Takes the actions: all must be `open`, and they become `handing` together or not at all. */
+  private async claimActions(command: Extract<MeetingCommand, { type: "handOffMeetingActions" }>): Promise<{ meetingId: string; title: string; notes: { summary: string; decisions: string[] } | undefined; actions: HandoffAction[] }> {
+    const record = this.resolve(command.meetingId);
+    const numbers = [...new Set(command.numbers)].sort((a, b) => a - b);
+    const actions = numbers.map((number) => this.requireAction(record.id, number));
+    const taken = actions.find((action) => action.status !== "open");
+    if (taken) throw new MeetingError("meetingActionBusy", `Action ${taken.number} is ${taken.status}, not open. Nothing was handed off.`);
+    const now = this.now();
+    this.store.transaction(() => {
+      for (const action of actions) this.store.saveAction({ ...action, status: "handing", updatedAt: now });
+    });
+    this.patch(record, {});
+    const notes = this.store.getNotes(record.id);
+    return {
+      meetingId: record.id,
+      title: this.store.getEvent(record.id)?.title ?? record.title,
+      notes: notes ? { summary: notes.summary, decisions: notes.decisions } : undefined,
+      actions: actions.map((action) => this.handoffAction(record, action)),
+    };
+  }
+
+  private handoffAction(record: MeetingRecord, action: MeetingActionRecord): HandoffAction {
+    let nearby: string | undefined;
+    if (action.evidenceMs !== undefined && record.visibleRunId !== undefined) {
+      const segments = this.store.segments(record.visibleRunId, { fromMs: Math.max(0, action.evidenceMs - HANDOFF_CONTEXT_WINDOW_MS), toMs: action.evidenceMs + HANDOFF_CONTEXT_WINDOW_MS });
+      const text = transcriptText(segments);
+      nearby = text.length > HANDOFF_CONTEXT_MAX_CHARS ? `${text.slice(0, HANDOFF_CONTEXT_MAX_CHARS)}…` : text;
+    }
+    return {
+      number: action.number, title: action.title, kind: action.kind,
+      ...(action.evidenceMs !== undefined ? { evidenceMs: action.evidenceMs } : {}),
+      ...(action.quote !== undefined ? { quote: action.quote } : {}),
+      ...(nearby ? { nearby } : {}),
+    };
+  }
+
+  /** A Pickle finished: the actions it was running are done. Called by the Host's completion routing, before the completion goes anywhere else. */
+  pickleCompleted(sessionId: string): Promise<void> {
+    return this.serialize(async () => {
+      const running = this.store.runningActionsOfPickle(sessionId);
+      if (running.length === 0) return;
+      const now = this.now();
+      this.store.transaction(() => {
+        for (const action of running) this.store.saveAction({ ...action, status: "done", updatedAt: now });
+      });
+      this.dirty = true;
+    });
+  }
+
+  /** A Pickle was deleted: the actions it was running go back to `open`, with the reason, so they can be handed off again. */
+  sessionDeleted(sessionId: string): Promise<void> {
+    return this.serialize(async () => {
+      const running = this.store.runningActionsOfPickle(sessionId);
+      if (running.length === 0) return;
+      const now = this.now();
+      this.store.transaction(() => {
+        for (const action of running) {
+          const { pickleSessionId: _pickle, ...rest } = action;
+          this.store.saveAction({ ...rest, status: "open", reason: "The Pickle was deleted.", updatedAt: now });
+        }
+      });
+      this.dirty = true;
+    });
+  }
+
+  // MARK: Deleting
+
+  private async remove(record: MeetingRecord): Promise<void> {
+    this.abortSummary(record.id);
+    this.store.deleteMeeting(record.id);
+    this.dirty = true;
+    // The row is gone first: every later report for it is dropped, and a failed folder removal leaves only files nobody reads.
+    await removeMeetingFolder(this.options.rootDir, record.id).catch((error: unknown) => {
+      this.log("meeting folder could not be removed", { meetingId: record.id, error: error instanceof Error ? error.message : String(error) });
+    });
+    this.log("meeting deleted", { meetingId: record.id });
+  }
+
+  private async deleteAudio(record: MeetingRecord): Promise<MeetingDetail> {
+    if (record.status === "recording" || record.status === "paused" || record.status === "transcribing" || record.status === "waitingApp") {
+      throw new MeetingError("meetingWrongState", `The meeting is ${record.status}; its audio is still needed.`);
+    }
+    const folder = this.folderOf(record.id);
+    await rm(folder.audio, { recursive: true, force: true });
+    await rm(folder.recording, { recursive: true, force: true });
+    this.store.clearAudio(record.id);
+    // The same file may be imported again once its copy is gone.
+    this.patch(record, { bytes: 0, contentHash: null });
+    return this.detail(this.store.getMeeting(record.id)!);
+  }
+
+  // MARK: Helpers
+
+  private newId(): string {
+    for (;;) {
+      const id = this.idFactory();
+      if (!this.store.getMeeting(id)) return id;
+    }
+  }
+
+  /** Writes the changed fields and marks the meetings changed; `updatedAt` follows. */
+  private patch(record: MeetingRecord, patch: Parameters<MeetingStore["updateMeeting"]>[1]): void {
+    this.store.updateMeeting(record.id, { updatedAt: this.now(), ...patch });
+    this.dirty = true;
+  }
+
+  private publishIfChanged(): void {
+    if (!this.dirty) return;
+    this.dirty = false;
+    this.store.bumpRevision();
+    if (this.clients.size === 0) return;
+    const snapshot = this.snapshot();
+    for (const client of [...this.clients]) client.sendMeetingsSnapshot(snapshot);
+  }
+
+  private serialize<T>(work: () => Promise<T> | T): Promise<T> {
+    const run = this.tail.then(async () => {
+      try {
+        return await work();
+      } finally {
+        this.publishIfChanged();
+      }
+    });
+    this.tail = run.catch(() => undefined);
+    return run;
+  }
+
+  private log(event: string, fields?: Record<string, LogField>): void {
+    this.options.log?.(event, fields);
+  }
+}
+
+function longestDuration(files: ReadonlyArray<{ durationMs?: number | undefined }>): number | undefined {
+  const durations = files.flatMap((file) => (file.durationMs !== undefined ? [file.durationMs] : []));
+  return durations.length > 0 ? Math.max(...durations) : undefined;
+}
+
+function toEvent(record: MeetingEventRecord): MeetingEvent {
+  return {
+    title: record.title,
+    start: record.start,
+    ...(record.end !== undefined ? { end: record.end } : {}),
+    attendees: record.attendees,
+    origin: record.origin,
+    ...(record.ref !== undefined ? { ref: record.ref } : {}),
+  };
+}
+
+function toAction(record: MeetingActionRecord): MeetingAction {
+  return {
+    meetingId: record.meetingId,
+    number: record.number,
+    title: record.title,
+    kind: record.kind as MeetingActionKind,
+    status: record.status,
+    ...(record.evidenceMs !== undefined ? { evidenceMs: record.evidenceMs } : {}),
+    ...(record.quote !== undefined ? { quote: record.quote } : {}),
+    ...(record.pickleSessionId !== undefined ? { pickleSessionId: record.pickleSessionId } : {}),
+    ...(record.reason !== undefined ? { reason: record.reason } : {}),
+    updatedAt: iso(record.updatedAt),
+  };
+}
+
+function toRun(run: TranscriptRunRecord): MeetingTranscriptRun {
+  return {
+    id: run.id,
+    meetingId: run.meetingId,
+    transcriber: run.transcriber,
+    state: run.state,
+    createdAt: iso(run.createdAt),
+    ...(run.finishedAt !== undefined ? { finishedAt: iso(run.finishedAt) } : {}),
+    ...(run.sentSeconds !== undefined ? { sentSeconds: run.sentSeconds } : {}),
+    ...(run.error !== undefined ? { error: run.error } : {}),
+  };
+}

@@ -1,0 +1,568 @@
+import type {
+  MeetingActionKind,
+  MeetingActionStatus,
+  MeetingAttendee,
+  MeetingAudioRole,
+  MeetingEvent,
+  MeetingSegment,
+  MeetingSettings,
+  MeetingSource,
+  MeetingStatus,
+} from "../domain/meeting.js";
+import type { PickyDatabase } from "./picky-db.js";
+
+/** One row of `meetings`, with times as epoch milliseconds. */
+export interface MeetingRecord {
+  id: string;
+  title: string;
+  /** The title came from the user or a linked event, so a summary does not replace it. */
+  titleSet: boolean;
+  source: MeetingSource;
+  status: MeetingStatus;
+  generation: number;
+  startedAt?: number;
+  endedAt?: number;
+  durationMs?: number;
+  contentHash?: string;
+  bytes: number;
+  interrupted: boolean;
+  /** A stop was accepted and the worker has not yet reported the finished tracks. */
+  awaitingCapture: boolean;
+  waitReason?: "needsApp" | "groqBudget";
+  waitResumeAt?: number;
+  failure?: string;
+  visibleRunId?: string;
+  transcriber?: string;
+  notesItemId?: string;
+  nextActionNumber: number;
+  autoRecord: boolean;
+  briefingItemId?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Fields `update` may change. `null` clears an optional field. */
+export type MeetingPatch = Partial<{
+  title: string;
+  titleSet: boolean;
+  source: MeetingSource;
+  status: MeetingStatus;
+  generation: number;
+  startedAt: number | null;
+  endedAt: number | null;
+  durationMs: number | null;
+  contentHash: string | null;
+  bytes: number;
+  interrupted: boolean;
+  awaitingCapture: boolean;
+  waitReason: "needsApp" | "groqBudget" | null;
+  waitResumeAt: number | null;
+  failure: string | null;
+  visibleRunId: string | null;
+  transcriber: string | null;
+  notesItemId: string | null;
+  nextActionNumber: number;
+  updatedAt: number;
+}>;
+
+const PATCH_COLUMNS: Record<keyof MeetingPatch, { column: string; kind: "text" | "number" | "boolean" }> = {
+  title: { column: "title", kind: "text" },
+  titleSet: { column: "title_set", kind: "boolean" },
+  source: { column: "source", kind: "text" },
+  status: { column: "status", kind: "text" },
+  generation: { column: "generation", kind: "number" },
+  startedAt: { column: "started_at", kind: "number" },
+  endedAt: { column: "ended_at", kind: "number" },
+  durationMs: { column: "duration_ms", kind: "number" },
+  contentHash: { column: "content_hash", kind: "text" },
+  bytes: { column: "bytes", kind: "number" },
+  interrupted: { column: "interrupted", kind: "boolean" },
+  awaitingCapture: { column: "awaiting_capture", kind: "boolean" },
+  waitReason: { column: "wait_reason", kind: "text" },
+  waitResumeAt: { column: "wait_resume_at", kind: "number" },
+  failure: { column: "failure", kind: "text" },
+  visibleRunId: { column: "visible_run_id", kind: "text" },
+  transcriber: { column: "transcriber", kind: "text" },
+  notesItemId: { column: "notes_item_id", kind: "text" },
+  nextActionNumber: { column: "next_action_number", kind: "number" },
+  updatedAt: { column: "updated_at", kind: "number" },
+};
+
+export interface MeetingEventRecord extends MeetingEvent {
+  version: number;
+}
+
+export interface MeetingAudioRecord {
+  id: number;
+  meetingId: string;
+  role: MeetingAudioRole;
+  /** Relative to the meeting's folder. */
+  relPath: string;
+  format?: string;
+  durationMs?: number;
+  bytes: number;
+}
+
+export interface TranscriptRunRecord {
+  id: string;
+  meetingId: string;
+  transcriber: string;
+  state: "queued" | "running" | "done" | "failed";
+  createdAt: number;
+  finishedAt?: number;
+  sentSeconds?: number;
+  error?: string;
+}
+
+export interface MeetingNotesRecord {
+  meetingId: string;
+  summary: string;
+  decisions: string[];
+  runId: string;
+  inboxItemId?: string;
+  createdAt: number;
+}
+
+export interface MeetingActionRecord {
+  meetingId: string;
+  number: number;
+  title: string;
+  kind: MeetingActionKind;
+  status: MeetingActionStatus;
+  evidenceMs?: number;
+  quote?: string;
+  pickleSessionId?: string;
+  reason?: string;
+  updatedAt: number;
+}
+
+export interface ActionCounts {
+  total: number;
+  open: number;
+  handing: number;
+  running: number;
+  done: number;
+}
+
+export interface SearchRow {
+  meetingId: string;
+  meetingTitle: string;
+  runId: string;
+  segment: MeetingSegment;
+}
+
+type SqlRow = Record<string, unknown>;
+
+const text = (row: SqlRow, column: string): string => {
+  const value = row[column];
+  if (typeof value !== "string") throw new Error(`${column} is not text`);
+  return value;
+};
+const optionalText = (row: SqlRow, column: string): string | undefined => {
+  const value = row[column];
+  return typeof value === "string" ? value : undefined;
+};
+const integer = (row: SqlRow, column: string): number => {
+  const value = row[column];
+  if (typeof value !== "number") throw new Error(`${column} is not a number`);
+  return value;
+};
+const optionalInteger = (row: SqlRow, column: string): number | undefined => {
+  const value = row[column];
+  return typeof value === "number" ? value : undefined;
+};
+
+function meetingFromRow(row: SqlRow): MeetingRecord {
+  const record: MeetingRecord = {
+    id: text(row, "id"),
+    title: text(row, "title"),
+    titleSet: integer(row, "title_set") === 1,
+    source: text(row, "source") as MeetingSource,
+    status: text(row, "status") as MeetingStatus,
+    generation: integer(row, "generation"),
+    bytes: integer(row, "bytes"),
+    interrupted: integer(row, "interrupted") === 1,
+    awaitingCapture: integer(row, "awaiting_capture") === 1,
+    nextActionNumber: integer(row, "next_action_number"),
+    autoRecord: integer(row, "auto_record") === 1,
+    createdAt: integer(row, "created_at"),
+    updatedAt: integer(row, "updated_at"),
+  };
+  const startedAt = optionalInteger(row, "started_at");
+  if (startedAt !== undefined) record.startedAt = startedAt;
+  const endedAt = optionalInteger(row, "ended_at");
+  if (endedAt !== undefined) record.endedAt = endedAt;
+  const durationMs = optionalInteger(row, "duration_ms");
+  if (durationMs !== undefined) record.durationMs = durationMs;
+  const contentHash = optionalText(row, "content_hash");
+  if (contentHash !== undefined) record.contentHash = contentHash;
+  const waitReason = optionalText(row, "wait_reason");
+  if (waitReason !== undefined) record.waitReason = waitReason as "needsApp" | "groqBudget";
+  const waitResumeAt = optionalInteger(row, "wait_resume_at");
+  if (waitResumeAt !== undefined) record.waitResumeAt = waitResumeAt;
+  const failure = optionalText(row, "failure");
+  if (failure !== undefined) record.failure = failure;
+  const visibleRunId = optionalText(row, "visible_run_id");
+  if (visibleRunId !== undefined) record.visibleRunId = visibleRunId;
+  const transcriber = optionalText(row, "transcriber");
+  if (transcriber !== undefined) record.transcriber = transcriber;
+  const notesItemId = optionalText(row, "notes_item_id");
+  if (notesItemId !== undefined) record.notesItemId = notesItemId;
+  const briefingItemId = optionalText(row, "briefing_item_id");
+  if (briefingItemId !== undefined) record.briefingItemId = briefingItemId;
+  return record;
+}
+
+function eventFromRow(row: SqlRow): MeetingEventRecord {
+  const end = optionalText(row, "end_at");
+  const ref = optionalText(row, "ref");
+  return {
+    version: integer(row, "version"),
+    title: text(row, "title"),
+    start: text(row, "start_at"),
+    ...(end !== undefined ? { end } : {}),
+    attendees: JSON.parse(text(row, "attendees")) as MeetingAttendee[],
+    origin: text(row, "origin") as MeetingEvent["origin"],
+    ...(ref !== undefined ? { ref } : {}),
+  };
+}
+
+function audioFromRow(row: SqlRow): MeetingAudioRecord {
+  const format = optionalText(row, "format");
+  const durationMs = optionalInteger(row, "duration_ms");
+  return {
+    id: integer(row, "id"),
+    meetingId: text(row, "meeting_id"),
+    role: text(row, "role") as MeetingAudioRole,
+    relPath: text(row, "rel_path"),
+    ...(format !== undefined ? { format } : {}),
+    ...(durationMs !== undefined ? { durationMs } : {}),
+    bytes: integer(row, "bytes"),
+  };
+}
+
+function runFromRow(row: SqlRow): TranscriptRunRecord {
+  const finishedAt = optionalInteger(row, "finished_at");
+  const sent = row.sent_seconds;
+  const error = optionalText(row, "error");
+  return {
+    id: text(row, "id"),
+    meetingId: text(row, "meeting_id"),
+    transcriber: text(row, "transcriber"),
+    state: text(row, "state") as TranscriptRunRecord["state"],
+    createdAt: integer(row, "created_at"),
+    ...(finishedAt !== undefined ? { finishedAt } : {}),
+    ...(typeof sent === "number" ? { sentSeconds: sent } : {}),
+    ...(error !== undefined ? { error } : {}),
+  };
+}
+
+function segmentFromRow(row: SqlRow): MeetingSegment {
+  const speaker = optionalText(row, "speaker");
+  return {
+    startMs: integer(row, "start_ms"),
+    endMs: integer(row, "end_ms"),
+    ...(speaker === "me" || speaker === "them" ? { speaker } : {}),
+    text: text(row, "text"),
+    ...(integer(row, "suspect") === 1 ? { suspect: true } : {}),
+  };
+}
+
+function actionFromRow(row: SqlRow): MeetingActionRecord {
+  const evidenceMs = optionalInteger(row, "evidence_ms");
+  const quote = optionalText(row, "quote");
+  const pickleSessionId = optionalText(row, "pickle_session_id");
+  const reason = optionalText(row, "reason");
+  return {
+    meetingId: text(row, "meeting_id"),
+    number: integer(row, "number"),
+    title: text(row, "title"),
+    kind: text(row, "kind") as MeetingActionKind,
+    status: text(row, "status") as MeetingActionStatus,
+    ...(evidenceMs !== undefined ? { evidenceMs } : {}),
+    ...(quote !== undefined ? { quote } : {}),
+    ...(pickleSessionId !== undefined ? { pickleSessionId } : {}),
+    ...(reason !== undefined ? { reason } : {}),
+    updatedAt: integer(row, "updated_at"),
+  };
+}
+
+/** `%`, `_`, and the escape character itself mean themselves in a substring search. */
+function likePattern(query: string): string {
+  return `%${query.replace(/[\\%_]/g, (character) => `\\${character}`)}%`;
+}
+
+/** The query as one FTS5 phrase, so characters like `-` or `"` are text and not syntax. */
+function ftsPhrase(query: string): string {
+  return `"${query.replace(/"/g, '""')}"`;
+}
+
+/** The SQL behind the meetings (docs/meeting-mode-plan.md 5.2). It applies no rules: `MeetingService` is the one writer and decides. */
+export class MeetingStore {
+  constructor(private readonly database: PickyDatabase) {}
+
+  private get db() {
+    return this.database.db;
+  }
+
+  transaction<T>(work: () => T): T {
+    return this.database.transaction(work);
+  }
+
+  // MARK: Meetings
+
+  insertMeeting(record: MeetingRecord): void {
+    this.db.prepare(`INSERT INTO meetings (
+      id, title, title_set, source, status, generation, started_at, ended_at, duration_ms, content_hash, bytes, interrupted, awaiting_capture,
+      wait_reason, wait_resume_at, failure, visible_run_id, transcriber, notes_item_id, next_action_number, auto_record, briefing_item_id, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      record.id, record.title, record.titleSet ? 1 : 0, record.source, record.status, record.generation,
+      record.startedAt ?? null, record.endedAt ?? null, record.durationMs ?? null, record.contentHash ?? null, record.bytes,
+      record.interrupted ? 1 : 0, record.awaitingCapture ? 1 : 0, record.waitReason ?? null, record.waitResumeAt ?? null,
+      record.failure ?? null, record.visibleRunId ?? null, record.transcriber ?? null, record.notesItemId ?? null,
+      record.nextActionNumber, record.autoRecord ? 1 : 0, record.briefingItemId ?? null, record.createdAt, record.updatedAt,
+    );
+  }
+
+  updateMeeting(id: string, patch: MeetingPatch): void {
+    const assignments: string[] = [];
+    const values: Array<string | number | null> = [];
+    for (const [field, value] of Object.entries(patch) as Array<[keyof MeetingPatch, string | number | boolean | null | undefined]>) {
+      if (value === undefined) continue;
+      const spec = PATCH_COLUMNS[field];
+      assignments.push(`${spec.column} = ?`);
+      values.push(spec.kind === "boolean" ? (value ? 1 : 0) : (value as string | number | null));
+    }
+    if (assignments.length === 0) return;
+    this.db.prepare(`UPDATE meetings SET ${assignments.join(", ")} WHERE id = ?`).run(...values, id);
+  }
+
+  getMeeting(id: string): MeetingRecord | undefined {
+    const row = this.db.prepare("SELECT * FROM meetings WHERE id = ?").get(id) as SqlRow | undefined;
+    return row ? meetingFromRow(row) : undefined;
+  }
+
+  deleteMeeting(id: string): void {
+    // Segments first, so the search index is cleaned by the delete trigger row by row rather than by a cascade.
+    this.db.prepare("DELETE FROM transcript_segments WHERE run_id IN (SELECT id FROM transcript_runs WHERE meeting_id = ?)").run(id);
+    this.db.prepare("DELETE FROM meetings WHERE id = ?").run(id);
+  }
+
+  listMeetings(): MeetingRecord[] {
+    return (this.db.prepare("SELECT * FROM meetings").all() as SqlRow[]).map(meetingFromRow);
+  }
+
+  meetingsWithStatus(...statuses: MeetingStatus[]): MeetingRecord[] {
+    if (statuses.length === 0) return [];
+    const marks = statuses.map(() => "?").join(", ");
+    return (this.db.prepare(`SELECT * FROM meetings WHERE status IN (${marks}) ORDER BY created_at`).all(...statuses) as SqlRow[]).map(meetingFromRow);
+  }
+
+  /** The meeting being captured, if any (`recording` or `paused`). */
+  activeRecording(): MeetingRecord | undefined {
+    const row = this.db.prepare("SELECT * FROM meetings WHERE status IN ('recording', 'paused') ORDER BY created_at DESC LIMIT 1").get() as SqlRow | undefined;
+    return row ? meetingFromRow(row) : undefined;
+  }
+
+  findByHash(hash: string): MeetingRecord | undefined {
+    const row = this.db.prepare("SELECT * FROM meetings WHERE content_hash = ?").get(hash) as SqlRow | undefined;
+    return row ? meetingFromRow(row) : undefined;
+  }
+
+  /** The most recently started recorded or imported meeting. */
+  latestMeeting(): MeetingRecord | undefined {
+    const row = this.db.prepare("SELECT * FROM meetings WHERE source IN ('recorded', 'imported') ORDER BY COALESCE(started_at, created_at) DESC, created_at DESC LIMIT 1").get() as SqlRow | undefined;
+    return row ? meetingFromRow(row) : undefined;
+  }
+
+  /** Transcribing meetings that wait for Groq's share, soonest first. */
+  groqWaits(): MeetingRecord[] {
+    return (this.db.prepare("SELECT * FROM meetings WHERE wait_reason = 'groqBudget' AND wait_resume_at IS NOT NULL ORDER BY wait_resume_at").all() as SqlRow[]).map(meetingFromRow);
+  }
+
+  // MARK: Events
+
+  getEvent(meetingId: string): MeetingEventRecord | undefined {
+    const row = this.db.prepare("SELECT * FROM meeting_events WHERE meeting_id = ?").get(meetingId) as SqlRow | undefined;
+    return row ? eventFromRow(row) : undefined;
+  }
+
+  allEvents(): Map<string, MeetingEventRecord> {
+    const events = new Map<string, MeetingEventRecord>();
+    for (const row of this.db.prepare("SELECT * FROM meeting_events").all() as SqlRow[]) events.set(text(row, "meeting_id"), eventFromRow(row));
+    return events;
+  }
+
+  /** Replaces the event, raising its version; an absent one is removed. */
+  setEvent(meetingId: string, event: MeetingEvent | undefined): void {
+    const current = this.getEvent(meetingId);
+    if (!event) {
+      this.db.prepare("DELETE FROM meeting_events WHERE meeting_id = ?").run(meetingId);
+      return;
+    }
+    this.db.prepare(`INSERT INTO meeting_events (meeting_id, version, title, start_at, end_at, attendees, origin, ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (meeting_id) DO UPDATE SET version = excluded.version, title = excluded.title, start_at = excluded.start_at, end_at = excluded.end_at,
+      attendees = excluded.attendees, origin = excluded.origin, ref = excluded.ref`)
+      .run(meetingId, (current?.version ?? 0) + 1, event.title, event.start, event.end ?? null, JSON.stringify(event.attendees ?? []), event.origin, event.ref ?? null);
+  }
+
+  // MARK: Audio
+
+  audioFor(meetingId: string): MeetingAudioRecord[] {
+    return (this.db.prepare("SELECT * FROM meeting_audio WHERE meeting_id = ? ORDER BY id").all(meetingId) as SqlRow[]).map(audioFromRow);
+  }
+
+  addAudio(record: Omit<MeetingAudioRecord, "id">): void {
+    this.db.prepare("INSERT INTO meeting_audio (meeting_id, role, rel_path, format, duration_ms, bytes) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(record.meetingId, record.role, record.relPath, record.format ?? null, record.durationMs ?? null, record.bytes);
+  }
+
+  clearAudio(meetingId: string): void {
+    this.db.prepare("DELETE FROM meeting_audio WHERE meeting_id = ?").run(meetingId);
+  }
+
+  // MARK: Transcript runs and segments
+
+  insertRun(run: TranscriptRunRecord): void {
+    this.db.prepare("INSERT INTO transcript_runs (id, meeting_id, transcriber, state, created_at) VALUES (?, ?, ?, ?, ?)")
+      .run(run.id, run.meetingId, run.transcriber, run.state, run.createdAt);
+  }
+
+  getRun(id: string): TranscriptRunRecord | undefined {
+    const row = this.db.prepare("SELECT * FROM transcript_runs WHERE id = ?").get(id) as SqlRow | undefined;
+    return row ? runFromRow(row) : undefined;
+  }
+
+  runsFor(meetingId: string): TranscriptRunRecord[] {
+    return (this.db.prepare("SELECT * FROM transcript_runs WHERE meeting_id = ? ORDER BY created_at, rowid").all(meetingId) as SqlRow[]).map(runFromRow);
+  }
+
+  /** The run that is waiting for, or being given to, a transcriber: the newest queued or running one. */
+  openRun(meetingId: string): TranscriptRunRecord | undefined {
+    const row = this.db.prepare("SELECT * FROM transcript_runs WHERE meeting_id = ? AND state IN ('queued', 'running') ORDER BY created_at DESC, rowid DESC LIMIT 1").get(meetingId) as SqlRow | undefined;
+    return row ? runFromRow(row) : undefined;
+  }
+
+  updateRun(id: string, patch: { state?: TranscriptRunRecord["state"]; finishedAt?: number; sentSeconds?: number; error?: string | null }): void {
+    const assignments: string[] = [];
+    const values: Array<string | number | null> = [];
+    if (patch.state !== undefined) { assignments.push("state = ?"); values.push(patch.state); }
+    if (patch.finishedAt !== undefined) { assignments.push("finished_at = ?"); values.push(patch.finishedAt); }
+    if (patch.sentSeconds !== undefined) { assignments.push("sent_seconds = ?"); values.push(patch.sentSeconds); }
+    if (patch.error !== undefined) { assignments.push("error = ?"); values.push(patch.error); }
+    if (assignments.length === 0) return;
+    this.db.prepare(`UPDATE transcript_runs SET ${assignments.join(", ")} WHERE id = ?`).run(...values, id);
+  }
+
+  insertSegments(runId: string, segments: readonly MeetingSegment[]): void {
+    const insert = this.db.prepare("INSERT INTO transcript_segments (run_id, start_ms, end_ms, speaker, text, suspect) VALUES (?, ?, ?, ?, ?, ?)");
+    for (const segment of segments) insert.run(runId, segment.startMs, segment.endMs, segment.speaker ?? null, segment.text, segment.suspect ? 1 : 0);
+  }
+
+  segments(runId: string, range: { fromMs?: number; toMs?: number } = {}): MeetingSegment[] {
+    const rows = this.db.prepare("SELECT * FROM transcript_segments WHERE run_id = ? AND end_ms >= ? AND start_ms <= ? ORDER BY start_ms, id")
+      .all(runId, range.fromMs ?? 0, range.toMs ?? Number.MAX_SAFE_INTEGER) as SqlRow[];
+    return rows.map(segmentFromRow);
+  }
+
+  /** Searches the transcript each meeting shows (not its earlier runs). Three characters or more use the trigram index; shorter queries scan with `LIKE`. */
+  search(query: string, options: { meetingId?: string; limit: number }): SearchRow[] {
+    const trimmed = query.trim();
+    if (trimmed === "") return [];
+    const useIndex = [...trimmed].length >= 3;
+    const columns = "s.run_id, s.start_ms, s.end_ms, s.speaker, s.text, s.suspect, m.id AS meeting_id, m.title AS meeting_title";
+    const filter = options.meetingId !== undefined ? " AND m.id = ?" : "";
+    const order = "ORDER BY COALESCE(m.started_at, m.created_at) DESC, s.start_ms, s.id LIMIT ?";
+    const extra: Array<string | number> = options.meetingId !== undefined ? [options.meetingId, options.limit] : [options.limit];
+    const rows = (useIndex
+      ? this.db.prepare(`SELECT ${columns} FROM transcript_segments_fts JOIN transcript_segments s ON s.id = transcript_segments_fts.rowid JOIN meetings m ON m.visible_run_id = s.run_id WHERE transcript_segments_fts MATCH ?${filter} ${order}`).all(ftsPhrase(trimmed), ...extra)
+      : this.db.prepare(`SELECT ${columns} FROM transcript_segments s JOIN meetings m ON m.visible_run_id = s.run_id WHERE s.text LIKE ? ESCAPE '\\'${filter} ${order}`).all(likePattern(trimmed), ...extra)) as SqlRow[];
+    return rows.map((row) => ({ meetingId: text(row, "meeting_id"), meetingTitle: text(row, "meeting_title"), runId: text(row, "run_id"), segment: segmentFromRow(row) }));
+  }
+
+  // MARK: Notes
+
+  getNotes(meetingId: string): MeetingNotesRecord | undefined {
+    const row = this.db.prepare("SELECT * FROM meeting_notes WHERE meeting_id = ?").get(meetingId) as SqlRow | undefined;
+    if (!row) return undefined;
+    const inboxItemId = optionalText(row, "inbox_item_id");
+    return {
+      meetingId,
+      summary: text(row, "summary"),
+      decisions: JSON.parse(text(row, "decisions")) as string[],
+      runId: text(row, "run_id"),
+      ...(inboxItemId !== undefined ? { inboxItemId } : {}),
+      createdAt: integer(row, "created_at"),
+    };
+  }
+
+  saveNotes(notes: MeetingNotesRecord): void {
+    this.db.prepare(`INSERT INTO meeting_notes (meeting_id, summary, decisions, run_id, inbox_item_id, created_at) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT (meeting_id) DO UPDATE SET summary = excluded.summary, decisions = excluded.decisions, run_id = excluded.run_id,
+      inbox_item_id = excluded.inbox_item_id, created_at = excluded.created_at`)
+      .run(notes.meetingId, notes.summary, JSON.stringify(notes.decisions), notes.runId, notes.inboxItemId ?? null, notes.createdAt);
+  }
+
+  // MARK: Actions
+
+  actionsFor(meetingId: string): MeetingActionRecord[] {
+    return (this.db.prepare("SELECT * FROM meeting_actions WHERE meeting_id = ? ORDER BY number").all(meetingId) as SqlRow[]).map(actionFromRow);
+  }
+
+  getAction(meetingId: string, number: number): MeetingActionRecord | undefined {
+    const row = this.db.prepare("SELECT * FROM meeting_actions WHERE meeting_id = ? AND number = ?").get(meetingId, number) as SqlRow | undefined;
+    return row ? actionFromRow(row) : undefined;
+  }
+
+  saveAction(action: MeetingActionRecord): void {
+    this.db.prepare(`INSERT INTO meeting_actions (meeting_id, number, title, kind, status, evidence_ms, quote, pickle_session_id, reason, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (meeting_id, number) DO UPDATE SET title = excluded.title, kind = excluded.kind, status = excluded.status, evidence_ms = excluded.evidence_ms,
+      quote = excluded.quote, pickle_session_id = excluded.pickle_session_id, reason = excluded.reason, updated_at = excluded.updated_at`)
+      .run(action.meetingId, action.number, action.title, action.kind, action.status, action.evidenceMs ?? null, action.quote ?? null,
+        action.pickleSessionId ?? null, action.reason ?? null, action.updatedAt);
+  }
+
+  deleteOpenActions(meetingId: string): void {
+    this.db.prepare("DELETE FROM meeting_actions WHERE meeting_id = ? AND status = 'open'").run(meetingId);
+  }
+
+  /** Actions a Pickle works on, not yet done. */
+  runningActionsOfPickle(sessionId: string): MeetingActionRecord[] {
+    return (this.db.prepare("SELECT * FROM meeting_actions WHERE pickle_session_id = ? AND status = 'running' ORDER BY meeting_id, number").all(sessionId) as SqlRow[]).map(actionFromRow);
+  }
+
+  actionCounts(): Map<string, ActionCounts> {
+    const counts = new Map<string, ActionCounts>();
+    for (const row of this.db.prepare("SELECT meeting_id, status, COUNT(*) AS n FROM meeting_actions GROUP BY meeting_id, status").all() as SqlRow[]) {
+      const id = text(row, "meeting_id");
+      const entry = counts.get(id) ?? { total: 0, open: 0, handing: 0, running: 0, done: 0 };
+      const n = integer(row, "n");
+      entry.total += n;
+      entry[text(row, "status") as MeetingActionStatus] += n;
+      counts.set(id, entry);
+    }
+    return counts;
+  }
+
+  // MARK: Settings
+
+  settings(): MeetingSettings {
+    const row = this.db.prepare("SELECT transcriber FROM meeting_settings WHERE id = 1").get() as SqlRow;
+    return { transcriber: text(row, "transcriber") };
+  }
+
+  saveSettings(settings: MeetingSettings): void {
+    this.db.prepare("UPDATE meeting_settings SET transcriber = ? WHERE id = 1").run(settings.transcriber);
+  }
+
+  revision(): number {
+    const row = this.db.prepare("SELECT revision FROM meeting_settings WHERE id = 1").get() as SqlRow;
+    return integer(row, "revision");
+  }
+
+  bumpRevision(): number {
+    this.db.prepare("UPDATE meeting_settings SET revision = revision + 1 WHERE id = 1").run();
+    return this.revision();
+  }
+}

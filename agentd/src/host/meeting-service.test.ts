@@ -1,0 +1,806 @@
+/**
+ * The Host's meetings through their command surface, on a real `picky.db` and real meeting folders: the invariants of the TLA+ models
+ * (docs/meeting-mode-plan.md 4.7) by the names the models give them, then import, search, settings, and snapshots.
+ */
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { MeetingDetail, MeetingSummarizer, MeetingSummaryRequest, MeetingSummaryResult } from "../domain/meeting.js";
+import { PROTOCOL_VERSION } from "../protocol-base.js";
+import { InboxService } from "./inbox-service.js";
+import { InboxStore } from "./inbox-store.js";
+import { MeetingCommandSchema, type MeetingCommand } from "./meeting-protocol.js";
+import {
+  MeetingError,
+  MeetingService,
+  type MeetingCommandContext,
+  type MeetingCommandResult,
+  type MeetingsSnapshot,
+  type MeetingWorkerClient,
+} from "./meeting-service.js";
+import { MeetingStore } from "./meeting-store.js";
+import { PickyDatabase } from "./picky-db.js";
+
+class FakeWorker implements MeetingWorkerClient {
+  readonly events: Array<Record<string, unknown>> = [];
+  sendWorkerEvent(event: Record<string, unknown>): void {
+    this.events.push(event);
+  }
+  ofType(type: string): Array<Record<string, unknown>> {
+    return this.events.filter((event) => event.type === type);
+  }
+  last(type: string): Record<string, unknown> {
+    const found = this.ofType(type).at(-1);
+    if (!found) throw new Error(`no ${type} event`);
+    return found;
+  }
+}
+
+/** A summarizer the test answers when it likes, like the primary taking its time. */
+class FakeSummarizer implements MeetingSummarizer {
+  readonly requests: MeetingSummaryRequest[] = [];
+  private readonly waiting: Array<{ resolve: (result: MeetingSummaryResult) => void; reject: (error: Error) => void; signal: AbortSignal | undefined }> = [];
+  summarize(request: MeetingSummaryRequest, signal?: AbortSignal): Promise<MeetingSummaryResult> {
+    this.requests.push(request);
+    return new Promise((resolve, reject) => this.waiting.push({ resolve, reject, signal }));
+  }
+  answer(result: MeetingSummaryResult): void {
+    this.waiting.shift()?.resolve(result);
+  }
+  fail(message: string): void {
+    this.waiting.shift()?.reject(new Error(message));
+  }
+}
+
+/** Creates Pickles the way `PickleCreator` answers, or refuses, or holds the answer until released. */
+class FakePickles {
+  readonly created: Array<{ title: string; instructions: string; cwd: string }> = [];
+  failWith: string | undefined;
+  private gate: Promise<void> | undefined;
+  private open: (() => void) | undefined;
+  hold(): void {
+    this.gate = new Promise((resolve) => { this.open = resolve; });
+  }
+  release(): void {
+    this.open?.();
+    this.gate = undefined;
+  }
+  defaultCwd(): string {
+    return "/Users/me/work";
+  }
+  async create(request: { title: string; instructions: string; cwd: string }): Promise<{ sessionId: string }> {
+    if (this.gate) await this.gate;
+    if (this.failWith) throw new Error(this.failWith);
+    this.created.push(request);
+    return { sessionId: `session-${this.created.length}` };
+  }
+}
+
+let root: string;
+let database: PickyDatabase;
+let inbox: InboxService;
+let summarizer: FakeSummarizer;
+let pickles: FakePickles;
+let service: MeetingService;
+let worker: FakeWorker;
+let nowMs: number;
+let counter: number;
+
+function build(): MeetingService {
+  return new MeetingService({
+    store: new MeetingStore(database),
+    rootDir: path.join(root, "Host", "meetings"),
+    summarizer,
+    mailbox: inbox,
+    pickles,
+    now: () => nowMs,
+    checkIntervalMs: 5,
+  });
+}
+
+beforeEach(async () => {
+  root = await mkdtemp(path.join(tmpdir(), "picky-meetings-"));
+  database = new PickyDatabase(path.join(root, "Host", "picky.db"));
+  inbox = new InboxService({ store: new InboxStore(database), attachmentsDir: path.join(root, "Host", "inbox-attachments") });
+  summarizer = new FakeSummarizer();
+  pickles = new FakePickles();
+  worker = new FakeWorker();
+  nowMs = Date.parse("2026-11-05T10:00:00.000Z");
+  counter = 0;
+  service = build();
+});
+afterEach(async () => {
+  service.stop();
+  inbox.stop();
+  database.close();
+  await rm(root, { recursive: true, force: true });
+});
+
+let commandCounter = 0;
+function command(type: string, fields: object = {}): MeetingCommand {
+  commandCounter += 1;
+  return MeetingCommandSchema.parse({ id: `c${commandCounter}`, protocolVersion: PROTOCOL_VERSION, type, ...fields });
+}
+const call = (type: string, fields: object = {}, context: MeetingCommandContext = {}): Promise<MeetingCommandResult> => service.handle(command(type, fields), context);
+const asWorker = (type: string, fields: object): Promise<MeetingCommandResult> => service.handle(command(type, fields), { worker });
+async function code(promise: Promise<unknown>): Promise<string> {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof MeetingError) return error.code;
+    throw error;
+  }
+  return "no error";
+}
+const meetingOf = async (result: Promise<MeetingCommandResult>): Promise<MeetingDetail> => (await result).meeting!;
+const detail = async (meetingId: string): Promise<MeetingDetail> => meetingOf(call("getMeeting", { meetingId }));
+
+async function recordingFile(): Promise<string> {
+  counter += 1;
+  const file = path.join(root, `recording-${counter}.m4a`);
+  await writeFile(file, `audio bytes ${counter}`);
+  return file;
+}
+
+async function importFile(fields: object = {}): Promise<MeetingDetail> {
+  return meetingOf(call("importMeeting", { path: await recordingFile(), ...fields }));
+}
+
+/** The app finishes a capture it was asked to stop: the tracks are in `audio/` and reported. */
+async function finishCapture(started: MeetingDetail): Promise<MeetingDetail> {
+  const generation = worker.ofType("meetingCaptureRequested").filter((event) => event.meetingId === started.id).at(-1)!.generation as number;
+  const system = path.join(started.folder, "audio", "system.m4a");
+  const mic = path.join(started.folder, "audio", "mic.m4a");
+  await writeFile(system, "system track");
+  await writeFile(mic, "mic track");
+  await asWorker("reportMeetingCapture", {
+    meetingId: started.id, generation, state: "finished",
+    files: [{ role: "system", path: system, bytes: 12, durationMs: 60_000 }, { role: "mic", path: mic, bytes: 9, durationMs: 60_000 }],
+    startedAt: new Date(nowMs - 60_000).toISOString(), endedAt: new Date(nowMs).toISOString(),
+  });
+  return detail(started.id);
+}
+
+const SEGMENTS = [
+  { startMs: 1_000, endMs: 5_000, speaker: "them", text: "다음 주까지 가격표를 보내드릴게요" },
+  { startMs: 6_000, endMs: 9_000, speaker: "me", text: "네, 그럼 계약서는 제가 정리할게요" },
+];
+
+/** The app answers the open transcription request. */
+async function submitTranscript(meetingId: string, segments: unknown[] = SEGMENTS): Promise<void> {
+  const request = worker.ofType("meetingTranscriptionRequested").filter((event) => event.meetingId === meetingId).at(-1)!;
+  await asWorker("submitMeetingTranscript", { meetingId, generation: request.generation, runId: request.runId, durationMs: 60_000, sentSeconds: 60, segments });
+}
+
+async function untilStatus(meetingId: string, status: string): Promise<MeetingDetail> {
+  await expect.poll(async () => (await detail(meetingId)).status).toBe(status);
+  return detail(meetingId);
+}
+
+const NOTES: MeetingSummaryResult = {
+  summary: "가격표와 계약서 일정을 맞췄어요.",
+  decisions: ["다음 주 화요일에 다시 만난다"],
+  actions: [
+    { title: "가격표 보내기", kind: "draft", evidenceMs: 1_000, quote: "가격표를 보내드릴게요" },
+    { title: "계약서 정리", kind: "pickle", evidenceMs: 6_000, quote: "계약서는 제가 정리할게요" },
+    { title: "회의록 공유", kind: "mine" },
+  ],
+};
+
+/** An imported meeting taken through transcription and the summary to `ready`. */
+async function readyMeeting(result: MeetingSummaryResult = NOTES, fields: object = {}): Promise<MeetingDetail> {
+  service.attachWorker(worker);
+  const asked = summarizer.requests.length;
+  const meeting = await importFile(fields);
+  await expect.poll(() => worker.ofType("meetingTranscriptionRequested").some((event) => event.meetingId === meeting.id)).toBe(true);
+  await submitTranscript(meeting.id);
+  await expect.poll(() => summarizer.requests.length).toBeGreaterThan(asked);
+  summarizer.answer(result);
+  return untilStatus(meeting.id, "ready");
+}
+
+describe("RecordingIsCaptured", () => {
+  it("refuses to record without the app, and records nothing", async () => {
+    expect(await code(call("startMeetingRecording", { title: "주간 회의" }))).toBe("meetingNoWorker");
+    expect((await call("listMeetings")).meetings).toEqual([]);
+  });
+
+  it("asks the app to capture into the meeting's folder, and the meeting is recording from then on", async () => {
+    service.attachWorker(worker);
+    const meeting = await meetingOf(call("startMeetingRecording", { title: "주간 회의" }));
+
+    expect(meeting).toMatchObject({ status: "recording", source: "recorded", title: "주간 회의" });
+    expect(worker.last("meetingCaptureRequested")).toMatchObject({ meetingId: meeting.id, action: "start", folder: meeting.folder, title: "주간 회의" });
+    expect((await stat(path.join(meeting.folder, "recording"))).isDirectory()).toBe(true);
+    expect((await stat(path.join(meeting.folder, "audio"))).isDirectory()).toBe(true);
+  });
+
+  it("is one capture at a time: another start is refused, and switching hands the first to transcription before the second records", async () => {
+    service.attachWorker(worker);
+    const first = await meetingOf(call("startMeetingRecording", { title: "앞 회의" }));
+
+    expect(await code(call("startMeetingRecording", { title: "다음 회의" }))).toBe("meetingRecordingBusy");
+    expect((await call("listMeetings")).meetings).toHaveLength(1);
+
+    const second = await meetingOf(call("startMeetingRecording", { title: "다음 회의", switchRecording: true }));
+    const actions = worker.ofType("meetingCaptureRequested").map((event) => `${event.action}:${event.meetingId}`);
+    expect(actions).toEqual([`start:${first.id}`, `stop:${first.id}`, `start:${second.id}`]);
+    const all = (await call("listMeetings")).meetings!;
+    expect(all.filter((meeting) => meeting.status === "recording" || meeting.status === "paused")).toHaveLength(1);
+    expect(all.find((meeting) => meeting.id === first.id)?.status).toBe("transcribing");
+  });
+
+  it("pauses and resumes, and a late 'paused' report cannot undo a newer resume", async () => {
+    service.attachWorker(worker);
+    const meeting = await meetingOf(call("startMeetingRecording"));
+    expect((await meetingOf(call("pauseMeetingRecording"))).status).toBe("paused");
+    expect((await meetingOf(call("resumeMeetingRecording"))).status).toBe("recording");
+    await asWorker("reportMeetingCapture", { meetingId: meeting.id, generation: worker.last("meetingCaptureRequested").generation, state: "paused" });
+    expect((await detail(meeting.id)).status).toBe("recording");
+  });
+
+  it("sends the finished tracks to the transcriber the settings name, with the meeting's names for the prompt", async () => {
+    await call("setMeetingSettings", { transcriber: "groq:whisper-large-v3-turbo" });
+    service.attachWorker(worker);
+    const started = await meetingOf(call("startMeetingRecording", { event: { title: "파트너 통화", start: "2026-11-05T10:00:00.000Z", attendees: [{ name: "김지원" }], origin: "manual" } }));
+    await call("stopMeetingRecording");
+    expect((await detail(started.id)).status).toBe("transcribing");
+
+    const finished = await finishCapture(started);
+
+    expect(finished).toMatchObject({ status: "transcribing", transcriber: "groq:whisper-large-v3-turbo", bytes: 21 });
+    expect(finished.audio.map((file) => file.role).sort()).toEqual(["mic", "system"]);
+    expect(worker.last("meetingTranscriptionRequested")).toMatchObject({
+      meetingId: started.id, transcriber: "groq:whisper-large-v3-turbo", vocabulary: ["파트너 통화", "김지원"],
+      audio: [{ role: "system", path: path.join(started.folder, "audio", "system.m4a") }, { role: "mic" }],
+    });
+  });
+
+  it("keeps a recording the app lost, and hands the app those meetings to recover when it registers again", async () => {
+    service.attachWorker(worker);
+    const meeting = await meetingOf(call("startMeetingRecording"));
+    const restarted = new FakeWorker();
+    service.detachWorker(worker);
+
+    service.attachWorker(restarted);
+    await expect.poll(() => restarted.ofType("meetingRecoveryRequested").length).toBe(1);
+
+    expect(restarted.last("meetingRecoveryRequested")).toMatchObject({ meetings: [{ meetingId: meeting.id, folder: meeting.folder }] });
+    expect((await detail(meeting.id)).status).toBe("recording");
+  });
+
+  it("fails a meeting whose recording produced no audio, and one the app reports failed", async () => {
+    service.attachWorker(worker);
+    const silent = await meetingOf(call("startMeetingRecording"));
+    await call("stopMeetingRecording");
+    await asWorker("reportMeetingCapture", { meetingId: silent.id, generation: worker.last("meetingCaptureRequested").generation, state: "finished", files: [] });
+    expect(await detail(silent.id)).toMatchObject({ status: "failed", failure: "No audio was captured." });
+
+    const broken = await meetingOf(call("startMeetingRecording"));
+    await asWorker("reportMeetingCapture", { meetingId: broken.id, generation: worker.last("meetingCaptureRequested").generation, state: "failed", error: "Screen recording permission is off." });
+    expect(await detail(broken.id)).toMatchObject({ status: "failed", failure: "Screen recording permission is off." });
+  });
+
+  it("refuses to delete a meeting while it is recorded or paused", async () => {
+    service.attachWorker(worker);
+    const meeting = await meetingOf(call("startMeetingRecording"));
+    expect(await code(call("deleteMeeting", { meetingId: meeting.id }))).toBe("meetingWrongState");
+    await call("pauseMeetingRecording");
+    expect(await code(call("deleteMeeting", { meetingId: meeting.id }))).toBe("meetingWrongState");
+    expect((await detail(meeting.id)).status).toBe("paused");
+  });
+
+  it("does not accept a worker's report from a client that is not the worker", async () => {
+    service.attachWorker(worker);
+    const meeting = await meetingOf(call("startMeetingRecording"));
+    const impostor = call("reportMeetingCapture", { meetingId: meeting.id, generation: 1, state: "failed", error: "x" });
+    expect(await code(impostor)).toBe("meetingCallerRejected");
+    expect((await detail(meeting.id)).status).toBe("recording");
+  });
+});
+
+describe("NothingAfterDelete", () => {
+  it("drops the transcript and the summary that arrive for a meeting deleted meanwhile, and leaves no folder or row", async () => {
+    service.attachWorker(worker);
+    const meeting = await importFile();
+    expect(await call("deleteMeeting", { meetingId: meeting.id })).toEqual({});
+
+    await submitTranscriptOf(meeting);
+    expect(await code(call("getMeeting", { meetingId: meeting.id }))).toBe("meetingNotFound");
+    expect((await call("searchMeetings", { query: "가격표를" })).hits).toEqual([]);
+    await expect(stat(meeting.folder)).rejects.toThrow();
+    expect(summarizer.requests).toEqual([]);
+  });
+
+  it("drops a summary the primary answers after the meeting was deleted", async () => {
+    service.attachWorker(worker);
+    const meeting = await importFile();
+    await submitTranscript(meeting.id);
+    await expect.poll(() => summarizer.requests.length).toBe(1);
+    await call("deleteMeeting", { meetingId: meeting.id });
+
+    summarizer.answer(NOTES);
+
+    expect(await code(call("getMeeting", { meetingId: meeting.id }))).toBe("meetingNotFound");
+    expect(await inbox.list()).toEqual([]);
+  });
+
+  it("drops the results of an older transcription once the meeting is transcribed again", async () => {
+    service.attachWorker(worker);
+    const meeting = await importFile();
+    const stale = worker.last("meetingTranscriptionRequested");
+
+    await call("retranscribeMeeting", { meetingId: meeting.id, transcriber: "groq:whisper-large-v3" });
+    const fresh = worker.last("meetingTranscriptionRequested");
+    expect(fresh).toMatchObject({ transcriber: "groq:whisper-large-v3" });
+    expect(fresh.generation).toBeGreaterThan(stale.generation as number);
+
+    await asWorker("submitMeetingTranscript", { meetingId: meeting.id, generation: stale.generation, runId: stale.runId, durationMs: 1000, segments: SEGMENTS });
+    expect((await detail(meeting.id)).status).toBe("transcribing");
+    expect((await call("getMeetingTranscript", { meetingId: meeting.id })).segments).toEqual([]);
+
+    await asWorker("submitMeetingTranscript", { meetingId: meeting.id, generation: fresh.generation, runId: fresh.runId, durationMs: 1000, segments: [{ startMs: 0, endMs: 500, text: "새 전사" }] });
+    expect((await call("getMeetingTranscript", { meetingId: meeting.id })).segments).toEqual([{ startMs: 0, endMs: 500, text: "새 전사" }]);
+  });
+
+  it("drops a capture report that names an older generation of the meeting, and a report for a meeting that no longer exists", async () => {
+    service.attachWorker(worker);
+    const meeting = await meetingOf(call("startMeetingRecording"));
+    const generation = worker.last("meetingCaptureRequested").generation as number;
+
+    await asWorker("reportMeetingCapture", { meetingId: meeting.id, generation: generation - 1, state: "failed", error: "from the last run of this meeting" });
+    expect((await detail(meeting.id)).status).toBe("recording");
+
+    await asWorker("reportMeetingCapture", { meetingId: "m_gone", generation: 1, state: "failed", error: "x" });
+    expect((await call("listMeetings")).meetings).toHaveLength(1);
+  });
+
+  it("keeps the earlier transcript as a run and shows the new one once it arrives", async () => {
+    const meeting = await readyMeeting();
+    const before = await detail(meeting.id);
+    await call("retranscribeMeeting", { meetingId: meeting.id, transcriber: "groq:whisper-large-v3-turbo" });
+    await submitTranscript(meeting.id, [{ startMs: 0, endMs: 500, text: "Groq가 다시 받아쓴 글" }]);
+
+    const after = await detail(meeting.id);
+    expect(after.runs).toHaveLength(2);
+    expect(after.visibleRunId).not.toBe(before.visibleRunId);
+    expect((await call("getMeetingTranscript", { meetingId: meeting.id, runId: before.visibleRunId })).segments).toHaveLength(2);
+
+    await call("useMeetingTranscript", { meetingId: meeting.id, runId: before.visibleRunId });
+    expect((await detail(meeting.id)).visibleRunId).toBe(before.visibleRunId);
+  });
+});
+
+async function submitTranscriptOf(meeting: MeetingDetail): Promise<void> {
+  const request = worker.ofType("meetingTranscriptionRequested").filter((event) => event.meetingId === meeting.id).at(-1)!;
+  await asWorker("submitMeetingTranscript", { meetingId: meeting.id, generation: request.generation, runId: request.runId, durationMs: 1000, segments: SEGMENTS });
+}
+
+describe("TranscriptionProgresses", () => {
+  it("waits for the app when none is connected, and goes on when one registers", async () => {
+    const meeting = await importFile();
+    expect(meeting).toMatchObject({ status: "waitingApp", wait: { reason: "needsApp" } });
+
+    service.attachWorker(worker);
+    const resumed = await untilStatus(meeting.id, "transcribing");
+
+    expect(resumed.wait).toBeUndefined();
+    expect(worker.last("meetingTranscriptionRequested")).toMatchObject({ meetingId: meeting.id, transcriber: "apple", audio: [{ role: "original" }] });
+  });
+
+  it("waits again when the app goes away mid-transcription, and a Host restart starts from waiting too", async () => {
+    service.attachWorker(worker);
+    const meeting = await importFile();
+    expect(meeting.status).toBe("transcribing");
+
+    service.detachWorker(worker);
+    expect((await untilStatus(meeting.id, "waitingApp")).wait).toEqual({ reason: "needsApp" });
+
+    service.attachWorker(worker);
+    await untilStatus(meeting.id, "transcribing");
+    service.stop();
+    service = build();
+    service.start();
+    expect((await untilStatus(meeting.id, "waitingApp")).wait).toEqual({ reason: "needsApp" });
+  });
+
+  it("shows Groq's wait when the app reports its share used up, and asks again at that time on the Host's clock", async () => {
+    service.attachWorker(worker);
+    const meeting = await importFile({ transcriber: "groq:whisper-large-v3-turbo" });
+    const request = worker.last("meetingTranscriptionRequested");
+    const retryAt = new Date(nowMs + 60 * 60_000).toISOString();
+
+    await asWorker("failMeetingTranscript", { meetingId: meeting.id, generation: request.generation, runId: request.runId, error: "Groq's hourly share is used up.", retryAt });
+    const waiting = await detail(meeting.id);
+    expect(waiting).toMatchObject({ status: "transcribing", wait: { reason: "groqBudget", resumeAt: retryAt } });
+    expect(worker.ofType("meetingTranscriptionRequested")).toHaveLength(1);
+
+    nowMs += 60 * 60_000 + 1;
+    await expect.poll(() => worker.ofType("meetingTranscriptionRequested").length).toBe(2);
+    expect(worker.last("meetingTranscriptionRequested")).toMatchObject({ runId: request.runId, transcriber: "groq:whisper-large-v3-turbo" });
+    expect((await detail(meeting.id)).wait).toBeUndefined();
+  });
+
+  it("fails the meeting with the reason when the transcriber gives up, and a transcript again recovers it", async () => {
+    service.attachWorker(worker);
+    const meeting = await importFile();
+    const request = worker.last("meetingTranscriptionRequested");
+    await asWorker("failMeetingTranscript", { meetingId: meeting.id, generation: request.generation, runId: request.runId, error: "The file could not be read." });
+    expect(await detail(meeting.id)).toMatchObject({ status: "failed", failure: "The file could not be read." });
+
+    await call("retranscribeMeeting", { meetingId: meeting.id, transcriber: "apple" });
+    expect((await detail(meeting.id)).status).toBe("transcribing");
+  });
+});
+
+describe("NoPhoneCapture", () => {
+  it("refuses to start or resume a recording for a request that came from the phone, and starts nothing", async () => {
+    service.attachWorker(worker);
+    expect(await code(call("startMeetingRecording", {}, { remote: true }))).toBe("meetingRemoteRefused");
+    expect((await call("listMeetings")).meetings).toEqual([]);
+    expect(worker.ofType("meetingCaptureRequested")).toEqual([]);
+
+    await call("startMeetingRecording");
+    await call("pauseMeetingRecording", {}, { remote: true });
+    expect(await code(call("resumeMeetingRecording", {}, { remote: true }))).toBe("meetingRemoteRefused");
+    expect((await call("listMeetings")).meetings![0]!.status).toBe("paused");
+  });
+});
+
+describe("the summary", () => {
+  it("is asked for once the transcript is in, and lands as notes, numbered actions, and one mailbox item", async () => {
+    service.attachWorker(worker);
+    const meeting = await importFile({ title: "주간 회의" });
+    await submitTranscript(meeting.id);
+    expect(await untilStatus(meeting.id, "summarizing")).toMatchObject({ visibleRunId: expect.any(String) });
+    expect(summarizer.requests[0]).toMatchObject({
+      meetingId: meeting.id, title: "주간 회의", keptActions: [],
+      transcript: "[00:01] them: 다음 주까지 가격표를 보내드릴게요\n[00:06] me: 네, 그럼 계약서는 제가 정리할게요",
+    });
+
+    summarizer.answer(NOTES);
+    const ready = await untilStatus(meeting.id, "ready");
+
+    expect(ready.notes).toMatchObject({ summary: NOTES.summary, decisions: NOTES.decisions });
+    expect(ready.actions.map((action) => [action.number, action.title, action.kind, action.status])).toEqual([
+      [1, "가격표 보내기", "draft", "open"], [2, "계약서 정리", "pickle", "open"], [3, "회의록 공유", "mine", "open"],
+    ]);
+    expect(ready.actionCounts).toMatchObject({ total: 3, open: 3 });
+    const items = await inbox.list();
+    expect(items).toHaveLength(1);
+    expect(await inbox.get(items[0]!.id)).toMatchObject({ title: "주간 회의 정리: 할 일 3개", body: expect.stringContaining("가격표 보내기 (00:01)") });
+    expect(ready.notesItemId).toBe(items[0]!.id);
+  });
+
+  it("uses the summarizer's title only for a meeting nobody named", async () => {
+    const unnamed = await readyMeeting({ ...NOTES, suggestedTitle: "파트너 가격 협의" });
+    expect(unnamed.title).toBe("파트너 가격 협의");
+
+    const named = await readyMeeting({ ...NOTES, suggestedTitle: "다른 제목" }, { title: "내가 붙인 제목" });
+    expect(named.title).toBe("내가 붙인 제목");
+  });
+
+  it("fails with the primary's reason, and summarizing again from the button or CLI tries again", async () => {
+    service.attachWorker(worker);
+    const meeting = await importFile();
+    await submitTranscript(meeting.id);
+    await expect.poll(() => summarizer.requests.length).toBe(1);
+    summarizer.fail("The main Picky is not reachable.");
+    expect(await untilStatus(meeting.id, "failed")).toMatchObject({ failure: "The main Picky is not reachable." });
+
+    await call("summarizeMeeting", { meetingId: meeting.id });
+    await expect.poll(() => summarizer.requests.length).toBe(2);
+    summarizer.answer(NOTES);
+    expect((await untilStatus(meeting.id, "ready")).failure).toBeUndefined();
+  });
+});
+
+describe("OnePicklePerAction", () => {
+  it("hands each action to its own Pickle, or all of them to one, and both carry the meeting's words", async () => {
+    const meeting = await readyMeeting(NOTES, { title: "주간 회의" });
+
+    const each = await call("handOffMeetingActions", { meetingId: meeting.id, numbers: [1, 2], mode: "each", cwd: "/Users/me/deals" });
+    expect(each.pickles).toEqual([{ numbers: [1], sessionId: "session-1" }, { numbers: [2], sessionId: "session-2" }]);
+    expect(pickles.created.map((created) => created.cwd)).toEqual(["/Users/me/deals", "/Users/me/deals"]);
+    expect(pickles.created[0]!.instructions).toContain("가격표 보내기");
+    expect(pickles.created[0]!.instructions).toContain("가격표를 보내드릴게요");
+    expect(pickles.created[0]!.instructions).toContain("create a Gmail draft only");
+    expect(pickles.created[0]!.instructions).toContain("Never send it");
+    expect(pickles.created[1]!.instructions).not.toContain("Gmail draft");
+
+    const group = await call("handOffMeetingActions", { meetingId: meeting.id, numbers: [3], mode: "group" });
+    expect(group.pickles).toEqual([{ numbers: [3], sessionId: "session-3" }]);
+    expect(pickles.created[2]!.cwd).toBe("/Users/me/work");
+    expect(pickles.created[2]!.instructions).toContain("가격표와 계약서 일정을 맞췄어요.");
+  });
+
+  it("makes one Pickle for a group of actions", async () => {
+    const meeting = await readyMeeting();
+    const result = await call("handOffMeetingActions", { meetingId: meeting.id, numbers: [1, 2, 3], mode: "group" });
+    expect(result.pickles).toEqual([{ numbers: [1, 2, 3], sessionId: "session-1" }]);
+    expect(pickles.created).toHaveLength(1);
+    expect(pickles.created[0]!.instructions).toMatch(/1\. 가격표 보내기[\s\S]*2\. 계약서 정리[\s\S]*3\. 회의록 공유/);
+  });
+
+  it("claims the actions at once: a second hand-off of the same action made while the first is creating its Pickle is refused", async () => {
+    const meeting = await readyMeeting();
+    pickles.hold();
+    const first = call("handOffMeetingActions", { meetingId: meeting.id, numbers: [1], mode: "each" });
+    await expect.poll(async () => (await detail(meeting.id)).actionCounts.handing).toBe(1);
+
+    expect(await code(call("handOffMeetingActions", { meetingId: meeting.id, numbers: [1, 2], mode: "each" }))).toBe("meetingActionBusy");
+    expect((await detail(meeting.id)).actionCounts).toMatchObject({ handing: 1, open: 2 });
+
+    pickles.release();
+    await first;
+    expect(pickles.created).toHaveLength(1);
+    expect(await code(call("handOffMeetingActions", { meetingId: meeting.id, numbers: [1], mode: "each" }))).toBe("meetingActionBusy");
+  });
+
+  it("puts an action back to open with the reason when its Pickle cannot be made, and it can be handed off again", async () => {
+    const meeting = await readyMeeting();
+    pickles.failWith = "The Pickle's daemon did not start.";
+    expect(await code(call("handOffMeetingActions", { meetingId: meeting.id, numbers: [1], mode: "each" }))).toBe("meetingWriteFailed");
+    const failed = (await detail(meeting.id)).actions[0]!;
+    expect(failed).toMatchObject({ status: "open", reason: "The Pickle's daemon did not start." });
+    expect(failed.pickleSessionId).toBeUndefined();
+
+    pickles.failWith = undefined;
+    await call("handOffMeetingActions", { meetingId: meeting.id, numbers: [1], mode: "each" });
+    expect((await detail(meeting.id)).actions[0]).toMatchObject({ status: "running", pickleSessionId: "session-1" });
+    expect((await detail(meeting.id)).actions[0]!.reason).toBeUndefined();
+  });
+
+  it("refuses an action that is not open, and hands off none of the others named with it", async () => {
+    const meeting = await readyMeeting();
+    await call("setMeetingActionDone", { meetingId: meeting.id, number: 2, done: true });
+    expect(await code(call("handOffMeetingActions", { meetingId: meeting.id, numbers: [1, 2], mode: "each" }))).toBe("meetingActionBusy");
+    expect(pickles.created).toEqual([]);
+    expect((await detail(meeting.id)).actions.map((action) => action.status)).toEqual(["open", "done", "open"]);
+  });
+});
+
+describe("RunningHasPickle", () => {
+  it("finishes the actions a Pickle ran when it completes, and only those", async () => {
+    const meeting = await readyMeeting();
+    await call("handOffMeetingActions", { meetingId: meeting.id, numbers: [1], mode: "each" });
+    await call("handOffMeetingActions", { meetingId: meeting.id, numbers: [2, 3], mode: "group" });
+
+    await service.pickleCompleted("session-2");
+
+    const actions = (await detail(meeting.id)).actions;
+    expect(actions.map((action) => action.status)).toEqual(["running", "done", "done"]);
+    expect(actions[0]).toMatchObject({ pickleSessionId: "session-1" });
+    expect(actions[1]).toMatchObject({ pickleSessionId: "session-2" });
+  });
+
+  it("sends the unfinished actions of a deleted Pickle back to open with a reason, and leaves finished ones", async () => {
+    const meeting = await readyMeeting();
+    await call("handOffMeetingActions", { meetingId: meeting.id, numbers: [1, 2, 3], mode: "group" });
+    await call("setMeetingActionDone", { meetingId: meeting.id, number: 3, done: true });
+
+    await service.sessionDeleted("session-1");
+
+    const actions = (await detail(meeting.id)).actions;
+    expect(actions.map((action) => action.status)).toEqual(["open", "open", "done"]);
+    expect(actions[0]!.reason).toBe("The Pickle was deleted.");
+    expect(actions[0]!.pickleSessionId).toBeUndefined();
+    await call("handOffMeetingActions", { meetingId: meeting.id, numbers: [1, 2], mode: "group" });
+    expect((await detail(meeting.id)).actions.map((action) => action.status)).toEqual(["running", "running", "done"]);
+  });
+
+  it("never reports running without a Pickle, however the user changes the actions", async () => {
+    const meeting = await readyMeeting();
+    await call("handOffMeetingActions", { meetingId: meeting.id, numbers: [1], mode: "each" });
+    await call("setMeetingActionDone", { meetingId: meeting.id, number: 1, done: true });
+    await call("setMeetingActionDone", { meetingId: meeting.id, number: 1, done: false });
+    for (const action of (await detail(meeting.id)).actions) {
+      expect(action.status === "running" ? action.pickleSessionId : "n/a").toBeTruthy();
+    }
+    expect((await detail(meeting.id)).actions[0]).toMatchObject({ status: "open" });
+    expect(await code(call("editMeetingAction", { meetingId: meeting.id, number: 99, title: "x" }))).toBe("meetingNotFound");
+  });
+});
+
+describe("NoLostPickle", () => {
+  it("summarizing again replaces the open actions only: a handed-off or finished action keeps its number and its Pickle", async () => {
+    const meeting = await readyMeeting();
+    await call("handOffMeetingActions", { meetingId: meeting.id, numbers: [1], mode: "each" });
+    await call("setMeetingActionDone", { meetingId: meeting.id, number: 2, done: true });
+
+    await call("summarizeMeeting", { meetingId: meeting.id });
+    await expect.poll(() => summarizer.requests.length).toBe(2);
+    expect(summarizer.requests[1]!.keptActions).toEqual(["가격표 보내기", "계약서 정리"]);
+    summarizer.answer({
+      summary: "다시 정리한 요약", decisions: [],
+      actions: [
+        { title: "가격표 보내기", kind: "draft" },
+        { title: "새 할 일", kind: "pickle" },
+      ],
+    });
+    const again = await untilStatus(meeting.id, "ready");
+
+    expect(again.notes?.summary).toBe("다시 정리한 요약");
+    expect(again.actions.map((action) => [action.number, action.title, action.status])).toEqual([
+      [1, "가격표 보내기", "running"], [2, "계약서 정리", "done"], [4, "새 할 일", "open"],
+    ]);
+    expect(again.actions[0]!.pickleSessionId).toBe("session-1");
+  });
+});
+
+describe("importing a file", () => {
+  it("copies it into the meeting folder and leaves the user's file where it is", async () => {
+    service.attachWorker(worker);
+    const source = await recordingFile();
+    const meeting = await meetingOf(call("importMeeting", { path: source, at: "2026-11-04T14:00:00.000Z" }));
+
+    expect(meeting).toMatchObject({ source: "imported", status: "transcribing", startedAt: "2026-11-04T14:00:00.000Z", title: path.basename(source, ".m4a") });
+    expect(meeting.audio).toEqual([{ role: "original", path: path.join(meeting.folder, "audio", "original.m4a"), bytes: (await stat(source)).size }]);
+    expect(await readFile(meeting.audio[0]!.path, "utf8")).toBe(await readFile(source, "utf8"));
+    expect((await stat(source)).isFile()).toBe(true);
+    expect(meeting.folder).toBe(path.join(root, "Host", "meetings", meeting.id));
+  });
+
+  it("opens the existing meeting for a file with the same content, and makes no second one", async () => {
+    const source = await recordingFile();
+    const first = (await call("importMeeting", { path: source })).meeting!;
+    const copy = path.join(root, "copy-of-recording.m4a");
+    await writeFile(copy, await readFile(source));
+
+    const again = await call("importMeeting", { path: copy, title: "다른 이름" });
+
+    expect(again).toMatchObject({ duplicate: true, meeting: { id: first.id } });
+    expect((await call("listMeetings")).meetings).toHaveLength(1);
+    expect((await call("importMeeting", { path: source })).duplicate).toBe(true);
+  });
+
+  it("refuses a missing file, a folder, a relative path, and a type it cannot read", async () => {
+    expect(await code(call("importMeeting", { path: path.join(root, "nope.m4a") }))).toBe("meetingImportInvalid");
+    await mkdir(path.join(root, "folder.m4a"));
+    expect(await code(call("importMeeting", { path: path.join(root, "folder.m4a") }))).toBe("meetingImportInvalid");
+    expect(await code(call("importMeeting", { path: "recording.m4a" }))).toBe("meetingImportInvalid");
+    const text = path.join(root, "notes.txt");
+    await writeFile(text, "not audio");
+    expect(await code(call("importMeeting", { path: text }))).toBe("meetingImportInvalid");
+    expect((await call("listMeetings")).meetings).toEqual([]);
+  });
+
+  it("deletes the audio but keeps the notes, actions, and transcript, and lets the same file be imported again", async () => {
+    const source = await recordingFile();
+    const meeting = await readyMeeting(NOTES, { path: source });
+    expect(await code(call("deleteMeetingAudio", { meetingId: "nope" }))).toBe("meetingNotFound");
+
+    const deleted = await meetingOf(call("deleteMeetingAudio", { meetingId: meeting.id }));
+
+    expect(deleted).toMatchObject({ audio: [], bytes: 0, status: "ready" });
+    expect(deleted.notes?.summary).toBe(NOTES.summary);
+    expect(deleted.actions).toHaveLength(3);
+    expect((await call("getMeetingTranscript", { meetingId: meeting.id })).segments).toHaveLength(2);
+    await expect(stat(path.join(meeting.folder, "audio"))).rejects.toThrow();
+    expect(await code(call("retranscribeMeeting", { meetingId: meeting.id, transcriber: "apple" }))).toBe("meetingWrongState");
+    const again = await call("importMeeting", { path: source });
+    expect(again.duplicate).toBe(false);
+    expect(again.meeting!.id).not.toBe(meeting.id);
+  });
+});
+
+describe("search", () => {
+  it("finds a word of three characters or more inside Korean text, as a substring", async () => {
+    const meeting = await readyMeeting();
+    const hits = (await call("searchMeetings", { query: "가격표" })).hits!;
+    expect(hits).toMatchObject([{ meetingId: meeting.id, segment: { startMs: 1_000, speaker: "them", text: "다음 주까지 가격표를 보내드릴게요" } }]);
+    expect((await call("searchMeetings", { query: "계약서는 제가" })).hits).toHaveLength(1);
+    expect((await call("searchMeetings", { query: "가격표", meetingId: meeting.id })).hits).toHaveLength(1);
+  });
+
+  it("finds a two-character word, which the trigram index cannot, and treats quotes and wildcards as text", async () => {
+    await readyMeeting();
+    expect((await call("searchMeetings", { query: "가격" })).hits).toHaveLength(1);
+    expect((await call("searchMeetings", { query: "제가" })).hits).toHaveLength(1);
+    expect((await call("searchMeetings", { query: "%" })).hits).toEqual([]);
+    expect((await call("searchMeetings", { query: '"가격표" OR -x' })).hits).toEqual([]);
+    expect((await call("searchMeetings", { query: "없는말입니다" })).hits).toEqual([]);
+  });
+
+  it("searches the transcript a meeting shows, not an earlier one", async () => {
+    const meeting = await readyMeeting();
+    await call("retranscribeMeeting", { meetingId: meeting.id, transcriber: "groq:whisper-large-v3" });
+    await submitTranscript(meeting.id, [{ startMs: 0, endMs: 500, text: "완전히 다른 새 전사" }]);
+    expect((await call("searchMeetings", { query: "가격표" })).hits).toEqual([]);
+    expect((await call("searchMeetings", { query: "새 전사" })).hits).toHaveLength(1);
+  });
+});
+
+describe("listing and reading", () => {
+  it("lists the recording meeting first, then the newest, and `latest` is the newest recorded or imported one", async () => {
+    service.attachWorker(worker);
+    const older = await importFile({ at: "2026-11-01T09:00:00.000Z", title: "지난주" });
+    const newer = await importFile({ at: "2026-11-04T09:00:00.000Z", title: "어제" });
+    const planned = (await call("planMeeting", { event: { title: "내일 회의", start: "2026-11-06T09:00:00.000Z", origin: "manual" } })).meeting!;
+    const recording = await meetingOf(call("startMeetingRecording", { title: "지금" }));
+
+    expect((await call("listMeetings")).meetings!.map((meeting) => meeting.id)).toEqual([recording.id, planned.id, newer.id, older.id]);
+    expect((await call("listMeetings", { upcoming: true })).meetings!.map((meeting) => meeting.id)).toEqual([planned.id]);
+    expect((await call("listMeetings", { imported: true })).meetings!.map((meeting) => meeting.id)).toEqual([newer.id, older.id]);
+    expect((await call("listMeetings", { since: "2026-11-03T00:00:00.000Z", imported: true })).meetings!.map((meeting) => meeting.id)).toEqual([newer.id]);
+    expect((await detail("latest")).id).toBe(recording.id);
+  });
+
+  it("returns the segments of a time range", async () => {
+    const meeting = await readyMeeting();
+    const range = await call("getMeetingTranscript", { meetingId: meeting.id, fromMs: 5_500, toMs: 20_000 });
+    expect(range.segments!.map((segment) => segment.text)).toEqual(["네, 그럼 계약서는 제가 정리할게요"]);
+  });
+});
+
+describe("events and planned meetings", () => {
+  it("plans, records, links an event to a recording, and edits attendees and title without a calendar", async () => {
+    service.attachWorker(worker);
+    const planned = (await call("planMeeting", { event: { title: "파트너 통화", start: "2026-11-05T15:00:00.000Z", attendees: [{ name: "김지원" }], origin: "manual" } })).meeting!;
+    expect(planned).toMatchObject({ status: "planned", source: "planned", title: "파트너 통화" });
+
+    const recording = await meetingOf(call("startMeetingRecording", { meetingId: planned.id }));
+    expect(recording).toMatchObject({ id: planned.id, status: "recording", source: "recorded", event: { title: "파트너 통화" } });
+    expect(await code(call("cancelPlannedMeeting", { meetingId: planned.id }))).toBe("meetingWrongState");
+
+    const stray = await importFile();
+    const linked = await meetingOf(call("linkMeetingEvent", { meetingId: stray.id, event: { title: "분기 리뷰", start: "2026-11-02T10:00:00.000Z", origin: "screen" } }));
+    expect(linked).toMatchObject({ title: "분기 리뷰", event: { title: "분기 리뷰", origin: "screen" } });
+    const edited = await meetingOf(call("editMeeting", { meetingId: stray.id, title: "분기 리뷰 (1차)", attendees: [{ name: "박서준" }] }));
+    expect(edited).toMatchObject({ title: "분기 리뷰 (1차)", event: { attendees: [{ name: "박서준" }] } });
+    expect((await meetingOf(call("unlinkMeetingEvent", { meetingId: stray.id }))).event).toBeUndefined();
+
+    const another = (await call("planMeeting", { event: { title: "취소할 회의", start: "2026-11-09T09:00:00.000Z", origin: "manual" } })).meeting!;
+    await call("cancelPlannedMeeting", { meetingId: another.id });
+    expect(await code(call("getMeeting", { meetingId: another.id }))).toBe("meetingNotFound");
+  });
+});
+
+describe("settings", () => {
+  it("defaults to Apple, keeps the choice, and applies it to the next import unless that import names its own", async () => {
+    expect((await call("getMeetingSettings")).settings).toEqual({ transcriber: "apple" });
+    expect((await call("setMeetingSettings", { transcriber: "groq:whisper-large-v3-turbo" })).settings).toEqual({ transcriber: "groq:whisper-large-v3-turbo" });
+    service.stop();
+    service = build();
+    expect((await call("getMeetingSettings")).settings).toEqual({ transcriber: "groq:whisper-large-v3-turbo" });
+
+    service.attachWorker(worker);
+    const byDefault = await importFile();
+    const explicit = await importFile({ transcriber: "apple" });
+    expect(byDefault.transcriber).toBe("groq:whisper-large-v3-turbo");
+    expect(explicit.transcriber).toBe("apple");
+  });
+});
+
+describe("the snapshot", () => {
+  it("is sent when a client registers and after every change, newest revision last", async () => {
+    const snapshots: MeetingsSnapshot[] = [];
+    service.attach({ sendMeetingsSnapshot: (snapshot) => snapshots.push(snapshot) });
+    expect(snapshots).toMatchObject([{ meetings: [], settings: { transcriber: "apple" } }]);
+
+    service.attachWorker(worker);
+    const meeting = await importFile({ title: "스냅샷 회의" });
+    expect(snapshots.at(-1)?.meetings).toMatchObject([{ id: meeting.id, title: "스냅샷 회의", status: "transcribing" }]);
+
+    await submitTranscript(meeting.id);
+    await expect.poll(() => snapshots.at(-1)?.meetings[0]?.status).toBe("summarizing");
+    summarizer.answer(NOTES);
+    await expect.poll(() => snapshots.at(-1)?.meetings[0]?.status).toBe("ready");
+    expect(snapshots.at(-1)?.meetings[0]?.actionCounts).toMatchObject({ total: 3, open: 3 });
+
+    await call("setMeetingSettings", { transcriber: "groq:whisper-large-v3" });
+    expect(snapshots.at(-1)?.settings.transcriber).toBe("groq:whisper-large-v3");
+    const revisions = snapshots.map((snapshot) => snapshot.revision);
+    expect(revisions).toEqual([...revisions].sort((a, b) => a - b));
+    expect(new Set(revisions.slice(1)).size).toBe(revisions.length - 1);
+  });
+
+  it("is not sent for a read", async () => {
+    const snapshots: MeetingsSnapshot[] = [];
+    service.attach({ sendMeetingsSnapshot: (snapshot) => snapshots.push(snapshot) });
+    await call("listMeetings");
+    await call("getMeetingSettings");
+    expect(snapshots).toHaveLength(1);
+  });
+});

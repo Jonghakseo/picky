@@ -11,6 +11,8 @@ import { frequentFolders } from "./pickle-folders-policy.js";
 import type { PickleFoldersClient, PickleFoldersService } from "./pickle-folders-service.js";
 import type { InboxService } from "./inbox-service.js";
 import { RelayInbox } from "./session-relay-inbox.js";
+import type { MeetingService } from "./meeting-service.js";
+import { isRemoteRegistration, RelayMeetings, unservedMeetingProtocols } from "./session-relay-meetings.js";
 import { INBOX_CAPABILITY, InboxCommandSchema } from "./inbox-protocol.js";
 import type { AlarmService } from "../features/alarms/alarm-service.js";
 import { RelayAlarms } from "./session-relay-alarms.js";
@@ -104,6 +106,8 @@ export interface SessionRelayOptions {
   inbox?: InboxService;
   /** The Host's alarms. Without them (a `picky.db` that would not open) the relay answers every alarm command with `alarmsUnavailable`; no daemon keeps alarms. */
   alarms?: AlarmService;
+  /** The Host's meetings (`session-relay-meetings.ts`); without them (no `picky.db`) every meeting command is answered with `meetingsUnavailable`. */
+  meetings?: MeetingService;
   github?: GithubConnectorService;
   /** The Host's following of pull requests, served with the connector's commands. */
   githubFollow?: GithubFollowService;
@@ -315,6 +319,7 @@ export class SessionRelay {
   private readonly inbox?: RelayInbox;
   /** The alarms' commands and list for this client (`session-relay-alarms.ts`). */
   private readonly alarms?: RelayAlarms;
+  private readonly meetings?: RelayMeetings;
   private readonly github?: RelayGithub;
 
   private readonly hostProtocols: readonly HostProtocol[];
@@ -339,17 +344,9 @@ export class SessionRelay {
         options.log ? { log: options.log } : {},
       );
     }
-    if (options.alarms) {
-      this.alarms = new RelayAlarms(options.alarms, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (commandId, code, message) => this.sendError(commandId, code, message), stopped: () => this.stopped });
-    }
-    if (options.inbox) {
-      this.inbox = new RelayInbox(options.inbox, {
-        send: (body) => this.sendToClient(hostEvent(body)),
-        sendError: (commandId, code, message) => this.sendError(commandId, code, message),
-        requestOwner: (sessionId, body, timeoutMs) => this.requestOwner(sessionId, body, timeoutMs),
-        stopped: () => this.stopped,
-      });
-    }
+    if (options.alarms) this.alarms = new RelayAlarms(options.alarms, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (commandId, code, message) => this.sendError(commandId, code, message), stopped: () => this.stopped });
+    if (options.inbox) this.inbox = new RelayInbox(options.inbox, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message), requestOwner: (id, body, ms) => this.requestOwner(id, body, ms), stopped: () => this.stopped });
+    if (options.meetings) this.meetings = new RelayMeetings(options.meetings, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message), requestOwner: (id, body, ms) => this.requestOwner(id, body, ms), isRemote: () => isRemoteRegistration(this.registration?.frame), stopped: () => this.stopped });
     if (options.github) this.github = new RelayGithub(options.github, { send: (body) => this.sendToClient(hostEvent(body)), sendError: (id, code, message) => this.sendError(id, code, message), stopped: () => this.stopped }, options.githubFollow);
     this.hostProtocols = [
       {
@@ -374,6 +371,7 @@ export class SessionRelay {
       },
       // Without a mailbox (a `picky.db` that would not open) the capability is still the Host's own: a client that lists it is not turned away by a daemon.
       this.inbox?.hostProtocol ?? { capability: INBOX_CAPABILITY, types: new Set<string>(), notRegisteredCode: "inboxNotRegistered", schema: InboxCommandSchema, served: false, handle: () => undefined },
+      ...(this.meetings?.hostProtocols ?? unservedMeetingProtocols()),
       this.github?.hostProtocol ?? unservedGithubProtocol(),
       {
         capability: REPOSITORY_CAPABILITY,
@@ -572,7 +570,7 @@ export class SessionRelay {
       void this.answerGroups(frame);
       return;
     }
-    if (this.inbox?.handles(frame) || this.alarms?.handles(frame) || this.github?.handles(frame)) return;
+    if ([this.inbox, this.alarms, this.meetings, this.github].some((service) => service?.handles(frame))) return;
     if (this.refuseWithoutPickyDb(frame)) return;
     if (commandClass(frame) === "creation" && this.placeCreationInDock(frame, text)) return;
     if (frame.type === WHOAMI_COMMAND && typeof frame.id === "string") this.rememberWhoami(frame.id);
@@ -1259,6 +1257,7 @@ export class SessionRelay {
     this.projected.delete(deletion.sessionId);
     this.options.topology.noteSessionDeleted(deletion.sessionId);
     this.options.dockLayout?.noteSessionDeleted(deletion.sessionId);
+    void this.options.meetings?.sessionDeleted(deletion.sessionId);
     if (this.options.directory.removeSession(deletion.sessionId)) this.options.hooks.onSessionDeleted(this, deletion.sessionId);
   }
 
@@ -1478,7 +1477,7 @@ export class SessionRelay {
 
   /** The Host owns the inbox, alarm, and GitHub commands, so without the service it says so itself (`session-relay-unavailable.ts`). */
   private refuseWithoutPickyDb(frame: Frame): boolean {
-    const refusal = hostServiceRefusal(frame.type as string, { inbox: this.inbox, alarms: this.alarms, github: this.github });
+    const refusal = hostServiceRefusal(frame.type as string, { inbox: this.inbox, alarms: this.alarms, meetings: this.meetings, github: this.github });
     if (refusal) this.sendError(typeof frame.id === "string" ? frame.id : undefined, refusal.code, refusal.message);
     return refusal !== undefined;
   }

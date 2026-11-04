@@ -25,6 +25,10 @@ export type MeetingSource = z.infer<typeof MeetingSourceSchema>;
 export const MeetingTranscriberSchema = z.string().regex(/^(apple|groq:[a-z0-9.\-]+)$/);
 export type MeetingTranscriber = z.infer<typeof MeetingTranscriberSchema>;
 
+/** Who made a transcript run: a transcriber, or `file` for a transcript the user imported as text (txt, md, srt, vtt). */
+export const MeetingRunTranscriberSchema = z.union([MeetingTranscriberSchema, z.literal("file")]);
+export type MeetingRunTranscriber = z.infer<typeof MeetingRunTranscriberSchema>;
+
 export const MeetingAttendeeSchema = z.object({ name: z.string().min(1).max(200), email: z.string().max(320).optional() });
 export type MeetingAttendee = z.infer<typeof MeetingAttendeeSchema>;
 
@@ -104,7 +108,9 @@ export const MeetingSummarySchema = z.object({
   failure: z.string().optional(),
   /** The transcript run the meeting shows. */
   visibleRunId: z.string().optional(),
-  transcriber: MeetingTranscriberSchema.optional(),
+  transcriber: MeetingRunTranscriberSchema.optional(),
+  /** Imported as a text transcript: there is no audio, so it cannot be transcribed again. */
+  textOnly: z.boolean().optional(),
   actionCounts: z.object({
     total: z.number().int().nonnegative(),
     open: z.number().int().nonnegative(),
@@ -132,7 +138,7 @@ export type MeetingNotes = z.infer<typeof MeetingNotesSchema>;
 export const MeetingTranscriptRunSchema = z.object({
   id: z.string(),
   meetingId: MeetingIdSchema,
-  transcriber: MeetingTranscriberSchema,
+  transcriber: MeetingRunTranscriberSchema,
   state: z.enum(["queued", "running", "done", "failed"]),
   createdAt: isoTimestamp,
   finishedAt: isoTimestamp.optional(),
@@ -153,6 +159,16 @@ export const MeetingSegmentSchema = z.object({
 });
 export type MeetingSegment = z.infer<typeof MeetingSegmentSchema>;
 
+/** A note the user wrote about the meeting (during it, from the card, or later). The summarizer reads them. */
+export const MeetingMemoSchema = z.object({
+  id: z.string(),
+  text: z.string().min(1).max(4000),
+  /** Where in the recording it was written; absent for a memo written after the meeting. */
+  atMs: z.number().int().nonnegative().optional(),
+  createdAt: isoTimestamp,
+});
+export type MeetingMemo = z.infer<typeof MeetingMemoSchema>;
+
 /** A meeting in full, for its page and `meeting-show`. */
 export const MeetingDetailSchema = MeetingSummarySchema.extend({
   audio: z.array(MeetingAudioFileSchema),
@@ -160,6 +176,7 @@ export const MeetingDetailSchema = MeetingSummarySchema.extend({
   notes: MeetingNotesSchema.optional(),
   actions: z.array(MeetingActionSchema),
   runs: z.array(MeetingTranscriptRunSchema),
+  memos: z.array(MeetingMemoSchema).default([]),
 });
 export type MeetingDetail = z.infer<typeof MeetingDetailSchema>;
 
@@ -188,6 +205,8 @@ export interface MeetingSummaryRequest {
   transcript: string;
   /** Actions already handed off or done: the summarizer must not repeat them. */
   keptActions: string[];
+  /** The user's memos, `[mm:ss] text` or plain text, oldest first. */
+  memos?: string[];
 }
 
 export const MeetingSummaryActionSchema = z.object({

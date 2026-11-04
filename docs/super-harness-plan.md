@@ -392,6 +392,8 @@ Watchdog은 메인 대화 밖의 별도 세션이다. 메인이 막혀도 돌고
 
 단계와 상관없이 먼저 고칠 것은 4.2의 입구 검사(7.9의 6번) 하나다. 지금 있는 기능의 위험이고 Source 하나 안에서 끝난다.
 
+단계 2와 3(Trigger 평면, Recall, 임대)의 구체 설계는 [하네스 고도화 전략](./harness-upgrade-plan.md)에 있다. 내장 Cron, 작업 보드(공용 세션 저장소), 기억과 이어지는 Recall을 함께 다룬다.
+
 ## 9. 측정
 
 원문 7절의 실험을 Picky에서 다시 한다. 사용자의 앱과 데몬은 건드리지 않는다. `agentd/src/host/__tests__/real-host.ts`처럼 임의 포트와 임시 지원 폴더로 Host를 띄운다. Router는 실제 모델, Worker는 mock 런타임을 쓴다.

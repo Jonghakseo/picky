@@ -3,5 +3,5 @@
   "protocolVersion": "2026-08-25",
   "type": "writeMeetingBriefing",
   "meetingId": "meeting-planned-1",
-  "deliverAt": "2026-11-06T06:15:00.000Z"
+  "deliverAt": "2026-11-06T06:15:00Z"
 }

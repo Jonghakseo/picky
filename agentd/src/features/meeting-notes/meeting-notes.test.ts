@@ -213,7 +213,7 @@ async function askStep2(service: MeetingNotesService | undefined, command: Recor
 }
 
 const BRIEFING = {
-  type: "writeMeetingBriefing", meetingId: "meeting-1", title: "가격 검토", start: "2026-11-06T10:00:00+09:00", attendees: ["Minji Kim", "Jonghak Seo"],
+  type: "composeMeetingBriefing", meetingId: "meeting-1", title: "가격 검토", start: "2026-11-06T10:00:00+09:00", attendees: ["Minji Kim", "Jonghak Seo"],
   description: "Walk through the pricing sheet.",
   pastMeetings: [{ title: "주간 싱크", date: "2026-10-30", summary: "가격표와 회의실.", openActions: ["민지가 금요일까지 가격표 공유"] }],
 };
@@ -242,7 +242,7 @@ describe("listMeetingCalendarEvents", () => {
   });
 });
 
-describe("writeMeetingBriefing", () => {
+describe("composeMeetingBriefing", () => {
   it("answers with the model's briefing and gives it the people, the earlier meetings, and their open actions", async () => {
     const seen: Array<{ prompt: string }> = [];
     const [event] = await askStep2(new MeetingNotesService({ completer: fixedCompleter(JSON.stringify({ body: "  **누가·언제**\n민지와 금요일 10시.  " }), seen) }), BRIEFING);

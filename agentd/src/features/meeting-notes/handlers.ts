@@ -4,7 +4,7 @@ import type {
 } from "../../domain/meeting.js";
 import type { CommandHandlersFor, EventPayload } from "../slice-contract.js";
 
-export type MeetingNotesCommandType = "summarizeMeetingTranscript" | "listMeetingCalendarEvents" | "writeMeetingBriefing" | "findMeetingActionCandidates";
+export type MeetingNotesCommandType = "summarizeMeetingTranscript" | "listMeetingCalendarEvents" | "composeMeetingBriefing" | "findMeetingActionCandidates";
 
 /** Implemented by `MeetingNotesService`. Absent on child daemons. */
 export interface MeetingNotesPort {
@@ -64,7 +64,7 @@ export function meetingNotesCommandHandlers(ctx: MeetingNotesFeatureContext): Co
       ({ connected, events }) => ({ type: "meetingCalendarEventsResult", commandId: command.id, ok: true, connected, events }),
       (error) => ({ type: "meetingCalendarEventsResult", commandId: command.id, ok: false, error }),
     ),
-    writeMeetingBriefing: (command) => serve(
+    composeMeetingBriefing: (command) => serve(
       (port, signal) => port.writeBriefing({
         meetingId: command.meetingId,
         title: command.title,

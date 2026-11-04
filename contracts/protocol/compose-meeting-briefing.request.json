@@ -1,7 +1,7 @@
 {
   "id": "cmd-write-meeting-briefing",
   "protocolVersion": "2026-08-25",
-  "type": "writeMeetingBriefing",
+  "type": "composeMeetingBriefing",
   "meetingId": "meeting-1",
   "title": "Pricing review",
   "start": "2026-11-06T10:00:00+09:00",

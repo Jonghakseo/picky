@@ -191,7 +191,7 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
       return { commandId: command.id, type: command.type, meetingId: command.meetingId, transcriptChars: command.transcript.length, attendees: command.attendees.length, keptActions: command.keptActions.length };
     case "listMeetingCalendarEvents":
       return { commandId: command.id, type: command.type, from: command.from, to: command.to };
-    case "writeMeetingBriefing":
+    case "composeMeetingBriefing":
       return { commandId: command.id, type: command.type, meetingId: command.meetingId, attendees: command.attendees.length, pastMeetings: command.pastMeetings.length };
     case "findMeetingActionCandidates":
       return { commandId: command.id, type: command.type, meetingId: command.meetingId, recentChars: command.recent.length, known: command.known.length };

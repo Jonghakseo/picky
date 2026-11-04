@@ -424,12 +424,12 @@ describe("the step 2 meeting links over the primary link", () => {
     const { connection, briefer, finder, lastId, answer } = setupLinks();
     const brief = briefer.brief(briefing);
     const find = finder.find(candidates);
-    expect(connection.sent.find((command) => command.type === "writeMeetingBriefing")).toMatchObject({ meetingId: "m1", attendees: ["Minji Kim"], pastMeetings: [] });
+    expect(connection.sent.find((command) => command.type === "composeMeetingBriefing")).toMatchObject({ meetingId: "m1", attendees: ["Minji Kim"], pastMeetings: [] });
     expect(connection.sent.find((command) => command.type === "findMeetingActionCandidates")).toMatchObject({ recent: candidates.recent, known: ["Book the room"] });
     // An answer of the wrong type for a known command id is not an answer.
     answer("meetingBriefingResult", lastId("findMeetingActionCandidates"), { ok: true, result: { body: "wrong" } });
     answer("meetingCandidatesResult", lastId("findMeetingActionCandidates"), { ok: true, result: { candidates: [{ atMs: 12_000, title: "Send it" }] } });
-    answer("meetingBriefingResult", lastId("writeMeetingBriefing"), { ok: true, result: { body: "**Who and when**" } });
+    answer("meetingBriefingResult", lastId("composeMeetingBriefing"), { ok: true, result: { body: "**Who and when**" } });
     expect(await find).toEqual({ candidates: [{ atMs: 12_000, title: "Send it" }] });
     expect(await brief).toEqual({ body: "**Who and when**" });
   });
@@ -437,10 +437,10 @@ describe("the step 2 meeting links over the primary link", () => {
   it("rejects with the primary's reason on ok: false, and on an empty briefing or too many candidates", async () => {
     const { briefer, finder, lastId, answer } = setupLinks();
     const failed = briefer.brief(briefing);
-    answer("meetingBriefingResult", lastId("writeMeetingBriefing"), { ok: false, error: "The model's briefing was empty." });
+    answer("meetingBriefingResult", lastId("composeMeetingBriefing"), { ok: false, error: "The model's briefing was empty." });
     await expect(failed).rejects.toThrow("The model's briefing was empty.");
     const empty = briefer.brief(briefing);
-    answer("meetingBriefingResult", lastId("writeMeetingBriefing"), { ok: true, result: { body: "" } });
+    answer("meetingBriefingResult", lastId("composeMeetingBriefing"), { ok: true, result: { body: "" } });
     await expect(empty).rejects.toThrow(/expected shape/);
     const many = finder.find(candidates);
     answer("meetingCandidatesResult", lastId("findMeetingActionCandidates"), { ok: true, result: { candidates: Array.from({ length: 11 }, (_, index) => ({ atMs: 0, title: `t${index}` })) } });

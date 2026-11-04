@@ -22,8 +22,8 @@ export function createMeetingCalendar(link: Pick<PrimaryClientLink, "listMeeting
 }
 
 /** The briefing writer: the primary's meeting notes model, which may also read the user's memory there. */
-export function createMeetingBriefer(link: Pick<PrimaryClientLink, "writeMeetingBriefing">): MeetingBriefer {
-  return { brief: (request, signal) => link.writeMeetingBriefing(request, signal) };
+export function createMeetingBriefer(link: Pick<PrimaryClientLink, "composeMeetingBriefing">): MeetingBriefer {
+  return { brief: (request, signal) => link.composeMeetingBriefing(request, signal) };
 }
 
 /** The live candidate finder: a small call to the primary's meeting notes model. */

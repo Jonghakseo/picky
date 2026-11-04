@@ -12,6 +12,11 @@ import Testing
 @testable import Picky
 
 private let commandFixtures = [
+    "write-meeting-briefing.command.json",
+    "sync-meeting-calendar.command.json",
+    "set-meeting-settings-step2.command.json",
+    "set-meeting-auto-record.command.json",
+    "report-meeting-live-text.command.json",
     "remove-meeting-memo.command.json",
     "import-meeting-text.command.json",
     "finish-meeting-transcript-with-apple.command.json",
@@ -31,6 +36,7 @@ private let commandFixtures = [
     "submit-meeting-transcript.command.json",
 ]
 private let eventFixtures = [
+    "meeting-command-result-calendar.event.json",
     "meeting-transcription-requested-apple-remainder.event.json",
     "meeting-command-result-text-only.event.json",
     "meeting-capture-requested.event.json",
@@ -118,6 +124,22 @@ struct PickyMeetingProtocolTests {
             "add-meeting-memo.command.json": .addMeetingMemo("meeting-ready-1", text: "마야 님이 예산 결정권자예요", atMs: 750_000, id: "meeting-cmd-memo-001"),
             "remove-meeting-memo.command.json": .removeMeetingMemo("meeting-ready-1", memoId: "memo-1a2b3c4d", id: "meeting-cmd-memo-remove-001"),
             "finish-meeting-transcript-with-apple.command.json": .finishMeetingTranscriptWithApple("meeting-ready-1", id: "meeting-cmd-finish-apple-001"),
+            "sync-meeting-calendar.command.json": .syncMeetingCalendar(id: "meeting-cmd-sync-001"),
+            "write-meeting-briefing.command.json": .writeMeetingBriefing("meeting-planned-1", deliverAt: try date("2026-11-06T06:15:00.000Z"), id: "meeting-cmd-brief-001"),
+            "set-meeting-auto-record.command.json": .setMeetingAutoRecord("meeting-planned-1", on: true, id: "meeting-cmd-autorecord-001"),
+            "set-meeting-settings-step2.command.json": .setMeetingSettings(
+                PickyMeetingSettingsChange(calendarSync: false, briefings: true, briefingLeadMinutes: 20, detectCalls: false, liveCandidates: true),
+                id: "meeting-cmd-settings-002"
+            ),
+            "report-meeting-live-text.command.json": .reportMeetingLiveText(
+                "meeting-recording-1", generation: 1,
+                lines: [
+                    PickyMeetingLiveTextLine(atMs: 312_000, speaker: .them, text: "다음 주까지 가격표를 보내 드릴게요"),
+                    PickyMeetingLiveTextLine(atMs: 318_000, speaker: .me, text: "네, 계약서는 제가 정리할게요"),
+                    PickyMeetingLiveTextLine(atMs: 330_000, text: "(발언자를 알 수 없는 줄)"),
+                ],
+                id: "meeting-cmd-live-001"
+            ),
             "fail-meeting-transcript.command.json": .failMeetingTranscript(
                 "meeting-ready-1", generation: 2, runId: "run-groq-2", error: "groq budget used up", retryAt: try date("2026-11-05T05:00:00.000Z"), id: "meeting-cmd-fail-001"
             ),

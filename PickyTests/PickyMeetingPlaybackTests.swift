@@ -29,22 +29,52 @@ struct PickyMeetingPlaybackTests {
         FileManager.default.temporaryDirectory.appendingPathComponent("PickyMeetingPlaybackTests-\(UUID().uuidString)", isDirectory: true)
     }
 
-    @Test func theTwoTracksOfARecordingAreOnePlayerAsLongAsTheLongerOne() throws {
+    @Test func theTwoTracksOfARecordingAreOnePlayerAsLongAsTheLongerOne() async throws {
         let directory = makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let player = PickyMeetingPlayback()
         player.load(paths: [try silentFile(seconds: 2, in: directory), try silentFile(seconds: 3, in: directory)])
+        await player.finishLoading()
 
         #expect(player.isReady && !player.isPlaying)
         #expect(abs(player.durationMs - 3_000) < 50)
         #expect(player.positionMs == 0)
     }
 
-    @Test func aSeekMovesThePlayheadAndStaysInsideTheRecording() throws {
+    @Test func openingTheFilesDoesNotHoldTheCallerAndTheAudioBecomesReadyAfterwards() async throws {
+        let directory = makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let player = PickyMeetingPlayback()
+        player.load(paths: [try silentFile(seconds: 2, in: directory)])
+
+        // Nothing has opened when load returns: the lines cannot offer a seek yet.
+        #expect(!player.isReady && player.durationMs == 0)
+        player.seek(toMs: 500)
+        #expect(player.positionMs == 0)
+
+        await player.finishLoading()
+        #expect(player.isReady && abs(player.durationMs - 2_000) < 50)
+    }
+
+    @Test func aFileThatCannotBeDecodedLeavesThePlayerUnready() async throws {
+        let directory = makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let damaged = directory.appendingPathComponent("damaged.m4a")
+        try Data("not audio".utf8).write(to: damaged)
+
+        let player = PickyMeetingPlayback()
+        player.load(paths: [damaged.path])
+        await player.finishLoading()
+        #expect(!player.isReady && player.durationMs == 0)
+    }
+
+    @Test func aSeekMovesThePlayheadAndStaysInsideTheRecording() async throws {
         let directory = makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let player = PickyMeetingPlayback()
         player.load(paths: [try silentFile(seconds: 4, in: directory)])
+        await player.finishLoading()
 
         player.seek(toMs: 1_500)
         #expect(player.positionMs == 1_500)
@@ -57,13 +87,14 @@ struct PickyMeetingPlaybackTests {
         #expect(!player.isPlaying)
     }
 
-    @Test func filesThatAreGoneLeaveNothingToPlayAndTheOnesThatOpenStillPlay() throws {
+    @Test func filesThatAreGoneLeaveNothingToPlayAndTheOnesThatOpenStillPlay() async throws {
         let directory = makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let missing = directory.appendingPathComponent("deleted.m4a").path
 
         let none = PickyMeetingPlayback()
         none.load(paths: [missing])
+        await none.finishLoading()
         #expect(!none.isReady && none.durationMs == 0)
         none.seek(toMs: 1_000)
         none.play()
@@ -71,20 +102,25 @@ struct PickyMeetingPlaybackTests {
 
         let partial = PickyMeetingPlayback()
         partial.load(paths: [missing, try silentFile(seconds: 2, in: directory)])
+        await partial.finishLoading()
         #expect(partial.isReady)
     }
 
-    @Test func openingTheSameFilesAgainKeepsThePositionAndOtherFilesStartOver() throws {
+    @Test func openingTheSameFilesAgainKeepsThePositionAndOtherFilesStartOver() async throws {
         let directory = makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let first = try silentFile(seconds: 4, in: directory)
         let player = PickyMeetingPlayback()
         player.load(paths: [first])
+        await player.finishLoading()
         player.seek(toMs: 2_000)
         player.load(paths: [first])
+        await player.finishLoading()
         #expect(player.positionMs == 2_000)
 
         player.load(paths: [try silentFile(seconds: 2, in: directory)])
+
+        await player.finishLoading()
         #expect(player.positionMs == 0 && abs(player.durationMs - 2_000) < 50)
     }
 }

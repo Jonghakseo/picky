@@ -10,6 +10,7 @@
 //  nor "다른 받아쓰기로 다시".
 //
 
+import Combine
 import SwiftUI
 
 /// Where a search result sends the transcript: which run, which line, and the words to mark.
@@ -55,6 +56,9 @@ struct PickyHubMeetingTranscriptView: View {
     @State private var isRetranscribePresented = false
     /// Held, not observed: the player bar observes it, so the lines are not redrawn ten times a second while it plays.
     @State private var player = PickyMeetingPlayback()
+    /// What the lines and the scrubber need of the player, lifted out of it so they change on load only, not on each tick.
+    @State private var isPlayerReady = false
+    @State private var playerDurationMs = 0
     @FocusState private var isFindFocused: Bool
 
     private var shownRun: PickyMeetingTranscriptRun? {
@@ -78,6 +82,8 @@ struct PickyHubMeetingTranscriptView: View {
         }
         .task(id: LoadKey(runID: shownRun?.id, updatedAt: summary.updatedAt)) { await reload() }
         .onChange(of: audioPaths, initial: true) { _, paths in player.load(paths: paths) }
+        .onReceive(player.$isReady.removeDuplicates()) { isPlayerReady = $0 }
+        .onReceive(player.$durationMs.removeDuplicates()) { playerDurationMs = $0 }
         .onDisappear { player.stop() }
         .onChange(of: focus, initial: true) { _, newFocus in applyFocus(newFocus) }
     }
@@ -112,7 +118,9 @@ struct PickyHubMeetingTranscriptView: View {
     @ViewBuilder private var playerBar: some View {
         if !audioPaths.isEmpty {
             let segments: [PickyMeetingSegment] = if case .loaded(let loaded) = loadState { loaded } else { [] }
-            PickyHubMeetingPlayerBar(player: player, segments: segments, query: query)
+            // Computed here, where a tick of the player does not redraw: only new lines, find words, or length change the marks.
+            let marks = PickyHubMeetingsPresentation.hitMarks(segments, query: query, durationMs: playerDurationMs)
+            PickyHubMeetingPlayerBar(player: player, marks: marks)
                 .padding(.bottom, 10)
         }
     }
@@ -183,7 +191,8 @@ struct PickyHubMeetingTranscriptView: View {
         let tags = PickyHubMeetingsPresentation.actionTags(segments: segments, actions: actions)
         let longest = PickyHubMeetingsPresentation.longestPosition(durationMs: summary.durationMs, segments: segments)
         let clockSample = PickyHubMeetingsPresentation.clockWidthSample(inMeetingOf: longest)
-        let canSeek = !audioPaths.isEmpty
+        // A time seeks only once the audio has opened; until then (or when it cannot open) it is only a label.
+        let canSeek = isPlayerReady
         return ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -331,7 +340,7 @@ private struct PickyHubMeetingSegmentRow: View {
     /// The line's time, written the way every time of this meeting is, and the same time with zeros: the column is as wide as it.
     let clock: String
     let clockSample: String
-    /// Plays from this line. Nil when the meeting has no audio, so the time is only a label.
+    /// Plays from this line. Nil when there is no audio to play, so the time is only a label.
     let onSeek: (() -> Void)?
 
     var body: some View {
@@ -403,8 +412,8 @@ private struct PickyHubMeetingSegmentRow: View {
 /// The player above the lines: play or pause, a scrubber that marks where the find words are said, and the position.
 private struct PickyHubMeetingPlayerBar: View {
     @ObservedObject var player: PickyMeetingPlayback
-    let segments: [PickyMeetingSegment]
-    let query: String
+    /// Where the find words are said, as fractions of the recording.
+    let marks: [Double]
 
     var body: some View {
         if player.isReady {
@@ -431,7 +440,6 @@ private struct PickyHubMeetingPlayerBar: View {
     }
 
     private var scrubber: some View {
-        let marks = PickyHubMeetingsPresentation.hitMarks(segments, query: query, durationMs: player.durationMs)
         let fraction = player.durationMs > 0 ? Double(player.positionMs) / Double(player.durationMs) : 0
         return GeometryReader { geometry in
             let width = geometry.size.width

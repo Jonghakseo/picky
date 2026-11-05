@@ -101,10 +101,6 @@ struct PickyMeetingHUDCardTests {
         let noAttendees = PickyMeetingCardPolicy.metaParts(card(.liveUnavailable(isPaused: false, health: .listening), attendees: []))
         #expect(!noAttendees.contains(.verbatim("")))
 
-        let posted = PickyMeetingCardPolicy.metaParts(card(.done(PickyMeetingCardDone(summaryMarkdown: "요약", actions: [], postedToInbox: true))))
-        let notPosted = PickyMeetingCardPolicy.metaParts(card(.done(PickyMeetingCardDone(summaryMarkdown: "요약", actions: [], postedToInbox: false))))
-        #expect(posted.contains(.copy(PickyMeetingCopy("meeting.card.meta.inbox"))))
-        #expect(!notPosted.contains(.copy(PickyMeetingCopy("meeting.card.meta.inbox"))))
     }
 
     @Test func pauseAndResumeAreTheSameButtonInTwoStates() {
@@ -145,7 +141,7 @@ struct PickyMeetingHUDCardTests {
 
     @Test func theCardAsksForMemosWhileRecordingAndQuestionsAfterwardsButNotInBetween() {
         let live = PickyMeetingCardPhase.live(PickyMeetingCardLive(lines: [], isPaused: false, health: .listening))
-        let done = PickyMeetingCardPhase.done(PickyMeetingCardDone(summaryMarkdown: "", actions: [], postedToInbox: false))
+        let done = PickyMeetingCardPhase.done(PickyMeetingCardDone(summaryMarkdown: "", actions: []))
         #expect(PickyMeetingCardPolicy.composerPlaceholder(for: live)?.key == "meeting.card.composer.memo")
         #expect(PickyMeetingCardPolicy.composerPlaceholder(for: .liveUnavailable(isPaused: false, health: .listening))?.key == "meeting.card.composer.memo")
         #expect(PickyMeetingCardPolicy.composerPlaceholder(for: done)?.key == "meeting.card.composer.ask")
@@ -155,7 +151,7 @@ struct PickyMeetingHUDCardTests {
 
     @Test func theComposerConfirmsAMemoOrAQuestionButNotWhileNothingCanBeSent() {
         let live = PickyMeetingCardPhase.live(PickyMeetingCardLive(lines: [], isPaused: false, health: .listening))
-        let done = PickyMeetingCardPhase.done(PickyMeetingCardDone(summaryMarkdown: "", actions: [], postedToInbox: false))
+        let done = PickyMeetingCardPhase.done(PickyMeetingCardDone(summaryMarkdown: "", actions: []))
         #expect(PickyMeetingCardPolicy.composerConfirmation(for: live)?.key == "meeting.card.composer.memo.done")
         #expect(PickyMeetingCardPolicy.composerConfirmation(for: done)?.key == "meeting.card.composer.ask.done")
         let waiting = PickyMeetingCardPhase.summarizing(PickyMeetingSummarizingProgress(savedMinutes: 1, savedBytes: 1, transcriber: .apple, stage: .summarizing))
@@ -236,8 +232,7 @@ struct PickyMeetingHUDCardTests {
             .groqBudgetWait(PickyMeetingGroqWaitProgress(savedMinutes: 88, savedBytes: 70_000_000, doneMinutes: 80, remainingMinutes: 8, resumeAt: Date())),
             .done(PickyMeetingCardDone(
                 summaryMarkdown: "연간 요금제 할인 폭을 정했어요.\n\n**정한 것**\n- 온보딩은 B안",
-                actions: [action(1, kind: .draft), action(2, state: .failed(reason: "폴더가 없어요")), action(3, state: .pickleDeleted), action(4, kind: .mine)],
-                postedToInbox: true)),
+                actions: [action(1, kind: .draft), action(2, state: .failed(reason: "폴더가 없어요")), action(3, state: .pickleDeleted), action(4, kind: .mine)])),
         ]
         for phase in phases {
             var callbacks = PickyMeetingCardCallbacks()

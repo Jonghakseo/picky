@@ -39,7 +39,8 @@ export interface MeetingRecord {
   failure?: string;
   visibleRunId?: string;
   transcriber?: string;
-  notesItemId?: string;
+  /** Notes were written and the user has not opened them in the app yet. */
+  notesUnread: boolean;
   nextActionNumber: number;
   autoRecord: boolean;
   briefingItemId?: string;
@@ -70,7 +71,7 @@ export type MeetingPatch = Partial<{
   failure: string | null;
   visibleRunId: string | null;
   transcriber: string | null;
-  notesItemId: string | null;
+  notesUnread: boolean;
   nextActionNumber: number;
   autoRecord: boolean;
   briefingItemId: string | null;
@@ -97,7 +98,7 @@ const PATCH_COLUMNS: Record<keyof MeetingPatch, { column: string; kind: "text" |
   failure: { column: "failure", kind: "text" },
   visibleRunId: { column: "visible_run_id", kind: "text" },
   transcriber: { column: "transcriber", kind: "text" },
-  notesItemId: { column: "notes_item_id", kind: "text" },
+  notesUnread: { column: "notes_unread", kind: "boolean" },
   nextActionNumber: { column: "next_action_number", kind: "number" },
   autoRecord: { column: "auto_record", kind: "boolean" },
   briefingItemId: { column: "briefing_item_id", kind: "text" },
@@ -145,7 +146,6 @@ export interface MeetingNotesRecord {
   summary: string;
   decisions: string[];
   runId: string;
-  inboxItemId?: string;
   createdAt: number;
 }
 
@@ -219,6 +219,7 @@ function meetingFromRow(row: SqlRow): MeetingRecord {
     awaitingCapture: integer(row, "awaiting_capture") === 1,
     nextActionNumber: integer(row, "next_action_number"),
     autoRecord: integer(row, "auto_record") === 1,
+    notesUnread: integer(row, "notes_unread") === 1,
     createdAt: integer(row, "created_at"),
     updatedAt: integer(row, "updated_at"),
   };
@@ -240,8 +241,6 @@ function meetingFromRow(row: SqlRow): MeetingRecord {
   if (visibleRunId !== undefined) record.visibleRunId = visibleRunId;
   const transcriber = optionalText(row, "transcriber");
   if (transcriber !== undefined) record.transcriber = transcriber;
-  const notesItemId = optionalText(row, "notes_item_id");
-  if (notesItemId !== undefined) record.notesItemId = notesItemId;
   const briefingItemId = optionalText(row, "briefing_item_id");
   if (briefingItemId !== undefined) record.briefingItemId = briefingItemId;
   const liveCandidates = JSON.parse(optionalText(row, "live_candidates") ?? "[]") as LiveCandidate[];
@@ -370,12 +369,12 @@ export class MeetingStore {
   insertMeeting(record: MeetingRecord): void {
     this.db.prepare(`INSERT INTO meetings (
       id, title, title_set, source, status, generation, started_at, ended_at, duration_ms, content_hash, bytes, interrupted, awaiting_capture,
-      wait_reason, wait_resume_at, failure, visible_run_id, transcriber, notes_item_id, next_action_number, auto_record, briefing_item_id, live_candidates, created_at, updated_at
+      wait_reason, wait_resume_at, failure, visible_run_id, transcriber, notes_unread, next_action_number, auto_record, briefing_item_id, live_candidates, created_at, updated_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       record.id, record.title, record.titleSet ? 1 : 0, record.source, record.status, record.generation,
       record.startedAt ?? null, record.endedAt ?? null, record.durationMs ?? null, record.contentHash ?? null, record.bytes,
       record.interrupted ? 1 : 0, record.awaitingCapture ? 1 : 0, record.waitReason ?? null, record.waitResumeAt ?? null,
-      record.failure ?? null, record.visibleRunId ?? null, record.transcriber ?? null, record.notesItemId ?? null,
+      record.failure ?? null, record.visibleRunId ?? null, record.transcriber ?? null, record.notesUnread ? 1 : 0,
       record.nextActionNumber, record.autoRecord ? 1 : 0, record.briefingItemId ?? null, JSON.stringify(record.liveCandidates ?? []), record.createdAt, record.updatedAt,
     );
   }
@@ -601,22 +600,20 @@ export class MeetingStore {
   getNotes(meetingId: string): MeetingNotesRecord | undefined {
     const row = this.db.prepare("SELECT * FROM meeting_notes WHERE meeting_id = ?").get(meetingId) as SqlRow | undefined;
     if (!row) return undefined;
-    const inboxItemId = optionalText(row, "inbox_item_id");
     return {
       meetingId,
       summary: text(row, "summary"),
       decisions: JSON.parse(text(row, "decisions")) as string[],
       runId: text(row, "run_id"),
-      ...(inboxItemId !== undefined ? { inboxItemId } : {}),
       createdAt: integer(row, "created_at"),
     };
   }
 
   saveNotes(notes: MeetingNotesRecord): void {
-    this.db.prepare(`INSERT INTO meeting_notes (meeting_id, summary, decisions, run_id, inbox_item_id, created_at) VALUES (?, ?, ?, ?, ?, ?)
+    this.db.prepare(`INSERT INTO meeting_notes (meeting_id, summary, decisions, run_id, created_at) VALUES (?, ?, ?, ?, ?)
       ON CONFLICT (meeting_id) DO UPDATE SET summary = excluded.summary, decisions = excluded.decisions, run_id = excluded.run_id,
-      inbox_item_id = excluded.inbox_item_id, created_at = excluded.created_at`)
-      .run(notes.meetingId, notes.summary, JSON.stringify(notes.decisions), notes.runId, notes.inboxItemId ?? null, notes.createdAt);
+      created_at = excluded.created_at`)
+      .run(notes.meetingId, notes.summary, JSON.stringify(notes.decisions), notes.runId, notes.createdAt);
   }
 
   // MARK: Actions

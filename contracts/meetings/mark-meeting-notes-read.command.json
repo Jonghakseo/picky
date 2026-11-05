@@ -1,0 +1,6 @@
+{
+  "id": "meeting-cmd-notes-read-001",
+  "protocolVersion": "2026-08-25",
+  "type": "markMeetingNotesRead",
+  "meetingId": "meeting-ready-1"
+}

@@ -52,25 +52,6 @@ export function transcriptionVocabulary(attendeeNames: readonly string[], userTe
   return words;
 }
 
-/** What the mailbox item for the notes says: the summary, the decisions, and the actions with the time each was promised. */
-export function notesMailBody(notes: { summary: string; decisions: readonly string[] }, actions: ReadonlyArray<{ number: number; title: string; evidenceMs?: number }>): string {
-  const parts = [notes.summary.trim()];
-  if (notes.decisions.length > 0) parts.push(notes.decisions.map((decision) => `- ${decision}`).join("\n"));
-  if (actions.length > 0) {
-    parts.push(actions.map((action) => `${action.number}. ${action.title}${action.evidenceMs !== undefined ? ` (${formatMeetingTime(action.evidenceMs)})` : ""}`).join("\n"));
-  }
-  return parts.filter((part) => part !== "").join("\n\n");
-}
-
-/** The mailbox's title limit is 120 characters; the meeting's title gives way, not the count. */
-export function notesMailTitle(meetingTitle: string, openActionCount: number): string {
-  const suffix = openActionCount > 0 ? ` 정리: 할 일 ${openActionCount}개` : " 정리";
-  const room = 120 - [...suffix].length;
-  const characters = [...meetingTitle.replace(/\s+/g, " ").trim()];
-  const head = characters.length > room ? `${characters.slice(0, room - 1).join("")}…` : characters.join("");
-  return `${head}${suffix}`;
-}
-
 export interface HandoffAction {
   number: number;
   title: string;

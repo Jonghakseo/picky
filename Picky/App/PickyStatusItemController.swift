@@ -22,9 +22,11 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
     private let navigator: PickyHubNavigator
     private let modalHost: PickyHubModalHost
     private let contextMenu = NSMenu()
-    /// New inbox items, drawn as a badge on the icon.
+    /// New inbox items and unread meeting notes, drawn together as one badge on the icon.
     private var newInboxCount = 0
-    private var inboxCancellable: AnyCancellable?
+    private var unreadNotesCount = 0
+    private var badgeCount: Int { newInboxCount + unreadNotesCount }
+    private var countCancellable: AnyCancellable?
 
     init(
         hubWindowController: PickyHubWindowController,
@@ -33,7 +35,8 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
         settingsViewModel: PickySettingsViewModel,
         navigator: PickyHubNavigator,
         modalHost: PickyHubModalHost,
-        inbox: PickyInboxStore
+        inbox: PickyInboxStore,
+        meetings: PickyMeetingStore
     ) {
         self.hubWindowController = hubWindowController
         self.hudVisibilityStore = hudVisibilityStore
@@ -44,7 +47,8 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
         super.init()
         contextMenu.delegate = self
         createStatusItem()
-        inboxCancellable = inbox.newCountPublisher.sink { [weak self] in self?.showNewInboxCount($0) }
+        countCancellable = Publishers.CombineLatest(inbox.newCountPublisher, meetings.unreadNotesCountPublisher)
+            .sink { [weak self] in self?.showCounts(newInbox: $0, unreadNotes: $1) }
     }
 
     /// Opens the hub on launch when setup still needs attention.
@@ -84,14 +88,18 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
     }
 
     private var accessibilityLabel: String {
-        newInboxCount > 0 ? "\(L10n.t("hub.window.title")), \(L10n.t("hub.inbox.newCount", newInboxCount))" : L10n.t("hub.window.title")
+        var parts = [L10n.t("hub.window.title")]
+        if newInboxCount > 0 { parts.append(L10n.t("hub.inbox.newCount", newInboxCount)) }
+        if unreadNotesCount > 0 { parts.append(L10n.t("hub.meetings.unreadNotesCount", unreadNotesCount)) }
+        return parts.joined(separator: ", ")
     }
 
     /// The icon grows to fit the badge while there is a count, and is the square it always was otherwise.
-    private func showNewInboxCount(_ count: Int) {
-        newInboxCount = count
+    private func showCounts(newInbox: Int, unreadNotes: Int) {
+        newInboxCount = newInbox
+        unreadNotesCount = unreadNotes
         guard let statusItem, let button = statusItem.button else { return }
-        statusItem.length = count > 0 ? NSStatusItem.variableLength : NSStatusItem.squareLength
+        statusItem.length = badgeCount > 0 ? NSStatusItem.variableLength : NSStatusItem.squareLength
         button.image = makePickyMenuBarIcon()
         button.setAccessibilityLabel(accessibilityLabel)
     }
@@ -110,7 +118,7 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
         button.action = #selector(statusItemClicked)
         button.target = self
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
-        showNewInboxCount(newInboxCount)
+        showCounts(newInbox: newInboxCount, unreadNotes: unreadNotesCount)
     }
 
     @objc private func statusItemClicked() {
@@ -229,7 +237,7 @@ final class PickyStatusItemController: NSObject, NSMenuDelegate {
         } else {
             plain = makeFallbackPickyMenuBarIcon(iconSize: iconSize)
         }
-        return newInboxCount > 0 ? PickyMenuBarBadgeIcon.image(base: plain, count: newInboxCount) : plain
+        return badgeCount > 0 ? PickyMenuBarBadgeIcon.image(base: plain, count: badgeCount) : plain
     }
 
     private func makeFallbackPickyMenuBarIcon(iconSize: CGFloat) -> NSImage {

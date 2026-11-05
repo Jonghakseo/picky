@@ -86,6 +86,34 @@ struct PickyMeetingStoreTests {
         #expect(store.meetings.map(\.id) == ["z"])
     }
 
+    // MARK: - Unread notes
+
+    /// The menu bar and the Hub count finished notes the user has not opened; opening them sends one command, however often the
+    /// card or the page looks again before the Host's next snapshot says they are read.
+    @Test func unreadNotesAreCountedAndMarkedReadOnce() async throws {
+        let (store, sent) = makeStore()
+        func meeting(_ id: String, _ status: PickyMeetingStatus, unread: Bool) -> PickyMeetingSummary {
+            PickyMeetingSummary(id: id, title: id, source: .recorded, status: status, notesUnread: unread, createdAt: Date(timeIntervalSince1970: 0))
+        }
+        store.apply(snapshot(1, [meeting("a", .ready, unread: true), meeting("b", .ready, unread: false), meeting("c", .summarizing, unread: true)]))
+        #expect(store.unreadNotesCount == 1)
+
+        store.markNotesRead("b")
+        store.markNotesRead("a")
+        store.markNotesRead("a")
+        let command = try await nextCommand(store, sent, after: 0)
+        #expect(command.type == .markMeetingNotesRead && command.meetingId == "a")
+        await store.settleForTesting()
+        #expect(sent.types() == [.markMeetingNotesRead])
+
+        store.apply(snapshot(2, [meeting("a", .ready, unread: false), meeting("b", .ready, unread: false)]))
+        #expect(store.unreadNotesCount == 0)
+        // Notes written again are new again.
+        store.apply(snapshot(3, [meeting("a", .ready, unread: true), meeting("b", .ready, unread: false)]))
+        store.markNotesRead("a")
+        _ = try await nextCommand(store, sent, after: 1)
+    }
+
     // MARK: - Selection
 
     @Test func selectingAMeetingAsksForItInFullAndKeepsTheAnswer() async throws {

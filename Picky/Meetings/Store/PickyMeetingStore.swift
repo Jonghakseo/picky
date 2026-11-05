@@ -75,6 +75,9 @@ final class PickyMeetingStore: ObservableObject {
     private var pending: [String: PendingCommand] = [:]
     /// Meetings whose detail is being asked for, so one selection does not ask twice.
     private var detailsLoading: Set<String> = []
+    /// Meetings whose notes this connection already reported read, until the Host's list says they are, so an open card and the
+    /// Hub page do not send the same command on every refresh.
+    private var notesReadSent: Set<String> = []
     /// The last command handed to the connection: commands go out one after the other, in the order they were made.
     private var sendTail: Task<Void, Never> = Task {}
     private var observation: Task<Void, Never>?
@@ -122,6 +125,32 @@ final class PickyMeetingStore: ObservableObject {
     func meeting(id: String) -> PickyMeetingSummary? { meetings.first { $0.id == id } }
 
     var selectedSummary: PickyMeetingSummary? { selectedMeetingID.flatMap(meeting(id:)) }
+
+    /// Finished notes the user has not opened. The Hub's meetings page badge and the menu bar count them.
+    var unreadNotesCount: Int { Self.unreadNotesCount(meetings) }
+
+    /// `unreadNotesCount` as it changes, for the menu bar icon. Emits the current value on subscription.
+    var unreadNotesCountPublisher: AnyPublisher<Int, Never> {
+        $meetings.map(Self.unreadNotesCount).removeDuplicates().eraseToAnyPublisher()
+    }
+
+    private static func unreadNotesCount(_ meetings: [PickyMeetingSummary]) -> Int {
+        meetings.filter(\.hasUnreadNotes).count
+    }
+
+    /// The user is looking at the meeting's finished notes (its card, or its page in the Hub). Does nothing when they are read already.
+    func markNotesRead(_ meetingID: String) {
+        guard meeting(id: meetingID)?.hasUnreadNotes == true, notesReadSent.insert(meetingID).inserted else { return }
+        Task { [weak self] in
+            do {
+                _ = try await self?.perform(.markMeetingNotesRead(meetingID))
+            } catch {
+                // The meeting stays unread; the next look at it asks again.
+                self?.notesReadSent.remove(meetingID)
+                self?.environment.log("meeting notes not marked read meeting=\(meetingID) error=\(error)")
+            }
+        }
+    }
     var selectedDetail: PickyMeetingDetail? { selectedMeetingID.flatMap { details[$0] } }
 
     // MARK: - Host connection and events
@@ -137,6 +166,7 @@ final class PickyMeetingStore: ObservableObject {
         hasSnapshot = false
         details = [:]
         detailsLoading = []
+        notesReadSent = []
         waitingWorkerEvents = []
         lastRevision = -1
         settingsChangeFailed = false
@@ -158,6 +188,8 @@ final class PickyMeetingStore: ObservableObject {
         hasSnapshot = true
         let known = Set(snapshot.meetings.map(\.id))
         details = details.filter { known.contains($0.key) }
+        let unread = Set(snapshot.meetings.filter(\.hasUnreadNotes).map(\.id))
+        notesReadSent.formIntersection(unread)
         if let selected = selectedMeetingID, !known.contains(selected) { selectedMeetingID = nil }
         loadDetailIfNeeded()
     }

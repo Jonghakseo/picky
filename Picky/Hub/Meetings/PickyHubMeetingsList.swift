@@ -137,9 +137,13 @@ struct PickyHubMeetingRow: View {
             HStack(alignment: .top, spacing: DS.Spacing.space2) {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 5) {
+                        if meeting.hasUnreadNotes {
+                            // The inbox's new-item dot: notes the user has not opened yet.
+                            Circle().fill(PickyHubTheme.Colors.action).frame(width: 7, height: 7).accessibilityHidden(true)
+                        }
                         if let symbol { symbol }
                         Text(verbatim: meeting.title)
-                            .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: isSelected ? .semibold : .medium)
+                            .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: isSelected || meeting.hasUnreadNotes ? .semibold : .medium)
                             .foregroundColor(meeting.status == .planned ? PickyHubTheme.Colors.textSecondary : PickyHubTheme.Colors.textPrimary)
                             .lineLimit(1)
                             .truncationMode(.tail)
@@ -180,6 +184,7 @@ struct PickyHubMeetingRow: View {
         .buttonStyle(.plain)
         .focused($isFocused)
         .pickyHubFocusRing(isFocused: isFocused, cornerRadius: PickyHubTheme.Radius.control)
+        .accessibilityValue(Text(verbatim: meeting.hasUnreadNotes ? L10n.t("hub.meetings.row.unreadNotes") : ""))
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 

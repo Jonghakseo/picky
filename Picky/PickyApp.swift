@@ -563,7 +563,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             settingsViewModel: hubSettingsViewModel,
             navigator: hubNavigator,
             modalHost: hubModalHost,
-            inbox: inboxStore
+            inbox: inboxStore,
+            meetings: meetingStore
         )
         // Wire the conversation-card `picky://` link handler to the hub. The
         // dispatcher is a singleton so any markdown surface (HUD agent
@@ -1243,6 +1244,16 @@ extension CompanionAppDelegate {
                         identifier: "meeting-problem", playsSound: false, replacing: "meeting-problem"
                     )
                 },
+                isDockShown: { [weak overlay] in
+                    guard let overlay else { return false }
+                    return overlay.panelsByDisplayID.keys.contains { overlay.isDockShown(on: $0) }
+                },
+                postNotesBanner: { banner in
+                    banners.deliver(
+                        title: banner.title, subtitle: banner.subtitle, body: banner.body,
+                        identifier: banner.identifier, playsSound: false, replacing: banner.identifier
+                    )
+                },
                 submitToMainAgent: { [weak self] submission in
                     guard let companion = self?.companionManager else { return }
                     _ = try await companion.submitToMainAgent(submission)
@@ -1273,6 +1284,10 @@ extension CompanionAppDelegate {
     fileprivate func openInboxItem(id: String) {
         statusItemController?.present(deepLink: PickyDeepLink(tab: .hub(.inbox), inboxItemID: id))
     }
+
+    fileprivate func openMeeting(id: String) {
+        statusItemController?.present(deepLink: PickyDeepLink(tab: .hub(.meetings), meeting: PickyMeetingLinkTarget(meetingID: id, atMs: nil)))
+    }
 }
 
 extension CompanionAppDelegate: UNUserNotificationCenterDelegate {
@@ -1296,6 +1311,15 @@ extension CompanionAppDelegate: UNUserNotificationCenterDelegate {
            let itemID = PickyInboxArrivalBanner.itemID(fromIdentifier: response.notification.request.identifier) {
             Task { @MainActor [weak self] in
                 self?.openInboxItem(id: itemID)
+                completionHandler()
+            }
+            return
+        }
+        // Notes that finished while no dock was on screen: the banner opens the meeting in the Hub.
+        if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+           let meetingID = PickyMeetingNotesBanner.meetingID(fromIdentifier: response.notification.request.identifier) {
+            Task { @MainActor [weak self] in
+                self?.openMeeting(id: meetingID)
                 completionHandler()
             }
             return

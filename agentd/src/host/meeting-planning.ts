@@ -24,7 +24,7 @@ import {
 import { flagUnclearSegments } from "./meeting-transcript-quality.js";
 import type { LiveCandidate, MeetingEventRecord, MeetingPatch, MeetingRecord, MeetingStore } from "./meeting-store.js";
 
-/** The mailbox as meetings use it: the summary and the briefing are posted, and a briefing that has not arrived can be moved or taken back. */
+/** The mailbox as meetings use it: the briefing is posted, and a briefing that has not arrived can be moved or taken back. */
 export interface MeetingMailbox {
   post(request: InboxPostRequest): Promise<InboxPostResult>;
   get(id: string): Promise<InboxItem>;
@@ -314,7 +314,7 @@ export class MeetingPlanner {
     this.store.transaction(() => {
       this.store.insertMeeting({
         id, title: mapped.title, titleSet: true, source: "planned", status: "planned", generation: 0, bytes: 0, interrupted: false, awaitingCapture: false,
-        nextActionNumber: 1, autoRecord: false, createdAt: now, updatedAt: now,
+        nextActionNumber: 1, autoRecord: false, notesUnread: false, createdAt: now, updatedAt: now,
       });
       this.store.setEvent(id, mapped, { description: event.description ?? null, location: event.location ?? null, conferenceUrl: event.conferenceUrl ?? null });
     });

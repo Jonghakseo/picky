@@ -105,6 +105,8 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
    * it. It takes effect at the next transcription (`retranscribeMeeting`) and the next summary (`summarizeMeeting`); nothing runs by itself.
    */
   CommandBaseSchema.extend({ type: z.literal("setMeetingContext"), meetingId: MeetingIdSchema, text: z.string().max(4000) }),
+  /** The user opened the finished notes in the app (the card or the Hub's meeting page): `notesUnread` turns off. */
+  CommandBaseSchema.extend({ type: z.literal("markMeetingNotesRead"), meetingId: MeetingIdSchema }),
   CommandBaseSchema.extend({ type: z.literal("addMeetingMemo"), meetingId: MeetingIdSchema, text: z.string().min(1).max(4000), atMs: z.number().int().nonnegative().optional() }),
   CommandBaseSchema.extend({ type: z.literal("removeMeetingMemo"), meetingId: MeetingIdSchema, memoId: z.string().min(1) }),
   /**

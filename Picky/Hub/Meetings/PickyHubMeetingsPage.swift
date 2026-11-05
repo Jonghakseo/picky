@@ -82,6 +82,8 @@ private struct PickyHubMeetingsContent: View {
         }
         .onPickyHubNavigatorChange(of: { $0.pendingMeetingLink }, initial: true) { _, _ in reconcileSelection() }
         .onChange(of: store.meetings) { _, _ in reconcileSelection() }
+        // Notes count as read once the user has the meeting open on a visible page, the way opening a mail item does.
+        .onChange(of: unreadNotesInView, initial: true) { _, id in if let id { store.markNotesRead(id) } }
         .task(id: trimmedSearch) { await runSearch() }
     }
 
@@ -185,6 +187,12 @@ private struct PickyHubMeetingsContent: View {
         .frame(maxHeight: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous))
         .pickyHubCard(fill: PickyHubTheme.Colors.canvas)
+    }
+
+    /// The selected meeting while the page is on screen, when its finished notes are unread.
+    private var unreadNotesInView: String? {
+        guard isActive, let summary = store.selectedSummary, summary.hasUnreadNotes else { return nil }
+        return summary.id
     }
 
     /// Where each planned meeting's briefing stands, from the state of its post in the mailbox.

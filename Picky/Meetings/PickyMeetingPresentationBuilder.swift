@@ -264,8 +264,7 @@ enum PickyMeetingPresentationBuilder {
             guard let detail else { return nil }
             return make(.done(PickyMeetingCardDone(
                 summaryMarkdown: summaryMarkdown(detail.notes),
-                actions: detail.actions.map { actionRow($0, pickleTitle: pickleTitle) },
-                postedToInbox: meeting.notesItemId != nil
+                actions: detail.actions.map { actionRow($0, pickleTitle: pickleTitle) }
             )))
         case .planned, .failed:
             return nil

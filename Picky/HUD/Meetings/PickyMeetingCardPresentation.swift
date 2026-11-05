@@ -215,8 +215,6 @@ struct PickyMeetingCardLive: Equatable {
 struct PickyMeetingCardDone: Equatable {
     var summaryMarkdown: String
     var actions: [PickyMeetingActionRow]
-    /// The summary post is in the mailbox too.
-    var postedToInbox: Bool
 }
 
 enum PickyMeetingFinalTranscriber: Equatable {
@@ -333,7 +331,6 @@ enum PickyMeetingCardPolicy {
         case .done(let done):
             parts.append(contentsOf: rangeParts(presentation))
             if !attendees.isEmpty { parts.append(.verbatim(attendees)) }
-            if done.postedToInbox { parts.append(.copy(PickyMeetingCopy("meeting.card.meta.inbox"))) }
         }
         return parts
     }

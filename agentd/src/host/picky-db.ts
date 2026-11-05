@@ -364,6 +364,15 @@ const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE meetings ADD COLUMN context TEXT;
     `,
   },
+  {
+    // Finished notes the user has not opened yet: the Hub's meeting list marks them and the menu bar counts them, the way new mail is
+    // counted (2026-11-05). Meetings that were ready before this start read. The notes stopped going to the mailbox at the same time, so
+    // `notes_item_id` and `meeting_notes.inbox_item_id` are only written by older Hosts.
+    version: 14,
+    sql: `
+      ALTER TABLE meetings ADD COLUMN notes_unread INTEGER NOT NULL DEFAULT 0;
+    `,
+  },
 ];
 
 export class PickyDatabase {

@@ -236,10 +236,6 @@ struct PickyHubCalendarItemDetail: View {
         buttons {
             PickyHubButton(title: "hub.calendar.item.openMeeting", systemImage: "arrow.up.right") { actions.openMeeting(meeting) }
                 .fixedSize()
-            if let notes = meeting.notesItemId {
-                PickyHubButton(title: "hub.calendar.item.openNotes", role: .secondary, systemImage: "envelope") { actions.openInboxItem(notes) }
-                    .fixedSize()
-            }
         }
     }
 

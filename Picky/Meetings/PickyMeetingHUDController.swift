@@ -11,6 +11,32 @@
 import Combine
 import Foundation
 
+/// A macOS banner for notes that finished while no dock was on screen to show the "정리됐어요" row. A click opens the meeting in the Hub.
+struct PickyMeetingNotesBanner: Equatable {
+    let title: String
+    let subtitle: String
+    let body: String
+    /// `meeting-notes:<meeting id>`. Notes written again for the same meeting replace the banner; a click routes by the prefix.
+    let identifier: String
+
+    static let identifierPrefix = "meeting-notes:"
+
+    init(meeting: PickyMeetingSummary) {
+        title = meeting.title
+        subtitle = L10n.t("hub.nav.meetings")
+        let count = meeting.actionCounts.total
+        body = (count > 0 ? PickyMeetingCopy("meeting.dock.ready", .count(count)) : PickyMeetingCopy("meeting.dock.ready.none")).text
+        identifier = Self.identifierPrefix + meeting.id
+    }
+
+    /// The meeting a banner's notification identifier stands for, or nil for notifications of other kinds.
+    static func meetingID(fromIdentifier identifier: String) -> String? {
+        guard identifier.hasPrefix(identifierPrefix) else { return nil }
+        let id = String(identifier.dropFirst(identifierPrefix.count))
+        return id.isEmpty ? nil : id
+    }
+}
+
 @MainActor
 final class PickyMeetingHUDController {
     struct Environment {
@@ -25,6 +51,10 @@ final class PickyMeetingHUDController {
         var openInboxItem: (String) -> Void = { _ in }
         /// A command the user gave failed; say so outside the card.
         var reportProblem: (String) -> Void
+        /// True while some display shows its dock: visible and not minimized.
+        var isDockShown: () -> Bool = { true }
+        /// Notes finished while no dock is on screen.
+        var postNotesBanner: (PickyMeetingNotesBanner) -> Void = { _ in }
         /// Sends a message to the main agent: the card's "이 회의에 물어보기".
         var submitToMainAgent: (PickyAgentSubmission) async throws -> Void = { _ in }
         var now: () -> Date = { Date() }
@@ -51,6 +81,8 @@ final class PickyMeetingHUDController {
     private var lastDockKey: DockKey?
     private var lastNewMenuState: PickyNewMenuMeetingEntry.State?
     private var lastCard: PickyMeetingCardPresentation?
+    /// Each meeting's status at the last refresh, to see notes that just finished.
+    private var lastStatuses: [String: PickyMeetingStatus] = [:]
 
     private struct DockKey: Equatable {
         var meetingID: String
@@ -122,6 +154,7 @@ final class PickyMeetingHUDController {
         let recording = meetings.first { $0.status == .recording || $0.status == .paused }
         // Listening for calls waits for the Host's settings: before them nothing says whether the user turned it off.
         callDetector?.setEnabled(store.settings?.detectCalls == true)
+        announceFinishedNotes(meetings)
         refreshDock(meetings: meetings, now: now)
         refreshNewMenu(recording: recording)
         refreshCard(meetings: meetings, now: now)
@@ -131,6 +164,18 @@ final class PickyMeetingHUDController {
         guard coordinator.capture.activeMeetingID == meetingID else { return nil }
         let live = coordinator.capture.live
         return PickyMeetingLiveSnapshot(lines: live.lines, health: live.health, elapsed: live.elapsed)
+    }
+
+    /// The dock's row says the notes are ready. With every dock hidden or minimized it has nowhere to show, so a banner stands in.
+    /// Only a change seen here counts: notes that were ready before the app connected are not announced again.
+    private func announceFinishedNotes(_ meetings: [PickyMeetingSummary]) {
+        var statuses: [String: PickyMeetingStatus] = [:]
+        for meeting in meetings {
+            statuses[meeting.id] = meeting.status
+            guard meeting.hasUnreadNotes, let before = lastStatuses[meeting.id], before != .ready else { continue }
+            if !environment.isDockShown() { environment.postNotesBanner(PickyMeetingNotesBanner(meeting: meeting)) }
+        }
+        lastStatuses = statuses
     }
 
     // MARK: - Dock row
@@ -285,6 +330,8 @@ final class PickyMeetingHUDController {
             return
         }
         ensureDetail(of: meeting)
+        // Finished notes on a card the user can see count as read, the way opening them in the Hub does.
+        defer { if meeting.hasUnreadNotes, cardPanel.isVisible { store.markNotesRead(id) } }
         let presentation = PickyMeetingPresentationBuilder.card(
             for: meeting, detail: store.details[id], live: liveSnapshot(for: id),
             groqFinishedMilliseconds: coordinator.groqFinishedMilliseconds[id],

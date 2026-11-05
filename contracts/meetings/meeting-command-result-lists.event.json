@@ -170,7 +170,7 @@
       "running": 1,
       "done": 2
     },
-    "notesItemId": "inbox-notes-1",
+    "notesUnread": true,
     "bytes": 34603008,
     "createdAt": "2026-11-04T02:00:10.000Z",
     "updatedAt": "2026-11-04T03:10:00.000Z",

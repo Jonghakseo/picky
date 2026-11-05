@@ -1600,6 +1600,32 @@ function hasRepeatForever(source) {
   return /\brepeatForever\b/.test(stripSwiftCommentsAndStrings(source));
 }
 
+// Anthropic bills a Claude subscription request as extra usage when one of its tools is named
+// `mcp_...` (single underscore; Pi's own `mcp__server__tool` names are fine). With no extra usage
+// left, every main-agent turn failed with a 400 once the main agent got `mcp_server_config`
+// (2026-11-05). Tool names Picky defines live as string literals in these directories.
+const toolNameDirs = ["agentd/src/runtime", "agentd/src/application", "agentd/src/domain", "agentd/src/features", "pi-extensions"];
+const mcpPrefixedLiteral = /["'`]mcp_[a-z0-9][a-z0-9_]*["'`]/;
+
+function checkMcpPrefixedToolNames() {
+  for (const dir of toolNameDirs) {
+    for (const file of walk(dir, (candidate) => /\.(ts|js|mjs)$/.test(candidate) && !/\.test\.ts$/.test(candidate) && !candidate.includes("node_modules"))) {
+      const match = fs.readFileSync(file, "utf8").match(mcpPrefixedLiteral);
+      if (match) {
+        addError(
+          `${rel(file)}: ${match[0]} looks like a tool name starting with mcp_; Anthropic bills a request carrying such a tool ` +
+            "as extra usage and rejects it with a 400 when none is left. Pick a name that does not start with mcp_.",
+        );
+      }
+    }
+  }
+  const blocked = ['export const TOOL = "mcp_server_config";', "name: 'mcp_foo',"];
+  const allowed = ['name: "manage_mcp_servers"', '"mcp__picky__server_config"', "picky mcp-add"];
+  if (blocked.some((sample) => !mcpPrefixedLiteral.test(sample)) || allowed.some((sample) => mcpPrefixedLiteral.test(sample))) {
+    addError("mcp_ tool name guard self-test failed.");
+  }
+}
+
 function checkRepeatForeverBoundary() {
   for (const file of walk("Picky", (candidate) => candidate.endsWith(".swift"))) {
     if (rel(file) === repeatForeverOwner) continue;
@@ -1884,6 +1910,7 @@ function main() {
   }
   if (process.argv.includes("--self-test=repeat-forever")) {
     checkRepeatForeverBoundary();
+    checkMcpPrefixedToolNames();
     finish();
     return;
   }

@@ -1,7 +1,7 @@
 /**
  * Pure rules for showing and editing one `mcp.json` server entry without exposing its secrets.
  *
- * The Hub's edit form and the main agent's `mcp_server_config` tool both see an entry whose
+ * The Hub's edit form and the main agent's `manage_mcp_servers` tool both see an entry whose
  * secret-looking `env` and `headers` values are replaced by {@link MCP_SECRET_MASK}. When an edited
  * entry comes back, a value still equal to the mask keeps what the file had at the same place.
  */

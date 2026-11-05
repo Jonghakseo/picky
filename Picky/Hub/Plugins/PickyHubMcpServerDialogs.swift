@@ -3,7 +3,7 @@
 //  Picky
 //
 //  The MCP server add and edit dialogs. Adding starts with a request to the
-//  main agent ("connect Sentry"); the agent's `mcp_server_config` tool returns
+//  main agent ("connect Sentry"); the agent's `manage_mcp_servers` tool returns
 //  a proposal that the user reviews here, types any secrets into, and applies.
 //  agentd then connects to the server and puts the old entry back when that
 //  fails, and this dialog asks the agent once to fix it. Pasting JSON stays as

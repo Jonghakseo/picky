@@ -1,7 +1,7 @@
 /**
  * MCP server changes the main agent proposes and the user approves in the Hub.
  *
- * The main agent's `mcp_server_config` tool puts a proposal here; nothing is written to `mcp.json`
+ * The main agent's `manage_mcp_servers` tool puts a proposal here; nothing is written to `mcp.json`
  * until the user applies it. Applying fills in the secrets the user typed (they never pass through
  * the model), writes the entry, connects to it, and puts the old entry back when the connection
  * fails, so a bad proposal does not leave a broken server behind. Proposals live in the primary

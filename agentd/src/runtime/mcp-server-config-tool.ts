@@ -10,7 +10,10 @@ export interface McpServerConfigToolPort {
   propose(input: McpServerProposalInput): Promise<McpServerProposal>;
 }
 
-export const MCP_SERVER_CONFIG_TOOL = "mcp_server_config";
+// Must not start with `mcp_`: Anthropic bills a Claude subscription request whose tools include such a
+// name as extra usage, so with no extra usage left every main turn failed with a 400 (2026-11-05,
+// guarded in scripts/check-architecture-rules.js).
+export const MANAGE_MCP_SERVERS_TOOL = "manage_mcp_servers";
 
 type ToolText = { content: Array<{ type: "text"; text: string }>; details: Record<string, unknown> };
 const result = (text: string, details: Record<string, unknown> = {}): ToolText => ({ content: [{ type: "text", text }], details });
@@ -33,19 +36,19 @@ const Params = Type.Object({
 });
 
 /**
- * `mcp_server_config`: reads Pi's global MCP servers with their secrets masked and proposes a new or
+ * `manage_mcp_servers`: reads Pi's global MCP servers with their secrets masked and proposes a new or
  * changed entry. The proposal appears in Picky's Hub; nothing is written until the user approves it,
  * types any secrets there, and Picky has connected to the server.
  */
 export function createMcpServerConfigTool(port: McpServerConfigToolPort): ToolDefinition {
   return defineTool({
-    name: MCP_SERVER_CONFIG_TOOL,
+    name: MANAGE_MCP_SERVERS_TOOL,
     label: "MCP server config",
     description:
       "Read the MCP servers Picky connects to, with secrets masked, or propose adding or changing one. A proposal is shown to the user in Picky for approval; Picky writes it, asks the user for credentials in its own field, and connects to check it. You cannot write mcp.json yourself.",
-    promptSnippet: "mcp_server_config: read MCP servers (secrets masked) or propose adding/changing one for the user to approve.",
+    promptSnippet: "manage_mcp_servers: read MCP servers (secrets masked) or propose adding/changing one for the user to approve.",
     promptGuidelines: [
-      "Use mcp_server_config when the user asks to connect, add, or change an MCP server. Do not edit mcp.json with other tools.",
+      "Use manage_mcp_servers when the user asks to connect, add, or change an MCP server. Do not edit mcp.json with other tools.",
       "Before proposing a new server, find the service's official MCP documentation and follow it; put its URL in source. Prefer the service's remote server with browser sign-in (an url without an Authorization header) when it offers one.",
       `Never write a credential into config or ask for it in chat. List it in secrets; Picky asks the user for it. A value shown as ${MCP_SECRET_MASK} keeps the stored secret, so leave it as it is when changing other fields.`,
       "For a change, call get first and propose the whole entry with only the requested parts changed, under the same name.",

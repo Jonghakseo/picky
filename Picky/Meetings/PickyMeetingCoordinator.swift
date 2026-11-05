@@ -255,7 +255,7 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
         guard capture.activeMeetingID != item.meetingId else { return }
         do {
             guard let result = try await Self.recoverable(folder: URL(fileURLWithPath: item.folder, isDirectory: true)) else {
-                try await store.reportCapture(item.meetingId, generation: item.generation, state: .failed, error: "Nothing could be recovered from this recording.")
+                try await store.reportCapture(item.meetingId, generation: item.generation, state: .failed, error: PickyMeetingFailureCopy.AppReason.nothingRecovered)
                 return
             }
             var interrupted = result
@@ -377,17 +377,18 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
         }
     }
 
-    /// What the Host shows when a step fails. Permission problems say where to turn the permission on.
+    /// The reason the Host keeps when a step fails. The app's screens show their own sentence for these
+    /// (`PickyMeetingFailureCopy`); the CLI prints them as is.
     nonisolated static func plainText(_ error: Error) -> String {
         switch error {
         case PickyMeetingCaptureError.screenRecordingDenied:
-            "Screen Recording is off for Picky. Turn it on in System Settings > Privacy & Security > Screen & System Audio Recording, then record again."
+            PickyMeetingFailureCopy.AppReason.screenRecordingDenied
         case PickyMeetingCaptureError.microphoneDenied:
-            "Microphone access is off for Picky. Turn it on in System Settings > Privacy & Security > Microphone, then record again."
+            PickyMeetingFailureCopy.AppReason.microphoneDenied
         case PickyMeetingTranscriptionError.speechPermissionDenied:
-            "Speech Recognition is off for Picky. Turn it on in System Settings > Privacy & Security > Speech Recognition, then transcribe again."
+            PickyMeetingFailureCopy.AppReason.speechPermissionDenied
         case PickyMeetingTranscriptionError.groqKeyMissing:
-            "No Groq API key is saved. Add one in Picky's settings, or transcribe with Apple instead."
+            PickyMeetingFailureCopy.AppReason.groqKeyMissing
         default:
             error.localizedDescription
         }

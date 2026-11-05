@@ -794,7 +794,7 @@ struct PickyHubMeetingActionRow: View {
                     .pickyHubSelectableText()
                 if action.evidenceMs != nil || action.quote != nil { evidence }
                 if let reason = action.reason, action.status == .open {
-                    Text(verbatim: reason)
+                    Text(verbatim: PickyMeetingFailureCopy.actionReason(reason).text)
                         .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
                         .foregroundColor(PickyHubTheme.Colors.warning)
                         .fixedSize(horizontal: false, vertical: true)

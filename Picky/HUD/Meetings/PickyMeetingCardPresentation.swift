@@ -81,10 +81,10 @@ enum PickyMeetingActionRowPolicy {
     }
 
     /// The line under the quote that explains an action that went back to open.
-    static func reason(_ row: PickyMeetingActionRow) -> PickyMeetingActionReason? {
+    static func reason(_ row: PickyMeetingActionRow) -> PickyMeetingCopy? {
         switch row.state {
-        case .failed(let reason): .verbatim(reason)
-        case .pickleDeleted: .copy(PickyMeetingCopy("meeting.action.reason.pickleDeleted"))
+        case .failed(let reason): PickyMeetingFailureCopy.actionReason(reason)
+        case .pickleDeleted: PickyMeetingCopy("meeting.action.reason.pickleDeleted")
         default: nil
         }
     }
@@ -129,18 +129,6 @@ enum PickyMeetingActionRowPolicy {
     /// "피클 · 환불 건 추리기", or just "피클 진행 중" when the Pickle's title is not known.
     private static func pickleCopy(_ key: String, _ name: String?) -> PickyMeetingCopy {
         if let name, !name.isEmpty { PickyMeetingCopy(key, .string(name)) } else { PickyMeetingCopy(key + ".unnamed") }
-    }
-}
-
-enum PickyMeetingActionReason: Equatable {
-    case copy(PickyMeetingCopy)
-    case verbatim(String)
-
-    var text: String {
-        switch self {
-        case .copy(let copy): copy.text
-        case .verbatim(let text): text
-        }
     }
 }
 

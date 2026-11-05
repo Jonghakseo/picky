@@ -321,16 +321,13 @@ enum PickyMeetingPresentationBuilder {
 
     // MARK: - Actions
 
-    /// The Host's reason when an action went back to `open` because its Pickle was deleted.
-    static let pickleDeletedReason = "The Pickle was deleted."
-
     static func actionRow(_ action: PickyMeetingAction, pickleTitle: (String) -> String?) -> PickyMeetingActionRow {
         let title = action.pickleSessionId.flatMap(pickleTitle)
         let state: PickyMeetingActionState
         switch action.status {
         case .open:
             if let reason = action.reason, !reason.isEmpty {
-                state = reason == pickleDeletedReason ? .pickleDeleted : .failed(reason: reason)
+                state = reason == PickyMeetingFailureCopy.pickleDeletedReason ? .pickleDeleted : .failed(reason: reason)
             } else {
                 state = .open
             }

@@ -50,7 +50,7 @@ import {
 } from "./meeting-policy.js";
 import { MeetingError } from "./meeting-error.js";
 import { longestDuration, toAction, toEvent, toMemo, toRun } from "./meeting-mappers.js";
-import { MeetingPlanner, meetingSource, type CalendarSyncResult, type MeetingMailbox } from "./meeting-planning.js";
+import { MeetingPlanner, meetingSource, type CalendarListing, type CalendarSyncResult, type MeetingMailbox } from "./meeting-planning.js";
 import type { MeetingCommand } from "./meeting-protocol.js";
 import { MEETING_WORKER_COMMAND_TYPES } from "./meeting-protocol.js";
 import { flagUnclearSegments, readableSegments, type UnclearTextContext } from "./meeting-transcript-quality.js";
@@ -108,6 +108,8 @@ export interface MeetingCommandResult {
   duplicate?: boolean;
   /** `syncMeetingCalendar`: what the sync did. */
   calendar?: CalendarSyncResult;
+  /** `listCalendarEvents`: the calendar's events in the range. */
+  calendarEvents?: CalendarListing;
 }
 
 /** How the Host starts a Pickle for meeting actions (`PickleCreator.create` in the real Host). */
@@ -151,7 +153,7 @@ const iso = (ms: number): string => new Date(ms).toISOString();
 const normalizeTitle = (title: string): string => title.replace(/\s+/g, " ").trim().toLowerCase();
 
 /** Every command but the handoff, the import, the calendar sync, and the briefing runs inside the line of changes (those do their slow work outside it). */
-type LineCommandType = Exclude<MeetingCommand["type"], "handOffMeetingActions" | "importMeeting" | "syncMeetingCalendar" | "writeMeetingBriefing">;
+type LineCommandType = Exclude<MeetingCommand["type"], "handOffMeetingActions" | "importMeeting" | "syncMeetingCalendar" | "listCalendarEvents" | "writeMeetingBriefing">;
 
 interface PendingSummary {
   token: number;
@@ -366,6 +368,7 @@ export class MeetingService {
     if (command.type === "importMeeting") return this.importFile(command, context);
     // The calendar and the briefing writer are the primary's: they are asked outside the line, and only their results come back through it.
     if (command.type === "syncMeetingCalendar") return this.syncCalendar();
+    if (command.type === "listCalendarEvents") return this.planner.listEvents(command).then((calendarEvents) => ({ calendarEvents }));
     if (command.type === "writeMeetingBriefing") return this.writeBriefing(command);
     return this.serialize(() => this.run(command, context));
   }

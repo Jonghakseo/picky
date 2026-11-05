@@ -113,12 +113,14 @@ struct PickyHubCalendarItemLine: View {
     let item: PickyCalendarItem
     /// A month cell is too narrow for the time and the title; the title wins.
     var showsTime = true
+    /// Month cells use a size smaller type and tighter spacing so the title still has room beside the time.
+    var compact = false
     let open: () -> Void
     @Environment(\.pickyAppFontScale) private var fontScale
 
     var body: some View {
         Button(action: open) {
-            HStack(spacing: DS.Spacing.space1) {
+            HStack(spacing: compact ? 3 : DS.Spacing.space1) {
                 PickyHubCalendarItemMark(item: item)
                 if showsTime, !item.allDay {
                     // The time is never cut or wrapped; the title gives way.
@@ -135,9 +137,9 @@ struct PickyHubCalendarItemLine: View {
                 Spacer(minLength: 0)
             }
             .opacity(item.response == .declined ? 0.5 : 1)
-            .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
-            .padding(.horizontal, DS.Spacing.space1)
-            .frame(minHeight: 20 * fontScale)
+            .pickyFont(size: compact ? PickyHubTheme.Typography.caption - 1.5 : PickyHubTheme.Typography.caption, weight: .regular)
+            .padding(.horizontal, compact ? 2 : DS.Spacing.space1)
+            .frame(minHeight: (compact ? 17 : 20) * fontScale)
             .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)

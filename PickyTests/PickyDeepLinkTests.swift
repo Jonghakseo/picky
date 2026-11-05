@@ -163,6 +163,21 @@ struct PickyDeepLinkTests {
         #expect(deliveredLinks == [PickyDeepLink(tab: .hub(.inbox), inboxItemID: "inbox item 1")])
     }
 
+    /// The copied meeting links open the meetings page on that meeting, and a `t` on its transcript at that time.
+    @Test func aCopiedMeetingLinkOpensThatMeetingAtItsMoment() throws {
+        let plain = try #require(PickyDeepLink.meetingURL(id: "m_ad81152165"))
+        #expect(plain.absoluteString == "picky://meeting/m_ad81152165")
+        #expect(PickyDeepLink(url: plain) == PickyDeepLink(tab: .hub(.meetings), meeting: PickyMeetingLinkTarget(meetingID: "m_ad81152165")))
+
+        let moment = try #require(PickyDeepLink.meetingURL(id: "m_ad81152165", atMs: 3_754_000))
+        #expect(moment.absoluteString == "picky://meeting/m_ad81152165?t=1:02:34")
+        #expect(PickyDeepLink(url: moment)?.meeting == PickyMeetingLinkTarget(meetingID: "m_ad81152165", atMs: 3_754_000))
+
+        // A `t` the Host would not read is dropped; the link still opens the meeting.
+        #expect(PickyDeepLink(url: URL(string: "picky://meeting/m_1?t=12:75")!)?.meeting == PickyMeetingLinkTarget(meetingID: "m_1"))
+        #expect(PickyDeepLink(url: URL(string: "picky://meeting")!) == PickyDeepLink(tab: .hub(.meetings)))
+    }
+
     @MainActor @Test func dispatcherReportsSchemeMatchEvenForUnknownPathsAndOnlyFiresHandlerOnSuccess() {
         var deliveredLinks: [PickyDeepLink] = []
         PickyDeepLinkDispatcher.shared.configure { deliveredLinks.append($0) }

@@ -569,6 +569,8 @@ describe("OnePicklePerAction", () => {
     expect(pickles.created[0]!.instructions).toContain("create a Gmail draft only");
     expect(pickles.created[0]!.instructions).toContain("Never send it");
     expect(pickles.created[1]!.instructions).not.toContain("Gmail draft");
+    // The Pickle can read the rest of the meeting through the same link the app copies.
+    expect(pickles.created[0]!.instructions).toContain(`picky meeting-show picky://meeting/${meeting.id}`);
 
     const group = await call("handOffMeetingActions", { meetingId: meeting.id, numbers: [3], mode: "group" });
     expect(group.pickles).toEqual([{ numbers: [3], sessionId: "session-3" }]);
@@ -849,6 +851,14 @@ describe("listing and reading", () => {
     expect((await call("listMeetings", { imported: true })).meetings!.map((meeting) => meeting.id)).toEqual([newer.id, older.id]);
     expect((await call("listMeetings", { since: "2026-11-03T00:00:00.000Z", imported: true })).meetings!.map((meeting) => meeting.id)).toEqual([newer.id]);
     expect((await detail("latest")).id).toBe(recording.id);
+  });
+
+  it("takes the picky://meeting link the app copies wherever a command names a meeting", async () => {
+    const meeting = await readyMeeting();
+    expect((await detail(`picky://meeting/${meeting.id}`)).id).toBe(meeting.id);
+    const range = await call("getMeetingTranscript", { meetingId: `picky://meeting/${meeting.id}?t=00:05`, fromMs: 5_500, toMs: 20_000 });
+    expect(range.segments!.map((segment) => segment.text)).toEqual(["네, 그럼 계약서는 제가 정리할게요"]);
+    expect(await code(call("getMeeting", { meetingId: "picky://meeting/m_missing" }))).toBe("meetingNotFound");
   });
 
   it("returns the segments of a time range", async () => {

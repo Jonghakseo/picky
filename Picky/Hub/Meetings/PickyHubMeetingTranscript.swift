@@ -13,9 +13,10 @@
 import Combine
 import SwiftUI
 
-/// Where a search result sends the transcript: which run, which line, and the words to mark.
+/// Where a search result or a `picky://meeting/<id>?t=` link sends the transcript: which run (nil: the one shown), which line,
+/// and the words to mark.
 struct PickyHubMeetingTranscriptFocus: Equatable {
-    let runID: String
+    let runID: String?
     let startMs: Int
     let query: String
 }
@@ -32,6 +33,8 @@ struct PickyHubMeetingTranscriptView: View {
     let load: (String?) async throws -> [PickyMeetingSegment]
     let onRetranscribe: (String) -> Void
     let onUseTranscript: (String) -> Void
+    /// Copies the `picky://meeting/<id>?t=` link to the moment a line starts.
+    var onCopyLink: (Int) -> Void = { _ in }
 
     private enum LoadState: Equatable {
         case loading
@@ -219,7 +222,8 @@ struct PickyHubMeetingTranscriptView: View {
                             isCompact: isCompact,
                             clock: PickyHubMeetingsPresentation.clock(milliseconds: segment.startMs, inMeetingOf: longest),
                             clockSample: clockSample,
-                            onSeek: canSeek ? { player.seek(toMs: segment.startMs); player.play() } : nil
+                            onSeek: canSeek ? { player.seek(toMs: segment.startMs); player.play() } : nil,
+                            onCopyLink: { onCopyLink(segment.startMs) }
                         )
                         .id(index)
                     }
@@ -342,10 +346,10 @@ struct PickyHubMeetingTranscriptView: View {
 
     private func applyFocus(_ newFocus: PickyHubMeetingTranscriptFocus?) {
         guard let newFocus else { return }
-        if runs.contains(where: { $0.id == newFocus.runID }) { pickedRunID = newFocus.runID }
+        if let runID = newFocus.runID, runs.contains(where: { $0.id == runID }) { pickedRunID = runID }
         query = newFocus.query
         pendingFocusStart = newFocus.startMs
-        if case .loaded(let segments) = loadState, loadedRunID == newFocus.runID { resolveScrollTarget(in: segments) }
+        if case .loaded(let segments) = loadState, loadedRunID == (newFocus.runID ?? shownRun?.id) { resolveScrollTarget(in: segments) }
         focus = nil
     }
 
@@ -370,6 +374,9 @@ private struct PickyHubMeetingSegmentRow: View {
     let clockSample: String
     /// Plays from this line. Nil when there is no audio to play, so the time is only a label.
     let onSeek: (() -> Void)?
+    let onCopyLink: () -> Void
+    @State private var isHovering = false
+    @State private var didCopyLink = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -395,6 +402,7 @@ private struct PickyHubMeetingSegmentRow: View {
                         .accessibilityLabel(Text(l10n: "hub.meetings.transcript.suspect"))
                 }
                 Spacer(minLength: 0)
+                copyLinkButton
             }
             ForEach(tags) { action in
                 HStack(spacing: 4) {
@@ -409,6 +417,29 @@ private struct PickyHubMeetingSegmentRow: View {
         .padding(.vertical, 7)
         .padding(.horizontal, 6)
         .background(RoundedRectangle(cornerRadius: 6).fill(isEmphasized || !tags.isEmpty ? PickyHubTheme.Colors.actionTint : Color.clear))
+        .onHover { isHovering = $0 }
+    }
+
+    /// Shown while the pointer is on the line (and briefly after a copy). It keeps its room when hidden, so lines do not rewrap on hover.
+    private var copyLinkButton: some View {
+        Button {
+            onCopyLink()
+            didCopyLink = true
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1.5))
+                didCopyLink = false
+            }
+        } label: {
+            Image(systemName: didCopyLink ? "checkmark" : "link")
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                .frame(width: 18, height: 18)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .opacity(isHovering || didCopyLink ? 1 : 0)
+        .help(L10n.t("hub.meetings.transcript.copyLink"))
+        .accessibilityLabel(Text(l10n: "hub.meetings.transcript.copyLink"))
     }
 
     /// The time never wraps: a hidden copy of the widest time sets the column, so "1:03:58" has the room "03:58" had.

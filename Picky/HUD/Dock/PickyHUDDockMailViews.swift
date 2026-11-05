@@ -236,9 +236,11 @@ struct PickyHUDDockMailRow: View {
             .allowsHitTesting(layout.showsLabels && showsButtons)
         }
         .frame(height: metrics.rowHeight(fontScale: fontScale))
+        // The tint is drawn above `openBody`; a filled shape takes clicks, so it must let them through to the row's button.
         .background(
             RoundedRectangle(cornerRadius: metrics.rowCornerRadius, style: .continuous)
                 .fill(DS.Colors.accent.opacity(layout.showsLabels ? 0.10 : 0))
+                .allowsHitTesting(false)
         )
         .background(openBody)
         .contentShape(Rectangle())

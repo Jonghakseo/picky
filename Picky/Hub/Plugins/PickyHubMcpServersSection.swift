@@ -32,7 +32,7 @@ struct PickyHubMcpServersSection: View {
 
             if model.isLoading, !model.hasLoaded {
                 PickyHubLoadingRow(message: "hub.mcp.loading")
-            } else if model.hasLoaded, visibleServers.isEmpty, model.loadError == nil {
+            } else if model.hasLoaded, visibleServers.isEmpty, model.proposals.isEmpty, model.loadError == nil {
                 PickyHubEmptyState(
                     systemImage: "server.rack",
                     title: "hub.mcp.empty.title",
@@ -42,6 +42,13 @@ struct PickyHubMcpServersSection: View {
                     action: presentAddDialog
                 )
             } else {
+                ForEach(model.proposals) { proposal in
+                    PickyHubMcpProposalRow(
+                        proposal: proposal,
+                        onDismiss: { Task { await model.dismiss(proposal) } },
+                        onReview: { presentReview(of: proposal) }
+                    )
+                }
                 ForEach(visibleServers) { server in
                     PickyHubMcpServerRow(
                         server: server,
@@ -52,9 +59,14 @@ struct PickyHubMcpServersSection: View {
                         onSignIn: { Task { await model.signIn(server) } },
                         onSignOut: { Task { await model.signOut(server) } },
                         onShowTools: { presentTools(for: server) },
+                        onEdit: server.configJson == nil ? nil : { presentEditor(for: server) },
                         onRemove: { presentRemovalConfirmation(for: server) }
                     )
                 }
+            }
+
+            if model.waitingSince != nil {
+                PickyHubLoadingRow(message: "hub.mcp.flow.waiting.list")
             }
 
             if let feedback = model.feedback {
@@ -110,6 +122,18 @@ struct PickyHubMcpServersSection: View {
         }
     }
 
+    private func presentReview(of proposal: PickyMcpServerProposal) {
+        modalHost.present(width: 560, accessibilityLabel: L10n.t("hub.mcp.add.title")) {
+            PickyHubMcpProposalDialog(model: model, proposal: proposal, onClose: { modalHost.dismiss() })
+        }
+    }
+
+    private func presentEditor(for server: PickyMcpServer) {
+        modalHost.present(width: 560, accessibilityLabel: L10n.t("hub.mcp.edit.title", server.name)) {
+            PickyHubMcpEditServerDialog(model: model, server: server, onClose: { modalHost.dismiss() })
+        }
+    }
+
     private func presentTools(for server: PickyMcpServer) {
         modalHost.present(width: 480, accessibilityLabel: L10n.t("hub.mcp.tools.title", server.name)) {
             PickyHubMcpToolsDialog(server: server, onClose: { modalHost.dismiss() })
@@ -154,6 +178,8 @@ private struct PickyHubMcpServerRow: View {
     let onSignIn: () -> Void
     let onSignOut: () -> Void
     let onShowTools: () -> Void
+    /// nil from a daemon that does not list the entry's settings.
+    let onEdit: (() -> Void)?
     let onRemove: () -> Void
 
     var body: some View {
@@ -212,6 +238,7 @@ private struct PickyHubMcpServerRow: View {
                 Text("hub.mcp.scope.label")
                     .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                    .fixedSize()
                 PickyHubMenuPicker(
                     title: L10n.t("hub.mcp.scope.label"),
                     selection: Binding(get: { server.pickyScope }, set: onScope),
@@ -230,6 +257,10 @@ private struct PickyHubMcpServerRow: View {
             if server.usesOAuth, server.state == .connected {
                 PickyHubButton(title: "hub.mcp.signOut", role: .secondary, isEnabled: !isBusy, action: onSignOut)
             }
+            if let onEdit {
+                PickyHubButton(title: "hub.mcp.edit", role: .secondary, isEnabled: !isBusy, action: onEdit)
+                    .accessibilityLabel(Text(L10n.t("hub.mcp.edit.accessibility", server.name)))
+            }
             PickyHubButton(title: "hub.plugins.card.remove", role: .danger, isEnabled: !isBusy, action: onRemove)
                 .accessibilityLabel(Text(L10n.t("hub.mcp.remove.accessibility", server.name)))
         }
@@ -237,7 +268,7 @@ private struct PickyHubMcpServerRow: View {
 }
 
 /// Connection state with an icon, so the state never relies on color alone.
-private struct PickyHubMcpStateLabel: View {
+struct PickyHubMcpStateLabel: View {
     let state: PickyMcpServer.State
     let toolCount: Int
 
@@ -254,7 +285,9 @@ private struct PickyHubMcpStateLabel: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var label: String {
+    private var label: String { Self.text(state: state, toolCount: toolCount) }
+
+    static func text(state: PickyMcpServer.State, toolCount: Int) -> String {
         switch state {
         case .connected: L10n.t("hub.mcp.state.connected", Int64(toolCount))
         case .connecting: L10n.t("hub.mcp.state.connecting")
@@ -282,103 +315,6 @@ private struct PickyHubMcpStateLabel: View {
         case .needsAuth: PickyHubTheme.Colors.warning
         case .failed: DS.Colors.destructiveText
         case .connecting, .disconnected, .closed, .disabled: PickyHubTheme.Colors.textTertiary
-        }
-    }
-}
-
-struct PickyHubMcpAddServerDialog: View {
-    @ObservedObject var model: PickyHubMcpServersViewModel
-    let onClose: () -> Void
-    @State private var name = ""
-    @State private var json = ""
-    @State private var scope: PickyMcpScope = .all
-    @State private var error: String?
-    @State private var isAdding = false
-    @FocusState private var isNameFocused: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
-            PickyHubModalHeader(title: L10n.t("hub.mcp.add.title"), onClose: onClose)
-
-            field(title: "hub.mcp.add.name", hint: "hub.mcp.add.name.hint") {
-                TextField("", text: $name, prompt: Text(verbatim: "sentry"))
-                    .textFieldStyle(.plain)
-                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular, design: .monospaced)
-                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                    .focused($isNameFocused)
-                    .accessibilityLabel(Text("hub.mcp.add.name"))
-                    .pickyHubInputChrome(isFocused: isNameFocused)
-            }
-
-            field(title: "hub.mcp.add.config", hint: "hub.mcp.add.config.hint") {
-                TextEditor(text: $json)
-                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular, design: .monospaced)
-                    .scrollContentBackground(.hidden)
-                    .padding(PickyHubTheme.Spacing.related)
-                    .frame(minHeight: 150, maxHeight: 240)
-                    .pickyHubCard(radius: PickyHubTheme.Radius.control, fill: PickyHubTheme.Colors.canvas)
-                    .accessibilityLabel(Text("hub.mcp.add.config"))
-            }
-
-            HStack(spacing: PickyHubTheme.Spacing.related) {
-                Text("hub.mcp.scope.label")
-                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
-                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                PickyHubMenuPicker(title: L10n.t("hub.mcp.scope.label"), selection: $scope, options: PickyMcpScope.menuOptions)
-                    .fixedSize()
-            }
-
-            if let error {
-                PickyHubInlineStatus(tone: .error, message: error)
-            }
-
-            HStack(spacing: PickyHubTheme.Spacing.related) {
-                Spacer(minLength: 0)
-                PickyHubButton(title: "common.cancel", role: .secondary, isEnabled: !isAdding, action: onClose)
-                PickyHubButton(title: "hub.mcp.add.confirm", role: .primary, isBusy: isAdding, action: submit)
-            }
-        }
-        .padding(PickyHubTheme.Spacing.cardInset)
-    }
-
-    private func field<Content: View>(title: LocalizedStringKey, hint: LocalizedStringKey, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-            Text(title)
-                .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
-                .foregroundColor(PickyHubTheme.Colors.textPrimary)
-            content()
-            Text(hint)
-                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
-                .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private func submit() {
-        switch PickyMcpServerDraft.parse(name: name, json: json) {
-        case .failure(let parseError):
-            error = message(for: parseError)
-        case .success(let drafts):
-            error = nil
-            isAdding = true
-            Task {
-                let failure = await model.add(drafts, scope: scope)
-                isAdding = false
-                if let failure {
-                    error = failure
-                } else {
-                    onClose()
-                }
-            }
-        }
-    }
-
-    private func message(for error: PickyMcpServerDraft.ParseError) -> String {
-        switch error {
-        case .empty: L10n.t("hub.mcp.add.error.empty")
-        case .invalidJSON: L10n.t("hub.mcp.add.error.json")
-        case .missingName: L10n.t("hub.mcp.add.error.name")
-        case .noServerConfig: L10n.t("hub.mcp.add.error.noServer")
         }
     }
 }

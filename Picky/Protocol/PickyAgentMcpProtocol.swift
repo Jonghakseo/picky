@@ -45,8 +45,50 @@ struct PickyMcpServer: Decodable, Equatable, Identifiable {
     let tools: [String]
     let error: String?
     let usesOAuth: Bool
+    /// The entry as JSON text, secret-looking `env`/`headers` values masked. Older daemons omit it.
+    var configJson: String? = nil
 
     var id: String { name }
+}
+
+/// A server change the main agent proposed. Nothing is written until the user applies it.
+nonisolated struct PickyMcpServerProposal: Decodable, Equatable, Identifiable {
+    enum Kind: String, Decodable, Equatable {
+        case add
+        case update
+
+        init(from decoder: Decoder) throws {
+            self = Kind(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .add
+        }
+    }
+
+    struct Secret: Decodable, Equatable, Hashable {
+        /// `env.NAME` or `headers.NAME`.
+        let path: String
+        let hint: String?
+        let template: String?
+
+        /// The variable or header name, without its section.
+        var key: String { path.split(separator: ".", maxSplits: 1).last.map(String.init) ?? path }
+    }
+
+    let id: String
+    let name: String
+    let kind: Kind
+    /// The entry as it will be written, secrets masked.
+    let configJson: String
+    let secrets: [Secret]
+    let summary: String
+    let source: String?
+    /// What it replaces: the current entry, or the earlier proposal for the name. Masked.
+    let previousConfigJson: String?
+    let createdAt: Date
+    /// Why the last apply failed.
+    let error: String?
+}
+
+nonisolated struct PickyMcpServerProposalsChangedEvent: Decodable, Equatable {
+    let proposals: [PickyMcpServerProposal]
 }
 
 nonisolated struct PickyMcpServerListEvent: Decodable, Equatable {
@@ -56,6 +98,8 @@ nonisolated struct PickyMcpServerListEvent: Decodable, Equatable {
     let servers: [PickyMcpServer]
     let configErrors: [String]
     let errorMessage: String?
+    /// Open proposals, from the primary daemon. Older daemons omit it.
+    var proposals: [PickyMcpServerProposal]? = nil
 }
 
 enum PickyMcpServerOperation: String, Decodable, Equatable {
@@ -64,6 +108,8 @@ enum PickyMcpServerOperation: String, Decodable, Equatable {
     case remove
     case signIn
     case signOut
+    case applyProposal
+    case dismissProposal
 }
 
 enum PickyMcpServerErrorCode: String, Decodable, Equatable {
@@ -80,6 +126,21 @@ nonisolated struct PickyMcpServerOperationCompletedEvent: Decodable, Equatable {
     /// Raw string so a newer daemon's unknown code decodes as a generic failure.
     let errorCode: String?
     let errorMessage: String?
+    /// `applyProposal`: the server's state after connecting, and its tool count.
+    var state: PickyMcpServer.State? = nil
+    var toolCount: Int? = nil
 
     var code: PickyMcpServerErrorCode? { errorCode.flatMap(PickyMcpServerErrorCode.init(rawValue:)) }
+}
+
+nonisolated extension PickyEvent {
+    static func decodeMcpServerEvent(type: String, decoder: Decoder) throws -> PickyEvent? {
+        switch type {
+        case "mcpServerList": .mcpServerList(try PickyMcpServerListEvent(from: decoder))
+        case "mcpServersChanged": .mcpServersChanged
+        case "mcpServerProposalsChanged": .mcpServerProposalsChanged(try PickyMcpServerProposalsChangedEvent(from: decoder).proposals)
+        case "mcpServerOperationCompleted": .mcpServerOperationCompleted(try PickyMcpServerOperationCompletedEvent(from: decoder))
+        default: nil
+        }
+    }
 }

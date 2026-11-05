@@ -1,0 +1,31 @@
+{
+  "id": "event-mcp-proposals-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-05T00:00:01.000Z",
+  "type": "mcpServerProposalsChanged",
+  "proposals": [
+    {
+      "id": "3f1c2a9e-5b7d-4c1e-9a0b-1f2e3d4c5b6a",
+      "name": "github",
+      "kind": "add",
+      "configJson": "{\n  \"command\": \"docker\",\n  \"args\": [\"run\", \"-i\", \"--rm\", \"-e\", \"GITHUB_PERSONAL_ACCESS_TOKEN\", \"ghcr.io/github/github-mcp-server\"],\n  \"env\": {\n    \"GITHUB_PERSONAL_ACCESS_TOKEN\": \"••••••••\"\n  }\n}",
+      "secrets": [
+        { "path": "env.GITHUB_PERSONAL_ACCESS_TOKEN", "hint": "github.com/settings/tokens에서 만들어요." }
+      ],
+      "summary": "GitHub 공식 MCP 서버를 Docker로 실행해요.",
+      "source": "https://github.com/github/github-mcp-server",
+      "createdAt": "2026-11-05T00:00:00.000Z"
+    },
+    {
+      "id": "7a2b3c4d-1111-4e5f-8a9b-0c1d2e3f4a5b",
+      "name": "sentry",
+      "kind": "update",
+      "configJson": "{\n  \"url\": \"https://mcp.sentry.dev/mcp/creatrip\"\n}",
+      "secrets": [],
+      "summary": "조직 주소로 바꿔요.",
+      "previousConfigJson": "{\n  \"url\": \"https://mcp.sentry.dev/mcp\"\n}",
+      "createdAt": "2026-11-05T00:00:00.500Z",
+      "error": "connect ECONNREFUSED"
+    }
+  ]
+}

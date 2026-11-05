@@ -1,0 +1,8 @@
+{
+  "id": "cmd-mcp-update-config-001",
+  "protocolVersion": "2026-08-25",
+  "type": "updateMcpServer",
+  "name": "github",
+  "pickyScope": "main",
+  "configJson": "{\"command\":\"docker\",\"args\":[\"run\",\"-i\",\"--rm\",\"ghcr.io/github/github-mcp-server\"],\"env\":{\"GITHUB_PERSONAL_ACCESS_TOKEN\":\"••••••••\"}}"
+}

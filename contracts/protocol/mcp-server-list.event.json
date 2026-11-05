@@ -18,7 +18,8 @@
         "read_file",
         "list_directory"
       ],
-      "usesOAuth": false
+      "usesOAuth": false,
+      "configJson": "{\n  \"command\": \"npx\",\n  \"args\": [\"-y\", \"@modelcontextprotocol/server-filesystem\", \".\"]\n}"
     },
     {
       "name": "sentry",

@@ -133,6 +133,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
     /// `addMcpServer`: one `mcpServers` entry as JSON text; agentd validates it with Pi's rules.
     var configJson: String?
     var pickyScope: PickyMcpScope?
+    var secrets: [String: String]? // `applyMcpServerProposal`: each secret path (`env.NAME`) and the typed value; set after init. The proposal travels in `proposalId`.
     /// CLI caller identity forwarded to the owning daemon for `validateCliCaller`
     /// and for a `--self` rename. The app never derives identity from it.
     var callerContext: PickyCliCallerContext?
@@ -416,7 +417,7 @@ enum PickyCommandType: String, Codable, Equatable {
     case updateMcpServer
     case removeMcpServer
     case signInMcpServer
-    case signOutMcpServer, listConnectors, connectConnector, cancelConnectorSignIn, disconnectConnector, updateConnectorSettings // connectors: `connectConnector` answers when the browser sign-in ends (5 minutes at most)
+    case signOutMcpServer, applyMcpServerProposal, dismissMcpServerProposal, listConnectors, connectConnector, cancelConnectorSignIn, disconnectConnector, updateConnectorSettings // connectors: `connectConnector` answers when the browser sign-in ends (5 minutes at most)
     case listPluginResources
     case setPluginResourceEnabled
     case getHubStatistics, resetHubStatistics, configureHubStatistics, getUsageLimits, listMemories, saveMemory, deleteMemory, getMemoryDreaming, setMemoryDreamingEnabled, runMemoryDreaming, cancelMemoryDreaming, applyMemoryDreamingProposal, discardMemoryDreamingProposal, undoMemoryDreaming
@@ -492,7 +493,7 @@ nonisolated enum PickyEvent: Equatable {
     case packageConflicts(PickyPackageConflictsEvent)
     case packageOperationProgress(PickyPackageOperationProgressEvent)
     case packageOperationCompleted(PickyPackageOperationCompletedEvent)
-    case mcpServerList(PickyMcpServerListEvent), mcpServersChanged, connectorList(PickyConnectorListEvent), connectorAuthUrlRequested(PickyConnectorAuthUrlRequestedEvent), connectorOperationCompleted(PickyConnectorOperationCompletedEvent), connectorsChanged(connectorId: PickyConnectorID?)
+    case mcpServerList(PickyMcpServerListEvent), mcpServersChanged, mcpServerProposalsChanged([PickyMcpServerProposal]), connectorList(PickyConnectorListEvent), connectorAuthUrlRequested(PickyConnectorAuthUrlRequestedEvent), connectorOperationCompleted(PickyConnectorOperationCompletedEvent), connectorsChanged(connectorId: PickyConnectorID?)
     case mcpServerOperationCompleted(PickyMcpServerOperationCompletedEvent), memoryList(PickyMemoryListEvent), memoryOperationCompleted(PickyMemoryOperationCompletedEvent), memoryDreamingState(PickyMemoryDreamingStateEvent)
     case pluginResourceList(PickyPluginResourceListEvent)
     case pluginResourceOperationCompleted(PickyPluginResourceOperationCompletedEvent)
@@ -674,9 +675,7 @@ nonisolated enum PickyEvent: Equatable {
             return .packageOperationProgress(try PickyPackageOperationProgressEvent(from: decoder))
         case "packageOperationCompleted":
             return .packageOperationCompleted(try PickyPackageOperationCompletedEvent(from: decoder))
-        case "mcpServerList": return .mcpServerList(try PickyMcpServerListEvent(from: decoder))
-        case "mcpServersChanged": return .mcpServersChanged
-        case "mcpServerOperationCompleted": return .mcpServerOperationCompleted(try PickyMcpServerOperationCompletedEvent(from: decoder))
+        case "mcpServerList", "mcpServersChanged", "mcpServerProposalsChanged", "mcpServerOperationCompleted": return try Self.decodeMcpServerEvent(type: type, decoder: decoder)
         case "memoryList", "memoryOperationCompleted", "memoryDreamingState": return try Self.decodeMemoryEvent(type: type, decoder: decoder)
         case "connectorList", "connectorAuthUrlRequested", "connectorOperationCompleted", "connectorsChanged": return try Self.decodeConnectorEvent(type: type, decoder: decoder)
         case "pluginResourceList":

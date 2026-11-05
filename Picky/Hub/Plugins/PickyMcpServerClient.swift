@@ -22,6 +22,15 @@ enum PickyMcpServerClient {
         let configPath: String?
         let servers: [PickyMcpServer]
         let configErrors: [String]
+        /// nil from a daemon that does not keep proposals.
+        var proposals: [PickyMcpServerProposal]? = nil
+    }
+
+    /// What applying a proposal left: the server's state after Picky connected to it.
+    struct Applied: Equatable, Sendable {
+        let name: String
+        let state: PickyMcpServer.State
+        let toolCount: Int
     }
 
     /// `pi mcp list` connects to every enabled server, so allow for slow stdio startups.
@@ -29,7 +38,7 @@ enum PickyMcpServerClient {
         await request(PickyCommandEnvelope(type: .listMcpServers), client: client, timeoutNanoseconds: timeoutNanoseconds) { event, commandID in
             guard case .mcpServerList(let result) = event, result.commandId == commandID else { return nil }
             guard result.ok else { throw Failure.failed(result.errorMessage ?? "MCP server list failed.") }
-            return Listing(configPath: result.configPath, servers: result.servers, configErrors: result.configErrors)
+            return Listing(configPath: result.configPath, servers: result.servers, configErrors: result.configErrors, proposals: result.proposals)
         }
     }
 
@@ -39,6 +48,28 @@ enum PickyMcpServerClient {
 
     static func update(name: String, enabled: Bool? = nil, scope: PickyMcpScope? = nil, client: any PickyAgentClient) async -> Result<Void, Failure> {
         await perform(PickyCommandEnvelope(type: .updateMcpServer, enabled: enabled, name: name, pickyScope: scope), client: client)
+    }
+
+    /// Replaces the server's whole entry. A masked value keeps what the file has.
+    static func replaceConfig(name: String, configJson: String, scope: PickyMcpScope, client: any PickyAgentClient) async -> Result<Void, Failure> {
+        await perform(PickyCommandEnvelope(type: .updateMcpServer, name: name, configJson: configJson, pickyScope: scope), client: client)
+    }
+
+    /// Writes the proposal with the typed secrets and connects to it; agentd puts the old entry back when that fails.
+    static func applyProposal(id: String, secrets: [String: String], scope: PickyMcpScope, client: any PickyAgentClient) async -> Result<Applied, Failure> {
+        var command = PickyCommandEnvelope(type: .applyMcpServerProposal, pickyScope: scope, proposalId: id)
+        command.secrets = secrets
+        return await request(command, client: client, timeoutNanoseconds: 150_000_000_000) { event, commandID in
+            guard case .mcpServerOperationCompleted(let result) = event, result.requestId == commandID else { return nil }
+            guard result.ok else {
+                throw Failure.rejected(code: result.code, detail: result.errorMessage ?? "MCP server operation failed.")
+            }
+            return Applied(name: result.name, state: result.state ?? .connected, toolCount: result.toolCount ?? 0)
+        }
+    }
+
+    static func dismissProposal(id: String, client: any PickyAgentClient) async -> Result<Void, Failure> {
+        await perform(PickyCommandEnvelope(type: .dismissMcpServerProposal, proposalId: id), client: client)
     }
 
     static func remove(name: String, client: any PickyAgentClient) async -> Result<Void, Failure> {

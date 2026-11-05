@@ -44,6 +44,8 @@ export interface MeetingRecord {
   briefingItemId?: string;
   /** While recording: promises the live transcript suggests, newest last. Absent when there are none. */
   liveCandidates?: LiveCandidate[];
+  /** What the user told about the meeting for its transcript and notes. */
+  context?: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -72,6 +74,7 @@ export type MeetingPatch = Partial<{
   autoRecord: boolean;
   briefingItemId: string | null;
   liveCandidates: LiveCandidate[];
+  context: string | null;
   updatedAt: number;
 }>;
 
@@ -98,6 +101,7 @@ const PATCH_COLUMNS: Record<keyof MeetingPatch, { column: string; kind: "text" |
   autoRecord: { column: "auto_record", kind: "boolean" },
   briefingItemId: { column: "briefing_item_id", kind: "text" },
   liveCandidates: { column: "live_candidates", kind: "json" },
+  context: { column: "context", kind: "text" },
   updatedAt: { column: "updated_at", kind: "number" },
 };
 
@@ -241,6 +245,8 @@ function meetingFromRow(row: SqlRow): MeetingRecord {
   if (briefingItemId !== undefined) record.briefingItemId = briefingItemId;
   const liveCandidates = JSON.parse(optionalText(row, "live_candidates") ?? "[]") as LiveCandidate[];
   if (liveCandidates.length > 0) record.liveCandidates = liveCandidates;
+  const context = optionalText(row, "context");
+  if (context !== undefined) record.context = context;
   return record;
 }
 

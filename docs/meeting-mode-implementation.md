@@ -136,3 +136,13 @@ Host 쪽은 `agentd/src/host/meeting-planning.ts`(`MeetingPlanner`)가 맡는다
 - 설정: `meeting_settings`에 `calendar_sync`, `briefings`, `briefing_lead_minutes`, `detect_calls`, `live_candidates`(마이그레이션 11, 기본값은 계약과 같다). `detectCalls`는 앱이 쓰므로 Host는 값만 가진다.
 - CLI: `meeting-sync`, `meeting-calendar [--from] [--to]`(2026-11-05, Hub 캘린더와 같은 `listCalendarEvents`), `meeting-brief <id> [--at]`(CLI의 60초 안에 끝나지 않을 수 있는 느린 호출이다), `meeting-auto-record <id> on|off`, `meeting-settings --calendar-sync/--briefings/--brief-lead 10m/--detect-calls/--live-candidates`. 메인 에이전트 규칙(`picky-runtime-contract.ts`)에 같은 내용을 더했다.
 - 계약 변경(모두 추가형): `meetingCommandResult.calendar`(`syncMeetingCalendar`의 결과: `state`, `created`, `updated`, `cancelled`). `meeting.ts`와 나머지 `meeting-protocol.ts`는 바꾸지 않았다. 새 픽스처는 `contracts/meetings/`에 있다.
+
+## 8. 회의 맥락과 도크의 끝내기 (2026-11-05)
+
+사용자 요청: 회의록을 만들 때 사용자 메모리 같은 참고할 것을 쓰고, 필요하면 사용자가 맥락을 더해 다시 받아쓰거나 다시 정리할 수 있게 한다. 도크의 "끝내기"는 잘못 누르기 쉬우니 뺀다.
+
+- 회의 맥락(`setMeetingContext {meetingId, text}`, 빈 글은 지움): 사람과 역할, 제품·회사 이름, 회의 목적처럼 받아쓰기와 정리가 알아야 할 것을 사용자가 적는다. `meetings.context`(마이그레이션 13)에 두고 `MeetingDetail.context`로 보낸다. 저장만 하고 아무것도 다시 돌리지 않는다. 다음 받아쓰기(`retranscribeMeeting`)와 다음 정리(`summarizeMeeting`)부터 쓴다. 예정 회의에도 미리 적을 수 있다.
+- 받아쓰기: 쉼표, 줄바꿈, 세미콜론으로 나눈 40자 이하 조각(최대 30개, `domain/meeting-context.ts`의 `contextTerms`)이 참석자 이름 뒤에 어휘(`vocabulary`, 최대 60)로 붙는다. 어휘는 엔진이 기대할 말 목록이라 긴 문장은 넣지 않는다. 같은 어휘가 "알아듣기 어려운 줄" 판정에도 쓰인다(프롬프트를 되풀이한 줄 찾기).
+- 정리: 요약 요청에 `context`가 실린다. primary는 참석자, 제목, 맥락 조각을 통째 낱말로 포함한 기억(Memory Layer)을 최대 6개 찾아 함께 준다(브리핑과 같은 규칙). 프롬프트는 둘 다 배경으로만 쓰게 한다: 이해와 이름·용어 표기에는 쓰고, 녹취나 메모가 뒷받침하지 않는 사실은 정리에 넣지 않는다. 기억은 받아쓰기 어휘에는 넣지 않았다(Host는 기억을 읽지 않고, 받아쓰기 전에 primary를 기다리지 않게 하려는 것).
+- 화면: 회의 상세 "정리" 탭의 "맥락" 칸(추가, 수정). 정리가 끝난 회의는 "이 맥락으로 다시 정리"와 "다시 받아쓰기"(설정의 받아쓰기 엔진, 오디오가 있을 때)를 함께 보인다. CLI는 `picky meeting-context <id> [text] [--clear]`이고 메인 에이전트 규칙에도 더했다.
+- 도크: 기록 중, 일시 정지, 받아쓰기 멈춤, 소리 없음 단계의 회의 행에는 버튼이 없다. 행을 누르면 회의 카드가 열리고 거기서 끝낸다. "열기"와 "끝내기"는 우클릭 메뉴와 VoiceOver 동작에 남는다.

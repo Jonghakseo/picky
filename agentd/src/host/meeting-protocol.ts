@@ -100,6 +100,11 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
   CommandBaseSchema.extend({ type: z.literal("retranscribeMeeting"), meetingId: MeetingIdSchema, transcriber: MeetingTranscriberSchema }),
   CommandBaseSchema.extend({ type: z.literal("useMeetingTranscript"), meetingId: MeetingIdSchema, runId: z.string().min(1) }),
   /** A memo on the meeting. `atMs` defaults to the elapsed time while it records, nothing after. */
+  /**
+   * What the user tells about the meeting for its transcript and notes: who is who, products and names, what it was for. Empty text clears
+   * it. It takes effect at the next transcription (`retranscribeMeeting`) and the next summary (`summarizeMeeting`); nothing runs by itself.
+   */
+  CommandBaseSchema.extend({ type: z.literal("setMeetingContext"), meetingId: MeetingIdSchema, text: z.string().max(4000) }),
   CommandBaseSchema.extend({ type: z.literal("addMeetingMemo"), meetingId: MeetingIdSchema, text: z.string().min(1).max(4000), atMs: z.number().int().nonnegative().optional() }),
   CommandBaseSchema.extend({ type: z.literal("removeMeetingMemo"), meetingId: MeetingIdSchema, memoId: z.string().min(1) }),
   /**

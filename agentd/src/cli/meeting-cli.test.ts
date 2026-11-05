@@ -5,6 +5,7 @@ import {
   buildMeetingAutoRecordCommand,
   buildMeetingBriefCommand,
   buildMeetingCalendarCommand,
+  buildMeetingContextCommand,
   buildMeetingDeleteCommand,
   buildMeetingEditCommand,
   buildMeetingHandoffCommand,
@@ -428,5 +429,15 @@ describe("meeting-calendar", () => {
         attendees: [{ name: "나", self: true }, { name: "마야" }] },
     ] });
     expect(text.split("\n")).toEqual(["google:a  2026-11-04 09:00  치과", "google:b  2026-11-04 13:00  디자인 리뷰  with 마야"]);
+  });
+});
+
+describe("meeting-context", () => {
+  it("sets the text, clears with --clear, and refuses both or neither", () => {
+    expect(buildMeetingContextCommand("m_1", " 마야(PM), Altos ", {})).toEqual({ type: "setMeetingContext", meetingId: "m_1", text: "마야(PM), Altos" });
+    expect(buildMeetingContextCommand("m_1", undefined, { clear: true })).toEqual({ type: "setMeetingContext", meetingId: "m_1", text: "" });
+    expect(() => buildMeetingContextCommand("m_1", "x", { clear: true })).toThrow(MeetingCliInputError);
+    expect(() => buildMeetingContextCommand("m_1", undefined, {})).toThrow(MeetingCliInputError);
+    expect(MeetingCommandSchema.safeParse({ id: "c1", protocolVersion: PROTOCOL_VERSION, ...buildMeetingContextCommand("m_1", "x", {}) }).success).toBe(true);
   });
 });

@@ -18,6 +18,8 @@ export const meetingNotesCommandSchemas = [
     keptActions: z.array(z.string()),
     /** The user's own notes on the meeting, `[mm:ss] text` or plain text, oldest first. */
     memos: z.array(z.string()).max(500).optional(),
+    /** What the user told about the meeting (who is who, names, products, its purpose). */
+    context: z.string().max(4000).optional(),
   }),
   /** Meeting mode step 2: the Host asks for the user's primary calendar between two instants (the Google connector, not a model tool). */
   CommandBaseSchema.extend({

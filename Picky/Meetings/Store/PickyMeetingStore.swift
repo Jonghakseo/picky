@@ -365,6 +365,12 @@ final class PickyMeetingStore: ObservableObject {
         try Self.requireMeeting(try await perform(.addMeetingMemo(meetingID, text: text, atMs: atMs)))
     }
 
+    /// Saves what the user tells about the meeting; empty text clears it. Nothing runs again by itself.
+    @discardableResult
+    func setContext(_ meetingID: String, text: String) async throws -> PickyMeetingDetail {
+        try Self.requireMeeting(try await perform(.setMeetingContext(meetingID, text: text)))
+    }
+
     @discardableResult
     func removeMemo(_ meetingID: String, memoID: String) async throws -> PickyMeetingDetail {
         try Self.requireMeeting(try await perform(.removeMeetingMemo(meetingID, memoId: memoID)))

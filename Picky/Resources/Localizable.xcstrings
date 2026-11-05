@@ -1,6 +1,142 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "hub.meetings.context.title": {
+      "comment": "Meeting detail: section title for what the user tells about the meeting for its transcript and notes.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Context"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "맥락"
+          }
+        }
+      }
+    },
+    "hub.meetings.context.add": {
+      "comment": "Meeting detail: opens the context editor.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Context"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "맥락 추가"
+          }
+        }
+      }
+    },
+    "hub.meetings.context.edit": {
+      "comment": "Meeting detail: edits the saved context.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "수정"
+          }
+        }
+      }
+    },
+    "hub.meetings.context.placeholder": {
+      "comment": "Meeting detail: placeholder of the context editor.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "e.g. Maya (PM), Harsha (designer), Altos (customer), payment flow plan B"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예: 마야(PM), 하르샤(디자이너), Altos(고객사), 결제 연동 B안"
+          }
+        }
+      }
+    },
+    "hub.meetings.context.hint": {
+      "comment": "Meeting detail: explains what the context is for and how it is used.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write what the transcript and notes should know: people and their roles, names of products and companies, what the meeting was for. Short words separated by commas help the transcriber, and the notes also read what your memory holds about these names."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "받아쓰기와 정리가 알아야 할 것을 적어 주세요. 사람과 역할, 제품·회사 이름, 회의 목적 같은 것이에요. 쉼표로 나눈 짧은 말은 받아쓰기에 쓰이고, 정리는 메모리에서 이 이름들에 대한 내용도 함께 읽어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.context.applyHint": {
+      "comment": "Meeting detail: the context takes effect only when the notes or transcript run again.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved context is used the next time the notes are written or the meeting is transcribed."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장한 맥락은 다음에 정리하거나 받아쓸 때부터 쓰여요."
+          }
+        }
+      }
+    },
+    "hub.meetings.context.resummarize": {
+      "comment": "Meeting detail: writes the notes again from the same transcript with the saved context.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write Notes Again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 맥락으로 다시 정리"
+          }
+        }
+      }
+    },
+    "hub.meetings.context.retranscribe": {
+      "comment": "Meeting detail: transcribes the recording again with the saved context; the notes follow.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe Again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 받아쓰기"
+          }
+        }
+      }
+    },
     "hub.calendar.allDay": {
       "comment": "Hub calendar: label of an all-day event, and of the all-day row in the week view.",
       "localizations": {
@@ -4580,13 +4716,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Draft it"
+            "value": "Have a Pickle draft it"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "초안 만들기"
+            "value": "피클에 맡겨서 초안 만들기"
           }
         }
       }
@@ -63079,6 +63215,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "시간별 캐시 적중률"
+          }
+        }
+      }
+    },
+    "hub.meetings.handOff.picker.title": {
+      "comment": "Title of the folder popover a meeting action's hand-off chip opens in the Hub.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hand to a Pickle"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클에 맡기기"
+          }
+        }
+      }
+    },
+    "hub.meetings.handOff.picker.detail": {
+      "comment": "Line under the hand-off folder popover's title: what choosing a folder does and what the Pickle receives.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick a folder to start a Pickle there with the meeting summary and a minute of conversation around the action's quote"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "폴더를 고르면 그 폴더에서 피클이 시작돼요. 회의 요약과 근거 발언 앞뒤 1분을 함께 넘겨요"
           }
         }
       }

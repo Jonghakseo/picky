@@ -372,12 +372,14 @@ nonisolated struct PickyMeetingDetail: Decodable, Equatable, Identifiable, Senda
     let runs: [PickyMeetingTranscriptRun]
     /// The user's memos, oldest first.
     let memos: [PickyMeetingMemo]
+    /// What the user told about the meeting for its transcript and notes (`setMeetingContext`). Absent from older Hosts.
+    let context: String?
 
     var id: String { summary.id }
 
-    private enum CodingKeys: String, CodingKey { case audio, folder, notes, actions, runs, memos }
+    private enum CodingKeys: String, CodingKey { case audio, folder, notes, actions, runs, memos, context }
 
-    init(summary: PickyMeetingSummary, audio: [PickyMeetingAudioFile] = [], folder: String = "", notes: PickyMeetingNotes? = nil, actions: [PickyMeetingAction] = [], runs: [PickyMeetingTranscriptRun] = [], memos: [PickyMeetingMemo] = []) {
+    init(summary: PickyMeetingSummary, audio: [PickyMeetingAudioFile] = [], folder: String = "", notes: PickyMeetingNotes? = nil, actions: [PickyMeetingAction] = [], runs: [PickyMeetingTranscriptRun] = [], memos: [PickyMeetingMemo] = [], context: String? = nil) {
         self.summary = summary
         self.audio = audio
         self.folder = folder
@@ -385,6 +387,7 @@ nonisolated struct PickyMeetingDetail: Decodable, Equatable, Identifiable, Senda
         self.actions = actions
         self.runs = runs
         self.memos = memos
+        self.context = context
     }
 
     init(from decoder: Decoder) throws {
@@ -397,6 +400,7 @@ nonisolated struct PickyMeetingDetail: Decodable, Equatable, Identifiable, Senda
         runs = try container.decode([PickyMeetingTranscriptRun].self, forKey: .runs)
         // The Host's schema defaults a missing list to empty.
         memos = try container.decodeIfPresent([PickyMeetingMemo].self, forKey: .memos) ?? []
+        context = try container.decodeIfPresent(String.self, forKey: .context)
     }
 }
 
@@ -878,6 +882,13 @@ extension PickyCommandEnvelope {
     }
 
     /// A memo on the meeting. While it records the Host takes the elapsed time as `atMs` when none is given.
+    /// What the user tells about the meeting for its transcript and notes; empty text clears it. It applies to the next summary or transcription.
+    static func setMeetingContext(_ meetingId: String, text: String, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.setMeetingContext, meetingId: meetingId, id: id)
+        command.text = text
+        return command
+    }
+
     static func addMeetingMemo(_ meetingId: String, text: String, atMs: Int? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
         var command = meetingCommand(.addMeetingMemo, meetingId: meetingId, id: id)
         command.text = text

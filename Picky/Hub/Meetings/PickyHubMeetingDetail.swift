@@ -26,8 +26,7 @@ struct PickyHubMeetingDetailView: View {
     struct Actions {
         var retry: (PickyHubMeetingsPresentation.Retry) -> Void
         var setActionDone: (Int, Bool) -> Void
-        /// Hands actions to Pickles in the chosen folder; nil is the Host's default folder.
-        var handOff: ([Int], String?) -> Void
+        var handOff: ([Int]) -> Void
         var openPickle: (String) -> Void
         var canOpenPickle: (String) -> Bool
         /// The transcript of a run, or of the one the meeting shows when nil.
@@ -270,7 +269,7 @@ struct PickyHubMeetingDetailView: View {
                 isCompact: isCompact,
                 canOpenPickle: actions.canOpenPickle,
                 onToggleDone: actions.setActionDone,
-                onHandOff: { actions.handOff([$0], $1) },
+                onHandOff: { actions.handOff([$0]) },
                 onOpenPickle: actions.openPickle
             )
         }

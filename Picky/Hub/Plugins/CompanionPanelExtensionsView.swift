@@ -655,7 +655,6 @@ struct CompanionPanelExtensionsView: View {
     @State private var curatedInfoPopoverPluginID: String?
     @State private var confirmPresented = false
     @State private var pendingBusySnapshot: BusySnapshot = .empty
-    @State private var pendingCronRemoval: PickyCuratedPlugin?
     @State private var route: Route = .catalog
 
     var body: some View {
@@ -874,27 +873,6 @@ struct CompanionPanelExtensionsView: View {
             }
             curatedViewModel.checkUpdatesIfNeeded(pluginReloadController: pluginReloadController)
         }
-        .alert(
-            L10n.t("extensions.cron.remove.confirm.title"),
-            isPresented: Binding(
-                get: { pendingCronRemoval != nil },
-                set: { if !$0 { pendingCronRemoval = nil } }
-            ),
-            actions: {
-                Button(L10n.t("extensions.cron.remove.confirm.cancel"), role: .cancel) {
-                    pendingCronRemoval = nil
-                }
-                Button(L10n.t("extensions.cron.remove.confirm.proceed"), role: .destructive) {
-                    if let plugin = pendingCronRemoval {
-                        curatedViewModel.remove(plugin, pluginReloadController: pluginReloadController)
-                    }
-                    pendingCronRemoval = nil
-                }
-            },
-            message: {
-                Text("extensions.cron.remove.confirm.message")
-            }
-        )
     }
 
     private func curatedPluginRow(_ row: PickyCuratedPluginsViewModel.Row) -> some View {
@@ -993,10 +971,6 @@ struct CompanionPanelExtensionsView: View {
                             Button(L10n.t("status.extensions.action.update")) {
                                 curatedViewModel.update(row.plugin, pluginReloadController: pluginReloadController)
                             }
-                        }
-                        Divider()
-                        Button(L10n.t("status.extensions.action.remove"), role: .destructive) {
-                            pendingCronRemoval = row.plugin
                         }
                     } label: {
                         if row.isBusy {

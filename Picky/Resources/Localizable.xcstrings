@@ -1,6 +1,482 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "hub.calendar.allDay": {
+      "comment": "Hub calendar: label of an all-day event, and of the all-day row in the week view.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All day"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "종일"
+          }
+        }
+      }
+    },
+    "hub.calendar.event.untitled": {
+      "comment": "Hub calendar: a calendar event without a title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untitled"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "제목 없음"
+          }
+        }
+      }
+    },
+    "hub.calendar.event.hint": {
+      "comment": "Hub calendar event popover, shown for a future event: why one would plan it as a meeting.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If this is a meeting, make it one ahead of time to get a briefing and automatic recording."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의라면 미리 회의로 만들어 두세요. 브리핑과 자동 기록을 받을 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.calendar.event.plan": {
+      "comment": "Hub calendar event popover button: plans a meeting for this calendar event (briefing, automatic recording).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make It a Meeting"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의로 만들기"
+          }
+        }
+      }
+    },
+    "hub.calendar.item.openBriefing": {
+      "comment": "Hub calendar meeting popover button: opens the briefing in the inbox.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Briefing"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브리핑 보기"
+          }
+        }
+      }
+    },
+    "hub.calendar.item.openMeeting": {
+      "comment": "Hub calendar meeting popover button: opens the meeting on the Meetings page.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in Meetings"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의 페이지에서 보기"
+          }
+        }
+      }
+    },
+    "hub.calendar.item.openNotes": {
+      "comment": "Hub calendar recorded-meeting popover button: opens the notes post in the inbox.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Notes"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리 우편 보기"
+          }
+        }
+      }
+    },
+    "hub.calendar.item.guestsMore": {
+      "comment": "Hub calendar popover: the first guests, then how many more. %1$@: names, %2$lld: count.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ and %2$lld more"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 외 %2$lld명"
+          }
+        }
+      }
+    },
+    "hub.calendar.item.recordedMinutes": {
+      "comment": "Hub calendar recorded-meeting popover: how long the recording is.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min recorded"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록 %lld분"
+          }
+        }
+      }
+    },
+    "hub.calendar.upNext": {
+      "comment": "Hub calendar summary line label before the next meeting, event, or job run.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음"
+          }
+        }
+      }
+    },
+    "hub.calendar.nothingUpcoming": {
+      "comment": "Hub calendar summary line when nothing is coming up.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing coming up"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다가오는 일정이 없어요"
+          }
+        }
+      }
+    },
+    "hub.calendar.nothingInPeriod": {
+      "comment": "Hub calendar compact list when the period is empty.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing to show in this period."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 기간에 표시할 일정이 없어요."
+          }
+        }
+      }
+    },
+    "hub.calendar.google.connectHint": {
+      "comment": "Hub calendar summary line when no Google calendar is connected.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect Google Calendar to see your events here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 캘린더를 연결하면 일정도 함께 보여요"
+          }
+        }
+      }
+    },
+    "hub.calendar.google.connect": {
+      "comment": "Hub calendar summary line button: opens Integrations to connect Google.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결하기"
+          }
+        }
+      }
+    },
+    "hub.calendar.google.failed": {
+      "comment": "Hub calendar summary line when the events could not be read.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t read Google Calendar"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 캘린더를 읽지 못했어요"
+          }
+        }
+      }
+    },
+    "hub.calendar.google.retry": {
+      "comment": "Hub calendar summary line button: reads the Google events again.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try Again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 시도"
+          }
+        }
+      }
+    },
+    "hub.calendar.filter.meetings": {
+      "comment": "Hub calendar filter chip: show or hide meetings.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meetings"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의"
+          }
+        }
+      }
+    },
+    "hub.calendar.filter.events": {
+      "comment": "Hub calendar filter chip: show or hide calendar events that are not meetings in Picky.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Events"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일정"
+          }
+        }
+      }
+    },
+    "hub.calendar.filter.jobs": {
+      "comment": "Hub calendar filter chip: show or hide scheduled jobs.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scheduled Jobs"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예약 작업"
+          }
+        }
+      }
+    },
+    "hub.calendar.legend.upcoming": {
+      "comment": "Hub calendar legend and accessibility: a planned meeting.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upcoming meeting"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다가오는 회의"
+          }
+        }
+      }
+    },
+    "hub.calendar.legend.recorded": {
+      "comment": "Hub calendar legend and accessibility: a recorded or imported meeting.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorded meeting"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록한 회의"
+          }
+        }
+      }
+    },
+    "hub.calendar.legend.event": {
+      "comment": "Hub calendar legend and accessibility: a calendar event.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Event"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일정"
+          }
+        }
+      }
+    },
+    "hub.calendar.moreShort": {
+      "comment": "Hub calendar all-day row: how many more all-day events this day has.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld"
+          }
+        }
+      }
+    },
+    "hub.calendar.jobs.setupFailed": {
+      "comment": "Hub calendar: setting up scheduled jobs failed; %@ is the reason.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scheduled jobs aren’t set up yet. %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예약 작업 기능을 아직 준비하지 못했어요. %@"
+          }
+        }
+      }
+    },
+    "hub.calendar.jobs.retry": {
+      "comment": "Hub calendar: sets up scheduled jobs again after a failure.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try Again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 시도"
+          }
+        }
+      }
+    },
+    "hub.calendar.jobs.settingUp": {
+      "comment": "Hub calendar: scheduled jobs are being set up.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setting up scheduled jobs. They’ll show here when it’s done."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예약 작업 기능을 준비하고 있어요. 끝나면 예약 작업도 여기에 보여요."
+          }
+        }
+      }
+    },
+    "hub.calendar.jobs.preparing": {
+      "comment": "Hub calendar: scheduled jobs are not set up yet; the daemon sets them up shortly after it starts.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scheduled jobs aren’t set up yet. Picky sets them up on its own shortly."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예약 작업 기능이 아직 준비되지 않았어요. Picky가 곧 알아서 준비해요."
+          }
+        }
+      }
+    },
+    "hub.calendar.jobs.setUpNow": {
+      "comment": "Hub calendar: sets up scheduled jobs now instead of waiting.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set Up Now"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 준비하기"
+          }
+        }
+      }
+    },
     "hub.meetings.transcript.unclear.hide": {
       "comment": "Hub meeting transcript footer toggle that hides the unclear lines again.",
       "localizations": {
@@ -11001,70 +11477,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "없음"
-          }
-        }
-      }
-    },
-    "extensions.cron.remove.confirm.cancel": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cancel"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "취소"
-          }
-        }
-      }
-    },
-    "extensions.cron.remove.confirm.message": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Picky will stop and uninstall the Cron background service, verify that it has stopped, then remove the plugin."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cron 백그라운드 서비스를 중지·제거하고, 중지 여부를 확인한 뒤 플러그인을 제거해요."
-          }
-        }
-      }
-    },
-    "extensions.cron.remove.confirm.proceed": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remove Cron"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cron 제거"
-          }
-        }
-      }
-    },
-    "extensions.cron.remove.confirm.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remove Cron and its background service?"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cron과 백그라운드 서비스를 제거할까요?"
           }
         }
       }
@@ -29258,22 +29670,6 @@
         }
       }
     },
-    "hub.calendar.empty.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No scheduled jobs yet"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "아직 등록된 예약이 없어요"
-          }
-        }
-      }
-    },
     "hub.calendar.finished": {
       "localizations": {
         "ko": {
@@ -29318,86 +29714,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "과거 일정에는 확인 가능한 실행 기록을 표시해요. 점선은 Cron과 같은 이 Mac의 시간대로 계산한 예상 실행 시각이에요."
-          }
-        }
-      }
-    },
-    "hub.calendar.install.action": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Install scheduling (Cron)"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "예약 기능(Cron) 설치"
-          }
-        }
-      }
-    },
-    "hub.calendar.install.message": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "See recurring jobs and one-time schedules registered with Cron here."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cron으로 등록한 반복 작업과 일회성 예약을 이곳에서 캘린더로 확인할 수 있어요."
-          }
-        }
-      }
-    },
-    "hub.calendar.install.note": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You will be notified if changes need applying. Running work is not interrupted automatically."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "설치 후 적용이 필요하면 안내해요. 진행 중인 작업을 자동으로 중단하지는 않아요."
-          }
-        }
-      }
-    },
-    "hub.calendar.install.retry": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Retry installation"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "설치 다시 시도"
-          }
-        }
-      }
-    },
-    "hub.calendar.install.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Install scheduling to view scheduled tasks"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "예약 작업을 보려면 예약 기능을 설치하세요"
           }
         }
       }
@@ -29567,13 +29883,13 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "언제, 어떤 작업이 실행되는지 확인하세요."
+            "value": "회의와 일정, 예약 작업을 한곳에서 봐요."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "See when your jobs run and what they do."
+            "value": "Meetings, events, and scheduled jobs in one place."
           }
         }
       }
@@ -29606,22 +29922,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "예약이 많아 일부만 표시해요. 주간 보기나 필터로 범위를 줄여 주세요."
-          }
-        }
-      }
-    },
-    "hub.calendar.unavailable": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cron is unavailable"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cron 정보를 불러올 수 없어요"
           }
         }
       }
@@ -29727,13 +30027,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schedule"
+            "value": "Calendar"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "예약 캘린더"
+            "value": "캘린더"
           }
         }
       }

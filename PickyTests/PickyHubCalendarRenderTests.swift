@@ -7,13 +7,14 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct PickyHubCalendarRenderTests {
-    @Test func missingPluginOffersInstallationAndKoreanSidebarTitlesFitTheirRows() throws {
+    @Test func missingCronStillShowsTheCalendarAndKoreanSidebarTitlesFitTheirRows() throws {
         let fixture = try PickyHubRenderGalleryFixture()
         defer { fixture.removeTemporaryState() }
         fixture.navigator.select(.calendar)
         let cron = try #require(fixture.dependencies.pluginCatalog.item(id: "cron"))
-        #expect(!cron.isInstalled, "The calendar page shows its installation prompt only while Cron is missing")
-        #expect(cron.canInstall, "The installation prompt must be actionable")
+        #expect(!cron.isInstalled, "The calendar page offers to set up Cron only while it is missing")
+        #expect(cron.canInstall, "Setting it up now must be actionable")
+        #expect(!cron.canRemove, "Cron is part of Picky and cannot be removed")
         try LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
             for width in [760.0, 1020.0] {
                 let view = PickyHubRootView(dependencies: fixture.dependencies, dockDisplayIDProvider: { nil })
@@ -24,8 +25,8 @@ struct PickyHubCalendarRenderTests {
                     .environment(\.locale, Locale(identifier: "ko_KR"))
                 _ = try rasterize(view, name: "hub-calendar-missing-\(Int(width))", width: width, height: 720)
             }
-            let installAction = "hub.calendar.install.action"
-            #expect(L10n.t(installAction) != installAction, "The installation action must be localized, not a raw key")
+            let setUpAction = "hub.calendar.jobs.setUpNow"
+            #expect(L10n.t(setUpAction) != setUpAction, "The set-up action must be localized, not a raw key")
 
             // A nav row is one truncating line. Its label has to fit the room the row leaves it:
             // rail width minus the rail and row padding, the 18pt icon and the icon gap.

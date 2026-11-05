@@ -811,8 +811,8 @@
     "steps" : [
       {
         "caption" : {
-          "en" : "If scheduling is not installed, open Schedule in Hub and choose “Install scheduling (Cron)”. Then ask Picky by voice or text, for example “Summarize my tasks every day at 9 AM.” Schedules remain active when Picky is closed and run through a background service on your Mac. The Mac must be on and awake for a job to run at its scheduled time.",
-          "ko" : "예약 기능이 없다면 Hub의 예약 캘린더에서 ‘예약 기능(Cron) 설치’를 눌러요. 설치한 뒤 Picky에게 “매일 오전 9시에 오늘 할 일을 정리해 줘”처럼 말이나 글로 부탁해요. 예약은 Picky를 닫아도 유지되고 Mac의 백그라운드 서비스가 실행해요. 예정 시각에 실행하려면 Mac이 켜져 있고 깨어 있어야 해요."
+          "en" : "Scheduling is included with Picky, so there is nothing to install. Ask Picky by voice or text, for example “Summarize my tasks every day at 9 AM.” Schedules remain active when Picky is closed and run through a background service on your Mac. The Mac must be on and awake for a job to run at its scheduled time.",
+          "ko" : "예약 기능은 Picky에 기본으로 들어 있어서 따로 설치하지 않아요. Picky에게 “매일 오전 9시에 오늘 할 일을 정리해 줘”처럼 말이나 글로 부탁해요. 예약은 Picky를 닫아도 유지되고 Mac의 백그라운드 서비스가 실행해요. 예정 시각에 실행하려면 Mac이 켜져 있고 깨어 있어야 해요."
         },
         "media" : {
           "en" : "guide-scheduled-jobs-1-en.gif",
@@ -821,8 +821,8 @@
       },
       {
         "caption" : {
-          "en" : "In Schedule in Hub, choose “By job” to see one row per job. Check past run results by date, and distinguish the next scheduled run from later estimated runs.",
-          "ko" : "Hub의 예약 캘린더에서 ‘작업별’을 고르면 작업마다 한 줄씩 보여요. 날짜별로 지난 실행의 결과를 확인하고, 앞으로의 일정은 다음 실행과 그 뒤의 예상 실행을 구분해 볼 수 있어요."
+          "en" : "In Calendar in Hub, choose “By job” to see one row per job. Check past run results by date, and distinguish the next scheduled run from later estimated runs.",
+          "ko" : "Hub의 캘린더에서 ‘작업별’을 고르면 작업마다 한 줄씩 보여요. 날짜별로 지난 실행의 결과를 확인하고, 앞으로의 일정은 다음 실행과 그 뒤의 예상 실행을 구분해 볼 수 있어요."
         },
         "media" : {
           "en" : "guide-scheduled-jobs-2-en.png",

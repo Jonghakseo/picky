@@ -14,6 +14,7 @@ import Testing
 private let commandFixtures = [
     "write-meeting-briefing.command.json",
     "sync-meeting-calendar.command.json",
+    "list-calendar-events.command.json",
     "set-meeting-settings-step2.command.json",
     "set-meeting-auto-record.command.json",
     "report-meeting-live-text.command.json",
@@ -37,6 +38,7 @@ private let commandFixtures = [
 ]
 private let eventFixtures = [
     "meeting-command-result-calendar.event.json",
+    "meeting-command-result-calendar-events.event.json",
     "meeting-transcription-requested-apple-remainder.event.json",
     "meeting-command-result-text-only.event.json",
     "meeting-capture-requested.event.json",
@@ -125,6 +127,9 @@ struct PickyMeetingProtocolTests {
             "remove-meeting-memo.command.json": .removeMeetingMemo("meeting-ready-1", memoId: "memo-1a2b3c4d", id: "meeting-cmd-memo-remove-001"),
             "finish-meeting-transcript-with-apple.command.json": .finishMeetingTranscriptWithApple("meeting-ready-1", id: "meeting-cmd-finish-apple-001"),
             "sync-meeting-calendar.command.json": .syncMeetingCalendar(id: "meeting-cmd-sync-001"),
+            "list-calendar-events.command.json": .listCalendarEvents(
+                from: try date("2026-11-01T15:00:00.000Z"), to: try date("2026-11-08T15:00:00.000Z"), id: "meeting-cmd-calendar-events-001"
+            ),
             "write-meeting-briefing.command.json": .writeMeetingBriefing("meeting-planned-1", deliverAt: try date("2026-11-06T06:15:00.000Z"), id: "meeting-cmd-brief-001"),
             "set-meeting-auto-record.command.json": .setMeetingAutoRecord("meeting-planned-1", on: true, id: "meeting-cmd-autorecord-001"),
             "set-meeting-settings-step2.command.json": .setMeetingSettings(
@@ -224,6 +229,22 @@ struct PickyMeetingProtocolTests {
         #expect(result.pickles == [PickyMeetingHandedOffPickle(numbers: [2, 3], sessionId: "session-group-1")])
         #expect(result.duplicate == true)
         #expect(result.meeting?.id == "meeting-ready-1")
+    }
+
+    @Test func aCalendarListingCarriesEveryEventMeetingOrNot() throws {
+        guard case .commandResult(let result) = try decodeEvent("meeting-command-result-calendar-events.event.json") else { Issue.record("not a result"); return }
+        let listing = try #require(result.calendarEvents)
+        #expect(listing.state == .listed)
+        #expect(listing.events.map(\.ref) == ["google:pricing-1105", "google:dentist", "google:holiday"])
+        let meeting = listing.events[0]
+        #expect(meeting.guests.map(\.name) == ["마야"] && meeting.attendees.first?.isSelf == true)
+        #expect(meeting.conferenceUrl == "https://meet.google.com/abc-defg-hij" && meeting.location == "3층 회의실" && meeting.organizer == "마야")
+        #expect(listing.events[1].status == .tentative && listing.events[1].attendees.isEmpty && listing.events[1].end != nil)
+        #expect(listing.events[2].allDay && listing.events[2].title.isEmpty && listing.events[2].end == nil)
+        // Made into a planned meeting it keeps the link and leaves the user out of the guests.
+        let planned = meeting.meetingEvent(untitled: "제목 없음")
+        #expect(planned.origin == .google && planned.ref == "google:pricing-1105" && planned.attendees == [PickyMeetingAttendee(name: "마야", email: "maya@example.com")])
+        #expect(listing.events[2].meetingEvent(untitled: "제목 없음").title == "제목 없음")
     }
 
     @Test func theWorkerRequestsCarryWhatTheWorkerNeeds() throws {

@@ -456,6 +456,13 @@ final class PickyMeetingStore: ObservableObject {
         _ = try await perform(.syncMeetingCalendar())
     }
 
+    /// The connected calendar's events in a range, meeting or not, for the Hub calendar. Nothing is kept here; the Host answers a range it
+    /// read in the last minute from memory.
+    func calendarEvents(from: Date, to: Date) async throws -> PickyCalendarListing {
+        let result = try await perform(.listCalendarEvents(from: from, to: to))
+        return result.calendarEvents ?? PickyCalendarListing(state: .notConnected, events: [])
+    }
+
     /// Writes (or rewrites) the briefing of a planned meeting. Without `deliverAt` it arrives the settings' lead time before the start.
     func writeBriefing(_ meetingID: String, deliverAt: Date? = nil) async throws {
         _ = try await perform(.writeMeetingBriefing(meetingID, deliverAt: deliverAt))

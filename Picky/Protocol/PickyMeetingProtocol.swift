@@ -514,6 +514,8 @@ nonisolated struct PickyMeetingCommandResult: Decodable, Equatable, Sendable {
     let pickles: [PickyMeetingHandedOffPickle]?
     /// `importMeeting`: the same file was imported before; `meeting` is that one.
     let duplicate: Bool?
+    /// `listCalendarEvents`: the calendar's events in the range.
+    let calendarEvents: PickyCalendarListing?
 
     init(
         commandId: String,
@@ -524,7 +526,8 @@ nonisolated struct PickyMeetingCommandResult: Decodable, Equatable, Sendable {
         actions: [PickyMeetingAction]? = nil,
         settings: PickyMeetingSettings? = nil,
         pickles: [PickyMeetingHandedOffPickle]? = nil,
-        duplicate: Bool? = nil
+        duplicate: Bool? = nil,
+        calendarEvents: PickyCalendarListing? = nil
     ) {
         self.commandId = commandId
         self.meeting = meeting
@@ -535,7 +538,86 @@ nonisolated struct PickyMeetingCommandResult: Decodable, Equatable, Sendable {
         self.settings = settings
         self.pickles = pickles
         self.duplicate = duplicate
+        self.calendarEvents = calendarEvents
     }
+}
+
+/// One event of the connected Google calendar, meeting or not, as `listCalendarEvents` answers it. Nothing about it is stored; a planned
+/// meeting made from it carries its `ref`.
+nonisolated struct PickyCalendarEvent: Decodable, Equatable, Hashable, Sendable, Identifiable {
+    nonisolated struct Attendee: Decodable, Equatable, Hashable, Sendable {
+        let name: String
+        let email: String?
+        let isSelf: Bool
+        let response: String?
+
+        init(name: String, email: String? = nil, isSelf: Bool = false, response: String? = nil) {
+            self.name = name
+            self.email = email
+            self.isSelf = isSelf
+            self.response = response
+        }
+
+        private enum CodingKeys: String, CodingKey { case name, email, isSelf = "self", response }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            name = try container.decode(String.self, forKey: .name)
+            email = try container.decodeIfPresent(String.self, forKey: .email)
+            isSelf = try container.decodeIfPresent(Bool.self, forKey: .isSelf) ?? false
+            response = try container.decodeIfPresent(String.self, forKey: .response)
+        }
+    }
+
+    nonisolated enum Status: String, Decodable, Equatable, Hashable, Sendable { case confirmed, tentative, cancelled }
+
+    /// `google:<eventId>`.
+    let ref: String
+    let title: String
+    let start: Date
+    let end: Date?
+    let allDay: Bool
+    let status: Status
+    let attendees: [Attendee]
+    let organizer: String?
+    let description: String?
+    let location: String?
+    let conferenceUrl: String?
+
+    var id: String { ref }
+    /// Everyone but the user.
+    var guests: [Attendee] { attendees.filter { !$0.isSelf } }
+
+    init(ref: String, title: String, start: Date, end: Date? = nil, allDay: Bool = false, status: Status = .confirmed, attendees: [Attendee] = [],
+         organizer: String? = nil, description: String? = nil, location: String? = nil, conferenceUrl: String? = nil) {
+        self.ref = ref
+        self.title = title
+        self.start = start
+        self.end = end
+        self.allDay = allDay
+        self.status = status
+        self.attendees = attendees
+        self.organizer = organizer
+        self.description = description
+        self.location = location
+        self.conferenceUrl = conferenceUrl
+    }
+
+    /// The meeting event `planMeeting` and `startMeetingRecording` take for it: its time and guests, linked by `ref`. The wire needs a
+    /// title, so an untitled event takes `untitled`.
+    func meetingEvent(untitled: String) -> PickyMeetingCalendarEvent {
+        PickyMeetingCalendarEvent(
+            title: title.isEmpty ? untitled : String(title.prefix(300)), start: start, end: end,
+            attendees: guests.prefix(100).map { PickyMeetingAttendee(name: $0.name, email: $0.email) }, origin: .google, ref: ref
+        )
+    }
+}
+
+/// `listCalendarEvents`'s answer. `notConnected`: no Google calendar is connected, so `events` is empty.
+nonisolated struct PickyCalendarListing: Decodable, Equatable, Sendable {
+    nonisolated enum State: String, Decodable, Equatable, Sendable { case listed, notConnected }
+    let state: State
+    let events: [PickyCalendarEvent]
 }
 
 nonisolated enum PickyMeetingCaptureAction: String, Decodable, Equatable, Sendable {
@@ -889,6 +971,14 @@ extension PickyCommandEnvelope {
     /// Reads the calendar now instead of waiting for the next sync.
     static func syncMeetingCalendar(id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
         meetingCommand(.syncMeetingCalendar, id: id)
+    }
+
+    /// The connected calendar's events between two times (at most 62 days), meeting or not, for the Hub calendar.
+    static func listCalendarEvents(from: Date, to: Date, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.listCalendarEvents, id: id)
+        command.from = from
+        command.to = to
+        return command
     }
 
     /// Writes (or rewrites) a planned meeting's briefing. Without `deliverAt` it arrives `briefingLeadMinutes` before the start.

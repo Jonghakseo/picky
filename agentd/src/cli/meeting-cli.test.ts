@@ -6,6 +6,7 @@ import {
   buildMeetingBriefCommand,
   buildMeetingCalendarCommand,
   buildMeetingContextCommand,
+  buildMeetingSpeakerCommand,
   buildMeetingDeleteCommand,
   buildMeetingEditCommand,
   buildMeetingHandoffCommand,
@@ -479,5 +480,18 @@ describe("meeting-context", () => {
     expect(() => buildMeetingContextCommand("m_1", "x", { clear: true })).toThrow(MeetingCliInputError);
     expect(() => buildMeetingContextCommand("m_1", undefined, {})).toThrow(MeetingCliInputError);
     expect(MeetingCommandSchema.safeParse({ id: "c1", protocolVersion: PROTOCOL_VERSION, ...buildMeetingContextCommand("m_1", "x", {}) }).success).toBe(true);
+  });
+});
+
+describe("meeting-speaker", () => {
+  it("names a voice by number or speaker-N, marks the user with --me, forgets with --clear, and takes exactly one of them", () => {
+    expect(buildMeetingSpeakerCommand("latest", "speaker-2", " 김현기 ", {})).toEqual({ type: "setMeetingVoiceName", meetingId: "latest", voice: 2, name: "김현기" });
+    expect(buildMeetingSpeakerCommand("m_1", "1", undefined, { me: true, run: "run-1" })).toEqual({ type: "setMeetingVoiceName", meetingId: "m_1", voice: 1, runId: "run-1", me: true });
+    expect(buildMeetingSpeakerCommand("m_1", "3", undefined, { clear: true })).toEqual({ type: "setMeetingVoiceName", meetingId: "m_1", voice: 3, name: "" });
+    expect(() => buildMeetingSpeakerCommand("m_1", "0", "x", {})).toThrow(MeetingCliInputError);
+    expect(() => buildMeetingSpeakerCommand("m_1", "화자1", "x", {})).toThrow(MeetingCliInputError);
+    expect(() => buildMeetingSpeakerCommand("m_1", "1", "x", { me: true })).toThrow(MeetingCliInputError);
+    expect(() => buildMeetingSpeakerCommand("m_1", "1", undefined, {})).toThrow(MeetingCliInputError);
+    expect(MeetingCommandSchema.safeParse({ id: "c1", protocolVersion: PROTOCOL_VERSION, ...buildMeetingSpeakerCommand("m_1", "1", undefined, { me: true }) }).success).toBe(true);
   });
 });

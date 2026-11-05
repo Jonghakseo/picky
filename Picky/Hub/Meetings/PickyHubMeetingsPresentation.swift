@@ -194,10 +194,17 @@ enum PickyHubMeetingsPresentation {
         return "\(day) \(timeRange(start: event.start, end: event.end, calendar: calendar, locale: locale))"
     }
 
-    /// The attendees' names, from the linked event. nil when there are none.
+    /// The attendees' names, from the linked event, the user first as 나. nil when there are none.
     static func attendeeNames(_ meeting: PickyMeetingSummary) -> String? {
         guard let attendees = meeting.event?.attendees, !attendees.isEmpty else { return nil }
-        return attendees.map(\.name).joined(separator: ", ")
+        let ordered = attendees.filter(\.isSelf) + attendees.filter { !$0.isSelf }
+        return ordered.map { $0.isSelf ? L10n.t("hub.meetings.speaker.me") : $0.name }.joined(separator: ", ")
+    }
+
+    /// The names the speaker menu offers: the attendees other than the user, as their chips read them, without repeats.
+    static func voiceNameChoices(_ attendees: [PickyMeetingAttendee]) -> [String] {
+        var seen = Set<String>()
+        return attendees.filter { !$0.isSelf }.map(EventDraft.chipLabel).filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 
     /// "Apple", "Groq whisper-large-v3-turbo": the name a transcriber id stands for. A transcript the user imported as text names
@@ -260,9 +267,14 @@ enum PickyHubMeetingsPresentation {
         return marks
     }
 
-    /// A diarized voice reads "화자 2"; otherwise the track's 나/상대, or nothing.
-    static func speakerLabel(_ speaker: PickyMeetingSpeaker?, voice: Int? = nil) -> String? {
-        if let voice { return L10n.t("hub.meetings.speaker.voice", voice) }
+    /// A diarized voice reads as the user named it (나, or the name), else "화자 2"; a line without one reads the track's 나/상대, or
+    /// nothing.
+    static func speakerLabel(_ speaker: PickyMeetingSpeaker?, voice: Int? = nil, voiceName: PickyMeetingVoiceName? = nil) -> String? {
+        if let voice {
+            if voiceName?.isMe == true { return L10n.t("hub.meetings.speaker.me") }
+            if let name = voiceName?.name, !name.isEmpty { return name }
+            return L10n.t("hub.meetings.speaker.voice", voice)
+        }
         return switch speaker {
         case .me: L10n.t("hub.meetings.speaker.me")
         case .them: L10n.t("hub.meetings.speaker.them")
@@ -585,6 +597,7 @@ enum PickyHubMeetingsPresentation {
 
         /// What a chip says: the name, or the address when the name is the address or missing.
         static func chipLabel(_ attendee: PickyMeetingAttendee) -> String {
+            if attendee.isSelf { return L10n.t("hub.meetings.speaker.me") }
             let email = attendee.email ?? ""
             let name = attendee.name.trimmingCharacters(in: .whitespaces)
             return name.isEmpty || name.caseInsensitiveCompare(email) == .orderedSame ? (email.isEmpty ? name : email) : name

@@ -19,7 +19,9 @@ import type {
   MeetingSummary,
   MeetingSummaryResult,
   MeetingTranscriptRun,
+  MeetingVoiceName,
 } from "../domain/meeting.js";
+import { otherAttendees } from "../domain/meeting.js";
 import type { LogField } from "../local-log.js";
 import {
   copyOriginal,
@@ -98,6 +100,8 @@ export interface MeetingCommandResult {
   meeting?: MeetingDetail;
   meetings?: MeetingSummary[];
   segments?: MeetingSegment[];
+  /** `getMeetingTranscript`: who the run's voices are. */
+  voiceNames?: MeetingVoiceName[];
   hits?: MeetingSearchHit[];
   actions?: MeetingAction[];
   settings?: MeetingSettings;
@@ -377,7 +381,7 @@ export class MeetingService {
   private readonly commands: { [K in LineCommandType]: (command: Extract<MeetingCommand, { type: K }>, context: MeetingCommandContext) => MeetingCommandResult | Promise<MeetingCommandResult> } = {
     listMeetings: (command) => ({ meetings: this.list(command) }),
     getMeeting: (command) => ({ meeting: this.detail(this.resolve(command.meetingId)) }),
-    getMeetingTranscript: (command) => ({ segments: this.transcript(command) }),
+    getMeetingTranscript: (command) => this.transcript(command),
     searchMeetings: (command) => ({ hits: this.searchTranscripts(command) }),
 
     startMeetingRecording: async (command, context) => ({ meeting: await this.startRecording(command, context) }),
@@ -394,6 +398,7 @@ export class MeetingService {
     retranscribeMeeting: (command) => ({ meeting: this.retranscribe(this.resolve(command.meetingId), command.transcriber) }),
     useMeetingTranscript: (command) => ({ meeting: this.useTranscript(this.resolve(command.meetingId), command.runId) }),
     summarizeMeeting: (command) => ({ meeting: this.summarizeAgain(this.resolve(command.meetingId)) }),
+    setMeetingVoiceName: (command) => ({ meeting: this.setVoiceName(this.resolve(command.meetingId), command) }),
     addMeetingMemo: (command) => ({ meeting: this.addMemo(this.resolve(command.meetingId), command) }),
     setMeetingContext: (command) => ({ meeting: this.patchedDetail(this.resolve(command.meetingId), { context: meetingContext(command.text) }) }),
     markMeetingNotesRead: (command) => ({ meeting: this.markNotesRead(this.resolve(command.meetingId)) }),
@@ -497,16 +502,38 @@ export class MeetingService {
     return command.limit !== undefined ? summaries.slice(0, command.limit) : summaries;
   }
 
-  private transcript(command: Extract<MeetingCommand, { type: "getMeetingTranscript" }>): MeetingSegment[] {
+  private transcript(command: Extract<MeetingCommand, { type: "getMeetingTranscript" }>): { segments: MeetingSegment[]; voiceNames?: MeetingVoiceName[] } {
     const record = this.resolve(command.meetingId);
-    let runId = record.visibleRunId;
-    if (command.runId !== undefined) {
-      const run = this.store.getRun(command.runId);
-      if (!run || run.meetingId !== record.id) throw new MeetingError("meetingNotFound", `Transcript run not found: ${command.runId}`);
-      runId = run.id;
-    }
-    if (runId === undefined) return [];
-    return this.store.segments(runId, { ...(command.fromMs !== undefined ? { fromMs: command.fromMs } : {}), ...(command.toMs !== undefined ? { toMs: command.toMs } : {}) });
+    const run = command.runId !== undefined ? this.runOf(record, command.runId) : record.visibleRunId !== undefined ? this.store.getRun(record.visibleRunId) : undefined;
+    if (run === undefined) return { segments: [] };
+    const segments = this.store.segments(run.id, { ...(command.fromMs !== undefined ? { fromMs: command.fromMs } : {}), ...(command.toMs !== undefined ? { toMs: command.toMs } : {}) });
+    return { segments, ...(run.voiceNames && run.voiceNames.length > 0 ? { voiceNames: run.voiceNames } : {}) };
+  }
+
+  private runOf(record: MeetingRecord, runId: string): TranscriptRunRecord {
+    const run = this.store.getRun(runId);
+    if (!run || run.meetingId !== record.id) throw new MeetingError("meetingNotFound", `Transcript run not found: ${runId}`);
+    return run;
+  }
+
+  /** `setMeetingVoiceName`: records who the voice is, then writes the notes again when they come from this run. */
+  private setVoiceName(record: MeetingRecord, command: Extract<MeetingCommand, { type: "setMeetingVoiceName" }>): MeetingDetail {
+    const runId = command.runId ?? record.visibleRunId;
+    if (runId === undefined) throw new MeetingError("meetingWrongState", "The meeting has no transcript yet.");
+    const run = this.runOf(record, runId);
+    if (!this.store.runVoices(run.id).includes(command.voice)) throw new MeetingError("meetingWrongState", `The transcript has no speaker-${command.voice}.`);
+    const name = command.name?.replace(/\s+/g, " ").trim() ?? "";
+    const entry: MeetingVoiceName | undefined = command.me ? { voice: command.voice, me: true } : name !== "" ? { voice: command.voice, name } : undefined;
+    const before = run.voiceNames ?? [];
+    const kept = before.filter((other) => other.voice !== command.voice && !(entry?.me && other.me));
+    const next = (entry ? [...kept, entry] : kept).sort((a, b) => a.voice - b.voice);
+    if (JSON.stringify(next) === JSON.stringify(before)) return this.detail(record);
+    this.store.setRunVoiceNames(run.id, next);
+    this.patch(record, {});
+    const updated = this.store.getMeeting(record.id)!;
+    // A summary already under way is asked again, so the names reach it too.
+    if (run.id === updated.visibleRunId && (updated.status === "ready" || updated.status === "failed" || updated.status === "summarizing")) this.startSummary(updated);
+    return this.detail(this.store.getMeeting(record.id)!);
   }
 
   private actions(meetingId: string): MeetingAction[] {
@@ -939,10 +966,14 @@ export class MeetingService {
       return;
     }
     const event = this.store.getEvent(record.id);
+    const user = (event?.attendees ?? []).find((attendee) => attendee.self === true);
+    const voiceNames = this.store.getRun(runId)?.voiceNames ?? [];
     const request = {
       meetingId: record.id,
       title: event?.title ?? record.title,
-      attendees: (event?.attendees ?? []).map((attendee) => attendee.name),
+      attendees: otherAttendees(event?.attendees ?? []).map((attendee) => attendee.name),
+      ...(user ? { user: user.email && user.email !== user.name ? `${user.name} <${user.email}>` : user.name } : {}),
+      ...(voiceNames.length > 0 ? { voiceNames } : {}),
       transcript: transcriptText(readableSegments(this.store.segments(runId))),
       keptActions: this.store.actionsFor(record.id).filter((action) => action.status !== "open").map((action) => action.title),
       ...(record.memo ? { memo: record.memo } : {}),

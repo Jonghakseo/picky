@@ -1,4 +1,5 @@
 import type { CalendarEvent, MeetingAttendee, MeetingBriefer, MeetingCalendar, MeetingCandidateFinder, MeetingEvent } from "../domain/meeting.js";
+import { otherAttendees } from "../domain/meeting.js";
 import type { LogField } from "../local-log.js";
 import type { InboxItem, InboxSource } from "./inbox-protocol.js";
 import type { InboxPostRequest, InboxPostResult } from "./inbox-service.js";
@@ -335,7 +336,7 @@ export class MeetingPlanner {
     if (!startChanged && sameEvent(next, stored, extras)) return false;
     this.store.setEvent(found.id, next, extras);
     this.port.patch(found, { title: next.title });
-    if (next.attendees.length === 0) await this.withdrawBriefing(found);
+    if (otherAttendees(next.attendees).length === 0) await this.withdrawBriefing(found);
     else if (startChanged) await this.rescheduleBriefing(found, next.start);
     return true;
   }
@@ -372,7 +373,7 @@ export class MeetingPlanner {
       for (const record of this.store.meetingsWithStatus("planned")) {
         if (record.briefingItemId !== undefined || this.briefings.has(record.id) || (this.briefingRetryAt.get(record.id) ?? 0) > now) continue;
         const event = this.store.getEvent(record.id);
-        if (!event || event.attendees.length === 0) continue;
+        if (!event || otherAttendees(event.attendees).length === 0) continue;
         const start = Date.parse(event.start);
         if (start <= now || start - now > BRIEFING_WINDOW_MS) continue;
         if (now < start - settings.briefingLeadMinutes * 60_000 - BRIEFING_HEAD_START_MS) continue;
@@ -415,7 +416,7 @@ export class MeetingPlanner {
           meetingId: record.id,
           title: event.title,
           start: event.start,
-          attendees: event.attendees.map((attendee) => attendee.name),
+          attendees: otherAttendees(event.attendees).map((attendee) => attendee.name),
           ...(event.description ? { description: event.description } : {}),
           ...(event.location ? { location: event.location } : {}),
           ...(event.conferenceUrl ? { conferenceUrl: event.conferenceUrl } : {}),
@@ -468,7 +469,7 @@ export class MeetingPlanner {
       if (!notes) continue;
       const otherEvent = events.get(other.id);
       const title = otherEvent?.title ?? other.title;
-      if (!(sharesAttendee(event.attendees, otherEvent?.attendees ?? []) || similarTitle(event.title, title) || similarTitle(event.title, other.title))) continue;
+      if (!(sharesAttendee(otherAttendees(event.attendees), otherAttendees(otherEvent?.attendees ?? [])) || similarTitle(event.title, title) || similarTitle(event.title, other.title))) continue;
       found.push({
         at: other.startedAt ?? (otherEvent ? Date.parse(otherEvent.start) : other.createdAt),
         title,
@@ -625,7 +626,7 @@ export class MeetingPlanner {
           return {
             meetingId,
             title: event?.title ?? record.title,
-            attendees: (event?.attendees ?? []).map((attendee) => attendee.name),
+            attendees: otherAttendees(event?.attendees ?? []).map((attendee) => attendee.name),
             recent: liveLinesText(this.readableLines(lines, event?.title ?? record.title, (event?.attendees ?? []).map((attendee) => attendee.name))),
             known: (record.liveCandidates ?? []).map((candidate) => candidate.title),
           };
@@ -708,7 +709,8 @@ function toMeetingEvent(event: CalendarEvent): MeetingEvent {
     title: title.slice(0, 300),
     start: event.start,
     ...(event.end !== undefined ? { end: event.end } : {}),
-    attendees: event.attendees.filter((attendee) => attendee.self !== true).slice(0, 100).map((attendee) => ({ name: attendee.name, ...(attendee.email ? { email: attendee.email } : {}) })),
+    // The user stays on the list, marked: the Hub shows them as 나 and the summary knows the user by them.
+    attendees: event.attendees.slice(0, 100).map((attendee) => ({ name: attendee.name, ...(attendee.email ? { email: attendee.email } : {}), ...(attendee.self ? { self: true } : {}) })),
     origin: "google",
     ref: event.ref,
   };
@@ -721,5 +723,5 @@ function sameEvent(next: MeetingEvent, stored: MeetingEventRecord, extras: { des
 }
 
 function sameAttendees(a: readonly MeetingAttendee[], b: readonly MeetingAttendee[]): boolean {
-  return a.length === b.length && a.every((attendee, index) => attendee.name === b[index]?.name && (attendee.email ?? "") === (b[index]?.email ?? ""));
+  return a.length === b.length && a.every((attendee, index) => attendee.name === b[index]?.name && (attendee.email ?? "") === (b[index]?.email ?? "") && (attendee.self === true) === (b[index]?.self === true));
 }

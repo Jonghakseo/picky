@@ -29,8 +29,14 @@ export type MeetingTranscriber = z.infer<typeof MeetingTranscriberSchema>;
 export const MeetingRunTranscriberSchema = z.union([MeetingTranscriberSchema, z.literal("file")]);
 export type MeetingRunTranscriber = z.infer<typeof MeetingRunTranscriberSchema>;
 
-export const MeetingAttendeeSchema = z.object({ name: z.string().min(1).max(200), email: z.string().max(320).optional() });
+/** `self`: the user, as the calendar marks them on their own events. The Hub shows them as 나 and the summary knows the user by them. */
+export const MeetingAttendeeSchema = z.object({ name: z.string().min(1).max(200), email: z.string().max(320).optional(), self: z.boolean().optional() });
 export type MeetingAttendee = z.infer<typeof MeetingAttendeeSchema>;
+
+/** The attendees other than the user: who the briefing is about, and whom a meeting shares with another. */
+export function otherAttendees<T extends { self?: boolean | undefined }>(attendees: readonly T[]): T[] {
+  return attendees.filter((attendee) => attendee.self !== true);
+}
 
 /**
  * The event a meeting belongs to: Picky's own record (plan 4.6). `origin` says where the values came from; `ref` links an external
@@ -141,6 +147,17 @@ export const MeetingNotesSchema = z.object({
 });
 export type MeetingNotes = z.infer<typeof MeetingNotesSchema>;
 
+/**
+ * Who a diarized voice of a run is, as the user said in the 전사 tab or `meeting-speaker`: the user (`me`) or a name. At most one voice of
+ * a run is the user. Voice numbers belong to their run, so a new transcript starts with none.
+ */
+export const MeetingVoiceNameSchema = z.object({
+  voice: z.number().int().min(1).max(99),
+  name: z.string().min(1).max(100).optional(),
+  me: z.literal(true).optional(),
+}).refine((entry) => (entry.name !== undefined) !== (entry.me === true), { message: "A voice is either the user (me) or has a name." });
+export type MeetingVoiceName = z.infer<typeof MeetingVoiceNameSchema>;
+
 export const MeetingTranscriptRunSchema = z.object({
   id: z.string(),
   meetingId: MeetingIdSchema,
@@ -151,6 +168,8 @@ export const MeetingTranscriptRunSchema = z.object({
   /** Audio seconds sent to a remote transcriber (Groq usage). */
   sentSeconds: z.number().nonnegative().optional(),
   error: z.string().optional(),
+  /** Names the user gave the run's voices, by voice number. Absent when none. */
+  voiceNames: z.array(MeetingVoiceNameSchema).max(99).optional(),
 });
 export type MeetingTranscriptRun = z.infer<typeof MeetingTranscriptRunSchema>;
 
@@ -229,7 +248,12 @@ export const DEFAULT_MEETING_SETTINGS: MeetingSettings = {
 export interface MeetingSummaryRequest {
   meetingId: string;
   title: string;
+  /** The attendees other than the user. */
   attendees: string[];
+  /** The user's name (or address) from the calendar event, when the event marks them. */
+  user?: string;
+  /** Who the run's diarized voices are, as the user set them: `speaker-N` in the transcript is voice N. */
+  voiceNames?: MeetingVoiceName[];
   /** Segments with `[mm:ss] speaker:` prefixes already joined, oldest first. */
   transcript: string;
   /** Actions already handed off or done: the summarizer must not repeat them. */
@@ -270,7 +294,7 @@ export const CalendarEventSchema = z.object({
   end: isoTimestamp.optional(),
   allDay: z.boolean(),
   status: z.enum(["confirmed", "tentative", "cancelled"]),
-  attendees: z.array(MeetingAttendeeSchema.extend({ self: z.boolean().optional(), response: z.string().optional() })).max(200),
+  attendees: z.array(MeetingAttendeeSchema.extend({ response: z.string().optional() })).max(200),
   organizer: z.string().max(320).optional(),
   description: z.string().max(8000).optional(),
   location: z.string().max(500).optional(),

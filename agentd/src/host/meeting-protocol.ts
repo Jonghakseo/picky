@@ -15,6 +15,7 @@ import {
   MeetingSettingsSchema,
   MeetingSummarySchema,
   MeetingTranscriberSchema,
+  MeetingVoiceNameSchema,
 } from "../domain/meeting.js";
 
 /**
@@ -123,6 +124,19 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
    * rest with Apple. The Host asks the worker again for the same run with `remainder: "apple"`.
    */
   CommandBaseSchema.extend({ type: z.literal("finishMeetingTranscriptWithApple"), meetingId: MeetingIdSchema }),
+  /**
+   * Says who a diarized voice (`speaker-N`) of a transcript run is: the user (`me`), a name, or, with neither, nobody known. `runId`
+   * defaults to the transcript the meeting shows. One voice at most is the user: naming another one `me` takes it from the first. When
+   * the run is the one the notes come from, the notes are written again with the names (only open actions are replaced).
+   */
+  CommandBaseSchema.extend({
+    type: z.literal("setMeetingVoiceName"),
+    meetingId: MeetingIdSchema,
+    runId: z.string().min(1).optional(),
+    voice: z.number().int().min(1).max(99),
+    name: z.string().max(100).optional(),
+    me: z.boolean().optional(),
+  }),
   /** Summarize again from the visible transcript. Only open actions are replaced (plan 4.7). */
   CommandBaseSchema.extend({ type: z.literal("summarizeMeeting"), meetingId: MeetingIdSchema }),
 
@@ -241,6 +255,8 @@ export const MeetingCommandResultEventSchema = EventBaseSchema.extend({
   meeting: MeetingDetailSchema.optional(),
   meetings: z.array(MeetingSummarySchema).optional(),
   segments: z.array(MeetingSegmentSchema).optional(),
+  /** `getMeetingTranscript`: who the run's voices are, when the user named any. */
+  voiceNames: z.array(MeetingVoiceNameSchema).optional(),
   hits: z.array(MeetingSearchHitSchema).optional(),
   actions: z.array(MeetingActionSchema).optional(),
   settings: MeetingSettingsSchema.optional(),

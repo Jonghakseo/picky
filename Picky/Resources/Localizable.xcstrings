@@ -4550,6 +4550,108 @@
         }
       }
     },
+    "hub.meetings.speaker.name.title": {
+      "comment": "Header of the menu that says who a diarized voice in the transcript is",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Who is this voice?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 목소리는 누구인가요?"
+          }
+        }
+      }
+    },
+    "hub.meetings.speaker.name.help": {
+      "comment": "Tooltip and accessibility label of a transcript speaker label that opens the menu to name the voice; the argument is the label (Speaker 2, or a name)",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: say who this is"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: 누구인지 정하기"
+          }
+        }
+      }
+    },
+    "hub.meetings.speaker.name.other": {
+      "comment": "Placeholder of the field to type a name that is not an attendee, in the speaker menu",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another name"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 이름 입력"
+          }
+        }
+      }
+    },
+    "hub.meetings.speaker.name.clear": {
+      "comment": "Speaker menu row that forgets who the voice is, so it reads Speaker N again",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear name"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이름 지우기"
+          }
+        }
+      }
+    },
+    "hub.meetings.speaker.name.current": {
+      "comment": "Accessibility label of the checkmark on the speaker menu row that is the current choice",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택됨"
+          }
+        }
+      }
+    },
+    "hub.meetings.speaker.name.note": {
+      "comment": "Footnote of the speaker menu: picking a name writes the meeting notes again with it",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The notes are written again with this name."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "고르면 이 이름으로 정리를 다시 만들어요."
+          }
+        }
+      }
+    },
     "hub.meetings.transcript.actionTag": {
       "comment": "Tag under the line where an action item was promised",
       "localizations": {

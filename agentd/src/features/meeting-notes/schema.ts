@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { CommandBaseSchema, EventBaseSchema, isoTimestamp } from "../../protocol-base.js";
 import {
-  CalendarEventSchema, MeetingBriefingResultSchema, MeetingCandidateResultSchema, MeetingIdSchema, MeetingSummaryResultSchema,
+  CalendarEventSchema, MeetingBriefingResultSchema, MeetingCandidateResultSchema, MeetingIdSchema, MeetingSummaryResultSchema, MeetingVoiceNameSchema,
 } from "../../domain/meeting.js";
 
 /**
@@ -14,6 +14,10 @@ export const meetingNotesCommandSchemas = [
     meetingId: MeetingIdSchema,
     title: z.string(),
     attendees: z.array(z.string()).max(100),
+    /** The user's name or address, when the calendar event marks them. */
+    user: z.string().max(320).optional(),
+    /** Who the transcript's `speaker-N` voices are, as the user set them. */
+    voiceNames: z.array(MeetingVoiceNameSchema).max(99).optional(),
     transcript: z.string(),
     keptActions: z.array(z.string()),
     /** The user's own memo on the meeting, as written (Markdown; a line that starts with `mm:ss` was written at that time of the recording). */

@@ -1,0 +1,9 @@
+{
+  "id": "meeting-cmd-voice-name-001",
+  "protocolVersion": "2026-08-25",
+  "type": "setMeetingVoiceName",
+  "meetingId": "meeting-ready-1",
+  "runId": "run-groq-1",
+  "voice": 2,
+  "name": "마야"
+}

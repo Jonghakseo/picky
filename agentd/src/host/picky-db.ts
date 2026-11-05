@@ -416,6 +416,14 @@ const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE transcript_segments ADD COLUMN voice INTEGER CHECK (voice BETWEEN 1 AND 99);
     `,
   },
+  {
+    // Who a run's diarized voices are, as the user named them in the 전사 tab or `meeting-speaker` (2026-11-05): JSON
+    // `[{ voice, name? , me? }]`, absent when none.
+    version: 17,
+    sql: `
+      ALTER TABLE transcript_runs ADD COLUMN voice_names TEXT;
+    `,
+  },
 ];
 
 export class PickyDatabase {

@@ -383,6 +383,25 @@ struct PickyMeetingHubPresentationTests {
         #expect(Draft.chipLabel(PickyMeetingAttendee(name: "마야")) == "마야")
     }
 
+    @Test func aNamedVoiceReadsAsItsNameAndTheUserReadsAsMeEverywhere() {
+        typealias Presentation = PickyHubMeetingsPresentation
+        let me = L10n.t("hub.meetings.speaker.me")
+        #expect(Presentation.speakerLabel(.me, voice: 2, voiceName: PickyMeetingVoiceName(voice: 2, name: "김현기")) == "김현기")
+        #expect(Presentation.speakerLabel(.me, voice: 1, voiceName: PickyMeetingVoiceName(voice: 1, me: true)) == me)
+        #expect(Presentation.speakerLabel(.me, voice: 3) == L10n.t("hub.meetings.speaker.voice", 3))
+
+        let attendees = [
+            PickyMeetingAttendee(name: "hyunki.kim@creatrip.com", email: "hyunki.kim@creatrip.com"),
+            PickyMeetingAttendee(name: "jonghak@example.com", email: "jonghak@example.com", isSelf: true),
+            PickyMeetingAttendee(name: "임가진"),
+        ]
+        // The menu offers the others (the user has their own row), and the facts list the user first, as 나.
+        #expect(Presentation.voiceNameChoices(attendees) == ["hyunki.kim@creatrip.com", "임가진"])
+        #expect(Presentation.EventDraft.chipLabel(attendees[1]) == me)
+        let event = PickyMeetingCalendarEvent(title: "싱크", start: now, attendees: attendees, origin: .google, ref: "google:x")
+        #expect(Presentation.attendeeNames(meeting("m", event: event)) == "\(me), hyunki.kim@creatrip.com, 임가진")
+    }
+
     @Test func attendeesAreWrittenWithCommasAndAnAddressInAngleBrackets() {
         let parsed = PickyHubMeetingsPresentation.EventDraft.parseAttendees("마야 <maya@example.com>,  하르샤 ,\n bob@example.com, <ghost@example.com>, ,")
         #expect(parsed == [

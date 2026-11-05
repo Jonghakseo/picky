@@ -297,6 +297,23 @@ export function buildMeetingContextCommand(meetingId: string, text: string | und
   return { type: "setMeetingContext", meetingId, text: context };
 }
 
+/** `meeting-speaker`: who `speaker-N` of the shown transcript (or `--run`) is: a name, `--me` for the user, or `--clear`. */
+export function buildMeetingSpeakerCommand(meetingId: string, voice: string, name: string | undefined, options: { me?: boolean; clear?: boolean; run?: string }): MeetingFrame {
+  const number = /^(?:speaker-)?(\d{1,2})$/.exec(voice.trim())?.[1];
+  if (number === undefined || Number(number) < 1) throw new MeetingCliInputError("<speaker> is a speaker number, such as 2 or speaker-2");
+  const given = [name !== undefined && name.trim() !== "", options.me === true, options.clear === true].filter(Boolean).length;
+  if (given !== 1) throw new MeetingCliInputError("Give exactly one of <name>, --me, or --clear");
+  const trimmed = name?.replace(/\s+/g, " ").trim() ?? "";
+  if ([...trimmed].length > 100) throw new MeetingCliInputError("The name is at most 100 characters");
+  return {
+    type: "setMeetingVoiceName",
+    meetingId,
+    voice: Number(number),
+    ...(options.run !== undefined ? { runId: requireText(options.run, "--run") } : {}),
+    ...(options.me ? { me: true } : { name: trimmed }),
+  };
+}
+
 export function buildMeetingActionAddCommand(meetingId: string, title: string, options: { at?: string; kind?: string }): MeetingFrame {
   return {
     type: "addMeetingAction",
@@ -633,8 +650,27 @@ Examples:
     .action(async (meetingId: string, options: { from?: string; to?: string; run?: string; json?: boolean }) => {
       await exec(options.json, () => buildMeetingTranscriptCommand(meetingId, options), (result) => {
         const segments = result.segments ?? [];
-        return segments.length === 0 ? "(no transcript)" : segments.map(describeSegment).join("\n");
+        if (segments.length === 0) return "(no transcript)";
+        const names = (result.voiceNames ?? []).map((entry) => `# speaker-${entry.voice}: ${entry.me ? "me (the user)" : entry.name}`);
+        return [...names, ...segments.map(describeSegment)].join("\n");
       });
+    });
+
+  program
+    .command("meeting-speaker <meeting> <speaker> [name]")
+    .description("Say who a speaker-N voice of the shown transcript is: a name, --me for the user, or --clear to forget it. meeting-transcript prints the names first. When the notes come from this transcript, they are written again with the names; handed-off and finished actions stay.")
+    .option("--me", "The voice is the user")
+    .option("--clear", "Forget who the voice is")
+    .option("--run <runId>", "A transcript run other than the shown one (see meeting-show)")
+    .option("--json", "Emit { schemaVersion: 1, meeting } to stdout")
+    .addHelpText("after", `
+Examples:
+  $ picky meeting-speaker latest 1 --me
+  $ picky meeting-speaker latest speaker-2 김현기
+`)
+    .action(async (meetingId: string, speaker: string, name: string | undefined, options: { me?: boolean; clear?: boolean; run?: string; json?: boolean }) => {
+      await exec(options.json, () => buildMeetingSpeakerCommand(meetingId, speaker, name, options), (result) =>
+        `${options.clear ? "Speaker forgotten" : "Speaker named"} (${meetingRef(result, meetingId)})`);
     });
 }
 

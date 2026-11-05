@@ -522,6 +522,42 @@ describe("the summary", () => {
     expect(hits[0]!.segment).toMatchObject({ speaker: "me", voice: 2 });
   });
 
+  it("knows the user from the event, and writes the notes again with the names the user gives the voices", async () => {
+    service.attachWorker(worker);
+    const meeting = await importFile({
+      event: {
+        title: "대면 회의", start: "2026-11-05T10:00:00.000Z", origin: "google", ref: "google:room",
+        attendees: [{ name: "서종학", email: "jonghak@example.com", self: true }, { name: "김현기", email: "hyunki@example.com" }],
+      },
+    });
+    await submitTranscript(meeting.id, [
+      { startMs: 1_000, endMs: 5_000, speaker: "me", voice: 1, text: "제가 오늘 안에 확인해볼게요" },
+      { startMs: 6_000, endMs: 9_000, speaker: "me", voice: 2, text: "네, 부탁드려요" },
+    ]);
+    await untilStatus(meeting.id, "summarizing");
+    // The user is not one of the attendees the summary reads, and no voice is anyone yet.
+    expect(summarizer.requests[0]).toMatchObject({ attendees: ["김현기"], user: "서종학 <jonghak@example.com>" });
+    expect(summarizer.requests[0]!.voiceNames).toBeUndefined();
+    summarizer.answer(NOTES);
+    await untilStatus(meeting.id, "ready");
+
+    await call("setMeetingVoiceName", { meetingId: meeting.id, voice: 2, me: true });
+    await call("setMeetingVoiceName", { meetingId: meeting.id, voice: 1, me: true });
+    const named = await meetingOf(call("setMeetingVoiceName", { meetingId: meeting.id, voice: 2, name: "  김현기 " }));
+    // The user is one voice at most: naming voice 1 the user took it from voice 2, which then got a name.
+    expect(named.runs.find((run) => run.id === named.visibleRunId)?.voiceNames).toEqual([{ voice: 1, me: true }, { voice: 2, name: "김현기" }]);
+    expect((await call("getMeetingTranscript", { meetingId: meeting.id })).voiceNames).toEqual([{ voice: 1, me: true }, { voice: 2, name: "김현기" }]);
+
+    // Every naming asked for the notes again; the newest request has the names.
+    await expect.poll(() => summarizer.requests.at(-1)?.voiceNames).toEqual([{ voice: 1, me: true }, { voice: 2, name: "김현기" }]);
+    expect(named.status).toBe("summarizing");
+
+    // Forgetting a name, and a voice the transcript does not have.
+    const cleared = await meetingOf(call("setMeetingVoiceName", { meetingId: meeting.id, voice: 2, name: "" }));
+    expect(cleared.runs.find((run) => run.id === cleared.visibleRunId)?.voiceNames).toEqual([{ voice: 1, me: true }]);
+    expect(await code(call("setMeetingVoiceName", { meetingId: meeting.id, voice: 3, name: "박민지" }))).toBe("meetingWrongState");
+  });
+
   it("is asked for once the transcript is in, and lands as notes and numbered actions", async () => {
     service.attachWorker(worker);
     const meeting = await importFile({ title: "주간 회의" });

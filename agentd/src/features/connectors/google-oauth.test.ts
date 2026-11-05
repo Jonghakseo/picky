@@ -132,6 +132,28 @@ describe("GoogleOAuthBroker", () => {
     expect(google.tokenRequests).toHaveLength(0);
   });
 
+  it("shows the finished page in the browser's language only", async () => {
+    const pages: Record<string, string> = {};
+    let browser: Promise<void> = Promise.resolve();
+    await broker().signIn({
+      client, services: ["calendar"],
+      onAuthUrl: (url) => {
+        const authUrl = new URL(url);
+        const redirect = new URL(authUrl.searchParams.get("redirect_uri")!);
+        browser = (async () => {
+          pages.en = await (await fetch(`${redirect.origin}/callback?code=x&state=wrong`, { headers: { "accept-language": "en-US,en;q=0.9,ko;q=0.8" } })).text();
+          pages.ko = await (await fetch(`${redirect.origin}/callback?code=auth-code&state=${authUrl.searchParams.get("state")}`, { headers: { "accept-language": "ko-KR,ko;q=0.9,en-US;q=0.8" } })).text();
+        })();
+      },
+    });
+    await browser;
+    expect(pages.en).toContain("This link is not valid.");
+    expect(pages.en).not.toContain("유효하지 않은 링크예요.");
+    expect(pages.ko).toContain("Picky에 연결됐어요.");
+    expect(pages.ko).not.toContain("Picky is connected.");
+    expect(pages.ko).toContain('aria-label="Picky"');
+  });
+
   it("stops listening when cancelled", async () => {
     const controller = new AbortController();
     let redirectOrigin = "";

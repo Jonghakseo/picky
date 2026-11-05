@@ -260,17 +260,17 @@ async function listenOnLoopback(): Promise<Loopback> {
         }
         // A request with the wrong state is someone else's (a stale tab, another local program). Refuse it and keep waiting.
         if (url.searchParams.get("state") !== options.state) {
-          sendPage(res, 400, "invalid");
+          sendPage(req, res, 400, "invalid");
           return;
         }
         if (settled || handling) {
-          sendPage(res, 410, "invalid");
+          sendPage(req, res, 410, "invalid");
           return;
         }
         const error = url.searchParams.get("error");
         const code = url.searchParams.get("code");
         if (error !== null || code === null) {
-          sendPage(res, 200, "declined");
+          sendPage(req, res, 200, "declined");
           finish(() => reject(error === "access_denied" ? new GoogleOAuthDeniedError() : new GoogleOAuthError(`Google sign-in failed (${error ?? "no code"}).`)));
           return;
         }
@@ -278,12 +278,12 @@ async function listenOnLoopback(): Promise<Loopback> {
         void options.complete(code).then((result) => {
           if (result.ok && settled) {
             options.discard(result.value);
-            sendPage(res, 200, "failed");
+            sendPage(req, res, 200, "failed");
           } else if (result.ok) {
-            sendPage(res, 200, "done");
+            sendPage(req, res, 200, "done");
             finish(() => resolve(result.value));
           } else {
-            sendPage(res, 200, "failed");
+            sendPage(req, res, 200, "failed");
             finish(() => reject(result.error));
           }
         });
@@ -297,19 +297,49 @@ async function listenOnLoopback(): Promise<Loopback> {
   };
 }
 
-const PAGE_TEXT = {
-  done: ["Picky is connected.", "Picky에 연결됐어요.", "You can close this tab.", "이 탭은 닫아도 돼요."],
-  declined: ["Nothing was connected.", "연결하지 않았어요.", "You can close this tab.", "이 탭은 닫아도 돼요."],
-  failed: ["Picky could not finish connecting.", "Picky에서 연결을 끝내지 못했어요.", "Go back to Picky and try again.", "Picky로 돌아가 다시 시도해 주세요."],
-  invalid: ["This link is not valid.", "유효하지 않은 링크예요.", "", ""],
-} as const;
+type PageLanguage = "en" | "ko";
 
-function sendPage(res: ServerResponse, status: number, kind: keyof typeof PAGE_TEXT): void {
-  const [en, ko, enHint, koHint] = PAGE_TEXT[kind];
-  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Picky</title>`
-    + `<style>body{font:16px -apple-system,system-ui,sans-serif;margin:20vh auto;max-width:28em;padding:0 1em;text-align:center}p{color:#666}</style></head>`
-    + `<body><h1>${en}</h1><p>${enHint}</p><h1>${ko}</h1><p>${koHint}</p></body></html>`;
-  res.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }).end(html);
+const PAGE_TEXT: Record<"done" | "declined" | "failed" | "invalid", Record<PageLanguage, readonly [string, string]>> = {
+  done: { en: ["Picky is connected.", "You can close this tab."], ko: ["Picky에 연결됐어요.", "이 탭은 닫아도 돼요."] },
+  declined: { en: ["Nothing was connected.", "You can close this tab."], ko: ["연결하지 않았어요.", "이 탭은 닫아도 돼요."] },
+  failed: { en: ["Picky could not finish connecting.", "Go back to Picky and try again."], ko: ["Picky에서 연결을 끝내지 못했어요.", "Picky로 돌아가 다시 시도해 주세요."] },
+  invalid: { en: ["This link is not valid.", ""], ko: ["유효하지 않은 링크예요.", ""] },
+};
+
+/** The Picky wordmark, same paths as `Picky/Assets.xcassets/PickyHubBrandLogo.imageset`. */
+const PICKY_LOGO_SVG = `<svg role="img" aria-label="Picky" viewBox="0 0 1940 512" xmlns="http://www.w3.org/2000/svg"><g fill="#6699FF">`
+  + `<path d="M136.16,94.9h132.7c80.38,0,128.9,45.66,128.9,119.38s-48.51,119.38-128.9,119.38h-50.89v83.44h-81.81V94.9ZM260.3,266.12c34.72,0,55.17-19.02,55.17-50.89s-20.45-50.89-55.17-50.89h-43.76v101.78h43.76Z"/>`
+  + `<path d="M425.51,94.9h79.17v322.21h-79.17V94.9Z"/>`
+  + `<path d="M533.65,256c0-93.9,64.44-167.09,164.33-167.09,52.47,0,98.5,21.17,136.25,63.98l-48.33,50.63c-21.63-27.16-50.63-42.35-82.85-42.35-52.93,0-88.38,39.12-88.38,94.82s35.44,94.82,89.76,94.82c36.36,0,65.82-16.11,88.38-44.65l48.33,50.63c-35.9,46.03-87.92,66.28-141.77,66.28-100.34,0-165.71-70.89-165.71-167.09Z"/>`
+  + `<path d="M968.86,289.6h-25.32v127.5h-79.17V94.9h79.17v124.28h25.32l75.95-124.28h92.06l-100.34,157.88,104.03,164.33h-92.98l-78.71-127.5Z"/>`
+  + `<path d="M1252.86,297.89l-115.99-202.99h90.22l36.36,66.74,29.46,57.54,30.84-57.54,36.82-66.74h87.46l-115.99,202.99v119.22h-79.17v-119.22Z"/>`
+  + `<path d="M1873.96,187.45c-12.19-18.42-37.01-23.48-55.43-11.29l-200.27,132.5-68.13-91.38c-13.2-17.71-38.26-21.36-55.98-8.16s-21.37,38.27-8.16,55.98l113.33,152.02,263.34-174.23c18.42-12.19,23.48-37.01,11.29-55.43Z"/>`
+  + `<ellipse cx="1603.03" cy="154.08" rx="40" ry="50"/><ellipse cx="1711.47" cy="154.08" rx="40" ry="50"/>`
+  + `</g></svg>`;
+
+/** Korean when the browser ranks Korean above English, English otherwise. */
+function pageLanguage(acceptLanguage: string | undefined): PageLanguage {
+  let best: { language: PageLanguage; q: number } | undefined;
+  for (const part of (acceptLanguage ?? "").split(",")) {
+    const [tag = "", ...params] = part.trim().toLowerCase().split(";");
+    const language = tag.startsWith("ko") ? "ko" : tag.startsWith("en") ? "en" : undefined;
+    if (!language) continue;
+    const qParam = params.map((p) => p.trim()).find((p) => p.startsWith("q="));
+    const q = qParam ? Number(qParam.slice(2)) : 1;
+    if (Number.isFinite(q) && q > 0 && (!best || q > best.q)) best = { language, q };
+  }
+  return best?.language ?? "en";
+}
+
+function sendPage(req: IncomingMessage, res: ServerResponse, status: number, kind: keyof typeof PAGE_TEXT): void {
+  const language = pageLanguage(req.headers["accept-language"]);
+  const [title, hint] = PAGE_TEXT[kind][language];
+  const html = `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><title>Picky</title>`
+    + `<meta name="color-scheme" content="light dark">`
+    + `<style>body{font:16px -apple-system,system-ui,sans-serif;margin:20vh auto;max-width:28em;padding:0 1em;text-align:center}`
+    + `svg{display:block;height:40px;margin:0 auto 32px}h1{font-size:26px;margin:0 0 12px}p{margin:0;opacity:.6}</style></head>`
+    + `<body>${PICKY_LOGO_SVG}<h1>${title}</h1>${hint ? `<p>${hint}</p>` : ""}</body></html>`;
+  res.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-language": language }).end(html);
 }
 
 function requireString(value: unknown, name: string): string {

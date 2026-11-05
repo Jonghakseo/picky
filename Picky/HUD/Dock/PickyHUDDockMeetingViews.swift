@@ -182,10 +182,10 @@ struct PickyHUDDockMeetingContent: Equatable {
 
 enum PickyHUDDockMeetingPolicy {
     static func content(for presentation: PickyHUDDockMeetingPresentation) -> PickyHUDDockMeetingContent {
+        // A click on the row (or the rail's cell) opens the meeting, so "Open" is not a button; the context menu and VoiceOver keep it.
         let open = button(.open, "meeting.dock.open", prominent: false)
         let stop = button(.stop, "meeting.dock.stop", prominent: true, destructive: true)
         let dismiss = button(.dismiss, "common.dismiss", prominent: false)
-        let openProminent = button(.open, "meeting.dock.open", prominent: true)
         let title = presentation.title
 
         switch presentation.phase {
@@ -195,25 +195,25 @@ enum PickyHUDDockMeetingPolicy {
             return PickyHUDDockMeetingContent(
                 tone: .recording, glyph: .recording, title: title,
                 detail: words.map { .live(timer: timer, words: $0) } ?? .text(PickyMeetingCopy("meeting.dock.listening", .string(timer))),
-                compactTimer: timer, buttons: [open, stop])
+                compactTimer: timer, buttons: [stop], extraActions: [open])
         case .paused(let elapsed):
             let timer = PickyMeetingTimeFormat.elapsed(elapsed)
             return PickyHUDDockMeetingContent(
                 tone: .neutral, glyph: .paused, title: title,
                 detail: .text(PickyMeetingCopy("meeting.dock.paused", .string(timer))),
-                compactTimer: timer, buttons: [open, stop])
+                compactTimer: timer, buttons: [stop], extraActions: [open])
         case .stalled(let elapsed):
             let timer = PickyMeetingTimeFormat.elapsed(elapsed)
             return PickyHUDDockMeetingContent(
                 tone: .caution, glyph: .attention, title: title,
                 detail: .text(PickyMeetingCopy("meeting.dock.stalled", .string(timer))),
-                compactTimer: timer, buttons: [open, stop])
+                compactTimer: timer, buttons: [stop], extraActions: [open])
         case .silent(let elapsed):
             let timer = PickyMeetingTimeFormat.elapsed(elapsed)
             return PickyHUDDockMeetingContent(
                 tone: .warning, glyph: .attention, title: title,
                 detail: .text(PickyMeetingCopy("meeting.dock.silent", .string(timer))),
-                compactTimer: timer, buttons: [open, stop])
+                compactTimer: timer, buttons: [stop], extraActions: [open])
         case .handover(let nextTitle, let startsAt):
             let detail = startsAt.map { PickyMeetingCopy("meeting.dock.handover", .string(PickyMeetingTimeFormat.clock($0))) }
                 ?? PickyMeetingCopy("meeting.dock.handover.noTime")
@@ -226,16 +226,16 @@ enum PickyHUDDockMeetingPolicy {
         case .summarizing:
             return PickyHUDDockMeetingContent(
                 tone: .accent, glyph: .summarizing, title: title,
-                detail: .text(PickyMeetingCopy("meeting.dock.summarizing")), compactTimer: nil, buttons: [dismiss, openProminent])
+                detail: .text(PickyMeetingCopy("meeting.dock.summarizing")), compactTimer: nil, buttons: [dismiss], extraActions: [open])
         case .waitingApp:
             return PickyHUDDockMeetingContent(
                 tone: .caution, glyph: .waiting, title: title,
-                detail: .text(PickyMeetingCopy("meeting.dock.waitingApp")), compactTimer: nil, buttons: [dismiss, openProminent])
+                detail: .text(PickyMeetingCopy("meeting.dock.waitingApp")), compactTimer: nil, buttons: [dismiss], extraActions: [open])
         case .groqWait(let resumeAt):
             return PickyHUDDockMeetingContent(
                 tone: .caution, glyph: .waiting, title: title,
                 detail: .text(PickyMeetingCopy("meeting.dock.groqWait", .string(PickyMeetingTimeFormat.clock(resumeAt)))),
-                compactTimer: nil, buttons: [dismiss, openProminent])
+                compactTimer: nil, buttons: [dismiss], extraActions: [open])
         case .failed(let retry):
             let key = retry == .summarize ? "meeting.dock.failed.summarize" : "meeting.dock.failed.transcribe"
             let retryKey = retry == .summarize ? "meeting.dock.retry.summarize" : "meeting.dock.retry.transcribe"
@@ -264,7 +264,7 @@ enum PickyHUDDockMeetingPolicy {
                 : PickyMeetingCopy("meeting.dock.ready.none")
             return PickyHUDDockMeetingContent(
                 tone: .success, glyph: .ready, title: title, detail: .text(detail), compactTimer: nil,
-                buttons: [dismiss, openProminent])
+                buttons: [dismiss], extraActions: [open])
         }
     }
 
@@ -454,7 +454,7 @@ struct PickyHUDDockMeetingGlyph: View {
     }
 }
 
-/// The two buttons of the current phase, like the mail row's. Both fill the lane in the vertical row. In a lane too narrow
+/// The buttons of the current phase, like the mail row's. In a lane too narrow
 /// for the full labels (the S dock) they shrink their padding and text instead of spilling out of the row.
 struct PickyHUDDockMeetingButtons: View {
     let presentation: PickyHUDDockMeetingPresentation
@@ -530,8 +530,8 @@ struct PickyHUDDockMeetingDetailLine: View {
 
 // MARK: - Vertical dock
 
-/// One dock row. At rest the label lane shows the title (and on L the detail line); while the pointer is over the row the
-/// two buttons take the label lane. A click anywhere else on the row opens the meeting card.
+/// One dock row. The label lane shows the title (and on L the detail line); while the pointer is over the row the phase's
+/// buttons join it at the trailing end. A click anywhere else on the row opens the meeting card.
 struct PickyHUDDockMeetingRow: View {
     let presentation: PickyHUDDockMeetingPresentation
     let metrics: PickyHUDDockMetrics
@@ -549,11 +549,15 @@ struct PickyHUDDockMeetingRow: View {
         PickyHUDDockCompactLanes(layout: layout) {
             PickyHUDDockMeetingGlyph(content: content, side: metrics.rowGlyphSide + 7)
         } label: {
-            ZStack(alignment: .leading) {
-                labelLines(content)
-                    .opacity(showsButtons ? 0 : 1)
+            HStack(spacing: DS.Spacing.space1) {
+                // The words never take the click: it goes to the row, which opens the meeting.
+                // On S and M the timer shares the title line; while the buttons show it steps aside so they keep their full labels.
+                labelLines(content, showsCompactTimer: !showsButtons)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .allowsHitTesting(false)
                 if showsButtons {
-                    PickyHUDDockMeetingButtons(presentation: presentation, content: content, height: metrics.rowActionSide + 4, fills: true)
+                    PickyHUDDockMeetingButtons(presentation: presentation, content: content, height: metrics.rowActionSide + 4)
+                        .fixedSize()
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -582,7 +586,7 @@ struct PickyHUDDockMeetingRow: View {
     }
 
     /// S and M rows have one line, so the timer shares the title line there; L adds the detail line.
-    @ViewBuilder private func labelLines(_ content: PickyHUDDockMeetingContent) -> some View {
+    @ViewBuilder private func labelLines(_ content: PickyHUDDockMeetingContent, showsCompactTimer: Bool) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: DS.Spacing.space1) {
                 Text(verbatim: content.title)
@@ -590,7 +594,7 @@ struct PickyHUDDockMeetingRow: View {
                     .foregroundStyle(DS.Colors.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                if !metrics.showsRowDetailLine, let timer = content.compactTimer {
+                if !metrics.showsRowDetailLine, showsCompactTimer, let timer = content.compactTimer {
                     Spacer(minLength: 0)
                     Text(verbatim: timer)
                         .font(PickyHUDTypography.meta)
@@ -607,7 +611,7 @@ struct PickyHUDDockMeetingRow: View {
 
     private var showsButtons: Bool { (isHovered || renderHover) && layout.showsLabels }
 
-    /// The row body: a click anywhere the two buttons are not opens the meeting card.
+    /// The row body: a click anywhere the buttons are not opens the meeting card.
     private var openBody: some View {
         Button(action: presentation.onOpen) { Rectangle().fill(Color.clear).contentShape(Rectangle()) }
             .buttonStyle(.plain)
@@ -654,7 +658,7 @@ struct PickyHUDDockMeetingCell: View {
     }
 }
 
-/// Name row content while the meeting is the preview target: title, the phase line, and the two buttons.
+/// Name row content while the meeting is the preview target: title and phase line (a click opens the meeting), then the buttons.
 /// Empty once the row is gone.
 struct PickyHUDDockMeetingNameRow: View {
     let presentation: PickyHUDDockMeetingPresentation?
@@ -667,15 +671,22 @@ struct PickyHUDDockMeetingNameRow: View {
     private func rowContent(_ presentation: PickyHUDDockMeetingPresentation) -> some View {
         let content = PickyHUDDockMeetingPolicy.content(for: presentation)
         return HStack(spacing: DS.Spacing.space2) {
-            Text(verbatim: content.title)
-                .pickyFont(size: metrics.pickleTitleFontSize, weight: .semibold)
-                .foregroundStyle(DS.Colors.textPrimary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .layoutPriority(1)
-                .help(content.title)
-            PickyHUDDockMeetingDetailLine(content: content, maxWordsWidth: 160) // design-token-exception: leaves the title room on a name row that is only as wide as the rail.
-            Spacer(minLength: DS.Spacing.space1)
+            // The title and the phase line open the meeting, like the cell and the vertical row.
+            Button(action: presentation.onOpen) {
+                HStack(spacing: DS.Spacing.space2) {
+                    Text(verbatim: content.title)
+                        .pickyFont(size: metrics.pickleTitleFontSize, weight: .semibold)
+                        .foregroundStyle(DS.Colors.textPrimary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .layoutPriority(1)
+                    PickyHUDDockMeetingDetailLine(content: content, maxWordsWidth: 160) // design-token-exception: leaves the title room on a name row that is only as wide as the rail.
+                    Spacer(minLength: DS.Spacing.space1)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(content.title)
             PickyHUDDockMeetingButtons(presentation: presentation, content: content, height: metrics.rowActionSide + 4)
         }
     }

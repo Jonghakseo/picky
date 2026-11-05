@@ -151,18 +151,16 @@ struct PickyHUDDockMailOthersBadge: View {
     }
 }
 
-/// "Dismiss" and "Open". Dismiss only clears the notice; the item stays new.
+/// "Dismiss". It only clears the notice; the item stays new. A click on the row, the cell, or the title opens the item, so "Open"
+/// is not a button (VoiceOver keeps it as an action).
 struct PickyHUDDockMailButtons: View {
     let presentation: PickyHUDDockMailPresentation
     let height: CGFloat
-    /// Fill the available width with two equal buttons instead of sizing to the text.
+    /// Fill the available width instead of sizing to the text.
     var fills = false
 
     var body: some View {
-        HStack(spacing: DS.Spacing.space1) {
-            button(L10n.t("common.dismiss"), prominent: false, action: presentation.onDismiss)
-            button(L10n.t("inbox.dock.open"), prominent: true, action: presentation.onOpen)
-        }
+        button(L10n.t("common.dismiss"), prominent: false, action: presentation.onDismiss)
     }
 
     private func button(_ title: String, prominent: Bool, action: @escaping () -> Void) -> some View {
@@ -187,9 +185,9 @@ struct PickyHUDDockMailButtons: View {
 
 // MARK: - Vertical dock
 
-/// One dock row. At rest the label lane shows the title (and on L the source
-/// line); while the pointer is over the row the two buttons take the label
-/// lane. A click anywhere else on the row opens the item.
+/// One dock row. The label lane shows the title (and on L the source line);
+/// while the pointer is over the row the dismiss button joins it at the
+/// trailing end. A click anywhere else on the row opens the item.
 struct PickyHUDDockMailRow: View {
     let presentation: PickyHUDDockMailPresentation
     let metrics: PickyHUDDockMetrics
@@ -209,7 +207,7 @@ struct PickyHUDDockMailRow: View {
                     PickyHUDDockMailOthersBadge(count: presentation.othersCount).offset(layout.badgeOffset(1))
                 }
         } label: {
-            ZStack(alignment: .leading) {
+            HStack(spacing: DS.Spacing.space1) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: presentation.title)
                         .pickyFont(size: metrics.pickleTitleFontSize, weight: .medium)
@@ -223,9 +221,12 @@ struct PickyHUDDockMailRow: View {
                             .lineLimit(1)
                     }
                 }
-                .opacity(showsButtons ? 0 : 1)
+                // The words never take the click: it goes to the row, which opens the item.
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .allowsHitTesting(false)
                 if showsButtons {
-                    PickyHUDDockMailButtons(presentation: presentation, height: metrics.rowActionSide + 4, fills: true)
+                    PickyHUDDockMailButtons(presentation: presentation, height: metrics.rowActionSide + 4)
+                        .fixedSize()
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -254,7 +255,7 @@ struct PickyHUDDockMailRow: View {
 
     private var showsButtons: Bool { (isHovered || renderHover) && layout.showsLabels }
 
-    /// The row body: a click anywhere the two buttons are not opens the item.
+    /// The row body: a click anywhere the dismiss button is not opens the item.
     private var openBody: some View {
         Button(action: presentation.onOpen) { Rectangle().fill(Color.clear).contentShape(Rectangle()) }
             .buttonStyle(.plain)
@@ -289,8 +290,8 @@ struct PickyHUDDockMailCell: View {
     }
 }
 
-/// Name row content while the notice is the preview target: title and the two
-/// buttons, like the alarm. Empty once it is gone.
+/// Name row content while the notice is the preview target: the title (a click
+/// opens the item) and the dismiss button. Empty once it is gone.
 struct PickyHUDDockMailNameRow: View {
     let presentation: PickyHUDDockMailPresentation?
     let metrics: PickyHUDDockMetrics
@@ -301,13 +302,20 @@ struct PickyHUDDockMailNameRow: View {
 
     private func content(_ presentation: PickyHUDDockMailPresentation) -> some View {
         HStack(spacing: DS.Spacing.space2) {
-            Text(verbatim: presentation.title)
-                .pickyFont(size: metrics.pickleTitleFontSize, weight: .semibold)
-                .foregroundStyle(DS.Colors.textPrimary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .help(presentation.title)
-            Spacer(minLength: DS.Spacing.space1)
+            // The title opens the item, like the cell and the vertical row.
+            Button(action: presentation.onOpen) {
+                HStack(spacing: 0) {
+                    Text(verbatim: presentation.title)
+                        .pickyFont(size: metrics.pickleTitleFontSize, weight: .semibold)
+                        .foregroundStyle(DS.Colors.textPrimary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: DS.Spacing.space1)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(presentation.title)
             PickyHUDDockMailButtons(presentation: presentation, height: metrics.rowActionSide + 4)
         }
         .onHover { presentation.onHoverChanged(.nameRow, $0) }

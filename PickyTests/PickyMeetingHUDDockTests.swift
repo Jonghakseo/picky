@@ -31,8 +31,10 @@ struct PickyMeetingHUDDockTests {
         #expect(content.detail == .live(timer: "23:41", words: "가격표에는 20% 기준으로 넣어 주세요"))
         // Rows without a detail line (S and M) still show the timer.
         #expect(content.compactTimer == "23:41")
-        #expect(content.buttons.map(\.role) == [.open, .stop])
+        // A click on the row opens the meeting, so the only button ends it; "Open" stays in the menu and for VoiceOver.
+        #expect(content.buttons.map(\.role) == [.stop])
         #expect(content.buttons.last?.isDestructive == true)
+        #expect(content.extraActions.map(\.role) == [.open])
     }
 
     @Test func recordingBeforeTheFirstWordsShowsListeningInsteadOfAnEmptyLine() {
@@ -58,8 +60,9 @@ struct PickyMeetingHUDDockTests {
         #expect(silent.tone == .warning)
         #expect(stalled.glyph == .attention && silent.glyph == .attention)
         for warning in [stalled, silent] {
-            // The recording itself is fine, so the row still offers to open it and to end it.
-            #expect(warning.buttons.map(\.role) == [.open, .stop])
+            // The recording itself is fine, so the row still offers to end it (and opens on a click).
+            #expect(warning.buttons.map(\.role) == [.stop])
+            #expect(warning.extraActions.map(\.role) == [.open])
             #expect(warning.compactTimer == "01:30")
         }
         if case .text(let copy) = stalled.detail { #expect(copy.key == "meeting.dock.stalled") } else { Issue.record("stalled detail") }
@@ -69,7 +72,7 @@ struct PickyMeetingHUDDockTests {
     @Test func aPausedRecordingIsNeutralAndStillEndable() {
         let paused = content(.paused(elapsed: 60))
         #expect(paused.tone == .neutral)
-        #expect(paused.buttons.map(\.role) == [.open, .stop])
+        #expect(paused.buttons.map(\.role) == [.stop])
     }
 
     @Test func handoverNamesTheNextMeetingAndAsksToKeepOrSwitch() {
@@ -81,7 +84,7 @@ struct PickyMeetingHUDDockTests {
         #expect(content.compactTimer == nil)
     }
 
-    @Test func phasesAfterRecordingOfferDismissAndOpen() {
+    @Test func phasesAfterRecordingOfferDismissAndOpenOnAClick() {
         let phases: [(PickyHUDDockMeetingPhase, PickyHUDDockMeetingTone)] = [
             (.summarizing, .accent),
             (.waitingApp, .caution),
@@ -91,8 +94,8 @@ struct PickyMeetingHUDDockTests {
         for (phase, tone) in phases {
             let content = content(phase)
             #expect(content.tone == tone, "\(phase)")
-            #expect(content.buttons.map(\.role) == [.dismiss, .open], "\(phase)")
-            #expect(content.buttons.last?.isProminent == true, "\(phase)")
+            #expect(content.buttons.map(\.role) == [.dismiss], "\(phase)")
+            #expect(content.allActions.map(\.role) == [.dismiss, .open], "\(phase)")
         }
     }
 

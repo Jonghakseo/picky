@@ -165,7 +165,7 @@ struct PickyHubCronCalendarView: View {
             if let selectedItemID { return AnyHashable(selectedItemRef ?? selectedItemID) }
             if let selection { return AnyHashable(selection.id) }
             return selectedDay.map(AnyHashable.init)
-        }) {
+        }, pointsAtClick: true) {
             if let item = selectedItem {
                 PickyHubCalendarItemDetail(item: item, now: now, actions: itemActions)
             } else if let selection {

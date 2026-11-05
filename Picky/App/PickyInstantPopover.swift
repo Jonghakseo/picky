@@ -10,6 +10,7 @@ extension View {
         arrowEdge: Edge? = nil,
         presentationIdentity: @escaping () -> AnyHashable? = { nil },
         dismissOnAnchorRemoval: Bool = true,
+        pointsAtClick: Bool = false,
         @ViewBuilder content: @escaping () -> Content
     ) -> some View {
         background(PickyInstantPopoverAnchor(
@@ -17,6 +18,7 @@ extension View {
             arrowEdge: arrowEdge,
             presentationIdentity: presentationIdentity,
             dismissOnAnchorRemoval: dismissOnAnchorRemoval,
+            pointsAtClick: pointsAtClick,
             content: content
         ))
     }
@@ -61,6 +63,9 @@ private struct PickyInstantPopoverAnchor<Content: View>: NSViewRepresentable {
     let arrowEdge: Edge?
     let presentationIdentity: () -> AnyHashable?
     let dismissOnAnchorRemoval: Bool
+    /// One anchor for many clickable items (the Hub calendar's chips): the
+    /// popover points at the click that opened it, not at the whole anchor.
+    let pointsAtClick: Bool
     let content: () -> Content
 
     // A separate NSHostingController does not inherit SwiftUI's parent
@@ -94,7 +99,8 @@ private struct PickyInstantPopoverAnchor<Content: View>: NSViewRepresentable {
             options: .init(
                 arrowEdge: arrowEdge,
                 presentationIdentity: presentationIdentity,
-                dismissOnAnchorRemoval: dismissOnAnchorRemoval
+                dismissOnAnchorRemoval: dismissOnAnchorRemoval,
+                pointsAtClick: pointsAtClick
             ),
             content: {
                 AnyView(content()
@@ -117,6 +123,7 @@ private struct PickyInstantPopoverAnchor<Content: View>: NSViewRepresentable {
         let arrowEdge: Edge?
         let presentationIdentity: () -> AnyHashable?
         let dismissOnAnchorRemoval: Bool
+        let pointsAtClick: Bool
     }
 
     final class Coordinator: NSObject, NSPopoverDelegate {
@@ -129,6 +136,7 @@ private struct PickyInstantPopoverAnchor<Content: View>: NSViewRepresentable {
         private var activeIdentity: AnyHashable?
         private var closingIdentity: AnyHashable?
         private var dismissOnAnchorRemoval = true
+        private var pointsAtClick = false
         private var requested = false
         private var dismissalPending = false
         private var generation = 0
@@ -157,6 +165,7 @@ private struct PickyInstantPopoverAnchor<Content: View>: NSViewRepresentable {
             self.arrowEdge = options.arrowEdge
             self.presentationIdentity = options.presentationIdentity
             self.dismissOnAnchorRemoval = options.dismissOnAnchorRemoval
+            self.pointsAtClick = options.pointsAtClick
             self.content = content
             if !isPresented {
                 requested = false
@@ -200,7 +209,18 @@ private struct PickyInstantPopoverAnchor<Content: View>: NSViewRepresentable {
             self.host = host
             popover.appearance = view.effectiveAppearance
             popover.contentViewController = host
-            popover.show(relativeTo: view.bounds, of: view, preferredEdge: arrowEdge.nsRectEdge)
+            let target = pointsAtClick ? Self.clickRect(NSApp.currentEvent, in: view) ?? view.bounds : view.bounds
+            popover.show(relativeTo: target, of: view, preferredEdge: arrowEdge.nsRectEdge)
+        }
+
+        /// A small rect at the mouse click that is presenting the popover, or
+        /// nil when it opened another way (keyboard, VoiceOver, a later reopen).
+        static func clickRect(_ event: NSEvent?, in view: NSView) -> NSRect? {
+            guard let event, event.window === view.window,
+                  [.leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp].contains(event.type) else { return nil }
+            let point = view.convert(event.locationInWindow, from: nil)
+            guard view.bounds.contains(point) else { return nil }
+            return NSRect(x: point.x - 1, y: point.y - 1, width: 2, height: 2)
         }
 
         /// A hidden anchor leaves no place for the popover to point at: the

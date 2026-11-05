@@ -178,43 +178,36 @@ struct PickyMeetingStepTwoProtocolTests {
         #expect(PickyHubInboxPresentation.openTitleKey(.unknown) == nil)
     }
 
-    @Test func aMeetingPostSaysWhetherItIsABriefingOrASummaryFromItsMeeting() {
+    @Test func aMeetingPostSaysWhetherItIsTheMeetingsBriefing() {
         let calendar = Calendar(identifier: .gregorian)
         let start = Date(timeIntervalSince1970: 1_800_000_000)
         let source = PickyInboxSource(kind: .meeting, label: "가격 회의", meetingId: "m1")
         let brief = PickyInboxItemSummary(id: "brief", title: "가격 회의 브리핑", source: source, state: .new, createdAt: start)
-        let notes = PickyInboxItemSummary(id: "notes", title: "가격 회의 정리", source: source, state: .new, createdAt: start)
+        let oldBrief = PickyInboxItemSummary(id: "old-brief", title: "가격 회의 브리핑", source: source, state: .done, createdAt: start)
         let meeting = PickyMeetingSummary(
             id: "m1", title: "가격 회의", source: .recorded, status: .ready, durationMs: 42 * 60_000,
             event: PickyMeetingCalendarEvent(title: "가격 회의", start: start), briefingItemId: "brief", createdAt: start
         )
         #expect(PickyHubInboxPresentation.meetingPostKind(of: brief, meeting: meeting) == .briefing)
-        #expect(PickyHubInboxPresentation.meetingPostKind(of: notes, meeting: meeting) == .summary)
-        #expect(PickyHubInboxPresentation.meetingPostKind(of: notes, meeting: nil) == .summary, "a deleted meeting's post is still a post")
+        #expect(PickyHubInboxPresentation.meetingPostKind(of: oldBrief, meeting: meeting) == .other, "the meeting names a newer briefing")
+        #expect(PickyHubInboxPresentation.meetingPostKind(of: brief, meeting: nil) == .other, "a deleted meeting's post is still a post")
         let briefingLabel = PickyHubInboxPresentation.meetingSourceLabel(item: brief, meeting: meeting, calendar: calendar)
-        let summaryLabel = PickyHubInboxPresentation.meetingSourceLabel(item: notes, meeting: meeting, calendar: calendar)
-        #expect(briefingLabel != summaryLabel)
-        // Without the meeting the line falls back to the kind alone.
-        #expect(PickyHubInboxPresentation.meetingSourceLabel(item: notes, meeting: nil) == PickyHubInboxPresentation.sourceLabel(source, mainAgentName: "Picky"))
+        #expect(briefingLabel != PickyHubInboxPresentation.sourceLabel(source, mainAgentName: "Picky"), "the briefing names its start time")
+        // Any other post, or one without its meeting, falls back to the kind alone.
+        #expect(PickyHubInboxPresentation.meetingSourceLabel(item: oldBrief, meeting: meeting) == PickyHubInboxPresentation.sourceLabel(source, mainAgentName: "Picky"))
+        #expect(PickyHubInboxPresentation.meetingSourceLabel(item: brief, meeting: nil) == PickyHubInboxPresentation.sourceLabel(source, mainAgentName: "Picky"))
         #expect(PickyHubInboxPresentation.sourceSymbol(.meeting) == "waveform")
         #expect(PickyHubInboxPresentation.openTitleKey(.meeting) == "hub.inbox.open.meeting")
     }
 
-    @Test func aSummaryPostShowsItsActionsLiveAndABriefingOffersAutoRecordOnlyBeforeTheMeeting() {
-        func post(_ kind: PickyHubInboxPresentation.MeetingPostKind, status: PickyMeetingStatus?, actions: [PickyMeetingAction] = []) -> PickyHubInboxMeetingPost {
-            PickyHubInboxMeetingPost(
-                kind: kind, meetingStatus: status, autoRecord: false, actions: actions,
-                canOpenPickle: { _ in false }, setActionDone: { _, _ in }, handOff: { _, _ in }, openPickle: { _ in }, setAutoRecord: { _ in }
-            )
+    @Test func aBriefingOffersAutoRecordOnlyBeforeTheMeeting() {
+        func post(_ kind: PickyHubInboxPresentation.MeetingPostKind, status: PickyMeetingStatus?) -> PickyHubInboxMeetingPost {
+            PickyHubInboxMeetingPost(kind: kind, meetingStatus: status, autoRecord: false, setAutoRecord: { _ in })
         }
-        let action = PickyMeetingAction(meetingId: "m1", number: 1, title: "가격표 보내기", kind: .draft, status: .open, updatedAt: Date(timeIntervalSince1970: 0))
-        #expect(post(.summary, status: .ready, actions: [action]).showsActions)
-        #expect(!post(.summary, status: .ready).showsActions, "nothing to list yet")
-        #expect(!post(.briefing, status: .planned, actions: [action]).showsActions)
         #expect(post(.briefing, status: .planned).offersAutoRecord)
         #expect(!post(.briefing, status: .recording).offersAutoRecord, "it has started; there is nothing to switch on")
         #expect(!post(.briefing, status: nil).offersAutoRecord)
-        #expect(!post(.summary, status: .planned).offersAutoRecord)
+        #expect(!post(.other, status: .planned).offersAutoRecord)
     }
 
     // MARK: - Hub meetings page

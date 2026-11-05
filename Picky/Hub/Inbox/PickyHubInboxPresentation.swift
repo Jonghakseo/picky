@@ -55,19 +55,20 @@ enum PickyHubInboxPresentation {
 
     // MARK: - Meeting posts
 
-    /// What a meeting post (the summary a recording leaves, or a briefing before it) says about its meeting.
+    /// What a meeting post says about its meeting. Meetings post only their briefing; notes stay with the meeting. `other` is
+    /// a post the meeting no longer names, such as the briefing of a meeting that was planned again.
     enum MeetingPostKind: Equatable {
         case briefing
-        case summary
+        case other
     }
 
-    /// A post is the meeting's briefing when the meeting names it so; every other post of a meeting is its summary.
+    /// A post is the meeting's briefing when the meeting names it so.
     static func meetingPostKind(of item: PickyInboxItemSummary, meeting: PickyMeetingSummary?) -> MeetingPostKind {
-        meeting?.briefingItemId == item.id ? .briefing : .summary
+        meeting?.briefingItemId == item.id ? .briefing : .other
     }
 
-    /// "회의 브리핑 · 11:00", "회의 · 42분": the source line of a meeting post, from the meeting it belongs to. Without the meeting
-    /// (not in the list yet, or deleted) it is just "회의".
+    /// "회의 브리핑 · 11:00": the source line of a meeting's briefing. Any other meeting post, or one whose meeting is not in
+    /// the list (not loaded yet, or deleted), says just "회의".
     static func meetingSourceLabel(item: PickyInboxItemSummary, meeting: PickyMeetingSummary?, calendar: Calendar = .current, locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String {
         guard let meeting else { return L10n.t("hub.inbox.source.meeting") }
         switch meetingPostKind(of: item, meeting: meeting) {
@@ -75,9 +76,8 @@ enum PickyHubInboxPresentation {
             guard let start = meeting.event?.start else { return L10n.t("hub.inbox.source.meeting.briefing") }
             let time = start.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone))
             return L10n.t("hub.inbox.source.meeting.briefing.time", time)
-        case .summary:
-            guard let duration = meeting.durationMs, duration >= 30_000 else { return L10n.t("hub.inbox.source.meeting") }
-            return L10n.t("hub.inbox.source.meeting.duration", PickyHubMeetingsPresentation.durationText(milliseconds: duration))
+        case .other:
+            return L10n.t("hub.inbox.source.meeting")
         }
     }
 

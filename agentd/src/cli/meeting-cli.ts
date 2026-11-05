@@ -281,6 +281,17 @@ export function buildMeetingMemoCommand(meetingId: string, text: string, options
   };
 }
 
+/** `meeting-context`: what the user tells about the meeting for its transcript and notes; `--clear` empties it. */
+export function buildMeetingContextCommand(meetingId: string, text: string | undefined, options: { clear?: boolean }): MeetingFrame {
+  if (options.clear) {
+    if (text !== undefined && text.trim() !== "") throw new MeetingCliInputError("Give either <text> or --clear, not both");
+    return { type: "setMeetingContext", meetingId, text: "" };
+  }
+  const context = requireText(text ?? "", "<text>");
+  if ([...context].length > MEMO_MAX_CHARS) throw new MeetingCliInputError(`The context is at most ${MEMO_MAX_CHARS} characters`);
+  return { type: "setMeetingContext", meetingId, text: context };
+}
+
 export function buildMeetingActionAddCommand(meetingId: string, title: string, options: { at?: string; kind?: string }): MeetingFrame {
   return {
     type: "addMeetingAction",
@@ -471,6 +482,7 @@ export function formatMeetingDetail(meeting: MeetingDetail): string {
   }
   if (meeting.actions.length > 0) lines.push("", "actions:", ...meeting.actions.map(describeMeetingAction));
   if (meeting.memos.length > 0) lines.push("", "memos:", ...meeting.memos.map(describeMemo));
+  if (meeting.context) lines.push("", "context:", meeting.context);
   return lines.join("\n");
 }
 
@@ -780,6 +792,21 @@ Examples:
 `)
     .action(async (meetingId: string, text: string, options: { at?: string; json?: boolean }) => {
       await exec(options.json, () => buildMeetingMemoCommand(meetingId, text, options), (result) => `Memo added (${meetingRef(result, meetingId)})`);
+    });
+
+  program
+    .command("meeting-context <meeting> [text]")
+    .description("Tell what the transcript and the notes should know about a meeting: who is who, names of people, products, and companies, what it was for. Its short terms (between commas or lines) join the transcriber's vocabulary, the whole text goes to the summary, and the summary also reads what the user's memory holds about these names. It replaces the earlier context and takes effect the next time: run meeting-summarize to write the notes again, or meeting-retranscribe to transcribe again.")
+    .option("--clear", "Remove the context")
+    .option("--json", "Emit { schemaVersion: 1, meeting } to stdout")
+    .addHelpText("after", `
+Examples:
+  $ picky meeting-context latest "마야(PM), 하르샤(디자이너), Altos(고객사), 결제 연동 B안"
+  $ picky meeting-summarize latest
+`)
+    .action(async (meetingId: string, text: string | undefined, options: { clear?: boolean; json?: boolean }) => {
+      await exec(options.json, () => buildMeetingContextCommand(meetingId, text, options), (result) =>
+        `${options.clear ? "Context removed" : "Context saved"} (${meetingRef(result, meetingId)}); it applies to the next meeting-summarize or meeting-retranscribe`);
     });
 
   program

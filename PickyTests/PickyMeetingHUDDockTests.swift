@@ -31,10 +31,11 @@ struct PickyMeetingHUDDockTests {
         #expect(content.detail == .live(timer: "23:41", words: "가격표에는 20% 기준으로 넣어 주세요"))
         // Rows without a detail line (S and M) still show the timer.
         #expect(content.compactTimer == "23:41")
-        // A click on the row opens the meeting, so the only button ends it; "Open" stays in the menu and for VoiceOver.
-        #expect(content.buttons.map(\.role) == [.stop])
-        #expect(content.buttons.last?.isDestructive == true)
-        #expect(content.extraActions.map(\.role) == [.open])
+        // A click on the row opens the meeting, and ending it from the row is too easy to hit by mistake: the row has no buttons while it
+        // records. Open and End stay in the context menu and for VoiceOver; the card the row opens ends it.
+        #expect(content.buttons.isEmpty)
+        #expect(content.extraActions.map(\.role) == [.open, .stop])
+        #expect(content.extraActions.last?.isDestructive == true)
     }
 
     @Test func recordingBeforeTheFirstWordsShowsListeningInsteadOfAnEmptyLine() {
@@ -60,9 +61,9 @@ struct PickyMeetingHUDDockTests {
         #expect(silent.tone == .warning)
         #expect(stalled.glyph == .attention && silent.glyph == .attention)
         for warning in [stalled, silent] {
-            // The recording itself is fine, so the row still offers to end it (and opens on a click).
-            #expect(warning.buttons.map(\.role) == [.stop])
-            #expect(warning.extraActions.map(\.role) == [.open])
+            // The recording itself is fine: the row opens on a click, and ending stays in the menu.
+            #expect(warning.buttons.isEmpty)
+            #expect(warning.extraActions.map(\.role) == [.open, .stop])
             #expect(warning.compactTimer == "01:30")
         }
         if case .text(let copy) = stalled.detail { #expect(copy.key == "meeting.dock.stalled") } else { Issue.record("stalled detail") }
@@ -72,7 +73,7 @@ struct PickyMeetingHUDDockTests {
     @Test func aPausedRecordingIsNeutralAndStillEndable() {
         let paused = content(.paused(elapsed: 60))
         #expect(paused.tone == .neutral)
-        #expect(paused.buttons.map(\.role) == [.stop])
+        #expect(paused.buttons.isEmpty && paused.allActions.map(\.role) == [.open, .stop])
     }
 
     @Test func handoverNamesTheNextMeetingAndAsksToKeepOrSwitch() {

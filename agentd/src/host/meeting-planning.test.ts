@@ -892,7 +892,7 @@ describe("meeting settings", () => {
     before.db.exec(`
       ALTER TABLE meeting_settings DROP COLUMN calendar_sync; ALTER TABLE meeting_settings DROP COLUMN briefings; ALTER TABLE meeting_settings DROP COLUMN briefing_lead_minutes;
       ALTER TABLE meeting_settings DROP COLUMN detect_calls; ALTER TABLE meeting_settings DROP COLUMN live_candidates; ALTER TABLE meeting_events DROP COLUMN user_edited;
-      ALTER TABLE meeting_events DROP COLUMN description; ALTER TABLE meetings DROP COLUMN live_candidates; DROP TABLE meeting_dismissed_events;
+      ALTER TABLE meeting_events DROP COLUMN description; ALTER TABLE meetings DROP COLUMN live_candidates; ALTER TABLE meetings DROP COLUMN context; DROP TABLE meeting_dismissed_events;
       ALTER TABLE inbox_items DROP COLUMN source_meeting_id; ALTER TABLE meeting_events DROP COLUMN location; ALTER TABLE meeting_events DROP COLUMN conference_url; DELETE FROM schema_migrations WHERE version >= 11;
     `);
     expect(before.version()).toBe(10);

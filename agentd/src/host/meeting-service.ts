@@ -50,6 +50,7 @@ import {
 } from "./meeting-policy.js";
 import { MeetingError } from "./meeting-error.js";
 import { longestDuration, toAction, toEvent, toMemo, toRun } from "./meeting-mappers.js";
+import { contextTerms, meetingContext } from "../domain/meeting-context.js";
 import { MeetingPlanner, meetingSource, type CalendarListing, type CalendarSyncResult, type MeetingMailbox } from "./meeting-planning.js";
 import type { MeetingCommand } from "./meeting-protocol.js";
 import { MEETING_WORKER_COMMAND_TYPES } from "./meeting-protocol.js";
@@ -249,7 +250,7 @@ export class MeetingService {
   private unclearContext(record: MeetingRecord): UnclearTextContext {
     const event = this.store.getEvent(record.id);
     return {
-      vocabulary: transcriptionVocabulary((event?.attendees ?? []).map((attendee) => attendee.name)),
+      vocabulary: transcriptionVocabulary((event?.attendees ?? []).map((attendee) => attendee.name), contextTerms(record.context)),
       titles: [record.title, ...(event ? [event.title] : [])],
     };
   }
@@ -400,6 +401,7 @@ export class MeetingService {
     useMeetingTranscript: (command) => ({ meeting: this.useTranscript(this.resolve(command.meetingId), command.runId) }),
     summarizeMeeting: (command) => ({ meeting: this.summarizeAgain(this.resolve(command.meetingId)) }),
     addMeetingMemo: (command) => ({ meeting: this.addMemo(this.resolve(command.meetingId), command) }),
+    setMeetingContext: (command) => ({ meeting: this.patchedDetail(this.resolve(command.meetingId), { context: meetingContext(command.text) }) }),
     removeMeetingMemo: (command) => ({ meeting: this.removeMemo(this.resolve(command.meetingId), command.memoId) }),
     finishMeetingTranscriptWithApple: (command) => ({ meeting: this.finishWithApple(this.resolve(command.meetingId)) }),
 
@@ -583,6 +585,7 @@ export class MeetingService {
       actions: this.actions(record.id),
       runs: this.store.runsFor(record.id).map(toRun),
       memos: this.store.memosFor(record.id).map(toMemo),
+      ...(record.context ? { context: record.context } : {}),
     };
   }
 
@@ -833,7 +836,7 @@ export class MeetingService {
       runId: run.id,
       transcriber: run.transcriber,
       audio: audio.map((file) => ({ role: file.role, path: path.join(folder.root, file.relPath), bytes: file.bytes, ...(file.durationMs !== undefined ? { durationMs: file.durationMs } : {}) })),
-      vocabulary: transcriptionVocabulary(attendees),
+      vocabulary: transcriptionVocabulary(attendees, contextTerms(record.context)),
       ...(remainder !== undefined ? { remainder } : {}),
     });
   }
@@ -949,6 +952,7 @@ export class MeetingService {
       transcript: transcriptText(readableSegments(this.store.segments(runId))),
       keptActions: this.store.actionsFor(record.id).filter((action) => action.status !== "open").map((action) => action.title),
       ...(memos.length > 0 ? { memos: memos.map(memoText) } : {}),
+      ...(record.context ? { context: record.context } : {}),
     };
     this.abortSummary(record.id);
     const pending: PendingSummary = { token: (this.summaryCounter += 1), controller: new AbortController() };
@@ -1189,23 +1193,20 @@ export class MeetingService {
     const recording = (record.status === "recording" || record.status === "paused") && record.startedAt !== undefined;
     const atMs = command.atMs ?? (recording ? Math.max(0, now - record.startedAt!) : undefined);
     this.store.addMemo({ id: `memo-${randomUUID().slice(0, 8)}`, meetingId: record.id, text, createdAt: now, ...(atMs !== undefined ? { atMs } : {}) });
-    this.patch(record, {});
-    return this.detail(this.store.getMeeting(record.id)!);
+    return this.patchedDetail(record, {});
   }
 
   private removeMemo(record: MeetingRecord, memoId: string): MeetingDetail {
     if (!this.store.getMemo(record.id, memoId)) throw new MeetingError("meetingNotFound", `Memo not found: ${memoId}`);
     this.store.removeMemo(record.id, memoId);
-    this.patch(record, {});
-    return this.detail(this.store.getMeeting(record.id)!);
+    return this.patchedDetail(record, {});
   }
 
   // MARK: Events, planned meetings, edits
 
   private linkEvent(record: MeetingRecord, event: MeetingEvent): MeetingDetail {
     this.store.setEvent(record.id, event);
-    this.patch(record, { title: event.title, titleSet: true });
-    return this.detail(this.store.getMeeting(record.id)!);
+    return this.patchedDetail(record, { title: event.title, titleSet: true });
   }
 
   private unlinkEvent(record: MeetingRecord): MeetingDetail {
@@ -1214,8 +1215,7 @@ export class MeetingService {
     // The user took this event off the meeting: a calendar sync does not plan it again.
     if (event?.ref) this.store.dismissEvent(event.ref, this.now());
     this.store.setEvent(record.id, undefined);
-    this.patch(record, {});
-    return this.detail(this.store.getMeeting(record.id)!);
+    return this.patchedDetail(record, {});
   }
 
   private plan(event: MeetingEvent): MeetingDetail {
@@ -1449,8 +1449,7 @@ export class MeetingService {
     await rm(folder.recording, { recursive: true, force: true });
     this.store.clearAudio(record.id);
     // The same file may be imported again once its copy is gone.
-    this.patch(record, { bytes: 0, contentHash: null });
-    return this.detail(this.store.getMeeting(record.id)!);
+    return this.patchedDetail(record, { bytes: 0, contentHash: null });
   }
 
   // MARK: Helpers
@@ -1463,6 +1462,11 @@ export class MeetingService {
   }
 
   /** Writes the changed fields and marks the meetings changed; `updatedAt` follows. */
+  private patchedDetail(record: MeetingRecord, patch: Parameters<MeetingStore["updateMeeting"]>[1]): MeetingDetail {
+    this.patch(record, patch);
+    return this.detail(this.store.getMeeting(record.id)!);
+  }
+
   private patch(record: MeetingRecord, patch: Parameters<MeetingStore["updateMeeting"]>[1]): void {
     this.store.updateMeeting(record.id, { updatedAt: this.now(), ...patch });
     this.dirty = true;

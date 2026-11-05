@@ -1130,6 +1130,36 @@ describe("finishing a Groq wait with Apple", () => {
   });
 });
 
+describe("meeting context", () => {
+  const LONG = "이번 회의는 다음 분기 결제 연동 방식을 B안으로 정하려고 열었고 디자인팀과 결제팀이 함께 들어왔다";
+
+  it("joins the transcriber's vocabulary and the summary from the next run on, and empty text clears it", async () => {
+    service.attachWorker(worker);
+    const meeting = await importFile();
+    await expect.poll(() => worker.ofType("meetingTranscriptionRequested").length).toBe(1);
+    expect(worker.last("meetingTranscriptionRequested").vocabulary).not.toContain("Altos 결제 연동");
+
+    const saved = await meetingOf(call("setMeetingContext", { meetingId: meeting.id, text: ` 마야(PM), Altos 결제 연동\r\n${LONG} ` }));
+    expect(saved.context).toBe(`마야(PM), Altos 결제 연동\n${LONG}`);
+
+    await submitTranscript(meeting.id);
+    await expect.poll(() => summarizer.requests.length).toBe(1);
+    expect(summarizer.requests[0]!.context).toBe(saved.context);
+    summarizer.answer(NOTES);
+    await untilStatus(meeting.id, "ready");
+
+    // Transcribing again carries its short terms; a long sentence is not a word to expect.
+    await call("retranscribeMeeting", { meetingId: meeting.id, transcriber: "apple" });
+    await expect.poll(() => worker.ofType("meetingTranscriptionRequested").length).toBe(2);
+    const vocabulary = worker.last("meetingTranscriptionRequested").vocabulary as string[];
+    expect(vocabulary).toEqual(expect.arrayContaining(["마야(PM)", "Altos 결제 연동"]));
+    expect(vocabulary).not.toContain(LONG);
+
+    const cleared = await meetingOf(call("setMeetingContext", { meetingId: meeting.id, text: "   " }));
+    expect(cleared.context).toBeUndefined();
+  });
+});
+
 describe("unclear transcript lines", () => {
   const TITLE = "DX 조직 리더 포지션 세 번째 면담";
   const HALLUCINATED = [

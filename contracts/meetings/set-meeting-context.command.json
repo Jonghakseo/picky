@@ -1,0 +1,7 @@
+{
+  "id": "meeting-cmd-context-001",
+  "protocolVersion": "2026-08-25",
+  "type": "setMeetingContext",
+  "meetingId": "meeting-ready-1",
+  "text": "마야(PM), 하르샤(디자이너), Altos(고객사)\n결제 연동 B안을 정하는 자리"
+}

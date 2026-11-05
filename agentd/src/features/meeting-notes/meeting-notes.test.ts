@@ -167,6 +167,33 @@ describe("what the model is asked", () => {
     expect(section).toContain("1 later memo omitted");
   });
 
+  it("gets the user's context and the memories about its people and names, as background apart from the transcript", async () => {
+    const seen: Array<{ prompt: string }> = [];
+    const entry = (memoryId: string, title: string, content: string) => ({ memoryId, scope: "user", projectId: null, topic: "misc", title, content, tier: "note" }) as const;
+    const entries = [
+      entry("a", "Minji", "Minji Kim owns the budget."),
+      entry("b", "Altos", "Altos is a payments customer; their PM is Joon."),
+      entry("c", "Tea", "Likes green tea."),
+    ];
+    const service = new MeetingNotesService({ completer: fixedCompleter(notes(), seen), memory: { list: async () => ({ entries: [...entries] }) } });
+
+    await service.summarize({ ...REQUEST, context: "Altos, 결제 연동 B안\nJoon is their PM" });
+
+    const prompt = seen[0]!.prompt;
+    const background = prompt.slice(0, prompt.indexOf("Transcript:"));
+    expect(background).toContain("<context>\nAltos, 결제 연동 B안\nJoon is their PM\n</context>");
+    expect(background).toContain("- Minji: Minji Kim owns the budget.");
+    expect(background).toContain("- Altos: Altos is a payments customer");
+    expect(prompt).not.toContain("green tea");
+  });
+
+  it("writes without context or memories when there are none or memory cannot be read", async () => {
+    const seen: Array<{ prompt: string }> = [];
+    await new MeetingNotesService({ completer: fixedCompleter(notes(), seen), memory: { list: async () => { throw new Error("unreadable"); } } }).summarize(REQUEST);
+    expect(seen[0]!.prompt).not.toContain("<context>");
+    expect(seen[0]!.prompt).not.toContain("user's memory says");
+  });
+
   it("has no memo section when there are no memos", async () => {
     const seen: Array<{ prompt: string }> = [];
     await ask(new MeetingNotesService({ completer: fixedCompleter(notes(), seen) }));

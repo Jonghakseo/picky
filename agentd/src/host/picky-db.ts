@@ -356,6 +356,14 @@ const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE meeting_events ADD COLUMN conference_url TEXT;
     `,
   },
+  {
+    // What the user tells about a meeting for its transcript and notes (names, roles, products, what it was for): its terms join the
+    // transcriber's vocabulary and the whole text goes to the summary (2026-11-05).
+    version: 13,
+    sql: `
+      ALTER TABLE meetings ADD COLUMN context TEXT;
+    `,
+  },
 ];
 
 export class PickyDatabase {

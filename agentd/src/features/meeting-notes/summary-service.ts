@@ -10,6 +10,7 @@ import {
 } from "./candidates-prompt.js";
 import { buildMeetingSummaryPrompt, MEETING_SUMMARY_SYSTEM_PROMPT, MEETING_SUMMARY_TOOL, type MeetingSummaryTool } from "./summary-prompt.js";
 import { budgetTranscript, DEFAULT_TRANSCRIPT_TOKEN_BUDGET } from "./transcript-budget.js";
+import { contextTerms } from "../../domain/meeting-context.js";
 
 export interface MeetingNotesCompleter {
   /** With `tool`, resolves to that tool call's arguments as JSON text. */
@@ -22,7 +23,7 @@ export interface MeetingNotesServiceOptions {
   candidateCompleter?: MeetingNotesCompleter;
   /** The user's primary calendar. Absent when no connector runs here (mock runtime). */
   calendar?: MeetingCalendar;
-  /** The user's Memory Layer, read only to add what it knows about a meeting's people to a briefing. Absent when it cannot be read here. */
+  /** The user's Memory Layer, read only: what it knows about a meeting's people for its briefing and its notes. Absent when it cannot be read here. */
   memory?: { list(): Promise<Pick<MemorySnapshot, "entries">> };
   /** Defaults to `DEFAULT_TRANSCRIPT_TOKEN_BUDGET`. */
   transcriptTokenBudget?: number;
@@ -45,9 +46,12 @@ export class MeetingNotesService {
     if (request.transcript.trim() === "") return { summary: "", decisions: [], actions: [] };
     const transcript = budgetTranscript(request.transcript, this.options.transcriptTokenBudget ?? DEFAULT_TRANSCRIPT_TOKEN_BUDGET);
     if (transcript.cut) this.options.log?.("meeting transcript cut to budget", { totalLines: transcript.totalLines, keptLines: transcript.keptLines });
+    // The context's own terms find memories too ("Altos" in the context finds what the user remembers about Altos).
+    const memories = await this.relevantMemories({ title: request.title, attendees: [...request.attendees, ...contextTerms(request.context)] });
+    if (memories.length > 0) this.options.log?.("meeting summary reads memories", { count: memories.length });
     const reply = await this.options.completer.complete({
       system: MEETING_SUMMARY_SYSTEM_PROMPT,
-      prompt: buildMeetingSummaryPrompt(request, transcript),
+      prompt: buildMeetingSummaryPrompt(request, transcript, memories),
       ...(signal ? { signal } : {}),
       tool: MEETING_SUMMARY_TOOL,
     });
@@ -85,8 +89,8 @@ export class MeetingNotesService {
     return readCandidates(reply, recent, request.known);
   }
 
-  /** Memories that name an attendee in full or the meeting's title; a memory that cannot be read is no reason to skip the briefing. */
-  private async relevantMemories(request: MeetingBriefingRequest): Promise<BriefingMemory[]> {
+  /** Memories that name an attendee (or a context term) in full or the meeting's title; a memory that cannot be read is no reason to skip. */
+  private async relevantMemories(request: Pick<MeetingBriefingRequest, "title" | "attendees">): Promise<BriefingMemory[]> {
     if (!this.options.memory) return [];
     // Whole names and the whole title only: a first name or a common word would pull in every memory that happens to share it.
     const needles = [...request.attendees, request.title].map((text) => normalize(text)).filter((text) => text.length >= 3);

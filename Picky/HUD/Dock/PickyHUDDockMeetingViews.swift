@@ -182,7 +182,8 @@ struct PickyHUDDockMeetingContent: Equatable {
 
 enum PickyHUDDockMeetingPolicy {
     static func content(for presentation: PickyHUDDockMeetingPresentation) -> PickyHUDDockMeetingContent {
-        // A click on the row (or the rail's cell) opens the meeting, so "Open" is not a button; the context menu and VoiceOver keep it.
+        // A click on the row (or the rail's cell) opens the meeting, so "Open" is not a button. "End" is not one either: a stray click
+        // there would end a meeting by mistake. The card the row opens ends it; the context menu and VoiceOver keep both.
         let open = button(.open, "meeting.dock.open", prominent: false)
         let stop = button(.stop, "meeting.dock.stop", prominent: true, destructive: true)
         let dismiss = button(.dismiss, "common.dismiss", prominent: false)
@@ -195,25 +196,25 @@ enum PickyHUDDockMeetingPolicy {
             return PickyHUDDockMeetingContent(
                 tone: .recording, glyph: .recording, title: title,
                 detail: words.map { .live(timer: timer, words: $0) } ?? .text(PickyMeetingCopy("meeting.dock.listening", .string(timer))),
-                compactTimer: timer, buttons: [stop], extraActions: [open])
+                compactTimer: timer, buttons: [], extraActions: [open, stop])
         case .paused(let elapsed):
             let timer = PickyMeetingTimeFormat.elapsed(elapsed)
             return PickyHUDDockMeetingContent(
                 tone: .neutral, glyph: .paused, title: title,
                 detail: .text(PickyMeetingCopy("meeting.dock.paused", .string(timer))),
-                compactTimer: timer, buttons: [stop], extraActions: [open])
+                compactTimer: timer, buttons: [], extraActions: [open, stop])
         case .stalled(let elapsed):
             let timer = PickyMeetingTimeFormat.elapsed(elapsed)
             return PickyHUDDockMeetingContent(
                 tone: .caution, glyph: .attention, title: title,
                 detail: .text(PickyMeetingCopy("meeting.dock.stalled", .string(timer))),
-                compactTimer: timer, buttons: [stop], extraActions: [open])
+                compactTimer: timer, buttons: [], extraActions: [open, stop])
         case .silent(let elapsed):
             let timer = PickyMeetingTimeFormat.elapsed(elapsed)
             return PickyHUDDockMeetingContent(
                 tone: .warning, glyph: .attention, title: title,
                 detail: .text(PickyMeetingCopy("meeting.dock.silent", .string(timer))),
-                compactTimer: timer, buttons: [stop], extraActions: [open])
+                compactTimer: timer, buttons: [], extraActions: [open, stop])
         case .handover(let nextTitle, let startsAt):
             let detail = startsAt.map { PickyMeetingCopy("meeting.dock.handover", .string(PickyMeetingTimeFormat.clock($0))) }
                 ?? PickyMeetingCopy("meeting.dock.handover.noTime")
@@ -609,7 +610,9 @@ struct PickyHUDDockMeetingRow: View {
         }
     }
 
-    private var showsButtons: Bool { (isHovered || renderHover) && layout.showsLabels }
+    private var showsButtons: Bool {
+        (isHovered || renderHover) && layout.showsLabels && !PickyHUDDockMeetingPolicy.content(for: presentation).buttons.isEmpty
+    }
 
     /// The row body: a click anywhere the buttons are not opens the meeting card.
     private var openBody: some View {

@@ -26,7 +26,8 @@ struct PickyHubMeetingDetailView: View {
     struct Actions {
         var retry: (PickyHubMeetingsPresentation.Retry) -> Void
         var setActionDone: (Int, Bool) -> Void
-        var handOff: ([Int]) -> Void
+        /// Hands actions to Pickles in the chosen folder; nil is the Host's default folder.
+        var handOff: ([Int], String?) -> Void
         var openPickle: (String) -> Void
         var canOpenPickle: (String) -> Bool
         /// The transcript of a run, or of the one the meeting shows when nil.
@@ -48,6 +49,12 @@ struct PickyHubMeetingDetailView: View {
         var openBriefing: () -> Void = {}
         /// A planned meeting: record it by itself when it starts.
         var setAutoRecord: (Bool) -> Void = { _ in }
+        /// Saves what the user tells about the meeting (empty clears it). It applies to the next summary or transcription.
+        var saveContext: (String) -> Void = { _ in }
+        /// Writes the notes again from the transcript the meeting shows, with the context and memos as they are now.
+        var summarizeAgain: () -> Void = {}
+        /// Transcribes the recording again with the transcriber in the settings.
+        var transcribeAgain: () -> Void = {}
     }
 
     let summary: PickyMeetingSummary
@@ -193,6 +200,19 @@ struct PickyHubMeetingDetailView: View {
                     emptyNote("hub.meetings.notes.planned")
                 }
                 if let detail, !detail.actions.isEmpty { actionList(detail.actions) }
+                if let detail {
+                    PickyHubMeetingContextCard(
+                        context: detail.context,
+                        canSummarizeAgain: summary.status == .ready && summary.visibleRunId != nil,
+                        canTranscribeAgain: summary.status == .ready && summary.textOnly != true && PickyHubMeetingsPresentation.hasAudio(summary, detail: detail),
+                        isSaving: busy.contains(PickyHubMeetingsBusy.context),
+                        isSummarizing: busy.contains(PickyHubMeetingsBusy.retry),
+                        isTranscribing: busy.contains(PickyHubMeetingsBusy.retranscribe),
+                        onSave: actions.saveContext,
+                        onSummarizeAgain: actions.summarizeAgain,
+                        onTranscribeAgain: actions.transcribeAgain
+                    )
+                }
                 if summary.status != .planned { memoSection(detail?.memos ?? []) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -250,7 +270,7 @@ struct PickyHubMeetingDetailView: View {
                 isCompact: isCompact,
                 canOpenPickle: actions.canOpenPickle,
                 onToggleDone: actions.setActionDone,
-                onHandOff: { actions.handOff([$0]) },
+                onHandOff: { actions.handOff([$0], $1) },
                 onOpenPickle: actions.openPickle
             )
         }
@@ -415,6 +435,7 @@ enum PickyHubMeetingsBusy {
     static let useTranscript = "useTranscript"
     static let event = "event"
     static let start = "start"
+    static let context = "context"
 }
 
 // MARK: - Pieces
@@ -497,6 +518,120 @@ private struct PickyHubMeetingMemoRow: View {
             .accessibilityLabel(Text(l10n: "hub.meetings.memo.remove"))
         }
         .padding(.vertical, 9)
+    }
+}
+
+/// "맥락": what the user tells about the meeting for its transcript and notes (who is who, names, products, what it was for). It is
+/// kept until the user runs the notes or the transcript again here, so saving never starts work by itself.
+private struct PickyHubMeetingContextCard: View {
+    let context: String?
+    let canSummarizeAgain: Bool
+    let canTranscribeAgain: Bool
+    let isSaving: Bool
+    let isSummarizing: Bool
+    let isTranscribing: Bool
+    let onSave: (String) -> Void
+    let onSummarizeAgain: () -> Void
+    let onTranscribeAgain: () -> Void
+    @State private var isEditing = false
+    @State private var draft = ""
+
+    private var saved: String { context?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(l10n: "hub.meetings.context.title")
+                Spacer(minLength: 0)
+                if !isEditing, !saved.isEmpty {
+                    Button(L10n.t("hub.meetings.context.edit")) { draft = saved; isEditing = true }
+                        .buttonStyle(.borderless)
+                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+                }
+            }
+            if isEditing {
+                editor
+            } else if saved.isEmpty {
+                Text(l10n: "hub.meetings.context.hint")
+                    .pickyFont(size: PickyHubTheme.Typography.caption)
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    PickyHubButton(title: "hub.meetings.context.add", role: .secondary, systemImage: "plus", isBusy: isSaving) {
+                        draft = ""
+                        isEditing = true
+                    }
+                    .fixedSize()
+                    Spacer(minLength: 0)
+                }
+            } else {
+                Text(verbatim: saved)
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .pickyHubSelectableText()
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(PickyHubTheme.Colors.surface))
+                if canSummarizeAgain || canTranscribeAgain {
+                    Text(l10n: "hub.meetings.context.applyHint")
+                        .pickyFont(size: PickyHubTheme.Typography.caption)
+                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: PickyHubTheme.Spacing.related) {
+                        if canSummarizeAgain {
+                            PickyHubButton(title: "hub.meetings.context.resummarize", role: .secondary, systemImage: "text.badge.checkmark",
+                                           isBusy: isSummarizing, action: onSummarizeAgain)
+                                .fixedSize()
+                        }
+                        if canTranscribeAgain {
+                            PickyHubButton(title: "hub.meetings.context.retranscribe", role: .secondary, systemImage: "waveform",
+                                           isBusy: isTranscribing, action: onTranscribeAgain)
+                                .fixedSize()
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+        }
+        .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
+        .foregroundColor(PickyHubTheme.Colors.textSecondary)
+    }
+
+    private var editor: some View {
+        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+            TextEditor(text: $draft)
+                .font(.system(size: PickyHubTheme.Typography.bodySmall))
+                .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                .scrollContentBackground(.hidden)
+                .frame(minHeight: 72, maxHeight: 160)
+                .overlay(alignment: .topLeading) {
+                    if draft.isEmpty {
+                        Text(l10n: "hub.meetings.context.placeholder")
+                            .pickyFont(size: PickyHubTheme.Typography.bodySmall)
+                            .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                            .padding(.leading, 5)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .pickyHubInputChrome(isFocused: true, isMultiline: true)
+                .accessibilityLabel(Text(l10n: "hub.meetings.context.title"))
+            Text(l10n: "hub.meetings.context.hint")
+                .pickyFont(size: PickyHubTheme.Typography.caption)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: PickyHubTheme.Spacing.related) {
+                PickyHubButton(title: "common.save", isBusy: isSaving) {
+                    onSave(draft.trimmingCharacters(in: .whitespacesAndNewlines))
+                    isEditing = false
+                }
+                .fixedSize()
+                PickyHubButton(title: "common.cancel", role: .secondary) { isEditing = false }
+                    .fixedSize()
+                Spacer(minLength: 0)
+            }
+            .onExitCommand { isEditing = false }
+        }
     }
 }
 
@@ -703,7 +838,8 @@ struct PickyHubMeetingActionList: View {
     let isCompact: Bool
     let canOpenPickle: (String) -> Bool
     let onToggleDone: (Int, Bool) -> Void
-    let onHandOff: (Int) -> Void
+    /// The action's number and the folder its Pickle starts in (nil: the Host's default).
+    let onHandOff: (Int, String?) -> Void
     let onOpenPickle: (String) -> Void
 
     var body: some View {
@@ -714,7 +850,7 @@ struct PickyHubMeetingActionList: View {
                     isStacked: isCompact,
                     canOpenPickle: action.pickleSessionId.map(canOpenPickle) ?? false,
                     onToggleDone: { onToggleDone(action.number, $0) },
-                    onHandOff: { onHandOff(action.number) },
+                    onHandOff: { onHandOff(action.number, $0) },
                     onOpenPickle: { if let id = action.pickleSessionId { onOpenPickle(id) } }
                 )
                 if action.id != actions.last?.id {
@@ -733,8 +869,13 @@ struct PickyHubMeetingActionRow: View {
     let isStacked: Bool
     let canOpenPickle: Bool
     let onToggleDone: (Bool) -> Void
-    let onHandOff: () -> Void
+    let onHandOff: (String?) -> Void
     let onOpenPickle: () -> Void
+
+    @Environment(\.pickyHubMeetingHandOffFolders) private var folders
+    @State private var isFolderPickerPresented = false
+    /// The macOS folder panel this row opened, so it closes when the row goes away.
+    @State private var isFolderPanelOpen = false
 
     private var chip: PickyHubMeetingsPresentation.ActionChip { PickyHubMeetingsPresentation.chip(for: action) }
     private var isFinished: Bool { action.status == .done }
@@ -811,13 +952,17 @@ struct PickyHubMeetingActionRow: View {
     @ViewBuilder private var trailing: some View {
         switch chip {
         case .handOff(let again):
-            if again {
-                chipButton("hub.meetings.action.handOffAgain", symbol: "arrow.clockwise", tone: .accent, isEnabled: true, action: onHandOff)
-            } else if action.kind == .draft {
-                chipButton("hub.meetings.action.handOffDraft", symbol: "envelope", tone: .neutral, isEnabled: true, action: onHandOff)
-            } else {
-                chipButton("hub.meetings.action.handOff", symbol: "arrow.turn.up.right", tone: .accent, isEnabled: true, action: onHandOff)
+            Group {
+                if again {
+                    chipButton("hub.meetings.action.handOffAgain", symbol: "arrow.clockwise", tone: .accent, isEnabled: true, action: beginHandOff)
+                } else if action.kind == .draft {
+                    chipButton("hub.meetings.action.handOffDraft", symbol: "envelope", tone: .neutral, isEnabled: true, action: beginHandOff)
+                } else {
+                    chipButton("hub.meetings.action.handOff", symbol: "arrow.turn.up.right", tone: .accent, isEnabled: true, action: beginHandOff)
+                }
             }
+            .modifier(HandOffFolderPicker(
+                folders: folders, isPresented: $isFolderPickerPresented, isFolderPanelOpen: $isFolderPanelOpen, onChoose: onHandOff))
         case .mine: chipLabel("hub.meetings.action.mine", symbol: nil, tone: .quiet)
         case .handing: chipLabel("hub.meetings.action.handing", symbol: nil, tone: .quiet)
         case .running:
@@ -829,6 +974,12 @@ struct PickyHubMeetingActionRow: View {
                 chipLabel("hub.meetings.action.done", symbol: nil, tone: .success)
             }
         }
+    }
+
+    /// The chip asks for the folder the way the dock's New menu does: pinned, frequent, and recent folders in a popover.
+    private func beginHandOff() {
+        guard folders != nil else { return onHandOff(nil) }
+        isFolderPickerPresented = true
     }
 
     private enum ChipTone { case neutral, accent, success, quiet }
@@ -877,5 +1028,66 @@ private struct PickyHubMeetingProgressRing: View {
         .frame(width: 14, height: 14)
         .padding(1)
         .accessibilityHidden(true)
+    }
+}
+
+/// The dock's folder popover on a hand-off chip. Choosing a folder, in the list or in the macOS panel, hands the action off there.
+private struct HandOffFolderPicker: ViewModifier {
+    let folders: PickyHubMeetingHandOffFolders?
+    @Binding var isPresented: Bool
+    @Binding var isFolderPanelOpen: Bool
+    let onChoose: (String?) -> Void
+
+    func body(content: Content) -> some View {
+        if let folders {
+            content
+                .recentPickleFolderPicker(
+                    isPresented: $isPresented,
+                    arrowEdge: .bottom,
+                    // Read and checked on disk only while the popover is open.
+                    pinnedPickleCwds: isPresented
+                        ? PickyRecentPickleFolderPolicy.visiblePinnedCwds(folders.pinned(), exists: Self.isExistingDirectory) : [],
+                    recentPickleCwds: isPresented ? visibleRecent(folders) : [],
+                    frequentPickleCwds: isPresented
+                        ? PickyRecentPickleFolderPolicy.visibleFrequentCwds(folders.frequent(), pinned: folders.pinned(), exists: Self.isExistingDirectory)
+                        : [],
+                    onCreatePickleInRecentFolder: { onChoose($0) },
+                    onChooseFolder: chooseFolder,
+                    onRemoveRecentPickleFolder: folders.removeRecent,
+                    onForgetFrequentPickleFolder: folders.forgetFrequent,
+                    onPinPickleFolder: folders.pin,
+                    onUnpinPickleFolder: folders.unpin,
+                    onReorderPinnedPickleFolders: folders.reorderPinned,
+                    purpose: .handOffMeetingAction
+                )
+                .onDisappear {
+                    if isFolderPanelOpen { PickyHUDWorkingFolderPickerCoordinator.shared.cancelSelection() }
+                }
+        } else {
+            content
+        }
+    }
+
+    private func visibleRecent(_ folders: PickyHubMeetingHandOffFolders) -> [String] {
+        let pinned = folders.pinned()
+        let frequent = PickyRecentPickleFolderPolicy.visibleFrequentCwds(folders.frequent(), pinned: pinned, exists: Self.isExistingDirectory)
+        return PickyRecentPickleFolderPolicy.visibleRecentCwds(folders.recent(), pinned: pinned, frequent: frequent, exists: Self.isExistingDirectory)
+    }
+
+    private func chooseFolder() {
+        NSApp.activate(ignoringOtherApps: true)
+        isFolderPanelOpen = PickyHUDWorkingFolderPickerCoordinator.shared.beginSelection(
+            copy: .newPickle,
+            onSelection: { url in
+                isFolderPanelOpen = false
+                onChoose(url.path)
+            },
+            onCancel: { isFolderPanelOpen = false }
+        )
+    }
+
+    private static func isExistingDirectory(_ path: String) -> Bool {
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
     }
 }

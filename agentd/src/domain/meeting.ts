@@ -183,6 +183,8 @@ export const MeetingDetailSchema = MeetingSummarySchema.extend({
   actions: z.array(MeetingActionSchema),
   runs: z.array(MeetingTranscriptRunSchema),
   memos: z.array(MeetingMemoSchema).default([]),
+  /** What the user told about the meeting (names, roles, products, its purpose): it joins the transcriber's vocabulary and the summary. */
+  context: z.string().optional(),
 });
 export type MeetingDetail = z.infer<typeof MeetingDetailSchema>;
 
@@ -225,6 +227,8 @@ export interface MeetingSummaryRequest {
   keptActions: string[];
   /** The user's memos, `[mm:ss] text` or plain text, oldest first. */
   memos?: string[];
+  /** What the user told about the meeting (`setMeetingContext`). */
+  context?: string;
 }
 
 export const MeetingSummaryActionSchema = z.object({

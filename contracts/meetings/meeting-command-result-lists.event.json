@@ -53,6 +53,7 @@
       "startMs": 238000,
       "endMs": 251000,
       "speaker": "them",
+      "voice": 2,
       "text": "가격표는 언제쯤 받아 볼 수 있을까요?"
     },
     {
@@ -78,6 +79,7 @@
         "startMs": 238000,
         "endMs": 251000,
         "speaker": "them",
+        "voice": 2,
         "text": "가격표는 언제쯤 받아 볼 수 있을까요?"
       }
     }

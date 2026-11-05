@@ -260,8 +260,10 @@ enum PickyHubMeetingsPresentation {
         return marks
     }
 
-    static func speakerLabel(_ speaker: PickyMeetingSpeaker?) -> String? {
-        switch speaker {
+    /// A diarized voice reads "화자 2"; otherwise the track's 나/상대, or nothing.
+    static func speakerLabel(_ speaker: PickyMeetingSpeaker?, voice: Int? = nil) -> String? {
+        if let voice { return L10n.t("hub.meetings.speaker.voice", voice) }
+        return switch speaker {
         case .me: L10n.t("hub.meetings.speaker.me")
         case .them: L10n.t("hub.meetings.speaker.them")
         case nil: nil

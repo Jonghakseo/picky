@@ -4516,6 +4516,23 @@
         }
       }
     },
+    "hub.meetings.speaker.voice": {
+      "comment": "Speaker label of a voice the on-device diarizer told apart; the number is the order the voice was first heard in",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speaker %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화자 %lld"
+          }
+        }
+      }
+    },
     "hub.meetings.transcript.actionTag": {
       "comment": "Tag under the line where an action item was promised",
       "localizations": {

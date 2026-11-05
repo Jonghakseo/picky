@@ -41,17 +41,34 @@ nonisolated struct PickyMeetingTranscribedSegment: Equatable, Sendable {
     var endMs: Int
     /// From which recorded track was louder; nil for a single imported file or a stretch of room noise.
     var speaker: PickyMeetingTrackSpeaker?
+    /// The diarized voice, numbered from 1 in the order first heard (see `PickyMeetingVoiceAttribution`); nil without diarization.
+    var voice: Int?
     var text: String
     /// Whisper's no-speech probability was high: maybe a hallucination.
     var suspect: Bool
+    /// The text in timed pieces whose texts join to `text`, when the recognizer gives them (Apple on macOS 26). Diarization splits a
+    /// line where the voice changes between two of them.
+    var words: [PickyMeetingTimedWord]
 
-    init(startMs: Int, endMs: Int, speaker: PickyMeetingTrackSpeaker? = nil, text: String, suspect: Bool = false) {
+    init(
+        startMs: Int, endMs: Int, speaker: PickyMeetingTrackSpeaker? = nil, voice: Int? = nil, text: String, suspect: Bool = false,
+        words: [PickyMeetingTimedWord] = []
+    ) {
         self.startMs = startMs
         self.endMs = endMs
         self.speaker = speaker
+        self.voice = voice
         self.text = text
         self.suspect = suspect
+        self.words = words
     }
+}
+
+/// A recognized word (or a few) with its time; `text` keeps its own leading space, so the words of a line join back into it.
+nonisolated struct PickyMeetingTimedWord: Equatable, Sendable {
+    var startMs: Int
+    var endMs: Int
+    var text: String
 }
 
 nonisolated struct PickyMeetingTranscriptionOutput: Equatable, Sendable {

@@ -78,6 +78,7 @@ nonisolated struct PickyMeetingAudioTranscriber: PickyMeetingTranscribing {
             var shifted = segment
             shifted.startMs += restStartMs
             shifted.endMs += restStartMs
+            shifted.words = segment.words.map { PickyMeetingTimedWord(startMs: $0.startMs + restStartMs, endMs: $0.endMs + restStartMs, text: $0.text) }
             return shifted
         }
         return (kept + moved).sorted { $0.startMs < $1.startMs }

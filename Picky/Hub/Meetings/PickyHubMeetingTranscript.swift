@@ -382,11 +382,12 @@ private struct PickyHubMeetingSegmentRow: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 timeLabel
-                if let speaker = PickyHubMeetingsPresentation.speakerLabel(segment.speaker) {
+                if let speaker = PickyHubMeetingsPresentation.speakerLabel(segment.speaker, voice: segment.voice) {
                     Text(verbatim: speaker)
                         .pickyFont(size: PickyHubTheme.Typography.caption, weight: .semibold)
-                        .foregroundColor(segment.speaker == .me ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.textSecondary)
-                        .frame(width: isCompact ? 30 : 36, alignment: .leading)
+                        .foregroundColor(segment.speaker == .me && segment.voice == nil ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.textSecondary)
+                        .lineLimit(1)
+                        .frame(width: segment.voice == nil ? (isCompact ? 30 : 36) : (isCompact ? 52 : 64), alignment: .leading)
                 }
                 Text(PickyHubMeetingHighlight.attributed(segment.text, query: query))
                     .pickyFont(size: PickyHubTheme.Typography.body)

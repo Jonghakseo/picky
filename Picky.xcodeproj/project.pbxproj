@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		EEAD1FD3827B40F48220A79C /* SwiftTerm in Frameworks */ = {isa = PBXBuildFile; productRef = FA606A6D792443B3BC19DE3C /* SwiftTerm */; };
 		C1448E543C544B0CA9B5A2D5 /* PickySyntax in Frameworks */ = {isa = PBXBuildFile; productRef = 34418700D7E44C7C9A4111F9 /* PickySyntax */; };
+		7B1E5A2C4D3F6E8091A2B3C6 /* SpeakerKit in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1E5A2C4D3F6E8091A2B3C5 /* SpeakerKit */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -61,6 +62,7 @@
 			files = (
 				EEAD1FD3827B40F48220A79C /* SwiftTerm in Frameworks */,
 				C1448E543C544B0CA9B5A2D5 /* PickySyntax in Frameworks */,
+				7B1E5A2C4D3F6E8091A2B3C6 /* SpeakerKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -117,6 +119,7 @@
 				FA606A6D792443B3BC19DE3C /* SwiftTerm */,
 				5A234C56F7E8D9A0B1C2D3E4 /* Sparkle */,
 				34418700D7E44C7C9A4111F9 /* PickySyntax */,
+				7B1E5A2C4D3F6E8091A2B3C5 /* SpeakerKit */,
 			);
 			productName = Picky;
 			productReference = 28F22CBF2F56440300A0FC59 /* Picky.app */;
@@ -178,6 +181,7 @@
 				13D3B18451574315A6DBCBB2 /* XCRemoteSwiftPackageReference "SwiftTerm" */,
 				5A123B45F6E7C8D9A0B1C2D3 /* XCRemoteSwiftPackageReference "Sparkle" */,
 				AC0186053AB946D49F4EB217 /* XCLocalSwiftPackageReference "Packages/PickySyntax" */,
+				7B1E5A2C4D3F6E8091A2B3C4 /* XCRemoteSwiftPackageReference "argmax-oss-swift" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 28F22CC02F56440300A0FC59 /* Products */;
@@ -573,6 +577,14 @@
 				minimumVersion = 2.10.1;
 			};
 		};
+		7B1E5A2C4D3F6E8091A2B3C4 /* XCRemoteSwiftPackageReference "argmax-oss-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/argmaxinc/argmax-oss-swift";
+			requirement = {
+				kind = exactVersion;
+				version = 1.1.1;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -590,6 +602,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = AC0186053AB946D49F4EB217 /* XCLocalSwiftPackageReference "Packages/PickySyntax" */;
 			productName = PickySyntax;
+		};
+		7B1E5A2C4D3F6E8091A2B3C5 /* SpeakerKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7B1E5A2C4D3F6E8091A2B3C4 /* XCRemoteSwiftPackageReference "argmax-oss-swift" */;
+			productName = SpeakerKit;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

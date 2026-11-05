@@ -159,11 +159,26 @@ export const MeetingSegmentSchema = z.object({
   endMs: z.number().int().nonnegative(),
   /** From which recorded track was louder; absent for an imported single file. */
   speaker: z.enum(["me", "them"]).optional(),
+  /**
+   * The speaker-diarization voice of the line, numbered 1, 2, ... in the order the voices are first heard in this run: the same number is
+   * the same person throughout the run. Absent when diarization did not run, and for the user's own voice once it is told apart from the
+   * others (then `speaker` is `me`).
+   */
+  voice: z.number().int().min(1).max(99).optional(),
   text: z.string(),
   /** Whisper's no-speech probability was high: maybe a hallucination. */
   suspect: z.boolean().optional(),
 });
 export type MeetingSegment = z.infer<typeof MeetingSegmentSchema>;
+
+/**
+ * Who speaks a line, as the summarizer and `meeting-transcript` print it: `speaker-2` for a diarized voice, else `me` or `them`, else
+ * nothing. One token without spaces, so a `[mm:ss] label: ` prefix stays easy to strip.
+ */
+export function meetingSegmentSpeakerLabel(segment: Pick<MeetingSegment, "speaker" | "voice">): string | undefined {
+  if (segment.voice !== undefined) return `speaker-${segment.voice}`;
+  return segment.speaker;
+}
 
 /** A meeting in full, for its page and `meeting-show`. */
 export const MeetingDetailSchema = MeetingSummarySchema.extend({

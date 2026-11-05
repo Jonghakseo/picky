@@ -24,6 +24,7 @@ private let commandFixtures = [
     "add-meeting-memo.command.json",
     "set-meeting-context.command.json",
     "set-meeting-voice-name.command.json",
+    "summarize-meeting-scheduled.command.json",
     "mark-meeting-notes-read.command.json",
     "add-meeting-action.command.json",
     "fail-meeting-transcript.command.json",
@@ -133,6 +134,7 @@ struct PickyMeetingProtocolTests {
             "set-meeting-voice-name.command.json": .setMeetingVoiceName(
                 "meeting-ready-1", runId: "run-groq-1", voice: 2, name: "마야", me: false, id: "meeting-cmd-voice-name-001"
             ),
+            "summarize-meeting-scheduled.command.json": .summarizeMeeting("meeting-ready-1", scheduledOnly: true, id: "meeting-cmd-summarize-scheduled-001"),
             "add-meeting-memo.command.json": .addMeetingMemo("meeting-ready-1", text: "마야 님이 예산 결정권자예요", atMs: 750_000, id: "meeting-cmd-memo-001"),
             "set-meeting-memo.command.json": .setMeetingMemo(
                 "meeting-ready-1", text: "# 가격 논의\n- 02:05 마야 님이 예산 결정권자예요\n- [x] 다음 주까지 가격표 확정",
@@ -191,7 +193,7 @@ struct PickyMeetingProtocolTests {
         #expect(ready.source == .recorded)
         #expect(ready.durationMs == 2_528_000)
         #expect(ready.actionCounts == PickyMeetingActionCounts(total: 4, open: 1, handing: 0, running: 1, done: 2))
-        #expect(ready.visibleRunId == "run-groq-1" && ready.notesUnread == true && ready.hasUnreadNotes)
+        #expect(ready.visibleRunId == "run-groq-1" && ready.notesUnread == true && ready.hasUnreadNotes && ready.hasNotes == true)
         #expect(ready.bytes == 34_603_008)
         let event = try #require(ready.event)
         #expect(event.title == "11월 가격 정책 회의" && event.origin == .manual && event.ref == nil)

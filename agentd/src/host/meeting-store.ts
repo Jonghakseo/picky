@@ -625,6 +625,11 @@ export class MeetingStore {
     };
   }
 
+  /** The meetings that have notes, for the summaries of a whole list at once. */
+  meetingsWithNotes(): Set<string> {
+    return new Set((this.db.prepare("SELECT meeting_id FROM meeting_notes").all() as SqlRow[]).map((row) => text(row, "meeting_id")));
+  }
+
   saveNotes(notes: MeetingNotesRecord): void {
     this.db.prepare(`INSERT INTO meeting_notes (meeting_id, summary, decisions, run_id, created_at) VALUES (?, ?, ?, ?, ?)
       ON CONFLICT (meeting_id) DO UPDATE SET summary = excluded.summary, decisions = excluded.decisions, run_id = excluded.run_id,

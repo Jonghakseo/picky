@@ -16,11 +16,12 @@ struct PickyMeetingPresentationBuilderTests {
 
     private func meeting(
         _ id: String, _ status: PickyMeetingStatus, updatedAt: TimeInterval = 100, wait: PickyMeetingWait? = nil,
-        event: PickyMeetingCalendarEvent? = nil, actionCounts: PickyMeetingActionCounts = PickyMeetingActionCounts(), startedAt: Date? = nil
+        event: PickyMeetingCalendarEvent? = nil, actionCounts: PickyMeetingActionCounts = PickyMeetingActionCounts(), startedAt: Date? = nil,
+        hasNotes: Bool? = nil
     ) -> PickyMeetingSummary {
         PickyMeetingSummary(
             id: id, title: "Meeting \(id)", source: status == .planned ? .planned : .recorded, status: status, startedAt: startedAt,
-            event: event, wait: wait, actionCounts: actionCounts,
+            event: event, wait: wait, actionCounts: actionCounts, hasNotes: hasNotes,
             createdAt: Date(timeIntervalSince1970: 0), updatedAt: Date(timeIntervalSince1970: updatedAt)
         )
     }
@@ -44,6 +45,27 @@ struct PickyMeetingPresentationBuilderTests {
         #expect(choice([ready], observed: ["old"])?.meeting.id == "old")
         let key = PickyMeetingPresentationBuilder.dismissalKey("old", .ready)
         #expect(choice([ready], observed: ["old"], dismissed: [key]) == nil)
+    }
+
+    /// Naming a voice rewrites the notes; the meeting the user is looking at in the Hub must not jump back to the top of the dock.
+    @Test func onlyTheFirstNotesOfAMeetingComeToTheDockAndRewrittenOnesDoNot() {
+        var observed: Set<String> = []
+        func step(_ meetings: [PickyMeetingSummary]) -> String? {
+            observed = PickyMeetingPresentationBuilder.observedMeetings(observed, after: meetings)
+            return choice(meetings, observed: observed)?.meeting.id
+        }
+        let earlier = meeting("earlier", .ready, updatedAt: 50, hasNotes: true)
+        #expect(step([earlier, meeting("a", .summarizing, updatedAt: 100)]) == "a")
+        #expect(step([earlier, meeting("a", .ready, updatedAt: 200, hasNotes: true)]) == "a")
+
+        // An old meeting's notes written again: neither the progress nor the new notes take the dock.
+        #expect(step([meeting("old", .summarizing, updatedAt: 300, hasNotes: true), meeting("a", .ready, updatedAt: 200, hasNotes: true)]) == "a")
+        #expect(step([meeting("old", .ready, updatedAt: 400, hasNotes: true), meeting("a", .ready, updatedAt: 200, hasNotes: true)]) == "a")
+        #expect(step([meeting("old", .failed, updatedAt: 400, hasNotes: true), meeting("a", .ready, updatedAt: 200, hasNotes: true)]) == "a")
+
+        // The dock's own meeting written again leaves the dock too, rather than coming back as new.
+        #expect(step([meeting("a", .summarizing, updatedAt: 500, hasNotes: true)]) == nil)
+        #expect(step([meeting("a", .ready, updatedAt: 600, hasNotes: true)]) == nil)
     }
 
     @Test func closingTheProgressRowDoesNotHideTheNotesThatFollow() {

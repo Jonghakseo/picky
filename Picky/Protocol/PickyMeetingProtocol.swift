@@ -253,6 +253,8 @@ nonisolated struct PickyMeetingSummary: Codable, Equatable, Identifiable, Sendab
     let actionCounts: PickyMeetingActionCounts
     /// Notes were written and the user has not opened them in the app yet. Absent from older Hosts.
     let notesUnread: Bool?
+    /// Notes were written for this meeting before, from any transcript: a summary that runs now writes them again. Absent from older Hosts.
+    let hasNotes: Bool?
     /// A planned meeting records on its own when it starts (the briefing's "시작하면 바로 기록하기"). Absent from older Hosts.
     let autoRecord: Bool?
     /// The briefing post (scheduled or arrived) for a planned meeting.
@@ -280,6 +282,7 @@ nonisolated struct PickyMeetingSummary: Codable, Equatable, Identifiable, Sendab
         textOnly: Bool? = nil,
         actionCounts: PickyMeetingActionCounts = PickyMeetingActionCounts(),
         notesUnread: Bool? = nil,
+        hasNotes: Bool? = nil,
         autoRecord: Bool? = nil,
         briefingItemId: String? = nil,
         liveCandidates: [PickyMeetingLiveCandidate]? = nil,
@@ -303,6 +306,7 @@ nonisolated struct PickyMeetingSummary: Codable, Equatable, Identifiable, Sendab
         self.textOnly = textOnly
         self.actionCounts = actionCounts
         self.notesUnread = notesUnread
+        self.hasNotes = hasNotes
         self.autoRecord = autoRecord
         self.briefingItemId = briefingItemId
         self.liveCandidates = liveCandidates
@@ -945,8 +949,11 @@ extension PickyCommandEnvelope {
         return command
     }
 
-    static func summarizeMeeting(_ meetingId: String, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
-        meetingCommand(.summarizeMeeting, meetingId: meetingId, id: id)
+    /// With `scheduledOnly`, only the summary a voice naming scheduled runs, now; with none scheduled, nothing runs.
+    static func summarizeMeeting(_ meetingId: String, scheduledOnly: Bool = false, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.summarizeMeeting, meetingId: meetingId, id: id)
+        if scheduledOnly { command.scheduledOnly = true }
+        return command
     }
 
     /// The user opened the finished notes (the card or the Hub's meeting page).

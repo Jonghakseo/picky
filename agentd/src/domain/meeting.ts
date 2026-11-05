@@ -126,6 +126,11 @@ export const MeetingSummarySchema = z.object({
   }),
   /** Notes were written and the user has not opened them in the app yet; the Hub marks them and the menu bar counts them. */
   notesUnread: z.boolean().default(false),
+  /**
+   * Notes were written for this meeting before, from any transcript. A summary that runs while this is true writes them again (a
+   * voice was named, the user asked, or the meeting was transcribed again); the dock and the notes banner show only the first one.
+   */
+  hasNotes: z.boolean().default(false),
   /** Start recording on its own when this planned meeting starts (the briefing's "시작하면 바로 기록하기"). */
   autoRecord: z.boolean().default(false),
   /** The briefing post (scheduled or arrived) for this planned meeting. */

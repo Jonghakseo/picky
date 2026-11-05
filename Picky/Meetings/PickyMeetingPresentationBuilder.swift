@@ -49,9 +49,29 @@ enum PickyMeetingPresentationBuilder {
     /// ten minutes after it, when a meeting nobody recorded stops asking.
     static let upcomingGrace: TimeInterval = 10 * 60
 
+    /// The meetings the dock and the notes banner may bring back once they finish (`observed` of `dockChoice`), after one more look at
+    /// `meetings`. A meeting seen recording or on its way to its first notes joins. One whose notes are being written again (a voice was
+    /// named, the user asked, or it was transcribed again) leaves: the user is looking at it in the Hub, so rewritten notes do not come
+    /// back to the top of the dock or post a banner.
+    static func observedMeetings(_ observed: Set<String>, after meetings: [PickyMeetingSummary]) -> Set<String> {
+        var next = observed
+        for meeting in meetings {
+            switch meeting.status {
+            case .recording, .paused:
+                next.insert(meeting.id)
+            case .transcribing, .waitingApp, .summarizing:
+                if meeting.hasNotes == true { next.remove(meeting.id) } else { next.insert(meeting.id) }
+            case .planned, .ready, .failed:
+                break
+            }
+        }
+        return next
+    }
+
     /// - Parameters:
-    ///   - observed: meetings seen recording or processing since the app started; a `ready` meeting shows only if it is one of them,
-    ///     so old meetings do not come back on every launch.
+    ///   - observed: meetings seen recording or on the way to their first notes since the app started (`observedMeetings`); a `ready`
+    ///     or `failed` meeting shows only if it is one of them, so old meetings do not come back on every launch and rewritten notes
+    ///     do not come back at all.
     ///   - dismissed: rows the user closed, as `id:kind`.
     ///   - handoverDeclined: planned meetings the user chose to skip.
     ///   - upcomingDismissed: planned meetings whose upcoming row the user closed.
@@ -76,7 +96,7 @@ enum PickyMeetingPresentationBuilder {
             return DockChoice(meeting: upcoming, kind: .upcoming)
         }
         let processing = meetings
-            .filter { [.transcribing, .waitingApp, .summarizing].contains($0.status) && !dismissed.contains(dismissalKey($0.id, .processing)) }
+            .filter { [.transcribing, .waitingApp, .summarizing].contains($0.status) && $0.hasNotes != true && !dismissed.contains(dismissalKey($0.id, .processing)) }
             .max { $0.updatedAt < $1.updatedAt }
         if let processing { return DockChoice(meeting: processing, kind: .meeting) }
         // A failure asks for a retry, so it comes before notes that are only waiting to be read.

@@ -36,6 +36,8 @@ import { createPickyRuntimeContractExtension } from "./runtime/picky-runtime-con
 import { EdgeTTSService } from "./edge-tts-service.js";
 import { PiOAuthService } from "./runtime/pi-oauth-service.js";
 import { McpServerAdmin } from "./runtime/mcp-server-admin.js";
+import { createMcpServerConfigTool, type McpServerConfigToolPort } from "./runtime/mcp-server-config-tool.js";
+import { McpServerProposalStore } from "./application/mcp-server-proposals.js";
 import { createConnectorsService } from "./features/connectors/compose.js";
 import { InProcessConnectorsAccess, RemoteConnectorsAccess, type ConnectorsAccess } from "./features/connectors/access.js";
 import type { ConnectorsService } from "./features/connectors/connectors-service.js";
@@ -448,10 +450,19 @@ function purgesArchivedSessionsAtStartup(config: AgentdConfig): boolean | undefi
  * Service connections. The primary owns the tokens and answers the app's commands; its own sessions (the main agent
  * and the Pickles it hosts) read them in process. A child daemon reaches the primary through the Host, per call.
  */
-function createConnectors(config: AgentdConfig): { service?: ConnectorsService; access?: ConnectorsAccess } {
+/** Hub > Integrations: the service connections and the MCP servers in Pi's `mcp.json`, sharing one admin. */
+function createIntegrations(config: AgentdConfig) {
+  const admin = new McpServerAdmin();
+  // The main agent proposes MCP server changes; the primary keeps them until the user applies one in the Hub.
+  const proposals = config.mode === "primary" ? new McpServerProposalStore(admin) : undefined;
+  const serverOptions = { mcpServerAdmin: admin, watchMcpConfig: config.mode === "primary", ...(proposals ? { mcpServerProposals: proposals } : {}) };
+  return { connectors: createConnectors(config, admin), mcp: { proposals, serverOptions } };
+}
+
+function createConnectors(config: AgentdConfig, notion: McpServerAdmin): { service?: ConnectorsService; access?: ConnectorsAccess } {
   if (config.useMockRuntime) return {};
   if (config.mode === "child") return { access: new RemoteConnectorsAccess({ appSupportDir: config.appSupportDir }) };
-  const service = createConnectorsService({ appSupportDir: config.appSupportDir, notion: new McpServerAdmin() });
+  const service = createConnectorsService({ appSupportDir: config.appSupportDir, notion });
   return { service, access: new InProcessConnectorsAccess(service) };
 }
 
@@ -488,7 +499,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
   const pickleCompletionRef: { current?: (request: PickleCompletionForwardRequest) => Promise<void> } = {};
   const pickleCreationRef: { current?: (request: PickleCreationRequest) => Promise<PickleCreationResult> } = {};
   const childIdleRef: { current?: ChildIdleRelease } = {};
-  const connectors = createConnectors(config);
+  const { connectors, mcp } = createIntegrations(config);
   const mainTaskBundleRef: { current?: MainTaskBundle } = {};
   const inboxRequestRef: InboxRequestRef = {};
   const inboxAccess = createDaemonInboxAccess(config, supervisorRef, mainTaskBundleRef, inboxRequestRef);
@@ -508,7 +519,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
   mainTaskBundleRef.current = mainTaskBundle;
   const mainTaskOptions = mainTaskBundle ? { mainTasks: mainTaskBundle.service } : {};
   const primaryMain = config.mode === "primary"
-    ? buildPrimaryMainRuntime(config, supervisorRef, currentDefaultCwd, overrides, mainTaskBundle, connectors.access, inboxAccess)
+    ? buildPrimaryMainRuntime(config, supervisorRef, currentDefaultCwd, overrides, mainTaskBundle, connectors.access, inboxAccess, mcp.proposals)
     : undefined;
   const mainRuntime = primaryMain?.runtime;
   const mainCustomToolsBuilder = primaryMain?.toolsBuilder;
@@ -581,7 +592,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     // connection token is published to the Settings client.
     edgeTTS: config.mode === "primary" ? new EdgeTTSService() : undefined,
     piOAuth: config.mode === "primary" ? new PiOAuthService() : undefined,
-    watchMcpConfig: config.mode === "primary",
+    ...mcp.serverOptions,
     hubStatistics,
     pickleClassifier,
     usageLimits: createUsageLimitsService(config),
@@ -823,6 +834,7 @@ function buildPrimaryMainRuntime(
   mainTasks?: MainTaskBundle,
   connectorsAccess?: ConnectorsAccess,
   inbox?: InboxAccess,
+  mcpServerProposals?: McpServerConfigToolPort,
 ): PrimaryMainRuntimeBundle | undefined {
   if (config.useMockRuntime) return undefined;
   if (overrides.mainRuntimeFactory) {
@@ -839,6 +851,7 @@ function buildPrimaryMainRuntime(
     createReadPickyUserGuideTool(readPickyUserGuide),
     ...(mainTasks ? [createMainTaskTool(mainTasks.service, mainTasks.evaluation), createPickleDelegationTool(mainTasks.service)] : []),
     createMainConversationHistoryTool({ currentSessionFile: () => supervisorRef.current?.mainAgentSessionInfo().sessionFilePath }),
+    ...(mcpServerProposals ? [createMcpServerConfigTool(mcpServerProposals)] : []),
   ];
   const toolsBuilder = (disabled: ReadonlySet<string>) => allBuiltinTools.filter((tool) => !disabled.has(tool.name));
 

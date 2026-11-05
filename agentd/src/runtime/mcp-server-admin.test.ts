@@ -75,3 +75,21 @@ it("rejects invalid, duplicate, and unknown servers without touching the file", 
   await mcp.remove("docs");
   expect(JSON.parse(await readFile(configPath, "utf8")).mcpServers).toEqual({});
 });
+
+it("lists each entry with secrets masked and keeps them when an edited entry comes back masked", async () => {
+  const { admin: mcp, configPath } = await admin();
+  await writeFile(configPath, JSON.stringify({ mcpServers: {
+    docs: { url: "https://example.com/mcp", headers: { Authorization: "Bearer real", "X-Team": "core" }, pickyScope: "main", enabled: false },
+  } }, null, 2));
+
+  const listed = (await mcp.list()).servers[0]!;
+  expect(JSON.parse(listed.configJson!)).toEqual({ url: "https://example.com/mcp", headers: { Authorization: "••••••••", "X-Team": "core" }, enabled: false });
+
+  await mcp.replace("docs", JSON.stringify({ url: "https://example.com/v2/mcp", headers: { Authorization: "••••••••", "X-Team": "web" }, enabled: false }));
+  expect(JSON.parse(await readFile(configPath, "utf8")).mcpServers.docs).toEqual({
+    url: "https://example.com/v2/mcp", headers: { Authorization: "Bearer real", "X-Team": "web" }, enabled: false, pickyScope: "main",
+  });
+
+  await expect(mcp.replace("docs", JSON.stringify({ type: "sse", url: "https://example.com/sse" }))).rejects.toMatchObject({ code: "invalid" });
+  await expect(mcp.replace("missing", JSON.stringify({ url: "https://example.com/mcp" }))).rejects.toMatchObject({ code: "notFound" });
+});

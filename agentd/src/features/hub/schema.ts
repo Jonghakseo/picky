@@ -15,6 +15,22 @@ export const PickyMcpServerSchema = z.object({
   tools: z.array(z.string()),
   error: z.string().optional(),
   usesOAuth: z.boolean(),
+  /** The entry as JSON text, secret-looking `env`/`headers` values masked. Older daemons omit it. */
+  configJson: z.string().optional(),
+});
+
+/** A server change the main agent proposed; nothing is written until the user applies it. */
+export const PickyMcpServerProposalSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  kind: z.enum(["add", "update"]),
+  configJson: z.string(),
+  secrets: z.array(z.object({ path: z.string().min(1), hint: z.string().optional(), template: z.string().optional() })),
+  summary: z.string(),
+  source: z.string().optional(),
+  previousConfigJson: z.string().optional(),
+  createdAt: isoTimestamp,
+  error: z.string().optional(),
 });
 
 const PickyHubWorkCategorySchema = z.enum(["fix", "research", "create", "review", "unclassified"]);
@@ -87,10 +103,14 @@ export type PickyHubStatisticsSnapshot = z.infer<typeof PickyHubStatisticsSnapsh
 export const hubCommandSchemas = [
   CommandBaseSchema.extend({ type: z.literal("listMcpServers") }),
   CommandBaseSchema.extend({ type: z.literal("addMcpServer"), name: z.string().min(1), configJson: z.string().min(1), pickyScope: PickyMcpScopeSchema }),
-  CommandBaseSchema.extend({ type: z.literal("updateMcpServer"), name: z.string().min(1), enabled: z.boolean().optional(), pickyScope: PickyMcpScopeSchema.optional() }),
+  // `configJson` replaces the whole entry (the Hub's edit form); a masked value keeps the file's value.
+  CommandBaseSchema.extend({ type: z.literal("updateMcpServer"), name: z.string().min(1), enabled: z.boolean().optional(), pickyScope: PickyMcpScopeSchema.optional(), configJson: z.string().min(1).optional() }),
   CommandBaseSchema.extend({ type: z.literal("removeMcpServer"), name: z.string().min(1) }),
   CommandBaseSchema.extend({ type: z.literal("signInMcpServer"), name: z.string().min(1) }),
   CommandBaseSchema.extend({ type: z.literal("signOutMcpServer"), name: z.string().min(1) }),
+  // `secrets` maps each proposal secret path (`env.NAME`) to the value the user typed.
+  CommandBaseSchema.extend({ type: z.literal("applyMcpServerProposal"), proposalId: z.string().min(1), secrets: z.record(z.string(), z.string()), pickyScope: PickyMcpScopeSchema }),
+  CommandBaseSchema.extend({ type: z.literal("dismissMcpServerProposal"), proposalId: z.string().min(1) }),
   CommandBaseSchema.extend({ type: z.literal("getHubStatistics") }),
   CommandBaseSchema.extend({ type: z.literal("resetHubStatistics") }),
   CommandBaseSchema.extend({ type: z.literal("configureHubStatistics"), classificationEnabled: z.boolean() }),
@@ -112,19 +132,26 @@ export const hubEventSchemas = [
     servers: z.array(PickyMcpServerSchema),
     configErrors: z.array(z.string()),
     errorMessage: z.string().optional(),
+    proposals: z.array(PickyMcpServerProposalSchema).optional(),
   }),
   EventBaseSchema.extend({
     type: z.literal("mcpServerOperationCompleted"),
     requestId: z.string().min(1),
-    operation: z.enum(["add", "update", "remove", "signIn", "signOut"]),
-    name: z.string().min(1),
+    operation: z.enum(["add", "update", "remove", "signIn", "signOut", "applyProposal", "dismissProposal"]),
+    // Empty for a proposal that no longer exists.
+    name: z.string(),
     ok: z.boolean(),
     errorCode: z.enum(["duplicate", "invalid", "notFound"]).optional(),
     errorMessage: z.string().optional(),
+    /** `applyProposal`: the server's state after connecting, and how many tools it offers. */
+    state: z.string().optional(),
+    toolCount: z.number().int().nonnegative().optional(),
   }),
   /**
    * Broadcast by the primary daemon when the content of Pi's global `mcp.json` changes, whoever
    * changed it. The app applies it to running sessions with `reloadPlugins` and refreshes the Hub list.
    */
   EventBaseSchema.extend({ type: z.literal("mcpServersChanged") }),
+  /** Broadcast by the primary daemon with every open proposal whenever one is added, replaced, applied, or dismissed. */
+  EventBaseSchema.extend({ type: z.literal("mcpServerProposalsChanged"), proposals: z.array(PickyMcpServerProposalSchema) }),
 ] as const;

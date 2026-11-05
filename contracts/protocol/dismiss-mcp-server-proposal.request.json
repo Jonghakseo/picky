@@ -1,0 +1,6 @@
+{
+  "id": "cmd-mcp-dismiss-001",
+  "protocolVersion": "2026-08-25",
+  "type": "dismissMcpServerProposal",
+  "proposalId": "3f1c2a9e-5b7d-4c1e-9a0b-1f2e3d4c5b6a"
+}

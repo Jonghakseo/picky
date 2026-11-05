@@ -650,6 +650,8 @@ private extension PickyEventEnvelope {
             return "type=mcpServerList id=\(id) command=\(result.commandId) ok=\(result.ok ? 1 : 0) servers=\(result.servers.count) configErrors=\(result.configErrors.count)"
         case .mcpServersChanged:
             return "type=mcpServersChanged id=\(id)"
+        case .mcpServerProposalsChanged(let proposals):
+            return "type=mcpServerProposalsChanged id=\(id) proposals=\(proposals.count)"
         case .mcpServerOperationCompleted(let result):
             return "type=mcpServerOperationCompleted id=\(id) request=\(result.requestId) operation=\(result.operation.rawValue) ok=\(result.ok ? 1 : 0) code=\(result.errorCode ?? "none")"
         case .connectorList(let result):

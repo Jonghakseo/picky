@@ -35,7 +35,6 @@ import { EdgeTTSServiceError } from "./edge-tts-service.js";
 import { workingDirectoryProblem } from "./application/working-directory.js";
 import type { EdgeTTSService } from "./edge-tts-service.js";
 import { McpServerAdmin } from "./runtime/mcp-server-admin.js";
-import { McpConfigWatcher } from "./application/mcp-config-watcher.js";
 import { PackageOperations, type CronPackageLifecycleLike, type PackageManager, type PackageManagerFactoryOptions } from "./runtime/package-operations.js";
 export { createDefaultPackageManager, type DefaultPackageManagerDependencies } from "./runtime/package-operations.js";
 import type { PiOAuthHandling } from "./runtime/pi-oauth-service.js";
@@ -59,6 +58,7 @@ import { debugInputModality, recordDaemonTrace, sharedDebugTraceRing } from "./d
 import { packageCommandHandlers } from "./features/package/handlers.js";
 import { piOAuthCommandHandlers } from "./features/pi-oauth/handlers.js";
 import { hubCommandHandlers } from "./features/hub/handlers.js";
+import { McpServerHub, type McpServerHubProposals } from "./features/hub/mcp-server-hub.js";
 import { HubStatisticsBroker } from "./features/hub/hub-statistics-broker.js";
 import { connectorsCommandHandlers, type ConnectorsPort } from "./features/connectors/handlers.js";
 import type { ConnectorsHooks } from "./features/connectors/connectors-service.js";
@@ -95,6 +95,8 @@ export interface AgentdServerOptions {
   /** Overrides Pi's agent directory for package-manager isolation in tests. */
   getAgentDir?: () => string;
   mcpServerAdmin?: McpServerAdmin;
+  /** Primary-only: MCP server changes the main agent proposed, broadcast as `mcpServerProposalsChanged`. */
+  mcpServerProposals?: McpServerHubProposals;
   /**
    * Primary-only: watch Pi's global `mcp.json` and broadcast `mcpServersChanged` when its content
    * changes. Children skip it so one change is announced once.
@@ -211,8 +213,7 @@ export class AgentdServer {
   private readonly debugTraceRing = sharedDebugTraceRing();
   private readonly hubStatistics: HubStatisticsBroker;
   readonly packageOperations: PackageOperations;
-  private readonly mcpServers: McpServerAdmin;
-  private readonly mcpConfigWatcher?: McpConfigWatcher;
+  private readonly mcpHub: McpServerHub;
   private readonly memory: MemoryPort;
   /**
    * FIFO queue of external CLI submissions. Per the agreed Q3 policy, only one
@@ -229,20 +230,16 @@ export class AgentdServer {
   private externalEntryStopping = false;
 
   constructor(private readonly options: AgentdServerOptions) {
-    this.mcpServers = options.mcpServerAdmin ?? new McpServerAdmin({ getAgentDir: options.getAgentDir });
-    if (options.watchMcpConfig) {
-      this.mcpConfigWatcher = new McpConfigWatcher({
-        configPath: () => this.mcpServers.configPath,
-        onChange: () => {
-          this.broadcast({ type: "mcpServersChanged" });
-          // Notion's card reads `mcp.json`, so a change there can change the card.
-          if (options.connectors) this.broadcast({ type: "connectorsChanged", connectorId: "notion" });
-        },
-      });
-    }
+    this.mcpHub = new McpServerHub({
+      admin: options.mcpServerAdmin ?? new McpServerAdmin({ getAgentDir: options.getAgentDir }),
+      ...(options.mcpServerProposals ? { proposals: options.mcpServerProposals } : {}),
+      watchConfig: options.watchMcpConfig === true,
+      announceNotion: options.connectors !== undefined,
+      broadcast: (event) => { this.broadcast(event); },
+    });
     options.connectors?.attach({
       changed: (connectorId) => { this.broadcast({ type: "connectorsChanged", ...(connectorId ? { connectorId } : {}) }); },
-      mcpConfigWritten: () => { this.mcpConfigWatcher?.check(); },
+      mcpConfigWritten: () => { this.mcpHub.written(); },
     });
     // The extension runs in this process, so it resolves the same directory from the same environment.
     this.memory = options.memory ?? new MemoryFileStore();
@@ -286,7 +283,7 @@ export class AgentdServer {
 
   async start(): Promise<number> {
     this.packageOperations.start();
-    this.mcpConfigWatcher?.start();
+    this.mcpHub.start();
     this.httpServer = createServer((request, response) => {
       void this.handleHttpRequest(request, response);
     });
@@ -494,7 +491,7 @@ export class AgentdServer {
     this.deviceControl.rejectAll();
     this.feedback.rejectAll();
     for (const client of this.clients) client.close();
-    this.mcpConfigWatcher?.stop();
+    this.mcpHub.stop();
     await this.packageOperations.stop();
     this.hubStatistics.abandonPendingConfiguration();
     this.options.pickleClassifier?.stop();
@@ -1029,10 +1026,9 @@ export class AgentdServer {
       },
       ...hubCommandHandlers({
         socket: ws,
-        mcpServers: this.mcpServers,
+        ...this.mcpHub.handlerContext(),
         statistics: this.hubStatistics,
         send: (socket, event) => { this.send(socket, event); },
-        mcpConfigWritten: () => { this.mcpConfigWatcher?.check(); },
       }),
       ...connectorsCommandHandlers({
         socket: ws,

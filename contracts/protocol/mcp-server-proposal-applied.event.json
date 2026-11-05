@@ -1,0 +1,12 @@
+{
+  "id": "event-mcp-apply-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-05T00:00:02.000Z",
+  "type": "mcpServerOperationCompleted",
+  "requestId": "cmd-mcp-apply-001",
+  "operation": "applyProposal",
+  "name": "github",
+  "ok": true,
+  "state": "connected",
+  "toolCount": 26
+}

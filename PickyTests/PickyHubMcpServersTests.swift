@@ -100,6 +100,94 @@ struct PickyHubMcpServersTests {
         #expect(client.sent.first?.pickyScope == .main)
     }
 
+    // MARK: - Editing one entry
+
+    @Test func editFormKeepsStoredSecretsAndKeysItDoesNotShow() throws {
+        let listed = #"{"command":"docker","args":["run","-i","ghcr.io/github/github-mcp-server"],"env":{"GITHUB_TOKEN":"••••••••","GITHUB_TOOLSETS":"repos"},"exposure":"direct"}"#
+        var draft = try #require(PickyMcpServerEditorDraft(configJson: listed))
+        #expect(draft.transport == .stdio)
+        #expect(draft.env.first { $0.key == "GITHUB_TOKEN" }?.keepsStoredSecret == true)
+
+        draft.argsText = "run\n-i\n\n--rm\nghcr.io/github/github-mcp-server\n"
+        if let index = draft.env.firstIndex(where: { $0.key == "GITHUB_TOOLSETS" }) { draft.env[index].value = "repos,issues" }
+
+        let saved = try #require(try JSONSerialization.jsonObject(with: Data(draft.configJson.utf8)) as? [String: Any])
+        #expect(saved["args"] as? [String] == ["run", "-i", "--rm", "ghcr.io/github/github-mcp-server"])
+        // The untouched secret goes back masked, so agentd keeps the stored value.
+        #expect(saved["env"] as? [String: String] == ["GITHUB_TOKEN": pickyMcpSecretMask, "GITHUB_TOOLSETS": "repos,issues"])
+        #expect(saved["exposure"] as? String == "direct")
+    }
+
+    @Test func savingTheEditFormReplacesTheEntryWithTheChosenScope() async {
+        let client = McpServerFakeClient(servers: [Self.server(name: "sentry", scope: .all)])
+        let model = PickyHubMcpServersViewModel(client: client)
+        await model.refresh()
+
+        let failure = await model.saveConfig(#"{"url":"https://mcp.sentry.dev/mcp/orbitlab"}"#, scope: .main, for: model.servers[0])
+
+        #expect(failure == nil)
+        let update = client.sent.last
+        #expect(update?.type == .updateMcpServer)
+        #expect(update?.configJson == #"{"url":"https://mcp.sentry.dev/mcp/orbitlab"}"#)
+        #expect(update?.pickyScope == .main)
+    }
+
+    // MARK: - Asking the main agent
+
+    @Test func askedProposalArrivesAndAppliesWithTheTypedSecret() async throws {
+        let client = McpServerFakeClient(servers: [])
+        var messages: [String] = []
+        let model = PickyHubMcpServersViewModel(client: client) { messages.append($0) }
+        await model.refresh()
+
+        let since = Date()
+        #expect(await model.ask(.add("Sentry 연결해 줘")) == nil)
+        #expect(messages.count == 1 && messages[0].contains("Sentry 연결해 줘"))
+        #expect(model.waitingSince != nil)
+
+        // The agent's mcp_server_config tool proposed it; the primary daemon broadcasts every open proposal.
+        let proposal = Self.proposal(name: "github", secrets: ["env.GITHUB_TOKEN"], createdAt: Date())
+        client.announceProposals([proposal])
+        try await waitUntil { model.proposal(after: since) == proposal }
+        #expect(model.waitingSince == nil)
+
+        let outcome = await model.apply(proposal, secrets: ["env.GITHUB_TOKEN": "ghp_typed"], scope: .main)
+
+        #expect(outcome == .connected(name: "github", toolCount: 26))
+        let apply = try #require(client.sent.last)
+        #expect(apply.type == .applyMcpServerProposal)
+        #expect(apply.proposalId == proposal.id)
+        #expect(apply.secrets == ["env.GITHUB_TOKEN": "ghp_typed"])
+        #expect(apply.pickyScope == .main)
+    }
+
+    @Test func serverThatNeedsSignInIsSignedInRightAfterApplying() async {
+        let client = McpServerFakeClient(servers: [])
+        client.appliedState = "needs-auth"
+        let model = PickyHubMcpServersViewModel(client: client) { _ in }
+        let proposal = Self.proposal(name: "sentry", secrets: [], createdAt: Date())
+
+        let outcome = await model.apply(proposal, secrets: [:], scope: .all)
+
+        #expect(client.sent.map(\.type).prefix(2) == [.applyMcpServerProposal, .signInMcpServer])
+        #expect(client.sent[1].name == "sentry")
+        if case .connected(let name, _) = outcome { #expect(name == "sentry") } else { Issue.record("Expected connected, got \(outcome)") }
+    }
+
+    @Test func proposalShowsWhatChangesAgainstWhatItReplaces() {
+        let proposal = Self.proposal(
+            name: "github", secrets: [], createdAt: Date(),
+            config: #"{"url":"https://api.githubcopilot.com/mcp/"}"#,
+            previous: #"{"command":"npx","args":["-y","@modelcontextprotocol/server-github"]}"#
+        )
+        let presentation = PickyMcpServerProposalPresentation(proposal: proposal)
+
+        #expect(presentation.isRemote)
+        #expect(presentation.usesBrowserSignIn)
+        #expect(presentation.changes.map(\.field) == ["args", "command", "url"])
+        #expect(presentation.changes.first { $0.field == "url" }?.before == nil)
+    }
+
     @Test func decodesPiConnectionStatesIncludingFutureOnes() {
         #expect(Self.server(name: "a", scope: .all, state: "needs-auth").state == .needsAuth)
         #expect(Self.server(name: "a", scope: .all, state: "rate-limited").state == .failed)
@@ -116,6 +204,18 @@ struct PickyHubMcpServersTests {
         }
     }
 
+    private static func proposal(name: String, secrets: [String], createdAt: Date, config: String = #"{"command":"docker"}"#, previous: String? = nil) -> PickyMcpServerProposal {
+        var object: [String: Any] = [
+            "id": "proposal-\(name)", "name": name, "kind": previous == nil ? "add" : "update", "configJson": config,
+            "secrets": secrets.map { ["path": $0] }, "summary": "Connect \(name)",
+            "createdAt": ISO8601DateFormatter().string(from: createdAt.addingTimeInterval(1)),
+        ]
+        if let previous { object["previousConfigJson"] = previous }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try! decoder.decode(PickyMcpServerProposal.self, from: JSONSerialization.data(withJSONObject: object))
+    }
+
     private static func server(name: String, scope: PickyMcpScope, state: String = "connected") -> PickyMcpServer {
         let json = """
         {"name":"\(name)","pickyScope":"\(scope.rawValue)","enabled":true,"exposure":"codemode","transport":"https://example.com/mcp","state":"\(state)","tools":["search"],"usesOAuth":true}
@@ -129,6 +229,7 @@ struct PickyHubMcpServersTests {
 private final class McpServerFakeClient: PickyAgentClient {
     private(set) var sent: [PickyCommandEnvelope] = []
     var rejectAdd: (code: String, message: String)?
+    var appliedState = "connected"
     var servers: [PickyMcpServer]
     private var continuations: [AsyncStream<PickyClientEvent>.Continuation] = []
 
@@ -152,12 +253,21 @@ private final class McpServerFakeClient: PickyAgentClient {
         switch command.type {
         case .listMcpServers:
             event = .mcpServerList(PickyMcpServerListEvent(commandId: command.id, ok: true, configPath: "/tmp/mcp.json", servers: servers, configErrors: [], errorMessage: nil))
+        case .applyMcpServerProposal:
+            event = .mcpServerOperationCompleted(PickyMcpServerOperationCompletedEvent(
+                requestId: command.id, operation: .applyProposal, name: command.proposalId?.replacingOccurrences(of: "proposal-", with: "") ?? "",
+                ok: true, errorCode: nil, errorMessage: nil, state: PickyMcpServer.State(rawValue: appliedState), toolCount: 26
+            ))
         case .addMcpServer where rejectAdd != nil:
             event = .mcpServerOperationCompleted(PickyMcpServerOperationCompletedEvent(requestId: command.id, operation: .add, name: command.name ?? "", ok: false, errorCode: rejectAdd?.code, errorMessage: rejectAdd?.message))
         default:
             event = .mcpServerOperationCompleted(PickyMcpServerOperationCompletedEvent(requestId: command.id, operation: .update, name: command.name ?? "", ok: true, errorCode: nil, errorMessage: nil))
         }
         yield(event)
+    }
+
+    func announceProposals(_ proposals: [PickyMcpServerProposal]) {
+        yield(.mcpServerProposalsChanged(proposals))
     }
 
     func announceConfigChange() {

@@ -19,7 +19,14 @@ struct PickyHubIntegrationsPage: View {
     init(dependencies: PickyHubDependencies) {
         self.dependencies = dependencies
         _connectors = StateObject(wrappedValue: PickyHubConnectorsViewModel(client: dependencies.agentClient))
-        _mcpServers = StateObject(wrappedValue: PickyHubMcpServersViewModel(client: dependencies.agentClient))
+        let companion = dependencies.companionManager
+        _mcpServers = StateObject(wrappedValue: PickyHubMcpServersViewModel(client: dependencies.agentClient) { [weak companion] text in
+            // The request is an ordinary message in the main conversation, sent like the Hub's own composer.
+            guard let companion else { throw PickyHubMcpServersViewModel.AskError.unavailable }
+            guard await companion.sendDirectMessage(text) else {
+                throw PickyHubMcpServersViewModel.AskError.rejected(companion.directMessageError)
+            }
+        })
     }
 
     var body: some View {

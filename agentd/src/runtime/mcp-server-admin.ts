@@ -6,6 +6,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
+import { maskMcpServerConfig, restoreMaskedValues } from "../domain/mcp-server-config.js";
 import { createPickyMcpCredentials } from "./picky-mcp-credentials.js";
 import {
   PICKY_MCP_SCOPE_KEY,
@@ -29,6 +30,8 @@ export interface McpServerSummary {
   error?: string;
   /** HTTP servers without an Authorization header sign in with OAuth. */
   usesOAuth: boolean;
+  /** The entry as `mcp.json` holds it, secret-looking `env`/`headers` values masked, Picky's scope key left out. */
+  configJson?: string;
 }
 
 export interface McpServerListing {
@@ -104,6 +107,7 @@ export class McpServerAdmin {
         tools: report.tools,
         ...(report.error ? { error: report.error } : {}),
         usesOAuth: usesOAuth(config),
+        ...(isRecord(config) ? { configJson: maskedJson(config) } : {}),
       };
     });
     return { configPath: this.configPath, servers, configErrors: parsed.errors ?? [] };
@@ -125,6 +129,66 @@ export class McpServerAdmin {
     if (typeof validated === "string") throw new McpServerOperationError(validated, "invalid");
     if (this.readServers()[name] !== undefined) throw new McpServerOperationError(`MCP server "${name}" already exists`, "duplicate");
     addMcpServerConfig(this.configPath, name, validated);
+  }
+
+  /**
+   * Replaces a server's whole entry, as the Hub's edit form saves it. A value still masked keeps the
+   * file's value; the scope stays as it was unless `pickyScope` is given.
+   */
+  async replace(name: string, configJson: string, pickyScope?: PickyMcpScope): Promise<void> {
+    const current = this.readServers()[name];
+    if (!isRecord(current)) throw new McpServerOperationError(`No MCP server named "${name}"`, "notFound");
+    let value: unknown;
+    try {
+      value = JSON.parse(configJson);
+    } catch (error) {
+      throw new McpServerOperationError(`Server config is not valid JSON: ${error instanceof Error ? error.message : String(error)}`, "invalid");
+    }
+    if (!isRecord(value)) throw new McpServerOperationError("Server config must be a JSON object", "invalid");
+    const config = restoreMaskedValues(value, current);
+    delete config[PICKY_MCP_SCOPE_KEY];
+    if ((pickyScope ?? pickyMcpScope(current)) === "main") config[PICKY_MCP_SCOPE_KEY] = "main";
+    const problem = await this.validate(name, config);
+    if (problem) throw new McpServerOperationError(problem, "invalid");
+    await this.writeConfig(name, config);
+  }
+
+  /** Every global entry as stored, secrets included. */
+  readConfigs(): Record<string, Record<string, unknown>> {
+    return Object.fromEntries(Object.entries(this.readServers()).filter((entry): entry is [string, Record<string, unknown>] => isRecord(entry[1])));
+  }
+
+  /** The entry as stored, secrets included. */
+  readConfig(name: string): Record<string, unknown> | undefined {
+    const config = this.readServers()[name];
+    return isRecord(config) ? { ...config } : undefined;
+  }
+
+  /** Pi's own check for a server name and entry; returns the problem, or undefined. */
+  async validate(name: string, config: Record<string, unknown>): Promise<string | undefined> {
+    const { validateMcpServerConfig } = await this.internals();
+    const validated = validateMcpServerConfig(name, config);
+    return typeof validated === "string" ? validated : undefined;
+  }
+
+  /** Writes one entry, or removes it when `config` is undefined, keeping the file's other content and indentation. */
+  async writeConfig(name: string, config: Record<string, unknown> | undefined): Promise<void> {
+    const path = this.configPath;
+    const text = existsSync(path) ? readFileSync(path, "utf8") : "";
+    const parsed = (text.trim() ? JSON.parse(text) : {}) as Record<string, unknown>;
+    const servers = isRecord(parsed.mcpServers) ? parsed.mcpServers : {};
+    if (config) servers[name] = config;
+    else delete servers[name];
+    parsed.mcpServers = servers;
+    const indent = /^([ \t]+)\S/m.exec(text)?.[1] ?? "  ";
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, `${JSON.stringify(parsed, null, indent)}\n`);
+  }
+
+  /** Connects like `list` and reports one server. */
+  async probe(name: string): Promise<{ state: string; tools: string[]; error?: string } | undefined> {
+    const server = (await this.list()).servers.find((candidate) => candidate.name === name);
+    return server ? { state: server.state, tools: server.tools, ...(server.error ? { error: server.error } : {}) } : undefined;
   }
 
   async remove(name: string): Promise<void> {
@@ -190,6 +254,12 @@ export class McpServerAdmin {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function maskedJson(config: Record<string, unknown>): string {
+  const masked = maskMcpServerConfig(config);
+  delete masked[PICKY_MCP_SCOPE_KEY];
+  return JSON.stringify(masked, null, 2);
 }
 
 function usesOAuth(config: unknown): boolean {

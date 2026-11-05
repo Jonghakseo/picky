@@ -1762,7 +1762,7 @@ struct PickyCompanionManagerTests {
 
         manager.handleSessionBecameTerminal(.init(sessionID: "pickle-race", status: .cancelled))
         manager.handleSessionSummaryPresentationChanged(summaryPresentation(id: "pickle-race", status: .cancelled))
-        #expect(manager.latestAgentSessionSummary == "Pickle · cancelled")
+        #expect(manager.latestAgentSessionSummary == "Pickle \u{B7} \(PickyConversationStatusPresentation(status: .cancelled).label)")
 
         // Wait past the deferred-receipt window to prove the cancelled
         // deferral never fires and overwrites the terminal summary.
@@ -1770,7 +1770,7 @@ struct PickyCompanionManagerTests {
 
         #expect(manager.voiceState == .idle)
         #expect(manager.voicePromptBubbleState == .hidden)
-        #expect(manager.latestAgentSessionSummary == "Pickle · cancelled")
+        #expect(manager.latestAgentSessionSummary == "Pickle \u{B7} \(PickyConversationStatusPresentation(status: .cancelled).label)")
     }
 
     @Test func emptyNewVoiceTaskReceiptKeepsWaitingForAgentEvents() async throws {
@@ -3891,7 +3891,7 @@ struct PickyCompanionManagerTests {
         #expect(viewModel.sessions.first { $0.id == "pickle-sync" }?.status == .completed)
         #expect(manager.voiceState == .idle)
         #expect(manager.voiceFollowUpSessionIDForCurrentUtterance == nil)
-        #expect(manager.latestAgentSessionSummary == "Pickle \u{B7} completed")
+        #expect(manager.latestAgentSessionSummary == "Pickle \u{B7} \(PickyConversationStatusPresentation(status: .completed).label)")
         manager.stop()
     }
 
@@ -3917,7 +3917,7 @@ struct PickyCompanionManagerTests {
 
         #expect(manager.voiceState == .idle)
         #expect(manager.voiceFollowUpSessionIDForCurrentUtterance == nil)
-        #expect(manager.latestAgentSessionSummary == "Pickle \u{B7} cancelled")
+        #expect(manager.latestAgentSessionSummary == "Pickle \u{B7} \(PickyConversationStatusPresentation(status: .cancelled).label)")
         manager.stop()
     }
 

@@ -389,19 +389,20 @@ final class PickyMeetingStore: ObservableObject {
         try await perform(.listMeetingActions(meetingID)).actions ?? []
     }
 
+    // The Host answers the three action edits with the meeting's actions, not the meeting (`meeting-service.ts`, the CLI prints them).
     @discardableResult
-    func addAction(_ meetingID: String, title: String, kind: PickyMeetingActionKind? = nil, evidenceMs: Int? = nil) async throws -> PickyMeetingDetail {
-        try Self.requireMeeting(try await perform(.addMeetingAction(meetingID, title: title, kind: kind, evidenceMs: evidenceMs)))
+    func addAction(_ meetingID: String, title: String, kind: PickyMeetingActionKind? = nil, evidenceMs: Int? = nil) async throws -> [PickyMeetingAction] {
+        try Self.requireActions(try await perform(.addMeetingAction(meetingID, title: title, kind: kind, evidenceMs: evidenceMs)))
     }
 
     @discardableResult
-    func editAction(_ meetingID: String, number: Int, title: String? = nil, kind: PickyMeetingActionKind? = nil) async throws -> PickyMeetingDetail {
-        try Self.requireMeeting(try await perform(.editMeetingAction(meetingID, number: number, title: title, kind: kind)))
+    func editAction(_ meetingID: String, number: Int, title: String? = nil, kind: PickyMeetingActionKind? = nil) async throws -> [PickyMeetingAction] {
+        try Self.requireActions(try await perform(.editMeetingAction(meetingID, number: number, title: title, kind: kind)))
     }
 
     @discardableResult
-    func setActionDone(_ meetingID: String, number: Int, done: Bool) async throws -> PickyMeetingDetail {
-        try Self.requireMeeting(try await perform(.setMeetingActionDone(meetingID, number: number, done: done)))
+    func setActionDone(_ meetingID: String, number: Int, done: Bool) async throws -> [PickyMeetingAction] {
+        try Self.requireActions(try await perform(.setMeetingActionDone(meetingID, number: number, done: done)))
     }
 
     /// Hands open actions to Pickles: one each, or one for the group. The Host claims them at once and refuses with
@@ -527,6 +528,11 @@ final class PickyMeetingStore: ObservableObject {
     private static func requireMeeting(_ result: PickyMeetingCommandResult) throws -> PickyMeetingDetail {
         guard let meeting = result.meeting else { throw PickyMeetingCommandError.malformedResult }
         return meeting
+    }
+
+    private static func requireActions(_ result: PickyMeetingCommandResult) throws -> [PickyMeetingAction] {
+        guard let actions = result.actions else { throw PickyMeetingCommandError.malformedResult }
+        return actions
     }
 
     /// Waits until every command handed to the connection so far was sent.

@@ -199,6 +199,40 @@ describe("linking a Pickle to its pull request", () => {
     expect(h.lookups).toEqual(["feature", "feature"]);
   });
 
+  it("links at once when the Pickle's own work shows it opened a PR, and acts on each sign once", async () => {
+    h.session("s1", "feature");
+    h.session("s2", "other");
+    h.service.trackSessions(h.client, ["s1", "s2"]);
+    await h.service.pass();
+    expect(h.lookups).toEqual(["feature", "other"]);
+    // `gh pr create` finished: without the sign the branch would not be asked about again for minutes.
+    h.github.add(fakePr({ repo: REPO, number: 812, branch: "feature" }));
+    h.service.pullRequestHinted("s1", ["tool:t1", "url:https://github.com/orbitlab/picky/pull/812"]);
+    await h.after(1_000);
+    expect(h.summary("s1")).toMatchObject({ repo: REPO, number: 812, state: "open" });
+    // The same signs again, and a link to a PR that is not its branch's in another Pickle: nothing new is linked or asked.
+    h.service.pullRequestHinted("s1", ["url:https://github.com/orbitlab/picky/pull/812"]);
+    h.service.pullRequestHinted("s2", ["url:https://github.com/orbitlab/picky/pull/812"]);
+    await h.after(1_000);
+    expect(h.lookups).toEqual(["feature", "other", "feature", "other"]);
+    expect(h.store.listFollowed().map((record) => `${record.sessionId}:${record.number}`)).toEqual(["s1:812"]);
+  });
+
+  it("ignores a sign from a session no client shows, or while the card's switch is off", async () => {
+    h.session("s1", "feature");
+    h.session("hidden", "feature-2");
+    h.service.trackSessions(h.client, ["s1"]);
+    await h.service.pass();
+    h.github.add(fakePr({ repo: REPO, number: 812, branch: "feature" }));
+    h.github.add(fakePr({ repo: REPO, number: 813, branch: "feature-2" }));
+    h.watchStore.update({ enabled: false });
+    h.service.pullRequestHinted("s1", ["tool:t1"]);
+    h.service.pullRequestHinted("hidden", ["tool:t2"]);
+    await h.after(1_000);
+    expect(h.lookups).toEqual(["feature"]);
+    expect(h.store.listFollowed()).toEqual([]);
+  });
+
   it("does not look again for a badge's PR the user unlinked or in another Pickle's folder", async () => {
     h.session("s1", "feature");
     h.session("s2", "other");

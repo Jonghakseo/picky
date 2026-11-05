@@ -3,9 +3,10 @@
  * that registered `github` is kept up to date, and no daemon ever sees a GitHub command or the capability.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { FakeClient, FakeNetwork, FakeTopology, type FakeDaemon } from "./__tests__/session-testkit.js";
+import { FakeClient, FakeNetwork, FakeTopology, snapshotFrame, type FakeDaemon } from "./__tests__/session-testkit.js";
 import { PROTOCOL_VERSION } from "../protocol-base.js";
 import { GithubConnectorError, GithubConnectorService } from "./github/connector-service.js";
+import { pullRequestHints } from "./github/pr-creation-hints.js";
 import type { FollowClient, GithubFollowService } from "./github/follow-service.js";
 import type { GhTool } from "./github/gh-locator.js";
 import { MemoryGithubWatchStore } from "./github/watch-store.js";
@@ -152,6 +153,7 @@ describe("the followed pull request commands", () => {
       dismissActivity: (...args: unknown[]) => void calls.push(["dismiss", ...args]),
       detail: (...args: unknown[]) => guard("detail", args, state.detail),
       runAction: (...args: unknown[]) => guard("runAction", args, state.action),
+      projectionSeen: (sessionId: string, frame: Record<string, unknown>) => void calls.push(["hinted", sessionId, pullRequestHints(frame)]),
     } as unknown as GithubFollowService;
     return { follow, calls, clients, state };
   }
@@ -271,6 +273,27 @@ describe("the followed pull request commands", () => {
     await expect.poll(() => app.client.framesOfType("error").length).toBe(3);
     expect(app.client.framesOfType("error").slice(1)).toMatchObject([{ commandId: "h2", code: "githubInvalid" }, { commandId: "h3", code: "githubInvalid" }]);
     expect(calls).toHaveLength(1);
+  });
+
+  it("tell the follow when a Pickle's finished work suggests a new pull request, from transactions only", async () => {
+    const { follow, calls } = fakeFollow();
+    const app = connect(endpointWith(service, follow));
+    app.send(register("r1", ["github"]));
+    await network.quiesce();
+    primary.current.emit(snapshotFrame("s1", { epoch: "e1", revision: 1 }));
+    const url = "https://github.com/orbitlab/picky/pull/812";
+    const transaction = (revision: number, mutations: object[]) => ({ type: "sessionProjectionTransaction", sessionId: "s1", epoch: "e1", baseRevision: revision - 1, revision, mutations });
+    primary.current.emit(transaction(2, [{ type: "toolUpsert", tool: { toolCallId: "t1", name: "bash", status: "running", preview: "gh pr create --fill" } }]));
+    primary.current.emit(transaction(3, [{ type: "toolUpsert", tool: { toolCallId: "t1", name: "bash", status: "succeeded", preview: "git push && gh pr create --fill", resultPreview: `ok\n${url}` } }]));
+    primary.current.emit(transaction(4, [{ type: "artifactsSet", artifacts: [{ id: "a", kind: "github", title: "#812", url: `${url}/`, updatedAt: new Date().toISOString() }] }]));
+    primary.current.emit(transaction(5, [{ type: "metaPatch", patch: { title: "nothing about a PR" } }]));
+    await network.quiesce();
+    // The clients still get every frame; the follow is told only about finished work that names a pull request or makes one.
+    expect(app.client.framesOfType("sessionProjectionTransaction")).toHaveLength(4);
+    expect(calls.filter((call) => call[0] === "hinted" && (call[2] as string[]).length > 0)).toEqual([
+      ["hinted", "s1", ["tool:t1", "url:https://github.com/orbitlab/picky/pull/812"]],
+      ["hinted", "s1", ["url:https://github.com/orbitlab/picky/pull/812"]],
+    ]);
   });
 
   it("say so when the Host does not follow pull requests", async () => {

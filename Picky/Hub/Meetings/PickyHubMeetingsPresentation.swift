@@ -515,38 +515,84 @@ enum PickyHubMeetingsPresentation {
 
     // MARK: - Event
 
-    /// What the event editor holds while it is open: the three fields of the event the Host keeps, as the user writes them.
+    /// What the event editor holds while it is open. The end is kept as a length, so it follows when the start moves and can never
+    /// fall before it (a separate end date once let a year slip in). The title is the meeting's own: saving gives the event the same one.
     struct EventDraft: Equatable {
         var title: String
         var start: Date
-        var hasEnd: Bool
-        var end: Date
-        /// "마야 <maya@example.com>, 하르샤": one attendee per comma.
-        var attendees: String
+        /// How long the event lasts; nil when it has no end.
+        var duration: TimeInterval?
+        var attendees: [PickyMeetingAttendee]
+        /// What is typed in the attendee field and not a chip yet. Saving includes it.
+        var pendingAttendees = ""
 
-        init(event: PickyMeetingCalendarEvent?, fallbackStart: Date) {
-            title = event?.title ?? ""
+        /// The lengths the end menu offers, besides the one the event already has.
+        static let durationChoices: [TimeInterval] = [15, 30, 45, 60, 90, 120, 180, 240].map { $0 * 60 }
+        /// The start menu's step.
+        static let startStep: TimeInterval = 30 * 60
+
+        init(event: PickyMeetingCalendarEvent?, meetingTitle: String, fallbackStart: Date, fallbackDuration: TimeInterval? = 3_600) {
+            title = meetingTitle
             start = event?.start ?? fallbackStart
-            hasEnd = event?.end != nil
-            end = event?.end ?? (event?.start ?? fallbackStart).addingTimeInterval(3_600)
-            attendees = (event?.attendees ?? []).map(Self.format).joined(separator: ", ")
+            if let event {
+                duration = event.end.map { $0.timeIntervalSince(event.start) }.flatMap { $0 > 0 ? $0 : nil }
+            } else {
+                duration = fallbackDuration.flatMap { $0 > 0 ? $0 : nil }
+            }
+            attendees = event?.attendees ?? []
         }
 
+        var end: Date? { duration.map { start.addingTimeInterval($0) } }
         var trimmedTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
-        var isValid: Bool { !trimmedTitle.isEmpty && (!hasEnd || end > start) }
+        var isValid: Bool { !trimmedTitle.isEmpty }
 
         /// The event to send. Origin and external reference stay as `existing` had them; a new event is the user's own (`manual`).
         func event(keeping existing: PickyMeetingCalendarEvent?) -> PickyMeetingCalendarEvent {
-            PickyMeetingCalendarEvent(
-                title: trimmedTitle, start: start, end: hasEnd ? end : nil,
-                attendees: Self.parseAttendees(attendees),
+            var copy = self
+            copy.commitPendingAttendees()
+            return PickyMeetingCalendarEvent(
+                title: trimmedTitle, start: start, end: end, attendees: copy.attendees,
                 origin: existing?.origin ?? .manual, ref: existing?.ref
             )
         }
 
-        static func format(_ attendee: PickyMeetingAttendee) -> String {
-            guard let email = attendee.email, !email.isEmpty else { return attendee.name }
-            return attendee.name.isEmpty ? email : "\(attendee.name) <\(email)>"
+        /// Turns what is typed into chips. Someone already on the list is not added twice.
+        mutating func commitPendingAttendees() {
+            for attendee in Self.parseAttendees(pendingAttendees) where !attendees.contains(where: { Self.isSamePerson($0, attendee) }) {
+                attendees.append(attendee)
+            }
+            pendingAttendees = ""
+        }
+
+        /// Moves the event to another day at the same time of day.
+        mutating func moveToDay(of day: Date, calendar: Calendar = .current) {
+            let time = calendar.dateComponents([.hour, .minute, .second], from: start)
+            let base = calendar.startOfDay(for: day)
+            start = calendar.date(byAdding: time, to: base) ?? base
+        }
+
+        /// The start times the menu offers on the event's day, every half hour, with the current one where it falls.
+        func startChoices(calendar: Calendar = .current) -> [Date] {
+            let day = calendar.startOfDay(for: start)
+            let slots = stride(from: 0, to: 24 * 3_600, by: Self.startStep).map { day.addingTimeInterval($0) }
+            return Set(slots + [start]).sorted()
+        }
+
+        /// The lengths the end menu offers, with the current one where it falls.
+        var durationChoices: [TimeInterval] {
+            Set(Self.durationChoices + (duration.map { [$0] } ?? [])).sorted()
+        }
+
+        /// What a chip says: the name, or the address when the name is the address or missing.
+        static func chipLabel(_ attendee: PickyMeetingAttendee) -> String {
+            let email = attendee.email ?? ""
+            let name = attendee.name.trimmingCharacters(in: .whitespaces)
+            return name.isEmpty || name.caseInsensitiveCompare(email) == .orderedSame ? (email.isEmpty ? name : email) : name
+        }
+
+        private static func isSamePerson(_ a: PickyMeetingAttendee, _ b: PickyMeetingAttendee) -> Bool {
+            if let x = a.email, let y = b.email, !x.isEmpty, !y.isEmpty { return x.caseInsensitiveCompare(y) == .orderedSame }
+            return a.email == nil && b.email == nil && a.name == b.name
         }
 
         /// Names split at commas or line breaks; `<address>` after a name is that attendee's email, and a bare address is both.
@@ -562,6 +608,43 @@ enum PickyHubMeetingsPresentation {
                 if item.contains("@"), !item.contains(" ") { return PickyMeetingAttendee(name: item, email: item) }
                 return PickyMeetingAttendee(name: item)
             }
+        }
+
+        // MARK: Wording
+
+        /// "11월 5일 (목)", with the year when it is not this year.
+        static func dayText(_ date: Date, now: Date = Date(), calendar: Calendar = .current, locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String {
+            let formatter = DateFormatter()
+            formatter.locale = locale
+            formatter.calendar = calendar
+            formatter.timeZone = calendar.timeZone
+            let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
+            formatter.setLocalizedDateFormatFromTemplate(sameYear ? "MMMdEEE" : "yMMMdEEE")
+            return formatter.string(from: date)
+        }
+
+        /// "오후 4:00".
+        static func timeText(_ date: Date, calendar: Calendar = .current, locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String {
+            date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone))
+        }
+
+        /// "1시간 30분".
+        static func durationText(_ duration: TimeInterval, calendar: Calendar = .current, locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String {
+            var localized = calendar
+            localized.locale = locale
+            let formatter = DateComponentsFormatter()
+            formatter.calendar = localized
+            formatter.unitsStyle = .short
+            formatter.allowedUnits = duration >= 86_400 ? [.day, .hour, .minute] : [.hour, .minute]
+            formatter.maximumUnitCount = 2
+            return formatter.string(from: duration) ?? ""
+        }
+
+        /// The end time for a length: the time, with the day in front when it is not the start's day.
+        static func endText(start: Date, duration: TimeInterval, now: Date = Date(), calendar: Calendar = .current, locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String {
+            let end = start.addingTimeInterval(duration)
+            let time = timeText(end, calendar: calendar, locale: locale)
+            return calendar.isDate(end, inSameDayAs: start) ? time : "\(dayText(end, now: now, calendar: calendar, locale: locale)) \(time)"
         }
     }
 

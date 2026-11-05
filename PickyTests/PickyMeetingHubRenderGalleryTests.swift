@@ -168,7 +168,8 @@ struct PickyMeetingHubRenderGalleryTests {
                 try write(sheet, name: name, size: CGSize(width: 440, height: ceil(fit.height)), dark: false, to: output)
             }
             let editor = PickyHubMeetingEventEditor(
-                draft: PickyHubMeetingsPresentation.EventDraft(event: summary().event, fallbackStart: Self.start), isEditing: true, onCancel: {}, onSave: { _ in })
+                draft: PickyHubMeetingsPresentation.EventDraft(event: summary().event, meetingTitle: summary().title, fallbackStart: Self.start),
+                isEditing: true, origin: summary().event?.origin, onCancel: {}, onSave: { _ in })
                 .frame(width: 440)
                 .pickyHubCard(radius: PickyHubTheme.Radius.card, fill: PickyHubTheme.Colors.modal, shadow: true)
             let editorFit = NSHostingView(rootView: editor).fittingSize

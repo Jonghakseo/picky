@@ -58,6 +58,8 @@ struct PickyHubMeetingDetailView: View {
         var transcribeAgain: () -> Void = {}
         /// Copies `picky://meeting/<id>`, with `?t=mm:ss` when a transcript line asked for its own moment.
         var copyLink: (Int?) -> Void = { _ in }
+        /// Gives the meeting a new title. Answers whether the Host took it, so the header can go back to the old one when not.
+        var rename: (String) async -> Bool = { _ in false }
     }
 
     let summary: PickyMeetingSummary
@@ -71,8 +73,16 @@ struct PickyHubMeetingDetailView: View {
     let busy: Set<String>
     /// A planned meeting's briefing: written and waiting, in the mailbox, or not written.
     var briefing: PickyHubMeetingsPresentation.BriefingState = .none
+    /// The title is being edited in place. The page sets it too, from the list's "이름 바꾸기".
+    var isRenaming: Binding<Bool> = .constant(false)
     let actions: Actions
     @State private var didCopyLink = false
+    /// What is typed while the title is edited; nil until the first key, so the field opens with the title already in it.
+    @State private var titleDraft: String?
+    /// The title just saved, shown until the Host's answer brings it back as the meeting's.
+    @State private var savedTitle: String?
+    @State private var isHoveringTitle = false
+    @FocusState private var isTitleFieldFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -90,11 +100,7 @@ struct PickyHubMeetingDetailView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(verbatim: summary.title)
-                .pickyFont(size: PickyHubTheme.Typography.cardTitle, weight: .semibold)
-                .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
-                .pickyHubSelectableText()
+            title
             facts
             HStack(spacing: 4) {
                 ForEach(PickyHubMeetingDetailTab.allCases, id: \.self) { candidate in
@@ -110,6 +116,83 @@ struct PickyHubMeetingDetailView: View {
                     }
                 }
             }
+        }
+    }
+
+    private var shownTitle: String { savedTitle ?? summary.title }
+
+    /// The title, which is also where it is renamed: a hover shows a pencil, a click turns it into a field in the same place and font.
+    /// Return or leaving the field saves, Esc cancels, and an empty title goes back to the old one.
+    @ViewBuilder private var title: some View {
+        let shape = RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control - 2, style: .continuous)
+        Group {
+            if isRenaming.wrappedValue {
+                TextField(
+                    L10n.t("hub.meetings.event.editor.title.placeholder"),
+                    text: Binding(get: { titleDraft ?? shownTitle }, set: { titleDraft = $0 }),
+                    axis: .vertical
+                )
+                    .textFieldStyle(.plain)
+                    .lineLimit(1...5)
+                    .pickyFont(size: PickyHubTheme.Typography.cardTitle, weight: .semibold)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    // The tabs below take the free height; without this the field is squeezed to one line.
+                    .fixedSize(horizontal: false, vertical: true)
+                    .focused($isTitleFieldFocused)
+                    .onSubmit(commitTitle)
+                    .onExitCommand {
+                        titleDraft = nil
+                        isRenaming.wrappedValue = false
+                    }
+                    .onChange(of: isTitleFieldFocused) { _, focused in
+                        if !focused, isRenaming.wrappedValue { commitTitle() }
+                    }
+                    .onAppear { isTitleFieldFocused = true }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(shape.fill(PickyHubTheme.Colors.canvas))
+                    .overlay(shape.stroke(PickyHubTheme.Colors.border, lineWidth: 1))
+                    .pickyHubFocusRing(isFocused: isTitleFieldFocused, cornerRadius: PickyHubTheme.Radius.control - 2)
+            } else {
+                Button { isRenaming.wrappedValue = true } label: {
+                    // The pencil rides on the last line, so a wrapped title keeps it next to its end. It is left out at rest: a hidden
+                    // one could still wrap onto a line of its own.
+                    (isHoveringTitle
+                        ? Text(verbatim: shownTitle + "  ") + Text(Image(systemName: "pencil")).foregroundColor(PickyHubTheme.Colors.textTertiary)
+                        : Text(verbatim: shownTitle))
+                        .pickyFont(size: PickyHubTheme.Typography.cardTitle, weight: .semibold)
+                        .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(shape.fill(isHoveringTitle ? PickyHubTheme.Colors.navHighlight : .clear))
+                        .contentShape(shape)
+                }
+                .buttonStyle(.plain)
+                .onHover { isHoveringTitle = $0 }
+                .accessibilityLabel(Text(verbatim: shownTitle))
+                .accessibilityHint(L10n.t("hub.meetings.rename"))
+                .accessibilityAddTraits(.isHeader)
+            }
+        }
+        // The text stays where a plain title would sit; the hover fill and the field's border reach past it.
+        .padding(.horizontal, -6)
+        .padding(.vertical, -2)
+        .onChange(of: summary.title) { _, _ in savedTitle = nil }
+    }
+
+    private func commitTitle() {
+        guard isRenaming.wrappedValue else { return }
+        isRenaming.wrappedValue = false
+        defer { titleDraft = nil }
+        guard let typed = titleDraft else { return }
+        let next = typed.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !next.isEmpty, next != shownTitle else { return }
+        savedTitle = next
+        Task { @MainActor in
+            if await !actions.rename(next) { savedTitle = nil }
         }
     }
 
@@ -449,6 +532,7 @@ enum PickyHubMeetingsBusy {
     static let start = "start"
     static let context = "context"
     static let memo = "memo"
+    static let rename = "rename"
 }
 
 // MARK: - Pieces

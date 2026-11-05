@@ -80,6 +80,7 @@ private struct PickyHubMeetingsContent: View {
             isActive = active
             reconcileSelection()
         }
+        .onPickyHubNavigatorChange(of: { $0.pendingMeetingLink }, initial: true) { _, _ in reconcileSelection() }
         .onChange(of: store.meetings) { _, _ in reconcileSelection() }
         .task(id: trimmedSearch) { await runSearch() }
     }
@@ -202,9 +203,26 @@ private struct PickyHubMeetingsContent: View {
         store.select(id)
     }
 
-    /// Keeps a selection that exists. Only a visible page selects on its own.
+    /// Keeps a selection that exists. Only a visible page selects on its own. A `picky://meeting` link selects its meeting first,
+    /// on the transcript at the link's position when it has one.
     private func reconcileSelection() {
         guard isActive else { return }
+        if let link = navigator.pendingMeetingLink {
+            if store.meeting(id: link.meetingID) != nil {
+                navigator.consumePendingMeetingLink()
+                if let atMs = link.atMs {
+                    select(link.meetingID, tab: .transcript)
+                    transcriptFocus = PickyHubMeetingTranscriptFocus(runID: nil, startMs: atMs, query: "")
+                } else {
+                    select(link.meetingID)
+                }
+                return
+            }
+            // Wait for the first snapshot; once there is one, a meeting that is not in it is gone.
+            guard store.hasSnapshot else { return }
+            navigator.consumePendingMeetingLink()
+            notice = .error(L10n.t("hub.meetings.error.notFound"))
+        }
         if let selected = store.selectedMeetingID, store.meeting(id: selected) != nil { return }
         let first = PickyHubMeetingsPresentation.sections(store.meetings).first?.meetings.first
         select(first?.id)
@@ -349,6 +367,11 @@ private struct PickyHubMeetingsContent: View {
                 run(busyKey: PickyHubMeetingsBusy.retranscribe) {
                     _ = try await store.retranscribe(id, transcriber: store.settings?.transcriber ?? PickyMeetingTranscriber.apple)
                 }
+            },
+            copyLink: { atMs in
+                guard let url = PickyDeepLink.meetingURL(id: id, atMs: atMs) else { return }
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(url.absoluteString, forType: .string)
             }
         )
     }

@@ -14,6 +14,12 @@ import Foundation
 /// Resolved destination for a `picky://` link. Legacy `panel/*` links keep
 /// resolving to the hub page that replaced each Companion tab; `hub/<page>`
 /// addresses every hub page directly.
+/// The meeting a `picky://meeting/<id>` link opens, and the position in its recording when the link has `t`.
+struct PickyMeetingLinkTarget: Equatable {
+    let meetingID: String
+    var atMs: Int?
+}
+
 struct PickyDeepLink: Equatable {
     enum Tab: Equatable {
         case status
@@ -29,20 +35,24 @@ struct PickyDeepLink: Equatable {
     var settingsLeaf: PickyHubSettingsLeaf?
     /// `picky://inbox/<id>`: the inbox item the page opens with selected.
     var inboxItemID: String?
+    /// `picky://meeting/<id>[?t=mm:ss]`: the meeting the page opens with selected, and where in its transcript.
+    var meeting: PickyMeetingLinkTarget?
 
     init(
         tab: Tab,
         settingsRoute: CompanionPanelSettingsRoute? = nil,
         settingsLeaf: PickyHubSettingsLeaf? = nil,
-        inboxItemID: String? = nil
+        inboxItemID: String? = nil,
+        meeting: PickyMeetingLinkTarget? = nil
     ) {
         self.tab = tab
         self.settingsRoute = settingsRoute
         self.settingsLeaf = settingsLeaf
         self.inboxItemID = inboxItemID
+        self.meeting = meeting
     }
 
-    /// Parses `picky://panel/<tab>`, `picky://settings/<route>`, and `picky://inbox/<id>`. Returns
+    /// Parses `picky://panel/<tab>`, `picky://settings/<route>`, `picky://inbox/<id>`, and `picky://meeting/<id>[?t=mm:ss]`. Returns
     /// `nil` for any other scheme or for an unknown route key so the caller
     /// can fall back to the system URL handler (e.g. https links).
     init?(url: URL) {
@@ -69,6 +79,10 @@ struct PickyDeepLink: Equatable {
             )
         case "inbox":
             self = PickyDeepLink(tab: .hub(.inbox), inboxItemID: firstPathComponent.isEmpty ? nil : firstPathComponent)
+        case "meeting":
+            let time = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "t" }?.value
+            let target = firstPathComponent.isEmpty ? nil : PickyMeetingLinkTarget(meetingID: firstPathComponent, atMs: time.flatMap(Self.offsetMs))
+            self = PickyDeepLink(tab: .hub(.meetings), meeting: target)
         case "hub":
             guard let page = PickyHubPage.fromDeepLinkPath(firstPathComponent) else { return nil }
             self = PickyDeepLink(tab: .hub(page))
@@ -98,6 +112,24 @@ struct PickyDeepLink: Equatable {
     static func inboxItemURL(id: String) -> URL? {
         guard let encoded = id.addingPercentEncoding(withAllowedCharacters: Self.inboxIDAllowed) else { return nil }
         return URL(string: "picky://inbox/\(encoded)")
+    }
+
+    /// `picky://meeting/<id>`, with `?t=mm:ss` for a position in the recording: the link that opens the meeting page there.
+    /// The Host and `picky meeting-*` take the same link wherever they take a meeting id (`agentd/src/domain/meeting-reference.ts`).
+    static func meetingURL(id: String, atMs: Int? = nil) -> URL? {
+        guard let encoded = id.addingPercentEncoding(withAllowedCharacters: Self.inboxIDAllowed) else { return nil }
+        let time = atMs.map { "?t=\(PickyHubMeetingsPresentation.clock(milliseconds: $0))" } ?? ""
+        return URL(string: "picky://meeting/\(encoded)\(time)")
+    }
+
+    /// `mm:ss` or `h:mm:ss` in milliseconds; nil for anything else.
+    static func offsetMs(_ value: String) -> Int? {
+        let parts = value.split(separator: ":", omittingEmptySubsequences: false).map { Int($0) }
+        guard parts.count == 2 || parts.count == 3, parts.allSatisfy({ ($0 ?? -1) >= 0 }) else { return nil }
+        let numbers = parts.compactMap { $0 }
+        let (hours, minutes, seconds) = numbers.count == 2 ? (0, numbers[0], numbers[1]) : (numbers[0], numbers[1], numbers[2])
+        guard seconds < 60, numbers.count == 2 || minutes < 60 else { return nil }
+        return ((hours * 60 + minutes) * 60 + seconds) * 1000
     }
 
     /// The first `[label](picky://...)` link in `text`, if any.

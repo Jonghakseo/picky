@@ -17,6 +17,7 @@ export const PI_DOCS_SECTION_NAME = "docs";
 export const PICKY_RUNTIME_SECTION_TEXT = [
   "This agent runs inside Picky, a macOS app. Picky installs, configures, and updates this runtime and its tools.",
   "When the user asks how Picky itself works, answer from what this session can observe and say when you are not sure.",
+  "A `picky://meeting/<id>` link (it may end in `?t=mm:ss`) names a meeting Picky recorded. Read it with `picky meeting-show <link>`, and what was said with `picky meeting-transcript <link>`, which starts at the link's time.",
 ].join("\n");
 
 /**

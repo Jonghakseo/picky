@@ -55,6 +55,8 @@ struct PickyHubMeetingDetailView: View {
         var summarizeAgain: () -> Void = {}
         /// Transcribes the recording again with the transcriber in the settings.
         var transcribeAgain: () -> Void = {}
+        /// Copies `picky://meeting/<id>`, with `?t=mm:ss` when a transcript line asked for its own moment.
+        var copyLink: (Int?) -> Void = { _ in }
     }
 
     let summary: PickyMeetingSummary
@@ -69,6 +71,7 @@ struct PickyHubMeetingDetailView: View {
     /// A planned meeting's briefing: written and waiting, in the mailbox, or not written.
     var briefing: PickyHubMeetingsPresentation.BriefingState = .none
     let actions: Actions
+    @State private var didCopyLink = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -97,6 +100,14 @@ struct PickyHubMeetingDetailView: View {
                     PickyHubMeetingTabButton(titleKey: candidate.titleKey, isSelected: tab == candidate) { tab = candidate }
                 }
                 Spacer(minLength: 0)
+                PickyHubInboxQuietIconButton(title: L10n.t("hub.meetings.copyLink"), systemImage: didCopyLink ? "checkmark" : "link") {
+                    actions.copyLink(nil)
+                    didCopyLink = true
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .seconds(1.5))
+                        didCopyLink = false
+                    }
+                }
             }
         }
     }
@@ -147,7 +158,8 @@ struct PickyHubMeetingDetailView: View {
                 busy: busy,
                 load: actions.loadTranscript,
                 onRetranscribe: actions.retranscribe,
-                onUseTranscript: actions.useTranscript
+                onUseTranscript: actions.useTranscript,
+                onCopyLink: { actions.copyLink($0) }
             )
         case .info: infoTab
         }

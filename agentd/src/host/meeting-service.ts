@@ -518,10 +518,10 @@ export class MeetingService {
     return this.store.actionsFor(meetingId).map(toAction);
   }
 
-  /** `latest` is the most recently started recorded or imported meeting. */
-  private resolve(meetingId: string): MeetingRecord {
-    const record = meetingId === "latest" ? this.store.latestMeeting() : this.store.getMeeting(meetingId);
-    if (!record) throw new MeetingError("meetingNotFound", meetingId === "latest" ? "There is no recorded or imported meeting yet." : `Meeting not found: ${meetingId}`);
+  /** `latest` is the most recently started recorded or imported meeting. A pasted `picky://meeting/<id>` link names its meeting. */
+  private resolve(reference: string): MeetingRecord {
+    const record = this.store.meetingByReference(reference);
+    if (!record) throw new MeetingError("meetingNotFound", reference === "latest" ? "There is no recorded or imported meeting yet." : `Meeting not found: ${reference}`);
     return record;
   }
 
@@ -1311,7 +1311,7 @@ export class MeetingService {
       try {
         const created = await this.options.pickles.create({
           title: handoffTitle(claim.title, group),
-          instructions: handoffInstructions({ title: claim.title, ...(claim.notes ? { summary: claim.notes.summary, decisions: claim.notes.decisions } : {}) }, group),
+          instructions: handoffInstructions({ id: claim.meetingId, title: claim.title, ...(claim.notes ? { summary: claim.notes.summary, decisions: claim.notes.decisions } : {}) }, group),
           cwd,
         });
         outcome = { numbers, sessionId: created.sessionId };

@@ -10,6 +10,7 @@ import type {
   MeetingStatus,
 } from "../domain/meeting.js";
 import type { PickyDatabase } from "./picky-db.js";
+import { parseMeetingReference } from "../domain/meeting-reference.js";
 
 export interface LiveCandidate {
   atMs: number;
@@ -428,6 +429,12 @@ export class MeetingStore {
   latestMeeting(): MeetingRecord | undefined {
     const row = this.db.prepare("SELECT * FROM meetings WHERE source IN ('recorded', 'imported') ORDER BY COALESCE(started_at, created_at) DESC, created_at DESC LIMIT 1").get() as SqlRow | undefined;
     return row ? meetingFromRow(row) : undefined;
+  }
+
+  /** An id, `latest`, or a pasted `picky://meeting/<id>` link (`domain/meeting-reference.ts`). */
+  meetingByReference(reference: string): MeetingRecord | undefined {
+    const { meetingId } = parseMeetingReference(reference);
+    return meetingId === "latest" ? this.latestMeeting() : this.getMeeting(meetingId);
   }
 
   /** Transcribing meetings that wait for Groq's share, soonest first. */

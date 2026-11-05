@@ -1,6 +1,40 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "hub.meetings.copyLink": {
+      "comment": "Meeting detail icon button: copies a picky://meeting link that opens this meeting.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy link"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "링크 복사"
+          }
+        }
+      }
+    },
+    "hub.meetings.transcript.copyLink": {
+      "comment": "Transcript line icon button (shown on hover): copies a picky://meeting link that opens the transcript at this line's time.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy link to this moment"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 시점 링크 복사"
+          }
+        }
+      }
+    },
     "hub.meetings.context.title": {
       "comment": "Meeting detail: section title for what the user tells about the meeting for its transcript and notes.",
       "localizations": {

@@ -5,6 +5,7 @@ import { readOptionalCliCallerContext } from "./caller-context.js";
 import { AlarmTimeError, formatAlarmTime, parseAlarmAt } from "./alarm-time.js";
 import { MeetingCommandResultEventSchema } from "../host/meeting-protocol.js";
 import type { PickyCliCallerContext } from "../domain/picky-cli-context.js";
+import { parseMeetingOffset, parseMeetingReference } from "../domain/meeting-reference.js";
 import type {
   MeetingAction,
   MeetingActionKind,
@@ -63,16 +64,11 @@ export function parseMeetingTime(value: string, now: Date, flag: string, options
   }
 }
 
-const OFFSET_PATTERN = /^(\d+):(\d{2})(?::(\d{2}))?$/;
-
 /** `04:12` (minutes:seconds) or `1:04:12`: a position in the recording, in milliseconds. */
 export function parseRecordingOffset(value: string, flag: string): number {
-  const match = OFFSET_PATTERN.exec(value.trim());
-  const invalid = new MeetingCliInputError(`Invalid ${flag} "${value}". Use mm:ss or h:mm:ss, such as 04:12`);
-  if (!match) throw invalid;
-  const [hours, minutes, seconds] = match[3] === undefined ? [0, Number(match[1]), Number(match[2])] : [Number(match[1]), Number(match[2]), Number(match[3])];
-  if (seconds > 59 || (match[3] !== undefined && minutes > 59)) throw invalid;
-  return ((hours * 60 + minutes) * 60 + seconds) * 1000;
+  const ms = parseMeetingOffset(value);
+  if (ms === undefined) throw new MeetingCliInputError(`Invalid ${flag} "${value}". Use mm:ss or h:mm:ss, such as 04:12`);
+  return ms;
 }
 
 /** `Name` or `Name <email>`. */
@@ -188,8 +184,9 @@ export function buildMeetingListCommand(options: MeetingListOptions, now: Date):
   };
 }
 
+/** A `picky://meeting/<id>?t=mm:ss` link starts the transcript at its position unless `--from` says otherwise. */
 export function buildMeetingTranscriptCommand(meetingId: string, options: { from?: string; to?: string; run?: string }): MeetingFrame {
-  const fromMs = options.from !== undefined ? parseRecordingOffset(options.from, "--from") : undefined;
+  const fromMs = options.from !== undefined ? parseRecordingOffset(options.from, "--from") : parseMeetingReference(meetingId).atMs;
   const toMs = options.to !== undefined ? parseRecordingOffset(options.to, "--to") : undefined;
   if (fromMs !== undefined && toMs !== undefined && toMs <= fromMs) throw new MeetingCliInputError("--to must be after --from");
   return {
@@ -606,7 +603,7 @@ Examples:
 
   program
     .command("meeting-show <meeting>")
-    .description("Print one meeting in full: event, audio, transcript runs, summary, decisions, and actions. <meeting> is an id or `latest`.")
+    .description("Print one meeting in full: event, audio, transcript runs, summary, decisions, and actions. <meeting> is an id, `latest`, or a picky://meeting/<id> link (every meeting command takes one).")
     .option("--json", "Emit { schemaVersion: 1, meeting } to stdout")
     .action(async (meetingId: string, options: { json?: boolean }) => {
       await exec(options.json, () => ({ type: "getMeeting", meetingId }), (result) => formatMeetingDetail(result.meeting!));
@@ -630,7 +627,7 @@ Examples:
 
   program
     .command("meeting-transcript <meeting>")
-    .description("Print the transcript the meeting shows, as `[mm:ss] me|them: text` lines. `me` is the microphone, `them` the other side. A text transcript has no `me` or `them`: the speaker's name, if any, leads the text.")
+    .description("Print the transcript the meeting shows, as `[mm:ss] me|them: text` lines. `me` is the microphone, `them` the other side. A text transcript has no `me` or `them`: the speaker's name, if any, leads the text. A picky://meeting/<id>?t=mm:ss link starts at its position.")
     .option("--from <mm:ss>", "Start at this position in the recording, such as 04:00")
     .option("--to <mm:ss>", "Stop at this position, such as 06:00")
     .option("--run <runId>", "Read another transcript run (see meeting-show)")

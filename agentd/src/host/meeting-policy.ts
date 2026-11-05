@@ -1,12 +1,8 @@
 import type { MeetingActionKind, MeetingSegment } from "../domain/meeting.js";
 
-/** `mm:ss`, with minutes beyond 59 for a long meeting (the transcript is read by minute). */
-export function formatMeetingTime(ms: number): string {
-  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
-}
+import { formatMeetingTime, meetingLink } from "../domain/meeting-reference.js";
+
+export { formatMeetingTime };
 
 /** The title of a meeting nobody named. A summary may replace it (`title_set` is false). */
 export function defaultMeetingTitle(at: number): string {
@@ -93,9 +89,11 @@ export const HANDOFF_CONTEXT_MAX_CHARS = 2_500;
  * The first message of a Pickle that takes meeting actions (docs/meeting-mode-plan.md 4.5). It carries the meeting's summary and the
  * words each promise came from, so the Pickle needs no other context. An action of kind `draft` is a Gmail draft that is never sent.
  */
-export function handoffInstructions(meeting: { title: string; summary?: string; decisions?: readonly string[] }, actions: readonly HandoffAction[]): string {
+export function handoffInstructions(meeting: { id?: string; title: string; summary?: string; decisions?: readonly string[] }, actions: readonly HandoffAction[]): string {
   const lines: string[] = [];
   lines.push(`This work comes from the meeting "${meeting.title}". Do the task${actions.length === 1 ? "" : "s"} below. Answer and write in the language the meeting was held in.`);
+  // The link reads the rest of the meeting when the summary and the quoted lines are not enough; `t` starts at the promise.
+  if (meeting.id) lines.push(`The whole meeting: \`picky meeting-show ${meetingLink(meeting.id)}\`, and \`picky meeting-transcript <link>\` for what was said.`);
   if (meeting.summary?.trim()) lines.push("", "Meeting summary:", meeting.summary.trim());
   if (meeting.decisions && meeting.decisions.length > 0) lines.push("", "Decisions:", ...meeting.decisions.map((decision) => `- ${decision}`));
   lines.push("", actions.length === 1 ? "Task:" : "Tasks:");
@@ -105,6 +103,7 @@ export function handoffInstructions(meeting: { title: string; summary?: string; 
     if (action.kind === "draft") lines.push("   This task is an email: create a Gmail draft only. Never send it; the user reviews and sends it.");
     if (action.quote?.trim()) lines.push(`   What was said: "${action.quote.trim()}"`);
     if (action.nearby?.trim()) lines.push("   Transcript around it:", ...action.nearby.trim().split("\n").map((line) => `   ${line}`));
+    if (meeting.id && action.evidenceMs !== undefined) lines.push(`   Link to that moment: ${meetingLink(meeting.id, action.evidenceMs)}`);
   }
   return lines.join("\n");
 }

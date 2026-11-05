@@ -168,6 +168,20 @@ final class PickyHubNavigator: ObservableObject {
         return pendingInboxItemID
     }
 
+    /// The meeting a `picky://meeting/<id>` link asked for, until the meetings page selects it.
+    @Published private(set) var pendingMeetingLink: PickyMeetingLinkTarget?
+
+    func showMeeting(_ target: PickyMeetingLinkTarget?) {
+        pendingMeetingLink = target
+        selectedPage = .meetings
+    }
+
+    @discardableResult
+    func consumePendingMeetingLink() -> PickyMeetingLinkTarget? {
+        defer { pendingMeetingLink = nil }
+        return pendingMeetingLink
+    }
+
     func showConversation(replyDate: Date? = nil) {
         pendingConversationReplyDate = replyDate
         selectedPage = .conversation
@@ -218,6 +232,8 @@ final class PickyHubNavigator: ObservableObject {
             }
         case .hub(.inbox):
             showInbox(itemID: deepLink.inboxItemID)
+        case .hub(.meetings):
+            showMeeting(deepLink.meeting)
         case .hub(let page):
             selectedPage = page
         }

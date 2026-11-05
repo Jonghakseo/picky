@@ -145,6 +145,12 @@ describe("picky meeting-edit and actions", () => {
     });
     expect(() => buildMeetingTranscriptCommand("latest", { from: "06:00", to: "04:00" })).toThrow(MeetingCliInputError);
   });
+
+  it("starts a pasted picky://meeting link with a position there, unless --from says otherwise", () => {
+    expect(buildMeetingTranscriptCommand("picky://meeting/m_1?t=12:30", {})).toMatchObject({ meetingId: "picky://meeting/m_1?t=12:30", fromMs: 750_000 });
+    expect(buildMeetingTranscriptCommand("picky://meeting/m_1?t=12:30", { from: "01:00" })).toMatchObject({ fromMs: 60_000 });
+    expect(buildMeetingTranscriptCommand("picky://meeting/m_1", {})).not.toHaveProperty("fromMs");
+  });
 });
 
 describe("picky meeting-handoff", () => {

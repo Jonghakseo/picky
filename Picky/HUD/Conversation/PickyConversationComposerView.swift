@@ -563,7 +563,7 @@ struct PickyConversationComposerView: View {
                 onCommandD: composerDictation.map { controller in
                     { controller.toggle(sessionID: session.id) }
                 },
-                pasteFallback: pastedImageFallback
+                pasteFallback: pasteFallback
             )
             .frame(height: editorHeight)
             .onChange(of: draft) { _, newValue in
@@ -1100,13 +1100,19 @@ struct PickyConversationComposerView: View {
     }
 
     /// A screenshot or image copied to the clipboard becomes an attachment chip,
-    /// the same as dropping it on the card. Text pastes never reach this.
-    private var pastedImageFallback: PickyIMEPasteFallback {
+    /// the same as dropping it on the card. A pasted `picky://` link alone becomes
+    /// a reference chip in the same row; any other text pastes as usual.
+    private var pasteFallback: PickyIMEPasteFallback {
         PickyIMEPasteFallback(
             canPaste: { PickyComposerPastedImage.canAttach(from: $0) },
             paste: { pasteboard in
                 guard let path = PickyComposerPastedImage.saveAttachment(from: pasteboard) else { return false }
                 appendAttachmentPaths([path])
+                return true
+            },
+            pasteText: { text in
+                guard let link = PickyComposerReference.chipLink(forPasted: text, draft: draft) else { return false }
+                if !attachments.contains(where: { $0.path == link }) { appendAttachmentPaths([link]) }
                 return true
             }
         )

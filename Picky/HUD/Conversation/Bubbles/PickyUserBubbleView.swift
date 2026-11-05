@@ -27,7 +27,7 @@ struct PickyUserBubbleView: View {
                 if let githubActivity = message.githubActivity {
                     // A hand-off's text is the model's instruction: the conversation shows this line instead.
                     PickyGithubActivityReferenceView(reference: githubActivity)
-                } else {
+                } else if !isOnlyReferences {
                     surface
                 }
                 if let screenContext = message.screenContext {
@@ -35,6 +35,10 @@ struct PickyUserBubbleView: View {
                 }
                 if let inboxItem = message.inboxItem {
                     PickyInboxItemReferenceView(reference: inboxItem, topSpacing: DS.Spacing.space1)
+                }
+                if message.githubActivity == nil, !referenceText.links.isEmpty {
+                    PickyMessageReferenceLinksView(links: referenceText.links,
+                                                   topSpacing: isOnlyReferences ? 0 : DS.Spacing.space1)
                 }
             }
             .frame(width: bubbleMaxWidth, alignment: .trailing)
@@ -81,20 +85,32 @@ struct PickyUserBubbleView: View {
         if let invocation = PickySkillInvocationPresentation.invocation(for: message) {
             return PickyAgentResponsePreview.truncatedMarkdown(invocation.instruction)
         }
-        return PickyAgentResponsePreview.truncatedMarkdown(message.text ?? "")
+        return PickyAgentResponsePreview.truncatedMarkdown(referenceText.body)
     }
     var displayedMarkdown: String {
         guard isExpanded else { return displayedMarkdownPreview }
         // A command's raw text only repeats the header, so expansion reveals the full arguments.
         if let command = displayedCommandInvocation { return command.arguments }
-        return message.text ?? ""
+        return referenceText.body
     }
     var shouldOfferExpansion: Bool {
         if let command = displayedCommandInvocation {
             return PickyAgentResponsePreview.isTruncated(command.arguments)
         }
         return PickySkillInvocationPresentation.invocation(for: message) != nil
-            || PickyAgentResponsePreview.isTruncated(message.text ?? "")
+            || PickyAgentResponsePreview.isTruncated(referenceText.body)
+    }
+    /// The text without the `picky://` links the composer appended, which are drawn as reference lines instead.
+    /// Commands and skills keep their text whole. Copy and edit still use the full message text.
+    var referenceText: (body: String, links: [PickyMessageReferenceLink]) {
+        let text = message.text ?? ""
+        guard displayedCommandInvocation == nil, displayedSkillName == nil else { return (text, []) }
+        return PickyMessageReferenceText.split(text)
+    }
+    /// A message that was only pasted links shows just their lines, with no empty bubble.
+    private var isOnlyReferences: Bool {
+        let split = referenceText
+        return !split.links.isEmpty && split.body.isEmpty
     }
 
     private var expansionTitle: String? {

@@ -12,21 +12,25 @@ import UniformTypeIdentifiers
 /// Composer-only attachment representation. The path is still appended to the
 /// outgoing message text at submit time so Pi sees the same payload as before;
 /// chips just keep paths out of the editor so they can't be split or corrupted
-/// by intervening keystrokes.
+/// by intervening keystrokes. A pasted `picky://` link is kept the same way,
+/// with the link as its path (`PickyComposerReference`).
 struct PickyComposerAttachment: Identifiable, Equatable {
     let id: UUID
     let path: String
+    /// Set when `path` is a `picky://` link kept as a chip rather than a file.
+    let reference: PickyComposerReference?
 
     init(id: UUID = UUID(), path: String) {
         self.id = id
         self.path = path
+        self.reference = PickyComposerReference(link: path)
     }
 
     var url: URL { URL(fileURLWithPath: path) }
     var displayName: String { url.lastPathComponent }
 
     var isImage: Bool {
-        Self.isImagePath(path)
+        reference == nil && Self.isImagePath(path)
     }
 
     static func isImagePath(_ path: String) -> Bool {
@@ -127,8 +131,14 @@ struct PickyComposerAttachmentsRow: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: DS.Spacing.space1) {
                     ForEach(attachments) { attachment in
-                        PickyComposerAttachmentChipView(attachment: attachment) {
-                            attachments.removeAll { $0.id == attachment.id }
+                        if let reference = attachment.reference {
+                            PickyComposerReferenceChipView(attachment: attachment, reference: reference) {
+                                attachments.removeAll { $0.id == attachment.id }
+                            }
+                        } else {
+                            PickyComposerAttachmentChipView(attachment: attachment) {
+                                attachments.removeAll { $0.id == attachment.id }
+                            }
                         }
                     }
                 }

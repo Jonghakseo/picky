@@ -25,12 +25,15 @@ struct PickyIMETextInput: Equatable {
 
 /// Opt-in handling for a Paste the editor's own text paste would ignore, such
 /// as an image on the clipboard. A pasteboard with text the editor reads never
-/// reaches it, so text pastes behave exactly as before.
+/// reaches `canPaste`/`paste`; only `pasteText` sees text pastes.
 struct PickyIMEPasteFallback {
     /// Whether `paste` would take this pasteboard; also enables Edit > Paste.
     let canPaste: (NSPasteboard) -> Bool
     /// Handles the paste. Returns false to fall back to the editor's own paste.
     let paste: (NSPasteboard) -> Bool
+    /// Offered a text paste before the editor inserts it, outside IME composition.
+    /// Returns true when it took the text, so nothing is inserted.
+    var pasteText: ((String) -> Bool)? = nil
 }
 
 struct PickyIMETextView: NSViewRepresentable {
@@ -360,8 +363,20 @@ final class PickyIMENSTextView: NSTextView {
     }
 
     override func paste(_ sender: Any?) {
-        if pasteUsingFallback(from: .general) { return }
+        if pasteTextUsingFallback(from: .general) || pasteUsingFallback(from: .general) { return }
         super.paste(sender)
+    }
+
+    override func pasteAsPlainText(_ sender: Any?) {
+        if pasteTextUsingFallback(from: .general) { return }
+        super.pasteAsPlainText(sender)
+    }
+
+    /// Offers the pasteboard's text to `pasteFallback.pasteText`. Returns whether it took the text.
+    func pasteTextUsingFallback(from pasteboard: NSPasteboard) -> Bool {
+        guard isEditable, !hasMarkedText(), let pasteText = pasteFallback?.pasteText,
+              let text = pasteboard.string(forType: .string) else { return false }
+        return pasteText(text)
     }
 
     override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {

@@ -15,7 +15,7 @@ final class PickySessionComposerDraftControllerTests: XCTestCase {
     func testPersistedDraftAndAttachmentPathsReadThroughStores() {
         let draftStore = FakeControllerComposerDraftStore(drafts: ["session-1": "saved draft"])
         let attachmentStore = FakeControllerComposerAttachmentDraftStore(attachments: [
-            "session-1": ["/tmp/exists.png", "/tmp/missing.png"]
+            "session-1": ["/tmp/exists.png", "/tmp/missing.png", "picky://meeting/m_1"]
         ])
         let controller = PickySessionComposerDraftController(
             draftStore: draftStore,
@@ -25,7 +25,8 @@ final class PickySessionComposerDraftControllerTests: XCTestCase {
 
         XCTAssertEqual(controller.persistedDraft(for: "session-1"), "saved draft")
         XCTAssertEqual(controller.persistedDraft(for: "unknown"), "")
-        XCTAssertEqual(controller.persistedAttachmentPaths(for: "session-1"), ["/tmp/exists.png"])
+        // A pasted picky:// link chip has no file on disk and survives the restore.
+        XCTAssertEqual(controller.persistedAttachmentPaths(for: "session-1"), ["/tmp/exists.png", "picky://meeting/m_1"])
     }
 
     func testComposerSendLockAllowsOneSendPerSessionUntilTheVerdict() {

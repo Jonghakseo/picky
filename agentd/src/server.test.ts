@@ -1299,7 +1299,7 @@ describe("AgentdServer", () => {
         update: vi.fn(),
         setProgressCallback: vi.fn(),
       }),
-      createCronLifecycle: () => ({ reconcile }),
+      createCronLifecycle: () => ({ reconcile, isLaunchAgentConfigured: async () => true }),
     });
     port = await server.start();
 

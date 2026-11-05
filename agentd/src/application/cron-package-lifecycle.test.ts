@@ -41,6 +41,17 @@ describe("CronPackageLifecycle", () => {
     expect(isCronPackageSource("npm:@ryan_nookpi/pi-extension-cron/other")).toBe(false);
   });
 
+  it("reports a LaunchAgent as configured from the probe, and unknown state as configured, without running a command", async () => {
+    const runCommand = vi.fn();
+    const plist = { plistPath: "/tmp/dev.pi.cron.plist" };
+    const absent = probe({ isConfigured: vi.fn(async () => false) });
+    await expect(lifecycle({ runCommand, probe: absent }).isLaunchAgentConfigured()).resolves.toBe(false);
+    expect(absent.isConfigured).toHaveBeenCalledWith(plist);
+    await expect(lifecycle({ runCommand, probe: probe({ isConfigured: async () => true }) }).isLaunchAgentConfigured()).resolves.toBe(true);
+    await expect(lifecycle({ runCommand, probe: probe({ isConfigured: async () => { throw new Error("launchctl hung"); } }) }).isLaunchAgentConfigured()).resolves.toBe(true);
+    expect(runCommand).not.toHaveBeenCalled();
+  });
+
   it("runs install with the exact Pi binary and verifies the durable postcondition", async () => {
     let installed = false;
     const isInstalled = vi.fn(async () => installed);

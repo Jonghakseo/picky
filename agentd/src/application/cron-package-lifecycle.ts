@@ -65,8 +65,7 @@ export class CronPackageLifecycle {
     }
 
     const environment = this.dependencies.environment ?? process.env;
-    const plistPath = environment.PI_CRON_LAUNCHD_PLIST_PATH
-      ?? join((this.dependencies.homeDirectory ?? homedir)(), "Library", "LaunchAgents", `${CRON_LAUNCH_AGENT_LABEL}.plist`);
+    const plistPath = this.plistPath();
     if (input.desiredState === "uninstalled") {
       const alreadyUninstalled = await this.isUninstalled(plistPath);
       if (alreadyUninstalled) return { ok: true };
@@ -132,6 +131,20 @@ export class CronPackageLifecycle {
     return reconciled
       ? { ok: true }
       : { ok: false, errorMessage: lifecycleFailureMessage("install", run) };
+  }
+
+  /**
+   * True when launchd or the plist may already own Cron, whatever it points at. An unknown state counts
+   * as configured, so a caller that only wants a first-time setup never rewrites a LaunchAgent it cannot read.
+   */
+  async isLaunchAgentConfigured(): Promise<boolean> {
+    return await this.probe().isConfigured({ plistPath: this.plistPath() }).catch(() => true);
+  }
+
+  private plistPath(): string {
+    const environment = this.dependencies.environment ?? process.env;
+    return environment.PI_CRON_LAUNCHD_PLIST_PATH
+      ?? join((this.dependencies.homeDirectory ?? homedir)(), "Library", "LaunchAgents", `${CRON_LAUNCH_AGENT_LABEL}.plist`);
   }
 
   private async updateInstalledRuntime(input: {

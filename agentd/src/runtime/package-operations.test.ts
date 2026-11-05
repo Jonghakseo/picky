@@ -24,18 +24,22 @@ function packageManager(overrides: Partial<PackageManager> = {}): PackageManager
 function subject(input: {
   packageManager?: PackageManager;
   reconcile?: ReturnType<typeof vi.fn>;
+  launchAgentConfigured?: boolean;
+  inspectConflicts?: () => Promise<never[] | Array<{ source: string; kind: "tool" | "skill"; name: string; owner: string }>>;
 } = {}) {
   const events: Array<Record<string, unknown>> = [];
   const manager = input.packageManager ?? packageManager();
   const reconcile = input.reconcile ?? vi.fn(async () => ({ ok: true }));
+  const isLaunchAgentConfigured = vi.fn(async () => input.launchAgentConfigured ?? false);
   const operations = new PackageOperations({
     createPackageManager: () => manager,
-    createCronLifecycle: () => ({ reconcile }),
+    createCronLifecycle: () => ({ reconcile, isLaunchAgentConfigured }),
     getAgentDir: () => "/tmp/picky-agent",
+    ...(input.inspectConflicts ? { inspectConflicts: input.inspectConflicts as never } : {}),
     send: (_ws, event) => events.push(event),
   });
   operations.start();
-  return { operations, events, manager, reconcile };
+  return { operations, events, manager, reconcile, isLaunchAgentConfigured };
 }
 
 describe("default npm command", () => {
@@ -222,48 +226,6 @@ describe("PackageOperations Cron lifecycle sequencing", () => {
     expect(events).toContainEqual(expect.objectContaining({ requestId: "setup-cron", operation: "setup", ok: true, packageChanged: false }));
   });
 
-  it("does not remove the npm package when Cron unload verification fails", async () => {
-    const reconcile = vi.fn(async () => ({ ok: false, errorMessage: "Cron is still loaded" }));
-    const { operations, events, manager } = subject({ reconcile });
-
-    await operations.runOperation({} as WebSocket, "remove-cron", "remove", CRON_PACKAGE_SOURCE);
-
-    expect(manager.removeAndPersist).not.toHaveBeenCalled();
-    expect(events).toContainEqual(expect.objectContaining({ requestId: "remove-cron", ok: false, packageChanged: false }));
-  });
-
-  it("reports daemon-only removal when package deletion fails", async () => {
-    const { operations, events, manager } = subject({
-      packageManager: packageManager({ removeAndPersist: vi.fn(async () => { throw new Error("npm remove failed"); }) }),
-    });
-
-    await operations.runOperation({} as WebSocket, "remove-package-failure", "remove", CRON_PACKAGE_SOURCE);
-
-    expect(events).toContainEqual(expect.objectContaining({
-      requestId: "remove-package-failure",
-      ok: false,
-      packageChanged: false,
-      errorMessage: "Cron daemon was removed, but the package remains installed: npm remove failed",
-    }));
-    expect(manager.removeAndPersist).toHaveBeenCalledOnce();
-  });
-
-  it("reports a structured partial removal when package files change before settings flush fails", async () => {
-    const { operations, events, manager } = subject({
-      packageManager: packageManager({ flush: vi.fn(async () => { throw new Error("settings are read-only"); }) }),
-    });
-
-    await operations.runOperation({} as WebSocket, "remove-flush-failure", "remove", CRON_PACKAGE_SOURCE);
-
-    expect(manager.removeAndPersist).toHaveBeenCalledOnce();
-    expect(events).toContainEqual(expect.objectContaining({
-      requestId: "remove-flush-failure",
-      ok: false,
-      packageChanged: true,
-      errorMessage: "Cron daemon and package files were removed, but package settings could not be persisted: settings are read-only",
-    }));
-  });
-
   it("reinstalls Cron lifecycle after package updates", async () => {
     const { operations, events, manager, reconcile } = subject();
 
@@ -343,6 +305,130 @@ describe("PackageOperations Cron lifecycle sequencing", () => {
 
     expect(events).toContainEqual(expect.objectContaining({ requestId: "install-other", ok: true }));
     expect(events.find((event) => event.requestId === "install-other")).not.toHaveProperty("packageChanged");
+  });
+});
+
+describe("Required Cron package", () => {
+  const conflict = { source: CRON_PACKAGE_SOURCE, kind: "tool" as const, name: "cron", owner: "npm:@example/other-cron" };
+
+  it("installs Cron and sets up its LaunchAgent when the package is missing", async () => {
+    const { operations, manager, reconcile } = subject({
+      packageManager: packageManager({ listUserPackageSources: () => ["npm:@example/plugin"] }),
+      inspectConflicts: async () => [],
+    });
+
+    await expect(operations.ensureRequiredCron()).resolves.toEqual({ status: "installed" });
+
+    expect(manager.installAndPersist).toHaveBeenCalledWith(CRON_PACKAGE_SOURCE);
+    expect(reconcile).toHaveBeenCalledWith({ source: CRON_PACKAGE_SOURCE, agentDir: "/tmp/picky-agent", desiredState: "installed" });
+  });
+
+  it("does not install Cron when another package already provides its tools", async () => {
+    const { operations, manager, reconcile } = subject({
+      packageManager: packageManager({ listUserPackageSources: () => [] }),
+      inspectConflicts: async () => [conflict],
+    });
+
+    const outcome = await operations.ensureRequiredCron();
+
+    expect(outcome.status).toBe("blocked");
+    expect(manager.installAndPersist).not.toHaveBeenCalled();
+    expect(reconcile).not.toHaveBeenCalled();
+  });
+
+  it("reports a failed install as retryable and a failed duplicate check as retryable too", async () => {
+    const failing = subject({
+      packageManager: packageManager({ listUserPackageSources: () => [], installAndPersist: vi.fn(async () => { throw new Error("offline"); }) }),
+      inspectConflicts: async () => [],
+    });
+    await expect(failing.operations.ensureRequiredCron()).resolves.toEqual({ status: "failed", message: "offline" });
+    expect(failing.reconcile).not.toHaveBeenCalled();
+
+    const unknown = subject({
+      packageManager: packageManager({ listUserPackageSources: () => [] }),
+      inspectConflicts: async () => { throw new Error("resolver crashed"); },
+    });
+    const outcome = await unknown.operations.ensureRequiredCron();
+    expect(outcome.status).toBe("failed");
+    expect(unknown.manager.installAndPersist).not.toHaveBeenCalled();
+  });
+
+  it("sets up the LaunchAgent when the package is configured but no LaunchAgent exists", async () => {
+    const { operations, manager, reconcile } = subject({
+      packageManager: packageManager({ listUserPackageSources: () => [`${CRON_PACKAGE_SOURCE}@0.4.1`] }),
+      launchAgentConfigured: false,
+    });
+
+    await expect(operations.ensureRequiredCron()).resolves.toEqual({ status: "setUp" });
+
+    expect(manager.installAndPersist).not.toHaveBeenCalled();
+    expect(reconcile).toHaveBeenCalledWith({ source: CRON_PACKAGE_SOURCE, agentDir: "/tmp/picky-agent", desiredState: "installed" });
+  });
+
+  it("leaves a configured LaunchAgent alone", async () => {
+    const { operations, manager, reconcile } = subject({
+      packageManager: packageManager({ listUserPackageSources: () => [CRON_PACKAGE_SOURCE] }),
+      launchAgentConfigured: true,
+    });
+
+    await expect(operations.ensureRequiredCron()).resolves.toEqual({ status: "present" });
+
+    expect(reconcile).not.toHaveBeenCalled();
+    expect(manager.installAndPersist).not.toHaveBeenCalled();
+    expect(manager.update).not.toHaveBeenCalled();
+  });
+
+  it("fails retryably when the LaunchAgent setup does not finish", async () => {
+    const { operations } = subject({
+      packageManager: packageManager({ listUserPackageSources: () => [CRON_PACKAGE_SOURCE] }),
+      reconcile: vi.fn(async () => ({ ok: false, errorMessage: "launchctl did not load Cron" })),
+    });
+
+    await expect(operations.ensureRequiredCron()).resolves.toEqual({ status: "failed", message: "launchctl did not load Cron" });
+  });
+
+  it("refuses to remove Cron and changes nothing", async () => {
+    const { operations, events, manager, reconcile } = subject();
+
+    for (const source of [CRON_PACKAGE_SOURCE, `${CRON_PACKAGE_SOURCE}@0.4.1`]) {
+      await operations.runOperation({} as WebSocket, `remove-${source}`, "remove", source);
+      expect(events).toContainEqual(expect.objectContaining({
+        requestId: `remove-${source}`, operation: "remove", ok: false, packageChanged: false,
+        errorMessage: "Cron is part of Picky and cannot be removed",
+      }));
+    }
+    expect(manager.removeAndPersist).not.toHaveBeenCalled();
+    expect(reconcile).not.toHaveBeenCalled();
+    expect(events.every((event) => event.errorCode === undefined)).toBe(true);
+  });
+
+  it("still removes other packages", async () => {
+    const { operations, events, manager } = subject();
+
+    await operations.runOperation({} as WebSocket, "remove-other", "remove", "npm:@example/plugin");
+
+    expect(manager.removeAndPersist).toHaveBeenCalledWith("npm:@example/plugin");
+    expect(events).toContainEqual(expect.objectContaining({ requestId: "remove-other", ok: true }));
+  });
+
+  it("refuses to turn off the Cron extension and leaves Pi settings untouched", async () => {
+    const root = await mkdtemp(join(tmpdir(), "picky-cron-toggle-"));
+    try {
+      const events: Array<Record<string, unknown>> = [];
+      const operations = new PackageOperations({ getAgentDir: () => root, send: (_ws, event) => events.push(event) });
+      operations.start();
+
+      await operations.runResourceToggle({} as WebSocket, "toggle-cron", "extension", `package:${CRON_PACKAGE_SOURCE}`, false);
+
+      expect(events).toEqual([expect.objectContaining({
+        type: "pluginResourceOperationCompleted", requestId: "toggle-cron", ok: false,
+        errorMessage: "Cron is part of Picky and cannot be turned off",
+      })]);
+      expect(events[0]).not.toHaveProperty("errorCode");
+      expect(existsSync(join(root, "settings.json"))).toBe(false);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });
 

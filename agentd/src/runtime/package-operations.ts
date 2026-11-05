@@ -42,6 +42,8 @@ export interface PackageManager {
   checkAvailableUpdates(): Promise<Array<{ source: string; latestVersion?: string }>>;
   update(source: string): Promise<void>;
   resolveInstalledExtension?(source: string): Promise<string>;
+  /** Sources of the packages configured in the user's Pi settings (user scope only). */
+  listUserPackageSources?(): string[];
   setProgressCallback(callback: ((event: ProgressEvent) => void) | undefined): void;
   /** Waits until package settings changes are durable before completing the request. */
   flush?(): Promise<void>;
@@ -121,6 +123,9 @@ export function createDefaultPackageManager(
       await (packageManager as DefaultPackageManager).update(packageSource);
     },
     resolveInstalledExtension: (source) => resolveInstalledExtensionPath(packageManager as DefaultPackageManager, source),
+    listUserPackageSources: () => (packageManager as DefaultPackageManager).listConfiguredPackages()
+      .filter((candidate) => candidate.scope === "user")
+      .map((candidate) => candidate.source),
     setProgressCallback: (callback) => packageManager.setProgressCallback(callback),
     cancel: processController ? () => processController.cancelAll() : undefined,
     flush: async () => {
@@ -185,6 +190,28 @@ export interface CronPackageLifecycleLike {
     desiredState: "installed" | "uninstalled";
     forceCommand?: boolean;
   }): Promise<CronLifecycleResult>;
+  /** True when a LaunchAgent (or an unknown launchd state) may already own Cron. */
+  isLaunchAgentConfigured(): Promise<boolean>;
+}
+
+/** What `ensureRequiredCron` found and did. Only `failed` is worth retrying. */
+export type RequiredCronOutcome =
+  | { status: "present" }
+  | { status: "installed" }
+  | { status: "setUp" }
+  | { status: "blocked"; message: string }
+  | { status: "failed"; message: string };
+
+export const CRON_REQUIRED_REMOVAL_MESSAGE = "Cron is part of Picky and cannot be removed";
+export const CRON_REQUIRED_DISABLE_MESSAGE = "Cron is part of Picky and cannot be turned off";
+const REQUIRED_CRON_REQUEST_ID = "required-cron";
+
+type CompletedFields = Omit<Extract<PackageOperationEvent, { type: "packageOperationCompleted" }>, "type">;
+
+/** Where one package operation reports to: a client's request, or the daemon's own log. */
+interface OperationSink {
+  complete(event: CompletedFields): void;
+  progress(operation: Exclude<PackageOperation, "setup">, message: string): void;
 }
 
 export interface PackageOperationsDependencies {
@@ -296,6 +323,13 @@ export class PackageOperations {
       });
       return;
     }
+    if (!enabled && kind === "extension" && resourceId.startsWith("package:") && isCronPackageSource(resourceId.slice("package:".length))) {
+      this.dependencies.send(ws, {
+        type: "pluginResourceOperationCompleted", requestId, resourceId, ok: false,
+        errorMessage: CRON_REQUIRED_DISABLE_MESSAGE,
+      });
+      return;
+    }
     const agentDir = (this.dependencies.getAgentDir ?? getAgentDir)();
     await this.enqueue(agentDir, async () => {
       try {
@@ -321,11 +355,89 @@ export class PackageOperations {
   }
 
   async runOperation(ws: WebSocket, requestId: string, operation: Exclude<PackageOperation, "setup">, source: string): Promise<void> {
+    if (operation === "remove" && isCronPackageSource(source)) {
+      this.complete(ws, { requestId, operation, source, ok: false, errorMessage: CRON_REQUIRED_REMOVAL_MESSAGE, packageChanged: false });
+      return;
+    }
     await this.enqueueOperation(ws, requestId, operation, source);
   }
 
   async runSetup(ws: WebSocket, requestId: string, source: string): Promise<void> {
     await this.enqueueOperation(ws, requestId, "setup", source);
+  }
+
+  /**
+   * Makes sure the Cron package is installed and has a LaunchAgent, without a client. It runs on the same
+   * queue as every other package change. An existing LaunchAgent is never rewritten here: a dev build's
+   * bundled Pi path differs from the release one, and a reinstall would bootout an active daemon.
+   */
+  async ensureRequiredCron(): Promise<RequiredCronOutcome> {
+    const stopped: RequiredCronOutcome = { status: "failed", message: "The daemon is stopping" };
+    if (this.stopping) return stopped;
+    const agentDir = (this.dependencies.getAgentDir ?? getAgentDir)();
+    let outcome: RequiredCronOutcome | undefined;
+    await this.enqueue(agentDir, async () => {
+      const packageManager = this.createPackageManager(agentDir);
+      this.activeManagers.add(packageManager);
+      try {
+        outcome = await this.ensureCronUnderQueue(agentDir, packageManager);
+      } catch (error) {
+        outcome = { status: "failed", message: error instanceof Error ? error.message : String(error) };
+      } finally {
+        this.activeManagers.delete(packageManager);
+      }
+    });
+    outcome ??= stopped;
+    logAgentd("required Cron package check", {
+      status: outcome.status,
+      ...("message" in outcome ? { error: outcome.message } : {}),
+    });
+    return outcome;
+  }
+
+  private async ensureCronUnderQueue(agentDir: string, packageManager: PackageManager): Promise<RequiredCronOutcome> {
+    const source = CRON_PACKAGE_SOURCE;
+    if (!packageManager.listUserPackageSources) {
+      return { status: "failed", message: "Pi package manager cannot list configured packages" };
+    }
+    const configured = packageManager.listUserPackageSources().some(isCronPackageSource);
+    const lifecycle = this.createCronLifecycle(packageManager);
+    if (configured) {
+      if (await lifecycle.isLaunchAgentConfigured()) return { status: "present" };
+      const result = await lifecycle.reconcile({ source, agentDir, desiredState: "installed" });
+      return result.ok
+        ? { status: "setUp" }
+        : { status: "failed", message: result.errorMessage ?? "Cron setup did not finish" };
+    }
+
+    const blocked = await this.installBlock(agentDir, source);
+    if (blocked) {
+      return blocked.errorCode === "duplicate"
+        ? { status: "blocked", message: blocked.errorMessage }
+        : { status: "failed", message: blocked.errorMessage };
+    }
+    let completion: CompletedFields | undefined;
+    await this.executeCron({
+      complete: (event) => { completion = event; },
+      progress: () => {},
+    }, REQUIRED_CRON_REQUEST_ID, "install", source, agentDir, packageManager);
+    packageManager.setProgressCallback(undefined);
+    if (completion?.ok) return { status: "installed" };
+    return { status: "failed", message: completion?.errorMessage ?? "Cron install did not finish" };
+  }
+
+  /**
+   * Fail closed: an inspection error must not let a second copy of a tool or skill load.
+   * `errorCode` is `duplicate` only when another package really provides the same tools.
+   */
+  private installBlock(agentDir: string, source: string): Promise<{ errorMessage: string; errorCode?: "duplicate" } | undefined> {
+    return this.inspectConflicts({ cwd: (this.dependencies.getCwd ?? process.cwd)(), agentDir, sources: [source] }).then(
+      (conflicts) => {
+        const errorMessage = curatedPackageConflictError(conflicts);
+        return errorMessage ? { errorMessage, errorCode: "duplicate" as const } : undefined;
+      },
+      (error: unknown) => ({ errorMessage: `Could not check for duplicate tools or skills: ${error instanceof Error ? error.message : String(error)}` }),
+    );
   }
 
   /**
@@ -353,7 +465,12 @@ export class PackageOperations {
       return;
     }
     const agentDir = (this.dependencies.getAgentDir ?? getAgentDir)();
-    await this.enqueue(agentDir, () => this.execute(ws, requestId, operation, source, agentDir));
+    await this.enqueue(agentDir, () => this.execute({
+      complete: (event) => { this.complete(ws, event); },
+      progress: (progressOperation, message) => {
+        this.dependencies.send(ws, { type: "packageOperationProgress", requestId, operation: progressOperation, source, message });
+      },
+    }, requestId, operation, source, agentDir));
   }
 
   private createPackageManager(agentDir: string): PackageManager {
@@ -386,37 +503,28 @@ export class PackageOperations {
     await current;
   }
 
-  private async execute(ws: WebSocket, requestId: string, operation: PackageOperation, source: string, agentDir: string): Promise<void> {
+  private async execute(sink: OperationSink, requestId: string, operation: PackageOperation, source: string, agentDir: string): Promise<void> {
     const packageManager = this.createPackageManager(agentDir);
     this.activeManagers.add(packageManager);
     if (operation !== "setup") {
       packageManager.setProgressCallback((event) => {
-        const message = event.message ?? `${event.action} ${event.source}`;
-        this.dependencies.send(ws, { type: "packageOperationProgress", requestId, operation, source, message });
+        sink.progress(operation, event.message ?? `${event.action} ${event.source}`);
       });
     }
     try {
       if (operation === "install") {
-        // Fail closed: an inspection error must not let a second copy of a tool or skill load.
-        const blocked = await this.inspectConflicts({ cwd: (this.dependencies.getCwd ?? process.cwd)(), agentDir, sources: [source] })
-          .then(
-            (conflicts) => {
-              const errorMessage = curatedPackageConflictError(conflicts);
-              return errorMessage ? { errorMessage, errorCode: "duplicate" as const } : undefined;
-            },
-            (error: unknown) => ({ errorMessage: `Could not check for duplicate tools or skills: ${error instanceof Error ? error.message : String(error)}` }),
-          );
+        const blocked = await this.installBlock(agentDir, source);
         if (blocked) {
-          this.complete(ws, { requestId, operation, source, ok: false, ...blocked, packageChanged: false });
+          sink.complete({ requestId, operation, source, ok: false, ...blocked, packageChanged: false });
           return;
         }
       }
       if (isCronPackageSource(source)) {
-        await this.executeCron(ws, requestId, operation, source, agentDir, packageManager);
+        await this.executeCron(sink, requestId, operation, source, agentDir, packageManager);
       } else if (operation === "setup") {
-        this.complete(ws, { requestId, operation, source, ok: false, errorMessage: "Setup is available only for the curated Cron package", packageChanged: false });
+        sink.complete({ requestId, operation, source, ok: false, errorMessage: "Setup is available only for the curated Cron package", packageChanged: false });
       } else {
-        await this.executePackageMutation(ws, requestId, operation, source, packageManager);
+        await this.executePackageMutation(sink, requestId, operation, source, packageManager);
       }
     } finally {
       packageManager.setProgressCallback(undefined);
@@ -425,7 +533,7 @@ export class PackageOperations {
   }
 
   private async executeCron(
-    ws: WebSocket,
+    sink: OperationSink,
     requestId: string,
     operation: PackageOperation,
     source: string,
@@ -435,55 +543,20 @@ export class PackageOperations {
     const lifecycle = this.createCronLifecycle(packageManager);
     if (operation === "setup") {
       const result = await lifecycle.reconcile({ source, agentDir, desiredState: "installed" });
-      this.complete(ws, { requestId, operation, source, ok: result.ok, errorMessage: result.errorMessage, packageChanged: false });
+      sink.complete({ requestId, operation, source, ok: result.ok, errorMessage: result.errorMessage, packageChanged: false });
       return;
     }
     if (operation === "remove") {
-      const lifecycleResult = await lifecycle.reconcile({ source, agentDir, desiredState: "uninstalled" });
-      if (!lifecycleResult.ok) {
-        this.complete(ws, { requestId, operation, source, ok: false, errorMessage: lifecycleResult.errorMessage, packageChanged: false });
-        return;
-      }
-      const removal = await this.runPackageMutation(operation, source, packageManager, (errorMessage) => {
-        this.complete(ws, {
-          requestId,
-          operation,
-          source,
-          ok: false,
-          errorCode: "timeout",
-          errorMessage: `Cron daemon was removed, but the package remains installed: ${errorMessage}`,
-          packageChanged: false,
-        });
-      });
-      if (removal.reported) return;
-      this.complete(ws, removal.ok
-        ? { requestId, operation, source, ok: true, packageChanged: true }
-        : removal.mutationCompleted
-          ? {
-            requestId,
-            operation,
-            source,
-            ok: false,
-            errorMessage: `Cron daemon and package files were removed, but package settings could not be persisted: ${removal.errorMessage}`,
-            packageChanged: true,
-          }
-          : {
-            requestId,
-            operation,
-            source,
-            ok: false,
-            errorMessage: `Cron daemon was removed, but the package remains installed: ${removal.errorMessage}`,
-            packageChanged: false,
-          });
+      sink.complete({ requestId, operation, source, ok: false, errorMessage: CRON_REQUIRED_REMOVAL_MESSAGE, packageChanged: false });
       return;
     }
 
     const mutationSucceeded = await this.runPackageMutation(operation, source, packageManager, (errorMessage) => {
-      this.complete(ws, { requestId, operation, source, ok: false, errorMessage, errorCode: "timeout" });
+      sink.complete({ requestId, operation, source, ok: false, errorMessage, errorCode: "timeout" });
     });
     if (!mutationSucceeded.ok) {
       if (!mutationSucceeded.reported) {
-        this.complete(ws, {
+        sink.complete({
           requestId,
           operation,
           source,
@@ -501,7 +574,7 @@ export class PackageOperations {
       desiredState: "installed",
       ...(operation === "update" ? { forceCommand: true } : {}),
     });
-    this.complete(ws, {
+    sink.complete({
       requestId,
       operation,
       source,
@@ -512,7 +585,7 @@ export class PackageOperations {
   }
 
   private async executePackageMutation(
-    ws: WebSocket,
+    sink: OperationSink,
     requestId: string,
     operation: Exclude<PackageOperation, "setup">,
     source: string,
@@ -520,7 +593,7 @@ export class PackageOperations {
     includePackageChanged?: boolean,
   ): Promise<void> {
     const result = await this.runPackageMutation(operation, source, packageManager, (errorMessage) => {
-      this.complete(ws, {
+      sink.complete({
         requestId,
         operation,
         source,
@@ -531,7 +604,7 @@ export class PackageOperations {
       });
     });
     if (result.reported) return;
-    this.complete(ws, {
+    sink.complete({
       requestId,
       operation,
       source,

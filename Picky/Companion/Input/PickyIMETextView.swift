@@ -308,6 +308,8 @@ final class PickyIMENSTextView: NSTextView {
     var onEscape: (() -> Bool)?
     var onControlP: ((_ shiftPressed: Bool) -> Void)?
     var onCommandD: (() -> Void)?
+    /// Opt-in shortcuts while this editor is first responder (the Markdown editor's Command-B). Return true to take the key.
+    var onKeyEquivalent: ((NSEvent) -> Bool)?
     var pasteFallback: PickyIMEPasteFallback?
 
     var routesMarkedTextReturnToReturnHandler = false
@@ -353,6 +355,7 @@ final class PickyIMENSTextView: NSTextView {
         onEscape = nil
         onControlP = nil
         onCommandD = nil
+        onKeyEquivalent = nil
         pasteFallback = nil
     }
 
@@ -458,6 +461,7 @@ final class PickyIMENSTextView: NSTextView {
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if window?.firstResponder === self, handleCommandD(event) { return true }
+        if window?.firstResponder === self, !hasMarkedText(), onKeyEquivalent?(event) == true { return true }
         return super.performKeyEquivalent(with: event)
     }
 

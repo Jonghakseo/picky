@@ -1024,25 +1024,107 @@ describe("importing a text transcript", () => {
   });
 });
 
-describe("memos", () => {
-  it("are placed at the elapsed recording time while recording, and have no time once the meeting is over", async () => {
+describe("the memo", () => {
+  const PLANNED = { event: { title: "내일 회의", start: "2026-11-06T09:00:00.000Z", origin: "manual" } };
+
+  it("gets one line per added memo: timed while recording, plain once the meeting is over", async () => {
     service.attachWorker(worker);
     const started = await meetingOf(call("startMeetingRecording", { title: "주간 회의" }));
     nowMs += 125_000;
 
-    const during = await meetingOf(call("addMeetingMemo", { meetingId: started.id, text: "  마야가 예산 결정권자  " }));
-    expect(during.memos).toMatchObject([{ text: "마야가 예산 결정권자", atMs: 125_000 }]);
+    const during = await meetingOf(call("addMeetingMemo", { meetingId: started.id, text: "  마야가 예산\n결정권자  " }));
+    expect(during.memo).toBe("- 02:05 마야가 예산 결정권자");
 
     const named = await meetingOf(call("addMeetingMemo", { meetingId: started.id, text: "여기서 가격 이야기", atMs: 40_000 }));
-    expect(named.memos.map((memo) => memo.atMs)).toEqual([125_000, 40_000]);
+    expect(named.memo).toBe("- 02:05 마야가 예산 결정권자\n- 00:40 여기서 가격 이야기");
 
     await call("stopMeetingRecording");
     const after = await meetingOf(call("addMeetingMemo", { meetingId: started.id, text: "회의 끝나고 떠오른 것" }));
-    expect(after.memos.at(-1)!.atMs).toBeUndefined();
-    expect((await detail(started.id)).memos).toHaveLength(3);
+    expect(after.memo).toBe("- 02:05 마야가 예산 결정권자\n- 00:40 여기서 가격 이야기\n- 회의 끝나고 떠오른 것");
+    expect((await detail(started.id)).memo).toBe(after.memo);
   });
 
-  it("reach the summarizer in the order they were written, as [mm:ss] text or plain text, and again on a new summary", async () => {
+  it("refuses a memo that is blank or would pass the limit, and a meeting with no memo has none", async () => {
+    const meeting = await importFile();
+    expect(meeting.memo).toBeUndefined();
+    expect(await code(call("addMeetingMemo", { meetingId: meeting.id, text: "   " }))).toBe("meetingInvalid");
+
+    await call("setMeetingMemo", { meetingId: meeting.id, text: "가".repeat(19_990) });
+    expect(await code(call("addMeetingMemo", { meetingId: meeting.id, text: "나".repeat(100) }))).toBe("meetingInvalid");
+    expect((await detail(meeting.id)).memo).toBe("가".repeat(19_990));
+  });
+
+  it("is replaced by setMeetingMemo, line breaks made plain and the ends trimmed, and an empty text clears it", async () => {
+    const meeting = await importFile();
+    await call("addMeetingMemo", { meetingId: meeting.id, text: "지울 메모" });
+
+    const saved = await meetingOf(call("setMeetingMemo", { meetingId: meeting.id, text: "\r\n# 제목\r\n- [x] 발표자료 보내기\r\n" }));
+    expect(saved.memo).toBe("# 제목\n- [x] 발표자료 보내기");
+
+    const cleared = await meetingOf(call("setMeetingMemo", { meetingId: meeting.id, text: "  " }));
+    expect(cleared.memo).toBeUndefined();
+    expect(() => command("setMeetingMemo", { meetingId: meeting.id, text: "가".repeat(20_001) })).toThrow();
+  });
+
+  it("can be written for a planned meeting, before anything is recorded", async () => {
+    const planned = await meetingOf(call("planMeeting", PLANNED));
+    expect((await meetingOf(call("setMeetingMemo", { meetingId: planned.id, text: "- 물어볼 것: 가격" }))).memo).toBe("- 물어볼 것: 가격");
+    expect((await meetingOf(call("addMeetingMemo", { meetingId: planned.id, text: "자료 챙기기" }))).memo).toBe("- 물어볼 것: 가격\n- 자료 챙기기");
+  });
+
+  describe("saved with the text the editor opened on", () => {
+    it("takes the new text when nothing changed since", async () => {
+      const meeting = await importFile();
+      await call("setMeetingMemo", { meetingId: meeting.id, text: "첫 줄" });
+      const saved = await meetingOf(call("setMeetingMemo", { meetingId: meeting.id, text: "첫 줄 고침", base: "첫 줄" }));
+      expect(saved.memo).toBe("첫 줄 고침");
+    });
+
+    it("keeps the lines the card added while the editor was open, after the saved text", async () => {
+      const meeting = await importFile();
+      await call("setMeetingMemo", { meetingId: meeting.id, text: "- 첫 줄\n- 둘째 줄" });
+      await call("addMeetingMemo", { meetingId: meeting.id, text: "편집 중에 추가" });
+      await call("addMeetingMemo", { meetingId: meeting.id, text: "또 추가" });
+
+      const saved = await meetingOf(call("setMeetingMemo", { meetingId: meeting.id, text: "- 첫 줄 고침\n- 둘째 줄", base: "- 첫 줄\n- 둘째 줄" }));
+      expect(saved.memo).toBe("- 첫 줄 고침\n- 둘째 줄\n- 편집 중에 추가\n- 또 추가");
+
+      const emptied = await meetingOf(call("setMeetingMemo", { meetingId: meeting.id, text: "", base: saved.memo! }));
+      expect(emptied.memo).toBeUndefined();
+    });
+
+    it("keeps lines appended to a memo the editor opened empty", async () => {
+      const meeting = await importFile();
+      await call("addMeetingMemo", { meetingId: meeting.id, text: "카드에서" });
+      const saved = await meetingOf(call("setMeetingMemo", { meetingId: meeting.id, text: "직접 쓴 글", base: "" }));
+      expect(saved.memo).toBe("직접 쓴 글\n- 카드에서");
+    });
+
+    it("fails with meetingMemoChanged when the memo was edited elsewhere, and leaves it as it is", async () => {
+      const meeting = await importFile();
+      await call("setMeetingMemo", { meetingId: meeting.id, text: "- 원래 글" });
+      await call("setMeetingMemo", { meetingId: meeting.id, text: "- 다른 곳에서 고친 글" });
+
+      expect(await code(call("setMeetingMemo", { meetingId: meeting.id, text: "- 내가 고친 글", base: "- 원래 글" }))).toBe("meetingMemoChanged");
+      expect((await detail(meeting.id)).memo).toBe("- 다른 곳에서 고친 글");
+    });
+
+    it("counts the last line being edited as a change, not as an appended line", async () => {
+      const meeting = await importFile();
+      await call("setMeetingMemo", { meetingId: meeting.id, text: "- 가격은 100" });
+      await call("setMeetingMemo", { meetingId: meeting.id, text: "- 가격은 1000" });
+      expect(await code(call("setMeetingMemo", { meetingId: meeting.id, text: "x", base: "- 가격은 100" }))).toBe("meetingMemoChanged");
+    });
+
+    it("refuses a merged memo that passes the limit", async () => {
+      const meeting = await importFile();
+      await call("setMeetingMemo", { meetingId: meeting.id, text: "가" });
+      await call("addMeetingMemo", { meetingId: meeting.id, text: "나".repeat(50) });
+      expect(await code(call("setMeetingMemo", { meetingId: meeting.id, text: "가".repeat(19_990), base: "가" }))).toBe("meetingInvalid");
+    });
+  });
+
+  it("reaches the summarizer as it is, and again on a new summary", async () => {
     service.attachWorker(worker);
     const meeting = await importFile();
     await call("addMeetingMemo", { meetingId: meeting.id, text: "마야가 예산 결정권자", atMs: 750_000 });
@@ -1050,42 +1132,28 @@ describe("memos", () => {
 
     await submitTranscript(meeting.id);
     await expect.poll(() => summarizer.requests.length).toBe(1);
-    expect(summarizer.requests[0]!.memos).toEqual(["[12:30] 마야가 예산 결정권자", "가격표는 금요일까지"]);
+    expect(summarizer.requests[0]!.memo).toBe("- 12:30 마야가 예산 결정권자\n- 가격표는 금요일까지");
+    expect(summarizer.requests[0]).not.toHaveProperty("memos");
     summarizer.answer(NOTES);
     await untilStatus(meeting.id, "ready");
 
-    await call("addMeetingMemo", { meetingId: meeting.id, text: "계약서는 법무팀 확인 필요" });
+    await call("setMeetingMemo", { meetingId: meeting.id, text: "- [x] 계약서는 법무팀 확인" });
     await call("summarizeMeeting", { meetingId: meeting.id });
     await expect.poll(() => summarizer.requests.length).toBe(2);
-    expect(summarizer.requests[1]!.memos).toHaveLength(3);
+    expect(summarizer.requests[1]!.memo).toBe("- [x] 계약서는 법무팀 확인");
   });
 
-  it("send no memos field when there are none", async () => {
+  it("is left out of the summary request when there is none", async () => {
     await readyMeeting();
-    expect(summarizer.requests[0]).not.toHaveProperty("memos");
+    expect(summarizer.requests[0]).not.toHaveProperty("memo");
   });
 
-  it("can be removed, and removing one that is not there says so", async () => {
-    const meeting = await importFile();
-    const added = await meetingOf(call("addMeetingMemo", { meetingId: meeting.id, text: "하나" }));
-    await call("addMeetingMemo", { meetingId: meeting.id, text: "둘" });
-
-    const left = await meetingOf(call("removeMeetingMemo", { meetingId: meeting.id, memoId: added.memos[0]!.id }));
-
-    expect(left.memos.map((memo) => memo.text)).toEqual(["둘"]);
-    expect(await code(call("removeMeetingMemo", { meetingId: meeting.id, memoId: added.memos[0]!.id }))).toBe("meetingNotFound");
-    expect(await code(call("addMeetingMemo", { meetingId: meeting.id, text: "   " }))).toBe("meetingInvalid");
-  });
-
-  it("are kept in picky.db across a Host restart and go with the meeting when it is deleted", async () => {
+  it("is kept in picky.db across a Host restart", async () => {
     const meeting = await importFile();
     await call("addMeetingMemo", { meetingId: meeting.id, text: "남아야 하는 메모", atMs: 5_000 });
     service.stop();
     service = build();
-    expect((await detail(meeting.id)).memos).toMatchObject([{ text: "남아야 하는 메모", atMs: 5_000 }]);
-
-    await call("deleteMeeting", { meetingId: meeting.id });
-    expect(database.db.prepare("SELECT COUNT(*) AS n FROM meeting_memos").get()).toEqual({ n: 0 });
+    expect((await detail(meeting.id)).memo).toBe("- 00:05 남아야 하는 메모");
   });
 });
 

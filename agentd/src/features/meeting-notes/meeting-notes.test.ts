@@ -45,7 +45,7 @@ function fixedCompleter(reply: string | Error, seen: Array<{ prompt: string; sig
 class FakeSocket extends EventEmitter {}
 
 /** Runs the command through the slice's handler and returns what the asking socket was sent. */
-async function ask(service: MeetingNotesService | undefined, socket = new FakeSocket(), memos?: string[]): Promise<EventPayload[]> {
+async function ask(service: MeetingNotesService | undefined, socket = new FakeSocket(), memo?: string): Promise<EventPayload[]> {
   const sent: EventPayload[] = [];
   const handlers = meetingNotesCommandHandlers({
     socket: socket as unknown as WebSocket,
@@ -55,7 +55,7 @@ async function ask(service: MeetingNotesService | undefined, socket = new FakeSo
   await handlers.summarizeMeetingTranscript({
     id: "cmd-1", protocolVersion: "2026-08-25", type: "summarizeMeetingTranscript",
     meetingId: REQUEST.meetingId, title: REQUEST.title, attendees: REQUEST.attendees, transcript: REQUEST.transcript, keptActions: REQUEST.keptActions,
-    ...(memos ? { memos } : {}),
+    ...(memo ? { memo } : {}),
   });
   return sent;
 }
@@ -137,34 +137,25 @@ describe("what the model is asked", () => {
     expect(prompt).not.toContain("omitted");
   });
 
-  it("gets the user's memos, as sent with the command, apart from the transcript and told to weigh them", async () => {
+  it("gets the user's memo document as it is, apart from the transcript, with the time convention told", async () => {
     const seen: Array<{ prompt: string }> = [];
-    await ask(new MeetingNotesService({ completer: fixedCompleter(notes(), seen) }), new FakeSocket(), ["[00:40] Minji owns the budget", "Send the deck to Joon"]);
+    await ask(new MeetingNotesService({ completer: fixedCompleter(notes(), seen) }), new FakeSocket(), "# Budget\n- 00:40 Minji owns the budget\n- [x] Send the deck to Joon");
     const prompt = seen[0]?.prompt ?? "";
     const memoSection = prompt.slice(0, prompt.indexOf("Transcript:"));
-    expect(memoSection).toContain("- [00:40] Minji owns the budget");
-    expect(memoSection).toContain("- Send the deck to Joon");
+    expect(memoSection).toContain("The user's own memo (Markdown; a line that starts with mm:ss was written at that time of the recording)");
+    expect(memoSection).toContain("# Budget\n- 00:40 Minji owns the budget\n- [x] Send the deck to Joon");
     expect(prompt).toContain(TRANSCRIPT);
   });
 
-  it("caps the memo section by count and by characters and says how many were left out", async () => {
-    const many = Array.from({ length: 45 }, (_, index) => `memo number ${index + 1}`);
-    const seenCount: Array<{ prompt: string }> = [];
-    await ask(new MeetingNotesService({ completer: fixedCompleter(notes(), seenCount) }), new FakeSocket(), many);
-    const byCount = seenCount[0]?.prompt ?? "";
-    expect(byCount).toContain("- memo number 30\n");
-    expect(byCount).not.toContain("memo number 31");
-    expect(byCount).toContain("15 later memos omitted");
-
-    const long = ["a".repeat(6000), "b".repeat(6000), "c".repeat(100)];
-    const seenChars: Array<{ prompt: string }> = [];
-    await ask(new MeetingNotesService({ completer: fixedCompleter(notes(), seenChars) }), new FakeSocket(), long);
-    const byChars = seenChars[0]?.prompt ?? "";
-    const section = byChars.slice(byChars.indexOf("The user's own notes"), byChars.indexOf("Transcript:"));
-    expect(section).toContain("a".repeat(6000));
-    expect(section).not.toContain("c".repeat(100));
+  it("cuts a very long memo and says the rest was cut, keeping the start", async () => {
+    const seen: Array<{ prompt: string }> = [];
+    await ask(new MeetingNotesService({ completer: fixedCompleter(notes(), seen) }), new FakeSocket(), `- first line\n${"가".repeat(9_000)}\n- last line`);
+    const prompt = seen[0]?.prompt ?? "";
+    const section = prompt.slice(prompt.indexOf("The user's own memo"), prompt.indexOf("Transcript:"));
+    expect(section).toContain("- first line");
+    expect(section).not.toContain("last line");
+    expect(section).toContain("the rest of the memo was cut");
     expect(section.length).toBeLessThan(8400);
-    expect(section).toContain("1 later memo omitted");
   });
 
   it("gets the user's context and the memories about its people and names, as background apart from the transcript", async () => {
@@ -194,10 +185,10 @@ describe("what the model is asked", () => {
     expect(seen[0]!.prompt).not.toContain("user's memory says");
   });
 
-  it("has no memo section when there are no memos", async () => {
+  it("has no memo section when there is no memo", async () => {
     const seen: Array<{ prompt: string }> = [];
     await ask(new MeetingNotesService({ completer: fixedCompleter(notes(), seen) }));
-    expect(seen[0]?.prompt).not.toContain("memos");
+    expect(seen[0]?.prompt).not.toContain("own memo");
   });
 
   it("keeps the start and the end of a long transcript, samples the middle, and says so", async () => {

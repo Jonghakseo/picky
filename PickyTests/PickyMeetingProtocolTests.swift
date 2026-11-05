@@ -18,7 +18,7 @@ private let commandFixtures = [
     "set-meeting-settings-step2.command.json",
     "set-meeting-auto-record.command.json",
     "report-meeting-live-text.command.json",
-    "remove-meeting-memo.command.json",
+    "set-meeting-memo.command.json",
     "import-meeting-text.command.json",
     "finish-meeting-transcript-with-apple.command.json",
     "add-meeting-memo.command.json",
@@ -130,7 +130,10 @@ struct PickyMeetingProtocolTests {
                 "meeting-ready-1", text: "마야(PM), 하르샤(디자이너), Altos(고객사)\n결제 연동 B안을 정하는 자리", id: "meeting-cmd-context-001"
             ),
             "add-meeting-memo.command.json": .addMeetingMemo("meeting-ready-1", text: "마야 님이 예산 결정권자예요", atMs: 750_000, id: "meeting-cmd-memo-001"),
-            "remove-meeting-memo.command.json": .removeMeetingMemo("meeting-ready-1", memoId: "memo-1a2b3c4d", id: "meeting-cmd-memo-remove-001"),
+            "set-meeting-memo.command.json": .setMeetingMemo(
+                "meeting-ready-1", text: "# 가격 논의\n- 02:05 마야 님이 예산 결정권자예요\n- [x] 다음 주까지 가격표 확정",
+                base: "# 가격 논의\n- 02:05 마야 님이 예산 결정권자예요", id: "meeting-cmd-memo-set-001"
+            ),
             "finish-meeting-transcript-with-apple.command.json": .finishMeetingTranscriptWithApple("meeting-ready-1", id: "meeting-cmd-finish-apple-001"),
             "sync-meeting-calendar.command.json": .syncMeetingCalendar(id: "meeting-cmd-sync-001"),
             "list-calendar-events.command.json": .listCalendarEvents(
@@ -289,7 +292,7 @@ struct PickyMeetingProtocolTests {
     // MARK: - Memos, text imports, and the Apple remainder
     //
     // The Host's schema (agentd/src/host/meeting-protocol.ts) gained these after the fixtures above. Until fixtures for them land in
-    // contracts/meetings (expected: add-meeting-memo.command.json, remove-meeting-memo.command.json,
+    // contracts/meetings (expected: add-meeting-memo.command.json, set-meeting-memo.command.json,
     // finish-meeting-transcript-with-apple.command.json), the wire shapes are pinned here against the zod schemas.
 
     private func wire(_ command: PickyCommandEnvelope) throws -> NSDictionary {
@@ -305,8 +308,9 @@ struct PickyMeetingProtocolTests {
         let later = try wire(.addMeetingMemo("meeting-ready-1", text: "나중에 쓴 메모", id: "meeting-cmd-memo-002"))
         #expect(later["atMs"] == nil)
 
-        let remove = try wire(.removeMeetingMemo("meeting-ready-1", memoId: "memo-7", id: "meeting-cmd-memo-003"))
-        #expect(remove["type"] as? String == "removeMeetingMemo" && remove["memoId"] as? String == "memo-7")
+        // Saving without a starting point (nothing to merge with) leaves `base` out, not null.
+        let set = try wire(.setMeetingMemo("meeting-ready-1", text: "", base: nil, id: "meeting-cmd-memo-003"))
+        #expect(set["type"] as? String == "setMeetingMemo" && set["text"] as? String == "" && set["base"] == nil)
 
         let finish = try wire(.finishMeetingTranscriptWithApple("meeting-ready-1", id: "meeting-cmd-finish-001"))
         #expect(finish["type"] as? String == "finishMeetingTranscriptWithApple" && finish["meetingId"] as? String == "meeting-ready-1")
@@ -344,21 +348,18 @@ struct PickyMeetingProtocolTests {
         #expect(detail.summary.textOnly == nil && !detail.summary.isTextOnly)
     }
 
-    @Test func memosDecodeInTheOrderTheHostSentThemAndAMissingListIsEmpty() throws {
-        let none = try decodeEvent("meeting-command-result.event.json")
-        guard case .commandResult(let plain) = none else { Issue.record("not a result"); return }
-        #expect(plain.meeting?.memos == [])
+    @Test func theMemoDecodesAsOneDocumentAndAMissingOneIsNil() throws {
+        guard case .commandResult(let result) = try decodeEvent("meeting-command-result.event.json"), let detail = result.meeting else { Issue.record("not a result"); return }
+        #expect(detail.memo == "- 02:05 마야 님이 예산 결정권자예요\n- [x] 가격표 확정")
 
-        let withMemos = try resultEvent { meeting in
-            meeting["memos"] = [
-                ["id": "memo-1", "text": "견적서 다시 보내기", "atMs": 252_000, "createdAt": "2026-11-04T02:04:12.000Z"],
-                ["id": "memo-2", "text": "끝나고 쓴 메모", "createdAt": "2026-11-04T03:00:00.000Z"],
-            ] as NSArray
-        }
-        guard case .commandResult(let result) = withMemos, let detail = result.meeting else { Issue.record("not a result"); return }
-        #expect(detail.memos.map(\.id) == ["memo-1", "memo-2"])
-        #expect(detail.memos[0].atMs == 252_000 && detail.memos[1].atMs == nil)
-        #expect(detail.memos[0].createdAt == (try date("2026-11-04T02:04:12.000Z")))
+        let none = try resultEvent { meeting in meeting.removeObject(forKey: "memo") }
+        guard case .commandResult(let plain) = none else { Issue.record("not a result"); return }
+        #expect(plain.meeting?.memo == nil)
+    }
+
+    @Test func aRefusedMemoSaveIsReadAsChangedElsewhere() {
+        let error = PickyMeetingCommandError.refused(code: "meetingMemoChanged", message: "changed")
+        #expect(error.meetingCode == .meetingMemoChanged)
     }
 
     @Test func aTranscriptionRequestCanAskForTheAppleRemainder() throws {

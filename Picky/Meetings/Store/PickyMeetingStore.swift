@@ -391,7 +391,7 @@ final class PickyMeetingStore: ObservableObject {
         try Self.requireMeeting(try await perform(.summarizeMeeting(meetingID)))
     }
 
-    /// Adds a memo. While the meeting records, the Host takes the elapsed time as `atMs` when none is given.
+    /// Adds one line to the meeting's memo. While the meeting records, the Host takes the elapsed time as `atMs` when none is given.
     @discardableResult
     func addMemo(_ meetingID: String, text: String, atMs: Int? = nil) async throws -> PickyMeetingDetail {
         try Self.requireMeeting(try await perform(.addMeetingMemo(meetingID, text: text, atMs: atMs)))
@@ -403,9 +403,10 @@ final class PickyMeetingStore: ObservableObject {
         try Self.requireMeeting(try await perform(.setMeetingContext(meetingID, text: text)))
     }
 
+    /// Saves the memo the user edited; `base` is the memo the editor started from (lines the card added since are kept).
     @discardableResult
-    func removeMemo(_ meetingID: String, memoID: String) async throws -> PickyMeetingDetail {
-        try Self.requireMeeting(try await perform(.removeMeetingMemo(meetingID, memoId: memoID)))
+    func setMemo(_ meetingID: String, text: String, base: String?) async throws -> PickyMeetingDetail {
+        try Self.requireMeeting(try await perform(.setMeetingMemo(meetingID, text: text, base: base)))
     }
 
     /// The Groq run waits for the next share: finishes it now, keeping what Groq did and doing the rest with Apple. The Host

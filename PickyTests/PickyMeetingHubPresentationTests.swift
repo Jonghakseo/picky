@@ -364,11 +364,22 @@ struct PickyMeetingHubPresentationTests {
         #expect(!PickyHubMeetingsPresentation.hasAudio(text, detail: PickyMeetingDetail(summary: text, audio: withAudio.audio)))
     }
 
-    @Test func aMemoShowsItsTimeOnlyWhenItWasWrittenDuringTheRecording() {
-        let during = PickyMeetingMemo(id: "1", text: "x", atMs: 252_000, createdAt: now)
-        let after = PickyMeetingMemo(id: "2", text: "y", createdAt: now)
-        #expect(PickyHubMeetingsPresentation.memoTime(during) == "04:12")
-        #expect(PickyHubMeetingsPresentation.memoTime(after) == nil)
+    @Test func aMemoEditedWhileTheCardAddsLinesKeepsThemAndAnyOtherChangeIsAConflict() {
+        let base = "- 00:04 엔지니어 싱크"
+        #expect(PickyHubMeetingsPresentation.documentEditState(base: base, current: base + "\n") == .unchanged)
+        #expect(PickyHubMeetingsPresentation.documentEditState(base: base, current: base + "\n- 17:03 법카 확인\n- 18:00 연차") == .appended(2))
+        #expect(PickyHubMeetingsPresentation.documentEditState(base: "", current: "- 17:03 법카 확인") == .appended(1))
+        // A longer last line is an edit of that line, not an added one; so is any change above.
+        #expect(PickyHubMeetingsPresentation.documentEditState(base: base, current: base + "!") == .changed)
+        #expect(PickyHubMeetingsPresentation.documentEditState(base: base, current: "- 엔지니어 싱크") == .changed)
+    }
+
+    @Test func theMemoClockShowsTheRecordingTimeOnlyWhileTheMeetingRecords() {
+        let started = now.addingTimeInterval(-252)
+        let recording = PickyMeetingSummary(id: "r", title: "r", source: .recorded, status: .recording, startedAt: started, createdAt: started)
+        #expect(PickyHubMeetingsPresentation.memoTimeNow(recording, now: now) == "04:12")
+        let ready = PickyMeetingSummary(id: "d", title: "d", source: .recorded, status: .ready, startedAt: started, createdAt: started)
+        #expect(PickyHubMeetingsPresentation.memoTimeNow(ready, now: now) == nil)
     }
 
     @Test func aQuestionAboutAMeetingNamesItForTheAgentAndKeepsTheConversationsLineShortAndIdFree() {

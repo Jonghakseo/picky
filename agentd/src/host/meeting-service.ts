@@ -12,7 +12,6 @@ import type {
   MeetingCandidateFinder,
   MeetingDetail,
   MeetingEvent,
-  MeetingMemo,
   MeetingSearchHit,
   MeetingSegment,
   MeetingSettings,
@@ -40,15 +39,15 @@ import {
   handoffTitle,
   HANDOFF_CONTEXT_MAX_CHARS,
   HANDOFF_CONTEXT_WINDOW_MS,
-  memoText,
   titleFromFileName,
   transcriptionVocabulary,
   transcriptText,
   type HandoffAction,
 } from "./meeting-policy.js";
 import { MeetingError } from "./meeting-error.js";
-import { longestDuration, toAction, toEvent, toMemo, toRun } from "./meeting-mappers.js";
+import { longestDuration, toAction, toEvent, toRun } from "./meeting-mappers.js";
 import { contextTerms, meetingContext } from "../domain/meeting-context.js";
+import { appendMemoLine, MEETING_MEMO_MAX_CHARS, meetingMemo, memoLine, mergeMemo } from "../domain/meeting-memo.js";
 import { MeetingPlanner, meetingSource, type CalendarListing, type CalendarSyncResult, type MeetingMailbox } from "./meeting-planning.js";
 import type { MeetingCommand } from "./meeting-protocol.js";
 import { MEETING_WORKER_COMMAND_TYPES } from "./meeting-protocol.js";
@@ -59,7 +58,6 @@ import {
   type MeetingActionRecord,
   type MeetingAudioRecord,
   type MeetingEventRecord,
-  type MeetingMemoRecord,
   type MeetingRecord,
   type MeetingStore,
   type TranscriptRunRecord,
@@ -144,8 +142,6 @@ const SETTING_KEYS: ReadonlyArray<keyof MeetingSettings> = ["transcriber", "cale
 const TEXT_TRANSCRIBER = "file";
 /** The `host_meta` key of the one-time pass that marks unclear lines in transcripts stored before the policy existed. */
 const UNCLEAR_TEXT_PASS_KEY = "meeting-unclear-text-pass-v1";
-/** A meeting keeps this many memos; more is not a note but a document. */
-const MAX_MEMOS = 500;
 
 const iso = (ms: number): string => new Date(ms).toISOString();
 
@@ -401,7 +397,7 @@ export class MeetingService {
     addMeetingMemo: (command) => ({ meeting: this.addMemo(this.resolve(command.meetingId), command) }),
     setMeetingContext: (command) => ({ meeting: this.patchedDetail(this.resolve(command.meetingId), { context: meetingContext(command.text) }) }),
     markMeetingNotesRead: (command) => ({ meeting: this.markNotesRead(this.resolve(command.meetingId)) }),
-    removeMeetingMemo: (command) => ({ meeting: this.removeMemo(this.resolve(command.meetingId), command.memoId) }),
+    setMeetingMemo: (command) => ({ meeting: this.setMemo(this.resolve(command.meetingId), command) }),
     finishMeetingTranscriptWithApple: (command) => ({ meeting: this.finishWithApple(this.resolve(command.meetingId)) }),
 
     listMeetingActions: (command) => ({ actions: this.actions(this.resolve(command.meetingId).id) }),
@@ -583,7 +579,7 @@ export class MeetingService {
       ...(notes ? { notes: { summary: notes.summary, decisions: notes.decisions, runId: notes.runId, createdAt: iso(notes.createdAt) } } : {}),
       actions: this.actions(record.id),
       runs: this.store.runsFor(record.id).map(toRun),
-      memos: this.store.memosFor(record.id).map(toMemo),
+      ...(record.memo ? { memo: record.memo } : {}),
       ...(record.context ? { context: record.context } : {}),
     };
   }
@@ -943,14 +939,13 @@ export class MeetingService {
       return;
     }
     const event = this.store.getEvent(record.id);
-    const memos = this.store.memosFor(record.id);
     const request = {
       meetingId: record.id,
       title: event?.title ?? record.title,
       attendees: (event?.attendees ?? []).map((attendee) => attendee.name),
       transcript: transcriptText(readableSegments(this.store.segments(runId))),
       keptActions: this.store.actionsFor(record.id).filter((action) => action.status !== "open").map((action) => action.title),
-      ...(memos.length > 0 ? { memos: memos.map(memoText) } : {}),
+      ...(record.memo ? { memo: record.memo } : {}),
       ...(record.context ? { context: record.context } : {}),
     };
     this.abortSummary(record.id);
@@ -1163,22 +1158,25 @@ export class MeetingService {
 
   // MARK: Memos
 
-  /** `atMs` is the elapsed recording time while the meeting records (or is paused), unless the caller names one; after the meeting there is none. */
+  /** Adds one line to the memo. `atMs` is the elapsed recording time while the meeting records (or is paused), unless the caller names one; after the meeting there is none. */
   private addMemo(record: MeetingRecord, command: Extract<MeetingCommand, { type: "addMeetingMemo" }>): MeetingDetail {
-    const text = command.text.trim();
-    if (text === "") throw new MeetingError("meetingInvalid", "A memo needs some text.");
-    if (this.store.memosFor(record.id).length >= MAX_MEMOS) throw new MeetingError("meetingInvalid", `A meeting keeps at most ${MAX_MEMOS} memos.`);
-    const now = this.now();
+    if (command.text.trim() === "") throw new MeetingError("meetingInvalid", "A memo needs some text.");
     const recording = (record.status === "recording" || record.status === "paused") && record.startedAt !== undefined;
-    const atMs = command.atMs ?? (recording ? Math.max(0, now - record.startedAt!) : undefined);
-    this.store.addMemo({ id: `memo-${randomUUID().slice(0, 8)}`, meetingId: record.id, text, createdAt: now, ...(atMs !== undefined ? { atMs } : {}) });
-    return this.patchedDetail(record, {});
+    const atMs = command.atMs ?? (recording ? Math.max(0, this.now() - record.startedAt!) : undefined);
+    return this.saveMemo(record, appendMemoLine(record.memo, memoLine(command.text, atMs)));
   }
 
-  private removeMemo(record: MeetingRecord, memoId: string): MeetingDetail {
-    if (!this.store.getMemo(record.id, memoId)) throw new MeetingError("meetingNotFound", `Memo not found: ${memoId}`);
-    this.store.removeMemo(record.id, memoId);
-    return this.patchedDetail(record, {});
+  /** Replaces the memo. With a `base` (the memo the editor opened) lines added since stay; any other change since is a conflict. */
+  private setMemo(record: MeetingRecord, command: Extract<MeetingCommand, { type: "setMeetingMemo" }>): MeetingDetail {
+    const merged = command.base === undefined ? { memo: command.text } : mergeMemo(record.memo, command.base, command.text);
+    if ("conflict" in merged) throw new MeetingError("meetingMemoChanged", "The memo changed elsewhere while it was being edited. Load it again.");
+    return this.saveMemo(record, merged.memo);
+  }
+
+  private saveMemo(record: MeetingRecord, text: string): MeetingDetail {
+    const memo = meetingMemo(text);
+    if (memo !== null && [...memo].length > MEETING_MEMO_MAX_CHARS) throw new MeetingError("meetingInvalid", `A meeting's memo keeps at most ${MEETING_MEMO_MAX_CHARS} characters.`);
+    return this.patchedDetail(record, { memo });
   }
 
   // MARK: Events, planned meetings, edits

@@ -1,5 +1,5 @@
-import type { MeetingAction, MeetingActionKind, MeetingEvent, MeetingMemo, MeetingTranscriptRun } from "../domain/meeting.js";
-import type { MeetingActionRecord, MeetingEventRecord, MeetingMemoRecord, TranscriptRunRecord } from "./meeting-store.js";
+import type { MeetingAction, MeetingActionKind, MeetingEvent, MeetingTranscriptRun } from "../domain/meeting.js";
+import type { MeetingActionRecord, MeetingEventRecord, TranscriptRunRecord } from "./meeting-store.js";
 
 const iso = (ms: number): string => new Date(ms).toISOString();
 
@@ -32,10 +32,6 @@ export function toAction(record: MeetingActionRecord): MeetingAction {
     ...(record.reason !== undefined ? { reason: record.reason } : {}),
     updatedAt: iso(record.updatedAt),
   };
-}
-
-export function toMemo(record: MeetingMemoRecord): MeetingMemo {
-  return { id: record.id, text: record.text, ...(record.atMs !== undefined ? { atMs: record.atMs } : {}), createdAt: iso(record.createdAt) };
 }
 
 export function toRun(run: TranscriptRunRecord): MeetingTranscriptRun {

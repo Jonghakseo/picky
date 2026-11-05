@@ -78,10 +78,8 @@ struct PickyMeetingHubRenderGalleryTests {
                 PickyMeetingAction(meetingId: "meeting-1", number: 2, title: "환불 정책 문서 갱신", kind: .pickle, status: .done, evidenceMs: 790_000, updatedAt: Self.start),
             ],
             runs: [PickyMeetingTranscriptRun(id: "run-1", meetingId: "meeting-1", transcriber: textOnly ? PickyMeetingTranscriber.file : PickyMeetingTranscriber.groqTurbo, state: .done, createdAt: Self.start, finishedAt: Self.start)],
-            memos: [
-                PickyMeetingMemo(id: "memo-1", text: "견적서에 부가세 표시 확인", atMs: 252_000, createdAt: Self.start),
-                PickyMeetingMemo(id: "memo-2", text: "끝나고 쓴 메모: 마야 님 일정 확인", createdAt: Self.start),
-            ])
+            memo: "- 04:12 견적서에 **부가세** 표시 확인\n- 끝나고 쓴 메모: 마야 님 일정 확인\n  - 다음 주 화요일 오후\n- [ ] 환불 정책 초안 받기\n- [x] 가격표 공유",
+            context: "## 사람\n- 마야: PM\n- **Altos**: 고객사\n\n결제 연동 B안을 정하는 자리")
     }
 
     /// A silent file as long as the meeting, so the player has the meeting's real duration.
@@ -102,7 +100,7 @@ struct PickyMeetingHubRenderGalleryTests {
         .init(
             retry: { _ in }, setActionDone: { _, _ in }, handOff: { _, _ in }, openPickle: { _ in }, canOpenPickle: { _ in false },
             loadTranscript: { _ in lines }, retranscribe: { _ in }, useTranscript: { _ in }, deleteMeeting: {}, deleteAudio: {},
-            addMemo: { _ in }, removeMemo: { _ in }, ask: { _ in true }, editEvent: {}, unlinkEvent: {})
+            ask: { _ in true }, editEvent: {}, unlinkEvent: {})
     }
 
     private func pane(
@@ -151,7 +149,7 @@ struct PickyMeetingHubRenderGalleryTests {
                 try write(pane(.transcript, spec, audioPath: audio, focus: find), name: "transcript-find-\(spec.name)", size: size, dark: false, to: output)
                 try write(pane(.transcript, spec, textOnly: true, audioPath: nil), name: "transcript-text-\(spec.name)", size: size, dark: false, to: output)
                 try write(pane(.notes, spec, audioPath: audio), name: "notes-\(spec.name)", size: size, dark: false, to: output)
-                // Scrolled content below the fold: the memos and their composer, in a pane tall enough to show them.
+                // Scrolled content below the fold: the context and the memo, in a pane tall enough to show them.
                 try write(pane(.notes, spec, audioPath: audio, height: 900), name: "notes-tall-\(spec.name)", size: CGSize(width: size.width, height: 900), dark: false, to: output)
                 try write(pane(.info, spec, audioPath: audio), name: "info-\(spec.name)", size: size, dark: false, to: output)
             }

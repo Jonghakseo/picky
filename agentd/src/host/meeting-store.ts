@@ -48,6 +48,8 @@ export interface MeetingRecord {
   liveCandidates?: LiveCandidate[];
   /** What the user told about the meeting for its transcript and notes. */
   context?: string;
+  /** What the user wrote about the meeting (Markdown). */
+  memo?: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -77,6 +79,7 @@ export type MeetingPatch = Partial<{
   briefingItemId: string | null;
   liveCandidates: LiveCandidate[];
   context: string | null;
+  memo: string | null;
   updatedAt: number;
 }>;
 
@@ -104,6 +107,7 @@ const PATCH_COLUMNS: Record<keyof MeetingPatch, { column: string; kind: "text" |
   briefingItemId: { column: "briefing_item_id", kind: "text" },
   liveCandidates: { column: "live_candidates", kind: "json" },
   context: { column: "context", kind: "text" },
+  memo: { column: "memo", kind: "text" },
   updatedAt: { column: "updated_at", kind: "number" },
 };
 
@@ -160,14 +164,6 @@ export interface MeetingActionRecord {
   pickleSessionId?: string;
   reason?: string;
   updatedAt: number;
-}
-
-export interface MeetingMemoRecord {
-  id: string;
-  meetingId: string;
-  text: string;
-  atMs?: number;
-  createdAt: number;
 }
 
 export interface ActionCounts {
@@ -247,6 +243,8 @@ function meetingFromRow(row: SqlRow): MeetingRecord {
   if (liveCandidates.length > 0) record.liveCandidates = liveCandidates;
   const context = optionalText(row, "context");
   if (context !== undefined) record.context = context;
+  const memo = optionalText(row, "memo");
+  if (memo !== undefined) record.memo = memo;
   return record;
 }
 
@@ -328,17 +326,6 @@ function actionFromRow(row: SqlRow): MeetingActionRecord {
     ...(pickleSessionId !== undefined ? { pickleSessionId } : {}),
     ...(reason !== undefined ? { reason } : {}),
     updatedAt: integer(row, "updated_at"),
-  };
-}
-
-function memoFromRow(row: SqlRow): MeetingMemoRecord {
-  const atMs = optionalInteger(row, "at_ms");
-  return {
-    id: text(row, "id"),
-    meetingId: text(row, "meeting_id"),
-    text: text(row, "text"),
-    ...(atMs !== undefined ? { atMs } : {}),
-    createdAt: integer(row, "created_at"),
   };
 }
 
@@ -661,27 +648,6 @@ export class MeetingStore {
       counts.set(id, entry);
     }
     return counts;
-  }
-
-  // MARK: Memos
-
-  /** The meeting's memos, oldest first. */
-  memosFor(meetingId: string): MeetingMemoRecord[] {
-    return (this.db.prepare("SELECT * FROM meeting_memos WHERE meeting_id = ? ORDER BY created_at, rowid").all(meetingId) as SqlRow[]).map(memoFromRow);
-  }
-
-  getMemo(meetingId: string, memoId: string): MeetingMemoRecord | undefined {
-    const row = this.db.prepare("SELECT * FROM meeting_memos WHERE meeting_id = ? AND id = ?").get(meetingId, memoId) as SqlRow | undefined;
-    return row ? memoFromRow(row) : undefined;
-  }
-
-  addMemo(memo: MeetingMemoRecord): void {
-    this.db.prepare("INSERT INTO meeting_memos (id, meeting_id, text, at_ms, created_at) VALUES (?, ?, ?, ?, ?)")
-      .run(memo.id, memo.meetingId, memo.text, memo.atMs ?? null, memo.createdAt);
-  }
-
-  removeMemo(meetingId: string, memoId: string): void {
-    this.db.prepare("DELETE FROM meeting_memos WHERE meeting_id = ? AND id = ?").run(meetingId, memoId);
   }
 
   // MARK: Settings

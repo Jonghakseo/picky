@@ -1682,6 +1682,93 @@ function checkRowHeightNoteBoundary() {
   }
 }
 
+// A dashed stroke that takes part in hit testing turns every dash into a piece
+// of the view's hit shape. In a window with a full-size content view (the Hub,
+// the report and tool-history viewers) AppKit unions those pieces into the
+// window's drag region on every scroll frame: 120 dashed outlines cost about
+// 1,100 ms a pass against 1 ms with `.allowsHitTesting(false)`, and the Hub
+// calendar's dashed chips made its week view stutter (docs/perf-profiling.md,
+// 2026-11 calendar case). Solid strokes, fills, and Canvas drawing are cheap.
+function balancedEnd(source, openIndex) {
+  const open = source[openIndex];
+  const close = open === "(" ? ")" : open === "{" ? "}" : "]";
+  let depth = 0;
+  for (let index = openIndex; index < source.length; index += 1) {
+    if (source[index] === open) depth += 1;
+    else if (source[index] === close) {
+      depth -= 1;
+      if (depth === 0) return index;
+    }
+  }
+  return -1;
+}
+
+function dashedStrokesWithHitTesting(source) {
+  const stripped = stripSwiftCommentsAndStrings(source);
+  const lines = [];
+  const call = /\.(?:stroke|strokeBorder)\s*\(/g;
+  let match;
+  while ((match = call.exec(stripped)) !== null) {
+    const open = match.index + match[0].length - 1;
+    const close = balancedEnd(stripped, open);
+    if (close < 0) continue;
+    const args = stripped.slice(open + 1, close);
+    // `dash: []` alone is solid; GraphicsContext.stroke(_:with:style:) draws inside a Canvas and has no hit shape.
+    if (!/\bdash\s*:/.test(args.replace(/\bdash\s*:\s*\[\s*\](?=\s*[,)]|\s*$)/g, ""))) continue;
+    if (/\bwith\s*:/.test(args)) continue;
+    let index = close + 1;
+    let disabled = false;
+    for (;;) {
+      while (index < stripped.length && /\s/.test(stripped[index])) index += 1;
+      const modifier = /^\.(\w+)\s*/.exec(stripped.slice(index));
+      if (!modifier) break;
+      index += modifier[0].length;
+      if (stripped[index] === "(") {
+        const end = balancedEnd(stripped, index);
+        if (end < 0) break;
+        if (modifier[1] === "allowsHitTesting" && /^\(\s*false\s*\)$/.test(stripped.slice(index, end + 1))) disabled = true;
+        index = end + 1;
+      }
+      while (index < stripped.length && /[ \t]/.test(stripped[index])) index += 1;
+      if (stripped[index] === "{") {
+        const end = balancedEnd(stripped, index);
+        if (end < 0) break;
+        index = end + 1;
+      }
+    }
+    if (!disabled) lines.push(stripped.slice(0, match.index).split("\n").length);
+  }
+  return lines;
+}
+
+function checkDashedStrokeHitTesting() {
+  for (const file of walk("Picky", (candidate) => candidate.endsWith(".swift"))) {
+    for (const line of dashedStrokesWithHitTesting(fs.readFileSync(file, "utf8"))) {
+      addError(
+        `${rel(file)}:${line}: a dashed stroke must end its modifier chain with .allowsHitTesting(false); every dash ` +
+          `otherwise joins the hit shape and the window's drag region, which stalls scrolling (docs/perf-profiling.md).`,
+      );
+    }
+  }
+  const blocked = [
+    "shape.stroke(color, style: StrokeStyle(lineWidth: 1, dash: [2, 1.5]))",
+    ".overlay { RoundedRectangle(cornerRadius: 4).stroke(c, style: StrokeStyle(lineWidth: 1, dash: on ? [3, 2] : [])) }.onHover { _ in }",
+    ".strokeBorder(c, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))\n    .padding(2)\n    .onHover { _ in }",
+    "Circle().strokeBorder(c, style: StrokeStyle(lineWidth: 1, dash: pattern))",
+  ];
+  const allowed = [
+    "shape.stroke(color, style: StrokeStyle(lineWidth: 1, dash: [2, 1.5])).allowsHitTesting(false)",
+    ".strokeBorder(c, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))\n    .background(Color.clear)\n    .overlay { Text(\"x\") }\n    .padding(4)\n    .allowsHitTesting(false)",
+    "shape.stroke(color, style: StrokeStyle(lineWidth: 1, dash: []))",
+    "shape.stroke(color, style: StrokeStyle(lineWidth: 2, lineCap: .round))",
+    "context.stroke(circle, with: .color(c), style: StrokeStyle(lineWidth: 1.5, dash: [2, 1.6]))",
+    "// shape.stroke(c, style: StrokeStyle(dash: [2, 2]))",
+  ];
+  if (blocked.some((sample) => dashedStrokesWithHitTesting(sample).length === 0) || allowed.some((sample) => dashedStrokesWithHitTesting(sample).length > 0)) {
+    addError("dashed stroke hit-testing self-test failed.");
+  }
+}
+
 // Vision OCR reads the same offscreen render differently from run to run
 // ("Read this first" became "Read this tirst" and blocked a release in
 // 2026-10), so a test that asserts on recognized text is not deterministic.
@@ -1810,6 +1897,11 @@ function main() {
     finish();
     return;
   }
+  if (process.argv.includes("--self-test=dashed-stroke")) {
+    checkDashedStrokeHitTesting();
+    finish();
+    return;
+  }
   if (process.argv.includes("--self-test=cursor-rect")) {
     checkCursorRectBoundary();
     finish();
@@ -1874,6 +1966,7 @@ function main() {
     checkAppRunsNoGit();
     checkCursorRectBoundary();
     checkRowHeightNoteBoundary();
+    checkDashedStrokeHitTesting();
     checkTestTextRecognitionBoundary();
     checkGlobalPointerMonitorBoundary();
     checkFileSizeRatchet();

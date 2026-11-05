@@ -150,9 +150,8 @@ private struct PickyHubCalendarItemButtonStyle: ButtonStyle {
                 RoundedRectangle(cornerRadius: DS.CornerRadius.compact)
                     .stroke(PickyHubTheme.Colors.border, lineWidth: 1)
             }
-            // An explicit shape keeps scrolling cheap. Without one a button's hit area is the outline of its text and
-            // symbols, and the Hub window (full-size content) unions every one of those outlines into its drag region on
-            // each scroll frame: with a real week of jobs and meetings that took 15 ms a frame, against under 1 ms now.
+            // One hit shape for the chip. The Hub window (full-size content) adds every hit shape to its drag region on
+            // each scroll frame, and a single rounded rectangle is the cheapest (docs/perf-profiling.md, 2026-11).
             .contentShape(RoundedRectangle(cornerRadius: DS.CornerRadius.compact))
             .onHover { isHovering = $0 }
     }

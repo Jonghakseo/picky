@@ -412,6 +412,7 @@ private struct PickyHubConnectorExampleRowLabel: View {
                     isHighlighted ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.borderSoft,
                     style: StrokeStyle(lineWidth: 1, dash: isPressable ? [] : [3, 3])
                 )
+                .allowsHitTesting(false)
         )
         .contentShape(Rectangle())
     }
@@ -481,6 +482,7 @@ struct PickyHubUnlistedServiceCard: View {
         .overlay(
             RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous)
                 .stroke(PickyHubTheme.Colors.border, style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                .allowsHitTesting(false)
         )
         .accessibilityElement(children: .contain)
     }

@@ -1143,6 +1143,7 @@ struct PickyHeaderContextUsageBar: View {
             .overlay(
                 Capsule()
                     .stroke(display.barColor.opacity(display.isKnown ? 0.42 : 0.28), style: StrokeStyle(lineWidth: 0.6, dash: display.isKnown ? [] : [2, 2]))
+                    .allowsHitTesting(false)
             )
         }
     }

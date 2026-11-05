@@ -885,8 +885,9 @@ private struct PickyCronCalendarEventButtonStyle: ButtonStyle {
             .overlay {
                 RoundedRectangle(cornerRadius: DS.CornerRadius.compact)
                     .stroke(PickyHubTheme.Colors.border, style: StrokeStyle(lineWidth: 1, dash: isProjected ? [3, 2] : []))
+                    .allowsHitTesting(false)
             }
-            // See PickyHubCalendarItemButtonStyle: one shape, not the outline of every glyph, for the window's drag region.
+            // One hit shape for the chip. The dashed border of a projected run is kept out of hit testing above.
             .contentShape(RoundedRectangle(cornerRadius: DS.CornerRadius.compact))
             .onHover { isHovering = $0 }
     }

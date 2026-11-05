@@ -512,7 +512,7 @@ step (p95 7.3-8.9 to 3.0 ms), and the page scroll from 1.8 ms to 1.3 ms
 (p50 1.3 to 0.87 ms), close to the page with the table replaced by a blank
 block of the same height.
 
-## Case study: 2026-11 Hub calendar week scroll and button hit shapes
+## Case study: 2026-11 Hub calendar week scroll and dashed hit shapes
 
 Scrolling the calendar's week timeline stuttered. A first probe in a plain
 `[.titled]` unshown window blamed row mounting in the `LazyVStack`, and
@@ -527,13 +527,22 @@ that pass, so the first probe could not see it.
 With the user's real data (48 cron jobs, 42 runs, 12 events, 3 meetings) and
 the pass timed by calling `_resetDragMargins` once per scroll step in a
 Hub-style probe window (diagnostic only): lazy rows took 15 ms a step, eager
-rows about 355 ms. Tooltips and hover state changed nothing. The chip buttons
-had no `contentShape`, so each hit area was the outline of its text and
-symbols. One explicit `RoundedRectangle` per chip brought the pass under
-1 ms with the lazy stack kept (`fba683bf1`).
+rows about 355 ms. Tooltips and hover state changed nothing. One explicit
+`RoundedRectangle` content shape per chip brought the pass under 1 ms with
+the lazy stack kept (`fba683bf1`).
 
-- Give a Hub button that repeats in a scrolling list an explicit
-  `contentShape`, unless its label is already a single shape.
+A follow-up measured 120 copies of single components in the same kind of
+window. Text, text and icon buttons, `PickyHubButton`, toggles, menus, links,
+fills, solid strokes, and a chart line all cost 0.1 to 3 ms a pass. A dashed
+`.stroke` or `.strokeBorder` cost about 1,100 ms, whether or not it was inside
+a button: every dash becomes a piece of the hit shape. The calendar chips'
+projected runs used a dashed border, which is what the content shape had
+covered. `.allowsHitTesting(false)` on the dashed stroke brought the same 120
+copies to 1.2 ms.
+
+- `checkDashedStrokeHitTesting` in `scripts/check-architecture-rules.js`
+  requires `.allowsHitTesting(false)` in the modifier chain of every dashed
+  stroke; Canvas drawing (`context.stroke(_:with:style:)`) is exempt.
 - A Hub scroll probe must use the Hub's window style
   (`.fullSizeContentView`, transparent titlebar), and a fix is confirmed
   with a live sample of the running app, not the probe alone.

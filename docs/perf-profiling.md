@@ -512,6 +512,34 @@ step (p95 7.3-8.9 to 3.0 ms), and the page scroll from 1.8 ms to 1.3 ms
 (p50 1.3 to 0.87 ms), close to the page with the table replaced by a blank
 block of the same height.
 
+## Case study: 2026-11 Hub calendar week scroll and button hit shapes
+
+Scrolling the calendar's week timeline stuttered. A first probe in a plain
+`[.titled]` unshown window blamed row mounting in the `LazyVStack`, and
+`caebb69a3` built all 24 rows up front. In the running Hub, scrolling then
+almost stopped: a live `sample` put about 72% of main-thread samples under
+`NSWindow _resetDragMargins`, unioning hit shapes with `CGRegion`
+(`shape_union`, `memmove`). The Hub window uses `.fullSizeContentView`, and
+SwiftUI adds the hit shape of every button in the hosting view to the
+window's drag region on each scroll frame. A plain titled window never runs
+that pass, so the first probe could not see it.
+
+With the user's real data (48 cron jobs, 42 runs, 12 events, 3 meetings) and
+the pass timed by calling `_resetDragMargins` once per scroll step in a
+Hub-style probe window (diagnostic only): lazy rows took 15 ms a step, eager
+rows about 355 ms. Tooltips and hover state changed nothing. The chip buttons
+had no `contentShape`, so each hit area was the outline of its text and
+symbols. One explicit `RoundedRectangle` per chip brought the pass under
+1 ms with the lazy stack kept (`fba683bf1`).
+
+- Give a Hub button that repeats in a scrolling list an explicit
+  `contentShape`, unless its label is already a single shape.
+- A Hub scroll probe must use the Hub's window style
+  (`.fullSizeContentView`, transparent titlebar), and a fix is confirmed
+  with a live sample of the running app, not the probe alone.
+- Mounting every row of a list multiplies this pass; prefer lazy stacks for
+  lists of buttons.
+
 ## Case study: 2026-10 Hub settings entry
 
 A Time Profiler attach to a running dev-signed build (2026-10-28, macOS

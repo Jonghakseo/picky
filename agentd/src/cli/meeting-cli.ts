@@ -498,19 +498,13 @@ function meetingRef(result: MeetingCommandResult, fallbackId?: string): string {
 }
 
 /** The values of one answer, without the envelope fields, for `--json`. */
+/**
+ * Every answer field without the event envelope. A list of fields to keep let `calendarEvents` fall out of
+ * `meeting-calendar --json` when it was added, so only the envelope is named here.
+ */
 export function meetingResultPayload(result: MeetingCommandResult): Record<string, unknown> {
-  const { meeting, meetings, segments, hits, actions, settings, pickles, duplicate, calendar } = result;
-  return {
-    ...(meeting !== undefined ? { meeting } : {}),
-    ...(meetings !== undefined ? { meetings } : {}),
-    ...(segments !== undefined ? { segments } : {}),
-    ...(hits !== undefined ? { hits } : {}),
-    ...(actions !== undefined ? { actions } : {}),
-    ...(settings !== undefined ? { settings } : {}),
-    ...(pickles !== undefined ? { pickles } : {}),
-    ...(duplicate !== undefined ? { duplicate } : {}),
-    ...(calendar !== undefined ? { calendar } : {}),
-  };
+  const { id: _id, protocolVersion: _version, timestamp: _timestamp, type: _type, commandId: _commandId, ...payload } = result;
+  return Object.fromEntries(Object.entries(payload).filter(([, value]) => value !== undefined));
 }
 
 function matchMeetingCommandResult(event: unknown, commandId: string): MeetingCommandResult | null {

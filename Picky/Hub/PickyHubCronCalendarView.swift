@@ -871,7 +871,8 @@ private struct PickyCalendarPanelKeys: NSViewRepresentable {
         }
 
         private func start() {
-            guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects, monitor == nil else { return }
+            guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
+            guard monitor == nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 guard let self, let window = self.window, event.window === window, window.isKeyWindow,
                       !(window.firstResponder is NSText), !self.isSuspended(),

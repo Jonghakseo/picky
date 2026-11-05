@@ -1223,7 +1223,7 @@ struct PickyHUDDockRailView: View {
             )
         }
         .background {
-            if isVisible { PickyHUDVisibleChromeFrameReporter() }
+            if isVisible { PickyHUDVisibleChromeFrameReporter(isTransient: true) }
         }
         .allowsHitTesting(isVisible)
         .offset(PickyHUDDockResizeTabPlacement.offset(for: dockSide, metrics: metrics))

@@ -33,6 +33,8 @@ final class PickyHUDPanel: PickySecureSurfacePanel {
             if visibleChromeFrames != oldValue { NotificationCenter.default.post(name: Self.chromeDidChange, object: self) }
         }
     }
+    /// `visibleChromeFrames` without hover-only chrome (the resize tab): what a surface beside the dock attaches to.
+    private(set) var anchorChromeFrames: [CGRect] = []
     /// Posted when the dock's visible chrome changed, so a surface attached to it (the meeting card) can follow.
     static let chromeDidChange = Notification.Name("PickyHUDPanel.chromeDidChange")
     /// Standalone surfaces (the archive undo toast) are opaque chrome edge to
@@ -56,12 +58,15 @@ final class PickyHUDPanel: PickySecureSurfacePanel {
     }
 
     func minimizeDockInput() {
+        anchorChromeFrames = []
         visibleChromeFrames = []
         isDockMinimized = true
     }
 
-    func updateDockInput(isMinimized: Bool, visibleChromeFrames: [CGRect]) {
+    func updateDockInput(isMinimized: Bool, visibleChromeFrames: [CGRect], anchorChromeFrames: [CGRect]? = nil) {
         isDockMinimized = isMinimized
+        // Before the visible frames, whose change tells attached surfaces to re-anchor.
+        self.anchorChromeFrames = anchorChromeFrames ?? visibleChromeFrames
         self.visibleChromeFrames = visibleChromeFrames
     }
 

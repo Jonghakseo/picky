@@ -186,6 +186,12 @@ extension CGSize {
 struct PickyHUDVisibleChromeReport: Equatable {
     var generation: UInt64 = 0
     var frames: [CGRect] = []
+    /// Frames of chrome that appears only while the pointer is near, like the dock's resize tab. They are in `frames`
+    /// too, so they take clicks, but nothing anchors to them: a panel beside the dock would shift as they come and go.
+    var transientFrames: [CGRect] = []
+
+    /// `frames` without the transient ones: the stable outline other panels attach to.
+    var anchorFrames: [CGRect] { frames.filter { !transientFrames.contains($0) } }
 }
 
 struct PickyHUDVisibleChromeFramePreferenceKey: PreferenceKey {
@@ -195,6 +201,7 @@ struct PickyHUDVisibleChromeFramePreferenceKey: PreferenceKey {
         // Children contribute geometry; preserve the HUD root's stamp through wrappers.
         let next = nextValue()
         value.frames.append(contentsOf: next.frames)
+        value.transientFrames.append(contentsOf: next.transientFrames)
         value.generation = max(value.generation, next.generation)
     }
 }
@@ -202,13 +209,15 @@ struct PickyHUDVisibleChromeFramePreferenceKey: PreferenceKey {
 /// Reports the frame of the chrome component it backs, measured in the HUD
 /// root's named coordinate space, for ink pass-through hit testing.
 struct PickyHUDVisibleChromeFrameReporter: View {
+    /// See `PickyHUDVisibleChromeReport.transientFrames`.
+    var isTransient = false
+
     var body: some View {
         GeometryReader { proxy in
+            let frame = proxy.frame(in: .named(PickyHUDVisibleChromeCoordinateSpaceName))
             Color.clear.preference(
                 key: PickyHUDVisibleChromeFramePreferenceKey.self,
-                value: PickyHUDVisibleChromeReport(
-                    frames: [proxy.frame(in: .named(PickyHUDVisibleChromeCoordinateSpaceName))]
-                )
+                value: PickyHUDVisibleChromeReport(frames: [frame], transientFrames: isTransient ? [frame] : [])
             )
         }
     }

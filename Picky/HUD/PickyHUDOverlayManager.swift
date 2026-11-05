@@ -804,7 +804,7 @@ final class PickyHUDOverlayManager {
     private func handleVisibleChromeFramesChange(displayID: CGDirectDisplayID, report: PickyHUDVisibleChromeReport) {
         guard var entry = panelsByDisplayID[displayID],
               report.generation == entry.placement.dockInputGeneration else { return }
-        entry.panel.updateDockInput(isMinimized: entry.placement.isMinimized, visibleChromeFrames: report.frames)
+        entry.panel.updateDockInput(isMinimized: entry.placement.isMinimized, visibleChromeFrames: report.frames, anchorChromeFrames: report.anchorFrames)
         entry.visibleChromeFrames = report.frames
         panelsByDisplayID[displayID] = entry
     }

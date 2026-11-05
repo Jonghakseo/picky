@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { CommandBaseSchema, EventBaseSchema, isoTimestamp, PickyCliCallerContextSchema } from "../protocol-base.js";
 import {
+  CalendarEventSchema,
   MeetingActionKindSchema,
   MeetingActionSchema,
   MeetingAttendeeSchema,
@@ -159,6 +160,11 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
   // Step 2: planned meetings from the calendar, briefings, auto-record.
   /** Read the calendar now instead of waiting for the next sync. */
   CommandBaseSchema.extend({ type: z.literal("syncMeetingCalendar") }),
+  /**
+   * The connected Google calendar's events between two times (at most 62 days), for the Hub calendar: every event, meeting or not, without
+   * cancelled or declined ones. Nothing is stored; planned meetings stay what `syncMeetingCalendar` makes.
+   */
+  CommandBaseSchema.extend({ type: z.literal("listCalendarEvents"), from: isoTimestamp, to: isoTimestamp }),
   /** Write (or rewrite) the briefing of a planned meeting. Without `deliverAt` it arrives `briefingLeadMinutes` before the start. */
   CommandBaseSchema.extend({ type: z.literal("writeMeetingBriefing"), meetingId: MeetingIdSchema, deliverAt: isoTimestamp.optional() }),
   /** Record a planned meeting on its own when it starts. Refused for remote callers like `startMeetingRecording`. */
@@ -235,6 +241,11 @@ export const MeetingCommandResultEventSchema = EventBaseSchema.extend({
     created: z.number().int().nonnegative(),
     updated: z.number().int().nonnegative(),
     cancelled: z.number().int().nonnegative(),
+  }).optional(),
+  /** `listCalendarEvents`: `notConnected` when no Google calendar is connected (`events` is then empty). */
+  calendarEvents: z.object({
+    state: z.enum(["listed", "notConnected"]),
+    events: z.array(CalendarEventSchema),
   }).optional(),
 });
 

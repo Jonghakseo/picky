@@ -1,0 +1,7 @@
+{
+  "id": "meeting-cmd-calendar-events-001",
+  "protocolVersion": "2026-08-25",
+  "type": "listCalendarEvents",
+  "from": "2026-11-01T15:00:00.000Z",
+  "to": "2026-11-08T15:00:00.000Z"
+}

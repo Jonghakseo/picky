@@ -4,6 +4,7 @@ import {
   buildMeetingActionAddCommand,
   buildMeetingAutoRecordCommand,
   buildMeetingBriefCommand,
+  buildMeetingCalendarCommand,
   buildMeetingDeleteCommand,
   buildMeetingEditCommand,
   buildMeetingHandoffCommand,
@@ -14,6 +15,7 @@ import {
   buildMeetingRecordStartCommand,
   buildMeetingSettingsCommand,
   buildMeetingTranscriptCommand,
+  describeCalendarEvents,
   describeMeeting,
   MeetingCliInputError,
   parseBriefLead,
@@ -402,5 +404,29 @@ describe("meeting planning commands", () => {
       expect(await run(["meeting-brief", "m_9"], { meeting: { ...planned, audio: [], folder: "/f", actions: [], runs: [], memos: [] } })).toBe("Briefing written (m_9, mailbox item inbox-1)\n");
       expect(await run(["meeting-auto-record", "m_9", "on"], { meeting: { ...planned, audio: [], folder: "/f", actions: [], runs: [], memos: [] } })).toBe("Will record on its own when it starts (m_9)\n");
     });
+  });
+});
+
+describe("meeting-calendar", () => {
+  it("reads a week from the start of today by default, takes days or times, and refuses a range the Host would", () => {
+    expect(buildMeetingCalendarCommand({}, NOW)).toEqual({
+      type: "listCalendarEvents", from: new Date(2026, 10, 4).toISOString(), to: new Date(2026, 10, 11).toISOString(),
+    });
+    const frame = buildMeetingCalendarCommand({ from: "2026-11-01", to: "2026-11-05 18:00" }, NOW);
+    expect(frame).toEqual({ type: "listCalendarEvents", from: new Date(2026, 10, 1).toISOString(), to: new Date(2026, 10, 5, 18, 0).toISOString() });
+    expect(MeetingCommandSchema.safeParse({ id: "c1", protocolVersion: PROTOCOL_VERSION, ...frame }).success).toBe(true);
+    expect(() => buildMeetingCalendarCommand({ from: "2026-11-05", to: "2026-11-01" }, NOW)).toThrow(MeetingCliInputError);
+    expect(() => buildMeetingCalendarCommand({ from: "2026-01-01", to: "2026-11-01" }, NOW)).toThrow(/62 days/);
+    expect(() => buildMeetingCalendarCommand({ from: "2026-02-30" }, NOW)).toThrow(/no such day/);
+  });
+
+  it("prints one line per event and says when no calendar is connected", () => {
+    expect(describeCalendarEvents({ state: "notConnected", events: [] })).toMatch(/No Google calendar/);
+    const text = describeCalendarEvents({ state: "listed", events: [
+      { ref: "google:a", title: "치과", start: local(9, 0), allDay: false, status: "confirmed", attendees: [] },
+      { ref: "google:b", title: "디자인 리뷰", start: local(13, 0), allDay: false, status: "confirmed",
+        attendees: [{ name: "나", self: true }, { name: "마야" }] },
+    ] });
+    expect(text.split("\n")).toEqual(["google:a  2026-11-04 09:00  치과", "google:b  2026-11-04 13:00  디자인 리뷰  with 마야"]);
   });
 });

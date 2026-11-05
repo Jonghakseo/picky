@@ -347,6 +347,61 @@ describe("calendar sync", () => {
   });
 });
 
+describe("calendar listing", () => {
+  const list = async (from: string, to: string) => (await call("listCalendarEvents", { from, to })).calendarEvents!;
+  const rangeCalls = (from: string) => calendar.calls.filter((input) => input.from === from).length;
+
+  it("lists every event in the range, meeting or not, without cancelled or declined ones, and plans nothing", async () => {
+    calendar.events = [
+      event("with-guest"),
+      event("alone", { attendees: [{ name: "나", self: true }] }),
+      event("all-day", { allDay: true, attendees: [] }),
+      event("cancelled", { status: "cancelled" }),
+      event("declined", { attendees: [{ name: "나", self: true, response: "declined" }, { name: "김지원" }] }),
+    ];
+
+    const listing = await list(at(-24 * HOUR), at(6 * 24 * HOUR));
+
+    expect(listing.state).toBe("listed");
+    expect(listing.events.map((item) => item.ref)).toEqual(["google:with-guest", "google:alone", "google:all-day"]);
+    expect(calendar.calls).toContainEqual({ from: at(-24 * HOUR), to: at(6 * 24 * HOUR) });
+    // Listing is for showing: only the sync makes planned meetings.
+    expect((await call("listMeetings", { upcoming: true })).meetings!.filter((meeting) => meeting.event?.ref === "google:alone")).toEqual([]);
+  });
+
+  it("answers the same range from memory for a minute, then reads it again", async () => {
+    calendar.events = [event("a")];
+    const from = at(-48 * HOUR);
+    await list(from, at(24 * HOUR));
+    calendar.events = [event("a"), event("b")];
+    expect((await list(from, at(24 * HOUR))).events).toHaveLength(1);
+    expect(rangeCalls(from)).toBe(1);
+
+    nowMs += 61_000;
+    expect((await list(from, at(24 * HOUR))).events).toHaveLength(2);
+    expect(rangeCalls(from)).toBe(2);
+  });
+
+  it("says when no calendar is connected, fails when it cannot be read, and refuses a bad range", async () => {
+    calendar.connected = false;
+    expect(await list(at(-72 * HOUR), at(0))).toEqual({ state: "notConnected", events: [] });
+
+    calendar.connected = true;
+    calendar.failWith = "The primary is not reachable.";
+    expect(await code(call("listCalendarEvents", { from: at(-96 * HOUR), to: at(0) }))).toBe("meetingWriteFailed");
+    // A failure is not remembered.
+    calendar.failWith = undefined;
+    expect((await list(at(-96 * HOUR), at(0))).state).toBe("listed");
+
+    expect(await code(call("listCalendarEvents", { from: at(0), to: at(0) }))).toBe("meetingInvalid");
+    expect(await code(call("listCalendarEvents", { from: at(0), to: at(63 * 24 * HOUR) }))).toBe("meetingInvalid");
+
+    service.stop();
+    service = build({ withCalendar: false });
+    expect(await list(at(0), at(HOUR))).toEqual({ state: "notConnected", events: [] });
+  });
+});
+
 describe("briefings", () => {
   /** A meeting that started and ended earlier, with notes and one action left open. */
   function pastMeeting(id: string, title: string, attendees: Array<{ name: string; email?: string }>): void {

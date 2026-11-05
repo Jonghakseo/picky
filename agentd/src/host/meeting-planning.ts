@@ -32,6 +32,21 @@ export interface MeetingMailbox {
   remove(id: string): Promise<void>;
 }
 
+/**
+ * The calendar's events in a range as the Hub calendar shows them: every event, meeting or not (a title or a guest list does not say which
+ * is a meeting), without cancelled or declined ones. `notConnected`: no Google calendar is connected, so there is nothing to show.
+ */
+export interface CalendarListing {
+  state: "listed" | "notConnected";
+  events: CalendarEvent[];
+}
+
+/** The longest range one listing reads: a month view spans six weeks. */
+export const CALENDAR_LISTING_MAX_MS = 62 * 24 * 60 * 60_000;
+/** A listing is read again after this long; the Hub asks every 30 seconds while it shows the calendar. */
+const CALENDAR_LISTING_FRESH_MS = 60_000;
+const CALENDAR_LISTING_CACHE = 8;
+
 /** What a sync did, as the command answers it. `unavailable`: the calendar could not be read this time. */
 export interface CalendarSyncResult {
   state: "synced" | "off" | "notConnected" | "unavailable";
@@ -98,6 +113,7 @@ export class MeetingPlanner {
   private nextSyncAt = 0;
   private maintaining = false;
   private syncing: Promise<CalendarSyncResult> | undefined;
+  private readonly listings = new Map<string, { at: number; value: Promise<CalendarListing> }>();
   private readonly briefings = new Map<string, AbortController>();
   private readonly briefingRetryAt = new Map<string, number>();
   /** Planned meetings whose automatic recording was left to the user because another meeting, started by hand, was recording. */
@@ -176,6 +192,38 @@ export class MeetingPlanner {
   /** Reads the calendar at the next clock check, for a setting that was just turned on. */
   syncSoon(): void {
     this.nextSyncAt = this.now();
+  }
+
+  // MARK: Calendar listing
+
+  /**
+   * `listCalendarEvents`: the calendar's events between two times, read from the primary outside the line of changes. Nothing is stored;
+   * the same range is answered from memory for a minute. Rejects when the calendar could not be read.
+   */
+  async listEvents(range: { from: string; to: string }): Promise<CalendarListing> {
+    const from = Date.parse(range.from);
+    const to = Date.parse(range.to);
+    if (!(to > from)) throw new MeetingError("meetingInvalid", "The range must end after it starts.");
+    if (to - from > CALENDAR_LISTING_MAX_MS) throw new MeetingError("meetingInvalid", "The range can span at most 62 days.");
+    const calendar = this.options.calendar;
+    if (!calendar) return { state: "notConnected", events: [] };
+    const key = `${iso(from)}/${iso(to)}`;
+    const now = this.now();
+    const cached = this.listings.get(key);
+    if (cached && now - cached.at < CALENDAR_LISTING_FRESH_MS) return cached.value;
+    const value = calendar.listEvents({ from: iso(from), to: iso(to) }).then(
+      (listed): CalendarListing => listed.connected
+        ? { state: "listed", events: listed.events.filter((event) => event.status !== "cancelled" && !isDeclinedEvent(event)) }
+        : { state: "notConnected", events: [] },
+      (error: unknown) => {
+        this.listings.delete(key);
+        throw new MeetingError("meetingWriteFailed", `The calendar could not be read: ${errorText(error)}`);
+      },
+    );
+    this.listings.delete(key);
+    this.listings.set(key, { at: now, value });
+    while (this.listings.size > CALENDAR_LISTING_CACHE) this.listings.delete(this.listings.keys().next().value as string);
+    return value;
   }
 
   // MARK: Calendar sync

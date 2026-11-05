@@ -827,6 +827,44 @@ export function describeSettings(settings: MeetingSettings | undefined): string 
   ].join("\n");
 }
 
+const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** `YYYY-MM-DD` is the start of that day here; anything else is a meeting time. */
+function parseCalendarBound(value: string, now: Date, flag: string): Date {
+  const match = DATE_ONLY.exec(value.trim());
+  if (!match) return parseMeetingTime(value, now, flag);
+  const day = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  if (day.getFullYear() !== Number(match[1]) || day.getMonth() !== Number(match[2]) - 1 || day.getDate() !== Number(match[3])) {
+    throw new MeetingCliInputError(`${flag}: no such day "${value}"`);
+  }
+  return day;
+}
+
+/** `meeting-calendar`: from the start of today for a week unless `--from`/`--to` say otherwise; `--to` alone counts back a week. */
+export function buildMeetingCalendarCommand(options: { from?: string; to?: string }, now: Date): MeetingFrame {
+  const week = 7 * 24 * 60 * 60_000;
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const from = options.from !== undefined ? parseCalendarBound(options.from, now, "--from")
+    : options.to !== undefined ? new Date(parseCalendarBound(options.to, now, "--to").getTime() - week) : today;
+  const to = options.to !== undefined ? parseCalendarBound(options.to, now, "--to") : new Date(from.getTime() + week);
+  if (to <= from) throw new MeetingCliInputError("--to must be after --from");
+  if (to.getTime() - from.getTime() > 62 * 24 * 60 * 60_000) throw new MeetingCliInputError("The range can span at most 62 days");
+  return { type: "listCalendarEvents", from: from.toISOString(), to: to.toISOString() };
+}
+
+/** One line per event: its time, title, and who is coming. */
+export function describeCalendarEvents(listing: MeetingCommandResult["calendarEvents"]): string {
+  if (!listing || listing.state === "notConnected") return "No Google calendar is connected (connect it in Hub > Integrations)";
+  if (listing.events.length === 0) return "No events in this range";
+  return listing.events.map((event) => {
+    const start = new Date(event.start);
+    const day = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, "0")}-${String(start.getDate()).padStart(2, "0")}`;
+    const when = event.allDay ? `${day} (all day)` : formatAlarmTime(event.start, new Date(0));
+    const guests = event.attendees.filter((attendee) => attendee.self !== true).map((attendee) => attendee.name);
+    return [event.ref, when, event.title || "(no title)", ...(guests.length > 0 ? [`with ${guests.slice(0, 5).join(", ")}${guests.length > 5 ? ` +${guests.length - 5}` : ""}`] : [])].join("  ");
+  }).join("\n");
+}
+
 /** What `meeting-sync` printed for one calendar sync. */
 function describeCalendarSync(calendar: MeetingCommandResult["calendar"]): string {
   if (!calendar) return "Calendar synced";
@@ -836,6 +874,16 @@ function describeCalendarSync(calendar: MeetingCommandResult["calendar"]): strin
 }
 
 function registerPlanningCommands({ program, exec, caller }: MeetingCliKit): void {
+  program
+    .command("meeting-calendar")
+    .description("List the events of the connected Google Calendar, meetings or not, as the Hub calendar shows them (without cancelled or declined ones). Nothing is saved; use meeting-plan to make one a planned meeting.")
+    .option("--from <time>", `Start of the range (default: today): YYYY-MM-DD or ${EVENT_TIME_HELP}`)
+    .option("--to <time>", "End of the range (default: a week after --from; at most 62 days)")
+    .option("--json", "Emit { schemaVersion: 1, calendarEvents } to stdout")
+    .action(async (options: { from?: string; to?: string; json?: boolean }) => {
+      await exec(options.json, () => buildMeetingCalendarCommand(options, new Date()), (result) => describeCalendarEvents(result.calendarEvents));
+    });
+
   program
     .command("meeting-sync")
     .description("Read the connected Google Calendar now (the next day and a half) and plan, update, or cancel the upcoming meetings to match. The Host also does this every 15 minutes. With no calendar connected nothing changes.")

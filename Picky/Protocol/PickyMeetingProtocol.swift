@@ -212,8 +212,8 @@ nonisolated struct PickyMeetingSummary: Codable, Equatable, Identifiable, Sendab
     /// Imported as a text transcript: there is no audio, so there is nothing to play or transcribe again.
     let textOnly: Bool?
     let actionCounts: PickyMeetingActionCounts
-    /// The summary post in the mailbox, once posted.
-    let notesItemId: String?
+    /// Notes were written and the user has not opened them in the app yet. Absent from older Hosts.
+    let notesUnread: Bool?
     /// A planned meeting records on its own when it starts (the briefing's "시작하면 바로 기록하기"). Absent from older Hosts.
     let autoRecord: Bool?
     /// The briefing post (scheduled or arrived) for a planned meeting.
@@ -240,7 +240,7 @@ nonisolated struct PickyMeetingSummary: Codable, Equatable, Identifiable, Sendab
         transcriber: String? = nil,
         textOnly: Bool? = nil,
         actionCounts: PickyMeetingActionCounts = PickyMeetingActionCounts(),
-        notesItemId: String? = nil,
+        notesUnread: Bool? = nil,
         autoRecord: Bool? = nil,
         briefingItemId: String? = nil,
         liveCandidates: [PickyMeetingLiveCandidate]? = nil,
@@ -263,7 +263,7 @@ nonisolated struct PickyMeetingSummary: Codable, Equatable, Identifiable, Sendab
         self.transcriber = transcriber
         self.textOnly = textOnly
         self.actionCounts = actionCounts
-        self.notesItemId = notesItemId
+        self.notesUnread = notesUnread
         self.autoRecord = autoRecord
         self.briefingItemId = briefingItemId
         self.liveCandidates = liveCandidates
@@ -276,6 +276,9 @@ nonisolated struct PickyMeetingSummary: Codable, Equatable, Identifiable, Sendab
     var isTextOnly: Bool { textOnly == true }
 
     var recordsAutomatically: Bool { autoRecord == true }
+
+    /// Finished notes the user has not opened: the Hub marks the meeting and the menu bar counts it with new mail.
+    var hasUnreadNotes: Bool { status == .ready && notesUnread == true }
 }
 
 /// A promise the live transcript suggests, `atMs` into the recording. The Host keeps at most 20 and clears them once the notes exist.
@@ -879,6 +882,11 @@ extension PickyCommandEnvelope {
 
     static func summarizeMeeting(_ meetingId: String, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
         meetingCommand(.summarizeMeeting, meetingId: meetingId, id: id)
+    }
+
+    /// The user opened the finished notes (the card or the Hub's meeting page).
+    static func markMeetingNotesRead(_ meetingId: String, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        meetingCommand(.markMeetingNotesRead, meetingId: meetingId, id: id)
     }
 
     /// A memo on the meeting. While it records the Host takes the elapsed time as `atMs` when none is given.

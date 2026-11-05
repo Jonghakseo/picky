@@ -23,6 +23,7 @@ private let commandFixtures = [
     "finish-meeting-transcript-with-apple.command.json",
     "add-meeting-memo.command.json",
     "set-meeting-context.command.json",
+    "mark-meeting-notes-read.command.json",
     "add-meeting-action.command.json",
     "fail-meeting-transcript.command.json",
     "hand-off-meeting-actions.command.json",
@@ -124,6 +125,7 @@ struct PickyMeetingProtocolTests {
             "import-meeting-text.command.json": .importMeeting(
                 path: "/Users/me/Downloads/주간 회의.vtt", title: "주간 회의", at: try date("2026-11-03T05:00:00.000Z"), id: "meeting-cmd-import-text-001"
             ),
+            "mark-meeting-notes-read.command.json": .markMeetingNotesRead("meeting-ready-1", id: "meeting-cmd-notes-read-001"),
             "set-meeting-context.command.json": .setMeetingContext(
                 "meeting-ready-1", text: "마야(PM), 하르샤(디자이너), Altos(고객사)\n결제 연동 B안을 정하는 자리", id: "meeting-cmd-context-001"
             ),
@@ -182,7 +184,7 @@ struct PickyMeetingProtocolTests {
         #expect(ready.source == .recorded)
         #expect(ready.durationMs == 2_528_000)
         #expect(ready.actionCounts == PickyMeetingActionCounts(total: 4, open: 1, handing: 0, running: 1, done: 2))
-        #expect(ready.visibleRunId == "run-groq-1" && ready.notesItemId == "inbox-notes-1")
+        #expect(ready.visibleRunId == "run-groq-1" && ready.notesUnread == true && ready.hasUnreadNotes)
         #expect(ready.bytes == 34_603_008)
         let event = try #require(ready.event)
         #expect(event.title == "11월 가격 정책 회의" && event.origin == .manual && event.ref == nil)

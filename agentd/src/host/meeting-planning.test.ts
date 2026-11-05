@@ -437,7 +437,7 @@ describe("briefings", () => {
     const store = new MeetingStore(database);
     store.insertMeeting({
       id, title, titleSet: true, source: "recorded", status: "ready", generation: 1, startedAt: NOW - 24 * HOUR, bytes: 0, interrupted: false, awaitingCapture: false,
-      nextActionNumber: 3, autoRecord: false, createdAt: NOW - 24 * HOUR, updatedAt: NOW - 23 * HOUR,
+      nextActionNumber: 3, autoRecord: false, notesUnread: false, createdAt: NOW - 24 * HOUR, updatedAt: NOW - 23 * HOUR,
     });
     store.setEvent(id, { title, start: at(-24 * HOUR), attendees, origin: "manual" });
     store.saveNotes({ meetingId: id, summary: `${title}에서 가격을 정했어요.`, decisions: [], runId: "run-x", createdAt: NOW - 23 * HOUR });
@@ -885,14 +885,14 @@ describe("meeting settings", () => {
     store.saveSettings({ ...store.settings(), transcriber: "groq:whisper-large-v3-turbo" });
     store.insertMeeting({
       id: "m_old", title: "Old", titleSet: true, source: "planned", status: "planned", generation: 0, bytes: 0, interrupted: false, awaitingCapture: false,
-      nextActionNumber: 1, autoRecord: false, createdAt: NOW, updatedAt: NOW,
+      nextActionNumber: 1, autoRecord: false, notesUnread: false, createdAt: NOW, updatedAt: NOW,
     });
     store.setEvent("m_old", { title: "Old", start: at(HOUR), attendees: [{ name: "김지원" }], origin: "google", ref: "google:old" });
     // The file as step 1 left it: none of the step 2 columns or tables.
     before.db.exec(`
       ALTER TABLE meeting_settings DROP COLUMN calendar_sync; ALTER TABLE meeting_settings DROP COLUMN briefings; ALTER TABLE meeting_settings DROP COLUMN briefing_lead_minutes;
       ALTER TABLE meeting_settings DROP COLUMN detect_calls; ALTER TABLE meeting_settings DROP COLUMN live_candidates; ALTER TABLE meeting_events DROP COLUMN user_edited;
-      ALTER TABLE meeting_events DROP COLUMN description; ALTER TABLE meetings DROP COLUMN live_candidates; ALTER TABLE meetings DROP COLUMN context; DROP TABLE meeting_dismissed_events;
+      ALTER TABLE meeting_events DROP COLUMN description; ALTER TABLE meetings DROP COLUMN live_candidates; ALTER TABLE meetings DROP COLUMN context; ALTER TABLE meetings DROP COLUMN notes_unread; DROP TABLE meeting_dismissed_events;
       ALTER TABLE inbox_items DROP COLUMN source_meeting_id; ALTER TABLE meeting_events DROP COLUMN location; ALTER TABLE meeting_events DROP COLUMN conference_url; DELETE FROM schema_migrations WHERE version >= 11;
     `);
     expect(before.version()).toBe(10);
@@ -901,7 +901,7 @@ describe("meeting settings", () => {
     const after = new PickyDatabase(file);
     const migrated = new MeetingStore(after);
     expect(migrated.settings()).toEqual({ transcriber: "groq:whisper-large-v3-turbo", calendarSync: true, briefings: true, briefingLeadMinutes: 10, detectCalls: true, liveCandidates: true });
-    expect(migrated.getMeeting("m_old")).toMatchObject({ title: "Old", autoRecord: false });
+    expect(migrated.getMeeting("m_old")).toMatchObject({ title: "Old", autoRecord: false, notesUnread: false });
     expect(migrated.getEvent("m_old")).toMatchObject({ ref: "google:old", userEdited: false });
     expect(migrated.isEventDismissed("google:old")).toBe(false);
     after.close();

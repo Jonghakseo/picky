@@ -41,8 +41,6 @@ import {
   HANDOFF_CONTEXT_MAX_CHARS,
   HANDOFF_CONTEXT_WINDOW_MS,
   memoText,
-  notesMailBody,
-  notesMailTitle,
   titleFromFileName,
   transcriptionVocabulary,
   transcriptText,
@@ -402,6 +400,7 @@ export class MeetingService {
     summarizeMeeting: (command) => ({ meeting: this.summarizeAgain(this.resolve(command.meetingId)) }),
     addMeetingMemo: (command) => ({ meeting: this.addMemo(this.resolve(command.meetingId), command) }),
     setMeetingContext: (command) => ({ meeting: this.patchedDetail(this.resolve(command.meetingId), { context: meetingContext(command.text) }) }),
+    markMeetingNotesRead: (command) => ({ meeting: this.markNotesRead(this.resolve(command.meetingId)) }),
     removeMeetingMemo: (command) => ({ meeting: this.removeMemo(this.resolve(command.meetingId), command.memoId) }),
     finishMeetingTranscriptWithApple: (command) => ({ meeting: this.finishWithApple(this.resolve(command.meetingId)) }),
 
@@ -558,7 +557,7 @@ export class MeetingService {
       ...(record.transcriber !== undefined ? { transcriber: record.transcriber } : {}),
       ...(record.transcriber === TEXT_TRANSCRIBER ? { textOnly: true } : {}),
       actionCounts: counts ?? { total: 0, open: 0, handing: 0, running: 0, done: 0 },
-      ...(record.notesItemId !== undefined ? { notesItemId: record.notesItemId } : {}),
+      notesUnread: record.notesUnread,
       autoRecord: record.autoRecord,
       ...(record.briefingItemId !== undefined ? { briefingItemId: record.briefingItemId } : {}),
       liveCandidates: record.liveCandidates ?? [],
@@ -630,7 +629,7 @@ export class MeetingService {
       const title = command.title ?? command.event?.title ?? defaultMeetingTitle(now);
       record = {
         id, title, titleSet: command.title !== undefined || command.event !== undefined, source: "recorded", status: "recording", generation: 1,
-        startedAt: now, bytes: 0, interrupted: false, awaitingCapture: false, nextActionNumber: 1, autoRecord: false, createdAt: now, updatedAt: now,
+        startedAt: now, bytes: 0, interrupted: false, awaitingCapture: false, nextActionNumber: 1, autoRecord: false, notesUnread: false, createdAt: now, updatedAt: now,
       };
       await createMeetingFolder(this.options.rootDir, id);
       this.store.transaction(() => {
@@ -990,9 +989,9 @@ export class MeetingService {
         this.mergeActions(record, result);
         const event = this.store.getEvent(meetingId);
         const title = result.suggestedTitle?.replace(/\s+/g, " ").trim();
-        this.store.saveNotes({ meetingId, summary: result.summary, decisions: result.decisions, runId, createdAt: now, ...(record.notesItemId !== undefined ? { inboxItemId: record.notesItemId } : {}) });
+        this.store.saveNotes({ meetingId, summary: result.summary, decisions: result.decisions, runId, createdAt: now });
         this.store.updateMeeting(meetingId, {
-          status: "ready", failure: null, updatedAt: now, liveCandidates: [],
+          status: "ready", failure: null, updatedAt: now, liveCandidates: [], notesUnread: true,
           ...(title && !record.titleSet && !event ? { title: title.slice(0, 300) } : {}),
         });
       });
@@ -1003,7 +1002,6 @@ export class MeetingService {
     }
     this.dirty = true;
     this.planner.forgetLive(meetingId);
-    await this.postNotes(this.store.getMeeting(meetingId)!, result);
   }
 
   private summaryFailed(meetingId: string, generation: number, token: number, message: string): void {
@@ -1035,25 +1033,6 @@ export class MeetingService {
       next += 1;
     }
     this.store.updateMeeting(record.id, { nextActionNumber: next });
-  }
-
-  /** Posts the summary to the mailbox under the key `meeting:<id>`. A refusal (the mailbox's posting limit, say) leaves the meeting ready without the item. */
-  private async postNotes(record: MeetingRecord, result: MeetingSummaryResult): Promise<void> {
-    const open = this.store.actionsFor(record.id).filter((action) => action.status === "open");
-    try {
-      const { item } = await this.options.mailbox.post({
-        title: notesMailTitle(record.title, open.length),
-        body: notesMailBody(result, open),
-        key: `meeting:${record.id}`,
-        // The app opens the meeting from the item and shows its live action list; the body stays the plain text for the CLI and the phone.
-        source: meetingSource(record.title, record.id),
-      });
-      const notes = this.store.getNotes(record.id);
-      if (notes) this.store.saveNotes({ ...notes, inboxItemId: item.id });
-      this.patch(record, { notesItemId: item.id });
-    } catch (error) {
-      this.log("meeting notes were not posted to the mailbox", { meetingId: record.id, error: error instanceof Error ? error.message : String(error) });
-    }
   }
 
   // MARK: Import
@@ -1118,7 +1097,7 @@ export class MeetingService {
           this.store.insertMeeting({
             id, title, titleSet: command.title !== undefined || command.event !== undefined, source: "imported", status: "transcribing", generation: 1,
             startedAt: Math.round(startedAt), bytes: copied.bytes, contentHash: sha256, interrupted: false, awaitingCapture: false, transcriber,
-            nextActionNumber: 1, autoRecord: false, createdAt: now, updatedAt: now,
+            nextActionNumber: 1, autoRecord: false, notesUnread: false, createdAt: now, updatedAt: now,
           });
           if (command.event) this.store.setEvent(id, command.event);
           this.store.addAudio({ meetingId: id, role: "original", relPath: path.relative(folder.root, copied.path), format: extension, bytes: copied.bytes });
@@ -1161,7 +1140,7 @@ export class MeetingService {
           this.store.insertMeeting({
             id, title, titleSet: command.title !== undefined || command.event !== undefined, source: "imported", status: "transcribing", generation: 1,
             startedAt: Math.round(startedAt), bytes: copied.bytes, contentHash: sha256, interrupted: false, awaitingCapture: false, transcriber: TEXT_TRANSCRIBER,
-            visibleRunId: runId, nextActionNumber: 1, autoRecord: false, createdAt: now, updatedAt: now,
+            visibleRunId: runId, nextActionNumber: 1, autoRecord: false, notesUnread: false, createdAt: now, updatedAt: now,
             ...(parsed.durationMs !== undefined ? { durationMs: parsed.durationMs } : {}),
           });
           if (command.event) this.store.setEvent(id, command.event);
@@ -1224,7 +1203,7 @@ export class MeetingService {
     this.store.transaction(() => {
       this.store.insertMeeting({
         id, title: event.title, titleSet: true, source: "planned", status: "planned", generation: 0, bytes: 0, interrupted: false, awaitingCapture: false,
-        nextActionNumber: 1, autoRecord: false, createdAt: now, updatedAt: now,
+        nextActionNumber: 1, autoRecord: false, notesUnread: false, createdAt: now, updatedAt: now,
       });
       this.store.setEvent(id, event);
     });
@@ -1459,6 +1438,15 @@ export class MeetingService {
       const id = this.idFactory();
       if (!this.store.getMeeting(id)) return id;
     }
+  }
+
+  /** The user opened the notes in the app. `updatedAt` stays: reading them is not a change to the meeting. */
+  private markNotesRead(record: MeetingRecord): MeetingDetail {
+    if (record.notesUnread) {
+      this.store.updateMeeting(record.id, { notesUnread: false });
+      this.dirty = true;
+    }
+    return this.detail(this.store.getMeeting(record.id)!);
   }
 
   /** Writes the changed fields and marks the meetings changed; `updatedAt` follows. */

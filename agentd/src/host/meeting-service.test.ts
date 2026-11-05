@@ -506,7 +506,7 @@ describe("NoPhoneCapture", () => {
 });
 
 describe("the summary", () => {
-  it("is asked for once the transcript is in, and lands as notes, numbered actions, and one mailbox item", async () => {
+  it("is asked for once the transcript is in, and lands as notes and numbered actions", async () => {
     service.attachWorker(worker);
     const meeting = await importFile({ title: "주간 회의" });
     await submitTranscript(meeting.id);
@@ -524,14 +524,20 @@ describe("the summary", () => {
       [1, "가격표 보내기", "draft", "open"], [2, "계약서 정리", "pickle", "open"], [3, "회의록 공유", "mine", "open"],
     ]);
     expect(ready.actionCounts).toMatchObject({ total: 3, open: 3 });
-    const items = await inbox.list();
-    expect(items).toHaveLength(1);
-    // The item names its meeting, so the app opens the meeting from it and shows the live action list; the body stays the text the CLI and the phone read.
-    expect(await inbox.get(items[0]!.id)).toMatchObject({
-      title: "주간 회의 정리: 할 일 3개", body: expect.stringContaining("가격표 보내기 (00:01)"), source: { kind: "meeting", label: "주간 회의", meetingId: meeting.id },
-    });
-    expect(items[0]).toMatchObject({ source: { kind: "meeting", meetingId: meeting.id } });
-    expect(ready.notesItemId).toBe(items[0]!.id);
+    // The notes stay with the meeting: nothing goes to the mailbox, and they count as unread until the user opens them in the app.
+    expect(await inbox.list()).toEqual([]);
+    expect(ready.notesUnread).toBe(true);
+  });
+
+  it("stays unread until the app marks the notes read, which leaves the meeting's updatedAt alone", async () => {
+    const ready = await readyMeeting();
+    expect((await call("listMeetings")).meetings!.find((meeting) => meeting.id === ready.id)?.notesUnread).toBe(true);
+
+    nowMs += 60_000;
+    const read = (await call("markMeetingNotesRead", { meetingId: ready.id })).meeting!;
+    expect(read.notesUnread).toBe(false);
+    expect(read.updatedAt).toBe(ready.updatedAt);
+    expect((await call("listMeetings")).meetings!.find((meeting) => meeting.id === ready.id)?.notesUnread).toBe(false);
   });
 
   it("uses the summarizer's title only for a meeting nobody named", async () => {

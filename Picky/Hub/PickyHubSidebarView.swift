@@ -14,6 +14,8 @@ import SwiftUI
 struct PickyHubSidebarView: View {
     @ObservedObject var navigator: PickyHubNavigator
     @ObservedObject var inbox: PickyInboxStore
+    /// For the meetings page badge: finished notes the user has not opened.
+    @ObservedObject var meetings: PickyMeetingStore
     let restartRequirement: PickyRestartRequirement
     let dockDisplayIDProvider: () -> CGDirectDisplayID?
     @FocusState.Binding var focusedControl: String?
@@ -42,7 +44,7 @@ struct PickyHubSidebarView: View {
                 // Thirteen rows must leave Settings reachable above the footer at the default 720pt height (the list scrolls).
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(PickyHubPage.allCases) { page in
-                        PickyHubNavRow(page: page, isSelected: navigator.selectedPage == page, badgeCount: page == .inbox ? inbox.newCount : 0) {
+                        PickyHubNavRow(page: page, isSelected: navigator.selectedPage == page, badge: badge(for: page)) {
                             navigator.select(page)
                         }
                     }
@@ -72,13 +74,28 @@ struct PickyHubSidebarView: View {
                 .frame(width: 1)
         }
     }
+
+    /// New mail on the inbox, unread notes on the meetings page.
+    private func badge(for page: PickyHubPage) -> PickyHubNavBadge {
+        switch page {
+        case .inbox: PickyHubNavBadge(count: inbox.newCount, accessibilityKey: "hub.inbox.newCount")
+        case .meetings: PickyHubNavBadge(count: meetings.unreadNotesCount, accessibilityKey: "hub.meetings.unreadNotesCount")
+        default: PickyHubNavBadge()
+        }
+    }
+}
+
+/// A count of new things waiting on a page, with the plural key that reads it out.
+private struct PickyHubNavBadge {
+    var count = 0
+    var accessibilityKey = ""
 }
 
 private struct PickyHubNavRow: View {
     let page: PickyHubPage
     let isSelected: Bool
-    /// New items waiting on this page; 0 shows no badge.
-    var badgeCount = 0
+    /// New items waiting on this page; a count of 0 shows no badge.
+    var badge = PickyHubNavBadge()
     let action: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovering = false
@@ -98,8 +115,8 @@ private struct PickyHubNavRow: View {
                     .truncationMode(.tail)
                     .help(page.title)
                 Spacer(minLength: 0)
-                if badgeCount > 0 {
-                    Text(verbatim: "\(badgeCount)")
+                if badge.count > 0 {
+                    Text(verbatim: "\(badge.count)")
                         .pickyFont(size: 11, weight: .semibold)
                         .monospacedDigit()
                         .foregroundColor(PickyHubTheme.Colors.textOnAction)
@@ -124,7 +141,7 @@ private struct PickyHubNavRow: View {
         .pickyHubFocusRing(isFocused: isFocused, cornerRadius: PickyHubTheme.Radius.nav)
         .onHover { isHovering = $0 }
         .animation(reduceMotion ? nil : PickyHubTheme.Motion.hover, value: isHovering)
-        .accessibilityLabel(Text(verbatim: badgeCount > 0 ? "\(page.title), \(L10n.t("hub.inbox.newCount", badgeCount))" : page.title))
+        .accessibilityLabel(Text(verbatim: badge.count > 0 ? "\(page.title), \(L10n.t(badge.accessibilityKey, badge.count))" : page.title))
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 }

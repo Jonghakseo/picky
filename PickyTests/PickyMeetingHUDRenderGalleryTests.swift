@@ -241,10 +241,10 @@ struct PickyMeetingHUDRenderGalleryTests {
                 savedMinutes: 88, savedBytes: 70_000_000, doneMinutes: 80, remainingMinutes: 8, resumeAt: Date(timeIntervalSince1970: 1_777_784_400)))))
         })
         scenes.append(Scene(id: "card-done") {
-            AnyView(card(.done(PickyMeetingCardDone(summaryMarkdown: Self.summary, actions: Self.actions, postedToInbox: true))))
+            AnyView(card(.done(PickyMeetingCardDone(summaryMarkdown: Self.summary, actions: Self.actions))))
         })
         scenes.append(Scene(id: "card-done-edges") {
-            AnyView(card(.done(PickyMeetingCardDone(summaryMarkdown: Self.summary, actions: Self.edgeActions, postedToInbox: true))))
+            AnyView(card(.done(PickyMeetingCardDone(summaryMarkdown: Self.summary, actions: Self.edgeActions))))
         })
         scenes.append(Scene(id: "handoff") {
             AnyView(HStack(alignment: .top, spacing: 24) { handoff(grouped: false); handoff(grouped: true) })

@@ -118,8 +118,8 @@ export const MeetingSummarySchema = z.object({
     running: z.number().int().nonnegative(),
     done: z.number().int().nonnegative(),
   }),
-  /** The summary post in the mailbox, once posted. */
-  notesItemId: z.string().optional(),
+  /** Notes were written and the user has not opened them in the app yet; the Hub marks them and the menu bar counts them. */
+  notesUnread: z.boolean().default(false),
   /** Start recording on its own when this planned meeting starts (the briefing's "시작하면 바로 기록하기"). */
   autoRecord: z.boolean().default(false),
   /** The briefing post (scheduled or arrived) for this planned meeting. */

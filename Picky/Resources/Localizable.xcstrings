@@ -273,23 +273,6 @@
         }
       }
     },
-    "hub.calendar.item.openNotes": {
-      "comment": "Hub calendar recorded-meeting popover button: opens the notes post in the inbox.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open Notes"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "정리 우편 보기"
-          }
-        }
-      }
-    },
     "hub.calendar.item.guestsMore": {
       "comment": "Hub calendar popover: the first guests, then how many more. %1$@: names, %2$lld: count.",
       "localizations": {
@@ -3380,23 +3363,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "회의 페이지"
-          }
-        }
-      }
-    },
-    "meeting.card.meta.inbox": {
-      "comment": "Meeting card header once the summary post is in the Inbox.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Also in your Inbox"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "우편함에도 넣어 뒀어요"
           }
         }
       }
@@ -59780,6 +59746,52 @@
         }
       },
       "comment" : "Accessibility label of the paperclip count on an inbox row."
+    },
+    "hub.meetings.row.unreadNotes" : {
+      "comment" : "Accessibility value of a meeting row whose finished notes the user has not opened yet.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New notes"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 정리"
+          }
+        }
+      }
+    },
+    "hub.meetings.unreadNotesCount" : {
+      "comment" : "Accessibility text of the count of meetings with unopened notes, on the menu bar icon and the Hub sidebar's Meetings row.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld meeting with new notes"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld meetings with new notes"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 정리가 있는 회의 %1$lld개"
+          }
+        }
+      }
     },
     "hub.inbox.row.new" : {
       "localizations" : {

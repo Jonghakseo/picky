@@ -2,21 +2,13 @@
 //  PickyMeetingHandoffSheet.swift
 //  Picky
 //
-//  The confirmation "선택한 N개 처리하기" opens over the card. Drafts are listed (a Pickle
-//  writes the Gmail draft and leaves it unsent). Pickle work asks how to split, one Pickle
-//  per item or one for all of them, and in which folder to run, and says what context
-//  travels along. The split starts from a suggestion the caller computes. The sheet draws
+//  The confirmation "선택한 N개 피클에 맡기기" opens over the card. Every selected item goes to
+//  one Pickle, drafts included (it writes the Gmail draft and leaves it unsent). The sheet lists
+//  the items, asks in which folder to run, and says what context travels along. It draws
 //  `PickyMeetingHandoffPresentation` and reports the choice through `onConfirm`.
 //
 
 import SwiftUI
-
-enum PickyMeetingHandoffMode: Equatable {
-    /// One Pickle per item.
-    case each
-    /// One Pickle works through every item.
-    case group
-}
 
 struct PickyMeetingHandoffItem: Identifiable, Equatable {
     let number: Int
@@ -30,8 +22,6 @@ struct PickyMeetingHandoffPresentation: Equatable {
     var drafts: [PickyMeetingHandoffItem]
     /// Work for Pickles.
     var pickles: [PickyMeetingHandoffItem]
-    /// Where the split starts. Ignored when there is nothing to choose.
-    var suggestedMode: PickyMeetingHandoffMode
     var pinnedFolders: [String]
     var recentFolders: [String]
     /// The folder the Pickles run in; nil lets the Host use its default.
@@ -41,37 +31,16 @@ struct PickyMeetingHandoffPresentation: Equatable {
 }
 
 struct PickyMeetingHandoffChoice: Equatable {
-    var mode: PickyMeetingHandoffMode
     var folder: String?
 }
 
 enum PickyMeetingHandoffPolicy {
-    /// Pickles the choice starts for the Pickle items.
-    static func pickleCount(items: Int, mode: PickyMeetingHandoffMode) -> Int {
-        guard items > 0 else { return 0 }
-        return mode == .each ? items : 1
-    }
-
-    /// The split is a choice only when there are two or more Pickle items.
-    static func offersSplitChoice(_ presentation: PickyMeetingHandoffPresentation) -> Bool {
-        presentation.pickles.count >= 2
-    }
-
-    /// The mode the sheet starts in: the suggestion when it matters, otherwise "each", which is what one item means.
-    static func initialMode(_ presentation: PickyMeetingHandoffPresentation) -> PickyMeetingHandoffMode {
-        offersSplitChoice(presentation) ? presentation.suggestedMode : .each
-    }
-
-    /// The primary button: what it will do, in counts. Nothing to hand off disables it.
-    static func confirmTitle(_ presentation: PickyMeetingHandoffPresentation, mode: PickyMeetingHandoffMode) -> PickyMeetingCopy {
-        let drafts = presentation.drafts.count
-        let pickles = pickleCount(items: presentation.pickles.count, mode: mode)
-        switch (drafts > 0, pickles > 0) {
-        case (true, true): return PickyMeetingCopy("meeting.handoff.confirm.both", .count(drafts), .count(pickles))
-        case (true, false): return PickyMeetingCopy("meeting.handoff.confirm.drafts", .count(drafts))
-        case (false, true): return PickyMeetingCopy("meeting.handoff.confirm.pickles", .count(pickles))
-        case (false, false): return PickyMeetingCopy("meeting.handoff.confirm.none")
-        }
+    /// The primary button: what it will do. One Pickle takes everything, so drafts alone read as drafts and any
+    /// Pickle work reads as one Pickle. Nothing to hand off disables it.
+    static func confirmTitle(_ presentation: PickyMeetingHandoffPresentation) -> PickyMeetingCopy {
+        if !presentation.pickles.isEmpty { return PickyMeetingCopy("meeting.handoff.confirm.pickles", .count(1)) }
+        if !presentation.drafts.isEmpty { return PickyMeetingCopy("meeting.handoff.confirm.drafts", .count(presentation.drafts.count)) }
+        return PickyMeetingCopy("meeting.handoff.confirm.none")
     }
 
     static func canConfirm(_ presentation: PickyMeetingHandoffPresentation) -> Bool {
@@ -101,7 +70,6 @@ struct PickyMeetingHandoffSheet: View {
     /// Opens a folder chooser and returns the chosen path, nil when cancelled.
     let onChooseFolder: () -> String?
 
-    @State private var mode: PickyMeetingHandoffMode
     @State private var folder: String?
     @State private var isChoosingFolder = false
 
@@ -115,7 +83,6 @@ struct PickyMeetingHandoffSheet: View {
         self.onConfirm = onConfirm
         self.onCancel = onCancel
         self.onChooseFolder = onChooseFolder
-        _mode = State(initialValue: PickyMeetingHandoffPolicy.initialMode(presentation))
         _folder = State(initialValue: presentation.initialFolder)
     }
 
@@ -137,9 +104,9 @@ struct PickyMeetingHandoffSheet: View {
                 Spacer()
                 PickyMeetingCardButton(title: L10n.t("common.cancel"), symbol: nil, role: .secondary, action: onCancel)
                 PickyMeetingCardButton(
-                    title: PickyMeetingHandoffPolicy.confirmTitle(presentation, mode: mode).text,
+                    title: PickyMeetingHandoffPolicy.confirmTitle(presentation).text,
                     symbol: nil, role: .primary, isEnabled: PickyMeetingHandoffPolicy.canConfirm(presentation)
-                ) { onConfirm(PickyMeetingHandoffChoice(mode: mode, folder: folder)) }
+                ) { onConfirm(PickyMeetingHandoffChoice(folder: folder)) }
             }
         }
         .padding(DS.Spacing.space4)
@@ -190,49 +157,13 @@ struct PickyMeetingHandoffSheet: View {
     private var picklesSection: some View {
         VStack(alignment: .leading, spacing: DS.Spacing.space2) {
             caption(L10n.t("meeting.handoff.pickles.title", Int64(presentation.pickles.count)))
-            if PickyMeetingHandoffPolicy.offersSplitChoice(presentation) {
-                option(
-                    .each,
-                    title: L10n.t("meeting.handoff.each.title"),
-                    detail: L10n.t("meeting.handoff.each.detail", Int64(presentation.pickles.count)))
-                option(.group, title: L10n.t("meeting.handoff.group.title"), detail: L10n.t("meeting.handoff.group.detail"))
-            } else {
-                ForEach(presentation.pickles) { item in
-                    Text(verbatim: "\(item.number). \(item.title)")
-                        .pickyFont(size: 12.5, weight: .medium)
-                        .foregroundStyle(DS.Colors.textPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+            ForEach(presentation.pickles) { item in
+                Text(verbatim: "\(item.number). \(item.title)")
+                    .pickyFont(size: 12.5, weight: .medium)
+                    .foregroundStyle(DS.Colors.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
-    }
-
-    private func option(_ value: PickyMeetingHandoffMode, title: String, detail: String) -> some View {
-        let on = mode == value
-        let shape = RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous)
-        return Button { mode = value } label: {
-            HStack(alignment: .top, spacing: DS.Spacing.space2) {
-                Image(systemName: on ? "largecircle.fill.circle" : "circle")
-                    .font(.system(size: 12.5)) // design-token-exception: radio glyph sized to the 12.5pt title.
-                    .foregroundStyle(on ? DS.Colors.accent : DS.Colors.textTertiary)
-                    .padding(.top, 1) // design-token-exception: lines the radio glyph up with the title's first line
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: title).pickyFont(size: 12.5, weight: .medium).foregroundStyle(DS.Colors.textPrimary)
-                    Text(verbatim: detail)
-                        .pickyFont(size: 11)
-                        .foregroundStyle(DS.Colors.textTertiary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, DS.Spacing.space2 + 2)
-            .padding(.vertical, DS.Spacing.space2)
-            .overlay(shape.stroke(on ? DS.Colors.accent : DS.Colors.borderSubtle, lineWidth: 1))
-            .contentShape(shape)
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 
     // MARK: Folder

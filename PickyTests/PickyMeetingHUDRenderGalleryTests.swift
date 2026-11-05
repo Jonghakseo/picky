@@ -136,12 +136,11 @@ struct PickyMeetingHUDRenderGalleryTests {
     - 연간 요금 할인은 20%로 두고, 재무팀 확인 뒤 최종 결정
     """
 
-    private func handoff(grouped: Bool) -> PickyMeetingHandoffSheet {
+    private func handoff(drafts: Bool) -> PickyMeetingHandoffSheet {
         PickyMeetingHandoffSheet(
             presentation: PickyMeetingHandoffPresentation(
-                drafts: [PickyMeetingHandoffItem(number: 1, title: "마야 님에게 가격표 메일 보내기")],
+                drafts: drafts ? [PickyMeetingHandoffItem(number: 1, title: "마야 님에게 가격표 메일 보내기")] : [],
                 pickles: [PickyMeetingHandoffItem(number: 2, title: "환불 건 추리기"), PickyMeetingHandoffItem(number: 3, title: "PRD 정리")],
-                suggestedMode: grouped ? .group : .each,
                 pinnedFolders: ["/Users/me/work/picky"], recentFolders: ["/Users/me/work/billing"],
                 initialFolder: "/Users/me/work/billing"),
             onConfirm: { _ in }, onCancel: {})
@@ -247,7 +246,7 @@ struct PickyMeetingHUDRenderGalleryTests {
             AnyView(card(.done(PickyMeetingCardDone(summaryMarkdown: Self.summary, actions: Self.edgeActions))))
         })
         scenes.append(Scene(id: "handoff") {
-            AnyView(HStack(alignment: .top, spacing: 24) { handoff(grouped: false); handoff(grouped: true) })
+            AnyView(HStack(alignment: .top, spacing: 24) { handoff(drafts: true); handoff(drafts: false) })
         })
         scenes.append(Scene(id: "new-menu") {
             AnyView(HStack(alignment: .top, spacing: 24) {

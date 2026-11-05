@@ -341,8 +341,6 @@ enum PickyMeetingPresentationBuilder {
         let pickles = chosen.filter { $0.kind == .pickle }.map { PickyMeetingHandoffItem(number: $0.number, title: $0.title) }
         return PickyMeetingHandoffPresentation(
             drafts: drafts, pickles: pickles,
-            // One Pickle per item is what the CLI does by default; the user can pick one for all.
-            suggestedMode: .each,
             pinnedFolders: pinnedFolders, recentFolders: recentFolders,
             initialFolder: pinnedFolders.first ?? recentFolders.first
         )

@@ -164,36 +164,24 @@ struct PickyMeetingHUDCardTests {
 
     // MARK: Handoff
 
-    private func handoff(drafts: Int, pickles: Int, suggested: PickyMeetingHandoffMode = .group) -> PickyMeetingHandoffPresentation {
+    private func handoff(drafts: Int, pickles: Int) -> PickyMeetingHandoffPresentation {
         PickyMeetingHandoffPresentation(
             drafts: (0..<drafts).map { PickyMeetingHandoffItem(number: $0 + 1, title: "초안 \($0 + 1)") },
             pickles: (0..<pickles).map { PickyMeetingHandoffItem(number: $0 + 10, title: "피클 \($0 + 1)") },
-            suggestedMode: suggested, pinnedFolders: [], recentFolders: [], initialFolder: nil)
+            pinnedFolders: [], recentFolders: [], initialFolder: nil)
     }
 
-    @Test func theConfirmButtonCountsDraftsAndThePicklesTheChoiceStarts() {
-        let both = handoff(drafts: 1, pickles: 2)
-        #expect(PickyMeetingHandoffPolicy.confirmTitle(both, mode: .each) == PickyMeetingCopy("meeting.handoff.confirm.both", .count(1), .count(2)))
-        // Grouping turns two Pickle items into one Pickle.
-        #expect(PickyMeetingHandoffPolicy.confirmTitle(both, mode: .group) == PickyMeetingCopy("meeting.handoff.confirm.both", .count(1), .count(1)))
-        #expect(PickyMeetingHandoffPolicy.confirmTitle(handoff(drafts: 2, pickles: 0), mode: .each) == PickyMeetingCopy("meeting.handoff.confirm.drafts", .count(2)))
-        #expect(PickyMeetingHandoffPolicy.confirmTitle(handoff(drafts: 0, pickles: 3), mode: .each) == PickyMeetingCopy("meeting.handoff.confirm.pickles", .count(3)))
-        #expect(PickyMeetingHandoffPolicy.confirmTitle(handoff(drafts: 0, pickles: 3), mode: .group) == PickyMeetingCopy("meeting.handoff.confirm.pickles", .count(1)))
+    @Test func theConfirmButtonStartsOnePickleForEverythingAndNamesDraftsWhenThatIsAllThereIs() {
+        #expect(PickyMeetingHandoffPolicy.confirmTitle(handoff(drafts: 1, pickles: 2)) == PickyMeetingCopy("meeting.handoff.confirm.pickles", .count(1)))
+        #expect(PickyMeetingHandoffPolicy.confirmTitle(handoff(drafts: 0, pickles: 3)) == PickyMeetingCopy("meeting.handoff.confirm.pickles", .count(1)))
+        #expect(PickyMeetingHandoffPolicy.confirmTitle(handoff(drafts: 2, pickles: 0)) == PickyMeetingCopy("meeting.handoff.confirm.drafts", .count(2)))
     }
 
     @Test func withNothingToHandOffTheSheetCannotConfirm() {
         let empty = handoff(drafts: 0, pickles: 0)
         #expect(!PickyMeetingHandoffPolicy.canConfirm(empty))
-        #expect(PickyMeetingHandoffPolicy.confirmTitle(empty, mode: .each) == PickyMeetingCopy("meeting.handoff.confirm.none"))
+        #expect(PickyMeetingHandoffPolicy.confirmTitle(empty) == PickyMeetingCopy("meeting.handoff.confirm.none"))
         #expect(PickyMeetingHandoffPolicy.canConfirm(handoff(drafts: 1, pickles: 0)))
-    }
-
-    @Test func theSplitIsAChoiceOnlyForTwoOrMorePickleItemsAndStartsFromTheSuggestion() {
-        #expect(!PickyMeetingHandoffPolicy.offersSplitChoice(handoff(drafts: 2, pickles: 1)))
-        #expect(PickyMeetingHandoffPolicy.initialMode(handoff(drafts: 0, pickles: 1, suggested: .group)) == .each)
-        #expect(PickyMeetingHandoffPolicy.offersSplitChoice(handoff(drafts: 0, pickles: 2)))
-        #expect(PickyMeetingHandoffPolicy.initialMode(handoff(drafts: 0, pickles: 2, suggested: .group)) == .group)
-        #expect(PickyMeetingHandoffPolicy.initialMode(handoff(drafts: 0, pickles: 2, suggested: .each)) == .each)
     }
 
     @Test func folderChoicesListPinnedFirstAndNeverRepeatAFolder() {

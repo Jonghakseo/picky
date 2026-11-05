@@ -483,7 +483,7 @@ final class PickyMeetingHUDController {
 
     // MARK: - Hand-off
 
-    /// Opens the confirmation for the card's "선택한 N개 처리하기". The Hub hands one action at a time and picks the folder
+    /// Opens the confirmation for the card's "선택한 N개 피클에 맡기기". The Hub hands one action at a time and picks the folder
     /// in a popover instead (`PickyHubMeetingActionRow`).
     func beginHandoff(meetingID: String, numbers: [Int]) {
         Task { @MainActor [self] in
@@ -504,18 +504,13 @@ final class PickyMeetingHUDController {
         }
     }
 
-    /// Drafts and Pickle work are two Host calls: the protocol takes one split mode per call, and drafts are always one each.
+    /// One Pickle takes every selected item, drafts included: the card's button promises one hand-off, and a Pickle given
+    /// related work keeps one thread. The Hub still hands one action at a time.
     private func confirmHandoff(meetingID: String, presentation: PickyMeetingHandoffPresentation, choice: PickyMeetingHandoffChoice) {
-        let draftNumbers = presentation.drafts.map(\.number)
-        let pickleNumbers = presentation.pickles.map(\.number)
-        let pickleMode: PickyMeetingHandOffMode = choice.mode == .group ? .group : .each
+        let numbers = (presentation.drafts + presentation.pickles).map(\.number).sorted()
+        guard !numbers.isEmpty else { return }
         Task { @MainActor [store, environment] in
-            if !draftNumbers.isEmpty {
-                do { _ = try await store.handOff(meetingID, numbers: draftNumbers, mode: .each, cwd: choice.folder) } catch { environment.reportProblem(Self.describe(error)) }
-            }
-            if !pickleNumbers.isEmpty {
-                do { _ = try await store.handOff(meetingID, numbers: pickleNumbers, mode: pickleMode, cwd: choice.folder) } catch { environment.reportProblem(Self.describe(error)) }
-            }
+            do { _ = try await store.handOff(meetingID, numbers: numbers, mode: .group, cwd: choice.folder) } catch { environment.reportProblem(Self.describe(error)) }
         }
     }
 }

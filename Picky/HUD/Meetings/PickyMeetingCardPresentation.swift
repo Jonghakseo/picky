@@ -140,7 +140,7 @@ enum PickyMeetingActionReason: Equatable {
     }
 }
 
-/// Which actions "선택한 N개 처리하기" covers. A user's toggles win over the default: open actions are selected unless the
+/// Which actions "선택한 N개 피클에 맡기기" covers. A user's toggles win over the default: open actions are selected unless the
 /// action is the user's own.
 enum PickyMeetingActionSelectionPolicy {
     static func isSelectable(_ row: PickyMeetingActionRow) -> Bool {
@@ -277,7 +277,7 @@ struct PickyMeetingCardCallbacks {
     var onFinishWithApple: () -> Void = {}
     /// Groq's share ran out partway: keep what it did and transcribe only the rest with Apple.
     var onFinishRestWithApple: () -> Void = {}
-    /// "선택한 N개 처리하기" with the selected action numbers.
+    /// "선택한 N개 피클에 맡기기" with the selected action numbers.
     var onProcessSelected: ([Int]) -> Void = { _ in }
     var onOpenPickle: (Int) -> Void = { _ in }
     var onRetryAction: (Int) -> Void = { _ in }

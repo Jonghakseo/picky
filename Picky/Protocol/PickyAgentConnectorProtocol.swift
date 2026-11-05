@@ -31,7 +31,7 @@ enum PickyGoogleService: String, Codable, Equatable, CaseIterable, Identifiable 
     static let defaultSelection: [PickyGoogleService] = [.calendar, .docs, .drive]
 }
 
-enum PickyConnectorState: String, Decodable, Equatable {
+enum PickyConnectorState: String, Codable, Equatable {
     case disconnected
     case connecting
     case connected
@@ -51,7 +51,8 @@ enum PickyConnectorUnavailableReason: String, Equatable {
     case secretStoreUnavailable
 }
 
-struct PickyConnectorStatus: Decodable, Equatable, Identifiable {
+/// Encodable only for the Hub's display cache (`PickyHubConnectorStatusCache`); the app never sends it.
+struct PickyConnectorStatus: Codable, Equatable, Identifiable {
     let id: PickyConnectorID
     let state: PickyConnectorState
     /// The signed-in account's email. Google only.

@@ -339,6 +339,10 @@ const SWIFT_STATE_EXCEPTIONS = new Map([
     owner: "mac-app",
     reason: "Where this Mac's Pickle card was last scrolled to the end, so reopening resumes at the first unread message. A per-device reading position: the phone keeps its own scroll.",
   }],
+  ["userDefaults:Picky/Hub/Plugins/PickyHubConnectorStatusCache.swift", {
+    owner: "mac-app",
+    reason: "Display cache of the last connector list the daemon sent, so Hub > Integrations draws the service cards at once while it asks again. The daemon keeps the real state; nothing reads this cache but that page.",
+  }],
 ]);
 const SWIFT_STATE_OWNERS = new Set(["mac-app", "core-pending"]);
 

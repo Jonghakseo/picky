@@ -952,9 +952,9 @@
   -webkit-line-clamp: 3;
 }
 
-/* ---------- inbox item a user message was written about ----------
- * PickyInboxItemReferenceView.swift: one quiet line under the user bubble,
- * right-aligned, tertiary tone, envelope first and the title cut at the tail. */
+/* ---------- inbox item or meeting a user message was written about ----------
+ * PickyMessageReferenceLineView.swift: one quiet line under the user bubble,
+ * right-aligned, tertiary tone, icon first and the title cut at the tail. */
 .inbox-reference {
   margin-top: calc(var(--ds-space-1) - var(--ds-space-2));
 }

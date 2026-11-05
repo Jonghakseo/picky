@@ -932,12 +932,12 @@ struct PickyMainAgentMessage: Codable, Equatable, Identifiable {
     let createdAt: Date
     /// Set on a reply Picky authored instead of the agent; `text` keeps the daemon's fallback.
     var presentation: PickyMessagePresentation? = nil
-    /// Sent with a user message and drawn under it: screen context as thumbnails, the inbox item it was about as a line.
+    /// Drawn under a user message: screen context as thumbnails, the inbox item or meeting it was about as a line.
     var screenContext: PickyScreenContextAttachment? = nil
     var inboxItem: PickyInboxItemReference? = nil
+    var meeting: PickyMeetingReference? = nil
 
-    /// What the conversation shows: Picky's own sentence when it authored the
-    /// reply, otherwise the message text as it arrived.
+    /// What the conversation shows: Picky's own sentence when it authored the reply, otherwise the message text as it arrived.
     var displayText: String {
         presentation?.localizedMainReplyText ?? text
     }

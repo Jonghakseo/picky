@@ -1,4 +1,4 @@
-import { inboxItemReference } from "../domain/inbox-item-reference.js";
+import { inboxItemReference, meetingReference } from "../domain/inbox-item-reference.js";
 import { screenContextAttachment } from "../domain/screen-context-attachment.js";
 import { readFile, stat } from "node:fs/promises";
 import { PickleCompletionCoordinator, type ExternalPickleCompletionRequest } from "./pickle-completion-coordinator.js";
@@ -12,7 +12,7 @@ import { buildMainAgentBootstrapPair, buildMainAgentPrompt, type BuiltPrompt } f
 import type { PickyAgentSession, PickyContextPacket, PickyExtensionUiRequest, PickyMainActivity, PickyMainAgentMessage, PickyMainAgentModelOption, PickyMainAgentState } from "../protocol.js";
 import type { SessionStore } from "../session-store.js";
 import type { RuntimeEvent, RuntimeLoadedResources, RuntimeSessionHandle, ThinkingLevel } from "../runtime/types.js";
-import { buildAppendedMainMessageState, projectMainAgentSessionInfo, projectMainReplyMetadata, projectMainRolloverPickleSessions, type MainReplyMetadata } from "../domain/session-supervisor-projection-policy.js";
+import { buildAppendedMainMessageState, type MainMessageReferences, projectMainAgentSessionInfo, projectMainReplyMetadata, projectMainRolloverPickleSessions, type MainReplyMetadata } from "../domain/session-supervisor-projection-policy.js";
 import { normalizeDslWhitespace } from "../domain/session-text-policy.js";
 import { cleanFinalAnswer } from "../domain/session-summary.js";
 import { isProviderAuthFailure } from "../domain/failed-turn-presentation.js";
@@ -783,7 +783,7 @@ export class MainAgentCoordinator {
       if (interactionGeneration !== this.mainInteractionGeneration) return;
       await this.deliverMainPrompt(this.mainHandle, prompt);
     } finally {
-      if (transcript) await this.appendMainMessage("user", transcript, undefined, screenContextAttachment(context, prompt.imagePaths), inboxItemReference(context));
+      if (transcript) await this.appendMainMessage("user", transcript, undefined, { screenContext: screenContextAttachment(context, prompt.imagePaths), inboxItem: inboxItemReference(context), meeting: meetingReference(context) });
     }
   }
 
@@ -1077,7 +1077,7 @@ export class MainAgentCoordinator {
     handle.setThinkingLevel(level);
   }
 
-  private async appendMainMessage(role: PickyMainAgentMessage["role"], text: string, presentation?: PickyMainAgentMessage["presentation"], screenContext?: PickyMainAgentMessage["screenContext"], inboxItem?: PickyMainAgentMessage["inboxItem"]): Promise<void> {
+  private async appendMainMessage(role: PickyMainAgentMessage["role"], text: string, presentation?: PickyMainAgentMessage["presentation"], references?: MainMessageReferences): Promise<void> {
     const trimmed = text.trim();
     if (!trimmed) return;
     const { message, patch } = buildAppendedMainMessageState(
@@ -1087,8 +1087,7 @@ export class MainAgentCoordinator {
       new Date().toISOString(),
       MAIN_AGENT_MESSAGE_LIMIT,
       presentation,
-      screenContext,
-      inboxItem,
+      references,
     );
     await this.patchMainState(patch);
     this.deps.emit("mainMessage", message);

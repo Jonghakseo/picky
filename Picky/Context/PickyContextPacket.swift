@@ -29,6 +29,8 @@ struct PickyContextPacket: Codable, Equatable, Identifiable {
     /// The inbox item the user is answering, when the message was written from the inbox. Only the id and title travel:
     /// the agent reads the body itself with its `inbox` tool.
     let inboxItem: PickyInboxItemReference?
+    /// The meeting the user asks about. Only the id and title travel: the agent reads the meeting with `picky meeting-show`.
+    let meeting: PickyMeetingReference?
 
     init(
         id: String,
@@ -44,7 +46,8 @@ struct PickyContextPacket: Codable, Equatable, Identifiable {
         inkMarks: [PickyInkMarkContext] = [],
         warnings: [String],
         displayTranscript: String? = nil,
-        inboxItem: PickyInboxItemReference? = nil
+        inboxItem: PickyInboxItemReference? = nil,
+        meeting: PickyMeetingReference? = nil
     ) {
         self.id = id
         self.source = source
@@ -60,10 +63,11 @@ struct PickyContextPacket: Codable, Equatable, Identifiable {
         self.inkMarks = inkMarks
         self.warnings = warnings
         self.inboxItem = inboxItem
+        self.meeting = meeting
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, source, capturedAt, transcript, displayTranscript, selectedText, cwd, activeApp, activeWindow, browser, screenshots, inkMarks, warnings, inboxItem
+        case id, source, capturedAt, transcript, displayTranscript, selectedText, cwd, activeApp, activeWindow, browser, screenshots, inkMarks, warnings, inboxItem, meeting
     }
 
     init(from decoder: Decoder) throws {
@@ -82,6 +86,7 @@ struct PickyContextPacket: Codable, Equatable, Identifiable {
         inkMarks = try container.decodeIfPresent([PickyInkMarkContext].self, forKey: .inkMarks) ?? []
         warnings = try container.decodeIfPresent([String].self, forKey: .warnings) ?? []
         inboxItem = try container.decodeIfPresent(PickyInboxItemReference.self, forKey: .inboxItem)
+        meeting = try container.decodeIfPresent(PickyMeetingReference.self, forKey: .meeting)
     }
 
     /// Returns a copy with both `screenshots` and `inkMarks` emptied. Used by
@@ -113,7 +118,8 @@ struct PickyContextPacket: Codable, Equatable, Identifiable {
             inkMarks: inkMarks,
             warnings: warnings,
             displayTranscript: displayTranscript,
-            inboxItem: inboxItem
+            inboxItem: inboxItem,
+            meeting: meeting
         )
     }
 
@@ -133,7 +139,8 @@ struct PickyContextPacket: Codable, Equatable, Identifiable {
             inkMarks: inkMarks,
             warnings: warnings,
             displayTranscript: String(text.prefix(200)),
-            inboxItem: inboxItem
+            inboxItem: inboxItem,
+            meeting: meeting
         )
     }
 }

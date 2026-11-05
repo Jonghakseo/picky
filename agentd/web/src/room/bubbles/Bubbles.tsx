@@ -10,6 +10,7 @@ import type { JSX } from "preact";
 
 import type { PickyScreenContextAttachment, PickySubagentRun, PickyToolImage } from "../../../../src/protocol";
 import type { PickyInboxItemReference } from "../../../../src/protocol-inbox-item";
+import type { PickyMeetingReference } from "../../../../src/protocol-meeting-reference";
 import { Markdown } from "../markdown/Markdown";
 import { fileName } from "../format";
 import { locale, t } from "../i18n";
@@ -24,6 +25,7 @@ import {
   ChevronUp,
   Clock,
   Envelope,
+  Waveform,
   InfoCircleFill,
   OpenReport,
   Photo,
@@ -154,16 +156,16 @@ export function ScreenContextThumbnails({ screenContext, fileUrl, onOpen }: Scre
 }
 
 /**
- * The inbox item a user message was written about, under its bubble
- * (PickyInboxItemReferenceView.swift). The phone has no inbox to open, so it is
- * a plain line: an envelope and the title as it was when the message was sent.
+ * What a user message was written about (an inbox item, a meeting), under its bubble
+ * (PickyMessageReferenceLineView.swift). The phone has no inbox or meeting page to open, so it is
+ * a plain line: the page's icon and the title as it was when the message was sent.
  */
-export function InboxItemReferenceLine({ inboxItem }: { inboxItem: PickyInboxItemReference }): JSX.Element {
+export function MessageReferenceLine({ reference, kind }: { reference: PickyInboxItemReference | PickyMeetingReference; kind: "inbox" | "meeting" }): JSX.Element {
   return (
     <div class="row row--user inbox-reference">
       <div class="inbox-reference-body">
-        <Envelope />
-        <span class="inbox-reference-title">{inboxItem.title}</span>
+        {kind === "inbox" ? <Envelope /> : <Waveform size={11} />}
+        <span class="inbox-reference-title">{reference.title}</span>
       </div>
     </div>
   );

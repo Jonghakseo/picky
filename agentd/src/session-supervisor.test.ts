@@ -5176,6 +5176,21 @@ describe("SessionSupervisor", () => {
     expect(appended[0]?.inboxItem).toEqual(inboxItem);
   });
 
+  it("keeps the meeting a main-agent question asks about on its user message, so the bubble holds only the question", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "picky-agentd-main-meeting-"));
+    const mainRuntime = new ManualRuntime();
+    const supervisor = new SessionSupervisor(new ManualRuntime(), new SessionStore(dir), { mainRuntime });
+    const appended: PickyMainAgentMessage[] = [];
+    supervisor.on("mainMessage", (message) => appended.push(message));
+    const meeting = { id: "m_0123456789", title: "클로드 이관 및 CX 에이전트 논의" };
+
+    await supervisor.route({ ...context("이 회의 시작이 된 쓰레드 열어줘"), meeting });
+    await waitUntil(() => supervisor.listMainMessages().length === 1);
+
+    expect(supervisor.listMainMessages()[0]).toMatchObject({ role: "user", text: "이 회의 시작이 된 쓰레드 열어줘", meeting });
+    expect(appended[0]?.meeting).toEqual(meeting);
+  });
+
   it("shows the display transcript as the user message while the model reads the full instruction", async () => {
     const dir = await mkdtemp(join(tmpdir(), "picky-agentd-main-display-transcript-"));
     const mainRuntime = new ManualRuntime();

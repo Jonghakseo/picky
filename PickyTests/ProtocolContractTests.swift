@@ -255,6 +255,12 @@ struct ProtocolContractTests {
         let older = try JSONDecoder.pickyAgentProtocolDecoder()
             .decode(PickyMainAgentMessage.self, from: Data(olderJSON.utf8))
         #expect(older.inboxItem == nil)
+        #expect(older.meeting == nil)
+
+        let meetingJSON = #"{"role":"user","text":"쓰레드 열어줘","createdAt":"2026-11-02T05:40:00.000Z","meeting":{"id":"m_0123456789","title":"클로드 이관 논의"}}"#
+        let meetingMessage = try JSONDecoder.pickyAgentProtocolDecoder()
+            .decode(PickyMainAgentMessage.self, from: Data(meetingJSON.utf8))
+        #expect(meetingMessage.meeting == PickyMeetingReference(id: "m_0123456789", title: "클로드 이관 논의"))
     }
 
     @Test func decodesPickyAuthoredMessagePresentationFromFixture() throws {

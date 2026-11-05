@@ -31,6 +31,22 @@ nonisolated enum PickyMeetingSource: String, Codable, Equatable, Sendable {
     case recorded, imported, planned
 }
 
+/// The meeting a message to the main agent asks about (`agentd/src/protocol-meeting-reference.ts`). The context packet
+/// carries it so the agent reads the meeting with `picky meeting-show`, and the main agent's message keeps it so the
+/// conversation draws the meeting under the bubble instead of in front of the user's words.
+nonisolated struct PickyMeetingReference: Codable, Equatable, Sendable {
+    /// The Host's limit (`agentd/src/protocol-meeting-reference.ts`).
+    static let maxTitleLength = 200
+
+    let id: String
+    let title: String
+
+    init(id: String, title: String) {
+        self.id = id
+        self.title = String(title.prefix(Self.maxTitleLength))
+    }
+}
+
 /// The transcriber is a plain string on the wire: `apple` (on-device) or `groq:<model>`. A transcript run also names `file`
 /// when the user imported the transcript as text (txt, md, srt, vtt): nobody transcribed it.
 nonisolated enum PickyMeetingTranscriber {

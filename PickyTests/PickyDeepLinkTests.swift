@@ -163,6 +163,16 @@ struct PickyDeepLinkTests {
         #expect(deliveredLinks == [PickyDeepLink(tab: .hub(.inbox), inboxItemID: "inbox item 1")])
     }
 
+    @MainActor @Test func openingAMeetingReferenceUnderAMessageSelectsThatMeeting() {
+        var deliveredLinks: [PickyDeepLink] = []
+        PickyDeepLinkDispatcher.shared.configure { deliveredLinks.append($0) }
+        let reference = PickyMeetingReference(id: "m_ad81152165", title: "클로드 이관 논의")
+
+        PickyMeetingReferenceView(reference: reference).onOpen(reference.id)
+
+        #expect(deliveredLinks == [PickyDeepLink(tab: .hub(.meetings), meeting: PickyMeetingLinkTarget(meetingID: "m_ad81152165"))])
+    }
+
     /// The copied meeting links open the meetings page on that meeting, and a `t` on its transcript at that time.
     @Test func aCopiedMeetingLinkOpensThatMeetingAtItsMoment() throws {
         let plain = try #require(PickyDeepLink.meetingURL(id: "m_ad81152165"))

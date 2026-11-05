@@ -4,7 +4,8 @@
  * was verified for these versions, so unpinned installs and updates (which
  * resolve to the registry's latest release) are allowed. A spec pinned to an
  * older release stays held: a pinned version is not evidence of the fixes.
- * Removing a package or reconciling an existing installation remains possible.
+ * Removing a package or reconciling an existing installation remains possible, except Cron:
+ * it is a required part of Picky (`PackageOperations.ensureRequiredCron`) and cannot be removed.
  */
 const minimumVerifiedVersions = new Map<string, string>([
   ["@ryan_nookpi/pi-extension-memory-layer", "0.6.0"],

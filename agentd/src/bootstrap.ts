@@ -65,6 +65,7 @@ import type { DaemonInstance, PickyContextPacket } from "./protocol.js";
 import { CHILD_RESUME_ENV, HOST_URL_ENV, LIVE_CHILD_SESSION_IDS_ENV, NEW_PICKLE_NOTIFY_MACOS_ENV, NEW_PICKLE_NOTIFY_MAIN_ENV } from "./host/environment.js";
 import { CHILD_IDLE_RELEASE_ENV, CHILD_IDLE_RELEASE_MS, CHILD_VIEW_IDLE_RELEASE_ENV, CHILD_VIEW_IDLE_RELEASE_MS, ChildIdleRelease, parseIdleReleaseMs } from "./application/child-idle-release.js";
 import { idleReleaseBlocker, piSessionFileExists } from "./application/child-idle-eligibility.js";
+import { RequiredPackageScheduler, shouldEnsureRequiredPackages } from "./application/required-package-scheduler.js";
 
 /** Primary-only, and real provider endpoints only: the mock runtime has no Pi credentials to check. */
 function createUsageLimitsService(config: Pick<AgentdConfig, "mode" | "useMockRuntime">): UsageLimitsService | undefined {
@@ -150,6 +151,8 @@ interface ComposeResult {
   coreSettings?: CoreSettingsStore;
   /** Primary daemon with a real runtime only: memory cleanup. `main.ts` starts it once the daemon serves and stops it at shutdown. */
   memoryDreaming?: MemoryDreamingService;
+  /** Primary daemon with the real runtime on macOS only: keeps the required Cron package in place. `main.ts` starts it once the daemon serves and stops it at shutdown. */
+  requiredPackages?: RequiredPackageScheduler;
   /** What the core settings drive, for startup and for every change. */
   coreSettingsTargets: CoreSettingsTargets;
   /** Called after the reply to `commitRuntimeRelease` is written (`committed`), or its error when the release failed after its fence. The child exits then. */
@@ -599,7 +602,7 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     supervisor,
     server,
     coreSettings,
-    memoryDreaming,
+    memoryDreaming, requiredPackages: createRequiredPackages(config, overrides, server),
     coreSettingsTargets,
     onDefaultCwdChange: (listener) => { defaultCwdListeners.push(listener); },
     onRuntimeReleaseReplied: (listener) => { releaseRepliedListeners.push(listener); },
@@ -612,6 +615,13 @@ export function composeAgentdServices(config: AgentdConfig, overrides: ComposeOv
     pickleClassifier,
     ...mainTaskOptions,
   };
+}
+
+/** A composed daemon with an injected main runtime is a test; it never installs packages on the machine. */
+function createRequiredPackages(config: AgentdConfig, overrides: ComposeOverrides, server: AgentdServer): RequiredPackageScheduler | undefined {
+  if (overrides.mainRuntimeFactory) return undefined;
+  if (!shouldEnsureRequiredPackages({ mode: config.mode, useMockRuntime: config.useMockRuntime, platform: process.platform, env: process.env })) return undefined;
+  return new RequiredPackageScheduler({ run: () => server.packageOperations.ensureRequiredCron() });
 }
 
 /**

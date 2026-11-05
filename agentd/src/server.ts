@@ -210,7 +210,7 @@ export class AgentdServer {
   /** Process-wide so instrumentation deep in the main-agent path can record without a socket. */
   private readonly debugTraceRing = sharedDebugTraceRing();
   private readonly hubStatistics: HubStatisticsBroker;
-  private readonly packageOperations: PackageOperations;
+  readonly packageOperations: PackageOperations;
   private readonly mcpServers: McpServerAdmin;
   private readonly mcpConfigWatcher?: McpConfigWatcher;
   private readonly memory: MemoryPort;

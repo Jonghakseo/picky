@@ -1214,10 +1214,15 @@ extension CompanionAppDelegate {
         let banners = PickySystemNotificationCenter()
         let handoffWindow = PickyMeetingHandoffWindowController.live(appearanceStore: appearance, fontScaleStore: fontScale)
         let noticePanels = overlay.noticePanels
+        let dockMeetingState = noticePanels.dockMeetingState
         let cardPanel = PickyMeetingCardPanelController(environment: .init(
-            anchor: { [weak overlay] in overlay.flatMap { PickyMeetingCardAnchor.resolve(in: $0) } },
+            openingDisplay: { [weak overlay] in overlay.flatMap { PickyMeetingCardAnchor.openingDisplay(in: $0) } },
+            anchor: { [weak overlay] displayID in overlay.map { PickyMeetingCardAnchor.lookup(displayID: displayID, in: $0) } ?? .disconnected },
             makeHostingView: PickyMeetingHandoffWindowController.makeHostingView(appearanceStore: appearance, fontScaleStore: fontScale),
-            dockVisibilityChanges: hudVisibilityStore.$snapshot.map { _ in }.eraseToAnyPublisher()
+            dockVisibilityChanges: hudVisibilityStore.$snapshot.map { _ in }.eraseToAnyPublisher(),
+            hoverChanged: { displayID in
+                if dockMeetingState.cardHoverDisplayID != displayID { dockMeetingState.cardHoverDisplayID = displayID }
+            }
         ))
         noticePanels.meetingCardContains = { [weak cardPanel] in cardPanel?.contains($0) ?? false }
         meetingHUDController = PickyMeetingHUDController(

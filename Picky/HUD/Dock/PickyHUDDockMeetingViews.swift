@@ -324,6 +324,17 @@ extension EnvironmentValues {
         get { self[PickyHUDDockMeetingRowRenderHoverKey.self] }
         set { self[PickyHUDDockMeetingRowRenderHoverKey.self] = newValue }
     }
+
+    /// True while the pointer is over the meeting card beside this display's dock. The dock treats the card as part
+    /// of itself: an expanded dock stays expanded, so the card it anchors does not jump while the user reaches for it.
+    var pickyDockMeetingCardHovered: Bool {
+        get { self[PickyHUDDockMeetingCardHoveredKey.self] }
+        set { self[PickyHUDDockMeetingCardHoveredKey.self] = newValue }
+    }
+}
+
+private struct PickyHUDDockMeetingCardHoveredKey: EnvironmentKey {
+    static let defaultValue = false
 }
 
 /// The meeting row every display's dock shows. Written by the meeting presenter, so only the views
@@ -333,6 +344,8 @@ final class PickyHUDDockMeetingState: ObservableObject {
     @Published var presentation: PickyHUDDockMeetingPresentation?
     /// The dock's New menu entry; set while meeting recording is wired up. Read by `PickyHUDDockMeetingEnvironment`.
     @Published var newMenuEntry: PickyNewMenuMeetingEntry?
+    /// The display whose meeting card is under the pointer, or nil. Written by the card panel.
+    @Published var cardHoverDisplayID: CGDirectDisplayID?
 
     var isActive: Bool { presentation != nil }
 }
@@ -340,12 +353,14 @@ final class PickyHUDDockMeetingState: ObservableObject {
 /// Puts the current meeting row into the HUD's environment.
 struct PickyHUDDockMeetingEnvironment<Content: View>: View {
     @ObservedObject var state: PickyHUDDockMeetingState
+    var displayID: CGDirectDisplayID? = nil
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         content()
             .environment(\.pickyDockMeeting, state.presentation)
             .environment(\.pickyNewMenuMeetingEntry, state.newMenuEntry)
+            .environment(\.pickyDockMeetingCardHovered, displayID != nil && state.cardHoverDisplayID == displayID)
     }
 }
 
@@ -354,12 +369,13 @@ struct PickyHUDDockNoticeEnvironment<Content: View>: View {
     let alarm: PickyHUDDockAlarmState
     let mail: PickyHUDDockMailState
     let meeting: PickyHUDDockMeetingState
+    var displayID: CGDirectDisplayID? = nil
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         PickyHUDDockAlarmEnvironment(state: alarm) {
             PickyHUDDockMailEnvironment(state: mail) {
-                PickyHUDDockMeetingEnvironment(state: meeting, content: content)
+                PickyHUDDockMeetingEnvironment(state: meeting, displayID: displayID, content: content)
             }
         }
     }

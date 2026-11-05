@@ -69,4 +69,22 @@ struct PickyCalendarItemsTests {
         #expect(days.filter { byDay.allDay[$0]?.isEmpty == false } == [at(1, 0), at(2, 0), at(3, 0)])
         #expect(byDay.timed.isEmpty)
     }
+
+    @Test func aDayListIsInTimeOrderWithAllDayItemsFirst() {
+        struct Job: Identifiable { let id: String; let date: Date }
+        let items = PickyCalendarItems.make(
+            meetings: [], events: [event("standup", day: 1, hour: 11), event("holiday", day: 1, hour: 0, allDay: true)], interval: week
+        )
+        let jobs = [Job(id: "backup", date: at(1, 10)), Job(id: "digest", date: at(1, 12))]
+
+        let order = PickyCalendarDayEntry.merge(items: items, jobs: jobs, date: \.date).map(\.id)
+
+        #expect(order == ["event:google:holiday", "job:backup", "event:google:standup", "job:digest"])
+    }
+
+    @Test func aGuestKnownOnlyByAddressReadsAsTheAddressName() {
+        #expect(PickyCalendarItems.guestName("maya.kim@example.com") == "maya.kim")
+        #expect(PickyCalendarItems.guestName("마야") == "마야")
+        #expect(PickyCalendarItems.guestName("Maya Kim <maya@example.com>") == "Maya Kim <maya@example.com>")
+    }
 }

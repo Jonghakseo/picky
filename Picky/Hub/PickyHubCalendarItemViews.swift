@@ -224,9 +224,12 @@ struct PickyHubCalendarItemDetail: View {
     }
 
     @ViewBuilder private func recorded(_ meeting: PickyMeetingSummary) -> some View {
+        let recording = meeting.status == .recording || meeting.status == .paused
         HStack(spacing: DS.Spacing.space2) {
-            Image(systemName: "checklist").foregroundColor(PickyHubTheme.Colors.action).accessibilityHidden(true)
-            Text(verbatim: PickyCalendarItems.actionsText(meeting.actionCounts))
+            Image(systemName: recording ? "mic.fill" : "checklist")
+                .foregroundColor(recording ? DS.Colors.destructiveText : PickyHubTheme.Colors.action).accessibilityHidden(true)
+            // While it records there are no to-dos yet; say what it is doing instead.
+            Text(verbatim: recording ? L10n.t("hub.meetings.status.recording") : PickyCalendarItems.actionsText(meeting.actionCounts))
         }
         .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
         .foregroundColor(PickyHubTheme.Colors.textSecondary)
@@ -318,8 +321,9 @@ struct PickyHubCalendarItemDetail: View {
             names = item.googleEvent?.guests.map(\.name) ?? []
         }
         guard !names.isEmpty else { return "" }
-        let shown = names.prefix(6).joined(separator: ", ")
-        return names.count > 6 ? L10n.t("hub.calendar.item.guestsMore", shown, Int64(names.count - 6)) : shown
+        let readable = names.map(PickyCalendarItems.guestName)
+        let shown = readable.prefix(4).joined(separator: ", ")
+        return readable.count > 4 ? L10n.t("hub.calendar.item.guestsMore", shown, Int64(readable.count - 4)) : shown
     }
 
     private var conferenceURL: URL? {

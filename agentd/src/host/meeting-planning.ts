@@ -211,17 +211,20 @@ export class MeetingPlanner {
     const now = this.now();
     const cached = this.listings.get(key);
     if (cached && now - cached.at < CALENDAR_LISTING_FRESH_MS) return cached.value;
+    const entry: { at: number; value?: Promise<CalendarListing> } = { at: now };
     const value = calendar.listEvents({ from: iso(from), to: iso(to) }).then(
       (listed): CalendarListing => listed.connected
         ? { state: "listed", events: listed.events.filter((event) => event.status !== "cancelled" && !isDeclinedEvent(event)) }
         : { state: "notConnected", events: [] },
       (error: unknown) => {
-        this.listings.delete(key);
+        // Only this read's own entry goes: a newer read of the range may have replaced it (tools/meeting-spike/tla/CalendarListing.tla).
+        if (this.listings.get(key) === entry) this.listings.delete(key);
         throw new MeetingError("meetingWriteFailed", `The calendar could not be read: ${errorText(error)}`);
       },
     );
+    entry.value = value;
     this.listings.delete(key);
-    this.listings.set(key, { at: now, value });
+    this.listings.set(key, entry as { at: number; value: Promise<CalendarListing> });
     while (this.listings.size > CALENDAR_LISTING_CACHE) this.listings.delete(this.listings.keys().next().value as string);
     return value;
   }

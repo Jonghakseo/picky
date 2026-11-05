@@ -343,18 +343,14 @@ struct PickyHubCronCalendarView: View {
         }
     }
 
-    /// The earliest of the next shown item and, while jobs are shown, the next job run.
+    /// The next meeting or event. A job that runs every half hour would otherwise always be "next" and hide the next meeting, so a
+    /// job run is named only when no meeting or event is coming (or on the jobs-only calendar).
     private func nextUp(after clock: Date) -> (date: Date, title: String)? {
-        let item = PickyCalendarItems.next(shownItems, after: clock).map {
-            (date: $0.start, title: $0.title.isEmpty ? L10n.t("hub.calendar.event.untitled") : $0.title)
+        if let item = PickyCalendarItems.next(shownItems, after: clock) {
+            return (date: item.start, title: item.title.isEmpty ? L10n.t("hub.calendar.event.untitled") : item.title)
         }
-        let run = showsJobs ? PickyCronCalendarPresentation.nextRun(jobs: jobs, now: clock).map { (date: $0.date, title: $0.job.name) } : nil
-        switch (item, run) {
-        case let (item?, run?): return run.date < item.date ? run : item
-        case let (item?, nil): return item
-        case let (nil, run?): return run
-        case (nil, nil): return nil
-        }
+        guard showsJobs, let run = PickyCronCalendarPresentation.nextRun(jobs: jobs, now: clock) else { return nil }
+        return (date: run.date, title: run.job.name)
     }
 
     @ViewBuilder private func googleStatusView(_ status: PickyCalendarGoogleStatus) -> some View {
@@ -747,8 +743,13 @@ struct PickyHubCronCalendarView: View {
                     let items = dayItems.byDay[day] ?? []
                     if !groups.isEmpty || !items.isEmpty {
                         Text(day, format: .dateTime.month().day().weekday()).pickyFont(size: PickyHubTheme.Typography.body, weight: .semibold)
-                        ForEach(items) { item in PickyHubCalendarItemChip(item: item, showsRange: true) { openItem(item) } }
-                        ForEach(groups, id: \.id) { group in eventButton(group) }
+                        // One list in time order: a 10:00 job comes before an 11:00 meeting.
+                        ForEach(PickyCalendarDayEntry.merge(items: items, jobs: groups, date: \.event.date)) { entry in
+                            switch entry {
+                            case .item(let item): PickyHubCalendarItemChip(item: item, showsRange: true) { openItem(item) }
+                            case .job(let group): eventButton(group)
+                            }
+                        }
                     }
                 }
                 if events.isEmpty, dayItems.byDay.isEmpty { Text(googleStatus == nil ? "hub.calendar.noOccurrences" : "hub.calendar.nothingInPeriod") }
@@ -762,8 +763,11 @@ struct PickyHubCronCalendarView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
                 Text(day, format: .dateTime.month().day().weekday()).pickyFont(size: PickyHubTheme.Typography.cardTitle, weight: .semibold)
-                if selectedEventIDs == nil {
-                    ForEach(PickyCalendarDayItems(items: shownItems, days: [day], calendar: calendar).byDay[day] ?? []) { item in
+                // A day opened from its number lists its meetings and events too; one opened from a job line lists those jobs.
+                let items = selectedEventIDs == nil ? (PickyCalendarDayItems(items: shownItems, days: [day], calendar: calendar).byDay[day] ?? []) : []
+                ForEach(PickyCalendarDayEntry.merge(items: items, jobs: listedEvents(day), date: \.date)) { entry in
+                    switch entry {
+                    case .item(let item):
                         Button { openItem(item) } label: {
                             HStack {
                                 PickyHubCalendarItemMark(item: item)
@@ -771,16 +775,15 @@ struct PickyHubCronCalendarView: View {
                                 Text(verbatim: item.title.isEmpty ? L10n.t("hub.calendar.event.untitled") : item.title).lineLimit(2)
                             }.frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
                         }.buttonStyle(.borderless)
+                    case .job(let event):
+                        Button { selectedDay = nil; select(event) } label: {
+                            HStack {
+                                Image(systemName: PickyCronCalendarPresentation.symbol(event)).foregroundColor(eventColor(event))
+                                Text(event.date, format: .dateTime.hour().minute()).monospacedDigit()
+                                Text(event.job.name).lineLimit(2)
+                            }.frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                        }.buttonStyle(.borderless)
                     }
-                }
-                ForEach(listedEvents(day)) { event in
-                    Button { selectedDay = nil; select(event) } label: {
-                        HStack {
-                            Image(systemName: PickyCronCalendarPresentation.symbol(event)).foregroundColor(eventColor(event))
-                            Text(event.date, format: .dateTime.hour().minute()).monospacedDigit()
-                            Text(event.job.name).lineLimit(2)
-                        }.frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
-                    }.buttonStyle(.borderless)
                 }
             }.padding(PickyHubTheme.Spacing.cardInset)
         }.frame(width: 400, height: 440)
@@ -912,5 +915,27 @@ struct PickyCalendarDayItems {
         self.timed = timed
         self.allDay = allDay
         self.byDay = byDay.mapValues { $0.filter(\.allDay) + $0.filter { !$0.allDay } }
+    }
+}
+
+/// A meeting or event and a job in one day list, in time order (all-day items first).
+enum PickyCalendarDayEntry<Job: Identifiable>: Identifiable where Job.ID == String {
+    case item(PickyCalendarItem)
+    case job(Job)
+
+    var id: String {
+        switch self {
+        case .item(let item): item.id
+        case .job(let job): "job:\(job.id)"
+        }
+    }
+
+    static func merge(items: [PickyCalendarItem], jobs: [Job], date: KeyPath<Job, Date>) -> [PickyCalendarDayEntry<Job>] {
+        let dated: [(Date, Bool, PickyCalendarDayEntry<Job>)] = items.map { ($0.start, $0.allDay, .item($0)) } + jobs.map { ($0[keyPath: date], false, .job($0)) }
+        return dated.enumerated().sorted { lhs, rhs in
+            if lhs.element.1 != rhs.element.1 { return lhs.element.1 }
+            if lhs.element.0 != rhs.element.0 { return lhs.element.0 < rhs.element.0 }
+            return lhs.offset < rhs.offset
+        }.map(\.element.2)
     }
 }

@@ -12,3 +12,5 @@ tools/meeting-spike/tla/run.sh   # TLA_JAR로 tla2tools.jar 위치를 바꿀 수
 - `MeetingActions.tla`: 할 일을 Pickle에 맡기기(따로, 묶어서), 화면과 CLI의 동시 명령, 생성 실패, Pickle 삭제, 다시 정리.
 - `MeetingEvents.tla`: Google 새로고침과 연결 해제의 경합, 일정 취소, 예약 브리핑.
 - `GroqBudget.tla`, `GroqDaily.tla`: 회의와 받아쓰기가 나눠 쓰는 Groq 시간당·하루 한도.
+- `CalendarListing.tla`: Hub 캘린더의 Google 일정 읽기(2026-11-05). Host가 범위마다 1분 동안 같은 읽기를 나눠 주고, 페이지가 열릴 때·범위를 바꿀 때·30초마다·다시 시도할 때 묻는다. plan은 첫 구현이다: 실패한 읽기가 같은 범위의 더 새 캐시를 지우고, 늦게 온 옛 답(실패 포함)이 새 답을 덮는다. fixed는 고친 규칙이다: 자기 캐시 항목만 지우고, 페이지는 요청 번호로 이미 적용한 답보다 옛 답을 버린다.
+- `RequiredCron.tla`: Cron 필수 패키지(2026-11-05). 데몬의 확인이 Hub 설치와 같은 줄(queue)에서 읽고 고치며, 이미 설정된 LaunchAgent는 다시 설치하지 않는다(`/cron install`은 돌고 있는 데몬을 내린다). plan은 줄 밖에서 읽은 상태로 고치는 설계다. fixed는 패키지가 없는데 LaunchAgent가 남아 있으면 패키지만 설치한다. 첫 구현은 이 경우 LaunchAgent를 다시 설치했고 TLC가 찾았다. 네트워크가 결국 돌아오면 설치가 끝난다는 활성 속성도 검사한다.

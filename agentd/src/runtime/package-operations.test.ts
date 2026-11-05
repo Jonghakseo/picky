@@ -323,6 +323,19 @@ describe("Required Cron package", () => {
     expect(reconcile).toHaveBeenCalledWith({ source: CRON_PACKAGE_SOURCE, agentDir: "/tmp/picky-agent", desiredState: "installed" });
   });
 
+  it("installs only the package when a LaunchAgent from an earlier install is still configured", async () => {
+    const { operations, manager, reconcile } = subject({
+      packageManager: packageManager({ listUserPackageSources: () => [] }),
+      inspectConflicts: async () => [],
+      launchAgentConfigured: true,
+    });
+
+    await expect(operations.ensureRequiredCron()).resolves.toEqual({ status: "installed" });
+
+    expect(manager.installAndPersist).toHaveBeenCalledWith(CRON_PACKAGE_SOURCE);
+    expect(reconcile).not.toHaveBeenCalled();
+  });
+
   it("does not install Cron when another package already provides its tools", async () => {
     const { operations, manager, reconcile } = subject({
       packageManager: packageManager({ listUserPackageSources: () => [] }),

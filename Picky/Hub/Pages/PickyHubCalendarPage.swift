@@ -16,6 +16,10 @@ struct PickyHubCalendarPage: View {
     @State private var listing: PickyCalendarListing?
     @State private var listingFailed = false
     @State private var listedInterval: DateInterval?
+    /// Every read gets a number; an answer older than one already applied is dropped, so a slow read (the 30-second refresh, a
+    /// retry) can never replace a newer answer, including with a failure (tools/meeting-spike/tla/CalendarListing.tla).
+    @State private var listingRequest = 0
+    @State private var appliedListingRequest = 0
     @State private var busyItems: Set<String> = []
     @State private var itemFailures: [String: String] = [:]
 
@@ -171,14 +175,21 @@ struct PickyHubCalendarPage: View {
     private func loadEvents(force: Bool = false) async {
         let interval = visibleInterval
         if force { listingFailed = false }
+        listingRequest += 1
+        let request = listingRequest
+        func current() -> Bool {
+            guard interval == visibleInterval, request > appliedListingRequest else { return false }
+            appliedListingRequest = request
+            return true
+        }
         do {
             let answer = try await meetings.calendarEvents(from: interval.start, to: interval.end)
-            guard interval == visibleInterval else { return }
+            guard current() else { return }
             listing = answer
             listedInterval = interval
             listingFailed = false
         } catch {
-            guard interval == visibleInterval else { return }
+            guard current() else { return }
             // Keep what was shown for this period; a first read that fails says so.
             if listedInterval != interval { listing = nil }
             listingFailed = true

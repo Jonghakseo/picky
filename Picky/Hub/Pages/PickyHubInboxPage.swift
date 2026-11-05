@@ -202,15 +202,6 @@ private struct PickyHubInboxContent: View {
         )
         // A new item selected starts with its own field and no old failure.
         .id(item.id)
-        // A meeting's post draws the meeting's actions, which the store loads in full; it asks again when the meeting changed.
-        .task(id: MeetingLoadKey(meetingID: item.source.kind == .meeting ? item.source.meetingId : nil, updatedAt: item.source.meetingId.flatMap { meetings.meeting(id: $0)?.updatedAt })) {
-            await loadMeetingDetail(of: item)
-        }
-    }
-
-    private struct MeetingLoadKey: Equatable {
-        let meetingID: String?
-        let updatedAt: Date?
     }
 
     /// The row's and the header's source line. A meeting's post says what it is (briefing or summary) from its meeting.
@@ -225,32 +216,15 @@ private struct PickyHubInboxContent: View {
         guard item.source.kind == .meeting else { return nil }
         let meetingID = item.source.meetingId
         let summary = meetingID.flatMap { meetings.meeting(id: $0) }
-        let pickles = dependencies.pickleOpener
         return PickyHubInboxMeetingPost(
             kind: PickyHubInboxPresentation.meetingPostKind(of: item, meeting: summary),
             meetingStatus: summary?.status,
             autoRecord: summary?.recordsAutomatically ?? false,
-            actions: meetingID.flatMap { meetings.details[$0]?.actions } ?? [],
-            canOpenPickle: { pickles.canOpen($0) },
-            setActionDone: { number, done in
-                guard let meetingID else { return }
-                Task { @MainActor in _ = try? await meetings.setActionDone(meetingID, number: number, done: done) }
-            },
-            handOff: { numbers, cwd in
-                guard let meetingID else { return }
-                Task { @MainActor in _ = try? await meetings.handOff(meetingID, numbers: numbers, mode: .each, cwd: cwd) }
-            },
-            openPickle: { pickles.open($0) },
             setAutoRecord: { on in
                 guard let meetingID else { return }
                 Task { @MainActor in _ = try? await meetings.setAutoRecord(meetingID, on: on) }
             }
         )
-    }
-
-    private func loadMeetingDetail(of item: PickyInboxItemSummary) async {
-        guard item.source.kind == .meeting, let id = item.source.meetingId, meetings.meeting(id: id) != nil else { return }
-        _ = try? await meetings.get(id)
     }
 
     /// Shown for a few seconds after a deletion; the Host removes the item when the bar goes away.

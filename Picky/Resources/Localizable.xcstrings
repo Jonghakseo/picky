@@ -1558,40 +1558,6 @@
         }
       }
     },
-    "hub.inbox.meeting.actions.titleHandled": {
-      "comment": "Inbox meeting summary: heading above the live action list. %1$lld: number of actions, %2$lld: how many are handed to Pickles or done.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Action items (%1$lld) · %2$lld handed off or done"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "할 일 %1$lld개 · %2$lld개 처리 중이거나 끝남"
-          }
-        }
-      }
-    },
-    "hub.inbox.meeting.actions.title": {
-      "comment": "Inbox meeting summary: heading above the live action list. %lld: number of actions, none handled yet.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Action items (%lld)"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "할 일 %lld개"
-          }
-        }
-      }
-    },
     "hub.inbox.open.meeting": {
       "comment": "Inbox button that opens the meeting a post came from in the meetings page.",
       "localizations": {
@@ -1605,23 +1571,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "회의 열기"
-          }
-        }
-      }
-    },
-    "hub.inbox.source.meeting.duration": {
-      "comment": "Inbox: source line of a meeting summary post. %@ is how long the meeting was, e.g. 42 min.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Meeting · %@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "회의 · %@"
           }
         }
       }

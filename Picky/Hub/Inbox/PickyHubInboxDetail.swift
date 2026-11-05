@@ -81,9 +81,6 @@ struct PickyHubInboxDetail: View {
                                 ForEach(content.attachments) { PickyHubInboxAttachmentChip(attachment: $0) }
                             }
                         }
-                        if let meetingPost, meetingPost.showsActions {
-                            PickyHubInboxMeetingActionsSection(post: meetingPost, isCompact: isCompact)
-                        }
                     } else {
                         ProgressView().controlSize(.small)
                     }

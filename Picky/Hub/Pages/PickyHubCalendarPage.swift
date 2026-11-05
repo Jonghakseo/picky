@@ -114,6 +114,12 @@ struct PickyHubCalendarPage: View {
             if let error = plugin.errorMessage {
                 PickyHubInlineStatus(tone: .error, message: L10n.t("hub.calendar.jobs.setupFailed", error),
                                      actionTitle: "hub.calendar.jobs.retry", action: { catalog.install(plugin) })
+            } else if !plugin.isBusy, !plugin.blockingConflicts.isEmpty {
+                // Picky does not install Cron next to another copy of its tool; the daemon stops trying until the copy is gone.
+                let owners = Array(Set(plugin.blockingConflicts.map(\.ownerPath))).sorted().joined(separator: "\n")
+                PickyHubInlineStatus(tone: .warning, message: L10n.t("hub.calendar.jobs.duplicate", owners),
+                                     actionTitle: plugin.canRemoveDuplicates ? "hub.plugins.duplicate.remove" : nil,
+                                     action: plugin.canRemoveDuplicates ? { catalog.removeDuplicates(plugin) } : nil)
             } else if plugin.isBusy || !plugin.canInstall {
                 PickyHubInlineStatus(tone: .neutral, message: L10n.t("hub.calendar.jobs.settingUp"))
             } else {

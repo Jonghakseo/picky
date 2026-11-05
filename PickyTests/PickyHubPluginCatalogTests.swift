@@ -362,6 +362,14 @@ struct PickyHubPluginCatalogTests {
         #expect(catalog.filtered.count == 3)
     }
 
+    @Test func cronIsNeverOfferedFromTheCatalogButTheCalendarCanStillSetItUp() {
+        let catalog = makeCatalog(plugins: [.cron, .autoName])
+        #expect(!catalog.filtered.contains { $0.id == "cron" })
+        #expect(!catalog.recommendedItems.contains { $0.id == "cron" })
+        #expect(!catalog.availableCategories.isEmpty, "Other plugins keep their catalog entries")
+        #expect(catalog.item(id: "cron")?.canInstall == true, "The calendar sets Cron up while it is missing")
+    }
+
     @Test func chromeDevToolsIsNoLongerOfferedAndInstalledCopiesPointToPickyChrome() throws {
         let fresh = try BundledCatalogFixture(plugins: [.chromeCDP, .webAccess], bundledSkills: ["picky-chrome"])
         defer { fresh.cleanUp() }
@@ -879,9 +887,11 @@ private final class HubPluginFanoutClient: PickyAgentClient, @unchecked Sendable
     }
 
     /// Package commands only. A successful change also asks the daemons to
-    /// reload plugins; that request is counted separately so the package
-    /// command contracts below stay exact.
-    var sentCommands: [PickyCommandEnvelope] { lock.withLock { commands.filter { $0.type != .reloadPlugins } } }
+    /// reload plugins, and a plugin that checks duplicates (Cron) re-reads them;
+    /// those requests are left out so the package command contracts below stay exact.
+    var sentCommands: [PickyCommandEnvelope] {
+        lock.withLock { commands.filter { $0.type != .reloadPlugins && $0.type != .inspectPackageConflicts } }
+    }
     var reloadRequestCount: Int { lock.withLock { commands.filter { $0.type == .reloadPlugins }.count } }
 
     func connect() async { emit(.connected) }

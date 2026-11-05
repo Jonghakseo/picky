@@ -121,6 +121,26 @@ export async function setPluginResourceEnabled(
   }
 }
 
+/**
+ * Turns back on the extensions of every user package whose source matches and that has at least one extension
+ * Pi does not load. Returns the sources it turned on. A package Pi cannot resolve (not on disk) is left alone.
+ */
+export async function enablePackageExtensions(
+  input: { agentDir: string; matches: (source: string) => boolean },
+  dependencies: PluginResourceDependencies = {},
+): Promise<string[]> {
+  const resolveResources = dependencies.resolve ?? resolvePiResources;
+  const resolved = await resolveResources(input.agentDir, input.agentDir);
+  const disabled = new Set(resolved.extensions
+    .filter((entry) => entry.metadata.scope === "user" && entry.metadata.origin === "package"
+      && !entry.enabled && input.matches(entry.metadata.source))
+    .map((entry) => entry.metadata.source));
+  for (const source of disabled) {
+    await setPluginResourceEnabled({ agentDir: input.agentDir, kind: "extension", id: `package:${source}`, enabled: true }, dependencies);
+  }
+  return [...disabled];
+}
+
 /** Folder resources are switched in the top-level `extensions` / `skills` setting. */
 function writeLocalOverrides(
   settingsManager: SettingsManager,

@@ -112,7 +112,8 @@ struct PickyCuratedPlugin: Identifiable {
         descriptionKey: "extensions.curated.cron.description",
         commandName: "cron",
         source: "npm:@ryan_nookpi/pi-extension-cron",
-        kind: .cron
+        kind: .cron,
+        checksDuplicates: true
     )
 
     static let memoryLayer = PickyCuratedPlugin(

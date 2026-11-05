@@ -28,6 +28,9 @@ const resourcesByPackage: Readonly<Record<string, CuratedPackageResources>> = {
     skills: [],
     replaces: { "@ryan_nookpi/pi-extension-bash-async": ["bash_async"] },
   },
+  // Picky installs Cron by itself (`PackageOperations.ensureRequiredCron`); a copy from another source (a git fork, a local
+  // folder) must stop that install instead of loading a second `cron` tool.
+  "@ryan_nookpi/pi-extension-cron": { tools: ["cron"], skills: [] },
   "@ryan_nookpi/pi-skill-skill-creator": { tools: [], skills: ["skill-creator"] },
   "@ryan_nookpi/pi-skill-excalidraw": { tools: [], skills: ["excalidraw"] },
   "@ryan_nookpi/pi-skill-tmux-terminal": { tools: [], skills: ["tmux-terminal"] },

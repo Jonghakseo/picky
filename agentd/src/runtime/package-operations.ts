@@ -9,6 +9,7 @@ import { curatedPackageSafetyError } from "../domain/curated-package-safety.js";
 import { curatedPackageConflictError, type CuratedPackageConflict } from "../domain/curated-package-resources.js";
 import { inspectCuratedPackageConflicts, type CuratedConflictInspectionInput } from "./curated-package-conflicts.js";
 import {
+  enablePackageExtensions,
   listPluginResources,
   PluginResourceError,
   setPluginResourceEnabled,
@@ -218,6 +219,8 @@ export interface PackageOperationsDependencies {
   createPackageManager?: (options: PackageManagerFactoryOptions) => PackageManager;
   createCronLifecycle?: (packageManager: PackageManager) => CronPackageLifecycleLike;
   getAgentDir?: () => string;
+  /** Turns a configured but switched-off Cron extension back on; returns the sources it turned on. */
+  enableCronExtension?: (agentDir: string) => Promise<string[]>;
   /** Defaults to the static Pi resource inspection; tests inject resolved owners. */
   inspectConflicts?: (input: CuratedConflictInspectionInput) => Promise<CuratedPackageConflict[]>;
   /** Project scope used for duplicate detection; Pi resolves project skills relative to it. */
@@ -403,6 +406,10 @@ export class PackageOperations {
     const configured = packageManager.listUserPackageSources().some(isCronPackageSource);
     const lifecycle = this.createCronLifecycle(packageManager);
     if (configured) {
+      // Cron could be switched off before it became part of Picky, and the Hub no longer offers that switch.
+      const enabled = await (this.dependencies.enableCronExtension
+        ?? ((dir: string) => enablePackageExtensions({ agentDir: dir, matches: isCronPackageSource })))(agentDir);
+      if (enabled.length > 0) logAgentd("required Cron extension turned back on", { sources: enabled.join(",") });
       if (await lifecycle.isLaunchAgentConfigured()) return { status: "present" };
       const result = await lifecycle.reconcile({ source, agentDir, desiredState: "installed" });
       return result.ok

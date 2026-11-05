@@ -63,6 +63,7 @@ function subject() {
     update: vi.fn(async () => {}),
     setProgressCallback: vi.fn(),
     flush: vi.fn(async () => {}),
+    listUserPackageSources: () => [],
   };
   const operations = new PackageOperations({
     createPackageManager: () => manager,
@@ -114,6 +115,17 @@ describe("curated package duplicate protection", () => {
       { name: "vcc_recall", ownerPath: legacy },
     ]));
     expect(conflicts).toHaveLength(2);
+  });
+
+  it("does not install the required Cron next to a Cron copy from another source", async () => {
+    const fork = await writeLocalExtension("cron-fork", `pi.registerTool({ name: "cron", execute() {} });`);
+    const { operations, manager } = subject();
+
+    const outcome = await operations.ensureRequiredCron();
+
+    expect(outcome.status).toBe("blocked");
+    expect("message" in outcome && outcome.message).toContain(fork);
+    expect(manager.installAndPersist).not.toHaveBeenCalled();
   });
 
   it("ignores unrelated extensions and does not treat the installed package as its own conflict", async () => {

@@ -127,7 +127,7 @@ function parseEventSource(options: EventOptions): { ref?: string; origin: Meetin
  * calendar (or screen) they were read from. `--event google:<id>` only adds the link to the external event.
  */
 export function buildMeetingEvent(title: string | undefined, options: EventOptions, now: Date, extra: { requireEnd?: boolean; allowPast?: boolean } = {}): MeetingEvent {
-  const flagsHint = "pass the event's title and start time (--title and --at) because Picky does not read calendars itself yet";
+  const flagsHint = "pass the event's title and start time (--title and --at); Picky does not look up an event by its id yet";
   if (!title?.trim()) throw new MeetingCliInputError(`An event needs a title: ${flagsHint}`);
   if (options.at === undefined) throw new MeetingCliInputError(`An event needs a start time: ${flagsHint}`);
   const allowPast = extra.allowPast ?? true;

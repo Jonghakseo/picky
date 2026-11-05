@@ -71,7 +71,8 @@ struct PickyHubCalendarPage: View {
                         refreshJobs()
                         Task { await loadEvents() }
                     },
-                    recovery: recovery
+                    recovery: recovery,
+                    keyboardSuspended: { dependencies.modalHost.isPresenting }
                 )
                 if jobsAreEmpty {
                     emptyJobsHint

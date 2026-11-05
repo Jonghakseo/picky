@@ -26,7 +26,7 @@ enum PickyMeetingCardAnchor {
     static func lookup(displayID: CGDirectDisplayID, in manager: PickyHUDOverlayManager) -> PickyMeetingCardPanelController.AnchorLookup {
         guard let entry = manager.panelsByDisplayID[displayID], let screen = manager.screen(for: displayID) else { return .disconnected }
         guard manager.isDockShown(on: displayID) else { return .hidden }
-        let rects = PickyHUDInkPassThroughPolicy.screenRects(swiftUIFrames: entry.visibleChromeFrames, panelFrame: entry.panel.frame)
+        let rects = PickyHUDInkPassThroughPolicy.screenRects(swiftUIFrames: entry.panel.anchorChromeFrames, panelFrame: entry.panel.frame)
         guard let first = rects.first else { return .hidden }
         return .shown(PickyMeetingCardPanelController.Anchor(
             chrome: rects.dropFirst().reduce(first) { $0.union($1) },

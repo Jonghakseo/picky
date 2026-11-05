@@ -194,7 +194,7 @@ describe("meeting arguments", () => {
 describe("meeting commands end to end (argv to Host frame and output)", () => {
   const summary: MeetingSummary = {
     id: "m_7f2", title: "Partner call", source: "recorded", status: "ready", startedAt: local(14, 58), durationMs: 33 * 60_000, interrupted: false,
-    actionCounts: { total: 3, open: 2, handing: 0, running: 0, done: 1 }, bytes: 1, autoRecord: false, notesUnread: false, liveCandidates: [], createdAt: local(14, 58), updatedAt: local(15, 31),
+    actionCounts: { total: 3, open: 2, handing: 0, running: 0, done: 1 }, bytes: 1, autoRecord: false, notesUnread: false, hasNotes: true, liveCandidates: [], createdAt: local(14, 58), updatedAt: local(15, 31),
   };
 
   afterEach(() => vi.restoreAllMocks());

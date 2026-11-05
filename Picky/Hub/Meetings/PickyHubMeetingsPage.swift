@@ -394,6 +394,8 @@ private struct PickyHubMeetingsContent: View {
             nameVoice: { runID, voice, name, isMe in
                 run(busyKey: PickyHubMeetingsBusy.voiceName) { _ = try await store.setVoiceName(id, runID: runID, voice: voice, name: name, me: isMe) }
             },
+            // Not `run`: leaving the tab must not clear a notice, and a failure here only leaves the Host's own minute to write the notes.
+            summarizeScheduled: { Task { @MainActor in _ = try? await store.summarizeScheduled(id) } },
             rename: { title in await attempt(busyKey: PickyHubMeetingsBusy.rename) { _ = try await store.edit(id, title: title) } }
         )
     }

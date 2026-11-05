@@ -1,0 +1,7 @@
+{
+  "id": "meeting-cmd-summarize-scheduled-001",
+  "protocolVersion": "2026-08-25",
+  "type": "summarizeMeeting",
+  "meetingId": "meeting-ready-1",
+  "scheduledOnly": true
+}

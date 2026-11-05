@@ -391,6 +391,11 @@ final class PickyMeetingStore: ObservableObject {
         try Self.requireMeeting(try await perform(.summarizeMeeting(meetingID)))
     }
 
+    /// Runs now the summary a voice naming scheduled; does nothing when none is.
+    func summarizeScheduled(_ meetingID: String) async throws -> PickyMeetingDetail {
+        try Self.requireMeeting(try await perform(.summarizeMeeting(meetingID, scheduledOnly: true)))
+    }
+
     /// Adds one line to the meeting's memo. While the meeting records, the Host takes the elapsed time as `atMs` when none is given.
     @discardableResult
     func addMemo(_ meetingID: String, text: String, atMs: Int? = nil) async throws -> PickyMeetingDetail {

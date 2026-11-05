@@ -135,8 +135,10 @@ export interface MeetingServiceOptions {
   syncIntervalMs?: number;
   now?: () => number;
   idFactory?: () => string;
-  /** Longest wait between checks for a Groq wait that came due. Short checks against the wall clock survive the Mac sleeping, as the mailbox's do. */
+  /** Longest wait between checks for a Groq wait or a scheduled summary that came due. Short checks against the wall clock survive the Mac sleeping, as the mailbox's do. */
   checkIntervalMs?: number;
+  /** How long a summary asked for by naming a voice waits for the next naming (`setMeetingVoiceName`). */
+  voiceNameSummaryDelayMs?: number;
   log?: (event: string, fields?: Record<string, LogField>) => void;
 }
 
@@ -146,8 +148,18 @@ const SETTING_KEYS: ReadonlyArray<keyof MeetingSettings> = ["transcriber", "cale
 const TEXT_TRANSCRIBER = "file";
 /** The `host_meta` key of the one-time pass that marks unclear lines in transcripts stored before the policy existed. */
 const UNCLEAR_TEXT_PASS_KEY = "meeting-unclear-text-pass-v1";
+/**
+ * Naming the voices of a meeting is usually several namings in a row, and the primary cannot cancel a summary it started, so each
+ * naming would cost a whole summary. The notes are written again once the namings stop for this long, or sooner when the app says
+ * the user left the transcript (`summarizeMeeting` with `scheduledOnly`).
+ */
+const VOICE_NAME_SUMMARY_DELAY_MS = 60_000;
 
 const iso = (ms: number): string => new Date(ms).toISOString();
+
+/** A meeting whose notes can be written again from its transcript: it has notes or failed writing them, or is writing them now. */
+const canSummarizeAgain = (record: MeetingRecord): boolean =>
+  record.visibleRunId !== undefined && (record.status === "ready" || record.status === "failed" || record.status === "summarizing");
 
 const normalizeTitle = (title: string): string => title.replace(/\s+/g, " ").trim().toLowerCase();
 
@@ -179,6 +191,11 @@ export class MeetingService {
   private stopped = false;
   private summaryCounter = 0;
   private readonly summaries = new Map<string, PendingSummary>();
+  /**
+   * Summaries a voice naming asked for, by meeting, with the time they run (`VOICE_NAME_SUMMARY_DELAY_MS`). Kept in memory: after a
+   * Host restart the notes keep the names they had until the user names a voice again or asks for a summary.
+   */
+  private readonly scheduledSummaries = new Map<string, number>();
   /** Imports that are hashing or copying, by the file's hash: a second import of the same content waits for the first instead of copying it again. */
   private readonly imports = new Map<string, Promise<unknown>>();
   /** Where each Picky session's current turn began (the phone or the Mac), as far as the Host saw its input (`remote-turn-origins.ts`). */
@@ -193,6 +210,7 @@ export class MeetingService {
   private readonly now: () => number;
   private readonly idFactory: () => string;
   private readonly checkIntervalMs: number;
+  private readonly voiceNameSummaryDelayMs: number;
   /** The calendar sync, briefings, automatic recording, and live candidates (plan 4.1, 4.2). */
   private readonly planner: MeetingPlanner;
 
@@ -200,6 +218,7 @@ export class MeetingService {
     this.now = options.now ?? Date.now;
     this.idFactory = options.idFactory ?? (() => `m_${randomUUID().replace(/-/g, "").slice(0, 10)}`);
     this.checkIntervalMs = options.checkIntervalMs ?? 15_000;
+    this.voiceNameSummaryDelayMs = options.voiceNameSummaryDelayMs ?? VOICE_NAME_SUMMARY_DELAY_MS;
     this.planner = new MeetingPlanner({
       store: options.store,
       mailbox: options.mailbox,
@@ -297,6 +316,7 @@ export class MeetingService {
     this.planner.stop();
     for (const pending of this.summaries.values()) pending.controller.abort();
     this.summaries.clear();
+    this.scheduledSummaries.clear();
   }
 
   // MARK: Clients
@@ -397,7 +417,7 @@ export class MeetingService {
 
     retranscribeMeeting: (command) => ({ meeting: this.retranscribe(this.resolve(command.meetingId), command.transcriber) }),
     useMeetingTranscript: (command) => ({ meeting: this.useTranscript(this.resolve(command.meetingId), command.runId) }),
-    summarizeMeeting: (command) => ({ meeting: this.summarizeAgain(this.resolve(command.meetingId)) }),
+    summarizeMeeting: (command) => ({ meeting: command.scheduledOnly ? this.runScheduledSummary(this.resolve(command.meetingId)) : this.summarizeAgain(this.resolve(command.meetingId)) }),
     setMeetingVoiceName: (command) => ({ meeting: this.setVoiceName(this.resolve(command.meetingId), command) }),
     addMeetingMemo: (command) => ({ meeting: this.addMemo(this.resolve(command.meetingId), command) }),
     setMeetingContext: (command) => ({ meeting: this.patchedDetail(this.resolve(command.meetingId), { context: meetingContext(command.text) }) }),
@@ -516,7 +536,7 @@ export class MeetingService {
     return run;
   }
 
-  /** `setMeetingVoiceName`: records who the voice is, then writes the notes again when they come from this run. */
+  /** `setMeetingVoiceName`: records who the voice is, then schedules the notes to be written again when they come from this run. */
   private setVoiceName(record: MeetingRecord, command: Extract<MeetingCommand, { type: "setMeetingVoiceName" }>): MeetingDetail {
     const runId = command.runId ?? record.visibleRunId;
     if (runId === undefined) throw new MeetingError("meetingWrongState", "The meeting has no transcript yet.");
@@ -531,8 +551,8 @@ export class MeetingService {
     this.store.setRunVoiceNames(run.id, next);
     this.patch(record, {});
     const updated = this.store.getMeeting(record.id)!;
-    // A summary already under way is asked again, so the names reach it too.
-    if (run.id === updated.visibleRunId && (updated.status === "ready" || updated.status === "failed" || updated.status === "summarizing")) this.startSummary(updated);
+    // A summary already under way finishes with the old names; the scheduled one carries the new ones.
+    if (run.id === updated.visibleRunId && canSummarizeAgain(updated)) this.scheduleSummary(updated.id);
     return this.detail(this.store.getMeeting(record.id)!);
   }
 
@@ -554,13 +574,14 @@ export class MeetingService {
   /** Being captured first, then newest first. */
   private sortedSummaries(records: MeetingRecord[], events = this.store.allEvents()): MeetingSummary[] {
     const counts = this.store.actionCounts();
+    const noted = this.store.meetingsWithNotes();
     const rank = (record: MeetingRecord): number => (record.status === "recording" || record.status === "paused" ? 0 : 1);
     return [...records]
       .sort((a, b) => rank(a) - rank(b) || this.sortKey(b, events.get(b.id)) - this.sortKey(a, events.get(a.id)) || b.createdAt - a.createdAt)
-      .map((record) => this.summary(record, events.get(record.id), counts.get(record.id)));
+      .map((record) => this.summary(record, events.get(record.id), counts.get(record.id), noted.has(record.id)));
   }
 
-  private summary(record: MeetingRecord, event: MeetingEventRecord | undefined, counts?: { total: number; open: number; handing: number; running: number; done: number }): MeetingSummary {
+  private summary(record: MeetingRecord, event: MeetingEventRecord | undefined, counts: { total: number; open: number; handing: number; running: number; done: number } | undefined, hasNotes: boolean): MeetingSummary {
     const wait = record.waitReason
       ? { reason: record.waitReason, ...(record.waitResumeAt !== undefined ? { resumeAt: iso(record.waitResumeAt) } : {}) }
       : undefined;
@@ -581,6 +602,7 @@ export class MeetingService {
       ...(record.transcriber === TEXT_TRANSCRIBER ? { textOnly: true } : {}),
       actionCounts: counts ?? { total: 0, open: 0, handing: 0, running: 0, done: 0 },
       notesUnread: record.notesUnread,
+      hasNotes,
       autoRecord: record.autoRecord,
       ...(record.briefingItemId !== undefined ? { briefingItemId: record.briefingItemId } : {}),
       liveCandidates: record.liveCandidates ?? [],
@@ -595,7 +617,7 @@ export class MeetingService {
     const notes = this.store.getNotes(record.id);
     const counts = this.store.actionCounts().get(record.id);
     return {
-      ...this.summary(record, this.store.getEvent(record.id), counts),
+      ...this.summary(record, this.store.getEvent(record.id), counts, notes !== undefined),
       audio: this.store.audioFor(record.id).map((audio) => ({
         role: audio.role,
         path: path.join(folder.root, audio.relPath),
@@ -883,6 +905,17 @@ export class MeetingService {
     this.patch(record, { status: "waitingApp", waitReason: "needsApp", waitResumeAt: null });
   }
 
+  /** Writes the notes again for the meetings whose scheduled summary came due. */
+  private releaseDueSummaries(): void {
+    const now = this.now();
+    for (const [meetingId, dueAt] of [...this.scheduledSummaries]) {
+      if (dueAt > now) continue;
+      this.scheduledSummaries.delete(meetingId);
+      const record = this.store.getMeeting(meetingId);
+      if (record && canSummarizeAgain(record)) this.startSummary(record);
+    }
+  }
+
   /** Asks again for the meetings whose Groq wait ran out. */
   private releaseDueWaits(): void {
     const now = this.now();
@@ -898,13 +931,15 @@ export class MeetingService {
     if (this.stopped) return;
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
-    const next = this.store.groqWaits()[0]?.waitResumeAt;
-    if (next === undefined) return;
+    const dues = [this.store.groqWaits()[0]?.waitResumeAt, ...this.scheduledSummaries.values()].filter((at): at is number => at !== undefined);
+    if (dues.length === 0) return;
+    const next = Math.min(...dues);
     const wait = Math.min(this.checkIntervalMs, Math.max(0, next - this.now()));
     this.timer = setTimeout(() => {
       this.timer = undefined;
       void this.serialize(async () => {
         this.releaseDueWaits();
+        this.releaseDueSummaries();
         this.scheduleCheck();
       });
     }, wait);
@@ -958,6 +993,19 @@ export class MeetingService {
     return this.detail(this.store.getMeeting(record.id)!);
   }
 
+  /** Puts off writing the notes again until the namings stop (`VOICE_NAME_SUMMARY_DELAY_MS`); each naming starts the wait over. */
+  private scheduleSummary(meetingId: string): void {
+    this.scheduledSummaries.set(meetingId, this.now() + this.voiceNameSummaryDelayMs);
+    this.scheduleCheck();
+  }
+
+  /** `summarizeMeeting` with `scheduledOnly`: the summary a naming scheduled runs now; with none scheduled, nothing runs. */
+  private runScheduledSummary(record: MeetingRecord): MeetingDetail {
+    if (!this.scheduledSummaries.delete(record.id)) return this.detail(record);
+    if (canSummarizeAgain(record)) this.startSummary(record);
+    return this.detail(this.store.getMeeting(record.id)!);
+  }
+
   /** Marks the meeting `summarizing` and asks the summarizer outside the line of changes; its answer comes back through it. */
   private startSummary(record: MeetingRecord): void {
     const runId = record.visibleRunId;
@@ -990,9 +1038,11 @@ export class MeetingService {
     ).catch((error: unknown) => this.log("meeting summary could not be applied", { meetingId: record.id, error: error instanceof Error ? error.message : String(error) }));
   }
 
+  /** Stops waiting for the summary under way and drops the scheduled one: whoever calls this writes the notes again or removes the meeting. */
   private abortSummary(meetingId: string): void {
     this.summaries.get(meetingId)?.controller.abort();
     this.summaries.delete(meetingId);
+    this.scheduledSummaries.delete(meetingId);
   }
 
   /** The meeting a summary answer is for, when it still is the one asked for: not deleted, not transcribed again, not asked a second time. */

@@ -548,14 +548,54 @@ describe("the summary", () => {
     expect(named.runs.find((run) => run.id === named.visibleRunId)?.voiceNames).toEqual([{ voice: 1, me: true }, { voice: 2, name: "김현기" }]);
     expect((await call("getMeetingTranscript", { meetingId: meeting.id })).voiceNames).toEqual([{ voice: 1, me: true }, { voice: 2, name: "김현기" }]);
 
-    // Every naming asked for the notes again; the newest request has the names.
-    await expect.poll(() => summarizer.requests.at(-1)?.voiceNames).toEqual([{ voice: 1, me: true }, { voice: 2, name: "김현기" }]);
-    expect(named.status).toBe("summarizing");
+    // The namings in a row asked for nothing yet: the notes are written once, a minute after the last one, with every name.
+    expect(named.status).toBe("ready");
+    expect(summarizer.requests).toHaveLength(1);
+    nowMs += 59_000;
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(summarizer.requests).toHaveLength(1);
+    nowMs += 1_000;
+    await untilStatus(meeting.id, "summarizing");
+    expect(summarizer.requests).toHaveLength(2);
+    expect(summarizer.requests[1]!.voiceNames).toEqual([{ voice: 1, me: true }, { voice: 2, name: "김현기" }]);
+    summarizer.answer(NOTES);
+    await untilStatus(meeting.id, "ready");
 
     // Forgetting a name, and a voice the transcript does not have.
     const cleared = await meetingOf(call("setMeetingVoiceName", { meetingId: meeting.id, voice: 2, name: "" }));
     expect(cleared.runs.find((run) => run.id === cleared.visibleRunId)?.voiceNames).toEqual([{ voice: 1, me: true }]);
     expect(await code(call("setMeetingVoiceName", { meetingId: meeting.id, voice: 3, name: "박민지" }))).toBe("meetingWrongState");
+  });
+
+  it("writes the notes at once when the user leaves the transcript after naming a voice, and only then", async () => {
+    service.attachWorker(worker);
+    const meeting = await importFile();
+    await submitTranscript(meeting.id, [
+      { startMs: 1_000, endMs: 5_000, speaker: "me", voice: 1, text: "제가 오늘 안에 확인해볼게요" },
+      { startMs: 6_000, endMs: 9_000, speaker: "me", voice: 2, text: "네, 부탁드려요" },
+    ]);
+    // The first notes, and every list says so, so the dock can tell them from notes written again.
+    expect((await untilStatus(meeting.id, "summarizing")).hasNotes).toBe(false);
+    summarizer.answer(NOTES);
+    expect((await untilStatus(meeting.id, "ready")).hasNotes).toBe(true);
+    expect((await call("listMeetings")).meetings!.find((listed) => listed.id === meeting.id)?.hasNotes).toBe(true);
+
+    // Leaving with nothing named runs nothing.
+    expect((await meetingOf(call("summarizeMeeting", { meetingId: meeting.id, scheduledOnly: true }))).status).toBe("ready");
+    expect(summarizer.requests).toHaveLength(1);
+
+    await call("setMeetingVoiceName", { meetingId: meeting.id, voice: 2, name: "김현기" });
+    const left = await meetingOf(call("summarizeMeeting", { meetingId: meeting.id, scheduledOnly: true }));
+    expect(left).toMatchObject({ status: "summarizing", hasNotes: true });
+    expect(summarizer.requests).toHaveLength(2);
+    expect(summarizer.requests[1]!.voiceNames).toEqual([{ voice: 2, name: "김현기" }]);
+    summarizer.answer(NOTES);
+    await untilStatus(meeting.id, "ready");
+
+    // The scheduled summary ran early, so its minute passing asks for nothing more.
+    nowMs += 120_000;
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(summarizer.requests).toHaveLength(2);
   });
 
   it("is asked for once the transcript is in, and lands as notes and numbered actions", async () => {

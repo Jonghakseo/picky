@@ -127,7 +127,8 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
   /**
    * Says who a diarized voice (`speaker-N`) of a transcript run is: the user (`me`), a name, or, with neither, nobody known. `runId`
    * defaults to the transcript the meeting shows. One voice at most is the user: naming another one `me` takes it from the first. When
-   * the run is the one the notes come from, the notes are written again with the names (only open actions are replaced).
+   * the run is the one the notes come from, the notes are written again with the names (only open actions are replaced) once the
+   * namings stop for a minute, or at once on `summarizeMeeting` with `scheduledOnly`.
    */
   CommandBaseSchema.extend({
     type: z.literal("setMeetingVoiceName"),
@@ -137,8 +138,12 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
     name: z.string().max(100).optional(),
     me: z.boolean().optional(),
   }),
-  /** Summarize again from the visible transcript. Only open actions are replaced (plan 4.7). */
-  CommandBaseSchema.extend({ type: z.literal("summarizeMeeting"), meetingId: MeetingIdSchema }),
+  /**
+   * Summarize again from the visible transcript. Only open actions are replaced (plan 4.7). With `scheduledOnly`, only the summary a
+   * voice naming scheduled runs, now instead of after its wait; with none scheduled, nothing runs. The app sends it when the user
+   * leaves the transcript.
+   */
+  CommandBaseSchema.extend({ type: z.literal("summarizeMeeting"), meetingId: MeetingIdSchema, scheduledOnly: z.boolean().optional() }),
 
   // Actions.
   CommandBaseSchema.extend({ type: z.literal("listMeetingActions"), meetingId: MeetingIdSchema }),

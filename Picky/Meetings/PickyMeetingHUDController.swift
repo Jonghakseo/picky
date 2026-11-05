@@ -148,9 +148,7 @@ final class PickyMeetingHUDController {
     func refresh() {
         let now = environment.now()
         let meetings = store.meetings
-        for meeting in meetings where [.recording, .paused, .transcribing, .waitingApp, .summarizing].contains(meeting.status) {
-            observed.insert(meeting.id)
-        }
+        observed = PickyMeetingPresentationBuilder.observedMeetings(observed, after: meetings)
         let recording = meetings.first { $0.status == .recording || $0.status == .paused }
         // Listening for calls waits for the Host's settings: before them nothing says whether the user turned it off.
         callDetector?.setEnabled(store.settings?.detectCalls == true)
@@ -172,7 +170,8 @@ final class PickyMeetingHUDController {
         var statuses: [String: PickyMeetingStatus] = [:]
         for meeting in meetings {
             statuses[meeting.id] = meeting.status
-            guard meeting.hasUnreadNotes, let before = lastStatuses[meeting.id], before != .ready else { continue }
+            // Only first notes: rewritten ones belong to a meeting the user is already looking at (`observedMeetings`).
+            guard meeting.hasUnreadNotes, observed.contains(meeting.id), let before = lastStatuses[meeting.id], before != .ready else { continue }
             if !environment.isDockShown() { environment.postNotesBanner(PickyMeetingNotesBanner(meeting: meeting)) }
         }
         lastStatuses = statuses

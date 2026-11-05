@@ -37,6 +37,8 @@ struct PickyHubMeetingTranscriptView: View {
     var onCopyLink: (Int) -> Void = { _ in }
     /// Says who a voice of a run is: (run, voice, name, is the user). A name and false with an empty name forgets it.
     var onNameVoice: (String, Int, String?, Bool) -> Void = { _, _, _, _ in }
+    /// The user leaves the transcript after naming a voice here: the Host writes the notes now instead of a minute after the last naming.
+    var onLeaveAfterNaming: () -> Void = {}
 
     private enum LoadState: Equatable {
         case loading
@@ -67,6 +69,7 @@ struct PickyHubMeetingTranscriptView: View {
     @State private var isPlayerReady = false
     @State private var playerDurationMs = 0
     @FocusState private var isFindFocused: Bool
+    @State private var didNameVoice = false
 
     private var shownRun: PickyMeetingTranscriptRun? {
         PickyHubMeetingsPresentation.shownRun(in: runs, picked: pickedRunID, visibleRunID: summary.visibleRunId)
@@ -102,7 +105,10 @@ struct PickyHubMeetingTranscriptView: View {
         .onChange(of: audioPaths, initial: true) { _, paths in player.load(paths: paths) }
         .onReceive(player.$isReady.removeDuplicates()) { isPlayerReady = $0 }
         .onReceive(player.$durationMs.removeDuplicates()) { playerDurationMs = $0 }
-        .onDisappear { player.stop() }
+        .onDisappear {
+            player.stop()
+            if didNameVoice { onLeaveAfterNaming() }
+        }
         .onChange(of: focus, initial: true) { _, newFocus in applyFocus(newFocus) }
     }
 
@@ -234,7 +240,10 @@ struct PickyHubMeetingTranscriptView: View {
                             nameChoices: nameChoices,
                             rewritesNotes: rewritesNotes,
                             onNameVoice: namingRun.flatMap { run in
-                                segment.voice.map { voice in { name, isMe in onNameVoice(run.id, voice, name, isMe) } }
+                                segment.voice.map { voice in { name, isMe in
+                                    didNameVoice = true
+                                    onNameVoice(run.id, voice, name, isMe)
+                                } }
                             }
                         )
                         .id(index)

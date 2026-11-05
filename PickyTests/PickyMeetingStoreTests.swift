@@ -195,6 +195,17 @@ struct PickyMeetingStoreTests {
         #expect(try await call.value == pickles)
     }
 
+    /// The Host answers checking an action off with the meeting's actions and no meeting; the Hub showed "could not do it" for that.
+    @Test func checkingAnActionOffSucceedsWithTheActionsTheHostAnswers() async throws {
+        let (store, sent) = makeStore()
+        let call = Task { try await store.setActionDone("a", number: 3, done: true) }
+        let command = try await nextCommand(store, sent, after: 0)
+        #expect(command.type == .setMeetingActionDone && command.meetingId == "a")
+        let actions = [PickyMeetingAction(meetingId: "a", number: 3, title: "Check laptops", kind: .mine, status: .done, updatedAt: Date(timeIntervalSince1970: 0))]
+        store.apply(.commandResult(PickyMeetingCommandResult(commandId: command.id, actions: actions)))
+        #expect(try await call.value == actions)
+    }
+
     @Test func aResultWithoutTheMeetingACommandIsForIsNotTakenForSuccess() async throws {
         let (store, sent) = makeStore()
         let call = Task { try await store.pauseRecording() }

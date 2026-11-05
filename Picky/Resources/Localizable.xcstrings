@@ -2714,23 +2714,6 @@
         }
       }
     },
-    "meeting.handoff.confirm.both": {
-      "comment": "Primary button of the handoff sheet. %1$lld: drafts. %2$lld: Pickles.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Create %#@drafts@, start %#@pickles@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "초안 %1$lld개 만들고 피클 %2$lld개 시작"
-          }
-        }
-      }
-    },
     "meeting.handoff.context": {
       "comment": "Note in the handoff sheet about the context the Pickles receive.",
       "localizations": {
@@ -2778,74 +2761,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "폴더"
-          }
-        }
-      }
-    },
-    "meeting.handoff.group.detail": {
-      "comment": "Detail of the combine option.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "One Pickle works through them in order"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "한 피클이 번호 순서대로 차례로 해요"
-          }
-        }
-      }
-    },
-    "meeting.handoff.group.title": {
-      "comment": "Handoff split option.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Combine into one Pickle"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "피클 하나에 묶기"
-          }
-        }
-      }
-    },
-    "meeting.handoff.each.detail": {
-      "comment": "Detail of the one-Pickle-per-item option. %lld: number of Pickles (two or more).",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Pickles start at once"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "피클 %lld개가 동시에 시작해요"
-          }
-        }
-      }
-    },
-    "meeting.handoff.each.title": {
-      "comment": "Handoff split option.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "One Pickle per item"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "항목마다 피클 하나씩"
           }
         }
       }
@@ -3128,13 +3043,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Handle %lld Selected"
+            "value": "Hand %lld Selected to Pickles"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "선택한 %lld개 처리하기"
+            "value": "선택한 %lld개 피클에 맡기기"
           }
         }
       }

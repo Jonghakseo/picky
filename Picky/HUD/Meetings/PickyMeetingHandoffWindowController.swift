@@ -4,7 +4,7 @@
 //
 //  Hosts `PickyMeetingHandoffSheet` in a small window of its own, because the card is a panel that never takes focus
 //  (docs/meeting-mode-implementation.md, unit S4). The Hub page picks a folder in a popover instead. The window is the one place meeting
-//  mode asks for keyboard focus: the user just pressed "선택한 N개 처리하기" and is about to decide.
+//  mode asks for keyboard focus: the user just pressed "선택한 N개 피클에 맡기기" and is about to decide.
 //
 
 import AppKit

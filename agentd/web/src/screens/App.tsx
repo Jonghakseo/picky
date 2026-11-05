@@ -172,7 +172,6 @@ function WideEmpty(): JSX.Element {
   return (
     <div class="wide-empty">
       <span class="wide-empty-title">{t("remote.wide.empty.title")}</span>
-      <span class="wide-empty-body">{t("remote.wide.empty.body")}</span>
     </div>
   );
 }

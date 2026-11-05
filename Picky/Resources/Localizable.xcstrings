@@ -1,6 +1,38 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "agent.summary.newConversation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Started a new conversation"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 대화를 시작했어요"
+          }
+        }
+      }
+    },
+    "agent.summary.overlayFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't show this on screen."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화면에 표시하지 못했어요."
+          }
+        }
+      }
+    },
     "hub.meetings.copyLink": {
       "comment": "Meeting detail icon button: copies a picky://meeting link that opens this meeting.",
       "localizations": {
@@ -1271,23 +1303,6 @@
         }
       }
     },
-    "hub.meetings.autoRecord.help": {
-      "comment": "Tooltip of the auto-record switch on a planned meeting row.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Starts recording on its own when the meeting begins"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "회의가 시작되면 저절로 기록을 시작해요"
-          }
-        }
-      }
-    },
     "hub.meetings.autoRecord": {
       "comment": "Meetings page switch on a planned meeting: record it by itself when it starts.",
       "localizations": {
@@ -1539,23 +1554,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "시작하면 바로 기록하기"
-          }
-        }
-      }
-    },
-    "hub.inbox.meeting.actions.sameList": {
-      "comment": "Inbox meeting summary: note beside the action list heading.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Same list as the meeting page"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "회의 페이지와 같은 목록이에요"
           }
         }
       }
@@ -6415,13 +6413,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky's background service didn't respond. Try again shortly."
+            "value": "Picky didn't respond. Try again shortly."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky 백그라운드 서비스가 응답하지 않았어요. 잠시 후 다시 시도해 주세요."
+            "value": "Picky가 응답하지 않았어요. 잠시 후 다시 시도해 주세요."
           }
         }
       }
@@ -7519,23 +7517,6 @@
         }
       }
     },
-    "hud.runtimeRecovery.restarting.body": {
-      "comment": "Banner body while the Pickle runtime restarts.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The previous run didn't shut down, so it's starting fresh."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이전 실행을 끝내지 못해 새로 시작하고 있어요."
-          }
-        }
-      }
-    },
     "hud.runtimeRecovery.restarting.title": {
       "comment": "Banner title while Picky restarts a Pickle runtime that failed to shut down.",
       "localizations": {
@@ -7928,13 +7909,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enhanced Bash now comes built into Pickles. You can keep using it there without installing it, so it's safe to remove."
+            "value": "Enhanced Bash is built into Pickles. You can remove it and keep using it in Pickles."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enhanced Bash는 이제 피클에 기본으로 들어 있어요. 설치하지 않아도 피클에서 그대로 쓸 수 있으니 삭제해도 괜찮아요."
+            "value": "Enhanced Bash는 피클에 기본으로 들어 있어요. 삭제해도 피클에서 그대로 쓸 수 있어요."
           }
         }
       }
@@ -7944,13 +7925,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Subagents now come built into Pickles. You can keep using them there without installing anything, so it's safe to remove."
+            "value": "Subagents are built into Pickles. You can remove this and keep using them in Pickles."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "서브에이전트는 이제 피클에 기본으로 들어 있어요. 설치하지 않아도 피클에서 그대로 쓸 수 있으니 삭제해도 괜찮아요."
+            "value": "서브에이전트는 피클에 기본으로 들어 있어요. 삭제해도 피클에서 그대로 쓸 수 있어요."
           }
         }
       }
@@ -7960,13 +7941,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "What Bash Async did now comes built into Pickles. You don't need it installed, so it's safe to remove."
+            "value": "Bash Async's features are built into Pickles. You can remove it and keep using them in Pickles."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bash Async가 하던 일은 이제 피클에 기본으로 들어 있어요. 설치하지 않아도 되니 삭제해도 괜찮아요."
+            "value": "Bash Async의 기능은 피클에 기본으로 들어 있어요. 삭제해도 피클에서 그대로 쓸 수 있어요."
           }
         }
       }
@@ -7976,13 +7957,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The question form now comes built into Picky. You can remove this and keep the same feature."
+            "value": "The question form is built into Picky. You can remove this and keep the same feature."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "질문 폼은 이제 Picky에 기본으로 들어 있어요. 삭제해도 같은 기능을 그대로 쓸 수 있어요."
+            "value": "질문 폼은 Picky에 기본으로 들어 있어요. 삭제해도 같은 기능을 쓸 수 있어요."
           }
         }
       }
@@ -7992,13 +7973,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "We used to recommend Chrome DevTools. Picky now operates Google Chrome pages itself with the same engine, so nothing else needs to be installed, and the Operate apps setting and Apps Picky won't operate apply. Keep Chrome DevTools only if you send DevTools protocol commands directly."
+            "value": "Picky operates Google Chrome pages itself. Nothing else needs installing, and the Operate apps setting and Apps Picky won't operate both apply. Keep Chrome DevTools only if you send DevTools protocol commands directly."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이전에는 Chrome DevTools를 추천했지만, 이제는 Picky가 같은 엔진으로 Google Chrome 페이지를 직접 조작해요. 따로 설치할 것이 없고, 앱 조작 설정과 조작하지 않을 앱도 적용돼요. DevTools 프로토콜 명령을 직접 보낼 때만 Chrome DevTools를 계속 쓰세요."
+            "value": "Picky가 Google Chrome 페이지를 직접 조작해요. 따로 설치할 것이 없고, 앱 조작 설정과 조작하지 않을 앱 설정도 그대로 적용돼요. DevTools 프로토콜 명령을 직접 보낼 때만 Chrome DevTools를 계속 쓰세요."
           }
         }
       }
@@ -9586,13 +9567,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No task rows are available. Summary counts are shown above."
+            "value": "No task details."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "표시할 작업 행이 없어요. 위의 작업 수를 확인해 주세요."
+            "value": "세부 작업이 없어요."
           }
         }
       }
@@ -11550,13 +11531,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cron jobs.json is not valid. Cron may still be writing it, so try Refresh."
+            "value": "Cron may still be saving its job list. Try Refresh in a moment."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cron jobs.json 형식이 올바르지 않아요. Cron이 파일을 쓰는 중일 수 있으니 새로고침해 보세요."
+            "value": "Cron이 작업 목록을 저장하는 중일 수 있어요. 잠시 뒤 새로고침해 보세요."
           }
         }
       }
@@ -11646,13 +11627,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Read the local Cron job store again"
+            "value": "Reload the Cron job list."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "로컬 Cron 작업 저장소를 다시 읽기"
+            "value": "Cron 작업 목록을 다시 불러와요."
           }
         }
       }
@@ -13975,13 +13956,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Older conversation was summarized. The agent will use that summary to continue."
+            "value": "Older conversation was summarized."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이전 대화를 요약했어요. 요약한 내용을 바탕으로 대화를 이어가요."
+            "value": "이전 대화를 요약했어요."
           }
         }
       }
@@ -17001,13 +16982,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Original lookup for directly executed shell commands is not supported yet."
+            "value": "The original text of a shell command you ran directly can't be viewed."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "직접 실행한 셸 명령은 아직 원문을 조회할 수 없어요."
+            "value": "직접 실행한 셸 명령은 원문을 볼 수 없어요."
           }
         }
       }
@@ -17867,13 +17848,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "TTS should use the /audio/speech URL. It can share the same Azure resource and key as STT, but usually has its own deployment. The model/deployment is parsed from the URL."
+            "value": "TTS should use the /audio/speech URL. It can share the same Azure resource and key as STT, but usually has its own deployment. The model is set by the deployment in the URL."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "TTS는 /audio/speech URL을 사용해주세요. STT와 같은 Azure 리소스·키를 공유할 수 있지만 보통 자체 deployment을 사용해요. 모델/deployment은 URL에서 자동으로 파싱돼요."
+            "value": "TTS는 /audio/speech URL을 사용해주세요. STT와 같은 Azure 리소스·키를 공유할 수 있지만 보통 자체 deployment를 사용해요. 모델은 URL의 deployment로 정해져요."
           }
         }
       }
@@ -18219,13 +18200,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When on, only marked screens are sent automatically. Screens you explicitly include are sent even without marks. Local capture for drawing continues."
+            "value": "Screens you explicitly include are sent even without marks. Local capture for drawing continues."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "켜면 표시한 화면만 자동으로 보내요. 직접 포함한 화면은 표시하지 않아도 전송돼요. 그리기용 화면 캡처는 Mac에서 계속돼요."
+            "value": "직접 포함한 화면은 표시하지 않아도 전송돼요. 그리기용 화면 캡처는 Mac에서 계속돼요."
           }
         }
       }
@@ -18316,13 +18297,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leave empty to auto-discover with PI_CODING_AGENT_DIR/bin/pi, PATH (`which pi`), then ~/.pi/agent/bin/pi. Used when Picky runs `pi install/remove`; install actions pick it up immediately."
+            "value": "Leave empty to find it automatically. Used when Picky runs `pi install/remove`; install actions pick it up immediately."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "비워두면 PI_CODING_AGENT_DIR/bin/pi, PATH(`which pi`), ~/.pi/agent/bin/pi 순서로 자동 탐색해요. Picky가 `pi install/remove`를 실행할 때 사용하며, 설치/제거 작업에는 즉시 반영돼요."
+            "value": "비워두면 자동으로 찾아요. Picky가 `pi install/remove`를 실행할 때 사용하며, 설치/제거 작업에는 즉시 반영돼요."
           }
         }
       }
@@ -18332,13 +18313,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auto (which pi)"
+            "value": "Find automatically"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "자동 (which pi)"
+            "value": "자동으로 찾기"
           }
         }
       }
@@ -19082,22 +19063,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pi 기본값을 따르거나 모델과 추론 수준을 지정해요."
-          }
-        }
-      }
-    },
-    "settings.mainAgent.summary.quality": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Higher quality improves small text but uses more image tokens."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "높은 품질은 작은 글자를 더 잘 보여주지만 이미지 토큰을 더 사용해요."
           }
         }
       }
@@ -20759,13 +20724,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "scribe_v2 (default; scribe_v1 is deprecated)"
+            "value": "scribe_v2 (default)"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "scribe_v2 (기본값; scribe_v1은 더 이상 권장되지 않아요)"
+            "value": "scribe_v2 (기본값)"
           }
         }
       }
@@ -21916,13 +21881,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Legacy installation. Reinstall to replace the link with a copy."
+            "value": "Installed the old way. Reinstall it."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이전 방식으로 설치됐어요. 다시 설치하면 복사본으로 바뀌어요."
+            "value": "이전 방식으로 설치됐어요. 다시 설치해 주세요."
           }
         }
       }
@@ -27129,13 +27094,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Some usage recorded before this update does not separate cache reads and writes, so the hit rate leaves it out."
+            "value": "Some records don't separate cache reads from writes, so they're left out of the hit rate."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "업데이트 전에 기록된 사용량 일부는 캐시 읽기와 쓰기가 나뉘어 있지 않아 적중률에서 뺐어요."
+            "value": "일부 기록은 캐시 읽기와 쓰기가 나뉘어 있지 않아 적중률 계산에서 뺐어요."
           }
         }
       }
@@ -28201,7 +28166,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "We now recommend %2$@ over %1$@"
+            "value": "We recommend %2$@ over %1$@"
           }
         },
         "ko": {
@@ -28233,13 +28198,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "We used to recommend Generative UI. For visualization work, we now recommend Excalidraw."
+            "value": "Excalidraw is recommended for visualization work."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이전에는 Generative UI를 추천했지만, 이제는 시각화 작업에 Excalidraw를 권장해요."
+            "value": "시각화 작업에는 Excalidraw를 권장해요."
           }
         }
       }
@@ -28874,7 +28839,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Permissions and local data handling"
+            "value": "Notifications, permissions, and local data"
           }
         },
         "ko": {
@@ -28929,22 +28894,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "화면 모양"
-          }
-        }
-      }
-    },
-    "hub.settings.appearance.detail": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose the light or dark appearance for Picky."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Picky의 라이트 모드 또는 다크 모드를 선택하세요."
           }
         }
       }
@@ -29025,22 +28974,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "자동 업데이트 확인"
-          }
-        }
-      }
-    },
-    "hub.settings.autoUpdates.detail": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Periodically check for a new Picky version."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "새 버전이 있는지 주기적으로 확인해요."
           }
         }
       }
@@ -29242,13 +29175,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Main-thread watchdog"
+            "value": "Unresponsive app diagnostics"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "메인 스레드 워치독"
+            "value": "앱 응답 없음 진단"
           }
         }
       }
@@ -34939,13 +34872,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Connect MCP servers so the main agent and Pickles can use external tools and data. Settings are saved in the same mcp.json that Pi uses."
+            "value": "Connect MCP servers so the main agent and Pickles can use external tools and data. Changes here also apply to Pi."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "MCP 서버를 연결하면 메인 에이전트와 피클이 외부 도구와 데이터를 쓸 수 있어요. 설정은 Pi와 같은 mcp.json에 저장돼요."
+            "value": "MCP 서버를 연결하면 메인 에이전트와 피클이 외부 도구와 데이터를 쓸 수 있어요. 여기서 바꾸면 Pi에도 적용돼요."
           }
         }
       }
@@ -39211,13 +39144,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The access server file is missing at %@. Rebuild or reinstall Picky."
+            "value": "The access server file is missing. Reinstall Picky."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@에 접속 서버 파일이 없어요. Picky를 다시 빌드하거나 설치해 주세요."
+            "value": "접속 서버 파일이 없어요. Picky를 다시 설치해 주세요."
           }
         }
       }
@@ -39279,13 +39212,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The app and the access server are different versions. Rebuild or reinstall Picky."
+            "value": "The app and the access server are different versions. Reinstall Picky."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "앱과 접속 서버의 버전이 맞지 않아요. Picky를 다시 빌드하거나 설치해 주세요."
+            "value": "앱과 접속 서버의 버전이 맞지 않아요. Picky를 다시 설치해 주세요."
           }
         }
       }
@@ -39752,13 +39685,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opens Picky in your default browser. A browser opening it for the first time connects without a code. A wide window shows the Pickle list beside the conversation."
+            "value": "Opens Picky in your default browser. A browser opening it for the first time connects without a code."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "기본 브라우저에서 Picky를 열어요. 처음 여는 브라우저는 코드 없이 바로 연결돼요. 넓은 창에서는 피클 목록과 대화를 함께 볼 수 있어요."
+            "value": "기본 브라우저에서 Picky를 열어요. 처음 여는 브라우저는 코드 없이 바로 연결돼요."
           }
         }
       }
@@ -43152,22 +43085,6 @@
         }
       }
     },
-    "hub.calendar.repeatingHint": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Repeating jobs share one line. Click it to see them."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "반복 작업은 한 줄로 묶었어요. 누르면 목록이 열려요."
-          }
-        }
-      }
-    },
     "hub.quickStart.error.mainSendFailed": {
       "localizations": {
         "en": {
@@ -46019,13 +45936,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Send the review to this Pickle (⇧⌘↩)"
+            "value": "⇧⌘↩"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "검토 내용을 이 피클에 보내요 (⇧⌘↩)"
+            "value": "⇧⌘↩"
           }
         }
       }
@@ -48080,53 +47997,19 @@
         }
       }
     },
-    "hub.pickleCard.notify.detail.finishedOff": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "macOS notifications arrive only if you turned them on. This Pickle didn't have them on. You can see the result on this card and on the Pickle card in the Dock."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "macOS 알림은 켜 둔 경우에만 도착해요. 이 피클은 알림을 켜지 않았어요. 결과는 이 카드와 도크의 피클 카드에서 볼 수 있어요."
-          }
-        }
-      }
-    },
-    "hub.pickleCard.notify.detail.finishedOn": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This Pickle had macOS notifications turned on. You can also see the result on this card and on the Pickle card in the Dock."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이 피클은 macOS 알림을 켜 두었어요. 이 카드와 도크의 피클 카드에서도 결과를 볼 수 있어요."
-          }
-        }
-      }
-    },
     "hub.pickleCard.notify.detail.off": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When on, you get a macOS notification when it finishes. It's off now. Even if you leave it off, you can see the result on this card and in the Dock."
+            "value": "Turn it on to get a macOS notification when it finishes. You can still see the result on this card and in the Dock."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "켜면 끝났을 때 macOS 알림을 보내요. 지금은 꺼져 있어요. 켜지 않아도 이 카드와 도크에서 결과를 볼 수 있어요."
+            "value": "켜면 끝났을 때 macOS 알림을 보내요. 켜지 않아도 이 카드와 도크에서 결과를 볼 수 있어요."
           }
         }
       }
@@ -48137,13 +48020,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Completion notifications are on. Results also appear here and in the Dock."
+            "value": "You'll get a macOS notification when it finishes."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "완료 알림이 켜져 있어요. 이 카드와 도크에서도 결과를 볼 수 있어요."
+            "value": "끝나면 macOS 알림을 보내요."
           }
         }
       }
@@ -49616,13 +49499,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your request and the reply are saved to the conversation. You can reopen them there later."
+            "value": "Your request and reply are saved to the conversation."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "방금 요청과 답은 대화에 저장됐어요. 나중에 대화에서 다시 열어 볼 수 있어요."
+            "value": "요청과 답변은 대화에 저장됐어요."
           }
         }
       }
@@ -52792,13 +52675,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Memories with the same topic share one file. Leave it empty to use general."
+            "value": "Memories with the same topic are grouped together. Leave it empty to use general."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "같은 주제의 메모리는 한 파일에 저장돼요. 비워 두면 general에 저장해요."
+            "value": "같은 주제의 메모리는 함께 묶여요. 비워 두면 general에 저장해요."
           }
         }
       }
@@ -53022,7 +52905,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "대화가 길어져 압축되면, Picky를 30분 이상 쓰지 않을 때 그 대화와 관련된 메모리를 다시 정리해요. 프로젝트 대화는 그 프로젝트 메모리와 공통 메모리를, 메인 대화는 공통 메모리를 봐요. 비밀값과 완전히 겹치는 메모리는 바로 정리하고, 나머지는 검토할 제안으로 남겨요."
+            "value": "대화가 길어져 압축되면, Picky를 30분 이상 쓰지 않을 때 그 대화와 관련된 메모리를 다시 정리해요. 프로젝트 대화는 그 프로젝트 메모리와 공통 메모리를, 메인 대화는 공통 메모리를 봐요. 비밀값 가리기와 완전히 같은 메모리 합치기는 바로 적용하고, 나머지는 검토할 제안으로 남겨요."
           }
         }
       }
@@ -54637,22 +54520,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "새 피클"
-          }
-        }
-      }
-    },
-    "settings.models.newPickle.detail": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Where each new Pickle starts."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "새로 만드는 피클의 시작값이에요."
           }
         }
       }
@@ -57324,13 +57191,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Google isn't available in this build yet."
+            "value": "Google connection isn't available in this version."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "아직 이 빌드에서 Google 연결을 쓸 수 없어요."
+            "value": "이 버전에서는 Google 연결을 쓸 수 없어요."
           }
         }
       }
@@ -58748,13 +58615,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Review text is not included. The Pickle reads it with gh."
+            "value": "Review text isn't part of this message."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "리뷰 본문은 넣지 않아요. 피클이 gh로 직접 읽어요."
+            "value": "리뷰 본문은 이 메시지에 들어가지 않아요."
           }
         }
       }
@@ -59020,13 +58887,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "gh on your PATH"
+            "value": "gh you installed"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "PATH의 gh"
+            "value": "직접 설치한 gh"
           }
         }
       }
@@ -63101,23 +62968,6 @@
         }
       },
       "comment" : "Inbox Remaining tab when it has no items."
-    },
-    "hub.inbox.empty.remaining.next.message" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scheduled items arrive here when they're due."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "예약한 우편은 정한 때에 여기로 와요."
-          }
-        }
-      },
-      "comment" : "Under the empty Remaining tab title when an item is scheduled. The next scheduled item follows."
     },
     "hub.inbox.empty.remaining.message" : {
       "localizations" : {

@@ -50,12 +50,14 @@ struct PickyHubInboxEmptyState: View {
                 .foregroundColor(PickyHubTheme.Colors.textPrimary)
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
-            Text(verbatim: L10n.t(messageKey, mainAgentName))
-                .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
-                .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: 380)
+            if let messageKey {
+                Text(verbatim: L10n.t(messageKey, mainAgentName))
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
+                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 380)
+            }
             extra.padding(.top, 8)
         }
         .padding(24)
@@ -81,11 +83,12 @@ struct PickyHubInboxEmptyState: View {
         }
     }
 
-    /// Every message takes the main agent's name as its one argument; most ignore it.
-    private var messageKey: String {
+    /// Every message takes the main agent's name as its one argument; most ignore it. The next-arrival button already says
+    /// what is coming, so that state has no message.
+    private var messageKey: String? {
         switch kind {
         case .inbox: "hub.inbox.empty.message"
-        case .remainingWithNext: "hub.inbox.empty.remaining.next.message"
+        case .remainingWithNext: nil
         case .remaining: "hub.inbox.empty.remaining.message"
         case .scheduled: "hub.inbox.empty.scheduled.message"
         case .done: "hub.inbox.empty.done.message"

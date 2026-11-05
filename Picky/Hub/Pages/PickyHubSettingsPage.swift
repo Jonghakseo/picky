@@ -601,7 +601,7 @@ private struct PickyHubGeneralControls: View {
                 if let loginItemController {
                     PickyHubLoginItemRow(controller: loginItemController)
                 }
-                PickyHubSettingsRow(title: "hub.settings.appearance", detail: "hub.settings.appearance.detail") {
+                PickyHubSettingsRow(title: "hub.settings.appearance") {
                     PickyHubMenuPicker(
                         title: menuTitle("hub.settings.appearance"),
                         selection: Binding(get: { appearanceStore.mode }, set: appearanceStore.setMode),
@@ -632,7 +632,7 @@ private struct PickyHubGeneralControls: View {
                     .pickyHubSettingsNativeMenuWidth()
                     .onChange(of: settingsViewModel.settings.updateChannel) { _, _ in settingsViewModel.save() }
                 }
-                PickyHubSettingsRow(title: "hub.settings.autoUpdates", detail: "hub.settings.autoUpdates.detail") {
+                PickyHubSettingsRow(title: "hub.settings.autoUpdates") {
                     Toggle(L10n.t("hub.settings.autoUpdates"), isOn: Binding(
                         get: { settingsViewModel.settings.updatesAutomaticChecksEnabled },
                         set: { enabled in

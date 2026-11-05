@@ -216,7 +216,6 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
             }
             PickyHubSettingsRow(
                 title: "settings.models.newPickle",
-                detail: "settings.models.newPickle.detail",
                 controlMaxWidth: PickyHubSettingsLayout.pairedControlWidth
             ) {
                 modelPair(
@@ -458,7 +457,7 @@ struct PickyMainAgentSettingsContent<OpenAgentsFile: View>: View {
                     .tint(PickyHubTheme.Colors.action)
                     .onChange(of: attachScreenshotsOnlyWhenInked) { _, _ in save() }
             }
-            PickyHubSettingsRow(title: "settings.field.screenshotQuality", detail: "settings.mainAgent.summary.quality") {
+            PickyHubSettingsRow(title: "settings.field.screenshotQuality") {
                 PickyHubMenuPicker(
                     title: L10n.t("settings.field.screenshotQuality"),
                     selection: $screenshotQuality,

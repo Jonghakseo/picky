@@ -135,7 +135,8 @@ extension CompanionManager {
             )
             latestAgentSessionSummary = target.bubbleText.map { L10n.t("agent.summary.pointingScreen", $0) } ?? L10n.t("agent.summary.pointingScreenAnon")
         } catch {
-            latestAgentSessionSummary = "Pointer overlay ignored: \(error.localizedDescription)"
+            PickyLog.logger(.agentClient).debug("Pointer overlay ignored: \(error.localizedDescription, privacy: .public)")
+            latestAgentSessionSummary = L10n.t("agent.summary.overlayFailed")
         }
     }
 
@@ -167,7 +168,8 @@ extension CompanionManager {
                 latestAgentSessionSummary = "Showing \(annotations.count) screen annotation\(annotations.count == 1 ? "" : "s")."
             }
         } catch {
-            latestAgentSessionSummary = "Annotation overlay ignored: \(error.localizedDescription)"
+            PickyLog.logger(.agentClient).debug("Annotation overlay ignored: \(error.localizedDescription, privacy: .public)")
+            latestAgentSessionSummary = L10n.t("agent.summary.overlayFailed")
         }
     }
 

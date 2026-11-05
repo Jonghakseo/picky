@@ -125,7 +125,6 @@ struct PickyHubMeetingRow: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(L10n.t("hub.meetings.autoRecord.help"))
         .accessibilityLabel(L10n.t("hub.meetings.autoRecord"))
         .accessibilityValue(L10n.t(isOn ? "hub.meetings.autoRecord.stateOn" : "hub.meetings.autoRecord.stateOff"))
         .padding(.trailing, 6)

@@ -7,6 +7,8 @@
 //  callers can keep the decision rules independent from global locale state.
 //
 
+import Foundation
+
 struct PickySessionNotificationPolicy {
     struct Input: Equatable {
         struct PendingRequest: Equatable {
@@ -46,7 +48,7 @@ struct PickySessionNotificationPolicy {
             return Notification(
                 key: "\(input.sessionID):failed",
                 title: localizer("notif.session.failed.title"),
-                body: input.lastSummary.isEmpty ? localizer("notif.session.failed.fallbackBody") : input.lastSummary
+                body: Self.hasSpecificFailureSummary(input.lastSummary) ? input.lastSummary : localizer("notif.session.failed.fallbackBody")
             )
         case .waiting_for_input:
             guard preferences.notifyOnWaitingForInput else { return nil }
@@ -59,6 +61,16 @@ struct PickySessionNotificationPolicy {
         case .queued, .running, .blocked, .cancelled:
             return nil
         }
+    }
+
+    /// agentd's English placeholder for a failure the runtime gave no reason for
+    /// (`pi-event-normalizer.ts`). It tells the user nothing, so the localized
+    /// fallback body replaces it. The daemon keeps the value for logs and the HUD.
+    private static let genericFailureSummary = "Agent error"
+
+    private static func hasSpecificFailureSummary(_ summary: String) -> Bool {
+        let trimmed = summary.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !trimmed.isEmpty && trimmed != genericFailureSummary
     }
 
     static func terminalDedupKeysToReset(sessionID: String, status: PickySessionStatus) -> Set<String> {

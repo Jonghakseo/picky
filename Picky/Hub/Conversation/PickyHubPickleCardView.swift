@@ -153,10 +153,12 @@ struct PickyHubPickleCard: View {
                 Text("hub.pickleCard.notify.title")
                     .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
                     .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                Text(LocalizedStringKey(isBlocked ? (model.notifiesMacOSOnCompletion ? "hub.pickleCard.notify.detail.blocked" : "hub.pickleCard.notify.detail.blockedOff") : notifyDetailKey))
-                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
-                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if let detailKey = isBlocked ? (model.notifiesMacOSOnCompletion ? "hub.pickleCard.notify.detail.blocked" : "hub.pickleCard.notify.detail.blockedOff") : notifyDetailKey {
+                    Text(LocalizedStringKey(detailKey))
+                        .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
+                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             Spacer(minLength: PickyHubTheme.Spacing.related)
             if model.allowsNotificationChange {
@@ -210,13 +212,10 @@ struct PickyHubPickleCard: View {
         }
     }
 
-    private var notifyDetailKey: String {
-        switch (model.phase.canStillComplete, model.notifiesMacOSOnCompletion) {
-        case (true, false): "hub.pickleCard.notify.detail.off"
-        case (true, true): "hub.pickleCard.notify.detail.on"
-        case (false, false): "hub.pickleCard.notify.detail.finishedOff"
-        case (false, true): "hub.pickleCard.notify.detail.finishedOn"
-        }
+    /// A finished Pickle can no longer change its notification, so it gets no explanation line.
+    private var notifyDetailKey: String? {
+        guard model.phase.canStillComplete else { return nil }
+        return model.notifiesMacOSOnCompletion ? "hub.pickleCard.notify.detail.on" : "hub.pickleCard.notify.detail.off"
     }
 
     private var symbolName: String {

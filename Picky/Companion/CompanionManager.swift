@@ -2022,7 +2022,7 @@ final class CompanionManager: ObservableObject {
             mainConversation.clearMessages()
             mainActivity.clearImmediately()
             mainActivity.setPendingQuestion(nil)
-            latestAgentSessionSummary = "Started a new Messages session"
+            latestAgentSessionSummary = L10n.t("agent.summary.newConversation")
             return true
         } catch {
             let message = error.localizedDescription

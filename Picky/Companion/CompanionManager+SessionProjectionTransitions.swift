@@ -46,7 +46,7 @@ extension CompanionManager {
     /// cursor shows for a session with no summary yet.
     func handleSessionSummaryPresentationChanged(_ presentation: PickySessionSummaryPresentation) {
         let summary = presentation.lastSummary.isEmpty
-            ? "\(presentation.title) · \(presentation.status.rawValue)"
+            ? "\(presentation.title) · \(PickyConversationStatusPresentation(status: presentation.status).label)"
             : presentation.lastSummary
         updatePassiveAgentSummary(summary)
     }

@@ -1373,7 +1373,7 @@ When a saved change needs a fresh process (currently the effective `PI_CODING_AG
 
 **Operate apps** appears while the **Operate apps** built-in tool is on. It holds **Apps Picky won't operate** ([16.3](#163-settings)).
 
-**Diagnostics** holds **Main-thread watchdog** (records a diagnostic signal when the app becomes unresponsive), **Manage picky command** (see [Picky shell command](#picky-shell-command-advanced-and-diagnostics)), and **Reset work classifications**. Resetting classifications asks for confirmation and affects only the locally stored work-classification data; it does not delete Pickles or their conversation history.
+**Diagnostics** holds **Unresponsive app diagnostics** (records a diagnostic signal when the app becomes unresponsive), **Manage picky command** (see [Picky shell command](#picky-shell-command-advanced-and-diagnostics)), and **Reset work classifications**. Resetting classifications asks for confirmation and affects only the locally stored work-classification data; it does not delete Pickles or their conversation history.
 
 ## 14. Common workflows
 

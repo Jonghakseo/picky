@@ -3145,13 +3145,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "We will tell you when it is done and put it in your Inbox. You can close this card."
+            "value": "We will tell you when it is done. You can close this card."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "끝나면 알려 드리고 우편함에도 넣어 둘게요. 이 카드는 닫아도 돼요."
+            "value": "끝나면 알려 드릴게요. 이 카드는 닫아도 돼요."
           }
         }
       }

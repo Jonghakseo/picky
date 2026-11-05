@@ -188,35 +188,12 @@ struct PickyMeetingUpcomingAndCandidatesTests {
         let meeting = planned("live", startsIn: -60, status: .recording, candidates: [candidate(10_000, "오래된 약속"), candidate(70_000, "방금 한 약속")])
         let live = PickyMeetingLiveSnapshot(lines: lines, health: .listening, elapsed: 80)
         let card = PickyMeetingPresentationBuilder.card(
-            for: meeting, detail: nil, live: live, groqFinishedMilliseconds: nil, showsConsentNotice: false, pickleTitle: { _ in nil }, now: now
+            for: meeting, detail: nil, live: live, groqFinishedMilliseconds: nil, pickleTitle: { _ in nil }, now: now
         )
         guard case .live(let presentation)? = card?.phase else { Issue.record("expected the live card"); return }
         let shown = PickyMeetingCardPolicy.visibleLines(presentation.lines)
         #expect(shown.first { $0.text == "발언 7" }?.actionCandidates == ["방금 한 약속"])
         #expect(presentation.strayCandidates == ["오래된 약속"])
         #expect(PickyMeetingCardPolicy.candidateCount(presentation) == 2)
-    }
-
-    // MARK: - The recording notice
-
-    @Test func aClosedRecordingNoticeStaysClosedAfterARestart() throws {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("PickyConsent-\(UUID().uuidString)/consent.json")
-        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
-        let first = PickyMeetingConsentNoticeStore(fileURL: file)
-        #expect(!first.isDismissed("m1"))
-        first.dismiss("m1")
-        #expect(first.isDismissed("m1"))
-
-        let afterRestart = PickyMeetingConsentNoticeStore(fileURL: file)
-        #expect(afterRestart.isDismissed("m1"))
-        #expect(!afterRestart.isDismissed("m2"), "another meeting shows its own notice")
-    }
-
-    @Test func theNoticeFileKeepsOnlyTheNewestMeetings() {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("PickyConsent-\(UUID().uuidString)/consent.json")
-        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
-        let store = PickyMeetingConsentNoticeStore(fileURL: file)
-        for index in 0...PickyMeetingConsentNoticeStore.maximumRemembered { store.dismiss("m\(index)") }
-        #expect(!store.isDismissed("m0") && store.isDismissed("m\(PickyMeetingConsentNoticeStore.maximumRemembered)"))
     }
 }

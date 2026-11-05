@@ -208,8 +208,6 @@ struct PickyMeetingCardLive: Equatable {
     var lines: [PickyMeetingCardLine]
     var isPaused: Bool
     var health: PickyMeetingCardHealth
-    /// The one-time reminder to tell attendees about the recording.
-    var showsConsentNotice: Bool
     /// Candidates whose line scrolled off the card: a short list under the lines.
     var strayCandidates: [String] = []
 }
@@ -272,8 +270,6 @@ struct PickyMeetingCardPresentation: Equatable {
 struct PickyMeetingCardCallbacks {
     var onTogglePause: () -> Void = {}
     var onStop: () -> Void = {}
-    var onCopyConsentNotice: () -> Void = {}
-    var onDismissConsentNotice: () -> Void = {}
     /// A note typed while recording. Nil hides the field.
     var onSubmitMemo: ((String) -> Void)?
     /// A question about the finished meeting. Nil hides the field.

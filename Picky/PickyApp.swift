@@ -1237,10 +1237,6 @@ extension CompanionAppDelegate {
                     self?.statusItemController?.present(deepLink: PickyDeepLink(tab: .hub(.meetings)))
                 },
                 openInboxItem: { [weak self] in self?.openInboxItem(id: $0) },
-                copyToPasteboard: { text in
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(text, forType: .string)
-                },
                 reportProblem: { message in
                     banners.deliver(
                         title: L10n.t("meeting.error.title"), subtitle: nil, body: message,

@@ -80,7 +80,7 @@ struct PickyMeetingHUDCardTests {
     @Test func theLiveCardShowsOnlyTheNewestLinesButCountsCandidatesAcrossAll() {
         let lines = (1...8).map { line($0, candidate: $0 == 1 || $0 == 7 ? "메일 보내기" : nil) }
         #expect(PickyMeetingCardPolicy.visibleLines(lines).map(\.id) == ["l4", "l5", "l6", "l7", "l8"])
-        #expect(PickyMeetingCardPolicy.candidateCount(PickyMeetingCardLive(lines: lines, isPaused: false, health: .listening, showsConsentNotice: false)) == 2)
+        #expect(PickyMeetingCardPolicy.candidateCount(PickyMeetingCardLive(lines: lines, isPaused: false, health: .listening)) == 2)
         #expect(PickyMeetingCardPolicy.visibleLines(Array(lines.prefix(2))).count == 2)
     }
 
@@ -92,7 +92,7 @@ struct PickyMeetingHUDCardTests {
     }
 
     @Test func theMetaLineTellsWhatMattersAtEachPhase() {
-        let live = card(.live(PickyMeetingCardLive(lines: [], isPaused: false, health: .listening, showsConsentNotice: false)))
+        let live = card(.live(PickyMeetingCardLive(lines: [], isPaused: false, health: .listening)))
         let liveParts = PickyMeetingCardPolicy.metaParts(live)
         #expect(liveParts.first == .copy(PickyMeetingCopy("meeting.card.meta.started", .string(PickyMeetingTimeFormat.clock(live.startedAt!)))))
         #expect(liveParts.contains(.verbatim("마야, 하르샤")))
@@ -144,7 +144,7 @@ struct PickyMeetingHUDCardTests {
     // MARK: Composer and button
 
     @Test func theCardAsksForMemosWhileRecordingAndQuestionsAfterwardsButNotInBetween() {
-        let live = PickyMeetingCardPhase.live(PickyMeetingCardLive(lines: [], isPaused: false, health: .listening, showsConsentNotice: false))
+        let live = PickyMeetingCardPhase.live(PickyMeetingCardLive(lines: [], isPaused: false, health: .listening))
         let done = PickyMeetingCardPhase.done(PickyMeetingCardDone(summaryMarkdown: "", actions: [], postedToInbox: false))
         #expect(PickyMeetingCardPolicy.composerPlaceholder(for: live)?.key == "meeting.card.composer.memo")
         #expect(PickyMeetingCardPolicy.composerPlaceholder(for: .liveUnavailable(isPaused: false, health: .listening))?.key == "meeting.card.composer.memo")
@@ -154,7 +154,7 @@ struct PickyMeetingHUDCardTests {
     }
 
     @Test func theComposerConfirmsAMemoOrAQuestionButNotWhileNothingCanBeSent() {
-        let live = PickyMeetingCardPhase.live(PickyMeetingCardLive(lines: [], isPaused: false, health: .listening, showsConsentNotice: false))
+        let live = PickyMeetingCardPhase.live(PickyMeetingCardLive(lines: [], isPaused: false, health: .listening))
         let done = PickyMeetingCardPhase.done(PickyMeetingCardDone(summaryMarkdown: "", actions: [], postedToInbox: false))
         #expect(PickyMeetingCardPolicy.composerConfirmation(for: live)?.key == "meeting.card.composer.memo.done")
         #expect(PickyMeetingCardPolicy.composerConfirmation(for: done)?.key == "meeting.card.composer.ask.done")
@@ -230,7 +230,7 @@ struct PickyMeetingHUDCardTests {
 
     @Test func theCardIsAsWideAsAConversationCardInEveryPhase() {
         let phases: [PickyMeetingCardPhase] = [
-            .live(PickyMeetingCardLive(lines: (1...6).map { line($0, candidate: $0 == 2 ? "가격표 메일" : nil) }, isPaused: false, health: .stalled, showsConsentNotice: true)),
+            .live(PickyMeetingCardLive(lines: (1...6).map { line($0, candidate: $0 == 2 ? "가격표 메일" : nil) }, isPaused: false, health: .stalled)),
             .liveUnavailable(isPaused: true, health: .listening),
             .summarizing(PickyMeetingSummarizingProgress(savedMinutes: 42, savedBytes: 33_000_000, transcriber: .groq, stage: .transcribing)),
             .groqBudgetWait(PickyMeetingGroqWaitProgress(savedMinutes: 88, savedBytes: 70_000_000, doneMinutes: 80, remainingMinutes: 8, resumeAt: Date())),

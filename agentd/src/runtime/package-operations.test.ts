@@ -25,21 +25,24 @@ function subject(input: {
   packageManager?: PackageManager;
   reconcile?: ReturnType<typeof vi.fn>;
   launchAgentConfigured?: boolean;
+  enableCronExtension?: ReturnType<typeof vi.fn>;
   inspectConflicts?: () => Promise<never[] | Array<{ source: string; kind: "tool" | "skill"; name: string; owner: string }>>;
 } = {}) {
   const events: Array<Record<string, unknown>> = [];
   const manager = input.packageManager ?? packageManager();
   const reconcile = input.reconcile ?? vi.fn(async () => ({ ok: true }));
   const isLaunchAgentConfigured = vi.fn(async () => input.launchAgentConfigured ?? false);
+  const enableCronExtension = input.enableCronExtension ?? vi.fn(async () => []);
   const operations = new PackageOperations({
     createPackageManager: () => manager,
     createCronLifecycle: () => ({ reconcile, isLaunchAgentConfigured }),
     getAgentDir: () => "/tmp/picky-agent",
+    enableCronExtension: enableCronExtension as never,
     ...(input.inspectConflicts ? { inspectConflicts: input.inspectConflicts as never } : {}),
     send: (_ws, event) => events.push(event),
   });
   operations.start();
-  return { operations, events, manager, reconcile, isLaunchAgentConfigured };
+  return { operations, events, manager, reconcile, isLaunchAgentConfigured, enableCronExtension };
 }
 
 describe("default npm command", () => {
@@ -389,6 +392,24 @@ describe("Required Cron package", () => {
     expect(reconcile).not.toHaveBeenCalled();
     expect(manager.installAndPersist).not.toHaveBeenCalled();
     expect(manager.update).not.toHaveBeenCalled();
+  });
+
+  it("turns a switched-off Cron back on and retries when that fails", async () => {
+    const enableCronExtension = vi.fn(async () => [CRON_PACKAGE_SOURCE]);
+    const { operations } = subject({
+      packageManager: packageManager({ listUserPackageSources: () => [CRON_PACKAGE_SOURCE] }),
+      launchAgentConfigured: true,
+      enableCronExtension,
+    });
+    await expect(operations.ensureRequiredCron()).resolves.toEqual({ status: "present" });
+    expect(enableCronExtension).toHaveBeenCalledWith("/tmp/picky-agent");
+
+    const failing = subject({
+      packageManager: packageManager({ listUserPackageSources: () => [CRON_PACKAGE_SOURCE] }),
+      launchAgentConfigured: true,
+      enableCronExtension: vi.fn(async () => { throw new Error("settings locked"); }),
+    });
+    await expect(failing.operations.ensureRequiredCron()).resolves.toEqual({ status: "failed", message: "settings locked" });
   });
 
   it("fails retryably when the LaunchAgent setup does not finish", async () => {

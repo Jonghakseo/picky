@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { listPluginResources, PluginResourceError, setPluginResourceEnabled, type PluginResource } from "./plugin-resources.js";
+import { enablePackageExtensions, listPluginResources, PluginResourceError, setPluginResourceEnabled, type PluginResource } from "./plugin-resources.js";
 
 const TOOLS = "npm:@demo/pi-extension-tools";
 const PACK = "npm:@demo/pi-skill-pack";
@@ -154,6 +154,21 @@ describe("setPluginResourceEnabled", () => {
 
     expect(find((await listed()).resources, "skill", "@demo/pi-skill-pack").enabled).toBe(true);
     expect(find((await listed()).resources, "extension", "@demo/pi-extension-tools").enabled).toBe(true);
+  });
+
+  it.each([
+    ["an override", ["-index.ts"]],
+    ["an empty filter", []],
+  ])("turns a matching package's extensions back on when %s switched them off, leaving other packages alone", async (_label, filter) => {
+    const before = await settings();
+    await writeFixture("settings.json", JSON.stringify({ ...before, packages: [{ source: TOOLS, extensions: filter }, PACK] }));
+    await setPluginResourceEnabled({ agentDir, kind: "skill", id: `package:${PACK}`, enabled: false });
+
+    await expect(enablePackageExtensions({ agentDir, matches: (source) => source === TOOLS })).resolves.toEqual([TOOLS]);
+
+    expect(find((await listed()).resources, "extension", "@demo/pi-extension-tools").enabled).toBe(true);
+    expect(find((await listed()).resources, "skill", "@demo/pi-skill-pack").enabled).toBe(false);
+    await expect(enablePackageExtensions({ agentDir, matches: (source) => source === TOOLS })).resolves.toEqual([]);
   });
 
   it("rejects a resource that is no longer installed without touching settings", async () => {

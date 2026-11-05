@@ -106,8 +106,9 @@ struct PickyHubPluginItem: Identifiable, Equatable {
     /// Set for a package installed outside the catalog; it appears only in the update list.
     var externalResourceID: String? = nil
 
+    /// Cron is part of Picky, never something to pick from the catalog; the installed list and the calendar manage it.
     var isVisibleInCatalog: Bool {
-        guard externalResourceID == nil else { return false }
+        guard externalResourceID == nil, plugin.kind != .cron else { return false }
         return recommendation == nil || isInstalled || isBusy || errorMessage != nil
     }
 

@@ -409,6 +409,23 @@
         }
       }
     },
+    "hub.calendar.jobs.duplicate": {
+      "comment": "Hub calendar: Picky did not install its Cron because another copy of Cron's tool is installed; %@ lists where those copies are, one per line.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another copy of Cron is installed, so Picky didn’t set up scheduled jobs. Remove the item below to set them up.\n%@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 곳에 설치된 Cron이 있어 예약 작업 기능을 준비하지 않았어요. 아래 항목을 지우면 준비할 수 있어요.\n%@"
+          }
+        }
+      }
+    },
     "hub.calendar.jobs.retry": {
       "comment": "Hub calendar: sets up scheduled jobs again after a failure.",
       "localizations": {

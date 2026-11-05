@@ -2391,40 +2391,6 @@
         }
       }
     },
-    "meeting.ask.display": {
-      "comment": "The user's line in the conversation for a question about a meeting. %1$@: title, %2$@: the question.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "About the meeting \"%1$@\": %2$@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "회의 %1$@에 대해: %2$@"
-          }
-        }
-      }
-    },
-    "meeting.ask.prompt": {
-      "comment": "What the main agent reads when the user asks about a meeting. %1$@: title, %2$@: meeting id, %3$@: the question.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "About the meeting \"%1$@\" (%2$@): %3$@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "회의 %1$@(%2$@)에 대해: %3$@"
-          }
-        }
-      }
-    },
     "hub.meetings.ask.failed": {
       "comment": "Shown under the ask field when the question did not go to the main agent. The words stay in the field.",
       "localizations": {
@@ -7756,6 +7722,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "우편함에서 열기: %1$@"
+          }
+        }
+      }
+    },
+    "hud.meetingReference.open": {
+      "comment": "Tooltip of the line under a user message that names the meeting it asked about. Clicking opens that meeting on the Meetings page.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open meeting"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의 열기"
+          }
+        }
+      }
+    },
+    "hud.meetingReference.accessibilityLabel": {
+      "comment": "Accessibility label of the line under a user message that names the meeting it asked about. %1$@ is the meeting's title, user content.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open meeting: %1$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의 열기: %1$@"
           }
         }
       }

@@ -382,14 +382,15 @@ struct PickyMeetingHubPresentationTests {
         #expect(PickyHubMeetingsPresentation.memoTimeNow(ready, now: now) == nil)
     }
 
-    @Test func aQuestionAboutAMeetingNamesItForTheAgentAndKeepsTheConversationsLineShortAndIdFree() {
-        let question = String(repeating: "할인율 얘기 누가 꺼냈지? ", count: 40)
-        let submission = PickyMeetingAsk.submission(question: "  \(question)  ", meetingTitle: "11월 가격 정책 회의", meetingID: "meeting-ready-1", now: now)
-        #expect(submission.transcript == submission.context.transcript)
-        #expect(submission.transcript.contains("meeting-ready-1") && submission.transcript.contains("11월 가격 정책 회의"))
+    @Test func aQuestionAboutAMeetingSendsOnlyTheUsersWordsAndNamesTheMeetingBesideThem() throws {
+        let submission = PickyMeetingAsk.submission(question: "  할인율 얘기 누가 꺼냈지?  ", meetingTitle: "11월 가격 정책 회의", meetingID: "meeting-ready-1", now: now)
+        #expect(submission.transcript == "할인율 얘기 누가 꺼냈지?")
+        #expect(submission.context.transcript == submission.transcript && submission.context.displayTranscript == nil)
+        #expect(submission.context.meeting == PickyMeetingReference(id: "meeting-ready-1", title: "11월 가격 정책 회의"))
         #expect(submission.context.source == "text" && submission.context.screenshots.isEmpty && submission.context.selectedText == nil)
-        let display = submission.context.displayTranscript ?? ""
-        #expect(!display.isEmpty && display.count <= PickyMeetingAsk.displayLimit)
-        #expect(!display.contains("meeting-ready-1"))
+        // The daemon reads the meeting from the packet's `meeting` field (agentd/src/protocol.ts).
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(submission.context)) as? [String: Any]
+        let meeting = try #require(json?["meeting"] as? [String: Any])
+        #expect(meeting["id"] as? String == "meeting-ready-1" && meeting["title"] as? String == "11월 가격 정책 회의")
     }
 }

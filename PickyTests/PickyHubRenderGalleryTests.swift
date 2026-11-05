@@ -1180,8 +1180,11 @@ final class PickyHubRenderGalleryFixture {
         let conversationStart = Date(timeIntervalSince1970: 1_784_000_000)
         if seedMainConversation {
             companionManager.mainConversation.replaceMessages([
-                PickyMainAgentMessage(role: .user, text: "Summarize this week's work.", createdAt: conversationStart),
-                PickyMainAgentMessage(role: .assistant, text: "You completed two interface reviews and prepared a focused follow-up.", createdAt: conversationStart.addingTimeInterval(60)),
+                PickyMainAgentMessage(
+                    role: .user, text: "What did we decide about the rollout?", createdAt: conversationStart,
+                    meeting: PickyMeetingReference(id: "m_gallery01", title: "Weekly product sync")
+                ),
+                PickyMainAgentMessage(role: .assistant, text: "You agreed to ship the beta on Thursday and keep the old flow behind a flag.", createdAt: conversationStart.addingTimeInterval(60)),
                 PickyMainAgentMessage(
                     role: .user, text: "Find out why the monthly report fails.", createdAt: conversationStart.addingTimeInterval(120),
                     inboxItem: PickyInboxItemReference(id: "inbox-gallery-report", title: "Monthly report failed overnight")

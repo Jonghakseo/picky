@@ -8,6 +8,7 @@ import { normalizeMainAgentName } from "./domain/main-agent-name.js";
 import { CommandBaseSchema, DaemonInstanceSchema, EventBaseSchema, isoTimestamp, PickyCliCallerContextSchema, PROTOCOL_VERSION, ThinkingLevelSchema } from "./protocol-base.js";
 import { PickyGithubActivityReferenceSchema } from "./protocol-github-activity.js";
 import { PickyInboxItemReferenceSchema } from "./protocol-inbox-item.js";
+import { PickyMeetingReferenceSchema } from "./protocol-meeting-reference.js";
 import { PickyMessagePresentationSchema, type PickyMessagePresentation } from "./protocol-message-presentation.js";
 import { isClearableMetaPatchField, metaPatchFields, type ClearableMetaPatchField, type MetaPatchField } from "./protocol-session-fields.js";
 import { settingsCommandSchemas, settingsEventSchemas } from "./features/settings/schema.js";
@@ -131,6 +132,8 @@ export const PickyContextPacketSchema = z.object({
   // The inbox item the user is writing about (docs/inbox-plan.md 4.7). Only the id and title travel; the agent reads the body
   // with its `inbox` tool, which is where an external script's text is marked as data.
   inboxItem: PickyInboxItemReferenceSchema.optional(),
+  // The meeting the user is asking about. Only the id and title travel; the agent reads the meeting with `picky meeting-show`.
+  meeting: PickyMeetingReferenceSchema.optional(),
   // Set only on the Host's pull request hand-off (docs/github-connector-plan.md 5.3). The model reads `transcript`/the command text; the
   // conversation draws this reference instead. A malformed value is dropped so the hand-off still reaches the Pickle.
   githubActivity: PickyGithubActivityReferenceSchema.optional().catch(undefined),
@@ -153,6 +156,7 @@ export const PickyMainAgentMessageSchema = z.object({
   // Screen context sent with a user message. Malformed values are dropped, like `toolImage`.
   screenContext: PickyScreenContextAttachmentSchema.optional().catch(undefined),
   inboxItem: PickyInboxItemReferenceSchema.optional().catch(undefined),
+  meeting: PickyMeetingReferenceSchema.optional().catch(undefined),
 });
 export type PickyMainAgentMessage = z.infer<typeof PickyMainAgentMessageSchema>;
 const PickyMainAgentContextUsageSchema = z.object({

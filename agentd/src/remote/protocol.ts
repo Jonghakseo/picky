@@ -19,6 +19,7 @@ import {
   type SessionStatus,
 } from "../protocol.js";
 import type { PickyInboxItemReference } from "../protocol-inbox-item.js";
+import type { PickyMeetingReference } from "../protocol-meeting-reference.js";
 import type { MainDelegationDecision, MainTaskStatus } from "../features/main-tasks/schema.js";
 
 import { REMOTE_LIMITS } from "./constants.js";
@@ -114,6 +115,8 @@ export interface RemoteMainMessage {
   screenContext?: PickyScreenContextAttachment;
   /** The inbox item the user message was written about. */
   inboxItem?: PickyInboxItemReference;
+  /** The meeting the user message asked about. */
+  meeting?: PickyMeetingReference;
 }
 
 /**

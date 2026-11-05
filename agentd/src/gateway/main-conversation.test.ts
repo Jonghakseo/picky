@@ -241,6 +241,13 @@ describe("images the main agent read", () => {
     expect(main.state().messages.at(-1)?.inboxItem).toEqual(inboxItem);
   });
 
+  it("carry the meeting a user message asked about", () => {
+    const { main } = room();
+    const meeting = { id: "m_0123456789", title: "클로드 이관 및 CX 에이전트 논의" };
+    main.handleEvent({ type: "mainMessageAppended", message: { role: "user", text: "쓰레드 열어줘", createdAt: "2999-01-01T00:00:00.000Z", meeting } });
+    expect(main.state().messages.at(-1)?.meeting).toEqual(meeting);
+  });
+
   it("carry the screenshots a user message sent, which the room may then open", () => {
     const { main } = room();
     const screenContext = { screenshots: [{ path: "/tmp/Picky/Screenshots/ctx/shot-1.jpg", isCursorScreen: true }], appName: "Safari" };

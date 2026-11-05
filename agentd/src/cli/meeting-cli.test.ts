@@ -36,10 +36,10 @@ const CALLER = { bindingId: "b", sessionId: "picky", piSessionId: "p", generatio
 const context = { cwd: "/work", now: NOW };
 
 describe("picky meeting-link", () => {
-  it("links the meeting that just ended to an event read from the screen, as the plan's example does", () => {
+  it("links the meeting that just ended to a Google calendar event with the calendar's values", () => {
     const frame = buildMeetingLinkCommand(
       "latest",
-      { title: "Partner call", at: "15:00", end: "15:30", attendee: ["Jiwon Kim <jiwon@example.com>", "Min"] },
+      { event: "google:abc123", title: "Partner call", at: "15:00", end: "15:30", attendee: ["Jiwon Kim <jiwon@example.com>", "Min"] },
       NOW,
     );
     expect(frame).toEqual({
@@ -50,32 +50,37 @@ describe("picky meeting-link", () => {
         start: local(15, 0),
         end: local(15, 30),
         attendees: [{ name: "Jiwon Kim", email: "jiwon@example.com" }, { name: "Min" }],
-        origin: "manual",
+        origin: "google",
+        ref: "google:abc123",
       },
     });
     expect(MeetingCommandSchema.safeParse({ id: "c1", protocolVersion: PROTOCOL_VERSION, ...frame }).success).toBe(true);
   });
 
-  it("keeps a google event link and marks the values as coming from google", () => {
-    const frame = buildMeetingLinkCommand("m_1", { title: "Standup", at: "09:30", event: "google:abc123" }, NOW) as unknown as { event: Record<string, unknown> };
-    expect(frame.event).toMatchObject({ origin: "google", ref: "google:abc123" });
+  it("links only a Google calendar event: values read from elsewhere are refused", () => {
+    expect(() => buildMeetingLinkCommand("m_1", { title: "Partner call", at: "15:00" }, NOW)).toThrow(/Google calendar/);
+    expect(MeetingCommandSchema.safeParse({
+      id: "c1", protocolVersion: PROTOCOL_VERSION, type: "linkMeetingEvent", meetingId: "m_1",
+      event: { title: "Partner call", start: local(15, 0), attendees: [], origin: "screen" },
+    }).success).toBe(false);
   });
 
   it("explains that the title and start are needed, and rejects an end before the start", () => {
     expect(() => buildMeetingLinkCommand("m_1", { event: "google:abc" }, NOW)).toThrow(/title/);
-    expect(() => buildMeetingLinkCommand("m_1", { title: "x" }, NOW)).toThrow(/start time/);
-    expect(() => buildMeetingLinkCommand("m_1", { title: "x", at: "15:00", end: "14:00" }, NOW)).toThrow(MeetingCliInputError);
+    expect(() => buildMeetingLinkCommand("m_1", { event: "google:abc", title: "x" }, NOW)).toThrow(/start time/);
+    expect(() => buildMeetingLinkCommand("m_1", { event: "google:abc", title: "x", at: "15:00", end: "14:00" }, NOW)).toThrow(MeetingCliInputError);
     expect(() => buildMeetingLinkCommand("m_1", { title: "x", at: "15:00", event: "calendar-7" }, NOW)).toThrow(/google:<eventId>/);
   });
 });
 
 describe("picky meeting-plan", () => {
   it("plans an upcoming meeting and refuses a start that already passed", () => {
-    expect(buildMeetingPlanCommand("Design review", { at: "16:00", attendee: ["Sol"] }, NOW)).toEqual({
+    expect(buildMeetingPlanCommand("Design review", { event: "google:dr1", at: "16:00", attendee: ["Sol"] }, NOW)).toEqual({
       type: "planMeeting",
-      event: { title: "Design review", start: local(16, 0), attendees: [{ name: "Sol" }], origin: "manual" },
+      event: { title: "Design review", start: local(16, 0), attendees: [{ name: "Sol" }], origin: "google", ref: "google:dr1" },
     });
-    expect(() => buildMeetingPlanCommand("Design review", { at: "15:00" }, NOW)).toThrow(MeetingCliInputError);
+    expect(() => buildMeetingPlanCommand("Design review", { event: "google:dr1", at: "15:00" }, NOW)).toThrow(MeetingCliInputError);
+    expect(() => buildMeetingPlanCommand("Design review", { at: "16:00" }, NOW)).toThrow(/Google calendar/);
   });
 });
 
@@ -125,11 +130,15 @@ describe("picky meeting-import", () => {
 
 describe("picky meeting-edit and actions", () => {
   it("needs something to change, and sends the attendees as the new full list", () => {
-    expect(() => buildMeetingEditCommand("m_1", {})).toThrow(MeetingCliInputError);
-    expect(buildMeetingEditCommand("m_1", { title: "New", attendee: ["A <a@x.io>"] })).toEqual({
+    expect(() => buildMeetingEditCommand("m_1", {}, NOW)).toThrow(MeetingCliInputError);
+    expect(buildMeetingEditCommand("m_1", { title: "New", attendee: ["A <a@x.io>"] }, NOW)).toEqual({
       type: "editMeeting", meetingId: "m_1", title: "New", attendees: [{ name: "A", email: "a@x.io" }],
     });
-    expect(buildMeetingEditCommand("m_1", { clearAttendees: true })).toEqual({ type: "editMeeting", meetingId: "m_1", attendees: [] });
+    expect(buildMeetingEditCommand("m_1", { clearAttendees: true }, NOW)).toEqual({ type: "editMeeting", meetingId: "m_1", attendees: [] });
+  });
+
+  it("moves a meeting's start with --at, for an import whose file dates were wrong", () => {
+    expect(buildMeetingEditCommand("m_1", { at: "14:00" }, NOW)).toEqual({ type: "editMeeting", meetingId: "m_1", startedAt: local(14, 0) });
   });
 
   it("reads --at as a position in the recording", () => {
@@ -194,7 +203,7 @@ describe("meeting arguments", () => {
 describe("meeting commands end to end (argv to Host frame and output)", () => {
   const summary: MeetingSummary = {
     id: "m_7f2", title: "Partner call", source: "recorded", status: "ready", startedAt: local(14, 58), durationMs: 33 * 60_000, interrupted: false,
-    actionCounts: { total: 3, open: 2, handing: 0, running: 0, done: 1 }, bytes: 1, autoRecord: false, notesUnread: false, hasNotes: true, liveCandidates: [], createdAt: local(14, 58), updatedAt: local(15, 31),
+    attendees: [], actionCounts: { total: 3, open: 2, handing: 0, running: 0, done: 1 }, bytes: 1, autoRecord: false, notesUnread: false, hasNotes: true, liveCandidates: [], createdAt: local(14, 58), updatedAt: local(15, 31),
   };
 
   afterEach(() => vi.restoreAllMocks());
@@ -237,9 +246,9 @@ describe("meeting commands end to end (argv to Host frame and output)", () => {
   });
 
   it("sends the plan example and prints what was linked", async () => {
-    const event = { title: "Partner call", start: local(15, 0), end: local(15, 30), attendees: [{ name: "김지원" }], origin: "manual" };
+    const event = { title: "Partner call", start: local(15, 0), end: local(15, 30), attendees: [{ name: "김지원" }], origin: "google", ref: "google:pc1" };
     const run = await runCli(
-      ["meeting-link", "latest", "--title", "Partner call", "--at", "15:00", "--end", "15:30", "--attendee", "김지원"],
+      ["meeting-link", "latest", "--event", "google:pc1", "--title", "Partner call", "--at", "15:00", "--end", "15:30", "--attendee", "김지원"],
       { meeting: { ...summary, event, audio: [], folder: "/f", actions: [], runs: [] } },
     );
     expect(run.frames[0]).toMatchObject({ type: "linkMeetingEvent", meetingId: "latest", event: { title: "Partner call", attendees: [{ name: "김지원" }] } });
@@ -336,11 +345,12 @@ describe("meeting commands end to end (argv to Host frame and output)", () => {
       [["meeting-record-resume", "m_1"], "resumeMeetingRecording"],
       [["meeting-record-stop"], "stopMeetingRecording"],
       [["meeting-import", "a.m4a", "--event", "google:e1", "--title", "T", "--at", "2026-11-04 10:00"], "importMeeting"],
-      [["meeting-link", "m_1", "--title", "T", "--at", "2026-11-04 10:00"], "linkMeetingEvent"],
+      [["meeting-link", "m_1", "--event", "google:e1", "--title", "T", "--at", "2026-11-04 10:00"], "linkMeetingEvent"],
       [["meeting-unlink", "m_1"], "unlinkMeetingEvent"],
-      [["meeting-plan", "Review", "--at", "2099-01-01T10:00:00Z", "--end", "2099-01-01T10:30:00Z"], "planMeeting"],
+      [["meeting-plan", "Review", "--event", "google:e2", "--at", "2099-01-01T10:00:00Z", "--end", "2099-01-01T10:30:00Z"], "planMeeting"],
       [["meeting-plan-cancel", "m_1"], "cancelPlannedMeeting"],
       [["meeting-edit", "m_1", "--title", "T"], "editMeeting"],
+      [["meeting-edit", "m_1", "--at", "2026-11-04 16:00"], "editMeeting"],
       [["meeting-retranscribe", "m_1", "--transcriber", "groq:whisper-large-v3"], "retranscribeMeeting"],
       [["meeting-use-transcript", "m_1", "run-1"], "useMeetingTranscript"],
       [["meeting-summarize", "m_1"], "summarizeMeeting"],

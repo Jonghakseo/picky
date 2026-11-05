@@ -108,40 +108,38 @@ interface EventOptions {
   at?: string;
   end?: string;
   attendee?: string[];
-  origin?: string;
 }
 
-/** `--event google:<id>` makes the values google's; `--origin screen` says they were read from a screen. */
-function parseEventSource(options: EventOptions): { ref?: string; origin: MeetingEvent["origin"] } {
-  const origin = options.origin?.trim().toLowerCase();
-  if (origin !== undefined && origin !== "manual" && origin !== "screen") throw new MeetingCliInputError(`Invalid --origin "${options.origin}". Use manual or screen`);
-  if (options.event === undefined) return { origin: origin ?? "manual" };
+/** `--event google:<id>`: the event of the connected Google calendar the values were read from. */
+function parseEventRef(options: EventOptions): string {
+  if (options.event === undefined) {
+    throw new MeetingCliInputError("Only an event of the connected Google calendar can be linked: pass --event google:<eventId> with its --title and --at (read them with google_calendar_list_events)");
+  }
   const ref = options.event.trim();
   if (!/^google:\S+$/.test(ref)) throw new MeetingCliInputError(`Invalid --event "${options.event}". Use google:<eventId>`);
-  if (origin) throw new MeetingCliInputError("--origin does not apply to a --event link");
-  return { ref, origin: "google" };
+  return ref;
 }
 
 /**
- * The event record of a meeting. Picky keeps the values itself, so the title and the start are always passed here, whatever
- * calendar (or screen) they were read from. `--event google:<id>` only adds the link to the external event.
+ * The record of a Google calendar event a meeting belongs to. Picky keeps the values itself, so the title and the start are always
+ * passed here as the calendar has them; `--event google:<id>` is the link to the event.
  */
 export function buildMeetingEvent(title: string | undefined, options: EventOptions, now: Date, extra: { requireEnd?: boolean; allowPast?: boolean } = {}): MeetingEvent {
-  const flagsHint = "pass the event's title and start time (--title and --at); Picky does not look up an event by its id yet";
+  const flagsHint = "pass the event's title and start time as the calendar has them (--title and --at); Picky does not look up an event by its id yet";
+  const ref = parseEventRef(options);
   if (!title?.trim()) throw new MeetingCliInputError(`An event needs a title: ${flagsHint}`);
   if (options.at === undefined) throw new MeetingCliInputError(`An event needs a start time: ${flagsHint}`);
   const allowPast = extra.allowPast ?? true;
   const start = parseMeetingTime(options.at, now, "--at", { allowPast });
   const end = options.end !== undefined ? parseMeetingTime(options.end, now, "--end", { allowPast }) : undefined;
   if (end && end.getTime() <= start.getTime()) throw new MeetingCliInputError("--end must be after --at");
-  const { ref, origin } = parseEventSource(options);
   return {
     title: title.trim(),
     start: start.toISOString(),
     ...(end ? { end: end.toISOString() } : {}),
     attendees: (options.attendee ?? []).map(parseMeetingAttendee),
-    origin,
-    ...(ref ? { ref } : {}),
+    origin: "google",
+    ref,
   };
 }
 
@@ -149,8 +147,8 @@ export function buildMeetingEvent(title: string | undefined, options: EventOptio
 function optionalEvent(title: string | undefined, options: EventOptions, now: Date): MeetingEvent | undefined {
   const given = options.event !== undefined;
   if (!given) {
-    if (options.end !== undefined || (options.attendee?.length ?? 0) > 0 || options.origin !== undefined) {
-      throw new MeetingCliInputError("--end, --attendee, and --origin describe an event: add --event google:<eventId> with --title and --at, or use meeting-link afterwards");
+    if (options.end !== undefined || (options.attendee?.length ?? 0) > 0) {
+      throw new MeetingCliInputError("--end and --attendee describe an event: add --event google:<eventId> with --title and --at, or use meeting-link afterwards");
     }
     return undefined;
   }
@@ -246,16 +244,18 @@ export function buildMeetingPlanCommand(title: string, options: EventOptions, no
   return { type: "planMeeting", event: buildMeetingEvent(title, options, now, { allowPast: false }) };
 }
 
-export function buildMeetingEditCommand(meetingId: string, options: { title?: string; attendee?: string[]; clearAttendees?: boolean }): MeetingFrame {
+export function buildMeetingEditCommand(meetingId: string, options: { title?: string; attendee?: string[]; clearAttendees?: boolean; at?: string }, now: Date): MeetingFrame {
   const attendees = options.attendee ?? [];
   if (options.clearAttendees && attendees.length > 0) throw new MeetingCliInputError("Pass --attendee or --clear-attendees, not both");
-  if (options.title === undefined && attendees.length === 0 && !options.clearAttendees) {
-    throw new MeetingCliInputError("Nothing to change: pass --title, --attendee, or --clear-attendees");
+  if (options.title === undefined && attendees.length === 0 && !options.clearAttendees && options.at === undefined) {
+    throw new MeetingCliInputError("Nothing to change: pass --title, --at, --attendee, or --clear-attendees");
   }
+  const startedAt = options.at !== undefined ? parseMeetingTime(options.at, now, "--at") : undefined;
   return {
     type: "editMeeting",
     meetingId,
     ...(options.title !== undefined ? { title: requireText(options.title, "--title") } : {}),
+    ...(startedAt ? { startedAt: startedAt.toISOString() } : {}),
     ...(options.clearAttendees ? { attendees: [] } : attendees.length > 0 ? { attendees: attendees.map(parseMeetingAttendee) } : {}),
   };
 }
@@ -490,7 +490,7 @@ export function describeMeetingAction(action: MeetingAction): string {
 export function formatMeetingDetail(meeting: MeetingDetail): string {
   const lines = [describeMeeting(meeting)];
   if (meeting.event) lines.push(`event: ${describeEvent(meeting.event)}`);
-  if (meeting.event && meeting.event.attendees.length > 0) lines.push(`attendees: ${meeting.event.attendees.map(describeAttendee).join(", ")}`);
+  if (meeting.attendees.length > 0) lines.push(`attendees: ${meeting.attendees.map(describeAttendee).join(", ")}`);
   if (meeting.transcriber) lines.push(`transcriber: ${meeting.transcriber}${meeting.visibleRunId ? ` (run ${meeting.visibleRunId})` : ""}`);
   if (meeting.textOnly) lines.push("text transcript: no audio, so it cannot be transcribed again");
   if (meeting.briefingItemId) lines.push(`briefing: mailbox item ${meeting.briefingItemId}`);
@@ -682,9 +682,8 @@ function registerRecordingCommands({ program, exec, caller }: MeetingCliKit): vo
       .option("--title <title>", "Meeting title")
       .option("--meeting <meeting>", "Record this planned meeting instead of making a new one")
       .option("--switch", "Another meeting is recording: finish it, hand it to transcription, and record this one")
-      .option("--event <ref>", "Link an external event, google:<eventId>. Needs --title and --at: Picky keeps the event's own values")
+      .option("--event <ref>", "Link a Google calendar event, google:<eventId>. Needs --title and --at: Picky keeps the event's own values")
       .option("--at <time>", `The event's start (with --event): ${EVENT_TIME_HELP}`)
-      .option("--origin <origin>", "Where the event values came from: manual (default) or screen")
       .option("--json", "Emit { schemaVersion: 1, meeting } to stdout"),
   ).action(async (options: MeetingRecordStartOptions & { json?: boolean }) => {
     await exec(options.json, () => buildMeetingRecordStartCommand(options, { cwd: process.cwd(), now: new Date(), ...caller() }), (result) => `Recording started (${meetingRef(result)})`);
@@ -709,10 +708,9 @@ function registerRecordingCommands({ program, exec, caller }: MeetingCliKit): vo
     .description("Import an audio or video file as a meeting and transcribe it, or a text transcript (txt, md, srt, vtt) and summarize it at once. Picky copies the file; the same content imports once.")
     .option("--title <title>", "Meeting title (default: the file name)")
     .option("--at <time>", `When it was recorded: ${EVENT_TIME_HELP}`)
-    .option("--event <ref>", "Link an external event, google:<eventId>. Needs --title and --at: Picky keeps the event's own values")
+    .option("--event <ref>", "Link a Google calendar event, google:<eventId>. Needs --title and --at: Picky keeps the event's own values")
     .option("--end <time>", `When the event ends (with --event)`)
     .option("--attendee <person>", 'An attendee of the event (with --event), "Name" or "Name <email>". Repeat for several', collect, [] as string[])
-    .option("--origin <origin>", "Where the event values came from: manual (default) or screen")
     .option("--transcriber <name>", "apple, groq, or groq:<model> (default: the meeting setting). Ignored for a text transcript")
     .option("--json", "Emit { schemaVersion: 1, meeting, duplicate? } to stdout")
     .addHelpText("after", `
@@ -733,15 +731,14 @@ function registerEventCommands({ program, exec, caller }: MeetingCliKit): void {
   eventOptions(
     program
       .command("meeting-link <meeting>")
-      .description("Link a meeting to an event: its title, start, end, and attendees become the meeting's event record. Works without a calendar connection.")
+      .description("Link a meeting to an event of the connected Google calendar, with the values the calendar has. The meeting takes the event's title, and its attendees until the meeting has its own list. The meeting's time stays; change it with meeting-edit --at. A planned meeting made for the event gives way.")
+      .option("--event <ref>", "The Google calendar event, google:<eventId> (required)")
       .option("--title <title>", "The event's title (required)")
       .option("--at <time>", `The event's start (required): ${EVENT_TIME_HELP}`)
-      .option("--event <ref>", "Also keep the external event link, google:<eventId>")
-      .option("--origin <origin>", "Where the values came from: manual (default) or screen, such as another calendar app on the screen")
       .option("--json", "Emit { schemaVersion: 1, meeting } to stdout")
       .addHelpText("after", `
 Examples:
-  $ picky meeting-link latest --title "Partner call" --at 15:00 --end 15:30 --attendee "Jiwon Kim <jiwon@example.com>"
+  $ picky meeting-link latest --event google:abc123 --title "Partner call" --at 15:00 --end 15:30 --attendee "Jiwon Kim <jiwon@example.com>"
 `),
   ).action(async (meetingId: string, options: EventOptions & { title?: string; json?: boolean }) => {
     await exec(options.json, () => buildMeetingLinkCommand(meetingId, options, new Date()), (result) => `Meeting linked to ${describeEvent(result.meeting!.event!)} (${meetingRef(result, meetingId)})`);
@@ -758,10 +755,9 @@ Examples:
   eventOptions(
     program
       .command("meeting-plan <title>")
-      .description("Add an upcoming meeting that has not happened yet. Start recording it later with meeting-record-start --meeting <id>.")
+      .description("Add an upcoming meeting for an event of the connected Google calendar the sync has not planned yet. Start recording it later with meeting-record-start --meeting <id>.")
       .option("--at <time>", `Start, in the future (required): ${EVENT_TIME_HELP}`)
-      .option("--event <ref>", "Also keep the external event link, google:<eventId>")
-      .option("--origin <origin>", "Where the values came from: manual (default) or screen")
+      .option("--event <ref>", "The Google calendar event, google:<eventId> (required)")
       .option("--json", "Emit { schemaVersion: 1, meeting } to stdout"),
   ).action(async (title: string, options: EventOptions & { json?: boolean }) => {
     await exec(options.json, () => buildMeetingPlanCommand(title, options, new Date()), (result) => `Meeting planned (${meetingRef(result)}, ${describeEvent(result.meeting!.event!)})`);
@@ -776,13 +772,14 @@ Examples:
 
   program
     .command("meeting-edit <meeting>")
-    .description("Change a meeting's title or attendees. --attendee replaces the whole attendee list.")
+    .description("Change a meeting's title, start, or attendees. --attendee replaces the whole list, and the meeting keeps it from then on even when its event's changes.")
     .option("--title <title>", "New title")
+    .option("--at <time>", `When a recorded or imported meeting really started, such as an import whose file dates were wrong; its length stays: ${EVENT_TIME_HELP}`)
     .option("--attendee <person>", 'An attendee, "Name" or "Name <email>". Repeat for several', collect, [] as string[])
     .option("--clear-attendees", "Remove all attendees")
     .option("--json", "Emit { schemaVersion: 1, meeting } to stdout")
-    .action(async (meetingId: string, options: { title?: string; attendee?: string[]; clearAttendees?: boolean; json?: boolean }) => {
-      await exec(options.json, () => buildMeetingEditCommand(meetingId, options), (result) => `Meeting updated (${meetingRef(result, meetingId)})`);
+    .action(async (meetingId: string, options: { title?: string; attendee?: string[]; clearAttendees?: boolean; at?: string; json?: boolean }) => {
+      await exec(options.json, () => buildMeetingEditCommand(meetingId, options, new Date()), (result) => `Meeting updated (${meetingRef(result, meetingId)})`);
     });
 }
 

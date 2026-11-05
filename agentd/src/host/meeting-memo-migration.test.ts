@@ -27,7 +27,7 @@ it("folds a file's memo rows into one memo text per meeting, oldest first, with 
     });
   }
   // The file as migration 14 left it: the memo rows, no memo column. Rows are inserted out of order to show the order is by time.
-  before.db.exec("ALTER TABLE meetings DROP COLUMN memo; ALTER TABLE transcript_segments DROP COLUMN voice; ALTER TABLE transcript_runs DROP COLUMN voice_names; DELETE FROM schema_migrations WHERE version >= 15;");
+  before.db.exec("ALTER TABLE meetings DROP COLUMN memo; ALTER TABLE transcript_segments DROP COLUMN voice; ALTER TABLE transcript_runs DROP COLUMN voice_names; ALTER TABLE meetings DROP COLUMN attendees; DELETE FROM schema_migrations WHERE version >= 15;");
   before.db.exec("CREATE TABLE meeting_memos (id TEXT PRIMARY KEY, meeting_id TEXT NOT NULL, text TEXT NOT NULL, at_ms INTEGER, created_at INTEGER NOT NULL) STRICT;");
   const insert = before.db.prepare("INSERT INTO meeting_memos (id, meeting_id, text, at_ms, created_at) VALUES (?, ?, ?, ?, ?)");
   insert.run("x3", "m_a", "회의 끝나고 떠오른 것", null, NOW + 3_000);
@@ -38,7 +38,7 @@ it("folds a file's memo rows into one memo text per meeting, oldest first, with 
   before.close();
 
   const after = new PickyDatabase(file);
-  expect(after.version()).toBe(17);
+  expect(after.version()).toBe(18);
   const migrated = new MeetingStore(after);
   expect(migrated.getMeeting("m_a")?.memo).toBe("- 02:05 마야가 예산 결정권자\n- 62:05 두 줄 짜리  메모\n- 회의 끝나고 떠오른 것");
   expect(migrated.getMeeting("m_b")?.memo).toBe("- 00:05 다른 회의 메모");

@@ -2,8 +2,23 @@ import type { MeetingActionKind, MeetingSegment } from "../domain/meeting.js";
 import { meetingSegmentSpeakerLabel } from "../domain/meeting.js";
 
 import { formatMeetingTime, meetingLink } from "../domain/meeting-reference.js";
+import { MeetingError } from "./meeting-error.js";
 
 export { formatMeetingTime };
+
+/**
+ * A recorded or imported meeting moved to when it really started (an import whose file dates were wrong); its end moves with it, so the
+ * length stays the recording's. A planned meeting starts with its event, and a recording with its capture.
+ */
+export function movedMeetingStart(
+  record: { status: string; startedAt?: number; endedAt?: number; durationMs?: number },
+  startedAt: number,
+): { startedAt: number; endedAt?: number } {
+  if (record.status === "planned") throw new MeetingError("meetingWrongState", "A planned meeting starts when its event does.");
+  if (record.status === "recording" || record.status === "paused") throw new MeetingError("meetingWrongState", "The meeting is being recorded; its start is the recording's.");
+  const length = record.durationMs ?? (record.startedAt !== undefined && record.endedAt !== undefined ? record.endedAt - record.startedAt : undefined);
+  return { startedAt, ...(length !== undefined ? { endedAt: startedAt + length } : {}) };
+}
 
 /** The title of a meeting nobody named. A summary may replace it (`title_set` is false). */
 export function defaultMeetingTitle(at: number): string {

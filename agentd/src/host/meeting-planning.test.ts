@@ -240,8 +240,8 @@ describe("calendar sync", () => {
     calendar.events = [event("edited", { title: "Calendar title" }), event("raced", { title: "Calendar title 2" })];
     const running = sync();
     await expect.poll(() => calendar.calls.length).toBe(2);
-    // While the calendar answers, the user links the other meeting to its event by hand.
-    await call("linkMeetingEvent", { meetingId: racedId, event: { title: "손으로 고친 일정", start: at(2 * HOUR), origin: "google", ref: "google:raced" } });
+    // While the calendar answers, the user renames the other meeting by hand.
+    await call("editMeeting", { meetingId: racedId, title: "손으로 고친 일정" });
     calendar.release();
     await running;
 
@@ -518,7 +518,7 @@ describe("briefings", () => {
   });
 
   it("is written now on request, and writing again replaces the one that has not arrived", async () => {
-    const planned = (await call("planMeeting", { event: { title: "Kickoff", start: at(3 * HOUR), attendees: [{ name: "김지원" }], origin: "manual" } })).meeting!;
+    const planned = (await call("planMeeting", { event: { title: "Kickoff", start: at(3 * HOUR), attendees: [{ name: "김지원" }], origin: "google", ref: "google:t1" } })).meeting!;
 
     const first = (await call("writeMeetingBriefing", { meetingId: planned.id })).meeting!;
     // The default arrival is the briefing lead before the start, whenever it was written.
@@ -530,7 +530,7 @@ describe("briefings", () => {
     expect(scheduled[0]).toMatchObject({ id: second.briefingItemId, deliverAt: at(HOUR), updates: 1 });
     expect(await inbox.get(scheduled[0]!.id)).toMatchObject({ body: expect.stringContaining("2번째") });
 
-    const later = (await call("planMeeting", { event: { title: "Done", start: at(4 * HOUR), origin: "manual" } })).meeting!;
+    const later = (await call("planMeeting", { event: { title: "Done", start: at(4 * HOUR), origin: "google", ref: "google:t2" } })).meeting!;
     await call("cancelPlannedMeeting", { meetingId: planned.id });
     expect(await mailbox("scheduled")).toEqual([]);
     expect(await code(call("writeMeetingBriefing", { meetingId: planned.id }))).toBe("meetingNotFound");
@@ -644,7 +644,9 @@ describe("briefings", () => {
 
 describe("recording on its own", () => {
   async function plan(title: string, startOffset: number, autoRecord = true): Promise<MeetingDetail> {
-    const planned = (await call("planMeeting", { event: { title, start: at(startOffset), end: at(startOffset + 30 * MINUTE), origin: "manual" } })).meeting!;
+    // The calendar lists it too, so the sync the clock runs keeps it.
+    calendar.events.push(event(title, { title, start: at(startOffset), end: at(startOffset + 30 * MINUTE), attendees: [] }));
+    const planned = (await call("planMeeting", { event: { title, start: at(startOffset), end: at(startOffset + 30 * MINUTE), origin: "google", ref: `google:${title}` } })).meeting!;
     if (autoRecord) await call("setMeetingAutoRecord", { meetingId: planned.id, on: true });
     return detail(planned.id);
   }
@@ -895,7 +897,7 @@ describe("meeting settings", () => {
       ALTER TABLE meeting_settings DROP COLUMN detect_calls; ALTER TABLE meeting_settings DROP COLUMN live_candidates; ALTER TABLE meeting_events DROP COLUMN user_edited;
       ALTER TABLE meeting_events DROP COLUMN description; ALTER TABLE meetings DROP COLUMN live_candidates; ALTER TABLE meetings DROP COLUMN context; ALTER TABLE meetings DROP COLUMN notes_unread; ALTER TABLE meetings DROP COLUMN memo; DROP TABLE meeting_dismissed_events;
       CREATE TABLE meeting_memos (id TEXT PRIMARY KEY, meeting_id TEXT NOT NULL, text TEXT NOT NULL, at_ms INTEGER, created_at INTEGER NOT NULL) STRICT;
-      ALTER TABLE inbox_items DROP COLUMN source_meeting_id; ALTER TABLE meeting_events DROP COLUMN location; ALTER TABLE meeting_events DROP COLUMN conference_url; ALTER TABLE transcript_segments DROP COLUMN voice; ALTER TABLE transcript_runs DROP COLUMN voice_names; DELETE FROM schema_migrations WHERE version >= 11;
+      ALTER TABLE inbox_items DROP COLUMN source_meeting_id; ALTER TABLE meeting_events DROP COLUMN location; ALTER TABLE meeting_events DROP COLUMN conference_url; ALTER TABLE transcript_segments DROP COLUMN voice; ALTER TABLE transcript_runs DROP COLUMN voice_names; ALTER TABLE meetings DROP COLUMN attendees; DELETE FROM schema_migrations WHERE version >= 11;
     `);
     expect(before.version()).toBe(10);
     before.close();
@@ -912,8 +914,8 @@ describe("meeting settings", () => {
 
 describe("the mailbox source of a meeting", () => {
   it("counts a meeting's posts together, apart from other meetings, and keeps the meeting id with the item", async () => {
-    const one = (await call("planMeeting", { event: { title: "One", start: at(5 * HOUR), attendees: [{ name: "김지원" }], origin: "manual" } })).meeting!;
-    const two = (await call("planMeeting", { event: { title: "Two", start: at(6 * HOUR), attendees: [{ name: "박민지" }], origin: "manual" } })).meeting!;
+    const one = (await call("planMeeting", { event: { title: "One", start: at(5 * HOUR), attendees: [{ name: "김지원" }], origin: "google", ref: "google:t4" } })).meeting!;
+    const two = (await call("planMeeting", { event: { title: "Two", start: at(6 * HOUR), attendees: [{ name: "박민지" }], origin: "google", ref: "google:t5" } })).meeting!;
     await call("writeMeetingBriefing", { meetingId: one.id });
     await call("writeMeetingBriefing", { meetingId: two.id });
 

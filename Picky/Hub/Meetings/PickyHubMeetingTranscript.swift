@@ -220,7 +220,7 @@ struct PickyHubMeetingTranscriptView: View {
         let canSeek = isPlayerReady
         // The run the lines belong to; voices can be named only once it is the loaded, finished one.
         let namingRun = shownRun.flatMap { run in run.state == .done && run.id == loadedRunID ? run : nil }
-        let nameChoices = PickyHubMeetingsPresentation.voiceNameChoices(summary.event?.attendees ?? [])
+        let nameChoices = PickyHubMeetingsPresentation.voiceNameChoices(summary.people)
         let rewritesNotes = namingRun?.id == summary.visibleRunId && [.ready, .failed, .summarizing].contains(summary.status)
         return ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {

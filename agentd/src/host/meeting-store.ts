@@ -53,6 +53,8 @@ export interface MeetingRecord {
   context?: string;
   /** What the user wrote about the meeting (Markdown). */
   memo?: string;
+  /** The attendee list the user set; absent while the meeting follows its event's (`meetingAttendees`). */
+  attendees?: MeetingAttendee[];
   createdAt: number;
   updatedAt: number;
 }
@@ -83,6 +85,7 @@ export type MeetingPatch = Partial<{
   liveCandidates: LiveCandidate[];
   context: string | null;
   memo: string | null;
+  attendees: MeetingAttendee[] | null;
   updatedAt: number;
 }>;
 
@@ -111,6 +114,7 @@ const PATCH_COLUMNS: Record<keyof MeetingPatch, { column: string; kind: "text" |
   liveCandidates: { column: "live_candidates", kind: "json" },
   context: { column: "context", kind: "text" },
   memo: { column: "memo", kind: "text" },
+  attendees: { column: "attendees", kind: "json" },
   updatedAt: { column: "updated_at", kind: "number" },
 };
 
@@ -249,6 +253,8 @@ function meetingFromRow(row: SqlRow): MeetingRecord {
   if (context !== undefined) record.context = context;
   const memo = optionalText(row, "memo");
   if (memo !== undefined) record.memo = memo;
+  const attendees = optionalText(row, "attendees");
+  if (attendees !== undefined) record.attendees = JSON.parse(attendees) as MeetingAttendee[];
   return record;
 }
 
@@ -388,11 +394,11 @@ export class MeetingStore {
   updateMeeting(id: string, patch: MeetingPatch): void {
     const assignments: string[] = [];
     const values: Array<string | number | null> = [];
-    for (const [field, value] of Object.entries(patch) as Array<[keyof MeetingPatch, string | number | boolean | LiveCandidate[] | null | undefined]>) {
+    for (const [field, value] of Object.entries(patch) as Array<[keyof MeetingPatch, string | number | boolean | LiveCandidate[] | MeetingAttendee[] | null | undefined]>) {
       if (value === undefined) continue;
       const spec = PATCH_COLUMNS[field];
       assignments.push(`${spec.column} = ?`);
-      values.push(spec.kind === "boolean" ? (value ? 1 : 0) : spec.kind === "json" ? JSON.stringify(value) : (value as string | number | null));
+      values.push(spec.kind === "boolean" ? (value ? 1 : 0) : spec.kind === "json" ? (value === null ? null : JSON.stringify(value)) : (value as string | number | null));
     }
     if (assignments.length === 0) return;
     this.db.prepare(`UPDATE meetings SET ${assignments.join(", ")} WHERE id = ?`).run(...values, id);

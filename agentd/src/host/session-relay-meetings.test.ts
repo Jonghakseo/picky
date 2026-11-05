@@ -131,7 +131,7 @@ describe("meetings through the session endpoint", () => {
     phone.send(register("r2", ["meetings"], "core"));
     await network.quiesce();
     const cli = connect();
-    cli.send(command("p0", "planMeeting", { event: { title: "다음 회의", start: "2026-11-06T06:30:00.000Z", origin: "manual" } }));
+    cli.send(command("p0", "planMeeting", { event: { title: "다음 회의", start: "2026-11-06T06:30:00.000Z", origin: "google", ref: "google:t12" } }));
     await settled(cli.client, "p0");
     const planned = cli.client.framesOfType("meetingCommandResult")[0]!.meeting as { id: string };
 

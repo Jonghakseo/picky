@@ -1978,142 +1978,6 @@
         }
       }
     },
-    "hub.meetings.event.editor.save": {
-      "comment": "Event editor save button.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Save"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "저장"
-          }
-        }
-      }
-    },
-    "hub.meetings.event.editor.attendees.add": {
-      "comment": "Placeholder of the attendee field after at least one attendee chip.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add…"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "추가…"
-          }
-        }
-      }
-    },
-    "hub.meetings.event.editor.attendee.remove": {
-      "comment": "Accessibility label of the remove button on an attendee chip; %@ is the attendee.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remove %@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ 빼기"
-          }
-        }
-      }
-    },
-    "hub.meetings.event.editor.date": {
-      "comment": "Event editor label for the day of the event.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Date"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "날짜"
-          }
-        }
-      }
-    },
-    "hub.meetings.event.editor.time": {
-      "comment": "Event editor label for the start and end times.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Time"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "시간"
-          }
-        }
-      }
-    },
-    "hub.meetings.event.editor.end.none": {
-      "comment": "Event editor end-time menu item and value when the event has no end.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No end time"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "끝 시간 없음"
-          }
-        }
-      }
-    },
-    "hub.meetings.event.editor.googleNote": {
-      "comment": "Event editor note under the title for an event read from Google Calendar; edits stay in Picky.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This event came from Google Calendar. Changes here don't change your calendar."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Google 캘린더에서 가져온 일정이에요. 여기서 고쳐도 캘린더는 바뀌지 않아요."
-          }
-        }
-      }
-    },
-    "hub.meetings.event.editor.link.save": {
-      "comment": "Event editor confirm button when linking an event to a meeting that had none.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Link"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "연결"
-          }
-        }
-      }
-    },
     "hub.meetings.rename": {
       "comment": "Meeting list context menu item and title accessibility hint; edits the meeting title in place.",
       "localizations": {
@@ -2131,74 +1995,6 @@
         }
       }
     },
-    "hub.meetings.event.editor.attendees.placeholder": {
-      "comment": "Placeholder of the attendee field when there are no attendees; Return or a comma adds one.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add a name or email"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이름이나 이메일 추가"
-          }
-        }
-      }
-    },
-    "hub.meetings.event.editor.attendees": {
-      "comment": "Event editor field label.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Attendees"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "참석자"
-          }
-        }
-      }
-    },
-    "hub.meetings.event.editor.end": {
-      "comment": "Event editor field label for the end time.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ends"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "끝"
-          }
-        }
-      }
-    },
-    "hub.meetings.event.editor.start": {
-      "comment": "Event editor field label for the start time.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Starts"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "시작"
-          }
-        }
-      }
-    },
     "hub.meetings.event.editor.title.placeholder": {
       "comment": "Event editor title placeholder.",
       "localizations": {
@@ -2212,57 +2008,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "회의 이름"
-          }
-        }
-      }
-    },
-    "hub.meetings.event.editor.title": {
-      "comment": "Event editor field label.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Title"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "제목"
-          }
-        }
-      }
-    },
-    "hub.meetings.event.editor.edit": {
-      "comment": "Title of the window that changes the linked event.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Edit event"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "일정 수정"
-          }
-        }
-      }
-    },
-    "hub.meetings.event.editor.link": {
-      "comment": "Title of the window that links an event to a meeting.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Link event"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "일정 연결"
           }
         }
       }
@@ -2318,53 +2063,36 @@
         }
       }
     },
-    "hub.meetings.event.edit": {
-      "comment": "Info tab button that opens the editor for the linked event.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Edit event"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "일정 수정"
-          }
-        }
-      }
-    },
     "hub.meetings.event.link": {
       "comment": "Info tab button that opens the editor to link an event.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Link event"
+            "value": "Link calendar event"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "일정 연결"
+            "value": "캘린더 일정 연결"
           }
         }
       }
     },
     "hub.meetings.event.none": {
-      "comment": "Info tab: the meeting has no event.",
+      "comment": "Meeting info tab: event section of a meeting with no linked event, when a Google calendar is connected (or not known yet).",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No event is linked to this meeting."
+            "value": "Link a Google Calendar event to bring in its title and attendees."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "연결된 일정이 없어요."
+            "value": "Google 캘린더 일정과 연결하면 일정 제목과 참석자를 가져와요."
           }
         }
       }
@@ -62714,6 +62442,596 @@
           "stringUnit": {
             "state": "translated",
             "value": "이전·다음"
+          }
+        }
+      }
+    },
+    "hub.meetings.info.time.edit": {
+      "comment": "Meeting info tab: button at the end of the time row that opens the time editor.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change time"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시각 수정"
+          }
+        }
+      }
+    },
+    "hub.meetings.info.time.eventStarts": {
+      "comment": "Meeting info tab, under the time row when the linked Google event starts at another time than the recording. %@ is the event's start time.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The linked event starts at %@."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결한 일정은 %@에 시작해요."
+          }
+        }
+      }
+    },
+    "hub.meetings.info.time.useEvent": {
+      "comment": "Meeting info tab: link under the time row that opens the time editor filled with the linked event's start.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the event's time"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일정 시각으로 맞추기"
+          }
+        }
+      }
+    },
+    "hub.meetings.info.attendees.none": {
+      "comment": "Meeting info tab: attendee row of a meeting with no attendees.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None yet"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아직 없어요"
+          }
+        }
+      }
+    },
+    "hub.meetings.info.attendees.edit": {
+      "comment": "Meeting info tab: button at the end of the attendee row that opens the attendee editor.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "수정"
+          }
+        }
+      }
+    },
+    "hub.meetings.info.attendees.add": {
+      "comment": "Meeting info tab: button at the end of the attendee row when there are none yet.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "추가"
+          }
+        }
+      }
+    },
+    "hub.meetings.time.editor.title": {
+      "comment": "Title of the window that changes when a recorded or imported meeting started.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change meeting time"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의 시각 수정"
+          }
+        }
+      }
+    },
+    "hub.meetings.time.editor.note": {
+      "comment": "Time editor: line under the title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use this when an imported file's date isn't when it was recorded. The length stays the recording's."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가져온 파일의 날짜가 실제 녹음 시각과 다를 때 고쳐요. 길이는 녹음 그대로예요."
+          }
+        }
+      }
+    },
+    "hub.meetings.time.editor.date": {
+      "comment": "Time editor and event picker: label and accessibility label of the day button.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Date"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "날짜"
+          }
+        }
+      }
+    },
+    "hub.meetings.time.editor.start": {
+      "comment": "Time editor: label of the start time field.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시작"
+          }
+        }
+      }
+    },
+    "hub.meetings.time.editor.end": {
+      "comment": "Time editor, beside the start: where the recording ends. %1$@ is the end time, %2$@ the recording's length.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ends %1$@ · %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝 %1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "hub.meetings.time.editor.fromEvent": {
+      "comment": "Time editor opened from 'Use the event's time'. %@ is the event's title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filled in with the start of the linked event (%@)."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결한 일정(%@) 시작 시각으로 채웠어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.editor.save": {
+      "comment": "Save button of the meeting time and attendee editors.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장"
+          }
+        }
+      }
+    },
+    "hub.meetings.attendees.editor.title": {
+      "comment": "Title of the meeting attendee editor; also the accessibility label of its field.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit attendees"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "참석자 수정"
+          }
+        }
+      }
+    },
+    "hub.meetings.attendees.editor.note": {
+      "comment": "Attendee editor: line under the title when the list is the meeting's own.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky uses these names to tell who spoke in the transcript and notes."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "받아쓰기와 정리에서 누가 말했는지 알아보는 데 써요."
+          }
+        }
+      }
+    },
+    "hub.meetings.attendees.editor.fromCalendar": {
+      "comment": "Attendee editor: line under the title when the list came from the linked Google Calendar event.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These came from the linked event. Changes here don't change your calendar."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결한 일정의 참석자에서 가져왔어요. 여기서 고쳐도 캘린더는 바뀌지 않아요."
+          }
+        }
+      }
+    },
+    "hub.meetings.attendees.editor.placeholder": {
+      "comment": "Attendee editor: placeholder of the empty field.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a name or email"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이름이나 이메일 추가"
+          }
+        }
+      }
+    },
+    "hub.meetings.attendees.editor.add": {
+      "comment": "Attendee editor: placeholder after the chips.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "추가…"
+          }
+        }
+      }
+    },
+    "hub.meetings.attendees.editor.remove": {
+      "comment": "Accessibility label of the remove button on an attendee chip; %@ is the attendee.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 빼기"
+          }
+        }
+      }
+    },
+    "hub.meetings.event.picker.title": {
+      "comment": "Title of the window that picks the Google Calendar event a meeting belongs to.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link a calendar event"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "캘린더 일정 연결"
+          }
+        }
+      }
+    },
+    "hub.meetings.event.picker.note": {
+      "comment": "Event picker: line under the title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick the Google Calendar event this recording belongs to. Its title and attendees come along."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 녹음과 묶을 Google 캘린더 일정을 골라요. 제목과 참석자를 일정에서 가져와요."
+          }
+        }
+      }
+    },
+    "hub.meetings.event.picker.link": {
+      "comment": "Event picker: button that links the chosen event.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결"
+          }
+        }
+      }
+    },
+    "hub.meetings.event.picker.previousDay": {
+      "comment": "Event picker: accessibility label of the button that shows the day before.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous day"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이전 날"
+          }
+        }
+      }
+    },
+    "hub.meetings.event.picker.nextDay": {
+      "comment": "Event picker: accessibility label of the button that shows the next day.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next day"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음 날"
+          }
+        }
+      }
+    },
+    "hub.meetings.event.picker.loading": {
+      "comment": "Event picker: while the day's events load.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading events…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일정을 불러오는 중이에요…"
+          }
+        }
+      }
+    },
+    "hub.meetings.event.picker.failed": {
+      "comment": "Event picker: the Host could not read the calendar.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load the events."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일정을 불러오지 못했어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.event.picker.retry": {
+      "comment": "Event picker: retry button after the events could not be loaded.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 시도"
+          }
+        }
+      }
+    },
+    "hub.meetings.event.picker.empty": {
+      "comment": "Event picker: the day has no events. The day can be changed above.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No calendar events on this day."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이날은 캘린더 일정이 없어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.event.picker.taken": {
+      "comment": "Event picker: an event already linked to another recorded or imported meeting; it cannot be picked.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linked to another meeting"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 회의에 연결됨"
+          }
+        }
+      }
+    },
+    "hub.meetings.event.picker.overlaps": {
+      "comment": "Event picker: badge on an event whose time overlaps the recording.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Overlaps the recording"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "녹음 시간과 겹침"
+          }
+        }
+      }
+    },
+    "hub.meetings.event.notConnected": {
+      "comment": "Meeting info tab and event picker: no Google calendar is connected, so there is no event to link.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect Google Calendar to link this meeting to one of its events."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 캘린더를 연결하면 캘린더 일정과 묶을 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.event.connect": {
+      "comment": "Button that opens Hub > Integrations to connect Google, when no calendar is connected.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect Google in Integrations"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연동에서 Google 연결"
+          }
+        }
+      }
+    },
+    "hub.meetings.event.change": {
+      "comment": "Meeting info tab: opens the event picker to link another Google Calendar event.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change event"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 일정으로 바꾸기"
+          }
+        }
+      }
+    },
+    "hub.meetings.event.picker.people": {
+      "comment": "Event picker: how many guests an event has, when there are more than two. %lld is the count.",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld guest"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld guests"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld명"
           }
         }
       }

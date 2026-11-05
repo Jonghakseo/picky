@@ -21,7 +21,7 @@ import type {
   MeetingTranscriptRun,
   MeetingVoiceName,
 } from "../domain/meeting.js";
-import { otherAttendees } from "../domain/meeting.js";
+import { meetingAttendees, otherAttendees } from "../domain/meeting.js";
 import type { LogField } from "../local-log.js";
 import {
   copyOriginal,
@@ -40,6 +40,7 @@ import {
   handoffInstructions,
   handoffTitle,
   HANDOFF_CONTEXT_MAX_CHARS,
+  movedMeetingStart,
   HANDOFF_CONTEXT_WINDOW_MS,
   titleFromFileName,
   transcriptionVocabulary,
@@ -60,6 +61,7 @@ import {
   type MeetingActionRecord,
   type MeetingAudioRecord,
   type MeetingEventRecord,
+  type MeetingPatch,
   type MeetingRecord,
   type MeetingStore,
   type TranscriptRunRecord,
@@ -267,7 +269,7 @@ export class MeetingService {
   private unclearContext(record: MeetingRecord): UnclearTextContext {
     const event = this.store.getEvent(record.id);
     return {
-      vocabulary: transcriptionVocabulary((event?.attendees ?? []).map((attendee) => attendee.name), contextTerms(record.context)),
+      vocabulary: transcriptionVocabulary(meetingAttendees(record.attendees, event).map((attendee) => attendee.name), contextTerms(record.context)),
       titles: [record.title, ...(event ? [event.title] : [])],
     };
   }
@@ -409,9 +411,9 @@ export class MeetingService {
     resumeMeetingRecording: (command, context) => ({ meeting: this.pauseOrResume(command.meetingId, "resume", context) }),
     stopMeetingRecording: (command) => ({ meeting: this.stopRecording(command.meetingId) }),
 
-    linkMeetingEvent: (command) => ({ meeting: this.linkEvent(this.resolve(command.meetingId), command.event) }),
+    linkMeetingEvent: async (command) => ({ meeting: await this.linkEvent(this.resolve(command.meetingId), command.event) }),
     unlinkMeetingEvent: (command) => ({ meeting: this.unlinkEvent(this.resolve(command.meetingId)) }),
-    planMeeting: (command) => ({ meeting: this.plan(command.event) }),
+    planMeeting: async (command) => ({ meeting: await this.plan(command.event) }),
     cancelPlannedMeeting: async (command) => this.cancelPlanned(this.resolve(command.meetingId)),
     editMeeting: (command) => ({ meeting: this.edit(this.resolve(command.meetingId), command) }),
 
@@ -594,6 +596,7 @@ export class MeetingService {
       ...(record.endedAt !== undefined ? { endedAt: iso(record.endedAt) } : {}),
       ...(record.durationMs !== undefined ? { durationMs: record.durationMs } : {}),
       ...(event ? { event: toEvent(event) } : {}),
+      attendees: meetingAttendees(record.attendees, event),
       interrupted: record.interrupted,
       ...(wait ? { wait } : {}),
       ...(record.failure !== undefined ? { failure: record.failure } : {}),
@@ -649,6 +652,8 @@ export class MeetingService {
       if (planned.status === "recording" || planned.status === "paused") return this.detail(planned);
       if (planned.status !== "planned") throw new MeetingError("meetingWrongState", "Only a planned meeting can start recording.");
     }
+    // Before anything changes: a refused event leaves the running recording alone.
+    if (command.event) await this.claimEvent(command.event, planned?.id);
     const active = this.store.activeRecording();
     if (active) {
       if (!command.switchRecording) {
@@ -868,7 +873,7 @@ export class MeetingService {
       return;
     }
     const folder = this.folderOf(record.id);
-    const attendees = (this.store.getEvent(record.id)?.attendees ?? []).map((attendee) => attendee.name);
+    const attendees = meetingAttendees(record.attendees, this.store.getEvent(record.id)).map((attendee) => attendee.name);
     this.store.updateRun(run.id, { state: "running" });
     if (remainder === "apple") this.appleRemainderRuns.add(run.id);
     else this.appleRemainderRuns.delete(run.id);
@@ -1014,12 +1019,13 @@ export class MeetingService {
       return;
     }
     const event = this.store.getEvent(record.id);
-    const user = (event?.attendees ?? []).find((attendee) => attendee.self === true);
+    const everyone = meetingAttendees(record.attendees, event);
+    const user = everyone.find((attendee) => attendee.self === true);
     const voiceNames = this.store.getRun(runId)?.voiceNames ?? [];
     const request = {
       meetingId: record.id,
       title: event?.title ?? record.title,
-      attendees: otherAttendees(event?.attendees ?? []).map((attendee) => attendee.name),
+      attendees: otherAttendees(everyone).map((attendee) => attendee.name),
       ...(user ? { user: user.email && user.email !== user.name ? `${user.name} <${user.email}>` : user.name } : {}),
       ...(voiceNames.length > 0 ? { voiceNames } : {}),
       transcript: transcriptText(readableSegments(this.store.segments(runId))),
@@ -1167,7 +1173,8 @@ export class MeetingService {
       const copied = await copyOriginal(command.path, folder, extension);
       const startedAt = command.at !== undefined ? Date.parse(command.at) : info.birthtimeMs > 0 ? info.birthtimeMs : info.mtimeMs;
       const title = command.title ?? command.event?.title ?? titleFromFileName(command.path);
-      return await this.serialize(() => {
+      return await this.serialize(async () => {
+        if (command.event) await this.claimEvent(command.event);
         const now = this.now();
         this.store.transaction(() => {
           this.store.insertMeeting({
@@ -1209,7 +1216,8 @@ export class MeetingService {
       const copied = await copyOriginal(command.path, folder, extension);
       const startedAt = command.at !== undefined ? Date.parse(command.at) : info.birthtimeMs > 0 ? info.birthtimeMs : info.mtimeMs;
       const title = command.title ?? command.event?.title ?? titleFromFileName(command.path);
-      return await this.serialize(() => {
+      return await this.serialize(async () => {
+        if (command.event) await this.claimEvent(command.event);
         const now = this.now();
         const runId = `run-${randomUUID().slice(0, 12)}`;
         this.store.transaction(() => {
@@ -1262,9 +1270,28 @@ export class MeetingService {
 
   // MARK: Events, planned meetings, edits
 
-  private linkEvent(record: MeetingRecord, event: MeetingEvent): MeetingDetail {
+  private async linkEvent(record: MeetingRecord, event: MeetingEvent): Promise<MeetingDetail> {
+    if (record.status === "planned") throw new MeetingError("meetingWrongState", "A planned meeting is its event. Cancel it instead.");
+    await this.claimEvent(event, record.id);
     this.store.setEvent(record.id, event);
-    return this.patchedDetail(record, { title: event.title, titleSet: true });
+    return this.patchedDetail(this.store.getMeeting(record.id)!, { title: event.title, titleSet: true });
+  }
+
+  /**
+   * Makes room for `event` on `meetingId` (or on a meeting about to be made): one Google event belongs to one meeting. A planned meeting
+   * the calendar sync made for it gives way, without being dismissed (the event now has its meeting, so the sync leaves it alone); a
+   * recorded or imported meeting keeps it, and the link is refused.
+   */
+  private async claimEvent(event: MeetingEvent, meetingId?: string): Promise<void> {
+    if (event.ref === undefined) return;
+    for (;;) {
+      const holder = this.store.findByEventRef(event.ref);
+      if (!holder || holder.id === meetingId) return;
+      if (holder.status !== "planned") {
+        throw new MeetingError("meetingWrongState", `The event is already linked to another meeting: ${holder.title} (${holder.id}).`);
+      }
+      await this.remove(holder, { dismiss: false });
+    }
   }
 
   private unlinkEvent(record: MeetingRecord): MeetingDetail {
@@ -1276,7 +1303,12 @@ export class MeetingService {
     return this.patchedDetail(record, {});
   }
 
-  private plan(event: MeetingEvent): MeetingDetail {
+  private async plan(event: MeetingEvent): Promise<MeetingDetail> {
+    const planned = event.ref !== undefined ? this.store.findByEventRef(event.ref) : undefined;
+    if (planned) {
+      if (planned.status === "planned") return this.detail(planned);
+      throw new MeetingError("meetingWrongState", `The event is already linked to a meeting: ${planned.title} (${planned.id}).`);
+    }
     const now = this.now();
     const id = this.newId();
     this.store.transaction(() => {
@@ -1291,19 +1323,19 @@ export class MeetingService {
   }
 
   private edit(record: MeetingRecord, command: Extract<MeetingCommand, { type: "editMeeting" }>): MeetingDetail {
-    if (command.attendees !== undefined) {
-      const event = this.store.getEvent(record.id);
-      const attendees: MeetingAttendee[] = command.attendees;
-      // A meeting with no event gets a manual one to hold the attendees; its title stays the meeting's own.
-      this.store.setEvent(record.id, event ? { ...toEvent(event), attendees } : {
-        title: record.title, start: iso(record.startedAt ?? record.createdAt), attendees, origin: "manual",
-      });
+    const patch: MeetingPatch = {};
+    if (command.title !== undefined) {
+      Object.assign(patch, { title: command.title, titleSet: true });
+      // A calendar sync must not put the event's title back over the one the user chose for a planned meeting.
+      if (this.store.getEvent(record.id)?.origin === "google") this.store.markEventEdited(record.id);
     }
-    // A calendar sync must not undo what the user changed by hand in an event it wrote.
-    if (this.store.getEvent(record.id)?.origin === "google") this.store.markEventEdited(record.id);
-    this.patch(record, command.title !== undefined ? { title: command.title, titleSet: true } : {});
+    // The meeting's own list: the calendar changing the event's later does not touch it.
+    if (command.attendees !== undefined) patch.attendees = command.attendees satisfies MeetingAttendee[];
+    if (command.startedAt !== undefined) Object.assign(patch, movedMeetingStart(record, Date.parse(command.startedAt)));
+    this.patch(record, patch);
     return this.detail(this.store.getMeeting(record.id)!);
   }
+
 
   // MARK: Actions
 

@@ -243,7 +243,7 @@ describe("RecordingIsCaptured", () => {
   it("sends the finished tracks to the transcriber the settings name, with the attendees' names (not the title) for the prompt", async () => {
     await call("setMeetingSettings", { transcriber: "groq:whisper-large-v3-turbo" });
     service.attachWorker(worker);
-    const started = await meetingOf(call("startMeetingRecording", { event: { title: "파트너 통화", start: "2026-11-05T10:00:00.000Z", attendees: [{ name: "김지원" }], origin: "manual" } }));
+    const started = await meetingOf(call("startMeetingRecording", { event: { title: "파트너 통화", start: "2026-11-05T10:00:00.000Z", attendees: [{ name: "김지원" }], origin: "google", ref: "google:t6" } }));
     await call("stopMeetingRecording");
     expect((await detail(started.id)).status).toBe("transcribing");
 
@@ -871,7 +871,7 @@ describe("importing a file", () => {
 
   it("does not hold the other commands while a file is being copied", async () => {
     const source = await recordingFile();
-    const kept = await meetingOf(call("planMeeting", { event: { title: "다음 회의", start: "2026-11-06T10:00:00.000Z", attendees: [], origin: "manual" } }));
+    const kept = await meetingOf(call("planMeeting", { event: { title: "다음 회의", start: "2026-11-06T10:00:00.000Z", attendees: [], origin: "google", ref: "google:t7" } }));
     const importing = call("importMeeting", { path: source });
     const reading = call("getMeeting", { meetingId: kept.id });
     // The read finishes without waiting for the import's hashing and copying, which start before any command gets its turn.
@@ -941,7 +941,7 @@ describe("listing and reading", () => {
     service.attachWorker(worker);
     const older = await importFile({ at: "2026-11-01T09:00:00.000Z", title: "지난주" });
     const newer = await importFile({ at: "2026-11-04T09:00:00.000Z", title: "어제" });
-    const planned = (await call("planMeeting", { event: { title: "내일 회의", start: "2026-11-06T09:00:00.000Z", origin: "manual" } })).meeting!;
+    const planned = (await call("planMeeting", { event: { title: "내일 회의", start: "2026-11-06T09:00:00.000Z", origin: "google", ref: "google:t8" } })).meeting!;
     const recording = await meetingOf(call("startMeetingRecording", { title: "지금" }));
 
     expect((await call("listMeetings")).meetings!.map((meeting) => meeting.id)).toEqual([recording.id, planned.id, newer.id, older.id]);
@@ -969,7 +969,7 @@ describe("listing and reading", () => {
 describe("events and planned meetings", () => {
   it("plans, records, links an event to a recording, and edits attendees and title without a calendar", async () => {
     service.attachWorker(worker);
-    const planned = (await call("planMeeting", { event: { title: "파트너 통화", start: "2026-11-05T15:00:00.000Z", attendees: [{ name: "김지원" }], origin: "manual" } })).meeting!;
+    const planned = (await call("planMeeting", { event: { title: "파트너 통화", start: "2026-11-05T15:00:00.000Z", attendees: [{ name: "김지원" }], origin: "google", ref: "google:t9" } })).meeting!;
     expect(planned).toMatchObject({ status: "planned", source: "planned", title: "파트너 통화" });
 
     const recording = await meetingOf(call("startMeetingRecording", { meetingId: planned.id }));
@@ -977,15 +977,63 @@ describe("events and planned meetings", () => {
     expect(await code(call("cancelPlannedMeeting", { meetingId: planned.id }))).toBe("meetingWrongState");
 
     const stray = await importFile();
-    const linked = await meetingOf(call("linkMeetingEvent", { meetingId: stray.id, event: { title: "분기 리뷰", start: "2026-11-02T10:00:00.000Z", origin: "screen" } }));
-    expect(linked).toMatchObject({ title: "분기 리뷰", event: { title: "분기 리뷰", origin: "screen" } });
-    const edited = await meetingOf(call("editMeeting", { meetingId: stray.id, title: "분기 리뷰 (1차)", attendees: [{ name: "박서준" }] }));
-    expect(edited).toMatchObject({ title: "분기 리뷰 (1차)", event: { attendees: [{ name: "박서준" }] } });
+    const review = { title: "분기 리뷰", start: "2026-11-02T10:00:00.000Z", attendees: [{ name: "박서준" }], origin: "google", ref: "google:review" };
+    const linked = await meetingOf(call("linkMeetingEvent", { meetingId: stray.id, event: review }));
+    expect(linked).toMatchObject({ title: "분기 리뷰", event: { title: "분기 리뷰", ref: "google:review" }, attendees: [{ name: "박서준" }] });
+    const edited = await meetingOf(call("editMeeting", { meetingId: stray.id, title: "분기 리뷰 (1차)" }));
+    expect(edited).toMatchObject({ title: "분기 리뷰 (1차)", attendees: [{ name: "박서준" }] });
     expect((await meetingOf(call("unlinkMeetingEvent", { meetingId: stray.id }))).event).toBeUndefined();
 
-    const another = (await call("planMeeting", { event: { title: "취소할 회의", start: "2026-11-09T09:00:00.000Z", origin: "manual" } })).meeting!;
+    const another = (await call("planMeeting", { event: { title: "취소할 회의", start: "2026-11-09T09:00:00.000Z", origin: "google", ref: "google:t10" } })).meeting!;
     await call("cancelPlannedMeeting", { meetingId: another.id });
     expect(await code(call("getMeeting", { meetingId: another.id }))).toBe("meetingNotFound");
+  });
+});
+
+describe("a meeting's time, attendees, and Google event", () => {
+  const event = (ref: string, attendees: Array<{ name: string; self?: boolean }> = []) => ({ title: "CHRO 1:1", start: "2026-11-04T07:00:00.000Z", end: "2026-11-04T08:00:00.000Z", attendees, origin: "google", ref });
+
+  it("moves an import's start to when it was really recorded, keeping its length, and refuses it while recording", async () => {
+    const imported = await importFile();
+    const moved = await meetingOf(call("editMeeting", { meetingId: imported.id, startedAt: "2026-11-04T07:00:00.000Z" }));
+    expect(moved.startedAt).toBe("2026-11-04T07:00:00.000Z");
+    if (imported.durationMs !== undefined) expect(Date.parse(moved.endedAt!) - Date.parse(moved.startedAt!)).toBe(imported.durationMs);
+    // The list orders it by the new start too.
+    expect((await call("listMeetings")).meetings!.find((meeting) => meeting.id === imported.id)?.startedAt).toBe("2026-11-04T07:00:00.000Z");
+
+    service.attachWorker(worker);
+    const recording = await meetingOf(call("startMeetingRecording", { title: "지금 회의" }));
+    expect(await code(call("editMeeting", { meetingId: recording.id, startedAt: "2026-11-04T07:00:00.000Z" }))).toBe("meetingWrongState");
+  });
+
+  it("takes the attendees from the linked event until the user sets the meeting's own, which then outlive the event", async () => {
+    const imported = await importFile();
+    await call("linkMeetingEvent", { meetingId: imported.id, event: event("google:chro", [{ name: "나", self: true }, { name: "공필선" }]) });
+    expect((await meetingOf(call("getMeeting", { meetingId: imported.id }))).attendees).toEqual([{ name: "나", self: true }, { name: "공필선" }]);
+
+    const own = await meetingOf(call("editMeeting", { meetingId: imported.id, attendees: [{ name: "공필선" }, { name: "CHRO" }] }));
+    expect(own.attendees).toEqual([{ name: "공필선" }, { name: "CHRO" }]);
+    // The event keeps what the calendar said; the meeting keeps the user's list, also once the event is gone.
+    expect(own.event?.attendees).toEqual([{ name: "나", self: true }, { name: "공필선" }]);
+    expect((await meetingOf(call("unlinkMeetingEvent", { meetingId: imported.id }))).attendees).toEqual([{ name: "공필선" }, { name: "CHRO" }]);
+  });
+
+  it("gives a Google event to the meeting it is linked to: its planned meeting goes, and a recorded one keeps it", async () => {
+    const planned = (await call("planMeeting", { event: event("google:chro") })).meeting!;
+    const imported = await importFile();
+    await call("linkMeetingEvent", { meetingId: imported.id, event: event("google:chro") });
+    expect(await code(call("getMeeting", { meetingId: planned.id }))).toBe("meetingNotFound");
+    expect((await call("listMeetings")).meetings!.filter((meeting) => meeting.event?.ref === "google:chro").map((meeting) => meeting.id)).toEqual([imported.id]);
+
+    const other = await importFile();
+    expect(await code(call("linkMeetingEvent", { meetingId: other.id, event: event("google:chro") }))).toBe("meetingWrongState");
+    // Planning it again finds that it already has its meeting.
+    expect(await code(call("planMeeting", { event: event("google:chro") }))).toBe("meetingWrongState");
+  });
+
+  it("links only Google calendar events", async () => {
+    const imported = await importFile();
+    await expect((async () => call("linkMeetingEvent", { meetingId: imported.id, event: { title: "화면에서 읽은 일정", start: "2026-11-04T07:00:00.000Z", origin: "screen" } }))()).rejects.toThrow(/google/);
   });
 });
 
@@ -1117,7 +1165,7 @@ describe("importing a text transcript", () => {
 });
 
 describe("the memo", () => {
-  const PLANNED = { event: { title: "내일 회의", start: "2026-11-06T09:00:00.000Z", origin: "manual" } };
+  const PLANNED = { event: { title: "내일 회의", start: "2026-11-06T09:00:00.000Z", origin: "google", ref: "google:t11" } };
 
   it("gets one line per added memo: timed while recording, plain once the meeting is over", async () => {
     service.attachWorker(worker);

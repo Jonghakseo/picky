@@ -1,0 +1,16 @@
+{
+  "id": "meeting-cmd-edit-001",
+  "protocolVersion": "2026-08-25",
+  "type": "editMeeting",
+  "meetingId": "meeting-ready-1",
+  "attendees": [
+    {
+      "name": "마야",
+      "email": "maya@example.com"
+    },
+    {
+      "name": "민지"
+    }
+  ],
+  "startedAt": "2026-11-04T07:00:00.000Z"
+}

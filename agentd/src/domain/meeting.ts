@@ -52,6 +52,23 @@ export const MeetingEventSchema = z.object({
 });
 export type MeetingEvent = z.infer<typeof MeetingEventSchema>;
 
+/**
+ * An event a client may link to a meeting, plan, or import or record into: only an event of the connected Google calendar (2026-11-06).
+ * Meetings linked to a `manual` or `screen` event before then keep reading as they are, which is why `MeetingEventSchema` still has them.
+ */
+export const GoogleMeetingEventSchema = MeetingEventSchema.extend({
+  origin: z.literal("google"),
+  ref: z.string().regex(/^google:\S+$/).max(300),
+});
+
+/**
+ * Who was in a meeting: the user's own list when they set one, otherwise the linked event's. The meeting's list stays when the calendar
+ * changes the event's, and survives unlinking or linking another event.
+ */
+export function meetingAttendees(own: readonly MeetingAttendee[] | undefined, event: { attendees: readonly MeetingAttendee[] } | undefined): MeetingAttendee[] {
+  return [...(own ?? event?.attendees ?? [])];
+}
+
 export const MeetingAudioRoleSchema = z.enum(["system", "mic", "original"]);
 export type MeetingAudioRole = z.infer<typeof MeetingAudioRoleSchema>;
 
@@ -108,6 +125,8 @@ export const MeetingSummarySchema = z.object({
   endedAt: isoTimestamp.optional(),
   durationMs: z.number().int().nonnegative().optional(),
   event: MeetingEventSchema.optional(),
+  /** Who was in the meeting: the list the user set, else the linked event's (`meetingAttendees`). */
+  attendees: z.array(MeetingAttendeeSchema).max(100).default([]),
   /** The capture stopped without a clean finish (the app quit or crashed); the audio up to then was kept. */
   interrupted: z.boolean(),
   wait: MeetingWaitSchema.optional(),

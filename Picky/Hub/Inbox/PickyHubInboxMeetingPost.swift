@@ -21,7 +21,8 @@ struct PickyHubInboxMeetingPost {
     var actions: [PickyMeetingAction]
     var canOpenPickle: (String) -> Bool
     var setActionDone: (Int, Bool) -> Void
-    var handOff: ([Int]) -> Void
+    /// Hands actions to Pickles in the chosen folder; nil is the Host's default folder.
+    var handOff: ([Int], String?) -> Void
     var openPickle: (String) -> Void
     var setAutoRecord: (Bool) -> Void
 
@@ -64,7 +65,7 @@ struct PickyHubInboxMeetingActionsSection: View {
                 isCompact: isCompact,
                 canOpenPickle: post.canOpenPickle,
                 onToggleDone: post.setActionDone,
-                onHandOff: { post.handOff([$0]) },
+                onHandOff: { post.handOff([$0], $1) },
                 onOpenPickle: post.openPickle
             )
         }

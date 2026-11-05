@@ -544,9 +544,6 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             onPrepareFirstPickle: { [weak self] in self?.onboardingCoordinator.prepareFirstPickle() },
             inbox: inboxStore,
             meetings: meetingStore,
-            onHandOffMeetingActions: { [weak self] meetingID, numbers in
-                self?.meetingHUDController?.beginHandoff(meetingID: meetingID, numbers: numbers)
-            },
             github: githubStore,
             githubPullRequests: githubPullRequestStore,
             githubResponseStyles: githubResponseStyleStore

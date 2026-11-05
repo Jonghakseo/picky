@@ -236,9 +236,9 @@ private struct PickyHubInboxContent: View {
                 guard let meetingID else { return }
                 Task { @MainActor in _ = try? await meetings.setActionDone(meetingID, number: number, done: done) }
             },
-            handOff: { numbers in
+            handOff: { numbers, cwd in
                 guard let meetingID else { return }
-                handOffMeetingActions(meetingID, numbers)
+                Task { @MainActor in _ = try? await meetings.handOff(meetingID, numbers: numbers, mode: .each, cwd: cwd) }
             },
             openPickle: { pickles.open($0) },
             setAutoRecord: { on in
@@ -251,15 +251,6 @@ private struct PickyHubInboxContent: View {
     private func loadMeetingDetail(of item: PickyInboxItemSummary) async {
         guard item.source.kind == .meeting, let id = item.source.meetingId, meetings.meeting(id: id) != nil else { return }
         _ = try? await meetings.get(id)
-    }
-
-    /// The meetings page hands actions to Pickles through the hand-off window when the app has one; else each gets its own.
-    private func handOffMeetingActions(_ meetingID: String, _ numbers: [Int]) {
-        if let onHandOff = dependencies.onHandOffMeetingActions {
-            onHandOff(meetingID, numbers)
-            return
-        }
-        Task { @MainActor in _ = try? await meetings.handOff(meetingID, numbers: numbers, mode: .each) }
     }
 
     /// Shown for a few seconds after a deletion; the Host removes the item when the bar goes away.

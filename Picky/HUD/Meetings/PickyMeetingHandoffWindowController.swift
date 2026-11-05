@@ -2,8 +2,8 @@
 //  PickyMeetingHandoffWindowController.swift
 //  Picky
 //
-//  Hosts `PickyMeetingHandoffSheet` in a small window of its own, so the card (a panel that never takes focus) and the
-//  Hub page open the same confirmation (docs/meeting-mode-implementation.md, unit S4). The window is the one place meeting
+//  Hosts `PickyMeetingHandoffSheet` in a small window of its own, because the card is a panel that never takes focus
+//  (docs/meeting-mode-implementation.md, unit S4). The Hub page picks a folder in a popover instead. The window is the one place meeting
 //  mode asks for keyboard focus: the user just pressed "선택한 N개 처리하기" and is about to decide.
 //
 
@@ -67,14 +67,18 @@ final class PickyMeetingHandoffWindowController: NSObject, NSWindowDelegate {
             onChooseFolder: { [environment] in environment.chooseFolder() }
         )
         let hostingView = environment.makeHostingView(AnyView(sheet))
-        let window = NSWindow(
+        // The sheet draws its own rounded surface, so the window has no frame of its own: a title bar on top of the card
+        // drew a second frame around it. The window's shadow follows the card's shape.
+        let window = PickyMeetingHandoffPanel(
             contentRect: NSRect(origin: .zero, size: hostingView.fittingSize),
-            styleMask: [.titled, .closable, .fullSizeContentView],
+            styleMask: [.borderless],
             backing: .buffered,
             defer: false
         )
-        window.titleVisibility = .hidden
-        window.titlebarAppearsTransparent = true
+        window.onCancel = { [weak self] in self?.close() }
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.hasShadow = true
         window.isReleasedWhenClosed = false
         window.isMovableByWindowBackground = true
         window.level = .floating
@@ -97,5 +101,17 @@ final class PickyMeetingHandoffWindowController: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         window = nil
+    }
+}
+
+/// A frameless window that still takes the keyboard, so the folder list and buttons work and Esc cancels.
+private final class PickyMeetingHandoffPanel: NSWindow {
+    var onCancel: (() -> Void)?
+
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+
+    override func cancelOperation(_ sender: Any?) {
+        onCancel?()
     }
 }

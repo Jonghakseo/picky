@@ -448,7 +448,8 @@ final class PickyMeetingHUDController {
 
     // MARK: - Hand-off
 
-    /// Opens the confirmation for the card's and the Hub's "선택한 N개 처리하기".
+    /// Opens the confirmation for the card's "선택한 N개 처리하기". The Hub hands one action at a time and picks the folder
+    /// in a popover instead (`PickyHubMeetingActionRow`).
     func beginHandoff(meetingID: String, numbers: [Int]) {
         Task { @MainActor [self] in
             do {

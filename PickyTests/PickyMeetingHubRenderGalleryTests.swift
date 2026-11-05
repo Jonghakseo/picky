@@ -100,7 +100,7 @@ struct PickyMeetingHubRenderGalleryTests {
 
     private func actions(_ lines: [PickyMeetingSegment]) -> PickyHubMeetingDetailView.Actions {
         .init(
-            retry: { _ in }, setActionDone: { _, _ in }, handOff: { _ in }, openPickle: { _ in }, canOpenPickle: { _ in false },
+            retry: { _ in }, setActionDone: { _, _ in }, handOff: { _, _ in }, openPickle: { _ in }, canOpenPickle: { _ in false },
             loadTranscript: { _ in lines }, retranscribe: { _ in }, useTranscript: { _ in }, deleteMeeting: {}, deleteAudio: {},
             addMemo: { _ in }, removeMemo: { _ in }, ask: { _ in true }, editEvent: {}, unlinkEvent: {})
     }
@@ -195,7 +195,7 @@ struct PickyMeetingHubRenderGalleryTests {
         ]
         let post = PickyHubInboxMeetingPost(
             kind: briefing ? .briefing : .summary, meetingStatus: briefing ? .planned : .ready, autoRecord: false, actions: briefing ? [] : handed,
-            canOpenPickle: { _ in true }, setActionDone: { _, _ in }, handOff: { _ in }, openPickle: { _ in }, setAutoRecord: { _ in })
+            canOpenPickle: { _ in true }, setActionDone: { _, _ in }, handOff: { _, _ in }, openPickle: { _ in }, setAutoRecord: { _ in })
         let meeting = PickyMeetingSummary(
             id: "meeting-1", title: "11월 가격 정책 회의", source: briefing ? .planned : .recorded, status: briefing ? .planned : .ready,
             durationMs: briefing ? nil : 42 * 60_000, event: PickyMeetingCalendarEvent(title: "11월 가격 정책 회의", start: Self.start), briefingItemId: briefing ? "brief" : nil, createdAt: Self.start)

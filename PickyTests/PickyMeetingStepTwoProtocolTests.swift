@@ -204,7 +204,7 @@ struct PickyMeetingStepTwoProtocolTests {
         func post(_ kind: PickyHubInboxPresentation.MeetingPostKind, status: PickyMeetingStatus?, actions: [PickyMeetingAction] = []) -> PickyHubInboxMeetingPost {
             PickyHubInboxMeetingPost(
                 kind: kind, meetingStatus: status, autoRecord: false, actions: actions,
-                canOpenPickle: { _ in false }, setActionDone: { _, _ in }, handOff: { _ in }, openPickle: { _ in }, setAutoRecord: { _ in }
+                canOpenPickle: { _ in false }, setActionDone: { _, _ in }, handOff: { _, _ in }, openPickle: { _ in }, setAutoRecord: { _ in }
             )
         }
         let action = PickyMeetingAction(meetingId: "m1", number: 1, title: "가격표 보내기", kind: .draft, status: .open, updatedAt: Date(timeIntervalSince1970: 0))

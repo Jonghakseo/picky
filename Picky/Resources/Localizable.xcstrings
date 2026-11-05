@@ -4716,13 +4716,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Have a Pickle draft it"
+            "value": "Draft it"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "피클에 맡겨서 초안 만들기"
+            "value": "초안 만들기"
           }
         }
       }
@@ -63215,40 +63215,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "시간별 캐시 적중률"
-          }
-        }
-      }
-    },
-    "hub.meetings.handOff.picker.title": {
-      "comment": "Title of the folder popover a meeting action's hand-off chip opens in the Hub.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hand to a Pickle"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "피클에 맡기기"
-          }
-        }
-      }
-    },
-    "hub.meetings.handOff.picker.detail": {
-      "comment": "Line under the hand-off folder popover's title: what choosing a folder does and what the Pickle receives.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pick a folder to start a Pickle there with the meeting summary and a minute of conversation around the action's quote"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "폴더를 고르면 그 폴더에서 피클이 시작돼요. 회의 요약과 근거 발언 앞뒤 1분을 함께 넘겨요"
           }
         }
       }

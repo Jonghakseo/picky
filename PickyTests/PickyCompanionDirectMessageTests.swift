@@ -88,7 +88,7 @@ struct PickyCompanionDirectMessageTests {
         #expect(client.sentCommands.map(\.type) == [.resetMainAgent])
         #expect(manager.mainConversation.messages.isEmpty)
         #expect(manager.quickInputPanelManager.viewModelForTesting.recentMessages.isEmpty)
-        #expect(manager.latestAgentSessionSummary == "Started a new Messages session")
+        #expect(manager.latestAgentSessionSummary == L10n.t("agent.summary.newConversation"))
     }
 
     @Test func directMessageRoutesTypedContextAndDoesNotSpeakQuickReply() async throws {

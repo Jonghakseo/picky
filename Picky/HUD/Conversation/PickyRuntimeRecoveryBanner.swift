@@ -7,7 +7,7 @@ struct PickyRuntimeRecoveryBannerPresentation: Equatable {
     enum Tone: Equatable { case progress, notice, warning }
 
     let titleKey: String
-    let detailKey: String
+    let detailKey: String?
     let tone: Tone
     let dismissible: Bool
     let offersDuplicate: Bool
@@ -18,7 +18,7 @@ struct PickyRuntimeRecoveryBannerPresentation: Equatable {
         switch recovery.phase {
         case .restarting:
             titleKey = "hud.runtimeRecovery.restarting.title"
-            detailKey = "hud.runtimeRecovery.restarting.body"
+            detailKey = nil
             tone = .progress
             dismissible = false
             offersDuplicate = false
@@ -68,10 +68,12 @@ struct PickyRuntimeRecoveryBanner: View {
                     Text(L10n.t(presentation.titleKey))
                         .pickyFont(size: 11.5, weight: .semibold)
                         .foregroundColor(DS.Colors.textPrimary)
-                    Text(L10n.t(presentation.detailKey))
-                        .pickyFont(size: 11)
-                        .foregroundColor(DS.Colors.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if let detailKey = presentation.detailKey {
+                        Text(L10n.t(detailKey))
+                            .pickyFont(size: 11)
+                            .foregroundColor(DS.Colors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 if presentation.offersDuplicate {
                     Button(L10n.t("hud.runtimeRecovery.duplicate")) { duplicate(sessionID: sessionID) }

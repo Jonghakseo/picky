@@ -829,8 +829,7 @@ struct PickyHubCronCalendarView: View {
     @ViewBuilder private var legendHint: some View {
         switch mode {
         case .jobs: Text("hub.calendar.cellHint").lineLimit(1)
-        case .month: Text("hub.calendar.repeatingHint").lineLimit(1)
-        case .week: EmptyView()
+        case .month, .week: EmptyView()
         }
     }
     /// Drops the hint, then wraps the statuses into two rows, so a narrow pane never clips a label. With jobs hidden only the

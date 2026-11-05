@@ -28,8 +28,8 @@ enum PickyRemoteGatewayLaunchError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .gatewayNotBuilt(let path):
-            L10n.t("settings.remote.error.notBuilt", path)
+        case .gatewayNotBuilt:
+            L10n.t("settings.remote.error.notBuilt")
         case .runtimeNotFound(let path):
             L10n.t("settings.remote.error.runtimeMissing", path)
         case .missingExecutable(let name):

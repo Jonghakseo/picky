@@ -213,7 +213,6 @@ struct PickyHubCalendarItemDetail: View {
                     .controlSize(.mini)
                     .disabled(actions.busy.contains(item.id))
             }
-            .help(Text("hub.meetings.autoRecord.help"))
         }
         buttons {
             if canRecordNow { recordButton }

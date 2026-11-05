@@ -41,25 +41,17 @@ struct PickyHubInboxMeetingPost {
     }
 }
 
-/// The action list under a meeting summary: a heading, a note that the meetings page shows the same list, and the rows.
+/// The action list under a meeting summary: a heading and the rows.
 struct PickyHubInboxMeetingActionsSection: View {
     let post: PickyHubInboxMeetingPost
     let isCompact: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(verbatim: post.actionsHeading)
-                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .semibold)
-                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: PickyHubTheme.Spacing.related)
-                if !isCompact {
-                    Text(l10n: "hub.inbox.meeting.actions.sameList")
-                        .pickyFont(size: PickyHubTheme.Typography.caption)
-                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                }
-            }
+            Text(verbatim: post.actionsHeading)
+                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .semibold)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                .accessibilityAddTraits(.isHeader)
             PickyHubMeetingActionList(
                 actions: post.actions,
                 isCompact: isCompact,

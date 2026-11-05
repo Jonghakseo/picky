@@ -168,6 +168,26 @@ final class PickySessionNotificationPolicyTests: XCTestCase {
         XCTAssertEqual(notification?.body, "localized:notif.session.failed.fallbackBody")
     }
 
+    func testGenericAgentErrorPlaceholderUsesTheLocalizedFallbackBody() {
+        let preferences = PickyNotificationPreferences(
+            notifyOnCompleted: true,
+            notifyOnFailed: true,
+            notifyOnWaitingForInput: true
+        )
+        let notification = PickySessionNotificationPolicy.notification(
+            for: PickySessionNotificationPolicy.Input(
+                sessionID: "session-1",
+                title: "Session title",
+                status: .failed,
+                lastSummary: "Agent error"
+            ),
+            preferences: preferences,
+            localizer: { "localized:\($0)" }
+        )
+
+        XCTAssertEqual(notification?.body, "localized:notif.session.failed.fallbackBody")
+    }
+
     func testRunningQueuedBlockedAndCancelledHaveNoNotification() {
         for status in [PickySessionStatus.running, .queued, .blocked, .cancelled] {
             let input = PickySessionNotificationPolicy.Input(

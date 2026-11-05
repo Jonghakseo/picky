@@ -403,6 +403,13 @@ describe("meeting planning commands", () => {
       });
     });
 
+    it("emits the listed calendar events as JSON", async () => {
+      const calendarEvents = { state: "listed", events: [
+        { ref: "google:a", title: "치과", start: local(9, 0), allDay: false, status: "confirmed", attendees: [] },
+      ] };
+      expect(JSON.parse(await run(["meeting-calendar", "--json"], { calendarEvents }))).toEqual({ schemaVersion: 1, calendarEvents });
+    });
+
     it("prints every setting, and the briefing it wrote", async () => {
       const settings = { transcriber: "apple", calendarSync: true, briefings: false, briefingLeadMinutes: 15, detectCalls: true, liveCandidates: false };
       expect(await run(["meeting-settings"], { settings })).toBe(

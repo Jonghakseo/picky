@@ -25,7 +25,10 @@ enum PickyMeetingActionState: Equatable {
     /// The Host claimed the action and is creating its Pickle.
     case handing
     case running(pickleTitle: String?)
+    /// A Pickle finished it. The title is nil when the dock no longer knows that Pickle.
     case done(pickleTitle: String?)
+    /// Checked off with no Pickle: the user marked it done, whatever its kind.
+    case doneWithoutPickle
     /// Back to open because the Pickle could not be created.
     case failed(reason: String)
     /// Back to open because the Pickle that held it was deleted.
@@ -90,13 +93,16 @@ enum PickyMeetingActionRowPolicy {
         switch row.state {
         case .open: .checkbox
         case .handing, .running: .progress
-        case .done: .done
+        case .done, .doneWithoutPickle: .done
         case .failed, .pickleDeleted: .attention
         }
     }
 
     static func isFinished(_ row: PickyMeetingActionRow) -> Bool {
-        if case .done = row.state { true } else { false }
+        switch row.state {
+        case .done, .doneWithoutPickle: true
+        default: false
+        }
     }
 
     static func chip(_ row: PickyMeetingActionRow, isSelected: Bool) -> PickyMeetingActionChip {
@@ -112,11 +118,9 @@ enum PickyMeetingActionRowPolicy {
         case .running(let name):
             PickyMeetingActionChip(title: pickleCopy("meeting.action.chip.running", name), symbol: "arrow.up.right", style: .accent, command: .openPickle)
         case .done(let name):
-            if name == nil, row.kind == .mine {
-                PickyMeetingActionChip(title: PickyMeetingCopy("meeting.action.chip.doneMine"), symbol: nil, style: .quiet, command: nil)
-            } else {
-                PickyMeetingActionChip(title: pickleCopy("meeting.action.chip.done", name), symbol: "arrow.up.right", style: .success, command: name == nil ? nil : .openPickle)
-            }
+            PickyMeetingActionChip(title: pickleCopy("meeting.action.chip.done", name), symbol: "arrow.up.right", style: .success, command: name == nil ? nil : .openPickle)
+        case .doneWithoutPickle:
+            PickyMeetingActionChip(title: PickyMeetingCopy("meeting.action.chip.doneMine"), symbol: nil, style: .quiet, command: nil)
         case .failed, .pickleDeleted:
             PickyMeetingActionChip(title: PickyMeetingCopy("meeting.action.chip.retry"), symbol: "arrow.clockwise", style: .accent, command: .retry)
         }

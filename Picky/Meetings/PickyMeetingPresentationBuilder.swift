@@ -316,7 +316,7 @@ enum PickyMeetingPresentationBuilder {
             }
         case .handing: state = .handing
         case .running: state = .running(pickleTitle: title)
-        case .done: state = .done(pickleTitle: title)
+        case .done: state = action.pickleSessionId == nil ? .doneWithoutPickle : .done(pickleTitle: title)
         }
         let kind: PickyMeetingActionRowKind = switch action.kind {
         case .draft: .draft

@@ -112,6 +112,9 @@ struct PickyMeetingPresentationBuilderTests {
         #expect(row.state == .running(pickleTitle: "Refund summary"))
         let unknown = PickyMeetingPresentationBuilder.actionRow(action(.done, session: "gone"), pickleTitle: { titles[$0] })
         #expect(unknown.state == .done(pickleTitle: nil))
+        // Checked off by the user: no Pickle ever held it, whatever its kind.
+        let checkedOff = PickyMeetingPresentationBuilder.actionRow(action(.done), pickleTitle: { titles[$0] })
+        #expect(checkedOff.state == .doneWithoutPickle)
     }
 
     // MARK: - Hand-off

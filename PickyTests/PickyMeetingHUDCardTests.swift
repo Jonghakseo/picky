@@ -55,8 +55,9 @@ struct PickyMeetingHUDCardTests {
         #expect(PickyMeetingActionRowPolicy.chip(action(1, state: .running(pickleTitle: "환불 건")), isSelected: false).command == .openPickle)
         #expect(PickyMeetingActionRowPolicy.chip(action(1, state: .done(pickleTitle: "환불 건")), isSelected: false).command == .openPickle)
         #expect(PickyMeetingActionRowPolicy.chip(action(1, state: .handing), isSelected: false).command == nil)
-        // A finished action with no Pickle (the user did it) has nowhere to go.
-        #expect(PickyMeetingActionRowPolicy.chip(action(1, kind: .mine, state: .done(pickleTitle: nil)), isSelected: false).command == nil)
+        // A Pickle item the user checked off without handing it says just "끝남" and has nowhere to go.
+        let checkedOff = PickyMeetingActionRowPolicy.chip(action(1, kind: .pickle, state: .doneWithoutPickle), isSelected: false)
+        #expect(checkedOff.title == PickyMeetingCopy("meeting.action.chip.doneMine") && checkedOff.command == nil)
     }
 
     @Test func evidenceTimeReadsAsAMeetingClock() {

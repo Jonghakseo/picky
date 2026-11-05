@@ -259,12 +259,6 @@ private struct PickyHubBadgeSectionHeader: View {
                 .monospacedDigit()
                 .foregroundColor(PickyHubTheme.Colors.textSecondary)
             }
-            if section == .picky {
-                Text(L10n.t("hub.stats.badges.pickyNote", mainAgentName))
-                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
-                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
         }
         .padding(.top, DS.Spacing.space2)
     }

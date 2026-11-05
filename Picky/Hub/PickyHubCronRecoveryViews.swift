@@ -2,9 +2,9 @@
 //  PickyHubCronRecoveryViews.swift
 //  Picky
 //
-//  The calendar's views for Cron jobs that cannot run: the card above the calendar
-//  that lists them, and the problem block in the occurrence detail. Both offer the
-//  same actions (`PickyCronJobRecoveryActions`).
+//  The calendar's views for Cron jobs that cannot run: the problem block in the
+//  occurrence detail and its actions (`PickyCronJobRecoveryActions`). The jobs lane
+//  lists such jobs first, in red, and opens this detail.
 //
 
 import SwiftUI
@@ -32,84 +32,6 @@ enum PickyCronBlockerPresentation {
 
     static func time(_ date: Date) -> String {
         date.formatted(.dateTime.month().day().hour().minute().locale(LocaleManager.nonisolatedEffectiveLocale))
-    }
-}
-
-/// Listed above the calendar while any enabled job cannot run.
-struct PickyHubCronAttentionCard: View {
-    let jobs: [PickyCronJobPresentation]
-    let recovery: PickyCronJobRecoveryActions?
-    let open: (PickyCronJobPresentation) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: PickyHubTheme.Spacing.related) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundColor(PickyHubTheme.Colors.danger)
-                    .accessibilityHidden(true)
-                Text(L10n.t("hub.calendar.attention.title", Int64(jobs.count)))
-                    .pickyFont(size: PickyHubTheme.Typography.body, weight: .semibold)
-                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, PickyHubTheme.Spacing.field)
-            .padding(.vertical, PickyHubTheme.Spacing.rowVertical)
-            ForEach(jobs) { job in
-                row(job)
-                    .overlay(alignment: .top) { Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1) }
-            }
-        }
-        .pickyHubCard(fill: PickyHubTheme.Colors.dangerTint, border: PickyHubTheme.Colors.danger.opacity(0.35))
-    }
-
-    private func row(_ job: PickyCronJobPresentation) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: PickyHubTheme.Spacing.field) {
-                info(job, stacked: false)
-                Spacer(minLength: 0)
-                PickyHubCronRecoveryButtons(job: job, recovery: recovery).fixedSize()
-            }
-            VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-                info(job, stacked: true)
-                PickyHubCronRecoveryButtons(job: job, recovery: recovery)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.horizontal, PickyHubTheme.Spacing.field)
-        .padding(.vertical, PickyHubTheme.Spacing.rowVertical)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// `stacked` puts the streak on its own line, so a narrow row never breaks "311번" apart.
-    private func info(_ job: PickyCronJobPresentation, stacked: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Button { open(job) } label: {
-                HStack(spacing: DS.Spacing.space1) {
-                    Text(job.name)
-                        .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
-                        .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                        .lineLimit(1).truncationMode(.middle)
-                    Image(systemName: "chevron.right")
-                        .pickyFont(size: 10, weight: .semibold)
-                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                        .accessibilityHidden(true)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help(L10n.t("hub.calendar.blocked.openDetail"))
-            if let blocker = job.blocker {
-                let parts = [PickyCronBlockerPresentation.reason(blocker), PickyCronBlockerPresentation.streak(blocker)].compactMap { $0 }
-                ForEach(stacked ? parts : [parts.joined(separator: " · ")], id: \.self) { line in
-                    Text(line)
-                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
-                        .foregroundColor(PickyHubTheme.Colors.danger)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            PickyHubCronRecoveryNote(state: recovery?.state(for: job))
-        }
     }
 }
 

@@ -12,6 +12,10 @@ struct PickyCronCalendarInput: Equatable {
     /// Jobs that will not run again. The calendar view hides them by default.
     var showsFinished = true
     var calendar = Calendar.current
+    /// Builds the jobs lane for these days (the day and week views). The month view only marks failed days.
+    var laneDays: [Date] = []
+    /// Projected runs kept for the period. The week lane counts every planned run, so it needs more than the month's marks.
+    var occurrenceLimit = 500
 }
 
 struct PickyCronCalendarLayout {
@@ -19,11 +23,10 @@ struct PickyCronCalendarLayout {
     let events: [PickyCronCalendarOccurrence]
     let eventsByDay: [Date: [PickyCronCalendarOccurrence]]
     let dayGroups: [Date: [PickyCronCalendarGroup]]
-    let hourGroups: [Date: [Int: [PickyCronCalendarGroup]]]
-    /// Month cells list one-time jobs individually and fold recurring jobs into one line.
-    let oneTimeDayGroups: [Date: [PickyCronCalendarGroup]]
-    let repeatingByDay: [Date: [PickyCronCalendarOccurrence]]
     let jobRows: [PickyCronCalendarJobRow]
+    let lane: PickyCronLane
+    /// Days with a failed run or a job that cannot run, and how many failed (runs, plus one per blocked job), for the month marks.
+    let failuresByDay: [Date: Int]
 
     init(_ input: PickyCronCalendarInput) {
         result = PickyCronCalendarProjection.occurrences(
@@ -32,24 +35,30 @@ struct PickyCronCalendarLayout {
                     && (input.showsFinished
                         || PickyCronCalendarPresentation.hasUpcomingOrRecentRun(job, now: input.now, calendar: input.calendar))
             },
-            interval: input.interval, now: input.now, schedulerTimeZone: input.calendar.timeZone
+            interval: input.interval, now: input.now, limit: input.occurrenceLimit, schedulerTimeZone: input.calendar.timeZone
         )
         events = result.occurrences.filter { input.showsHistory || $0.kind != .actual }
         eventsByDay = Dictionary(grouping: events) { input.calendar.startOfDay(for: $0.date) }
         dayGroups = eventsByDay.mapValues(PickyCronCalendarPresentation.groups)
-        hourGroups = eventsByDay.mapValues { day in
-            Dictionary(grouping: day) { input.calendar.component(.hour, from: $0.date) }
-                .mapValues(PickyCronCalendarPresentation.groups)
-        }
-        oneTimeDayGroups = eventsByDay.compactMapValues { day in
-            let items = day.filter { !PickyCronCalendarPresentation.isRepeating($0.job) }
-            return items.isEmpty ? nil : PickyCronCalendarPresentation.groups(items)
-        }
-        repeatingByDay = eventsByDay.compactMapValues { day in
-            let items = day.filter { PickyCronCalendarPresentation.isRepeating($0.job) }
-            return items.isEmpty ? nil : items
-        }
         jobRows = PickyCronCalendarPresentation.jobRows(events, now: input.now, calendar: input.calendar)
+        lane = input.laneDays.isEmpty ? .empty : PickyCronLane(
+            jobs: input.jobs, events: events, order: jobRows.map(\.job), days: input.laneDays, now: input.now, calendar: input.calendar)
+        var failures: [Date: Int] = [:]
+        for (day, occurrences) in eventsByDay {
+            let failed = occurrences.filter { PickyCronRunOutcome($0) == .failed }.count
+            if failed > 0 { failures[day] = failed }
+        }
+        let today = input.calendar.startOfDay(for: input.now)
+        for job in input.jobs {
+            guard let since = job.blocker?.since else { continue }
+            var day = max(input.calendar.startOfDay(for: since), input.calendar.startOfDay(for: input.interval.start))
+            while day <= today, day < input.interval.end {
+                failures[day, default: 0] += 1
+                guard let next = input.calendar.date(byAdding: .day, value: 1, to: day) else { break }
+                day = next
+            }
+        }
+        failuresByDay = failures
     }
 }
 

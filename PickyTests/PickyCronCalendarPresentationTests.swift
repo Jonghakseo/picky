@@ -53,20 +53,6 @@ struct PickyCronCalendarPresentationTests {
         #expect(groups.map { $0.event.execution?.exitCode } == [0, 1])
     }
 
-    @Test func hourlyGroupsOnlyOfferTheOccurrencesShownInThatCell() throws {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        let day = calendar.startOfDay(for: Date(timeIntervalSince1970: 1_789_696_800))
-        let input = PickyCronCalendarInput(jobs: [job("*/10 * * * *")],
-            interval: .init(start: day, duration: 86400), now: day.addingTimeInterval(-1), calendar: calendar)
-        let layout = PickyCronCalendarLayout(input)
-        let group = try #require(layout.hourGroups[day]?[14]?.first)
-        #expect(group.count == 6)
-        #expect(group.occurrences.map { calendar.component(.minute, from: $0.date) } == [0, 10, 20, 30, 40, 50])
-        #expect(group.occurrences.allSatisfy { calendar.component(.hour, from: $0.date) == 14 })
-        #expect(layout.eventsByDay[day]?.count == 144)
-    }
-
     @Test func calendarDataReplacesOccurrencesWhenJobsOrFiltersChange() {
         let day = Calendar.current.startOfDay(for: Date())
         var input = PickyCronCalendarInput(jobs: [job("*/10 * * * *")],
@@ -83,7 +69,6 @@ struct PickyCronCalendarPresentationTests {
         data.update(input)
         #expect(data.layout.events.isEmpty)
         #expect(data.layout.dayGroups.isEmpty)
-        #expect(data.layout.hourGroups.isEmpty)
     }
 
     @Test func foldedMarksReportFailuresAndNeverClaimSuccessWithoutExitCode() {
@@ -123,7 +108,7 @@ struct PickyCronCalendarPresentationTests {
         }
     }
 
-    @Test func monthFoldsRepeatingJobsAndJobRowsListThemFirst() throws {
+    @Test func monthMarksFailedDaysAndJobRowsListRepeatingJobsFirst() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         let day = calendar.startOfDay(for: Date(timeIntervalSince1970: 1_789_696_800))
@@ -135,12 +120,11 @@ struct PickyCronCalendarPresentationTests {
             interval: .init(start: day.addingTimeInterval(-86400), duration: 3 * 86400), now: day, calendar: calendar)
         let layout = PickyCronCalendarLayout(input)
 
-        #expect(layout.oneTimeDayGroups[day]?.map(\.event.job.id) == ["once"])
-        #expect(Set(layout.repeatingByDay[day]?.map(\.job.id) ?? []) == ["test", "other"])
-        #expect(layout.oneTimeDayGroups[day.addingTimeInterval(86400)] == nil)
-        #expect(layout.jobRows.map(\.id) == ["test", "other", "once"])
         let yesterday = day.addingTimeInterval(-86400)
-        #expect(PickyCronCalendarPresentation.dayStatus(layout.repeatingByDay[yesterday] ?? []) == .failed)
+        // The month shows only where something failed, not every planned run.
+        #expect(layout.failuresByDay == [yesterday: 1])
+        #expect(layout.lane == .empty, "The month builds no lane")
+        #expect(layout.jobRows.map(\.id) == ["test", "other", "once"])
         #expect(layout.jobRows[0].occurrencesByDay[yesterday]?.count == 1)
         #expect(layout.jobRows[2].occurrencesByDay.keys.sorted() == [day])
     }

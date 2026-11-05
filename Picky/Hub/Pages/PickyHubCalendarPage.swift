@@ -219,6 +219,9 @@ struct PickyHubCalendarPage: View {
                 navigator.select(.meetings)
             },
             openInboxItem: { navigator.showInbox(itemID: $0) },
+            linkMeeting: { meeting, event in
+                run("meeting:\(meeting.id)") { _ = try await store.link(meeting.id, to: event.meetingEvent(untitled: L10n.t("hub.calendar.event.untitled"))) }
+            },
             busy: busyItems,
             failures: itemFailures
         )
@@ -272,7 +275,7 @@ struct PickyHubCalendarPage: View {
         modalHost.present(width: 420, accessibilityLabel: title) {
             PickyHubConfirmDialog(
                 title: title,
-                message: L10n.t("hub.calendar.blocked.createFolder.confirm.message", cwd, job.name),
+                message: L10n.t("hub.calendar.blocked.createFolder.confirm.message", cwd, job.displayName),
                 confirmTitle: "hub.calendar.blocked.createFolder.confirm.action", confirmRole: .primary,
                 onCancel: { modalHost.dismiss() },
                 onConfirm: {
@@ -294,7 +297,7 @@ struct PickyHubCalendarPage: View {
 
     private func confirmDelete(_ job: PickyCronJobPresentation) {
         let modalHost = dependencies.modalHost
-        let title = L10n.t("hub.calendar.blocked.delete.confirm.title", job.name)
+        let title = L10n.t("hub.calendar.blocked.delete.confirm.title", job.displayName)
         modalHost.present(width: 420, accessibilityLabel: title) {
             PickyHubConfirmDialog(
                 title: title,

@@ -128,20 +128,36 @@ enum PickyCalendarItems {
         case .meeting(let meeting):
             meeting.status == .recording || meeting.status == .paused ? "mic.fill"
                 : (meeting.source == .imported ? "square.and.arrow.down" : "waveform")
-        case .event: "circle.fill"
+        // An invitation the user has not answered is hollow, as Google Calendar draws it.
+        case .event: item.response?.isUndecided == true ? "circle" : "circle.fill"
         }
     }
 
-    /// The start (`오전 9:00`), or the span (`오전 9:00~9:45`), in the app's language like the job chips and the summary line;
-    /// `allDay` for an all-day event.
-    static func timeText(_ item: PickyCalendarItem, range: Bool, allDay: String, locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String {
+    /// The start (`9am`, `10:30am`), or the span (`10:30–11:30am`, `11am–1pm`), the way Google Calendar writes times; `allDay` for an
+    /// all-day event.
+    static func timeText(_ item: PickyCalendarItem, range: Bool, allDay: String, calendar: Calendar = .current,
+                         locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String {
         if item.allDay { return allDay }
-        guard range, let end = item.end, end > item.start else { return clock(item.start, locale: locale) }
-        return (item.start..<end).formatted(Date.IntervalFormatStyle(date: .omitted, time: .shortened, locale: locale))
+        guard range, let end = item.end, end > item.start else { return clock(item.start, calendar: calendar, locale: locale) }
+        guard !uses24Hours(locale) else { return clock(item.start, calendar: calendar, locale: locale) + "–" + clock(end, calendar: calendar, locale: locale) }
+        let sameHalf = (calendar.component(.hour, from: item.start) < 12) == (calendar.component(.hour, from: end) < 12)
+        return clock(item.start, calendar: calendar, locale: locale, meridiem: !sameHalf) + "–" + clock(end, calendar: calendar, locale: locale)
     }
 
-    static func clock(_ date: Date, locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String {
-        date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale))
+    /// A short time: `10am`, `11:45am`, `1pm`. The minutes are left out on the hour and `am`/`pm` follow the number without a space,
+    /// which keeps a month cell's line for the title. A Mac set to 24-hour time gets `13:00`.
+    static func clock(_ date: Date, calendar: Calendar = .current, locale: Locale = LocaleManager.nonisolatedEffectiveLocale,
+                      meridiem: Bool = true) -> String {
+        let hour = calendar.component(.hour, from: date), minute = calendar.component(.minute, from: date)
+        if uses24Hours(locale) { return String(format: "%02d:%02d", hour, minute) }
+        let twelve = hour % 12 == 0 ? 12 : hour % 12
+        let digits = minute == 0 ? String(twelve) : String(format: "%d:%02d", twelve, minute)
+        return digits + (meridiem ? (hour < 12 ? "am" : "pm") : "")
+    }
+
+    /// Whether times read on a 24-hour clock, from the locale and the Mac's time setting (`j` resolves to `H` for 24 hours).
+    static func uses24Hours(_ locale: Locale) -> Bool {
+        (DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: locale) ?? "").contains("H")
     }
 
     /// How a guest reads: Google gives only the address for many guests, and `maya.kim@company.com` reads as `maya.kim`.

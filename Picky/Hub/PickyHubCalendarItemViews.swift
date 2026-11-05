@@ -7,6 +7,8 @@ struct PickyCalendarItemActions {
     var planMeeting: (PickyCalendarEvent) -> Void = { _ in }
     var openMeeting: (PickyMeetingSummary) -> Void = { _ in }
     var openInboxItem: (String) -> Void = { _ in }
+    /// Links a recorded meeting to the Google event it belongs to, after the user picked that event.
+    var linkMeeting: (PickyMeetingSummary, PickyCalendarEvent) -> Void = { _, _ in }
     /// Item ids with a request in flight.
     var busy: Set<String> = []
     /// The last failure of a request, by item id.
@@ -29,7 +31,7 @@ struct PickyHubCalendarItemChip: View {
                     HStack(spacing: DS.Spacing.space1) {
                         PickyHubCalendarItemMark(item: item)
                         Text(verbatim: PickyCalendarItems.timeText(item, range: showsRange, allDay: L10n.t("hub.calendar.allDay")))
-                            .monospacedDigit().lineLimit(1)
+                            .monospacedDigit().lineLimit(1).fixedSize()
                     }
                     .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                     Text(verbatim: displayTitle)
@@ -91,7 +93,7 @@ struct PickyHubCalendarItemMark: View {
     var body: some View {
         let symbol = PickyCalendarItems.symbol(item)
         Image(systemName: symbol)
-            .pickyFont(size: symbol == "circle.fill" ? 6 : PickyHubTheme.Typography.caption - 1, weight: .medium)
+            .pickyFont(size: symbol.hasPrefix("circle") ? 6 : PickyHubTheme.Typography.caption - 1, weight: .medium)
             .foregroundColor(color)
             .accessibilityHidden(true)
     }
@@ -109,6 +111,8 @@ struct PickyHubCalendarItemMark: View {
 /// One line in a month cell.
 struct PickyHubCalendarItemLine: View {
     let item: PickyCalendarItem
+    /// A month cell is too narrow for the time and the title; the title wins.
+    var showsTime = true
     let open: () -> Void
     @Environment(\.pickyAppFontScale) private var fontScale
 
@@ -116,16 +120,21 @@ struct PickyHubCalendarItemLine: View {
         Button(action: open) {
             HStack(spacing: DS.Spacing.space1) {
                 PickyHubCalendarItemMark(item: item)
-                if !item.allDay {
+                if showsTime, !item.allDay {
+                    // The time is never cut or wrapped; the title gives way.
                     Text(verbatim: PickyCalendarItems.clock(item.start))
                         .monospacedDigit()
+                        .lineLimit(1)
+                        .fixedSize()
                         .foregroundColor(PickyHubTheme.Colors.textTertiary)
                 }
                 Text(verbatim: item.title.isEmpty ? L10n.t("hub.calendar.event.untitled") : item.title)
+                    .strikethrough(item.response == .declined)
                     .foregroundColor(item.isMeeting ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textSecondary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
+            .opacity(item.response == .declined ? 0.5 : 1)
             .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
             .padding(.horizontal, DS.Spacing.space1)
             .frame(minHeight: 20 * fontScale)
@@ -162,6 +171,10 @@ struct PickyHubCalendarItemDetail: View {
     let item: PickyCalendarItem
     let now: Date
     let actions: PickyCalendarItemActions
+    /// Events this recording may belong to, or recordings this event may have (`PickyCalendarTimeline.linkCandidates`).
+    var linkCandidates: [PickyCalendarItem] = []
+    /// `nil` fills the side panel; the popover keeps a fixed width.
+    var width: CGFloat? = 360
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -175,6 +188,11 @@ struct PickyHubCalendarItemDetail: View {
                 .foregroundColor(PickyHubTheme.Colors.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             if !guests.isEmpty { metaRow("person.2", guests) }
+            if let response = item.response {
+                metaLabel(response == .accepted ? "checkmark.circle" : "questionmark.circle",
+                          L10n.t("hub.calendar.response", PickyCalendarResponseText.short(response)),
+                          color: response.isUndecided ? DS.Colors.cautionText : PickyHubTheme.Colors.textSecondary)
+            }
             if let location = item.googleEvent?.location, !location.isEmpty { metaRow("mappin", location) }
             if let link = conferenceURL {
                 Button { openURL(link) } label: {
@@ -188,12 +206,47 @@ struct PickyHubCalendarItemDetail: View {
             case .meeting(let meeting): recorded(meeting)
             case .event(let event): plainEvent(event)
             }
+            linkSuggestions
             if let failure = actions.failures[item.id] {
                 PickyHubInlineStatus(tone: .error, message: failure)
             }
         }
         .padding(PickyHubTheme.Spacing.cardInset)
-        .frame(width: 360, alignment: .leading)
+        .frame(width: width)
+        .frame(maxWidth: width ?? .infinity, alignment: .leading)
+    }
+
+    /// A recording and an event at the same time are shown twice until they are linked. Picky only offers the link.
+    @ViewBuilder private var linkSuggestions: some View {
+        let pairs: [(meeting: PickyMeetingSummary, event: PickyCalendarEvent, other: PickyCalendarItem)] = linkCandidates.prefix(2).compactMap { other in
+            switch (item.kind, other.kind) {
+            case (.meeting(let meeting), .event(let event)): (meeting, event, other)
+            case (.event(let event), .meeting(let meeting)): (meeting, event, other)
+            default: nil
+            }
+        }
+        if !pairs.isEmpty {
+            divider
+            Text(item.isMeeting ? "hub.calendar.link.eventsTitle" : "hub.calendar.link.recordingsTitle")
+                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .semibold)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+            ForEach(pairs, id: \.other.id) { pair in
+                VStack(alignment: .leading, spacing: DS.Spacing.space1) {
+                    Text(verbatim: (pair.other.title.isEmpty ? L10n.t("hub.calendar.event.untitled") : pair.other.title) + " · "
+                         + PickyCalendarItems.timeText(pair.other, range: true, allDay: L10n.t("hub.calendar.allDay")))
+                        .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
+                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    PickyHubButton(title: item.isMeeting ? "hub.calendar.link.toEvent" : "hub.calendar.link.toRecording", role: .secondary,
+                                   systemImage: "link", isBusy: actions.busy.contains(item.id)) { actions.linkMeeting(pair.meeting, pair.event) }
+                        .fixedSize()
+                }
+            }
+            Text("hub.calendar.link.hint")
+                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     // MARK: Kinds

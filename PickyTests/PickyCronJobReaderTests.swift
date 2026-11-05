@@ -254,6 +254,32 @@ struct PickyCronJobReaderTests {
         #expect(job.promptFile == "/secret/prompt.md")
         #expect(job.executions.isEmpty)
     }
+    /// Agents name jobs with identifiers (`pr-group-hourly-check`); the calendar shows the prompt's heading instead.
+    @Test func calendarReadNamesIdentifierJobsByTheirPromptHeading() throws {
+        let scratch = try ScratchCronStore()
+        let prompts = scratch.agentDir.appendingPathComponent("cron/prompts", isDirectory: true)
+        try FileManager.default.createDirectory(at: prompts, withIntermediateDirectories: true)
+        try Data("# Product PR group alerts.\n\nCheck the group.".utf8).write(to: prompts.appendingPathComponent("pr.md"))
+        try Data("Reply with OK.".utf8).write(to: prompts.appendingPathComponent("plain.md"))
+        func job(_ id: String, name: String, prompt: String) -> String {
+            #"{"id":"\#(id)","name":"\#(name)","enabled":true,"kind":"cron","schedule":"0 9 * * *","promptFile":"\#(prompts.path)/\#(prompt)","createdAt":"2026-10-01T00:00:00Z","guard":"check.sh"}"#
+        }
+        try scratch.write(#"{"version":1,"jobs":["# + job("pr", name: "pr-group-hourly-check", prompt: "pr.md") + ","
+            + job("plain", name: "pension-maturity-reminder", prompt: "plain.md") + ","
+            + job("human", name: "Altos mail watch", prompt: "pr.md") + "]}")
+
+        guard case .jobs(let jobs) = scratch.reader().readCalendar(interval: DateInterval(start: Date(), duration: 86_400)) else {
+            Issue.record("Expected decoded Cron jobs")
+            return
+        }
+        let names = Dictionary(uniqueKeysWithValues: jobs.map { ($0.id, $0.displayName) })
+        #expect(names["pr"] == "Product PR group alerts")
+        #expect(names["plain"] == "pension maturity reminder", "Without a heading the identifier reads with spaces")
+        #expect(names["human"] == "Altos mail watch", "A name the user wrote is kept")
+        let guarded = jobs.allSatisfy { $0.hasGuard }
+        #expect(guarded)
+        #expect(jobs.first?.createdAt != nil)
+    }
 }
 
 private struct ScratchCronStore {

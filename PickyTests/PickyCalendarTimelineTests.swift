@@ -1,0 +1,112 @@
+import Foundation
+import Testing
+@testable import Picky
+
+/// How the week and day grids draw meetings and events: titles of a back-to-back series, overlaps, the user's answer, and the
+/// recordings that may belong to an event.
+struct PickyCalendarTimelineTests {
+    private let monday = Date(timeIntervalSince1970: 1_793_577_600) // 2026-11-02T00:00:00Z, a Monday
+    private var calendar: Calendar {
+        var value = Calendar(identifier: .gregorian)
+        value.timeZone = TimeZone(identifier: "UTC")!
+        return value
+    }
+    private func at(_ day: Int, _ hour: Double) -> Date { monday.addingTimeInterval(TimeInterval(day) * 86_400 + hour * 3600) }
+
+    private func event(_ title: String, day: Int = 1, from: Double, to: Double, response: String? = nil) -> PickyCalendarItem {
+        let attendees = response.map { [PickyCalendarEvent.Attendee(name: "me", isSelf: true, response: $0), .init(name: "Minji")] } ?? []
+        let event = PickyCalendarEvent(ref: "google:\(title)-\(from)", title: title, start: at(day, from), end: at(day, to), attendees: attendees)
+        return PickyCalendarItem(kind: .event(event), start: event.start, end: event.end, allDay: false, title: title, googleEvent: event)
+    }
+
+    private func recording(_ title: String, day: Int = 1, from: Double, minutes: Int) -> PickyCalendarItem {
+        let meeting = PickyMeetingSummary(id: title, title: title, source: .recorded, status: .ready, startedAt: at(day, from),
+                                          durationMs: minutes * 60_000, createdAt: monday, updatedAt: monday)
+        return PickyCalendarItem(kind: .meeting(meeting), start: at(day, from), end: at(day, from).addingTimeInterval(TimeInterval(minutes * 60)),
+                                 allDay: false, title: title, googleEvent: nil)
+    }
+
+    /// 2026-11-03: five 30-minute 1:1s whose titles differ only after "CTO 1:1 - ". Cut to two lines they all read the same.
+    @Test func backToBackSeriesLeadsWithThePartThatDiffers() {
+        let names = ["Seo", "Lee", "Kang", "Jeong", "Kim"]
+        let series = names.enumerated().map { index, name in
+            event("MyRealTrip CTO 1:1 - \(name)", from: 9.5 + Double(index) * 0.5, to: 10 + Double(index) * 0.5)
+        }
+        let lunch = event("Lunch", from: 12, to: 13)
+
+        let titles = PickyCalendarTimeline.distinguishedTitles(series + [lunch], now: monday, calendar: calendar)
+
+        #expect(series.map { titles[$0.id] } == names.map { "\($0) · MyRealTrip CTO 1:1" })
+        #expect(titles[lunch.id] == nil, "A title that is not part of a series keeps its own text")
+    }
+
+    @Test func seriesNeedTouchingTimesAndASharedPrefixBeforeASeparator() {
+        // A gap between them: not a series.
+        let apart = [event("Review: API", from: 10, to: 11), event("Review: Web", from: 14, to: 15)]
+        #expect(PickyCalendarTimeline.distinguishedTitles(apart, now: monday, calendar: calendar).isEmpty)
+        // Back to back but the shared start is not a whole part of the title.
+        let words = [event("Design sync", from: 10, to: 11), event("Design review", from: 11, to: 12)]
+        #expect(PickyCalendarTimeline.distinguishedTitles(words, now: monday, calendar: calendar).isEmpty)
+        // A parenthesised name is the differing part, without its parentheses.
+        let parens = [event("Engineer 1:1 (Sam)", from: 15, to: 16), event("Engineer 1:1 (Ana)", from: 16, to: 17)]
+        let titles = PickyCalendarTimeline.distinguishedTitles(parens, now: monday, calendar: calendar)
+        #expect(titles[parens[0].id] == "Sam · Engineer 1:1")
+        #expect(titles[parens[1].id] == "Ana · Engineer 1:1")
+    }
+
+    @Test func overlappingItemsShareTheirClusterColumnsAndOthersTakeTheWholeDay() {
+        let long = event("Planning", from: 10, to: 12)
+        let inside = event("Call", from: 10.5, to: 11)
+        let after = event("Review", from: 11, to: 11.5)
+        let alone = event("Retro", from: 14, to: 15)
+
+        let columns = PickyCalendarTimeline.columns([long, inside, after, alone], now: monday)
+
+        #expect(columns[long.id]?.column == 0 && columns[long.id]?.count == 2)
+        #expect(columns[inside.id]?.column == 1 && columns[inside.id]?.count == 2)
+        #expect(columns[after.id]?.column == 1, "Review starts when Call ends, so it reuses Call's column")
+        #expect(columns[alone.id]?.column == 0 && columns[alone.id]?.count == 1)
+    }
+
+    @Test func theUsersAnswerComesFromTheirOwnGuestEntry() {
+        #expect(event("a", from: 9, to: 10, response: "declined").response == .declined)
+        #expect(event("b", from: 9, to: 10, response: "needsAction").response?.isUndecided == true)
+        #expect(event("c", from: 9, to: 10, response: "tentative").response?.isUndecided == true)
+        #expect(event("d", from: 9, to: 10, response: "accepted").response == .accepted)
+        #expect(event("e", from: 9, to: 10).response == nil, "An event without guests is the user's own")
+    }
+
+    /// 2026-11-05: a meeting recorded at 10:29 was linked to no event, so the 10:30 "Engineer sync" event was drawn beside it.
+    @Test func aRecordingWithoutAnEventIsOfferedTheEventsItOverlaps() {
+        let recorded = recording("Onboarding sync", from: 10.48, minutes: 59)
+        let sync = event("Engineer sync", from: 10.5, to: 11.5)
+        let later = event("Lunch", from: 12, to: 13)
+        let otherDay = event("Engineer sync", day: 2, from: 10.5, to: 11.5)
+        let items = [recorded, sync, later, otherDay]
+
+        #expect(PickyCalendarTimeline.linkCandidates(for: recorded, in: items, now: monday).map(\.id) == [sync.id])
+        #expect(PickyCalendarTimeline.linkCandidates(for: sync, in: items, now: monday).map(\.id) == [recorded.id])
+        #expect(PickyCalendarTimeline.linkCandidates(for: later, in: items, now: monday).isEmpty)
+    }
+
+    /// Google Calendar's short times: no minutes on the hour, am/pm against the number. They never hold a space, so a line can't split one.
+    @Test func timesReadShortTheWayGoogleCalendarWritesThem() {
+        let korean = Locale(identifier: "ko_KR")
+        #expect(PickyCalendarItems.clock(at(0, 10), calendar: calendar, locale: korean) == "10am")
+        #expect(PickyCalendarItems.clock(at(0, 11.75), calendar: calendar, locale: korean) == "11:45am")
+        #expect(PickyCalendarItems.clock(at(0, 13), calendar: calendar, locale: korean) == "1pm")
+        #expect(PickyCalendarItems.clock(at(0, 0), calendar: calendar, locale: korean) == "12am")
+        #expect(PickyCalendarItems.clock(at(0, 12.5), calendar: calendar, locale: Locale(identifier: "en_US")) == "12:30pm")
+        #expect(PickyCalendarItems.clock(at(0, 13), calendar: calendar, locale: Locale(identifier: "en_GB")) == "13:00")
+        let span = event("Sync", from: 10.5, to: 11.5)
+        let crossing = event("Lunch", from: 11, to: 13)
+        #expect(PickyCalendarItems.timeText(span, range: true, allDay: "", calendar: calendar, locale: korean) == "10:30–11:30am")
+        #expect(PickyCalendarItems.timeText(crossing, range: true, allDay: "", calendar: calendar, locale: korean) == "11am–1pm")
+        #expect(!PickyCalendarItems.timeText(crossing, range: true, allDay: "", calendar: calendar, locale: korean).contains(" "))
+    }
+
+    @Test func anUnansweredInvitationHasAHollowMark() {
+        #expect(PickyCalendarItems.symbol(event("a", from: 9, to: 10, response: "needsAction")) == "circle")
+        #expect(PickyCalendarItems.symbol(event("b", from: 9, to: 10, response: "accepted")) == "circle.fill")
+    }
+}

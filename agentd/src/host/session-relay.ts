@@ -3,7 +3,7 @@ import type { ZodType } from "zod";
 import type { LogField } from "../local-log.js";
 import { PROTOCOL_VERSION } from "../protocol-base.js";
 import { commandClass, HOST_HANDLED_COMMAND_TYPES, HOST_ONLY_COMMAND_TYPES } from "./command-classes.js";
-import { CliGroupError, type CliGroupRequest, type CreationPlacement, type DockLayoutClient, type DockLayoutService } from "./dock-layout-service.js";
+import { CliGroupError, cliGroupRequest, type CreationPlacement, type DockLayoutClient, type DockLayoutService } from "./dock-layout-service.js";
 import type { DockLayoutCommand } from "./dock-layout-protocol.js";
 import { DOCK_LAYOUT_CAPABILITY, DOCK_LAYOUT_COMMAND_TYPES, DockLayoutCommandSchema } from "./dock-layout-protocol.js";
 import { PICKLE_FOLDERS_CAPABILITY, PICKLE_FOLDERS_COMMAND_TYPES, PickleFoldersCommandSchema, type PickleFoldersCommand } from "./pickle-folders-protocol.js";
@@ -238,17 +238,6 @@ const HOLD_ERRORS: Record<HoldKind, { code: string; message: string }> = {
 
 function isRecord(value: unknown): value is Frame {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/** The fields of a `manageDockGroups` frame the layout needs. */
-function groupRequest(frame: Frame): CliGroupRequest {
-  return {
-    groupAction: frame.groupAction as CliGroupRequest["groupAction"],
-    ...(typeof frame.groupId === "string" ? { groupId: frame.groupId } : {}),
-    ...(typeof frame.name === "string" ? { name: frame.name } : {}),
-    ...(Array.isArray(frame.sessionIds) ? { sessionIds: frame.sessionIds.filter((id): id is string => typeof id === "string") } : {}),
-    ...(frame.archiveMode === "continue" || frame.archiveMode === "stopThenArchive" ? { archiveMode: frame.archiveMode } : {}),
-  };
 }
 
 function hostEvent(body: Frame): string {
@@ -998,6 +987,7 @@ export class SessionRelay {
     if (admitted.baseRevision !== undefined) frame.baseRevision = admitted.baseRevision;
     this.sendToClient(JSON.stringify(frame));
     this.noteProjected(sessionId);
+    this.options.githubFollow?.projectionSeen(sessionId, frame);
     // After the client has the frame: a command held until the child has the session goes out behind it, and a
     // session whose lease moved is no longer pinned once its new holder (the child, or the primary again) reports it.
     topology.noteProjectionFrame(entry.link.daemon, sessionId);
@@ -1425,7 +1415,7 @@ export class SessionRelay {
     const layout = this.options.dockLayout;
     try {
       if (!layout) throw new CliGroupError("The Pickle dock is not available from this connection.");
-      const groups = frame.type === LIST_GROUPS_COMMAND ? layout.cliGroups() : await layout.manageGroups(groupRequest(frame), (sessionId, mode) => this.archiveMemberThroughOwner(sessionId, mode));
+      const groups = frame.type === LIST_GROUPS_COMMAND ? layout.cliGroups() : await layout.manageGroups(cliGroupRequest(frame), (sessionId, mode) => this.archiveMemberThroughOwner(sessionId, mode));
       if (this.stopped) return;
       this.sendToClient(hostEvent({ type: "dockGroupsSnapshot", groups }));
       if (commandId) this.sendToClient(hostEvent({ type: "ack", commandId }));

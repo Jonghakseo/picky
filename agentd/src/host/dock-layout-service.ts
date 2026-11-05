@@ -67,6 +67,17 @@ export interface CliGroupRequest {
 /** A refusal of a group command, with the text the CLI prints. */
 export class CliGroupError extends Error {}
 
+/** The fields of a `manageDockGroups` frame the layout needs. */
+export function cliGroupRequest(frame: Record<string, unknown>): CliGroupRequest {
+  return {
+    groupAction: frame.groupAction as CliGroupRequest["groupAction"],
+    ...(typeof frame.groupId === "string" ? { groupId: frame.groupId } : {}),
+    ...(typeof frame.name === "string" ? { name: frame.name } : {}),
+    ...(Array.isArray(frame.sessionIds) ? { sessionIds: frame.sessionIds.filter((id): id is string => typeof id === "string") } : {}),
+    ...(frame.archiveMode === "continue" || frame.archiveMode === "stopThenArchive" ? { archiveMode: frame.archiveMode } : {}),
+  };
+}
+
 /**
  * Where a session being created goes in the dock: into the group with this exact id (the HUD's "new Pickle in this group"), or
  * into the group with this name, which is created when none has it (`picky pickle-create --group`, the main agent's `group`).

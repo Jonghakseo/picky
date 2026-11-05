@@ -5,6 +5,7 @@ import type { PickyGithubActivityReference } from "../../protocol-github-activit
 import { GithubConnectorError } from "./connector-service.js";
 import type { GithubFollowStore, FollowedPrRecord } from "./follow-store.js";
 import { newFollowedRecord } from "./follow-store.js";
+import { pullRequestHints } from "./pr-creation-hints.js";
 import {
   afterAutoHandOff,
   afterPickleSettled,
@@ -168,6 +169,8 @@ const BATCH_SLACK_MS = 30_000;
 const LINK_INTERVAL_MS = 2 * 60_000;
 /** A branch with no pull request is not asked about again for this long. */
 const NO_PR_RECHECK_MS = 5 * 60_000;
+/** How many hints of one session are remembered as acted on; older ones may act once more. */
+const MAX_HINTS_PER_SESSION = 64;
 const FAILURE_RETRY_MS = 60_000;
 const HANDOFF_RETRY_MS = 60_000;
 /** An open popover that never said it closed (its client crashed) stops counting after this long. */
@@ -209,6 +212,8 @@ export class GithubFollowService {
   private readonly popovers = new Map<string, number>();
   private readonly linkChecks = new Map<string, LinkCheck>();
   private readonly missingStrikes = new Map<string, number>();
+  /** The hints of `pullRequestHinted` already acted on, per session. */
+  private readonly hintsSeen = new Map<string, Set<string>>();
   private readonly handOffRetryAtMs = new Map<string, number>();
   private readonly lastSent = new Map<string, { json: string; checkedAtMs: number }>();
   private readonly dirty = new Set<string>();
@@ -510,6 +515,36 @@ export class GithubFollowService {
     if (due) this.kick();
   }
 
+  /** A projection frame the Host relayed to a client: a Pickle that just opened a pull request gets its badge and chip on the next pass. */
+  projectionSeen(sessionId: string, frame: Record<string, unknown>): void {
+    this.pullRequestHinted(sessionId, pullRequestHints(frame));
+  }
+
+  /**
+   * A Pickle's own work suggests it opened a pull request (`pullRequestHints`: a finished `gh pr create`, a pull request link in a
+   * tool result or an artifact). Its branch is looked at on the next pass instead of its next round, which would otherwise come up
+   * to `LINK_INTERVAL_MS` later, plus `NO_PR_RECHECK_MS` when the branch had no PR when it was last looked up. Without this the
+   * badge and the chip show the PR minutes after the Pickle made it.
+   *
+   * Each hint acts once per session, so a Pickle that prints the same link again and again does not keep `gh` busy. A session that
+   * follows an open PR already is looked at all the same: `linkSession` stops before asking GitHub.
+   */
+  pullRequestHinted(sessionId: string, hints: readonly string[]): void {
+    if (hints.length === 0 || !this.watching() || !this.isTracked(sessionId)) return;
+    const seen = this.hintsSeen.get(sessionId) ?? new Set<string>();
+    const fresh = hints.filter((hint) => !seen.has(hint));
+    if (fresh.length === 0) return;
+    for (const hint of fresh) seen.add(hint);
+    for (const hint of seen) {
+      if (seen.size <= MAX_HINTS_PER_SESSION) break;
+      seen.delete(hint);
+    }
+    this.hintsSeen.set(sessionId, seen);
+    const { lookedUpAtMs: _lookedUp, ...rest } = this.linkChecks.get(sessionId) ?? {};
+    this.linkChecks.set(sessionId, { ...rest, checkedAtMs: 0 });
+    this.kick();
+  }
+
   /** A branch change makes the old branch's open PR no longer this Pickle's. A merged or closed one keeps its 14 days. */
   private dropOtherBranchRows(sessionId: string, branch: string | undefined): void {
     if (branch === undefined) return;
@@ -550,6 +585,7 @@ export class GithubFollowService {
       this.linkChecks.delete(sessionId);
       this.missingStrikes.delete(sessionId);
     }
+    for (const sessionId of this.hintsSeen.keys()) if (!live.has(sessionId)) this.hintsSeen.delete(sessionId);
     for (const [key, until] of this.popovers) if (until <= nowMs) this.popovers.delete(key);
   }
 

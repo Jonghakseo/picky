@@ -37,6 +37,8 @@ private struct PickyHubMeetingsContent: View {
     @State private var searchPhase = PickyHubMeetingSearchPhase.idle
     @State private var tab = PickyHubMeetingDetailTab.notes
     @State private var transcriptFocus: PickyHubMeetingTranscriptFocus?
+    /// The meeting whose title is being edited in the detail header.
+    @State private var renamingMeetingID: String?
     @State private var notice: Notice?
     @State private var busy: Set<String> = []
     @State private var isDropTargeted = false
@@ -163,7 +165,11 @@ private struct PickyHubMeetingsContent: View {
                 onSelect: { select($0) },
                 onOpenHit: openHit,
                 briefingStates: briefingStates,
-                onSetAutoRecord: { id, on in run { _ = try await store.setAutoRecord(id, on: on) } }
+                onSetAutoRecord: { id, on in run { _ = try await store.setAutoRecord(id, on: on) } },
+                onRename: { id in
+                    select(id)
+                    renamingMeetingID = id
+                }
             )
             .frame(width: isCompact ? 220 : 280)
             Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(width: 1)
@@ -176,6 +182,10 @@ private struct PickyHubMeetingsContent: View {
                     isCompact: isCompact,
                     busy: busy,
                     briefing: briefingStates[summary.id] ?? .none,
+                    isRenaming: Binding(
+                        get: { renamingMeetingID == summary.id },
+                        set: { renamingMeetingID = $0 ? summary.id : nil }
+                    ),
                     actions: actions(for: summary)
                 )
                 // Another meeting starts with its own transcript find and tab state.
@@ -207,6 +217,7 @@ private struct PickyHubMeetingsContent: View {
     /// Selects a meeting. It opens on its notes, not on the tab the last one was left on.
     private func select(_ id: String?, tab newTab: PickyHubMeetingDetailTab = .notes) {
         if id != store.selectedMeetingID { transcriptFocus = nil }
+        if id != renamingMeetingID { renamingMeetingID = nil }
         tab = newTab
         store.select(id)
     }
@@ -379,7 +390,8 @@ private struct PickyHubMeetingsContent: View {
                 guard let url = PickyDeepLink.meetingURL(id: id, atMs: atMs) else { return }
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(url.absoluteString, forType: .string)
-            }
+            },
+            rename: { title in await attempt(busyKey: PickyHubMeetingsBusy.rename) { _ = try await store.edit(id, title: title) } }
         )
     }
 
@@ -400,12 +412,17 @@ private struct PickyHubMeetingsContent: View {
     private func presentEventEditor(_ summary: PickyMeetingSummary) {
         let modalHost = dependencies.modalHost
         let existing = summary.event
-        let draft = PickyHubMeetingsPresentation.EventDraft(event: existing, fallbackStart: PickyHubMeetingsPresentation.referenceDate(summary))
+        // A new link starts at the recording and lasts as long as it did; the title is the meeting's, and saving gives it to the event.
+        let draft = PickyHubMeetingsPresentation.EventDraft(
+            event: existing, meetingTitle: summary.title, fallbackStart: PickyHubMeetingsPresentation.referenceDate(summary),
+            fallbackDuration: summary.durationMs.map { TimeInterval($0) / 1_000 } ?? 3_600
+        )
         let label = L10n.t(existing == nil ? "hub.meetings.event.editor.link" : "hub.meetings.event.editor.edit")
         modalHost.present(width: 440, accessibilityLabel: label) {
             PickyHubMeetingEventEditor(
                 draft: draft,
                 isEditing: existing != nil,
+                origin: existing?.origin,
                 onCancel: { modalHost.dismiss() },
                 onSave: { saved in
                     modalHost.dismiss()

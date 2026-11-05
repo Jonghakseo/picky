@@ -28,6 +28,8 @@ struct PickyHubMeetingsList: View {
     var briefingStates: [String: PickyHubMeetingsPresentation.BriefingState] = [:]
     /// The switch on a planned meeting's row: record it by itself when it starts.
     var onSetAutoRecord: (String, Bool) -> Void = { _, _ in }
+    /// Opens the meeting and starts editing its title in the detail header.
+    var onRename: (String) -> Void = { _ in }
     @FocusState private var isSearchFocused: Bool
 
     private var isSearching: Bool { !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -87,6 +89,9 @@ struct PickyHubMeetingsList: View {
                     briefing: briefingStates[meeting.id] ?? .none,
                     onSetAutoRecord: { onSetAutoRecord(meeting.id, $0) }
                 ) { onSelect(meeting.id) }
+                .contextMenu {
+                    Button(L10n.t("hub.meetings.rename")) { onRename(meeting.id) }
+                }
             }
         }
     }

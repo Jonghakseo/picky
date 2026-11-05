@@ -318,24 +318,69 @@ struct PickyMeetingHubPresentationTests {
 
     // MARK: - Event editor and memos
 
-    @Test func theEventEditorKeepsWhereTheEventCameFromAndNeedsATitleAndASensibleEnd() {
+    @Test func theEventEditorKeepsWhereTheEventCameFromAndSavesTheMeetingTitle() {
         let existing = PickyMeetingCalendarEvent(
             title: "가격 회의", start: at(0, 11), end: at(0, 12),
             attendees: [PickyMeetingAttendee(name: "마야", email: "maya@example.com"), PickyMeetingAttendee(name: "하르샤")],
             origin: .google, ref: "google:abc"
         )
-        var draft = PickyHubMeetingsPresentation.EventDraft(event: existing, fallbackStart: at(0, 9))
-        #expect(draft.attendees == "마야 <maya@example.com>, 하르샤" && draft.hasEnd && draft.isValid)
-        draft.title = "  가격 정책 회의  "
+        // The meeting was renamed after the event was linked: the editor shows and saves the meeting's title.
+        var draft = PickyHubMeetingsPresentation.EventDraft(event: existing, meetingTitle: "  가격 정책 회의  ", fallbackStart: at(0, 9))
+        #expect(draft.duration == 3_600 && draft.isValid)
         let saved = draft.event(keeping: existing)
-        #expect(saved.title == "가격 정책 회의" && saved.origin == .google && saved.ref == "google:abc" && saved.attendees == existing.attendees)
+        #expect(saved.title == "가격 정책 회의" && saved.origin == .google && saved.ref == "google:abc")
+        #expect(saved.start == at(0, 11) && saved.end == at(0, 12) && saved.attendees == existing.attendees)
 
-        draft.end = at(0, 10) // before the start
-        #expect(!draft.isValid)
-        draft.hasEnd = false
-        #expect(draft.isValid && draft.event(keeping: nil).end == nil && draft.event(keeping: nil).origin == .manual)
+        draft.duration = nil
+        #expect(draft.event(keeping: nil).end == nil && draft.event(keeping: nil).origin == .manual)
         draft.title = "   "
         #expect(!draft.isValid)
+    }
+
+    @Test func theEndFollowsTheStartWhenTheEventMoves() {
+        let existing = PickyMeetingCalendarEvent(title: "회의", start: at(0, 16), end: at(0, 17, 30))
+        var draft = PickyHubMeetingsPresentation.EventDraft(event: existing, meetingTitle: "회의", fallbackStart: at(0, 9))
+        draft.start = at(0, 18)
+        #expect(draft.event(keeping: existing).end == at(0, 19, 30))
+        draft.moveToDay(of: at(2, 3), calendar: calendar)
+        let moved = draft.event(keeping: existing)
+        #expect(moved.start == at(2, 18) && moved.end == at(2, 19, 30))
+        // Every end the menu offers comes after the start, and the length the event has is one of them.
+        #expect(draft.durationChoices.allSatisfy { $0 > 0 } && draft.durationChoices.contains(90 * 60))
+        // A start at an odd minute stays choosable next to the half-hour steps.
+        draft.start = at(2, 16, 52)
+        #expect(draft.startChoices(calendar: calendar).contains(at(2, 16, 52)) && draft.startChoices(calendar: calendar).contains(at(2, 16, 30)))
+    }
+
+    @Test func linkingAMeetingWithoutAnEventStartsAtTheRecordingForItsLength() {
+        let draft = PickyHubMeetingsPresentation.EventDraft(event: nil, meetingTitle: "주간 회의", fallbackStart: at(-1, 15), fallbackDuration: 52 * 60)
+        let event = draft.event(keeping: nil)
+        #expect(event.title == "주간 회의" && event.start == at(-1, 15) && event.end == at(-1, 15, 52) && event.origin == .manual)
+        // An event whose end is not after its start opens with no end rather than a negative length.
+        let broken = PickyMeetingCalendarEvent(title: "회의", start: at(0, 16), end: at(0, 15))
+        #expect(PickyHubMeetingsPresentation.EventDraft(event: broken, meetingTitle: "회의", fallbackStart: at(0, 9)).duration == nil)
+    }
+
+    @Test func typedAttendeesBecomeChipsOnceAndAreSavedEvenBeforeReturn() {
+        let existing = PickyMeetingCalendarEvent(title: "회의", start: at(0, 11), attendees: [PickyMeetingAttendee(name: "maya@example.com", email: "maya@example.com")])
+        var draft = PickyHubMeetingsPresentation.EventDraft(event: existing, meetingTitle: "회의", fallbackStart: at(0, 9))
+        draft.pendingAttendees = "MAYA@example.com, 하르샤 <harsha@example.com>"
+        draft.commitPendingAttendees()
+        #expect(draft.pendingAttendees.isEmpty)
+        #expect(draft.attendees == [
+            PickyMeetingAttendee(name: "maya@example.com", email: "maya@example.com"),
+            PickyMeetingAttendee(name: "하르샤", email: "harsha@example.com"),
+        ])
+        draft.pendingAttendees = "바비"
+        #expect(draft.event(keeping: existing).attendees.map(\.name) == ["maya@example.com", "하르샤", "바비"])
+    }
+
+    @Test func aChipShowsTheAddressOnlyOnceWhenTheNameIsTheAddress() {
+        typealias Draft = PickyHubMeetingsPresentation.EventDraft
+        #expect(Draft.chipLabel(PickyMeetingAttendee(name: "hyunki.kim@creatrip.com", email: "hyunki.kim@creatrip.com")) == "hyunki.kim@creatrip.com")
+        #expect(Draft.chipLabel(PickyMeetingAttendee(name: "서종학", email: "jonghak@example.com")) == "서종학")
+        #expect(Draft.chipLabel(PickyMeetingAttendee(name: "", email: "ghost@example.com")) == "ghost@example.com")
+        #expect(Draft.chipLabel(PickyMeetingAttendee(name: "마야")) == "마야")
     }
 
     @Test func attendeesAreWrittenWithCommasAndAnAddressInAngleBrackets() {

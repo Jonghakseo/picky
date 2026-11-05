@@ -2102,36 +2102,155 @@
         }
       }
     },
-    "hub.meetings.event.editor.attendees.hint": {
-      "comment": "Hint under the attendees field.",
+    "hub.meetings.event.editor.attendees.add": {
+      "comment": "Placeholder of the attendee field after at least one attendee chip.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Separate names with commas. Put an email in <>."
+            "value": "Add…"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "쉼표로 나누고, 이메일은 <> 안에 적어요."
+            "value": "추가…"
+          }
+        }
+      }
+    },
+    "hub.meetings.event.editor.attendee.remove": {
+      "comment": "Accessibility label of the remove button on an attendee chip; %@ is the attendee.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 빼기"
+          }
+        }
+      }
+    },
+    "hub.meetings.event.editor.date": {
+      "comment": "Event editor label for the day of the event.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Date"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "날짜"
+          }
+        }
+      }
+    },
+    "hub.meetings.event.editor.time": {
+      "comment": "Event editor label for the start and end times.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시간"
+          }
+        }
+      }
+    },
+    "hub.meetings.event.editor.end.none": {
+      "comment": "Event editor end-time menu item and value when the event has no end.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No end time"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝 시간 없음"
+          }
+        }
+      }
+    },
+    "hub.meetings.event.editor.googleNote": {
+      "comment": "Event editor note under the title for an event read from Google Calendar; edits stay in Picky.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This event came from Google Calendar. Changes here don't change your calendar."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 캘린더에서 가져온 일정이에요. 여기서 고쳐도 캘린더는 바뀌지 않아요."
+          }
+        }
+      }
+    },
+    "hub.meetings.event.editor.link.save": {
+      "comment": "Event editor confirm button when linking an event to a meeting that had none.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결"
+          }
+        }
+      }
+    },
+    "hub.meetings.rename": {
+      "comment": "Meeting list context menu item and title accessibility hint; edits the meeting title in place.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이름 바꾸기"
           }
         }
       }
     },
     "hub.meetings.event.editor.attendees.placeholder": {
-      "comment": "Event editor attendees placeholder.",
+      "comment": "Placeholder of the attendee field when there are no attendees; Return or a comma adds one.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Maya, Harsha <harsha@example.com>"
+            "value": "Add a name or email"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "마야, 하르샤 <harsha@example.com>"
+            "value": "이름이나 이메일 추가"
           }
         }
       }
@@ -2149,23 +2268,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "참석자"
-          }
-        }
-      }
-    },
-    "hub.meetings.event.editor.end.set": {
-      "comment": "Event editor checkbox that turns the end time on.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Set an end time"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "끝나는 시간 정하기"
           }
         }
       }

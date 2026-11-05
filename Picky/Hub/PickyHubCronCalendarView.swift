@@ -35,8 +35,7 @@ struct PickyHubCronCalendarView: View {
     @State private var showsOnce = true
     @State private var showsHistory = true
     @State private var showsFinished = false
-    /// The hour the week timeline was last asked to show. A new request scrolls even to the same hour ("Today" after scrolling away).
-    @State private var scrollRequest: PickyCalendarScrollRequest
+    @State private var scrollHour: Int?
     @State private var needsEventFocus = false
     @State private var selection: PickyCronCalendarOccurrence?
     @State private var selectedDay: Date?
@@ -84,9 +83,10 @@ struct PickyHubCronCalendarView: View {
             jobs: jobs, interval: initialInterval, now: now, showsFinished: false, calendar: calendar
         ))
         _data = StateObject(wrappedValue: initialData)
-        // The target must exist before the timeline first appears; it scrolls there on appear.
+        // The target must exist before the first scroll layout; an onChange-only
+        // target is overwritten by the scroll view's initial position update.
         let initialEvents = initialData.layout.result.occurrences
-        _scrollRequest = State(initialValue: .init(hour: Self.scrollHour(occurrences: initialEvents, items: items, now: now, calendar: calendar)))
+        _scrollHour = State(initialValue: Self.scrollHour(occurrences: initialEvents, items: items, now: now, calendar: calendar))
     }
 
     private var calendar: Calendar {
@@ -502,7 +502,7 @@ struct PickyHubCronCalendarView: View {
     private func move(_ value: Int) { anchor = calendar.date(byAdding: showsMonth ? .month : .weekOfYear, value: value, to: anchor) ?? anchor }
     private func focusSchedule(_ events: [PickyCronCalendarOccurrence]) {
         let visible = shownItems.filter { visibleInterval.contains($0.start) }
-        scrollRequest = scrollRequest.next(hour: Self.scrollHour(occurrences: events, items: visible, now: now, calendar: calendar))
+        scrollHour = Self.scrollHour(occurrences: events, items: visible, now: now, calendar: calendar)
     }
 
     private func weekGrid(_ dayItems: PickyCalendarDayItems) -> some View {
@@ -522,23 +522,17 @@ struct PickyHubCronCalendarView: View {
                 .frame(height: weekAllDayHeight(dayItems))
             }
             Divider()
-            // A plain VStack, not a lazy one: a lazy stack built each hour row (seven cells of chips) as it scrolled
-            // into view and dropped it again, 40-60 ms a row with a real week of jobs and meetings. All 24 rows cost
-            // about as much to build once and then scroll in about 1 ms a frame.
-            ScrollViewReader { proxy in
-                ScrollView(.vertical) {
-                    VStack(spacing: 0) {
-                        ForEach(0..<24, id: \.self) { hour in
-                            VStack(spacing: 0) {
-                                hourRow(hour, dayItems)
-                                Divider()
-                            }.id(hour)
-                        }
+            ScrollView(.vertical) {
+                LazyVStack(spacing: 0) {
+                    ForEach(0..<24, id: \.self) { hour in
+                        VStack(spacing: 0) {
+                            hourRow(hour, dayItems)
+                            Divider()
+                        }.id(hour)
                     }
-                }
-                .onAppear { proxy.scrollTo(scrollRequest.hour, anchor: .top) }
-                .onChange(of: scrollRequest) { _, request in proxy.scrollTo(request.hour, anchor: .top) }
+                }.scrollTargetLayout()
             }
+            .scrollPosition(id: $scrollHour, anchor: .top)
             .frame(height: 360)
             .accessibilityIdentifier("cron-week-timeline")
         }
@@ -893,16 +887,10 @@ private struct PickyCronCalendarEventButtonStyle: ButtonStyle {
                 RoundedRectangle(cornerRadius: DS.CornerRadius.compact)
                     .stroke(PickyHubTheme.Colors.border, style: StrokeStyle(lineWidth: 1, dash: isProjected ? [3, 2] : []))
             }
+            // See PickyHubCalendarItemButtonStyle: one shape, not the outline of every glyph, for the window's drag region.
+            .contentShape(RoundedRectangle(cornerRadius: DS.CornerRadius.compact))
             .onHover { isHovering = $0 }
     }
-}
-
-/// A request to show an hour at the top of the week timeline. `serial` makes a repeat of the same hour a new request.
-struct PickyCalendarScrollRequest: Equatable {
-    var hour: Int
-    var serial = 0
-
-    func next(hour: Int) -> Self { .init(hour: hour, serial: serial + 1) }
 }
 
 /// The shown meetings and events by day, for the grids: timed ones by start hour, all-day ones on every day they cover.

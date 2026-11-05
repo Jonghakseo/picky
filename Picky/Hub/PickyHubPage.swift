@@ -28,6 +28,10 @@ enum PickyHubPage: String, CaseIterable, Identifiable, Codable {
 
     var id: String { rawValue }
 
+    /// The rows of the sidebar list. The dashboard has no row: the wordmark
+    /// at the top of the sidebar opens it.
+    static var sidebarPages: [PickyHubPage] { allCases.filter { $0 != .dashboard } }
+
     var titleKey: PickyL10nKey {
         switch self {
         case .dashboard: "hub.nav.dashboard"

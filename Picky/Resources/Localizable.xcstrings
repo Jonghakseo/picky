@@ -181,7 +181,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "할 일"
+            "value": "체크리스트"
           }
         }
       }
@@ -561,13 +561,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "If this is a meeting, make it one ahead of time to get a briefing and automatic recording."
+            "value": "If this is a meeting, make it one ahead of time so Picky can record it when it starts."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "회의라면 미리 회의로 만들어 두세요. 브리핑과 자동 기록을 받을 수 있어요."
+            "value": "회의라면 미리 회의로 만들어 두세요. 시작할 때 자동으로 기록할 수 있어요."
           }
         }
       }
@@ -1207,13 +1207,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Turns events on your connected Google Calendar into planned meetings."
+            "value": "Brings events with other guests or a call link on your connected Google Calendar in as planned meetings."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "연결한 Google 캘린더의 일정을 예정된 회의로 가져와요."
+            "value": "연결한 Google 캘린더에서 다른 참석자나 통화 링크가 있는 일정을 예정된 회의로 가져와요."
           }
         }
       }
@@ -1717,13 +1717,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Writes the summary and to-dos when a meeting ends. Follows the Fast task level unless you choose a model."
+            "value": "Writes meeting notes and briefings. Follows the Fast task level unless you choose a model."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "회의가 끝나면 요약과 할 일을 쓰는 모델이에요. 정해 두지 않으면 작업 모델의 빠름 단계를 따라가요."
+            "value": "회의 정리와 브리핑을 쓰는 모델이에요. 정해 두지 않으면 작업 모델의 빠름 단계를 따라가요."
           }
         }
       }
@@ -1904,13 +1904,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fast, and better with names and terms"
+            "value": "Faster, a little less accurate"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "빠르고 이름과 용어를 잘 알아봐요"
+            "value": "빠르지만 조금 덜 정확해요"
           }
         }
       }
@@ -1953,9 +1953,21 @@
       "comment": "Import window: why an event is suggested. %lld: attendee count.",
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Overlaps the recording time · %lld attendees"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Overlaps the recording time · %lld attendee"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Overlaps the recording time · %lld attendees"
+                }
+              }
+            }
           }
         },
         "ko": {
@@ -1989,13 +2001,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky names the meeting from what it hears."
+            "value": "Picky renames it when the content makes the title clear."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "제목은 내용을 보고 지어 드려요"
+            "value": "내용에서 제목이 분명하면 그 제목으로 바꿔요"
           }
         }
       }
@@ -2386,7 +2398,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "구글 캘린더에서 가져온 일정"
+            "value": "Google 캘린더에서 가져온 일정"
           }
         }
       }
@@ -2958,13 +2970,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "I'll do it"
+            "value": "Yours to do"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "직접 할게요"
+            "value": "직접 할 일"
           }
         }
       }
@@ -2992,13 +3004,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Make Gmail Draft"
+            "value": "Have a Pickle draft it"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gmail 초안 만들기"
+            "value": "피클에 맡겨서 초안 만들기"
           }
         }
       }
@@ -3077,13 +3089,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "To do · %lld"
+            "value": "Action items (%lld)"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "끝내야 할 일 %lld개"
+            "value": "할 일 %lld개"
           }
         }
       }
@@ -3111,13 +3123,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Summarize now with Apple"
+            "value": "Transcribe again with Apple"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apple 받아쓰기로 바로 정리"
+            "value": "Apple로 처음부터 다시 받아쓰기"
           }
         }
       }
@@ -4267,13 +4279,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A meeting that is recording can't be deleted. Stop the recording first."
+            "value": "A meeting that is recording can't be deleted. End the recording on the meeting card first."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "기록 중인 회의는 지울 수 없어요. 기록을 끝낸 뒤에 지워 주세요."
+            "value": "기록 중인 회의는 지울 수 없어요. 회의 카드에서 기록을 끝낸 뒤 지워 주세요."
           }
         }
       }
@@ -4301,13 +4313,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This deletes the audio, transcript, notes, and action items of %@. The notes post in the mailbox stays. This can't be undone."
+            "value": "This deletes the audio, transcript, notes, and action items of %@. This can't be undone."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@의 오디오, 전사, 정리, 할 일을 모두 지워요. 우편함의 정리 우편은 남아요. 되돌릴 수 없어요."
+            "value": "%@의 오디오, 전사, 정리, 할 일을 모두 지워요. 되돌릴 수 없어요."
           }
         }
       }
@@ -5219,13 +5231,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn't finish this meeting's notes."
+            "value": "Couldn't finish this meeting."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "정리하지 못했어요."
+            "value": "회의 기록을 마치지 못했어요."
           }
         }
       }
@@ -5497,7 +5509,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "할 일 %1$lld개 중 %2$lld개 처리 중"
+            "value": "할 일 %1$lld개 중 %2$lld개 처리함"
           }
         }
       }
@@ -5542,13 +5554,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Summary failed"
+            "value": "Failed"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "정리 실패"
+            "value": "실패"
           }
         }
       }
@@ -5865,13 +5877,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Meetings you record show up here. Imported recordings join the same list."
+            "value": "Meetings you record show up here. Imported recordings and transcripts join the same list."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "회의를 기록하면 여기에 모여요. 녹음 파일을 가져와도 같은 목록에 들어가요."
+            "value": "회의를 기록하면 여기에 모여요. 녹음이나 전사 파일을 가져와도 같은 목록에 들어가요."
           }
         }
       }
@@ -5967,13 +5979,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import recordings"
+            "value": "Import recording or transcript"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "녹음 파일 가져오기"
+            "value": "녹음이나 전사 가져오기"
           }
         }
       }
@@ -5984,13 +5996,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import recording"
+            "value": "Import recording or transcript"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "녹음 파일 가져오기"
+            "value": "녹음이나 전사 가져오기"
           }
         }
       }
@@ -17709,13 +17721,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leave empty to find it automatically. Used when Picky runs `pi install/remove`; install actions pick it up immediately."
+            "value": "Leave empty to find it automatically. Used to install and remove Pi packages."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "비워두면 자동으로 찾아요. Picky가 `pi install/remove`를 실행할 때 사용하며, 설치/제거 작업에는 즉시 반영돼요."
+            "value": "비워두면 자동으로 찾아요. Pi 패키지를 설치하거나 제거할 때 써요."
           }
         }
       }
@@ -27095,13 +27107,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Record a diagnostic signal when the app becomes unresponsive."
+            "value": "Tells you and records diagnostics when the app stops responding."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "앱 응답이 지연되면 진단 기록을 남겨요."
+            "value": "앱이 응답하지 않으면 알려 드리고 진단 기록을 남겨요."
           }
         }
       }
@@ -34158,7 +34170,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "그만두기"
+            "value": "버리기"
           }
         }
       }
@@ -52191,13 +52203,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cleanup sends conversation summaries and memories to the memory cleanup model, which uses model quota. Change the model in the Models card in Settings. Secrets are masked before sending."
+            "value": "Cleanup sends conversation summaries, memories, and instruction files such as AGENTS.md to the memory cleanup model, which uses model quota. Change the model in the Models card in Settings. Secrets are masked before sending."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "정리할 때 대화 요약과 메모리를 메모리 정리 모델에 보내고, 그만큼 모델 사용량이 생겨요. 모델은 설정의 모델 카드에서 바꿀 수 있고, 보내기 전에 비밀값은 가려요."
+            "value": "정리할 때 대화 요약, 메모리, AGENTS.md 같은 지침 문서를 메모리 정리 모델에 보내고, 그만큼 모델 사용량이 생겨요. 모델은 설정의 모델 카드에서 바꿀 수 있고, 보내기 전에 비밀값은 가려요."
           }
         }
       }
@@ -62440,13 +62452,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pick a folder to start a Pickle there with the meeting summary and a minute of conversation around the action's quote"
+            "value": "Pick a folder to start a Pickle there with the meeting notes and a minute of conversation around the action's quote"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "폴더를 고르면 그 폴더에서 피클이 시작돼요. 회의 요약과 근거 발언 앞뒤 1분을 함께 넘겨요"
+            "value": "폴더를 고르면 그 폴더에서 피클이 시작돼요. 회의 정리와 근거 발언 앞뒤 1분을 함께 넘겨요"
           }
         }
       }

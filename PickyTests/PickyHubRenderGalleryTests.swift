@@ -1178,21 +1178,7 @@ final class PickyHubRenderGalleryFixture {
             permissions: permissionMonitor
         )
         let conversationStart = Date(timeIntervalSince1970: 1_784_000_000)
-        if seedMainConversation {
-            companionManager.mainConversation.replaceMessages([
-                PickyMainAgentMessage(
-                    role: .user, text: "What did we decide about the rollout?", createdAt: conversationStart,
-                    meeting: PickyMeetingReference(id: "m_gallery01", title: "Weekly product sync")
-                ),
-                PickyMainAgentMessage(role: .assistant, text: "You agreed to ship the beta on Thursday and keep the old flow behind a flag.", createdAt: conversationStart.addingTimeInterval(60)),
-                PickyMainAgentMessage(
-                    role: .user, text: "Find out why the monthly report fails.", createdAt: conversationStart.addingTimeInterval(120),
-                    inboxItem: PickyInboxItemReference(id: "inbox-gallery-report", title: "Monthly report failed overnight")
-                ),
-                PickyMainAgentMessage(role: .assistant, text: "Running the report now. I'll tell you what I find.", createdAt: conversationStart.addingTimeInterval(128)),
-                PickyMainAgentMessage(role: .assistant, text: "A code bug applies the 10% discount ten times, so the report stops on a negative total.", createdAt: conversationStart.addingTimeInterval(190)),
-            ])
-        }
+        if seedMainConversation { Self.seedMainConversation(companionManager, start: conversationStart) }
         // A Task that stopped before product code work, and the Pickle question it led to,
         // so Recent Conversation shows both blocks where they started.
         companionManager.mainTasks.apply(PickyMainTasksSnapshot(
@@ -1360,6 +1346,23 @@ final class PickyHubRenderGalleryFixture {
             pluginCatalog: pluginCatalog,
             remoteAccess: remoteAccess
         )
+    }
+
+    /// The main conversation Recent Conversation shows: one message linked to a meeting and one to an inbox item.
+    private static func seedMainConversation(_ manager: CompanionManager, start: Date) {
+        manager.mainConversation.replaceMessages([
+            PickyMainAgentMessage(
+                role: .user, text: "What did we decide about the rollout?", createdAt: start,
+                meeting: PickyMeetingReference(id: "m_gallery01", title: "Weekly product sync")
+            ),
+            PickyMainAgentMessage(role: .assistant, text: "You agreed to ship the beta on Thursday and keep the old flow behind a flag.", createdAt: start.addingTimeInterval(60)),
+            PickyMainAgentMessage(
+                role: .user, text: "Find out why the monthly report fails.", createdAt: start.addingTimeInterval(120),
+                inboxItem: PickyInboxItemReference(id: "inbox-gallery-report", title: "Monthly report failed overnight")
+            ),
+            PickyMainAgentMessage(role: .assistant, text: "Running the report now. I'll tell you what I find.", createdAt: start.addingTimeInterval(128)),
+            PickyMainAgentMessage(role: .assistant, text: "A code bug applies the 10% discount ten times, so the report stops on a negative total.", createdAt: start.addingTimeInterval(190)),
+        ])
     }
 
     private static func makeGrantedPermissions() -> PickyPermissionMonitor {

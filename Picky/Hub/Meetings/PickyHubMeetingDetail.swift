@@ -58,6 +58,8 @@ struct PickyHubMeetingDetailView: View {
         var transcribeAgain: () -> Void = {}
         /// Copies `picky://meeting/<id>`, with `?t=mm:ss` when a transcript line asked for its own moment.
         var copyLink: (Int?) -> Void = { _ in }
+        /// Says who a voice of a transcript run is: (run, voice, name, is the user); the Host writes the notes again with it.
+        var nameVoice: (String, Int, String?, Bool) -> Void = { _, _, _, _ in }
         /// Gives the meeting a new title. Answers whether the Host took it, so the header can go back to the old one when not.
         var rename: (String) async -> Bool = { _ in false }
     }
@@ -243,7 +245,8 @@ struct PickyHubMeetingDetailView: View {
                 load: actions.loadTranscript,
                 onRetranscribe: actions.retranscribe,
                 onUseTranscript: actions.useTranscript,
-                onCopyLink: { actions.copyLink($0) }
+                onCopyLink: { actions.copyLink($0) },
+                onNameVoice: actions.nameVoice
             )
         case .info: infoTab
         }
@@ -533,6 +536,7 @@ enum PickyHubMeetingsBusy {
     static let context = "context"
     static let memo = "memo"
     static let rename = "rename"
+    static let voiceName = "voiceName"
 }
 
 // MARK: - Pieces

@@ -391,6 +391,9 @@ private struct PickyHubMeetingsContent: View {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(url.absoluteString, forType: .string)
             },
+            nameVoice: { runID, voice, name, isMe in
+                run(busyKey: PickyHubMeetingsBusy.voiceName) { _ = try await store.setVoiceName(id, runID: runID, voice: voice, name: name, me: isMe) }
+            },
             rename: { title in await attempt(busyKey: PickyHubMeetingsBusy.rename) { _ = try await store.edit(id, title: title) } }
         )
     }

@@ -8,7 +8,10 @@ import type {
   MeetingSettings,
   MeetingSource,
   MeetingStatus,
+  MeetingVoiceName,
 } from "../domain/meeting.js";
+import { MeetingVoiceNameSchema } from "../domain/meeting.js";
+import { z } from "zod";
 import type { PickyDatabase } from "./picky-db.js";
 import { parseMeetingReference } from "../domain/meeting-reference.js";
 
@@ -143,6 +146,7 @@ export interface TranscriptRunRecord {
   finishedAt?: number;
   sentSeconds?: number;
   error?: string;
+  voiceNames?: MeetingVoiceName[];
 }
 
 export interface MeetingNotesRecord {
@@ -287,6 +291,7 @@ function runFromRow(row: SqlRow): TranscriptRunRecord {
   const finishedAt = optionalInteger(row, "finished_at");
   const sent = row.sent_seconds;
   const error = optionalText(row, "error");
+  const voiceNames = parseVoiceNames(optionalText(row, "voice_names"));
   return {
     id: text(row, "id"),
     meetingId: text(row, "meeting_id"),
@@ -296,7 +301,19 @@ function runFromRow(row: SqlRow): TranscriptRunRecord {
     ...(finishedAt !== undefined ? { finishedAt } : {}),
     ...(typeof sent === "number" ? { sentSeconds: sent } : {}),
     ...(error !== undefined ? { error } : {}),
+    ...(voiceNames.length > 0 ? { voiceNames } : {}),
   };
+}
+
+/** A broken value reads as no names rather than a run that cannot be read. */
+function parseVoiceNames(raw: string | undefined): MeetingVoiceName[] {
+  if (raw === undefined) return [];
+  try {
+    const parsed = z.array(MeetingVoiceNameSchema).safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : [];
+  } catch {
+    return [];
+  }
 }
 
 function segmentFromRow(row: SqlRow): MeetingSegment {
@@ -536,6 +553,16 @@ export class MeetingStore {
     if (patch.error !== undefined) { assignments.push("error = ?"); values.push(patch.error); }
     if (assignments.length === 0) return;
     this.db.prepare(`UPDATE transcript_runs SET ${assignments.join(", ")} WHERE id = ?`).run(...values, id);
+  }
+
+  /** Replaces who the run's voices are; an empty list clears it. */
+  setRunVoiceNames(id: string, voiceNames: readonly MeetingVoiceName[]): void {
+    this.db.prepare("UPDATE transcript_runs SET voice_names = ? WHERE id = ?").run(voiceNames.length > 0 ? JSON.stringify(voiceNames) : null, id);
+  }
+
+  /** The voice numbers the run's lines carry. */
+  runVoices(runId: string): number[] {
+    return (this.db.prepare("SELECT DISTINCT voice FROM transcript_segments WHERE run_id = ? AND voice IS NOT NULL ORDER BY voice").all(runId) as SqlRow[]).map((row) => integer(row, "voice"));
   }
 
   insertSegments(runId: string, segments: readonly MeetingSegment[]): void {

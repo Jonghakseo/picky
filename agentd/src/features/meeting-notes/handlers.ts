@@ -52,6 +52,8 @@ export function meetingNotesCommandHandlers(ctx: MeetingNotesFeatureContext): Co
         meetingId: command.meetingId,
         title: command.title,
         attendees: command.attendees,
+        ...(command.user ? { user: command.user } : {}),
+        ...(command.voiceNames && command.voiceNames.length > 0 ? { voiceNames: command.voiceNames } : {}),
         transcript: command.transcript,
         keptActions: command.keptActions,
         ...(command.memo ? { memo: command.memo } : {}),

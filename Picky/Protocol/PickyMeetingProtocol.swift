@@ -61,10 +61,33 @@ nonisolated enum PickyMeetingTranscriber {
 nonisolated struct PickyMeetingAttendee: Codable, Equatable, Hashable, Sendable {
     let name: String
     let email: String?
+    /// The user, as the calendar marks them on their own events (`self`). The Hub shows them as 나.
+    let isSelf: Bool
 
-    init(name: String, email: String? = nil) {
+    init(name: String, email: String? = nil, isSelf: Bool = false) {
         self.name = name
         self.email = email
+        self.isSelf = isSelf
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name, email
+        case isSelf = "self"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        name = try container.decode(String.self, forKey: .name)
+        email = try container.decodeIfPresent(String.self, forKey: .email)
+        isSelf = try container.decodeIfPresent(Bool.self, forKey: .isSelf) ?? false
+    }
+
+    /// `self` only when true, the way the Host writes it.
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(name, forKey: .name)
+        try container.encodeIfPresent(email, forKey: .email)
+        if isSelf { try container.encode(true, forKey: .isSelf) }
     }
 }
 
@@ -330,8 +353,10 @@ nonisolated struct PickyMeetingTranscriptRun: Codable, Equatable, Identifiable, 
     /// Audio seconds sent to a remote transcriber (Groq usage).
     let sentSeconds: Double?
     let error: String?
+    /// Who the run's diarized voices are, as the user named them. Empty when none (and from older Hosts).
+    let voiceNames: [PickyMeetingVoiceName]
 
-    init(id: String, meetingId: String, transcriber: String, state: PickyMeetingRunState, createdAt: Date, finishedAt: Date? = nil, sentSeconds: Double? = nil, error: String? = nil) {
+    init(id: String, meetingId: String, transcriber: String, state: PickyMeetingRunState, createdAt: Date, finishedAt: Date? = nil, sentSeconds: Double? = nil, error: String? = nil, voiceNames: [PickyMeetingVoiceName] = []) {
         self.id = id
         self.meetingId = meetingId
         self.transcriber = transcriber
@@ -340,7 +365,41 @@ nonisolated struct PickyMeetingTranscriptRun: Codable, Equatable, Identifiable, 
         self.finishedAt = finishedAt
         self.sentSeconds = sentSeconds
         self.error = error
+        self.voiceNames = voiceNames
     }
+
+    private enum CodingKeys: String, CodingKey { case id, meetingId, transcriber, state, createdAt, finishedAt, sentSeconds, error, voiceNames }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        meetingId = try container.decode(String.self, forKey: .meetingId)
+        transcriber = try container.decode(String.self, forKey: .transcriber)
+        state = try container.decode(PickyMeetingRunState.self, forKey: .state)
+        createdAt = try container.decode(Date.self, forKey: .createdAt)
+        finishedAt = try container.decodeIfPresent(Date.self, forKey: .finishedAt)
+        sentSeconds = try container.decodeIfPresent(Double.self, forKey: .sentSeconds)
+        error = try container.decodeIfPresent(String.self, forKey: .error)
+        voiceNames = try container.decodeIfPresent([PickyMeetingVoiceName].self, forKey: .voiceNames) ?? []
+    }
+
+    /// The name the user gave `voice`, if any.
+    func voiceName(_ voice: Int) -> PickyMeetingVoiceName? { voiceNames.first { $0.voice == voice } }
+}
+
+/// Who a diarized voice of a run is (`setMeetingVoiceName`): the user, or a name.
+nonisolated struct PickyMeetingVoiceName: Codable, Equatable, Hashable, Sendable {
+    let voice: Int
+    let name: String?
+    let me: Bool?
+
+    init(voice: Int, name: String? = nil, me: Bool? = nil) {
+        self.voice = voice
+        self.name = name
+        self.me = me
+    }
+
+    var isMe: Bool { me == true }
 }
 
 nonisolated enum PickyMeetingSpeaker: String, Codable, Equatable, Sendable {
@@ -614,12 +673,12 @@ nonisolated struct PickyCalendarEvent: Decodable, Equatable, Hashable, Sendable,
         self.conferenceUrl = conferenceUrl
     }
 
-    /// The meeting event `planMeeting` and `startMeetingRecording` take for it: its time and guests, linked by `ref`. The wire needs a
-    /// title, so an untitled event takes `untitled`.
+    /// The meeting event `planMeeting` and `startMeetingRecording` take for it: its time and attendees, the user marked, linked by
+    /// `ref`. The wire needs a title, so an untitled event takes `untitled`.
     func meetingEvent(untitled: String) -> PickyMeetingCalendarEvent {
         PickyMeetingCalendarEvent(
             title: title.isEmpty ? untitled : String(title.prefix(300)), start: start, end: end,
-            attendees: guests.prefix(100).map { PickyMeetingAttendee(name: $0.name, email: $0.email) }, origin: .google, ref: ref
+            attendees: attendees.prefix(100).map { PickyMeetingAttendee(name: $0.name, email: $0.email, isSelf: $0.isSelf) }, origin: .google, ref: ref
         )
     }
 }
@@ -893,6 +952,15 @@ extension PickyCommandEnvelope {
     /// The user opened the finished notes (the card or the Hub's meeting page).
     static func markMeetingNotesRead(_ meetingId: String, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
         meetingCommand(.markMeetingNotesRead, meetingId: meetingId, id: id)
+    }
+
+    /// Who `voice` of the run is: the user (`me`), a name, or, with neither, nobody known. The Host writes the notes again with it.
+    static func setMeetingVoiceName(_ meetingId: String, runId: String?, voice: Int, name: String?, me: Bool, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.setMeetingVoiceName, meetingId: meetingId, id: id)
+        command.runId = runId
+        command.voice = voice
+        if me { command.me = true } else { command.name = name ?? "" }
+        return command
     }
 
     /// What the user tells about the meeting for its transcript and notes; empty text clears it. It applies to the next summary or transcription.

@@ -207,7 +207,8 @@ describe("calendar sync", () => {
     expect(planned.map((meeting) => meeting.event?.ref).sort()).toEqual(["google:call-link", "google:tentative", "google:with-guest"]);
     expect(planned.find((meeting) => meeting.event?.ref === "google:with-guest")).toMatchObject({
       status: "planned", source: "planned", title: "Event with-guest", autoRecord: false,
-      event: { origin: "google", start: at(2 * HOUR), end: at(3 * HOUR), attendees: [{ name: "김지원", email: "jiwon@example.com" }] },
+      // The user stays on the list, marked, so the Hub can show them and the summary knows who the user is.
+      event: { origin: "google", start: at(2 * HOUR), end: at(3 * HOUR), attendees: [{ name: "나", self: true }, { name: "김지원", email: "jiwon@example.com" }] },
     });
     // It reads from now to a day and a half ahead.
     expect(calendar.calls[0]).toEqual({ from: at(0), to: at(36 * HOUR) });
@@ -223,7 +224,7 @@ describe("calendar sync", () => {
 
     const planned = await upcoming();
     expect(planned).toHaveLength(1);
-    expect(planned[0]).toMatchObject({ title: "Renamed", event: { start: at(4 * HOUR), end: at(5 * HOUR), attendees: [{ name: "박민지" }] } });
+    expect(planned[0]).toMatchObject({ title: "Renamed", event: { start: at(4 * HOUR), end: at(5 * HOUR), attendees: [{ name: "나", self: true }, { name: "박민지" }] } });
   });
 
   it("leaves an event the user edited alone, and drops a write when the event changed while the calendar was being read", async () => {
@@ -894,7 +895,7 @@ describe("meeting settings", () => {
       ALTER TABLE meeting_settings DROP COLUMN detect_calls; ALTER TABLE meeting_settings DROP COLUMN live_candidates; ALTER TABLE meeting_events DROP COLUMN user_edited;
       ALTER TABLE meeting_events DROP COLUMN description; ALTER TABLE meetings DROP COLUMN live_candidates; ALTER TABLE meetings DROP COLUMN context; ALTER TABLE meetings DROP COLUMN notes_unread; ALTER TABLE meetings DROP COLUMN memo; DROP TABLE meeting_dismissed_events;
       CREATE TABLE meeting_memos (id TEXT PRIMARY KEY, meeting_id TEXT NOT NULL, text TEXT NOT NULL, at_ms INTEGER, created_at INTEGER NOT NULL) STRICT;
-      ALTER TABLE inbox_items DROP COLUMN source_meeting_id; ALTER TABLE meeting_events DROP COLUMN location; ALTER TABLE meeting_events DROP COLUMN conference_url; ALTER TABLE transcript_segments DROP COLUMN voice; DELETE FROM schema_migrations WHERE version >= 11;
+      ALTER TABLE inbox_items DROP COLUMN source_meeting_id; ALTER TABLE meeting_events DROP COLUMN location; ALTER TABLE meeting_events DROP COLUMN conference_url; ALTER TABLE transcript_segments DROP COLUMN voice; ALTER TABLE transcript_runs DROP COLUMN voice_names; DELETE FROM schema_migrations WHERE version >= 11;
     `);
     expect(before.version()).toBe(10);
     before.close();

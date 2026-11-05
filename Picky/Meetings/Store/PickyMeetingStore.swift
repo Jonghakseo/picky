@@ -397,6 +397,12 @@ final class PickyMeetingStore: ObservableObject {
         try Self.requireMeeting(try await perform(.addMeetingMemo(meetingID, text: text, atMs: atMs)))
     }
 
+    /// Says who a diarized voice of the run is (the user, a name, or with neither, nobody known); the Host writes the notes again.
+    @discardableResult
+    func setVoiceName(_ meetingID: String, runID: String?, voice: Int, name: String?, me: Bool) async throws -> PickyMeetingDetail {
+        try Self.requireMeeting(try await perform(.setMeetingVoiceName(meetingID, runId: runID, voice: voice, name: name, me: me)))
+    }
+
     /// Saves what the user tells about the meeting; empty text clears it. Nothing runs again by itself.
     @discardableResult
     func setContext(_ meetingID: String, text: String) async throws -> PickyMeetingDetail {

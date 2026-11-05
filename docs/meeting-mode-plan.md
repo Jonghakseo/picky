@@ -47,6 +47,8 @@ Caddie는 회의 후 후속 조치를 초안까지 만들어 주는 데 집중�
 - 전사에는 두 트랙을 16kHz 모노로 섞은 소리를 쓴다. 회의 1시간이 Groq 사용량 1시간이다. 따로 보내면 2시간이다.
 - "나/상대"는 전사 조각 구간에서 어느 트랙 소리가 컸는지로 로컬에서 붙인다.
 - 최종 전사가 끝나면 앱이 녹음을 다시 섞어 Argmax SpeakerKit(pyannote community-1, Core ML)으로 화자를 나눈다(2026-11-05, 8.8). 임계값은 0.4, 화자 수는 자동이다. Apple 전사는 단어 시각이 있어서 화자가 바뀌는 곳에서 줄을 나누고, 1초보다 짧은 끼어들기는 앞뒤 줄에 붙인다. 단어 시각이 없는 Groq 줄은 가장 많이 겹치는 화자를 받는다. 통화에서 마이크 쪽이 주인 목소리가 하나뿐이고 시스템 쪽 목소리가 따로 있으면 그 목소리를 "나"로 두고 번호를 붙이지 않는다. 나머지는 처음 들린 순서대로 화자 1, 2, ...다. 대면 회의처럼 마이크 하나에 모두가 들어 있으면 모두 번호로 구분한다. 화자 분리가 실패하면(모델을 아직 못 받은 오프라인 등) 화자 번호 없이 그대로 보낸다.
+- 화자 번호는 이름이 아니다. 전사 탭에서 "화자 N"을 누르면 그 목소리가 누구인지(나, 참석자, 직접 입력) 정할 수 있고, `picky meeting-speaker`도 같다. 이름은 전사 run에 붙고(`transcript_runs.voice_names`), 정리가 그 run에서 나왔으면 바로 다시 정리한다(넘긴 할 일과 끝난 할 일은 남는다). 다시 전사하면 번호가 새로 매겨지므로 이름도 새 run에는 없다(2026-11-05).
+- 정리 모델은 사용자가 누구인지 캘린더 일정의 본인 참석자(`self`)로 안다. 본인은 참석자 목록에 표시를 달고 남는다(Hub는 "나"로 보여 준다). 이름을 정하지 않은 화자 번호에는 자기소개나 이름을 불러 답한 것 같은 분명한 근거가 있을 때만 이름을 붙이고, 할 일의 담당자가 확실하지 않으면 이름을 쓰지 않는다. 대면 회의에서 화자 1을 참석자 목록의 첫 사람으로 짐작해 사용자 할 일이 다른 사람 것으로 적힌 일이 있었다(2026-11-05).
 - 화자 분리 모델(약 11 MB)은 처음 쓸 때 Hugging Face에서 고정 커밋으로 받아 `~/Library/Application Support/Picky/Models/SpeakerKit`에 둔다. 1시간 회의에 M4 Pro 기준 약 7초, 메모리 약 1.5 GB를 쓴다.
 - Apple: macOS 26 이상은 `SpeechAnalyzer`와 `SpeechTranscriber`를 쓴다. 실시간 표시는 녹음 버퍼를 스트림으로 넣고 `reportingOptions`에 `.volatileResults`와 `.fastResults`를 함께 켠다. `.fastResults` 없이는 화면 글이 10초 넘게 늦는다(8.6). Apple 최종본은 회의가 끝난 뒤 파일 전체로 한 번 더 돌린다(59분에 23초). 그보다 낮은 macOS는 `SFSpeechRecognizer` 온디바이스로 조각마다 인식한다. 한국어 모델은 `AssetInventory`로 처음 한 번 내려받는다.
 - 어휘: `SpeechTranscriber`는 `AnalysisContext.contextualStrings`를 무시한다(8.6). 사람 이름과 사내 용어는 정리 턴이 사용자 어휘와 참석자 목록을 보고 고친다. 고친 곳은 원문을 남겨 되돌릴 수 있게 한다. Groq는 `prompt`가 효과가 크다.
@@ -255,9 +257,9 @@ Google을 연결했다면 2에서 `google_calendar_list_events`로 같은 시간
 | 테이블 | 내용 |
 | --- | --- |
 | `meetings` | id, 제목, 출처(`recorded`/`imported`/`planned`), 상태(`planned`, `recording`, `paused`, `transcribing`, `waitingApp`, `summarizing`, `ready`, `failed`), 세대 번호(지운 뒤 늦게 온 결과를 버린다), 시작·끝 시각, 길이, 원본 해시, 전체 용량, 만든·고친 시각, 자동 기록, 브리핑 우편 id |
-| `meeting_events` | 회의에 묶은 일정. 버전(새로고침은 같은 버전일 때만 쓴다). Picky가 가진 값: 제목, 시작·끝 시각, 참석자(이름과 있으면 이메일), 출처(`manual`, `screen`, `google`), 외부 링크(`google:<eventId>`, 없을 수 있음). Google 일정이 바뀌면 다시 읽어 고치지만, 사용자가 직접 고친 값은 덮어쓰지 않는다 |
+| `meeting_events` | 회의에 묶은 일정. 버전(새로고침은 같은 버전일 때만 쓴다). Picky가 가진 값: 제목, 시작·끝 시각, 참석자(이름과 있으면 이메일, 본인이면 `self`), 출처(`manual`, `screen`, `google`), 외부 링크(`google:<eventId>`, 없을 수 있음). Google 일정이 바뀌면 다시 읽어 고치지만, 사용자가 직접 고친 값은 덮어쓰지 않는다 |
 | `meeting_audio` | 회의별 파일: 역할(`system`, `mic`, `original`), 상대 경로, 형식, 길이, 크기 |
-| `transcript_runs` | 전사 한 번: 전사기(`apple`, `groq:<model>`), 언어, 시작·끝 시각, 상태, 보낸 오디오 초(사용량), 오류. 다시 전사하면 새 행이 생기고 회의에는 "보이는 전사"를 가리키는 id가 있다 |
+| `transcript_runs` | 전사 한 번: 전사기(`apple`, `groq:<model>`), 언어, 시작·끝 시각, 상태, 보낸 오디오 초(사용량), 오류. 사용자가 정한 화자 이름(`voice_names`, 번호별로 나 또는 이름). 다시 전사하면 새 행이 생기고 회의에는 "보이는 전사"를 가리키는 id가 있다 |
 | `transcript_segments` | 전사 조각: run id, 시작·끝 ms, 화자(`me`, `them`, 없음), 화자 번호(`voice`, 화자 분리가 붙인 1부터의 번호, 없을 수 있음), 글, 신뢰도, 환각 후보 표시 |
 | `transcript_segments_fts` | `transcript_segments.text`의 FTS5 색인, `trigram` 토크나이저. 한국어 부분 일치 검색용이다. 번들 Node 24.22.2(SQLite 3.53.4)에서 동작을 확인했다. trigram은 세 글자보다 짧은 검색어("가격", "종학", "AI")를 찾지 못하므로(8.6), 짧은 검색어는 같은 테이블에 `LIKE '%검색어%'`로 찾는다. 이때는 색인을 못 쓰고 전체를 훑는다 |
 | `meeting_notes` | 정리 결과: 요약, 결정, 만든 세션 id. `inbox_item_id`는 정리를 우편함에 올리던 때의 값으로, 이제 쓰지 않는다 |

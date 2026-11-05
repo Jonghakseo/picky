@@ -44,5 +44,6 @@ export function toRun(run: TranscriptRunRecord): MeetingTranscriptRun {
     ...(run.finishedAt !== undefined ? { finishedAt: iso(run.finishedAt) } : {}),
     ...(run.sentSeconds !== undefined ? { sentSeconds: run.sentSeconds } : {}),
     ...(run.error !== undefined ? { error: run.error } : {}),
+    ...(run.voiceNames !== undefined && run.voiceNames.length > 0 ? { voiceNames: run.voiceNames } : {}),
   };
 }

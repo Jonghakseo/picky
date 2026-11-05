@@ -35,6 +35,8 @@ struct PickyHubMeetingTranscriptView: View {
     let onUseTranscript: (String) -> Void
     /// Copies the `picky://meeting/<id>?t=` link to the moment a line starts.
     var onCopyLink: (Int) -> Void = { _ in }
+    /// Says who a voice of a run is: (run, voice, name, is the user). A name and false with an empty name forgets it.
+    var onNameVoice: (String, Int, String?, Bool) -> Void = { _, _, _, _ in }
 
     private enum LoadState: Equatable {
         case loading
@@ -210,6 +212,10 @@ struct PickyHubMeetingTranscriptView: View {
         let clockSample = PickyHubMeetingsPresentation.clockWidthSample(inMeetingOf: longest)
         // A time seeks only once the audio has opened; until then (or when it cannot open) it is only a label.
         let canSeek = isPlayerReady
+        // The run the lines belong to; voices can be named only once it is the loaded, finished one.
+        let namingRun = shownRun.flatMap { run in run.state == .done && run.id == loadedRunID ? run : nil }
+        let nameChoices = PickyHubMeetingsPresentation.voiceNameChoices(summary.event?.attendees ?? [])
+        let rewritesNotes = namingRun?.id == summary.visibleRunId && [.ready, .failed, .summarizing].contains(summary.status)
         return ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -223,7 +229,13 @@ struct PickyHubMeetingTranscriptView: View {
                             clock: PickyHubMeetingsPresentation.clock(milliseconds: segment.startMs, inMeetingOf: longest),
                             clockSample: clockSample,
                             onSeek: canSeek ? { player.seek(toMs: segment.startMs); player.play() } : nil,
-                            onCopyLink: { onCopyLink(segment.startMs) }
+                            onCopyLink: { onCopyLink(segment.startMs) },
+                            voiceName: segment.voice.flatMap { namingRun?.voiceName($0) ?? shownRun?.voiceName($0) },
+                            nameChoices: nameChoices,
+                            rewritesNotes: rewritesNotes,
+                            onNameVoice: namingRun.flatMap { run in
+                                segment.voice.map { voice in { name, isMe in onNameVoice(run.id, voice, name, isMe) } }
+                            }
                         )
                         .id(index)
                     }
@@ -375,19 +387,25 @@ private struct PickyHubMeetingSegmentRow: View {
     /// Plays from this line. Nil when there is no audio to play, so the time is only a label.
     let onSeek: (() -> Void)?
     let onCopyLink: () -> Void
+    /// Who the line's voice is, as the user named it.
+    var voiceName: PickyMeetingVoiceName? = nil
+    /// The attendee names the speaker menu offers.
+    var nameChoices: [String] = []
+    /// Naming the voice writes the notes again.
+    var rewritesNotes = false
+    /// Names the line's voice (name, is the user). Nil when the line has no voice or its run cannot be named.
+    var onNameVoice: ((String?, Bool) -> Void)? = nil
     @State private var isHovering = false
     @State private var didCopyLink = false
+    @State private var isNaming = false
+    @State private var isHoveringSpeaker = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 timeLabel
-                if let speaker = PickyHubMeetingsPresentation.speakerLabel(segment.speaker, voice: segment.voice) {
-                    Text(verbatim: speaker)
-                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .semibold)
-                        .foregroundColor(segment.speaker == .me && segment.voice == nil ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.textSecondary)
-                        .lineLimit(1)
-                        .frame(width: segment.voice == nil ? (isCompact ? 30 : 36) : (isCompact ? 52 : 64), alignment: .leading)
+                if let speaker = PickyHubMeetingsPresentation.speakerLabel(segment.speaker, voice: segment.voice, voiceName: voiceName) {
+                    speakerLabel(speaker)
                 }
                 Text(PickyHubMeetingHighlight.attributed(segment.text, query: query))
                     .pickyFont(size: PickyHubTheme.Typography.body)
@@ -419,6 +437,43 @@ private struct PickyHubMeetingSegmentRow: View {
         .padding(.horizontal, 6)
         .background(RoundedRectangle(cornerRadius: 6).fill(isEmphasized || !tags.isEmpty ? PickyHubTheme.Colors.actionTint : Color.clear))
         .onHover { isHovering = $0 }
+    }
+
+    /// The speaker column. A diarized voice is a button that opens the menu to say who it is; the name shows in its place.
+    @ViewBuilder private func speakerLabel(_ speaker: String) -> some View {
+        let isUser = segment.voice == nil ? segment.speaker == .me : voiceName?.isMe == true
+        let text = Text(verbatim: speaker)
+            .pickyFont(size: PickyHubTheme.Typography.caption, weight: .semibold)
+            .foregroundColor(isUser ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.textSecondary)
+            .lineLimit(1)
+            .truncationMode(.tail)
+        let width: CGFloat = segment.voice == nil ? (isCompact ? 30 : 36) : (isCompact ? 52 : 64)
+        if let onNameVoice, let voice = segment.voice {
+            Button { isNaming = true } label: {
+                text
+                    .underline(isHoveringSpeaker, color: PickyHubTheme.Colors.textTertiary)
+                    .frame(width: width, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { isHoveringSpeaker = $0 }
+            .help(L10n.t("hub.meetings.speaker.name.help", speaker as NSString))
+            .accessibilityLabel(Text(verbatim: L10n.t("hub.meetings.speaker.name.help", speaker as NSString)))
+            .pickyInstantPopover(isPresented: $isNaming, arrowEdge: .bottom) {
+                PickyHubMeetingVoiceNameMenu(
+                    voice: voice,
+                    current: voiceName,
+                    choices: nameChoices,
+                    rewritesNotes: rewritesNotes,
+                    onPick: { name, isMe in
+                        isNaming = false
+                        onNameVoice(name, isMe)
+                    }
+                )
+            }
+        } else {
+            text.frame(width: width, alignment: .leading).help(speaker)
+        }
     }
 
     /// Shown while the pointer is on the line (and briefly after a copy). It keeps its room when hidden, so lines do not rewrap on hover.
@@ -529,6 +584,85 @@ private struct PickyHubMeetingPlayerBar: View {
             @unknown default: break
             }
         }
+    }
+}
+
+/// Who a voice is, in a popover under its label: 나, an attendee, or a name typed in, and the way back to 화자 N. Picking one writes the
+/// notes again with it (the Host does that).
+struct PickyHubMeetingVoiceNameMenu: View {
+    let voice: Int
+    let current: PickyMeetingVoiceName?
+    let choices: [String]
+    /// Picking one writes the notes again (the run is the one the notes come from), so the menu says so.
+    let rewritesNotes: Bool
+    /// (name, is the user); a nil name that is not the user forgets who the voice is.
+    let onPick: (String?, Bool) -> Void
+    @State private var typed = ""
+    @FocusState private var isFieldFocused: Bool
+
+    private var trimmed: String { typed.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(l10n: "hub.meetings.speaker.name.title")
+                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .semibold)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+            row(L10n.t("hub.meetings.speaker.me"), isCurrent: current?.isMe == true) { onPick(nil, true) }
+            ForEach(choices, id: \.self) { name in
+                row(name, isCurrent: current?.isMe != true && current?.name == name) { onPick(name, false) }
+            }
+            TextField(L10n.t("hub.meetings.speaker.name.other"), text: $typed)
+                .textFieldStyle(.plain)
+                .pickyFont(size: PickyHubTheme.Typography.bodySmall)
+                .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                .focused($isFieldFocused)
+                .onSubmit { if !trimmed.isEmpty { onPick(trimmed, false) } }
+                .pickyHubInputChrome(isFocused: isFieldFocused)
+                .padding(.horizontal, 4)
+                .padding(.vertical, 4)
+                .accessibilityLabel(Text(l10n: "hub.meetings.speaker.name.other"))
+            if current != nil {
+                Divider().padding(.vertical, 2)
+                row(L10n.t("hub.meetings.speaker.name.clear"), isCurrent: false, isQuiet: true) { onPick(nil, false) }
+            }
+            if rewritesNotes {
+                Text(l10n: "hub.meetings.speaker.name.note")
+                    .pickyFont(size: PickyHubTheme.Typography.caption)
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 10)
+                    .padding(.top, 4)
+                    .padding(.bottom, 2)
+            }
+        }
+        .padding(6)
+        .frame(width: 240)
+        .onAppear { if current?.isMe != true, let name = current?.name, !choices.contains(name) { typed = name } }
+    }
+
+    private func row(_ title: String, isCurrent: Bool, isQuiet: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Text(verbatim: title)
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall)
+                    .foregroundColor(isQuiet ? PickyHubTheme.Colors.textSecondary : PickyHubTheme.Colors.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 12)
+                if isCurrent {
+                    Image(systemName: "checkmark")
+                        .pickyFont(size: 11, weight: .semibold)
+                        .foregroundColor(PickyHubTheme.Colors.action)
+                        .accessibilityLabel(Text(l10n: "hub.meetings.speaker.name.current"))
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(minHeight: PickyHubTheme.Control.minimumHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PickyHubPressStyle())
     }
 }
 

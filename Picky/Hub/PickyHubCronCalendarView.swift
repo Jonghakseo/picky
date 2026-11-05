@@ -6,9 +6,24 @@ enum PickyCronCalendarMode: Hashable, CaseIterable {
     var showsMonthPeriod: Bool { self != .week }
 }
 
+/// Where the calendar's Google events stand, for the line above the grid.
+enum PickyCalendarGoogleStatus: Equatable {
+    case loading
+    case listed
+    case notConnected
+    case failed
+}
+
+/// The Hub calendar: meetings, calendar events, and scheduled jobs. Jobs keep their own projection and filters; meetings and events
+/// come in as `items`.
 struct PickyHubCronCalendarView: View {
     let jobs: [PickyCronJobPresentation]
     let now: Date
+    let items: [PickyCalendarItem]
+    let itemActions: PickyCalendarItemActions
+    let googleStatus: PickyCalendarGoogleStatus?
+    let connectGoogle: () -> Void
+    let retryGoogle: () -> Void
     let readPrompt: (PickyCronCalendarOccurrence) -> PickyCronInstructions
     let loadedHistoryInterval: DateInterval?
     let onVisibleIntervalChange: (DateInterval) -> Void
@@ -26,9 +41,20 @@ struct PickyHubCronCalendarView: View {
     @State private var selectedDay: Date?
     @State private var selectedEventIDs: Set<String>?
     @State private var prompt = PickyCronInstructions(result: .missing)
+    @State private var selectedItemID: String?
+    /// The Google event the selected item shows: a planned meeting made from an event replaces it under a new id.
+    @State private var selectedItemRef: String?
+    @State private var showsMeetings = true
+    @State private var showsEvents = true
+    @State private var showsJobs = true
     @Environment(\.pickyAppFontScale) private var fontScale
 
     init(jobs: [PickyCronJobPresentation], now: Date = Date(), mode: PickyCronCalendarMode = .jobs,
+         items: [PickyCalendarItem] = [],
+         itemActions: PickyCalendarItemActions = .init(),
+         googleStatus: PickyCalendarGoogleStatus? = nil,
+         connectGoogle: @escaping () -> Void = {},
+         retryGoogle: @escaping () -> Void = {},
          readPrompt: @escaping (PickyCronCalendarOccurrence) -> PickyCronInstructions = { _ in .init(result: .missing) },
          loadedHistoryInterval: DateInterval? = nil,
          onVisibleIntervalChange: @escaping (DateInterval) -> Void = { _ in },
@@ -36,6 +62,11 @@ struct PickyHubCronCalendarView: View {
         self.recovery = recovery
         self.jobs = jobs
         self.now = now
+        self.items = items
+        self.itemActions = itemActions
+        self.googleStatus = googleStatus
+        self.connectGoogle = connectGoogle
+        self.retryGoogle = retryGoogle
         self.readPrompt = readPrompt
         self.loadedHistoryInterval = loadedHistoryInterval
         self.onVisibleIntervalChange = onVisibleIntervalChange
@@ -55,7 +86,7 @@ struct PickyHubCronCalendarView: View {
         // The target must exist before the first scroll layout; an onChange-only
         // target is overwritten by the scroll view's initial position update.
         let initialEvents = initialData.layout.result.occurrences
-        _scrollHour = State(initialValue: PickyCronCalendarPresentation.initialHour(occurrences: initialEvents, now: now))
+        _scrollHour = State(initialValue: Self.scrollHour(occurrences: initialEvents, items: items, now: now, calendar: calendar))
     }
 
     private var calendar: Calendar {
@@ -75,15 +106,16 @@ struct PickyHubCronCalendarView: View {
         .init(start: days.first!, end: calendar.date(byAdding: .day, value: 1, to: days.last!)!)
     }
     private var input: PickyCronCalendarInput {
-        .init(jobs: jobs, interval: visibleInterval, now: now, showsRepeating: showsRepeating,
+        .init(jobs: showsJobs ? jobs : [], interval: visibleInterval, now: now, showsRepeating: showsRepeating,
               showsOnce: showsOnce, showsHistory: showsHistory, showsFinished: showsFinished, calendar: calendar)
     }
 
     var body: some View {
         let result = data.layout.result
         let events = data.layout.events
+        let dayItems = PickyCalendarDayItems(items: shownItems, days: days, calendar: calendar)
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
-            if !blockedJobs.isEmpty {
+            if showsJobs, !blockedJobs.isEmpty {
                 PickyHubCronAttentionCard(jobs: blockedJobs, recovery: recovery, open: openJob)
             }
             VStack(spacing: 0) {
@@ -91,51 +123,63 @@ struct PickyHubCronCalendarView: View {
                 summary(events)
                 GeometryReader { viewport in
                     if viewport.size.width < 660 * fontScale {
-                        agenda(events)
+                        agenda(events, dayItems)
                     } else {
                         switch mode {
                         case .jobs:
                             PickyHubCronCalendarJobsView(rows: data.layout.jobRows, days: days, month: anchor,
                                                          now: now, calendar: calendar, open: openEvents, openJob: openJob)
-                        case .month: monthGrid()
-                        case .week: weekGrid()
+                        case .month: monthGrid(dayItems)
+                        case .week: weekGrid(dayItems)
                         }
                     }
                 }
-                .frame(height: gridHeight)
+                .frame(height: gridHeight(dayItems))
                 legend
             }
             .pickyHubCard(fill: PickyHubTheme.Colors.canvas)
-            if jobs.contains(where: \.historyTruncated) {
-                PickyHubInlineStatus(tone: .warning, message: L10n.t("hub.calendar.historyTruncated"))
+            if showsJobs {
+                if jobs.contains(where: \.historyTruncated) {
+                    PickyHubInlineStatus(tone: .warning, message: L10n.t("hub.calendar.historyTruncated"))
+                }
+                if result.truncated {
+                    PickyHubInlineStatus(tone: .warning, message: L10n.t("hub.calendar.truncated"))
+                }
+                if !result.unsupportedJobIDs.isEmpty {
+                    PickyHubInlineStatus(tone: .warning, message: L10n.t("hub.calendar.unsupportedRules"))
+                }
+                inactiveJobs
             }
-            if result.truncated {
-                PickyHubInlineStatus(tone: .warning, message: L10n.t("hub.calendar.truncated"))
-            }
-            if !result.unsupportedJobIDs.isEmpty {
-                PickyHubInlineStatus(tone: .warning, message: L10n.t("hub.calendar.unsupportedRules"))
-            }
-            inactiveJobs
         }
         .onChange(of: input) { _, value in data.update(value) }
         .onChange(of: visibleInterval, initial: true) { _, range in
             data.update(input)
-            needsEventFocus = data.layout.events.isEmpty
+            needsEventFocus = data.layout.events.isEmpty && shownItems.isEmpty
             onVisibleIntervalChange(range)
             focusSchedule(data.layout.events)
         }
         .pickyInstantPopover(isPresented: Binding(
-            get: { selection != nil || selectedDay != nil },
-            set: { if !$0 { selection = nil; selectedDay = nil } }
+            get: { selection != nil || selectedDay != nil || selectedItemID != nil },
+            set: { if !$0 { selection = nil; selectedDay = nil; selectedItemID = nil; selectedItemRef = nil } }
         ), presentationIdentity: {
+            if let selectedItemID { return AnyHashable(selectedItemRef ?? selectedItemID) }
             if let selection { return AnyHashable(selection.id) }
             return selectedDay.map(AnyHashable.init)
         }) {
-            if let selection {
+            if let item = selectedItem {
+                PickyHubCalendarItemDetail(item: item, now: now, actions: itemActions)
+            } else if let selection {
                 PickyHubCronOccurrenceDetail(occurrence: currentSelection(selection, events: events), prompt: prompt.result,
                                              isHistoricalPrompt: prompt.isHistorical, recovery: popoverRecovery)
             } else if let selectedDay {
                 dayList(selectedDay)
+            }
+        }
+        .onChange(of: items) { _, _ in
+            if selectedItemID != nil, selectedItem == nil { selectedItemID = nil; selectedItemRef = nil }
+            if needsEventFocus, !shownItems.isEmpty {
+                focusSchedule(data.layout.events)
+                needsEventFocus = false
             }
         }
         .onChange(of: loadedHistoryInterval) { _, _ in
@@ -149,7 +193,8 @@ struct PickyHubCronCalendarView: View {
                 focusSchedule(data.layout.events)
                 needsEventFocus = false
             }
-            if let day = selectedDay, listedEvents(day).isEmpty {
+            if let day = selectedDay, listedEvents(day).isEmpty,
+               selectedEventIDs != nil || (PickyCalendarDayItems(items: shownItems, days: [day], calendar: calendar).byDay[day] ?? []).isEmpty {
                 selectedDay = nil
                 selectedEventIDs = nil
             }
@@ -165,11 +210,73 @@ struct PickyHubCronCalendarView: View {
         }
     }
 
-    private var gridHeight: CGFloat {
+    private func gridHeight(_ dayItems: PickyCalendarDayItems) -> CGFloat {
         switch mode {
         case .jobs: PickyHubCronCalendarJobsView.height(rows: data.layout.jobRows, fontScale: fontScale)
         case .month: CGFloat(days.count / 7) * monthRowHeight + 32
-        case .week: 425
+        case .week: 425 + weekAllDayHeight(dayItems)
+        }
+    }
+
+    // MARK: Meetings and events
+
+    /// The items the filter chips let through.
+    private var shownItems: [PickyCalendarItem] {
+        items.filter { $0.isMeeting ? showsMeetings : showsEvents }
+    }
+
+    private var selectedItem: PickyCalendarItem? {
+        guard let selectedItemID else { return nil }
+        if let item = items.first(where: { $0.id == selectedItemID }) { return item }
+        guard let ref = selectedItemRef else { return nil }
+        return items.first { $0.googleEvent?.ref == ref || $0.meeting?.event?.ref == ref }
+    }
+
+    private func openItem(_ item: PickyCalendarItem) {
+        selection = nil
+        selectedDay = nil
+        selectedItemRef = item.googleEvent?.ref ?? item.meeting?.event?.ref
+        selectedItemID = item.id
+    }
+
+    /// The hour the week opens at: the next thing today (a job run or an item), else the first in the week.
+    static func scrollHour(occurrences: [PickyCronCalendarOccurrence], items: [PickyCalendarItem], now: Date, calendar: Calendar) -> Int {
+        let jobsHour = PickyCronCalendarPresentation.initialHour(occurrences: occurrences, now: now, calendar: calendar)
+        let timed = items.filter { !$0.allDay }
+        let today = timed.filter { calendar.isDate($0.start, inSameDayAs: now) }
+        guard let target = today.first(where: { ($0.end ?? $0.start) >= now }) ?? today.last ?? timed.first else { return jobsHour }
+        let itemHour = max(0, calendar.component(.hour, from: target.start) - 1)
+        return occurrences.isEmpty ? itemHour : min(jobsHour, itemHour)
+    }
+
+    private func weekAllDayHeight(_ dayItems: PickyCalendarDayItems) -> CGFloat {
+        dayItems.allDay.values.contains(where: { !$0.isEmpty }) ? 26 * fontScale : 0
+    }
+
+    private func filterChip(_ title: LocalizedStringKey, isOn: Binding<Bool>) -> some View {
+        Button { isOn.wrappedValue.toggle() } label: {
+            HStack(spacing: DS.Spacing.space1) {
+                Image(systemName: isOn.wrappedValue ? "checkmark" : "plus")
+                    .pickyFont(size: PickyHubTheme.Typography.caption - 3, weight: .bold)
+                Text(title).lineLimit(1)
+            }
+            .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+            .foregroundColor(isOn.wrappedValue ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.textSecondary)
+            .padding(.horizontal, DS.Spacing.space2)
+            .frame(minHeight: 24 * fontScale)
+            .background(Capsule().fill(isOn.wrappedValue ? PickyHubTheme.Colors.actionTint : PickyHubTheme.Colors.navHighlight))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .accessibilityAddTraits(isOn.wrappedValue ? .isSelected : [])
+    }
+
+    private var filterChips: some View {
+        HStack(spacing: DS.Spacing.space1) {
+            filterChip("hub.calendar.filter.meetings", isOn: $showsMeetings)
+            filterChip("hub.calendar.filter.events", isOn: $showsEvents)
+            filterChip("hub.calendar.filter.jobs", isOn: $showsJobs)
         }
     }
 
@@ -182,21 +289,22 @@ struct PickyHubCronCalendarView: View {
         }
     }
 
-    /// Next planned run across all jobs plus the number of recorded runs in the shown period.
+    /// The next meeting, event, or job run, the Google calendar's state, and (jobs only) the number of recorded runs in the period.
     private func summary(_ events: [PickyCronCalendarOccurrence]) -> some View {
         let runs = events.filter { $0.kind == .actual && interval.contains($0.date) }.count
         return TimelineView(.everyMinute) { context in
             let clock = max(now, context.date)
             HStack(spacing: PickyHubTheme.Spacing.related) {
-                Image(systemName: "clock").foregroundColor(PickyHubTheme.Colors.action)
+                Image(systemName: googleStatus == nil ? "clock" : "calendar").foregroundColor(PickyHubTheme.Colors.action)
                     .accessibilityHidden(true)
-                Text("hub.calendar.nextRun").pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
-                if let next = PickyCronCalendarPresentation.nextRun(jobs: jobs, now: clock) {
+                Text(googleStatus == nil ? "hub.calendar.nextRun" : "hub.calendar.upNext")
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
+                if let next = nextUp(after: clock) {
                     let locale = LocaleManager.nonisolatedEffectiveLocale
                     let when = calendar.isDate(next.date, inSameDayAs: clock)
                         ? next.date.formatted(.dateTime.hour().minute().locale(locale))
                         : next.date.formatted(.dateTime.month().day().hour().minute().locale(locale))
-                    Text(when + " · " + next.job.name)
+                    Text(when + " · " + next.title)
                         .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
                         .foregroundColor(PickyHubTheme.Colors.textSecondary)
                         .lineLimit(1).truncationMode(.middle)
@@ -205,21 +313,25 @@ struct PickyHubCronCalendarView: View {
                         .foregroundColor(PickyHubTheme.Colors.textTertiary)
                         .lineLimit(1).fixedSize()
                 } else {
-                    Text("hub.calendar.noUpcoming")
+                    Text(googleStatus == nil ? "hub.calendar.noUpcoming" : "hub.calendar.nothingUpcoming")
                         .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
                         .foregroundColor(PickyHubTheme.Colors.textTertiary)
                 }
                 Spacer(minLength: PickyHubTheme.Spacing.related)
-                if !blockedJobs.isEmpty {
+                if showsJobs, !blockedJobs.isEmpty {
                     Label(L10n.t("hub.calendar.blocked.count", Int64(blockedJobs.count)), systemImage: "exclamationmark.triangle.fill")
                         .pickyFont(size: PickyHubTheme.Typography.caption, weight: .semibold)
                         .foregroundColor(PickyHubTheme.Colors.danger)
                         .lineLimit(1).fixedSize()
                 }
-                Text(L10n.t("hub.calendar.periodRuns", Int64(runs)))
-                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
-                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                    .lineLimit(1).fixedSize()
+                if let googleStatus {
+                    googleStatusView(googleStatus)
+                } else {
+                    Text(L10n.t("hub.calendar.periodRuns", Int64(runs)))
+                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                        .lineLimit(1).fixedSize()
+                }
             }
             .pickyFont(size: PickyHubTheme.Typography.caption, weight: .semibold)
             .foregroundColor(PickyHubTheme.Colors.textPrimary)
@@ -228,6 +340,41 @@ struct PickyHubCronCalendarView: View {
             .background(PickyHubTheme.Colors.surface)
             .overlay(alignment: .top) { Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1) }
             .overlay(alignment: .bottom) { Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1) }
+        }
+    }
+
+    /// The earliest of the next shown item and, while jobs are shown, the next job run.
+    private func nextUp(after clock: Date) -> (date: Date, title: String)? {
+        let item = PickyCalendarItems.next(shownItems, after: clock).map {
+            (date: $0.start, title: $0.title.isEmpty ? L10n.t("hub.calendar.event.untitled") : $0.title)
+        }
+        let run = showsJobs ? PickyCronCalendarPresentation.nextRun(jobs: jobs, now: clock).map { (date: $0.date, title: $0.job.name) } : nil
+        switch (item, run) {
+        case let (item?, run?): return run.date < item.date ? run : item
+        case let (item?, nil): return item
+        case let (nil, run?): return run
+        case (nil, nil): return nil
+        }
+    }
+
+    @ViewBuilder private func googleStatusView(_ status: PickyCalendarGoogleStatus) -> some View {
+        switch status {
+        case .loading:
+            ProgressView().controlSize(.mini)
+        case .listed:
+            EmptyView()
+        case .notConnected:
+            HStack(spacing: DS.Spacing.space2) {
+                Text("hub.calendar.google.connectHint").foregroundColor(PickyHubTheme.Colors.textSecondary).lineLimit(1)
+                Button("hub.calendar.google.connect", action: connectGoogle).buttonStyle(.borderless).fixedSize()
+            }
+            .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+        case .failed:
+            HStack(spacing: DS.Spacing.space2) {
+                Text("hub.calendar.google.failed").foregroundColor(PickyHubTheme.Colors.textSecondary).lineLimit(1)
+                Button("hub.calendar.google.retry", action: retryGoogle).buttonStyle(.borderless).fixedSize()
+            }
+            .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
         }
     }
 
@@ -303,6 +450,7 @@ struct PickyHubCronCalendarView: View {
                 periodTitle
                 periodControls(events)
                 Spacer(minLength: 0)
+                if googleStatus != nil { filterChips }
                 filterMenu
                 modePicker
             }
@@ -310,6 +458,19 @@ struct PickyHubCronCalendarView: View {
                 periodTitle
                 HStack(spacing: PickyHubTheme.Spacing.related) {
                     periodControls(events)
+                    Spacer(minLength: 0)
+                    if googleStatus != nil { filterChips }
+                    filterMenu
+                    modePicker
+                }
+            }
+            VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+                HStack(spacing: PickyHubTheme.Spacing.related) {
+                    periodTitle
+                    periodControls(events)
+                }
+                HStack(spacing: PickyHubTheme.Spacing.related) {
+                    if googleStatus != nil { filterChips }
                     Spacer(minLength: 0)
                     filterMenu
                     modePicker
@@ -344,21 +505,32 @@ struct PickyHubCronCalendarView: View {
     }
     private func move(_ value: Int) { anchor = calendar.date(byAdding: showsMonth ? .month : .weekOfYear, value: value, to: anchor) ?? anchor }
     private func focusSchedule(_ events: [PickyCronCalendarOccurrence]) {
-        scrollHour = PickyCronCalendarPresentation.initialHour(occurrences: events, now: now)
+        let visible = shownItems.filter { visibleInterval.contains($0.start) }
+        scrollHour = Self.scrollHour(occurrences: events, items: visible, now: now, calendar: calendar)
     }
 
-    private func weekGrid() -> some View {
+    private func weekGrid(_ dayItems: PickyCalendarDayItems) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 Color.clear.frame(width: 48)
                 ForEach(days, id: \.self) { dayHeading($0).frame(maxWidth: .infinity) }
             }.frame(height: 64)
+            if weekAllDayHeight(dayItems) > 0 {
+                HStack(spacing: 0) {
+                    Text("hub.calendar.allDay")
+                        .pickyFont(size: PickyHubTheme.Typography.caption - 1, weight: .regular)
+                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                        .frame(width: 48)
+                    ForEach(days, id: \.self) { day in allDayStrip(day, items: dayItems.allDay[day] ?? []) }
+                }
+                .frame(height: weekAllDayHeight(dayItems))
+            }
             Divider()
             ScrollView(.vertical) {
                 LazyVStack(spacing: 0) {
                     ForEach(0..<24, id: \.self) { hour in
                         VStack(spacing: 0) {
-                            hourRow(hour)
+                            hourRow(hour, dayItems)
                             Divider()
                         }.id(hour)
                     }
@@ -370,7 +542,25 @@ struct PickyHubCronCalendarView: View {
         }
     }
 
-    private func hourRow(_ hour: Int) -> some View {
+    /// An all-day event's title on its day, with the count of the others.
+    private func allDayStrip(_ day: Date, items: [PickyCalendarItem]) -> some View {
+        HStack(spacing: DS.Spacing.space1) {
+            if let first = items.first {
+                PickyHubCalendarItemLine(item: first) { openItem(first) }
+                if items.count > 1 {
+                    Button(L10n.t("hub.calendar.moreShort", Int64(items.count - 1))) { openDay(day) }
+                        .buttonStyle(.borderless)
+                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                        .fixedSize()
+                }
+            }
+        }
+        .padding(.horizontal, DS.Spacing.space1)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .overlay(alignment: .leading) { Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(width: 1) }
+    }
+
+    private func hourRow(_ hour: Int, _ dayItems: PickyCalendarDayItems) -> some View {
         HStack(alignment: .top, spacing: 0) {
             Text(String(format: "%02d:00", hour))
                 .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
@@ -378,11 +568,18 @@ struct PickyHubCronCalendarView: View {
                 .frame(width: 48).padding(.top, DS.Spacing.space2)
             ForEach(days, id: \.self) { day in
                 let groups = data.layout.hourGroups[day]?[hour] ?? []
+                let cellItems = dayItems.timed[day]?[hour] ?? []
+                let visibleItems = Array(cellItems.prefix(3))
+                let shownGroups = Array(groups.prefix(max(0, 3 - visibleItems.count)))
                 VStack(alignment: .leading, spacing: DS.Spacing.space1) {
-                    ForEach(Array(groups.prefix(3)), id: \.id) { group in
+                    ForEach(visibleItems) { item in
+                        PickyHubCalendarItemChip(item: item) { openItem(item) }
+                    }
+                    ForEach(shownGroups, id: \.id) { group in
                         eventButton(group)
                     }
-                    if groups.count > 3 { moreButton(day, count: groups.count - 3) }
+                    let hidden = cellItems.count + groups.count - visibleItems.count - shownGroups.count
+                    if hidden > 0 { moreButton(day, count: hidden) }
                 }
                 .padding(DS.Spacing.space1)
                 .frame(maxWidth: .infinity, minHeight: 72 * fontScale, alignment: .topLeading)
@@ -394,7 +591,7 @@ struct PickyHubCronCalendarView: View {
     }
 
     private var monthRowHeight: CGFloat { 148 * fontScale }
-    private func monthGrid() -> some View {
+    private func monthGrid(_ dayItems: PickyCalendarDayItems) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 ForEach(Array(days.prefix(7)), id: \.self) { day in
@@ -407,13 +604,13 @@ struct PickyHubCronCalendarView: View {
             .foregroundColor(PickyHubTheme.Colors.textSecondary)
             .frame(height: 32)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 0) {
-                ForEach(days, id: \.self) { day in monthCell(day) }
+                ForEach(days, id: \.self) { day in monthCell(day, items: dayItems.byDay[day] ?? []) }
             }
         }
     }
 
     /// One-time jobs are listed; recurring jobs fold into one line so they do not crowd the month.
-    private func monthCell(_ day: Date) -> some View {
+    private func monthCell(_ day: Date, items: [PickyCalendarItem]) -> some View {
         let groups = data.layout.oneTimeDayGroups[day] ?? []
         let repeating = data.layout.repeatingByDay[day] ?? []
         let isToday = calendar.isDate(day, inSameDayAs: now)
@@ -441,8 +638,13 @@ struct PickyHubCronCalendarView: View {
             }
             .buttonStyle(.borderless)
             .accessibilityLabel(day.formatted(Date.FormatStyle(date: .complete, time: .omitted).locale(LocaleManager.nonisolatedEffectiveLocale)))
-            ForEach(Array(groups.prefix(2)), id: \.id) { group in eventButton(group, nameLines: 1) }
-            if groups.count > 2 { moreButton(day, count: groups.count - 2) }
+            // A job chip is two lines tall, an item line one: three item lines or two job chips fit, as before.
+            let visibleItems = Array(items.prefix(3))
+            let shownGroups = Array(groups.prefix(max(0, 2 - visibleItems.count)))
+            ForEach(visibleItems) { item in PickyHubCalendarItemLine(item: item) { openItem(item) } }
+            ForEach(shownGroups, id: \.id) { group in eventButton(group, nameLines: 1) }
+            let hidden = items.count + groups.count - visibleItems.count - shownGroups.count
+            if hidden > 0 { moreButton(day, count: hidden) }
             if !repeating.isEmpty { repeatingLine(day, events: repeating) }
             Spacer(minLength: 0)
         }
@@ -535,19 +737,21 @@ struct PickyHubCronCalendarView: View {
             Text(day, format: .dateTime.day()).pickyFont(size: PickyHubTheme.Typography.sectionTitle, weight: .medium)
         }.foregroundColor(calendar.isDate(day, inSameDayAs: now) ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.textSecondary)
     }
-    private func agenda(_ events: [PickyCronCalendarOccurrence]) -> some View {
+    private func agenda(_ events: [PickyCronCalendarOccurrence], _ dayItems: PickyCalendarDayItems) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
                 Text("hub.calendar.compactAgenda").foregroundColor(PickyHubTheme.Colors.textTertiary)
                     .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                 ForEach(days, id: \.self) { day in
                     let groups = data.layout.dayGroups[day] ?? []
-                    if !groups.isEmpty {
+                    let items = dayItems.byDay[day] ?? []
+                    if !groups.isEmpty || !items.isEmpty {
                         Text(day, format: .dateTime.month().day().weekday()).pickyFont(size: PickyHubTheme.Typography.body, weight: .semibold)
+                        ForEach(items) { item in PickyHubCalendarItemChip(item: item, showsRange: true) { openItem(item) } }
                         ForEach(groups, id: \.id) { group in eventButton(group) }
                     }
                 }
-                if events.isEmpty { Text("hub.calendar.noOccurrences") }
+                if events.isEmpty, dayItems.byDay.isEmpty { Text(googleStatus == nil ? "hub.calendar.noOccurrences" : "hub.calendar.nothingInPeriod") }
             }.padding(PickyHubTheme.Spacing.field)
         }
     }
@@ -558,6 +762,17 @@ struct PickyHubCronCalendarView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
                 Text(day, format: .dateTime.month().day().weekday()).pickyFont(size: PickyHubTheme.Typography.cardTitle, weight: .semibold)
+                if selectedEventIDs == nil {
+                    ForEach(PickyCalendarDayItems(items: shownItems, days: [day], calendar: calendar).byDay[day] ?? []) { item in
+                        Button { openItem(item) } label: {
+                            HStack {
+                                PickyHubCalendarItemMark(item: item)
+                                Text(verbatim: PickyCalendarItems.timeText(item, range: false, allDay: L10n.t("hub.calendar.allDay"))).monospacedDigit()
+                                Text(verbatim: item.title.isEmpty ? L10n.t("hub.calendar.event.untitled") : item.title).lineLimit(2)
+                            }.frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                        }.buttonStyle(.borderless)
+                    }
+                }
                 ForEach(listedEvents(day)) { event in
                     Button { selectedDay = nil; select(event) } label: {
                         HStack {
@@ -573,6 +788,25 @@ struct PickyHubCronCalendarView: View {
     private static let legendStatuses: [PickyCronCalendarDayStatus] = [.succeeded, .failed, .mixed, .executed, .scheduled, .projected]
     /// The blocked mark joins the legend only while some job is blocked.
     private var shownLegendStatuses: [PickyCronCalendarDayStatus] { Self.legendStatuses + (blockedJobs.isEmpty ? [] : [.blocked]) }
+    /// The meeting and event marks lead the legend on the general calendar.
+    @ViewBuilder private var itemLegend: some View {
+        if googleStatus != nil, mode != .jobs {
+            HStack(spacing: PickyHubTheme.Spacing.field) {
+                legendMark("calendar", PickyHubTheme.Colors.action, "hub.calendar.legend.upcoming")
+                legendMark("waveform", PickyHubTheme.Colors.action, "hub.calendar.legend.recorded")
+                legendMark("circle.fill", PickyHubTheme.Colors.textTertiary, "hub.calendar.legend.event", size: 6)
+            }
+        }
+    }
+
+    private func legendMark(_ symbol: String, _ color: Color, _ title: LocalizedStringKey, size: CGFloat? = nil) -> some View {
+        HStack(spacing: DS.Spacing.space1) {
+            Image(systemName: symbol).pickyFont(size: size ?? PickyHubTheme.Typography.caption - 1, weight: .medium).foregroundColor(color)
+            Text(title)
+        }
+        .fixedSize()
+    }
+
     private func legendRow(_ statuses: ArraySlice<PickyCronCalendarDayStatus>) -> some View {
         HStack(spacing: PickyHubTheme.Spacing.field) {
             ForEach(statuses, id: \.self) { status in
@@ -596,20 +830,24 @@ struct PickyHubCronCalendarView: View {
         case .week: EmptyView()
         }
     }
-    /// Drops the hint, then wraps the statuses into two rows, so a narrow pane never clips a label.
+    /// Drops the hint, then wraps the statuses into two rows, so a narrow pane never clips a label. With jobs hidden only the
+    /// meeting and event marks stay.
     private var legend: some View {
-        let all = shownLegendStatuses[...]
+        let all = showsJobs ? shownLegendStatuses[...] : []
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: PickyHubTheme.Spacing.field) {
+                itemLegend
                 legendRow(all)
                 Spacer(minLength: 0)
-                legendHint
+                if showsJobs { legendHint }
             }
             HStack(spacing: PickyHubTheme.Spacing.field) {
+                itemLegend
                 legendRow(all)
                 Spacer(minLength: 0)
             }
             VStack(alignment: .leading, spacing: DS.Spacing.space1) {
+                itemLegend
                 legendRow(all.prefix(3))
                 legendRow(all.dropFirst(3))
             }
@@ -647,5 +885,32 @@ private struct PickyCronCalendarEventButtonStyle: ButtonStyle {
                     .stroke(PickyHubTheme.Colors.border, style: StrokeStyle(lineWidth: 1, dash: isProjected ? [3, 2] : []))
             }
             .onHover { isHovering = $0 }
+    }
+}
+
+/// The shown meetings and events by day, for the grids: timed ones by start hour, all-day ones on every day they cover.
+struct PickyCalendarDayItems {
+    let timed: [Date: [Int: [PickyCalendarItem]]]
+    let allDay: [Date: [PickyCalendarItem]]
+    /// Every item of a day, all-day ones first.
+    let byDay: [Date: [PickyCalendarItem]]
+
+    init(items: [PickyCalendarItem], days: [Date], calendar: Calendar) {
+        var timed: [Date: [Int: [PickyCalendarItem]]] = [:]
+        var allDay: [Date: [PickyCalendarItem]] = [:]
+        var byDay: [Date: [PickyCalendarItem]] = [:]
+        for item in items {
+            for day in PickyCalendarItems.days(of: item, in: days, calendar: calendar) {
+                if item.allDay {
+                    allDay[day, default: []].append(item)
+                } else {
+                    timed[day, default: [:]][calendar.component(.hour, from: item.start), default: []].append(item)
+                }
+                byDay[day, default: []].append(item)
+            }
+        }
+        self.timed = timed
+        self.allDay = allDay
+        self.byDay = byDay.mapValues { $0.filter(\.allDay) + $0.filter { !$0.allDay } }
     }
 }

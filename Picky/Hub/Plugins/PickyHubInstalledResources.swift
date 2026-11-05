@@ -35,8 +35,8 @@ struct PickyHubInstalledRow: Identifiable, Equatable {
 
     var isEnabled: Bool { resource?.enabled ?? true }
     /// Folder resources follow the folder's own files, and a catalog plugin without a listed
-    /// resource has nothing to address yet.
-    var canToggle: Bool { resource?.scope == .user && resource?.kind != nil }
+    /// resource has nothing to address yet. Cron is part of Picky and cannot be turned off (the daemon refuses it too).
+    var canToggle: Bool { resource?.scope == .user && resource?.kind != nil && catalogItem?.plugin.kind != .cron }
     var catalogItem: PickyHubPluginItem? {
         if case .catalog(let item) = origin { return item }
         return nil

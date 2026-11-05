@@ -1,0 +1,340 @@
+import SwiftUI
+
+/// What the calendar's meeting and event popovers can do. The page owns the stores and the navigator; the calendar only asks.
+struct PickyCalendarItemActions {
+    var startRecording: (PickyCalendarItem) -> Void = { _ in }
+    var setAutoRecord: (PickyMeetingSummary, Bool) -> Void = { _, _ in }
+    var planMeeting: (PickyCalendarEvent) -> Void = { _ in }
+    var openMeeting: (PickyMeetingSummary) -> Void = { _ in }
+    var openInboxItem: (String) -> Void = { _ in }
+    /// Item ids with a request in flight.
+    var busy: Set<String> = []
+    /// The last failure of a request, by item id.
+    var failures: [String: String] = [:]
+}
+
+/// One meeting or event in a week cell or the compact list, in the job chips' shape with a bar for meetings.
+struct PickyHubCalendarItemChip: View {
+    let item: PickyCalendarItem
+    var showsRange = false
+    var nameLines = 2
+    let open: () -> Void
+    @Environment(\.pickyAppFontScale) private var fontScale
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 0) {
+                if let bar { Rectangle().fill(bar).frame(width: 3) }
+                VStack(alignment: .leading, spacing: DS.Spacing.space1) {
+                    HStack(spacing: DS.Spacing.space1) {
+                        PickyHubCalendarItemMark(item: item)
+                        Text(verbatim: PickyCalendarItems.timeText(item, range: showsRange, allDay: L10n.t("hub.calendar.allDay")))
+                            .monospacedDigit().lineLimit(1)
+                    }
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                    Text(verbatim: displayTitle)
+                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+                        .foregroundColor(item.isMeeting ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textSecondary)
+                        .lineLimit(nameLines)
+                    if let meta = PickyCalendarItems.meta(item) {
+                        Text(verbatim: meta)
+                            .pickyFont(size: PickyHubTheme.Typography.caption - 1, weight: .regular)
+                            .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                            .lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(DS.Spacing.space1)
+            }
+        }
+        .buttonStyle(PickyHubCalendarItemButtonStyle(fill: fill))
+        .help(displayTitle)
+        .accessibilityLabel(PickyHubCalendarItemChip.accessibilityText(item))
+    }
+
+    private var displayTitle: String { item.title.isEmpty ? L10n.t("hub.calendar.event.untitled") : item.title }
+
+    private var bar: Color? {
+        switch item.kind {
+        case .plannedMeeting: PickyHubTheme.Colors.action.opacity(0.45)
+        case .meeting: PickyHubTheme.Colors.action
+        case .event: nil
+        }
+    }
+
+    private var fill: Color {
+        switch item.kind {
+        case .meeting: PickyHubTheme.Colors.actionTint
+        case .event: PickyHubTheme.Colors.canvas
+        case .plannedMeeting: PickyHubTheme.Colors.surface
+        }
+    }
+
+    static func accessibilityText(_ item: PickyCalendarItem) -> String {
+        let kind = switch item.kind {
+        case .plannedMeeting: L10n.t("hub.calendar.legend.upcoming")
+        case .meeting: L10n.t("hub.calendar.legend.recorded")
+        case .event: L10n.t("hub.calendar.legend.event")
+        }
+        let when = item.allDay
+            ? item.start.formatted(Date.FormatStyle(date: .complete, time: .omitted).locale(LocaleManager.nonisolatedEffectiveLocale))
+            : item.start.formatted(Date.FormatStyle(date: .complete, time: .shortened).locale(LocaleManager.nonisolatedEffectiveLocale))
+        let title = item.title.isEmpty ? L10n.t("hub.calendar.event.untitled") : item.title
+        return [title, when, kind, PickyCalendarItems.meta(item)].compactMap { $0 }.joined(separator: ", ")
+    }
+}
+
+/// The small mark before an item's time: a calendar for an upcoming meeting, a waveform for a recorded one, a dot for an event.
+struct PickyHubCalendarItemMark: View {
+    let item: PickyCalendarItem
+
+    var body: some View {
+        let symbol = PickyCalendarItems.symbol(item)
+        Image(systemName: symbol)
+            .pickyFont(size: symbol == "circle.fill" ? 6 : PickyHubTheme.Typography.caption - 1, weight: .medium)
+            .foregroundColor(color)
+            .accessibilityHidden(true)
+    }
+
+    private var color: Color {
+        switch item.kind {
+        case .meeting(let meeting) where meeting.status == .recording || meeting.status == .paused: DS.Colors.destructiveText
+        case .meeting(let meeting) where meeting.source == .imported: PickyHubTheme.Colors.success
+        case .plannedMeeting, .meeting: PickyHubTheme.Colors.action
+        case .event: PickyHubTheme.Colors.textTertiary
+        }
+    }
+}
+
+/// One line in a month cell.
+struct PickyHubCalendarItemLine: View {
+    let item: PickyCalendarItem
+    let open: () -> Void
+    @Environment(\.pickyAppFontScale) private var fontScale
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: DS.Spacing.space1) {
+                PickyHubCalendarItemMark(item: item)
+                if !item.allDay {
+                    Text(verbatim: PickyCalendarItems.clock(item.start))
+                        .monospacedDigit()
+                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                }
+                Text(verbatim: item.title.isEmpty ? L10n.t("hub.calendar.event.untitled") : item.title)
+                    .foregroundColor(item.isMeeting ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textSecondary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+            .padding(.horizontal, DS.Spacing.space1)
+            .frame(minHeight: 20 * fontScale)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .help(item.title)
+        .accessibilityLabel(PickyHubCalendarItemChip.accessibilityText(item))
+    }
+}
+
+private struct PickyHubCalendarItemButtonStyle: ButtonStyle {
+    let fill: Color
+    @State private var isHovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundColor(PickyHubTheme.Colors.textPrimary)
+            .background(isHovering || configuration.isPressed ? PickyHubTheme.Colors.navHighlight : fill)
+            .clipShape(RoundedRectangle(cornerRadius: DS.CornerRadius.compact))
+            .overlay {
+                RoundedRectangle(cornerRadius: DS.CornerRadius.compact)
+                    .stroke(PickyHubTheme.Colors.border, lineWidth: 1)
+            }
+            .onHover { isHovering = $0 }
+    }
+}
+
+/// The popover of a meeting or an event: when, who, where, and what can be done with it from here.
+struct PickyHubCalendarItemDetail: View {
+    let item: PickyCalendarItem
+    let now: Date
+    let actions: PickyCalendarItemActions
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+            Text(verbatim: whenText)
+                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+            Text(verbatim: item.title.isEmpty ? L10n.t("hub.calendar.event.untitled") : item.title)
+                .textSelection(.enabled)
+                .pickyFont(size: PickyHubTheme.Typography.cardTitle, weight: .semibold)
+                .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            if !guests.isEmpty { metaRow("person.2", guests) }
+            if let location = item.googleEvent?.location, !location.isEmpty { metaRow("mappin", location) }
+            if let link = conferenceURL {
+                Button { openURL(link) } label: {
+                    metaLabel("video", link.host() ?? link.absoluteString, color: PickyHubTheme.Colors.action)
+                }
+                .buttonStyle(.borderless)
+                .help(link.absoluteString)
+            }
+            switch item.kind {
+            case .plannedMeeting(let meeting): planned(meeting)
+            case .meeting(let meeting): recorded(meeting)
+            case .event(let event): plainEvent(event)
+            }
+            if let failure = actions.failures[item.id] {
+                PickyHubInlineStatus(tone: .error, message: failure)
+            }
+        }
+        .padding(PickyHubTheme.Spacing.cardInset)
+        .frame(width: 360, alignment: .leading)
+    }
+
+    // MARK: Kinds
+
+    @ViewBuilder private func planned(_ meeting: PickyMeetingSummary) -> some View {
+        divider
+        if item.start > now {
+            HStack {
+                Text("hub.meetings.autoRecord")
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                Spacer(minLength: PickyHubTheme.Spacing.related)
+                Toggle("hub.meetings.autoRecord", isOn: Binding(get: { meeting.autoRecord == true }, set: { actions.setAutoRecord(meeting, $0) }))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .disabled(actions.busy.contains(item.id))
+            }
+            .help(Text("hub.meetings.autoRecord.help"))
+        }
+        buttons {
+            if canRecordNow { recordButton }
+            if let briefing = meeting.briefingItemId {
+                PickyHubButton(title: "hub.calendar.item.openBriefing", role: canRecordNow ? .secondary : .primary, systemImage: "envelope") {
+                    actions.openInboxItem(briefing)
+                }
+                .fixedSize()
+            }
+        }
+        openMeetingLink(meeting)
+    }
+
+    @ViewBuilder private func recorded(_ meeting: PickyMeetingSummary) -> some View {
+        HStack(spacing: DS.Spacing.space2) {
+            Image(systemName: "checklist").foregroundColor(PickyHubTheme.Colors.action).accessibilityHidden(true)
+            Text(verbatim: PickyCalendarItems.actionsText(meeting.actionCounts))
+        }
+        .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
+        .foregroundColor(PickyHubTheme.Colors.textSecondary)
+        buttons {
+            PickyHubButton(title: "hub.calendar.item.openMeeting", systemImage: "arrow.up.right") { actions.openMeeting(meeting) }
+                .fixedSize()
+            if let notes = meeting.notesItemId {
+                PickyHubButton(title: "hub.calendar.item.openNotes", role: .secondary, systemImage: "envelope") { actions.openInboxItem(notes) }
+                    .fixedSize()
+            }
+        }
+    }
+
+    @ViewBuilder private func plainEvent(_ event: PickyCalendarEvent) -> some View {
+        if canRecordNow || canPlan {
+            // The hint explains planning; an event already under way can only be recorded.
+            if canPlan {
+                Text("hub.calendar.event.hint")
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            buttons {
+                if canRecordNow { recordButton }
+                if canPlan {
+                    PickyHubButton(title: "hub.calendar.event.plan", role: canRecordNow ? .secondary : .primary, systemImage: "waveform",
+                                   isBusy: actions.busy.contains(item.id)) { actions.planMeeting(event) }
+                        .fixedSize()
+                }
+            }
+        }
+    }
+
+    // MARK: Parts
+
+    private var recordButton: some View {
+        PickyHubButton(title: "hub.meetings.startRecording", systemImage: "mic", isBusy: actions.busy.contains(item.id)) {
+            actions.startRecording(item)
+        }
+        .fixedSize()
+    }
+
+    private func openMeetingLink(_ meeting: PickyMeetingSummary) -> some View {
+        Button { actions.openMeeting(meeting) } label: {
+            Text("hub.calendar.item.openMeeting")
+                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+                .foregroundColor(PickyHubTheme.Colors.action)
+        }
+        .buttonStyle(.borderless)
+    }
+
+    private func buttons<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        HStack(spacing: PickyHubTheme.Spacing.related) { content() }
+            .padding(.top, DS.Spacing.space1)
+    }
+
+    private var divider: some View {
+        Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1).padding(.vertical, DS.Spacing.space1)
+    }
+
+    private func metaRow(_ symbol: String, _ text: String) -> some View {
+        metaLabel(symbol, text, color: PickyHubTheme.Colors.textSecondary).textSelection(.enabled)
+    }
+
+    private func metaLabel(_ symbol: String, _ text: String, color: Color) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.space2) {
+            Image(systemName: symbol).frame(width: 14).foregroundColor(PickyHubTheme.Colors.textTertiary).accessibilityHidden(true)
+            Text(verbatim: text).foregroundColor(color).fixedSize(horizontal: false, vertical: true)
+        }
+        .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
+    }
+
+    // MARK: Values
+
+    /// The meeting can be recorded from ten minutes before its start until it is over (an hour when it has no end).
+    private var canRecordNow: Bool {
+        guard !item.allDay else { return false }
+        let end = item.end ?? item.start.addingTimeInterval(60 * 60)
+        return now >= item.start.addingTimeInterval(-10 * 60) && now < end
+    }
+
+    private var canPlan: Bool { !item.allDay && item.start > now }
+
+    private var guests: String {
+        let names: [String]
+        if let meeting = item.meeting, let attendees = meeting.event?.attendees, !attendees.isEmpty {
+            names = attendees.map(\.name)
+        } else {
+            names = item.googleEvent?.guests.map(\.name) ?? []
+        }
+        guard !names.isEmpty else { return "" }
+        let shown = names.prefix(6).joined(separator: ", ")
+        return names.count > 6 ? L10n.t("hub.calendar.item.guestsMore", shown, Int64(names.count - 6)) : shown
+    }
+
+    private var conferenceURL: URL? {
+        guard let text = item.googleEvent?.conferenceUrl, let url = URL(string: text), url.scheme == "https" else { return nil }
+        return url
+    }
+
+    private var whenText: String {
+        let locale = LocaleManager.nonisolatedEffectiveLocale
+        let day = item.start.formatted(.dateTime.month().day().weekday(.abbreviated).locale(locale))
+        if item.allDay { return day + " · " + L10n.t("hub.calendar.allDay") }
+        var text = day + " " + PickyCalendarItems.timeText(item, range: true, allDay: "")
+        if case .meeting(let meeting) = item.kind, let duration = meeting.durationMs, duration >= 60_000 {
+            text += " · " + L10n.t("hub.calendar.item.recordedMinutes", Int64(duration / 60_000))
+        }
+        return text
+    }
+}

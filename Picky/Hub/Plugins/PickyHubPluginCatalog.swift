@@ -139,7 +139,9 @@ struct PickyHubPluginItem: Identifiable, Equatable {
         guard let bundledStatus else { return !isInstalled && blockingConflicts.isEmpty }
         return bundledStatus == .notInstalled || bundledStatus == .legacySymlink
     }
+    /// Cron is part of Picky: the primary daemon installs it and refuses to remove it.
     var canRemove: Bool {
+        if plugin.kind == .cron { return false }
         guard let bundledStatus else { return isInstalled }
         return bundledStatus == .installed || bundledStatus == .outdated
     }

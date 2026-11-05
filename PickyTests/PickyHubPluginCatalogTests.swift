@@ -254,6 +254,8 @@ struct PickyHubPluginCatalogTests {
         let client = HubPluginFanoutClient()
         let catalog = makeCatalog(plugins: [.cron, .diffReview], client: client, status: .installed(isPinned: false))
         let cron = try #require(catalog.item(id: "cron"))
+        // Cron is part of Picky: installed, it offers setup but never removal, unlike another installed plugin.
+        #expect(catalog.item(id: PickyCuratedPlugin.diffReview.id)?.canRemove == true)
         let other = try #require(catalog.item(id: "diff-review"))
         let success = L10n.t("hub.plugins.feedback.setup", cron.title)
 
@@ -815,7 +817,7 @@ struct PickyHubPluginCatalogTests {
         #expect(item.plugin.kind == .cron, "The jobs and daemon-setup actions belong to the Cron card")
         #expect(item.isInstalled)
         #expect(item.statusLabel == L10n.t("hub.plugins.detail.installed"))
-        #expect(item.canRemove, "The common removal control must remain available")
+        #expect(!item.canRemove, "Cron is part of Picky: the card offers no removal")
     }
 
     private func renderCronCard(_ catalog: PickyHubPluginCatalogViewModel, state: String) throws {

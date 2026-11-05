@@ -94,7 +94,7 @@ struct PickyMeetingProtocolTests {
             origin: .manual
         )
         let segments = [
-            PickyMeetingSegment(startMs: 238_000, endMs: 251_000, speaker: .them, text: "가격표는 언제쯤 받아 볼 수 있을까요?"),
+            PickyMeetingSegment(startMs: 238_000, endMs: 251_000, speaker: .them, voice: 2, text: "가격표는 언제쯤 받아 볼 수 있을까요?"),
             PickyMeetingSegment(startMs: 252_000, endMs: 260_000, speaker: .me, text: "가격표는 제가 오늘 오후까지 메일로 보내드릴게요.", suspect: false),
             PickyMeetingSegment(startMs: 261_000, endMs: 268_000, text: "자막 한 줄", suspect: true),
         ]
@@ -231,7 +231,7 @@ struct PickyMeetingProtocolTests {
         guard case .commandResult(let result) = try decodeEvent("meeting-command-result-lists.event.json") else { Issue.record("not a result"); return }
         #expect(result.meetings?.map(\.id) == ["meeting-recording-1", "meeting-planned-1"])
         #expect(result.segments?.count == 3)
-        #expect(result.segments?[0].speaker == .them && result.segments?[2].speaker == nil && result.segments?[2].suspect == true)
+        #expect(result.segments?[0].speaker == .them && result.segments?[0].voice == 2 && result.segments?[2].speaker == nil && result.segments?[2].suspect == true)
         let hit = try #require(result.hits?.first)
         #expect(hit.meetingId == "meeting-ready-1" && hit.runId == "run-groq-1" && hit.segment.startMs == 238_000)
         #expect(result.actions?.count == 4)

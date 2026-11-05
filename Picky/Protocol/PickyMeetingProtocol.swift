@@ -352,14 +352,18 @@ nonisolated struct PickyMeetingSegment: Codable, Equatable, Sendable {
     let endMs: Int
     /// From which recorded track was louder; absent for an imported single file.
     let speaker: PickyMeetingSpeaker?
+    /// The diarized voice, numbered 1, 2, ... in the order first heard in the run; the same number is the same person. Absent without
+    /// diarization, and for the user's own voice once it is told apart (then `speaker` is `me`).
+    let voice: Int?
     let text: String
     /// Whisper's no-speech probability was high: maybe a hallucination.
     let suspect: Bool?
 
-    init(startMs: Int, endMs: Int, speaker: PickyMeetingSpeaker? = nil, text: String, suspect: Bool? = nil) {
+    init(startMs: Int, endMs: Int, speaker: PickyMeetingSpeaker? = nil, voice: Int? = nil, text: String, suspect: Bool? = nil) {
         self.startMs = startMs
         self.endMs = endMs
         self.speaker = speaker
+        self.voice = voice
         self.text = text
         self.suspect = suspect
     }

@@ -1,4 +1,5 @@
 import type { MeetingActionKind, MeetingSegment } from "../domain/meeting.js";
+import { meetingSegmentSpeakerLabel } from "../domain/meeting.js";
 
 import { formatMeetingTime, meetingLink } from "../domain/meeting-reference.js";
 
@@ -20,12 +21,16 @@ export function titleFromFileName(file: string): string {
 }
 
 /**
- * Segments as the summarizer reads them, oldest first: `[mm:ss] me: text`. A track without a speaker has no label. A text transcript
+ * Segments as the summarizer reads them, oldest first: `[mm:ss] me: text`, or `[mm:ss] speaker-2: text` for a diarized voice. A track
+ * without a speaker has no label. A text transcript
  * that carries no times (every segment at 0) has no timestamps either, so the summarizer cannot quote a time that was never there.
  */
 export function transcriptText(segments: readonly MeetingSegment[]): string {
   const timed = segments.some((segment) => segment.startMs > 0 || segment.endMs > 0);
-  return segments.map((segment) => `${timed ? `[${formatMeetingTime(segment.startMs)}] ` : ""}${segment.speaker ? `${segment.speaker}: ` : ""}${segment.text.trim()}`).join("\n");
+  return segments.map((segment) => {
+    const label = meetingSegmentSpeakerLabel(segment);
+    return `${timed ? `[${formatMeetingTime(segment.startMs)}] ` : ""}${label ? `${label}: ` : ""}${segment.text.trim()}`;
+  }).join("\n");
 }
 
 /**

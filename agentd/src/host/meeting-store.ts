@@ -301,10 +301,12 @@ function runFromRow(row: SqlRow): TranscriptRunRecord {
 
 function segmentFromRow(row: SqlRow): MeetingSegment {
   const speaker = optionalText(row, "speaker");
+  const voice = optionalInteger(row, "voice");
   return {
     startMs: integer(row, "start_ms"),
     endMs: integer(row, "end_ms"),
     ...(speaker === "me" || speaker === "them" ? { speaker } : {}),
+    ...(voice !== undefined ? { voice } : {}),
     text: text(row, "text"),
     ...(integer(row, "suspect") === 1 ? { suspect: true } : {}),
   };
@@ -537,8 +539,8 @@ export class MeetingStore {
   }
 
   insertSegments(runId: string, segments: readonly MeetingSegment[]): void {
-    const insert = this.db.prepare("INSERT INTO transcript_segments (run_id, start_ms, end_ms, speaker, text, suspect) VALUES (?, ?, ?, ?, ?, ?)");
-    for (const segment of segments) insert.run(runId, segment.startMs, segment.endMs, segment.speaker ?? null, segment.text, segment.suspect ? 1 : 0);
+    const insert = this.db.prepare("INSERT INTO transcript_segments (run_id, start_ms, end_ms, speaker, voice, text, suspect) VALUES (?, ?, ?, ?, ?, ?, ?)");
+    for (const segment of segments) insert.run(runId, segment.startMs, segment.endMs, segment.speaker ?? null, segment.voice ?? null, segment.text, segment.suspect ? 1 : 0);
   }
 
   /** Stores `segments` as the whole transcript of the run (the full text index follows the delete and the inserts). */
@@ -572,7 +574,7 @@ export class MeetingStore {
     const trimmed = query.trim();
     if (trimmed === "") return [];
     const useIndex = [...trimmed].length >= 3;
-    const columns = "s.run_id, s.start_ms, s.end_ms, s.speaker, s.text, s.suspect, m.id AS meeting_id, m.title AS meeting_title";
+    const columns = "s.run_id, s.start_ms, s.end_ms, s.speaker, s.voice, s.text, s.suspect, m.id AS meeting_id, m.title AS meeting_title";
     const filter = options.meetingId !== undefined ? " AND m.id = ?" : "";
     const order = "ORDER BY COALESCE(m.started_at, m.created_at) DESC, s.start_ms, s.id LIMIT ?";
     const extra: Array<string | number> = options.meetingId !== undefined ? [options.meetingId, options.limit] : [options.limit];

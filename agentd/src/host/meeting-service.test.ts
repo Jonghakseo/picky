@@ -506,6 +506,22 @@ describe("NoPhoneCapture", () => {
 });
 
 describe("the summary", () => {
+  it("keeps diarized voices through the store, the summary, and search", async () => {
+    service.attachWorker(worker);
+    const meeting = await importFile({ title: "대면 회의" });
+    await submitTranscript(meeting.id, [
+      { startMs: 1_000, endMs: 5_000, speaker: "me", voice: 1, text: "다음 주까지 가격표를 보내드릴게요" },
+      { startMs: 6_000, endMs: 9_000, speaker: "me", voice: 2, text: "네, 그럼 계약서는 제가 정리할게요" },
+      { startMs: 10_000, endMs: 12_000, speaker: "me", text: "좋아요" },
+    ]);
+    await untilStatus(meeting.id, "summarizing");
+    expect(summarizer.requests[0]!.transcript).toBe(
+      "[00:01] speaker-1: 다음 주까지 가격표를 보내드릴게요\n[00:06] speaker-2: 네, 그럼 계약서는 제가 정리할게요\n[00:10] me: 좋아요",
+    );
+    const hits = (await call("searchMeetings", { query: "계약서는" })).hits!;
+    expect(hits[0]!.segment).toMatchObject({ speaker: "me", voice: 2 });
+  });
+
   it("is asked for once the transcript is in, and lands as notes and numbered actions", async () => {
     service.attachWorker(worker);
     const meeting = await importFile({ title: "주간 회의" });

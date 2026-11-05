@@ -264,6 +264,13 @@ describe("meeting commands end to end (argv to Host frame and output)", () => {
     expect(run.out).toBe("[04:12] them: Can you send the quote?\n[04:20] me: Yes.\n");
   });
 
+  it("names a diarized voice by its number", async () => {
+    const run = await runCli(["meeting-transcript", "latest"], {
+      segments: [{ startMs: 252_000, endMs: 255_000, speaker: "them", voice: 2, text: "Can you send the quote?" }],
+    });
+    expect(run.out).toBe("[04:12] speaker-2: Can you send the quote?\n");
+  });
+
   it("says when the same recording was imported before", async () => {
     const run = await runCli(["meeting-import", "/tmp/a.m4a"], { meeting: { ...summary, audio: [], folder: "/f", actions: [], runs: [] }, duplicate: true });
     expect(run.frames[0]).toEqual({ type: "importMeeting", path: "/tmp/a.m4a" });

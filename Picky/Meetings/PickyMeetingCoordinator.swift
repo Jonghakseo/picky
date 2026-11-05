@@ -70,7 +70,7 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
         PickyMeetingCoordinator(
             store: store,
             capture: PickyMeetingCapture(),
-            transcriber: PickyMeetingAudioTranscriber.live(),
+            transcriber: PickyMeetingDiarizingTranscriber(transcriber: PickyMeetingAudioTranscriber.live(), diarizer: PickyMeetingSpeakerKitDiarizer.live()),
             groqProgress: PickyGroqProgressStore(directory: PickyGroqProgressStore.defaultDirectory()),
             log: log
         )
@@ -364,6 +364,7 @@ final class PickyMeetingCoordinator: ObservableObject, PickyMeetingWorkerHandlin
         PickyMeetingSegment(
             startMs: segment.startMs, endMs: segment.endMs,
             speaker: segment.speaker.flatMap { PickyMeetingSpeaker(rawValue: $0.rawValue) },
+            voice: segment.voice,
             text: segment.text, suspect: segment.suspect ? true : nil
         )
     }

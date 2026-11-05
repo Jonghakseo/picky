@@ -53,7 +53,8 @@ nonisolated enum PickyMeetingAppleTranscriber {
                 segments.append(PickyMeetingTranscribedSegment(
                     startMs: max(0, Int((start * 1_000).rounded())),
                     endMs: max(0, Int((end * 1_000).rounded())),
-                    text: text
+                    text: text,
+                    words: timedWords(result.text, trimmedTo: text)
                 ))
             }
             return segments
@@ -74,6 +75,35 @@ nonisolated enum PickyMeetingAppleTranscriber {
             collector.cancel()
             throw PickyMeetingTranscriptionError.failed("On-device transcription failed: \(error.localizedDescription)")
         }
+    }
+
+    /// The result's runs that carry a time, as words. A run without one (punctuation) joins the word before it, so the words still
+    /// join to the whole text. Empty when they would not join to `trimmed` (then the line is diarized as a whole).
+    @available(macOS 26.0, *)
+    private static func timedWords(_ text: AttributedString, trimmedTo trimmed: String) -> [PickyMeetingTimedWord] {
+        var words: [PickyMeetingTimedWord] = []
+        var pending = ""
+        for run in text.runs {
+            let piece = String(text[run.range].characters)
+            if let range = run.audioTimeRange, range.start.isNumeric, range.end.isNumeric {
+                words.append(PickyMeetingTimedWord(
+                    startMs: max(0, Int((range.start.seconds * 1_000).rounded())),
+                    endMs: max(0, Int((range.end.seconds * 1_000).rounded())),
+                    text: pending + piece
+                ))
+                pending = ""
+            } else if words.isEmpty {
+                pending += piece
+            } else {
+                words[words.count - 1].text += piece
+            }
+        }
+        guard !words.isEmpty else { return [] }
+        words[words.count - 1].text += pending
+        // The line's text is trimmed; trim the words' ends the same way.
+        words[0].text = String(words[0].text.drop(while: \.isWhitespace))
+        while let last = words.last?.text, last.last?.isWhitespace == true { words[words.count - 1].text = String(last.dropLast()) }
+        return words.map(\.text).joined() == trimmed ? words : []
     }
 
     // MARK: Before macOS 26

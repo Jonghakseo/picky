@@ -50,7 +50,7 @@ export const MEETING_SUMMARY_SYSTEM_PROMPT = [
   "",
   "Language: write the summary, the decisions, and the action titles in the language the transcript is spoken in. If the speakers mix languages, use the main one.",
   "",
-  "Transcript format: each line starts with a timestamp in brackets, [mm:ss] (minutes can pass 59), then the speaker: \"me\" is the user, \"them\" is everyone else (the transcriber cannot tell several other people apart). An imported recording has no speaker. A transcript imported as text can lack the timestamps (then there is no time to quote) and can lead a line with the speaker's name instead (\"Maya: ...\"). Lines can contain recognition mistakes.",
+  "Transcript format: each line starts with a timestamp in brackets, [mm:ss] (minutes can pass 59), then the speaker: \"me\" is the user, \"them\" is everyone else when the other people could not be told apart, and \"speaker-1\", \"speaker-2\", ... are voices an on-device diarizer told apart (the same number is the same person throughout; the numbers are not names, and the diarizer can merge two similar voices or split one). When a speaker-N says or is called by a name, you may use that name. An imported recording can have no speaker. A transcript imported as text can lack the timestamps (then there is no time to quote) and can lead a line with the speaker's name instead (\"Maya: ...\"). Lines can contain recognition mistakes.",
   "",
   "Summary: a few sentences or a short list. What the meeting was about, the main points, where it ended up. Do not retell the meeting in order.",
   "",

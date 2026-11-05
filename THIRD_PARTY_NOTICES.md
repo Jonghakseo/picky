@@ -12,6 +12,9 @@ Versions and licenses were taken from the pinned inputs: `agentd/package.json`, 
 | --- | --- | --- | --- | --- |
 | [Sparkle](https://github.com/sparkle-project/Sparkle) (embedded as `Sparkle.framework`) | 2.10.1 | MIT, plus the external licenses Sparkle lists (bsdiff, sais-lite, ed25519, SUSignatureVerifier) | Andy Matuschak, Elgato Systems GmbH, Kornel Lesiński, Mayur Pawashe, C.W. Betts, Petroules Corporation, Big Nerd Ranch, and the authors named in the file | `licenses/sparkle-LICENSE.txt` |
 | [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) (statically linked, plus `SwiftTerm_SwiftTerm.bundle`) | 1.18.0 | MIT | Miguel de Icaza; xterm.js authors; SourceLair Private Company; Christopher Jeffrey | `licenses/swiftterm-LICENSE.txt` |
+| [argmax-oss-swift](https://github.com/argmaxinc/argmax-oss-swift) (`SpeakerKit` with the `ArgmaxCore` and `WhisperKit` modules it needs, statically linked) | 1.1.1 | MIT | argmax, inc. | `licenses/argmax-oss-swift-LICENSE.txt` |
+
+Meeting speaker diarization downloads the [SpeakerKit Core ML models](https://huggingface.co/argmaxinc/speakerkit-coreml) (commit `556fc52a13327837688f02289457cded017802e9`) from Hugging Face the first time it runs and keeps them under `~/Library/Application Support/Picky/Models/SpeakerKit`; they are not inside the app. They are Argmax's Core ML conversion of [pyannote/speaker-diarization-community-1](https://huggingface.co/pyannote/speaker-diarization-community-1) by pyannoteAI, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 Syntax highlighting in the review window (local package `Packages/PickySyntax`, statically linked; each grammar also ships a `TreeSitter*.bundle` of query files):
 
@@ -52,7 +55,7 @@ Mermaid diagrams in conversation bubbles and the report viewer (bundled as `Cont
 | --- | --- | --- | --- | --- |
 | [grok-mermaid](https://github.com/xl0/grok-mermaid) | 0.2.3 | Apache-2.0 | SpaceXAI; Alexey Zaytsev | `licenses/grok-mermaid-LICENSE.txt` |
 
-`swift-argument-parser` 1.7.1 (Apache-2.0) appears in `Package.resolved` only because SwiftTerm's `Termcast` executable uses it. Picky links neither that executable nor the library, so it is not distributed.
+`swift-argument-parser` 1.7.1 (Apache-2.0) appears in `Package.resolved` only because SwiftTerm's `Termcast` executable and argmax-oss-swift's `argmax-cli` use it. Picky links neither executable nor the library, so it is not distributed.
 
 ## 2. Bundled font
 

@@ -17,6 +17,7 @@ import type {
   MeetingSettings,
   MeetingSummary,
 } from "../domain/meeting.js";
+import { meetingSegmentSpeakerLabel } from "../domain/meeting.js";
 
 /** `picky meeting-*`: the input mistakes the CLI reports with exit code 64 before anything is sent. */
 export class MeetingCliInputError extends Error {}
@@ -491,7 +492,8 @@ export function formatMeetingDetail(meeting: MeetingDetail): string {
 }
 
 export function describeSegment(segment: MeetingSegment): string {
-  const speaker = segment.speaker ? `${segment.speaker}: ` : "";
+  const label = meetingSegmentSpeakerLabel(segment);
+  const speaker = label ? `${label}: ` : "";
   return `[${formatRecordingOffset(segment.startMs)}] ${speaker}${segment.text}${segment.suspect ? " (?)" : ""}`;
 }
 
@@ -623,7 +625,7 @@ Examples:
 
   program
     .command("meeting-transcript <meeting>")
-    .description("Print the transcript the meeting shows, as `[mm:ss] me|them: text` lines. `me` is the microphone, `them` the other side. A text transcript has no `me` or `them`: the speaker's name, if any, leads the text. A picky://meeting/<id>?t=mm:ss link starts at its position.")
+    .description("Print the transcript the meeting shows, as `[mm:ss] me|them|speaker-N: text` lines. `me` is the microphone, `them` the other side, and `speaker-N` a voice the on-device diarizer told apart (the same N is the same person in that transcript). A text transcript has no `me` or `them`: the speaker's name, if any, leads the text. A picky://meeting/<id>?t=mm:ss link starts at its position.")
     .option("--from <mm:ss>", "Start at this position in the recording, such as 04:00")
     .option("--to <mm:ss>", "Stop at this position, such as 06:00")
     .option("--run <runId>", "Read another transcript run (see meeting-show)")

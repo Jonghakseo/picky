@@ -396,6 +396,50 @@
       ]
     },
     {
+      "id": "argmax-speakerkit",
+      "name": "Argmax SpeakerKit (meeting speaker diarization)",
+      "kind": "package",
+      "owner": "third-party",
+      "surface": "app",
+      "upstreams": [
+        {
+          "repo": "argmaxinc/argmax-oss-swift"
+        }
+      ],
+      "version": "1.1.1",
+      "pins": [
+        {
+          "path": "Picky.xcodeproj/project.pbxproj",
+          "contains": "version = 1.1.1;"
+        },
+        {
+          "path": "Picky/Meetings/Transcription/PickyMeetingDiarization.swift",
+          "contains": "556fc52a13327837688f02289457cded017802e9"
+        }
+      ],
+      "packages": [
+        "swiftpm:argmax-oss-swift"
+      ],
+      "usedFor": "Tells the voices of a recorded meeting apart on the Mac (pyannote community-1 in Core ML, clustering threshold 0.4) after the final transcript. The models (about 11 MB) download from Hugging Face at a pinned commit on first use.",
+      "usedIn": [
+        "Picky/Meetings/Transcription/PickyMeetingDiarization.swift",
+        "Picky/Meetings/Transcription/PickyMeetingVoiceAttribution.swift"
+      ],
+      "watchFor": [
+        "The Hugging Face repo argmaxinc/speakerkit-coreml: moved, gated, or relicensed models.",
+        "Changes to PyannoteConfig, PyannoteDiarizationOptions, or the model layout on Hugging Face (bump the pinned model commit with the package).",
+        "A new pyannote model generation or a change to the default clustering threshold.",
+        "Model downloads that stop honoring the local cache when offline."
+      ],
+      "security": {
+        "level": "normal",
+        "why": "Downloads Core ML models from Hugging Face and runs them on meeting audio, which stays on the Mac."
+      },
+      "detectedBy": [
+        "renovate"
+      ]
+    },
+    {
       "id": "swiftterm",
       "name": "SwiftTerm (terminal emulator)",
       "kind": "package",

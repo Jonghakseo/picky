@@ -408,6 +408,14 @@ const MIGRATIONS: readonly Migration[] = [
     `,
     then: memoRowsToDocument,
   },
+  {
+    // On-device speaker diarization (2026-11-05): a transcript line can carry the number of the voice speaking, besides the track's
+    // me/them. Older runs have none.
+    version: 16,
+    sql: `
+      ALTER TABLE transcript_segments ADD COLUMN voice INTEGER CHECK (voice BETWEEN 1 AND 99);
+    `,
+  },
 ];
 
 export class PickyDatabase {

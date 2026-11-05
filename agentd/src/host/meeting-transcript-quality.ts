@@ -57,7 +57,7 @@ export function collapseLoop(text: string): string | undefined {
 function markShortRepeats(segments: MeetingSegment[], normalized: readonly string[]): void {
   for (let start = 0; start < segments.length;) {
     let end = start + 1;
-    while (end < segments.length && normalized[end] === normalized[start] && segments[end]!.speaker === segments[start]!.speaker) end += 1;
+    while (end < segments.length && normalized[end] === normalized[start] && segments[end]!.speaker === segments[start]!.speaker && segments[end]!.voice === segments[start]!.voice) end += 1;
     const length = [...normalized[start]!].length;
     if (end - start >= SHORT_REPEAT_RUN && length > 0 && length <= SHORT_REPEAT_MAX_CHARS) {
       for (let index = start + 1; index < end; index += 1) segments[index]!.suspect = true;

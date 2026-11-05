@@ -52019,13 +52019,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When a long conversation is compacted, Picky cleans up the related memories after 30 minutes without use. A project conversation covers that project's memories and your shared memories; the main conversation covers shared memories. Secrets and exact duplicates are cleaned up right away; other changes wait for your review."
+            "value": "When a long conversation is compacted, or 6 hours after you archive a Pickle, Picky cleans up the related memories after 30 minutes without use. A project conversation covers that project's memories and your shared memories; the main conversation covers shared memories. Secrets and exact duplicates are cleaned up right away; other changes wait for your review."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "대화가 길어져 압축되면, Picky를 30분 이상 쓰지 않을 때 그 대화와 관련된 메모리를 다시 정리해요. 프로젝트 대화는 그 프로젝트 메모리와 공통 메모리를, 메인 대화는 공통 메모리를 봐요. 비밀값 가리기와 완전히 같은 메모리 합치기는 바로 적용하고, 나머지는 검토할 제안으로 남겨요."
+            "value": "대화가 길어져 압축되거나 보관한 피클이 6시간 지나면, Picky를 30분 이상 쓰지 않을 때 그 대화와 관련된 메모리를 다시 정리해요. 프로젝트 대화는 그 프로젝트 메모리와 공통 메모리를, 메인 대화는 공통 메모리를 봐요. 비밀값 가리기와 완전히 같은 메모리 합치기는 바로 적용하고, 나머지는 검토할 제안으로 남겨요."
           }
         }
       }
@@ -52191,13 +52191,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cleanup sends compaction summaries and memories to the memory cleanup model, which uses model quota. Change the model in the Models card in Settings. Secrets are masked before sending."
+            "value": "Cleanup sends conversation summaries and memories to the memory cleanup model, which uses model quota. Change the model in the Models card in Settings. Secrets are masked before sending."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "정리할 때 대화 압축 요약과 메모리를 메모리 정리 모델에 보내고, 그만큼 모델 사용량이 생겨요. 모델은 설정의 모델 카드에서 바꿀 수 있고, 보내기 전에 비밀값은 가려요."
+            "value": "정리할 때 대화 요약과 메모리를 메모리 정리 모델에 보내고, 그만큼 모델 사용량이 생겨요. 모델은 설정의 모델 카드에서 바꿀 수 있고, 보내기 전에 비밀값은 가려요."
           }
         }
       }
@@ -52842,13 +52842,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Cleaning up · Using %lld compaction"
+                  "value": "Cleaning up · Using %lld conversation"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Cleaning up · Using %lld compactions"
+                  "value": "Cleaning up · Using %lld conversations"
                 }
               }
             }
@@ -52857,7 +52857,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "정리하고 있어요 · 대화 압축 %lld개 반영 중"
+            "value": "정리하고 있어요 · 대화 %lld개 반영 중"
           }
         }
       }

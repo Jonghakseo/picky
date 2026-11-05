@@ -67,4 +67,28 @@ struct PickyHUDDockExpansionTests {
         state.advance(now: 3.3)
         #expect(!state.isExpanded)
     }
+
+    /// The meeting card is anchored to the dock's visible edge. Reaching for it from an expanded dock must not
+    /// collapse the dock (the card would jump under the pointer), and resting on it must not open a resting dock
+    /// (that would push the card away).
+    @Test func meetingCardHoverKeepsAnExpandedDockButNeverOpensOne() {
+        var state = PickyHUDDockExpansionState()
+        state.update(pointerInside: true, heldOpen: false, now: 0)
+        state.advance(now: 0.2)
+        #expect(state.isExpanded)
+        // Leaving the dock across the gap starts the collapse; reaching the card cancels it.
+        state.update(pointerInside: false, heldOpen: false, now: 1)
+        state.update(pointerInside: false, heldOpen: false, keepsExpanded: true, now: 1.1)
+        state.advance(now: 5)
+        #expect(state.isExpanded)
+        // Leaving the card too collapses the dock as before.
+        state.update(pointerInside: false, heldOpen: false, now: 5)
+        state.advance(now: 5.3)
+        #expect(!state.isExpanded)
+        // A resting dock stays resting while the pointer sits on the card.
+        state.update(pointerInside: false, heldOpen: false, keepsExpanded: true, now: 6)
+        state.advance(now: 10)
+        #expect(!state.isExpanded)
+        #expect(state.deadline == nil)
+    }
 }

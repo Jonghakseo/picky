@@ -641,7 +641,7 @@ final class PickyHUDOverlayManager {
         let dockMailState = dockMailState
         let dockMeetingState = noticePanels.dockMeetingState
         let scaledHudRoot = PickyAppFontScaleRoot(store: fontScaleStore) {
-            PickyHUDDockNoticeEnvironment(alarm: dockAlarmState, mail: dockMailState, meeting: dockMeetingState) { hudRoot }
+            PickyHUDDockNoticeEnvironment(alarm: dockAlarmState, mail: dockMailState, meeting: dockMeetingState, displayID: displayID) { hudRoot }
         }
         let hostingView = NSHostingView(rootView: LocalizedHostingRoot { scaledHudRoot })
         hostingView.frame = NSRect(x: 0, y: 0, width: initialPanelWidth, height: collapsedHeight)

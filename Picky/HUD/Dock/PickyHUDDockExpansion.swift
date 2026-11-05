@@ -9,7 +9,11 @@ struct PickyHUDDockExpansionState {
     private(set) var deadline: TimeInterval?
     private var pendingExpansion = false
 
-    mutating func update(pointerInside: Bool, heldOpen: Bool, now: TimeInterval) {
+    /// `keepsExpanded` is the pointer over something that belongs to the dock without being in it (the meeting card
+    /// beside it). It keeps an expanded dock expanded and cancels a pending collapse, but never opens a resting one:
+    /// the card is anchored to the dock's visible edge, so opening the dock from the card would push the card away.
+    mutating func update(pointerInside: Bool, heldOpen: Bool, keepsExpanded: Bool = false, now: TimeInterval) {
+        let pointerInside = pointerInside || (keepsExpanded && isExpanded)
         if heldOpen {
             isExpanded = true
             deadline = nil
@@ -67,6 +71,35 @@ enum PickyHUDDockPreviewTargetPolicy {
     }
 }
 
+/// What re-evaluates the rail's expansion besides its own hover: the holds, the open Pickle, the hovered target, the
+/// dock side, a ringing alarm, and the pointer over the meeting card on this display.
+struct PickyHUDDockExpansionTriggers: ViewModifier {
+    let holdsExpansion: Bool
+    let activeSessionID: String?
+    let dockSide: PickyHUDDockSide
+    let alarm: PickyAlarm?
+    let expansion: PickyHUDDockExpansionController
+    let update: () -> Void
+    @Environment(\.pickyDockMeetingCardHovered) private var isMeetingCardHovered
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: holdsExpansion) { _, _ in update() }
+            .onChange(of: activeSessionID) { _, _ in update() }
+            .onChange(of: expansion.previewTarget) { _, _ in update() }
+            .onChange(of: dockSide) { _, _ in update() }
+            .onChange(of: alarm) { _, _ in update() }
+            .onChange(of: isMeetingCardHovered) { _, hovered in
+                expansion.isMeetingCardHovered = hovered
+                update()
+            }
+            .onAppear {
+                expansion.isMeetingCardHovered = isMeetingCardHovered
+                update()
+            }
+    }
+}
+
 /// Centers a list entry, without animation under Reduce Motion.
 enum PickyHUDDockScrollReveal {
     @MainActor
@@ -87,6 +120,8 @@ enum PickyHUDDockScrollReveal {
 final class PickyHUDDockExpansionController: ObservableObject {
     @Published private(set) var isExpanded = false
     @Published private(set) var previewTarget: PickyHUDDockPreviewTarget?
+    /// The pointer is over the meeting card beside this rail. Set by `PickyHUDDockExpansionTriggers`.
+    var isMeetingCardHovered = false
 
     func preview(_ target: PickyHUDDockPreviewTarget) {
         if previewTarget != target { previewTarget = target }
@@ -95,10 +130,10 @@ final class PickyHUDDockExpansionController: ObservableObject {
     private var pending: Task<Void, Never>?
     private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
-    func update(pointerInside: Bool, heldOpen: Bool) {
+    func update(pointerInside: Bool, heldOpen: Bool, keepsExpanded: Bool = false) {
         pending?.cancel()
         pending = nil
-        state.update(pointerInside: pointerInside, heldOpen: heldOpen, now: now)
+        state.update(pointerInside: pointerInside, heldOpen: heldOpen, keepsExpanded: keepsExpanded, now: now)
         publish()
         guard let deadline = state.deadline else { return }
         let duration = Duration.seconds(max(0, deadline - now))

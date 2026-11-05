@@ -214,12 +214,9 @@ struct PickyHUDDockRailView: View {
                alignment: dockSide == .left ? .leading : dockSide == .right ? .trailing : dockSide == .top ? .top : .bottom)
         .coordinateSpace(name: PickyHUDDockRailCoordinateSpace)
         .overlay { draggedFloatingRowOverlay }
-        .onChange(of: holdsExpansion) { _, _ in updateExpansion() }
-        .onChange(of: activeSessionID) { _, _ in updateExpansion() }
-        .onChange(of: expansion.previewTarget) { _, _ in updateExpansion() }
-        .onChange(of: dockSide) { _, _ in updateExpansion() }
-        .onChange(of: dockAlarm?.alarm) { _, _ in updateExpansion() }
-        .onAppear { updateExpansion() }
+        .modifier(PickyHUDDockExpansionTriggers(
+            holdsExpansion: holdsExpansion, activeSessionID: activeSessionID, dockSide: dockSide, alarm: dockAlarm?.alarm,
+            expansion: expansion, update: updateExpansion))
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in
             if isDockHovered { isMenuTracking = true }
         }
@@ -354,7 +351,8 @@ struct PickyHUDDockRailView: View {
 
     private func updateExpansion() {
         let hasPreview = orientation == .vertical || expansion.previewTarget != nil || activeSessionID != nil || dockAlarm != nil || dockMail != nil
-        expansion.update(pointerInside: isDockHovered && hasPreview, heldOpen: holdsExpansion && hasPreview)
+        expansion.update(pointerInside: isDockHovered && hasPreview, heldOpen: holdsExpansion && hasPreview,
+                         keepsExpanded: expansion.isMeetingCardHovered && hasPreview)
     }
 
     private var railCrossSize: CGFloat {

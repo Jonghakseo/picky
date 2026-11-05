@@ -307,8 +307,11 @@ final class PickyMeetingHUDController {
         refresh()
     }
 
+    /// The dock row's open button. The card belongs to the display it was opened on, so the row on another display's dock
+    /// brings it there instead of closing it.
     private func toggleCard(_ meetingID: String) {
-        if openCardMeetingID == meetingID { closeCard() } else { openCard(meetingID) }
+        guard openCardMeetingID == meetingID else { return openCard(meetingID) }
+        if !cardPanel.moveToOpeningDisplay() { closeCard() }
     }
 
     private func closeCard() {

@@ -9,6 +9,10 @@
 //  announcement. A Google sign-in asks this app to open the browser through
 //  `connectorAuthUrlRequested`; Notion's sign-in opens it from the daemon.
 //
+//  The cards start from the last list this Mac saw and the page refreshes it
+//  in the background, so opening the page shows no loading row once any list
+//  has been received.
+//
 
 import AppKit
 import Combine
@@ -29,7 +33,10 @@ final class PickyHubConnectorsViewModel: ObservableObject {
 
     private let client: any PickyAgentClient
     private let openURL: (URL) -> Void
+    private let cache: PickyHubConnectorStatusCache
     private var refreshGeneration = 0
+    /// Whether this page has asked the daemon yet. A cached list counts as loaded but not as revalidated.
+    private var hasRevalidated = false
     private var eventTask: Task<Void, Never>?
 
     init(
@@ -37,10 +44,16 @@ final class PickyHubConnectorsViewModel: ObservableObject {
         openURL: @escaping (URL) -> Void = { url in
             guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
             NSWorkspace.shared.open(url)
-        }
+        },
+        cache: PickyHubConnectorStatusCache = .userDefaults
     ) {
         self.client = client
         self.openURL = openURL
+        self.cache = cache
+        if let cached = cache.load(), !cached.isEmpty {
+            connectors = Self.ordered(cached)
+            hasLoaded = true
+        }
         let stream = client.events
         eventTask = Task { [weak self] in
             for await event in stream {
@@ -82,8 +95,14 @@ final class PickyHubConnectorsViewModel: ObservableObject {
     /// Before the first load the page's own `.task` loads the list. A later
     /// refresh supersedes an earlier one, so overlapping changes publish once.
     private func connectorsChanged() {
-        guard hasLoaded else { return }
+        guard hasRevalidated else { return }
         Task { await refresh() }
+    }
+
+    /// Called when the page appears: asks the daemon once per page open, keeping the cached cards on screen meanwhile.
+    func revalidateIfNeeded() async {
+        guard !hasRevalidated else { return }
+        await refresh()
     }
 
     /// Only the browser sign-in this app started may open a page, and only over https.
@@ -96,6 +115,7 @@ final class PickyHubConnectorsViewModel: ObservableObject {
 
     func refresh() async {
         refreshGeneration += 1
+        hasRevalidated = true
         let generation = refreshGeneration
         isLoading = true
         loadError = nil
@@ -106,7 +126,8 @@ final class PickyHubConnectorsViewModel: ObservableObject {
         hasLoaded = true
         switch result {
         case .success(let listing):
-            connectors = PickyConnectorID.allCases.compactMap { id in listing.first { $0.id == id } }
+            connectors = Self.ordered(listing)
+            cache.save(connectors)
         case .failure(let failure):
             loadError = Self.message(for: failure)
         }
@@ -155,6 +176,10 @@ final class PickyHubConnectorsViewModel: ObservableObject {
             if let current = connectors.firstIndex(where: { $0.id == .google }) { connectors[current].confirmGmail = previous }
             errors[.google] = L10n.t("hub.connectors.error.confirmGmail", Self.message(for: failure)).trimmingCharacters(in: .whitespaces)
         }
+    }
+
+    private static func ordered(_ statuses: [PickyConnectorStatus]) -> [PickyConnectorStatus] {
+        PickyConnectorID.allCases.compactMap { id in statuses.first { $0.id == id } }
     }
 
     /// Notion's tools are the tools of its MCP server, which Pi lists by the server's URL.

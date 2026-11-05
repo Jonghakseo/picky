@@ -71,7 +71,7 @@ struct PickyHubConnectorsSection: View {
                 .padding(.top, PickyHubTheme.Spacing.related)
         }
         .task {
-            if !model.hasLoaded { await model.refresh() }
+            await model.revalidateIfNeeded()
         }
     }
 

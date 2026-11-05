@@ -242,6 +242,33 @@ struct PickyHubConnectorsTests {
         #expect(model.connectedCount == 1)
     }
 
+    @Test func reopeningThePageShowsTheLastListAtOnceAndThenTheDaemonsAnswer() async throws {
+        let suite = "PickyHubConnectorsTests.cache.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let client = ConnectorFakeClient(statuses: [
+            Self.status(.notion, .connected, toolCount: 3),
+            Self.status(.google, .connected, account: "me@example.com", granted: ["calendar"]),
+        ])
+        let first = PickyHubConnectorsViewModel(client: client, openURL: { _ in }, cache: .userDefaults(defaults))
+        #expect(!first.hasLoaded)
+        await first.revalidateIfNeeded()
+
+        // The next page open draws the saved cards before asking the daemon.
+        client.statuses = [Self.status(.notion, .disconnected), Self.status(.google, .needsReauth, account: "me@example.com")]
+        let sentBefore = client.sent.count
+        let reopened = PickyHubConnectorsViewModel(client: client, openURL: { _ in }, cache: .userDefaults(defaults))
+        #expect(reopened.hasLoaded)
+        #expect(reopened.status(of: .google).account == "me@example.com")
+        #expect(reopened.status(of: .notion).state == .connected)
+        #expect(client.sent.count == sentBefore)
+
+        await reopened.revalidateIfNeeded()
+        #expect(reopened.status(of: .notion).state == .disconnected)
+        #expect(reopened.status(of: .google).state == .needsReauth)
+        #expect(PickyHubConnectorsViewModel(client: client, openURL: { _ in }, cache: .userDefaults(defaults)).status(of: .notion).state == .disconnected)
+    }
+
     @Test func aFailedOperationShowsItsMessageInsteadOfTheStateNotice() {
         let card = PickyConnectorCardPresentation.make(Self.status(.notion, .needsReauth), isConnecting: false, feedbackError: "boom")
 

@@ -563,7 +563,7 @@ struct PickyHubCronCalendarView: View {
         }
     }
 
-    /// Meetings and events only, two to a day; jobs appear only where something failed.
+    /// Meetings and events only, three to a day in a size smaller type; jobs appear only where something failed.
     private func monthCell(_ day: Date, items: [PickyCalendarItem]) -> some View {
         let isToday = calendar.isDate(day, inSameDayAs: now)
         let inMonth = calendar.isDate(day, equalTo: anchor, toGranularity: .month)
@@ -605,16 +605,17 @@ struct PickyHubCronCalendarView: View {
                     .accessibilityLabel(L10n.t("hub.calendar.lane.failures", Int64(failures)))
                 }
             }
-            ForEach(items.prefix(2)) { item in PickyHubCalendarItemLine(item: item) { openItem(item) } }
-            if items.count > 2 {
-                Button(L10n.t("hub.calendar.moreCount", Int64(items.count - 2))) { openDay(day) }
+            ForEach(items.prefix(3)) { item in PickyHubCalendarItemLine(item: item, compact: true) { openItem(item) } }
+            if items.count > 3 {
+                Button(L10n.t("hub.calendar.moreCount", Int64(items.count - 3))) { openDay(day) }
                     .buttonStyle(.borderless)
-                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
-                    .padding(.leading, DS.Spacing.space1)
+                    .pickyFont(size: PickyHubTheme.Typography.caption - 1.5, weight: .medium)
+                    .padding(.leading, 2)
             }
             Spacer(minLength: 0)
         }
-        .padding(DS.Spacing.space1)
+        .padding(.horizontal, 3)
+        .padding(.vertical, DS.Spacing.space1)
         .frame(maxWidth: .infinity, minHeight: monthRowHeight, maxHeight: monthRowHeight, alignment: .topLeading)
         .background(failures > 0 ? PickyHubTheme.Colors.dangerTint.opacity(0.6)
                     : (isToday ? PickyHubTheme.Colors.actionTint : (inMonth ? PickyHubTheme.Colors.canvas : PickyHubTheme.Colors.surface)))

@@ -1242,6 +1242,7 @@ struct PickyHUDDockEmptyGroupPlaceholder: View {
         return ZStack {
             Circle()
                 .strokeBorder(rowTint, style: StrokeStyle(lineWidth: lineWidth, dash: isSolid ? [] : [dash, dash]))
+                .allowsHitTesting(false)
             // Drawn rather than an SF Symbol, whose baseline and side bearings
             // sit it a fraction of a point off the ring's center.
             PickyHUDDockPlusMark()
@@ -1300,6 +1301,7 @@ struct PickyHUDDockEmptyGroupPlaceholder: View {
                     isDropTargeted ? DS.Colors.accentText : DS.Colors.borderStrong,
                     style: StrokeStyle(lineWidth: 1, dash: [3, 3])
                 )
+                .allowsHitTesting(false)
                 .padding(chromeInset)
         )
         .contentShape(Rectangle())

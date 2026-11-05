@@ -192,8 +192,8 @@ struct PickyCronCalendarStatusMark: View {
             case .mixed: shape.fill(PickyHubTheme.Colors.caution)
             case .executed: shape.fill(PickyHubTheme.Colors.muted)
             case .scheduled: shape.stroke(PickyHubTheme.Colors.action, lineWidth: 1.5)
-            case .projected: shape.stroke(PickyHubTheme.Colors.muted, style: StrokeStyle(lineWidth: 1, dash: [2, 1.5]))
-            case .blocked: shape.stroke(PickyHubTheme.Colors.danger, style: StrokeStyle(lineWidth: 1.5, dash: [2, 1.5]))
+            case .projected: shape.stroke(PickyHubTheme.Colors.muted, style: StrokeStyle(lineWidth: 1, dash: [2, 1.5])).allowsHitTesting(false)
+            case .blocked: shape.stroke(PickyHubTheme.Colors.danger, style: StrokeStyle(lineWidth: 1.5, dash: [2, 1.5])).allowsHitTesting(false)
             }
         }
         .frame(width: 11 * fontScale, height: 11 * fontScale)

@@ -38,6 +38,7 @@ struct PickyDeviceControlWindowIndicatorView: View {
                     if model.isWaiting {
                         // Waiting for the caller's next run: thinner, dashed, no glow; the window is still held.
                         shape.stroke(DS.Colors.overlayCursorBlue.opacity(0.55), style: StrokeStyle(lineWidth: Self.waitingBorderWidth, dash: [7, 5]))
+                            .allowsHitTesting(false)
                     } else {
                         shape.stroke(DS.Colors.overlayCursorBlue, lineWidth: Self.borderWidth)
                             .shadow(color: DS.Colors.overlayCursorBlue.opacity(0.5), radius: 6)

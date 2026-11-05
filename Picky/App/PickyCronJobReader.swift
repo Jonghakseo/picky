@@ -44,6 +44,15 @@ struct PickyCronJobPresentation: Equatable, Identifiable {
     var sessionTarget: PickyCronSessionTarget? = nil
     /// Why an enabled job keeps failing before it can run. `nil` when nothing blocks it.
     var blocker: PickyCronJobBlocker? = nil
+    /// The job checks a command before each run and runs only when it says so, so a scheduled time can pass without a run.
+    var hasGuard = false
+    var createdAt: Date? = nil
+    /// The first `# ` heading of the prompt, read by `readCalendar` when `name` is an identifier (`pr-group-hourly-check`).
+    var promptTitle: String? = nil
+
+    /// What the calendar calls the job: the name the user gave it, the prompt's heading when the name is an identifier,
+    /// or the identifier with its separators read as spaces.
+    var displayName: String { PickyCronJobNaming.displayName(name: name, promptTitle: promptTitle) }
 
     var scheduleText: String? {
         if let schedule, !schedule.isEmpty { return schedule }
@@ -122,6 +131,7 @@ struct PickyCronJobReader {
         let lastGuardError: String?
         let guardErrorStreak: Int?
         let guardErrorSince: String?
+        let createdAt: String?
     }
 
     private let preferences: PickyPiInstallationPreferences?
@@ -193,6 +203,8 @@ struct PickyCronJobReader {
         let activeIDs = Set(store.jobs.map(\.id))
         let jobs = storedJobs.map { stored in
             var job = Self.project(stored)
+            job.hasGuard = stored.guard.map { !$0.isEmpty } ?? false
+            job.createdAt = Self.parseDate(stored.createdAt)
             if activeIDs.contains(stored.id) {
                 job.blocker = Self.blocker(stored, directoryExists: { path in
                     var isDirectory: ObjCBool = false
@@ -268,6 +280,10 @@ struct PickyCronJobReader {
                 executions.append(.init(date: latest, exitCode: job.lastExitCode, promptFile: job.lastRunPromptFile))
             }
             jobs[index].executions = executions.sorted { $0.date < $1.date }
+            if PickyCronJobNaming.isIdentifier(job.name), let promptFile = job.promptFile,
+               case .loaded(let prefix) = PickyCronLocalFile.read(path: promptFile, root: root, limit: 1024, prefixOnly: true) {
+                jobs[index].promptTitle = PickyCronJobNaming.heading(prefix)
+            }
         }
         return .jobs(jobs)
     }
@@ -382,4 +398,29 @@ struct PickyCronJobReader {
         return standard.date(from: value)
     }
 
+}
+
+/// How the calendar names a job. Agents often name jobs with an identifier (`daily-slack-backup-2`) and put the readable title in
+/// the prompt's first heading.
+enum PickyCronJobNaming {
+    /// One word joined by `-`, `_` or `.`: a name written for the scheduler, not for a person.
+    static func isIdentifier(_ name: String) -> Bool {
+        !name.isEmpty && !name.contains(where: \.isWhitespace) && name.contains(where: { "-_".contains($0) })
+    }
+
+    /// The text of the first line that starts with `# `, without a trailing period; `nil` when the prompt opens otherwise.
+    static func heading(_ prompt: String) -> String? {
+        guard let line = prompt.split(whereSeparator: \.isNewline).map({ $0.trimmingCharacters(in: .whitespaces) })
+            .first(where: { !$0.isEmpty }), line.hasPrefix("# ") else { return nil }
+        var title = line.dropFirst(2).trimmingCharacters(in: .whitespaces)
+        while title.hasSuffix(".") { title.removeLast() }
+        title = String(title.prefix(120))
+        return title.isEmpty ? nil : title
+    }
+
+    static func displayName(name: String, promptTitle: String?) -> String {
+        guard isIdentifier(name) else { return name }
+        if let promptTitle { return promptTitle }
+        return name.replacingOccurrences(of: "-", with: " ").replacingOccurrences(of: "_", with: " ")
+    }
 }

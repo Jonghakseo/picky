@@ -43,17 +43,15 @@ struct PickyHubCalendarRenderTests {
         }
     }
 
-    @Test func firstWeekShowsAfternoonJobWithoutManualScrollInBothAppearances() throws {
+    @Test func firstWeekShowsAfternoonMeetingWithoutManualScrollInBothAppearances() throws {
         let day = Calendar.current.startOfDay(for: Date())
         let now = day.addingTimeInterval(10 * 3600)
-        let job = PickyCronJobPresentation(
-            id: "afternoon", name: "Afternoon briefing", status: .active, enabled: true,
-            schedule: nil, runAtText: nil, nextRunAt: day.addingTimeInterval(14.5 * 3600),
-            lastRunAt: nil, completedAt: nil, lastExitCode: nil
-        )
+        let event = PickyCalendarEvent(ref: "google:review", title: "Design review", start: day.addingTimeInterval(14.5 * 3600),
+                                       end: day.addingTimeInterval(15.5 * 3600))
+        let item = PickyCalendarItem(kind: .event(event), start: event.start, end: event.end, allDay: false, title: event.title, googleEvent: event)
         try LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
             for dark in [false, true] {
-                let view = PickyHubCronCalendarView(jobs: [job], now: now, mode: .week)
+                let view = PickyHubCronCalendarView(jobs: [], now: now, mode: .week, items: [item], googleStatus: .listed)
                     .environment(\.locale, Locale(identifier: "en_US"))
                     .preferredColorScheme(dark ? .dark : .light)
                     .padding(20).background(PickyHubTheme.Colors.canvas)
@@ -76,11 +74,11 @@ struct PickyHubCalendarRenderTests {
                     RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01))
                 } while Date() < deadline
                 #expect(moved, "The actual week viewport must leave midnight automatically")
-                // The 14:30 job sits in the 14:00 row. It is on screen only when that row lies
+                // The 14:30 meeting sits in the 14:00 row. It is on screen only when that row lies
                 // entirely inside the viewport the scroll view actually shows.
                 let scroller = try #require(hourScroller(host))
                 #expect(hourRowIsVisible(14, in: scroller),
-                        "Upcoming job must actually be visible: offset \(scroller.contentView.bounds.origin.y), viewport \(scroller.contentView.bounds.height)")
+                        "Upcoming meeting must actually be visible: offset \(scroller.contentView.bounds.origin.y), viewport \(scroller.contentView.bounds.height)")
                 let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
                 host.cacheDisplay(in: host.bounds, to: bitmap)
                 try save(bitmap, name: "calendar-initial-\(dark ? "dark" : "light")")
@@ -103,7 +101,7 @@ struct PickyHubCalendarRenderTests {
         }
     }
 
-    @Test func monthAgendaAndJobViewsListEveryJobAndRecordedRun() throws {
+    @Test func monthMarksFailuresAndTheNarrowAgendaListsEveryRecordedRun() throws {
         let now = try #require(Calendar.current.date(from: DateComponents(year: 2026, month: 9, day: 18, hour: 9)))
         let job = PickyCronJobPresentation(id: "backup", name: "Backup documents", status: .active, enabled: true,
             schedule: nil, runAtText: nil, nextRunAt: now.addingTimeInterval(3600), lastRunAt: nil, completedAt: nil, lastExitCode: nil)
@@ -115,34 +113,26 @@ struct PickyHubCalendarRenderTests {
         ]
         let jobs = [job, history]
         try LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
-            for (width, month, height) in [(900.0, true, 1300.0), (510.0, false, 660.0)] {
+            for (width, month, height) in [(900.0, true, 760.0), (510.0, false, 660.0)] {
                 _ = try rasterize(PickyHubCronCalendarView(jobs: jobs, now: now, mode: month ? .month : .week)
                     .environment(\.locale, Locale(identifier: "en_US")), name: "calendar-\(month ? "month" : "agenda")", width: width, height: height)
             }
-            // Both recorded execution days appear beside the future job in the month cells and the narrow agenda.
+            // The month marks only the day of the failed run; it does not list jobs.
             let month = layout(jobs: jobs, now: now, interval: monthGridInterval(containing: now))
-            let monthNames = month.oneTimeDayGroups.values.flatMap { $0 }.map(\.event.job.name)
-            #expect(monthNames.filter { $0 == "Past backup" }.count == 2, "Month cells: \(monthNames)")
-            #expect(monthNames.filter { $0 == "Backup documents" }.count == 1, "Month cells: \(monthNames)")
+            #expect(month.failuresByDay == [Calendar.current.startOfDay(for: now.addingTimeInterval(-3600)): 1])
+            // The narrow agenda still lists both recorded runs beside the future job.
             let week = layout(jobs: jobs, now: now, interval: try #require(calendar.dateInterval(of: .weekOfYear, for: now)))
             let agendaNames = week.dayGroups.values.flatMap { $0 }.map(\.event.job.name)
             #expect(agendaNames.filter { $0 == "Past backup" }.count == 2, "Agenda: \(agendaNames)")
             #expect(agendaNames.filter { $0 == "Backup documents" }.count == 1, "Agenda: \(agendaNames)")
-            // The default job view lists each job once, with both executions in that job's row.
-            #expect(month.jobRows.map(\.job.name).sorted() == ["Backup documents", "Past backup"])
-            let pastRow = try #require(month.jobRows.first { $0.job.name == "Past backup" })
-            #expect(pastRow.occurrencesByDay.count == 2)
-            // Legend, toolbar and view labels resolve to text instead of leaking catalog keys.
-            let legend = [PickyCronCalendarDayStatus.succeeded, .failed, .mixed, .executed, .scheduled, .projected]
-                .map(PickyCronCalendarPresentation.status)
-            #expect(Set(legend).count == legend.count && legend.allSatisfy { !$0.hasPrefix("hub.calendar.") }, "Legend: \(legend)")
-            for key in ["hub.calendar.estimatedLegend", "hub.calendar.jobs", "hub.calendar.nextRun", "hub.calendar.compactAgenda"] {
+            // Toolbar, lane and view labels resolve to text instead of leaking catalog keys.
+            for key in ["hub.calendar.day", "hub.calendar.lane.delivered", "hub.calendar.lane.checkedOnly", "hub.calendar.compactAgenda"] {
                 #expect(L10n.t(key) != key, "\(key) must be localized")
             }
         }
     }
 
-    @Test func jobMatrixListsPendingOneTimeJobsAboveFinishedOnes() throws {
+    @Test func jobRowsListPendingOneTimeJobsAboveFinishedOnes() throws {
         let now = try #require(Calendar.current.date(from: DateComponents(year: 2026, month: 9, day: 18, hour: 9)))
         func once(_ id: String, _ name: String, hours: Double) -> PickyCronJobPresentation {
             let date = now.addingTimeInterval(hours * 3600)
@@ -165,14 +155,15 @@ struct PickyHubCalendarRenderTests {
                     once("recent", "Recent report", hours: -1), once("soon", "Soon deploy", hours: 1)]
         try LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
             _ = try rasterize(PickyHubCronCalendarView(jobs: jobs, now: now)
-                .environment(\.locale, Locale(identifier: "en_US")), name: "calendar-jobs-order", width: 900, height: 520)
+                .environment(\.locale, Locale(identifier: "en_US")), name: "calendar-jobs-lane", width: 900, height: 900)
             // Repeating jobs first. Then pending one-time jobs by nearest run, then finished ones, latest run first.
             let rows = layout(jobs: jobs, now: now, interval: monthGridInterval(containing: now)).jobRows
             #expect(rows.map(\.id) == ["hourly", "soon", "later", "recent", "old"])
         }
     }
 
-    @Test func loadedHistoryRefocusesTheExistingWeekViewport() throws {
+    /// Google events arrive after the first render; the week must move to them instead of staying at the default hour.
+    @Test func eventsThatArriveLaterRefocusTheExistingWeekViewport() throws {
         let now = try #require(Calendar.current.date(from: DateComponents(year: 2026, month: 9, day: 18, hour: 10)))
         let fixture = CronCalendarHistoryFixture(now: now)
         try LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
@@ -182,27 +173,20 @@ struct PickyHubCalendarRenderTests {
             window.isReleasedWhenClosed = false
             window.contentView = host
             defer { window.contentView = nil; window.close(); host.rootView = AnyView(EmptyView()) }
-            try #require(waitForLayout(host) { self.scrollViews(host).contains { $0.contentView.bounds.origin.y > 700 } })
-            let offset = try #require(scrollViews(host).map { $0.contentView.bounds.origin.y }.max())
-            // Deliver the page's history response through the production input boundary.
-            // AX queries on an unshown SwiftUI host can block and are not a click test.
-            let range = try #require(fixture.requested)
-            let date = Calendar.current.date(byAdding: .day, value: 2, to: range.start)!.addingTimeInterval(7.5 * 3600)
-            // A run that failed this week, so the job stays listed while finished jobs are hidden by default.
-            var job = PickyCronJobPresentation(id: "past", name: "Morning archive", status: .failed, enabled: false,
-                schedule: nil, runAtText: nil, nextRunAt: nil, lastRunAt: nil, completedAt: nil, lastExitCode: 1)
-            job.executions = [.init(date: date, exitCode: 1)]
-            fixture.jobs = [job]
-            fixture.loadedInterval = range
-            #expect(waitForLayout(host) { self.scrollViews(host).contains { $0.contentView.bounds.origin.y < offset - 100 && $0.contentView.bounds.origin.y > 100 } })
-            // The loaded run sits in its own hour row; that row must end up inside the viewport.
+            // With nothing to show yet the week opens at 8:00.
+            try #require(waitForLayout(host) { self.hourScroller(host).map { $0.contentView.bounds.origin.y > 200 } ?? false })
+            let offset = try #require(hourScroller(host)?.contentView.bounds.origin.y)
+            let start = now.addingTimeInterval(7.5 * 3600)
+            let event = PickyCalendarEvent(ref: "google:late", title: "Late review", start: start, end: start.addingTimeInterval(3600))
+            fixture.items = [PickyCalendarItem(kind: .event(event), start: start, end: event.end, allDay: false, title: event.title, googleEvent: event)]
+            #expect(waitForLayout(host) { (self.hourScroller(host)?.contentView.bounds.origin.y ?? 0) > offset + 100 })
             let scroller = try #require(hourScroller(host))
-            let hour = Calendar.current.component(.hour, from: date)
+            let hour = Calendar.current.component(.hour, from: start)
             #expect(hourRowIsVisible(hour, in: scroller),
-                    "Loaded historical execution must be in the viewport: offset \(scroller.contentView.bounds.origin.y), viewport \(scroller.contentView.bounds.height)")
+                    "The arrived event must be in the viewport: offset \(scroller.contentView.bounds.origin.y), viewport \(scroller.contentView.bounds.height)")
             let image = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
             host.cacheDisplay(in: host.bounds, to: image)
-            try save(image, name: "calendar-loaded-history")
+            try save(image, name: "calendar-arrived-events")
         }
     }
 
@@ -252,11 +236,11 @@ struct PickyHubCalendarRenderTests {
             .max { $0.contentView.bounds.origin.y < $1.contentView.bounds.origin.y }
     }
 
-    /// Week rows are at least 72pt tall and one point taller with their divider, so a row
-    /// starts at or after `hour * 72` and ends at or before `(hour + 1) * 74` whatever its events.
+    /// Week rows are exactly one hour tall whatever their events, so a row spans `hour * height` to `(hour + 1) * height`.
     private func hourRowIsVisible(_ hour: Int, in scroller: NSScrollView) -> Bool {
+        let height = PickyHubCalendarWeekGrid.hourHeight(fontScale: 1)
         let top = scroller.contentView.bounds.origin.y
-        return top <= CGFloat(hour) * 72 && top + scroller.contentView.bounds.height >= CGFloat(hour + 1) * 74
+        return top <= CGFloat(hour) * height + 1 && top + scroller.contentView.bounds.height >= CGFloat(hour + 1) * height - 1
     }
 
     private var calendar: Calendar {
@@ -299,21 +283,14 @@ struct PickyHubCalendarRenderTests {
 @MainActor
 private final class CronCalendarHistoryFixture: ObservableObject {
     let now: Date
-    @Published var jobs: [PickyCronJobPresentation]
-    @Published var loadedInterval: DateInterval?
-    var requested: DateInterval?
-    init(now: Date) {
-        self.now = now
-        jobs = [.init(id: "future", name: "Afternoon backup", status: .active, enabled: true,
-            schedule: nil, runAtText: nil, nextRunAt: now.addingTimeInterval(4.5 * 3600), lastRunAt: nil, completedAt: nil, lastExitCode: nil)]
-    }
+    @Published var items: [PickyCalendarItem] = []
+    init(now: Date) { self.now = now }
 }
 
 private struct CronCalendarHistoryFixtureView: View {
     @ObservedObject var fixture: CronCalendarHistoryFixture
     var body: some View {
-        PickyHubCronCalendarView(jobs: fixture.jobs, now: fixture.now, mode: .week, loadedHistoryInterval: fixture.loadedInterval,
-            onVisibleIntervalChange: { fixture.requested = $0 })
+        PickyHubCronCalendarView(jobs: [], now: fixture.now, mode: .week, items: fixture.items, googleStatus: .listed)
             .environment(\.locale, Locale(identifier: "en_US"))
             .preferredColorScheme(.light)
             .padding(20).background(PickyHubTheme.Colors.canvas)

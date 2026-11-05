@@ -79,7 +79,7 @@ enum AdvHub {
         try StageLayers.renderHubWindow("adv-hub-calendar", hub: hub, page: .calendar) {
             PickyHubPageScroll(page: .calendar) {
                 PickyHubPageHeader(title: "hub.nav.calendar", subtitle: "hub.calendar.subtitle")
-                PickyHubCronCalendarView(jobs: cronJobs, now: now, mode: .jobs)
+                PickyHubCronCalendarView(jobs: cronJobs, now: now, mode: .week)
             }
         }
         // The popover a click on a day entry opens (NSPopover itself cannot render offscreen).

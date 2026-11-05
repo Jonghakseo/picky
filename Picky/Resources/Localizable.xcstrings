@@ -674,23 +674,6 @@
         }
       }
     },
-    "hub.calendar.nothingUpcoming": {
-      "comment": "Hub calendar summary line when nothing is coming up.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nothing coming up"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "다가오는 일정이 없어요"
-          }
-        }
-      }
-    },
     "hub.calendar.nothingInPeriod": {
       "comment": "Hub calendar compact list when the period is empty.",
       "localizations": {
@@ -772,57 +755,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "다시 시도"
-          }
-        }
-      }
-    },
-    "hub.calendar.filter.meetings": {
-      "comment": "Hub calendar filter chip: show or hide meetings.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Meetings"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "회의"
-          }
-        }
-      }
-    },
-    "hub.calendar.filter.events": {
-      "comment": "Hub calendar filter chip: show or hide calendar events that are not meetings in Picky.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Events"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "일정"
-          }
-        }
-      }
-    },
-    "hub.calendar.filter.jobs": {
-      "comment": "Hub calendar filter chip: show or hide scheduled jobs.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Scheduled Jobs"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "예약 작업"
           }
         }
       }
@@ -6171,22 +6103,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "실행 막힘 %lld개"
-          }
-        }
-      }
-    },
-    "hub.calendar.attention.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Scheduled jobs that need attention · %lld"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "확인이 필요한 예약 %lld개"
           }
         }
       }
@@ -27924,38 +27840,6 @@
         }
       }
     },
-    "hub.calendar.finished": {
-      "localizations": {
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "실행 예정 없는 작업"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jobs with no upcoming run"
-          }
-        }
-      }
-    },
-    "hub.calendar.history": {
-      "localizations": {
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "실행 기록"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Executed"
-          }
-        }
-      }
-    },
     "hub.calendar.month": {
       "localizations": {
         "en": {
@@ -27968,22 +27852,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "월"
-          }
-        }
-      }
-    },
-    "hub.calendar.more": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Show %lld more"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "+%lld개 더 보기"
           }
         }
       }
@@ -28068,22 +27936,6 @@
         }
       }
     },
-    "hub.calendar.repeating": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recurring"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "반복 예약"
-          }
-        }
-      }
-    },
     "hub.calendar.subtitle": {
       "localizations": {
         "ko": {
@@ -28121,13 +27973,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only some occurrences are shown. Use week view or filters to narrow the range."
+            "value": "Some planned runs are left out because there are too many."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "예약이 많아 일부만 표시해요. 주간 보기나 필터로 범위를 줄여 주세요."
+            "value": "예약 작업이 많아 일부 예정은 빠졌어요."
           }
         }
       }
@@ -28468,22 +28320,6 @@
         }
       }
     },
-    "hub.calendar.estimatedLegend": {
-      "localizations": {
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "점선 · 예상 실행"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dashed · estimated"
-          }
-        }
-      }
-    },
     "hub.calendar.instructions": {
       "localizations": {
         "ko": {
@@ -28617,61 +28453,13 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "실행 기록이 많아 일부만 불러왔어요. 주간 보기로 범위를 줄여 주세요."
+            "value": "실행 기록이 많아 일부만 불러왔어요. 주 보기로 범위를 줄여 주세요."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Only some execution records were read. Switch to week view to narrow the range."
-          }
-        }
-      }
-    },
-    "hub.calendar.filters": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Calendar filters"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "일정 필터"
-          }
-        }
-      }
-    },
-    "hub.calendar.filtersActive": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Some events hidden"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "일부 일정 숨김"
-          }
-        }
-      }
-    },
-    "hub.calendar.showAll": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Show all"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "모두 표시"
           }
         }
       }
@@ -42142,54 +41930,6 @@
         }
       }
     },
-    "hub.calendar.jobs": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "By job"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "작업별"
-          }
-        }
-      }
-    },
-    "hub.calendar.nextRun": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Next run"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "다음 실행"
-          }
-        }
-      }
-    },
-    "hub.calendar.noUpcoming": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No upcoming runs"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "예정된 실행이 없어요"
-          }
-        }
-      }
-    },
     "hub.calendar.periodRuns": {
       "localizations": {
         "en": {
@@ -42206,22 +41946,6 @@
         }
       }
     },
-    "hub.calendar.repeatingCount": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld repeating"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "반복 %lld개"
-          }
-        }
-      }
-    },
     "hub.calendar.runTimes": {
       "localizations": {
         "en": {
@@ -42234,70 +41958,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld회"
-          }
-        }
-      }
-    },
-    "hub.calendar.jobColumn": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Job"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "작업"
-          }
-        }
-      }
-    },
-    "hub.calendar.repeatingSection": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Repeating jobs · %lld"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "반복 작업 %lld개"
-          }
-        }
-      }
-    },
-    "hub.calendar.oneTimeSection": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Run once · %lld"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "한 번 실행 %lld개"
-          }
-        }
-      }
-    },
-    "hub.calendar.cellHint": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Click a mark to see that day’s runs."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "칸을 누르면 그날 실행 기록이 열려요."
           }
         }
       }
@@ -62544,6 +62204,482 @@
           "stringUnit": {
             "state": "translated",
             "value": "폴더를 고르면 그 폴더에서 피클이 시작돼요. 회의 정리와 근거 발언 앞뒤 1분을 함께 넘겨요"
+          }
+        }
+      }
+    },
+    "hub.calendar.day": {
+      "comment": "Calendar view picker: one day.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Day"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일"
+          }
+        }
+      }
+    },
+    "hub.calendar.moreCount": {
+      "comment": "Month cell: how many more meetings and events the day has. Opens the day.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld more"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld개"
+          }
+        }
+      }
+    },
+    "hub.calendar.lane.title": {
+      "comment": "Header of the jobs lane under the week grid: how many jobs ran or will run in the shown days.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scheduled jobs · %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예약 작업 %lld개"
+          }
+        }
+      }
+    },
+    "hub.calendar.lane.failures": {
+      "comment": "Failed runs (and jobs that cannot run) in the shown period or day.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed · %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "실패 %lld"
+          }
+        }
+      }
+    },
+    "hub.calendar.lane.noFailures": {
+      "comment": "Jobs lane header when no run failed in the shown period.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No failures"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "실패 없음"
+          }
+        }
+      }
+    },
+    "hub.calendar.lane.expand": {
+      "comment": "Opens the folded jobs lane.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "펼치기"
+          }
+        }
+      }
+    },
+    "hub.calendar.lane.collapse": {
+      "comment": "Folds the jobs lane into one line.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "접기"
+          }
+        }
+      }
+    },
+    "hub.calendar.lane.delivered": {
+      "comment": "A run that handed its prompt to a Pi session; the result is in that conversation, not a success or failure.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent to session"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "세션에 전달"
+          }
+        }
+      }
+    },
+    "hub.calendar.lane.checkedOnly": {
+      "comment": "Lane cell: the job's pre-run check ran at its times but found nothing to do, so the job did not run.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checked only"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "확인만"
+          }
+        }
+      }
+    },
+    "hub.calendar.lane.checkedOnly.help": {
+      "comment": "Tooltip of a checked-only lane cell.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its check found nothing to do, so it didn't run"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "확인 명령이 실행할 일을 찾지 못해 실행하지 않았어요"
+          }
+        }
+      }
+    },
+    "hub.calendar.lane.offSchedule": {
+      "comment": "Lane cell: the job ran on a day its schedule does not include, usually a catch-up after the Mac was asleep.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off schedule"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예정 밖"
+          }
+        }
+      }
+    },
+    "hub.calendar.lane.offSchedule.help": {
+      "comment": "Tooltip of an off-schedule lane cell.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ran on a day it isn't scheduled"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예정에 없던 날 실행했어요"
+          }
+        }
+      }
+    },
+    "hub.calendar.lane.oneTime": {
+      "comment": "Jobs lane row that groups the one-time jobs of the shown days.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One-time jobs · %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "한 번만 도는 작업 %lld개"
+          }
+        }
+      }
+    },
+    "hub.calendar.day.events": {
+      "comment": "Day view list header: the day's meetings and events.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Events · %lld"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일정 %lld"
+          }
+        }
+      }
+    },
+    "hub.calendar.day.noEvents": {
+      "comment": "Day view, no meetings or events.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No events this day"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이날 일정이 없어요"
+          }
+        }
+      }
+    },
+    "hub.calendar.day.jobs": {
+      "comment": "Day view list header: the day's scheduled jobs.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scheduled jobs"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예약 작업"
+          }
+        }
+      }
+    },
+    "hub.calendar.day.noJobs": {
+      "comment": "Day view, no job ran or is planned.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No scheduled jobs ran or are due this day"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이날 실행하거나 예정된 예약 작업이 없어요"
+          }
+        }
+      }
+    },
+    "hub.calendar.response": {
+      "comment": "Event detail: the user's answer to the invitation, for example Not answered.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your response: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "내 응답: %@"
+          }
+        }
+      }
+    },
+    "hub.calendar.response.accepted": {
+      "comment": "The user accepted the invitation.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Going"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "참석"
+          }
+        }
+      }
+    },
+    "hub.calendar.response.declined": {
+      "comment": "The user declined the invitation.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Declined"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "불참"
+          }
+        }
+      }
+    },
+    "hub.calendar.response.tentative": {
+      "comment": "The user answered maybe.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maybe"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "미정"
+          }
+        }
+      }
+    },
+    "hub.calendar.response.needsAction": {
+      "comment": "The user has not answered the invitation.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not answered"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "응답 전"
+          }
+        }
+      }
+    },
+    "hub.calendar.link.eventsTitle": {
+      "comment": "Recorded meeting detail: Google events that overlap the recording and may be the same meeting.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Event at the same time"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "같은 시간에 있던 일정"
+          }
+        }
+      }
+    },
+    "hub.calendar.link.recordingsTitle": {
+      "comment": "Event detail: recordings that overlap the event and may be of it.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording at the same time"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "같은 시간에 녹음한 기록"
+          }
+        }
+      }
+    },
+    "hub.calendar.link.toEvent": {
+      "comment": "Links the recorded meeting to the listed Google event.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link to This Event"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 일정과 연결"
+          }
+        }
+      }
+    },
+    "hub.calendar.link.toRecording": {
+      "comment": "Links the listed recording to this Google event.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link This Recording"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 기록과 연결"
+          }
+        }
+      }
+    },
+    "hub.calendar.link.hint": {
+      "comment": "Explains what linking a recording and an event does.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once linked, they show as one on the calendar."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결하면 캘린더에 하나로 보여요."
+          }
+        }
+      }
+    },
+    "hub.calendar.panel.navigate": {
+      "comment": "Side panel footer next to the arrow keys: show the previous or next event or run.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous / next"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이전·다음"
           }
         }
       }

@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type Stats } from "node:fs";
-import { readFile, rm, stat } from "node:fs/promises";
+import { rm, stat } from "node:fs/promises";
 import path from "node:path";
 import type {
   MeetingAction,
@@ -24,15 +23,11 @@ import type {
 import { meetingAttendees, otherAttendees } from "../domain/meeting.js";
 import type { LogField } from "../local-log.js";
 import {
-  copyOriginal,
   createMeetingFolder,
-  hashFile,
-  IMPORT_EXTENSIONS,
   isInsideFolder,
   meetingFolder,
   removeLeftoverCopies,
   removeMeetingFolder,
-  TEXT_IMPORT_EXTENSIONS,
   type MeetingFolder,
 } from "./meeting-folders.js";
 import {
@@ -42,12 +37,12 @@ import {
   HANDOFF_CONTEXT_MAX_CHARS,
   movedMeetingStart,
   HANDOFF_CONTEXT_WINDOW_MS,
-  titleFromFileName,
   transcriptionVocabulary,
   transcriptText,
   type HandoffAction,
 } from "./meeting-policy.js";
 import { MeetingError } from "./meeting-error.js";
+import { MeetingImporter, TEXT_TRANSCRIBER } from "./meeting-import.js";
 import { longestDuration, toAction, toEvent, toRun } from "./meeting-mappers.js";
 import { contextTerms, meetingContext } from "../domain/meeting-context.js";
 import { appendMemoLine, MEETING_MEMO_MAX_CHARS, meetingMemo, memoLine, mergeMemo } from "../domain/meeting-memo.js";
@@ -56,7 +51,6 @@ import type { MeetingCommand } from "./meeting-protocol.js";
 import { MEETING_WORKER_COMMAND_TYPES } from "./meeting-protocol.js";
 import { flagUnclearSegments, readableSegments, type UnclearTextContext } from "./meeting-transcript-quality.js";
 import { RemoteTurnOrigins } from "./remote-turn-origins.js";
-import { decodeTranscriptBytes, MAX_TEXT_TRANSCRIPT_BYTES, parseTranscriptText, TranscriptTextError, type ParsedTranscript } from "./meeting-transcript-text.js";
 import {
   type MeetingActionRecord,
   type MeetingAudioRecord,
@@ -147,7 +141,6 @@ export interface MeetingServiceOptions {
 const SEARCH_LIMIT = 200;
 const SETTING_KEYS: ReadonlyArray<keyof MeetingSettings> = ["transcriber", "calendarSync", "briefings", "briefingLeadMinutes", "detectCalls", "liveCandidates"];
 /** The transcriber of a run read from an imported text transcript. */
-const TEXT_TRANSCRIBER = "file";
 /** The `host_meta` key of the one-time pass that marks unclear lines in transcripts stored before the policy existed. */
 const UNCLEAR_TEXT_PASS_KEY = "meeting-unclear-text-pass-v1";
 /**
@@ -198,8 +191,6 @@ export class MeetingService {
    * Host restart the notes keep the names they had until the user names a voice again or asks for a summary.
    */
   private readonly scheduledSummaries = new Map<string, number>();
-  /** Imports that are hashing or copying, by the file's hash: a second import of the same content waits for the first instead of copying it again. */
-  private readonly imports = new Map<string, Promise<unknown>>();
   /** Where each Picky session's current turn began (the phone or the Mac), as far as the Host saw its input (`remote-turn-origins.ts`). */
   readonly remoteTurns = new RemoteTurnOrigins();
   /**
@@ -215,6 +206,7 @@ export class MeetingService {
   private readonly voiceNameSummaryDelayMs: number;
   /** The calendar sync, briefings, automatic recording, and live candidates (plan 4.1, 4.2). */
   private readonly planner: MeetingPlanner;
+  private readonly importer: MeetingImporter;
 
   constructor(private readonly options: MeetingServiceOptions) {
     this.now = options.now ?? Date.now;
@@ -239,6 +231,21 @@ export class MeetingService {
         removeMeeting: (record, removal) => this.remove(record, removal),
         hasWorker: () => this.worker !== undefined,
         startRecording: async (record, switchRecording) => { await this.startRecording({ meetingId: record.id, switchRecording }, {}); },
+      },
+    });
+    this.importer = new MeetingImporter({
+      rootDir: options.rootDir,
+      store: options.store,
+      now: this.now,
+      port: {
+        line: (work) => this.serialize(work),
+        claimEvent: (event) => this.claimEvent(event),
+        detail: (record) => this.detail(record),
+        newId: () => this.newId(),
+        changed: () => { this.dirty = true; },
+        transcribe: (record, transcriber) => this.requestTranscription(record, transcriber),
+        summarize: (record) => this.startSummary(record),
+        log: (event, fields) => this.log(event, fields),
       },
     });
   }
@@ -386,7 +393,7 @@ export class MeetingService {
     // A handoff makes Pickles, which takes seconds: it claims inside the line of changes and applies inside it, but waits for the Pickles outside.
     if (command.type === "handOffMeetingActions") return this.handOff(command);
     // An import hashes and copies a file that may be gigabytes, so only its commit runs inside the line.
-    if (command.type === "importMeeting") return this.importFile(command, context);
+    if (command.type === "importMeeting") return this.importer.importFile(command, context.remote === true);
     // The calendar and the briefing writer are the primary's: they are asked outside the line, and only their results come back through it.
     if (command.type === "syncMeetingCalendar") return this.syncCalendar();
     if (command.type === "listCalendarEvents") return this.planner.listEvents(command).then((calendarEvents) => ({ calendarEvents }));
@@ -1115,134 +1122,6 @@ export class MeetingService {
       next += 1;
     }
     this.store.updateMeeting(record.id, { nextActionNumber: next });
-  }
-
-  // MARK: Import
-
-  /**
-   * The file is checked, hashed, and copied outside the line of changes (it can be gigabytes, and every other meeting command and the CLI's
-   * 60 s wait would queue behind it); only the commit runs inside it. Imports of the same content are made one after the other by hash, so two
-   * that race never make two meetings: the second finds the first's meeting and answers `duplicate`.
-   */
-  private async importFile(command: Extract<MeetingCommand, { type: "importMeeting" }>, context: MeetingCommandContext): Promise<MeetingCommandResult> {
-    if (!path.isAbsolute(command.path)) throw new MeetingError("meetingImportInvalid", `The file path must be absolute: ${command.path}`);
-    const extension = path.extname(command.path).slice(1).toLowerCase();
-    const isText = TEXT_IMPORT_EXTENSIONS.has(extension);
-    // A text transcript is a file on the Mac that the phone (or a turn it began) chose without seeing it; audio import is unchanged.
-    if (isText && context.remote) throw new MeetingError("meetingRemoteRefused", "A request from the phone cannot import a text transcript from the Mac. Import it on the Mac.");
-    if (!isText && !IMPORT_EXTENSIONS.has(extension)) throw new MeetingError("meetingImportInvalid", `This file type is not supported: ${extension === "" ? "no extension" : `.${extension}`}.`);
-    let info;
-    try {
-      info = await stat(command.path);
-    } catch {
-      throw new MeetingError("meetingImportInvalid", `The file was not found: ${command.path}`);
-    }
-    if (!info.isFile()) throw new MeetingError("meetingImportInvalid", `This is not a file: ${command.path}`);
-    if (isText && info.size > MAX_TEXT_TRANSCRIPT_BYTES) throw new MeetingError("meetingImportInvalid", `A text transcript can be at most ${MAX_TEXT_TRANSCRIPT_BYTES / (1024 * 1024)} MB: ${command.path}`);
-    const { sha256 } = await hashFile(command.path);
-
-    for (;;) {
-      const pending = this.imports.get(sha256);
-      if (pending) {
-        await pending.catch(() => undefined);
-        continue;
-      }
-      const existing = await this.serialize(() => {
-        const found = this.store.findByHash(sha256);
-        return found ? this.detail(found) : undefined;
-      });
-      if (existing) return { meeting: existing, duplicate: true };
-      // Another import of this content may have started while the check waited its turn.
-      if (this.imports.has(sha256)) continue;
-      const work = isText ? this.copyAndCommitTextImport(command, extension, info, sha256) : this.copyAndCommitImport(command, extension, info, sha256);
-      this.imports.set(sha256, work);
-      try {
-        return await work;
-      } finally {
-        this.imports.delete(sha256);
-      }
-    }
-  }
-
-  private async copyAndCommitImport(command: Extract<MeetingCommand, { type: "importMeeting" }>, extension: string, info: Stats, sha256: string): Promise<MeetingCommandResult> {
-    const id = this.newId();
-    const transcriber = command.transcriber ?? this.store.settings().transcriber;
-    let committed = false;
-    try {
-      const folder = await createMeetingFolder(this.options.rootDir, id);
-      const copied = await copyOriginal(command.path, folder, extension);
-      const startedAt = command.at !== undefined ? Date.parse(command.at) : info.birthtimeMs > 0 ? info.birthtimeMs : info.mtimeMs;
-      const title = command.title ?? command.event?.title ?? titleFromFileName(command.path);
-      return await this.serialize(async () => {
-        if (command.event) await this.claimEvent(command.event);
-        const now = this.now();
-        this.store.transaction(() => {
-          this.store.insertMeeting({
-            id, title, titleSet: command.title !== undefined || command.event !== undefined, source: "imported", status: "transcribing", generation: 1,
-            startedAt: Math.round(startedAt), bytes: copied.bytes, contentHash: sha256, interrupted: false, awaitingCapture: false, transcriber,
-            nextActionNumber: 1, autoRecord: false, notesUnread: false, createdAt: now, updatedAt: now,
-          });
-          if (command.event) this.store.setEvent(id, command.event);
-          this.store.addAudio({ meetingId: id, role: "original", relPath: path.relative(folder.root, copied.path), format: extension, bytes: copied.bytes });
-        });
-        committed = true;
-        this.dirty = true;
-        this.requestTranscription(this.store.getMeeting(id)!, transcriber);
-        return { meeting: this.detail(this.store.getMeeting(id)!), duplicate: false };
-      });
-    } catch (error) {
-      if (!committed) await removeMeetingFolder(this.options.rootDir, id).catch(() => undefined);
-      if (error instanceof MeetingError) throw error;
-      this.log("meeting import failed", { error: error instanceof Error ? error.message : String(error) });
-      throw new MeetingError("meetingWriteFailed", `The file could not be imported: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  }
-
-  /**
-   * A text transcript has no audio and nothing to transcribe: it is read here, before anything is created (a file with no text leaves no
-   * folder), stored as `transcript/original.<ext>`, kept as a finished `file` run, and the meeting goes straight to summarizing.
-   */
-  private async copyAndCommitTextImport(command: Extract<MeetingCommand, { type: "importMeeting" }>, extension: string, info: Stats, sha256: string): Promise<MeetingCommandResult> {
-    let parsed: ParsedTranscript;
-    try {
-      parsed = parseTranscriptText(decodeTranscriptBytes(await readFile(command.path)), extension);
-    } catch (error) {
-      throw new MeetingError("meetingImportInvalid", error instanceof TranscriptTextError ? error.message : `The file could not be read: ${error instanceof Error ? error.message : String(error)}`);
-    }
-    const id = this.newId();
-    let committed = false;
-    try {
-      const folder = await createMeetingFolder(this.options.rootDir, id, "text");
-      const copied = await copyOriginal(command.path, folder, extension);
-      const startedAt = command.at !== undefined ? Date.parse(command.at) : info.birthtimeMs > 0 ? info.birthtimeMs : info.mtimeMs;
-      const title = command.title ?? command.event?.title ?? titleFromFileName(command.path);
-      return await this.serialize(async () => {
-        if (command.event) await this.claimEvent(command.event);
-        const now = this.now();
-        const runId = `run-${randomUUID().slice(0, 12)}`;
-        this.store.transaction(() => {
-          this.store.insertMeeting({
-            id, title, titleSet: command.title !== undefined || command.event !== undefined, source: "imported", status: "transcribing", generation: 1,
-            startedAt: Math.round(startedAt), bytes: copied.bytes, contentHash: sha256, interrupted: false, awaitingCapture: false, transcriber: TEXT_TRANSCRIBER,
-            visibleRunId: runId, nextActionNumber: 1, autoRecord: false, notesUnread: false, createdAt: now, updatedAt: now,
-            ...(parsed.durationMs !== undefined ? { durationMs: parsed.durationMs } : {}),
-          });
-          if (command.event) this.store.setEvent(id, command.event);
-          this.store.insertRun({ id: runId, meetingId: id, transcriber: TEXT_TRANSCRIBER, state: "done", createdAt: now });
-          this.store.updateRun(runId, { finishedAt: now });
-          this.store.insertSegments(runId, parsed.segments);
-        });
-        committed = true;
-        this.dirty = true;
-        this.startSummary(this.store.getMeeting(id)!);
-        return { meeting: this.detail(this.store.getMeeting(id)!), duplicate: false };
-      });
-    } catch (error) {
-      if (!committed) await removeMeetingFolder(this.options.rootDir, id).catch(() => undefined);
-      if (error instanceof MeetingError) throw error;
-      this.log("meeting import failed", { error: error instanceof Error ? error.message : String(error) });
-      throw new MeetingError("meetingWriteFailed", `The file could not be imported: ${error instanceof Error ? error.message : String(error)}`);
-    }
   }
 
   // MARK: Memos

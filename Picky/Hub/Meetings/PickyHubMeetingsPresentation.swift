@@ -412,6 +412,7 @@ enum PickyHubMeetingsPresentation {
             case .meetingWrongState: return L10n.t("hub.meetings.error.wrongState")
             case .meetingNoWorker: return L10n.t("hub.meetings.error.noWorker")
             case .meetingActionBusy: return L10n.t("hub.meetings.error.actionBusy")
+            case .meetingMemoChanged: return L10n.t("hub.meetings.error.memoChanged")
             case .meetingImportInvalid: return L10n.t("hub.meetings.error.importInvalid")
             case .meetingWriteFailed: return L10n.t("hub.meetings.error.writeFailed")
             case .meetingsUnavailable: return L10n.t("hub.meetings.error.unavailable")
@@ -481,11 +482,33 @@ enum PickyHubMeetingsPresentation {
         return parts.joined(separator: " · ")
     }
 
-    // MARK: - Memos
+    // MARK: - Memo
 
-    /// "04:12" for a memo written during the recording; nil for one written afterwards.
-    static func memoTime(_ memo: PickyMeetingMemo) -> String? {
-        memo.atMs.map { clock(milliseconds: $0) }
+    /// How the memo changed while the user edited it: not at all, by lines the meeting card added at the end (saving keeps them),
+    /// or otherwise (saving would be refused).
+    enum DocumentEditState: Equatable {
+        case unchanged
+        case appended(Int)
+        case changed
+    }
+
+    static func documentEditState(base: String, current: String) -> DocumentEditState {
+        let base = normalizedDocument(base)
+        let current = normalizedDocument(current)
+        guard current != base else { return .unchanged }
+        // Only whole lines after the old end count as added, as the Host decides: a longer last line is an edit.
+        guard current.hasPrefix(base), base.isEmpty || current.dropFirst(base.count).hasPrefix("\n") else { return .changed }
+        let added = current.dropFirst(base.count).split(separator: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        return added.isEmpty ? .unchanged : .appended(added.count)
+    }
+
+    private static func normalizedDocument(_ text: String) -> String {
+        text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// The recording time a memo written now belongs at (`04:12`), while the meeting records; nil otherwise.
+    static func memoTimeNow(_ summary: PickyMeetingSummary, now: Date) -> String? {
+        PickyMeetingPresentationBuilder.memoPosition(of: summary, live: nil, now: now).map { clock(milliseconds: $0) }
     }
 
     // MARK: - Event

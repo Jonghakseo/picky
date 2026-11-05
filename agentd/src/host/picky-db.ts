@@ -22,6 +22,32 @@ export function pickyDatabasePath(appSupportDir: string): string {
 interface Migration {
   readonly version: number;
   readonly sql: string;
+  /** Runs after `sql`, in the same transaction, for a change SQL alone cannot say (moving rows into a new shape). */
+  readonly then?: (db: DatabaseSyncType) => void;
+}
+
+/**
+ * Migration 15: each meeting's memo rows become one Markdown text, oldest first (`created_at`, then insertion order), one line per memo:
+ * `- mm:ss text` for one written during the recording (minutes can pass 59), `- text` for one written after. A line break inside a memo
+ * becomes a space, so a memo stays one line. Written here rather than imported: a shipped migration must not change when a helper does.
+ */
+function memoRowsToDocument(db: DatabaseSyncType): void {
+  const rows = db.prepare("SELECT meeting_id, text, at_ms FROM meeting_memos ORDER BY meeting_id, created_at, rowid").all() as Array<{ meeting_id: string; text: string; at_ms: number | bigint | null }>;
+  const lines = new Map<string, string[]>();
+  for (const row of rows) {
+    const text = row.text.trim().replace(/[^\S\r\n]*[\r\n]\s*/gu, " ");
+    let line = `- ${text}`;
+    if (row.at_ms !== null) {
+      const totalSeconds = Math.max(0, Math.floor(Number(row.at_ms) / 1000));
+      line = `- ${String(Math.floor(totalSeconds / 60)).padStart(2, "0")}:${String(totalSeconds % 60).padStart(2, "0")} ${text}`;
+    }
+    const meetingLines = lines.get(row.meeting_id) ?? [];
+    meetingLines.push(line);
+    lines.set(row.meeting_id, meetingLines);
+  }
+  const update = db.prepare("UPDATE meetings SET memo = ? WHERE id = ?");
+  for (const [meetingId, meetingLines] of lines) update.run(meetingLines.join("\n"), meetingId);
+  db.exec("DROP TABLE meeting_memos");
 }
 
 const MIGRATIONS: readonly Migration[] = [
@@ -373,6 +399,15 @@ const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE meetings ADD COLUMN notes_unread INTEGER NOT NULL DEFAULT 0;
     `,
   },
+  {
+    // A meeting's memos become one Markdown text the user edits like the context (2026-11-05): the card still adds one memo at a time, as
+    // one appended line. The old rows are folded into it, in order and with their times, and their table goes.
+    version: 15,
+    sql: `
+      ALTER TABLE meetings ADD COLUMN memo TEXT;
+    `,
+    then: memoRowsToDocument,
+  },
 ];
 
 export class PickyDatabase {
@@ -415,6 +450,7 @@ export class PickyDatabase {
       if (migration.version <= applied) continue;
       this.transaction(() => {
         this.db.exec(migration.sql);
+        migration.then?.(this.db);
         this.db.prepare("INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)").run(migration.version, Date.now());
       });
     }

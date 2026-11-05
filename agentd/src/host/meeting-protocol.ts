@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MEETING_MEMO_MAX_CHARS } from "../domain/meeting-memo.js";
 import { CommandBaseSchema, EventBaseSchema, isoTimestamp, PickyCliCallerContextSchema } from "../protocol-base.js";
 import {
   CalendarEventSchema,
@@ -99,7 +100,6 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
   // Transcripts and notes.
   CommandBaseSchema.extend({ type: z.literal("retranscribeMeeting"), meetingId: MeetingIdSchema, transcriber: MeetingTranscriberSchema }),
   CommandBaseSchema.extend({ type: z.literal("useMeetingTranscript"), meetingId: MeetingIdSchema, runId: z.string().min(1) }),
-  /** A memo on the meeting. `atMs` defaults to the elapsed time while it records, nothing after. */
   /**
    * What the user tells about the meeting for its transcript and notes: who is who, products and names, what it was for. Empty text clears
    * it. It takes effect at the next transcription (`retranscribeMeeting`) and the next summary (`summarizeMeeting`); nothing runs by itself.
@@ -107,8 +107,17 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
   CommandBaseSchema.extend({ type: z.literal("setMeetingContext"), meetingId: MeetingIdSchema, text: z.string().max(4000) }),
   /** The user opened the finished notes in the app (the card or the Hub's meeting page): `notesUnread` turns off. */
   CommandBaseSchema.extend({ type: z.literal("markMeetingNotesRead"), meetingId: MeetingIdSchema }),
+  /**
+   * Adds one line to the meeting's memo (`- mm:ss text`, or `- text` without a time). `atMs` defaults to the elapsed time while it
+   * records or is paused, nothing after. Allowed in every state, a planned meeting included.
+   */
   CommandBaseSchema.extend({ type: z.literal("addMeetingMemo"), meetingId: MeetingIdSchema, text: z.string().min(1).max(4000), atMs: z.number().int().nonnegative().optional() }),
-  CommandBaseSchema.extend({ type: z.literal("removeMeetingMemo"), meetingId: MeetingIdSchema, memoId: z.string().min(1) }),
+  /**
+   * Replaces the meeting's memo (Markdown; empty text clears it). The Hub sends the memo it opened as `base`: if only lines were added
+   * since (the card, while recording), they stay after the saved text; if anything else changed it, the command fails with
+   * `meetingMemoChanged` and the editor loads the memo again. Without `base` (CLI, main agent) it just replaces. Nothing reruns.
+   */
+  CommandBaseSchema.extend({ type: z.literal("setMeetingMemo"), meetingId: MeetingIdSchema, text: z.string().max(MEETING_MEMO_MAX_CHARS), base: z.string().max(MEETING_MEMO_MAX_CHARS).optional() }),
   /**
    * The Groq run waits for the next share (`wait.groqBudget`): finish it now, keeping what Groq already transcribed and doing the
    * rest with Apple. The Host asks the worker again for the same run with `remainder: "apple"`.
@@ -321,6 +330,8 @@ export const MeetingErrorCodeSchema = z.enum([
   "meetingRemoteRefused",
   /** An action was not `open` when handed off. */
   "meetingActionBusy",
+  /** `setMeetingMemo` carried a `base` that is no longer the memo: it changed elsewhere while the editor was open. */
+  "meetingMemoChanged",
   "meetingImportInvalid",
   "meetingCallerRejected",
   "meetingWriteFailed",

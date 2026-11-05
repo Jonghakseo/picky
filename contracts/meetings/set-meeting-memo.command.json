@@ -1,0 +1,8 @@
+{
+  "id": "meeting-cmd-memo-set-001",
+  "protocolVersion": "2026-08-25",
+  "type": "setMeetingMemo",
+  "meetingId": "meeting-ready-1",
+  "text": "# 가격 논의\n- 02:05 마야 님이 예산 결정권자예요\n- [x] 다음 주까지 가격표 확정",
+  "base": "# 가격 논의\n- 02:05 마야 님이 예산 결정권자예요"
+}

@@ -16,8 +16,8 @@ export const meetingNotesCommandSchemas = [
     attendees: z.array(z.string()).max(100),
     transcript: z.string(),
     keptActions: z.array(z.string()),
-    /** The user's own notes on the meeting, `[mm:ss] text` or plain text, oldest first. */
-    memos: z.array(z.string()).max(500).optional(),
+    /** The user's own memo on the meeting, as written (Markdown; a line that starts with `mm:ss` was written at that time of the recording). */
+    memo: z.string().max(20_000).optional(),
     /** What the user told about the meeting (who is who, names, products, its purpose). */
     context: z.string().max(4000).optional(),
   }),

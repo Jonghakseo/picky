@@ -140,6 +140,8 @@ enum PickyHubTheme {
     static let focusRingColor = Colors.action.opacity(0.45)
     static let focusRingWidth: CGFloat = 3
     static let focusRingOffset: CGFloat = 3
+    /// How far the focus ring reaches outside its control, plus a point for antialiasing.
+    static let focusRingClearance: CGFloat = focusRingOffset + focusRingWidth / 2 + 1
 }
 
 extension View {
@@ -152,6 +154,19 @@ extension View {
                     .padding(-PickyHubTheme.focusRingOffset)
             }
         }
+    }
+
+    /// Room inside a `ScrollView` for the focus ring of a field at its edge. A ScrollView clips its content to its own bounds, and
+    /// the ring is drawn outside the field (offset plus half its width), so a field flush with the scroll edge lost the ring's
+    /// sides. Apply this to the scroll content and `pickyHubFocusRingClearanceOutset()` to the ScrollView: the content stays where
+    /// it was and the ring has room.
+    func pickyHubFocusRingClearance() -> some View {
+        padding(.horizontal, PickyHubTheme.focusRingClearance)
+    }
+
+    /// The ScrollView half of `pickyHubFocusRingClearance()`.
+    func pickyHubFocusRingClearanceOutset() -> some View {
+        padding(.horizontal, -PickyHubTheme.focusRingClearance)
     }
 
     func pickyHubSubtleShadow() -> some View {

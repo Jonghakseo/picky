@@ -165,16 +165,6 @@ export const MeetingSegmentSchema = z.object({
 });
 export type MeetingSegment = z.infer<typeof MeetingSegmentSchema>;
 
-/** A note the user wrote about the meeting (during it, from the card, or later). The summarizer reads them. */
-export const MeetingMemoSchema = z.object({
-  id: z.string(),
-  text: z.string().min(1).max(4000),
-  /** Where in the recording it was written; absent for a memo written after the meeting. */
-  atMs: z.number().int().nonnegative().optional(),
-  createdAt: isoTimestamp,
-});
-export type MeetingMemo = z.infer<typeof MeetingMemoSchema>;
-
 /** A meeting in full, for its page and `meeting-show`. */
 export const MeetingDetailSchema = MeetingSummarySchema.extend({
   audio: z.array(MeetingAudioFileSchema),
@@ -182,7 +172,11 @@ export const MeetingDetailSchema = MeetingSummarySchema.extend({
   notes: MeetingNotesSchema.optional(),
   actions: z.array(MeetingActionSchema),
   runs: z.array(MeetingTranscriptRunSchema),
-  memos: z.array(MeetingMemoSchema).default([]),
+  /**
+   * What the user wrote about the meeting (Markdown), before, during (the card adds timed `- mm:ss text` lines), or after it. The summary
+   * reads it. Absent when empty.
+   */
+  memo: z.string().optional(),
   /** What the user told about the meeting (names, roles, products, its purpose): it joins the transcriber's vocabulary and the summary. */
   context: z.string().optional(),
 });
@@ -225,8 +219,8 @@ export interface MeetingSummaryRequest {
   transcript: string;
   /** Actions already handed off or done: the summarizer must not repeat them. */
   keptActions: string[];
-  /** The user's memos, `[mm:ss] text` or plain text, oldest first. */
-  memos?: string[];
+  /** The user's memo document as it is (Markdown; a line that starts with `mm:ss` was written at that time of the recording). */
+  memo?: string;
   /** What the user told about the meeting (`setMeetingContext`). */
   context?: string;
 }

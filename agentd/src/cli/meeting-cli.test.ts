@@ -270,11 +270,11 @@ describe("meeting commands end to end (argv to Host frame and output)", () => {
     expect(run.out).toBe("Already imported (m_7f2)\n");
   });
 
-  it("sends a memo with its position in the recording, and none when --at is not given", async () => {
-    const detail = { ...summary, audio: [], folder: "/f", actions: [], runs: [], memos: [] };
+  it("adds one memo line with its position in the recording, and none when --at is not given", async () => {
+    const detail = { ...summary, audio: [], folder: "/f", actions: [], runs: [] };
     const placed = await runCli(["meeting-memo", "latest", "Minji owns the budget", "--at", "12:30"], { meeting: detail });
     expect(placed.frames[0]).toEqual({ type: "addMeetingMemo", meetingId: "latest", text: "Minji owns the budget", atMs: 750_000 });
-    expect(placed.out).toBe("Memo added (m_7f2)\n");
+    expect(placed.out).toBe("Memo line added (m_7f2)\n");
 
     const plain = await runCli(["meeting-memo", "m_7f2", "Send the deck"], { meeting: detail });
     expect(plain.frames[0]).toEqual({ type: "addMeetingMemo", meetingId: "m_7f2", text: "Send the deck" });
@@ -285,16 +285,36 @@ describe("meeting commands end to end (argv to Host frame and output)", () => {
     expect((await runCli(["meeting-memo", "m_7f2", "   "])).failures[0]?.code).toBe(64);
   });
 
-  it("shows a text-only meeting as such, with its memos and the id each is removed by", async () => {
+  it("replaces the whole memo with meeting-memo-set, clears it with an empty text, and no longer removes memos one by one", async () => {
+    const detail = { ...summary, audio: [], folder: "/f", actions: [], runs: [] };
+    const set = await runCli(["meeting-memo-set", "latest", "--", "- [x] Deck\n# Plan"], { meeting: detail });
+    expect(set.frames[0]).toEqual({ type: "setMeetingMemo", meetingId: "latest", text: "- [x] Deck\n# Plan" });
+    expect(set.out).toBe("Memo saved (m_7f2)\n");
+    expect(MeetingCommandSchema.safeParse({ id: "c1", protocolVersion: PROTOCOL_VERSION, ...set.frames[0] }).success).toBe(true);
+
+    const cleared = await runCli(["meeting-memo-set", "m_7f2", ""], { meeting: detail });
+    expect(cleared.frames[0]).toEqual({ type: "setMeetingMemo", meetingId: "m_7f2", text: "" });
+    expect(cleared.out).toBe("Memo cleared (m_7f2)\n");
+
+    const tooLong = await runCli(["meeting-memo-set", "m_7f2", "a".repeat(20_001)]);
+    expect(tooLong.frames).toEqual([]);
+    expect(tooLong.failures[0]?.code).toBe(64);
+
+    const removed = await runCli(["meeting-memo-remove", "m_7f2", "memo-1a2b3c4d"]);
+    expect(removed.frames).toEqual([]);
+    expect(removed.error).toBeDefined();
+  });
+
+  it("shows a text-only meeting as such, with its memo document", async () => {
     const textOnly = {
       ...summary, source: "imported", textOnly: true, transcriber: "file", visibleRunId: "run-file-1", audio: [], folder: "/f", actions: [],
       runs: [{ id: "run-file-1", meetingId: "m_7f2", transcriber: "file", state: "done", createdAt: local(15, 0) }],
-      memos: [{ id: "memo-1a2b3c4d", text: "Minji owns the budget", atMs: 750_000, createdAt: local(15, 5) }, { id: "memo-5e6f7a8b", text: "Deck by Friday", createdAt: local(15, 6) }],
+      memo: "- 12:30 Minji owns the budget\n- Deck by Friday",
     };
     const run = await runCli(["meeting-show", "latest"], { meeting: textOnly });
     expect(run.out).toContain("[imported text]");
     expect(run.out).toContain("text transcript: no audio");
-    expect(run.out).toContain("memos:\nmemo-1a2b3c4d  [12:30] Minji owns the budget\nmemo-5e6f7a8b  Deck by Friday");
+    expect(run.out).toContain("memo:\n- 12:30 Minji owns the budget\n- Deck by Friday");
   });
 
   it("covers every step 1 command with a frame the Host's schema accepts", async () => {
@@ -318,7 +338,7 @@ describe("meeting commands end to end (argv to Host frame and output)", () => {
       [["meeting-summarize", "m_1"], "summarizeMeeting"],
       [["meeting-finish-apple", "m_1"], "finishMeetingTranscriptWithApple"],
       [["meeting-memo", "m_1", "Minji owns the budget", "--at", "12:30"], "addMeetingMemo"],
-      [["meeting-memo-remove", "m_1", "memo-1a2b3c4d"], "removeMeetingMemo"],
+      [["meeting-memo-set", "m_1", "--", "- [x] Deck"], "setMeetingMemo"],
       [["meeting-actions", "m_1"], "listMeetingActions"],
       [["meeting-action-add", "m_1", "Call back"], "addMeetingAction"],
       [["meeting-action-edit", "m_1", "2", "--kind", "mine"], "editMeetingAction"],
@@ -415,8 +435,8 @@ describe("meeting planning commands", () => {
       expect(await run(["meeting-settings"], { settings })).toBe(
         "transcriber: apple\ncalendar-sync: on\nbriefings: off\nbrief-lead: 15m\ndetect-calls: on\nlive-candidates: off\n",
       );
-      expect(await run(["meeting-brief", "m_9"], { meeting: { ...planned, audio: [], folder: "/f", actions: [], runs: [], memos: [] } })).toBe("Briefing written (m_9, mailbox item inbox-1)\n");
-      expect(await run(["meeting-auto-record", "m_9", "on"], { meeting: { ...planned, audio: [], folder: "/f", actions: [], runs: [], memos: [] } })).toBe("Will record on its own when it starts (m_9)\n");
+      expect(await run(["meeting-brief", "m_9"], { meeting: { ...planned, audio: [], folder: "/f", actions: [], runs: [] } })).toBe("Briefing written (m_9, mailbox item inbox-1)\n");
+      expect(await run(["meeting-auto-record", "m_9", "on"], { meeting: { ...planned, audio: [], folder: "/f", actions: [], runs: [] } })).toBe("Will record on its own when it starts (m_9)\n");
     });
   });
 });

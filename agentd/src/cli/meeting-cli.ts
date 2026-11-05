@@ -4,6 +4,7 @@ import type { z } from "zod";
 import { readOptionalCliCallerContext } from "./caller-context.js";
 import { AlarmTimeError, formatAlarmTime, parseAlarmAt } from "./alarm-time.js";
 import { MeetingCommandResultEventSchema } from "../host/meeting-protocol.js";
+import { MEETING_MEMO_MAX_CHARS } from "../domain/meeting-memo.js";
 import type { PickyCliCallerContext } from "../domain/picky-cli-context.js";
 import { parseMeetingOffset, parseMeetingReference } from "../domain/meeting-reference.js";
 import type {
@@ -12,7 +13,6 @@ import type {
   MeetingAttendee,
   MeetingDetail,
   MeetingEvent,
-  MeetingMemo,
   MeetingSegment,
   MeetingSettings,
   MeetingSummary,
@@ -265,17 +265,24 @@ export function buildMeetingRetranscribeCommand(meetingId: string, options: { tr
 }
 
 const MEMO_MAX_CHARS = 4000;
+const CONTEXT_MAX_CHARS = 4000;
 
-/** `meeting-memo`: a note of the user's own on the meeting. `--at` is a position in the recording; without it the Host uses the elapsed time while recording. */
+/** `meeting-memo`: adds one line to the meeting's memo. `--at` is a position in the recording; without it the Host uses the elapsed time while recording. */
 export function buildMeetingMemoCommand(meetingId: string, text: string, options: { at?: string }): MeetingFrame {
   const memo = requireText(text, "<text>");
-  if ([...memo].length > MEMO_MAX_CHARS) throw new MeetingCliInputError(`A memo is at most ${MEMO_MAX_CHARS} characters`);
+  if ([...memo].length > MEMO_MAX_CHARS) throw new MeetingCliInputError(`A memo line is at most ${MEMO_MAX_CHARS} characters`);
   return {
     type: "addMeetingMemo",
     meetingId,
     text: memo,
     ...(options.at !== undefined ? { atMs: parseRecordingOffset(options.at, "--at") } : {}),
   };
+}
+
+/** `meeting-memo-set`: replaces the whole memo (Markdown); empty text clears it. */
+export function buildMeetingMemoSetCommand(meetingId: string, text: string): MeetingFrame {
+  if ([...text].length > MEETING_MEMO_MAX_CHARS) throw new MeetingCliInputError(`The memo is at most ${MEETING_MEMO_MAX_CHARS} characters`);
+  return { type: "setMeetingMemo", meetingId, text };
 }
 
 /** `meeting-context`: what the user tells about the meeting for its transcript and notes; `--clear` empties it. */
@@ -285,7 +292,7 @@ export function buildMeetingContextCommand(meetingId: string, text: string | und
     return { type: "setMeetingContext", meetingId, text: "" };
   }
   const context = requireText(text ?? "", "<text>");
-  if ([...context].length > MEMO_MAX_CHARS) throw new MeetingCliInputError(`The context is at most ${MEMO_MAX_CHARS} characters`);
+  if ([...context].length > CONTEXT_MAX_CHARS) throw new MeetingCliInputError(`The context is at most ${CONTEXT_MAX_CHARS} characters`);
   return { type: "setMeetingContext", meetingId, text: context };
 }
 
@@ -478,14 +485,9 @@ export function formatMeetingDetail(meeting: MeetingDetail): string {
     if (meeting.notes.decisions.length > 0) lines.push("", "decisions:", ...meeting.notes.decisions.map((decision) => `- ${decision}`));
   }
   if (meeting.actions.length > 0) lines.push("", "actions:", ...meeting.actions.map(describeMeetingAction));
-  if (meeting.memos.length > 0) lines.push("", "memos:", ...meeting.memos.map(describeMemo));
+  if (meeting.memo) lines.push("", "memo:", meeting.memo);
   if (meeting.context) lines.push("", "context:", meeting.context);
   return lines.join("\n");
-}
-
-/** `memo-1a2b  [04:12] Minji owns the budget`: the id is what `meeting-memo-remove` takes. */
-export function describeMemo(memo: MeetingMemo): string {
-  return `${memo.id}  ${memo.atMs !== undefined ? `[${formatRecordingOffset(memo.atMs)}] ` : ""}${memo.text}`;
 }
 
 export function describeSegment(segment: MeetingSegment): string {
@@ -774,7 +776,7 @@ function registerTranscriptCommands({ program, exec, caller }: MeetingCliKit): v
 
   program
     .command("meeting-memo <meeting> <text>")
-    .description("Add a note of the user's own to a meeting. The summary reads memos and weighs them. While the meeting records, the memo is placed at the elapsed time.")
+    .description("Add one line to the meeting's memo (a Markdown list item: \"- mm:ss text\" while it records or with --at, \"- text\" otherwise). The summary reads the memo and weighs it. To rewrite the whole memo, use meeting-memo-set.")
     .option("--at <mm:ss>", "Where in the recording the memo belongs, such as 04:12 (default: now while recording, none after)")
     .option("--json", "Emit { schemaVersion: 1, meeting } to stdout")
     .addHelpText("after", `
@@ -782,7 +784,20 @@ Examples:
   $ picky meeting-memo latest "Minji owns the budget decision" --at 12:30
 `)
     .action(async (meetingId: string, text: string, options: { at?: string; json?: boolean }) => {
-      await exec(options.json, () => buildMeetingMemoCommand(meetingId, text, options), (result) => `Memo added (${meetingRef(result, meetingId)})`);
+      await exec(options.json, () => buildMeetingMemoCommand(meetingId, text, options), (result) => `Memo line added (${meetingRef(result, meetingId)})`);
+    });
+
+  program
+    .command("meeting-memo-set <meeting> <text>")
+    .description("Replace the whole memo of a meeting with Markdown text (an empty text \"\" clears it; at most 20000 characters). meeting-show prints the memo; read it first to keep what is there. Put -- before a text that starts with a dash. The summary reads the memo the next time it is written.")
+    .option("--json", "Emit { schemaVersion: 1, meeting } to stdout")
+    .addHelpText("after", `
+Examples:
+  $ picky meeting-memo-set latest -- $'- [x] Send the deck to Joon\\n- 12:30 Minji owns the budget decision'
+  $ picky meeting-memo-set latest ""
+`)
+    .action(async (meetingId: string, text: string, options: { json?: boolean }) => {
+      await exec(options.json, () => buildMeetingMemoSetCommand(meetingId, text), (result) => `${text.trim() === "" ? "Memo cleared" : "Memo saved"} (${meetingRef(result, meetingId)})`);
     });
 
   program
@@ -798,14 +813,6 @@ Examples:
     .action(async (meetingId: string, text: string | undefined, options: { clear?: boolean; json?: boolean }) => {
       await exec(options.json, () => buildMeetingContextCommand(meetingId, text, options), (result) =>
         `${options.clear ? "Context removed" : "Context saved"} (${meetingRef(result, meetingId)}); it applies to the next meeting-summarize or meeting-retranscribe`);
-    });
-
-  program
-    .command("meeting-memo-remove <meeting> <memo>")
-    .description("Remove one memo (ids are in meeting-show).")
-    .option("--json", "Emit { schemaVersion: 1, meeting } to stdout")
-    .action(async (meetingId: string, memoId: string, options: { json?: boolean }) => {
-      await exec(options.json, () => ({ type: "removeMeetingMemo", meetingId, memoId: requireText(memoId, "<memo>") }), (result) => `Memo ${memoId} removed (${meetingRef(result, meetingId)})`);
     });
 
   program

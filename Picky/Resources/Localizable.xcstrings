@@ -52,25 +52,275 @@
         }
       }
     },
-    "hub.meetings.context.add": {
-      "comment": "Meeting detail: opens the context editor.",
+    "markdown.task.open": {
+      "comment": "Markdown reader: VoiceOver label of an open checkbox.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add Context"
+            "value": "Not done"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "맥락 추가"
+            "value": "할 일"
           }
         }
       }
     },
-    "hub.meetings.context.edit": {
-      "comment": "Meeting detail: edits the saved context.",
+    "markdown.task.done": {
+      "comment": "Markdown reader: VoiceOver label of a ticked checkbox.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "완료"
+          }
+        }
+      }
+    },
+    "markdown.task.uncheck": {
+      "comment": "Markdown reader: VoiceOver label of a ticked checkbox the user can clear.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark as not done"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "완료 취소"
+          }
+        }
+      }
+    },
+    "markdown.task.check": {
+      "comment": "Markdown reader: VoiceOver label of an open checkbox the user can tick.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark as done"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "완료로 표시"
+          }
+        }
+      }
+    },
+    "markdown.toolbar.time": {
+      "comment": "Markdown editor toolbar, while the meeting records: inserts the current recording time.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert Current Time"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 시간 넣기"
+          }
+        }
+      }
+    },
+    "markdown.toolbar.task": {
+      "comment": "Markdown editor toolbar: checklist item.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checklist"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "할 일"
+          }
+        }
+      }
+    },
+    "markdown.toolbar.list": {
+      "comment": "Markdown editor toolbar: bulleted list.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bulleted List"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "목록"
+          }
+        }
+      }
+    },
+    "markdown.toolbar.bold": {
+      "comment": "Markdown editor toolbar: bold, with its shortcut.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bold (⌘B)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "굵게 (⌘B)"
+          }
+        }
+      }
+    },
+    "markdown.toolbar.heading": {
+      "comment": "Markdown editor toolbar: makes the line a heading.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heading"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "제목"
+          }
+        }
+      }
+    },
+    "markdown.badge": {
+      "comment": "Markdown editor toolbar: says the text is written in Markdown.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markdown"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "마크다운"
+          }
+        }
+      }
+    },
+    "hub.meetings.error.memoChanged": {
+      "comment": "Error: meetingMemoChanged",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The memo changed elsewhere, so it was not saved. Load the latest memo and try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 곳에서 메모가 바뀌어서 저장하지 않았어요. 최신 메모를 불러와 다시 저장해 주세요."
+          }
+        }
+      }
+    },
+    "hub.meetings.document.reload": {
+      "comment": "Meeting detail: replaces the memo being edited with the latest one.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Load Latest Memo"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최신 메모 불러오기"
+          }
+        }
+      }
+    },
+    "hub.meetings.document.conflict": {
+      "comment": "Meeting detail: in the memo editor, when the memo was changed elsewhere (not only lines added). Saving is off until the latest memo is loaded.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The memo was changed elsewhere. Load the latest memo to edit it again; your changes here will be lost."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 곳에서 메모를 고쳤어요. 최신 메모를 불러와 다시 고쳐 주세요. 지금 고친 내용은 사라져요."
+          }
+        }
+      }
+    },
+    "hub.meetings.document.appended": {
+      "comment": "Meeting detail: in the memo editor, when the meeting card added memos while the user was editing. %lld is how many.",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more memo came in from the meeting card while you were editing. Saving adds it at the end."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more memos came in from the meeting card while you were editing. Saving adds them at the end."
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "편집하는 동안 회의 카드에서 메모가 %lld개 더 들어왔어요. 저장하면 끝에 붙여요."
+          }
+        }
+      }
+    },
+    "hub.meetings.document.shortcuts": {
+      "comment": "Meeting detail: keyboard hint beside Save and Cancel in the Markdown editor.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘↩ Save · esc Cancel"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘↩ 저장 · esc 취소"
+          }
+        }
+      }
+    },
+    "hub.meetings.document.edit": {
+      "comment": "Meeting detail: opens the context or memo in the Markdown editor.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -81,24 +331,92 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "수정"
+            "value": "편집"
           }
         }
       }
     },
-    "hub.meetings.context.placeholder": {
-      "comment": "Meeting detail: placeholder of the context editor.",
+    "hub.meetings.memo.write": {
+      "comment": "Meeting detail: opens the empty memo in the Markdown editor.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "e.g. Maya (PM), Harsha (designer), Altos (customer), payment flow plan B"
+            "value": "Write Memo"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "예: 마야(PM), 하르샤(디자이너), Altos(고객사), 결제 연동 B안"
+            "value": "메모 쓰기"
+          }
+        }
+      }
+    },
+    "hub.meetings.memo.hint": {
+      "comment": "Meeting detail: shown while the memo is empty.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note what to bring up before the meeting. Memos from the meeting card land here with their time, and the notes read this too."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의 전에 챙길 것을 적어 두세요. 회의 카드에서 남긴 메모도 시간과 함께 여기 모이고, 정리할 때 함께 읽어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.memo.title": {
+      "comment": "Meeting detail: section title for the user's own memo, one Markdown document.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memo"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모"
+          }
+        }
+      }
+    },
+    "hub.meetings.context.write": {
+      "comment": "Meeting detail: opens the empty context in the Markdown editor.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write Context"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "맥락 쓰기"
+          }
+        }
+      }
+    },
+    "hub.meetings.context.placeholder": {
+      "comment": "Meeting detail: placeholder of the empty context editor (Markdown source).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "e.g.\n- Maya: PM\n- Altos: customer\nDeciding on payment flow plan B"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예:\n- 마야: PM\n- Altos: 고객사\n결제 연동 B안을 정하는 자리"
           }
         }
       }
@@ -121,24 +439,24 @@
       }
     },
     "hub.meetings.context.applyHint": {
-      "comment": "Meeting detail: the context takes effect only when the notes or transcript run again.",
+      "comment": "Meeting detail: under the context and memo of a finished meeting, above Write Notes Again and Transcribe Again.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saved context is used the next time the notes are written or the meeting is transcribed."
+            "value": "Changes to the context and memo apply the next time the notes are written. The context also helps when you transcribe again."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "저장한 맥락은 다음에 정리하거나 받아쓸 때부터 쓰여요."
+            "value": "바꾼 맥락과 메모는 다음 정리부터 쓰여요. 맥락은 다시 받아쓸 때도 쓰여요."
           }
         }
       }
     },
     "hub.meetings.context.resummarize": {
-      "comment": "Meeting detail: writes the notes again from the same transcript with the saved context.",
+      "comment": "Meeting detail: writes the notes again with the current context and memo.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -149,7 +467,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 맥락으로 다시 정리"
+            "value": "다시 정리"
           }
         }
       }
@@ -2160,70 +2478,19 @@
         }
       }
     },
-    "hub.meetings.memo.remove": {
-      "comment": "VoiceOver label of the button that removes one memo.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remove memo"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "메모 지우기"
-          }
-        }
-      }
-    },
     "hub.meetings.memo.placeholder": {
-      "comment": "Placeholder of the memo field on the meeting's notes tab.",
+      "comment": "Meeting detail: placeholder of the empty memo editor (Markdown source).",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Write a memo about this meeting"
+            "value": "e.g.\n- Check the price sheet again\n- [ ] Ask Maya about the schedule"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 회의에 메모하기"
-          }
-        }
-      }
-    },
-    "hub.meetings.memo.add": {
-      "comment": "Button and send label on the notes tab that adds a memo to the meeting.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add memo"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "메모 추가"
-          }
-        }
-      }
-    },
-    "hub.meetings.memos.title": {
-      "comment": "Section label above the meeting's memos on the notes tab. %lld: how many.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Memos (%lld)"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "메모 %lld개"
+            "value": "예:\n- 가격표 다시 확인\n- [ ] 마야 님께 일정 묻기"
           }
         }
       }

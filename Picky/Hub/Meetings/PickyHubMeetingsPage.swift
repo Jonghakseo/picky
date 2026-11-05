@@ -361,15 +361,14 @@ private struct PickyHubMeetingsContent: View {
             },
             deleteMeeting: { confirmDeleteMeeting(summary) },
             deleteAudio: { confirmDeleteAudio(summary) },
-            addMemo: { text in run { _ = try await store.addMemo(id, text: text) } },
-            removeMemo: { memoID in run { _ = try await store.removeMemo(id, memoID: memoID) } },
             ask: { text in await askAboutMeeting(summary, text) },
             editEvent: { presentEventEditor(summary) },
             unlinkEvent: { run(busyKey: PickyHubMeetingsBusy.event) { _ = try await store.unlink(id) } },
             startRecording: { run(busyKey: PickyHubMeetingsBusy.start) { _ = try await store.startRecording(meetingID: id) } },
             openBriefing: { if let itemID = summary.briefingItemId { navigator.showInbox(itemID: itemID) } },
             setAutoRecord: { on in run { _ = try await store.setAutoRecord(id, on: on) } },
-            saveContext: { text in run(busyKey: PickyHubMeetingsBusy.context) { _ = try await store.setContext(id, text: text) } },
+            saveContext: { text in await attempt(busyKey: PickyHubMeetingsBusy.context) { _ = try await store.setContext(id, text: text) } },
+            saveMemo: { text, base in await attempt(busyKey: PickyHubMeetingsBusy.memo) { _ = try await store.setMemo(id, text: text, base: base) } },
             summarizeAgain: { run(busyKey: PickyHubMeetingsBusy.retry) { _ = try await store.summarize(id) } },
             transcribeAgain: {
                 run(busyKey: PickyHubMeetingsBusy.retranscribe) {
@@ -455,6 +454,21 @@ private struct PickyHubMeetingsContent: View {
                     run(busyKey: PickyHubMeetingsBusy.deleteAudio) { try await store.deleteAudio(summary.id) }
                 }
             )
+        }
+    }
+
+    /// Runs one command and answers whether it went through, for a caller that keeps the user's words when it did not (the
+    /// context and memo editors stay open). A refusal shows above the list, as with `run`.
+    private func attempt(busyKey: String, _ work: @escaping () async throws -> Void) async -> Bool {
+        busy.insert(busyKey)
+        notice = nil
+        defer { busy.remove(busyKey) }
+        do {
+            try await work()
+            return true
+        } catch {
+            notice = .error(PickyHubMeetingsPresentation.errorMessage(error))
+            return false
         }
     }
 

@@ -349,22 +349,6 @@ nonisolated struct PickyMeetingSegment: Codable, Equatable, Sendable {
     }
 }
 
-/// A note the user wrote about the meeting (during it, from the card, or later). The summarizer reads them.
-nonisolated struct PickyMeetingMemo: Codable, Equatable, Identifiable, Sendable {
-    let id: String
-    let text: String
-    /// Where in the recording it was written; absent for a memo written after the meeting.
-    let atMs: Int?
-    let createdAt: Date
-
-    init(id: String, text: String, atMs: Int? = nil, createdAt: Date) {
-        self.id = id
-        self.text = text
-        self.atMs = atMs
-        self.createdAt = createdAt
-    }
-}
-
 /// A meeting in full, which only `getMeeting` and the commands that change one return. The summary fields are flat on the wire.
 nonisolated struct PickyMeetingDetail: Decodable, Equatable, Identifiable, Sendable {
     let summary: PickyMeetingSummary
@@ -373,23 +357,24 @@ nonisolated struct PickyMeetingDetail: Decodable, Equatable, Identifiable, Senda
     let notes: PickyMeetingNotes?
     let actions: [PickyMeetingAction]
     let runs: [PickyMeetingTranscriptRun]
-    /// The user's memos, oldest first.
-    let memos: [PickyMeetingMemo]
+    /// What the user wrote about the meeting, as Markdown: before it, during it (the card adds a `- mm:ss` line for each memo), or after.
+    /// The summary reads it. Nil when there is none.
+    let memo: String?
     /// What the user told about the meeting for its transcript and notes (`setMeetingContext`). Absent from older Hosts.
     let context: String?
 
     var id: String { summary.id }
 
-    private enum CodingKeys: String, CodingKey { case audio, folder, notes, actions, runs, memos, context }
+    private enum CodingKeys: String, CodingKey { case audio, folder, notes, actions, runs, memo, context }
 
-    init(summary: PickyMeetingSummary, audio: [PickyMeetingAudioFile] = [], folder: String = "", notes: PickyMeetingNotes? = nil, actions: [PickyMeetingAction] = [], runs: [PickyMeetingTranscriptRun] = [], memos: [PickyMeetingMemo] = [], context: String? = nil) {
+    init(summary: PickyMeetingSummary, audio: [PickyMeetingAudioFile] = [], folder: String = "", notes: PickyMeetingNotes? = nil, actions: [PickyMeetingAction] = [], runs: [PickyMeetingTranscriptRun] = [], memo: String? = nil, context: String? = nil) {
         self.summary = summary
         self.audio = audio
         self.folder = folder
         self.notes = notes
         self.actions = actions
         self.runs = runs
-        self.memos = memos
+        self.memo = memo
         self.context = context
     }
 
@@ -401,8 +386,7 @@ nonisolated struct PickyMeetingDetail: Decodable, Equatable, Identifiable, Senda
         notes = try container.decodeIfPresent(PickyMeetingNotes.self, forKey: .notes)
         actions = try container.decode([PickyMeetingAction].self, forKey: .actions)
         runs = try container.decode([PickyMeetingTranscriptRun].self, forKey: .runs)
-        // The Host's schema defaults a missing list to empty.
-        memos = try container.decodeIfPresent([PickyMeetingMemo].self, forKey: .memos) ?? []
+        memo = try container.decodeIfPresent(String.self, forKey: .memo)
         context = try container.decodeIfPresent(String.self, forKey: .context)
     }
 }
@@ -733,6 +717,8 @@ nonisolated enum PickyMeetingErrorCode: String, Equatable, Sendable {
     case meetingRemoteRefused
     /// An action was not `open` when handed off.
     case meetingActionBusy
+    /// The memo changed elsewhere (not by an added line) while it was being edited.
+    case meetingMemoChanged
     case meetingImportInvalid, meetingCallerRejected, meetingWriteFailed
     case meetingsUnavailable
 }
@@ -889,7 +875,6 @@ extension PickyCommandEnvelope {
         meetingCommand(.markMeetingNotesRead, meetingId: meetingId, id: id)
     }
 
-    /// A memo on the meeting. While it records the Host takes the elapsed time as `atMs` when none is given.
     /// What the user tells about the meeting for its transcript and notes; empty text clears it. It applies to the next summary or transcription.
     static func setMeetingContext(_ meetingId: String, text: String, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
         var command = meetingCommand(.setMeetingContext, meetingId: meetingId, id: id)
@@ -897,6 +882,8 @@ extension PickyCommandEnvelope {
         return command
     }
 
+    /// One memo line added to the end of the meeting's memo: `- mm:ss text` while it records (the Host takes the elapsed time when
+    /// `atMs` is nil), `- text` otherwise.
     static func addMeetingMemo(_ meetingId: String, text: String, atMs: Int? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
         var command = meetingCommand(.addMeetingMemo, meetingId: meetingId, id: id)
         command.text = text
@@ -904,9 +891,12 @@ extension PickyCommandEnvelope {
         return command
     }
 
-    static func removeMeetingMemo(_ meetingId: String, memoId: String, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
-        var command = meetingCommand(.removeMeetingMemo, meetingId: meetingId, id: id)
-        command.memoId = memoId
+    /// Replaces the meeting's memo (empty text clears it). `base` is the memo as the editor found it: lines the card added since then
+    /// are kept at the end, and any other change refuses the save with `meetingMemoChanged`.
+    static func setMeetingMemo(_ meetingId: String, text: String, base: String?, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+        var command = meetingCommand(.setMeetingMemo, meetingId: meetingId, id: id)
+        command.text = text
+        command.base = base
         return command
     }
 

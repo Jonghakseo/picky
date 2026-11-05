@@ -28,12 +28,6 @@ export function transcriptText(segments: readonly MeetingSegment[]): string {
   return segments.map((segment) => `${timed ? `[${formatMeetingTime(segment.startMs)}] ` : ""}${segment.speaker ? `${segment.speaker}: ` : ""}${segment.text.trim()}`).join("\n");
 }
 
-/** One memo as the summarizer reads it: `[mm:ss] text` when it was written during the recording, plain text after. */
-export function memoText(memo: { text: string; atMs?: number }): string {
-  const text = memo.text.trim();
-  return memo.atMs !== undefined ? `[${formatMeetingTime(memo.atMs)}] ${text}` : text;
-}
-
 /**
  * Names Groq's prompt should know: attendee names (from the event or given by the user), then the user's own terms, without repeats,
  * within the contract's limit. Never the meeting title: Whisper says prompt text back where speech is unclear, and a title (one the

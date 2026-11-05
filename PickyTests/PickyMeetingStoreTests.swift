@@ -386,20 +386,19 @@ struct PickyMeetingStoreTests {
         let call = Task { try await store.addMemo("a", text: "가격표 다시", atMs: 12_000) }
         let command = try await nextCommand(store, sent, after: 0)
         #expect(command.type == .addMeetingMemo && command.meetingId == "a" && command.text == "가격표 다시" && command.atMs == 12_000)
-        let memo = PickyMeetingMemo(id: "memo-1", text: "가격표 다시", atMs: 12_000, createdAt: Date(timeIntervalSince1970: 50))
-        let detail = PickyMeetingDetail(summary: summary("a"), memos: [memo])
+        let detail = PickyMeetingDetail(summary: summary("a"), memo: "- 00:12 가격표 다시")
         store.apply(.commandResult(PickyMeetingCommandResult(commandId: command.id, meeting: detail)))
-        #expect(try await call.value.memos == [memo])
-        #expect(store.details["a"]?.memos == [memo])
+        #expect(try await call.value.memo == "- 00:12 가격표 다시")
+        #expect(store.details["a"]?.memo == "- 00:12 가격표 다시")
     }
 
-    @Test func removingAMemoNamesIt() async throws {
+    @Test func savingTheMemoSendsTheTextAndTheMemoItWasEditedFrom() async throws {
         let (store, sent) = makeStore()
-        let call = Task { try await store.removeMemo("a", memoID: "memo-1") }
+        let call = Task { try await store.setMemo("a", text: "- [x] 가격표", base: "- [ ] 가격표") }
         let command = try await nextCommand(store, sent, after: 0)
-        #expect(command.type == .removeMeetingMemo && command.meetingId == "a" && command.memoId == "memo-1")
-        store.apply(.commandResult(PickyMeetingCommandResult(commandId: command.id, meeting: PickyMeetingDetail(summary: summary("a")))))
-        #expect(try await call.value.memos.isEmpty)
+        #expect(command.type == .setMeetingMemo && command.meetingId == "a" && command.text == "- [x] 가격표" && command.base == "- [ ] 가격표")
+        store.apply(.commandResult(PickyMeetingCommandResult(commandId: command.id, meeting: PickyMeetingDetail(summary: summary("a"), memo: "- [x] 가격표"))))
+        #expect(try await call.value.memo == "- [x] 가격표")
     }
 
     @Test func finishingAWaitingGroqRunWithAppleIsOneCommandAndTheHostsRefusalReachesTheCaller() async throws {

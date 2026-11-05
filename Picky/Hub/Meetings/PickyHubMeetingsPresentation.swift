@@ -80,15 +80,15 @@ enum PickyHubMeetingsPresentation {
 
     /// Status words for a meeting that is not finished. nil for a ready meeting (its row shows duration and actions instead).
     static func statusLabel(_ meeting: PickyMeetingSummary) -> String? {
+        if groqBudgetResumeAt(meeting) != nil { return L10n.t("hub.meetings.status.waitingBudget") }
         switch meeting.status {
-        case .recording: L10n.t("hub.meetings.status.recording")
-        case .paused: L10n.t("hub.meetings.status.paused")
-        case .transcribing: L10n.t("hub.meetings.status.transcribing")
-        case .waitingApp:
-            meeting.wait?.reason == .groqBudget ? L10n.t("hub.meetings.status.waitingBudget") : L10n.t("hub.meetings.status.waitingApp")
-        case .summarizing: L10n.t("hub.meetings.status.summarizing")
-        case .failed: L10n.t("hub.meetings.status.failed")
-        case .planned, .ready: nil
+        case .recording: return L10n.t("hub.meetings.status.recording")
+        case .paused: return L10n.t("hub.meetings.status.paused")
+        case .transcribing: return L10n.t("hub.meetings.status.transcribing")
+        case .waitingApp: return L10n.t("hub.meetings.status.waitingApp")
+        case .summarizing: return L10n.t("hub.meetings.status.summarizing")
+        case .failed: return L10n.t("hub.meetings.status.failed")
+        case .planned, .ready: return nil
         }
     }
 
@@ -286,28 +286,37 @@ enum PickyHubMeetingsPresentation {
 
     /// A line that says what the meeting waits for or why it failed, for the detail's banner. nil when it is ready or planned.
     static func banner(_ meeting: PickyMeetingSummary, calendar: Calendar = .current, locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String? {
+        if let resumeAt = groqBudgetResumeAt(meeting) {
+            return L10n.t("hub.meetings.banner.waitingBudget", timeOfDay(resumeAt, calendar: calendar, locale: locale))
+        }
         switch meeting.status {
         case .recording: return L10n.t("hub.meetings.banner.recording")
         case .paused: return L10n.t("hub.meetings.banner.paused")
         case .transcribing: return L10n.t("hub.meetings.banner.transcribing")
-        case .waitingApp:
-            if meeting.wait?.reason == .groqBudget, let resumeAt = meeting.wait?.resumeAt {
-                return L10n.t("hub.meetings.banner.waitingBudget", timeOfDay(resumeAt, calendar: calendar, locale: locale))
-            }
-            return L10n.t("hub.meetings.banner.waitingApp")
+        case .waitingApp: return L10n.t("hub.meetings.banner.waitingApp")
         case .summarizing: return L10n.t("hub.meetings.banner.summarizing")
-        case .failed:
-            if let failure = meeting.failure, !failure.isEmpty { return L10n.t("hub.meetings.banner.failedWithReason", failure) }
-            return L10n.t("hub.meetings.banner.failed")
+        case .failed: return PickyMeetingFailureCopy.meetingFailure(meeting.failure).text
         case .planned, .ready: return nil
         }
     }
 
-    /// Work in progress shows a spinner beside its banner.
+    /// Work in progress shows a spinner beside its banner; a wait for Groq's next share is not work.
     static func isWorking(_ meeting: PickyMeetingSummary) -> Bool {
+        guard groqBudgetResumeAt(meeting) == nil else { return false }
         switch meeting.status {
-        case .transcribing, .summarizing: true
-        default: false
+        case .transcribing, .summarizing: return true
+        default: return false
+        }
+    }
+
+    /// When a Groq transcription resumes after its budget wait. The Host keeps such a meeting `transcribing` with the wait
+    /// beside it (or `waitingApp` when the app is not there to continue), the same rule the dock row follows.
+    private static func groqBudgetResumeAt(_ meeting: PickyMeetingSummary) -> Date? {
+        switch meeting.status {
+        case .transcribing, .waitingApp, .summarizing:
+            guard meeting.wait?.reason == .groqBudget else { return nil }
+            return meeting.wait?.resumeAt
+        default: return nil
         }
     }
 

@@ -2845,6 +2845,40 @@
         }
       }
     },
+    "meeting.action.reason.failed": {
+      "comment": "Under an action whose Pickle could not be created.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't start the Pickle"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클을 만들지 못했어요"
+          }
+        }
+      }
+    },
+    "meeting.action.reason.restarted": {
+      "comment": "Under an action that went back to the list because Picky restarted before its Pickle was created.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky restarted before the Pickle was created"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky가 다시 시작돼서 피클을 만들지 못했어요"
+          }
+        }
+      }
+    },
     "meeting.action.chip.retry": {
       "comment": "Chip on an action that went back to open after a failure or a deleted Pickle.",
       "localizations": {
@@ -5208,23 +5242,6 @@
         }
       }
     },
-    "hub.meetings.banner.failedWithReason": {
-      "comment": "Banner on a failed meeting; %@ is the Host's reason",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't finish the notes: %@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "정리하지 못했어요: %@"
-          }
-        }
-      }
-    },
     "hub.meetings.banner.failed": {
       "comment": "Banner on a failed meeting without a reason",
       "localizations": {
@@ -5238,6 +5255,125 @@
           "stringUnit": {
             "state": "translated",
             "value": "회의 기록을 마치지 못했어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.failure.groqKey": {
+      "comment": "Meeting detail banner: no Groq API key is saved.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Groq API key is saved. Add one in Settings > Voice and input, or transcribe with Apple."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groq API 키가 없어요. 설정 > 음성 및 입력에서 키를 넣거나 Apple로 받아써 주세요."
+          }
+        }
+      }
+    },
+    "hub.meetings.failure.speechRecognition": {
+      "comment": "Meeting detail banner: the Speech Recognition permission is off.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speech Recognition is off for Picky. Turn it on in System Settings > Privacy & Security > Speech Recognition, then transcribe again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky의 음성 인식 권한이 꺼져 있어요. 시스템 설정 > 개인정보 보호 및 보안 > 음성 인식에서 켠 뒤 다시 받아써 주세요."
+          }
+        }
+      }
+    },
+    "hub.meetings.failure.microphone": {
+      "comment": "Meeting detail banner: the Microphone permission is off.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microphone access is off for Picky. Turn it on in System Settings > Privacy & Security > Microphone, then record again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky의 마이크 권한이 꺼져 있어요. 시스템 설정 > 개인정보 보호 및 보안 > 마이크에서 켠 뒤 다시 기록해 주세요."
+          }
+        }
+      }
+    },
+    "hub.meetings.failure.screenRecording": {
+      "comment": "Meeting detail banner: the Screen & System Audio Recording permission is off.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen & System Audio Recording is off for Picky. Turn it on in System Settings > Privacy & Security, then record again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky의 화면 및 시스템 오디오 녹음 권한이 꺼져 있어요. 시스템 설정 > 개인정보 보호 및 보안에서 켠 뒤 다시 기록해 주세요."
+          }
+        }
+      }
+    },
+    "hub.meetings.failure.noTranscript": {
+      "comment": "Meeting detail banner: there is no transcript to summarize.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There's no transcript to summarize."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리할 받아쓰기 내용이 없어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.failure.noAudio": {
+      "comment": "Meeting detail banner: the recording has no sound.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No audio was recorded."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "녹음된 소리가 없어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.failure.hostStopped": {
+      "comment": "Meeting detail banner: Picky stopped while the notes were being written.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky stopped while writing the notes. Summarize again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리하는 도중에 Picky가 멈췄어요. 다시 정리해 주세요."
           }
         }
       }

@@ -38,9 +38,12 @@ struct PickyMeetingHUDCardTests {
 
     // MARK: Action rows
 
-    @Test func aFailedHandoffShowsTheHostsReasonAndOffersToHandOffAgain() {
-        let row = action(2, state: .failed(reason: "폴더가 없어요"))
-        #expect(PickyMeetingActionRowPolicy.reason(row)?.text == "폴더가 없어요")
+    @Test func aFailedHandoffSaysThePickleWasNotCreatedAndOffersToHandOffAgain() {
+        // The Host's own error text never reaches the row; a restart has its own sentence.
+        let row = action(2, state: .failed(reason: "The Pickle's daemon did not start."))
+        #expect(PickyMeetingActionRowPolicy.reason(row) == PickyMeetingCopy("meeting.action.reason.failed"))
+        let restarted = action(2, state: .failed(reason: "Picky restarted before the Pickle could be created."))
+        #expect(PickyMeetingActionRowPolicy.reason(restarted) == PickyMeetingCopy("meeting.action.reason.restarted"))
         #expect(PickyMeetingActionRowPolicy.chip(row, isSelected: false).command == .retry)
         #expect(PickyMeetingActionRowPolicy.leading(row) == .attention)
     }

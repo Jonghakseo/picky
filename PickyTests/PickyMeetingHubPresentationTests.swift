@@ -99,6 +99,35 @@ struct PickyMeetingHubPresentationTests {
         #expect(PickyHubMeetingsPresentation.retry(for: meeting("c", status: .ready, visibleRunId: "run-1")) == nil)
     }
 
+    @Test func aGroqTranscriptionWaitingForItsNextShareSaysWhenItResumesWithoutASpinner() {
+        let resumeAt = at(0, 15, 30)
+        // The Host keeps the meeting `transcribing` while it waits for Groq's budget.
+        let waiting = PickyMeetingSummary(
+            id: "w", title: "w", source: .recorded, status: .transcribing, wait: PickyMeetingWait(reason: .groqBudget, resumeAt: resumeAt), createdAt: now)
+        let expected = L10n.t("hub.meetings.banner.waitingBudget", PickyHubMeetingsPresentation.timeOfDay(resumeAt, calendar: calendar))
+        #expect(PickyHubMeetingsPresentation.banner(waiting, calendar: calendar) == expected)
+        #expect(!PickyHubMeetingsPresentation.isWorking(waiting))
+        #expect(PickyHubMeetingsPresentation.statusLabel(waiting) == L10n.t("hub.meetings.status.waitingBudget"))
+        let transcribing = meeting("t", status: .transcribing)
+        #expect(PickyHubMeetingsPresentation.banner(transcribing, calendar: calendar) == L10n.t("hub.meetings.banner.transcribing"))
+        #expect(PickyHubMeetingsPresentation.isWorking(transcribing))
+    }
+
+    @Test func aFailedMeetingSaysWhatTheUserCanDoAndNeverShowsAnInternalError() {
+        func banner(_ failure: String?) -> String? {
+            PickyHubMeetingsPresentation.banner(PickyMeetingSummary(id: "f", title: "f", source: .recorded, status: .failed, failure: failure, createdAt: now))
+        }
+        // Reasons the Host writes (agentd/src/host/meeting-service.ts) and the app reports.
+        #expect(banner("No audio was captured.") == L10n.t("hub.meetings.failure.noAudio"))
+        #expect(banner("The meeting has no transcript to summarize.") == L10n.t("hub.meetings.failure.noTranscript"))
+        #expect(banner(PickyMeetingCoordinator.plainText(PickyMeetingTranscriptionError.groqKeyMissing)) == L10n.t("hub.meetings.failure.groqKey"))
+        #expect(banner(PickyMeetingCoordinator.plainText(PickyMeetingCaptureError.microphoneDenied)) == L10n.t("hub.meetings.failure.microphone"))
+        // Anything else says only that the meeting could not be finished.
+        let internalError = "The primary is not reachable, so the meeting cannot be summarized now."
+        #expect(banner(internalError) == L10n.t("hub.meetings.banner.failed"))
+        #expect(banner(nil) == L10n.t("hub.meetings.banner.failed"))
+    }
+
     private func action(
         _ number: Int,
         kind: PickyMeetingActionKind = .pickle,

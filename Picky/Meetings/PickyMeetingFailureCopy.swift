@@ -1,0 +1,54 @@
+//
+//  PickyMeetingFailureCopy.swift
+//  Picky
+//
+//  What the app says when a meeting or one of its actions failed. The Host stores the reason as an English sentence (the
+//  CLI and logs print it as is), written by the Host itself (agentd/src/host/meeting-service.ts) or sent by this app when a
+//  capture or transcription step fails (`PickyMeetingCoordinator.plainText`). The screens show a sentence of their own for
+//  the reasons a user can act on and a plain "it failed" line for the rest, so an internal error never reaches the UI.
+//
+
+import Foundation
+
+enum PickyMeetingFailureCopy {
+    /// The sentences this app sends to the Host when a step fails; `PickyMeetingCoordinator` reports exactly these.
+    nonisolated enum AppReason {
+        static let screenRecordingDenied = "Screen Recording is off for Picky. Turn it on in System Settings > Privacy & Security > Screen & System Audio Recording, then record again."
+        static let microphoneDenied = "Microphone access is off for Picky. Turn it on in System Settings > Privacy & Security > Microphone, then record again."
+        static let speechPermissionDenied = "Speech Recognition is off for Picky. Turn it on in System Settings > Privacy & Security > Speech Recognition, then transcribe again."
+        static let groqKeyMissing = "No Groq API key is saved. Add one in Picky's settings, or transcribe with Apple instead."
+        static let nothingRecovered = "Nothing could be recovered from this recording."
+    }
+
+    /// The meeting failures a user can do something about, keyed by the reason the Host keeps.
+    private static let meetingReasons: [String: String] = [
+        "The Host stopped before the notes were written. Summarize again.": "hub.meetings.failure.hostStopped",
+        "No audio was captured.": "hub.meetings.failure.noAudio",
+        "The meeting has no audio to transcribe.": "hub.meetings.failure.noAudio",
+        AppReason.nothingRecovered: "hub.meetings.failure.noAudio",
+        "The meeting has no transcript to summarize.": "hub.meetings.failure.noTranscript",
+        AppReason.screenRecordingDenied: "hub.meetings.failure.screenRecording",
+        AppReason.microphoneDenied: "hub.meetings.failure.microphone",
+        AppReason.speechPermissionDenied: "hub.meetings.failure.speechRecognition",
+        AppReason.groqKeyMissing: "hub.meetings.failure.groqKey",
+    ]
+
+    /// The banner of a failed meeting: the reason when the user can act on it, otherwise that the meeting could not be finished.
+    static func meetingFailure(_ reason: String?) -> PickyMeetingCopy {
+        PickyMeetingCopy(reason.flatMap { meetingReasons[$0] } ?? "hub.meetings.banner.failed")
+    }
+
+    /// The Host's reason when an action went back to `open` because its Pickle was deleted.
+    static let pickleDeletedReason = "The Pickle was deleted."
+    static let restartedReason = "Picky restarted before the Pickle could be created."
+
+    /// The line under an action that went back to `open` with a reason: a deleted Pickle, a restart, or a Pickle that could
+    /// not be created.
+    static func actionReason(_ reason: String) -> PickyMeetingCopy {
+        switch reason {
+        case pickleDeletedReason: PickyMeetingCopy("meeting.action.reason.pickleDeleted")
+        case restartedReason: PickyMeetingCopy("meeting.action.reason.restarted")
+        default: PickyMeetingCopy("meeting.action.reason.failed")
+        }
+    }
+}

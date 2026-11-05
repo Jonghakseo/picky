@@ -56285,23 +56285,6 @@
         }
       }
     },
-    "hub.stats.badges.pickyNote": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Most %@ badges count activity from this update on."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ 배지는 대부분 이번 업데이트 이후 활동부터 세요."
-          }
-        }
-      },
-      "comment": "Under the main agent's badge section. %@ is the user's name for the main agent."
-    },
     "settings.builtinTools.tool.deviceControl.description" : {
       "comment" : "Built-in tool description in Settings.",
       "localizations" : {

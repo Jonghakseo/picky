@@ -529,8 +529,8 @@ struct PickyHubMcpEditServerDialog: View {
             )
         }
         .padding(.leading, PickyHubTheme.Control.horizontalInset)
-        .padding(.vertical, 4)
-        .padding(.trailing, 4)
+        .padding(.vertical, DS.Spacing.space1)
+        .padding(.trailing, DS.Spacing.space1)
         .pickyHubCard(radius: PickyHubTheme.Radius.control, fill: PickyHubTheme.Colors.canvas)
     }
 
@@ -665,7 +665,7 @@ private struct PickyHubMcpModeTabs: View {
             tab(.ask, title: "hub.mcp.tab.ask", symbol: "sparkles")
             tab(.manual, title: "hub.mcp.tab.manual", symbol: "curlybraces")
         }
-        .padding(3)
+        .padding(3) // design-token-exception: segmented-control track inset, sized so the selected tab sits 3pt inside the track radius
         .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control + 2, style: .continuous).fill(PickyHubTheme.Colors.navHighlight))
         .fixedSize()
         .accessibilityElement(children: .contain)
@@ -679,12 +679,12 @@ private struct PickyHubMcpModeTabs: View {
                 Text(title).pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: isSelected ? .semibold : .medium)
             }
             .foregroundColor(isSelected ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textSecondary)
-            .padding(.horizontal, 12)
+            .padding(.horizontal, DS.Spacing.space3)
             .frame(height: 26)
             .background(
                 RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)
                     .fill(isSelected ? PickyHubTheme.Colors.modal : Color.clear)
-                    .shadow(color: isSelected ? PickyHubTheme.Shadow.subtleColor : .clear, radius: 3, y: 1)
+                    .shadow(color: isSelected ? PickyHubTheme.Shadow.subtleColor : .clear, radius: 3, y: 1) // design-token-exception: selected segment lift inside the tab track; the card shadow token is too large for a 26pt segment
             )
             .contentShape(Rectangle())
         }
@@ -702,7 +702,7 @@ private struct PickyHubMcpExampleChip: View {
             Text(verbatim: title)
                 .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
                 .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 10) // design-token-exception: example chip text inset matching the 24pt capsule height
                 .frame(height: 24)
                 .background(Capsule().fill(PickyHubTheme.Colors.surface))
                 .overlay(Capsule().stroke(PickyHubTheme.Colors.border, lineWidth: 1))
@@ -789,7 +789,7 @@ private struct PickyHubMcpRequestEditor: View {
                 Text(verbatim: placeholder)
                     .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                    .padding(.leading, 5)
+                    .padding(.leading, 5) // design-token-exception: aligns the placeholder with TextEditor's built-in 5pt line fragment padding
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
@@ -891,7 +891,7 @@ private struct PickyHubMcpSummaryBox<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) { content }
-            .padding(14)
+            .padding(14) // design-token-exception: summary box inset between the dialog's compact rows and card padding
             .frame(maxWidth: .infinity, alignment: .leading)
             .pickyHubCard(radius: PickyHubTheme.Radius.control, fill: PickyHubTheme.Colors.surface)
     }
@@ -942,9 +942,9 @@ private struct PickyHubMcpDiffRow: View {
             Spacer(minLength: 0)
         }
         .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular, design: .monospaced)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(fill))
+        .padding(.horizontal, DS.Spacing.space2)
+        .padding(.vertical, DS.Spacing.space1)
+        .background(RoundedRectangle(cornerRadius: DS.CornerRadius.compact, style: .continuous).fill(fill))
     }
 }
 

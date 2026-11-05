@@ -23,7 +23,7 @@ struct PickyComposerReferenceChipView: View {
                 .pickyFont(size: 9, weight: .semibold)
                 .foregroundColor(DS.Colors.textSecondary)
                 .frame(width: 16, height: 16)
-                .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(DS.Colors.surface4))
+                .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(DS.Colors.surface4)) // design-token-exception: 16pt icon tile inside the chip; radius.compact (6pt) is too round at this size
             if let prefix = presentation.prefix {
                 Text(verbatim: "\(prefix) \u{203A}")
                     .font(PickyHUDTypography.status)
@@ -58,9 +58,9 @@ struct PickyComposerReferenceChipView: View {
             .accessibilityLabel(L10n.t("hud.attachment.removeReference", presentation.label))
             .hoverAffordance()
         }
-        .padding(.leading, 4)
-        .padding(.trailing, 2)
-        .padding(.vertical, 3)
+        .padding(.leading, DS.Spacing.space1)
+        .padding(.trailing, 2) // design-token-exception: the 14pt remove button already carries its own hit inset
+        .padding(.vertical, 3) // design-token-exception: keeps the chip at the composer's text line height
         .background(Capsule().fill(DS.Colors.surface2.opacity(0.75)))
         .overlay(Capsule().stroke(DS.Colors.borderSubtle.opacity(0.55), lineWidth: 0.5))
         .help(presentation.label)

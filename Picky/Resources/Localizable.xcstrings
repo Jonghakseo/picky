@@ -9545,23 +9545,6 @@
         }
       }
     },
-    "hud.asyncTasks.groupDetails": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Details · %1$lld child tasks"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "세부 정보 · 하위 작업 %1$lld개"
-          }
-        }
-      },
-      "comment": "Task shelf counts use integer arguments; named actions use the task title. Positional arguments preserve translation order."
-    },
     "hud.asyncTasks.noDetails": {
       "localizations": {
         "en": {
@@ -9574,22 +9557,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "세부 작업이 없어요."
-          }
-        }
-      }
-    },
-    "hud.asyncTasks.reconciling": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Checking task status…"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "작업 상태 확인 중…"
           }
         }
       }
@@ -9750,70 +9717,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "전달 확인 필요"
-          }
-        }
-      }
-    },
-    "hud.asyncTasks.runningCount": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Running tasks · %1$lld"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "작업 %1$lld개 실행 중"
-          }
-        }
-      }
-    },
-    "hud.asyncTasks.subagentCount": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Subagents · %1$lld"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "하위 에이전트 %1$lld개"
-          }
-        }
-      }
-    },
-    "hud.asyncTasks.subagentWork": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Subagent work"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "하위 에이전트 작업"
-          }
-        }
-      }
-    },
-    "hud.asyncTasks.subagentTypesRunning": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Running subagents: %1$@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "서브에이전트 %1$@ 실행중"
           }
         }
       }
@@ -10309,23 +10212,6 @@
         }
       }
     },
-    "common.install": {
-      "comment": "Generic 'Install' button (opens an install destination in a browser).",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Install"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "설치하기"
-          }
-        }
-      }
-    },
     "common.pickle": {
       "comment": "The product term for one work session, used where a title or label is missing.",
       "localizations": {
@@ -10355,56 +10241,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "종료"
-          }
-        }
-      }
-    },
-    "common.ready": {
-      "comment": "Status pill for non-permission readiness.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ready"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "준비됨"
-          }
-        }
-      }
-    },
-    "common.recheck": {
-      "comment": "Re-run a local check for something Picky depends on.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recheck"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "다시 확인"
-          }
-        }
-      }
-    },
-    "common.resetDefaults": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reset to defaults"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "기본값으로 되돌리기"
           }
         }
       }
@@ -12006,22 +11842,6 @@
         }
       }
     },
-    "extensions.curated.comingSoon": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Useful Picky plugins will be listed here."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "유용한 Picky 플러그인을 모아 소개할 예정이에요."
-          }
-        }
-      }
-    },
     "extensions.curated.crossAgent.description": {
       "localizations": {
         "en": {
@@ -12467,38 +12287,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "피드백 서비스를 사용할 수 없어요. 잠시 후 다시 시도해 주세요."
-          }
-        }
-      }
-    },
-    "feedback.sending": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sending…"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "보내는 중…"
-          }
-        }
-      }
-    },
-    "feedback.sent": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sent. Thank you!"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "보냈어요. 고마워요!"
           }
         }
       }
@@ -13903,38 +13691,6 @@
         }
       }
     },
-    "hud.changes.view.staged": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Staged"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "스테이지됨"
-          }
-        }
-      }
-    },
-    "hud.changes.view.unstaged": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unstaged"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "스테이지되지 않음"
-          }
-        }
-      }
-    },
     "hud.command.failed": {
       "localizations": {
         "en": {
@@ -14107,22 +13863,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "다음 음성 또는 빠른 텍스트 입력을 이 피클로 보내요"
-          }
-        }
-      }
-    },
-    "hud.conversation.clearAll": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Clear all"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "모두 지우기"
           }
         }
       }
@@ -14599,22 +14339,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "메시지 되돌리기…"
-          }
-        }
-      }
-    },
-    "hud.menu.sessionInfo": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Conversation info"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "대화 정보"
           }
         }
       }
@@ -15584,22 +15308,6 @@
         }
       }
     },
-    "hud.subagent.pill.one": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 agent · %lld/%lld"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1개 에이전트 · %1$lld/%2$lld"
-          }
-        }
-      }
-    },
     "hud.subagent.row.openResponse": {
       "localizations": {
         "en": {
@@ -15776,70 +15484,6 @@
         }
       }
     },
-    "hud.todo.hide": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Minimize task progress"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "작업 진행 최소화"
-          }
-        }
-      }
-    },
-    "hud.todo.show": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Show task progress"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "작업 진행 다시 보기"
-          }
-        }
-      }
-    },
-    "hud.todo.state.collapsed": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Collapsed"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "접힘"
-          }
-        }
-      }
-    },
-    "hud.todo.state.expanded": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Expanded"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "펼쳐짐"
-          }
-        }
-      }
-    },
     "hud.todo.status.completed": {
       "localizations": {
         "en": {
@@ -15916,38 +15560,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "작업 진행"
-          }
-        }
-      }
-    },
-    "hud.todo.toggle.help": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Expand or collapse task progress"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "작업 진행 목록 펼치기 또는 접기"
-          }
-        }
-      }
-    },
-    "hud.toolHistory.categoryFilter.accessibilityLabel": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@, %lld calls"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@, %lld회 호출"
           }
         }
       }
@@ -16081,22 +15693,6 @@
         }
       }
     },
-    "hud.toolHistory.filter.selected": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Selected"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "선택됨"
-          }
-        }
-      }
-    },
     "hud.toolHistory.json.collapsed": {
       "localizations": {
         "en": {
@@ -16157,70 +15753,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld개"
-          }
-        }
-      }
-    },
-    "hud.toolHistory.result.badge.json": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "JSON"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "JSON"
-          }
-        }
-      }
-    },
-    "hud.toolHistory.result.badge.partial": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Partial JSON"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "부분 JSON"
-          }
-        }
-      }
-    },
-    "hud.toolHistory.result.badge.repaired": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Repaired JSON"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "복구된 JSON"
-          }
-        }
-      }
-    },
-    "hud.toolHistory.result.collapsed": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "collapsed · %lld chars"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "접힘 · %lld자"
           }
         }
       }
@@ -16753,22 +16285,6 @@
         }
       }
     },
-    "hud.toolHistory.detail.copyPage": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Copy this page"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "현재 페이지 복사"
-          }
-        }
-      }
-    },
     "hud.toolHistory.detail.empty": {
       "localizations": {
         "en": {
@@ -16801,22 +16317,6 @@
         }
       }
     },
-    "hud.toolHistory.detail.firstPage": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "First page"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "처음으로"
-          }
-        }
-      }
-    },
     "hud.toolHistory.detail.loading": {
       "localizations": {
         "en": {
@@ -16829,70 +16329,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "원문 불러오는 중…"
-          }
-        }
-      }
-    },
-    "hud.toolHistory.detail.nextPage": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Next page"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "다음 페이지"
-          }
-        }
-      }
-    },
-    "hud.toolHistory.detail.open": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "View original"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "원문 보기"
-          }
-        }
-      }
-    },
-    "hud.toolHistory.detail.page": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Page %lld"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld페이지"
-          }
-        }
-      }
-    },
-    "hud.toolHistory.detail.part": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Original content"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "원문 내용"
           }
         }
       }
@@ -16925,22 +16361,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "다시 시도"
-          }
-        }
-      }
-    },
-    "hud.toolHistory.detail.scope": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stored execution record. Pi may have truncated the original tool output."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "저장된 실행 기록이에요. Pi가 도구 출력의 일부만 저장했을 수 있어요."
           }
         }
       }
@@ -17009,22 +16429,6 @@
         }
       }
     },
-    "hud.toolHistory.result.label": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Result"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "결과"
-          }
-        }
-      }
-    },
     "hud.toolHistory.search.accessibilityLabel": {
       "localizations": {
         "en": {
@@ -17069,22 +16473,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "피클 작업 패널"
-          }
-        }
-      }
-    },
-    "hud.utilityPanel.changes.placeholder": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Changes will appear here"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "변경사항이 여기에 표시돼요"
           }
         }
       }
@@ -17149,22 +16537,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "변경사항"
-          }
-        }
-      }
-    },
-    "hud.utilityPanel.tab.terminal": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Terminal"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "터미널"
           }
         }
       }
@@ -17923,22 +17295,6 @@
         }
       }
     },
-    "settings.cursor.disabledNote": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Smooth follow and idle animations are disabled while the Picky cursor is hidden."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Picky 커서를 숨기면 부드러운 커서 추적과 대기 애니메이션도 꺼져요."
-          }
-        }
-      }
-    },
     "settings.cursorBubbles.toggle.idleAnimations": {
       "localizations": {
         "en": {
@@ -18067,22 +17423,6 @@
         }
       }
     },
-    "settings.dispatch.idle.note": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Applies to PTT and Quick Input sent to an armed Pickle. Idle Pickles start immediately with either option."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "전달 대상으로 지정한 피클에 눌러서 말하기·빠른 입력으로 보내는 요청에 적용돼요. 작업 중이 아니면 어느 방식이든 바로 시작해요."
-          }
-        }
-      }
-    },
     "settings.dispatch.steer.detail": {
       "localizations": {
         "en": {
@@ -18111,70 +17451,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "AGENTS.md"
-          }
-        }
-      }
-    },
-    "settings.field.agentsFile.note": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Edit the main agent’s persona and Pickle routing instructions in the workspace’s AGENTS.md. Reset the main agent conversation or restart the app to apply changes to the current conversation."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "메인 에이전트 작업 폴더의 AGENTS.md에서 말투와 피클 작업 배분 지침을 편집해요. 현재 대화에 변경사항을 적용하려면 메인 에이전트 대화를 초기화하거나 앱을 재시작해 주세요."
-          }
-        }
-      }
-    },
-    "settings.field.apiKey": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "API key"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "API 키"
-          }
-        }
-      }
-    },
-    "settings.field.armedPickleDispatchMode": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Delivery to the input-target Pickle"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "입력 대상 피클에 전달하는 방식"
-          }
-        }
-      }
-    },
-    "settings.field.armedPickleDispatchMode.note": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "For voice and Quick Input requests sent to the input-target Pickle, choose whether to wait for its response to finish or send during its work. Idle Pickles start immediately."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "전달 대상으로 지정한 피클에 음성이나 빠른 입력을 보낼 때, 응답이 끝날 때까지 기다릴지 작업 중에 전달할지 선택해요. 작업 중이 아니면 바로 시작해요."
           }
         }
       }
@@ -18452,38 +17728,6 @@
         }
       }
     },
-    "settings.field.pickyCwd.note": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Applies to captured context and the next main agent session."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "캡처되는 컨텍스트와 다음 메인 에이전트 세션에 적용돼요."
-          }
-        }
-      }
-    },
-    "settings.field.pickyCwd.workspaceWarning": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "If you use custom instructions in AGENTS.md, copy the file to your new working folder to keep using them."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AGENTS.md에 직접 작성한 지침이 있다면 새 작업 폴더에도 복사해 주세요."
-          }
-        }
-      }
-    },
     "settings.field.reasoningLevel": {
       "localizations": {
         "en": {
@@ -18496,54 +17740,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "추론 수준"
-          }
-        }
-      }
-    },
-    "settings.field.reasoningLevel.pickleNote": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Used only as the initial reasoning level for newly-created Pickles. Running Pickles can still cycle it independently."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "새 피클의 초기 추론 수준으로 사용해요. 실행 중인 피클은 각각 변경할 수 있어요."
-          }
-        }
-      }
-    },
-    "settings.field.runtime": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Runtime"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "런타임"
-          }
-        }
-      }
-    },
-    "settings.field.runtime.localNote": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Default local Pi Picky flow. Existing STT/TTS providers are unchanged."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "기본 로컬 Pi Picky 흐름이에요. 기존 STT/TTS 제공자가 그대로 사용돼요."
           }
         }
       }
@@ -18596,22 +17792,6 @@
         }
       }
     },
-    "settings.field.voice": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Voice"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "음성"
-          }
-        }
-      }
-    },
     "settings.general.language.label": {
       "localizations": {
         "en": {
@@ -18644,86 +17824,6 @@
         }
       }
     },
-    "settings.general.shellCommand.button": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Install or manage `picky`…"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "`picky` 설치/관리…"
-          }
-        }
-      }
-    },
-    "settings.general.shellCommand.label": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Picky CLI shell command"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Picky CLI 셸 명령어"
-          }
-        }
-      }
-    },
-    "settings.general.shellCommand.note": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Installs a `/usr/local/bin/picky` wrapper so terminals, Raycast, Hammerspoon, and cron can talk to Picky. Re-run after moving Picky.app."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "`/usr/local/bin/picky` 래퍼를 설치해 터미널/Raycast/Hammerspoon/cron에서 Picky를 호출할 수 있게 해요. Picky.app을 이동한 뒤에는 다시 실행해주세요."
-          }
-        }
-      }
-    },
-    "settings.general.subtitle.index": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "App language and other app-wide preferences."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "앱 언어 및 앱 전체 설정."
-          }
-        }
-      }
-    },
-    "settings.general.subtitle.section": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Change the app language and other app-wide preferences."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "앱 언어와 공통 설정을 변경해요."
-          }
-        }
-      }
-    },
     "settings.general.title": {
       "localizations": {
         "en": {
@@ -18736,73 +17836,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "일반"
-          }
-        }
-      }
-    },
-    "settings.group.agents.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Agents"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "에이전트"
-          }
-        }
-      },
-      "comment": "Settings index group header: Picky/Pickle/Tools — the agent identities and what they can do."
-    },
-    "settings.group.general.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "General"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "일반"
-          }
-        }
-      },
-      "comment": "Settings index group header: general/system-wide settings."
-    },
-    "settings.group.surface.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Surface"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "표시"
-          }
-        }
-      },
-      "comment": "Settings index group header: Voice / Notifications / Cursor — what Picky surfaces back to the user."
-    },
-    "settings.indexTitle": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Settings"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "설정"
           }
         }
       }
@@ -18922,86 +17955,6 @@
         }
       }
     },
-    "settings.mainAgent.group.model": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Model and reasoning"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "모델과 추론"
-          }
-        }
-      }
-    },
-    "settings.mainAgent.group.runtime": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Local runtime paths"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "로컬 실행 경로"
-          }
-        }
-      }
-    },
-    "settings.mainAgent.group.workspace": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Workspace and instructions"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "작업 공간과 지침"
-          }
-        }
-      }
-    },
-    "settings.mainAgent.summary.binary": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leave empty to find Pi automatically. Package installs and removals use changes immediately."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "비워두면 Pi를 자동으로 찾아요. 설치·제거 작업에는 즉시 적용돼요."
-          }
-        }
-      }
-    },
-    "settings.mainAgent.summary.capture": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "When on, marked or explicitly included screens can be sent. Screen capture continues."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "켜면 표시하거나 직접 포함한 화면을 보낼 수 있어요. 화면 캡처는 계속돼요."
-          }
-        }
-      }
-    },
     "settings.mainAgent.summary.dispatch": {
       "localizations": {
         "en": {
@@ -19051,22 +18004,6 @@
         }
       }
     },
-    "settings.mainAgent.summary.model": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Follow Pi defaults, or pin a model and reasoning level."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pi 기본값을 따르거나 모델과 추론 수준을 지정해요."
-          }
-        }
-      }
-    },
     "settings.mainAgent.summary.runtime": {
       "localizations": {
         "en": {
@@ -19079,55 +18016,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "비워두면 기본 경로를 사용해요. 실행 중인 세션에는 재시작 후 적용돼요."
-          }
-        }
-      }
-    },
-    "settings.mainAgent.summary.screenContext": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose the screen scope, sending conditions, and quality."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "화면 범위와 전송 조건, 품질을 정해요."
-          }
-        }
-      }
-    },
-    "settings.mainAgent.summary.workspace": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Starting folder for new work."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "새 작업을 시작할 폴더예요."
-          }
-        }
-      },
-      "comment": "Main agent settings summary for its working folder."
-    },
-    "settings.mainAgent.warning.workspace": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Copy any custom AGENTS.md instructions to the new working folder."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AGENTS.md의 사용자 지침도 새 작업 폴더에 복사해 주세요."
           }
         }
       }
@@ -19160,22 +18048,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "입력 요청 시"
-          }
-        }
-      }
-    },
-    "settings.notification.toggle.onSuccess": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "On success"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "성공 시"
           }
         }
       }
@@ -19548,38 +18420,6 @@
         }
       }
     },
-    "settings.oauth.subtitle.index": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sign in to AI service accounts."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AI 서비스 계정에 로그인해요."
-          }
-        }
-      }
-    },
-    "settings.oauth.subtitle.section": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connect AI service accounts for Pi and Picky."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pi와 Picky에서 사용할 AI 서비스 계정을 연결해요."
-          }
-        }
-      }
-    },
     "settings.oauth.summary.configured": {
       "localizations": {
         "en": {
@@ -19679,23 +18519,6 @@
       },
       "comment": "Subgroup header inside Overlay & Notifications: cursor visuals (show, smooth follow, idle)."
     },
-    "settings.pickle.archive.toggle": {
-      "comment": "Pickle settings: collapsible footer that reveals the archived sessions list. Row is hidden entirely when there are no archived sessions.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Archived Pickles"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "보관된 피클"
-          }
-        }
-      }
-    },
     "settings.pickle.archiveAutoDelete.note": {
       "comment": "Pickle settings: explains when automatic deletion of old archived Pickles runs and that it cannot be undone.",
       "localizations": {
@@ -19747,86 +18570,6 @@
       },
       "comment": "Built-in tools note. These switches apply to the main agent only; %@ is the user's name for it."
     },
-    "settings.section.builtinTools.subtitle": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Built-in capabilities the agents can use."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "에이전트가 사용할 수 있는 내장 기능."
-          }
-        }
-      }
-    },
-    "settings.section.builtinTools.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tools"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "도구"
-          }
-        }
-      }
-    },
-    "settings.section.cursorBubbles.subtitle": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Configure the Picky cursor, animations, and speech bubbles."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Picky 커서, 애니메이션, 말풍선을 설정해요."
-          }
-        }
-      }
-    },
-    "settings.section.cursorBubbles.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cursor & Bubbles"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "커서와 말풍선"
-          }
-        }
-      }
-    },
-    "settings.section.feedback.subtitle": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Send problems or ideas to the developer."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "문제나 아이디어를 개발자에게 보내 주세요."
-          }
-        }
-      }
-    },
     "settings.section.feedback.title": {
       "localizations": {
         "en": {
@@ -19843,152 +18586,6 @@
         }
       }
     },
-    "settings.section.notification.subtitle": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Banners for completion, failures, and input requests."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "작업 완료·실패·입력 요청을 알려줘요."
-          }
-        }
-      }
-    },
-    "settings.section.notification.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Notification"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "알림"
-          }
-        }
-      }
-    },
-    "settings.section.overlayAndNotifications.subtitle": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cursor, speech bubbles, and macOS banners."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "커서, 말풍선, macOS 배너 알림을 설정해요."
-          }
-        }
-      },
-      "comment": "Static fallback subtitle for the Overlay & Notifications leaf (shown when no live summary applies)."
-    },
-    "settings.section.overlayAndNotifications.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Overlay & Notifications"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "오버레이 및 알림"
-          }
-        }
-      },
-      "comment": "Settings leaf title: combined cursor / speech bubbles / macOS banner page."
-    },
-    "settings.section.pickle.subtitle": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Default folder, model, and reasoning."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "기본 작업 폴더, 모델, 추론."
-          }
-        }
-      }
-    },
-    "settings.section.pickle.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pickle"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "피클"
-          }
-        }
-      }
-    },
-    "settings.section.picky.subtitle": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Configure the working folder, model and reasoning, and screen sharing."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "작업 폴더, 모델과 추론, 화면 전송을 설정해요."
-          }
-        }
-      }
-    },
-    "settings.section.picky.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Main agent"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "메인 에이전트"
-          }
-        }
-      }
-    },
-    "settings.section.shortcuts.subtitle": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Push to Talk and Quick Input bindings."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "눌러서 말하기와 빠른 입력 단축키를 설정해요."
-          }
-        }
-      }
-    },
     "settings.section.shortcuts.title": {
       "localizations": {
         "en": {
@@ -20001,38 +18598,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "단축키"
-          }
-        }
-      }
-    },
-    "settings.section.voice.subtitle": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Speech providers and language."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "음성 제공자와 언어 설정."
-          }
-        }
-      }
-    },
-    "settings.section.voice.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Speech input and playback"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "음성 인식·읽어주기"
           }
         }
       }
@@ -20132,176 +18697,6 @@
           }
         }
       }
-    },
-    "settings.summary.alerts": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld / %lld alerts"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "알림 %lld / %lld개"
-          }
-        }
-      },
-      "comment": "Settings index subtitle for Notifications. Args: 1=enabled count, 2=total count."
-    },
-    "settings.summary.auto": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Auto"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "자동"
-          }
-        }
-      },
-      "comment": "Model picker fallback label shown on the index when no model is pinned."
-    },
-    "settings.summary.cursorBubbles": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ · %lld / %lld bubbles"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ · 말풍선 %lld / %lld개"
-          }
-        }
-      },
-      "comment": "Settings index subtitle for Cursor & Bubbles. Args: 1=cursor on/off phrase, 2=enabled bubble count, 3=total bubble count."
-    },
-    "settings.summary.cursorOff": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cursor off"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "커서 끔"
-          }
-        }
-      },
-      "comment": "Cursor off phrase used inside the Cursor & Bubbles index summary."
-    },
-    "settings.summary.cursorOn": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cursor on"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "커서 켬"
-          }
-        }
-      },
-      "comment": "Cursor on phrase used inside the Cursor & Bubbles index summary."
-    },
-    "settings.summary.off": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "off"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "끔"
-          }
-        }
-      },
-      "comment": "Inline 'off' token used inside summary strings (e.g. 'TTS off')."
-    },
-    "settings.summary.overlayAndNotifications": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ · %lld / %lld alerts"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ · 알림 %lld / %lld개"
-          }
-        }
-      },
-      "comment": "Settings index subtitle for Overlay & Notifications. Args: 1=cursor on/off phrase, 2=enabled alert count, 3=total alert count."
-    },
-    "settings.summary.shortcuts": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "PTT %@ · Quick Input %@ · Focus %@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "음성 %@ · 빠른 입력 %@ · 열기 %@"
-          }
-        }
-      },
-      "comment": "Settings index subtitle for Shortcuts. Args: 1=push-to-talk glyph, 2=quick input glyph, 3=focus Pickle glyph."
-    },
-    "settings.summary.tools": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld / %lld enabled"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld / %lld개 사용"
-          }
-        }
-      },
-      "comment": "Settings index subtitle for built-in tools. Args: 1=enabled count, 2=total count."
-    },
-    "settings.summary.voice": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "STT %@ · TTS %@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "STT %@ · TTS %@"
-          }
-        }
-      },
-      "comment": "Settings index subtitle for Voice. Args: 1=STT provider, 2=TTS provider or 'off'."
     },
     "settings.tts.disabledNote": {
       "localizations": {
@@ -21183,54 +19578,6 @@
         }
       }
     },
-    "settings.voice.subgroup.stt": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Speech to Text (STT)"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "음성 인식 (STT)"
-          }
-        }
-      }
-    },
-    "settings.voice.subgroup.tts": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Text to Speech (TTS)"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "음성 합성 (TTS)"
-          }
-        }
-      }
-    },
-    "settings.voice.toggle.ttsEnabled": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enable spoken replies (TTS)"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "음성 응답 활성화 (TTS)"
-          }
-        }
-      }
-    },
     "shortcuts.row.notSet": {
       "localizations": {
         "en": {
@@ -21307,70 +19654,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Picky 연결 파일의 접근 권한이 안전하지 않아 Edge 음성을 재생할 수 없어요."
-          }
-        }
-      }
-    },
-    "status.capturedHeading": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "What Picky captures"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Picky가 캡처하는 것"
-          }
-        }
-      }
-    },
-    "status.captures.screenshots": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Captures screen context for your requests. Control when screenshots are sent in Settings."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "요청에 참고할 화면을 캡처해요. 전송 조건은 설정에서 바꿀 수 있어요."
-          }
-        }
-      }
-    },
-    "status.captures.text": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Selected text and browser context when available"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "가능하면 선택한 텍스트와 브라우저 정보도 가져와요"
-          }
-        }
-      }
-    },
-    "status.captures.workspace": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Default workspace from Settings"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "설정의 기본 작업 폴더를 사용해요"
           }
         }
       }
@@ -21924,70 +20207,6 @@
         }
       }
     },
-    "status.feedback.subtitle": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Send problems or ideas to the developer."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "문제나 아이디어를 개발자에게 보내 주세요."
-          }
-        }
-      }
-    },
-    "status.feedback.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Send feedback"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "피드백 보내기"
-          }
-        }
-      }
-    },
-    "status.messages.subtitle": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Messages with the main agent. Open to read or send."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "메인 에이전트와 주고받은 메시지를 읽거나 직접 보낼 수 있어요."
-          }
-        }
-      }
-    },
-    "status.messages.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recent conversation"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "최근 대화"
-          }
-        }
-      }
-    },
     "status.shellCommand.stale.reinstall": {
       "localizations": {
         "en": {
@@ -22032,313 +20251,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "`picky` 명령이 다른 Picky.app을 가리키고 있어요"
-          }
-        }
-      }
-    },
-    "status.updates.alphaNotice": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Auto-update is disabled for alpha builds. Reinstall the latest DMG to upgrade."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "알파 빌드는 자동 업데이트를 사용할 수 없어요. 최신 DMG를 다시 설치해 주세요."
-          }
-        }
-      }
-    },
-    "status.updates.autoCheck": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Check automatically every 4 hours"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "4시간마다 자동으로 확인"
-          }
-        }
-      }
-    },
-    "status.updates.buildLine": {
-      "comment": "Format: '0.4.0 · stable build'. First arg is the build label, second is the channel.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ · %2$@ build"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ · %2$@ 빌드"
-          }
-        }
-      }
-    },
-    "status.updates.channelLabel": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Channel"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "채널"
-          }
-        }
-      }
-    },
-    "status.updates.checkNow": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Check Now"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "지금 확인"
-          }
-        }
-      }
-    },
-    "status.updates.heading": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Updates"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "업데이트"
-          }
-        }
-      }
-    },
-    "status.updates.lastChecked": {
-      "comment": "Format: 'Last checked 2026-03-04 14:00'. Arg is the formatted date string.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Last checked %@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "마지막 확인 %@"
-          }
-        }
-      }
-    },
-    "status.voice.idle.subtitle": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hold the shortcut, speak naturally, then release."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "단축키를 누른 채 자연스럽게 말한 뒤 손을 떼면 돼요."
-          }
-        }
-      }
-    },
-    "status.voice.idle.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ready when you are"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "준비됐어요"
-          }
-        }
-      }
-    },
-    "status.voice.listening.subtitle": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keep holding your Push to Talk shortcut while you speak."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "말하는 동안 눌러서 말하기 단축키를 계속 누르고 있어 주세요."
-          }
-        }
-      }
-    },
-    "status.voice.listening.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Listening…"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "듣고 있어요…"
-          }
-        }
-      }
-    },
-    "status.voice.processing.subtitle": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Processing your speech or waiting for the AI response."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "말씀하신 내용을 처리하거나 AI 응답을 기다리고 있어요."
-          }
-        }
-      }
-    },
-    "status.voice.processing.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Processing your request…"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "요청을 처리하고 있어요…"
-          }
-        }
-      }
-    },
-    "status.voice.responding.subtitle": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You can interrupt by starting a new voice input."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "새 음성 입력을 시작하면 언제든 중단할 수 있어요."
-          }
-        }
-      }
-    },
-    "status.voice.responding.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Answering…"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "답하는 중…"
-          }
-        }
-      }
-    },
-    "tab.extensions": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Plugins"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "플러그인"
-          }
-        }
-      }
-    },
-    "tab.messages": {
-      "comment": "Legacy label kept for the picky://panel/messages deep link. The actual user-facing tab moved into Status → Messages sub-page.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Messages"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "메시지"
-          }
-        }
-      }
-    },
-    "tab.settings": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Settings"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "설정"
-          }
-        }
-      }
-    },
-    "tab.status": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Status"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "상태"
           }
         }
       }
@@ -23171,22 +21083,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "브랜치 diff 변경된 줄 %1$lld개, 커밋되지 않음 %2$lld개"
-          }
-        }
-      }
-    },
-    "hud.context.diff.uncommitted.help": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Parentheses: %lld uncommitted lines"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "괄호: 커밋되지 않은 줄 %lld개"
           }
         }
       }
@@ -24453,22 +22349,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "설정"
-          }
-        }
-      }
-    },
-    "hub.page.dashboard.subtitle": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Review your work and start a new task."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "작업 기록을 확인하고 새 작업을 시작하세요."
           }
         }
       }
@@ -27425,22 +25305,6 @@
         }
       }
     },
-    "hub.quickStart.resume.kicker": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Continue"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이어서 하기"
-          }
-        }
-      }
-    },
     "hub.quickStart.resume.lastStarted": {
       "localizations": {
         "en": {
@@ -27681,22 +25545,6 @@
         }
       }
     },
-    "hub.plugins.search.placeholder": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Search plugins"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "플러그인 검색"
-          }
-        }
-      }
-    },
     "hub.plugins.category.label": {
       "localizations": {
         "en": {
@@ -27757,38 +25605,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "선택 안 됨"
-          }
-        }
-      }
-    },
-    "hub.plugins.status.all": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld plugins"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld개의 플러그인"
-          }
-        }
-      }
-    },
-    "hub.plugins.status.category": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$lld plugins · %2$@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$lld개의 플러그인 · %2$@"
           }
         }
       }
@@ -27933,22 +25749,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "예약 자동 실행 설정"
-          }
-        }
-      }
-    },
-    "hub.plugins.card.more": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "More plugin actions"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "추가 플러그인 작업"
           }
         }
       }
@@ -29026,22 +26826,6 @@
         }
       }
     },
-    "hub.settings.agents.advanced": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Advanced paths and tool settings"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "경로와 도구 고급 설정"
-          }
-        }
-      }
-    },
     "hub.settings.permission.screen": {
       "localizations": {
         "en": {
@@ -29118,22 +26902,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 권한은 시스템 설정에서 관리할 수 있어요."
-          }
-        }
-      }
-    },
-    "hub.settings.permission.granted": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Granted · System Settings"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "허용됨 · 시스템 설정"
           }
         }
       }
@@ -29522,22 +27290,6 @@
         }
       }
     },
-    "hub.settings.notification.detail": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose when Picky should notify you."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Picky가 알릴 시점을 선택하세요."
-          }
-        }
-      }
-    },
     "hub.conversation.newMessages": {
       "localizations": {
         "en": {
@@ -29843,22 +27595,6 @@
         }
       }
     },
-    "hub.settings.classification.detail": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Optional. Off by default."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "선택 기능이며 기본적으로 꺼져 있어요."
-          }
-        }
-      }
-    },
     "hub.settings.classification.disclosure": {
       "localizations": {
         "en": {
@@ -29987,22 +27723,6 @@
         }
       }
     },
-    "hub.calendar.history.note": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Past events show available execution records. Dashed markers estimate future runs using this Mac’s timezone, as Cron does."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "과거 일정에는 확인 가능한 실행 기록을 표시해요. 점선은 Cron과 같은 이 Mac의 시간대로 계산한 예상 실행 시각이에요."
-          }
-        }
-      }
-    },
     "hub.calendar.month": {
       "localizations": {
         "en": {
@@ -30115,22 +27835,6 @@
         }
       }
     },
-    "hub.calendar.projected": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Estimated run time"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "예상 실행 시각"
-          }
-        }
-      }
-    },
     "hub.calendar.repeating": {
       "localizations": {
         "en": {
@@ -30143,22 +27847,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "반복 예약"
-          }
-        }
-      }
-    },
-    "hub.calendar.startsOnly": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Start times only · Read-only"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "시작 시각 기준 · 읽기 전용"
           }
         }
       }
@@ -30319,22 +28007,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "캘린더"
-          }
-        }
-      }
-    },
-    "hub.calendar.scheduleTimezone": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stored timezone (Cron uses this Mac’s timezone): %@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "저장된 시간대: %@ (Cron은 이 Mac의 시간대를 사용해요)"
           }
         }
       }
@@ -32863,22 +30535,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "첨부 파일 %@ 제거"
-          }
-        }
-      }
-    },
-    "hud.report.reveal.help": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Show %@ in Finder"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Finder에서 %@ 보기"
           }
         }
       }

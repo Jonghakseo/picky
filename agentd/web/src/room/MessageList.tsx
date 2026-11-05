@@ -41,7 +41,14 @@ import { Markdown } from "./markdown/Markdown";
 import { queueItemText } from "./policy/composer";
 import { mainTimeline } from "./policy/main-tasks";
 import type { ErrorRecovery } from "./policy/message";
-import { CONTINUE_PROMPT_KEY, activityCompletionText, bubbleKind, errorRecovery, visibleActivityCounts } from "./policy/message";
+import {
+  CONTINUE_PROMPT_KEY,
+  activityCompletionText,
+  bubbleKind,
+  errorRecovery,
+  mergeTurnActivitySnapshots,
+  visibleActivityCounts,
+} from "./policy/message";
 import { derivePresence } from "./policy/presence";
 import { resolveQuestionRequest } from "./policy/question";
 import { absoluteDetail, relativeTitle } from "./policy/schedule";
@@ -75,7 +82,7 @@ function SessionRows({ sessionId, session, actions, send, onEdit, onRestore, now
   const session_ = session;
   if (!session_) return <div class="msgs" />;
   const language = locale();
-  const messages = session_.messages ?? [];
+  const messages = mergeTurnActivitySnapshots(session_.messages ?? []);
   let previousDay: number | null = null;
   // createdAt of the visible user/command message that opened the current turn,
   // the same boundary PickyTurnGrouper uses for the HUD's turn duration.

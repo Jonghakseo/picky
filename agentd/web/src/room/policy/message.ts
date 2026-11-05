@@ -65,6 +65,69 @@ export function activityCompletionText(seconds: number): string {
   return t("hud.activity.summary.completedAfter", parts.join(" "));
 }
 
+type ActivitySnapshot = NonNullable<PickySessionMessage["activitySnapshot"]>;
+
+function isTurnBoundary(message: PickySessionMessage): boolean {
+  return message.kind === "user_text" || message.kind === "command_receipt";
+}
+
+function isActivitySnapshot(message: PickySessionMessage): boolean {
+  return message.kind === "agent_activity" && message.activitySnapshot !== undefined;
+}
+
+function addSnapshots(left: ActivitySnapshot, right: ActivitySnapshot): ActivitySnapshot {
+  return {
+    read: left.read + right.read,
+    bash: left.bash + right.bash,
+    edit: left.edit + right.edit,
+    write: left.write + right.write,
+    todo: (left.todo ?? 0) + (right.todo ?? 0),
+    subagent: (left.subagent ?? 0) + (right.subagent ?? 0),
+    thinking: left.thinking + right.thinking,
+    other: left.other + right.other,
+  };
+}
+
+/**
+ * One activity summary per turn. A turn can commit several `agent_activity`
+ * snapshots with no user message between them: every finished background job
+ * (`bash-async-completion`, hidden in the room) wakes the Pickle for another
+ * run, and each run commits its own snapshot. The room would otherwise draw a
+ * ladder of "N분 동안 완료" rows, all timed from the same user message.
+ * The counts are summed into the last snapshot's position, keeping its id and
+ * createdAt. Mirrors `PickyTurnGrouper.mergeActivitySnapshots`
+ * (Picky/HUD/Conversation/PickyTurnCardView.swift).
+ */
+export function mergeTurnActivitySnapshots(messages: readonly PickySessionMessage[]): PickySessionMessage[] {
+  const lastInTurn = new Map<number, ActivitySnapshot>();
+  let pending: { index: number; snapshot: ActivitySnapshot } | null = null;
+  const close = () => {
+    if (pending) lastInTurn.set(pending.index, pending.snapshot);
+    pending = null;
+  };
+  messages.forEach((message, index) => {
+    if (isTurnBoundary(message)) {
+      close();
+      return;
+    }
+    if (!isActivitySnapshot(message)) return;
+    const snapshot = message.activitySnapshot as ActivitySnapshot;
+    pending = { index, snapshot: pending ? addSnapshots(pending.snapshot, snapshot) : snapshot };
+  });
+  close();
+
+  const output: PickySessionMessage[] = [];
+  messages.forEach((message, index) => {
+    if (!isActivitySnapshot(message)) {
+      output.push(message);
+      return;
+    }
+    const merged = lastInTurn.get(index);
+    if (merged) output.push(merged === message.activitySnapshot ? message : { ...message, activitySnapshot: merged });
+  });
+  return output;
+}
+
 export function bubbleKind(message: PickySessionMessage): BubbleKind {
   if (!isBackgroundWorkVisible(message)) return "hidden";
   switch (message.kind) {

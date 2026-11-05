@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 
 import { classifyLink } from "./links";
 import { setLocale } from "../i18n";
-import { activityCompletionText, isTruncated, truncatedMarkdown } from "./message";
+import type { PickySessionMessage } from "../../../../src/protocol";
+import { activityCompletionText, isTruncated, mergeTurnActivitySnapshots, truncatedMarkdown } from "./message";
 import { delayMilliseconds, tomorrowPreset, TOMORROW_PRESET_HOUR } from "./schedule";
 import { stopAlertActions, stopChoice } from "./stop";
 
@@ -82,6 +83,41 @@ describe("completed turn duration", () => {
     setLocale("en");
     expect(activityCompletionText(125)).toBe("Completed in 2m 5s");
     setLocale("ko");
+  });
+});
+
+describe("activity summary per turn", () => {
+  const activity = (id: string, bash: number, createdAt: string): PickySessionMessage => ({
+    id,
+    kind: "agent_activity",
+    createdAt,
+    activitySnapshot: { read: 0, bash, edit: 0, write: 0, thinking: 1, other: 0 },
+  });
+  const message = (id: string, kind: PickySessionMessage["kind"], createdAt: string, extra: Partial<PickySessionMessage> = {}): PickySessionMessage => ({
+    id,
+    kind,
+    createdAt,
+    ...extra,
+  });
+
+  it("draws one summary for a turn that background jobs woke several times", () => {
+    const merged = mergeTurnActivitySnapshots([
+      message("u1", "user_text", "2026-11-05T04:28:50Z", { text: "PoC 해봐" }),
+      activity("a1", 15, "2026-11-05T04:30:53Z"),
+      message("s1", "system", "2026-11-05T04:30:53Z", { customType: "bash-async-completion", text: "[bash job 1] 빌드" }),
+      activity("a2", 3, "2026-11-05T04:31:46Z"),
+      message("t1", "agent_text", "2026-11-05T04:55:25Z", { text: "MOSS를 돌리고 있습니다." }),
+      activity("a3", 2, "2026-11-05T04:58:00Z"),
+      message("u2", "user_text", "2026-11-05T05:00:00Z", { text: "다음" }),
+      activity("b1", 1, "2026-11-05T05:00:10Z"),
+    ]);
+
+    const summaries = merged.filter((entry) => entry.kind === "agent_activity");
+    expect(summaries.map((entry) => [entry.id, entry.createdAt, entry.activitySnapshot?.bash, entry.activitySnapshot?.thinking])).toEqual([
+      ["a3", "2026-11-05T04:58:00Z", 20, 3],
+      ["b1", "2026-11-05T05:00:10Z", 1, 1],
+    ]);
+    expect(merged.map((entry) => entry.id)).toEqual(["u1", "s1", "t1", "a3", "u2", "b1"]);
   });
 });
 

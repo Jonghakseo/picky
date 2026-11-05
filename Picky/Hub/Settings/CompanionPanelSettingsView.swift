@@ -1085,8 +1085,6 @@ struct CompanionPanelSettingsView: View {
     }
 
     private func choosePath(initialPath: String, canChooseFiles: Bool, canChooseDirectories: Bool, commit: (URL) -> Void) {
-        NSApp.activate(ignoringOtherApps: true)
-
         let panel = NSOpenPanel()
         panel.canChooseFiles = canChooseFiles
         panel.canChooseDirectories = canChooseDirectories
@@ -1095,7 +1093,7 @@ struct CompanionPanelSettingsView: View {
         if !expanded.isEmpty {
             panel.directoryURL = URL(fileURLWithPath: expanded, isDirectory: canChooseDirectories)
         }
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard PickyHUDPanelLevels.runModal(panel) == .OK, let url = panel.url else { return }
         commit(url)
     }
 

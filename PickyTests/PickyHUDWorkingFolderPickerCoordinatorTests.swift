@@ -122,4 +122,21 @@ struct PickyHUDWorkingFolderPickerCoordinatorTests {
         #expect(PickyHUDWorkingFolderTargetPolicy.resolvedGroupID("removed", in: layout) == nil)
         #expect(PickyHUDWorkingFolderTargetPolicy.resolvedGroupID(nil, in: layout) == nil)
     }
+
+    @Test func overlappingFilePanelsKeepTheHUDLoweredUntilTheLastOneCloses() {
+        let panel = PickyHUDPanel(contentRect: NSRect(x: 0, y: 0, width: 10, height: 10), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        panel.level = NSWindow.Level(rawValue: 19)
+        defer { panel.close() }
+
+        let restoreFirst = PickyHUDPanelLevels.lower()
+        let restoreSecond = PickyHUDPanelLevels.lower()
+        #expect(panel.level == .floating)
+
+        restoreFirst()
+        restoreFirst()
+        #expect(panel.level == .floating)
+
+        restoreSecond()
+        #expect(panel.level == NSWindow.Level(rawValue: 19))
+    }
 }

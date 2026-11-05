@@ -125,13 +125,10 @@ struct PickyHubQuickStartPage: View {
         panel.allowsMultipleSelection = false
         folderPanel = panel
 
-        panel.begin { response in
-            let url = panel.url
-            Task { @MainActor in
-                self.folderPanel = nil
-                guard response == .OK, let url else { return }
-                self.start(workflow, cwd: url.path)
-            }
+        PickyHUDPanelLevels.begin(panel) { response in
+            self.folderPanel = nil
+            guard response == .OK, let url = panel.url else { return }
+            self.start(workflow, cwd: url.path)
         }
     }
 }

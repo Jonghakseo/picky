@@ -131,18 +131,7 @@ private final class PickyHUDWorkingFolderOpenPanelPresenter: PickyHUDWorkingFold
 @MainActor
 private final class PickyHUDWorkingFolderLevelController: PickyHUDWorkingFolderLevelControlling {
     func lowerHUDPanels() -> @MainActor () -> Void {
-        let originalLevels = NSApp.windows.compactMap { window -> (PickyHUDPanel, NSWindow.Level)? in
-            guard let panel = window as? PickyHUDPanel else { return nil }
-            return (panel, panel.level)
-        }
-        originalLevels.forEach { panel, _ in
-            panel.level = .floating
-        }
-        return {
-            originalLevels.forEach { panel, level in
-                panel.level = level
-            }
-        }
+        PickyHUDPanelLevels.lower()
     }
 }
 

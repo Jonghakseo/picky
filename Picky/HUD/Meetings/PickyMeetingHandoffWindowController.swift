@@ -35,7 +35,7 @@ final class PickyMeetingHandoffWindowController: NSObject, NSWindowDelegate {
                 panel.canChooseDirectories = true
                 panel.canCreateDirectories = true
                 panel.allowsMultipleSelection = false
-                return panel.runModal() == .OK ? panel.url?.path : nil
+                return PickyHUDPanelLevels.runModal(panel) == .OK ? panel.url?.path : nil
             }
         ))
     }

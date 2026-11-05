@@ -52,6 +52,43 @@ struct PickyInstantPopoverTests {
         #expect(popoverWindow.frame == shownFrame)
     }
 
+    /// The Hub keeps visited pages mounted and only hides the unselected ones.
+    /// The calendar's "Open in Meetings" switched pages while its popover was
+    /// open, and the popover stayed on screen over the meetings page. Hiding an
+    /// ancestor of the anchor must close the popover and clear the binding.
+    @Test(.enabled(if: PickyRuntimeEnvironment.runsPrePushUIEffectTests))
+    func hidingTheAnchorsPageClosesThePopoverAndClearsTheBinding() throws {
+        let model = PopoverUpdateModel()
+        let panel = NSPanel(
+            contentRect: NSRect(x: 400, y: 300, width: 120, height: 120),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        panel.isReleasedWhenClosed = false
+        let page = NSView(frame: NSRect(x: 0, y: 0, width: 120, height: 120))
+        let host = NSHostingView(rootView: PopoverUpdateHost(model: model))
+        host.frame = page.bounds
+        page.addSubview(host)
+        panel.contentView = page
+        panel.orderFrontRegardless()
+        defer { panel.close() }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        model.isPresented = true
+        let popoverWindow = try #require(waitForPopoverWindow(excluding: panel))
+
+        host.isHidden = true
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+
+        #expect(!popoverWindow.isVisible)
+        #expect(model.isPresented == false)
+
+        // Showing the page again does not bring back a popover nobody asked for.
+        host.isHidden = false
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        #expect(!NSApp.windows.contains { $0.isVisible && $0.parent === panel })
+    }
+
     private func waitForPopoverWindow(excluding panel: NSWindow) -> NSWindow? {
         let deadline = Date().addingTimeInterval(2)
         while Date() < deadline {

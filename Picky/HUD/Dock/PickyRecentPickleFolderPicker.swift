@@ -13,15 +13,18 @@ enum PickyRecentPickleFolderPickerSelection {
 }
 
 /// What choosing a folder does. The dock starts a new Pickle; a Pickle whose folder was
-/// deleted continues its conversation in the chosen folder.
+/// deleted continues its conversation in the chosen folder; a meeting action in the Hub goes
+/// to a new Pickle in the chosen folder.
 enum PickyRecentPickleFolderPickerPurpose {
     case newPickle
     case continuePickle
+    case handOffMeetingAction
 
     var title: String {
         switch self {
         case .newPickle: L10n.t("dock.newMenu")
         case .continuePickle: L10n.t("hud.workingFolder.picker.title")
+        case .handOffMeetingAction: L10n.t("hub.meetings.handOff.picker.title")
         }
     }
 
@@ -29,19 +32,20 @@ enum PickyRecentPickleFolderPickerPurpose {
         switch self {
         case .newPickle: L10n.t("dock.newMenu.folderHint")
         case .continuePickle: L10n.t("hud.workingFolder.picker.detail")
+        case .handOffMeetingAction: L10n.t("hub.meetings.handOff.picker.detail")
         }
     }
 
     var emptyMessage: String {
         switch self {
-        case .newPickle: L10n.t("dock.recentFolders.empty")
+        case .newPickle, .handOffMeetingAction: L10n.t("dock.recentFolders.empty")
         case .continuePickle: L10n.t("hud.workingFolder.picker.empty")
         }
     }
 
     func rowAccessibilityLabel(_ folderName: String) -> String {
         switch self {
-        case .newPickle: L10n.t("dock.startPickleIn", folderName)
+        case .newPickle, .handOffMeetingAction: L10n.t("dock.startPickleIn", folderName)
         case .continuePickle: L10n.t("hud.workingFolder.picker.continueIn", folderName)
         }
     }

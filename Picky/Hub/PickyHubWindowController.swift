@@ -133,6 +133,7 @@ final class PickyHubWindowController: NSObject, NSWindowDelegate {
                 .environmentObject(self.dependencies.hudVisibilityStore)
                 .environmentObject(self.dependencies.updaterController)
                 .environmentObject(self.dependencies.pluginReloadController)
+                .environment(\.pickyHubMeetingHandOffFolders, .live(self.dependencies.sessionListViewModel))
                 .modifier(PickyPreferredColorSchemeModifier(store: self.dependencies.appearanceStore))
         }
         let hostingView = NSHostingView(rootView: LocalizedHostingRoot { rootView })

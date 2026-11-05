@@ -323,7 +323,7 @@ private struct PickyHubMeetingsContent: View {
             setActionDone: { number, done in
                 run { _ = try await store.setActionDone(id, number: number, done: done) }
             },
-            handOff: { numbers in handOff(id, numbers) },
+            handOff: { numbers, cwd in run { _ = try await store.handOff(id, numbers: numbers, mode: .each, cwd: cwd) } },
             openPickle: { pickles.open($0) },
             canOpenPickle: { pickles.canOpen($0) },
             loadTranscript: { runID in try await store.transcript(id, runID: runID) },
@@ -393,16 +393,6 @@ private struct PickyHubMeetingsContent: View {
             case .retranscribe: _ = try await store.retranscribe(id, transcriber: store.settings?.transcriber ?? PickyMeetingTranscriber.apple)
             }
         }
-    }
-
-    /// Hands actions to Pickles. The hand-off window (docs/meeting-mode-implementation.md, unit S3) takes over when the app sets
-    /// it; until then each action gets its own Pickle in the Host's default folder.
-    private func handOff(_ id: String, _ numbers: [Int]) {
-        if let onHandOff = dependencies.onHandOffMeetingActions {
-            onHandOff(id, numbers)
-            return
-        }
-        run { _ = try await store.handOff(id, numbers: numbers, mode: .each) }
     }
 
     private func confirmDeleteMeeting(_ summary: PickyMeetingSummary) {

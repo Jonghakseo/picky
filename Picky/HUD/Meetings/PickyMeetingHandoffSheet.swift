@@ -146,9 +146,6 @@ struct PickyMeetingHandoffSheet: View {
         .frame(width: 360)
         .background(RoundedRectangle(cornerRadius: DS.CornerRadius.surface, style: .continuous).fill(DS.Colors.surface2))
         .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.surface, style: .continuous).stroke(DS.Colors.borderStrong, lineWidth: 1))
-        .shadow(
-            color: .black.opacity(DS.Elevation.floatingPanelShadowOpacity),
-            radius: DS.Elevation.floatingPanelShadowRadius, y: DS.Elevation.floatingPanelShadowYOffset)
         .accessibilityElement(children: .contain)
     }
 

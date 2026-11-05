@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Day, week and month. Scheduled jobs are not a view of their own: they sit in a lane under the week grid, in a list beside the
@@ -26,6 +27,8 @@ struct PickyHubCronCalendarView: View {
     let loadedHistoryInterval: DateInterval?
     let onVisibleIntervalChange: (DateInterval) -> Void
     let recovery: PickyCronJobRecoveryActions?
+    /// While a Hub dialog is up, the arrow keys and esc belong to it.
+    let keyboardSuspended: () -> Bool
     @StateObject private var data: PickyCronCalendarData
     @State private var anchor: Date
     @State private var mode: PickyCronCalendarMode
@@ -42,7 +45,6 @@ struct PickyHubCronCalendarView: View {
     @State private var laneChoice: Bool?
     @State private var cardWidth: CGFloat = 0
     @State private var mainHeight: CGFloat = 0
-    @FocusState private var panelFocused: Bool
     @Environment(\.pickyAppFontScale) private var fontScale
 
     init(jobs: [PickyCronJobPresentation], now: Date = Date(), mode: PickyCronCalendarMode = .week,
@@ -54,8 +56,10 @@ struct PickyHubCronCalendarView: View {
          readPrompt: @escaping (PickyCronCalendarOccurrence) -> PickyCronInstructions = { _ in .init(result: .missing) },
          loadedHistoryInterval: DateInterval? = nil,
          onVisibleIntervalChange: @escaping (DateInterval) -> Void = { _ in },
-         recovery: PickyCronJobRecoveryActions? = nil) {
+         recovery: PickyCronJobRecoveryActions? = nil,
+         keyboardSuspended: @escaping () -> Bool = { false }) {
         self.recovery = recovery
+        self.keyboardSuspended = keyboardSuspended
         self.jobs = jobs
         self.now = now
         self.items = items
@@ -279,13 +283,15 @@ struct PickyHubCronCalendarView: View {
         }
         .background(PickyHubTheme.Colors.surface)
         .overlay(alignment: .leading) { Rectangle().fill(PickyHubTheme.Colors.border).frame(width: 1) }
-        .focusable()
-        .focused($panelFocused)
-        .focusEffectDisabled()
-        .onKeyPress(.upArrow) { step(-1) ? .handled : .ignored }
-        .onKeyPress(.downArrow) { step(1) ? .handled : .ignored }
-        .onKeyPress(.escape) { closeSelection(); return .handled }
-        .onAppear { panelFocused = true }
+        // Keys reach the panel without taking keyboard focus: a focusable panel that grabbed focus made the whole Hub show
+        // its focus rings at once.
+        .background(PickyCalendarPanelKeys(isSuspended: keyboardSuspended) { key in
+            switch key {
+            case .up: return step(-1)
+            case .down: return step(1)
+            case .escape: closeSelection(); return true
+            }
+        })
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("calendar-detail-panel")
     }
@@ -563,12 +569,14 @@ struct PickyHubCronCalendarView: View {
         }
     }
 
-    /// Meetings and events only, three to a day in a size smaller type; jobs appear only where something failed.
+    /// Meetings and events only, up to three lines a day in a size smaller type; jobs appear only where something failed.
     private func monthCell(_ day: Date, items: [PickyCalendarItem]) -> some View {
         let isToday = calendar.isDate(day, inSameDayAs: now)
         let inMonth = calendar.isDate(day, equalTo: anchor, toGranularity: .month)
         let failures = data.layout.failuresByDay[day] ?? 0
-        return VStack(alignment: .leading, spacing: DS.Spacing.space1) {
+        // Three lines fit the cell: all of them when there are three or fewer, else two and "+N more".
+        let shown = items.count > 3 ? 2 : items.count
+        return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: DS.Spacing.space1) {
                 Button { openDay(day) } label: {
                     HStack(spacing: DS.Spacing.space1) {
@@ -605,18 +613,20 @@ struct PickyHubCronCalendarView: View {
                     .accessibilityLabel(L10n.t("hub.calendar.lane.failures", Int64(failures)))
                 }
             }
-            ForEach(items.prefix(3)) { item in PickyHubCalendarItemLine(item: item, compact: true) { openItem(item) } }
-            if items.count > 3 {
-                Button(L10n.t("hub.calendar.moreCount", Int64(items.count - 3))) { openDay(day) }
+            ForEach(items.prefix(shown)) { item in PickyHubCalendarItemLine(item: item, compact: true) { openItem(item) } }
+            if items.count > shown {
+                Button(L10n.t("hub.calendar.moreCount", Int64(items.count - shown))) { openDay(day) }
                     .buttonStyle(.borderless)
                     .pickyFont(size: PickyHubTheme.Typography.caption - 1.5, weight: .medium)
                     .padding(.leading, 2)
+                    .frame(minHeight: 17 * fontScale)
             }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 3)
         .padding(.vertical, DS.Spacing.space1)
         .frame(maxWidth: .infinity, minHeight: monthRowHeight, maxHeight: monthRowHeight, alignment: .topLeading)
+        .clipped()
         .background(failures > 0 ? PickyHubTheme.Colors.dangerTint.opacity(0.6)
                     : (isToday ? PickyHubTheme.Colors.actionTint : (inMonth ? PickyHubTheme.Colors.canvas : PickyHubTheme.Colors.surface)))
         .overlay { Rectangle().stroke(PickyHubTheme.Colors.borderSoft, lineWidth: 0.5) }
@@ -828,3 +838,59 @@ enum PickyCalendarDayEntry<Job: Identifiable>: Identifiable where Job.ID == Stri
         }.map(\.element.2)
     }
 }
+
+/// ↑, ↓ and esc for the side panel, read from the Hub window's key events while the panel is shown. The panel never becomes the
+/// first responder, so the Hub's own focus is left alone; keys typed into a text field, with ⌘/⌥/⌃, or into another window pass on.
+private struct PickyCalendarPanelKeys: NSViewRepresentable {
+    enum Key { case up, down, escape }
+    let isSuspended: () -> Bool
+    let handle: (Key) -> Bool
+
+    func makeNSView(context: Context) -> Monitor {
+        let view = Monitor()
+        view.isSuspended = isSuspended
+        view.handle = handle
+        return view
+    }
+
+    func updateNSView(_ view: Monitor, context: Context) {
+        view.isSuspended = isSuspended
+        view.handle = handle
+    }
+
+    static func dismantleNSView(_ view: Monitor, coordinator: ()) { view.stop() }
+
+    final class Monitor: NSView {
+        var isSuspended: () -> Bool = { false }
+        var handle: (Key) -> Bool = { _ in false }
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            window == nil ? stop() : start()
+        }
+
+        private func start() {
+            guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects, monitor == nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self, let window = self.window, event.window === window, window.isKeyWindow,
+                      !(window.firstResponder is NSText), !self.isSuspended(),
+                      event.modifierFlags.intersection([.command, .option, .control]).isEmpty else { return event }
+                let key: Key? = switch event.keyCode {
+                case 126: .up
+                case 125: .down
+                case 53: .escape
+                default: nil
+                }
+                guard let key, self.handle(key) else { return event }
+                return nil
+            }
+        }
+
+        func stop() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
+    }
+}
+

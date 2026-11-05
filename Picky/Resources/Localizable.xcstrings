@@ -30560,6 +30560,40 @@
         }
       }
     },
+    "hud.attachment.removeReference": {
+      "comment": "Accessibility label of the x button on a composer chip for a pasted Picky link (meeting, inbox item, Hub page). %@ is the chip's label.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 제거"
+          }
+        }
+      }
+    },
+    "hud.messageReference.open": {
+      "comment": "Tooltip and accessibility label of a reference line under a sent message for a Picky link it carried. %@ is the item or page name.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 열기"
+          }
+        }
+      }
+    },
     "dock.pickle.open.accessibility": {
       "localizations": {
         "en": {

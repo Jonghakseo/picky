@@ -382,6 +382,9 @@ private struct PickyHubConversationMessage: View {
             if message.role == .user, let meeting = message.meeting {
                 PickyMeetingReferenceView(reference: meeting, style: .hub, topSpacing: PickyHubTheme.Spacing.related)
             }
+            if message.role == .user, !referenceText.links.isEmpty {
+                PickyMessageReferenceLinksView(links: referenceText.links, style: .hub, topSpacing: PickyHubTheme.Spacing.related)
+            }
         }
         .frame(maxWidth: .infinity, alignment: message.role == .user ? .trailing : .leading)
     }
@@ -397,8 +400,8 @@ private struct PickyHubConversationMessage: View {
                     PickyMainAgentMarkdownText(markdown: message.displayText, density: .reading)
                         .textSelection(.enabled)
                         .frame(maxWidth: PickyHubConversationEntryLayout.maxWidth, alignment: .leading)
-                } else {
-                    Text(message.displayText)
+                } else if !referenceText.body.isEmpty {
+                    Text(referenceText.body)
                         .pickyFont(size: PickyHubTheme.Typography.body, weight: .regular)
                         .foregroundColor(PickyHubTheme.Colors.textPrimary)
                         .textSelection(.enabled)
@@ -414,6 +417,11 @@ private struct PickyHubConversationMessage: View {
         }
         .frame(maxWidth: .infinity, alignment: message.role == .user ? .trailing : .leading)
         .accessibilityElement(children: .combine)
+    }
+
+    /// A user message's text without the `picky://` links the composer appended; those are drawn as reference lines.
+    private var referenceText: (body: String, links: [PickyMessageReferenceLink]) {
+        PickyMessageReferenceText.split(message.displayText)
     }
 
     private var metadata: String {

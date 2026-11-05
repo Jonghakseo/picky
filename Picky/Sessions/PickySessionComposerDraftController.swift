@@ -246,7 +246,8 @@ final class PickySessionComposerDraftController {
     }
 
     func persistedAttachmentPaths(for sessionID: String) -> [String] {
-        attachmentStore.attachmentPaths(for: sessionID).filter(fileExists)
+        // A pasted `picky://` link is kept as an attachment too and has no file to check.
+        attachmentStore.attachmentPaths(for: sessionID).filter { PickyComposerReference(link: $0) != nil || fileExists($0) }
     }
 
     func updateAttachmentPaths(_ paths: [String], sessionID: String) {

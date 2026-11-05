@@ -572,6 +572,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         PickyDeepLinkDispatcher.shared.configure { [weak self] link in
             self?.statusItemController?.present(deepLink: link)
         }
+        // Titles for pasted `picky://meeting/...` and `picky://inbox/...` chips and the sent bubble's reference lines.
+        PickyReferenceTitles.shared.configure(meetings: meetingStore, inbox: inboxStore)
         if !Self.isRunningUnitTests {
             startHubLinkedStores(hubWindowController: hubWindowController)
             wireDaemonHealth()

@@ -23,7 +23,6 @@ final class PickyMeetingHUDController {
         var openMeetingPage: (String) -> Void
         /// Opens the mailbox with this item selected: the upcoming row's "브리핑".
         var openInboxItem: (String) -> Void = { _ in }
-        var copyToPasteboard: (String) -> Void
         /// A command the user gave failed; say so outside the card.
         var reportProblem: (String) -> Void
         /// Sends a message to the main agent: the card's "이 회의에 물어보기".
@@ -37,7 +36,6 @@ final class PickyMeetingHUDController {
     private let cardPanel: PickyMeetingCardPanelController
     private let handoffWindow: PickyMeetingHandoffWindowController
     private let callDetector: PickyMeetingCallDetector?
-    private let consentNotices: PickyMeetingConsentNoticeStore
     private let environment: Environment
     private var cancellables: Set<AnyCancellable> = []
 
@@ -67,7 +65,6 @@ final class PickyMeetingHUDController {
         cardPanel: PickyMeetingCardPanelController,
         handoffWindow: PickyMeetingHandoffWindowController,
         callDetector: PickyMeetingCallDetector? = nil,
-        consentNotices: PickyMeetingConsentNoticeStore? = nil,
         environment: Environment
     ) {
         self.store = store
@@ -76,7 +73,6 @@ final class PickyMeetingHUDController {
         self.cardPanel = cardPanel
         self.handoffWindow = handoffWindow
         self.callDetector = callDetector
-        self.consentNotices = consentNotices ?? PickyMeetingConsentNoticeStore(fileURL: PickyMeetingConsentNoticeStore.defaultFileURL())
         self.environment = environment
         cardPanel.onClose = { [weak self] in self?.closeCard() }
         cardPanel.model.callbacks = cardCallbacks()
@@ -292,7 +288,6 @@ final class PickyMeetingHUDController {
         let presentation = PickyMeetingPresentationBuilder.card(
             for: meeting, detail: store.details[id], live: liveSnapshot(for: id),
             groqFinishedMilliseconds: coordinator.groqFinishedMilliseconds[id],
-            showsConsentNotice: meeting.status == .recording && !consentNotices.isDismissed(id),
             pickleTitle: environment.pickleTitle, now: now
         )
         guard let presentation else {
@@ -323,13 +318,6 @@ final class PickyMeetingHUDController {
         callbacks.onStop = { [weak self] in
             guard let id = self?.openCardMeetingID else { return }
             self?.stop(id)
-        }
-        callbacks.onCopyConsentNotice = { [weak self] in self?.environment.copyToPasteboard(L10n.t("meeting.card.consent.message")) }
-        callbacks.onDismissConsentNotice = { [weak self] in
-            guard let id = self?.openCardMeetingID else { return }
-            self?.consentNotices.dismiss(id)
-            self?.lastCard = nil
-            self?.refresh()
         }
         callbacks.onOpenMeetingPage = { [weak self] in
             guard let id = self?.openCardMeetingID else { return }

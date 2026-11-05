@@ -220,7 +220,6 @@ enum PickyMeetingPresentationBuilder {
         detail: PickyMeetingDetail?,
         live: PickyMeetingLiveSnapshot?,
         groqFinishedMilliseconds: Int?,
-        showsConsentNotice: Bool,
         pickleTitle: (String) -> String?,
         now: Date
     ) -> PickyMeetingCardPresentation? {
@@ -244,7 +243,7 @@ enum PickyMeetingPresentationBuilder {
             )
             return make(.live(PickyMeetingCardLive(
                 lines: live.lines.map { cardLine($0, candidates: placement.byLineID[$0.id] ?? []) },
-                isPaused: isPaused, health: cardHealth(live.health), showsConsentNotice: showsConsentNotice,
+                isPaused: isPaused, health: cardHealth(live.health),
                 strayCandidates: placement.stray
             )))
         case .transcribing, .waitingApp, .summarizing:

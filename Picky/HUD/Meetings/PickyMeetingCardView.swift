@@ -136,7 +136,6 @@ struct PickyMeetingCardView: View {
 
     private func liveBody(_ live: PickyMeetingCardLive) -> some View {
         VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-            if live.showsConsentNotice { consentNotice }
             healthBanner(live.health)
             Text(verbatim: L10n.t("meeting.card.live.caption"))
                 .pickyFont(size: 11, weight: .semibold)
@@ -159,34 +158,6 @@ struct PickyMeetingCardView: View {
             controls(isPaused: isPaused, candidateCount: 0)
         }
         .padding(DS.Spacing.space3 + 2)
-    }
-
-    /// Shown once, so attendees hear about the recording; copying the notice is the one action, the x only hides it.
-    private var consentNotice: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "info.circle").font(.system(size: 10, weight: .semibold)) // design-token-exception: glyph beside 11pt notice text.
-            Text(verbatim: L10n.t("meeting.card.consent.text")).lineLimit(1)
-            Spacer(minLength: 4)
-            Button(action: callbacks.onCopyConsentNotice) {
-                Text(verbatim: L10n.t("meeting.card.consent.copy")).foregroundStyle(DS.Colors.accentText).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .hoverAffordance()
-            Button(action: callbacks.onDismissConsentNotice) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 8.5, weight: .bold)) // design-token-exception: dismiss glyph smaller than any text role.
-                    .foregroundStyle(DS.Colors.textTertiary)
-                    .frame(width: 18, height: 18)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(L10n.t("meeting.card.consent.dismiss"))
-        }
-        .pickyFont(size: 11, weight: .medium)
-        .foregroundStyle(DS.Colors.textSecondary)
-        .padding(.horizontal, DS.Spacing.space2 + 2)
-        .frame(height: 28)
-        .background(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous).fill(DS.Colors.surface2))
     }
 
     @ViewBuilder private func healthBanner(_ health: PickyMeetingCardHealth) -> some View {

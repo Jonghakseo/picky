@@ -145,7 +145,7 @@ struct PickyHubMcpServersTests {
         #expect(messages.count == 1 && messages[0].contains("Sentry 연결해 줘"))
         #expect(model.waitingSince != nil)
 
-        // The agent's mcp_server_config tool proposed it; the primary daemon broadcasts every open proposal.
+        // The agent's manage_mcp_servers tool proposed it; the primary daemon broadcasts every open proposal.
         let proposal = Self.proposal(name: "github", secrets: ["env.GITHUB_TOKEN"], createdAt: Date())
         client.announceProposals([proposal])
         try await waitUntil { model.proposal(after: since) == proposal }

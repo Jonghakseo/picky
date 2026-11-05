@@ -132,20 +132,21 @@ enum PickyCalendarItems {
         }
     }
 
-    /// `13:00` or `13:00–13:45`, in 24-hour time like the hour rail; `allDay` for an all-day event.
-    static func timeText(_ item: PickyCalendarItem, range: Bool, allDay: String) -> String {
+    /// The start (`오전 9:00`), or the span (`오전 9:00~9:45`), in the app's language like the job chips and the summary line;
+    /// `allDay` for an all-day event.
+    static func timeText(_ item: PickyCalendarItem, range: Bool, allDay: String, locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String {
         if item.allDay { return allDay }
-        let start = clock(item.start)
-        guard range, let end = item.end, end > item.start else { return start }
-        return start + "–" + clock(end)
+        guard range, let end = item.end, end > item.start else { return clock(item.start, locale: locale) }
+        return (item.start..<end).formatted(Date.IntervalFormatStyle(date: .omitted, time: .shortened, locale: locale))
     }
 
-    static func clock(_ date: Date) -> String { clockFormatter.string(from: date) }
+    static func clock(_ date: Date, locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String {
+        date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale))
+    }
 
-    private static let clockFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "HH:mm"
-        return formatter
-    }()
+    /// How a guest reads: Google gives only the address for many guests, and `maya.kim@company.com` reads as `maya.kim`.
+    static func guestName(_ name: String) -> String {
+        guard let at = name.firstIndex(of: "@"), at > name.startIndex, !name.contains(" ") else { return name }
+        return String(name[..<at])
+    }
 }

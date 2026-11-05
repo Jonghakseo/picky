@@ -121,14 +121,14 @@ const NOW = Date.parse("2026-11-05T10:00:00.000Z");
 const at = (offsetMs: number): string => new Date(NOW + offsetMs).toISOString();
 const logs: string[] = [];
 
-function build(options: { withCalendar?: boolean; mailbox?: MeetingMailbox } = {}): MeetingService {
+function build(options: { withCalendar?: boolean; mailbox?: MeetingMailbox; calendar?: MeetingCalendar } = {}): MeetingService {
   return new MeetingService({
     store: new MeetingStore(database),
     rootDir: path.join(root, "Host", "meetings"),
     summarizer,
     mailbox: options.mailbox ?? inbox,
     pickles: NO_PICKLES,
-    ...(options.withCalendar === false ? {} : { calendar }),
+    ...(options.withCalendar === false ? {} : { calendar: options.calendar ?? calendar }),
     briefer,
     candidateFinder: finder,
     now: () => nowMs,
@@ -380,6 +380,35 @@ describe("calendar listing", () => {
     nowMs += 61_000;
     expect((await list(from, at(24 * HOUR))).events).toHaveLength(2);
     expect(rangeCalls(from)).toBe(2);
+  });
+
+  it("keeps a newer read of a range when an older read of it fails afterwards", async () => {
+    const from = at(-24 * HOUR);
+    const to = at(6 * 24 * HOUR);
+    // Reads of this range wait until the test answers them, in any order; the Host's own sync is answered at once.
+    const answers: Array<{ ok: () => void; fail: () => void }> = [];
+    const manual: MeetingCalendar = {
+      listEvents: (input) => input.from !== from
+        ? Promise.resolve({ connected: true, events: [] })
+        : new Promise((resolve, reject) => answers.push({
+          ok: () => resolve({ connected: true, events: [event("a")] }), fail: () => reject(new Error("timed out")),
+        })),
+    };
+    service.stop();
+    service = build({ calendar: manual });
+    const older = list(from, to);
+    await expect.poll(() => answers.length).toBe(1);
+    nowMs += 61_000;
+    const newer = list(from, to);
+    await expect.poll(() => answers.length).toBe(2);
+    answers[1]!.ok();
+    expect((await newer).events).toHaveLength(1);
+    answers[0]!.fail();
+    expect(await code(older)).toBe("meetingWriteFailed");
+
+    // The newer read is still remembered: the next ask within a minute does not go to Google.
+    await list(from, to);
+    expect(answers).toHaveLength(2);
   });
 
   it("says when no calendar is connected, fails when it cannot be read, and refuses a bad range", async () => {

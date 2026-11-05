@@ -416,6 +416,13 @@ export class PackageOperations {
         ? { status: "blocked", message: blocked.errorMessage }
         : { status: "failed", message: blocked.errorMessage };
     }
+    // A LaunchAgent left from an earlier install (the package was removed without `/cron uninstall`, or another build or a terminal
+    // `pi` set it up) is never set up again here: `/cron install` would boot the running daemon out. Only the package is installed;
+    // **Set up** in the Hub moves the LaunchAgent when the user wants it (tools/meeting-spike/tla/RequiredCron.tla).
+    if (await lifecycle.isLaunchAgentConfigured()) {
+      const installed = await this.runPackageMutation("install", source, packageManager);
+      return installed.ok ? { status: "installed" } : { status: "failed", message: installed.errorMessage ?? "Cron install did not finish" };
+    }
     let completion: CompletedFields | undefined;
     await this.executeCron({
       complete: (event) => { completion = event; },

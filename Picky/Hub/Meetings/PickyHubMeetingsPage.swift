@@ -294,7 +294,6 @@ private struct PickyHubMeetingsContent: View {
 
     private func presentImportPanel() {
         guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
-        NSApp.activate(ignoringOtherApps: true)
         let panel = NSOpenPanel()
         panel.title = L10n.t("hub.meetings.import.panel.title")
         panel.message = L10n.t("hub.meetings.import.panel.message")
@@ -303,7 +302,7 @@ private struct PickyHubMeetingsContent: View {
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true
-        guard panel.runModal() == .OK else { return }
+        guard PickyHUDPanelLevels.runModal(panel) == .OK else { return }
         importFiles(panel.urls)
     }
 

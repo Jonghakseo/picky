@@ -126,7 +126,6 @@ struct PickyHubDeviceControlSettingsCard: View {
     }
 
     private func addApp() {
-        NSApp.activate(ignoringOtherApps: true)
         let panel = NSOpenPanel()
         panel.title = L10n.t("settings.deviceControl.blocked.panel.title")
         panel.message = L10n.t("settings.deviceControl.blocked.panel.message")
@@ -136,7 +135,7 @@ struct PickyHubDeviceControlSettingsCard: View {
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
-        guard panel.runModal() == .OK, let url = panel.url, let bundleID = Bundle(url: url)?.bundleIdentifier else { return }
+        guard PickyHUDPanelLevels.runModal(panel) == .OK, let url = panel.url, let bundleID = Bundle(url: url)?.bundleIdentifier else { return }
         guard !blockedIDs.contains(bundleID) else { return }
         settingsViewModel.settings.deviceControlBlockedBundleIDs.append(bundleID)
         settingsViewModel.save()

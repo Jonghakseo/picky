@@ -458,7 +458,6 @@ struct CompanionPanelFeedbackView: View {
 
     private func chooseMediaAttachments() {
         guard status != .sending else { return }
-        NSApp.activate(ignoringOtherApps: true)
 
         let panel = NSOpenPanel()
         panel.title = L10n.t("feedback.attachment.panelTitle")
@@ -468,7 +467,7 @@ struct CompanionPanelFeedbackView: View {
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true
 
-        if panel.runModal() == .OK {
+        if PickyHUDPanelLevels.runModal(panel) == .OK {
             addMediaAttachments(panel.urls)
         }
     }

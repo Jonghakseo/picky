@@ -50,6 +50,18 @@ function memoRowsToDocument(db: DatabaseSyncType): void {
   db.exec("DROP TABLE meeting_memos");
 }
 
+function handMadeEventsToAttendees(db: DatabaseSyncType): void {
+  const rows = db.prepare(`SELECT e.meeting_id, e.attendees FROM meeting_events e JOIN meetings m ON m.id = e.meeting_id
+    WHERE e.origin <> 'google' AND m.status <> 'planned'`).all() as Array<{ meeting_id: string; attendees: string }>;
+  const keep = db.prepare("UPDATE meetings SET attendees = ? WHERE id = ?");
+  const drop = db.prepare("DELETE FROM meeting_events WHERE meeting_id = ?");
+  for (const row of rows) {
+    const attendees = JSON.parse(row.attendees) as unknown[];
+    if (attendees.length > 0) keep.run(row.attendees, row.meeting_id);
+    drop.run(row.meeting_id);
+  }
+}
+
 const MIGRATIONS: readonly Migration[] = [
   {
     version: 1,
@@ -423,6 +435,16 @@ const MIGRATIONS: readonly Migration[] = [
     sql: `
       ALTER TABLE transcript_runs ADD COLUMN voice_names TEXT;
     `,
+  },
+  {
+    // A meeting keeps its own attendee list (JSON, null while it follows its event's), and only Google calendar events are linked
+    // (2026-11-06). An event Picky made by hand (`manual`, or read from a screen) on a recorded or imported meeting gives its attendees
+    // to the meeting and goes; a planned meeting is its event, so those stay until they pass or are cancelled.
+    version: 18,
+    sql: `
+      ALTER TABLE meetings ADD COLUMN attendees TEXT;
+    `,
+    then: handMadeEventsToAttendees,
   },
 ];
 

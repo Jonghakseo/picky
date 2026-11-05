@@ -368,7 +368,7 @@ struct PickyHubCalendarItemDetail: View {
 
     private var guests: String {
         let names: [String]
-        if let meeting = item.meeting, let attendees = meeting.event?.attendees, !attendees.isEmpty {
+        if let meeting = item.meeting, case let attendees = meeting.people, !attendees.isEmpty {
             names = attendees.map(\.name)
         } else {
             names = item.googleEvent?.guests.map(\.name) ?? []

@@ -1,5 +1,5 @@
 import type { CalendarEvent, MeetingAttendee, MeetingBriefer, MeetingCalendar, MeetingCandidateFinder, MeetingEvent } from "../domain/meeting.js";
-import { otherAttendees } from "../domain/meeting.js";
+import { meetingAttendees, otherAttendees } from "../domain/meeting.js";
 import type { LogField } from "../local-log.js";
 import type { InboxItem, InboxSource } from "./inbox-protocol.js";
 import type { InboxPostRequest, InboxPostResult } from "./inbox-service.js";
@@ -336,7 +336,7 @@ export class MeetingPlanner {
     if (!startChanged && sameEvent(next, stored, extras)) return false;
     this.store.setEvent(found.id, next, extras);
     this.port.patch(found, { title: next.title });
-    if (otherAttendees(next.attendees).length === 0) await this.withdrawBriefing(found);
+    if (otherAttendees(meetingAttendees(found.attendees, next)).length === 0) await this.withdrawBriefing(found);
     else if (startChanged) await this.rescheduleBriefing(found, next.start);
     return true;
   }
@@ -373,7 +373,7 @@ export class MeetingPlanner {
       for (const record of this.store.meetingsWithStatus("planned")) {
         if (record.briefingItemId !== undefined || this.briefings.has(record.id) || (this.briefingRetryAt.get(record.id) ?? 0) > now) continue;
         const event = this.store.getEvent(record.id);
-        if (!event || otherAttendees(event.attendees).length === 0) continue;
+        if (!event || otherAttendees(meetingAttendees(record.attendees, event)).length === 0) continue;
         const start = Date.parse(event.start);
         if (start <= now || start - now > BRIEFING_WINDOW_MS) continue;
         if (now < start - settings.briefingLeadMinutes * 60_000 - BRIEFING_HEAD_START_MS) continue;
@@ -410,17 +410,18 @@ export class MeetingPlanner {
       const event = this.store.getEvent(record.id);
       if (!event) throw new MeetingError("meetingWrongState", "The planned meeting has no event.");
       this.briefings.set(record.id, controller);
+      const attendees = meetingAttendees(record.attendees, event);
       return {
         title: event.title,
         request: {
           meetingId: record.id,
           title: event.title,
           start: event.start,
-          attendees: otherAttendees(event.attendees).map((attendee) => attendee.name),
+          attendees: otherAttendees(attendees).map((attendee) => attendee.name),
           ...(event.description ? { description: event.description } : {}),
           ...(event.location ? { location: event.location } : {}),
           ...(event.conferenceUrl ? { conferenceUrl: event.conferenceUrl } : {}),
-          pastMeetings: this.pastMeetings(record, event),
+          pastMeetings: this.pastMeetings(record, { title: event.title, attendees }),
         },
       };
     });
@@ -469,7 +470,7 @@ export class MeetingPlanner {
       if (!notes) continue;
       const otherEvent = events.get(other.id);
       const title = otherEvent?.title ?? other.title;
-      if (!(sharesAttendee(otherAttendees(event.attendees), otherAttendees(otherEvent?.attendees ?? [])) || similarTitle(event.title, title) || similarTitle(event.title, other.title))) continue;
+      if (!(sharesAttendee(otherAttendees(event.attendees), otherAttendees(meetingAttendees(other.attendees, otherEvent))) || similarTitle(event.title, title) || similarTitle(event.title, other.title))) continue;
       found.push({
         at: other.startedAt ?? (otherEvent ? Date.parse(otherEvent.start) : other.createdAt),
         title,
@@ -623,11 +624,12 @@ export class MeetingPlanner {
           const record = this.store.getMeeting(meetingId);
           if (!record || record.generation !== generation) return undefined;
           const event = this.store.getEvent(meetingId);
+          const attendees = meetingAttendees(record.attendees, event);
           return {
             meetingId,
             title: event?.title ?? record.title,
-            attendees: otherAttendees(event?.attendees ?? []).map((attendee) => attendee.name),
-            recent: liveLinesText(this.readableLines(lines, event?.title ?? record.title, (event?.attendees ?? []).map((attendee) => attendee.name))),
+            attendees: otherAttendees(attendees).map((attendee) => attendee.name),
+            recent: liveLinesText(this.readableLines(lines, event?.title ?? record.title, attendees.map((attendee) => attendee.name))),
             known: (record.liveCandidates ?? []).map((candidate) => candidate.title),
           };
         });

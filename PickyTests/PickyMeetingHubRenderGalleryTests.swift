@@ -100,7 +100,7 @@ struct PickyMeetingHubRenderGalleryTests {
         .init(
             retry: { _ in }, setActionDone: { _, _ in }, handOff: { _, _ in }, openPickle: { _ in }, canOpenPickle: { _ in false },
             loadTranscript: { _ in lines }, retranscribe: { _ in }, useTranscript: { _ in }, deleteMeeting: {}, deleteAudio: {},
-            ask: { _ in true }, editEvent: {}, unlinkEvent: {})
+            ask: { _ in true }, linkEvent: {}, unlinkEvent: {})
     }
 
     private func pane(
@@ -167,13 +167,20 @@ struct PickyMeetingHubRenderGalleryTests {
                 let fit = NSHostingView(rootView: sheet).fittingSize
                 try write(sheet, name: name, size: CGSize(width: 440, height: ceil(fit.height)), dark: false, to: output)
             }
-            let editor = PickyHubMeetingEventEditor(
-                draft: PickyHubMeetingsPresentation.EventDraft(event: summary().event, meetingTitle: summary().title, fallbackStart: Self.start),
-                isEditing: true, origin: summary().event?.origin, onCancel: {}, onSave: { _ in })
-                .frame(width: 440)
-                .pickyHubCard(radius: PickyHubTheme.Radius.card, fill: PickyHubTheme.Colors.modal, shadow: true)
-            let editorFit = NSHostingView(rootView: editor).fittingSize
-            try write(editor, name: "event-editor", size: CGSize(width: 440, height: ceil(editorFit.height)), dark: false, to: output)
+            let editors: [(String, AnyView)] = [
+                ("time-editor", AnyView(PickyHubMeetingTimeEditor(
+                    draft: PickyHubMeetingsPresentation.TimeDraft(meeting: summary(), start: summary().event?.start),
+                    filledFromEvent: summary().event?.title, onCancel: {}, onSave: { _ in }))),
+                ("attendee-editor", AnyView(PickyHubMeetingAttendeeEditor(
+                    attendees: summary().people, fromCalendar: true, onCancel: {}, onSave: { _ in }))),
+            ]
+            for (name, editor) in editors {
+                let card = editor
+                    .frame(width: 440)
+                    .pickyHubCard(radius: PickyHubTheme.Radius.card, fill: PickyHubTheme.Colors.modal, shadow: true)
+                let editorFit = NSHostingView(rootView: card).fittingSize
+                try write(card, name: name, size: CGSize(width: 440, height: ceil(editorFit.height)), dark: false, to: output)
+            }
         }
     }
 

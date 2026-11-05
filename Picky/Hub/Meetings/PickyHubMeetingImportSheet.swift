@@ -89,7 +89,7 @@ struct PickyHubMeetingImportSheet: View {
 
     private var arguments: PickyHubMeetingsPresentation.ImportArguments {
         let planned = suggestions.first { $0.id == plannedID }?.event
-        return PickyHubMeetingsPresentation.importArguments(isText: file.isText, plannedEvent: planned, transcriber: transcriber)
+        return PickyHubMeetingsPresentation.importArguments(isText: file.isText, plannedEvent: planned, transcriber: transcriber, recordedAt: file.recordedAt)
     }
 
     private var fileRow: some View {
@@ -134,7 +134,7 @@ struct PickyHubMeetingImportSheet: View {
     }
 
     private func eventDetail(_ meeting: PickyMeetingSummary) -> String {
-        let count = meeting.event?.attendees.count ?? 0
+        let count = meeting.people.count
         guard count > 0 else { return L10n.t("hub.meetings.import.sheet.overlaps") }
         return L10n.t("hub.meetings.import.sheet.overlapsAttendees", count)
     }

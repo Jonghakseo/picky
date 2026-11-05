@@ -30,8 +30,23 @@
           "name": "하르샤"
         }
       ],
-      "origin": "manual"
+      "origin": "google",
+      "ref": "google:pricing-1104"
     },
+    "attendees": [
+      {
+        "name": "서종학",
+        "email": "jonghak@example.com",
+        "self": true
+      },
+      {
+        "name": "마야",
+        "email": "maya@example.com"
+      },
+      {
+        "name": "민지"
+      }
+    ],
     "interrupted": false,
     "visibleRunId": "run-groq-1",
     "transcriber": "groq:whisper-large-v3-turbo",

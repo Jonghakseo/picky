@@ -38,9 +38,14 @@ struct PickyHubMeetingDetailView: View {
         var deleteAudio: () -> Void
         /// Sends a question about this meeting to the main agent. Answers whether it went, so the field can keep the words when not.
         var ask: (String) async -> Bool
-        /// Opens the editor to link an event, or change the linked one.
-        var editEvent: () -> Void
+        /// Opens the picker of Google calendar events, to link one or change the linked one.
+        var linkEvent: () -> Void
         var unlinkEvent: () -> Void
+        /// Opens the time editor; a date fills its start (the linked event's, from "일정 시각으로 맞추기").
+        var editTime: (Date?) -> Void = { _ in }
+        var editAttendees: () -> Void = {}
+        /// Opens Hub > Integrations, where Google is connected.
+        var connectGoogle: () -> Void = {}
         /// A planned meeting: start recording it now.
         var startRecording: () -> Void = {}
         /// A planned meeting: open its briefing post in the mailbox.
@@ -79,6 +84,8 @@ struct PickyHubMeetingDetailView: View {
     var briefing: PickyHubMeetingsPresentation.BriefingState = .none
     /// The title is being edited in place. The page sets it too, from the list's "이름 바꾸기".
     var isRenaming: Binding<Bool> = .constant(false)
+    /// Whether a Google calendar is connected; nil until the page knows. Linking an event needs one.
+    var isCalendarConnected: Bool? = nil
     let actions: Actions
     @State private var didCopyLink = false
     /// What is typed while the title is edited; nil until the first key, so the field opens with the title already in it.
@@ -390,10 +397,16 @@ struct PickyHubMeetingDetailView: View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
                 VStack(spacing: 0) {
-                    infoRow("hub.meetings.info.time", value: timeValue)
-                    if let names = PickyHubMeetingsPresentation.attendeeNames(summary) {
-                        infoRow("hub.meetings.info.attendees", value: names)
-                    }
+                    infoRow(
+                        "hub.meetings.info.time", value: timeValue,
+                        edit: PickyHubMeetingsPresentation.canEditTime(summary) ? .init(title: "hub.meetings.info.time.edit", action: { actions.editTime(nil) }) : nil
+                    ) { timeHint }
+                    infoRow(
+                        "hub.meetings.info.attendees",
+                        value: PickyHubMeetingsPresentation.attendeeNames(summary) ?? L10n.t("hub.meetings.info.attendees.none"),
+                        isPlaceholder: summary.people.isEmpty,
+                        edit: .init(title: summary.people.isEmpty ? "hub.meetings.info.attendees.add" : "hub.meetings.info.attendees.edit", action: actions.editAttendees)
+                    )
                     if let transcriber = summary.transcriber {
                         infoRow("hub.meetings.info.transcriber", value: PickyHubMeetingsPresentation.transcriberName(transcriber))
                     }
@@ -413,7 +426,8 @@ struct PickyHubMeetingDetailView: View {
 
     // MARK: Event
 
-    /// The event the meeting belongs to: its title and time, and the way to link one, change it, or let it go.
+    /// The Google calendar event the meeting belongs to: its title and time, and the way to link one, change it, or let it go. Without
+    /// a calendar connection there is nothing to link, so the section says where to connect one.
     private var eventSection: some View {
         VStack(alignment: .leading, spacing: 6) {
             sectionLabel(L10n.t("hub.meetings.event.title"))
@@ -431,37 +445,39 @@ struct PickyHubMeetingDetailView: View {
                             .foregroundColor(PickyHubTheme.Colors.textTertiary)
                     }
                 } else {
-                    Text(l10n: "hub.meetings.event.none")
+                    Text(l10n: isCalendarConnected == false ? "hub.meetings.event.notConnected" : "hub.meetings.event.none")
                         .pickyFont(size: PickyHubTheme.Typography.bodySmall)
                         .foregroundColor(PickyHubTheme.Colors.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if PickyHubMeetingsPresentation.canEditEvent(summary) {
-                    HStack(spacing: PickyHubTheme.Spacing.related) {
-                        PickyHubButton(
-                            title: summary.event == nil ? "hub.meetings.event.link" : "hub.meetings.event.edit",
-                            role: .secondary,
-                            systemImage: summary.event == nil ? "link" : "pencil",
-                            isBusy: busy.contains(PickyHubMeetingsBusy.event),
-                            action: actions.editEvent
-                        )
-                        .fixedSize()
-                        if summary.event != nil {
-                            PickyHubButton(
-                                title: "hub.meetings.event.unlink",
-                                role: .secondary,
-                                systemImage: "minus.circle",
-                                isBusy: busy.contains(PickyHubMeetingsBusy.event),
-                                action: actions.unlinkEvent
-                            )
-                            .fixedSize()
-                        }
-                    }
-                }
+                if PickyHubMeetingsPresentation.canEditEvent(summary) { eventButtons }
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(PickyHubTheme.Colors.surface))
+        }
+    }
+
+    @ViewBuilder private var eventButtons: some View {
+        let isBusy = busy.contains(PickyHubMeetingsBusy.event)
+        if summary.event == nil, isCalendarConnected == false {
+            PickyHubButton(title: "hub.meetings.event.connect", role: .secondary, systemImage: "arrow.up.forward.app", action: actions.connectGoogle)
+                .fixedSize()
+        } else {
+            PickyHubWrappingHStack(spacing: PickyHubTheme.Spacing.related) {
+                PickyHubButton(
+                    title: summary.event == nil ? "hub.meetings.event.link" : "hub.meetings.event.change",
+                    role: .secondary,
+                    systemImage: summary.event == nil ? "link" : "arrow.left.arrow.right",
+                    isBusy: isBusy,
+                    action: actions.linkEvent
+                )
+                .fixedSize()
+                if summary.event != nil {
+                    PickyHubButton(title: "hub.meetings.event.unlink", role: .secondary, systemImage: "minus.circle", isBusy: isBusy, action: actions.unlinkEvent)
+                        .fixedSize()
+                }
+            }
         }
     }
 
@@ -476,22 +492,81 @@ struct PickyHubMeetingDetailView: View {
         return PickyHubMeetingsPresentation.sizeText(summary.bytes)
     }
 
-    private func infoRow(_ key: PickyL10nKey, value: String, showsDivider: Bool = true) -> some View {
+    /// The quiet button at the end of an info row.
+    private struct InfoEdit {
+        let title: PickyL10nKey
+        let action: () -> Void
+    }
+
+    private func infoRow(_ key: PickyL10nKey, value: String, isPlaceholder: Bool = false, edit: InfoEdit? = nil, showsDivider: Bool = true) -> some View {
+        infoRow(key, value: value, isPlaceholder: isPlaceholder, edit: edit, showsDivider: showsDivider) { EmptyView() }
+    }
+
+    private func infoRow<Hint: View>(
+        _ key: PickyL10nKey, value: String, isPlaceholder: Bool = false, edit: InfoEdit? = nil, showsDivider: Bool = true, @ViewBuilder hint: () -> Hint
+    ) -> some View {
         VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.field) {
                 Text(l10n: key)
                     .pickyFont(size: PickyHubTheme.Typography.bodySmall)
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)
                     .frame(width: 72, alignment: .leading)
-                Text(verbatim: value)
-                    .pickyFont(size: PickyHubTheme.Typography.bodySmall)
-                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .pickyHubSelectableText()
-                Spacer(minLength: 0)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: value)
+                        .pickyFont(size: PickyHubTheme.Typography.bodySmall)
+                        .foregroundColor(isPlaceholder ? PickyHubTheme.Colors.textTertiary : PickyHubTheme.Colors.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .pickyHubSelectableText()
+                    hint()
+                }
+                Spacer(minLength: 8)
+                if let edit { infoEditButton(edit) }
             }
             .padding(.vertical, 9)
             if showsDivider { Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1) }
+        }
+    }
+
+    /// A pencil and its word; at the narrowest window only the pencil, with the word kept for VoiceOver.
+    private func infoEditButton(_ edit: InfoEdit) -> some View {
+        Button(action: edit.action) {
+            HStack(spacing: 4) {
+                Image(systemName: "pencil")
+                    .pickyFont(size: 10, weight: .medium)
+                    .accessibilityHidden(true)
+                if !isCompact {
+                    Text(l10n: edit.title)
+                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+                }
+            }
+            .foregroundColor(PickyHubTheme.Colors.textSecondary)
+            .padding(.horizontal, 6)
+            .frame(minHeight: 24)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .help(edit.title.resolved)
+        .accessibilityLabel(edit.title.resolved)
+    }
+
+    /// When the linked event started at another time than the recording: one tap opens the time editor at the event's start.
+    @ViewBuilder private var timeHint: some View {
+        if let eventStart = PickyHubMeetingsPresentation.eventStartToOffer(summary) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: L10n.t("hub.meetings.info.time.eventStarts", PickyHubMeetingsPresentation.TimeText.timeText(eventStart)))
+                    .pickyFont(size: PickyHubTheme.Typography.caption)
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button { actions.editTime(eventStart) } label: {
+                    Text(l10n: "hub.meetings.info.time.useEvent")
+                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+                        .foregroundColor(PickyHubTheme.Colors.action)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .multilineTextAlignment(.leading)
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 
@@ -535,6 +610,8 @@ enum PickyHubMeetingsBusy {
     static let retranscribe = "retranscribe"
     static let useTranscript = "useTranscript"
     static let event = "event"
+    static let time = "time"
+    static let attendees = "attendees"
     static let start = "start"
     static let context = "context"
     static let memo = "memo"

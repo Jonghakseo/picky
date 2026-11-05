@@ -31,6 +31,7 @@ private let commandFixtures = [
     "hand-off-meeting-actions.command.json",
     "import-meeting.command.json",
     "link-meeting-event.command.json",
+    "edit-meeting.command.json",
     "list-meetings.command.json",
     "report-meeting-capture.command.json",
     "retranscribe-meeting.command.json",
@@ -93,7 +94,7 @@ struct PickyMeetingProtocolTests {
             start: try date("2026-11-04T02:00:00.000Z"),
             end: try date("2026-11-04T02:45:00.000Z"),
             attendees: [PickyMeetingAttendee(name: "마야", email: "maya@example.com"), PickyMeetingAttendee(name: "하르샤")],
-            origin: .manual
+            origin: .google, ref: "google:pricing-1104"
         )
         let segments = [
             PickyMeetingSegment(startMs: 238_000, endMs: 251_000, speaker: .them, voice: 2, text: "가격표는 언제쯤 받아 볼 수 있을까요?"),
@@ -110,6 +111,10 @@ struct PickyMeetingProtocolTests {
                 transcriber: PickyMeetingTranscriber.groqAccurate, id: "meeting-cmd-import-001"
             ),
             "link-meeting-event.command.json": .linkMeetingEvent("meeting-ready-1", event: event, id: "meeting-cmd-link-001"),
+            "edit-meeting.command.json": .editMeeting(
+                "meeting-ready-1", attendees: [PickyMeetingAttendee(name: "마야", email: "maya@example.com"), PickyMeetingAttendee(name: "민지")],
+                startedAt: try date("2026-11-04T07:00:00.000Z"), id: "meeting-cmd-edit-001"
+            ),
             "retranscribe-meeting.command.json": .retranscribeMeeting("meeting-ready-1", transcriber: PickyMeetingTranscriber.groqTurbo, id: "meeting-cmd-retranscribe-001"),
             "add-meeting-action.command.json": .addMeetingAction("meeting-ready-1", title: "견적서 다시 보내기", kind: .draft, evidenceMs: 252_000, id: "meeting-cmd-add-action-001"),
             "set-meeting-action-done.command.json": .setMeetingActionDone("meeting-ready-1", number: 3, done: true, id: "meeting-cmd-done-001"),
@@ -233,6 +238,8 @@ struct PickyMeetingProtocolTests {
         #expect(meeting.runs.first?.voiceNames == [] && meeting.runs.last?.voiceName(1)?.isMe == true && meeting.runs.last?.voiceName(2)?.name == "마야")
         #expect(meeting.summary.event?.attendees.first == PickyMeetingAttendee(name: "서종학", email: "jonghak@example.com", isSelf: true))
         #expect(meeting.summary.event?.attendees.dropFirst().allSatisfy { !$0.isSelf } == true)
+        // The meeting's own list, which differs from the event's once the user edited it.
+        #expect(meeting.summary.people.map(\.name) == ["서종학", "마야", "민지"])
         #expect(meeting.context == "마야(PM), 하르샤(디자이너), Altos(고객사)\n결제 연동 B안을 정하는 자리")
     }
 

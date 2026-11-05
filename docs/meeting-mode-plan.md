@@ -106,6 +106,7 @@ flowchart TD
 - 형식: AVFoundation이 여는 오디오와 영상(m4a, mp3, wav, aac, caf, flac, mp4, mov의 첫 오디오 트랙). 열지 못하는 파일은 받지 않고 이유를 보여 준다.
 - 원본 파일은 그대로 회의 폴더에 복사한다(`original.<ext>`). 사용자의 원래 파일은 건드리지 않는다. 같은 내용(SHA-256)의 파일이 이미 있으면 새로 만들지 않고 그 회의를 연다.
 - 일정 연결: 파일의 녹음 시각(메타데이터, 없으면 파일 생성 시각)과 길이로 겹치는 일정을 찾아 제안한다. 사용자가 고르거나 넘길 수 있다.
+- 녹음 시각: 가져오기 시트가 읽은 녹음 시각(파일 안의 녹음 메타데이터가 있으면 그것)을 `importMeeting`의 `at`으로 보낸다. 받지 못하면 Host가 파일 날짜를 쓰는데, 내려받은 파일은 이 날짜가 받은 시각이다. 그래서 정보 탭의 "시간" 줄에서 시작 시각을 고칠 수 있다(`editMeeting`의 `startedAt`, `picky meeting-edit <id> --at <시각>`). 끝은 녹음 길이만큼 따라 움직인다(2026-11-06).
 - 트랙이 하나이므로 "나/상대" 구분이 없다. 화자 없이 시각만 있는 전사가 된다.
 - 녹음한 회의와 같은 전사, 정리, 우편함, 위임 흐름을 탄다. 가져온 회의는 회의 전 브리핑이 없을 뿐이다.
 - 길이: 녹음 길이에 제한을 두지 않는다. Groq을 쓰면 3.2의 조각과 한도 처리를 그대로 따른다. 한 번에 하루 한도를 넘는 파일이면 시작 전에 예상 사용량을 보여 주고 묻는다.
@@ -155,7 +156,10 @@ flowchart TD
 **원칙**
 
 - 화면과 CLI는 같은 Host 명령을 쓴다. 회의 페이지의 버튼도 CLI도 Host의 회의 서비스에 같은 명령을 보내고, `picky.db`에 쓰는 곳은 Host 하나다. 화면에서만 되는 동작을 만들지 않는다. 새 버튼을 더하면 같은 변경에서 CLI 명령을 더한다.
-- 회의의 "일정"은 Picky가 가진 기록이다. 제목, 시작과 끝 시각, 참석자, 그리고 있으면 외부 일정 링크(`google:<eventId>`)를 회의 기록에 직접 저장한다(5.2). Google Calendar는 이 값을 채워 주는 출처 하나일 뿐이라, 연결하지 않아도 일정을 묶고, 바꾸고, 다가오는 회의를 만들 수 있다. 연결하지 않았으면 다가오는 회의는 사용자가 말하거나 CLI로 만든 것만 보인다.
+- 회의의 "일정"은 연결한 Google 캘린더의 일정이다(2026-11-06 사용자 결정). Picky는 그 일정의 제목, 시작과 끝 시각, 참석자, 링크(`google:<eventId>`)를 회의 기록에 저장하지만(5.2) 일정을 직접 만들거나 고치지 않는다. 화면, CLI, 에이전트 모두 Google 일정만 묶고 다가오는 회의로 만든다(`GoogleMeetingEventSchema`). 캘린더를 연결하지 않았으면 묶을 일정이 없다. 예전에는 일정을 손으로 적거나 화면에서 읽어 묶을 수 있었는데, 캘린더에 아무것도 생기지 않아 쓸모가 애매했다. 그렇게 묶여 있던 녹음·가져온 회의의 일정은 migration 18이 풀고 참석자만 회의로 옮긴다. 예정 회의는 그 일정 자체라 지나가거나 취소될 때까지 둔다.
+- 일정을 묶어도 회의 시각은 바뀌지 않는다. 회의 시각은 녹음(또는 가져온 파일)의 시각이고, 일정 시각과 다를 때가 많다. 일정 시작과 녹음 시작이 1분 넘게 다르면 정보 탭이 "일정 시각으로 맞추기"를 제안하고, 누르면 시각 수정 창이 일정 시작으로 채워져 열린다.
+- 참석자는 회의의 것이다(`meetings.attendees`). 사용자가 고치기 전에는 묶은 일정의 참석자를 쓰고, 고친 뒤에는 일정이 바뀌거나 풀려도 사용자가 정한 목록이 남는다. 화면은 정보 탭의 "참석자" 줄, CLI는 `meeting-edit --attendee`.
+- 한 Google 일정은 회의 하나에만 묶인다. 동기화가 만든 예정 회의가 있는 일정을 녹음·가져온 회의에 묶으면 예정 회의가 자리를 내주고, 이미 녹음·가져온 회의에 묶인 일정은 다른 회의에 묶지 않는다.
 - 어느 회의인지는 에이전트가 정한다. "아까 회의"는 `meeting-list --since`로 가장 최근 회의를, "이 일정"은 사용자의 말, 선택한 글, 화면 같은 중립 컨텍스트에서 읽는다(다른 캘린더 앱 화면도 된다). 둘 이상이 맞으면 한 번 묻는다.
 - 출력은 사람이 읽는 글이 기본이고 `--json`으로 구조화된 값을 낸다. 회의, 할 일, 전사 실행에는 안정된 id가 있고 `latest`를 회의 id 자리에 쓸 수 있다.
 - 회의 링크는 `picky://meeting/<id>`이고, 전사의 한 시점은 `?t=mm:ss`(한 시간 넘으면 `h:mm:ss`)를 붙인다(2026-11-05). Hub 회의 상세의 링크 버튼과 전사 줄에 마우스를 올리면 나오는 링크 버튼이 복사하고, 누르면 그 회의(시점이 있으면 전사의 그 줄)가 열린다. Host가 회의 id를 받는 모든 자리에서 링크를 그대로 받으므로(`agentd/src/domain/meeting-reference.ts`) 모든 `meeting-*` 명령에 붙여 넣을 수 있고, `meeting-transcript`는 `--from`이 없으면 링크의 시점부터 읽는다. CLI 출력에는 링크를 넣지 않고 id만 둔다. Picky는 답변에 처음 나오는 `picky://` 링크를 바로 열기 때문에, 에이전트가 출력을 옮겨 적을 때마다 Hub가 열리게 된다. 링크를 알아보는 규칙은 모든 세션의 Picky 런타임 문구(`agentd/src/runtime/picky-system-prompt-extension.ts`)에 있어 피클도 읽을 수 있고, 할 일을 맡긴 피클의 첫 메시지에는 회의 링크와 할 일이 나온 시점의 링크가 들어간다.
@@ -172,9 +176,9 @@ flowchart TD
 | 검색, 전사 읽기 | `meeting-search "<검색어>" [--meeting <id>]`, `meeting-transcript <id> [--from 04:00 --to 06:00] [--run <runId>]` |
 | 녹음 | `meeting-record-start [--title] [--event <ref>]`, `meeting-record-pause`, `meeting-record-resume`, `meeting-record-stop` |
 | 가져오기 | `meeting-import <파일> [--title] [--at <시각>] [--event <ref>] [--transcriber apple\|groq[:model]]` |
-| 일정 묶기 | `meeting-link <id> --event google:<eventId>` 또는 `meeting-link <id> --title "<제목>" --at <시작> [--end <끝>] [--attendee <이름>]...`, `meeting-unlink <id>` |
-| 다가오는 회의 | `meeting-plan "<제목>" --at <시작> [--end] [--attendee]... [--brief] [--auto-record]`, `meeting-plan-cancel <id>` |
-| 회의 정보 | `meeting-edit <id> [--title] [--attendee]...` |
+| 일정 묶기 | `meeting-link <id> --event google:<eventId> --title "<제목>" --at <시작> [--end <끝>] [--attendee <이름>]...` (캘린더의 값 그대로), `meeting-unlink <id>` |
+| 다가오는 회의 | `meeting-plan "<제목>" --event google:<eventId> --at <시작> [--end] [--attendee]...`, `meeting-plan-cancel <id>` |
+| 회의 정보 | `meeting-edit <id> [--title] [--at <시작>] [--attendee]... [--clear-attendees]` |
 | 브리핑, 자동 기록 | `meeting-brief <id\|event-ref> [--deliver-at <시각>]`, `meeting-auto-record <id\|event-ref> on\|off` |
 | 전사 | `meeting-retranscribe <id> --transcriber apple\|groq[:model]`, `meeting-use-transcript <id> <runId>`, `meeting-summarize <id>` |
 | 할 일 | `meeting-actions <id>`, `meeting-action-add <id> "<할 일>" [--at 04:12]`, `meeting-action-edit <id> <번호> [--title] [--kind draft\|pickle\|mine]`, `meeting-action-done <id> <번호>` |
@@ -182,14 +186,14 @@ flowchart TD
 | 삭제 | `meeting-delete <id> --yes`, `meeting-audio-delete <id> --yes` |
 | 설정 | `meeting-settings [--transcriber apple\|groq[:model]] [--detect-calls on\|off] [--brief-lead 10m] [--auto-brief on\|off]` |
 
-**예: "아까 회의 이 일정으로 묶어놔" (Google 연결 없음, 화면에 다른 캘린더 앱의 "파트너 통화 15:00–15:30" 일정이 보임)**
+**예: "아까 회의 파트너 통화 일정으로 묶어놔" (Google 캘린더 연결됨)**
 
 1. `picky meeting-list --since 6h --json --from-main` → 가장 최근 회의 `m_7f2` (14:58–15:31 기록).
-2. 화면 컨텍스트에서 일정의 제목, 시각, 참석자를 읽는다.
-3. `picky meeting-link m_7f2 --title "파트너 통화" --at 15:00 --end 15:30 --attendee "김지원" --from-main`
+2. `picky meeting-calendar --from today --from-main`으로 같은 시간대 일정을 찾는다 → `google:pc1  15:00–15:30  파트너 통화  with 김지원`.
+3. `picky meeting-link m_7f2 --event google:pc1 --title "파트너 통화" --at 15:00 --end 15:30 --attendee "김지원" --from-main`
 4. 답: "방금 회의(14:58 기록)를 「파트너 통화」 15:00–15:30에 묶었어요."
 
-Google을 연결했다면 2에서 `google_calendar_list_events`로 같은 시간대 일정을 찾아 `--event google:<eventId>`로 묶는다. 시각이 겹치는 일정이 여럿이면 하나를 고르게 묻는다.
+시각이 겹치는 일정이 여럿이면 하나를 고르게 묻는다. 캘린더를 연결하지 않았으면 Hub > 연동에서 Google을 연결하라고 안내한다.
 
 ### 4.8 독의 "새로 만들기"
 
@@ -257,7 +261,7 @@ Google을 연결했다면 2에서 `google_calendar_list_events`로 같은 시간
 | 테이블 | 내용 |
 | --- | --- |
 | `meetings` | id, 제목, 출처(`recorded`/`imported`/`planned`), 상태(`planned`, `recording`, `paused`, `transcribing`, `waitingApp`, `summarizing`, `ready`, `failed`), 세대 번호(지운 뒤 늦게 온 결과를 버린다), 시작·끝 시각, 길이, 원본 해시, 전체 용량, 만든·고친 시각, 자동 기록, 브리핑 우편 id |
-| `meeting_events` | 회의에 묶은 일정. 버전(새로고침은 같은 버전일 때만 쓴다). Picky가 가진 값: 제목, 시작·끝 시각, 참석자(이름과 있으면 이메일, 본인이면 `self`), 출처(`manual`, `screen`, `google`), 외부 링크(`google:<eventId>`, 없을 수 있음). Google 일정이 바뀌면 다시 읽어 고치지만, 사용자가 직접 고친 값은 덮어쓰지 않는다 |
+| `meeting_events` | 회의에 묶은 Google 일정. 버전(새로고침은 같은 버전일 때만 쓴다). Picky가 가진 값: 제목, 시작·끝 시각, 참석자(이름과 있으면 이메일, 본인이면 `self`), 출처(새로 묶는 일정은 `google`만, 2026-11-06 전의 예정 회의에 `manual`·`screen`이 남을 수 있다), 외부 링크(`google:<eventId>`). Google 일정이 바뀌면 다시 읽어 고치지만, 사용자가 직접 고친 제목은 덮어쓰지 않는다. 회의 자체의 참석자 목록은 `meetings.attendees`(JSON, 사용자가 정하기 전에는 비어 있고 일정의 것을 쓴다) |
 | `meeting_audio` | 회의별 파일: 역할(`system`, `mic`, `original`), 상대 경로, 형식, 길이, 크기 |
 | `transcript_runs` | 전사 한 번: 전사기(`apple`, `groq:<model>`), 언어, 시작·끝 시각, 상태, 보낸 오디오 초(사용량), 오류. 사용자가 정한 화자 이름(`voice_names`, 번호별로 나 또는 이름). 다시 전사하면 새 행이 생기고 회의에는 "보이는 전사"를 가리키는 id가 있다 |
 | `transcript_segments` | 전사 조각: run id, 시작·끝 ms, 화자(`me`, `them`, 없음), 화자 번호(`voice`, 화자 분리가 붙인 1부터의 번호, 없을 수 있음), 글, 신뢰도, 환각 후보 표시 |

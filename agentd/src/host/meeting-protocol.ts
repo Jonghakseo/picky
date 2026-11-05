@@ -3,12 +3,12 @@ import { MEETING_MEMO_MAX_CHARS } from "../domain/meeting-memo.js";
 import { CommandBaseSchema, EventBaseSchema, isoTimestamp, PickyCliCallerContextSchema } from "../protocol-base.js";
 import {
   CalendarEventSchema,
+  GoogleMeetingEventSchema,
   MeetingActionKindSchema,
   MeetingActionSchema,
   MeetingAttendeeSchema,
   MeetingAudioFileSchema,
   MeetingDetailSchema,
-  MeetingEventSchema,
   MeetingIdSchema,
   MeetingSearchHitSchema,
   MeetingSegmentSchema,
@@ -62,7 +62,7 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
     /** Record a planned meeting. Without it a new meeting is made. */
     meetingId: MeetingIdSchema.optional(),
     title: z.string().min(1).max(300).optional(),
-    event: MeetingEventSchema.optional(),
+    event: GoogleMeetingEventSchema.optional(),
     /** A recording is already running: finish it and hand it to transcription first (plan 4.7). Without this the command fails. */
     switchRecording: z.boolean().optional(),
     callerContext: PickyCliCallerContextSchema.optional(),
@@ -80,22 +80,25 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
     title: z.string().min(1).max(300).optional(),
     /** When it was recorded, if the caller knows better than the file's dates. */
     at: isoTimestamp.optional(),
-    event: MeetingEventSchema.optional(),
+    event: GoogleMeetingEventSchema.optional(),
     transcriber: MeetingTranscriberSchema.optional(),
     /** Which session asked; a text transcript is refused when that session's turn began on the phone (it reads a Mac file). */
     callerContext: PickyCliCallerContextSchema.optional(),
   }),
 
-  // Event links and planned meetings, all without a calendar connection.
-  CommandBaseSchema.extend({ type: z.literal("linkMeetingEvent"), meetingId: MeetingIdSchema, event: MeetingEventSchema }),
+  // Event links and planned meetings: only events of the connected Google calendar.
+  CommandBaseSchema.extend({ type: z.literal("linkMeetingEvent"), meetingId: MeetingIdSchema, event: GoogleMeetingEventSchema }),
   CommandBaseSchema.extend({ type: z.literal("unlinkMeetingEvent"), meetingId: MeetingIdSchema }),
-  CommandBaseSchema.extend({ type: z.literal("planMeeting"), event: MeetingEventSchema }),
+  CommandBaseSchema.extend({ type: z.literal("planMeeting"), event: GoogleMeetingEventSchema }),
   CommandBaseSchema.extend({ type: z.literal("cancelPlannedMeeting"), meetingId: MeetingIdSchema }),
   CommandBaseSchema.extend({
     type: z.literal("editMeeting"),
     meetingId: MeetingIdSchema,
     title: z.string().min(1).max(300).optional(),
+    /** The meeting's own attendee list; it replaces the linked event's from then on. */
     attendees: z.array(MeetingAttendeeSchema).max(100).optional(),
+    /** When the meeting really started, for an import whose file dates were wrong. The length stays the recording's. */
+    startedAt: isoTimestamp.optional(),
   }),
 
   // Transcripts and notes.

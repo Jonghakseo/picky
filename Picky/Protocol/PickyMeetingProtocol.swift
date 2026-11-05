@@ -241,6 +241,8 @@ nonisolated struct PickyMeetingSummary: Codable, Equatable, Identifiable, Sendab
     let endedAt: Date?
     let durationMs: Int?
     let event: PickyMeetingCalendarEvent?
+    /// Who was in the meeting: the list the user set, else the linked event's. Absent from older Hosts; read `people`.
+    let attendees: [PickyMeetingAttendee]?
     /// The capture stopped without a clean finish (the app quit or crashed); the audio up to then was kept.
     let interrupted: Bool
     let wait: PickyMeetingWait?
@@ -274,6 +276,7 @@ nonisolated struct PickyMeetingSummary: Codable, Equatable, Identifiable, Sendab
         endedAt: Date? = nil,
         durationMs: Int? = nil,
         event: PickyMeetingCalendarEvent? = nil,
+        attendees: [PickyMeetingAttendee]? = nil,
         interrupted: Bool = false,
         wait: PickyMeetingWait? = nil,
         failure: String? = nil,
@@ -298,6 +301,7 @@ nonisolated struct PickyMeetingSummary: Codable, Equatable, Identifiable, Sendab
         self.endedAt = endedAt
         self.durationMs = durationMs
         self.event = event
+        self.attendees = attendees
         self.interrupted = interrupted
         self.wait = wait
         self.failure = failure
@@ -317,6 +321,9 @@ nonisolated struct PickyMeetingSummary: Codable, Equatable, Identifiable, Sendab
 
     /// A transcript imported as text: no audio to play, and nothing to transcribe again.
     var isTextOnly: Bool { textOnly == true }
+
+    /// Who was in the meeting. An older Host sends no list of the meeting's own, so the event's stands in.
+    var people: [PickyMeetingAttendee] { attendees ?? event?.attendees ?? [] }
 
     var recordsAutomatically: Bool { autoRecord == true }
 
@@ -928,10 +935,12 @@ extension PickyCommandEnvelope {
         meetingCommand(.cancelPlannedMeeting, meetingId: meetingId, id: id)
     }
 
-    static func editMeeting(_ meetingId: String, title: String? = nil, attendees: [PickyMeetingAttendee]? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
+    /// `startedAt` moves a recorded or imported meeting to when it really started; its length stays.
+    static func editMeeting(_ meetingId: String, title: String? = nil, attendees: [PickyMeetingAttendee]? = nil, startedAt: Date? = nil, id: String = PickyMeetingCommandID.make()) -> PickyCommandEnvelope {
         var command = meetingCommand(.editMeeting, meetingId: meetingId, id: id)
         command.title = title
         command.attendees = attendees
+        command.startedAt = startedAt
         return command
     }
 

@@ -194,9 +194,10 @@ enum PickyHubMeetingsPresentation {
         return "\(day) \(timeRange(start: event.start, end: event.end, calendar: calendar, locale: locale))"
     }
 
-    /// The attendees' names, from the linked event, the user first as 나. nil when there are none.
+    /// The attendees' names, the user first as 나. nil when there are none.
     static func attendeeNames(_ meeting: PickyMeetingSummary) -> String? {
-        guard let attendees = meeting.event?.attendees, !attendees.isEmpty else { return nil }
+        let attendees = meeting.people
+        guard !attendees.isEmpty else { return nil }
         let ordered = attendees.filter(\.isSelf) + attendees.filter { !$0.isSelf }
         return ordered.map { $0.isSelf ? L10n.t("hub.meetings.speaker.me") : $0.name }.joined(separator: ", ")
     }
@@ -204,7 +205,7 @@ enum PickyHubMeetingsPresentation {
     /// The names the speaker menu offers: the attendees other than the user, as their chips read them, without repeats.
     static func voiceNameChoices(_ attendees: [PickyMeetingAttendee]) -> [String] {
         var seen = Set<String>()
-        return attendees.filter { !$0.isSelf }.map(EventDraft.chipLabel).filter { !$0.isEmpty && seen.insert($0).inserted }
+        return attendees.filter { !$0.isSelf }.map(AttendeeDraft.chipLabel).filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 
     /// "Apple", "Groq whisper-large-v3-turbo": the name a transcriber id stands for. A transcript the user imported as text names
@@ -481,10 +482,13 @@ enum PickyHubMeetingsPresentation {
     struct ImportArguments: Equatable {
         var event: PickyMeetingCalendarEvent?
         var transcriber: String?
+        /// When the recording was made, as the sheet read it (the recording's own metadata before the file's dates). Without it the
+        /// Host takes the file's dates, which are when a downloaded file reached this Mac.
+        var at: Date?
     }
 
-    static func importArguments(isText: Bool, plannedEvent: PickyMeetingCalendarEvent?, transcriber: String) -> ImportArguments {
-        ImportArguments(event: plannedEvent, transcriber: isText ? nil : transcriber)
+    static func importArguments(isText: Bool, plannedEvent: PickyMeetingCalendarEvent?, transcriber: String, recordedAt: Date? = nil) -> ImportArguments {
+        ImportArguments(event: plannedEvent, transcriber: isText ? nil : transcriber, at: isText ? nil : recordedAt)
     }
 
     /// The transcriber the import starts on: the setting, as long as it is one the sheet lists.
@@ -534,47 +538,64 @@ enum PickyHubMeetingsPresentation {
         PickyMeetingPresentationBuilder.memoPosition(of: summary, live: nil, now: now).map { clock(milliseconds: $0) }
     }
 
-    // MARK: - Event
+    // MARK: - Time, attendees, and event
 
-    /// What the event editor holds while it is open. The end is kept as a length, so it follows when the start moves and can never
-    /// fall before it (a separate end date once let a year slip in). The title is the meeting's own: saving gives the event the same one.
-    struct EventDraft: Equatable {
-        var title: String
+    /// What the time editor holds: when the meeting started. The end is the start plus the recording's length, so only the start moves.
+    struct TimeDraft: Equatable {
         var start: Date
-        /// How long the event lasts; nil when it has no end.
-        var duration: TimeInterval?
-        var attendees: [PickyMeetingAttendee]
-        /// What is typed in the attendee field and not a chip yet. Saving includes it.
-        var pendingAttendees = ""
+        /// How long the recording runs; nil when it is not known.
+        let length: TimeInterval?
 
-        /// The lengths the end menu offers, besides the one the event already has.
-        static let durationChoices: [TimeInterval] = [15, 30, 45, 60, 90, 120, 180, 240].map { $0 * 60 }
-        /// The start menu's step.
-        static let startStep: TimeInterval = 30 * 60
-
-        init(event: PickyMeetingCalendarEvent?, meetingTitle: String, fallbackStart: Date, fallbackDuration: TimeInterval? = 3_600) {
-            title = meetingTitle
-            start = event?.start ?? fallbackStart
-            if let event {
-                duration = event.end.map { $0.timeIntervalSince(event.start) }.flatMap { $0 > 0 ? $0 : nil }
+        init(meeting: PickyMeetingSummary, start: Date? = nil) {
+            self.start = start ?? PickyHubMeetingsPresentation.referenceDate(meeting)
+            if let duration = meeting.durationMs, duration > 0 {
+                length = TimeInterval(duration) / 1_000
+            } else if let started = meeting.startedAt, let ended = meeting.endedAt, ended > started {
+                length = ended.timeIntervalSince(started)
             } else {
-                duration = fallbackDuration.flatMap { $0 > 0 ? $0 : nil }
+                length = nil
             }
-            attendees = event?.attendees ?? []
         }
 
-        var end: Date? { duration.map { start.addingTimeInterval($0) } }
-        var trimmedTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
-        var isValid: Bool { !trimmedTitle.isEmpty }
+        var end: Date? { length.map { start.addingTimeInterval($0) } }
 
-        /// The event to send. Origin and external reference stay as `existing` had them; a new event is the user's own (`manual`).
-        func event(keeping existing: PickyMeetingCalendarEvent?) -> PickyMeetingCalendarEvent {
+        /// Moves the meeting to another day at the same time of day.
+        mutating func moveToDay(of day: Date, calendar: Calendar = .current) {
+            start = TimeText.sameTime(as: start, on: day, calendar: calendar)
+        }
+
+        /// The start menu's step: a recording rarely starts on the half hour, so the menu goes by five minutes.
+        static let startStep: TimeInterval = 5 * 60
+
+        /// The start times the menu offers on the draft's day, every five minutes, with the current one where it falls.
+        func startChoices(calendar: Calendar = .current) -> [Date] {
+            let day = calendar.startOfDay(for: start)
+            let slots = stride(from: 0, to: 24 * 3_600, by: Self.startStep).map { day.addingTimeInterval($0) }
+            return Set(slots + [start]).sorted()
+        }
+
+        /// Takes the hour and minute of `time`, on the day the draft has; seconds go, as a typed time has none.
+        mutating func setTimeOfDay(from time: Date, calendar: Calendar = .current) {
+            let parts = calendar.dateComponents([.hour, .minute], from: time)
+            let day = calendar.startOfDay(for: start)
+            start = calendar.date(byAdding: parts, to: day) ?? start
+        }
+    }
+
+    /// What the attendee editor holds: the chips, and what is typed and not a chip yet. Saving includes what is typed.
+    struct AttendeeDraft: Equatable {
+        var attendees: [PickyMeetingAttendee]
+        var pendingAttendees = ""
+
+        init(attendees: [PickyMeetingAttendee]) {
+            self.attendees = attendees
+        }
+
+        /// The list to save, with what is typed.
+        var saved: [PickyMeetingAttendee] {
             var copy = self
             copy.commitPendingAttendees()
-            return PickyMeetingCalendarEvent(
-                title: trimmedTitle, start: start, end: end, attendees: copy.attendees,
-                origin: existing?.origin ?? .manual, ref: existing?.ref
-            )
+            return copy.attendees
         }
 
         /// Turns what is typed into chips. Someone already on the list is not added twice.
@@ -583,25 +604,6 @@ enum PickyHubMeetingsPresentation {
                 attendees.append(attendee)
             }
             pendingAttendees = ""
-        }
-
-        /// Moves the event to another day at the same time of day.
-        mutating func moveToDay(of day: Date, calendar: Calendar = .current) {
-            let time = calendar.dateComponents([.hour, .minute, .second], from: start)
-            let base = calendar.startOfDay(for: day)
-            start = calendar.date(byAdding: time, to: base) ?? base
-        }
-
-        /// The start times the menu offers on the event's day, every half hour, with the current one where it falls.
-        func startChoices(calendar: Calendar = .current) -> [Date] {
-            let day = calendar.startOfDay(for: start)
-            let slots = stride(from: 0, to: 24 * 3_600, by: Self.startStep).map { day.addingTimeInterval($0) }
-            return Set(slots + [start]).sorted()
-        }
-
-        /// The lengths the end menu offers, with the current one where it falls.
-        var durationChoices: [TimeInterval] {
-            Set(Self.durationChoices + (duration.map { [$0] } ?? [])).sorted()
         }
 
         /// What a chip says: the name, or the address when the name is the address or missing.
@@ -631,9 +633,10 @@ enum PickyHubMeetingsPresentation {
                 return PickyMeetingAttendee(name: item)
             }
         }
+    }
 
-        // MARK: Wording
-
+    /// The words the time editor and the event picker use for days, times, and lengths.
+    enum TimeText {
         /// "11월 5일 (목)", with the year when it is not this year.
         static func dayText(_ date: Date, now: Date = Date(), calendar: Calendar = .current, locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String {
             let formatter = DateFormatter()
@@ -662,12 +665,73 @@ enum PickyHubMeetingsPresentation {
             return formatter.string(from: duration) ?? ""
         }
 
-        /// The end time for a length: the time, with the day in front when it is not the start's day.
-        static func endText(start: Date, duration: TimeInterval, now: Date = Date(), calendar: Calendar = .current, locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String {
-            let end = start.addingTimeInterval(duration)
+        /// The end time: the time, with the day in front when it is not the start's day.
+        static func endText(start: Date, end: Date, now: Date = Date(), calendar: Calendar = .current, locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String {
             let time = timeText(end, calendar: calendar, locale: locale)
             return calendar.isDate(end, inSameDayAs: start) ? time : "\(dayText(end, now: now, calendar: calendar, locale: locale)) \(time)"
         }
+
+        static func sameTime(as date: Date, on day: Date, calendar: Calendar = .current) -> Date {
+            let time = calendar.dateComponents([.hour, .minute, .second], from: date)
+            let base = calendar.startOfDay(for: day)
+            return calendar.date(byAdding: time, to: base) ?? base
+        }
+    }
+
+    /// The start of the linked Google event, when the meeting was recorded at another time: the info tab offers to move the meeting to
+    /// it. Nil while recording, for a planned meeting (it is its event), or when they start within the same minute.
+    static func eventStartToOffer(_ meeting: PickyMeetingSummary) -> Date? {
+        guard canEditTime(meeting), let event = meeting.event, event.origin == .google, let started = meeting.startedAt else { return nil }
+        return abs(event.start.timeIntervalSince(started)) >= 60 ? event.start : nil
+    }
+
+    /// Whether the meeting's start can be changed: a recorded or imported meeting that is not being recorded.
+    static func canEditTime(_ meeting: PickyMeetingSummary) -> Bool {
+        switch meeting.status {
+        case .planned, .recording, .paused: false
+        default: true
+        }
+    }
+
+    /// One Google event in the picker: whether it overlaps the recording, and the meeting that already has it.
+    struct EventChoice: Identifiable, Equatable {
+        let event: PickyCalendarEvent
+        let overlapsRecording: Bool
+        /// A recorded or imported meeting linked to it; the Host refuses to link it to a second one.
+        let takenBy: String?
+        var id: String { event.ref }
+        var isPickable: Bool { takenBy == nil }
+    }
+
+    /// The events of one day the picker lists, in time order, without all-day and cancelled ones. An event that overlaps the
+    /// recording is marked, and one linked to another recorded or imported meeting cannot be picked (the meeting's own can).
+    static func eventChoices(_ events: [PickyCalendarEvent], for meeting: PickyMeetingSummary, meetings: [PickyMeetingSummary]) -> [EventChoice] {
+        var taken: [String: String] = [:]
+        for other in meetings where other.id != meeting.id && other.status != .planned {
+            if let ref = other.event?.ref { taken[ref] = other.title }
+        }
+        let start = referenceDate(meeting)
+        let end = meeting.endedAt ?? meeting.durationMs.map { start.addingTimeInterval(TimeInterval($0) / 1_000) } ?? start.addingTimeInterval(60)
+        return events
+            .filter { !$0.allDay && $0.status != .cancelled }
+            .sorted { $0.start < $1.start }
+            .map { event in
+                let eventEnd = event.end ?? event.start.addingTimeInterval(3_600)
+                let overlaps = min(eventEnd, end) > max(event.start, start)
+                return EventChoice(event: event, overlapsRecording: overlaps, takenBy: taken[event.ref])
+            }
+    }
+
+    /// What the picker selects when it opens: the meeting's own event, else the pickable event that overlaps the recording most.
+    static func initialEventChoice(_ choices: [EventChoice], for meeting: PickyMeetingSummary) -> String? {
+        if let ref = meeting.event?.ref, choices.contains(where: { $0.id == ref }) { return ref }
+        let start = referenceDate(meeting)
+        let end = meeting.endedAt ?? start.addingTimeInterval(60)
+        return choices.filter { $0.isPickable && $0.overlapsRecording }.max { overlap($0, start, end) < overlap($1, start, end) }?.id
+    }
+
+    private static func overlap(_ choice: EventChoice, _ start: Date, _ end: Date) -> TimeInterval {
+        min(choice.event.end ?? choice.event.start.addingTimeInterval(3_600), end).timeIntervalSince(max(choice.event.start, start))
     }
 
     /// Where an event came from, for the line under its title. Nil for the user's own.
@@ -679,7 +743,7 @@ enum PickyHubMeetingsPresentation {
         }
     }
 
-    /// Whether the event on the info tab can be linked, edited, or unlinked. A planned meeting is its event: the Host refuses.
+    /// Whether the event on the info tab can be linked, changed, or unlinked. A planned meeting is its event: the Host refuses.
     static func canEditEvent(_ meeting: PickyMeetingSummary) -> Bool {
         meeting.status != .planned
     }

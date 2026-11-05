@@ -1646,6 +1646,46 @@ function checkRepeatForeverBoundary() {
   }
 }
 
+// The system time field (a DatePicker showing hour and minute, or any DatePicker
+// left on its default style, which is the stepper field on macOS) does not take the
+// Hub's control chrome: it drew a bare text box and a loose stepper next to Picky's
+// own buttons in the meeting time editor (2026-11-06). Pick times from a menu of
+// choices drawn with Picky's controls; a DatePicker may only show the graphical
+// calendar for a day.
+function timeStepperUses(source) {
+  const code = stripSwiftCommentsAndStrings(source);
+  const problems = [];
+  if (/\.hourAndMinute\b/.test(code)) problems.push("shows hour and minute");
+  if (/\b(stepperField|StepperFieldDatePickerStyle|FieldDatePickerStyle|CompactDatePickerStyle)\b|datePickerStyle\s*\(\s*\.(field|compact)\b/.test(code)) problems.push("uses the field or stepper style");
+  if (/\bNSDatePicker\b/.test(code)) problems.push("uses NSDatePicker");
+  const pickers = (code.match(/\bDatePicker\s*\(/g) ?? []).length;
+  const graphical = (code.match(/datePickerStyle\s*\(\s*\.graphical\s*\)/g) ?? []).length;
+  if (pickers > graphical) problems.push("leaves a DatePicker on its default stepper style");
+  return problems;
+}
+
+function checkTimeStepperBoundary() {
+  for (const file of walk("Picky", (candidate) => candidate.endsWith(".swift"))) {
+    const problems = timeStepperUses(fs.readFileSync(file, "utf8"));
+    if (problems.length > 0) {
+      addError(
+        `${rel(file)}: the system time field and stepper are not used in Picky (${problems.join(", ")}). ` +
+          "Offer times as a menu of choices drawn with Hub controls (see PickyHubMeetingTimeEditor), and keep DatePicker to .datePickerStyle(.graphical) for a day.",
+      );
+    }
+  }
+  const blocked = [
+    'DatePicker("", selection: $start, displayedComponents: [.hourAndMinute]).datePickerStyle(.stepperField)',
+    'DatePicker("", selection: $day)',
+    "let picker = NSDatePicker()",
+    ".datePickerStyle(.compact)",
+  ];
+  const allowed = ['DatePicker("", selection: $day, displayedComponents: [.date]).datePickerStyle(.graphical)', "// .hourAndMinute", 'Text("DatePicker(")'];
+  if (blocked.some((sample) => timeStepperUses(sample).length === 0) || allowed.some((sample) => timeStepperUses(sample).length > 0)) {
+    addError("time stepper boundary self-test failed.");
+  }
+}
+
 // A cursor rect alone loses to NSHostingView: SwiftUI answers cursorUpdate for
 // its whole tree with the arrow, and it gets one whenever a hover state change
 // reinstalls its tracking areas. The review window's resize handles showed their
@@ -1908,6 +1948,11 @@ function main() {
     finish();
     return;
   }
+  if (process.argv.includes("--self-test=time-stepper")) {
+    checkTimeStepperBoundary();
+    finish();
+    return;
+  }
   if (process.argv.includes("--self-test=repeat-forever")) {
     checkRepeatForeverBoundary();
     checkMcpPrefixedToolNames();
@@ -1990,6 +2035,7 @@ function main() {
     checkInstantPopoverBoundary();
     checkAppStorageBoundary();
     checkRepeatForeverBoundary();
+    checkTimeStepperBoundary();
     checkAppRunsNoGit();
     checkCursorRectBoundary();
     checkRowHeightNoteBoundary();

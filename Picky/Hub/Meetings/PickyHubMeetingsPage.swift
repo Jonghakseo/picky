@@ -44,6 +44,8 @@ private struct PickyHubMeetingsContent: View {
     @State private var isDropTargeted = false
     /// Files chosen together, imported one confirmation at a time.
     @State private var importQueue: [URL] = []
+    /// Whether a Google calendar is connected, read when the info tab opens; nil until then or when the Host could not say.
+    @State private var isCalendarConnected: Bool?
 
     /// Below this viewport width (the window's 760pt minimum) the list narrows and the detail stacks.
     private static let compactViewportWidth: CGFloat = 710
@@ -87,6 +89,15 @@ private struct PickyHubMeetingsContent: View {
         // Notes count as read once the user has the meeting open on a visible page, the way opening a mail item does.
         .onChange(of: unreadNotesInView, initial: true) { _, id in if let id { store.markNotesRead(id) } }
         .task(id: trimmedSearch) { await runSearch() }
+        .task(id: isActive && tab == .info) { if isActive && tab == .info { await readCalendarConnection() } }
+    }
+
+    /// Asks the Host for a minute of the calendar: the answer says whether one is connected. The Host answers a range it read in the
+    /// last minute from memory.
+    private func readCalendarConnection() async {
+        let now = Date()
+        guard let listing = try? await store.calendarEvents(from: now, to: now.addingTimeInterval(60)) else { return }
+        isCalendarConnected = listing.state == .listed
     }
 
     // MARK: - Header
@@ -186,6 +197,7 @@ private struct PickyHubMeetingsContent: View {
                         get: { renamingMeetingID == summary.id },
                         set: { renamingMeetingID = $0 ? summary.id : nil }
                     ),
+                    isCalendarConnected: isCalendarConnected,
                     actions: actions(for: summary)
                 )
                 // Another meeting starts with its own transcript find and tab state.
@@ -340,7 +352,7 @@ private struct PickyHubMeetingsContent: View {
         Task { @MainActor in
             defer { busy.remove(Self.importKey) }
             do {
-                let result = try await store.importFile(path: file.url.path, event: arguments.event, transcriber: arguments.transcriber)
+                let result = try await store.importFile(path: file.url.path, at: arguments.at, event: arguments.event, transcriber: arguments.transcriber)
                 searchText = ""
                 select(result.meeting.id)
                 if result.duplicate { notice = .info(L10n.t("hub.meetings.import.duplicate")) }
@@ -373,8 +385,11 @@ private struct PickyHubMeetingsContent: View {
             deleteMeeting: { confirmDeleteMeeting(summary) },
             deleteAudio: { confirmDeleteAudio(summary) },
             ask: { text in await askAboutMeeting(summary, text) },
-            editEvent: { presentEventEditor(summary) },
+            linkEvent: { presentEventPicker(summary) },
             unlinkEvent: { run(busyKey: PickyHubMeetingsBusy.event) { _ = try await store.unlink(id) } },
+            editTime: { start in presentTimeEditor(summary, start: start) },
+            editAttendees: { presentAttendeeEditor(summary) },
+            connectGoogle: { navigator.select(.integrations) },
             startRecording: { run(busyKey: PickyHubMeetingsBusy.start) { _ = try await store.startRecording(meetingID: id) } },
             openBriefing: { if let itemID = summary.briefingItemId { navigator.showInbox(itemID: itemID) } },
             setAutoRecord: { on in run { _ = try await store.setAutoRecord(id, on: on) } },
@@ -413,25 +428,60 @@ private struct PickyHubMeetingsContent: View {
         }
     }
 
-    /// Opens the editor for the meeting's event: a new link when it has none, else a change of the linked one.
-    private func presentEventEditor(_ summary: PickyMeetingSummary) {
+    /// Opens the list of the meeting day's Google events, to link one (or another one in place of the linked one).
+    private func presentEventPicker(_ summary: PickyMeetingSummary) {
         let modalHost = dependencies.modalHost
-        let existing = summary.event
-        // A new link starts at the recording and lasts as long as it did; the title is the meeting's, and saving gives it to the event.
-        let draft = PickyHubMeetingsPresentation.EventDraft(
-            event: existing, meetingTitle: summary.title, fallbackStart: PickyHubMeetingsPresentation.referenceDate(summary),
-            fallbackDuration: summary.durationMs.map { TimeInterval($0) / 1_000 } ?? 3_600
-        )
-        let label = L10n.t(existing == nil ? "hub.meetings.event.editor.link" : "hub.meetings.event.editor.edit")
-        modalHost.present(width: 440, accessibilityLabel: label) {
-            PickyHubMeetingEventEditor(
-                draft: draft,
-                isEditing: existing != nil,
-                origin: existing?.origin,
-                onCancel: { modalHost.dismiss() },
-                onSave: { saved in
+        let store = store
+        modalHost.present(width: 440, accessibilityLabel: L10n.t("hub.meetings.event.picker.title")) {
+            PickyHubMeetingEventPicker(
+                meeting: summary,
+                meetings: store.meetings,
+                loadEvents: { from, to in try await store.calendarEvents(from: from, to: to) },
+                connectGoogle: {
                     modalHost.dismiss()
-                    run(busyKey: PickyHubMeetingsBusy.event) { _ = try await store.link(summary.id, to: saved.event(keeping: existing)) }
+                    navigator.select(.integrations)
+                },
+                onCancel: { modalHost.dismiss() },
+                onLink: { event in
+                    modalHost.dismiss()
+                    run(busyKey: PickyHubMeetingsBusy.event) {
+                        _ = try await store.link(summary.id, to: event.meetingEvent(untitled: L10n.t("hub.calendar.event.untitled")))
+                    }
+                }
+            )
+        }
+    }
+
+    /// Opens the time editor; `start` fills it (the linked event's start), else it opens at the meeting's own.
+    private func presentTimeEditor(_ summary: PickyMeetingSummary, start: Date?) {
+        let modalHost = dependencies.modalHost
+        let draft = PickyHubMeetingsPresentation.TimeDraft(meeting: summary, start: start)
+        let eventTitle = start != nil ? summary.event?.title : nil
+        modalHost.present(width: 440, accessibilityLabel: L10n.t("hub.meetings.time.editor.title")) {
+            PickyHubMeetingTimeEditor(
+                draft: draft,
+                filledFromEvent: eventTitle,
+                onCancel: { modalHost.dismiss() },
+                onSave: { start in
+                    modalHost.dismiss()
+                    run(busyKey: PickyHubMeetingsBusy.time) { _ = try await store.edit(summary.id, startedAt: start) }
+                }
+            )
+        }
+    }
+
+    private func presentAttendeeEditor(_ summary: PickyMeetingSummary) {
+        let modalHost = dependencies.modalHost
+        // The list shown is the Google event's until the user saves one that differs.
+        let fromCalendar = summary.event?.origin == .google && !summary.people.isEmpty && summary.people == summary.event?.attendees
+        modalHost.present(width: 440, accessibilityLabel: L10n.t("hub.meetings.attendees.editor.title")) {
+            PickyHubMeetingAttendeeEditor(
+                attendees: summary.people,
+                fromCalendar: fromCalendar,
+                onCancel: { modalHost.dismiss() },
+                onSave: { attendees in
+                    modalHost.dismiss()
+                    run(busyKey: PickyHubMeetingsBusy.attendees) { _ = try await store.edit(summary.id, attendees: attendees) }
                 }
             )
         }

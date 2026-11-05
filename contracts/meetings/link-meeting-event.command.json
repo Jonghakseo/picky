@@ -16,6 +16,7 @@
         "name": "하르샤"
       }
     ],
-    "origin": "manual"
+    "origin": "google",
+    "ref": "google:pricing-1104"
   }
 }

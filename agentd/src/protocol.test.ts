@@ -7,6 +7,17 @@ import { resolveClientProfile } from "./domain/client-profile.js";
 import { mutationNames, persistedSessionFieldOwnership } from "./domain/session-projection-ownership.js";
 
 const contractsRoot = join(process.cwd(), "..", "contracts", "protocol");
+// The Host's link to the primary for meeting notes; the app never sends or decodes these, so Swift's fixture decoding
+// (`contracts/protocol`) must not see them. The daemon schema still has to match them exactly.
+const meetingNotesRoot = join(process.cwd(), "..", "contracts", "meeting-notes");
+
+function daemonFixtures(suffix: string): { name: string; path: string }[] {
+  return [contractsRoot, meetingNotesRoot].flatMap((root) =>
+    readdirSync(root)
+      .filter((file) => file.endsWith(suffix))
+      .map((name) => ({ name, path: join(root, name) })),
+  );
+}
 
 type Fixture = Record<string, unknown>;
 
@@ -157,16 +168,16 @@ describe("protocol contract fixtures", () => {
     expect(() => CommandEnvelopeSchema.parse({ ...fixture, command: { ...fixture.command, requireQuiescence: "true" } })).toThrow();
   });
 
-  for (const name of readdirSync(contractsRoot).filter((file) => file.endsWith(".request.json"))) {
+  for (const { name, path } of daemonFixtures(".request.json")) {
     it(`parses command fixture ${name}`, () => {
-      const fixture = JSON.parse(readFileSync(join(contractsRoot, name), "utf8"));
+      const fixture = JSON.parse(readFileSync(path, "utf8"));
       expect(() => CommandEnvelopeSchema.parse(fixture)).not.toThrow();
     });
   }
 
-  for (const name of readdirSync(contractsRoot).filter((file) => file.endsWith(".event.json"))) {
+  for (const { name, path } of daemonFixtures(".event.json")) {
     it(`parses event fixture ${name}`, () => {
-      const fixture = JSON.parse(readFileSync(join(contractsRoot, name), "utf8"));
+      const fixture = JSON.parse(readFileSync(path, "utf8"));
       expect(() => EventEnvelopeSchema.parse(fixture)).not.toThrow();
     });
   }
@@ -353,15 +364,15 @@ describe("protocol contract fixtures", () => {
   });
 
   it("matches every command fixture exactly to its schema", () => {
-    for (const name of readdirSync(contractsRoot).filter((file) => file.endsWith(".request.json"))) {
-      const fixture = JSON.parse(readFileSync(join(contractsRoot, name), "utf8"));
+    for (const { path } of daemonFixtures(".request.json")) {
+      const fixture = JSON.parse(readFileSync(path, "utf8"));
       expect(unknownFixtureKeys(commandVariantSchema(fixture), fixture)).toEqual([]);
     }
   });
 
   it("matches every event fixture exactly to its schema", () => {
-    for (const name of readdirSync(contractsRoot).filter((file) => file.endsWith(".event.json"))) {
-      const fixture = JSON.parse(readFileSync(join(contractsRoot, name), "utf8"));
+    for (const { path } of daemonFixtures(".event.json")) {
+      const fixture = JSON.parse(readFileSync(path, "utf8"));
       expect(unknownFixtureKeys(eventVariantSchema(fixture), fixture)).toEqual([]);
     }
   });

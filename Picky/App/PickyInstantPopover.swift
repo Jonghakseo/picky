@@ -24,6 +24,8 @@ extension View {
 
 private final class PickyInstantPopoverPositioningView: NSView {
     var onWindowChange: (() -> Void)?
+    /// Called with true when this view or an ancestor is hidden, false when it shows again.
+    var onHiddenChange: ((Bool) -> Void)?
 
     // The positioning view fills the button's background but never steals its clicks.
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -31,6 +33,18 @@ private final class PickyInstantPopoverPositioningView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         onWindowChange?()
+    }
+
+    // AppKit calls these for the view's own `isHidden` and for an ancestor's,
+    // which is how a retained Hub page leaves the screen without being removed.
+    override func viewDidHide() {
+        super.viewDidHide()
+        onHiddenChange?(true)
+    }
+
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        onHiddenChange?(false)
     }
 }
 
@@ -65,6 +79,10 @@ private struct PickyInstantPopoverAnchor<Content: View>: NSViewRepresentable {
             guard let view else { return }
             coordinator?.showIfNeeded(in: view)
         }
+        view.onHiddenChange = { [weak coordinator = context.coordinator, weak view] hidden in
+            guard let view else { return }
+            coordinator?.anchorHiddenChanged(hidden, in: view)
+        }
         return view
     }
 
@@ -91,6 +109,7 @@ private struct PickyInstantPopoverAnchor<Content: View>: NSViewRepresentable {
 
     static func dismantleNSView(_ view: PickyInstantPopoverPositioningView, coordinator: Coordinator) {
         view.onWindowChange = nil
+        view.onHiddenChange = nil
         coordinator.tearDown()
     }
 
@@ -114,6 +133,8 @@ private struct PickyInstantPopoverAnchor<Content: View>: NSViewRepresentable {
         private var dismissalPending = false
         private var generation = 0
         private var tornDown = false
+        /// The anchor is hidden while the request stands (`dismissOnAnchorRemoval` off).
+        private var suspendedForHiddenAnchor = false
         private weak var anchorView: NSView?
         private var anchorClickMonitor: Any?
 
@@ -163,7 +184,7 @@ private struct PickyInstantPopoverAnchor<Content: View>: NSViewRepresentable {
 
         func showIfNeeded(in view: NSView) {
             guard !tornDown, !dismissalPending, requested, !popover.isShown, view.window != nil,
-                  let content else { return }
+                  !view.isHiddenOrHasHiddenAncestor, let content else { return }
             generation += 1
             activeIdentity = presentationIdentity?()
             let host = PickyInstantPopoverHostingController(rootView: content())
@@ -182,9 +203,40 @@ private struct PickyInstantPopoverAnchor<Content: View>: NSViewRepresentable {
             popover.show(relativeTo: view.bounds, of: view, preferredEdge: arrowEdge.nsRectEdge)
         }
 
+        /// A hidden anchor leaves no place for the popover to point at: the
+        /// calendar's "Open in Meetings" switches to a retained Hub page and the
+        /// calendar's view is only hidden, so the popover stayed over the new page.
+        /// Treat hiding like removal; without `dismissOnAnchorRemoval` the request
+        /// stands and the popover reopens when the anchor shows again.
+        func anchorHiddenChanged(_ hidden: Bool, in view: NSView) {
+            guard !tornDown else { return }
+            guard hidden else {
+                suspendedForHiddenAnchor = false
+                showIfNeeded(in: view)
+                return
+            }
+            guard requested || dismissalPending || popover.isShown else { return }
+            removeAnchorClickMonitor()
+            if !dismissOnAnchorRemoval {
+                suspendedForHiddenAnchor = true
+                if popover.isShown { popover.close() }
+                return
+            }
+            let binding = binding
+            let identity = presentationIdentity?()
+            let currentIdentity = presentationIdentity
+            requested = false
+            dismissalPending = false
+            if popover.isShown { popover.close() }
+            Task { @MainActor in
+                guard currentIdentity?() == identity, binding?.wrappedValue == true else { return }
+                binding?.wrappedValue = false
+            }
+        }
+
         func popoverDidClose(_ notification: Notification) {
             host = nil
-            guard requested else { return }
+            guard requested, !suspendedForHiddenAnchor else { return }
             requested = false
             dismissalPending = true
             closingIdentity = activeIdentity

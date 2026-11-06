@@ -23,7 +23,7 @@ struct PickyHubMcpServersSection: View {
             intro
 
             ForEach(model.configErrors, id: \.self) { error in
-                PickyHubInlineStatus(tone: .error, message: L10n.t("hub.mcp.configError", error))
+                PickyHubMcpErrorLine(error: .configFile(error), showsIcon: true, openFile: openConfigFile)
             }
 
             if let loadError = model.loadError {
@@ -90,6 +90,15 @@ struct PickyHubMcpServersSection: View {
         }
     }
 
+    /// Opens mcp.json in the user's editor; nil until the file exists.
+    private var openConfigFile: (() -> Void)? {
+        guard let path = model.configPath, FileManager.default.fileExists(atPath: path) else { return nil }
+        return {
+            guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
+            NSWorkspace.shared.open(URL(fileURLWithPath: path))
+        }
+    }
+
     private var visibleServers: [PickyMcpServer] {
         model.servers.filter { !isHidden($0) }
     }
@@ -106,11 +115,8 @@ struct PickyHubMcpServersSection: View {
                 PickyHubButton(title: "hub.stats.refresh", role: .secondary, systemImage: "arrow.clockwise", isBusy: model.isLoading) {
                     Task { await model.refresh() }
                 }
-                if let path = model.configPath, FileManager.default.fileExists(atPath: path) {
-                    PickyHubTextLink(title: "hub.mcp.openConfig") {
-                        guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
-                        NSWorkspace.shared.open(URL(fileURLWithPath: path))
-                    }
+                if let openConfigFile {
+                    PickyHubTextLink(title: "hub.mcp.openConfig", action: openConfigFile)
                 }
             }
             .padding(.top, PickyHubTheme.Spacing.related)
@@ -242,12 +248,7 @@ private struct PickyHubMcpServerRow: View {
                 PickyHubInlineStatus(tone: .neutral, message: L10n.t("hub.mcp.signingIn"))
             } else if let error = server.error, server.state != .connected {
                 // The state badge already carries the warning icon, so the line is text only.
-                Text(error)
-                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
-                    .foregroundColor(DS.Colors.destructiveText)
-                    .lineLimit(4)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .pickyHubSelectableText()
+                PickyHubMcpErrorLine(error: .connection(error))
             }
         }
         .padding(PickyHubTheme.Spacing.cardInset)
@@ -285,6 +286,44 @@ private struct PickyHubMcpServerRow: View {
                 Button(role: .destructive, action: onRemove) { Text("hub.mcp.menu.remove") }
             }
         }
+    }
+}
+
+/// An error in plain words, with the original text behind "Details".
+struct PickyHubMcpErrorLine: View {
+    let error: PickyMcpErrorPresentation
+    var showsIcon = false
+    /// A link that opens the file the error is about.
+    var openFile: (() -> Void)?
+    @State private var showsDetails = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+            HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.related) {
+                if showsIcon {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .pickyFont(size: 11, weight: .medium)
+                        .foregroundColor(DS.Colors.destructiveText)
+                        .accessibilityHidden(true)
+                }
+                Text(error.summary)
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
+                    .foregroundColor(DS.Colors.destructiveText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .pickyHubSelectableText()
+                if let openFile {
+                    PickyHubTextLink(title: "hub.mcp.configError.open", action: openFile)
+                }
+                if error.details != nil {
+                    PickyHubTextLink(title: showsDetails ? "hub.mcp.details.hide" : "hub.mcp.details") { showsDetails.toggle() }
+                }
+                Spacer(minLength: 0)
+            }
+            if showsDetails, let details = error.details {
+                PickyHubMcpCodeText(text: details)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

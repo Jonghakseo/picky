@@ -31791,22 +31791,6 @@
         }
       }
     },
-    "hub.mcp.configError": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "mcp.json error: %@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "mcp.json 오류: %@"
-          }
-        }
-      }
-    },
     "hub.mcp.empty.title": {
       "localizations": {
         "en": {
@@ -63071,6 +63055,159 @@
           "stringUnit": {
             "state": "translated",
             "value": "아직 답이 없어요. 대화에서 확인해 주세요."
+          }
+        }
+      }
+    },
+    "hub.mcp.configError.position": {
+      "comment": "Error line in Hub > Integrations when mcp.json cannot be parsed and the parser named a position. %lld is the character position.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read mcp.json. Check near character %lld."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mcp.json을 읽지 못했어요. %lld번째 글자 근처를 확인해 주세요."
+          }
+        }
+      }
+    },
+    "hub.mcp.configError.generic": {
+      "comment": "Error line in Hub > Integrations when mcp.json cannot be read and no character position is known. The raw message is behind Details.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read mcp.json. Check its format."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mcp.json을 읽지 못했어요. 형식을 확인해 주세요."
+          }
+        }
+      }
+    },
+    "hub.mcp.configError.open": {
+      "comment": "Link beside the mcp.json error line that opens the file.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open File"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일 열기"
+          }
+        }
+      }
+    },
+    "hub.mcp.details": {
+      "comment": "Link that expands the original error text under an MCP error line.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자세히"
+          }
+        }
+      }
+    },
+    "hub.mcp.details.hide": {
+      "comment": "Link that collapses the original error text under an MCP error line.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "접기"
+          }
+        }
+      }
+    },
+    "hub.mcp.error.npxMissing": {
+      "comment": "Connection error line of an MCP server whose command npx is not on PATH.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't find npx. Make sure Node.js is installed."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "npx를 찾지 못했어요. Node.js가 설치돼 있는지 확인해 주세요."
+          }
+        }
+      }
+    },
+    "hub.mcp.error.commandMissing": {
+      "comment": "Connection error line of an MCP server whose command is not on PATH. %@ is the command name taken from the error, such as docker.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't find the %@ command. Make sure it's installed."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 명령을 찾지 못했어요. 설치돼 있는지 확인해 주세요."
+          }
+        }
+      }
+    },
+    "hub.mcp.error.unauthorized": {
+      "comment": "Connection error line of an MCP server that answered HTTP 401.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Authentication was rejected. Enter the token again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "인증이 거절됐어요. 토큰을 다시 넣어 주세요."
+          }
+        }
+      }
+    },
+    "hub.mcp.error.generic": {
+      "comment": "Connection error line of an MCP server for any cause that has no sentence of its own. The raw message is behind Details.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't connect."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결하지 못했어요."
           }
         }
       }

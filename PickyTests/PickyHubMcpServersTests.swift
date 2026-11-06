@@ -211,6 +211,44 @@ struct PickyHubMcpServersTests {
         #expect(model.waitingSince == nil)
     }
 
+    // MARK: - Plain-language errors
+
+    @Test func connectionErrorNamesTheMissingCommand() {
+        let npx = PickyMcpErrorPresentation.connection("Connection closed: spawn npx ENOENT. PATH에 npx가 없어요.")
+        let docker = PickyMcpErrorPresentation.connection("spawn /opt/homebrew/bin/docker ENOENT")
+
+        #expect(npx.summary == L10n.t("hub.mcp.error.npxMissing"))
+        #expect(npx.details == "Connection closed: spawn npx ENOENT. PATH에 npx가 없어요.")
+        #expect(docker.summary == L10n.t("hub.mcp.error.commandMissing", "docker"))
+    }
+
+    @Test func connectionErrorRecognizesARejectedSignIn() {
+        #expect(PickyMcpErrorPresentation.connection("Error POSTing to endpoint (HTTP 401): invalid_token").summary == L10n.t("hub.mcp.error.unauthorized"))
+        #expect(PickyMcpErrorPresentation.connection("Unauthorized").summary == L10n.t("hub.mcp.error.unauthorized"))
+        // A number that merely contains 401 is not a status code.
+        #expect(PickyMcpErrorPresentation.connection("connect ECONNREFUSED 127.0.0.1:4010").summary == L10n.t("hub.mcp.error.generic"))
+    }
+
+    @Test func otherConnectionErrorsGetOneGenericLineAndKeepTheOriginalText() {
+        let error = PickyMcpErrorPresentation.connection("MCP error -32000: Connection closed")
+
+        #expect(error.summary == L10n.t("hub.mcp.error.generic"))
+        #expect(error.details == "MCP error -32000: Connection closed")
+    }
+
+    @Test func configFileErrorNamesThePositionOnlyWhenTheParserDid() {
+        let node18 = "/Users/me/.pi/agent/mcp.json: Unexpected token } in JSON at position 412"
+        let node20 = "/Users/me/.pi/agent/mcp.json: Expected ',' or '}' after property value in JSON at position 31 (line 3 column 5)"
+        let node22 = #"/Users/me/.pi/agent/mcp.json: Unexpected token '}', "{"mcpServ"... is not valid JSON"#
+        let shape = "/Users/me/.pi/agent/mcp.json: mcpServers must be an object"
+
+        #expect(PickyMcpErrorPresentation.configFile(node18).summary == L10n.t("hub.mcp.configError.position", Int64(412)))
+        #expect(PickyMcpErrorPresentation.configFile(node20).summary == L10n.t("hub.mcp.configError.position", Int64(31)))
+        #expect(PickyMcpErrorPresentation.configFile(node22).summary == L10n.t("hub.mcp.configError.generic"))
+        #expect(PickyMcpErrorPresentation.configFile(shape).summary == L10n.t("hub.mcp.configError.generic"))
+        #expect(PickyMcpErrorPresentation.configFile(node18).details == node18)
+    }
+
     // MARK: - Server rows
 
     @Test func rowSummarizesHowTheServerRuns() {

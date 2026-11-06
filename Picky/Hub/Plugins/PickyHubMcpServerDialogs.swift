@@ -185,7 +185,7 @@ struct PickyHubMcpProposalFlow: View {
     @State private var secrets: [String: String] = [:]
     @State private var scope: PickyMcpScope?
     @State private var showsJSON = false
-    @State private var error: String?
+    @State private var error: PickyMcpErrorPresentation?
     /// The dialog asks the agent to fix a failed connection once; after that the user decides.
     @State private var askedForFix = false
 
@@ -263,7 +263,7 @@ struct PickyHubMcpProposalFlow: View {
             if fixedError != nil {
                 PickyHubInlineStatus(tone: .warning, message: L10n.t("hub.mcp.flow.fixed"))
             } else if let failure = proposal.error {
-                PickyHubInlineStatus(tone: .error, message: L10n.t("hub.mcp.flow.failedBefore", failure))
+                PickyHubInlineStatus(tone: .error, message: L10n.t("hub.mcp.flow.failedBefore", PickyMcpErrorPresentation.connection(failure).summary))
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(LocalizedStringKey(proposal.kind == .add ? "hub.mcp.review.title.add" : "hub.mcp.review.title.update"))
@@ -311,7 +311,7 @@ struct PickyHubMcpProposalFlow: View {
             }
             PickyHubMcpScopeRow(scope: Binding(get: { effectiveScope }, set: { scope = $0 }))
             if let error {
-                PickyHubInlineStatus(tone: .error, message: error)
+                PickyHubMcpErrorLine(error: error, showsIcon: true)
             }
             HStack(spacing: PickyHubTheme.Spacing.related) {
                 PickyHubTextLink(title: showsJSON ? "hub.mcp.review.hideJSON" : "hub.mcp.review.showJSON") { showsJSON.toggle() }
@@ -353,14 +353,15 @@ struct PickyHubMcpProposalFlow: View {
     /// One automatic fix request per dialog; after that the error stays on the review for the user.
     private func recover(_ proposal: PickyMcpServerProposal, message: String) async {
         guard !askedForFix, model.canAskAgent else {
-            error = message
+            error = .connection(message)
             phase = .review(proposalID: proposal.id, fixedError: nil)
             return
         }
         askedForFix = true
         let since = Date()
         if let failure = await model.ask(.fix(server: proposal.name, error: message)) {
-            error = failure
+            // Sending the request failed, which is not a connection error: show its own sentence.
+            error = PickyMcpErrorPresentation(summary: failure, details: nil)
             phase = .review(proposalID: proposal.id, fixedError: nil)
         } else {
             phase = .waiting(since: since, server: proposal.name, fixing: message)
@@ -644,7 +645,7 @@ struct PickyHubMcpProposalRow: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
             if let failure = proposal.error {
-                Text(L10n.t("hub.mcp.flow.failedBefore", failure))
+                Text(PickyMcpErrorPresentation.connection(failure).summary)
                     .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                     .foregroundColor(PickyHubTheme.Colors.textSecondary)
                     .lineLimit(2)
@@ -952,7 +953,7 @@ private struct PickyHubMcpDiffRow: View {
     }
 }
 
-private struct PickyHubMcpCodeText: View {
+struct PickyHubMcpCodeText: View {
     let text: String
 
     var body: some View {

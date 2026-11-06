@@ -79,9 +79,11 @@ struct PickyMeetingPresentationBuilderTests {
         let planned = meeting("next", .planned, event: event)
         let recording = meeting("live", .recording)
 
+        // The recording stays the row's subject; the planned meeting rides along as what the row asks about.
         let result = choice([recording, planned])
-        #expect(result?.meeting.id == "next" && result?.kind == .handover(recordingID: "live"))
-        #expect(choice([recording, planned], declined: ["next"])?.meeting.id == "live")
+        #expect(result?.meeting.id == "live" && result?.kind == .handover(next: planned))
+        let declinedChoice = choice([recording, planned], declined: ["next"])
+        #expect(declinedChoice?.meeting.id == "live" && declinedChoice?.kind == .meeting)
         // Not yet time: a meeting two minutes away leaves the recording alone.
         let later = meeting("later", .planned, event: PickyMeetingCalendarEvent(title: "Later", start: now.addingTimeInterval(120), end: nil, attendees: [], origin: .manual, ref: nil))
         #expect(choice([recording, later])?.meeting.id == "live")
@@ -98,6 +100,12 @@ struct PickyMeetingPresentationBuilderTests {
         #expect(phase(meeting("a", .ready, actionCounts: PickyMeetingActionCounts(total: 3, open: 3))) == .ready(actionCount: 3))
         #expect(phase(meeting("a", .planned)) == nil)
         #expect(phase(meeting("a", .failed)) == .failed(retry: .transcribe))
+
+        // The handover row counts the recording's time, not the next meeting's.
+        let next = meeting("next", .planned)
+        let recordingLive = PickyMeetingLiveSnapshot(lines: [], health: .listening, elapsed: 1_421)
+        #expect(PickyMeetingPresentationBuilder.dockPhase(for: .init(meeting: meeting("a", .recording), kind: .handover(next: next)), live: recordingLive, now: now)
+            == .handover(elapsed: 1_421, nextTitle: "Meeting next"))
 
         let silent = PickyMeetingLiveSnapshot(lines: [], health: .silent, elapsed: 90)
         #expect(phase(meeting("a", .recording), live: silent) == .silent(elapsed: 90))

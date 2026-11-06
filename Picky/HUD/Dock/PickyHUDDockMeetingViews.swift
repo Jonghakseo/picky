@@ -33,8 +33,8 @@ enum PickyHUDDockMeetingPhase: Equatable {
     case stalled(elapsed: TimeInterval)
     /// Neither track has sound. Capture continues.
     case silent(elapsed: TimeInterval)
-    /// The next meeting started while this one records; asks whether to move the recording over.
-    case handover(nextTitle: String, startsAt: Date?)
+    /// The next meeting's time came while this one records (`elapsed` is this recording's); the row asks whether to move over.
+    case handover(elapsed: TimeInterval, nextTitle: String)
     case summarizing
     case waitingApp
     /// Groq's share for this hour (or day) is used up; transcription resumes at `resumeAt`.
@@ -131,7 +131,6 @@ enum PickyHUDDockMeetingGlyphKind: Equatable {
     case recording
     case paused
     case attention
-    case handover
     case summarizing
     case waiting
     case ready
@@ -173,6 +172,8 @@ struct PickyHUDDockMeetingContent: Equatable {
     let detail: PickyHUDDockMeetingDetail
     /// The recording timer, for rows too short to have a detail line (S and M).
     let compactTimer: String?
+    /// A timer that stays on the title line at every size, where the detail line is taken by something else (the handover question).
+    var alwaysTimer: String? = nil
     let buttons: [PickyHUDDockMeetingButton]
     /// Actions that have no room on the row but are still there: the context menu and VoiceOver list them after the buttons.
     var extraActions: [PickyHUDDockMeetingButton] = []
@@ -215,11 +216,13 @@ enum PickyHUDDockMeetingPolicy {
                 tone: .warning, glyph: .attention, title: title,
                 detail: .text(PickyMeetingCopy("meeting.dock.silent", .string(timer))),
                 compactTimer: timer, buttons: [], extraActions: [open, stop])
-        case .handover(let nextTitle, let startsAt):
-            let detail = startsAt.map { PickyMeetingCopy("meeting.dock.handover", .string(PickyMeetingTimeFormat.clock($0))) }
-                ?? PickyMeetingCopy("meeting.dock.handover.noTime")
+        case .handover(let elapsed, let nextTitle):
+            // The recording is still the row's subject (its red mic, tone, and timer); the next meeting is only named on the second line.
+            let detail = nextTitle.isEmpty
+                ? PickyMeetingCopy("meeting.dock.handover.noTime") : PickyMeetingCopy("meeting.dock.handover", .string(nextTitle))
             return PickyHUDDockMeetingContent(
-                tone: .accent, glyph: .handover, title: nextTitle, detail: .text(detail), compactTimer: nil,
+                tone: .recording, glyph: .recording, title: title, detail: .text(detail), compactTimer: nil,
+                alwaysTimer: PickyMeetingTimeFormat.elapsed(elapsed),
                 buttons: [
                     button(.continueRecording, "meeting.dock.continue", prominent: false),
                     button(.switchRecording, "meeting.dock.switch", prominent: true),
@@ -436,7 +439,6 @@ struct PickyHUDDockMeetingGlyph: View {
         switch content.glyph {
         case .recording, .attention: "mic.fill"
         case .paused: "pause.fill"
-        case .handover: "arrow.right.circle.fill"
         case .summarizing: "sparkles"
         case .waiting: "clock"
         case .ready: "checklist"
@@ -613,7 +615,7 @@ struct PickyHUDDockMeetingRow: View {
                     .foregroundStyle(DS.Colors.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                if !metrics.showsRowDetailLine, showsCompactTimer, let timer = content.compactTimer {
+                if showsCompactTimer, let timer = content.alwaysTimer ?? (metrics.showsRowDetailLine ? nil : content.compactTimer) {
                     Spacer(minLength: 0)
                     Text(verbatim: timer)
                         .font(PickyHUDTypography.meta)
@@ -701,6 +703,9 @@ struct PickyHUDDockMeetingNameRow: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .layoutPriority(1)
+                    if let timer = content.alwaysTimer {
+                        Text(verbatim: timer).font(PickyHUDTypography.meta).monospacedDigit().foregroundStyle(DS.Colors.destructiveText).fixedSize()
+                    }
                     PickyHUDDockMeetingDetailLine(content: content, maxWordsWidth: 160) // design-token-exception: leaves the title room on a name row that is only as wide as the rail.
                     Spacer(minLength: DS.Spacing.space1)
                 }

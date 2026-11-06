@@ -76,13 +76,21 @@ struct PickyMeetingHUDDockTests {
         #expect(paused.buttons.isEmpty && paused.allActions.map(\.role) == [.open, .stop])
     }
 
-    @Test func handoverNamesTheNextMeetingAndAsksToKeepOrSwitch() {
+    @Test func handoverKeepsTheRecordingAsTheSubjectAndNamesTheNextMeetingOnTheSecondLine() {
         let content = PickyHUDDockMeetingPolicy.content(for: presentation(
-            .handover(nextTitle: "디자인 리뷰", startsAt: Date(timeIntervalSince1970: 1_777_777_777)), title: "11월 가격 정책 회의"))
-        #expect(content.title == "디자인 리뷰")
+            .handover(elapsed: 23 * 60 + 41, nextTitle: "디자인 리뷰"), title: "11월 가격 정책 회의"))
+        #expect(content.title == "11월 가격 정책 회의")
+        #expect(content.tone == .recording && content.glyph == .recording)
+        // The timer is on the title line at every size, since the second line is taken by the next meeting.
+        #expect(content.alwaysTimer == "23:41")
+        #expect(content.detail == .text(PickyMeetingCopy("meeting.dock.handover", .string("디자인 리뷰"))))
         #expect(content.buttons.map(\.role) == [.continueRecording, .switchRecording])
         #expect(content.buttons.map(\.isProminent) == [false, true])
-        #expect(content.compactTimer == nil)
+    }
+
+    @Test func handoverWithoutATitleForTheNextMeetingStillSaysItIsStarting() {
+        let content = content(.handover(elapsed: 5, nextTitle: ""))
+        #expect(content.detail == .text(PickyMeetingCopy("meeting.dock.handover.noTime")))
     }
 
     @Test func phasesAfterRecordingOfferDismissAndOpenOnAClick() {

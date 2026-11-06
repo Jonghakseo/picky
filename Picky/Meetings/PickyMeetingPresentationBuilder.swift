@@ -32,8 +32,8 @@ enum PickyMeetingPresentationBuilder {
         enum Kind: Equatable {
             /// The meeting itself: recording, being turned into notes, or ready.
             case meeting
-            /// `meeting` is the planned one whose time came while another records.
-            case handover(recordingID: String)
+            /// `meeting` is the one recording; `next` is the planned meeting whose time came, which the row asks about moving to.
+            case handover(next: PickyMeetingSummary)
             /// `meeting` is a planned one that starts soon (or just started) while nothing records.
             case upcoming
         }
@@ -86,8 +86,9 @@ enum PickyMeetingPresentationBuilder {
         now: Date
     ) -> DockChoice? {
         if let recording = meetings.first(where: { $0.status == .recording || $0.status == .paused }) {
+            // The recording stays the row's subject; the next meeting is only what the second line and the buttons ask about.
             if let next = nextPlanned(meetings: meetings, excluding: handoverDeclined, now: now) {
-                return DockChoice(meeting: next, kind: .handover(recordingID: recording.id))
+                return DockChoice(meeting: recording, kind: .handover(next: next))
             }
             return DockChoice(meeting: recording, kind: .meeting)
         }
@@ -185,8 +186,8 @@ enum PickyMeetingPresentationBuilder {
 
     static func dockPhase(for choice: DockChoice, live: PickyMeetingLiveSnapshot?, now: Date) -> PickyHUDDockMeetingPhase? {
         let meeting = choice.meeting
-        if case .handover = choice.kind {
-            return .handover(nextTitle: meeting.title, startsAt: meeting.event?.start)
+        if case .handover(let next) = choice.kind {
+            return .handover(elapsed: elapsed(of: meeting, live: live, now: now), nextTitle: next.title)
         }
         if case .upcoming = choice.kind {
             guard let start = meeting.event?.start else { return nil }

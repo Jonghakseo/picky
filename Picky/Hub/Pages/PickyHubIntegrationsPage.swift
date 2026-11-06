@@ -33,9 +33,7 @@ struct PickyHubIntegrationsPage: View {
             VStack(alignment: .leading, spacing: 0) {
                 PickyHubPageHeader(title: PickyHubPage.integrations.titleKey, subtitle: "hub.page.integrations.subtitle")
 
-                sectionHeading("hub.integrations.section.services", trailing: connectors.connectedCount > 0
-                    ? L10n.t("hub.integrations.services.connectedCount", Int64(connectors.connectedCount))
-                    : nil)
+                PickyHubServicesSectionHeading(connectors: connectors, github: dependencies.github)
                 PickyHubConnectorsSection(
                     model: connectors,
                     github: dependencies.github,
@@ -66,6 +64,20 @@ struct PickyHubIntegrationsPage: View {
 
     private func sectionHeading(_ title: LocalizedStringKey, trailing: String?) -> some View {
         PickyHubIntegrationsSectionHeading(title: title, trailing: trailing)
+    }
+}
+
+/// The "Services" heading. GitHub has its own store, so both are observed for the connected count.
+private struct PickyHubServicesSectionHeading: View {
+    @ObservedObject var connectors: PickyHubConnectorsViewModel
+    @ObservedObject var github: PickyGithubConnectorStore
+
+    var body: some View {
+        let count = connectors.connectedCount + (github.connectedLogin == nil ? 0 : 1)
+        PickyHubIntegrationsSectionHeading(
+            title: "hub.integrations.section.services",
+            trailing: count > 0 ? L10n.t("hub.integrations.services.connectedCount", Int64(count)) : nil
+        )
     }
 }
 

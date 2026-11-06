@@ -35060,15 +35060,27 @@
     "hub.plugins.updates.extensionCount": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld extensions"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld extension"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld extensions"
+                }
+              }
+            }
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "익스텐션 %lld개"
+            "value": "익스텐션 %1$lld개"
           }
         }
       },
@@ -35077,15 +35089,27 @@
     "hub.plugins.updates.skillCount": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld skills"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld skill"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld skills"
+                }
+              }
+            }
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "스킬 %lld개"
+            "value": "스킬 %1$lld개"
           }
         }
       },
@@ -35179,15 +35203,27 @@
     "hub.plugins.updates.allUpdated": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Updated %lld plugins."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Updated %1$lld plugin."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Updated %1$lld plugins."
+                }
+              }
+            }
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "플러그인 %lld개를 업데이트했어요."
+            "value": "플러그인 %1$lld개를 업데이트했어요."
           }
         }
       },
@@ -48753,15 +48789,27 @@
     "hub.plugins.installed.problem.failed": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't load %lld extensions."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Couldn't load %1$lld extension."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Couldn't load %1$lld extensions."
+                }
+              }
+            }
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "익스텐션 %lld개를 불러오지 못했어요."
+            "value": "익스텐션 %1$lld개를 불러오지 못했어요."
           }
         }
       }

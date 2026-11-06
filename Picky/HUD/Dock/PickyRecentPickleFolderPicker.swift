@@ -110,6 +110,15 @@ extension EnvironmentValues {
 }
 
 struct PickyRecentPickleFolderPolicy {
+    /// The folder that holds `cwd`, written from the home folder as "~" ("~/work" for "/Users/me/work/picky"): the second line of a
+    /// folder row, under the folder's own name.
+    static func parentPath(of cwd: String, homeDirectory: String) -> String {
+        let parent = NSString(string: NSString(string: cwd).standardizingPath).deletingLastPathComponent
+        if parent == homeDirectory { return "~" }
+        if parent.hasPrefix(homeDirectory + "/") { return "~" + String(parent.dropFirst(homeDirectory.count)) }
+        return parent
+    }
+
     static func visibleCwds(_ cwds: [String], exists: (String) -> Bool) -> [String] {
         visibleRecentCwds(cwds, pinned: [], exists: exists)
     }
@@ -255,10 +264,19 @@ struct PickyRecentPickleFolderPickerView: View {
     private var folderPickerContent: some View {
         VStack(alignment: .leading, spacing: 10) {
             header
+            // A meeting starts at a set time, so its entry is the first thing under the title, set apart from the folder choices.
+            if PickyNewMenuMeetingEntryPolicy.isOffered(meetingEntry, purpose: purpose), let meetingEntry {
+                meetingEntryButton(meetingEntry)
+                Divider()
+            }
             if pinnedPickleCwds.isEmpty, frequentPickleCwds.isEmpty, recentPickleCwds.isEmpty {
                 emptyState
             } else {
-                folderList
+                // What choosing a folder does is said right above the folders it is about.
+                VStack(alignment: .leading, spacing: 6) {
+                    folderHint
+                    folderList
+                }
             }
             Divider()
             Button {
@@ -277,15 +295,12 @@ struct PickyRecentPickleFolderPickerView: View {
                 Button {
                     isShowingGroupCreator = true
                 } label: {
-                    Label(L10n.t("dock.recentFolders.newGroup"), systemImage: "folder.badge.gearshape")
+                    Label(L10n.t("dock.recentFolders.newGroup"), systemImage: "square.stack.3d.up")
                         .frame(maxWidth: .infinity, minHeight: 28)
                 }
                 .buttonStyle(.borderless)
                 .padding(.vertical, 2)
                 .accessibilityHint(L10n.t("dock.recentFolders.newGroup.hint"))
-            }
-            if PickyNewMenuMeetingEntryPolicy.isOffered(meetingEntry, purpose: purpose), let meetingEntry {
-                meetingEntryButton(meetingEntry)
             }
         }
         .padding(14)
@@ -317,19 +332,23 @@ struct PickyRecentPickleFolderPickerView: View {
         .accessibilityHint(L10n.t(row.isRecording ? "dock.newMenu.meeting.open.hint" : "dock.newMenu.meeting.start.hint"))
     }
 
-    /// The detail sits under the title: it says what choosing a folder does, which reads as a sentence.
     @ViewBuilder private var header: some View {
-        if let title = purpose.title, let detail = purpose.detail {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .pickyFont(size: 14, weight: .medium)
-                    .foregroundStyle(DS.Colors.textPrimary)
-                Text(detail)
-                    .pickyFont(size: 11, weight: .medium)
-                    .foregroundStyle(DS.Colors.textTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        if let title = purpose.title {
+            Text(title)
+                .pickyFont(size: 14, weight: .medium)
+                .foregroundStyle(DS.Colors.textPrimary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// The caption above the folder list: it says what choosing a folder does, which reads as a sentence.
+    @ViewBuilder private var folderHint: some View {
+        if let detail = purpose.detail {
+            Text(detail)
+                .pickyFont(size: 11, weight: .medium)
+                .foregroundStyle(DS.Colors.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4) // design-token-exception: lines the caption up with the section titles below it.
         }
     }
 
@@ -493,7 +512,8 @@ private struct PickyRecentPickleFolderRow: View {
                             .pickyFont(size: 13, weight: .medium)
                             .foregroundStyle(DS.Colors.textPrimary)
                             .lineLimit(1)
-                        Text(compactPath)
+                        // The folder's own name is above; this line says where it lives, and the tooltip has the whole path.
+                        Text(parentPath)
                             .pickyFont(size: 11)
                             .foregroundStyle(DS.Colors.textSecondary)
                             .lineLimit(1)
@@ -505,6 +525,7 @@ private struct PickyRecentPickleFolderRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .help(cwd)
             .accessibilityLabel(purpose.rowAccessibilityLabel(displayName))
             .accessibilityHint(compactPath)
 
@@ -573,6 +594,10 @@ private struct PickyRecentPickleFolderRow: View {
     private var displayName: String {
         let last = URL(fileURLWithPath: cwd, isDirectory: true).lastPathComponent
         return last.isEmpty ? cwd : last
+    }
+
+    private var parentPath: String {
+        PickyRecentPickleFolderPolicy.parentPath(of: cwd, homeDirectory: FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path)
     }
 
     private var compactPath: String {

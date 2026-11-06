@@ -3,8 +3,8 @@
 //  Picky
 //
 //  The confirmation before a file becomes a meeting (docs/meeting-mode-plan.md 4.3 and the approved mockup, scene 11): the file's
-//  name, length and size, the planned meetings its recording time overlaps, and the transcriber (the setting unless the user
-//  picks another). A text transcript (txt, md, srt, vtt) has nothing to transcribe, so it says so instead of offering a choice.
+//  name, length and size, the planned meetings its recording time overlaps, and the transcriber (the setting, in one line,
+//  unless the user opens the choices and picks another). A text transcript (txt, md, srt, vtt) has nothing to transcribe, so it says so instead of offering a choice.
 //
 
 import AVFoundation
@@ -48,6 +48,8 @@ struct PickyHubMeetingImportSheet: View {
 
     @State private var plannedID: String?
     @State private var transcriber: String
+    /// Whether the three transcribers are listed; the sheet opens on the one it starts with.
+    @State private var isChoosingTranscriber = false
 
     init(
         file: PickyHubMeetingImportFile,
@@ -139,16 +141,37 @@ struct PickyHubMeetingImportSheet: View {
         return L10n.t("hub.meetings.import.sheet.overlapsAttendees", count)
     }
 
-    private var transcriberChoices: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            groupTitle("hub.meetings.import.sheet.transcriber")
-            ForEach(PickyHubMeetingsPresentation.transcriberChoices, id: \.self) { choice in
-                PickyHubMeetingImportRadio(
-                    isOn: transcriber == choice,
-                    title: PickyHubMeetingsPresentation.transcriberName(choice),
-                    detail: transcriberDetail(choice)
-                ) { transcriber = choice }
+    /// The transcriber the import starts on, in one line with a way to change it. The three choices open only on request: most
+    /// imports keep the one from the settings.
+    @ViewBuilder private var transcriberChoices: some View {
+        if isChoosingTranscriber {
+            VStack(alignment: .leading, spacing: 6) {
+                groupTitle("hub.meetings.import.sheet.transcriber")
+                ForEach(PickyHubMeetingsPresentation.transcriberChoices, id: \.self) { choice in
+                    PickyHubMeetingImportRadio(
+                        isOn: transcriber == choice,
+                        title: PickyHubMeetingsPresentation.transcriberName(choice),
+                        detail: transcriberDetail(choice)
+                    ) { transcriber = choice }
+                }
             }
+        } else {
+            HStack(spacing: 10) {
+                groupTitle("hub.meetings.import.sheet.transcriber")
+                Text(verbatim: PickyHubMeetingsPresentation.transcriberName(transcriber))
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                PickyHubTextLink(title: "hub.meetings.import.sheet.transcriber.change") { isChoosingTranscriber = true }
+            }
+            .padding(.horizontal, 10)
+            .frame(minHeight: 40)
+            .background(
+                RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)
+                    .stroke(PickyHubTheme.Colors.borderSoft, lineWidth: 1)
+            )
+            .accessibilityElement(children: .contain)
         }
     }
 

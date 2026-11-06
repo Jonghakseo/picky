@@ -2557,52 +2557,35 @@
       }
     },
     "meeting.card.shortcut.rest": {
-      "comment": "Button that transcribes only the remaining part with Apple.",
+      "comment": "Groq-wait meeting card: button that stops waiting for Groq's share and has this Mac transcribe the rest. Same name as the all-recording button; the line beside it says the difference.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Finish the rest with Apple"
+            "value": "Don't Wait"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "남은 부분 Apple로 정리"
+            "value": "기다리지 않고 바로 정리"
           }
         }
       }
     },
     "meeting.card.shortcut.all": {
-      "comment": "Button that stops waiting for Groq and finishes with Apple's transcript.",
+      "comment": "Summarizing meeting card: button that stops waiting for Groq and has this Mac transcribe the whole recording. Shows once the Groq transcription has run for 30 seconds.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transcribe again with Apple"
+            "value": "Don't Wait"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apple로 처음부터 다시 받아쓰기"
-          }
-        }
-      }
-    },
-    "meeting.card.budget.note": {
-      "comment": "Note under the steps when Groq's share ran out partway.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your share for dictation is kept free. If you do not want to wait, Apple can transcribe just the rest."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "받아쓰기에 쓸 몫은 남겨 뒀어요. 기다리기 싫으면 남은 부분만 Apple로 받아써도 돼요."
+            "value": "기다리지 않고 바로 정리"
           }
         }
       }
@@ -2625,18 +2608,18 @@
       }
     },
     "meeting.card.step.groq.waiting.detail": {
-      "comment": "Detail of the paused Groq step.",
+      "comment": "Detail beside the paused Groq step on the meeting card: why it waits.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Groq's share is used up for now"
+            "value": "Groq limit"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "지금은 Groq 몫을 다 썼어요"
+            "value": "Groq 한도"
           }
         }
       }
@@ -2773,23 +2756,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Groq로 받아쓰기를 다듬는 중"
-          }
-        }
-      }
-    },
-    "meeting.card.step.saved.detail": {
-      "comment": "Detail of the saved step. %1$lld: minutes. %2$@: file size, e.g. 33 MB.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$lld min · %2$@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$lld분 · %2$@"
           }
         }
       }
@@ -62930,6 +62896,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "피클에 맡기기…"
+          }
+        }
+      }
+    },
+    "meeting.card.shortcut.all.detail": {
+      "comment": "Line beside the summarizing meeting card's Don't Wait button: what it does.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribes on this Mac instead of Groq"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groq 대신 이 Mac에서 받아써요"
+          }
+        }
+      }
+    },
+    "meeting.card.shortcut.rest.detail": {
+      "comment": "Line beside the Groq-wait meeting card's Don't Wait button. %lld: minutes of the recording Groq has not done.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribes the last %lld min on this Mac"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "남은 %lld분만 이 Mac에서 받아써요"
           }
         }
       }

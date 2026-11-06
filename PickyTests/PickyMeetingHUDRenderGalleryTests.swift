@@ -232,11 +232,17 @@ struct PickyMeetingHUDRenderGalleryTests {
         scenes.append(Scene(id: "card-live-warning") { AnyView(card(live(health: .stalled, paused: false))) })
         scenes.append(Scene(id: "card-live-unavailable") { AnyView(card(.liveUnavailable(isPaused: false, health: .listening))) })
         scenes.append(Scene(id: "card-summarizing") {
-            AnyView(card(.summarizing(PickyMeetingSummarizingProgress(savedMinutes: 42, savedBytes: 33_000_000, transcriber: .groq, stage: .transcribing))))
+            AnyView(card(.summarizing(PickyMeetingSummarizingProgress(
+                savedMinutes: 42, transcriber: .groq, stage: .transcribing, groqStartedAt: Date(timeIntervalSinceNow: -5)))))
+        })
+        // Past the 30 seconds: the way around Groq is offered.
+        scenes.append(Scene(id: "card-summarizing-slow") {
+            AnyView(card(.summarizing(PickyMeetingSummarizingProgress(
+                savedMinutes: 42, transcriber: .groq, stage: .transcribing, groqStartedAt: Date(timeIntervalSinceNow: -45)))))
         })
         scenes.append(Scene(id: "card-groq-wait") {
             AnyView(card(.groqBudgetWait(PickyMeetingGroqWaitProgress(
-                savedMinutes: 88, savedBytes: 70_000_000, doneMinutes: 80, remainingMinutes: 8, resumeAt: Date(timeIntervalSince1970: 1_777_784_400)))))
+                savedMinutes: 88, doneMinutes: 80, remainingMinutes: 8, resumeAt: Date(timeIntervalSince1970: 1_777_784_400)))))
         })
         scenes.append(Scene(id: "card-done") {
             AnyView(card(.done(PickyMeetingCardDone(summaryMarkdown: Self.summary, actions: Self.actions))))

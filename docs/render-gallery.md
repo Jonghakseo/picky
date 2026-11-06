@@ -85,6 +85,21 @@ The Hub target passes `-derivedDataPath "${PICKY_DERIVED_DATA_PATH:-$HOME/Librar
 
 The gallery intentionally has no byte-for-byte golden images. Dashboard greeting copy reads the current clock and local account name, and a few existing page labels use system date formatting, so visual geometry and static state are the reliable oracle. It also cannot prove native menu/popover focus, `NSOpenPanel`, permission requests, updater interactions, WebKit playback, hover/press/focus transitions, or scroll restoration. Inspect those behaviors live only when the changed feature requires them.
 
+## Meeting galleries
+
+Two suites render the meeting UI. Neither reads a request file: a test host without access to `~/Documents` blocks on that read, so each takes its output directory from the environment and writes nothing without it.
+
+```bash
+TEST_RUNNER_PICKY_MEETING_HUD_GALLERY_OUTPUT=/private/tmp/meeting-hud xcodebuild test -only-testing:PickyTests/PickyMeetingHUDRenderGalleryTests ...
+TEST_RUNNER_PICKY_MEETING_HUB_GALLERY_OUTPUT=/private/tmp/meeting-hub xcodebuild test -only-testing:PickyTests/PickyMeetingHubRenderGalleryTests ...
+```
+
+`PickyMeetingHUDRenderGalleryTests` draws the production dock row in every phase at S, M, and L (`dock-rows-*`), the rail in both orientations (`rail-*`, with `rail-handover-*` and `name-row-handover` for a recording that keeps the row while the next meeting asks), the three steps a decision row's buttons take as the lane narrows (`dock-button-steps`: all text, secondary as an icon, both as icons; the text never shrinks), the meeting card in each phase (`card-live`, `card-live-handover`, `card-upcoming`, `card-upcoming-early` for a meeting before its record window, `card-call`, `card-summarizing`, `card-summarizing-slow` for the Groq wait that offers the on-Mac shortcut, `card-groq-wait`, `card-done` and its edge cases), the hand-off confirmation (`handoff`, `handoff-none`), and the dock's New menu with the meeting entry first (`new-menu`). Rows that only report state (finished, failed, mailbox arrival) show a darker tint on hover and have no buttons; the three rows that ask for an answer are the only ones with buttons.
+
+`PickyMeetingHubRenderGalleryTests` draws the meeting detail pane at the width it has in a 1020pt and a 760pt Hub window (the transcript tab with find, a text-only meeting, unnamed and partly named speakers, and the notes rewriting after a naming; the notes tab with its folded or opened context and memo and the action rows in every state; the info tab; the import sheet for a recording and for a text file; and the mailbox posts and planned-meeting panels). The 760pt scenes put each transcript line's time and speaker above its words. The `...` menu on the tab row and the folder popover do not render offscreen.
+
+Judge these images against `design/proposals/meeting-ux-2026-11.md`. Nothing here is a substitute for a live check of hover, popovers, or the dock's real panel.
+
 ## Review limits
 
 Artifacts have a 2× pixel grid tagged 144 dpi, so a viewer shows them at their intended point size. Their detail is still 1 pixel per point: an offscreen `NSHostingView` composites layer contents at `contentsScale == 1`, and the alternatives that do rasterize at 2× lose fidelity (`ImageRenderer` ignores the host appearance and placeholder-fills AppKit-backed views, `dataWithPDF(inside:)` drops layer-drawn surfaces and symbols). Judge geometry, state, and contrast from these artifacts, not glyph antialiasing.

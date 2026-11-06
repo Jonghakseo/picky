@@ -444,7 +444,7 @@ struct PickyHUDDockChromeTests {
                     }
                 }
             }
-            // The mailbox's arrival notice: at rest (glyph only), expanded, hovered (buttons), and under an alarm.
+            // The mailbox's arrival notice: at rest (glyph only), expanded, hovered (a darker tint), and under an alarm.
             for preset in PickyHUDDockSizePreset.allCases {
                 let metrics = PickyHUDDockMetrics(preset: preset)
                 for dark in [false, true] {
@@ -533,7 +533,7 @@ struct PickyHUDDockChromeTests {
         /// A resting dock: only the envelope in the icon lane (vertical), the notice held open in the name row (horizontal).
         case resting = "mail-resting"
         case expanded = "mail-expanded"
-        /// The vertical row as if the pointer were over it: "Dismiss" and "Open" in the label lane.
+        /// The vertical row as if the pointer were over it: its tint darkens, and nothing else appears.
         case hover = "mail-hover"
         case alarmAndMail = "alarm-mail"
     }

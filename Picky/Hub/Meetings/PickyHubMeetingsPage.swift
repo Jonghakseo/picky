@@ -118,14 +118,17 @@ private struct PickyHubMeetingsContent: View {
             Spacer(minLength: 0)
             HStack(spacing: PickyHubTheme.Spacing.related) {
                 PickyHubMeetingSettingsButton { navigator.showSettings(group: PickyHubSettingsLeaf.meetingTranscriber.group, leaf: .meetingTranscriber) }
-                PickyHubButton(
-                    title: "hub.meetings.import",
-                    role: .secondary,
-                    systemImage: "square.and.arrow.down",
-                    isBusy: busy.contains(Self.importKey),
-                    action: presentImportPanel
-                )
-                .fixedSize()
+                // While the list is empty the empty state carries the import button; two of the same would only compete.
+                if !store.meetings.isEmpty {
+                    PickyHubButton(
+                        title: "hub.meetings.import",
+                        role: .secondary,
+                        systemImage: "square.and.arrow.down",
+                        isBusy: busy.contains(Self.importKey),
+                        action: presentImportPanel
+                    )
+                    .fixedSize()
+                }
             }
         }
     }

@@ -15,15 +15,37 @@ enum PickyMeetingRecordWindow {
     /// How long an event without an end is taken to last.
     static let fallbackLength: TimeInterval = 60 * 60
 
-    static func contains(start: Date, end: Date?, allDay: Bool = false, now: Date) -> Bool {
-        guard !allDay else { return false }
+    /// Where "now" sits against a planned meeting's record window. The meetings page, the calendar popover, and the dock all
+    /// offer one thing per phase: the switch that records it by itself before the window, "start recording" inside it, and
+    /// neither once it is over.
+    enum Phase: Equatable {
+        case notYet
+        case open
+        case over
+    }
+
+    /// An all-day event has no start to record at, so it is over for every purpose here.
+    static func phase(start: Date, end: Date?, allDay: Bool = false, now: Date) -> Phase {
+        guard !allDay else { return .over }
         let over = end ?? start.addingTimeInterval(fallbackLength)
-        return now >= start.addingTimeInterval(-leadTime) && now < over
+        if now >= over { return .over }
+        return now >= start.addingTimeInterval(-leadTime) ? .open : .notYet
+    }
+
+    static func contains(start: Date, end: Date?, allDay: Bool = false, now: Date) -> Bool {
+        phase(start: start, end: end, allDay: allDay, now: now) == .open
+    }
+
+    /// A planned meeting's phase. One without an event has no time to wait for, so it stays `notYet` and keeps its switch; a
+    /// meeting that is not planned has nothing left to start and is `over`.
+    static func phase(_ meeting: PickyMeetingSummary, now: Date) -> Phase {
+        guard meeting.status == .planned else { return .over }
+        guard let event = meeting.event else { return .notYet }
+        return phase(start: event.start, end: event.end, now: now)
     }
 
     /// A planned meeting is inside its window; a meeting without an event, or one that is not planned, never is.
     static func contains(_ meeting: PickyMeetingSummary, now: Date) -> Bool {
-        guard meeting.status == .planned, let event = meeting.event else { return false }
-        return contains(start: event.start, end: event.end, now: now)
+        phase(meeting, now: now) == .open
     }
 }

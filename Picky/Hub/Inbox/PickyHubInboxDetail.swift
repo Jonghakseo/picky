@@ -63,6 +63,7 @@ struct PickyHubInboxDetail: View {
                     }
                 }
                 metadata
+                autoRecordRow
             }
             .padding(.bottom, PickyHubTheme.Spacing.field)
 
@@ -200,12 +201,11 @@ struct PickyHubInboxDetail: View {
             }
         } else if isCompact {
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-                HStack(spacing: PickyHubTheme.Spacing.related) { autoRecordButton; stateButton; remindButton }
+                HStack(spacing: PickyHubTheme.Spacing.related) { stateButton; remindButton }
                 HStack(spacing: PickyHubTheme.Spacing.related) { openButton; Spacer(minLength: 0); linkButton; deleteButton }
             }
         } else {
             HStack(spacing: PickyHubTheme.Spacing.related) {
-                autoRecordButton
                 stateButton
                 remindButton
                 openButton
@@ -216,25 +216,28 @@ struct PickyHubInboxDetail: View {
         }
     }
 
-    /// A briefing's own main button: record the meeting by itself when it starts, or (switched on) turn that off again.
-    @ViewBuilder private var autoRecordButton: some View {
+    /// A briefing's auto-record switch, under the header: the same label and shape as on the meetings page and the calendar popover.
+    @ViewBuilder private var autoRecordRow: some View {
         if let meetingPost, meetingPost.offersAutoRecord, item.state != .done {
-            if meetingPost.autoRecord {
-                PickyHubButton(title: "hub.inbox.meeting.autoRecord.on", role: .secondary, systemImage: "checkmark.circle.fill") { meetingPost.setAutoRecord(false) }.fixedSize()
-            } else {
-                PickyHubButton(title: "hub.inbox.meeting.autoRecord", role: .primary, systemImage: "mic") { meetingPost.setAutoRecord(true) }.fixedSize()
+            HStack(spacing: PickyHubTheme.Spacing.related) {
+                Text("hub.inbox.meeting.autoRecord")
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
+                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                Toggle("hub.inbox.meeting.autoRecord", isOn: Binding(get: { meetingPost.autoRecord }, set: { meetingPost.setAutoRecord($0) }))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                Spacer(minLength: 0)
             }
         }
     }
 
-    /// The main button while the item still needs handling; a quiet way back once it is handled. A briefing that offers
-    /// auto-record gives its main button to that.
+    /// The main button while the item still needs handling; a quiet way back once it is handled.
     @ViewBuilder private var stateButton: some View {
         if item.state == .done {
             PickyHubButton(title: "hub.inbox.action.backToRemaining", role: .secondary, systemImage: "arrow.uturn.backward", action: actions.markPending).fixedSize()
         } else {
-            let offersAutoRecord = meetingPost?.offersAutoRecord == true
-            PickyHubButton(title: "hub.inbox.action.done", role: offersAutoRecord ? .secondary : .primary, systemImage: "checkmark", action: actions.markDone).fixedSize()
+            PickyHubButton(title: "hub.inbox.action.done", role: .primary, systemImage: "checkmark", action: actions.markDone).fixedSize()
         }
     }
 

@@ -584,7 +584,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "브리핑 보기"
+            "value": "브리핑 열기"
           }
         }
       }
@@ -1388,25 +1388,8 @@
         }
       }
     },
-    "hub.inbox.meeting.autoRecord.on": {
-      "comment": "Inbox briefing button once auto-record is on; pressing it turns auto-record off.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recording when it starts"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "시작하면 바로 기록해요"
-          }
-        }
-      }
-    },
     "hub.inbox.meeting.autoRecord": {
-      "comment": "Inbox briefing button: record the meeting by itself when it starts.",
+      "comment": "Inbox briefing: label of the switch under the header that records the meeting by itself when it starts. Same label as on the meetings page and the calendar popover.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1417,7 +1400,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "시작하면 바로 기록하기"
+            "value": "시작하면 바로 기록"
           }
         }
       }

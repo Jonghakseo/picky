@@ -19,6 +19,6 @@ struct PickyHubInboxMeetingPost {
     var autoRecord: Bool
     var setAutoRecord: (Bool) -> Void
 
-    /// A briefing offers "시작하면 바로 기록하기" only while the meeting has not started.
+    /// A briefing offers its auto-record switch only while the meeting has not started.
     var offersAutoRecord: Bool { kind == .briefing && meetingStatus == .planned }
 }

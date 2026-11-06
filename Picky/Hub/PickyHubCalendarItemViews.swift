@@ -263,7 +263,8 @@ struct PickyHubCalendarItemDetail: View {
 
     @ViewBuilder private func planned(_ meeting: PickyMeetingSummary) -> some View {
         divider
-        if item.start > now {
+        // One switch before the record window, "start recording" inside it, neither once it is over (the meetings page asks the same rule).
+        if PickyHubMeetingsPresentation.plannedRecordControl(meeting, now: now) == .autoRecordSwitch {
             HStack {
                 Text("hub.meetings.autoRecord")
                     .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
@@ -412,15 +413,12 @@ struct PickyHubCalendarItemDetail: View {
 
     // MARK: Values
 
-    /// The meeting can be recorded from ten minutes before its start until it is over (an hour when it has no end).
-    private var canRecordNow: Bool {
-        guard !item.allDay else { return false }
-        let end = item.end ?? item.start.addingTimeInterval(60 * 60)
-        return now >= item.start.addingTimeInterval(-10 * 60) && now < end
+    private var recordPhase: PickyMeetingRecordWindow.Phase {
+        PickyMeetingRecordWindow.phase(start: item.start, end: item.end, allDay: item.allDay, now: now)
     }
 
     private var recordChoice: PickyCalendarRecordChoice {
-        PickyCalendarRecordChoice.choose(for: item, recording: actions.recording, candidates: linkCandidates, canRecordNow: canRecordNow)
+        PickyCalendarRecordChoice.choose(for: item, recording: actions.recording, candidates: linkCandidates, canRecordNow: recordPhase == .open)
     }
 
     private var canPlan: Bool { !item.allDay && item.start > now }

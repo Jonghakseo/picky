@@ -5554,13 +5554,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Meetings you record show up here. Imported recordings and transcripts join the same list."
+            "value": "Meetings you record show up here. Start recording from New in the dock."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "회의를 기록하면 여기에 모여요. 녹음이나 전사 파일을 가져와도 같은 목록에 들어가요."
+            "value": "회의를 기록하면 여기에 모여요. 도크의 새로 만들기에서 기록을 시작할 수 있어요."
           }
         }
       }

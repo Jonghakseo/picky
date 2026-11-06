@@ -183,7 +183,7 @@ struct PickyMeetingUpcomingAndCandidatesTests {
         #expect(placement.stray == ["a", "b"] && placement.byLineID.isEmpty)
     }
 
-    @Test func theCardShowsThePromisesTheHostFoundAndCountsThemAll() {
+    @Test func theCardShowsThePromisesTheHostFound() {
         let lines = (0..<8).map { line($0, "발언 \($0)", atMs: $0 * 10_000) }
         let meeting = planned("live", startsIn: -60, status: .recording, candidates: [candidate(10_000, "오래된 약속"), candidate(70_000, "방금 한 약속")])
         let live = PickyMeetingLiveSnapshot(lines: lines, health: .listening, elapsed: 80)
@@ -194,6 +194,5 @@ struct PickyMeetingUpcomingAndCandidatesTests {
         let shown = PickyMeetingCardPolicy.visibleLines(presentation.lines)
         #expect(shown.first { $0.text == "발언 7" }?.actionCandidates == ["방금 한 약속"])
         #expect(presentation.strayCandidates == ["오래된 약속"])
-        #expect(PickyMeetingCardPolicy.candidateCount(presentation) == 2)
     }
 }

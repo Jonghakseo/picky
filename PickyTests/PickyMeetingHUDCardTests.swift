@@ -124,10 +124,9 @@ struct PickyMeetingHUDCardTests {
         PickyMeetingCardLine(id: "l\(id)", speaker: id.isMultiple(of: 2) ? .me : .them, text: "발언 \(id)", isFinal: true, actionCandidate: candidate)
     }
 
-    @Test func theLiveCardShowsOnlyTheNewestLinesButCountsCandidatesAcrossAll() {
-        let lines = (1...8).map { line($0, candidate: $0 == 1 || $0 == 7 ? "메일 보내기" : nil) }
+    @Test func theLiveCardShowsOnlyTheNewestLines() {
+        let lines = (1...8).map { line($0) }
         #expect(PickyMeetingCardPolicy.visibleLines(lines).map(\.id) == ["l4", "l5", "l6", "l7", "l8"])
-        #expect(PickyMeetingCardPolicy.candidateCount(PickyMeetingCardLive(lines: lines, isPaused: false, health: .listening)) == 2)
         #expect(PickyMeetingCardPolicy.visibleLines(Array(lines.prefix(2))).count == 2)
     }
 
@@ -141,9 +140,8 @@ struct PickyMeetingHUDCardTests {
     @Test func theMetaLineTellsWhatMattersAtEachPhase() {
         let live = card(.live(PickyMeetingCardLive(lines: [], isPaused: false, health: .listening)))
         let liveParts = PickyMeetingCardPolicy.metaParts(live)
-        #expect(liveParts.first == .copy(PickyMeetingCopy("meeting.card.meta.started", .string(PickyMeetingTimeFormat.clock(live.startedAt!)))))
-        #expect(liveParts.contains(.verbatim("마야, 하르샤")))
-        #expect(liveParts.last == .copy(PickyMeetingCopy("meeting.card.meta.sources")))
+        // Start time and attendees only: which tracks are recorded is not something to read on every card.
+        #expect(liveParts == [.copy(PickyMeetingCopy("meeting.card.meta.started", .string(PickyMeetingTimeFormat.clock(live.startedAt!)))), .verbatim("마야, 하르샤")])
 
         let noAttendees = PickyMeetingCardPolicy.metaParts(card(.liveUnavailable(isPaused: false, health: .listening), attendees: []))
         #expect(!noAttendees.contains(.verbatim("")))

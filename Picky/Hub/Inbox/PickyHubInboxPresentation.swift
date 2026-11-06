@@ -67,7 +67,17 @@ enum PickyHubInboxPresentation {
         meeting?.briefingItemId == item.id ? .briefing : .other
     }
 
-    /// "회의 브리핑 · 11:00": the source line of a meeting's briefing. Any other meeting post, or one whose meeting is not in
+    /// A meeting's post whose meeting Picky no longer has: the meeting was planned again (the old record goes with it) or deleted. The
+    /// button that opened it would be disabled, so it is not drawn; the post says a new briefing will come instead.
+    static func offersOpenButton(sourceKind: PickyInboxSourceKind, canOpenSource: Bool) -> Bool {
+        sourceKind != .meeting || canOpenSource
+    }
+
+    static func showsNoNewBriefingNote(sourceKind: PickyInboxSourceKind, canOpenSource: Bool) -> Bool {
+        sourceKind == .meeting && !canOpenSource
+    }
+
+    /// "회의 브리핑 · 오후 1:00 시작": the source line of a meeting's briefing. Any other meeting post, or one whose meeting is not in
     /// the list (not loaded yet, or deleted), says just "회의".
     static func meetingSourceLabel(item: PickyInboxItemSummary, meeting: PickyMeetingSummary?, calendar: Calendar = .current, locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String {
         guard let meeting else { return L10n.t("hub.inbox.source.meeting") }

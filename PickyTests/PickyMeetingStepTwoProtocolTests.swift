@@ -200,6 +200,35 @@ struct PickyMeetingStepTwoProtocolTests {
         #expect(PickyHubInboxPresentation.openTitleKey(.meeting) == "hub.inbox.open.meeting")
     }
 
+    /// 2026-11-05: a briefing's header read "meeting briefing · 3:22 · today 2:10", two times with nothing to say which was which, and
+    /// the briefing of a meeting that had been planned again kept a disabled "open meeting" button with nothing to say why.
+    @Test func aBriefingNamesItsStartTimeAndAGoneMeetingSaysANewBriefingWillCome() {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        let start = Date(timeIntervalSince1970: 1_800_000_000 + 7 * 3600 + 22 * 60) // 15:22 UTC
+        let source = PickyInboxSource(kind: .meeting, label: "가격 회의", meetingId: "m1")
+        let brief = PickyInboxItemSummary(id: "brief", title: "가격 회의 브리핑", source: source, state: .new, createdAt: start)
+        let meeting = PickyMeetingSummary(
+            id: "m1", title: "가격 회의", source: .planned, status: .planned,
+            event: PickyMeetingCalendarEvent(title: "가격 회의", start: start), briefingItemId: "brief", createdAt: start)
+        func label(_ language: PickyLanguage, locale: String) -> String {
+            LocaleManager.shared.withTemporaryChoiceForTesting(language) {
+                PickyHubInboxPresentation.meetingSourceLabel(item: brief, meeting: meeting, calendar: utc, locale: Locale(identifier: locale))
+                    .replacingOccurrences(of: "\u{202F}", with: " ")
+            }
+        }
+        #expect(label(.korean, locale: "ko_KR") == "회의 브리핑 · 오후 3:22 시작")
+        #expect(label(.english, locale: "en_US") == "Meeting briefing · starts 3:22 PM")
+
+        #expect(PickyHubInboxPresentation.offersOpenButton(sourceKind: .meeting, canOpenSource: true))
+        #expect(!PickyHubInboxPresentation.offersOpenButton(sourceKind: .meeting, canOpenSource: false))
+        #expect(PickyHubInboxPresentation.showsNoNewBriefingNote(sourceKind: .meeting, canOpenSource: false))
+        #expect(!PickyHubInboxPresentation.showsNoNewBriefingNote(sourceKind: .meeting, canOpenSource: true))
+        // Other posts keep their button (disabled when its target is gone) and never promise a briefing.
+        #expect(PickyHubInboxPresentation.offersOpenButton(sourceKind: .pickle, canOpenSource: false))
+        #expect(!PickyHubInboxPresentation.showsNoNewBriefingNote(sourceKind: .pickle, canOpenSource: false))
+    }
+
     @Test func aBriefingOffersAutoRecordOnlyBeforeTheMeeting() {
         func post(_ kind: PickyHubInboxPresentation.MeetingPostKind, status: PickyMeetingStatus?) -> PickyHubInboxMeetingPost {
             PickyHubInboxMeetingPost(kind: kind, meetingStatus: status, autoRecord: false, setAutoRecord: { _ in })

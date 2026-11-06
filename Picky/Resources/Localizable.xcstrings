@@ -1423,18 +1423,18 @@
       }
     },
     "hub.inbox.source.meeting.briefing.time": {
-      "comment": "Inbox: source line of a briefing post. %@ is the meeting's start time of day.",
+      "comment": "Inbox: source line of a briefing post. %@ is the meeting's start time of day (for example 1:00 PM); the word for starts follows it in Korean and leads it in English.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Meeting briefing · %@"
+            "value": "Meeting briefing · starts %@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "회의 브리핑 · %@"
+            "value": "회의 브리핑 · %@ 시작"
           }
         }
       }
@@ -63049,6 +63049,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "기록 중인 회의(%@)는 끝나고 정리가 시작돼요."
+          }
+        }
+      }
+    },
+    "hub.inbox.meeting.noNewBriefing": {
+      "comment": "Inbox: under the body of a meeting post whose meeting is gone (planned again or deleted), where the button that opened the meeting would be.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You’ll be told when a new briefing arrives."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 브리핑이 오면 알려 드려요."
           }
         }
       }

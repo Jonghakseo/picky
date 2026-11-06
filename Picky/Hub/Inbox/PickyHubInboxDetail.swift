@@ -75,6 +75,11 @@ struct PickyHubInboxDetail: View {
                 VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
                     if let content {
                         PickyMainAgentMarkdownText(markdown: content.body, density: .reading)
+                        if PickyHubInboxPresentation.showsNoNewBriefingNote(sourceKind: item.source.kind, canOpenSource: canOpenSource) {
+                            Text("hub.inbox.meeting.noNewBriefing")
+                                .pickyFont(size: PickyHubTheme.Typography.caption)
+                                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                        }
                         if !content.attachments.isEmpty {
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: PickyHubTheme.Spacing.related, alignment: .leading)], alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
                                 ForEach(content.attachments) { PickyHubInboxAttachmentChip(attachment: $0) }
@@ -281,7 +286,8 @@ struct PickyHubInboxDetail: View {
     }
 
     @ViewBuilder private var openButton: some View {
-        if let title = PickyHubInboxPresentation.openTitleKey(item.source.kind) {
+        if let title = PickyHubInboxPresentation.openTitleKey(item.source.kind),
+           PickyHubInboxPresentation.offersOpenButton(sourceKind: item.source.kind, canOpenSource: canOpenSource) {
             PickyHubButton(title: title.key, role: .secondary, systemImage: "arrow.up.right", isEnabled: canOpenSource, action: actions.openSource).fixedSize()
         }
     }

@@ -160,17 +160,17 @@ struct PickyMeetingCallDetectionTests {
     private let now = Date(timeIntervalSince1970: 10_000)
     private let zoom = PickyDetectedCall(id: "us.zoom.xos#1", appName: "Zoom", bundleID: "us.zoom.xos")
 
-    private func meeting(_ id: String, _ status: PickyMeetingStatus, startsIn: TimeInterval? = nil) -> PickyMeetingSummary {
+    private func meeting(_ id: String, _ status: PickyMeetingStatus, startsIn: TimeInterval? = nil, notesUnread: Bool? = nil) -> PickyMeetingSummary {
         let event = startsIn.map { PickyMeetingCalendarEvent(title: "Meeting \(id)", start: now.addingTimeInterval($0)) }
         return PickyMeetingSummary(
             id: id, title: "Meeting \(id)", source: status == .planned ? .planned : .recorded, status: status, event: event,
-            createdAt: Date(timeIntervalSince1970: 0), updatedAt: Date(timeIntervalSince1970: 100)
+            notesUnread: notesUnread, createdAt: Date(timeIntervalSince1970: 0), updatedAt: Date(timeIntervalSince1970: 100)
         )
     }
 
     private func row(_ meetings: [PickyMeetingSummary], call: PickyDetectedCall?, dismissedCalls: Set<String> = [], observed: Set<String> = []) -> PickyMeetingPresentationBuilder.DockRow? {
         PickyMeetingPresentationBuilder.dockRow(
-            meetings: meetings, observed: observed, dismissed: [], handoverDeclined: [], detectedCall: call, dismissedCalls: dismissedCalls, now: now
+            meetings: meetings, observed: observed, openedFailures: [], handoverDeclined: [], detectedCall: call, dismissedCalls: dismissedCalls, now: now
         )
     }
 
@@ -190,7 +190,7 @@ struct PickyMeetingCallDetectionTests {
     }
 
     @Test func aCallComesBeforeTheNotesOfAMeetingThatAlreadyEnded() {
-        #expect(row([meeting("done", .ready)], call: zoom, observed: ["done"]) == .detectedCall(zoom))
+        #expect(row([meeting("done", .ready, notesUnread: true)], call: zoom, observed: ["done"]) == .detectedCall(zoom))
     }
 
     @Test func sayingNoClosesThatCallOnly() {

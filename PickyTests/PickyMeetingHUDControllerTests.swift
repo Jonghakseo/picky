@@ -50,7 +50,9 @@ struct PickyMeetingHUDControllerTests {
         var callbacks: PickyMeetingCardCallbacks { cardPanel.model.callbacks }
     }
 
-    private func makeRig(_ meetings: [PickyMeetingSummary]) -> Rig {
+    private final class OpenedPages { var ids: [String] = [] }
+
+    private func makeRig(_ meetings: [PickyMeetingSummary], openedPages: OpenedPages = OpenedPages()) -> Rig {
         let sent = Sent()
         let store = PickyMeetingStore(environment: .init(send: { sent.commands.append($0) }, log: { _ in }, commandTimeout: .milliseconds(50)))
         let progress = PickyGroqProgressStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("PickyMeetingHUDControllerTests-\(UUID().uuidString)"))
@@ -66,7 +68,7 @@ struct PickyMeetingHUDControllerTests {
         let now = now
         let controller = PickyMeetingHUDController(
             store: store, coordinator: coordinator, dockState: dockState, cardPanel: cardPanel, handoffWindow: handoffWindow,
-            environment: .init(pickleTitle: { _ in nil }, focusPickle: { _ in }, openMeetingPage: { _ in }, reportProblem: { _ in }, now: { now })
+            environment: .init(pickleTitle: { _ in nil }, focusPickle: { _ in }, openMeetingPage: { openedPages.ids.append($0) }, reportProblem: { _ in }, now: { now })
         )
         store.apply(PickyMeetingsSnapshot(revision: 1, meetings: meetings, settings: PickyMeetingSettings(transcriber: PickyMeetingTranscriber.apple)))
         controller.refresh()
@@ -152,6 +154,59 @@ struct PickyMeetingHUDControllerTests {
         #expect(rig.card == nil)
         rig.dockState.presentation?.onOpen()
         #expect(rig.card?.meetingID == "m")
+    }
+
+    // MARK: - After the recording: rows retire without a dismiss button
+
+    private func finished(_ status: PickyMeetingStatus, notesUnread: Bool = false) -> PickyMeetingSummary {
+        PickyMeetingSummary(
+            id: "m", title: "Meeting m", source: .recorded, status: status, notesUnread: notesUnread,
+            createdAt: Date(timeIntervalSince1970: 0), updatedAt: Date(timeIntervalSince1970: 100))
+    }
+
+    private func settle(_ rig: Rig, _ meeting: PickyMeetingSummary, revision: Int) {
+        rig.store.apply(PickyMeetingsSnapshot(revision: revision, meetings: [meeting], settings: PickyMeetingSettings(transcriber: PickyMeetingTranscriber.apple)))
+        rig.controller.refresh()
+    }
+
+    @Test func finishedNotesLeaveTheDockOnceReadButStayWhileTheirCardIsOpen() {
+        let rig = makeRig([finished(.summarizing)])
+        guard case .summarizing? = rig.dockState.presentation?.phase else { Issue.record("expected the progress row"); return }
+
+        settle(rig, finished(.ready, notesUnread: true), revision: 2)
+        guard case .ready? = rig.dockState.presentation?.phase else { Issue.record("expected the ready row"); return }
+
+        // Opening the card reads the notes, but the row the user clicked must not vanish under the open card.
+        rig.controller.openCard("m")
+        settle(rig, finished(.ready, notesUnread: false), revision: 3)
+        #expect(rig.dockState.presentation?.meetingID == "m")
+
+        rig.cardPanel.onClose?()
+        #expect(rig.dockState.presentation == nil)
+    }
+
+    @Test func notesReadElsewhereLeaveTheDockAtOnce() {
+        let rig = makeRig([finished(.summarizing)])
+        settle(rig, finished(.ready, notesUnread: true), revision: 2)
+        #expect(rig.dockState.presentation != nil)
+        settle(rig, finished(.ready, notesUnread: false), revision: 3)
+        #expect(rig.dockState.presentation == nil)
+    }
+
+    @Test func aFailedMeetingsRowOpensItsHubPageAndRetiresWhileARetryStillShowsItsNotes() {
+        let opened = OpenedPages()
+        let rig = makeRig([finished(.summarizing)], openedPages: opened)
+        settle(rig, finished(.failed), revision: 2)
+        guard case .failed? = rig.dockState.presentation?.phase else { Issue.record("expected the failed row"); return }
+
+        rig.dockState.presentation?.onOpen()
+        #expect(opened.ids == ["m"])
+        #expect(rig.dockState.presentation == nil)
+
+        // The retry makes notes: that is a new row, not the failure the user already saw.
+        settle(rig, finished(.summarizing), revision: 3)
+        settle(rig, finished(.ready, notesUnread: true), revision: 4)
+        guard case .ready? = rig.dockState.presentation?.phase else { Issue.record("expected the ready row after the retry"); return }
     }
 
     // MARK: - While recording

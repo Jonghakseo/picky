@@ -29,7 +29,7 @@ struct PickyMeetingUpcomingAndCandidatesTests {
 
     private func choice(_ meetings: [PickyMeetingSummary], dismissed: Set<String> = [], lead: TimeInterval = 600) -> PickyMeetingPresentationBuilder.DockChoice? {
         PickyMeetingPresentationBuilder.dockChoice(
-            meetings: meetings, observed: [], dismissed: [], handoverDeclined: [], upcomingDismissed: dismissed, upcomingLead: lead, now: now
+            meetings: meetings, observed: [], openedFailures: [], handoverDeclined: [], upcomingDismissed: dismissed, upcomingLead: lead, now: now
         )
     }
 
@@ -65,10 +65,10 @@ struct PickyMeetingUpcomingAndCandidatesTests {
 
     @Test func anUpcomingMeetingWinsOverNotesOfAnEarlierOne() {
         let ready = PickyMeetingSummary(
-            id: "done", title: "Done", source: .recorded, status: .ready, createdAt: Date(timeIntervalSince1970: 0), updatedAt: Date(timeIntervalSince1970: 500)
+            id: "done", title: "Done", source: .recorded, status: .ready, notesUnread: true, createdAt: Date(timeIntervalSince1970: 0), updatedAt: Date(timeIntervalSince1970: 500)
         )
         let result = PickyMeetingPresentationBuilder.dockChoice(
-            meetings: [ready, planned("soon", startsIn: 200)], observed: ["done"], dismissed: [], handoverDeclined: [], now: now
+            meetings: [ready, planned("soon", startsIn: 200)], observed: ["done"], openedFailures: [], handoverDeclined: [], now: now
         )
         #expect(result?.meeting.id == "soon")
     }

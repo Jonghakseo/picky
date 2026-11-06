@@ -17,19 +17,21 @@ struct PickyMeetingPresentationBuilderTests {
     private func meeting(
         _ id: String, _ status: PickyMeetingStatus, updatedAt: TimeInterval = 100, wait: PickyMeetingWait? = nil,
         event: PickyMeetingCalendarEvent? = nil, actionCounts: PickyMeetingActionCounts = PickyMeetingActionCounts(), startedAt: Date? = nil,
-        hasNotes: Bool? = nil
+        hasNotes: Bool? = nil, notesUnread: Bool? = nil
     ) -> PickyMeetingSummary {
         PickyMeetingSummary(
             id: id, title: "Meeting \(id)", source: status == .planned ? .planned : .recorded, status: status, startedAt: startedAt,
-            event: event, wait: wait, actionCounts: actionCounts, hasNotes: hasNotes,
+            event: event, wait: wait, actionCounts: actionCounts, notesUnread: notesUnread, hasNotes: hasNotes,
             createdAt: Date(timeIntervalSince1970: 0), updatedAt: Date(timeIntervalSince1970: updatedAt)
         )
     }
 
     private func choice(
-        _ meetings: [PickyMeetingSummary], observed: Set<String> = [], dismissed: Set<String> = [], declined: Set<String> = []
+        _ meetings: [PickyMeetingSummary], observed: Set<String> = [], openedFailures: Set<String> = [], declined: Set<String> = [],
+        openCard: String? = nil
     ) -> PickyMeetingPresentationBuilder.DockChoice? {
-        PickyMeetingPresentationBuilder.dockChoice(meetings: meetings, observed: observed, dismissed: dismissed, handoverDeclined: declined, now: now)
+        PickyMeetingPresentationBuilder.dockChoice(
+            meetings: meetings, observed: observed, openedFailures: openedFailures, handoverDeclined: declined, openCardMeetingID: openCard, now: now)
     }
 
     // MARK: - Dock
@@ -39,12 +41,19 @@ struct PickyMeetingPresentationBuilderTests {
         #expect(result?.meeting.id == "live")
     }
 
-    @Test func aFinishedMeetingReturnsOnlyIfThisRunSawItWorkAndTheUserHasNotClosedIt() {
-        let ready = meeting("old", .ready)
-        #expect(choice([ready]) == nil)
-        #expect(choice([ready], observed: ["old"])?.meeting.id == "old")
-        let key = PickyMeetingPresentationBuilder.dismissalKey("old", .ready)
-        #expect(choice([ready], observed: ["old"], dismissed: [key]) == nil)
+    @Test func aFinishedMeetingReturnsOnlyIfThisRunSawItWorkAndItsNotesAreStillUnread() {
+        let unread = meeting("old", .ready, notesUnread: true)
+        #expect(choice([unread]) == nil)
+        #expect(choice([unread], observed: ["old"])?.meeting.id == "old")
+        // Reading the notes (in the card or the Hub) is what retires the row: it has no dismiss button.
+        #expect(choice([meeting("old", .ready, notesUnread: false)], observed: ["old"]) == nil)
+    }
+
+    @Test func notesReadInTheOpenCardStayInTheDockUntilTheCardCloses() {
+        let read = meeting("a", .ready, notesUnread: false)
+        #expect(choice([read], observed: ["a"], openCard: "a")?.meeting.id == "a")
+        #expect(choice([read], observed: ["a"], openCard: "other") == nil)
+        #expect(choice([read], observed: ["a"], openCard: nil) == nil)
     }
 
     /// Naming a voice rewrites the notes; the meeting the user is looking at in the Hub must not jump back to the top of the dock.
@@ -56,22 +65,16 @@ struct PickyMeetingPresentationBuilderTests {
         }
         let earlier = meeting("earlier", .ready, updatedAt: 50, hasNotes: true)
         #expect(step([earlier, meeting("a", .summarizing, updatedAt: 100)]) == "a")
-        #expect(step([earlier, meeting("a", .ready, updatedAt: 200, hasNotes: true)]) == "a")
+        #expect(step([earlier, meeting("a", .ready, updatedAt: 200, hasNotes: true, notesUnread: true)]) == "a")
 
         // An old meeting's notes written again: neither the progress nor the new notes take the dock.
-        #expect(step([meeting("old", .summarizing, updatedAt: 300, hasNotes: true), meeting("a", .ready, updatedAt: 200, hasNotes: true)]) == "a")
-        #expect(step([meeting("old", .ready, updatedAt: 400, hasNotes: true), meeting("a", .ready, updatedAt: 200, hasNotes: true)]) == "a")
-        #expect(step([meeting("old", .failed, updatedAt: 400, hasNotes: true), meeting("a", .ready, updatedAt: 200, hasNotes: true)]) == "a")
+        #expect(step([meeting("old", .summarizing, updatedAt: 300, hasNotes: true), meeting("a", .ready, updatedAt: 200, hasNotes: true, notesUnread: true)]) == "a")
+        #expect(step([meeting("old", .ready, updatedAt: 400, hasNotes: true), meeting("a", .ready, updatedAt: 200, hasNotes: true, notesUnread: true)]) == "a")
+        #expect(step([meeting("old", .failed, updatedAt: 400, hasNotes: true), meeting("a", .ready, updatedAt: 200, hasNotes: true, notesUnread: true)]) == "a")
 
         // The dock's own meeting written again leaves the dock too, rather than coming back as new.
         #expect(step([meeting("a", .summarizing, updatedAt: 500, hasNotes: true)]) == nil)
         #expect(step([meeting("a", .ready, updatedAt: 600, hasNotes: true)]) == nil)
-    }
-
-    @Test func closingTheProgressRowDoesNotHideTheNotesThatFollow() {
-        let processingKey = PickyMeetingPresentationBuilder.dismissalKey("a", .processing)
-        #expect(choice([meeting("a", .summarizing)], observed: ["a"], dismissed: [processingKey]) == nil)
-        #expect(choice([meeting("a", .ready)], observed: ["a"], dismissed: [processingKey])?.meeting.id == "a")
     }
 
     @Test func aPlannedMeetingWhoseTimeCameAsksWhetherToMoveTheRecording() {
@@ -184,18 +187,14 @@ struct PickyMeetingPresentationBuilderTests {
 
     // MARK: - Failures
 
-    @Test func aMeetingThatFailedAfterTheDockSawItWorkAsksForARetryUntilTheUserClosesIt() {
+    @Test func aMeetingThatFailedAfterTheDockSawItWorkStaysUntilTheUserOpensItsRow() {
         let failed = meeting("a", .failed)
         // An old failure from an earlier run stays out of the dock.
         #expect(choice([failed]) == nil)
         #expect(choice([failed], observed: ["a"])?.meeting.id == "a")
-        let failedKey = PickyMeetingPresentationBuilder.dismissalKey("a", .failed)
-        #expect(choice([failed], observed: ["a"], dismissed: [failedKey]) == nil)
-        // Closing the failure says nothing about the notes a retry makes.
-        let readyKey = PickyMeetingPresentationBuilder.dismissalKey("a", .ready)
-        #expect(choice([meeting("a", .ready)], observed: ["a"], dismissed: [failedKey])?.meeting.id == "a")
-        #expect(choice([failed], observed: ["a"], dismissed: [readyKey])?.meeting.id == "a")
-        #expect(PickyMeetingPresentationBuilder.dismissalKind(of: .failed) == .failed)
+        #expect(choice([failed], observed: ["a"], openedFailures: ["a"]) == nil)
+        // Opening the failure says nothing about the notes a retry makes.
+        #expect(choice([meeting("a", .ready, notesUnread: true)], observed: ["a"], openedFailures: ["a"])?.meeting.id == "a")
     }
 
     @Test func aFailureComesBeforeNotesWaitingToBeReadButNotBeforeWorkInProgress() {

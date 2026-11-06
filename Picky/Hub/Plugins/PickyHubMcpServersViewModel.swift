@@ -30,7 +30,8 @@ final class PickyHubMcpServersViewModel: ObservableObject {
     /// Servers with a change or sign-in in flight.
     @Published private(set) var busyNames: Set<String> = []
     @Published private(set) var signingInName: String?
-    @Published var feedback: Feedback?
+    /// The result of the last action. A success line goes away by itself; an error stays until the next action.
+    @Published private(set) var feedback: Feedback?
     /// Server changes the main agent proposed, waiting for the user. The primary daemon owns them.
     @Published private(set) var proposals: [PickyMcpServerProposal] = []
     /// When the last request went to the main agent, until a proposal newer than it arrives.
@@ -84,6 +85,12 @@ final class PickyHubMcpServersViewModel: ObservableObject {
         case needsSignIn(name: String, message: String)
         case failed(String)
     }
+
+    /// How long a success line stays under the list. The state badge already shows the result.
+    static let successFeedbackLifetime: Duration = .seconds(5)
+    /// Waits out a success line's lifetime. Tests replace it to control the clock.
+    var waitForFeedbackExpiry: (Duration) async -> Void = { try? await Task.sleep(for: $0) }
+    private var feedbackExpiry: Task<Void, Never>?
 
     private let client: any PickyAgentClient
     private let sendToMainAgent: ((String) async throws -> Void)?
@@ -172,36 +179,36 @@ final class PickyHubMcpServersViewModel: ObservableObject {
             await PickyMcpServerClient.remove(name: server.name, client: self.client)
         } onSuccess: {
             self.servers.removeAll { $0.name == server.name }
-            self.feedback = Feedback(message: L10n.t("hub.mcp.feedback.removed", server.name), isError: false)
+            self.show(Feedback(message: L10n.t("hub.mcp.feedback.removed", server.name), isError: false))
         }
     }
 
     func signIn(_ server: PickyMcpServer) async {
         busyNames.insert(server.name)
         signingInName = server.name
-        feedback = nil
+        show(nil)
         let result = await PickyMcpServerClient.signIn(name: server.name, client: client)
         signingInName = nil
         busyNames.remove(server.name)
         switch result {
         case .success:
-            feedback = Feedback(message: L10n.t("hub.mcp.feedback.signedIn", server.name), isError: false)
+            show(Feedback(message: L10n.t("hub.mcp.feedback.signedIn", server.name), isError: false))
         case .failure(let failure):
-            feedback = Feedback(message: L10n.t("hub.mcp.error.signIn", server.name, Self.message(for: failure)), isError: true)
+            show(Feedback(message: L10n.t("hub.mcp.error.signIn", server.name, Self.message(for: failure)), isError: true))
         }
         await refresh()
     }
 
     func signOut(_ server: PickyMcpServer) async {
         busyNames.insert(server.name)
-        feedback = nil
+        show(nil)
         let result = await PickyMcpServerClient.signOut(name: server.name, client: client)
         busyNames.remove(server.name)
         switch result {
         case .success:
-            feedback = Feedback(message: L10n.t("hub.mcp.feedback.signedOut", server.name), isError: false)
+            show(Feedback(message: L10n.t("hub.mcp.feedback.signedOut", server.name), isError: false))
         case .failure(let failure):
-            feedback = Feedback(message: L10n.t("hub.mcp.error.operation", server.name, Self.message(for: failure)), isError: true)
+            show(Feedback(message: L10n.t("hub.mcp.error.operation", server.name, Self.message(for: failure)), isError: true))
         }
         await refresh()
     }
@@ -272,7 +279,7 @@ final class PickyHubMcpServersViewModel: ObservableObject {
 
     func dismiss(_ proposal: PickyMcpServerProposal) async {
         if case .failure(let failure) = await PickyMcpServerClient.dismissProposal(id: proposal.id, client: client) {
-            feedback = Feedback(message: L10n.t("hub.mcp.error.operation", proposal.name, Self.message(for: failure)), isError: true)
+            show(Feedback(message: L10n.t("hub.mcp.error.operation", proposal.name, Self.message(for: failure)), isError: true))
         }
     }
 
@@ -282,7 +289,7 @@ final class PickyHubMcpServersViewModel: ObservableObject {
         defer { busyNames.remove(server.name) }
         switch await PickyMcpServerClient.replaceConfig(name: server.name, configJson: configJson, scope: scope, client: client) {
         case .success:
-            feedback = Feedback(message: L10n.t("hub.mcp.feedback.saved", server.name), isError: false)
+            show(Feedback(message: L10n.t("hub.mcp.feedback.saved", server.name), isError: false))
             return nil
         case .failure(.rejected(_, let detail)):
             return L10n.t("hub.mcp.add.error.invalid", server.name, detail)
@@ -298,6 +305,19 @@ final class PickyHubMcpServersViewModel: ObservableObject {
         }
     }
 
+    private func show(_ next: Feedback?) {
+        feedbackExpiry?.cancel()
+        feedbackExpiry = nil
+        feedback = next
+        guard let next, !next.isError else { return }
+        let wait = waitForFeedbackExpiry
+        feedbackExpiry = Task { [weak self] in
+            await wait(Self.successFeedbackLifetime)
+            guard !Task.isCancelled, let self, self.feedback == next else { return }
+            self.feedback = nil
+        }
+    }
+
     /// Runs a config change. The daemon's `mcpServersChanged` refreshes the list and reloads sessions.
     private func change(
         _ server: PickyMcpServer,
@@ -305,14 +325,14 @@ final class PickyHubMcpServersViewModel: ObservableObject {
         onSuccess: () -> Void
     ) async {
         busyNames.insert(server.name)
-        feedback = nil
+        show(nil)
         let result = await run()
         busyNames.remove(server.name)
         switch result {
         case .success:
             onSuccess()
         case .failure(let failure):
-            feedback = Feedback(message: L10n.t("hub.mcp.error.operation", server.name, Self.message(for: failure)), isError: true)
+            show(Feedback(message: L10n.t("hub.mcp.error.operation", server.name, Self.message(for: failure)), isError: true))
         }
     }
 

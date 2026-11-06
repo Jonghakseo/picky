@@ -251,3 +251,21 @@ enum PickyCronCalendarPresentation {
         }
     }
 }
+
+/// What the calendar page's banner says while the Cron package is not installed. The primary daemon installs it by itself and retries
+/// (`required-package-scheduler.ts`), so a user never has to start it: the one button for the install itself is "try again" after it
+/// failed, and a banner that is only waiting just says so.
+enum PickyCronSetupBanner: Equatable {
+    /// The install failed with this message; "try again" runs it once more.
+    case failed(String)
+    /// Another copy of the tool is in the way. Picky does not install next to it, and the daemon stops trying until it is gone.
+    case duplicate(owners: [String], canRemove: Bool)
+    /// Being put in place, or about to be.
+    case settingUp
+
+    static func choose(errorMessage: String?, isBusy: Bool, conflictOwners: [String], canRemoveDuplicates: Bool) -> PickyCronSetupBanner {
+        if let errorMessage { return .failed(errorMessage) }
+        if !isBusy, !conflictOwners.isEmpty { return .duplicate(owners: conflictOwners, canRemove: canRemoveDuplicates) }
+        return .settingUp
+    }
+}

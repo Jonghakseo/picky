@@ -36,6 +36,20 @@ struct PickyCronCalendarPresentationTests {
         }
     }
 
+    /// 2026-11-05: while Cron was not yet installed the calendar offered "set up now" beside "Picky will set it up shortly", though the
+    /// daemon installs it by itself. The banner offers "try again" only after a failed install; waiting just says so.
+    @Test func theSetupBannerOffersARetryOnlyAfterAFailure() {
+        func banner(error: String? = nil, busy: Bool = false, owners: [String] = [], canRemove: Bool = false) -> PickyCronSetupBanner {
+            PickyCronSetupBanner.choose(errorMessage: error, isBusy: busy, conflictOwners: owners, canRemoveDuplicates: canRemove)
+        }
+        #expect(banner() == .settingUp, "idle and not yet started: the same quiet line, no button")
+        #expect(banner(busy: true) == .settingUp)
+        #expect(banner(error: "npm install failed") == .failed("npm install failed"))
+        #expect(banner(error: "npm install failed", busy: true) == .failed("npm install failed"), "a failure is said even while a retry runs")
+        #expect(banner(owners: ["/a/cron"], canRemove: true) == .duplicate(owners: ["/a/cron"], canRemove: true))
+        #expect(banner(busy: true, owners: ["/a/cron"]) == .settingUp, "a copy in the way is only reported once nothing is installing")
+    }
+
     @Test func executionStatusComesFromTheOccurrenceNotTheJobsLastResult() {
         let failed = PickyCronCalendarOccurrence(job: job(), date: Date(), kind: .actual,
             execution: .init(date: Date(), exitCode: 1))

@@ -862,52 +862,18 @@
       }
     },
     "hub.calendar.jobs.settingUp": {
-      "comment": "Hub calendar: scheduled jobs are being set up.",
+      "comment": "Hub calendar: the scheduled jobs feature is being set up, or is about to be; Picky does it by itself and retries, so there is no button.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Setting up scheduled jobs. They’ll show here when it’s done."
+            "value": "Setting up scheduled jobs."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "예약 작업 기능을 준비하고 있어요. 끝나면 예약 작업도 여기에 보여요."
-          }
-        }
-      }
-    },
-    "hub.calendar.jobs.preparing": {
-      "comment": "Hub calendar: scheduled jobs are not set up yet; the daemon sets them up shortly after it starts.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Scheduled jobs aren’t set up yet. Picky sets them up on its own shortly."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "예약 작업 기능이 아직 준비되지 않았어요. Picky가 곧 알아서 준비해요."
-          }
-        }
-      }
-    },
-    "hub.calendar.jobs.setUpNow": {
-      "comment": "Hub calendar: sets up scheduled jobs now instead of waiting.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Set Up Now"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "지금 준비하기"
+            "value": "예약 작업 기능을 준비하고 있어요."
           }
         }
       }
@@ -61438,24 +61404,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "실패 %lld"
-          }
-        }
-      }
-    },
-    "hub.calendar.lane.noFailures": {
-      "comment": "Jobs lane header when no run failed in the shown period.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No failures"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "실패 없음"
+            "value": "실패 %lld회"
           }
         }
       }
@@ -61500,13 +61449,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sent to session"
+            "value": "Sent to chat"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "세션에 전달"
+            "value": "대화로 보냄"
           }
         }
       }

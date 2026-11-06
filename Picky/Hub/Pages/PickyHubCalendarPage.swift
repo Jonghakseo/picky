@@ -112,20 +112,20 @@ struct PickyHubCalendarPage: View {
     /// Why jobs are missing from the calendar, when they are: the package is still being put in place, or the job file cannot be read.
     @ViewBuilder private var jobsStatus: some View {
         if let plugin, !plugin.isInstalled {
-            if let error = plugin.errorMessage {
+            switch PickyCronSetupBanner.choose(
+                errorMessage: plugin.errorMessage, isBusy: plugin.isBusy,
+                conflictOwners: Array(Set(plugin.blockingConflicts.map(\.ownerPath))).sorted(), canRemoveDuplicates: plugin.canRemoveDuplicates
+            ) {
+            case .failed(let error):
                 PickyHubInlineStatus(tone: .error, message: L10n.t("hub.calendar.jobs.setupFailed", error),
                                      actionTitle: "hub.calendar.jobs.retry", action: { catalog.install(plugin) })
-            } else if !plugin.isBusy, !plugin.blockingConflicts.isEmpty {
+            case .duplicate(let owners, let canRemove):
                 // Picky does not install Cron next to another copy of its tool; the daemon stops trying until the copy is gone.
-                let owners = Array(Set(plugin.blockingConflicts.map(\.ownerPath))).sorted().joined(separator: "\n")
-                PickyHubInlineStatus(tone: .warning, message: L10n.t("hub.calendar.jobs.duplicate", owners),
-                                     actionTitle: plugin.canRemoveDuplicates ? "hub.plugins.duplicate.remove" : nil,
-                                     action: plugin.canRemoveDuplicates ? { catalog.removeDuplicates(plugin) } : nil)
-            } else if plugin.isBusy || !plugin.canInstall {
+                PickyHubInlineStatus(tone: .warning, message: L10n.t("hub.calendar.jobs.duplicate", owners.joined(separator: "\n")),
+                                     actionTitle: canRemove ? "hub.plugins.duplicate.remove" : nil,
+                                     action: canRemove ? { catalog.removeDuplicates(plugin) } : nil)
+            case .settingUp:
                 PickyHubInlineStatus(tone: .neutral, message: L10n.t("hub.calendar.jobs.settingUp"))
-            } else {
-                PickyHubInlineStatus(tone: .neutral, message: L10n.t("hub.calendar.jobs.preparing"),
-                                     actionTitle: "hub.calendar.jobs.setUpNow", action: { catalog.install(plugin) })
             }
         } else if plugin == nil {
             PickyHubInlineStatus(tone: .warning, message: L10n.t("hub.calendar.unavailable.message"),

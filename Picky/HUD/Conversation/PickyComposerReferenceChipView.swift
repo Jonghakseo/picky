@@ -73,8 +73,8 @@ struct PickyMessageReferenceLinksView: View {
     let links: [PickyMessageReferenceLink]
     var style: PickyMessageReferenceLineView.Style = .hud
     var topSpacing: CGFloat = 0
-    /// A message that was only links has no bubble, so its lines are held together in one thin capsule tinted like a
-    /// user bubble. Lines under a bubble stay bare.
+    /// A message that was only links has no bubble, so its lines are held together in one thin capsule tinted like the
+    /// user bubble of the same surface (HUD or Hub). Lines under a bubble stay bare.
     var isGrouped = false
     @ObservedObject var titles: PickyReferenceTitles = .shared
 
@@ -85,10 +85,18 @@ struct PickyMessageReferenceLinksView: View {
             }
             .padding(.horizontal, 10) // design-token-exception: capsule inset sized to the 12pt reference line, between space2 and space3
             .padding(.vertical, 6) // design-token-exception: capsule inset sized to the 12pt reference line, between space1 and space2
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(DS.Colors.accentSubtle.opacity(0.95))) // design-token-exception: same tint as the user bubble surface; 14pt keeps one line a capsule and three lines a soft block
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(groupTint)) // design-token-exception: 14pt keeps one line a capsule and three lines a soft block
             .padding(.top, topSpacing)
         } else {
             lines(topSpacing: topSpacing)
+        }
+    }
+
+    /// The user bubble's own fill on each surface, so the capsule reads as the user's message there.
+    private var groupTint: Color {
+        switch style {
+        case .hud: DS.Colors.accentSubtle.opacity(0.95) // design-token-exception: the HUD user bubble's surface tint
+        case .hub: PickyHubTheme.Colors.navHighlight
         }
     }
 

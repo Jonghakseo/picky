@@ -172,7 +172,8 @@ struct PickyHubMcpProposalFlow: View {
         case review(proposalID: String, fixedError: String?)
         case applying(proposalID: String, name: String)
         case connected(name: String, toolCount: Int)
-        case needsSignIn(name: String, message: String)
+        /// Saved, but the browser sign-in did not finish.
+        case needsSignIn(name: String)
     }
 
     @ObservedObject var model: PickyHubMcpServersViewModel
@@ -197,7 +198,7 @@ struct PickyHubMcpProposalFlow: View {
             case .review(let id, let fixedError): review(id: id, fixedError: fixedError)
             case .applying(_, let name): applying(name: name)
             case .connected(let name, let toolCount): connected(name: name, toolCount: toolCount)
-            case .needsSignIn(let name, let message): needsSignIn(name: name, message: message)
+            case .needsSignIn(let name): needsSignIn(name: name)
             }
         }
         .onAppear(perform: resolveWaiting)
@@ -378,8 +379,8 @@ struct PickyHubMcpProposalFlow: View {
             switch await model.apply(proposal, secrets: typed, scope: scope) {
             case .connected(let name, let toolCount):
                 phase = .connected(name: name, toolCount: toolCount)
-            case .needsSignIn(let name, let message):
-                phase = .needsSignIn(name: name, message: message)
+            case .needsSignIn(let name, _):
+                phase = .needsSignIn(name: name)
             case .failed(let message):
                 await recover(proposal, message: message)
             }
@@ -457,13 +458,30 @@ struct PickyHubMcpProposalFlow: View {
         }
     }
 
-    private func needsSignIn(name: String, message: String) -> some View {
+    private func needsSignIn(name: String) -> some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
             PickyHubInlineStatus(tone: .warning, message: L10n.t("hub.mcp.flow.needsSignIn", name))
-            PickyHubMcpCodeText(text: message)
-            HStack {
+            if let error {
+                PickyHubMcpErrorLine(error: error, showsIcon: true)
+            }
+            HStack(spacing: PickyHubTheme.Spacing.related) {
                 Spacer(minLength: 0)
-                PickyHubButton(title: "common.close", role: .primary, action: onClose)
+                PickyHubButton(title: "common.close", role: .secondary, action: onClose)
+                PickyHubButton(title: "hub.mcp.flow.signInAgain", role: .primary, isBusy: model.signingInName == name, action: { signInAgain(name: name) })
+            }
+        }
+    }
+
+    private func signInAgain(name: String) {
+        error = nil
+        Task {
+            switch await model.signInAgain(name: name) {
+            case .connected(let name, let toolCount):
+                phase = .connected(name: name, toolCount: toolCount)
+            case .needsSignIn(_, let message):
+                error = PickyMcpErrorPresentation(summary: message, details: nil)
+            case .failed(let message):
+                error = PickyMcpErrorPresentation(summary: message, details: nil)
             }
         }
     }
@@ -522,6 +540,10 @@ struct PickyHubMcpEditServerDialog: View {
                 PickyHubMcpProposalFlow(model: model, phase: flow, request: request, onAskAgain: { self.flow = nil }, onClose: onClose)
             } else {
                 if model.canAskAgent { askBar }
+                if draft == nil {
+                    // The entry did not parse when the dialog opened, so the form never had it.
+                    PickyHubInlineStatus(tone: .neutral, message: L10n.t("hub.mcp.edit.invalidJSONNote"))
+                }
                 if showsJSON || draft == nil { jsonForm } else if let draft { form(draft) }
                 PickyHubMcpScopeRow(scope: $scope)
                 PickyHubInlineStatus(tone: .neutral, message: L10n.t("hub.mcp.edit.reconnectNote"))

@@ -383,7 +383,9 @@ private struct PickyHubConversationMessage: View {
                 PickyMeetingReferenceView(reference: meeting, style: .hub, topSpacing: PickyHubTheme.Spacing.related)
             }
             if message.role == .user, !referenceText.links.isEmpty {
-                PickyMessageReferenceLinksView(links: referenceText.links, style: .hub, topSpacing: PickyHubTheme.Spacing.related)
+                // A message of only links has no bubble, so its lines sit in one capsule like the HUD's.
+                PickyMessageReferenceLinksView(links: referenceText.links, style: .hub, topSpacing: PickyHubTheme.Spacing.related,
+                                               isGrouped: referenceText.body.isEmpty)
             }
         }
         .frame(maxWidth: .infinity, alignment: message.role == .user ? .trailing : .leading)

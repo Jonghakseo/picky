@@ -613,39 +613,43 @@ struct PickyHubMcpProposalRow: View {
 
     var body: some View {
         let presentation = PickyMcpServerProposalPresentation(proposal: proposal)
+        let isFailed = presentation.badge == .failed
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-            HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.related) {
-                Text(proposal.name)
-                    .pickyFont(size: PickyHubTheme.Typography.body, weight: .semibold)
-                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                HStack(spacing: 4) {
-                    Image(systemName: proposal.error == nil ? "sparkles" : "exclamationmark.triangle.fill")
-                        .pickyFont(size: 11, weight: .medium)
-                        .foregroundColor(proposal.error == nil ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.warning)
-                        .accessibilityHidden(true)
-                    Text(LocalizedStringKey(proposal.error == nil ? "hub.mcp.proposal.pending" : "hub.mcp.proposal.failed"))
-                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
-                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
+            HStack(alignment: .center, spacing: PickyHubTheme.Spacing.related) {
+                HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.related) {
+                    Text(proposal.name)
+                        .pickyFont(size: PickyHubTheme.Typography.body, weight: .semibold)
+                        .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    HStack(spacing: 4) {
+                        Image(systemName: isFailed ? "exclamationmark.triangle.fill" : "sparkles")
+                            .pickyFont(size: 11, weight: .medium)
+                            .foregroundColor(isFailed ? PickyHubTheme.Colors.warning : PickyHubTheme.Colors.action)
+                            .accessibilityHidden(true)
+                        Text(LocalizedStringKey(presentation.badge.titleKey))
+                            .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+                            .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                    }
+                    .fixedSize()
+                    .accessibilityElement(children: .combine)
                 }
-                .accessibilityElement(children: .combine)
-                Spacer(minLength: 0)
+                Spacer(minLength: PickyHubTheme.Spacing.related)
+                PickyHubButton(title: "hub.mcp.proposal.dismiss", role: .secondary, action: onDismiss)
+                PickyHubButton(title: "hub.mcp.proposal.review", role: .primary, action: onReview)
             }
             Text(presentation.target)
                 .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular, design: .monospaced)
                 .foregroundColor(PickyHubTheme.Colors.textTertiary)
                 .lineLimit(1)
                 .truncationMode(.middle)
-            HStack(spacing: PickyHubTheme.Spacing.related) {
-                Text(proposal.error.map { L10n.t("hub.mcp.flow.failedBefore", $0) } ?? L10n.t(proposal.kind == .add ? "hub.mcp.proposal.readyAdd" : "hub.mcp.proposal.readyUpdate"))
+            if let failure = proposal.error {
+                Text(L10n.t("hub.mcp.flow.failedBefore", failure))
                     .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                     .foregroundColor(PickyHubTheme.Colors.textSecondary)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                PickyHubButton(title: "hub.mcp.proposal.dismiss", role: .secondary, action: onDismiss)
-                PickyHubButton(title: "hub.mcp.proposal.review", role: .primary, action: onReview)
             }
-            .padding(.top, PickyHubTheme.Spacing.related)
         }
         .padding(PickyHubTheme.Spacing.cardInset)
         .frame(maxWidth: .infinity, alignment: .leading)

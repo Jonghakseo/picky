@@ -111,6 +111,23 @@ struct PickyMcpServerProposalPresentation: Equatable {
         let after: String?
     }
 
+    /// What the list card calls the proposal.
+    enum Badge: Equatable {
+        case add
+        case update
+        /// The last apply did not connect.
+        case failed
+
+        var titleKey: String {
+            switch self {
+            case .add: "hub.mcp.proposal.pending"
+            case .update: "hub.mcp.proposal.pendingUpdate"
+            case .failed: "hub.mcp.proposal.failed"
+            }
+        }
+    }
+
+    let badge: Badge
     let isRemote: Bool
     /// The command line of a stdio server, or the URL of a remote one.
     let target: String
@@ -120,6 +137,7 @@ struct PickyMcpServerProposalPresentation: Equatable {
 
     init(proposal: PickyMcpServerProposal) {
         let config = Self.object(proposal.configJson)
+        badge = proposal.error != nil ? .failed : (proposal.kind == .add ? .add : .update)
         isRemote = config["url"] is String && config["command"] == nil
         if isRemote {
             target = config["url"] as? String ?? ""

@@ -42,12 +42,21 @@ struct PickyHubMcpServersSection: View {
                     action: presentAddDialog
                 )
             } else {
-                ForEach(model.proposals) { proposal in
-                    PickyHubMcpProposalRow(
-                        proposal: proposal,
-                        onDismiss: { Task { await model.dismiss(proposal) } },
-                        onReview: { presentReview(of: proposal) }
-                    )
+                if !model.proposals.isEmpty {
+                    VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+                        Text("hub.mcp.proposals.caption")
+                            .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
+                            .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                            .padding(.leading, DS.Spacing.space1)
+                            .accessibilityAddTraits(.isHeader)
+                        ForEach(model.proposals) { proposal in
+                            PickyHubMcpProposalRow(
+                                proposal: proposal,
+                                onDismiss: { Task { await model.dismiss(proposal) } },
+                                onReview: { presentReview(of: proposal) }
+                            )
+                        }
+                    }
                 }
                 ForEach(visibleServers) { server in
                     PickyHubMcpServerRow(
@@ -89,21 +98,13 @@ struct PickyHubMcpServersSection: View {
                 .foregroundColor(PickyHubTheme.Colors.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .pickyHubSelectableText()
-            if let path = model.configPath {
-                Text(path)
-                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular, design: .monospaced)
-                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .pickyHubSelectableText()
-            }
             HStack(spacing: PickyHubTheme.Spacing.related) {
                 PickyHubButton(title: "hub.mcp.add", role: .primary, systemImage: "plus", action: presentAddDialog)
                 PickyHubButton(title: "hub.stats.refresh", role: .secondary, systemImage: "arrow.clockwise", isBusy: model.isLoading) {
                     Task { await model.refresh() }
                 }
                 if let path = model.configPath, FileManager.default.fileExists(atPath: path) {
-                    PickyHubButton(title: "hub.mcp.openConfig", role: .secondary) {
+                    PickyHubTextLink(title: "hub.mcp.openConfig") {
                         guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
                         NSWorkspace.shared.open(URL(fileURLWithPath: path))
                     }
@@ -183,14 +184,27 @@ private struct PickyHubMcpServerRow: View {
     let onRemove: () -> Void
 
     var body: some View {
+        let presentation = PickyMcpServerRowPresentation(server: server, canEdit: onEdit != nil)
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-            HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.related) {
-                Text(server.name)
-                    .pickyFont(size: PickyHubTheme.Typography.body, weight: .semibold)
-                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                    .pickyHubSelectableText()
-                PickyHubMcpStateLabel(state: server.state, toolCount: server.tools.count)
+            HStack(alignment: .center, spacing: PickyHubTheme.Spacing.related) {
+                HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.related) {
+                    Text(server.name)
+                        .pickyFont(size: PickyHubTheme.Typography.body, weight: .semibold)
+                        .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .pickyHubSelectableText()
+                    if presentation.showsStateBadge {
+                        PickyHubMcpStateLabel(state: server.state, toolCount: server.tools.count)
+                            .fixedSize()
+                    }
+                }
+                .opacity(presentation.isDimmed ? PickyHubTheme.Control.disabledOpacity : 1)
                 Spacer(minLength: PickyHubTheme.Spacing.related)
+                if presentation.showsSignInButton {
+                    PickyHubButton(title: "settings.oauth.signIn", role: .primary, isBusy: isSigningIn, isEnabled: !isBusy, action: onSignIn)
+                        .help(Text("hub.mcp.needsAuth"))
+                }
                 Toggle("hub.mcp.enabled", isOn: Binding(get: { server.enabled }, set: onEnabled))
                     .labelsHidden()
                     .toggleStyle(.switch)
@@ -198,71 +212,75 @@ private struct PickyHubMcpServerRow: View {
                     .disabled(isBusy)
                     .help(Text("hub.mcp.enabled.help"))
                     .accessibilityLabel(Text(L10n.t("hub.mcp.enabled.accessibility", server.name)))
+                PickyHubEllipsisMenu(title: L10n.t("hub.mcp.row.more")) {
+                    menu(presentation)
+                }
+                .disabled(isBusy)
             }
 
-            Text(server.transport)
-                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular, design: .monospaced)
-                .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .pickyHubSelectableText()
+            HStack(spacing: PickyHubTheme.Spacing.related) {
+                Text(presentation.runSummary)
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular, design: .monospaced)
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .pickyHubSelectableText()
+                Spacer(minLength: 0)
+                if let scopeLabel = presentation.scopeLabel {
+                    Text(scopeLabel)
+                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                        .fixedSize()
+                }
+            }
+            .opacity(presentation.isDimmed ? PickyHubTheme.Control.disabledOpacity : 1)
 
             if isSigningIn {
                 PickyHubInlineStatus(tone: .neutral, message: L10n.t("hub.mcp.signingIn"))
-            } else if server.state == .needsAuth {
-                PickyHubInlineStatus(tone: .warning, message: L10n.t("hub.mcp.needsAuth"))
             } else if let error = server.error, server.state != .connected {
-                PickyHubInlineStatus(tone: .error, message: error)
+                // The state badge already carries the warning icon, so the line is text only.
+                Text(error)
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
+                    .foregroundColor(DS.Colors.destructiveText)
                     .lineLimit(4)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .pickyHubSelectableText()
             }
-
-            ViewThatFits(in: .horizontal) {
-                controls(isVertical: false)
-                controls(isVertical: true)
-            }
-            .padding(.top, PickyHubTheme.Spacing.related)
         }
         .padding(PickyHubTheme.Spacing.cardInset)
         .frame(maxWidth: .infinity, alignment: .leading)
         .pickyHubCard(radius: PickyHubTheme.Radius.card)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(server.name))
+        .accessibilityValue(Text(PickyHubMcpStateLabel.text(state: server.state, toolCount: server.tools.count)))
     }
 
-    private func controls(isVertical: Bool) -> some View {
-        let layout = isVertical
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: PickyHubTheme.Spacing.related))
-            : AnyLayout(HStackLayout(spacing: PickyHubTheme.Spacing.related))
-        return layout {
-            HStack(spacing: PickyHubTheme.Spacing.related) {
-                Text("hub.mcp.scope.label")
-                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
-                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                    .fixedSize()
-                PickyHubMenuPicker(
-                    title: L10n.t("hub.mcp.scope.label"),
-                    selection: Binding(get: { server.pickyScope }, set: onScope),
-                    options: PickyMcpScope.menuOptions
-                )
-                .fixedSize()
-                .disabled(isBusy)
+    @ViewBuilder
+    private func menu(_ presentation: PickyMcpServerRowPresentation) -> some View {
+        ForEach(Array(presentation.menuItems.enumerated()), id: \.offset) { _, item in
+            switch item {
+            case .viewTools:
+                Button(action: onShowTools) { Text("hub.mcp.tools.view") }
+            case .scope:
+                Menu("hub.mcp.scope.label") {
+                    ForEach(PickyMcpScope.allCases) { scope in
+                        Button { onScope(scope) } label: {
+                            if scope == server.pickyScope {
+                                Label(scope.title, systemImage: "checkmark")
+                            } else {
+                                Text(scope.title)
+                            }
+                        }
+                    }
+                }
+            case .signOut:
+                Button(action: onSignOut) { Text("hub.mcp.signOut") }
+            case .edit:
+                if let onEdit { Button(action: onEdit) { Text("hub.mcp.menu.edit") } }
+            case .remove:
+                Divider()
+                Button(role: .destructive, action: onRemove) { Text("hub.mcp.menu.remove") }
             }
-            if !isVertical { Spacer(minLength: 0) }
-            if server.usesOAuth, server.state == .needsAuth {
-                PickyHubButton(title: "settings.oauth.signIn", role: .primary, isBusy: isSigningIn, isEnabled: !isBusy, action: onSignIn)
-            }
-            if !server.tools.isEmpty {
-                PickyHubButton(title: "hub.mcp.tools.view", role: .secondary, action: onShowTools)
-            }
-            if server.usesOAuth, server.state == .connected {
-                PickyHubButton(title: "hub.mcp.signOut", role: .secondary, isEnabled: !isBusy, action: onSignOut)
-            }
-            if let onEdit {
-                PickyHubButton(title: "hub.mcp.edit", role: .secondary, isEnabled: !isBusy, action: onEdit)
-                    .accessibilityLabel(Text(L10n.t("hub.mcp.edit.accessibility", server.name)))
-            }
-            PickyHubButton(title: "hub.plugins.card.remove", role: .danger, isEnabled: !isBusy, action: onRemove)
-                .accessibilityLabel(Text(L10n.t("hub.mcp.remove.accessibility", server.name)))
         }
     }
 }

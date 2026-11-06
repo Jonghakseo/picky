@@ -51,6 +51,8 @@ final class PickyInboxStore: ObservableObject {
     /// The Host's list, in the order it sent: scheduled items first by arrival, then newest first.
     @Published private(set) var items: [PickyInboxItemSummary] = []
     @Published private(set) var usage: PickyInboxUsage?
+    /// True once the Host's list has arrived on this connection, so an empty `items` can be told from "not loaded yet".
+    @Published private(set) var hasSnapshot = false
     /// Bodies and attachment lists of the items the user opened, by item id.
     @Published private(set) var loadedItems: [String: PickyInboxItem] = [:]
     @Published private(set) var selectedItemID: String?
@@ -147,6 +149,7 @@ final class PickyInboxStore: ObservableObject {
         pendingRemoval = nil
         items = []
         usage = nil
+        hasSnapshot = false
         loadedItems = [:]
         loadCommands = [:]
         quietCommands = []
@@ -168,6 +171,7 @@ final class PickyInboxStore: ObservableObject {
         lastRevision = snapshot.revision
         items = snapshot.items
         usage = snapshot.usage
+        hasSnapshot = true
         changeFailed = false
         let known = Set(snapshot.items.map(\.id))
         loadedItems = loadedItems.filter { known.contains($0.key) }

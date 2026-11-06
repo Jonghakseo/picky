@@ -15,11 +15,28 @@ struct PickyMessageReferenceLineView: View {
         case hub
     }
 
+    /// How loudly the line speaks. A link the app cannot find reads one step stronger than a normal reference, since
+    /// it is the one the reader may need to act on; a title that has not loaded yet is a dimmed placeholder.
+    enum Tone {
+        case normal
+        case missing
+        case loading
+
+        init(_ status: PickyComposerReferencePresentation.Status) {
+            switch status {
+            case .resolved: self = .normal
+            case .notFound: self = .missing
+            case .loading: self = .loading
+            }
+        }
+    }
+
     let systemImage: String
     let title: String
     let help: String
     let accessibilityLabel: String
     var style: Style = .hud
+    var tone: Tone = .normal
     /// Space above the line, so the gap matches the screen-context thumbnails.
     var topSpacing: CGFloat = 0
     let onOpen: () -> Void
@@ -37,7 +54,8 @@ struct PickyMessageReferenceLineView: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
-            .foregroundColor(isHovered ? secondaryColor : tertiaryColor)
+            .foregroundColor(isHovered || tone == .missing ? secondaryColor : tertiaryColor)
+            .opacity(tone == .loading ? 0.55 : 1) // design-token-exception: the placeholder for a title that has not loaded stays visibly dimmer than any real line
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

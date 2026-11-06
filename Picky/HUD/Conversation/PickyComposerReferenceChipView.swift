@@ -33,7 +33,7 @@ struct PickyComposerReferenceChipView: View {
             }
             Text(verbatim: presentation.title)
                 .font(PickyHUDTypography.status)
-                .foregroundColor(presentation.isResolved ? DS.Colors.textPrimary : DS.Colors.textSecondary)
+                .foregroundColor(presentation.status == .resolved ? DS.Colors.textPrimary : DS.Colors.textSecondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: 160, alignment: .leading)
@@ -63,7 +63,8 @@ struct PickyComposerReferenceChipView: View {
         .padding(.vertical, 3) // design-token-exception: keeps the chip at the composer's text line height
         .background(Capsule().fill(DS.Colors.surface2.opacity(0.75)))
         .overlay(Capsule().stroke(DS.Colors.borderSubtle.opacity(0.55), lineWidth: 0.5))
-        .help(presentation.label)
+        .opacity(presentation.status == .loading ? 0.55 : 1) // design-token-exception: the placeholder for a title that has not loaded stays visibly dimmer than any real chip
+        .help(presentation.explanation ?? presentation.label)
     }
 }
 
@@ -80,9 +81,10 @@ struct PickyMessageReferenceLinksView: View {
             PickyMessageReferenceLineView(
                 systemImage: presentation.systemImage,
                 title: presentation.label,
-                help: L10n.t("hud.messageReference.open", presentation.label),
+                help: presentation.explanation ?? L10n.t("hud.messageReference.open", presentation.label),
                 accessibilityLabel: L10n.t("hud.messageReference.open", presentation.label),
                 style: style,
+                tone: PickyMessageReferenceLineView.Tone(presentation.status),
                 topSpacing: topSpacing,
                 onOpen: {
                     if let url = URL(string: link.link) { PickyDeepLinkDispatcher.shared.handle(url) }

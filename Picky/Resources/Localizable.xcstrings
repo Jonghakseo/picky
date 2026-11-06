@@ -31748,13 +31748,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open mcp.json"
+            "value": "Open Config File"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "mcp.json 열기"
+            "value": "설정 파일 열기"
           }
         }
       }
@@ -32036,13 +32036,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sign in to use this server. Sign in opens an authorization page in your browser."
+            "value": "Approve access in your browser."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 서버를 쓰려면 로그인해야 해요. 로그인을 누르면 브라우저에서 권한 승인 화면이 열려요."
+            "value": "브라우저에서 권한을 승인해요."
           }
         }
       }
@@ -32107,22 +32107,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ 도구"
-          }
-        }
-      }
-    },
-    "hub.mcp.remove.accessibility": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remove %@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ 삭제"
           }
         }
       }
@@ -33236,13 +33220,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ready to review"
+            "value": "Suggested Addition"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "검토 대기"
+            "value": "추가 제안"
           }
         }
       }
@@ -33252,82 +33236,18 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Didn't connect"
+            "value": "Couldn't Apply"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "연결 실패"
-          }
-        }
-      }
-    },
-    "hub.mcp.proposal.readyAdd": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Picky drafted these settings. Review them before they're saved."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Picky가 설정을 만들었어요. 저장 전에 확인해 주세요."
-          }
-        }
-      }
-    },
-    "hub.mcp.proposal.readyUpdate": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Picky drafted changes. Review them before they're saved."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Picky가 바꿀 내용을 만들었어요. 저장 전에 확인해 주세요."
-          }
-        }
-      }
-    },
-    "hub.mcp.edit": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Edit"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "편집"
+            "value": "적용 실패"
           }
         }
       }
     },
     "hub.mcp.edit.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Edit %@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ 편집"
-          }
-        }
-      }
-    },
-    "hub.mcp.edit.accessibility": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -63015,6 +62935,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "새 브리핑이 오면 알려 드려요."
+          }
+        }
+      }
+    },
+    "hub.mcp.row.more": {
+      "comment": "Tooltip and accessibility name of the ⋯ button on an MCP server row in Hub > Integrations.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "더 보기"
+          }
+        }
+      }
+    },
+    "hub.mcp.menu.edit": {
+      "comment": "Item of an MCP server row's ⋯ menu that opens the edit dialog. Same word as the dialog title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "편집…"
+          }
+        }
+      }
+    },
+    "hub.mcp.menu.remove": {
+      "comment": "Item of an MCP server row's ⋯ menu that asks to confirm removing the server.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "삭제…"
+          }
+        }
+      }
+    },
+    "hub.mcp.proposals.caption": {
+      "comment": "Caption above the MCP server proposals the main agent made, in Hub > Integrations.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proposals from Picky"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky가 만든 제안"
+          }
+        }
+      }
+    },
+    "hub.mcp.proposal.pendingUpdate": {
+      "comment": "Badge on a proposal card that changes an existing MCP server. A new server uses hub.mcp.proposal.pending.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggested Change"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "변경 제안"
           }
         }
       }

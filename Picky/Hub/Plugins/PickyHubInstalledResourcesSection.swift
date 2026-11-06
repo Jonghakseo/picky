@@ -275,6 +275,29 @@ struct PickyHubInstalledMenuEntry: Identifiable {
     }
 }
 
+/// The ⋯ button of a Hub row and the menu it opens. `title` is its tooltip and accessibility name.
+struct PickyHubEllipsisMenu<Items: View>: View {
+    let title: String
+    @ViewBuilder let items: () -> Items
+
+    var body: some View {
+        Menu {
+            items()
+        } label: {
+            Image(systemName: "ellipsis")
+                .pickyFont(size: 13, weight: .semibold)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                .frame(width: PickyHubTheme.Control.minimumHeight, height: PickyHubTheme.Control.minimumHeight)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(Text(verbatim: title))
+        .accessibilityLabel(Text(verbatim: title))
+    }
+}
+
 /// A rounded card with a collapsible header and divided rows, like the update list above the tabs.
 struct PickyHubInstalledGroupCard<Rows: View>: View {
     let title: String
@@ -472,24 +495,13 @@ struct PickyHubInstalledRowView: View {
                     .accessibilityLabel(Text(L10n.t("hub.plugins.installed.toggle.accessibility", row.title)))
             }
             if !menu.isEmpty {
-                Menu {
+                PickyHubEllipsisMenu(title: L10n.t("hub.plugins.installed.more", row.title)) {
                     ForEach(menu) { entry in
                         Button(role: entry.isDestructive ? .destructive : nil, action: entry.action) {
                             Text(verbatim: entry.title)
                         }
                     }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .pickyFont(size: 13, weight: .semibold)
-                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                        .frame(width: PickyHubTheme.Control.minimumHeight, height: PickyHubTheme.Control.minimumHeight)
-                        .contentShape(Rectangle())
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help(Text(L10n.t("hub.plugins.installed.more", row.title)))
-                .accessibilityLabel(Text(L10n.t("hub.plugins.installed.more", row.title)))
             }
         }
     }

@@ -188,6 +188,72 @@ struct PickyHubMcpServersTests {
         #expect(presentation.changes.first { $0.field == "url" }?.before == nil)
     }
 
+    // MARK: - Server rows
+
+    @Test func rowSummarizesHowTheServerRuns() {
+        let docker = Self.listedServer(config: #"{"command":"docker","args":["run","-i","--rm","ghcr.io/github/github-mcp-server:latest"]}"#)
+        let npx = Self.listedServer(config: #"{"command":"npx","args":["-y","@upstash/context7-mcp@latest"]}"#)
+        let bare = Self.listedServer(config: #"{"command":"my-server"}"#)
+        let remote = Self.listedServer(config: #"{"url":"https://mcp.sentry.dev/mcp"}"#)
+
+        #expect(PickyMcpServerRowPresentation(server: docker, canEdit: true).runSummary == "docker · github-mcp-server")
+        #expect(PickyMcpServerRowPresentation(server: npx, canEdit: true).runSummary == "npx · context7-mcp")
+        #expect(PickyMcpServerRowPresentation(server: bare, canEdit: true).runSummary == "my-server")
+        #expect(PickyMcpServerRowPresentation(server: remote, canEdit: true).runSummary == "mcp.sentry.dev")
+    }
+
+    @Test func rowSummaryStillWorksWhenTheDaemonDoesNotListTheEntrySettings() {
+        let remote = Self.listedServer(transport: "https://mcp.linear.app/mcp")
+        let local = Self.listedServer(transport: "npx -y @upstash/context7-mcp")
+
+        #expect(PickyMcpServerRowPresentation(server: remote, canEdit: false).runSummary == "mcp.linear.app")
+        #expect(PickyMcpServerRowPresentation(server: local, canEdit: false).runSummary == "npx · context7-mcp")
+    }
+
+    @Test func rowNamesTheScopeOnlyWhenItIsNotTheDefault() {
+        #expect(PickyMcpServerRowPresentation(server: Self.listedServer(scope: .all), canEdit: true).scopeLabel == nil)
+        #expect(PickyMcpServerRowPresentation(server: Self.listedServer(scope: .main), canEdit: true).scopeLabel == PickyMcpScope.main.title)
+    }
+
+    @Test func onlyAServerWaitingForSignInHasALoginButton() {
+        func presentation(state: String, oauth: Bool = true) -> PickyMcpServerRowPresentation {
+            PickyMcpServerRowPresentation(server: Self.listedServer(state: state, usesOAuth: oauth), canEdit: true)
+        }
+
+        #expect(presentation(state: "needs-auth").showsSignInButton)
+        #expect(!presentation(state: "needs-auth", oauth: false).showsSignInButton)
+        #expect(!presentation(state: "connected").showsSignInButton)
+        #expect(!presentation(state: "failed").showsSignInButton)
+    }
+
+    @Test func aTurnedOffServerIsDimmedWithoutAStateBadge() {
+        let off = PickyMcpServerRowPresentation(server: Self.listedServer(state: "disabled", enabled: false), canEdit: true)
+        let on = PickyMcpServerRowPresentation(server: Self.listedServer(state: "connected"), canEdit: true)
+
+        #expect(off.isDimmed && !off.showsStateBadge)
+        #expect(!on.isDimmed && on.showsStateBadge)
+    }
+
+    @Test func rowMenuOffersWhatTheServerCanDo() {
+        let signedIn = Self.listedServer(state: "connected", usesOAuth: true)
+        let local = Self.listedServer(state: "connected", usesOAuth: false)
+        let noTools = Self.listedServer(state: "failed", usesOAuth: false, tools: [])
+
+        #expect(PickyMcpServerRowPresentation(server: signedIn, canEdit: true).menuItems == [.viewTools, .scope, .signOut, .edit, .remove])
+        #expect(PickyMcpServerRowPresentation(server: local, canEdit: true).menuItems == [.viewTools, .scope, .edit, .remove])
+        #expect(PickyMcpServerRowPresentation(server: noTools, canEdit: false).menuItems == [.scope, .remove])
+    }
+
+    @Test func proposalCardsAreBadgedByWhatTheyDo() {
+        let add = Self.proposal(name: "sentry", secrets: [], createdAt: Date())
+        let update = Self.proposal(name: "github", secrets: [], createdAt: Date(), previous: #"{"command":"npx"}"#)
+        let failed = Self.proposal(name: "linear", secrets: [], createdAt: Date(), error: "spawn npx ENOENT")
+
+        #expect(PickyMcpServerProposalPresentation(proposal: add).badge == .add)
+        #expect(PickyMcpServerProposalPresentation(proposal: update).badge == .update)
+        #expect(PickyMcpServerProposalPresentation(proposal: failed).badge == .failed)
+    }
+
     @Test func decodesPiConnectionStatesIncludingFutureOnes() {
         #expect(Self.server(name: "a", scope: .all, state: "needs-auth").state == .needsAuth)
         #expect(Self.server(name: "a", scope: .all, state: "rate-limited").state == .failed)
@@ -204,16 +270,35 @@ struct PickyHubMcpServersTests {
         }
     }
 
-    private static func proposal(name: String, secrets: [String], createdAt: Date, config: String = #"{"command":"docker"}"#, previous: String? = nil) -> PickyMcpServerProposal {
+    private static func proposal(name: String, secrets: [String], createdAt: Date, config: String = #"{"command":"docker"}"#, previous: String? = nil, error: String? = nil) -> PickyMcpServerProposal {
         var object: [String: Any] = [
             "id": "proposal-\(name)", "name": name, "kind": previous == nil ? "add" : "update", "configJson": config,
             "secrets": secrets.map { ["path": $0] }, "summary": "Connect \(name)",
             "createdAt": ISO8601DateFormatter().string(from: createdAt.addingTimeInterval(1)),
         ]
         if let previous { object["previousConfigJson"] = previous }
+        if let error { object["error"] = error }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return try! decoder.decode(PickyMcpServerProposal.self, from: JSONSerialization.data(withJSONObject: object))
+    }
+
+    /// A server as agentd lists it, with only the fields a test cares about changed.
+    private static func listedServer(
+        config: String? = nil,
+        transport: String = "https://example.com/mcp",
+        scope: PickyMcpScope = .all,
+        state: String = "connected",
+        enabled: Bool = true,
+        usesOAuth: Bool = false,
+        tools: [String] = ["search"]
+    ) -> PickyMcpServer {
+        var object: [String: Any] = [
+            "name": "server", "pickyScope": scope.rawValue, "enabled": enabled, "exposure": "codemode",
+            "transport": transport, "state": state, "tools": tools, "usesOAuth": usesOAuth,
+        ]
+        if let config { object["configJson"] = config }
+        return try! JSONDecoder().decode(PickyMcpServer.self, from: JSONSerialization.data(withJSONObject: object))
     }
 
     private static func server(name: String, scope: PickyMcpScope, state: String = "connected") -> PickyMcpServer {

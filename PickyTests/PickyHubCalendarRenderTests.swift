@@ -95,8 +95,9 @@ struct PickyHubCalendarRenderTests {
             _ = try rasterize(detail.environment(\.locale, Locale(identifier: "en_US"))
                 .preferredColorScheme(.light).background(PickyHubTheme.Colors.canvas),
                 name: "calendar-instructions", width: 580, height: 620)
-            let schedule = PickyCronCalendarPresentation.schedule(job)
-            #expect(schedule.contains("10:30, 20:30"))
+            // Times read the way the calendar writes them in the app's language (the narrow no-break space before PM folds to a space).
+            let schedule = PickyCronCalendarPresentation.schedule(job).replacingOccurrences(of: "\u{202F}", with: " ")
+            #expect(schedule.contains("10:30 AM, 8:30 PM"))
             #expect(!schedule.contains("*"), "The detail line must not show the raw cron rule: \(schedule)")
         }
     }

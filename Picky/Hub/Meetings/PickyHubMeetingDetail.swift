@@ -3,7 +3,7 @@
 //  Picky
 //
 //  The right side of the meetings page: the selected meeting's title and facts, and three tabs. 정리 holds the notes and the
-//  action list, 전사 the transcript (`PickyHubMeetingTranscript.swift`), 정보 the facts and the deletions. What the buttons do
+//  action list, 받아쓰기 the transcript (`PickyHubMeetingTranscript.swift`), 정보 the facts and the deletions. What the buttons do
 //  is the page's business; this view only draws and reports. Layout and tokens follow the approved mockup
 //  (build/render-gallery/meeting-final-src/MeetingFinalMockup.swift, scenes 09 to 12).
 //

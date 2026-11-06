@@ -2,7 +2,7 @@
 //  PickyHubMeetingTranscript.swift
 //  Picky
 //
-//  The 전사 tab: the meeting's transcript with time, speaker, and text, a find field that marks the words, a tag under a line
+//  The 받아쓰기 tab: the meeting's transcript with time, speaker, and text, a find field that marks the words, a tag under a line
 //  where an action was promised, the picker for another transcript run, and the way to transcribe again with another
 //  transcriber. Layout and tokens follow the approved mockup (build/render-gallery/meeting-final-src/MeetingFinalMockup.swift,
 //  scene 10). A player over the meeting's audio sits above the lines (play, a scrubber with a mark where the find words are

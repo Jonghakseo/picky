@@ -196,7 +196,7 @@ struct PickyHubCalendarItemDetail: View {
             if let response = item.response {
                 metaLabel(response == .accepted ? "checkmark.circle" : "questionmark.circle",
                           L10n.t("hub.calendar.response", PickyCalendarResponseText.short(response)),
-                          color: response.isUndecided ? DS.Colors.cautionText : PickyHubTheme.Colors.textSecondary)
+                          color: response.warrantsCaution ? DS.Colors.cautionText : PickyHubTheme.Colors.textSecondary)
             }
             if let location = item.googleEvent?.location, !location.isEmpty { metaRow("mappin", location) }
             if let link = conferenceURL {

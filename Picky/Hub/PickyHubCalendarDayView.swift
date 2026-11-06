@@ -195,12 +195,7 @@ struct PickyHubCalendarDayView: View {
         .padding(PickyHubTheme.Spacing.field)
     }
 
-    private func detail(_ item: PickyCalendarItem) -> String {
-        var parts: [String] = []
-        if let response = item.response, response != .accepted { parts.append(PickyCalendarResponseText.short(response)) }
-        if let meta = PickyCalendarItems.meta(item) { parts.append(meta) }
-        return parts.joined(separator: " · ")
-    }
+    private func detail(_ item: PickyCalendarItem) -> String { PickyCalendarItems.chipMeta(item) ?? "" }
 
     private func row(title: String, time: String? = nil, detail: String, bar: Color, declined: Bool = false, failed: Bool = false,
                      selected: Bool = false, action: @escaping () -> Void) -> some View {

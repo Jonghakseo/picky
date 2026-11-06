@@ -158,6 +158,40 @@ struct PickyCalendarTimelineTests {
         #expect(PickyCalendarItems.timeText(morning, range: false, allDay: "", calendar: calendar, locale: korean) == "오전 10:30")
     }
 
+    /// 2026-11-05: "not answered" was written on the chip, in the popover, and as a hollow dot, and it pushed the meeting information
+    /// off a two-line chip. A chip's second line now says what the meeting has, then where it is, and an answer only when it is
+    /// "maybe" or a decline and nothing else fits.
+    @MainActor @Test func aChipsSecondLinePrefersMeetingInfoThenThePlaceAndNeverWritesUnanswered() {
+        LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+            func timed(_ title: String, response: String?, location: String? = nil) -> PickyCalendarItem {
+                let guest = response.map { [PickyCalendarEvent.Attendee(name: "me", isSelf: true, response: $0), .init(name: "Minji")] } ?? []
+                let event = PickyCalendarEvent(ref: "google:\(title)", title: title, start: at(1, 10), end: at(1, 11), attendees: guest, location: location)
+                return PickyCalendarItem(kind: .event(event), start: event.start, end: event.end, allDay: false, title: title, googleEvent: event)
+            }
+            #expect(PickyCalendarItems.chipMeta(timed("Sync", response: "needsAction")) == nil)
+            #expect(PickyCalendarItems.chipMeta(timed("Lunch", response: "needsAction", location: "Seongsu")) == "Seongsu")
+            #expect(PickyCalendarItems.chipMeta(timed("Mine", response: nil)) == nil)
+            #expect(PickyCalendarItems.chipMeta(timed("Party", response: "tentative")) == "미정")
+            #expect(PickyCalendarItems.chipMeta(timed("Skipped", response: "declined")) == "불참")
+            #expect(PickyCalendarItems.chipMeta(timed("Party", response: "tentative", location: "Seongsu")) == "Seongsu")
+
+            let briefed = PickyMeetingSummary(
+                id: "m", title: "Design review", source: .planned, status: .planned,
+                event: PickyMeetingCalendarEvent(title: "Design review", start: at(1, 13), end: at(1, 14)), briefingItemId: "b1", createdAt: monday)
+            let withInfo = PickyCalendarItem(kind: .plannedMeeting(briefed), start: at(1, 13), end: at(1, 14), allDay: false, title: "Design review",
+                                             googleEvent: PickyCalendarEvent(ref: "google:m", title: "Design review", start: at(1, 13), end: at(1, 14), location: "Room 4"))
+            #expect(PickyCalendarItems.chipMeta(withInfo) == "브리핑 있어요", "meeting information leads, the place is the fallback")
+        }
+    }
+
+    /// Only "maybe" keeps the caution color on the popover's response line; an unanswered invitation is ordinary.
+    @Test func onlyAMaybeAnswerIsCautionColored() {
+        #expect(PickyCalendarResponse.tentative.warrantsCaution)
+        #expect(!PickyCalendarResponse.needsAction.warrantsCaution)
+        #expect(!PickyCalendarResponse.accepted.warrantsCaution)
+        #expect(!PickyCalendarResponse.declined.warrantsCaution)
+    }
+
     @Test func anUnansweredInvitationHasAHollowMark() {
         #expect(PickyCalendarItems.symbol(event("a", from: 9, to: 10, response: "needsAction")) == "circle")
         #expect(PickyCalendarItems.symbol(event("b", from: 9, to: 10, response: "accepted")) == "circle.fill")

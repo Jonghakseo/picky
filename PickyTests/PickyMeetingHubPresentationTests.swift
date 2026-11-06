@@ -121,6 +121,27 @@ struct PickyMeetingHubPresentationTests {
         #expect(!PickyHubMeetingsPresentation.namingRewritesNotes(meeting("m", status: .transcribing, visibleRunId: "r1"), runID: "r1"))
     }
 
+    // MARK: - Recording banner
+
+    @Test func aRecordingMeetingsBannerCountsItsTimeUpAndOnlyARecordedOrPausedOneOffersItsCard() {
+        let started = at(0, 13, 36)
+        let recording = meeting("r", status: .recording, startedAt: started)
+        let banner = PickyHubMeetingsPresentation.banner(recording, now: started.addingTimeInterval(23 * 60 + 41), calendar: calendar)
+        #expect(banner?.contains("23:41") == true)
+        #expect(PickyHubMeetingsPresentation.banner(recording, now: started.addingTimeInterval(3_761), calendar: calendar)?.contains("1:02:41") == true)
+
+        // A paused meeting's banner has no clock to count: it says it is paused.
+        let paused = PickyHubMeetingsPresentation.banner(meeting("p", status: .paused, startedAt: started), now: started.addingTimeInterval(600), calendar: calendar)
+        #expect(paused == L10n.t("hub.meetings.banner.paused"))
+
+        for status in [PickyMeetingStatus.recording, .paused] {
+            #expect(PickyHubMeetingsPresentation.canOpenMeetingCard(meeting("m", status: status)))
+        }
+        for status in [PickyMeetingStatus.planned, .transcribing, .summarizing, .ready, .failed, .waitingApp] {
+            #expect(!PickyHubMeetingsPresentation.canOpenMeetingCard(meeting("m", status: status)))
+        }
+    }
+
     // MARK: - Sections
 
     @Test func meetingsSitInTheDayTheyStartedAndRecordedAndImportedShareTheLists() {

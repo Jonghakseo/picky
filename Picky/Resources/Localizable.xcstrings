@@ -4971,18 +4971,18 @@
       }
     },
     "hub.meetings.banner.recording": {
-      "comment": "Banner on a meeting that is recording",
+      "comment": "Banner on a meeting that is recording; the placeholder is the time it has been recording, like 23:41 or 1:02:41.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recording now. Picky transcribes and summarizes it when it ends."
+            "value": "Recording · %@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "기록 중이에요. 끝나면 받아쓰고 정리해요."
+            "value": "기록 중이에요 · %@"
           }
         }
       }
@@ -63151,6 +63151,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "이름을 반영해 정리를 다시 쓰는 중이에요"
+          }
+        }
+      }
+    },
+    "hub.meetings.openCard": {
+      "comment": "Meetings page banner button on a meeting being recorded: opens its card in the dock, where the live transcript and ending the recording are.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Meeting Card"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의 카드 열기"
           }
         }
       }

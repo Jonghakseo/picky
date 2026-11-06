@@ -373,12 +373,15 @@ enum PickyHubMeetingsPresentation {
     // MARK: - What a meeting is doing
 
     /// A line that says what the meeting waits for or why it failed, for the detail's banner. nil when it is ready or planned.
-    static func banner(_ meeting: PickyMeetingSummary, calendar: Calendar = .current, locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String? {
+    /// A recording meeting's banner carries how long it has been recording as of `now`.
+    static func banner(_ meeting: PickyMeetingSummary, now: Date = Date(), calendar: Calendar = .current, locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String? {
         if let resumeAt = groqBudgetResumeAt(meeting) {
             return L10n.t("hub.meetings.banner.waitingBudget", timeOfDay(resumeAt, calendar: calendar, locale: locale))
         }
         switch meeting.status {
-        case .recording: return L10n.t("hub.meetings.banner.recording")
+        case .recording:
+            let elapsed = now.timeIntervalSince(meeting.startedAt ?? meeting.createdAt)
+            return L10n.t("hub.meetings.banner.recording", PickyMeetingTimeFormat.elapsed(elapsed) as NSString)
         case .paused: return L10n.t("hub.meetings.banner.paused")
         case .transcribing: return L10n.t("hub.meetings.banner.transcribing")
         case .waitingApp: return L10n.t("hub.meetings.banner.waitingApp")
@@ -392,6 +395,12 @@ enum PickyHubMeetingsPresentation {
             return PickyMeetingFailureCopy.meetingFailure(meeting.failure, step: step).text
         case .planned, .ready: return nil
         }
+    }
+
+    /// The banner of a meeting that is being recorded (or is paused) offers its meeting card in the dock: the live transcript and the
+    /// way to end the recording are there, not on this page.
+    static func canOpenMeetingCard(_ meeting: PickyMeetingSummary) -> Bool {
+        meeting.status == .recording || meeting.status == .paused
     }
 
     /// Work in progress shows a spinner beside its banner; a wait for Groq's next share is not work.

@@ -51,6 +51,8 @@ struct PickyHubMeetingDetailView: View {
         var startRecording: () -> Void = {}
         /// A planned meeting: open its briefing post in the mailbox.
         var openBriefing: () -> Void = {}
+        /// A meeting being recorded: open its card in the dock. Nil where the app cannot (renders, tests): the button is left out.
+        var openMeetingCard: (() -> Void)? = nil
         /// A planned meeting: record it by itself when it starts.
         var setAutoRecord: (Bool) -> Void = { _ in }
         /// Saves what the user tells about the meeting (empty clears it). It applies to the next summary or transcription.
@@ -280,21 +282,37 @@ struct PickyHubMeetingDetailView: View {
         }
     }
 
+    /// What the meeting is doing or why it stopped. A recording one counts its time up, so the banner reads the clock each second.
+    @ViewBuilder private var banner: some View {
+        if summary.status == .recording {
+            TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                meetingBanner(PickyHubMeetingsPresentation.banner(summary, now: now ?? timeline.date))
+            }
+        } else {
+            meetingBanner(PickyHubMeetingsPresentation.banner(summary))
+        }
+    }
+
+    @ViewBuilder private func meetingBanner(_ message: String?) -> some View {
+        if let message {
+            PickyHubMeetingBanner(
+                message: message,
+                isWorking: PickyHubMeetingsPresentation.isWorking(summary),
+                isFailure: summary.status == .failed,
+                retry: PickyHubMeetingsPresentation.retry(for: summary),
+                isRetrying: busy.contains(PickyHubMeetingsBusy.retry),
+                onRetry: actions.retry,
+                onOpenMeetingCard: PickyHubMeetingsPresentation.canOpenMeetingCard(summary) ? actions.openMeetingCard : nil
+            )
+        }
+    }
+
     private var notesScroll: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
                 if isRewritingNotes { PickyHubMeetingRewritingLine() }
                 // The rewrite line says it already; a second "writing the notes" banner beside it would say it twice.
-                if let banner = PickyHubMeetingsPresentation.banner(summary), !(isRewritingNotes && summary.status == .summarizing) {
-                    PickyHubMeetingBanner(
-                        message: banner,
-                        isWorking: PickyHubMeetingsPresentation.isWorking(summary),
-                        isFailure: summary.status == .failed,
-                        retry: PickyHubMeetingsPresentation.retry(for: summary),
-                        isRetrying: busy.contains(PickyHubMeetingsBusy.retry),
-                        onRetry: actions.retry
-                    )
-                }
+                if !(isRewritingNotes && summary.status == .summarizing) { banner }
                 if summary.interrupted {
                     PickyHubInlineStatus(tone: .warning, message: L10n.t("hub.meetings.interrupted"))
                 }
@@ -769,6 +787,8 @@ private struct PickyHubMeetingBanner: View {
     let retry: PickyHubMeetingsPresentation.Retry?
     let isRetrying: Bool
     let onRetry: (PickyHubMeetingsPresentation.Retry) -> Void
+    /// A meeting being recorded: opens its card in the dock. Nil leaves the button out.
+    var onOpenMeetingCard: (() -> Void)? = nil
 
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
@@ -791,6 +811,10 @@ private struct PickyHubMeetingBanner: View {
                     isBusy: isRetrying
                 ) { onRetry(retry) }
                 .fixedSize()
+            }
+            if let onOpenMeetingCard {
+                PickyHubButton(title: "hub.meetings.openCard", role: .secondary, systemImage: "arrow.up.right.square", action: onOpenMeetingCard)
+                    .fixedSize()
             }
         }
         .foregroundColor(isFailure ? PickyHubTheme.Colors.warning : PickyHubTheme.Colors.action)

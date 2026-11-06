@@ -542,6 +542,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             onboardingCoordinator: Self.isRunningUnitTests ? nil : onboardingCoordinator,
             onOpenVoicePractice: { [weak self] in self?.onboardingCoordinator.openVoicePractice() },
             onPrepareFirstPickle: { [weak self] in self?.onboardingCoordinator.prepareFirstPickle() },
+            onOpenMeetingCard: { [weak self] meetingID in self?.meetingHUDController?.openCard(meetingID) },
             inbox: inboxStore,
             meetings: meetingStore,
             github: githubStore,

@@ -27,8 +27,9 @@ struct PickyHubMeetingDetailView: View {
     struct Actions {
         var retry: (PickyHubMeetingsPresentation.Retry) -> Void
         var setActionDone: (Int, Bool) -> Void
-        /// Hands actions to Pickles in the chosen folder; nil is the Host's default folder.
-        var handOff: ([Int], String?) -> Void
+        /// Opens the hand-off confirmation. A number is the action a "다시 맡기기" asked for: the sheet then starts with only that one
+        /// checked; nil starts it with every action that can be handed off.
+        var beginHandOff: (Int?) -> Void
         var openPickle: (String) -> Void
         var canOpenPickle: (String) -> Bool
         /// The transcript of a run, or of the one the meeting shows when nil.
@@ -397,15 +398,25 @@ struct PickyHubMeetingDetailView: View {
         }
     }
 
+    /// 할 일 N개 with the one hand-off button on the same line, then the list. The button sits on the header line, so it is in view at the
+    /// default window height before the list scrolls; the meeting card puts it in the same place. It shows only when something can be
+    /// handed off.
     private func actionList(_ list: [PickyMeetingAction]) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            sectionLabel(L10n.t("hub.meetings.actions.title", list.count))
+        let rows = list.map { PickyMeetingPresentationBuilder.actionRow($0, pickleTitle: { _ in nil }) }
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .center) {
+                sectionLabel(L10n.t("hub.meetings.actions.title", list.count))
+                Spacer(minLength: 8)
+                if PickyMeetingHandoffSelectionPolicy.offersHandoff(rows) {
+                    PickyHubButton(title: "hub.meetings.actions.handOff", role: .primary, systemImage: "arrow.turn.up.right") { actions.beginHandOff(nil) }
+                }
+            }
             PickyHubMeetingActionList(
                 actions: list,
                 isCompact: isCompact,
                 canOpenPickle: actions.canOpenPickle,
                 onToggleDone: actions.setActionDone,
-                onHandOff: { actions.handOff([$0], $1) },
+                onRetry: { actions.beginHandOff($0) },
                 onOpenPickle: actions.openPickle
             )
         }
@@ -880,263 +891,48 @@ struct PickyHubMeetingPlannedPanel: View {
     }
 }
 
-/// A meeting's actions as one list of rows, the same on the meetings page and in the mailbox post of that meeting.
+/// A meeting's actions as one list of rows: the card's rows (`PickyMeetingActionRowView`) in the Hub's typography.
 struct PickyHubMeetingActionList: View {
     let actions: [PickyMeetingAction]
-    /// Narrow panes put each row's chip under its title.
+    /// Narrow panes put each row's status under its title.
     let isCompact: Bool
     let canOpenPickle: (String) -> Bool
     let onToggleDone: (Int, Bool) -> Void
-    /// The action's number and the folder its Pickle starts in (nil: the Host's default).
-    let onHandOff: (Int, String?) -> Void
+    /// "다시 맡기기" on the action with this number.
+    let onRetry: (Int) -> Void
     let onOpenPickle: (String) -> Void
 
     var body: some View {
-        VStack(spacing: 0) {
-            ForEach(actions) { action in
-                PickyHubMeetingActionRow(
-                    action: action,
-                    isStacked: isCompact,
-                    canOpenPickle: action.pickleSessionId.map(canOpenPickle) ?? false,
-                    onToggleDone: { onToggleDone(action.number, $0) },
-                    onHandOff: { onHandOff(action.number, $0) },
-                    onOpenPickle: { if let id = action.pickleSessionId { onOpenPickle(id) } }
-                )
-                if action.id != actions.last?.id {
-                    Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1)
-                }
-            }
-        }
+        PickyMeetingActionListView(
+            rows: actions.map { PickyMeetingPresentationBuilder.actionRow($0, pickleTitle: { _ in nil }) },
+            style: .hub,
+            isStacked: isCompact,
+            canOpenPickle: { row in sessionID(of: row).map(canOpenPickle) ?? false },
+            onSetDone: onToggleDone,
+            onOpenPickle: { number in
+                if let id = actions.first(where: { $0.number == number })?.pickleSessionId { onOpenPickle(id) }
+            },
+            onRetry: onRetry
+        )
         .padding(.horizontal, 12)
         .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(PickyHubTheme.Colors.surface))
     }
-}
 
-struct PickyHubMeetingActionRow: View {
-    let action: PickyMeetingAction
-    /// Narrow panes put the chip under the quote instead of beside the title.
-    let isStacked: Bool
-    let canOpenPickle: Bool
-    let onToggleDone: (Bool) -> Void
-    let onHandOff: (String?) -> Void
-    let onOpenPickle: () -> Void
-
-    @Environment(\.pickyHubMeetingHandOffFolders) private var folders
-    @State private var isFolderPickerPresented = false
-    /// The macOS folder panel this row opened, so it closes when the row goes away.
-    @State private var isFolderPanelOpen = false
-
-    private var chip: PickyHubMeetingsPresentation.ActionChip { PickyHubMeetingsPresentation.chip(for: action) }
-    private var isFinished: Bool { action.status == .done }
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            leading.padding(.top, 1)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: "\(action.number). \(action.title)")
-                    .pickyFont(size: PickyHubTheme.Typography.body, weight: .medium)
-                    .foregroundColor(isFinished ? PickyHubTheme.Colors.textSecondary : PickyHubTheme.Colors.textPrimary)
-                    .strikethrough(isFinished, color: PickyHubTheme.Colors.textTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .pickyHubSelectableText()
-                if action.evidenceMs != nil || action.quote != nil { evidence }
-                if let reason = action.reason, action.status == .open {
-                    Text(verbatim: PickyMeetingFailureCopy.actionReason(reason).text)
-                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
-                        .foregroundColor(PickyHubTheme.Colors.warning)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if isStacked { trailing.padding(.top, 3) }
-            }
-            Spacer(minLength: 6)
-            if !isStacked { trailing }
-        }
-        .padding(.vertical, 9)
-    }
-
-    private var evidence: some View {
-        HStack(spacing: 4) {
-            if let evidenceMs = action.evidenceMs {
-                Text(verbatim: PickyHubMeetingsPresentation.clock(milliseconds: evidenceMs))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .fixedSize()
-                    .foregroundColor(PickyHubTheme.Colors.action)
-            }
-            if let quote = action.quote {
-                Text(verbatim: "“\(quote)”").lineLimit(1).truncationMode(.tail)
-            }
-        }
-        .pickyFont(size: PickyHubTheme.Typography.caption)
-        .foregroundColor(PickyHubTheme.Colors.textTertiary)
-    }
-
-    @ViewBuilder private var leading: some View {
-        switch action.status {
-        case .open:
-            if action.reason != nil {
-                Image(systemName: "exclamationmark.circle")
-                    .font(.system(size: 15))
-                    .foregroundColor(PickyHubTheme.Colors.warning)
-                    .accessibilityHidden(true)
-            } else {
-                doneToggle(isDone: false)
-            }
-        case .done: doneToggle(isDone: true)
-        case .running: PickyHubMeetingProgressRing()
-        case .handing: PickyHubMeetingProgressRing().opacity(0.6)
-        }
-    }
-
-    private func doneToggle(isDone: Bool) -> some View {
-        Button { onToggleDone(!isDone) } label: {
-            Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: 15, weight: .medium))
-                .foregroundColor(isDone ? PickyHubTheme.Colors.success : PickyHubTheme.Colors.textTertiary)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(l10n: isDone ? "hub.meetings.action.markOpen" : "hub.meetings.action.markDone"))
-    }
-
-    @ViewBuilder private var trailing: some View {
-        switch chip {
-        case .handOff(let again):
-            Group {
-                if again {
-                    chipButton("hub.meetings.action.handOffAgain", symbol: "arrow.clockwise", tone: .accent, isEnabled: true, action: beginHandOff)
-                } else if action.kind == .draft {
-                    chipButton("hub.meetings.action.handOffDraft", symbol: "envelope", tone: .neutral, isEnabled: true, action: beginHandOff)
-                } else {
-                    chipButton("hub.meetings.action.handOff", symbol: "arrow.turn.up.right", tone: .accent, isEnabled: true, action: beginHandOff)
-                }
-            }
-            .modifier(HandOffFolderPicker(
-                folders: folders, isPresented: $isFolderPickerPresented, isFolderPanelOpen: $isFolderPanelOpen, onChoose: onHandOff))
-        case .mine: chipLabel("hub.meetings.action.mine", symbol: nil, tone: .quiet)
-        case .handing: chipLabel("hub.meetings.action.handing", symbol: nil, tone: .quiet)
-        case .running:
-            chipButton("hub.meetings.action.running", symbol: "arrow.up.right", tone: .accent, isEnabled: canOpenPickle, action: onOpenPickle)
-        case .done(let sessionID):
-            if sessionID != nil {
-                chipButton("hub.meetings.action.donePickle", symbol: "arrow.up.right", tone: .success, isEnabled: canOpenPickle, action: onOpenPickle)
-            } else {
-                chipLabel("hub.meetings.action.done", symbol: nil, tone: .success)
-            }
-        }
-    }
-
-    /// The chip asks for the folder the way the dock's New menu does: pinned, frequent, and recent folders in a popover.
-    private func beginHandOff() {
-        guard folders != nil else { return onHandOff(nil) }
-        isFolderPickerPresented = true
-    }
-
-    private enum ChipTone { case neutral, accent, success, quiet }
-
-    private func chipButton(_ key: PickyL10nKey, symbol: String?, tone: ChipTone, isEnabled: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) { chipLabel(key, symbol: symbol, tone: tone) }
-            .buttonStyle(PickyHubPressStyle())
-            .disabled(!isEnabled)
-    }
-
-    private func chipLabel(_ key: PickyL10nKey, symbol: String?, tone: ChipTone) -> some View {
-        let color: Color = switch tone {
-        case .neutral: PickyHubTheme.Colors.textSecondary
-        case .accent: PickyHubTheme.Colors.action
-        case .success: PickyHubTheme.Colors.success
-        case .quiet: PickyHubTheme.Colors.textTertiary
-        }
-        let background: Color = switch tone {
-        case .neutral: PickyHubTheme.Colors.navHighlight
-        case .accent: PickyHubTheme.Colors.action.opacity(0.12)
-        case .success: PickyHubTheme.Colors.success.opacity(0.12)
-        case .quiet: .clear
-        }
-        return HStack(spacing: 4) {
-            if let symbol { Image(systemName: symbol).font(.system(size: 10, weight: .semibold)).accessibilityHidden(true) }
-            Text(l10n: key).lineLimit(1)
-        }
-        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .semibold)
-        .foregroundColor(color)
-        .padding(.horizontal, 8)
-        .frame(height: 26)
-        .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(background))
-        .fixedSize()
-        .contentShape(Rectangle())
+    private func sessionID(of row: PickyMeetingActionRow) -> String? {
+        actions.first(where: { $0.number == row.number })?.pickleSessionId
     }
 }
 
-private struct PickyHubMeetingProgressRing: View {
-    var body: some View {
-        ZStack {
-            Circle().stroke(PickyHubTheme.Colors.action.opacity(0.25), lineWidth: 2)
-            Circle().trim(from: 0, to: 0.62)
-                .stroke(PickyHubTheme.Colors.action, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-        }
-        .frame(width: 14, height: 14)
-        .padding(1)
-        .accessibilityHidden(true)
-    }
-}
-
-/// The dock's folder popover on a hand-off chip. Choosing a folder, in the list or in the macOS panel, hands the action off there.
-private struct HandOffFolderPicker: ViewModifier {
-    let folders: PickyHubMeetingHandOffFolders?
-    @Binding var isPresented: Bool
-    @Binding var isFolderPanelOpen: Bool
-    let onChoose: (String?) -> Void
-
-    func body(content: Content) -> some View {
-        if let folders {
-            content
-                .recentPickleFolderPicker(
-                    isPresented: $isPresented,
-                    arrowEdge: .bottom,
-                    // Read and checked on disk only while the popover is open.
-                    pinnedPickleCwds: isPresented
-                        ? PickyRecentPickleFolderPolicy.visiblePinnedCwds(folders.pinned(), exists: Self.isExistingDirectory) : [],
-                    recentPickleCwds: isPresented ? visibleRecent(folders) : [],
-                    frequentPickleCwds: isPresented
-                        ? PickyRecentPickleFolderPolicy.visibleFrequentCwds(folders.frequent(), pinned: folders.pinned(), exists: Self.isExistingDirectory)
-                        : [],
-                    onCreatePickleInRecentFolder: { onChoose($0) },
-                    onChooseFolder: chooseFolder,
-                    onRemoveRecentPickleFolder: folders.removeRecent,
-                    onForgetFrequentPickleFolder: folders.forgetFrequent,
-                    onPinPickleFolder: folders.pin,
-                    onUnpinPickleFolder: folders.unpin,
-                    onReorderPinnedPickleFolders: folders.reorderPinned,
-                    purpose: .handOffMeetingAction
-                )
-                .onDisappear {
-                    if isFolderPanelOpen { PickyHUDWorkingFolderPickerCoordinator.shared.cancelSelection() }
-                }
-        } else {
-            content
-        }
-    }
-
-    private func visibleRecent(_ folders: PickyHubMeetingHandOffFolders) -> [String] {
-        let pinned = folders.pinned()
-        let frequent = PickyRecentPickleFolderPolicy.visibleFrequentCwds(folders.frequent(), pinned: pinned, exists: Self.isExistingDirectory)
-        return PickyRecentPickleFolderPolicy.visibleRecentCwds(folders.recent(), pinned: pinned, frequent: frequent, exists: Self.isExistingDirectory)
-    }
-
-    private func chooseFolder() {
-        NSApp.activate(ignoringOtherApps: true)
-        isFolderPanelOpen = PickyHUDWorkingFolderPickerCoordinator.shared.beginSelection(
-            copy: .newPickle,
-            onSelection: { url in
-                isFolderPanelOpen = false
-                onChoose(url.path)
-            },
-            onCancel: { isFolderPanelOpen = false }
-        )
-    }
-
-    private static func isExistingDirectory(_ path: String) -> Bool {
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
-    }
+extension PickyMeetingActionRowStyle {
+    /// The Hub's typography and colors for an action row.
+    static let hub = PickyMeetingActionRowStyle(
+        titleSize: PickyHubTheme.Typography.body, captionSize: PickyHubTheme.Typography.caption, tagWeight: .medium,
+        glyphSize: 15, ringSize: 14,
+        columnSpacing: 10, verticalPadding: 9,
+        chipHeight: 26, chipInset: 8, chipCornerRadius: PickyHubTheme.Radius.control,
+        chipSymbolTrailing: true, feedback: .hubPress, isTitleSelectable: true,
+        textPrimary: PickyHubTheme.Colors.textPrimary, textSecondary: PickyHubTheme.Colors.textSecondary, textTertiary: PickyHubTheme.Colors.textTertiary,
+        openCircle: PickyHubTheme.Colors.textTertiary, evidenceTime: PickyHubTheme.Colors.action,
+        accent: PickyHubTheme.Colors.action, success: PickyHubTheme.Colors.success, warning: PickyHubTheme.Colors.warning,
+        hairline: PickyHubTheme.Colors.borderSoft)
 }

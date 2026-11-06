@@ -345,21 +345,26 @@ enum PickyMeetingPresentationBuilder {
 
     // MARK: - Hand-off
 
-    /// Splits the chosen open actions into drafts (the Pickle leaves an unsent Gmail draft) and Pickle work.
-    /// Actions that are the user's own, or no longer open, are not handed off.
+    /// The confirmation's content: every action that can be handed off (`PickyMeetingHandoffSelectionPolicy`), checked by default, or
+    /// only `only` after "다시 맡기기". The folder starts as the first pinned or recent one that still exists, so a hand-off does not
+    /// start by naming a folder that is gone; with none the Host picks its default.
     static func handoff(
         actions: [PickyMeetingAction],
-        numbers: [Int],
+        only number: Int? = nil,
         pinnedFolders: [String],
-        recentFolders: [String]
+        recentFolders: [String],
+        folderExists: (String) -> Bool = { path in
+            var isDirectory: ObjCBool = false
+            return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
+        }
     ) -> PickyMeetingHandoffPresentation {
-        let chosen = actions.filter { numbers.contains($0.number) && $0.status == .open && $0.kind != .mine }
-        let drafts = chosen.filter { $0.kind == .draft }.map { PickyMeetingHandoffItem(number: $0.number, title: $0.title) }
-        let pickles = chosen.filter { $0.kind == .pickle }.map { PickyMeetingHandoffItem(number: $0.number, title: $0.title) }
+        let rows = actions.map { actionRow($0, pickleTitle: { _ in nil }) }
+        let items = rows.filter { PickyMeetingHandoffSelectionPolicy.isHandable($0) }
+            .map { PickyMeetingHandoffItem(number: $0.number, title: $0.title, isDraft: $0.kind == .draft) }
         return PickyMeetingHandoffPresentation(
-            drafts: drafts, pickles: pickles,
-            pinnedFolders: pinnedFolders, recentFolders: recentFolders,
-            initialFolder: pinnedFolders.first ?? recentFolders.first
+            items: items,
+            initiallyChecked: number.map { PickyMeetingHandoffSelectionPolicy.checked(only: $0, in: rows) } ?? PickyMeetingHandoffSelectionPolicy.defaultChecked(rows),
+            initialFolder: (pinnedFolders + recentFolders).first(where: folderExists)
         )
     }
 }

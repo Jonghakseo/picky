@@ -42,8 +42,8 @@ final class PickyMeetingHUDController {
     struct Environment {
         /// The title of the Pickle with this session id, for an action's "피클 · ..." chip.
         var pickleTitle: (String) -> String?
-        var pinnedFolders: () -> [String]
-        var recentFolders: () -> [String]
+        /// The dock's pinned, frequent, and recent Pickle folders, for the hand-off sheet's folder list.
+        var handOffFolders: () -> PickyHubMeetingHandOffFolders? = { nil }
         var focusPickle: (String) -> Void
         /// Opens the Hub's meeting page with the meeting selected.
         var openMeetingPage: (String) -> Void
@@ -382,15 +382,19 @@ final class PickyMeetingHUDController {
         }
         callbacks.onSubmitMemo = { [weak self] text in self?.addMemo(text) }
         callbacks.onAsk = { [weak self] question in self?.ask(question) }
-        callbacks.onProcessSelected = { [weak self] numbers in
+        callbacks.onHandOff = { [weak self] in
             guard let id = self?.openCardMeetingID else { return }
-            self?.beginHandoff(meetingID: id, numbers: numbers)
+            self?.beginHandoff(meetingID: id, only: nil)
         }
-        callbacks.onOpenPickle = { [weak self] number in self?.openPickle(actionNumber: number) }
         callbacks.onRetryAction = { [weak self] number in
             guard let id = self?.openCardMeetingID else { return }
-            self?.run { _ = try await $0.handOff(id, numbers: [number], mode: .each) }
+            self?.beginHandoff(meetingID: id, only: number)
         }
+        callbacks.onSetActionDone = { [weak self] number, done in
+            guard let id = self?.openCardMeetingID else { return }
+            self?.run { _ = try await $0.setActionDone(id, number: number, done: done) }
+        }
+        callbacks.onOpenPickle = { [weak self] number in self?.openPickle(actionNumber: number) }
         return callbacks
     }
 
@@ -485,20 +489,22 @@ final class PickyMeetingHUDController {
 
     // MARK: - Hand-off
 
-    /// Opens the confirmation for the card's "선택한 N개 피클에 맡기기". The Hub hands one action at a time and picks the folder
-    /// in a popover instead (`PickyHubMeetingActionRow`).
-    func beginHandoff(meetingID: String, numbers: [Int]) {
+    /// Opens the confirmation for the card's "피클에 맡기기…", beside the card. `only` is the action a "다시 맡기기" asked for: the
+    /// sheet then starts with just that one checked.
+    func beginHandoff(meetingID: String, only number: Int?) {
         Task { @MainActor [self] in
             do {
                 let detail: PickyMeetingDetail
                 if let held = store.details[meetingID] { detail = held } else { detail = try await store.get(meetingID) }
+                let folders = environment.handOffFolders()
                 let presentation = PickyMeetingPresentationBuilder.handoff(
-                    actions: detail.actions, numbers: numbers,
-                    pinnedFolders: environment.pinnedFolders(), recentFolders: environment.recentFolders()
+                    actions: detail.actions, only: number,
+                    pinnedFolders: folders?.pinned() ?? [], recentFolders: folders?.recent() ?? []
                 )
-                guard presentation.totalCount > 0 else { return }
-                handoffWindow.present(presentation) { [weak self] choice in
-                    self?.confirmHandoff(meetingID: meetingID, presentation: presentation, choice: choice)
+                guard !presentation.items.isEmpty else { return }
+                let anchor = cardPanel.screenAnchor.map { PickyMeetingHandoffWindowController.CardAnchor(card: $0.card, visibleFrame: $0.visibleFrame) }
+                handoffWindow.present(presentation, folders: folders, anchor: anchor) { [weak self] choice in
+                    self?.confirmHandoff(meetingID: meetingID, choice: choice)
                 }
             } catch {
                 environment.reportProblem(Self.describe(error))
@@ -506,13 +512,12 @@ final class PickyMeetingHUDController {
         }
     }
 
-    /// One Pickle takes every selected item, drafts included: the card's button promises one hand-off, and a Pickle given
-    /// related work keeps one thread. The Hub still hands one action at a time.
-    private func confirmHandoff(meetingID: String, presentation: PickyMeetingHandoffPresentation, choice: PickyMeetingHandoffChoice) {
-        let numbers = (presentation.drafts + presentation.pickles).map(\.number).sorted()
-        guard !numbers.isEmpty else { return }
+    /// One Pickle takes every checked action, drafts included: the sheet's button promises one hand-off, and a Pickle given related
+    /// work keeps one thread. The command gets exactly the numbers the user left checked.
+    private func confirmHandoff(meetingID: String, choice: PickyMeetingHandoffChoice) {
+        guard !choice.numbers.isEmpty else { return }
         Task { @MainActor [store, environment] in
-            do { _ = try await store.handOff(meetingID, numbers: numbers, mode: .group, cwd: choice.folder) } catch { environment.reportProblem(Self.describe(error)) }
+            do { _ = try await store.handOff(meetingID, numbers: choice.numbers, mode: .group, cwd: choice.folder) } catch { environment.reportProblem(Self.describe(error)) }
         }
     }
 }

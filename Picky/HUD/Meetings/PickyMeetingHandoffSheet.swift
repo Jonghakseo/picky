@@ -2,10 +2,11 @@
 //  PickyMeetingHandoffSheet.swift
 //  Picky
 //
-//  The confirmation "선택한 N개 피클에 맡기기" opens over the card. Every selected item goes to
-//  one Pickle, drafts included (it writes the Gmail draft and leaves it unsent). The sheet lists
-//  the items, asks in which folder to run, and says what context travels along. It draws
-//  `PickyMeetingHandoffPresentation` and reports the choice through `onConfirm`.
+//  The confirmation "피클에 맡기기…" opens, on the meeting card and in the Hub. It lists the actions that can be handed off as
+//  checkboxes, asks in which folder the Pickle works, and says what context travels along. Everything checked goes to one Pickle,
+//  drafts included (it writes the Gmail draft and leaves it unsent). The sheet draws `PickyMeetingHandoffPresentation` and
+//  reports the numbers and the folder through `onConfirm`; the card hosts it in a small window beside itself
+//  (`PickyMeetingHandoffWindowController`), the Hub in its modal host (`PickyHubModalHost`).
 //
 
 import SwiftUI
@@ -13,44 +14,51 @@ import SwiftUI
 struct PickyMeetingHandoffItem: Identifiable, Equatable {
     let number: Int
     let title: String
+    /// The Pickle ends in an unsent Gmail draft.
+    let isDraft: Bool
 
     var id: Int { number }
 }
 
 struct PickyMeetingHandoffPresentation: Equatable {
-    /// Actions that end in an unsent Gmail draft.
-    var drafts: [PickyMeetingHandoffItem]
-    /// Work for Pickles.
-    var pickles: [PickyMeetingHandoffItem]
-    var pinnedFolders: [String]
-    var recentFolders: [String]
-    /// The folder the Pickles run in; nil lets the Host use its default.
+    /// Every action that can be handed off, in the list's order.
+    var items: [PickyMeetingHandoffItem]
+    /// The numbers that start checked.
+    var initiallyChecked: Set<Int>
+    /// The folder the Pickle works in; nil lets the Host use its default.
     var initialFolder: String?
-
-    var totalCount: Int { drafts.count + pickles.count }
 }
 
 struct PickyMeetingHandoffChoice: Equatable {
+    /// The checked actions, ascending.
+    var numbers: [Int]
     var folder: String?
 }
 
 enum PickyMeetingHandoffPolicy {
-    /// The primary button: what it will do. One Pickle takes everything, so drafts alone read as drafts and any
-    /// Pickle work reads as one Pickle. Nothing to hand off disables it.
-    static func confirmTitle(_ presentation: PickyMeetingHandoffPresentation) -> PickyMeetingCopy {
-        if !presentation.pickles.isEmpty { return PickyMeetingCopy("meeting.handoff.confirm.pickles", .count(1)) }
-        if !presentation.drafts.isEmpty { return PickyMeetingCopy("meeting.handoff.confirm.drafts", .count(presentation.drafts.count)) }
-        return PickyMeetingCopy("meeting.handoff.confirm.none")
+    /// Only what the sheet lists can be checked, so a number that is not there any more counts for nothing.
+    static func checkedNumbers(_ presentation: PickyMeetingHandoffPresentation, checked: Set<Int>) -> [Int] {
+        presentation.items.map(\.number).filter(checked.contains).sorted()
     }
 
-    static func canConfirm(_ presentation: PickyMeetingHandoffPresentation) -> Bool {
-        presentation.totalCount > 0
+    /// The primary button: "피클 하나에 3개 맡기기", or the reason it is off.
+    static func confirmTitle(checkedCount: Int) -> PickyMeetingCopy {
+        checkedCount > 0 ? PickyMeetingCopy("meeting.handoff.confirm.pickles", .count(checkedCount)) : PickyMeetingCopy("meeting.handoff.confirm.none")
     }
 
-    /// Pinned folders first, then recent ones the pinned list does not repeat.
-    static func folderChoices(_ presentation: PickyMeetingHandoffPresentation) -> [String] {
-        var seen = Set<String>()
-        return (presentation.pinnedFolders + presentation.recentFolders).filter { seen.insert($0).inserted }
+    static func canConfirm(checkedCount: Int) -> Bool {
+        checkedCount > 0
+    }
+
+    /// The line about Gmail shows only while a draft is among the checked.
+    static func showsDraftNote(_ presentation: PickyMeetingHandoffPresentation, checked: Set<Int>) -> Bool {
+        presentation.items.contains { $0.isDraft && checked.contains($0.number) }
+    }
+
+    /// What the sheet reports; nil while nothing is checked.
+    static func choice(_ presentation: PickyMeetingHandoffPresentation, checked: Set<Int>, folder: String?) -> PickyMeetingHandoffChoice? {
+        let numbers = checkedNumbers(presentation, checked: checked)
+        return numbers.isEmpty ? nil : PickyMeetingHandoffChoice(numbers: numbers, folder: folder)
     }
 
     /// "~/work/billing" for a path under the home folder.
@@ -63,189 +71,247 @@ enum PickyMeetingHandoffPolicy {
     }
 }
 
+/// Where the card's window puts the sheet: next to the card, on the screen the card is on, instead of the middle of it.
+enum PickyMeetingHandoffPlacement {
+    static let gap: CGFloat = 12
+    static let screenMargin: CGFloat = 12
+
+    /// `card` is the card's visible rect (without the panel's transparent inset) and `visibleFrame` the screen's, both in AppKit
+    /// screen coordinates. The sheet goes on the side of the card that faces the middle of the screen, so it never covers the dock;
+    /// when that side has no room it takes the other one, and when neither has it stays inside the screen over the card. Its top
+    /// lines up with the card's.
+    static func frame(sheetSize: CGSize, card: CGRect, visibleFrame: CGRect) -> CGRect {
+        let towardLeft = card.midX >= visibleFrame.midX
+        let left = card.minX - gap - sheetSize.width
+        let right = card.maxX + gap
+        let fits: (CGFloat) -> Bool = { $0 >= visibleFrame.minX + screenMargin && $0 + sheetSize.width <= visibleFrame.maxX - screenMargin }
+        let preferred = towardLeft ? left : right
+        let other = towardLeft ? right : left
+        var x = fits(preferred) ? preferred : (fits(other) ? other : preferred)
+        x = max(visibleFrame.minX + screenMargin, min(x, visibleFrame.maxX - screenMargin - sheetSize.width))
+        let top = card.maxY
+        let y = max(visibleFrame.minY + screenMargin, min(top - sheetSize.height, visibleFrame.maxY - screenMargin - sheetSize.height))
+        return CGRect(origin: CGPoint(x: x, y: y), size: sheetSize)
+    }
+}
+
 struct PickyMeetingHandoffSheet: View {
+    /// How the sheet is hosted.
+    enum HostingStyle {
+        /// In a window of its own: the sheet draws its own surface and border.
+        case panel
+        /// Inside the Hub's modal, which already draws the surface, the border, and the width.
+        case hubModal
+    }
+
     let presentation: PickyMeetingHandoffPresentation
+    var hosting: HostingStyle = .panel
+    /// The dock's folder lists, for the folder popover. Nil in renders and tests: the field then shows its folder and opens nothing.
+    var folders: PickyHubMeetingHandOffFolders?
     let onConfirm: (PickyMeetingHandoffChoice) -> Void
     let onCancel: () -> Void
-    /// Opens a folder chooser and returns the chosen path, nil when cancelled.
-    let onChooseFolder: () -> String?
 
+    @State private var checked: Set<Int>
     @State private var folder: String?
     @State private var isChoosingFolder = false
+    /// The macOS folder panel this sheet opened, so it closes when the sheet goes away.
+    @State private var isFolderPanelOpen = false
 
     init(
         presentation: PickyMeetingHandoffPresentation,
+        hosting: HostingStyle = .panel,
+        folders: PickyHubMeetingHandOffFolders? = nil,
         onConfirm: @escaping (PickyMeetingHandoffChoice) -> Void,
-        onCancel: @escaping () -> Void,
-        onChooseFolder: @escaping () -> String? = { nil }
+        onCancel: @escaping () -> Void
     ) {
         self.presentation = presentation
+        self.hosting = hosting
+        self.folders = folders
         self.onConfirm = onConfirm
         self.onCancel = onCancel
-        self.onChooseFolder = onChooseFolder
+        _checked = State(initialValue: presentation.initiallyChecked)
         _folder = State(initialValue: presentation.initialFolder)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Spacing.space3) {
-            Text(verbatim: L10n.t("meeting.handoff.title", Int64(presentation.totalCount)))
+        let count = PickyMeetingHandoffPolicy.checkedNumbers(presentation, checked: checked).count
+        let content = VStack(alignment: .leading, spacing: DS.Spacing.space3) {
+            Text(verbatim: L10n.t("meeting.handoff.title"))
                 .pickyFont(size: 14, weight: .semibold)
                 .foregroundStyle(DS.Colors.textPrimary)
                 .accessibilityAddTraits(.isHeader)
-            if !presentation.drafts.isEmpty { draftsSection }
-            if !presentation.drafts.isEmpty && !presentation.pickles.isEmpty { divider }
-            if !presentation.pickles.isEmpty { picklesSection }
-            if PickyMeetingHandoffPolicy.canConfirm(presentation) { folderRow }
-            Text(verbatim: L10n.t("meeting.handoff.context"))
-                .pickyFont(size: 11)
-                .foregroundStyle(DS.Colors.textTertiary)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: DS.Spacing.space2) {
+                ForEach(presentation.items) { item in itemRow(item) }
+            }
+            folderRow
+            VStack(alignment: .leading, spacing: 4) { // design-token-exception: two note lines read as one block
+                Text(verbatim: L10n.t("meeting.handoff.context"))
+                if PickyMeetingHandoffPolicy.showsDraftNote(presentation, checked: checked) {
+                    Text(verbatim: L10n.t("meeting.handoff.draftNote"))
+                }
+            }
+            .pickyFont(size: 11)
+            .foregroundStyle(DS.Colors.textTertiary)
+            .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: DS.Spacing.space2) {
                 Spacer()
                 PickyMeetingCardButton(title: L10n.t("common.cancel"), symbol: nil, role: .secondary, action: onCancel)
                 PickyMeetingCardButton(
-                    title: PickyMeetingHandoffPolicy.confirmTitle(presentation).text,
-                    symbol: nil, role: .primary, isEnabled: PickyMeetingHandoffPolicy.canConfirm(presentation)
-                ) { onConfirm(PickyMeetingHandoffChoice(folder: folder)) }
-            }
-        }
-        .padding(DS.Spacing.space4)
-        .frame(width: 360)
-        .background(RoundedRectangle(cornerRadius: DS.CornerRadius.surface, style: .continuous).fill(DS.Colors.surface2))
-        .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.surface, style: .continuous).stroke(DS.Colors.borderStrong, lineWidth: 1))
-        .accessibilityElement(children: .contain)
-    }
-
-    private var divider: some View {
-        Rectangle().fill(DS.Colors.borderSubtle).frame(height: 1)
-    }
-
-    private func caption(_ text: String) -> some View {
-        Text(verbatim: text)
-            .pickyFont(size: 11, weight: .semibold)
-            .foregroundStyle(DS.Colors.textTertiary)
-            .accessibilityAddTraits(.isHeader)
-    }
-
-    // MARK: Drafts
-
-    private var draftsSection: some View {
-        VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-            ForEach(presentation.drafts) { item in
-                HStack(alignment: .top, spacing: DS.Spacing.space2 + 2) {
-                    Image(systemName: "envelope")
-                        .font(.system(size: 12, weight: .semibold)) // design-token-exception: glyph beside a 12.5pt title.
-                        .foregroundStyle(DS.Colors.accentText)
-                        .padding(.top, 1) // design-token-exception: lines the glyph up with the title's first line
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: "\(item.number). \(item.title)")
-                            .pickyFont(size: 12.5, weight: .medium)
-                            .foregroundStyle(DS.Colors.textPrimary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text(verbatim: L10n.t("meeting.handoff.draft.detail"))
-                            .pickyFont(size: 11)
-                            .foregroundStyle(DS.Colors.textTertiary)
-                    }
+                    title: PickyMeetingHandoffPolicy.confirmTitle(checkedCount: count).text,
+                    symbol: nil, role: .primary, isEnabled: PickyMeetingHandoffPolicy.canConfirm(checkedCount: count)
+                ) {
+                    if let choice = PickyMeetingHandoffPolicy.choice(presentation, checked: checked, folder: folder) { onConfirm(choice) }
                 }
-                .accessibilityElement(children: .combine)
             }
+        }
+        switch hosting {
+        case .panel:
+            content
+                .padding(DS.Spacing.space4)
+                .frame(width: 360)
+                .background(RoundedRectangle(cornerRadius: DS.CornerRadius.surface, style: .continuous).fill(DS.Colors.surface2))
+                .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.surface, style: .continuous).stroke(DS.Colors.borderStrong, lineWidth: 1))
+                .accessibilityElement(children: .contain)
+        case .hubModal:
+            content
+                .padding(PickyHubTheme.Spacing.cardInset)
+                .accessibilityElement(children: .contain)
         }
     }
 
-    // MARK: Pickles
+    // MARK: Items
 
-    private var picklesSection: some View {
-        VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-            caption(L10n.t("meeting.handoff.pickles.title", Int64(presentation.pickles.count)))
-            ForEach(presentation.pickles) { item in
+    private func itemRow(_ item: PickyMeetingHandoffItem) -> some View {
+        let isChecked = checked.contains(item.number)
+        return Button {
+            if isChecked { checked.remove(item.number) } else { checked.insert(item.number) }
+        } label: {
+            HStack(alignment: .top, spacing: DS.Spacing.space2 + 2) {
+                Image(systemName: isChecked ? "checkmark.square.fill" : "square")
+                    .font(.system(size: 13, weight: .medium)) // design-token-exception: checkbox glyph sized to the row's first text line.
+                    .foregroundStyle(isChecked ? DS.Colors.accent : DS.Colors.textTertiary)
+                    .padding(.top, 1) // design-token-exception: lines the glyph up with the title's first line
                 Text(verbatim: "\(item.number). \(item.title)")
                     .pickyFont(size: 12.5, weight: .medium)
                     .foregroundStyle(DS.Colors.textPrimary)
+                    .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-
-    // MARK: Folder
-
-    /// The folder the Pickles run in. Tapping the value opens the list in place (pinned and recent folders, then the
-    /// system chooser) instead of a menu, so the choice stays inside the sheet.
-    private var folderRow: some View {
-        VStack(alignment: .leading, spacing: DS.Spacing.space1) {
-            HStack(spacing: DS.Spacing.space2) {
-                Text(verbatim: L10n.t("meeting.handoff.folder"))
-                    .pickyFont(size: 11.5, weight: .semibold)
-                    .foregroundStyle(DS.Colors.textSecondary)
-                    .frame(width: 36, alignment: .leading)
-                Button { isChoosingFolder.toggle() } label: {
-                    HStack {
-                        Image(systemName: "folder").font(.system(size: 11)) // design-token-exception: glyph beside a 12pt value.
-                        Text(verbatim: folder.map(PickyMeetingHandoffPolicy.compactPath) ?? L10n.t("meeting.handoff.folder.default"))
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.system(size: 9, weight: .semibold)) // design-token-exception: disclosure mark smaller than any text role.
-                            .foregroundStyle(DS.Colors.textTertiary)
+                Spacer(minLength: 6)
+                if item.isDraft {
+                    HStack(spacing: 4) { // design-token-exception: glyph and word of a quiet tag
+                        Image(systemName: "envelope").font(.system(size: 9, weight: .semibold)) // design-token-exception: glyph beside caption-size tag text.
+                        Text(verbatim: L10n.t("meeting.action.chip.draft"))
                     }
-                    .pickyFont(size: 12)
-                    .foregroundStyle(DS.Colors.textPrimary)
-                    .padding(.horizontal, DS.Spacing.space2 + 2)
-                    .frame(height: 28)
-                    .background(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous).fill(DS.Colors.surface3))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .hoverAffordance()
-                .accessibilityLabel(L10n.t("meeting.handoff.folder"))
-                .accessibilityValue(folder.map(PickyMeetingHandoffPolicy.compactPath) ?? L10n.t("meeting.handoff.folder.default"))
-                .accessibilityAddTraits(isChoosingFolder ? .isSelected : [])
-            }
-            if isChoosingFolder { folderChoices }
-        }
-    }
-
-    private var folderChoices: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(PickyMeetingHandoffPolicy.folderChoices(presentation), id: \.self) { path in
-                folderChoice(
-                    title: PickyMeetingHandoffPolicy.compactPath(path), symbol: path == folder ? "checkmark" : "folder",
-                    isCurrent: path == folder
-                ) {
-                    folder = path
-                    isChoosingFolder = false
+                    .pickyFont(size: 10.5, weight: .semibold)
+                    .foregroundStyle(DS.Colors.textTertiary)
+                    .fixedSize()
                 }
             }
-            folderChoice(title: L10n.t("dock.recentFolders.chooseFolder"), symbol: "folder.badge.plus", isCurrent: false) {
-                if let chosen = onChooseFolder() { folder = chosen }
-                isChoosingFolder = false
-            }
-        }
-        .padding(DS.Spacing.space1)
-        .background(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous).fill(DS.Colors.surface3))
-        .padding(.leading, 36 + DS.Spacing.space2) // design-token-exception: lines the list up with the value column of the folder row (36pt label plus its gap).
-    }
-
-    private func folderChoice(title: String, symbol: String, isCurrent: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: DS.Spacing.space2) {
-                Image(systemName: symbol)
-                    .font(.system(size: 11)) // design-token-exception: glyph beside a 12pt value.
-                    .foregroundStyle(isCurrent ? DS.Colors.accentText : DS.Colors.textSecondary)
-                    .frame(width: 14)
-                Text(verbatim: title)
-                    .pickyFont(size: 12, weight: isCurrent ? .semibold : .regular)
-                    .foregroundStyle(DS.Colors.textPrimary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, DS.Spacing.space2)
-            .frame(height: 26)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .hoverAffordance()
-        .accessibilityAddTraits(isCurrent ? .isSelected : [])
+        .accessibilityLabel(L10n.t(isChecked ? "meeting.action.deselect" : "meeting.action.select", item.title as NSString))
+        .accessibilityAddTraits(isChecked ? .isSelected : [])
+    }
+
+    // MARK: Folder
+
+    /// The folder the Pickle works in. The field stays when nothing is checked, so the sheet keeps its shape while the user checks
+    /// again. Pressing it opens the dock's New menu folder list (`recentPickleFolderPicker`), so the folders and their pin, unpin, and
+    /// remove controls are the dock's own.
+    private var folderRow: some View {
+        HStack(spacing: DS.Spacing.space2) {
+            Text(verbatim: L10n.t("meeting.handoff.folder"))
+                .pickyFont(size: 11.5, weight: .semibold)
+                .foregroundStyle(DS.Colors.textSecondary)
+                .frame(width: 36, alignment: .leading)
+            Button { if folders != nil { isChoosingFolder = true } } label: {
+                HStack {
+                    Image(systemName: "folder").font(.system(size: 11)) // design-token-exception: glyph beside a 12pt value.
+                    Text(verbatim: folder.map { PickyMeetingHandoffPolicy.compactPath($0) } ?? L10n.t("meeting.handoff.folder.default"))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 9, weight: .semibold)) // design-token-exception: disclosure mark smaller than any text role.
+                        .foregroundStyle(DS.Colors.textTertiary)
+                }
+                .pickyFont(size: 12)
+                .foregroundStyle(DS.Colors.textPrimary)
+                .padding(.horizontal, DS.Spacing.space2 + 2)
+                .frame(height: 28)
+                .background(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous).fill(DS.Colors.surface3))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .hoverAffordance()
+            .modifier(PickyMeetingHandoffFolderPicker(
+                folders: folders, isPresented: $isChoosingFolder, isFolderPanelOpen: $isFolderPanelOpen, onChoose: { folder = $0 }))
+            .accessibilityLabel(L10n.t("meeting.handoff.folder"))
+            .accessibilityValue(folder.map { PickyMeetingHandoffPolicy.compactPath($0) } ?? L10n.t("meeting.handoff.folder.default"))
+        }
+    }
+}
+
+/// The dock's folder popover on the sheet's folder field. Choosing a folder, in the list or in the macOS panel, sets the field. The
+/// popover shows the folders alone: the sheet already says what happens.
+private struct PickyMeetingHandoffFolderPicker: ViewModifier {
+    let folders: PickyHubMeetingHandOffFolders?
+    @Binding var isPresented: Bool
+    @Binding var isFolderPanelOpen: Bool
+    let onChoose: (String) -> Void
+
+    func body(content: Content) -> some View {
+        if let folders {
+            content
+                .recentPickleFolderPicker(
+                    isPresented: $isPresented,
+                    arrowEdge: .bottom,
+                    // Read and checked on disk only while the popover is open.
+                    pinnedPickleCwds: isPresented
+                        ? PickyRecentPickleFolderPolicy.visiblePinnedCwds(folders.pinned(), exists: Self.isExistingDirectory) : [],
+                    recentPickleCwds: isPresented ? visibleRecent(folders) : [],
+                    frequentPickleCwds: isPresented
+                        ? PickyRecentPickleFolderPolicy.visibleFrequentCwds(folders.frequent(), pinned: folders.pinned(), exists: Self.isExistingDirectory)
+                        : [],
+                    onCreatePickleInRecentFolder: { onChoose($0) },
+                    onChooseFolder: chooseFolder,
+                    onRemoveRecentPickleFolder: folders.removeRecent,
+                    onForgetFrequentPickleFolder: folders.forgetFrequent,
+                    onPinPickleFolder: folders.pin,
+                    onUnpinPickleFolder: folders.unpin,
+                    onReorderPinnedPickleFolders: folders.reorderPinned,
+                    purpose: .handOffMeetingAction
+                )
+                .onDisappear {
+                    if isFolderPanelOpen { PickyHUDWorkingFolderPickerCoordinator.shared.cancelSelection() }
+                }
+        } else {
+            content
+        }
+    }
+
+    private func visibleRecent(_ folders: PickyHubMeetingHandOffFolders) -> [String] {
+        let pinned = folders.pinned()
+        let frequent = PickyRecentPickleFolderPolicy.visibleFrequentCwds(folders.frequent(), pinned: pinned, exists: Self.isExistingDirectory)
+        return PickyRecentPickleFolderPolicy.visibleRecentCwds(folders.recent(), pinned: pinned, frequent: frequent, exists: Self.isExistingDirectory)
+    }
+
+    private func chooseFolder() {
+        NSApp.activate(ignoringOtherApps: true)
+        isFolderPanelOpen = PickyHUDWorkingFolderPickerCoordinator.shared.beginSelection(
+            copy: .newPickle,
+            onSelection: { url in
+                isFolderPanelOpen = false
+                onChoose(url.path)
+            },
+            onCancel: { isFolderPanelOpen = false }
+        )
+    }
+
+    nonisolated static func isExistingDirectory(_ path: String) -> Bool {
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
     }
 }

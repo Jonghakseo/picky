@@ -13,26 +13,28 @@ enum PickyRecentPickleFolderPickerSelection {
 }
 
 /// What choosing a folder does. The dock starts a new Pickle; a Pickle whose folder was
-/// deleted continues its conversation in the chosen folder; a meeting action in the Hub goes
-/// to a new Pickle in the chosen folder.
+/// deleted continues its conversation in the chosen folder; the hand-off confirmation of a
+/// meeting picks the folder its Pickle works in, and says what happens itself, so that popover
+/// shows the folder list alone.
 enum PickyRecentPickleFolderPickerPurpose {
     case newPickle
     case continuePickle
     case handOffMeetingAction
 
-    var title: String {
+    /// Nil where the surface around the popover already says it.
+    var title: String? {
         switch self {
         case .newPickle: L10n.t("dock.newMenu")
         case .continuePickle: L10n.t("hud.workingFolder.picker.title")
-        case .handOffMeetingAction: L10n.t("hub.meetings.handOff.picker.title")
+        case .handOffMeetingAction: nil
         }
     }
 
-    var detail: String {
+    var detail: String? {
         switch self {
         case .newPickle: L10n.t("dock.newMenu.folderHint")
         case .continuePickle: L10n.t("hud.workingFolder.picker.detail")
-        case .handOffMeetingAction: L10n.t("hub.meetings.handOff.picker.detail")
+        case .handOffMeetingAction: nil
         }
     }
 
@@ -316,17 +318,19 @@ struct PickyRecentPickleFolderPickerView: View {
     }
 
     /// The detail sits under the title: it says what choosing a folder does, which reads as a sentence.
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(purpose.title)
-                .pickyFont(size: 14, weight: .medium)
-                .foregroundStyle(DS.Colors.textPrimary)
-            Text(purpose.detail)
-                .pickyFont(size: 11, weight: .medium)
-                .foregroundStyle(DS.Colors.textTertiary)
-                .fixedSize(horizontal: false, vertical: true)
+    @ViewBuilder private var header: some View {
+        if let title = purpose.title, let detail = purpose.detail {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .pickyFont(size: 14, weight: .medium)
+                    .foregroundStyle(DS.Colors.textPrimary)
+                Text(detail)
+                    .pickyFont(size: 11, weight: .medium)
+                    .foregroundStyle(DS.Colors.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var folderList: some View {

@@ -47,54 +47,70 @@ struct PickyMeetingActionRow: Identifiable, Equatable {
     var id: Int { number }
 }
 
-enum PickyMeetingActionChipStyle: Equatable {
-    case neutral
-    case accent
-    case success
-    case quiet
-}
-
-struct PickyMeetingActionChip: Equatable {
-    let title: PickyMeetingCopy
-    let symbol: String?
-    let style: PickyMeetingActionChipStyle
-    /// A chip that does something: it opens the Pickle or hands the action off again.
-    let command: PickyMeetingActionChipCommand?
-}
-
-enum PickyMeetingActionChipCommand: Equatable {
-    case openPickle
-    case retry
-}
-
+/// What an action's row shows on the left: the circle that ends or reopens it, a ring while a Pickle works, or the caution mark of
+/// a failed hand-off.
 enum PickyMeetingActionLeading: Equatable {
-    case checkbox
-    case progress
-    case done
+    /// The done circle; pressing it sets the action done (`isDone` false) or open again (`isDone` true).
+    case toggle(isDone: Bool)
+    /// `isFaint` while the Host is still creating the Pickle.
+    case progress(isFaint: Bool)
     case attention
 }
 
+/// What an action's row says on the right: only where the action stands.
+enum PickyMeetingActionTrailing: Equatable {
+    case none
+    /// A quiet word (no background): a draft, the user's own, a Pickle being created, done without a Pickle.
+    case tag(title: PickyMeetingCopy, symbol: String?)
+    /// "진행 중 ↗" and "끝남 ↗": goes to the Pickle. Its name, when known, is the help text.
+    case pickleLink(title: PickyMeetingCopy, pickleTitle: String?, isFinished: Bool)
+    /// "다시 맡기기" on a failed hand-off.
+    case retry
+}
+
+/// The line under an action's quote that says why it went back to open.
+struct PickyMeetingActionReasonLine: Equatable {
+    enum Tone: Equatable {
+        /// The hand-off failed: needs attention.
+        case warning
+        /// Nothing went wrong (the Pickle was deleted): a gray note.
+        case note
+    }
+
+    let copy: PickyMeetingCopy
+    let tone: Tone
+    /// The Host's own sentence for a reason the app does not know, for the help text.
+    let detail: String?
+}
+
+/// One action's row as the meeting card and the Hub both draw it (rule 0-7 of design/proposals/meeting-ux-2026-11.md): which
+/// glyph leads, what stands on the right, and which line explains a return to open. Both surfaces ask this policy, so they cannot
+/// drift apart.
 enum PickyMeetingActionRowPolicy {
     /// "04:12" for an action with a place in the recording.
     static func timeLabel(_ row: PickyMeetingActionRow) -> String? {
         row.evidenceMs.map { PickyMeetingTimeFormat.elapsed(TimeInterval($0) / 1000) }
     }
 
-    /// The line under the quote that explains an action that went back to open.
-    static func reason(_ row: PickyMeetingActionRow) -> PickyMeetingCopy? {
+    static func reason(_ row: PickyMeetingActionRow) -> PickyMeetingActionReasonLine? {
         switch row.state {
-        case .failed(let reason): PickyMeetingFailureCopy.actionReason(reason)
-        case .pickleDeleted: PickyMeetingCopy("meeting.action.reason.pickleDeleted")
-        default: nil
+        case .failed(let reason):
+            let known = PickyMeetingFailureCopy.actionReason(reason)
+            return PickyMeetingActionReasonLine(copy: known.copy, tone: .warning, detail: known.detail)
+        case .pickleDeleted:
+            return PickyMeetingActionReasonLine(copy: PickyMeetingCopy("meeting.action.reason.pickleDeleted"), tone: .note, detail: nil)
+        default:
+            return nil
         }
     }
 
     static func leading(_ row: PickyMeetingActionRow) -> PickyMeetingActionLeading {
         switch row.state {
-        case .open: .checkbox
-        case .handing, .running: .progress
-        case .done, .doneWithoutPickle: .done
-        case .failed, .pickleDeleted: .attention
+        case .open, .pickleDeleted: .toggle(isDone: false)
+        case .done, .doneWithoutPickle: .toggle(isDone: true)
+        case .handing: .progress(isFaint: true)
+        case .running: .progress(isFaint: false)
+        case .failed: .attention
         }
     }
 
@@ -105,56 +121,61 @@ enum PickyMeetingActionRowPolicy {
         }
     }
 
-    static func chip(_ row: PickyMeetingActionRow, isSelected: Bool) -> PickyMeetingActionChip {
+    static func trailing(_ row: PickyMeetingActionRow) -> PickyMeetingActionTrailing {
         switch row.state {
-        case .open:
+        case .open, .pickleDeleted:
             switch row.kind {
-            case .draft: PickyMeetingActionChip(title: PickyMeetingCopy("meeting.action.chip.draft"), symbol: "envelope", style: .neutral, command: nil)
-            case .pickle: PickyMeetingActionChip(title: PickyMeetingCopy("meeting.action.chip.pickle"), symbol: "arrow.turn.up.right", style: isSelected ? .accent : .neutral, command: nil)
-            case .mine: PickyMeetingActionChip(title: PickyMeetingCopy("meeting.action.chip.mine"), symbol: "person", style: .quiet, command: nil)
+            case .draft: .tag(title: PickyMeetingCopy("meeting.action.chip.draft"), symbol: "envelope")
+            case .mine: .tag(title: PickyMeetingCopy("meeting.action.chip.mine"), symbol: "person")
+            case .pickle: .none
             }
         case .handing:
-            PickyMeetingActionChip(title: PickyMeetingCopy("meeting.action.chip.handing"), symbol: nil, style: .quiet, command: nil)
+            .tag(title: PickyMeetingCopy("meeting.action.chip.handing"), symbol: nil)
         case .running(let name):
-            PickyMeetingActionChip(title: pickleCopy("meeting.action.chip.running", name), symbol: "arrow.up.right", style: .accent, command: .openPickle)
+            .pickleLink(title: PickyMeetingCopy("meeting.action.chip.running"), pickleTitle: name, isFinished: false)
         case .done(let name):
-            PickyMeetingActionChip(title: pickleCopy("meeting.action.chip.done", name), symbol: "arrow.up.right", style: .success, command: name == nil ? nil : .openPickle)
+            .pickleLink(title: PickyMeetingCopy("meeting.action.chip.done"), pickleTitle: name, isFinished: true)
         case .doneWithoutPickle:
-            PickyMeetingActionChip(title: PickyMeetingCopy("meeting.action.chip.doneMine"), symbol: nil, style: .quiet, command: nil)
-        case .failed, .pickleDeleted:
-            PickyMeetingActionChip(title: PickyMeetingCopy("meeting.action.chip.retry"), symbol: "arrow.clockwise", style: .accent, command: .retry)
+            .tag(title: PickyMeetingCopy("meeting.action.chip.doneMine"), symbol: nil)
+        case .failed:
+            .retry
         }
     }
 
-    /// "피클 · 환불 건 추리기", or just "피클 진행 중" when the Pickle's title is not known.
-    private static func pickleCopy(_ key: String, _ name: String?) -> PickyMeetingCopy {
-        if let name, !name.isEmpty { PickyMeetingCopy(key, .string(name)) } else { PickyMeetingCopy(key + ".unnamed") }
+    /// Whether the dock still knows the Pickle: a finished one that was deleted has nowhere to go. A running one always does.
+    static func dockKnowsPickle(_ row: PickyMeetingActionRow) -> Bool {
+        switch row.state {
+        case .running: true
+        case .done(let name): name != nil
+        default: false
+        }
     }
 }
 
-/// Which actions "선택한 N개 피클에 맡기기" covers. A user's toggles win over the default: open actions are selected unless the
-/// action is the user's own.
-enum PickyMeetingActionSelectionPolicy {
-    static func isSelectable(_ row: PickyMeetingActionRow) -> Bool {
-        row.state == .open
+/// Which actions "피클에 맡기기…" can take. The Host keeps a failed hand-off and a deleted Pickle as `open`, so they can go again.
+/// The user's own actions are never handed off (the Host does not take them), and a Pickle that is working or finished already has
+/// its action.
+enum PickyMeetingHandoffSelectionPolicy {
+    static func isHandable(_ row: PickyMeetingActionRow) -> Bool {
+        switch row.state {
+        case .open, .failed, .pickleDeleted: row.kind != .mine
+        case .handing, .running, .done, .doneWithoutPickle: false
+        }
     }
 
-    static func defaultSelected(_ row: PickyMeetingActionRow) -> Bool {
-        isSelectable(row) && row.kind != .mine
+    /// The header's button shows only when something can be handed off, and it counts nothing (no "0개 선택").
+    static func offersHandoff(_ rows: [PickyMeetingActionRow]) -> Bool {
+        rows.contains { isHandable($0) }
     }
 
-    static func isSelected(_ row: PickyMeetingActionRow, overrides: [Int: Bool]) -> Bool {
-        guard isSelectable(row) else { return false }
-        return overrides[row.number] ?? defaultSelected(row)
+    /// Today's default: every action that can be handed off starts checked.
+    static func defaultChecked(_ rows: [PickyMeetingActionRow]) -> Set<Int> {
+        Set(rows.filter { isHandable($0) }.map(\.number))
     }
 
-    static func selectedNumbers(_ rows: [PickyMeetingActionRow], overrides: [Int: Bool]) -> [Int] {
-        rows.filter { isSelected($0, overrides: overrides) }.map(\.number).sorted()
-    }
-
-    /// Open actions of any kind, for "3개 선택" next to the list title.
-    static func openCount(_ rows: [PickyMeetingActionRow]) -> Int {
-        rows.filter(isSelectable).count
+    /// "다시 맡기기": only that action starts checked. Anything that cannot be handed off is not checked.
+    static func checked(only number: Int, in rows: [PickyMeetingActionRow]) -> Set<Int> {
+        Set(rows.filter { $0.number == number && isHandable($0) }.map(\.number))
     }
 }
 
@@ -269,10 +290,13 @@ struct PickyMeetingCardCallbacks {
     var onFinishWithApple: () -> Void = {}
     /// Groq's share ran out partway: keep what it did and transcribe only the rest with Apple.
     var onFinishRestWithApple: () -> Void = {}
-    /// "선택한 N개 피클에 맡기기" with the selected action numbers.
-    var onProcessSelected: ([Int]) -> Void = { _ in }
-    var onOpenPickle: (Int) -> Void = { _ in }
+    /// "피클에 맡기기…": opens the confirmation, where the user picks what goes.
+    var onHandOff: () -> Void = {}
+    /// "다시 맡기기" on a failed action: the same confirmation with only that action checked.
     var onRetryAction: (Int) -> Void = { _ in }
+    /// The done circle: sets the action done (true) or open again (false), whatever its kind.
+    var onSetActionDone: (Int, Bool) -> Void = { _, _ in }
+    var onOpenPickle: (Int) -> Void = { _ in }
 }
 
 struct PickyMeetingStep: Equatable {
@@ -411,9 +435,7 @@ enum PickyMeetingCardPolicy {
 
     // MARK: Done
 
-    static func processButtonTitle(selectedCount: Int) -> PickyMeetingCopy {
-        PickyMeetingCopy("meeting.card.process", .count(selectedCount))
-    }
+    static let handoffButtonTitle = PickyMeetingCopy("meeting.card.process")
 
     /// What the field says for a moment after a send: the memo is kept, or the question went to Picky.
     static func composerConfirmation(for phase: PickyMeetingCardPhase) -> PickyMeetingCopy? {

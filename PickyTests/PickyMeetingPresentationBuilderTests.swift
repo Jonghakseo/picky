@@ -141,16 +141,37 @@ struct PickyMeetingPresentationBuilderTests {
 
     // MARK: - Hand-off
 
-    @Test func theHandoffTakesOpenDraftsAndPickleWorkAndLeavesTheUsersOwnItemsOut() {
-        func make(_ number: Int, _ kind: PickyMeetingActionKind, _ status: PickyMeetingActionStatus = .open) -> PickyMeetingAction {
-            PickyMeetingAction(meetingId: "m", number: number, title: "Item \(number)", kind: kind, status: status, updatedAt: now)
+    private func handoffActions() -> [PickyMeetingAction] {
+        func make(_ number: Int, _ kind: PickyMeetingActionKind, _ status: PickyMeetingActionStatus = .open, reason: String? = nil) -> PickyMeetingAction {
+            PickyMeetingAction(meetingId: "m", number: number, title: "Item \(number)", kind: kind, status: status, reason: reason, updatedAt: now)
         }
-        let actions = [make(1, .draft), make(2, .pickle), make(3, .mine), make(4, .pickle, .running), make(5, .pickle)]
-        let sheet = PickyMeetingPresentationBuilder.handoff(actions: actions, numbers: [1, 2, 3, 4], pinnedFolders: ["/work/a"], recentFolders: ["/work/b"])
+        return [
+            make(1, .draft), make(2, .pickle), make(3, .mine), make(4, .pickle, .running), make(5, .pickle),
+            make(6, .pickle, reason: "Working folder does not exist: /work/gone"), make(7, .pickle, reason: "The Pickle was deleted."),
+        ]
+    }
 
-        #expect(sheet.drafts.map(\.number) == [1])
-        #expect(sheet.pickles.map(\.number) == [2])
+    @Test func theHandoffListsEveryOpenActionThatCanGoAndLeavesOutTheUsersOwnAndTheOnesAPickleHolds() {
+        let sheet = PickyMeetingPresentationBuilder.handoff(actions: handoffActions(), pinnedFolders: [], recentFolders: [])
+        // A failed hand-off and a deleted Pickle are open again on the Host, so they are listed and start checked.
+        #expect(sheet.items.map(\.number) == [1, 2, 5, 6, 7])
+        #expect(sheet.items.map(\.isDraft) == [true, false, false, false, false])
+        #expect(sheet.initiallyChecked == [1, 2, 5, 6, 7])
+    }
+
+    @Test func retryingOneActionStartsTheSheetWithOnlyThatOneChecked() {
+        let sheet = PickyMeetingPresentationBuilder.handoff(actions: handoffActions(), only: 6, pinnedFolders: [], recentFolders: [])
+        #expect(sheet.items.map(\.number) == [1, 2, 5, 6, 7])
+        #expect(sheet.initiallyChecked == [6])
+    }
+
+    @Test func theSheetStartsInTheFirstPinnedOrRecentFolderThatStillExists() {
+        let exists: (String) -> Bool = { $0 != "/work/gone" }
+        let sheet = PickyMeetingPresentationBuilder.handoff(
+            actions: handoffActions(), pinnedFolders: ["/work/gone", "/work/a"], recentFolders: ["/work/b"], folderExists: exists)
         #expect(sheet.initialFolder == "/work/a")
+        let none = PickyMeetingPresentationBuilder.handoff(actions: handoffActions(), pinnedFolders: ["/work/gone"], recentFolders: [], folderExists: exists)
+        #expect(none.initialFolder == nil)
     }
 
     // MARK: - Failures

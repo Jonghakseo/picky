@@ -303,17 +303,24 @@ struct PickyMeetingHubPresentationTests {
         PickyMeetingAction(meetingId: "m", number: number, title: "action \(number)", kind: kind, status: status, evidenceMs: evidenceMs, pickleSessionId: session, reason: reason, updatedAt: Date(timeIntervalSince1970: 0))
     }
 
-    @Test func eachActionStateOffersTheRightNextStep() {
-        let chip = PickyHubMeetingsPresentation.chip(for:)
-        #expect(chip(action(1, kind: .pickle)) == .handOff(again: false))
-        #expect(chip(action(2, kind: .draft)) == .handOff(again: false))
-        // Back to open with a reason (the Pickle could not be made, or was deleted): hand it off again.
-        #expect(chip(action(3, reason: "Pickle deleted")) == .handOff(again: true))
-        #expect(chip(action(4, kind: .mine)) == .mine)
-        #expect(chip(action(5, status: .handing)) == .handing)
-        #expect(chip(action(6, status: .running, session: "s-6")) == .running(sessionID: "s-6"))
-        #expect(chip(action(7, status: .done, session: "s-7")) == .done(sessionID: "s-7"))
-        #expect(chip(action(8, kind: .mine, status: .done)) == .done(sessionID: nil))
+    @Test func theHubRowsReadTheSameStatesTheCardDoes() {
+        func row(_ action: PickyMeetingAction) -> PickyMeetingActionRow {
+            PickyMeetingPresentationBuilder.actionRow(action, pickleTitle: { _ in nil })
+        }
+        // Back to open with a reason the app does not know: needs attention and can be handed off again.
+        #expect(PickyMeetingActionRowPolicy.trailing(row(action(3, reason: "The Pickle's daemon did not start."))) == .retry)
+        // The Pickle was deleted: a plain open row, no retry.
+        let deleted = row(action(4, reason: "The Pickle was deleted."))
+        #expect(PickyMeetingActionRowPolicy.trailing(deleted) == .none)
+        #expect(PickyMeetingActionRowPolicy.leading(deleted) == .toggle(isDone: false))
+        #expect(PickyMeetingActionRowPolicy.trailing(row(action(5, kind: .mine))) == .tag(title: PickyMeetingCopy("meeting.action.chip.mine"), symbol: "person"))
+        #expect(PickyMeetingActionRowPolicy.leading(row(action(6, status: .handing))) == .progress(isFaint: true))
+        #expect(PickyMeetingActionRowPolicy.leading(row(action(7, status: .running, session: "s-7"))) == .progress(isFaint: false))
+        // A Pickle's name is not known here: the link stays and the window decides whether it opens.
+        #expect(PickyMeetingActionRowPolicy.trailing(row(action(8, status: .done, session: "s-8")))
+            == .pickleLink(title: PickyMeetingCopy("meeting.action.chip.done"), pickleTitle: nil, isFinished: true))
+        #expect(PickyMeetingActionRowPolicy.trailing(row(action(9, kind: .mine, status: .done)))
+            == .tag(title: PickyMeetingCopy("meeting.action.chip.doneMine"), symbol: nil))
     }
 
     // MARK: - Transcript

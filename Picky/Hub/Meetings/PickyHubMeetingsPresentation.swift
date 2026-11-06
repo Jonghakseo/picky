@@ -302,6 +302,24 @@ enum PickyHubMeetingsPresentation {
         }
     }
 
+    // MARK: - Recording a planned meeting
+
+    /// What a planned meeting's panel offers for recording: the start button inside the record window, the switch that records it
+    /// by itself before it. Never both.
+    enum PlannedRecordControl: Equatable {
+        case startNow
+        case autoRecordSwitch
+    }
+
+    static func plannedRecordControl(_ meeting: PickyMeetingSummary, now: Date) -> PlannedRecordControl {
+        PickyMeetingRecordWindow.contains(meeting, now: now) ? .startNow : .autoRecordSwitch
+    }
+
+    /// The mic on a list row says one thing: this planned meeting records by itself. A meeting that does not has no mic.
+    static func showsAutoRecordMark(_ meeting: PickyMeetingSummary) -> Bool {
+        meeting.status == .planned && meeting.recordsAutomatically
+    }
+
     // MARK: - What a meeting is doing
 
     /// A line that says what the meeting waits for or why it failed, for the detail's banner. nil when it is ready or planned.

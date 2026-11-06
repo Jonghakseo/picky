@@ -46,6 +46,33 @@ struct PickyMeetingHubPresentationTests {
         Dictionary(uniqueKeysWithValues: PickyHubMeetingsPresentation.sections(meetings, now: now, calendar: calendar).map { ($0.kind, $0.meetings.map(\.id)) })
     }
 
+    // MARK: - Recording a planned meeting
+
+    @Test func aPlannedMeetingOffersStartInsideItsRecordWindowAndTheSwitchBeforeIt() {
+        func planned(start: Date, autoRecord: Bool? = nil) -> PickyMeetingSummary {
+            PickyMeetingSummary(
+                id: "p", title: "p", source: .planned, status: .planned,
+                event: PickyMeetingCalendarEvent(title: "p", start: start, end: start.addingTimeInterval(3_600)),
+                autoRecord: autoRecord, createdAt: at(0, 0)
+            )
+        }
+        // Ten minutes before the start is inside the window, a minute earlier is not.
+        #expect(PickyHubMeetingsPresentation.plannedRecordControl(planned(start: at(0, 14, 10)), now: now) == .startNow)
+        #expect(PickyHubMeetingsPresentation.plannedRecordControl(planned(start: at(0, 14, 11)), now: now) == .autoRecordSwitch)
+        #expect(PickyHubMeetingsPresentation.plannedRecordControl(planned(start: at(1, 10)), now: now) == .autoRecordSwitch)
+        // It has begun and is not over.
+        #expect(PickyHubMeetingsPresentation.plannedRecordControl(planned(start: at(0, 13, 30)), now: now) == .startNow)
+    }
+
+    @Test func theListMarksOnlyAPlannedMeetingThatRecordsByItself() {
+        func planned(autoRecord: Bool?) -> PickyMeetingSummary {
+            PickyMeetingSummary(id: "p", title: "p", source: .planned, status: .planned, autoRecord: autoRecord, createdAt: at(0, 0))
+        }
+        #expect(PickyHubMeetingsPresentation.showsAutoRecordMark(planned(autoRecord: true)))
+        #expect(!PickyHubMeetingsPresentation.showsAutoRecordMark(planned(autoRecord: false)))
+        #expect(!PickyHubMeetingsPresentation.showsAutoRecordMark(planned(autoRecord: nil)))
+    }
+
     // MARK: - Sections
 
     @Test func meetingsSitInTheDayTheyStartedAndRecordedAndImportedShareTheLists() {

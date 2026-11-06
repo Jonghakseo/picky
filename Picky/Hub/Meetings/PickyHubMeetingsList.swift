@@ -26,8 +26,6 @@ struct PickyHubMeetingsList: View {
     let onOpenHit: (PickyMeetingSearchHit) -> Void
     /// Where each planned meeting's briefing stands, by meeting id; a meeting not in it has none.
     var briefingStates: [String: PickyHubMeetingsPresentation.BriefingState] = [:]
-    /// The switch on a planned meeting's row: record it by itself when it starts.
-    var onSetAutoRecord: (String, Bool) -> Void = { _, _ in }
     /// Opens the meeting and starts editing its title in the detail header.
     var onRename: (String) -> Void = { _ in }
     @FocusState private var isSearchFocused: Bool
@@ -86,8 +84,7 @@ struct PickyHubMeetingsList: View {
             ForEach(section.meetings) { meeting in
                 PickyHubMeetingRow(
                     meeting: meeting, isSelected: meeting.id == selectedID, now: now,
-                    briefing: briefingStates[meeting.id] ?? .none,
-                    onSetAutoRecord: { onSetAutoRecord(meeting.id, $0) }
+                    briefing: briefingStates[meeting.id] ?? .none
                 ) { onSelect(meeting.id) }
                 .contextMenu {
                     Button(L10n.t("hub.meetings.rename")) { onRename(meeting.id) }
@@ -103,37 +100,33 @@ struct PickyHubMeetingRow: View {
     let isSelected: Bool
     let now: Date
     var briefing: PickyHubMeetingsPresentation.BriefingState = .none
-    var onSetAutoRecord: (Bool) -> Void = { _ in }
     let onSelect: () -> Void
     @State private var isHovering = false
     @FocusState private var isFocused: Bool
 
-    /// A planned meeting that has not started carries the auto-record switch on its row.
-    private var offersAutoRecord: Bool { meeting.status == .planned }
+    /// A planned meeting that records by itself carries a mic; the switch that changes it is in the detail's panel.
+    private var showsAutoRecordMark: Bool { PickyHubMeetingsPresentation.showsAutoRecordMark(meeting) }
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             rowButton
-            if offersAutoRecord { autoRecordSwitch }
+            if showsAutoRecordMark { autoRecordMark }
         }
         .onHover { isHovering = $0 }
     }
 
-    /// "시작하면 바로 기록하기": a mic that is filled and blue while on. It sits under the day, outside the row's button.
-    private var autoRecordSwitch: some View {
-        let isOn = meeting.recordsAutomatically
-        return Button { onSetAutoRecord(!isOn) } label: {
-            Image(systemName: isOn ? "mic.fill" : "mic")
-                .pickyFont(size: 11, weight: .semibold)
-                .foregroundColor(isOn ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.textTertiary)
-                .frame(width: 24, height: 24)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(L10n.t("hub.meetings.autoRecord"))
-        .accessibilityValue(L10n.t(isOn ? "hub.meetings.autoRecord.stateOn" : "hub.meetings.autoRecord.stateOff"))
-        .padding(.trailing, 6)
-        .padding(.bottom, 4)
+    /// "시작하면 바로 기록": a blue mic, only while it is on. It marks the row and is not a button; a click on it opens the meeting.
+    private var autoRecordMark: some View {
+        Image(systemName: "mic.fill")
+            .pickyFont(size: 11, weight: .semibold)
+            .foregroundColor(PickyHubTheme.Colors.action)
+            .frame(width: 24, height: 24)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onSelect)
+            .help(L10n.t("hub.meetings.autoRecord"))
+            .accessibilityLabel(L10n.t("hub.meetings.autoRecord"))
+            .padding(.trailing, 6)
+            .padding(.bottom, 4)
     }
 
     private var rowButton: some View {
@@ -157,7 +150,7 @@ struct PickyHubMeetingRow: View {
                         .foregroundColor(meeting.status == .failed ? PickyHubTheme.Colors.warning : PickyHubTheme.Colors.textTertiary)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                        .padding(.trailing, offersAutoRecord && briefing.labelKey == nil ? 22 : 0)
+                        .padding(.trailing, showsAutoRecordMark && briefing.labelKey == nil ? 22 : 0)
                     if let key = briefing.labelKey {
                         // Its own line: the time range above is long, and the briefing is the one thing the row adds.
                         HStack(spacing: 4) {
@@ -166,7 +159,7 @@ struct PickyHubMeetingRow: View {
                         }
                         .pickyFont(size: PickyHubTheme.Typography.caption)
                         .foregroundColor(briefing == .arrived ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.textTertiary)
-                        .padding(.trailing, offersAutoRecord ? 22 : 0)
+                        .padding(.trailing, showsAutoRecordMark ? 22 : 0)
                     }
                 }
                 Spacer(minLength: 4)

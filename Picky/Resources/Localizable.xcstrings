@@ -1184,40 +1184,6 @@
         }
       }
     },
-    "hub.meetings.autoRecord.stateOff": {
-      "comment": "Accessibility value of the auto-record switch.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Off"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "꺼짐"
-          }
-        }
-      }
-    },
-    "hub.meetings.autoRecord.stateOn": {
-      "comment": "Accessibility value of the auto-record switch.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "On"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "켜짐"
-          }
-        }
-      }
-    },
     "hub.meetings.autoRecord": {
       "comment": "Meetings page switch on a planned meeting: record it by itself when it starts.",
       "localizations": {
@@ -1230,7 +1196,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "시작하면 바로 기록하기"
+            "value": "시작하면 바로 기록"
           }
         }
       }
@@ -1241,13 +1207,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open in mailbox"
+            "value": "Open Briefing"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "우편함에서 보기"
+            "value": "브리핑 열기"
           }
         }
       }

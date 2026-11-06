@@ -90,6 +90,8 @@ private struct PickyHubMeetingsContent: View {
         .onPickyHubNavigatorChange(of: { $0.pendingMeetingLink }, initial: true) { _, _ in reconcileSelection() }
         .onChange(of: store.meetings) { _, _ in reconcileSelection() }
         .onChange(of: store.selectedMeetingID) { _, _ in notesFollowUp.didSelectMeeting() }
+        .onChange(of: store.selectedSummary) { _, _ in reconcileNotesFollowUp() }
+        .onChange(of: store.selectedDetail?.notes) { _, _ in reconcileNotesFollowUp() }
         // Notes count as read once the user has the meeting open on a visible page, the way opening a mail item does.
         .onChange(of: unreadNotesInView, initial: true) { _, id in if let id { store.markNotesRead(id) } }
         .task(id: trimmedSearch) { await runSearch() }
@@ -212,6 +214,7 @@ private struct PickyHubMeetingsContent: View {
                         set: { if let open = $0 { notesFollowUp.setDocumentsExpanded(open, for: summary.id) } }
                     ),
                     documentOffer: notesFollowUp.offeredDocument(for: summary, notes: store.selectedDetail?.notes),
+                    isRewritingNotes: notesFollowUp.isRewritingNotes(for: summary, notes: store.selectedDetail?.notes),
                     actions: actions(for: summary)
                 )
                 // Another meeting starts with its own transcript find and tab state.
@@ -427,13 +430,41 @@ private struct PickyHubMeetingsContent: View {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(url.absoluteString, forType: .string)
             },
-            nameVoice: { runID, voice, name, isMe in
-                run(busyKey: PickyHubMeetingsBusy.voiceName) { _ = try await store.setVoiceName(id, runID: runID, voice: voice, name: name, me: isMe) }
-            },
+            nameVoice: { runID, voice, name, isMe in nameVoice(meetingID: id, runID: runID, voice: voice, name: name, isMe: isMe) },
             // Not `run`: leaving the tab must not clear a notice, and a failure here only leaves the Host's own minute to write the notes.
             summarizeScheduled: { Task { @MainActor in _ = try? await store.summarizeScheduled(id) } },
             rename: { title in await attempt(busyKey: PickyHubMeetingsBusy.rename) { _ = try await store.edit(id, title: title) } }
         )
+    }
+
+    /// Says who a voice is. A name that changes the voice makes the Host write the notes again a minute later (at once when the user
+    /// leaves the transcript); until the notes arrive the page shows that as progress, and drops it when the command fails or the Host
+    /// does not start in time.
+    private func nameVoice(meetingID id: String, runID: String, voice: Int, name: String?, isMe: Bool) {
+        let detail = store.selectedDetail?.id == id ? store.selectedDetail : nil
+        let current = detail?.runs.first { $0.id == runID }?.voiceName(voice)
+        var waitingSince: Date?
+        if PickyHubMeetingNotesFollowUp.namingChangesVoice(current: current, name: name, isMe: isMe), let meeting = store.meeting(id: id) {
+            let now = Date()
+            if notesFollowUp.didNameVoice(of: meeting, runID: runID, notes: detail?.notes, now: now) {
+                waitingSince = now
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(PickyHubMeetingNotesFollowUp.rewriteStartsWithin))
+                    notesFollowUp.expireRewrite(of: store.meeting(id: id), id: id, since: now)
+                }
+            }
+        }
+        Task { @MainActor in
+            let named = await attempt(busyKey: PickyHubMeetingsBusy.voiceName) {
+                _ = try await store.setVoiceName(id, runID: runID, voice: voice, name: name, me: isMe)
+            }
+            if !named, let waitingSince { notesFollowUp.cancelRewrite(of: id, since: waitingSince) }
+        }
+    }
+
+    private func reconcileNotesFollowUp() {
+        guard let summary = store.selectedSummary else { return }
+        notesFollowUp.reconcile(summary, notes: store.selectedDetail?.notes)
     }
 
     /// Saving the words a document already had changes nothing the notes could use.

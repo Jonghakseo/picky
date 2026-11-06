@@ -4228,13 +4228,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The notes are written again with this name."
+            "value": "Notes are rewritten once you've named everyone."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "고르면 이 이름으로 정리를 다시 만들어요."
+            "value": "이름을 다 정하면 정리를 다시 써요."
           }
         }
       }
@@ -63117,6 +63117,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "메모를 바꿨어요. 정리에 반영할까요?"
+          }
+        }
+      }
+    },
+    "hub.meetings.speaker.hint": {
+      "comment": "Transcript tab: one line above the lines while some speaker has no name yet.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click a speaker to say who it is. The name goes into the notes."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "화자를 눌러 누구인지 정해 주세요. 정리에 그 이름이 들어가요."
+          }
+        }
+      }
+    },
+    "hub.meetings.speaker.rewriting": {
+      "comment": "Progress line above the transcript and above the notes while the Host writes the notes again after the user named a speaker (scheduled or running).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rewriting the notes with the names"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이름을 반영해 정리를 다시 쓰는 중이에요"
           }
         }
       }

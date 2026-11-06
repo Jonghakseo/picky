@@ -52,6 +52,14 @@ struct PickyMeetingHubRenderGalleryTests {
         }
     }
 
+    /// The same meeting as the diarizer would hear it: three voices instead of the two tracks.
+    private func diarizedSegments() -> [PickyMeetingSegment] {
+        let voices = [1, 2, 3, 1, 2, 3, 1]
+        return segments().prefix(voices.count).enumerated().map { index, segment in
+            PickyMeetingSegment(startMs: segment.startMs, endMs: segment.endMs, voice: voices[index], text: segment.text)
+        }
+    }
+
     private func summary(textOnly: Bool = false) -> PickyMeetingSummary {
         PickyMeetingSummary(
             id: "meeting-1", title: "11월 가격 정책 회의", source: textOnly ? .imported : .recorded, status: .ready,
@@ -64,7 +72,7 @@ struct PickyMeetingHubRenderGalleryTests {
             createdAt: Self.start, updatedAt: Self.start)
     }
 
-    private func detail(textOnly: Bool, audioPath: String?) -> PickyMeetingDetail {
+    private func detail(textOnly: Bool, audioPath: String?, voiceNames: [PickyMeetingVoiceName] = []) -> PickyMeetingDetail {
         let summary = summary(textOnly: textOnly)
         return PickyMeetingDetail(
             summary: summary,
@@ -77,7 +85,7 @@ struct PickyMeetingHubRenderGalleryTests {
                 PickyMeetingAction(meetingId: "meeting-1", number: 1, title: "마야 님에게 가격표 메일", kind: .draft, status: .open, evidenceMs: 3_715_000, quote: "가격표는 제가 오늘 오후까지 메일로 보내드릴게요.", updatedAt: Self.start),
                 PickyMeetingAction(meetingId: "meeting-1", number: 2, title: "환불 정책 문서 갱신", kind: .pickle, status: .done, evidenceMs: 790_000, updatedAt: Self.start),
             ],
-            runs: [PickyMeetingTranscriptRun(id: "run-1", meetingId: "meeting-1", transcriber: textOnly ? PickyMeetingTranscriber.file : PickyMeetingTranscriber.groqTurbo, state: .done, createdAt: Self.start, finishedAt: Self.start)],
+            runs: [PickyMeetingTranscriptRun(id: "run-1", meetingId: "meeting-1", transcriber: textOnly ? PickyMeetingTranscriber.file : PickyMeetingTranscriber.groqTurbo, state: .done, createdAt: Self.start, finishedAt: Self.start, voiceNames: voiceNames)],
             memo: "- 04:12 견적서에 **부가세** 표시 확인\n- 끝나고 쓴 메모: 마야 님 일정 확인\n  - 다음 주 화요일 오후\n- [ ] 환불 정책 초안 받기\n- [x] 가격표 공유",
             context: "## 사람\n- 마야: PM\n- **Altos**: 고객사\n\n결제 연동 B안을 정하는 자리")
     }
@@ -106,12 +114,14 @@ struct PickyMeetingHubRenderGalleryTests {
     private func pane(
         _ tab: PickyHubMeetingDetailTab, _ spec: (name: String, window: CGFloat, list: CGFloat, compact: Bool),
         textOnly: Bool = false, audioPath: String?, focus: PickyHubMeetingTranscriptFocus? = nil, height: CGFloat = 560,
-        documentsOpen: Bool? = nil, documentOffer: PickyHubMeetingDocumentKind? = nil
+        documentsOpen: Bool? = nil, documentOffer: PickyHubMeetingDocumentKind? = nil,
+        diarized: Bool = false, voiceNames: [PickyMeetingVoiceName] = [], isRewritingNotes: Bool = false
     ) -> some View {
         PickyHubMeetingDetailView(
-            summary: summary(textOnly: textOnly), detail: detail(textOnly: textOnly, audioPath: audioPath),
+            summary: summary(textOnly: textOnly), detail: detail(textOnly: textOnly, audioPath: audioPath, voiceNames: voiceNames),
             tab: .constant(tab), transcriptFocus: .constant(focus), isCompact: spec.compact, busy: [],
-            documentsOpen: .constant(documentsOpen), documentOffer: documentOffer, actions: actions(segments()))
+            documentsOpen: .constant(documentsOpen), documentOffer: documentOffer, isRewritingNotes: isRewritingNotes,
+            actions: actions(diarized ? diarizedSegments() : segments()))
             .frame(width: Self.paneWidth(spec), height: height, alignment: .topLeading)
             .clipShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous))
             .pickyHubCard(fill: PickyHubTheme.Colors.canvas)
@@ -153,6 +163,20 @@ struct PickyMeetingHubRenderGalleryTests {
                 try write(pane(.notes, spec, audioPath: audio), name: "notes-\(spec.name)", size: size, dark: false, to: output)
                 // Scrolled content below the fold: the context and the memo, in a pane tall enough to show them.
                 try write(pane(.notes, spec, audioPath: audio, height: 900), name: "notes-tall-\(spec.name)", size: CGSize(width: size.width, height: 900), dark: false, to: output)
+                // Speakers: none named (the hint and the chevrons), all named while the notes are rewritten (the progress line).
+                let everyone = [
+                    PickyMeetingVoiceName(voice: 1, me: true), PickyMeetingVoiceName(voice: 2, name: "마야"), PickyMeetingVoiceName(voice: 3, name: "하르샤"),
+                ]
+                try write(pane(.transcript, spec, audioPath: nil, diarized: true), name: "transcript-unnamed-\(spec.name)", size: size, dark: false, to: output)
+                try write(
+                    pane(.transcript, spec, audioPath: nil, diarized: true, voiceNames: [PickyMeetingVoiceName(voice: 1, me: true)]),
+                    name: "transcript-partly-named-\(spec.name)", size: size, dark: false, to: output)
+                try write(
+                    pane(.transcript, spec, audioPath: nil, diarized: true, voiceNames: everyone, isRewritingNotes: true),
+                    name: "transcript-rewriting-\(spec.name)", size: size, dark: false, to: output)
+                try write(
+                    pane(.notes, spec, audioPath: nil, voiceNames: everyone, isRewritingNotes: true),
+                    name: "notes-rewriting-\(spec.name)", size: size, dark: false, to: output)
                 // The 맥락 · 메모 row opened, and with the offer that follows saving one of them.
                 try write(
                     pane(.notes, spec, audioPath: audio, height: 1_000, documentsOpen: true, documentOffer: .context),

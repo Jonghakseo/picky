@@ -2,9 +2,9 @@
 //  PickyHubMeetingNotesFollowUpTests.swift
 //  PickyTests
 //
-//  What the notes tab remembers while the meetings page is open: the user's choice to open or fold 맥락 · 메모, and the offer to
-//  write the notes again right after one of them was saved. The offer lasts until the notes are written again or replaced, or
-//  another meeting is selected.
+//  What the notes tab remembers while the meetings page is open: the user's choice to open or fold 맥락 · 메모, the offer to
+//  write the notes again right after one of them was saved (until the notes are written again or replaced, or another meeting is
+//  selected), and the wait for the notes the Host writes again after the user named a speaker.
 //
 
 import Foundation
@@ -74,5 +74,77 @@ struct PickyHubMeetingNotesFollowUpTests {
         // Selecting another meeting does not forget what was chosen for this one.
         followUp.didSelectMeeting()
         #expect(followUp.documentsExpanded(for: meeting("a", status: .ready)) == true)
+    }
+
+    // MARK: - Notes written again after naming a speaker
+
+    @Test func namingAVoiceOfTheNotesRunShowsTheRewriteUntilNewNotesArrive() {
+        var followUp = PickyHubMeetingNotesFollowUp()
+        let scheduled = followUp.didNameVoice(of: meeting(), runID: "run-1", notes: notes(), now: created)
+        #expect(scheduled)
+        // Scheduled for a minute later, then under way: both count.
+        #expect(followUp.isRewritingNotes(for: meeting(), notes: notes()))
+        #expect(followUp.isRewritingNotes(for: meeting(status: .summarizing), notes: notes()))
+        // The new notes end it, whatever the meeting's status says.
+        #expect(!followUp.isRewritingNotes(for: meeting(), notes: notes(at: 90)))
+    }
+
+    @Test func aNamingThatDoesNotMakeTheHostWriteTheNotesShowsNothing() {
+        var followUp = PickyHubMeetingNotesFollowUp()
+        // Another run than the one the notes come from, and a meeting that has no transcript to write them from.
+        let otherRun = followUp.didNameVoice(of: meeting(), runID: "run-2", notes: notes(), now: created)
+        let noTranscript = followUp.didNameVoice(of: meeting(status: .recording, visibleRunId: nil), runID: "run-1", notes: nil, now: created)
+        #expect(!otherRun)
+        #expect(!noTranscript)
+        #expect(!followUp.isRewritingNotes(for: meeting(), notes: notes()))
+    }
+
+    @Test func aFailedRewriteEndsTheProgress() {
+        var followUp = PickyHubMeetingNotesFollowUp()
+        followUp.didNameVoice(of: meeting(), runID: "run-1", notes: notes(), now: created)
+        #expect(!followUp.isRewritingNotes(for: meeting(status: .failed), notes: notes()))
+        followUp.reconcile(meeting(status: .failed), notes: notes())
+        // It does not come back when the meeting is ready again with the same notes.
+        #expect(!followUp.isRewritingNotes(for: meeting(), notes: notes()))
+    }
+
+    @Test func aNamingTheHostNeverGotLeavesNoProgressBehind() {
+        var followUp = PickyHubMeetingNotesFollowUp()
+        followUp.didNameVoice(of: meeting(), runID: "run-1", notes: notes(), now: created)
+        followUp.cancelRewrite(of: "m1", since: created)
+        #expect(!followUp.isRewritingNotes(for: meeting(), notes: notes()))
+    }
+
+    @Test func aRewriteTheHostDidNotStartExpiresUnlessItIsUnderWay() {
+        var followUp = PickyHubMeetingNotesFollowUp()
+        followUp.didNameVoice(of: meeting(), runID: "run-1", notes: notes(), now: created)
+        followUp.expireRewrite(of: meeting(status: .summarizing), id: "m1", since: created)
+        #expect(followUp.isRewritingNotes(for: meeting(status: .summarizing), notes: notes()))
+        followUp.expireRewrite(of: meeting(), id: "m1", since: created)
+        #expect(!followUp.isRewritingNotes(for: meeting(), notes: notes()))
+    }
+
+    @Test func aLaterNamingKeepsTheWaitAgainstAnEarlierTimeout() {
+        var followUp = PickyHubMeetingNotesFollowUp()
+        followUp.didNameVoice(of: meeting(), runID: "run-1", notes: notes(), now: created)
+        followUp.didNameVoice(of: meeting(), runID: "run-1", notes: notes(), now: created.addingTimeInterval(100))
+        // The first naming's timeout fires while the second naming's wait runs.
+        followUp.expireRewrite(of: meeting(), id: "m1", since: created)
+        #expect(followUp.isRewritingNotes(for: meeting(), notes: notes()))
+    }
+
+    @Test func namingOnlyChangesAVoiceWhenTheNameDiffers() {
+        func changes(_ current: PickyMeetingVoiceName?, _ name: String?, me: Bool = false) -> Bool {
+            PickyHubMeetingNotesFollowUp.namingChangesVoice(current: current, name: name, isMe: me)
+        }
+        #expect(changes(nil, "Maya"))
+        #expect(!changes(PickyMeetingVoiceName(voice: 1, name: "Maya"), " Maya "))
+        #expect(changes(PickyMeetingVoiceName(voice: 1, name: "Maya"), "Harsha"))
+        #expect(changes(PickyMeetingVoiceName(voice: 1, name: "Maya"), nil, me: true))
+        #expect(!changes(PickyMeetingVoiceName(voice: 1, me: true), nil, me: true))
+        #expect(changes(PickyMeetingVoiceName(voice: 1, me: true), "Maya"))
+        // Forgetting a name changes the voice only when it has one.
+        #expect(changes(PickyMeetingVoiceName(voice: 1, name: "Maya"), nil))
+        #expect(!changes(nil, nil))
     }
 }

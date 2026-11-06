@@ -14,53 +14,96 @@ struct PickyMeetingHUDCardTests {
         PickyMeetingActionRow(number: number, title: "할 일 \(number)", kind: kind, state: state, evidenceMs: evidenceMs, quote: nil)
     }
 
-    // MARK: Action selection
+    // MARK: Which actions can be handed off
 
-    @Test func openActionsStartSelectedExceptTheOnesTheUserDoesThemselves() {
+    @Test func everyOpenActionButTheUsersOwnCanBeHandedOffAndStartsChecked() {
         let rows = [action(1, kind: .draft), action(2), action(3, kind: .mine)]
-        #expect(PickyMeetingActionSelectionPolicy.selectedNumbers(rows, overrides: [:]) == [1, 2])
+        #expect(PickyMeetingHandoffSelectionPolicy.defaultChecked(rows) == [1, 2])
+        #expect(PickyMeetingHandoffSelectionPolicy.offersHandoff(rows))
     }
 
-    @Test func theUsersCheckboxChoicesWinOverTheDefaults() {
-        let rows = [action(1), action(2), action(3, kind: .mine)]
-        let overrides = [1: false, 3: true]
-        #expect(PickyMeetingActionSelectionPolicy.selectedNumbers(rows, overrides: overrides) == [2, 3])
+    @Test func aFailedHandoffAndADeletedPickleCanGoAgainAndStartChecked() {
+        let rows = [action(1, state: .failed(reason: "폴더가 없어요")), action(2, state: .pickleDeleted)]
+        #expect(PickyMeetingHandoffSelectionPolicy.defaultChecked(rows) == [1, 2])
     }
 
-    @Test func anActionAlreadyHandedOffIsNeverSelectedEvenIfTheUserHadChecked() {
+    @Test func aPickleThatIsWorkingOrFinishedAndTheUsersOwnActionsAreNeverOffered() {
         let rows = [
             action(1, state: .handing), action(2, state: .running(pickleTitle: "환불")), action(3, state: .done(pickleTitle: nil)),
-            action(4, state: .failed(reason: "폴더가 없어요")), action(5, state: .pickleDeleted), action(6),
+            action(4, state: .doneWithoutPickle), action(5, kind: .mine), action(6, kind: .mine, state: .failed(reason: "x")),
         ]
-        let overrides = Dictionary(uniqueKeysWithValues: (1...6).map { ($0, true) })
-        #expect(PickyMeetingActionSelectionPolicy.selectedNumbers(rows, overrides: overrides) == [6])
+        #expect(PickyMeetingHandoffSelectionPolicy.defaultChecked(rows).isEmpty)
+        // Nothing to hand off: no button, and so no counter either.
+        #expect(!PickyMeetingHandoffSelectionPolicy.offersHandoff(rows))
+        #expect(!PickyMeetingHandoffSelectionPolicy.offersHandoff([]))
+    }
+
+    @Test func retryingOneActionChecksOnlyThatOne() {
+        let rows = [action(1), action(2, state: .failed(reason: "x")), action(3)]
+        #expect(PickyMeetingHandoffSelectionPolicy.checked(only: 2, in: rows) == [2])
+        // An action that cannot be handed off is not checked, whatever asked.
+        #expect(PickyMeetingHandoffSelectionPolicy.checked(only: 9, in: rows).isEmpty)
+        #expect(PickyMeetingHandoffSelectionPolicy.checked(only: 4, in: rows + [action(4, kind: .mine)]).isEmpty)
     }
 
     // MARK: Action rows
 
-    @Test func aFailedHandoffSaysThePickleWasNotCreatedAndOffersToHandOffAgain() {
-        // The Host's own error text never reaches the row; a restart has its own sentence.
-        let row = action(2, state: .failed(reason: "The Pickle's daemon did not start."))
-        #expect(PickyMeetingActionRowPolicy.reason(row) == PickyMeetingCopy("meeting.action.reason.failed"))
-        let restarted = action(2, state: .failed(reason: "Picky restarted before the Pickle could be created."))
-        #expect(PickyMeetingActionRowPolicy.reason(restarted) == PickyMeetingCopy("meeting.action.reason.restarted"))
-        #expect(PickyMeetingActionRowPolicy.chip(row, isSelected: false).command == .retry)
+    @Test func aFailedHandoffNamesTheFolderAndOffersToHandOffAgain() {
+        let row = action(2, state: .failed(reason: "Working folder does not exist: \(NSHomeDirectory())/work/billing"))
+        let reason = PickyMeetingActionRowPolicy.reason(row)
+        #expect(reason?.copy == PickyMeetingCopy("meeting.action.reason.folderMissing", .string("~/work/billing")))
+        #expect(reason?.tone == .warning)
+        #expect(PickyMeetingActionRowPolicy.trailing(row) == .retry)
         #expect(PickyMeetingActionRowPolicy.leading(row) == .attention)
     }
 
-    @Test func aDeletedPickleBringsTheActionBackWithAnExplanationAndARetry() {
-        let row = action(3, state: .pickleDeleted)
-        #expect(PickyMeetingActionRowPolicy.reason(row) != nil)
-        #expect(PickyMeetingActionRowPolicy.chip(row, isSelected: false).command == .retry)
+    @Test func aRestartHasItsOwnSentenceAndAnUnknownFailureKeepsTheHostsTextOutOfTheLine() {
+        let restarted = action(2, state: .failed(reason: "Picky restarted before the Pickle could be created."))
+        #expect(PickyMeetingActionRowPolicy.reason(restarted)?.copy == PickyMeetingCopy("meeting.action.reason.restarted"))
+        let unknown = action(2, state: .failed(reason: "The Pickle's daemon did not start."))
+        let line = PickyMeetingActionRowPolicy.reason(unknown)
+        #expect(line?.copy == PickyMeetingCopy("meeting.action.reason.failed"))
+        // The raw sentence is for the help text only.
+        #expect(line?.detail == "The Pickle's daemon did not start.")
+        #expect(PickyMeetingFailureCopy.actionReason("Working folder does not exist: ").copy == PickyMeetingCopy("meeting.action.reason.failed"))
     }
 
-    @Test func aRunningOrFinishedPickleOpensItselfAndAHandingActionCannotBeClicked() {
-        #expect(PickyMeetingActionRowPolicy.chip(action(1, state: .running(pickleTitle: "환불 건")), isSelected: false).command == .openPickle)
-        #expect(PickyMeetingActionRowPolicy.chip(action(1, state: .done(pickleTitle: "환불 건")), isSelected: false).command == .openPickle)
-        #expect(PickyMeetingActionRowPolicy.chip(action(1, state: .handing), isSelected: false).command == nil)
+    @Test func aDeletedPickleIsAPlainOpenRowWithAGrayNoteAndNoRetry() {
+        let row = action(3, state: .pickleDeleted)
+        let reason = PickyMeetingActionRowPolicy.reason(row)
+        #expect(reason?.copy == PickyMeetingCopy("meeting.action.reason.pickleDeleted"))
+        #expect(reason?.tone == .note)
+        #expect(PickyMeetingActionRowPolicy.leading(row) == .toggle(isDone: false))
+        #expect(PickyMeetingActionRowPolicy.trailing(row) == .none)
+    }
+
+    @Test func everyKindOfOpenActionHasADoneCircleAndOnlyTheDraftAndTheUsersOwnCarryAQuietTag() {
+        #expect(PickyMeetingActionRowPolicy.leading(action(1, kind: .mine)) == .toggle(isDone: false))
+        #expect(PickyMeetingActionRowPolicy.trailing(action(1, kind: .pickle)) == .none)
+        #expect(PickyMeetingActionRowPolicy.trailing(action(1, kind: .draft)) == .tag(title: PickyMeetingCopy("meeting.action.chip.draft"), symbol: "envelope"))
+        #expect(PickyMeetingActionRowPolicy.trailing(action(1, kind: .mine)) == .tag(title: PickyMeetingCopy("meeting.action.chip.mine"), symbol: "person"))
+        #expect(PickyMeetingActionRowPolicy.reason(action(1)) == nil)
+    }
+
+    @Test func aWorkingPickleShowsARingAndAFinishedOneALinkThatReopensTheAction() {
+        let handing = action(1, state: .handing)
+        #expect(PickyMeetingActionRowPolicy.leading(handing) == .progress(isFaint: true))
+        #expect(PickyMeetingActionRowPolicy.trailing(handing) == .tag(title: PickyMeetingCopy("meeting.action.chip.handing"), symbol: nil))
+        let running = action(2, state: .running(pickleTitle: "환불 건"))
+        #expect(PickyMeetingActionRowPolicy.leading(running) == .progress(isFaint: false))
+        #expect(PickyMeetingActionRowPolicy.trailing(running) == .pickleLink(title: PickyMeetingCopy("meeting.action.chip.running"), pickleTitle: "환불 건", isFinished: false))
+        let done = action(3, state: .done(pickleTitle: "환불 건"))
+        #expect(PickyMeetingActionRowPolicy.leading(done) == .toggle(isDone: true))
+        #expect(PickyMeetingActionRowPolicy.trailing(done) == .pickleLink(title: PickyMeetingCopy("meeting.action.chip.done"), pickleTitle: "환불 건", isFinished: true))
+        // The link has somewhere to go while the dock knows the Pickle.
+        #expect(PickyMeetingActionRowPolicy.dockKnowsPickle(running))
+        #expect(PickyMeetingActionRowPolicy.dockKnowsPickle(done))
+        #expect(!PickyMeetingActionRowPolicy.dockKnowsPickle(action(4, state: .done(pickleTitle: nil))))
         // A Pickle item the user checked off without handing it says just "끝남" and has nowhere to go.
-        let checkedOff = PickyMeetingActionRowPolicy.chip(action(1, kind: .pickle, state: .doneWithoutPickle), isSelected: false)
-        #expect(checkedOff.title == PickyMeetingCopy("meeting.action.chip.doneMine") && checkedOff.command == nil)
+        let checkedOff = action(5, kind: .pickle, state: .doneWithoutPickle)
+        #expect(PickyMeetingActionRowPolicy.trailing(checkedOff) == .tag(title: PickyMeetingCopy("meeting.action.chip.doneMine"), symbol: nil))
+        #expect(PickyMeetingActionRowPolicy.leading(checkedOff) == .toggle(isDone: true))
+        #expect(PickyMeetingActionRowPolicy.isFinished(checkedOff))
     }
 
     @Test func evidenceTimeReadsAsAMeetingClock() {
@@ -168,31 +211,81 @@ struct PickyMeetingHUDCardTests {
 
     // MARK: Handoff
 
-    private func handoff(drafts: Int, pickles: Int) -> PickyMeetingHandoffPresentation {
-        PickyMeetingHandoffPresentation(
-            drafts: (0..<drafts).map { PickyMeetingHandoffItem(number: $0 + 1, title: "초안 \($0 + 1)") },
-            pickles: (0..<pickles).map { PickyMeetingHandoffItem(number: $0 + 10, title: "피클 \($0 + 1)") },
-            pinnedFolders: [], recentFolders: [], initialFolder: nil)
+    private func handoff(drafts: Int, pickles: Int, checked: Set<Int>? = nil, folder: String? = nil) -> PickyMeetingHandoffPresentation {
+        let items = (0..<drafts).map { PickyMeetingHandoffItem(number: $0 + 1, title: "초안 \($0 + 1)", isDraft: true) }
+            + (0..<pickles).map { PickyMeetingHandoffItem(number: $0 + 10, title: "피클 \($0 + 1)", isDraft: false) }
+        return PickyMeetingHandoffPresentation(items: items, initiallyChecked: checked ?? Set(items.map(\.number)), initialFolder: folder)
     }
 
-    @Test func theConfirmButtonStartsOnePickleForEverythingAndNamesDraftsWhenThatIsAllThereIs() {
-        #expect(PickyMeetingHandoffPolicy.confirmTitle(handoff(drafts: 1, pickles: 2)) == PickyMeetingCopy("meeting.handoff.confirm.pickles", .count(1)))
-        #expect(PickyMeetingHandoffPolicy.confirmTitle(handoff(drafts: 0, pickles: 3)) == PickyMeetingCopy("meeting.handoff.confirm.pickles", .count(1)))
-        #expect(PickyMeetingHandoffPolicy.confirmTitle(handoff(drafts: 2, pickles: 0)) == PickyMeetingCopy("meeting.handoff.confirm.drafts", .count(2)))
+    @Test func theConfirmButtonCountsWhatIsCheckedAndStartsOnePickleForAll() {
+        let all = handoff(drafts: 1, pickles: 2)
+        let count = PickyMeetingHandoffPolicy.checkedNumbers(all, checked: all.initiallyChecked).count
+        #expect(count == 3)
+        #expect(PickyMeetingHandoffPolicy.confirmTitle(checkedCount: count) == PickyMeetingCopy("meeting.handoff.confirm.pickles", .count(3)))
+        #expect(PickyMeetingHandoffPolicy.canConfirm(checkedCount: count))
+        #expect(PickyMeetingHandoffPolicy.confirmTitle(checkedCount: 1) == PickyMeetingCopy("meeting.handoff.confirm.pickles", .count(1)))
     }
 
-    @Test func withNothingToHandOffTheSheetCannotConfirm() {
-        let empty = handoff(drafts: 0, pickles: 0)
-        #expect(!PickyMeetingHandoffPolicy.canConfirm(empty))
-        #expect(PickyMeetingHandoffPolicy.confirmTitle(empty) == PickyMeetingCopy("meeting.handoff.confirm.none"))
-        #expect(PickyMeetingHandoffPolicy.canConfirm(handoff(drafts: 1, pickles: 0)))
+    @Test func withNothingCheckedTheConfirmButtonSaysSoAndIsOff() {
+        let none = handoff(drafts: 1, pickles: 1, checked: [])
+        #expect(PickyMeetingHandoffPolicy.checkedNumbers(none, checked: []).isEmpty)
+        #expect(!PickyMeetingHandoffPolicy.canConfirm(checkedCount: 0))
+        #expect(PickyMeetingHandoffPolicy.confirmTitle(checkedCount: 0) == PickyMeetingCopy("meeting.handoff.confirm.none"))
+        #expect(PickyMeetingHandoffPolicy.choice(none, checked: [], folder: "/work") == nil)
     }
 
-    @Test func folderChoicesListPinnedFirstAndNeverRepeatAFolder() {
-        var presentation = handoff(drafts: 0, pickles: 2)
-        presentation.pinnedFolders = ["/work/billing", "/work/picky"]
-        presentation.recentFolders = ["/work/landing", "/work/billing"]
-        #expect(PickyMeetingHandoffPolicy.folderChoices(presentation) == ["/work/billing", "/work/picky", "/work/landing"])
+    @Test func theSheetReportsExactlyTheCheckedNumbersAndTheFolder() {
+        let presentation = handoff(drafts: 1, pickles: 2)
+        // Checking only the Pickle work leaves the draft out; a number the sheet does not list counts for nothing.
+        let choice = PickyMeetingHandoffPolicy.choice(presentation, checked: [11, 10, 99], folder: "/work/billing")
+        #expect(choice == PickyMeetingHandoffChoice(numbers: [10, 11], folder: "/work/billing"))
+        #expect(PickyMeetingHandoffPolicy.choice(presentation, checked: [1], folder: nil) == PickyMeetingHandoffChoice(numbers: [1], folder: nil))
+    }
+
+    @Test func theGmailNoteShowsOnlyWhileADraftIsChecked() {
+        let presentation = handoff(drafts: 1, pickles: 2)
+        #expect(PickyMeetingHandoffPolicy.showsDraftNote(presentation, checked: [1, 10]))
+        #expect(!PickyMeetingHandoffPolicy.showsDraftNote(presentation, checked: [10, 11]))
+        #expect(!PickyMeetingHandoffPolicy.showsDraftNote(presentation, checked: []))
+    }
+
+    @Test func foldersAreWrittenRelativeToTheHomeFolder() {
+        #expect(PickyMeetingHandoffPolicy.compactPath(NSHomeDirectory() + "/work/billing") == "~/work/billing")
+        #expect(PickyMeetingHandoffPolicy.compactPath(NSHomeDirectory()) == "~")
+        #expect(PickyMeetingHandoffPolicy.compactPath("/Volumes/data/work") == "/Volumes/data/work")
+    }
+
+    // MARK: Handoff placement
+
+    private let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
+    private let sheetSize = CGSize(width: 360, height: 284)
+
+    @Test func theSheetOpensBesideTheCardOnTheSideFacingTheMiddleOfTheScreen() {
+        // A dock on the right edge puts the card near it: the sheet goes to the card's left, top lines up.
+        let rightCard = CGRect(x: 940, y: 300, width: 446, height: 560)
+        let left = PickyMeetingHandoffPlacement.frame(sheetSize: sheetSize, card: rightCard, visibleFrame: screen)
+        #expect(left.maxX == rightCard.minX - PickyMeetingHandoffPlacement.gap)
+        #expect(left.maxY == rightCard.maxY)
+        // A dock on the left edge: the other way round, so the sheet never lands on the dock.
+        let leftCard = CGRect(x: 60, y: 300, width: 446, height: 560)
+        let right = PickyMeetingHandoffPlacement.frame(sheetSize: sheetSize, card: leftCard, visibleFrame: screen)
+        #expect(right.minX == leftCard.maxX + PickyMeetingHandoffPlacement.gap)
+    }
+
+    @Test func theSheetStaysOnTheCardsScreenWhateverTheCardsPlace() {
+        // A second display to the right: coordinates start past the first one.
+        let second = CGRect(x: 1440, y: 100, width: 1920, height: 1000)
+        let card = CGRect(x: 2800, y: 700, width: 446, height: 560)
+        let frame = PickyMeetingHandoffPlacement.frame(sheetSize: sheetSize, card: card, visibleFrame: second)
+        #expect(second.contains(frame))
+        // The card hangs near the top of the screen: the sheet's top lines up with it but is pulled down to stay inside.
+        let high = CGRect(x: 940, y: 600, width: 446, height: 300)
+        let clamped = PickyMeetingHandoffPlacement.frame(sheetSize: sheetSize, card: high, visibleFrame: screen)
+        #expect(screen.contains(clamped))
+        // Neither side has room: the sheet still stays on the screen.
+        let wide = CGRect(x: 300, y: 100, width: 800, height: 600)
+        let overlapping = PickyMeetingHandoffPlacement.frame(sheetSize: sheetSize, card: wide, visibleFrame: CGRect(x: 0, y: 0, width: 1100, height: 800))
+        #expect(CGRect(x: 0, y: 0, width: 1100, height: 800).contains(overlapping))
     }
 
     // MARK: New menu entry
@@ -238,10 +331,9 @@ struct PickyMeetingHUDCardTests {
     }
 
     @Test func theHandoffSheetKeepsItsWidthWithEveryKindOfItem() {
-        var presentation = handoff(drafts: 1, pickles: 2)
-        presentation.pinnedFolders = ["/work/billing"]
-        presentation.initialFolder = "/work/billing"
-        let size = NSHostingView(rootView: PickyMeetingHandoffSheet(presentation: presentation, onConfirm: { _ in }, onCancel: {})).fittingSize
-        #expect(size.width == 360)
+        for presentation in [handoff(drafts: 1, pickles: 2, folder: "/work/billing"), handoff(drafts: 0, pickles: 0)] {
+            let size = NSHostingView(rootView: PickyMeetingHandoffSheet(presentation: presentation, onConfirm: { _ in }, onCancel: {})).fittingSize
+            #expect(size.width == 360)
+        }
     }
 }

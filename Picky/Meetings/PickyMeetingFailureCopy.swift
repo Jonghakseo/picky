@@ -52,14 +52,27 @@ enum PickyMeetingFailureCopy {
     /// The Host's reason when an action went back to `open` because its Pickle was deleted.
     static let pickleDeletedReason = "The Pickle was deleted."
     static let restartedReason = "Picky restarted before the Pickle could be created."
+    /// The Host refused the hand-off's folder because it is gone (`MeetingService.handOff`); the folder follows.
+    static let folderMissingPrefix = "Working folder does not exist: "
 
-    /// The line under an action that went back to `open` with a reason: a deleted Pickle, a restart, or a Pickle that could
-    /// not be created.
-    static func actionReason(_ reason: String) -> PickyMeetingCopy {
-        switch reason {
-        case pickleDeletedReason: PickyMeetingCopy("meeting.action.reason.pickleDeleted")
-        case restartedReason: PickyMeetingCopy("meeting.action.reason.restarted")
-        default: PickyMeetingCopy("meeting.action.reason.failed")
+    /// What an action that went back to `open` with a reason says: a deleted Pickle, a restart, a folder that is gone, or a Pickle
+    /// that could not be created. The Host's own sentence of an unknown failure is kept as `detail` for the help text, so it never
+    /// stands in the line itself.
+    struct ActionReason: Equatable {
+        let copy: PickyMeetingCopy
+        let detail: String?
+    }
+
+    static func actionReason(_ reason: String) -> ActionReason {
+        if reason == pickleDeletedReason { return ActionReason(copy: PickyMeetingCopy("meeting.action.reason.pickleDeleted"), detail: nil) }
+        if reason == restartedReason { return ActionReason(copy: PickyMeetingCopy("meeting.action.reason.restarted"), detail: nil) }
+        if reason.hasPrefix(folderMissingPrefix) {
+            let folder = String(reason.dropFirst(folderMissingPrefix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !folder.isEmpty {
+                return ActionReason(
+                    copy: PickyMeetingCopy("meeting.action.reason.folderMissing", .string(PickyMeetingHandoffPolicy.compactPath(folder))), detail: nil)
+            }
         }
+        return ActionReason(copy: PickyMeetingCopy("meeting.action.reason.failed"), detail: reason)
     }
 }

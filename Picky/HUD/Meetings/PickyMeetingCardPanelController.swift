@@ -141,6 +141,13 @@ final class PickyMeetingCardPanelController {
 
     var isVisible: Bool { panel?.isVisible == true }
 
+    /// The card's visible rect (without the panel's transparent inset) and its screen's visible frame; nil while the card is not on
+    /// screen. The hand-off sheet opens beside it.
+    var screenAnchor: (card: CGRect, visibleFrame: CGRect)? {
+        guard let panel, panel.isVisible, let screen = panel.screen else { return nil }
+        return (panel.frame.insetBy(dx: PickyMeetingCardPanelLayout.inset, dy: PickyMeetingCardPanelLayout.inset), screen.visibleFrame)
+    }
+
     /// True when `screenPoint` is over the card's visible chrome, for ink capture.
     func contains(_ screenPoint: CGPoint) -> Bool {
         guard let panel, panel.isVisible else { return false }

@@ -1238,8 +1238,7 @@ extension CompanionAppDelegate {
             callDetector: PickyMeetingCallDetector(source: PickyCoreAudioInputProcessMonitor(log: { pickySessionLog($0) })),
             environment: .init(
                 pickleTitle: { id in sessions.sessions.first { $0.id == id }?.title },
-                pinnedFolders: { sessions.pinnedPickleCwds },
-                recentFolders: { sessions.recentPickleCwds },
+                handOffFolders: { .live(sessions) },
                 focusPickle: { overlay.focusSession(id: $0) },
                 openMeetingPage: { [weak self] id in
                     self?.meetingStore.select(id)

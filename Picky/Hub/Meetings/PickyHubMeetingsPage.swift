@@ -32,6 +32,8 @@ private struct PickyHubMeetingsContent: View {
         case info(String)
     }
 
+    /// The dock's folders, for the hand-off sheet; nil in renders and tests.
+    @Environment(\.pickyHubMeetingHandOffFolders) private var handOffFolders
     @State private var isActive = false
     @State private var searchText = ""
     @State private var searchPhase = PickyHubMeetingSearchPhase.idle
@@ -388,7 +390,7 @@ private struct PickyHubMeetingsContent: View {
             setActionDone: { number, done in
                 run { _ = try await store.setActionDone(id, number: number, done: done) }
             },
-            handOff: { numbers, cwd in run { _ = try await store.handOff(id, numbers: numbers, mode: .each, cwd: cwd) } },
+            beginHandOff: { only in presentHandOff(summary, only: only) },
             openPickle: { pickles.open($0) },
             canOpenPickle: { pickles.canOpen($0) },
             loadTranscript: { runID in try await store.transcript(id, runID: runID) },
@@ -560,6 +562,31 @@ private struct PickyHubMeetingsContent: View {
             case .summarize: _ = try await store.summarize(id)
             case .retranscribe: _ = try await store.retranscribe(id, transcriber: store.settings?.transcriber ?? PickyMeetingTranscriber.apple)
             }
+        }
+    }
+
+    /// Opens the confirmation for "피클에 맡기기…" (the card's sheet in the modal host). The command takes exactly the numbers left checked,
+    /// all to one Pickle.
+    private func presentHandOff(_ summary: PickyMeetingSummary, only number: Int?) {
+        guard let detail = store.selectedDetail, detail.id == summary.id else { return }
+        let modalHost = dependencies.modalHost
+        let folders = handOffFolders
+        let presentation = PickyMeetingPresentationBuilder.handoff(
+            actions: detail.actions, only: number,
+            pinnedFolders: folders?.pinned() ?? [], recentFolders: folders?.recent() ?? []
+        )
+        guard !presentation.items.isEmpty else { return }
+        modalHost.present(width: 400, accessibilityLabel: L10n.t("meeting.handoff.title")) {
+            PickyMeetingHandoffSheet(
+                presentation: presentation,
+                hosting: .hubModal,
+                folders: folders,
+                onConfirm: { choice in
+                    modalHost.dismiss()
+                    run { _ = try await store.handOff(summary.id, numbers: choice.numbers, mode: .group, cwd: choice.folder) }
+                },
+                onCancel: { modalHost.dismiss() }
+            )
         }
     }
 

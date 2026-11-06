@@ -435,32 +435,6 @@ enum PickyHubMeetingsPresentation {
         return meeting.visibleRunId != nil ? .summarize : .retranscribe
     }
 
-    // MARK: - Actions
-
-    /// What the chip at the end of an action row says, and whether it does anything.
-    enum ActionChip: Equatable {
-        /// An open action: hand it off. `again` after a failure or a deleted Pickle.
-        case handOff(again: Bool)
-        /// An action of the user's own, still open.
-        case mine
-        case handing
-        /// A Pickle works on it; `sessionID` opens it.
-        case running(sessionID: String?)
-        /// Finished; `sessionID` opens the Pickle that did it.
-        case done(sessionID: String?)
-    }
-
-    static func chip(for action: PickyMeetingAction) -> ActionChip {
-        switch action.status {
-        case .open:
-            if action.kind == .mine { return .mine }
-            return .handOff(again: action.reason != nil)
-        case .handing: return .handing
-        case .running: return .running(sessionID: action.pickleSessionId)
-        case .done: return .done(sessionID: action.pickleSessionId)
-        }
-    }
-
     // MARK: - Transcript
 
     /// How many lines the Host marked as probably not speech (a prompt said back, a loop, "감사합니다" in silence).

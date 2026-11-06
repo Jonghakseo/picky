@@ -2217,58 +2217,41 @@
       }
     },
     "meeting.handoff.confirm.none": {
-      "comment": "Primary button when nothing is selected (disabled).",
+      "comment": "Disabled primary button of the hand-off confirmation while no action is checked.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hand Off"
+            "value": "Choose What to Hand Off"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "처리하기"
+            "value": "맡길 할 일을 골라 주세요"
           }
         }
       }
     },
     "meeting.handoff.confirm.pickles": {
-      "comment": "Primary button when only Pickle work is handed off. %lld: Pickles.",
+      "comment": "Primary button of the hand-off confirmation. %lld: the checked actions, all handed to one Pickle.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Start %#@pickles@"
+            "value": "Hand %lld to One Pickle"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "피클 %lld개 시작"
-          }
-        }
-      }
-    },
-    "meeting.handoff.confirm.drafts": {
-      "comment": "Primary button when only drafts are handed off. %lld: drafts.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Create %#@drafts@"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "초안 %lld개 만들기"
+            "value": "피클 하나에 %lld개 맡기기"
           }
         }
       }
     },
     "meeting.handoff.context": {
-      "comment": "Note in the handoff sheet about the context the Pickles receive.",
+      "comment": "Note in the hand-off confirmation: what context travels with the actions.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2279,7 +2262,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "피클에는 회의 요약과, 할 일마다 근거 발언 앞뒤 1분을 함께 넘겨요."
+            "value": "피클에는 회의 요약과 할 일마다 근거 발언 앞뒤 1분을 함께 넘겨요."
           }
         }
       }
@@ -2318,70 +2301,36 @@
         }
       }
     },
-    "meeting.handoff.pickles.title": {
-      "comment": "Caption above the Pickle actions in the handoff sheet.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld for Pickles"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "피클에 맡길 일 %lld개"
-          }
-        }
-      }
-    },
-    "meeting.handoff.draft.detail": {
-      "comment": "Detail under a draft action in the handoff sheet.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A Pickle writes the Gmail draft. You send it yourself"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "피클이 Gmail 초안을 만들어요. 보내기는 직접 해요"
-          }
-        }
-      }
-    },
     "meeting.handoff.title": {
-      "comment": "Title of the handoff sheet. %lld: selected actions.",
+      "comment": "Title of the hand-off confirmation, on the meeting card and in the Hub.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Here's how I'll handle %lld selected"
+            "value": "Hand to a Pickle"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "선택한 %lld개를 이렇게 처리할게요"
+            "value": "피클에 맡기기"
           }
         }
       }
     },
     "meeting.action.reason.pickleDeleted": {
-      "comment": "Line under an action whose Pickle was deleted before it finished.",
+      "comment": "Gray note under an open action whose Pickle was deleted. Not a failure: the action can be handed off again.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Pickle was deleted, so this went back to your list"
+            "value": "The Pickle was deleted"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "맡긴 피클이 지워져서 다시 할 일로 돌아왔어요"
+            "value": "맡긴 피클이 지워졌어요"
           }
         }
       }
@@ -2454,70 +2403,36 @@
         }
       }
     },
-    "meeting.action.chip.done.unnamed": {
-      "comment": "Same, when the Pickle has no title.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pickle done"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "피클 끝남"
-          }
-        }
-      }
-    },
     "meeting.action.chip.done": {
-      "comment": "Chip on an action whose Pickle finished; opens it. %@: Pickle title.",
+      "comment": "Link chip on an action a Pickle finished. It opens the Pickle; the Pickle's name is its help text.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle · %@ done"
+            "value": "Done"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "피클 · %@ 끝남"
-          }
-        }
-      }
-    },
-    "meeting.action.chip.running.unnamed": {
-      "comment": "Same, when the Pickle has no title yet.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pickle working"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "피클 진행 중"
+            "value": "끝남"
           }
         }
       }
     },
     "meeting.action.chip.running": {
-      "comment": "Chip on an action a Pickle is working on; opens that Pickle. %@: Pickle title.",
+      "comment": "Link chip on an action a Pickle is working on. It opens the Pickle; the Pickle's name is its help text.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pickle · %@"
+            "value": "In Progress"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "피클 · %@"
+            "value": "진행 중"
           }
         }
       }
@@ -2540,52 +2455,35 @@
       }
     },
     "meeting.action.chip.mine": {
-      "comment": "Chip on an open action the user does themselves.",
+      "comment": "Quiet tag on the right of an action the user does themselves, on the meeting card and in the Hub.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yours to do"
+            "value": "Yours"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "직접 할 일"
-          }
-        }
-      }
-    },
-    "meeting.action.chip.pickle": {
-      "comment": "Chip on an open action that a Pickle will do.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hand to Pickle"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "피클에 맡기기"
+            "value": "직접"
           }
         }
       }
     },
     "meeting.action.chip.draft": {
-      "comment": "Chip on an open action whose result is an unsent Gmail draft.",
+      "comment": "Quiet tag on the right of an open draft action (a Pickle leaves an unsent Gmail draft), on the meeting card, in the Hub, and in the hand-off confirmation.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Have a Pickle draft it"
+            "value": "Draft"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "피클에 맡겨서 초안 만들기"
+            "value": "초안"
           }
         }
       }
@@ -2625,35 +2523,18 @@
       }
     },
     "meeting.card.process": {
-      "comment": "Primary button on the finished meeting card. %lld: selected actions.",
+      "comment": "Primary button on the right of the action list's header line on the finished meeting card. Opens the hand-off confirmation. Shown only when an action can be handed off.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hand %lld Selected to Pickles"
+            "value": "Hand to a Pickle…"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "선택한 %lld개 피클에 맡기기"
-          }
-        }
-      }
-    },
-    "meeting.card.actions.selected": {
-      "comment": "Count next to the action list title. %lld: selected actions.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld selected"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld개 선택"
+            "value": "피클에 맡기기…"
           }
         }
       }
@@ -4456,176 +4337,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "받아쓰기에서 찾기"
-          }
-        }
-      }
-    },
-    "hub.meetings.action.done": {
-      "comment": "Chip on a finished action item without a Pickle",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Done"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "끝남"
-          }
-        }
-      }
-    },
-    "hub.meetings.action.donePickle": {
-      "comment": "Chip on an action item a Pickle finished; it opens the Pickle",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pickle done"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "피클 끝남"
-          }
-        }
-      }
-    },
-    "hub.meetings.action.running": {
-      "comment": "Chip on an action item a Pickle works on; it opens the Pickle",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pickle working"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "피클 진행 중"
-          }
-        }
-      }
-    },
-    "hub.meetings.action.handing": {
-      "comment": "Chip while the Host creates the Pickle",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Creating Pickle"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "피클 만드는 중"
-          }
-        }
-      }
-    },
-    "hub.meetings.action.mine": {
-      "comment": "Chip on an open action item the user does themself",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Yours to do"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "직접 할 일"
-          }
-        }
-      }
-    },
-    "hub.meetings.action.handOffAgain": {
-      "comment": "Chip on an action item that went back to open after a failure or a deleted Pickle",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hand off again"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "다시 맡기기"
-          }
-        }
-      }
-    },
-    "hub.meetings.action.handOffDraft": {
-      "comment": "Chip on an open draft action item: a Pickle writes the draft and leaves it unsent",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Have a Pickle draft it"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "피클에 맡겨서 초안 만들기"
-          }
-        }
-      }
-    },
-    "hub.meetings.action.handOff": {
-      "comment": "Chip on an open action item",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hand to a Pickle"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "피클에 맡기기"
-          }
-        }
-      }
-    },
-    "hub.meetings.action.markOpen": {
-      "comment": "Accessibility label of the check button on a done action item",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mark not done"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "다시 할 일로 돌리기"
-          }
-        }
-      }
-    },
-    "hub.meetings.action.markDone": {
-      "comment": "Accessibility label of the check button on an open action item",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mark done"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "끝낸 일로 표시"
           }
         }
       }
@@ -61834,40 +61545,6 @@
         }
       }
     },
-    "hub.meetings.handOff.picker.title": {
-      "comment": "Title of the folder popover a meeting action's hand-off chip opens in the Hub.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hand to a Pickle"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "피클에 맡기기"
-          }
-        }
-      }
-    },
-    "hub.meetings.handOff.picker.detail": {
-      "comment": "Line under the hand-off folder popover's title: what choosing a folder does and what the Pickle receives.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pick a folder to start a Pickle there with the meeting notes and a minute of conversation around the action's quote"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "폴더를 고르면 그 폴더에서 피클이 시작돼요. 회의 정리와 근거 발언 앞뒤 1분을 함께 넘겨요"
-          }
-        }
-      }
-    },
     "hub.calendar.day": {
       "comment": "Calendar view picker: one day.",
       "localizations": {
@@ -63168,6 +62845,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "회의 카드 열기"
+          }
+        }
+      }
+    },
+    "meeting.handoff.draftNote": {
+      "comment": "Note in the hand-off confirmation, shown only while a draft action is checked.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drafts stay in Gmail. Nothing is sent."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "초안은 Gmail에 만들어 두기만 하고 보내지 않아요."
+          }
+        }
+      }
+    },
+    "meeting.action.reason.folderMissing": {
+      "comment": "Warning line under an action whose hand-off failed because the folder is gone. %@: the folder path, written with ~ for the home folder.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder not found · %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "폴더를 찾지 못했어요 · %@"
+          }
+        }
+      }
+    },
+    "meeting.action.markDone": {
+      "comment": "Accessibility label of the done circle on an open action, on the meeting card and in the Hub.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark done"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝낸 일로 표시"
+          }
+        }
+      }
+    },
+    "meeting.action.markOpen": {
+      "comment": "Accessibility label of the done circle on a done action, on the meeting card and in the Hub.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark not done"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 할 일로 돌리기"
+          }
+        }
+      }
+    },
+    "hub.meetings.actions.handOff": {
+      "comment": "Primary button on the right of the action list's header line in the Hub's meeting page. Opens the hand-off confirmation. Shown only when an action can be handed off.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hand to a Pickle…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클에 맡기기…"
           }
         }
       }

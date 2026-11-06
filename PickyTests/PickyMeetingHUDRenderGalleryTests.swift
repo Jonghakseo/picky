@@ -122,7 +122,7 @@ struct PickyMeetingHUDRenderGalleryTests {
 
     private static let edgeActions: [PickyMeetingActionRow] = [
         PickyMeetingActionRow(number: 2, title: "결제 실패 로그에서 환불 건 추리기", kind: .pickle, state: .handing, evidenceMs: 1_060_000, quote: "지난주 환불 몇 건이었는지"),
-        PickyMeetingActionRow(number: 3, title: "대량 내보내기 PRD를 Notion에 정리", kind: .pickle, state: .failed(reason: "피클을 만들지 못했어요 · ~/work/billing 폴더가 없어요"), evidenceMs: 1_865_000, quote: "PRD는 다음 주 화요일까지"),
+        PickyMeetingActionRow(number: 3, title: "대량 내보내기 PRD를 Notion에 정리", kind: .pickle, state: .failed(reason: "Working folder does not exist: \(NSHomeDirectory())/work/billing"), evidenceMs: 1_865_000, quote: "PRD는 다음 주 화요일까지"),
         PickyMeetingActionRow(number: 5, title: "경쟁사 요금 페이지 캡처 모으기", kind: .pickle, state: .pickleDeleted, evidenceMs: 1_330_000, quote: "다른 데 요금 페이지도 같이 보면 좋겠어요"),
         PickyMeetingActionRow(number: 6, title: "환불 정책 문서 갱신", kind: .pickle, state: .running(pickleTitle: "환불 정책"), evidenceMs: 400_000, quote: nil),
         PickyMeetingActionRow(number: 7, title: "PRD 정리", kind: .pickle, state: .done(pickleTitle: "PRD 정리"), evidenceMs: nil, quote: nil),
@@ -136,13 +136,12 @@ struct PickyMeetingHUDRenderGalleryTests {
     - 연간 요금 할인은 20%로 두고, 재무팀 확인 뒤 최종 결정
     """
 
-    private func handoff(drafts: Bool) -> PickyMeetingHandoffSheet {
-        PickyMeetingHandoffSheet(
+    private func handoff(drafts: Bool, checked: Set<Int>? = nil) -> PickyMeetingHandoffSheet {
+        let items = (drafts ? [PickyMeetingHandoffItem(number: 1, title: "마야 님에게 가격표 메일 보내기", isDraft: true)] : [])
+            + [PickyMeetingHandoffItem(number: 2, title: "환불 건 추리기", isDraft: false), PickyMeetingHandoffItem(number: 3, title: "PRD 정리", isDraft: false)]
+        return PickyMeetingHandoffSheet(
             presentation: PickyMeetingHandoffPresentation(
-                drafts: drafts ? [PickyMeetingHandoffItem(number: 1, title: "마야 님에게 가격표 메일 보내기")] : [],
-                pickles: [PickyMeetingHandoffItem(number: 2, title: "환불 건 추리기"), PickyMeetingHandoffItem(number: 3, title: "PRD 정리")],
-                pinnedFolders: ["/Users/me/work/picky"], recentFolders: ["/Users/me/work/billing"],
-                initialFolder: "/Users/me/work/billing"),
+                items: items, initiallyChecked: checked ?? Set(items.map(\.number)), initialFolder: "/Users/me/work/billing"),
             onConfirm: { _ in }, onCancel: {})
     }
 
@@ -247,6 +246,15 @@ struct PickyMeetingHUDRenderGalleryTests {
         })
         scenes.append(Scene(id: "handoff") {
             AnyView(HStack(alignment: .top, spacing: 24) { handoff(drafts: true); handoff(drafts: false) })
+        })
+        scenes.append(Scene(id: "handoff-none") { AnyView(handoff(drafts: true, checked: [])) })
+        scenes.append(Scene(id: "card-done-all-handed") {
+            AnyView(card(.done(PickyMeetingCardDone(summaryMarkdown: Self.summary, actions: [
+                PickyMeetingActionRow(number: 1, title: "환불 정책 문서 갱신", kind: .pickle, state: .running(pickleTitle: "환불 정책"), evidenceMs: 400_000, quote: nil),
+                PickyMeetingActionRow(number: 2, title: "경쟁사 요금표 정리", kind: .pickle, state: .running(pickleTitle: "요금표"), evidenceMs: 560_000, quote: nil),
+                PickyMeetingActionRow(number: 3, title: "PRD 정리", kind: .pickle, state: .done(pickleTitle: "PRD 정리"), evidenceMs: nil, quote: nil),
+                PickyMeetingActionRow(number: 4, title: "재무팀과 확인", kind: .mine, state: .doneWithoutPickle, evidenceMs: nil, quote: nil),
+            ]))))
         })
         scenes.append(Scene(id: "new-menu") {
             AnyView(HStack(alignment: .top, spacing: 24) {

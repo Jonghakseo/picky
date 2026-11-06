@@ -60,6 +60,23 @@ struct PickyMeetingHubRenderGalleryTests {
         }
     }
 
+    /// Every state an action row can be in, for the Hub's rows (the card shows the same ones in its own gallery).
+    private func everyActionState() -> [PickyMeetingAction] {
+        func make(_ number: Int, _ title: String, _ kind: PickyMeetingActionKind, _ status: PickyMeetingActionStatus, ms: Int?, quote: String?, session: String? = nil, reason: String? = nil) -> PickyMeetingAction {
+            PickyMeetingAction(meetingId: "meeting-1", number: number, title: title, kind: kind, status: status, evidenceMs: ms, quote: quote, pickleSessionId: session, reason: reason, updatedAt: Self.start)
+        }
+        return [
+            make(1, "결제 실패 로그에서 환불 건 추리기", .pickle, .open, ms: 190_000, quote: "경쟁사가 18%까지 내려서"),
+            make(2, "마야 님에게 가격표 메일 보내기", .draft, .open, ms: 52_000, quote: "가격표는 제가 오늘 오후까지 메일로 보내드릴게요."),
+            make(3, "연간 요금 할인율, 재무팀과 확인", .mine, .open, ms: 520_000, quote: "재무팀 확인이 남아 있어요."),
+            make(4, "월간 결제 약관 초안 정리", .pickle, .handing, ms: 700_000, quote: nil),
+            make(5, "환불 정책 문서 갱신", .pickle, .running, ms: 410_000, quote: nil, session: "s-5"),
+            make(6, "가격표 PDF 만들기", .pickle, .done, ms: 252_000, quote: nil, session: "s-6"),
+            make(7, "청구서 양식 점검", .pickle, .open, ms: 600_000, quote: "청구서 양식은 다시 봐야 해요.", reason: "Working folder does not exist: \(NSHomeDirectory())/work/billing"),
+            make(8, "고객사 일정 메일 초안", .draft, .open, ms: 640_000, quote: nil, reason: "The Pickle was deleted."),
+        ]
+    }
+
     private func summary(textOnly: Bool = false) -> PickyMeetingSummary {
         PickyMeetingSummary(
             id: "meeting-1", title: "11월 가격 정책 회의", source: textOnly ? .imported : .recorded, status: .ready,
@@ -72,7 +89,7 @@ struct PickyMeetingHubRenderGalleryTests {
             createdAt: Self.start, updatedAt: Self.start)
     }
 
-    private func detail(textOnly: Bool, audioPath: String?, voiceNames: [PickyMeetingVoiceName] = []) -> PickyMeetingDetail {
+    private func detail(textOnly: Bool, audioPath: String?, voiceNames: [PickyMeetingVoiceName] = [], actions: [PickyMeetingAction]? = nil) -> PickyMeetingDetail {
         let summary = summary(textOnly: textOnly)
         return PickyMeetingDetail(
             summary: summary,
@@ -81,7 +98,7 @@ struct PickyMeetingHubRenderGalleryTests {
             notes: PickyMeetingNotes(
                 summary: "연간 요금제 할인 폭과 출시 일정을 정했어요.\n\n- 할인율은 연간 결제에만 20%\n- 출시는 12월 첫째 주",
                 decisions: ["온보딩 화면은 B안"], runId: "run-1", createdAt: Self.start),
-            actions: [
+            actions: actions ?? [
                 PickyMeetingAction(meetingId: "meeting-1", number: 1, title: "마야 님에게 가격표 메일", kind: .draft, status: .open, evidenceMs: 3_715_000, quote: "가격표는 제가 오늘 오후까지 메일로 보내드릴게요.", updatedAt: Self.start),
                 PickyMeetingAction(meetingId: "meeting-1", number: 2, title: "환불 정책 문서 갱신", kind: .pickle, status: .done, evidenceMs: 790_000, updatedAt: Self.start),
             ],
@@ -106,7 +123,7 @@ struct PickyMeetingHubRenderGalleryTests {
 
     private func actions(_ lines: [PickyMeetingSegment]) -> PickyHubMeetingDetailView.Actions {
         .init(
-            retry: { _ in }, setActionDone: { _, _ in }, handOff: { _, _ in }, openPickle: { _ in }, canOpenPickle: { _ in false },
+            retry: { _ in }, setActionDone: { _, _ in }, beginHandOff: { _ in }, openPickle: { _ in }, canOpenPickle: { _ in true },
             loadTranscript: { _ in lines }, retranscribe: { _ in }, useTranscript: { _ in }, deleteMeeting: {}, deleteAudio: {},
             ask: { _ in true }, linkEvent: {}, unlinkEvent: {})
     }
@@ -115,10 +132,10 @@ struct PickyMeetingHubRenderGalleryTests {
         _ tab: PickyHubMeetingDetailTab, _ spec: (name: String, window: CGFloat, list: CGFloat, compact: Bool),
         textOnly: Bool = false, audioPath: String?, focus: PickyHubMeetingTranscriptFocus? = nil, height: CGFloat = 560,
         documentsOpen: Bool? = nil, documentOffer: PickyHubMeetingDocumentKind? = nil,
-        diarized: Bool = false, voiceNames: [PickyMeetingVoiceName] = [], isRewritingNotes: Bool = false
+        diarized: Bool = false, voiceNames: [PickyMeetingVoiceName] = [], isRewritingNotes: Bool = false, actionList: [PickyMeetingAction]? = nil
     ) -> some View {
         PickyHubMeetingDetailView(
-            summary: summary(textOnly: textOnly), detail: detail(textOnly: textOnly, audioPath: audioPath, voiceNames: voiceNames),
+            summary: summary(textOnly: textOnly), detail: detail(textOnly: textOnly, audioPath: audioPath, voiceNames: voiceNames, actions: actionList),
             tab: .constant(tab), transcriptFocus: .constant(focus), isCompact: spec.compact, busy: [],
             documentsOpen: .constant(documentsOpen), documentOffer: documentOffer, isRewritingNotes: isRewritingNotes,
             actions: actions(diarized ? diarizedSegments() : segments()))
@@ -161,6 +178,11 @@ struct PickyMeetingHubRenderGalleryTests {
                 try write(pane(.transcript, spec, audioPath: audio, focus: find), name: "transcript-find-\(spec.name)", size: size, dark: false, to: output)
                 try write(pane(.transcript, spec, textOnly: true, audioPath: nil), name: "transcript-text-\(spec.name)", size: size, dark: false, to: output)
                 try write(pane(.notes, spec, audioPath: audio), name: "notes-\(spec.name)", size: size, dark: false, to: output)
+                for dark in [false, true] {
+                    try write(
+                        pane(.notes, spec, audioPath: audio, height: 900, actionList: everyActionState()),
+                        name: "actions-all-states-\(spec.name)", size: CGSize(width: size.width, height: 900), dark: dark, to: output)
+                }
                 // Scrolled content below the fold: the context and the memo, in a pane tall enough to show them.
                 try write(pane(.notes, spec, audioPath: audio, height: 900), name: "notes-tall-\(spec.name)", size: CGSize(width: size.width, height: 900), dark: false, to: output)
                 // Speakers: none named (the hint and the chevrons), all named while the notes are rewritten (the progress line).
@@ -196,6 +218,21 @@ struct PickyMeetingHubRenderGalleryTests {
                     .pickyHubCard(radius: PickyHubTheme.Radius.card, fill: PickyHubTheme.Colors.modal, shadow: true)
                 let fit = NSHostingView(rootView: sheet).fittingSize
                 try write(sheet, name: name, size: CGSize(width: 440, height: ceil(fit.height)), dark: false, to: output)
+            }
+            // The hand-off confirmation in the Hub's modal chrome.
+            let handoff = PickyMeetingHandoffSheet(
+                presentation: PickyMeetingHandoffPresentation(
+                    items: [
+                        PickyMeetingHandoffItem(number: 1, title: "결제 실패 로그에서 환불 건 추리기", isDraft: false),
+                        PickyMeetingHandoffItem(number: 2, title: "마야 님에게 가격표 메일 보내기", isDraft: true),
+                        PickyMeetingHandoffItem(number: 7, title: "청구서 양식 점검", isDraft: false),
+                    ], initiallyChecked: [1, 2, 7], initialFolder: NSHomeDirectory() + "/work/billing"),
+                hosting: .hubModal, onConfirm: { _ in }, onCancel: {})
+                .frame(width: 400)
+                .pickyHubCard(radius: PickyHubTheme.Radius.modal, fill: PickyHubTheme.Colors.modal, shadow: true)
+            let handoffFit = NSHostingView(rootView: handoff).fittingSize
+            for dark in [false, true] {
+                try write(handoff, name: "handoff-modal", size: CGSize(width: 400, height: ceil(handoffFit.height)), dark: dark, to: output)
             }
             let editors: [(String, AnyView)] = [
                 ("time-editor", AnyView(PickyHubMeetingTimeEditor(

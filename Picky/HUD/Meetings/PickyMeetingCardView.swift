@@ -17,9 +17,6 @@ struct PickyMeetingCardView: View {
     let presentation: PickyMeetingCardPresentation
     var callbacks = PickyMeetingCardCallbacks()
 
-    /// The user's checkbox choices; anything untouched follows `PickyMeetingActionSelectionPolicy`.
-    @State private var selectionOverrides: [Int: Bool] = [:]
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header.padding(DS.Spacing.space3 + 2)
@@ -287,45 +284,35 @@ struct PickyMeetingCardView: View {
     }
 
     private func doneBody(_ done: PickyMeetingCardDone) -> some View {
-        let selected = PickyMeetingActionSelectionPolicy.selectedNumbers(done.actions, overrides: selectionOverrides)
-        return ScrollView(.vertical, showsIndicators: false) {
+        ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: DS.Spacing.space2 + 2) {
                 PickyMainAgentMarkdownText(markdown: done.summaryMarkdown, density: .compact)
                 if !done.actions.isEmpty {
-                    HStack {
+                    // The one hand-off button sits on the list's header line, so it stays in view however long the summary or the
+                    // list is (the Hub puts it in the same place). It shows only when something can be handed off.
+                    HStack(alignment: .center) {
                         Text(verbatim: L10n.t("meeting.card.actions.title", Int64(done.actions.count)))
                             .pickyFont(size: 11.5, weight: .semibold)
                             .foregroundStyle(DS.Colors.textPrimary)
-                        Spacer()
-                        Text(verbatim: L10n.t("meeting.card.actions.selected", Int64(selected.count)))
-                            .pickyFont(size: 11)
-                            .foregroundStyle(DS.Colors.textTertiary)
+                        Spacer(minLength: DS.Spacing.space2)
+                        if PickyMeetingHandoffSelectionPolicy.offersHandoff(done.actions) {
+                            PickyMeetingCardButton(
+                                title: PickyMeetingCardPolicy.handoffButtonTitle.text,
+                                symbol: "arrow.turn.up.right", role: .primary, action: callbacks.onHandOff)
+                        }
                     }
                     .padding(.top, 2) // design-token-exception: header sits 2pt under the stack's 10pt spacing
                     PickyMeetingActionListView(
-                        rows: done.actions, overrides: selectionOverrides,
-                        onToggleSelected: toggle(in: done.actions),
-                        onOpenPickle: callbacks.onOpenPickle, onRetry: callbacks.onRetryAction)
-                    HStack {
-                        Spacer()
-                        PickyMeetingCardButton(
-                            title: PickyMeetingCardPolicy.processButtonTitle(selectedCount: selected.count).text,
-                            symbol: "arrow.turn.up.right", role: .primary, isEnabled: !selected.isEmpty
-                        ) { callbacks.onProcessSelected(selected) }
-                    }
+                        rows: done.actions,
+                        canOpenPickle: { PickyMeetingActionRowPolicy.dockKnowsPickle($0) },
+                        onSetDone: callbacks.onSetActionDone,
+                        onOpenPickle: callbacks.onOpenPickle,
+                        onRetry: callbacks.onRetryAction)
                 }
             }
             .padding(DS.Spacing.space3 + 2)
         }
         .frame(maxHeight: 480)
-    }
-
-    private func toggle(in rows: [PickyMeetingActionRow]) -> (Int) -> Void {
-        { number in
-            guard let row = rows.first(where: { $0.number == number }) else { return }
-            let current = PickyMeetingActionSelectionPolicy.isSelected(row, overrides: selectionOverrides)
-            selectionOverrides[number] = !current
-        }
     }
 }
 

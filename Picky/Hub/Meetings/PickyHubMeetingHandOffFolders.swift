@@ -2,8 +2,8 @@
 //  PickyHubMeetingHandOffFolders.swift
 //  Picky
 //
-//  The Pickle folders a meeting action's hand-off chip offers in the Hub. The chip opens the dock's New menu folder list
-//  (`recentPickleFolderPicker`), so the folders and their pin, unpin, and remove controls are the dock's own.
+//  The Pickle folders the hand-off confirmation offers, on the meeting card and in the Hub. Its folder field opens the dock's New
+//  menu folder list (`recentPickleFolderPicker`), so the folders and their pin, unpin, and remove controls are the dock's own.
 //
 
 import SwiftUI
@@ -37,7 +37,7 @@ private struct PickyHubMeetingHandOffFoldersKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// Nil in renders and tests: the chip then hands the action off in the Host's default folder.
+    /// Nil in renders and tests: the confirmation's folder field then opens no list.
     var pickyHubMeetingHandOffFolders: PickyHubMeetingHandOffFolders? {
         get { self[PickyHubMeetingHandOffFoldersKey.self] }
         set { self[PickyHubMeetingHandOffFoldersKey.self] = newValue }

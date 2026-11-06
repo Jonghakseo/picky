@@ -91,6 +91,8 @@ struct PickyHubMeetingDetailView: View {
     var documentsOpen: Binding<Bool?> = .constant(nil)
     /// The document the user just saved, while the offer to write the notes again stands.
     var documentOffer: PickyHubMeetingDocumentKind? = nil
+    /// The Host is writing the notes again because the user named a speaker: said above the transcript and above the notes.
+    var isRewritingNotes = false
     let actions: Actions
     @State private var didCopyLink = false
     /// What is typed while the title is edited; nil until the first key, so the field opens with the title already in it.
@@ -259,7 +261,8 @@ struct PickyHubMeetingDetailView: View {
                 onUseTranscript: actions.useTranscript,
                 onCopyLink: { actions.copyLink($0) },
                 onNameVoice: actions.nameVoice,
-                onLeaveAfterNaming: actions.summarizeScheduled
+                onLeaveAfterNaming: actions.summarizeScheduled,
+                isRewritingNotes: isRewritingNotes
             )
         case .info: infoTab
         }
@@ -280,7 +283,9 @@ struct PickyHubMeetingDetailView: View {
     private var notesScroll: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
-                if let banner = PickyHubMeetingsPresentation.banner(summary) {
+                if isRewritingNotes { PickyHubMeetingRewritingLine() }
+                // The rewrite line says it already; a second "writing the notes" banner beside it would say it twice.
+                if let banner = PickyHubMeetingsPresentation.banner(summary), !(isRewritingNotes && summary.status == .summarizing) {
                     PickyHubMeetingBanner(
                         message: banner,
                         isWorking: PickyHubMeetingsPresentation.isWorking(summary),

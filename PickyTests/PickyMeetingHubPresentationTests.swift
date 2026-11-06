@@ -91,6 +91,36 @@ struct PickyMeetingHubPresentationTests {
         #expect(PickyHubMeetingsPresentation.documentsPreview(context: nil, memo: nil) == nil)
     }
 
+    // MARK: - Naming speakers
+
+    @Test func aVoiceIsNamedOnceItIsTheUserOrHasANonBlankName() {
+        #expect(!PickyHubMeetingsPresentation.isVoiceNamed(nil))
+        #expect(!PickyHubMeetingsPresentation.isVoiceNamed(PickyMeetingVoiceName(voice: 1, name: "  ")))
+        #expect(PickyHubMeetingsPresentation.isVoiceNamed(PickyMeetingVoiceName(voice: 1, name: "Maya")))
+        #expect(PickyHubMeetingsPresentation.isVoiceNamed(PickyMeetingVoiceName(voice: 1, me: true)))
+    }
+
+    @Test func theNamingHintHoldsUntilEveryDiarizedVoiceHasAName() {
+        let lines = [
+            PickyMeetingSegment(startMs: 0, endMs: 1_000, speaker: .me, text: "track line without a voice"),
+            PickyMeetingSegment(startMs: 1_000, endMs: 2_000, voice: 1, text: "a"),
+            PickyMeetingSegment(startMs: 2_000, endMs: 3_000, voice: 2, text: "b"),
+        ]
+        var names: [Int: PickyMeetingVoiceName] = [1: PickyMeetingVoiceName(voice: 1, me: true)]
+        #expect(PickyHubMeetingsPresentation.hasUnnamedVoice(lines) { names[$0] })
+        names[2] = PickyMeetingVoiceName(voice: 2, name: "Maya")
+        #expect(!PickyHubMeetingsPresentation.hasUnnamedVoice(lines) { names[$0] })
+        #expect(!PickyHubMeetingsPresentation.hasUnnamedVoice([lines[0]]) { _ in nil })
+    }
+
+    @Test func namingRewritesTheNotesOnlyForTheRunTheyComeFromOnAMeetingWithATranscript() {
+        #expect(PickyHubMeetingsPresentation.namingRewritesNotes(meeting("m", status: .ready, visibleRunId: "r1"), runID: "r1"))
+        #expect(PickyHubMeetingsPresentation.namingRewritesNotes(meeting("m", status: .summarizing, visibleRunId: "r1"), runID: "r1"))
+        #expect(PickyHubMeetingsPresentation.namingRewritesNotes(meeting("m", status: .failed, visibleRunId: "r1"), runID: "r1"))
+        #expect(!PickyHubMeetingsPresentation.namingRewritesNotes(meeting("m", status: .ready, visibleRunId: "r1"), runID: "r2"))
+        #expect(!PickyHubMeetingsPresentation.namingRewritesNotes(meeting("m", status: .transcribing, visibleRunId: "r1"), runID: "r1"))
+    }
+
     // MARK: - Sections
 
     @Test func meetingsSitInTheDayTheyStartedAndRecordedAndImportedShareTheLists() {

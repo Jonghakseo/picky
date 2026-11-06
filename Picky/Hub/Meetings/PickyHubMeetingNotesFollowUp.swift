@@ -2,9 +2,10 @@
 //  PickyHubMeetingNotesFollowUp.swift
 //  Picky
 //
-//  What the meetings page remembers about a meeting's notes tab while the page is open, and forgets after: whether the 맥락 · 메모
-//  row is open, and the one-line offer to write the notes again that follows an edit of the context or the memo. None of it is
-//  persisted; the Host's notes stay the only truth, and an offer is dropped as soon as the notes it was about are replaced.
+//  What the meetings page remembers about a meeting's notes while the page is open, and forgets after: whether the 맥락 · 메모 row
+//  is open, the one-line offer to write the notes again that follows an edit of the context or the memo, and the wait for the notes
+//  the Host writes again after the user named a speaker. None of it is persisted; the Host's notes stay the only truth, and each of
+//  these is dropped as soon as the notes it was about are replaced.
 //
 
 import Foundation
@@ -29,6 +30,16 @@ struct PickyHubMeetingNotesFollowUp: Equatable {
     /// The user's own choice per meeting; a meeting not in it follows the default for its status.
     private var documentsOpen: [String: Bool] = [:]
     private var offers: [String: Offer] = [:]
+    private var rewrites: [String: Rewrite] = [:]
+
+    private struct Rewrite: Equatable {
+        let notes: NotesMark
+        let since: Date
+    }
+
+    /// How long after a naming the page waits for the Host to start writing the notes again. The Host starts a minute after the last
+    /// naming (or when the user leaves the transcript), so a rewrite that has not begun by then is not coming.
+    static let rewriteStartsWithin: TimeInterval = 180
 
     // MARK: Context and memo row
 
@@ -68,5 +79,50 @@ struct PickyHubMeetingNotesFollowUp: Equatable {
     /// Another meeting was selected: an offer belongs to the meeting the user was just editing.
     mutating func didSelectMeeting() {
         offers.removeAll()
+    }
+
+    // MARK: Notes written again after naming a speaker
+
+    /// Naming a voice changes it only when it differs from what the run has; the Host ignores the same name again and writes nothing.
+    static func namingChangesVoice(current: PickyMeetingVoiceName?, name: String?, isMe: Bool) -> Bool {
+        let trimmed = (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let currentName = (current?.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if isMe { return current?.isMe != true }
+        if trimmed.isEmpty { return PickyHubMeetingsPresentation.isVoiceNamed(current) }
+        return current?.isMe == true || currentName != trimmed
+    }
+
+    /// The user named a voice of `runID` at `now`. Returns whether the Host is now going to write the notes again, which the page
+    /// shows as progress until the notes change.
+    @discardableResult
+    mutating func didNameVoice(of meeting: PickyMeetingSummary, runID: String, notes: PickyMeetingNotes?, now: Date) -> Bool {
+        guard PickyHubMeetingsPresentation.namingRewritesNotes(meeting, runID: runID) else { return false }
+        rewrites[meeting.id] = Rewrite(notes: NotesMark(notes), since: now)
+        return true
+    }
+
+    /// Whether the notes are being, or are about to be, written again because of a naming: the notes are still the ones the naming
+    /// was made against, and the meeting waits for the Host's rewrite or is in it. A failed rewrite ends it.
+    func isRewritingNotes(for meeting: PickyMeetingSummary, notes: PickyMeetingNotes?) -> Bool {
+        guard let rewrite = rewrites[meeting.id], rewrite.notes == NotesMark(notes) else { return false }
+        return meeting.status == .ready || meeting.status == .summarizing
+    }
+
+    /// The naming did not reach the Host.
+    mutating func cancelRewrite(of meetingID: String, since: Date) {
+        if rewrites[meetingID]?.since == since { rewrites[meetingID] = nil }
+    }
+
+    /// The Host did not start writing the notes within the wait. One that is under way is left to finish.
+    mutating func expireRewrite(of meeting: PickyMeetingSummary?, id meetingID: String, since: Date) {
+        guard rewrites[meetingID]?.since == since, meeting?.status != .summarizing else { return }
+        rewrites[meetingID] = nil
+    }
+
+    /// Drops what the meeting's current state has outdated: a failed rewrite, or notes that are not the ones a naming was made against.
+    mutating func reconcile(_ meeting: PickyMeetingSummary, notes: PickyMeetingNotes?) {
+        if let rewrite = rewrites[meeting.id], rewrite.notes != NotesMark(notes) || meeting.status == .failed {
+            rewrites[meeting.id] = nil
+        }
     }
 }

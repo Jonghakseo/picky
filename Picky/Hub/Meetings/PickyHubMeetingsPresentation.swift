@@ -351,6 +351,25 @@ enum PickyHubMeetingsPresentation {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
+    // MARK: - Naming speakers
+
+    /// A voice counts as named once the user said it is them or gave it a name; "화자 2" is the label of one that is not.
+    static func isVoiceNamed(_ voice: PickyMeetingVoiceName?) -> Bool {
+        guard let voice else { return false }
+        return voice.isMe || !(voice.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Whether some line of the transcript is said by a diarized voice nobody named yet.
+    static func hasUnnamedVoice(_ segments: [PickyMeetingSegment], names: (Int) -> PickyMeetingVoiceName?) -> Bool {
+        segments.contains { segment in segment.voice.map { !isVoiceNamed(names($0)) } ?? false }
+    }
+
+    /// Naming a voice of this run makes the Host write the notes again: the run is the one the notes come from and the meeting has
+    /// its transcript to read (it is finished, failed, or writing them already).
+    static func namingRewritesNotes(_ meeting: PickyMeetingSummary, runID: String) -> Bool {
+        runID == meeting.visibleRunId && [.ready, .failed, .summarizing].contains(meeting.status)
+    }
+
     // MARK: - What a meeting is doing
 
     /// A line that says what the meeting waits for or why it failed, for the detail's banner. nil when it is ready or planned.

@@ -7,6 +7,7 @@
 //  is in the detail's "…" menu. Layout and tokens follow the approved mockup (build/render-gallery/meeting-final-src/
 //  MeetingFinalMockup.swift, scene 10). A player over the meeting's audio sits above the lines (play, a scrubber with a mark where
 //  the find words are said), and a tap on a line's time plays from there. A meeting imported as text has no audio, so no player.
+//  While a diarized voice has no name, a line above the lines says to click one; the label of such a voice carries a small chevron.
 //
 
 import Combine
@@ -37,6 +38,8 @@ struct PickyHubMeetingTranscriptView: View {
     var onNameVoice: (String, Int, String?, Bool) -> Void = { _, _, _, _ in }
     /// The user leaves the transcript after naming a voice here: the Host writes the notes now instead of a minute after the last naming.
     var onLeaveAfterNaming: () -> Void = {}
+    /// The Host is writing the notes again because a voice was named: said above the lines in place of the hint to name them.
+    var isRewritingNotes = false
 
     private enum LoadState: Equatable {
         case loading
@@ -85,6 +88,31 @@ struct PickyHubMeetingTranscriptView: View {
 
     private var finishedRuns: [PickyMeetingTranscriptRun] { runs.filter { $0.state == .done } }
 
+    /// The run the lines belong to, once it is the loaded, finished one: only then can its voices be named.
+    private var namingRun: PickyMeetingTranscriptRun? {
+        shownRun.flatMap { run in run.state == .done && run.id == loadedRunID ? run : nil }
+    }
+
+    /// What the lines say about their speakers: the notes are being written again with the names, or some voice has no name yet.
+    @ViewBuilder private var speakerNotice: some View {
+        if isRewritingNotes {
+            PickyHubMeetingRewritingLine().padding(.bottom, 8)
+        } else if let namingRun, case .loaded(let segments) = loadState,
+                  PickyHubMeetingsPresentation.hasUnnamedVoice(segments, names: { namingRun.voiceName($0) }) {
+            HStack(spacing: 8) {
+                Image(systemName: "info.circle")
+                    .pickyFont(size: 11, weight: .medium)
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                    .accessibilityHidden(true)
+                Text(l10n: "hub.meetings.speaker.hint")
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall)
+                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.bottom, 8)
+        }
+    }
+
     private var isShowingVisibleRun: Bool {
         guard let shownRun else { return true }
         return shownRun.id == summary.visibleRunId
@@ -95,6 +123,7 @@ struct PickyHubMeetingTranscriptView: View {
             findRow.padding(.vertical, 10)
             playerBar
             runStatus
+            speakerNotice
             transcript
             footer.padding(.top, 8)
         }
@@ -215,10 +244,9 @@ struct PickyHubMeetingTranscriptView: View {
         let clockSample = PickyHubMeetingsPresentation.clockWidthSample(inMeetingOf: longest)
         // A time seeks only once the audio has opened; until then (or when it cannot open) it is only a label.
         let canSeek = isPlayerReady
-        // The run the lines belong to; voices can be named only once it is the loaded, finished one.
-        let namingRun = shownRun.flatMap { run in run.state == .done && run.id == loadedRunID ? run : nil }
+        let namingRun = namingRun
         let nameChoices = PickyHubMeetingsPresentation.voiceNameChoices(summary.people)
-        let rewritesNotes = namingRun?.id == summary.visibleRunId && [.ready, .failed, .summarizing].contains(summary.status)
+        let rewritesNotes = namingRun.map { PickyHubMeetingsPresentation.namingRewritesNotes(summary, runID: $0.id) } ?? false
         return ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -385,22 +413,9 @@ private struct PickyHubMeetingSegmentRow: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 timeLabel
-                if let speaker = PickyHubMeetingsPresentation.speakerLabel(segment.speaker, voice: segment.voice, voiceName: voiceName) {
-                    speakerLabel(speaker)
-                }
-                Text(PickyHubMeetingHighlight.attributed(segment.text, query: query))
-                    .pickyFont(size: PickyHubTheme.Typography.body)
-                    .foregroundColor(segment.suspect == true ? PickyHubTheme.Colors.textTertiary : PickyHubTheme.Colors.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .layoutPriority(1)
-                    .pickyHubSelectableText()
-                if segment.suspect == true {
-                    Image(systemName: "questionmark.circle")
-                        .pickyFont(size: 11)
-                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                        .help(L10n.t("hub.meetings.transcript.suspect"))
-                        .accessibilityLabel(Text(l10n: "hub.meetings.transcript.suspect"))
-                }
+                if let speaker { speakerLabel(speaker) }
+                lineText
+                suspectMark
                 Spacer(minLength: 0)
                 copyLinkButton
             }
@@ -420,9 +435,34 @@ private struct PickyHubMeetingSegmentRow: View {
         .onHover { isHovering = $0 }
     }
 
-    /// The speaker column. A diarized voice is a button that opens the menu to say who it is; the name shows in its place.
+    private var speaker: String? {
+        PickyHubMeetingsPresentation.speakerLabel(segment.speaker, voice: segment.voice, voiceName: voiceName)
+    }
+
+    private var lineText: some View {
+        Text(PickyHubMeetingHighlight.attributed(segment.text, query: query))
+            .pickyFont(size: PickyHubTheme.Typography.body)
+            .foregroundColor(segment.suspect == true ? PickyHubTheme.Colors.textTertiary : PickyHubTheme.Colors.textPrimary)
+            .fixedSize(horizontal: false, vertical: true)
+            .layoutPriority(1)
+            .pickyHubSelectableText()
+    }
+
+    @ViewBuilder private var suspectMark: some View {
+        if segment.suspect == true {
+            Image(systemName: "questionmark.circle")
+                .pickyFont(size: 11)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                .help(L10n.t("hub.meetings.transcript.suspect"))
+                .accessibilityLabel(Text(l10n: "hub.meetings.transcript.suspect"))
+        }
+    }
+
+    /// The speaker column. A diarized voice is a button that opens the menu to say who it is; the name shows in its place. A voice
+    /// nobody named yet carries a small chevron, so it reads as a menu; a named one is plain text and still opens the menu.
     @ViewBuilder private func speakerLabel(_ speaker: String) -> some View {
         let isUser = segment.voice == nil ? segment.speaker == .me : voiceName?.isMe == true
+        let isUnnamed = segment.voice != nil && !PickyHubMeetingsPresentation.isVoiceNamed(voiceName)
         let text = Text(verbatim: speaker)
             .pickyFont(size: PickyHubTheme.Typography.caption, weight: .semibold)
             .foregroundColor(isUser ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.textSecondary)
@@ -431,10 +471,17 @@ private struct PickyHubMeetingSegmentRow: View {
         let width: CGFloat = segment.voice == nil ? (isCompact ? 30 : 36) : (isCompact ? 52 : 64)
         if let onNameVoice, let voice = segment.voice {
             Button { isNaming = true } label: {
-                text
-                    .underline(isHoveringSpeaker, color: PickyHubTheme.Colors.textTertiary)
-                    .frame(width: width, alignment: .leading)
-                    .contentShape(Rectangle())
+                HStack(spacing: 3) {
+                    text.underline(isHoveringSpeaker, color: PickyHubTheme.Colors.textTertiary)
+                    if isUnnamed {
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 8, weight: .semibold))
+                            .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .frame(width: width, alignment: .leading)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .onHover { isHoveringSpeaker = $0 }
@@ -503,6 +550,22 @@ private struct PickyHubMeetingSegmentRow: View {
 
     /// Under the speaker column: past the time, the speaker, and their gaps (approximate widths; the tag is a hint, not a column).
     private var tagIndent: CGFloat { isCompact ? 84 : 100 }
+}
+
+/// "이름을 반영해 정리를 다시 쓰는 중이에요": the notes are being written again because a speaker was named. It shows above the
+/// transcript and above the notes, until the new notes arrive.
+struct PickyHubMeetingRewritingLine: View {
+    var body: some View {
+        HStack(spacing: 8) {
+            ProgressView().controlSize(.small)
+            Text(l10n: "hub.meetings.speaker.rewriting")
+                .pickyFont(size: PickyHubTheme.Typography.bodySmall)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+    }
 }
 
 /// The player above the lines: play or pause, a scrubber that marks where the find words are said, and the position.

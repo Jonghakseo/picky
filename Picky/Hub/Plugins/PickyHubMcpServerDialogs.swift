@@ -185,6 +185,7 @@ struct PickyHubMcpProposalFlow: View {
     @State private var secrets: [String: String] = [:]
     @State private var scope: PickyMcpScope?
     @State private var showsJSON = false
+    @State private var confirmsDiscard = false
     @State private var error: PickyMcpErrorPresentation?
     /// The dialog asks the agent to fix a failed connection once; after that the user decides.
     @State private var askedForFix = false
@@ -273,32 +274,52 @@ struct PickyHubMcpProposalFlow: View {
                     .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                     .foregroundColor(PickyHubTheme.Colors.textTertiary)
             }
-            PickyHubMcpSummaryBox {
-                PickyHubMcpSummaryRow(label: L10n.t("hub.mcp.review.name"), value: proposal.name)
-                PickyHubMcpSummaryRow(
-                    label: L10n.t("hub.mcp.review.transport"),
-                    value: L10n.t(presentation.isRemote
-                        ? (presentation.usesBrowserSignIn ? "hub.mcp.review.transport.remoteSignIn" : "hub.mcp.review.transport.remote")
-                        : "hub.mcp.review.transport.local"),
-                    monospaced: false
-                )
-                PickyHubMcpSummaryRow(label: L10n.t(presentation.isRemote ? "hub.mcp.review.url" : "hub.mcp.review.command"), value: presentation.target)
-                if let source = proposal.source {
-                    PickyHubMcpSummaryRow(label: L10n.t("hub.mcp.review.source"), value: source, monospaced: false)
+            VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+                PickyHubMcpSummaryBox {
+                    PickyHubMcpSummaryRow(label: L10n.t("hub.mcp.review.name"), value: proposal.name)
+                    // An update lists what changes below, which already says how it connects and to where.
+                    if proposal.kind == .add {
+                        PickyHubMcpSummaryRow(
+                            label: L10n.t("hub.mcp.review.transport"),
+                            value: L10n.t(presentation.isRemote
+                                ? (presentation.usesBrowserSignIn ? "hub.mcp.review.transport.remoteSignIn" : "hub.mcp.review.transport.remote")
+                                : "hub.mcp.review.transport.local"),
+                            monospaced: false
+                        )
+                        PickyHubMcpSummaryRow(label: L10n.t(presentation.isRemote ? "hub.mcp.review.url" : "hub.mcp.review.command"), value: presentation.target)
+                    }
+                    if let source = proposal.source {
+                        PickyHubMcpSummaryRow(label: L10n.t("hub.mcp.review.source"), value: source, monospaced: false)
+                    }
+                    if !proposal.summary.isEmpty {
+                        Text(proposal.summary)
+                            .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
+                            .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .pickyHubSelectableText()
+                    }
+                    if !presentation.changeLines.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("hub.mcp.review.changes")
+                                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+                                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                            ForEach(presentation.changeLines, id: \.self) { line in
+                                Text(verbatim: line)
+                                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
+                                    .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .pickyHubSelectableText()
+                            }
+                        }
+                    }
                 }
-                if !proposal.summary.isEmpty {
-                    Text(proposal.summary)
-                        .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
-                        .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .pickyHubSelectableText()
+                PickyHubTextLink(title: showsJSON ? "hub.mcp.review.hideJSON" : "hub.mcp.review.showJSON") { showsJSON.toggle() }
+                if showsJSON {
+                    PickyHubMcpCodeText(text: proposal.configJson)
+                    ForEach(presentation.changes) { change in
+                        PickyHubMcpDiffRow(change: change)
+                    }
                 }
-                ForEach(presentation.changes) { change in
-                    PickyHubMcpDiffRow(change: change)
-                }
-            }
-            if showsJSON {
-                PickyHubMcpCodeText(text: proposal.configJson)
             }
             ForEach(proposal.secrets, id: \.path) { secret in
                 PickyHubMcpSecretField(secret: secret, isUpdate: proposal.kind == .update, value: Binding(
@@ -313,16 +334,31 @@ struct PickyHubMcpProposalFlow: View {
             if let error {
                 PickyHubMcpErrorLine(error: error, showsIcon: true)
             }
+            reviewFooter(proposal, effectiveScope: effectiveScope, needsSecret: needsSecret)
+        }
+    }
+
+    /// The same on every way in: discard at the left end (it asks first), ask-again where the request field exists, then connect.
+    @ViewBuilder
+    private func reviewFooter(_ proposal: PickyMcpServerProposal, effectiveScope: PickyMcpScope, needsSecret: Bool) -> some View {
+        if confirmsDiscard {
             HStack(spacing: PickyHubTheme.Spacing.related) {
-                PickyHubTextLink(title: showsJSON ? "hub.mcp.review.hideJSON" : "hub.mcp.review.showJSON") { showsJSON.toggle() }
+                Text("hub.mcp.proposal.dismiss.confirm")
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
+                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                Spacer(minLength: 0)
+                PickyHubButton(title: "common.cancel", role: .secondary) { confirmsDiscard = false }
+                PickyHubButton(title: "hub.mcp.proposal.dismiss", role: .danger) {
+                    Task { await model.dismiss(proposal) }
+                    onClose()
+                }
+            }
+        } else {
+            HStack(spacing: PickyHubTheme.Spacing.related) {
+                PickyHubTextLink(title: "hub.mcp.proposal.dismiss") { confirmsDiscard = true }
                 Spacer(minLength: 0)
                 if let onAskAgain {
                     PickyHubButton(title: "hub.mcp.review.askAgain", role: .secondary, action: onAskAgain)
-                } else {
-                    PickyHubButton(title: "hub.mcp.proposal.dismiss", role: .secondary) {
-                        Task { await model.dismiss(proposal) }
-                        onClose()
-                    }
                 }
                 PickyHubButton(
                     title: proposal.kind == .add ? "hub.mcp.review.connect" : "hub.mcp.review.saveAndConnect",

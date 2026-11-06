@@ -5673,13 +5673,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import recording or transcript"
+            "value": "Import File"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "녹음이나 전사 가져오기"
+            "value": "파일 가져오기"
           }
         }
       }
@@ -5690,13 +5690,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import recording or transcript"
+            "value": "Import File"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "녹음이나 전사 가져오기"
+            "value": "파일 가져오기"
           }
         }
       }
@@ -63066,6 +63066,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "받아쓰기를 마치지 못했어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.import.sheet.transcriber.change": {
+      "comment": "Import window: link at the end of the one-line transcriber row; opens the list of transcribers.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "바꾸기"
           }
         }
       }

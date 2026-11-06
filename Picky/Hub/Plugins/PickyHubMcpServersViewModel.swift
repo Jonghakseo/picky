@@ -36,6 +36,19 @@ final class PickyHubMcpServersViewModel: ObservableObject {
     /// When the last request went to the main agent, until a proposal newer than it arrives.
     @Published private(set) var waitingSince: Date?
 
+    /// What the waiting row says. The agent usually answers within a minute or two; after three
+    /// minutes the row sends the user to the conversation instead of spinning on.
+    enum WaitingStatus: Equatable {
+        case drafting
+        case late
+
+        static let lateAfter: TimeInterval = 180
+
+        init(since: Date, now: Date) {
+            self = now.timeIntervalSince(since) >= Self.lateAfter ? .late : .drafting
+        }
+    }
+
     /// How the Hub asks the main agent. One request becomes one ordinary message in the main conversation.
     enum AgentRequest: Equatable {
         case add(String)
@@ -206,6 +219,11 @@ final class PickyHubMcpServersViewModel: ObservableObject {
         } catch {
             return L10n.t("hub.mcp.ask.error.send", error.localizedDescription)
         }
+    }
+
+    /// The user stopped waiting. The request stays in the conversation; a proposal that arrives later still shows up.
+    func stopWaiting() {
+        waitingSince = nil
     }
 
     /// The newest proposal made after `date`, for `server` when given.

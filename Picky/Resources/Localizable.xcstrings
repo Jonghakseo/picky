@@ -32724,13 +32724,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky is drafting MCP settings."
+            "value": "Picky is drafting the MCP settings."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky가 MCP 설정을 준비하고 있어요."
+            "value": "Picky가 MCP 설정을 만들고 있어요."
           }
         }
       }
@@ -63020,6 +63020,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "변경 제안"
+          }
+        }
+      }
+    },
+    "hub.mcp.waiting.openChat": {
+      "comment": "Link on the MCP list's waiting row that opens the Hub conversation page, where the request to the main agent went.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Conversation"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대화 열기"
+          }
+        }
+      }
+    },
+    "hub.mcp.waiting.stop": {
+      "comment": "Link on the MCP list's waiting row that hides the row. The request stays in the conversation.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop Waiting"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그만 기다리기"
+          }
+        }
+      }
+    },
+    "hub.mcp.waiting.late": {
+      "comment": "Waiting row text of the MCP list once the main agent has not answered for three minutes.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No reply yet. Check the conversation."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "아직 답이 없어요. 대화에서 확인해 주세요."
           }
         }
       }

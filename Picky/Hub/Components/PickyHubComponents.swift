@@ -301,6 +301,8 @@ struct PickyHubSubsectionTitle: View {
 
 struct PickyHubTextLink: View {
     let title: PickyL10nKey
+    /// The accent color, or a quieter one for a link that sits beside a primary one.
+    var color: Color = PickyHubTheme.Colors.action
     let action: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovering = false
@@ -310,7 +312,7 @@ struct PickyHubTextLink: View {
         Button(action: action) {
             Text(l10n: title)
                 .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
-                .foregroundColor(PickyHubTheme.Colors.action)
+                .foregroundColor(color)
                 .underline(isHovering)
                 .padding(.horizontal, DS.Spacing.space1)
                 .frame(minHeight: PickyHubTheme.Control.minimumHeight)

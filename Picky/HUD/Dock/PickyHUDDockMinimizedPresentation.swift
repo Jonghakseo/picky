@@ -29,7 +29,7 @@ struct PickyHUDDockMinimizedPresentation<ExpandedRail: View>: View {
                     projection: projection, activeSessionIDs: activeSessionIDs,
                     dockSide: dockSide, metrics: metrics,
                     availableRailLength: availableRailLength, hasAlarm: dockAlarm != nil, hasMail: dockMail != nil,
-                    hasMeeting: dockMeeting != nil
+                    hasMeeting: dockMeeting != nil, meetingNeedsDetailLine: dockMeeting?.needsDetailLine ?? false
                 )
                 let origin = PickyHUDPlacement.minimizedButtonOrigin(
                     dockSide: dockSide, metrics: metrics, railSize: size
@@ -95,18 +95,20 @@ enum PickyHUDDockMinimizedGeometry {
         fontScale: CGFloat = PickyAppFontScaleStore.staticCGScale,
         hasAlarm: Bool = false,
         hasMail: Bool = false,
-        hasMeeting: Bool = false
+        hasMeeting: Bool = false,
+        meetingNeedsDetailLine: Bool = false
     ) -> CGSize {
         let contentLength = PickyHUDDockRailLayoutPolicy.contentLength(
             projection: projection, activeSessionIDs: activeSessionIDs,
             dockSide: dockSide, metrics: metrics, fontScale: fontScale, hasAlarm: hasAlarm, hasMail: hasMail,
-            hasMeeting: hasMeeting
+            hasMeeting: hasMeeting, meetingNeedsDetailLine: meetingNeedsDetailLine
         )
         let length = PickyHUDDockOverflowPolicy.layout(
             contentLength: contentLength, availableLength: availableRailLength,
             fixedChromeLength: PickyHUDDockRailLayoutPolicy.fixedChromeLength(
                 dockSide: dockSide, metrics: metrics, hasDockAddUtility: !projection.items.isEmpty,
-                fontScale: fontScale, hasAlarm: hasAlarm, hasMail: hasMail, hasMeeting: hasMeeting
+                fontScale: fontScale, hasAlarm: hasAlarm, hasMail: hasMail, hasMeeting: hasMeeting,
+                meetingNeedsDetailLine: meetingNeedsDetailLine
             )
         ).railLength
         let cross = PickyHUDDockRailLayoutPolicy.crossSize(dockSide: dockSide, metrics: metrics, fontScale: fontScale)

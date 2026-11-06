@@ -99,7 +99,7 @@ struct PickyMeetingPresentationBuilderTests {
         #expect(phase(meeting("a", .transcribing, wait: PickyMeetingWait(reason: .groqBudget, resumeAt: resumeAt))) == .groqWait(resumeAt: resumeAt))
         #expect(phase(meeting("a", .ready, actionCounts: PickyMeetingActionCounts(total: 3, open: 3))) == .ready(actionCount: 3))
         #expect(phase(meeting("a", .planned)) == nil)
-        #expect(phase(meeting("a", .failed)) == .failed(retry: .transcribe))
+        #expect(phase(meeting("a", .failed)) == .failed)
 
         // The handover row counts the recording's time, not the next meeting's.
         let next = meeting("next", .planned)
@@ -204,15 +204,6 @@ struct PickyMeetingPresentationBuilderTests {
         let working = meeting("working", .summarizing, updatedAt: 50)
         #expect(choice([failed, ready], observed: ["failed", "ready"])?.meeting.id == "failed")
         #expect(choice([failed, ready, working], observed: ["failed", "ready", "working"])?.meeting.id == "working")
-    }
-
-    @Test func theRetryOfAFailedMeetingFollowsWhetherItHasATranscript() {
-        func retry(visibleRunId: String?) -> PickyHUDDockMeetingRetry {
-            PickyMeetingPresentationBuilder.retry(for: PickyMeetingSummary(
-                id: "a", title: "a", source: .recorded, status: .failed, visibleRunId: visibleRunId, createdAt: Date(timeIntervalSince1970: 0)))
-        }
-        #expect(retry(visibleRunId: "run-1") == .summarize)
-        #expect(retry(visibleRunId: nil) == .transcribe)
     }
 
     // MARK: - Memos

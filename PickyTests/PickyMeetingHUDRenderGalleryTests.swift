@@ -68,10 +68,10 @@ struct PickyMeetingHUDRenderGalleryTests {
         ("waiting", .waitingApp),
         ("groq", .groqWait(resumeAt: Date(timeIntervalSince1970: 1_777_784_400))),
         ("ready", .ready(actionCount: 4)),
-        ("failed-summarize", .failed(retry: .summarize)),
-        ("failed-transcribe", .failed(retry: .transcribe)),
-        ("upcoming-briefing", .upcoming(minutes: 10, startsAt: Date(timeIntervalSince1970: 1_777_777_800), hasBriefing: true)),
-        ("upcoming", .upcoming(minutes: 3, startsAt: Date(timeIntervalSince1970: 1_777_777_800), hasBriefing: false)),
+        ("failed", .failed),
+        ("upcoming-briefing", .upcoming(minutes: 10, startsAt: Date(timeIntervalSince1970: 1_777_777_800), hasBriefing: true, canRecordNow: true)),
+        ("upcoming-briefing-early", .upcoming(minutes: 25, startsAt: Date(timeIntervalSince1970: 1_777_777_800), hasBriefing: true, canRecordNow: false)),
+        ("upcoming", .upcoming(minutes: 3, startsAt: Date(timeIntervalSince1970: 1_777_777_800), hasBriefing: false, canRecordNow: true)),
         ("detected-call", .detectedCall(appName: "Zoom")),
     ]
 
@@ -233,6 +233,59 @@ struct PickyMeetingHUDRenderGalleryTests {
         })
         scenes.append(Scene(id: "rail-horizontal-large") {
             AnyView(rail(side: .bottom, preset: .large, phase: .recording(elapsed: 1421, lastWords: "가격표에는 20% 기준으로"), hover: false))
+        })
+        // The recording's row while the next meeting's time came: resting and with the pointer over its buttons.
+        let handoverPhase = PickyHUDDockMeetingPhase.handover(elapsed: 1421, nextTitle: "디자인 리뷰")
+        for preset in [PickyHUDDockSizePreset.large, .small] {
+            scenes.append(Scene(id: "rail-handover-\(preset.rawValue)") {
+                AnyView(HStack(alignment: .top, spacing: 24) {
+                    rail(side: .right, preset: preset, phase: handoverPhase, hover: false)
+                    rail(side: .right, preset: preset, phase: handoverPhase, hover: true)
+                })
+            })
+        }
+        scenes.append(Scene(id: "rail-horizontal-handover") {
+            AnyView(rail(side: .bottom, preset: .large, phase: handoverPhase, hover: false))
+        })
+        scenes.append(Scene(id: "name-row-handover") {
+            let presentation = dockPresentation(handoverPhase)
+            return AnyView(VStack(alignment: .leading, spacing: 12) {
+                PickyHUDDockMeetingNameRow(presentation: presentation, metrics: PickyHUDDockMetrics(preset: .large))
+                    .frame(width: 400)
+                PickyHUDDockMeetingNameRow(presentation: dockPresentation(.ready(actionCount: 4)), metrics: PickyHUDDockMetrics(preset: .large))
+                    .frame(width: 400)
+            }.padding(12))
+        })
+        // The three label steps of the buttons at the label lane's widths (S 67pt, M 122pt, L 154pt), each phase that has two.
+        scenes.append(Scene(id: "dock-button-steps") {
+            let phases: [(String, PickyHUDDockMeetingPhase)] = [
+                ("handover", handoverPhase),
+                ("upcoming-briefing", .upcoming(minutes: 10, startsAt: Self.start, hasBriefing: true, canRecordNow: true)),
+                ("upcoming", .upcoming(minutes: 3, startsAt: Self.start, hasBriefing: false, canRecordNow: true)),
+                ("call", .detectedCall(appName: "Zoom")),
+            ]
+            return AnyView(VStack(alignment: .leading, spacing: 10) {
+                ForEach(Array(phases.enumerated()), id: \.offset) { _, entry in
+                    let presentation = dockPresentation(entry.1)
+                    let content = PickyHUDDockMeetingPolicy.content(for: presentation)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(verbatim: entry.0).pickyFont(size: 11, weight: .semibold).foregroundStyle(DS.Colors.textPrimary)
+                        ForEach([PickyHUDDockSizePreset.small, .medium, .large], id: \.self) { preset in
+                            let metrics = PickyHUDDockMetrics(preset: preset)
+                            let layout = PickyHUDDockCompactLayout(isExpanded: true, iconOnLeadingEdge: false)
+                            let lane = metrics.listWidth - PickyHUDDockCompactLayout.iconColumnWidth
+                                - layout.labelLeadingPadding(outer: metrics.rowHorizontalPadding) - layout.labelTrailingPadding(outer: metrics.rowHorizontalPadding)
+                            HStack(spacing: 8) {
+                                Text(verbatim: "\(preset.rawValue) \(Int(lane))pt").pickyFont(size: 11).foregroundStyle(DS.Colors.textSecondary)
+                                    .frame(width: 70, alignment: .leading)
+                                PickyHUDDockMeetingButtons(presentation: presentation, content: content, height: metrics.rowActionSide + 4, fills: true)
+                                    .frame(width: lane, alignment: .leading)
+                                    .background(RoundedRectangle(cornerRadius: 4).fill(DS.Colors.accent.opacity(0.10)))
+                            }
+                        }
+                    }
+                }
+            }.padding(16).background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(DS.Colors.surface1)))
         })
         scenes.append(Scene(id: "card-live") { AnyView(card(live())) })
         scenes.append(Scene(id: "card-live-handover") {

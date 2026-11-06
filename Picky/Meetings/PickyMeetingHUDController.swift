@@ -246,12 +246,9 @@ final class PickyMeetingHUDController {
                 if status == .failed { self?.environment.openMeetingPage(id) } else { self?.toggleCard(id) }
             },
             onStop: { [weak self] in self?.stop(id) },
-            onDismiss: { [weak self] in
-                if status == .planned { self?.dismissUpcoming(id) } else { self?.dismiss(id, status: status) }
-            },
+            onDecline: { [weak self] in self?.declinePlanned(id) },
             onContinue: { [weak self] in if let handoverNextID { self?.declineHandover(handoverNextID) } },
             onSwitch: { [weak self] in if let handoverNextID { self?.switchRecording(to: handoverNextID) } },
-            onRetry: { [weak self] in self?.retry(id) },
             onStart: { [weak self] in self?.startPlanned(id) },
             onBriefing: { [weak self] in
                 guard let briefingItemID else { return }
@@ -264,7 +261,7 @@ final class PickyMeetingHUDController {
         PickyHUDDockMeetingPresentation(
             meetingID: PickyMeetingPresentationBuilder.callCardID(call), title: call.appName, phase: PickyMeetingPresentationBuilder.dockPhase(for: call),
             onOpen: { [weak self] in self?.toggleCard(PickyMeetingPresentationBuilder.callCardID(call)) },
-            onDismiss: { [weak self] in self?.dismissCall(call) },
+            onDecline: { [weak self] in self?.dismissCall(call) },
             onStart: { [weak self] in self?.startRecording(call: call) }
         )
     }
@@ -279,12 +276,6 @@ final class PickyMeetingHUDController {
     private func dismissCall(_ call: PickyDetectedCall) {
         dismissedCalls.insert(call.id)
         lastDockKey = nil
-        refresh()
-    }
-
-    private func dismiss(_ id: String, status: PickyMeetingStatus) {
-        guard let kind = PickyMeetingPresentationBuilder.dismissalKind(of: status) else { return }
-        dismissed.insert(PickyMeetingPresentationBuilder.dismissalKey(id, kind))
         refresh()
     }
 
@@ -495,10 +486,16 @@ final class PickyMeetingHUDController {
             if let call { dismissCall(call) }
             return
         }
+        declinePlanned(id)
+    }
+
+    /// "기록 안 함" on a planned meeting, from its dock row or its card: its row and card go, and one that records by itself stops
+    /// doing so, or the answer would be overruled when it starts.
+    private func declinePlanned(_ id: String) {
         if store.meeting(id: id)?.recordsAutomatically == true {
             run { _ = try await $0.setAutoRecord(id, on: false) }
         }
-        closeCard()
+        if openCardMeetingID == id { closeCard() }
         dismissUpcoming(id)
     }
 
@@ -527,17 +524,6 @@ final class PickyMeetingHUDController {
         let submission = PickyMeetingAsk.submission(question: question, meetingTitle: meeting.title, meetingID: id)
         Task { @MainActor [environment] in
             do { try await environment.submitToMainAgent(submission) } catch { environment.reportProblem(Self.describe(error)) }
-        }
-    }
-
-    /// Tries the failed step again: summarize when there is a transcript, else transcribe with the setting's transcriber.
-    func retry(_ meetingID: String) {
-        guard let meeting = store.meeting(id: meetingID), meeting.status == .failed else { return }
-        switch PickyMeetingPresentationBuilder.retry(for: meeting) {
-        case .summarize:
-            run { _ = try await $0.summarize(meetingID) }
-        case .transcribe:
-            run { store in _ = try await store.retranscribe(meetingID, transcriber: store.settings?.transcriber ?? PickyMeetingTranscriber.apple) }
         }
     }
 

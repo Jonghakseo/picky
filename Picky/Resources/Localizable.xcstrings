@@ -63535,6 +63535,23 @@
           }
         }
       }
+    },
+    "hub.brand.help": {
+      "comment": "Tooltip of the Picky wordmark at the top of the Hub sidebar, which opens the dashboard.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Home"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "홈"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

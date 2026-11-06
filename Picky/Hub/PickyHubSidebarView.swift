@@ -24,21 +24,30 @@ struct PickyHubSidebarView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Native traffic lights occupy the top-left corner of the
-            // full-size content view; keep the wordmark clear of them.
+            // full-size content view; keep the wordmark clear of them. The wordmark is the only way to the dashboard
+            // (the sidebar row was removed on purpose), so it takes the nav rows' selected background while the
+            // dashboard is open.
+            let isHomeSelected = navigator.selectedPage == .dashboard
             Button { navigator.select(.dashboard) } label: {
                 Image("PickyHubBrandLogo")
                     .resizable()
                     .scaledToFit()
                     .frame(width: 128)
                     .frame(minHeight: PickyHubTheme.Control.minimumHeight)
-                    .contentShape(Rectangle())
+                    .padding(.horizontal, DS.Spacing.space1)
+                    .background(
+                        RoundedRectangle(cornerRadius: PickyHubTheme.Radius.nav, style: .continuous)
+                            .fill(isHomeSelected ? PickyHubTheme.Colors.navHighlight : Color.clear)
+                    )
+                    .contentShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.nav, style: .continuous))
             }
             .buttonStyle(.plain)
             .focused($focusedControl, equals: "home")
-            .pickyHubFocusRing(isFocused: focusedControl == "home", cornerRadius: PickyHubTheme.Radius.control)
+            .pickyHubFocusRing(isFocused: focusedControl == "home", cornerRadius: PickyHubTheme.Radius.nav)
             .padding(.top, 52)
-            .padding(.leading, DS.Spacing.space1)
+            .help(L10n.t("hub.brand.help"))
             .accessibilityLabel(Text("hub.brand.accessibilityLabel"))
+            .accessibilityAddTraits(isHomeSelected ? [.isSelected] : [])
 
             ScrollView(.vertical) {
                 // Twelve rows must leave Settings reachable above the footer at the default 720pt height (the list scrolls).

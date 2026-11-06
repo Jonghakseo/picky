@@ -124,7 +124,7 @@ struct PickyHubCalendarItemLine: View {
                 PickyHubCalendarItemMark(item: item)
                 if showsTime, !item.allDay {
                     // The time is never cut or wrapped; the title gives way.
-                    Text(verbatim: PickyCalendarItems.clock(item.start))
+                    Text(verbatim: PickyCalendarItems.clock(item.start, short: compact))
                         .monospacedDigit()
                         .lineLimit(1)
                         .fixedSize()

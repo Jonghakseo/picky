@@ -201,7 +201,8 @@ enum PickyCronCalendarPresentation {
         return max(0, calendar.component(.hour, from: target?.date ?? now) - 1)
     }
 
-    static func schedule(_ job: PickyCronJobPresentation) -> String {
+    static func schedule(_ job: PickyCronJobPresentation, calendar: Calendar = .current,
+                         locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String {
         guard let expression = job.schedule, job.once != true else { return L10n.t("hub.calendar.once") }
         let fields = expression.split(whereSeparator: \.isWhitespace)
         guard fields.count == 5 else { return L10n.t("hub.calendar.customSchedule") }
@@ -220,7 +221,12 @@ enum PickyCronCalendarPresentation {
         guard !hours.isEmpty, hours.count == fields[1].split(separator: ",").count, hours.allSatisfy({ (0...23).contains($0) }) else {
             return L10n.t("hub.calendar.customSchedule")
         }
-        let times = hours.map { String(format: "%02d:%02d", $0, minute) }.joined(separator: ", ")
+        // The times read the way the calendar writes them (`평일 오후 5:30`), not as cron's 24-hour digits.
+        let today = calendar.startOfDay(for: Date())
+        let times = hours.compactMap { hour in
+            calendar.date(bySettingHour: hour, minute: minute, second: 0, of: today)
+                .map { PickyCalendarItems.clock($0, calendar: calendar, locale: locale) }
+        }.joined(separator: ", ")
         switch fields[4] {
         case "*": return L10n.t("hub.calendar.dailyAt", times)
         case "1-5": return L10n.t("hub.calendar.weekdaysAt", times)

@@ -89,20 +89,39 @@ struct PickyCalendarTimelineTests {
         #expect(PickyCalendarTimeline.linkCandidates(for: later, in: items, now: monday).isEmpty)
     }
 
-    /// Google Calendar's short times: no minutes on the hour, am/pm against the number. They never hold a space, so a line can't split one.
-    @Test func timesReadShortTheWayGoogleCalendarWritesThem() {
-        let korean = Locale(identifier: "ko_KR")
-        #expect(PickyCalendarItems.clock(at(0, 10), calendar: calendar, locale: korean) == "10am")
-        #expect(PickyCalendarItems.clock(at(0, 11.75), calendar: calendar, locale: korean) == "11:45am")
-        #expect(PickyCalendarItems.clock(at(0, 13), calendar: calendar, locale: korean) == "1pm")
-        #expect(PickyCalendarItems.clock(at(0, 0), calendar: calendar, locale: korean) == "12am")
-        #expect(PickyCalendarItems.clock(at(0, 12.5), calendar: calendar, locale: Locale(identifier: "en_US")) == "12:30pm")
+    /// The calendar writes times in the app's language (a Korean screen read "10:30am" before). The English format puts a
+    /// narrow no-break space before AM/PM on current macOS; the assertions fold it to a plain space.
+    @Test func timesReadInTheAppsLanguage() {
+        let korean = Locale(identifier: "ko_KR"), english = Locale(identifier: "en_US")
+        func text(_ date: Date, locale: Locale, short: Bool = false) -> String {
+            PickyCalendarItems.clock(date, short: short, calendar: calendar, locale: locale).replacingOccurrences(of: "\u{202F}", with: " ")
+        }
+        #expect(text(at(0, 10.5), locale: korean) == "오전 10:30")
+        #expect(text(at(0, 13), locale: korean) == "오후 1:00")
+        #expect(text(at(0, 0), locale: korean) == "오전 12:00")
+        #expect(text(at(0, 10.5), locale: english) == "10:30 AM")
+        #expect(text(at(0, 12.5), locale: english) == "12:30 PM")
         #expect(PickyCalendarItems.clock(at(0, 13), calendar: calendar, locale: Locale(identifier: "en_GB")) == "13:00")
-        let span = event("Sync", from: 10.5, to: 11.5)
+        // A month cell is narrow: the minutes go on the hour, and stay when they matter.
+        #expect(text(at(0, 11), locale: korean, short: true) == "오전 11시")
+        #expect(text(at(0, 11), locale: english, short: true) == "11 AM")
+        #expect(text(at(0, 11.75), locale: korean, short: true) == "오전 11:45")
+        #expect(text(at(0, 11.75), locale: english, short: true) == "11:45 AM")
+    }
+
+    /// A span names AM/PM once when both ends share a half of the day, where the language puts it, and twice across noon.
+    @Test func aSpanSaysAmOrPmOnceWhenBothEndsShareIt() {
+        let korean = Locale(identifier: "ko_KR"), english = Locale(identifier: "en_US")
+        func span(_ item: PickyCalendarItem, locale: Locale) -> String {
+            PickyCalendarItems.timeText(item, range: true, allDay: "", calendar: calendar, locale: locale).replacingOccurrences(of: "\u{202F}", with: " ")
+        }
+        let morning = event("Sync", from: 10.5, to: 11.5)
         let crossing = event("Lunch", from: 11, to: 13)
-        #expect(PickyCalendarItems.timeText(span, range: true, allDay: "", calendar: calendar, locale: korean) == "10:30–11:30am")
-        #expect(PickyCalendarItems.timeText(crossing, range: true, allDay: "", calendar: calendar, locale: korean) == "11am–1pm")
-        #expect(!PickyCalendarItems.timeText(crossing, range: true, allDay: "", calendar: calendar, locale: korean).contains(" "))
+        #expect(span(morning, locale: korean) == "오전 10:30–11:30")
+        #expect(span(morning, locale: english) == "10:30–11:30 AM")
+        #expect(span(crossing, locale: korean) == "오전 11:00–오후 1:00")
+        #expect(span(crossing, locale: english) == "11:00 AM–1:00 PM")
+        #expect(PickyCalendarItems.timeText(morning, range: false, allDay: "", calendar: calendar, locale: korean) == "오전 10:30")
     }
 
     @Test func anUnansweredInvitationHasAHollowMark() {

@@ -133,26 +133,51 @@ enum PickyCalendarItems {
         }
     }
 
-    /// The start (`9am`, `10:30am`), or the span (`10:30–11:30am`, `11am–1pm`), the way Google Calendar writes times; `allDay` for an
-    /// all-day event.
-    static func timeText(_ item: PickyCalendarItem, range: Bool, allDay: String, calendar: Calendar = .current,
+    /// The start (`오전 10:30`, `10:30 AM`), or the span (`오전 10:30–11:30`, `10:30–11:30 AM`), in the app's language; `allDay` for an
+    /// all-day event. The meridiem is said once when both ends fall in the same half of the day. A narrow cell passes `short`.
+    static func timeText(_ item: PickyCalendarItem, range: Bool, allDay: String, short: Bool = false, calendar: Calendar = .current,
                          locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String {
         if item.allDay { return allDay }
-        guard range, let end = item.end, end > item.start else { return clock(item.start, calendar: calendar, locale: locale) }
+        guard range, let end = item.end, end > item.start else { return clock(item.start, short: short, calendar: calendar, locale: locale) }
         guard !uses24Hours(locale) else { return clock(item.start, calendar: calendar, locale: locale) + "–" + clock(end, calendar: calendar, locale: locale) }
         let sameHalf = (calendar.component(.hour, from: item.start) < 12) == (calendar.component(.hour, from: end) < 12)
-        return clock(item.start, calendar: calendar, locale: locale, meridiem: !sameHalf) + "–" + clock(end, calendar: calendar, locale: locale)
+        let meridiemFirst = meridiemLeads(locale)
+        return clock(item.start, calendar: calendar, locale: locale, meridiem: !sameHalf || meridiemFirst)
+            + "–" + clock(end, calendar: calendar, locale: locale, meridiem: !sameHalf || !meridiemFirst)
     }
 
-    /// A short time: `10am`, `11:45am`, `1pm`. The minutes are left out on the hour and `am`/`pm` follow the number without a space,
-    /// which keeps a month cell's line for the title. A Mac set to 24-hour time gets `13:00`.
-    static func clock(_ date: Date, calendar: Calendar = .current, locale: Locale = LocaleManager.nonisolatedEffectiveLocale,
+    /// A time in the locale's own format: `오전 10:30` / `10:30 AM`, or `13:00` on a 24-hour Mac. `short` drops the minutes on the hour
+    /// (`오전 11시`, `11 AM`) for a month cell, where the title needs the room. `meridiem: false` leaves out the AM/PM marker, for the
+    /// second half of a span.
+    static func clock(_ date: Date, short: Bool = false, calendar: Calendar = .current, locale: Locale = LocaleManager.nonisolatedEffectiveLocale,
                       meridiem: Bool = true) -> String {
         let hour = calendar.component(.hour, from: date), minute = calendar.component(.minute, from: date)
         if uses24Hours(locale) { return String(format: "%02d:%02d", hour, minute) }
-        let twelve = hour % 12 == 0 ? 12 : hour % 12
-        let digits = minute == 0 ? String(twelve) : String(format: "%d:%02d", twelve, minute)
-        return digits + (meridiem ? (hour < 12 ? "am" : "pm") : "")
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.setLocalizedDateFormatFromTemplate(short && minute == 0 ? "j" : "jmm")
+        if !meridiem { formatter.dateFormat = removingMeridiem(from: formatter.dateFormat) }
+        return formatter.string(from: date)
+    }
+
+    /// Whether the locale writes the AM/PM marker before the digits (`오전 10:30`) rather than after them (`10:30 AM`).
+    static func meridiemLeads(_ locale: Locale) -> Bool {
+        let pattern = DateFormatter.dateFormat(fromTemplate: "jmm", options: 0, locale: locale) ?? ""
+        guard let marker = pattern.firstIndex(of: "a"), let digit = pattern.firstIndex(where: { $0 == "h" || $0 == "K" }) else { return false }
+        return marker < digit
+    }
+
+    /// The pattern without its AM/PM marker and the space beside it. Quoted literals (`'시'`) are kept as written.
+    private static func removingMeridiem(from pattern: String) -> String {
+        var kept = "", quoted = false
+        for character in pattern {
+            if character == "'" { quoted.toggle() }
+            if character == "a", !quoted { continue }
+            kept.append(character)
+        }
+        return kept.trimmingCharacters(in: .whitespaces)
     }
 
     /// Whether times read on a 24-hour clock, from the locale and the Mac's time setting (`j` resolves to `H` for 24 hours).

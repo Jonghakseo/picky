@@ -236,21 +236,21 @@ final class PickyMeetingHUDController {
         let id = choice.meeting.id
         let status = choice.meeting.status
         let briefingItemID = choice.meeting.briefingItemId
-        let handoverRecordingID: String? = if case .handover(let recordingID) = choice.kind { recordingID } else { nil }
+        let handoverNextID: String? = if case .handover(let next) = choice.kind { next.id } else { nil }
         return PickyHUDDockMeetingPresentation(
             meetingID: id, title: choice.meeting.title, phase: phase,
             // A failed meeting has no card (nothing to read yet): its row opens the Hub's page, where the failure is explained.
-            // The row that asks about switching belongs to the recording, so it opens the recording's card, where the same question
+            // The row that asks about switching is the recording's own, so it opens the recording's card, where the same question
             // stands at the top; a planned meeting's card is the one before its recording.
             onOpen: { [weak self] in
-                if status == .failed { self?.environment.openMeetingPage(id) } else { self?.toggleCard(handoverRecordingID ?? id) }
+                if status == .failed { self?.environment.openMeetingPage(id) } else { self?.toggleCard(id) }
             },
             onStop: { [weak self] in self?.stop(id) },
             onDismiss: { [weak self] in
                 if status == .planned { self?.dismissUpcoming(id) } else { self?.dismiss(id, status: status) }
             },
-            onContinue: { [weak self] in self?.declineHandover(id) },
-            onSwitch: { [weak self] in self?.switchRecording(to: id) },
+            onContinue: { [weak self] in if let handoverNextID { self?.declineHandover(handoverNextID) } },
+            onSwitch: { [weak self] in if let handoverNextID { self?.switchRecording(to: handoverNextID) } },
             onRetry: { [weak self] in self?.retry(id) },
             onStart: { [weak self] in self?.startPlanned(id) },
             onBriefing: { [weak self] in

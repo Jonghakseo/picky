@@ -63,7 +63,7 @@ struct PickyMeetingHUDRenderGalleryTests {
         ("paused", .paused(elapsed: 23 * 60 + 41)),
         ("stalled", .stalled(elapsed: 23 * 60 + 41)),
         ("silent", .silent(elapsed: 23 * 60 + 41)),
-        ("handover", .handover(nextTitle: "디자인 리뷰", startsAt: Date(timeIntervalSince1970: 1_777_780_800))),
+        ("handover", .handover(elapsed: 23 * 60 + 41, nextTitle: "디자인 리뷰")),
         ("summarizing", .summarizing),
         ("waiting", .waitingApp),
         ("groq", .groqWait(resumeAt: Date(timeIntervalSince1970: 1_777_784_400))),

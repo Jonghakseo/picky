@@ -161,6 +161,28 @@ struct PickyMeetingHUDControllerTests {
         #expect(start.meetingId == "next" && start.switchRecording == true)
     }
 
+    @Test func theDockRowThatAsksAboutTheNextMeetingBelongsToTheRecordingAndItsButtonsAnswerForTheNextMeeting() async throws {
+        let rig = makeRig([meeting("rec", .recording, startsIn: -600), meeting("next", startsIn: 30)])
+        let row = try #require(rig.dockState.presentation)
+        #expect(row.meetingID == "rec" && row.title == "Meeting rec")
+        guard case .handover(_, let nextTitle) = row.phase else { Issue.record("expected the handover phase, got \(row.phase)"); return }
+        #expect(nextTitle == "Meeting next")
+
+        row.onSwitch()
+        let start = try #require(await commands(rig, .startMeetingRecording).first)
+        #expect(start.meetingId == "next" && start.switchRecording == true)
+    }
+
+    @Test func keepingTheRecordingFromTheDockRowTakesTheQuestionAway() {
+        let rig = makeRig([meeting("rec", .recording, startsIn: -600), meeting("next", startsIn: 30)])
+        rig.dockState.presentation?.onContinue()
+        guard case .recording? = rig.dockState.presentation?.phase else {
+            Issue.record("expected the plain recording row, got \(String(describing: rig.dockState.presentation?.phase))")
+            return
+        }
+        #expect(rig.sent.commands.isEmpty)
+    }
+
     @Test func theDockRowThatAsksAboutTheNextMeetingOpensTheRecordingsCard() {
         let rig = makeRig([meeting("rec", .recording, startsIn: -600), meeting("next", startsIn: 30)])
         rig.dockState.presentation?.onOpen()

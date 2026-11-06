@@ -3152,18 +3152,18 @@
       }
     },
     "meeting.dock.switch": {
-      "comment": "Dock meeting row button: end the current recording and record the next meeting.",
+      "comment": "Dock meeting row button while the next meeting's time came during a recording: end this recording and record the next meeting.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switch"
+            "value": "Record Next Meeting"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "넘기기"
+            "value": "다음 회의 기록"
           }
         }
       }
@@ -3305,35 +3305,35 @@
       }
     },
     "meeting.dock.handover.noTime": {
-      "comment": "Same as meeting.dock.handover when the next meeting has no start time.",
+      "comment": "Second line of that row when the next meeting has no title.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Switch recording?"
+            "value": "Next meeting starting"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "녹음을 넘길까요?"
+            "value": "다음 회의 시작"
           }
         }
       }
     },
     "meeting.dock.handover": {
-      "comment": "Dock row title is the next meeting that just started; asks whether to end this recording and record that one. %@: the next meeting's start time.",
+      "comment": "Second line of the dock row of a recording whose next meeting's time came; the row's title stays the recording. %@: the next meeting's title.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ · Switch recording?"
+            "value": "Next meeting starting · %@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ · 녹음을 넘길까요?"
+            "value": "다음 회의 시작 · %@"
           }
         }
       }

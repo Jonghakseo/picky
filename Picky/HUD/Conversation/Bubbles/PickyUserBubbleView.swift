@@ -38,7 +38,8 @@ struct PickyUserBubbleView: View {
                 }
                 if message.githubActivity == nil, !referenceText.links.isEmpty {
                     PickyMessageReferenceLinksView(links: referenceText.links,
-                                                   topSpacing: isOnlyReferences ? 0 : DS.Spacing.space1)
+                                                   topSpacing: isOnlyReferences ? 0 : DS.Spacing.space1,
+                                                   isGrouped: isOnlyReferences)
                 }
             }
             .frame(width: bubbleMaxWidth, alignment: .trailing)

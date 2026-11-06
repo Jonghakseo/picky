@@ -82,6 +82,26 @@ struct PickyHubInstalledResourcesTests {
         #expect(rows.allSatisfy { !$0.canToggle })
     }
 
+    /// Picky depends on Cron, so its row has no switch even when Pi lists the package; the row says why instead.
+    @Test func cronRowIsRequiredByPickyAndHasNoSwitchWhileOtherPluginsKeepTheirs() throws {
+        let cronPackage = Self.package(PickyCuratedPlugin.cron.source, name: "@ryan_nookpi/pi-extension-cron")
+        let webPackage = Self.package(PickyCuratedPlugin.webAccess.source, name: "@ryan_nookpi/pi-extension-web-access")
+
+        let groups = PickyHubInstalledPresentation.groups(
+            kind: .extension, resources: [cronPackage, webPackage],
+            catalogItems: [Self.item(.cron), Self.item(.webAccess)], agentDir: Self.agentDir, query: ""
+        )
+
+        let rows = try #require(groups.first { $0.kind == .catalog }).rows
+        let cron = try #require(rows.first { $0.id == "cron" })
+        let web = try #require(rows.first { $0.id == "web-access" })
+        #expect(cron.resource != nil)
+        #expect(cron.isRequiredByPicky)
+        #expect(!cron.canToggle)
+        #expect(!web.isRequiredByPicky)
+        #expect(web.canToggle)
+    }
+
     @Test func problemsCountOnlyResourcesPiTriesToLoad() {
         let failing = Self.local("\(Self.agentDir)/extensions/slack", name: "slack", loadError: "Cannot find module")
         let switchedOff = Self.local("\(Self.agentDir)/extensions/old", name: "old", enabled: false, loadError: "stale")

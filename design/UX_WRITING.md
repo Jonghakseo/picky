@@ -85,6 +85,10 @@ View의 문자열만 보지 않는다. 액션, 상태 projection, 설정 저장,
 | 터미널 화면 | 터미널, Pi 터미널 | Terminal, Pi terminal | 일반 탭 이름에 TUI·SwiftUI를 노출하지 않는다. |
 | AI 서비스 로그인 | 계정 연결 | Connected accounts | OAuth는 필요한 고급 설명에 남긴다. |
 | 예약 서비스 설정 | 예약 자동 실행 설정 | Set up background scheduling | 서비스 설정과 새 예약 만들기를 구분한다. Cron 이름은 식별이 필요한 곳에 남긴다. |
+| 회의 소리를 글로 옮김 | 받아쓰기, 받아쓴 내용 | Transcribe, transcript | 회의 화면에 전사를 쓰지 않는다. CLI 명령, 문서, 코드 식별자는 그대로 둔다. 받아쓰기 이름(Apple, Groq · 빠르게, Groq · 정확하게, 가져온 글)은 `PickyHubMeetingsPresentation.transcriberName` 하나가 정한다. |
+| 회의를 담는 행위와 파일 | 기록(기록 시작, 기록 중, 기록 끝내기), 녹음 파일 | Record, recording file | 행위는 기록, 파일은 녹음이다. 녹음을 동사로 쓰지 않는다. |
+
+도크 안 글자는 폭에 맞추려고 크기를 바꾸지 않는다(`minimumScaleFactor`나 폭에 따라 더 작은 글꼴을 쓰지 않는다). 라벨은 줄임표로 자르고, 버튼이 안 들어가면 글자 대신 아이콘으로 바꾼다. 줄인 전체 문장과 아이콘 버튼의 이름은 도움말과 VoiceOver에 둔다. 규칙과 근거는 [회의 모드·Hub UI/UX 수정안 0-6](proposals/meeting-ux-2026-11.md#0-6-도크-행)에 있다.
 
 새 용어가 필요하면 기존 화면과 카탈로그를 먼저 찾는다. 브랜드를 없애거나 기술 용어를 일괄 치환하는 식으로 통일하지 않는다.
 

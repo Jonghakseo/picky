@@ -87,4 +87,32 @@ struct PickyCalendarItemsTests {
         #expect(PickyCalendarItems.guestName("마야") == "마야")
         #expect(PickyCalendarItems.guestName("Maya Kim <maya@example.com>") == "Maya Kim <maya@example.com>")
     }
+
+    /// 2026-11-05: with Google not connected the toolbar said "connect Google Calendar" where "Next 10:30 Daily stand-up" belongs, even
+    /// when the week held meetings. The next item leads whenever there is one; connecting is a separate quiet button, and a sentence in
+    /// the body appears only when there is nothing else to look at.
+    @Test func theToolbarAlwaysLeadsWithTheNextItemAndKeepsConnectingApart() throws {
+        let standup = PickyCalendarItems.make(meetings: [], events: [event("standup", day: 4, hour: 10)], interval: week)
+        let now = at(4, 9)
+        let next = try #require(standup.first)
+
+        for status in [PickyCalendarGoogleStatus.notConnected, .listed, nil] {
+            #expect(PickyCalendarToolbar.headline(status: status, items: standup, after: now) == .next(next))
+        }
+        #expect(PickyCalendarToolbar.headline(status: .loading, items: standup, after: now) == .next(next), "meetings already read stay in view while Google loads")
+        #expect(PickyCalendarToolbar.headline(status: .failed, items: standup, after: now) == .failed, "a failed read is said where it always was")
+
+        #expect(PickyCalendarToolbar.headline(status: .notConnected, items: [], after: now) == .none)
+        #expect(PickyCalendarToolbar.headline(status: .listed, items: [], after: now) == .none)
+        #expect(PickyCalendarToolbar.headline(status: .loading, items: [], after: now) == .loading)
+        #expect(PickyCalendarToolbar.headline(status: .notConnected, items: standup, after: at(4, 12)) == .none, "nothing is left today")
+
+        #expect(PickyCalendarToolbar.offersConnect(status: .notConnected))
+        for status in [PickyCalendarGoogleStatus.listed, .loading, .failed, nil] { #expect(!PickyCalendarToolbar.offersConnect(status: status)) }
+
+        #expect(PickyCalendarToolbar.showsConnectSentence(status: .notConnected, hasItems: false, hasJobRuns: false))
+        #expect(!PickyCalendarToolbar.showsConnectSentence(status: .notConnected, hasItems: true, hasJobRuns: false))
+        #expect(!PickyCalendarToolbar.showsConnectSentence(status: .notConnected, hasItems: false, hasJobRuns: true))
+        #expect(!PickyCalendarToolbar.showsConnectSentence(status: .listed, hasItems: false, hasJobRuns: false))
+    }
 }

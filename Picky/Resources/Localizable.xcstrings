@@ -675,7 +675,7 @@
       }
     },
     "hub.calendar.google.connectHint": {
-      "comment": "Hub calendar summary line when no Google calendar is connected.",
+      "comment": "Hub calendar body: one sentence, shown only when Google is not connected and the shown period has nothing in it.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -692,18 +692,18 @@
       }
     },
     "hub.calendar.google.connect": {
-      "comment": "Hub calendar summary line button: opens Integrations to connect Google.",
+      "comment": "Hub calendar toolbar: quiet button that opens Integrations to connect Google Calendar, shown while it is not connected.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Connect"
+            "value": "Connect Google Calendar"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "연결하기"
+            "value": "Google 캘린더 연결"
           }
         }
       }

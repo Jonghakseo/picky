@@ -201,3 +201,32 @@ enum PickyCalendarItems {
         return String(name[..<at])
     }
 }
+
+/// What the calendar's toolbar says about Google, and where. The next item always leads when there is one, so an account that is not
+/// connected never takes its place; the way to connect is a quiet button, and a sentence in the body only when the calendar has nothing
+/// to show.
+enum PickyCalendarToolbar {
+    enum Headline: Equatable {
+        /// The next meeting or event after now.
+        case next(PickyCalendarItem)
+        /// Reading the events failed; the line says so and offers a retry.
+        case failed
+        /// The first read of the shown period is under way and there is nothing to show yet.
+        case loading
+        case none
+    }
+
+    static func headline(status: PickyCalendarGoogleStatus?, items: [PickyCalendarItem], after now: Date) -> Headline {
+        if status == .failed { return .failed }
+        if let next = PickyCalendarItems.next(items, after: now) { return .next(next) }
+        return status == .loading ? .loading : .none
+    }
+
+    /// The quiet "connect Google Calendar" button, for as long as Google is not connected.
+    static func offersConnect(status: PickyCalendarGoogleStatus?) -> Bool { status == .notConnected }
+
+    /// The sentence in the body that says what connecting adds: only when Google is not connected and the period has nothing in it.
+    static func showsConnectSentence(status: PickyCalendarGoogleStatus?, hasItems: Bool, hasJobRuns: Bool) -> Bool {
+        status == .notConnected && !hasItems && !hasJobRuns
+    }
+}

@@ -57,7 +57,7 @@ struct PickyInstantPopoverTests {
     /// open, and the popover stayed on screen over the meetings page. Hiding an
     /// ancestor of the anchor must close the popover and clear the binding.
     @Test(.enabled(if: PickyRuntimeEnvironment.runsPrePushUIEffectTests))
-    func hidingTheAnchorsPageClosesThePopoverAndClearsTheBinding() throws {
+    func hidingTheAnchorsPageClosesThePopoverAndClearsTheBinding() async throws {
         let model = PopoverUpdateModel()
         let panel = NSPanel(
             contentRect: NSRect(x: 400, y: 300, width: 120, height: 120),
@@ -79,6 +79,10 @@ struct PickyInstantPopoverTests {
 
         host.isHidden = true
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        // The binding is cleared in a main-actor Task so it never changes during
+        // a SwiftUI update. This test holds the main actor, so suspend once to
+        // let that Task run; RunLoop alone does not drain it.
+        try await Task.sleep(for: .milliseconds(50))
 
         #expect(!popoverWindow.isVisible)
         #expect(model.isPresented == false)

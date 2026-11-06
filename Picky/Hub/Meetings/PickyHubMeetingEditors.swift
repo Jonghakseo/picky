@@ -45,9 +45,10 @@ struct PickyHubMeetingTimeEditor: View {
             }
             if let filledFromEvent {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Image(systemName: "checkmark.circle.fill")
+                    // A note about what already happened, not a state to toggle: a gray info glyph, never a blue check.
+                    Image(systemName: "info.circle")
                         .pickyFont(size: 11, weight: .medium)
-                        .foregroundColor(PickyHubTheme.Colors.action)
+                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
                         .accessibilityHidden(true)
                     Text(verbatim: L10n.t("hub.meetings.time.editor.fromEvent", filledFromEvent))
                         .pickyFont(size: PickyHubTheme.Typography.caption)

@@ -376,6 +376,7 @@ struct PickyHubInstalledRowView: View {
                         HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.related) {
                             title.lineLimit(1)
                             version
+                            requiredBadge
                             stateLabel
                         }
                         VStack(alignment: .leading, spacing: 4) {
@@ -383,10 +384,14 @@ struct PickyHubInstalledRowView: View {
                                 title.fixedSize(horizontal: false, vertical: true)
                                 version
                             }
-                            stateLabel
+                            HStack(spacing: PickyHubTheme.Spacing.related) {
+                                requiredBadge
+                                stateLabel
+                            }
                         }
                     }
                     secondLine
+                    requiredReason
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 trailing
@@ -436,6 +441,36 @@ struct PickyHubInstalledRowView: View {
                 .foregroundColor(PickyHubTheme.Colors.textTertiary)
                 .fixedSize()
                 .pickyHubSelectableText()
+        }
+    }
+
+    /// Cron: the badge next to the title and the line under the summary say why the row has no switch.
+    @ViewBuilder private var requiredBadge: some View {
+        if row.isRequiredByPicky {
+            HStack(spacing: 4) {
+                Image(systemName: "lock.fill")
+                    .pickyFont(size: 9, weight: .medium) // design-token-exception: lock glyph sized to the 12pt caption beside it
+                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                    .accessibilityHidden(true)
+                Text("hub.plugins.installed.required.badge")
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
+            }
+            .padding(.horizontal, 7) // design-token-exception: badge inset sized to the 12pt caption, between space1 and space2
+            .padding(.vertical, 2) // design-token-exception: keeps the badge no taller than the title's line
+            .background(Capsule().fill(PickyHubTheme.Colors.canvas))
+            .overlay(Capsule().stroke(PickyHubTheme.Colors.border, lineWidth: 1))
+            .fixedSize()
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    @ViewBuilder private var requiredReason: some View {
+        if row.isRequiredByPicky {
+            Text("hub.plugins.installed.required.reason")
+                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

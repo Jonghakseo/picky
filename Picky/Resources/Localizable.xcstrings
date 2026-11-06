@@ -63552,6 +63552,40 @@
           }
         }
       }
+    },
+    "hub.plugins.installed.required.badge": {
+      "comment": "Badge beside the Cron plugin's name in Hub > Plugins > Installed: Picky itself depends on it.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Required by Picky"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picky 필수"
+          }
+        }
+      }
+    },
+    "hub.plugins.installed.required.reason": {
+      "comment": "Line under the Cron plugin's summary in Hub > Plugins > Installed, where the switch and the remove menu entry are missing.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scheduled runs depend on it, so it can't be turned off or removed."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예약 실행에 쓰여서 끄거나 지울 수 없어요."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

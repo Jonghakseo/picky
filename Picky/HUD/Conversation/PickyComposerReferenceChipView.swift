@@ -73,9 +73,26 @@ struct PickyMessageReferenceLinksView: View {
     let links: [PickyMessageReferenceLink]
     var style: PickyMessageReferenceLineView.Style = .hud
     var topSpacing: CGFloat = 0
+    /// A message that was only links has no bubble, so its lines are held together in one thin capsule tinted like a
+    /// user bubble. Lines under a bubble stay bare.
+    var isGrouped = false
     @ObservedObject var titles: PickyReferenceTitles = .shared
 
     var body: some View {
+        if isGrouped {
+            VStack(alignment: .trailing, spacing: 2) { // design-token-exception: tight 2pt rhythm keeps three lines inside one thin capsule
+                lines(topSpacing: 0)
+            }
+            .padding(.horizontal, 10) // design-token-exception: capsule inset sized to the 12pt reference line, between space2 and space3
+            .padding(.vertical, 6) // design-token-exception: capsule inset sized to the 12pt reference line, between space1 and space2
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(DS.Colors.accentSubtle.opacity(0.95))) // design-token-exception: same tint as the user bubble surface; 14pt keeps one line a capsule and three lines a soft block
+            .padding(.top, topSpacing)
+        } else {
+            lines(topSpacing: topSpacing)
+        }
+    }
+
+    private func lines(topSpacing: CGFloat) -> some View {
         ForEach(links) { link in
             let presentation = link.reference.presentation(titles: titles)
             PickyMessageReferenceLineView(

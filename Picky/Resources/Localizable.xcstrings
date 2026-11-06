@@ -1728,23 +1728,6 @@
         }
       }
     },
-    "hub.meetings.import.sheet.textOnly": {
-      "comment": "Import window: a text transcript is read as it is.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Imported without transcription"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "받아쓰기 없이 가져와요"
-          }
-        }
-      }
-    },
     "hub.meetings.import.sheet.transcriber.groqAccurate": {
       "comment": "Import window: Groq accurate detail.",
       "localizations": {
@@ -1916,13 +1899,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Picky keeps a copy in its folder and leaves the original file alone."
+            "value": "It's already text, so nothing is transcribed. Picky keeps a copy and leaves the original file alone."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "원래 파일은 그대로 두고, Picky 폴더에 사본을 보관해요."
+            "value": "받아쓴 글이라 따로 받아쓰지 않아요. 원래 파일은 그대로 두고 사본을 보관해요."
           }
         }
       }
@@ -63083,6 +63066,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "바꾸기"
+          }
+        }
+      }
+    },
+    "hub.meetings.import.sheet.note.text.event": {
+      "comment": "Import window, second footnote for a text transcript: a text file has no recording time, so the event is linked afterwards.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can link an event from the Info tab after importing."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일정은 가져온 뒤 정보 탭에서 연결할 수 있어요."
           }
         }
       }

@@ -8,6 +8,7 @@
 //  MeetingFinalMockup.swift, scene 10). A player over the meeting's audio sits above the lines (play, a scrubber with a mark where
 //  the find words are said), and a tap on a line's time plays from there. A meeting imported as text has no audio, so no player.
 //  While a diarized voice has no name, a line above the lines says to click one; the label of such a voice carries a small chevron.
+//  In the narrow pane each line puts its time and speaker above its words, so the words use the full width.
 //
 
 import Combine
@@ -411,13 +412,30 @@ private struct PickyHubMeetingSegmentRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                timeLabel
-                if let speaker { speakerLabel(speaker) }
-                lineText
-                suspectMark
-                Spacer(minLength: 0)
-                copyLinkButton
+            if isCompact {
+                // The narrow pane gives the words the whole width: time and speaker sit on a line of their own above them.
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        timeLabel
+                        if let speaker { speakerLabel(speaker) }
+                        Spacer(minLength: 0)
+                        copyLinkButton
+                    }
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        lineText
+                        suspectMark
+                        Spacer(minLength: 0)
+                    }
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    timeLabel
+                    if let speaker { speakerLabel(speaker) }
+                    lineText
+                    suspectMark
+                    Spacer(minLength: 0)
+                    copyLinkButton
+                }
             }
             ForEach(tags) { action in
                 HStack(spacing: 4) {
@@ -468,7 +486,8 @@ private struct PickyHubMeetingSegmentRow: View {
             .foregroundColor(isUser ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.textSecondary)
             .lineLimit(1)
             .truncationMode(.tail)
-        let width: CGFloat = segment.voice == nil ? (isCompact ? 30 : 36) : (isCompact ? 52 : 64)
+        // The narrow pane has the speaker on its own line, so it takes the room it needs; the wide one keeps a column.
+        let width: CGFloat? = isCompact ? nil : (segment.voice == nil ? 36 : 64)
         if let onNameVoice, let voice = segment.voice {
             Button { isNaming = true } label: {
                 HStack(spacing: 3) {
@@ -548,8 +567,9 @@ private struct PickyHubMeetingSegmentRow: View {
         }
     }
 
-    /// Under the speaker column: past the time, the speaker, and their gaps (approximate widths; the tag is a hint, not a column).
-    private var tagIndent: CGFloat { isCompact ? 84 : 100 }
+    /// Under the speaker column: past the time, the speaker, and their gaps (approximate widths; the tag is a hint, not a column). In the
+    /// narrow pane the words start at the left edge, and so does the tag.
+    private var tagIndent: CGFloat { isCompact ? 0 : 100 }
 }
 
 /// "이름을 반영해 정리를 다시 쓰는 중이에요": the notes are being written again because a speaker was named. It shows above the

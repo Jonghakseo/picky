@@ -142,6 +142,18 @@ struct PickyMeetingHubPresentationTests {
         }
     }
 
+    @Test func theRecordingBannerReadsTheCapturesClockWhenThereIsOneAndTheStartTimeWhenNot() {
+        let started = at(0, 13, 36)
+        let recording = meeting("r", status: .recording, startedAt: started)
+        let now = started.addingTimeInterval(30 * 60)
+        // Half an hour after the start, but the capture was paused for a while: the banner agrees with the dock and the card.
+        #expect(PickyHubMeetingsPresentation.banner(recording, now: now, liveElapsed: 23 * 60 + 41, calendar: calendar)?.contains("23:41") == true)
+        #expect(PickyHubMeetingsPresentation.banner(recording, now: now, liveElapsed: nil, calendar: calendar)?.contains("30:00") == true)
+        // Paused or finished, the banner has no clock to follow.
+        let paused = meeting("p", status: .paused, startedAt: started)
+        #expect(PickyHubMeetingsPresentation.banner(paused, now: now, liveElapsed: 60, calendar: calendar) == L10n.t("hub.meetings.banner.paused"))
+    }
+
     // MARK: - Sections
 
     @Test func meetingsSitInTheDayTheyStartedAndRecordedAndImportedShareTheLists() {

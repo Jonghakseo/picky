@@ -54,6 +54,9 @@ struct PickyHubMeetingDetailView: View {
         var openBriefing: () -> Void = {}
         /// A meeting being recorded: open its card in the dock. Nil where the app cannot (renders, tests): the button is left out.
         var openMeetingCard: (() -> Void)? = nil
+        /// A meeting being recorded: the capture's own recording time, the clock the dock and the card show. Nil where the app has no
+        /// capture of it (renders, tests, another run records it): the banner counts from the meeting's start time.
+        var liveElapsed: (() -> TimeInterval?)? = nil
         /// A planned meeting: record it by itself when it starts.
         var setAutoRecord: (Bool) -> Void = { _ in }
         /// Saves what the user tells about the meeting (empty clears it). It applies to the next summary or transcription.
@@ -287,7 +290,7 @@ struct PickyHubMeetingDetailView: View {
     @ViewBuilder private var banner: some View {
         if summary.status == .recording {
             TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                meetingBanner(PickyHubMeetingsPresentation.banner(summary, now: now ?? timeline.date))
+                meetingBanner(PickyHubMeetingsPresentation.banner(summary, now: now ?? timeline.date, liveElapsed: actions.liveElapsed?()))
             }
         } else {
             meetingBanner(PickyHubMeetingsPresentation.banner(summary))

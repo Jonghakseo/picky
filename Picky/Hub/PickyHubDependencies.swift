@@ -40,6 +40,9 @@ struct PickyHubDependencies {
     var onPrepareFirstPickle: (() -> Void)? = nil
     /// Opens the dock's meeting card for a meeting (by id). Absent under unit tests and renders, which hides the page's button.
     var onOpenMeetingCard: ((String) -> Void)? = nil
+    /// The recording time of a meeting this app is recording, by id, as the dock and the card read it. Absent under unit tests and
+    /// renders; nil for a meeting without a capture here, and the page then counts from its start time.
+    var liveElapsed: ((String) -> TimeInterval?)? = nil
     /// The inbox the page, the sidebar, and the menu bar share. The default has no connection (unit tests, renders).
     var inbox = PickyInboxStore(environment: .inert)
     /// The Host's meetings for the Hub page and the transcriber setting. The default has no connection (unit tests, renders).

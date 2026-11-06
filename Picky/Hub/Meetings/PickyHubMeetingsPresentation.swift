@@ -373,14 +373,15 @@ enum PickyHubMeetingsPresentation {
     // MARK: - What a meeting is doing
 
     /// A line that says what the meeting waits for or why it failed, for the detail's banner. nil when it is ready or planned.
-    /// A recording meeting's banner carries how long it has been recording as of `now`.
-    static func banner(_ meeting: PickyMeetingSummary, now: Date = Date(), calendar: Calendar = .current, locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String? {
+    /// A recording meeting's banner carries how long it has been recording: `liveElapsed`, the capture's own clock (which stops while
+    /// paused, as the dock and the card read it), or without it the time since the meeting started as of `now`.
+    static func banner(_ meeting: PickyMeetingSummary, now: Date = Date(), liveElapsed: TimeInterval? = nil, calendar: Calendar = .current, locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String? {
         if let resumeAt = groqBudgetResumeAt(meeting) {
             return L10n.t("hub.meetings.banner.waitingBudget", timeOfDay(resumeAt, calendar: calendar, locale: locale))
         }
         switch meeting.status {
         case .recording:
-            let elapsed = now.timeIntervalSince(meeting.startedAt ?? meeting.createdAt)
+            let elapsed = liveElapsed ?? now.timeIntervalSince(meeting.startedAt ?? meeting.createdAt)
             return L10n.t("hub.meetings.banner.recording", PickyMeetingTimeFormat.elapsed(elapsed) as NSString)
         case .paused: return L10n.t("hub.meetings.banner.paused")
         case .transcribing: return L10n.t("hub.meetings.banner.transcribing")

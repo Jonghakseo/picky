@@ -243,6 +243,51 @@ struct PickyHubMcpServersTests {
         #expect(secrets(kept, "headers")?["X-Team"] == pickyMcpSecretMask)
     }
 
+    // MARK: - Feedback under the list
+
+    @Test func aSuccessLineGoesAwayByItselfAfterAFewSeconds() async throws {
+        let client = McpServerFakeClient(servers: [Self.server(name: "linear", scope: .all, state: "needs-auth")])
+        let model = PickyHubMcpServersViewModel(client: client)
+        await model.refresh()
+        let (release, expire) = AsyncStream<Void>.makeStream()
+        var waited: [Duration] = []
+        model.waitForFeedbackExpiry = { lifetime in
+            waited.append(lifetime)
+            for await _ in release { break }
+        }
+
+        await model.signIn(model.servers[0])
+        #expect(model.feedback == .init(message: L10n.t("hub.mcp.feedback.signedIn", "linear"), isError: false))
+        #expect(waited == [PickyHubMcpServersViewModel.successFeedbackLifetime])
+
+        expire.yield()
+        try await waitUntil { model.feedback == nil }
+    }
+
+    @Test func anErrorStaysUntilTheNextAction() async throws {
+        let client = McpServerFakeClient(servers: [Self.server(name: "linear", scope: .all, state: "needs-auth")])
+        client.rejectSignIn = "Browser sign-in did not finish"
+        let model = PickyHubMcpServersViewModel(client: client)
+        await model.refresh()
+        let (release, _) = AsyncStream<Void>.makeStream()
+        var waited = 0
+        model.waitForFeedbackExpiry = { _ in
+            waited += 1
+            for await _ in release { break }
+        }
+
+        await model.signIn(model.servers[0])
+        try await Task.sleep(nanoseconds: 100_000_000)
+
+        #expect(model.feedback?.isError == true)
+        #expect(waited == 0)
+
+        // The next action clears it.
+        client.rejectSignIn = nil
+        await model.signOut(model.servers[0])
+        #expect(model.feedback?.isError == false)
+    }
+
     // MARK: - Plain-language errors
 
     @Test func connectionErrorNamesTheMissingCommand() {

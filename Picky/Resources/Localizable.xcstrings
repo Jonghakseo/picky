@@ -12111,7 +12111,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "독 표시 제어"
+            "value": "도크 표시 제어"
           }
         }
       }
@@ -19625,7 +19625,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pi에서 하던 대화를 Picky로 넘겨 이어서 맡기고, 끝난 작업은 독에 남겨 둘 수 있어요."
+            "value": "Pi에서 하던 대화를 Picky로 넘겨 이어서 맡기고, 끝난 작업은 도크에 남겨 둘 수 있어요."
           }
         }
       }
@@ -23074,18 +23074,18 @@
         }
       }
     },
-    "hub.plugins.useCase.pickyHandoff.2" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keeping finished work in the dock"
+    "hub.plugins.useCase.pickyHandoff.2": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keeping finished work in the dock"
           }
         },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "끝난 작업을 독에 남겨 둘 때"
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끝난 작업을 도크에 남겨 둘 때"
           }
         }
       }
@@ -29015,7 +29015,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "피클 독 이동 핸들"
+            "value": "피클 도크 이동 핸들"
           }
         }
       }
@@ -29031,7 +29031,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "끌어서 피클 독을 이동하세요. 화면 중앙을 넘으면 반대쪽 가장자리로 옮겨져요. 두 번 클릭하면 가로·세로 배치를 전환해요."
+            "value": "끌어서 피클 도크를 이동하세요. 화면 중앙을 넘으면 반대쪽 가장자리로 옮겨져요. 두 번 클릭하면 가로·세로 배치를 전환해요."
           }
         }
       }
@@ -40303,7 +40303,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "끌어서 독 크기를 바꾸세요. S·M·L 중 가까운 크기에 맞춰져요."
+            "value": "끌어서 도크 크기를 바꾸세요. S·M·L 중 가까운 크기에 맞춰져요."
           }
         }
       }
@@ -40320,7 +40320,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "피클 독 크기"
+            "value": "피클 도크 크기"
           }
         }
       }

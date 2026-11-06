@@ -473,7 +473,7 @@ struct PickyRecentPickleFolderPickerView: View {
             .pickyFont(size: 11, weight: .semibold)
             .foregroundStyle(DS.Colors.textTertiary)
             .labelStyle(.titleAndIcon)
-            .padding(.horizontal, 4)
+            .padding(.horizontal, DS.Spacing.space1)
             .accessibilityAddTraits(.isHeader)
     }
 

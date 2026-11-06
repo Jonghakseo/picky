@@ -133,7 +133,10 @@ struct PickyMcpServerProposalPresentation: Equatable {
     let target: String
     /// A remote server without an Authorization header signs in with the browser.
     let usesBrowserSignIn: Bool
+    /// Field-level differences against what the proposal replaces: the raw key diff, shown behind "Show JSON".
     let changes: [Change]
+    /// What an update changes, one plain line each, in the words of the review summary. Empty for an addition.
+    let changeLines: [String]
 
     init(proposal: PickyMcpServerProposal) {
         let config = Self.object(proposal.configJson)
@@ -148,6 +151,72 @@ struct PickyMcpServerProposalPresentation: Equatable {
         let headers = (config["headers"] as? [String: Any])?.keys.map { $0.lowercased() } ?? []
         usesBrowserSignIn = isRemote && !headers.contains("authorization")
         changes = proposal.previousConfigJson.map { Self.changes(from: Self.object($0), to: config) } ?? []
+        changeLines = proposal.kind == .update
+            ? proposal.previousConfigJson.map {
+                Self.changeLines(from: Self.object($0), to: config, secretPaths: Set(proposal.secrets.map(\.path)))
+            } ?? []
+            : []
+    }
+
+    // MARK: Plain change lines
+
+    private static func changeLines(from before: [String: Any], to after: [String: Any], secretPaths: Set<String>) -> [String] {
+        var lines: [String] = []
+        let wasRemote = isRemote(before)
+        let isNowRemote = isRemote(after)
+        if wasRemote != isNowRemote {
+            lines.append(L10n.t("hub.mcp.review.change.transport", transportName(isRemote: wasRemote), transportName(isRemote: isNowRemote)))
+        }
+        lines += valueLines(label: L10n.t("hub.mcp.review.url"), before: before["url"] as? String, after: after["url"] as? String)
+        lines += valueLines(label: L10n.t("hub.mcp.edit.command"), before: commandLine(before), after: commandLine(after))
+        for (section, labelKey) in [("env", "hub.mcp.review.change.env"), ("headers", "hub.mcp.review.change.header")] {
+            let old = before[section] as? [String: Any] ?? [:]
+            let new = after[section] as? [String: Any] ?? [:]
+            for name in Set(old.keys).union(new.keys).sorted() {
+                let oldValue = old[name].map { "\($0)" }
+                let newValue = new[name].map { "\($0)" }
+                guard oldValue != newValue else { continue }
+                let isSecret = secretPaths.contains("\(section).\(name)") || oldValue == pickyMcpSecretMask || newValue == pickyMcpSecretMask
+                lines += valueLines(label: L10n.t(labelKey, name), before: oldValue, after: newValue, isSecret: isSecret)
+            }
+        }
+        let shown: Set<String> = ["url", "command", "args", "env", "headers", "pickyScope"]
+        let flatOld = flatten(before.filter { !shown.contains($0.key) })
+        let flatNew = flatten(after.filter { !shown.contains($0.key) })
+        for key in Set(flatOld.keys).union(flatNew.keys).sorted() where flatOld[key] != flatNew[key] {
+            lines += valueLines(label: key, before: flatOld[key], after: flatNew[key])
+        }
+        return lines
+    }
+
+    private static func isRemote(_ config: [String: Any]) -> Bool {
+        config["url"] is String && config["command"] == nil
+    }
+
+    private static func transportName(isRemote: Bool) -> String {
+        L10n.t(isRemote ? "hub.mcp.edit.meta.http" : "hub.mcp.edit.meta.stdio")
+    }
+
+    /// `npx -y @upstash/context7-mcp`: the command and its arguments as one line.
+    private static func commandLine(_ config: [String: Any]) -> String? {
+        guard let command = config["command"] as? String, !command.isEmpty else { return nil }
+        let args = (config["args"] as? [Any])?.map { "\($0)" } ?? []
+        return ([command] + args).joined(separator: " ")
+    }
+
+    /// One line for a value that was added, removed, or changed. A secret never shows its value.
+    private static func valueLines(label: String, before: String?, after: String?, isSecret: Bool = false) -> [String] {
+        switch (before, after) {
+        case (nil, nil):
+            return []
+        case (nil, let after?):
+            return [isSecret ? L10n.t("hub.mcp.review.change.added", label) : L10n.t("hub.mcp.review.change.addedValue", label, after)]
+        case (let before?, nil):
+            return [isSecret ? L10n.t("hub.mcp.review.change.removed", label) : L10n.t("hub.mcp.review.change.removedValue", label, before)]
+        case (let before?, let after?):
+            guard before != after else { return [] }
+            return [L10n.t("hub.mcp.review.change.changed", label, isSecret ? pickyMcpSecretMask : before, isSecret ? pickyMcpSecretMask : after)]
+        }
     }
 
     /// Field-level differences, in a stable order.

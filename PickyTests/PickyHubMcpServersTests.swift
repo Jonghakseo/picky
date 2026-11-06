@@ -315,6 +315,52 @@ struct PickyHubMcpServersTests {
         #expect(PickyMcpServerProposalPresentation(proposal: failed).badge == .failed)
     }
 
+    @Test func updateReviewListsWhatChangesWithoutShowingSecrets() {
+        let proposal = Self.proposal(
+            name: "context7", secrets: ["headers.CONTEXT7_API_KEY"], createdAt: Date(),
+            config: #"{"url":"https://mcp.context7.com/mcp","headers":{"CONTEXT7_API_KEY":"••••••••"}}"#,
+            previous: #"{"command":"npx","args":["-y","@upstash/context7-mcp"]}"#
+        )
+        let lines = PickyMcpServerProposalPresentation(proposal: proposal).changeLines
+
+        #expect(lines == [
+            L10n.t("hub.mcp.review.change.transport", L10n.t("hub.mcp.edit.meta.stdio"), L10n.t("hub.mcp.edit.meta.http")),
+            L10n.t("hub.mcp.review.change.addedValue", L10n.t("hub.mcp.review.url"), "https://mcp.context7.com/mcp"),
+            L10n.t("hub.mcp.review.change.removedValue", L10n.t("hub.mcp.edit.command"), "npx -y @upstash/context7-mcp"),
+            L10n.t("hub.mcp.review.change.added", L10n.t("hub.mcp.review.change.header", "CONTEXT7_API_KEY")),
+        ])
+        #expect(!lines.joined().contains("••••"))
+    }
+
+    @Test func updateReviewShowsOldAndNewForAChangedValue() {
+        let proposal = Self.proposal(
+            name: "github", secrets: [], createdAt: Date(),
+            config: #"{"command":"docker","args":["run","image:2"],"env":{"GITHUB_TOOLSETS":"repos,issues"}}"#,
+            previous: #"{"command":"docker","args":["run","image:1"],"env":{"GITHUB_TOOLSETS":"repos"}}"#
+        )
+
+        #expect(PickyMcpServerProposalPresentation(proposal: proposal).changeLines == [
+            L10n.t("hub.mcp.review.change.changed", L10n.t("hub.mcp.edit.command"), "docker run image:1", "docker run image:2"),
+            L10n.t("hub.mcp.review.change.changed", L10n.t("hub.mcp.review.change.env", "GITHUB_TOOLSETS"), "repos", "repos,issues"),
+        ])
+    }
+
+    @Test func additionHasNoChangeListEvenWhenItReplacesAnEarlierProposal() {
+        var object: [String: Any] = [
+            "id": "p", "name": "sentry", "kind": "add", "configJson": #"{"url":"https://mcp.sentry.dev/mcp"}"#,
+            "previousConfigJson": #"{"url":"https://old.example.com/mcp"}"#,
+            "secrets": [], "summary": "", "createdAt": "2026-11-06T00:00:00Z",
+        ]
+        object["error"] = NSNull()
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let proposal = try! decoder.decode(PickyMcpServerProposal.self, from: JSONSerialization.data(withJSONObject: object))
+        let presentation = PickyMcpServerProposalPresentation(proposal: proposal)
+
+        #expect(presentation.changeLines.isEmpty)
+        #expect(!presentation.changes.isEmpty)
+    }
+
     @Test func decodesPiConnectionStatesIncludingFutureOnes() {
         #expect(Self.server(name: "a", scope: .all, state: "needs-auth").state == .needsAuth)
         #expect(Self.server(name: "a", scope: .all, state: "rate-limited").state == .failed)

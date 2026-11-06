@@ -63211,6 +63211,210 @@
           }
         }
       }
+    },
+    "hub.mcp.review.changes": {
+      "comment": "Heading of the list of changes in the MCP review dialog for an update to an existing server.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What changes"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "바뀐 점"
+          }
+        }
+      }
+    },
+    "hub.mcp.review.change.transport": {
+      "comment": "Change line in the MCP update review. %1$@ and %2$@ are the old and new way the server runs (hub.mcp.edit.meta.stdio or hub.mcp.edit.meta.http).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type: %1$@ → %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "방식: %1$@ → %2$@"
+          }
+        }
+      }
+    },
+    "hub.mcp.review.change.added": {
+      "comment": "Change line in the MCP update review for a secret value that is added. %@ is the item, such as a header name. The value is never shown.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: added"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: 추가"
+          }
+        }
+      }
+    },
+    "hub.mcp.review.change.removed": {
+      "comment": "Change line in the MCP update review for a secret value that is removed. %@ is the item. The value is never shown.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: removed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: 삭제"
+          }
+        }
+      }
+    },
+    "hub.mcp.review.change.addedValue": {
+      "comment": "Change line in the MCP update review for a value that is added. %1$@ is the item, such as the address; %2$@ is the new value.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: %2$@ (added)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: %2$@ (추가)"
+          }
+        }
+      }
+    },
+    "hub.mcp.review.change.removedValue": {
+      "comment": "Change line in the MCP update review for a value that is removed. %1$@ is the item, such as the command; %2$@ is the old value.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: %2$@ (removed)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: %2$@ (삭제)"
+          }
+        }
+      }
+    },
+    "hub.mcp.review.change.changed": {
+      "comment": "Change line in the MCP update review for a value that changes. %1$@ is the item; %2$@ and %3$@ are the old and new values.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: %2$@ → %3$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: %2$@ → %3$@"
+          }
+        }
+      }
+    },
+    "hub.mcp.review.change.env": {
+      "comment": "Item name in an MCP update review change line. %@ is the environment variable name.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Environment variable %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "환경 변수 %@"
+          }
+        }
+      }
+    },
+    "hub.mcp.review.change.header": {
+      "comment": "Item name in an MCP update review change line. %@ is the HTTP header name.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Header %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "헤더 %@"
+          }
+        }
+      }
+    },
+    "hub.mcp.edit.meta.stdio": {
+      "comment": "How an MCP server runs when it is a local command (stdio). Used in the edit dialog subtitle and in update change lines.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runs on this Mac"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Mac에서 실행"
+          }
+        }
+      }
+    },
+    "hub.mcp.edit.meta.http": {
+      "comment": "How an MCP server runs when it is reached by URL (HTTP). Used in the edit dialog subtitle and in update change lines.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote server"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원격 서버"
+          }
+        }
+      }
+    },
+    "hub.mcp.proposal.dismiss.confirm": {
+      "comment": "Question in the MCP review dialog's footer after the user clicks Discard. Answered with Cancel or Discard.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard this proposal?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 제안을 버릴까요?"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

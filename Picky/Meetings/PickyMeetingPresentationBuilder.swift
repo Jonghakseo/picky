@@ -268,17 +268,17 @@ enum PickyMeetingPresentationBuilder {
             )))
         case .transcribing, .waitingApp, .summarizing:
             let minutes = (meeting.durationMs ?? 0) / 60_000
-            let bytes = Int64(meeting.bytes)
             if let wait = meeting.wait, wait.reason == .groqBudget, let resumeAt = wait.resumeAt,
                let finished = groqFinishedMilliseconds.map({ $0 / 60_000 }), finished > 0, finished < minutes {
                 return make(.groqBudgetWait(PickyMeetingGroqWaitProgress(
-                    savedMinutes: minutes, savedBytes: bytes, doneMinutes: finished, remainingMinutes: minutes - finished, resumeAt: resumeAt
+                    savedMinutes: minutes, doneMinutes: finished, remainingMinutes: minutes - finished, resumeAt: resumeAt
                 )))
             }
             return make(.summarizing(PickyMeetingSummarizingProgress(
-                savedMinutes: minutes, savedBytes: bytes,
+                savedMinutes: minutes,
                 transcriber: PickyMeetingTranscriber.isGroq(meeting.transcriber ?? "") ? .groq : .apple,
-                stage: meeting.status == .summarizing ? .summarizing : .transcribing
+                stage: meeting.status == .summarizing ? .summarizing : .transcribing,
+                groqStartedAt: activeGroqRunStart(in: detail)
             )))
         case .ready:
             guard let detail else { return nil }
@@ -289,6 +289,16 @@ enum PickyMeetingPresentationBuilder {
         case .planned, .failed:
             return nil
         }
+    }
+
+    /// When the Groq transcription that is running was handed to the transcriber: the `createdAt` of the newest queued or running Groq
+    /// run (the Host's "active run" is the newest of those). The app starts a run as soon as the Host creates it, so this is the
+    /// closest start time the Host keeps; nil while the meeting's detail, which carries the runs, has not arrived.
+    static func activeGroqRunStart(in detail: PickyMeetingDetail?) -> Date? {
+        detail?.runs
+            .filter { ($0.state == .queued || $0.state == .running) && PickyMeetingTranscriber.isGroq($0.transcriber) }
+            .map(\.createdAt)
+            .max()
     }
 
     private static func isUnavailable(_ health: PickyMeetingLiveHealth) -> Bool {

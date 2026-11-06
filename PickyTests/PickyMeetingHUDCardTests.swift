@@ -156,32 +156,72 @@ struct PickyMeetingHUDCardTests {
 
     // MARK: Steps
 
-    @Test func groqTranscriptionShowsWhereTheWorkIsAndOffersAppleOnlyWhileItRuns() {
-        var progress = PickyMeetingSummarizingProgress(savedMinutes: 42, savedBytes: 33_000_000, transcriber: .groq, stage: .transcribing)
+    @Test func groqTranscriptionShowsWhereTheWorkIs() {
+        var progress = PickyMeetingSummarizingProgress(savedMinutes: 42, transcriber: .groq, stage: .transcribing)
         var steps = PickyMeetingCardPolicy.steps(for: progress)
         #expect(steps.map(\.state) == [.done, .running, .waiting])
-        #expect(PickyMeetingCardPolicy.offersAppleShortcut(progress))
+        // The header already says how long the recording is, so the saved step says nothing more.
+        #expect(steps[0].detail == nil)
 
         progress.stage = .summarizing
         steps = PickyMeetingCardPolicy.steps(for: progress)
         #expect(steps.map(\.state) == [.done, .done, .running])
-        #expect(!PickyMeetingCardPolicy.offersAppleShortcut(progress))
+    }
+
+    @Test func theWayAroundGroqAppearsOnlyOnceItsTranscriptionRanForThirtySeconds() throws {
+        let started = Date(timeIntervalSince1970: 50_000)
+        var progress = PickyMeetingSummarizingProgress(savedMinutes: 42, transcriber: .groq, stage: .transcribing, groqStartedAt: started)
+        let shortcut = try #require(PickyMeetingCardPolicy.shortcut(for: progress))
+        #expect(shortcut.title.key == "meeting.card.shortcut.all" && shortcut.detail.key == "meeting.card.shortcut.all.detail")
+        #expect(!shortcut.isVisible(at: started))
+        #expect(!shortcut.isVisible(at: started.addingTimeInterval(29)))
+        #expect(shortcut.isVisible(at: started.addingTimeInterval(30)))
+
+        // Not while the start is unknown, once the run moved on to the summary, or when Apple does the work.
+        progress.groqStartedAt = nil
+        #expect(PickyMeetingCardPolicy.shortcut(for: progress) == nil)
+        progress.groqStartedAt = started
+        progress.stage = .summarizing
+        #expect(PickyMeetingCardPolicy.shortcut(for: progress) == nil)
+        #expect(PickyMeetingCardPolicy.shortcut(for: PickyMeetingSummarizingProgress(
+            savedMinutes: 10, transcriber: .apple, stage: .transcribing, groqStartedAt: started)) == nil)
+    }
+
+    @Test func theTranscriptionRunTheShortcutWaitsForIsTheNewestActiveGroqOne() {
+        func run(_ id: String, _ transcriber: String, _ state: PickyMeetingRunState, at seconds: TimeInterval) -> PickyMeetingTranscriptRun {
+            PickyMeetingTranscriptRun(id: id, meetingId: "m", transcriber: transcriber, state: state, createdAt: Date(timeIntervalSince1970: seconds))
+        }
+        let summary = PickyMeetingSummary(id: "m", title: "m", source: .recorded, status: .transcribing, createdAt: Date(timeIntervalSince1970: 0))
+        let detail = PickyMeetingDetail(summary: summary, runs: [
+            run("old", PickyMeetingTranscriber.groqTurbo, .done, at: 100),
+            run("apple", PickyMeetingTranscriber.apple, .running, at: 300),
+            run("now", PickyMeetingTranscriber.groqTurbo, .running, at: 200),
+        ])
+        #expect(PickyMeetingPresentationBuilder.activeGroqRunStart(in: detail) == Date(timeIntervalSince1970: 200))
+        #expect(PickyMeetingPresentationBuilder.activeGroqRunStart(in: PickyMeetingDetail(summary: summary)) == nil)
+        #expect(PickyMeetingPresentationBuilder.activeGroqRunStart(in: nil) == nil)
     }
 
     @Test func aRecordingTranscribedByAppleHasNoGroqShortcut() {
-        let progress = PickyMeetingSummarizingProgress(savedMinutes: 10, savedBytes: 1_000_000, transcriber: .apple, stage: .transcribing)
-        #expect(!PickyMeetingCardPolicy.offersAppleShortcut(progress))
+        let progress = PickyMeetingSummarizingProgress(savedMinutes: 10, transcriber: .apple, stage: .transcribing)
+        #expect(PickyMeetingCardPolicy.shortcut(for: progress) == nil)
         // The step names Apple, not Groq.
         #expect(PickyMeetingCardPolicy.steps(for: progress)[1].title.key.contains("apple"))
     }
 
     @Test func whenGroqsShareRunsOutTheCardSaysWhatIsDoneWhatWaitsAndUntilWhen() {
         let resume = Date(timeIntervalSince1970: 1_777_777_777)
-        let steps = PickyMeetingCardPolicy.steps(for: PickyMeetingGroqWaitProgress(
-            savedMinutes: 88, savedBytes: 70_000_000, doneMinutes: 80, remainingMinutes: 8, resumeAt: resume))
+        let wait = PickyMeetingGroqWaitProgress(savedMinutes: 88, doneMinutes: 80, remainingMinutes: 8, resumeAt: resume)
+        let steps = PickyMeetingCardPolicy.steps(for: wait)
         #expect(steps.map(\.state) == [.done, .done, .paused, .waiting])
+        #expect(steps[0].detail == nil)
         #expect(steps[1].title.arguments == [.count(80)])
         #expect(steps[2].title.arguments == [.count(8), .string(PickyMeetingTimeFormat.clock(resume))])
+        #expect(steps[2].detail?.key == "meeting.card.step.groq.waiting.detail")
+        // Nothing is running, so the way around the wait is there at once, and says how much this Mac would do.
+        let shortcut = PickyMeetingCardPolicy.shortcut(for: wait)
+        #expect(shortcut.isVisible(at: .distantPast))
+        #expect(shortcut.detail.arguments == [.count(8)])
     }
 
     // MARK: Composer and button
@@ -193,7 +233,7 @@ struct PickyMeetingHUDCardTests {
         #expect(PickyMeetingCardPolicy.composerPlaceholder(for: .liveUnavailable(isPaused: false, health: .listening))?.key == "meeting.card.composer.memo")
         #expect(PickyMeetingCardPolicy.composerPlaceholder(for: done)?.key == "meeting.card.composer.ask")
         #expect(PickyMeetingCardPolicy.composerPlaceholder(for: .summarizing(
-            PickyMeetingSummarizingProgress(savedMinutes: 1, savedBytes: 1, transcriber: .apple, stage: .summarizing))) == nil)
+            PickyMeetingSummarizingProgress(savedMinutes: 1, transcriber: .apple, stage: .summarizing))) == nil)
     }
 
     @Test func theComposerConfirmsAMemoOrAQuestionButNotWhileNothingCanBeSent() {
@@ -201,7 +241,7 @@ struct PickyMeetingHUDCardTests {
         let done = PickyMeetingCardPhase.done(PickyMeetingCardDone(summaryMarkdown: "", actions: []))
         #expect(PickyMeetingCardPolicy.composerConfirmation(for: live)?.key == "meeting.card.composer.memo.done")
         #expect(PickyMeetingCardPolicy.composerConfirmation(for: done)?.key == "meeting.card.composer.ask.done")
-        let waiting = PickyMeetingCardPhase.summarizing(PickyMeetingSummarizingProgress(savedMinutes: 1, savedBytes: 1, transcriber: .apple, stage: .summarizing))
+        let waiting = PickyMeetingCardPhase.summarizing(PickyMeetingSummarizingProgress(savedMinutes: 1, transcriber: .apple, stage: .summarizing))
         #expect(PickyMeetingCardPolicy.composerConfirmation(for: waiting) == nil)
         // Wherever the card has a field, it has something to say after a send.
         for phase in [live, done, .liveUnavailable(isPaused: true, health: .silent)] {
@@ -313,8 +353,8 @@ struct PickyMeetingHUDCardTests {
         let phases: [PickyMeetingCardPhase] = [
             .live(PickyMeetingCardLive(lines: (1...6).map { line($0, candidate: $0 == 2 ? "가격표 메일" : nil) }, isPaused: false, health: .stalled)),
             .liveUnavailable(isPaused: true, health: .listening),
-            .summarizing(PickyMeetingSummarizingProgress(savedMinutes: 42, savedBytes: 33_000_000, transcriber: .groq, stage: .transcribing)),
-            .groqBudgetWait(PickyMeetingGroqWaitProgress(savedMinutes: 88, savedBytes: 70_000_000, doneMinutes: 80, remainingMinutes: 8, resumeAt: Date())),
+            .summarizing(PickyMeetingSummarizingProgress(savedMinutes: 42, transcriber: .groq, stage: .transcribing)),
+            .groqBudgetWait(PickyMeetingGroqWaitProgress(savedMinutes: 88, doneMinutes: 80, remainingMinutes: 8, resumeAt: Date())),
             .done(PickyMeetingCardDone(
                 summaryMarkdown: "연간 요금제 할인 폭을 정했어요.\n\n**정한 것**\n- 온보딩은 B안",
                 actions: [action(1, kind: .draft), action(2, state: .failed(reason: "폴더가 없어요")), action(3, state: .pickleDeleted), action(4, kind: .mine)])),

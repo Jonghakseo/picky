@@ -243,15 +243,23 @@ struct PickyMeetingSummarizingProgress: Equatable {
     }
 
     var savedMinutes: Int
-    var savedBytes: Int64
     var transcriber: PickyMeetingFinalTranscriber
     var stage: Stage
+    /// When the Groq transcription that is running was handed to the transcriber (the Host's run `createdAt`); nil while it is not
+    /// known, and for Apple's. The card offers "기다리지 않고 바로 정리" only once this is 30 seconds old.
+    var groqStartedAt: Date?
+
+    init(savedMinutes: Int, transcriber: PickyMeetingFinalTranscriber, stage: Stage, groqStartedAt: Date? = nil) {
+        self.savedMinutes = savedMinutes
+        self.transcriber = transcriber
+        self.stage = stage
+        self.groqStartedAt = groqStartedAt
+    }
 }
 
 /// Groq's share ran out partway: the first part is done, the rest resumes at `resumeAt`.
 struct PickyMeetingGroqWaitProgress: Equatable {
     var savedMinutes: Int
-    var savedBytes: Int64
     var doneMinutes: Int
     var remainingMinutes: Int
     var resumeAt: Date
@@ -297,6 +305,16 @@ struct PickyMeetingCardCallbacks {
     /// The done circle: sets the action done (true) or open again (false), whatever its kind.
     var onSetActionDone: (Int, Bool) -> Void = { _, _ in }
     var onOpenPickle: (Int) -> Void = { _ in }
+}
+
+/// "기다리지 않고 바로 정리": the button that stops waiting for Groq and has this Mac transcribe, and the line beside it that says
+/// what it will do. `appearsAt` is nil when it shows at once.
+struct PickyMeetingShortcut: Equatable {
+    let title: PickyMeetingCopy
+    let detail: PickyMeetingCopy
+    let appearsAt: Date?
+
+    func isVisible(at now: Date) -> Bool { appearsAt.map { now >= $0 } ?? true }
 }
 
 struct PickyMeetingStep: Equatable {
@@ -392,7 +410,7 @@ enum PickyMeetingCardPolicy {
         let transcribing = progress.stage == .transcribing
         let refineKey = progress.transcriber == .groq ? "meeting.card.step.groq" : "meeting.card.step.apple"
         return [
-            savedStep(minutes: progress.savedMinutes, bytes: progress.savedBytes),
+            savedStep,
             PickyMeetingStep(
                 state: transcribing ? .running : .done,
                 title: PickyMeetingCopy(refineKey + (transcribing ? ".running" : ".done")),
@@ -407,7 +425,7 @@ enum PickyMeetingCardPolicy {
     /// Groq's share only lasts for part of a long recording; the rest waits for the next share.
     static func steps(for progress: PickyMeetingGroqWaitProgress) -> [PickyMeetingStep] {
         [
-            savedStep(minutes: progress.savedMinutes, bytes: progress.savedBytes),
+            savedStep,
             PickyMeetingStep(state: .done, title: PickyMeetingCopy("meeting.card.step.groq.partial", .count(progress.doneMinutes)), detail: nil),
             PickyMeetingStep(
                 state: .paused,
@@ -417,21 +435,29 @@ enum PickyMeetingCardPolicy {
         ]
     }
 
-    /// Only a Groq transcription can be cut short for Apple's.
-    static func offersAppleShortcut(_ progress: PickyMeetingSummarizingProgress) -> Bool {
-        progress.transcriber == .groq && progress.stage == .transcribing
+    /// How long a Groq transcription runs before the card offers to stop waiting for it.
+    static let groqShortcutDelay: TimeInterval = 30
+
+    /// Only a Groq transcription can be cut short for this Mac's, and only once it has run for `groqShortcutDelay`: most take
+    /// seconds, and a button that appears at once would invite cutting short a transcription that is nearly done. Nil while the
+    /// Host's start time for the run is not known.
+    static func shortcut(for progress: PickyMeetingSummarizingProgress) -> PickyMeetingShortcut? {
+        guard progress.transcriber == .groq, progress.stage == .transcribing, let started = progress.groqStartedAt else { return nil }
+        return PickyMeetingShortcut(
+            title: PickyMeetingCopy("meeting.card.shortcut.all"),
+            detail: PickyMeetingCopy("meeting.card.shortcut.all.detail"),
+            appearsAt: started.addingTimeInterval(groqShortcutDelay))
     }
 
-    private static func savedStep(minutes: Int, bytes: Int64) -> PickyMeetingStep {
-        PickyMeetingStep(
-            state: .done,
-            title: PickyMeetingCopy("meeting.card.step.saved"),
-            detail: PickyMeetingCopy("meeting.card.step.saved.detail", .count(minutes), .string(byteString(bytes))))
+    /// Groq's share is out: nothing is running, so the way around the wait shows at once.
+    static func shortcut(for progress: PickyMeetingGroqWaitProgress) -> PickyMeetingShortcut {
+        PickyMeetingShortcut(
+            title: PickyMeetingCopy("meeting.card.shortcut.rest"),
+            detail: PickyMeetingCopy("meeting.card.shortcut.rest.detail", .count(progress.remainingMinutes)),
+            appearsAt: nil)
     }
 
-    static func byteString(_ bytes: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
-    }
+    private static let savedStep = PickyMeetingStep(state: .done, title: PickyMeetingCopy("meeting.card.step.saved"), detail: nil)
 
     // MARK: Done
 

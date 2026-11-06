@@ -350,9 +350,11 @@ final class PickyMeetingHUDController {
         if cardPanel.isPresented { cardPanel.refreshPlacement() } else { cardPanel.present() }
     }
 
-    /// The done card needs the notes and actions, which only a full `getMeeting` carries.
+    /// The done card needs the notes and actions, and a Groq transcription's card the run's start time, which only a full
+    /// `getMeeting` carries.
     private func ensureDetail(of meeting: PickyMeetingSummary) {
-        guard meeting.status == .ready else { return }
+        let needsRuns = meeting.status == .transcribing && PickyMeetingTranscriber.isGroq(meeting.transcriber ?? "")
+        guard meeting.status == .ready || needsRuns else { return }
         if let held = store.details[meeting.id], held.summary.updatedAt >= meeting.updatedAt { return }
         guard detailRequests[meeting.id] != meeting.updatedAt else { return }
         detailRequests[meeting.id] = meeting.updatedAt

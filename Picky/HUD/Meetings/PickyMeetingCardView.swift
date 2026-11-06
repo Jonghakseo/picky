@@ -118,15 +118,18 @@ struct PickyMeetingCardView: View {
         switch presentation.phase {
         case .live(let live): liveBody(live)
         case .liveUnavailable(let isPaused, let health): unavailableBody(isPaused: isPaused, health: health)
-        case .summarizing(let progress): stepsBody(PickyMeetingCardPolicy.steps(for: progress),
-                                                   note: PickyMeetingCopy("meeting.card.summarizing.note"),
-                                                   appleShortcut: PickyMeetingCardPolicy.offersAppleShortcut(progress)
-                                                       ? PickyMeetingCopy("meeting.card.shortcut.all") : nil,
-                                                   onAppleShortcut: callbacks.onFinishWithApple)
-        case .groqBudgetWait(let progress): stepsBody(PickyMeetingCardPolicy.steps(for: progress),
-                                                      note: PickyMeetingCopy("meeting.card.budget.note"),
-                                                      appleShortcut: PickyMeetingCopy("meeting.card.shortcut.rest"),
-                                                      onAppleShortcut: callbacks.onFinishRestWithApple)
+        case .summarizing(let progress):
+            let steps = PickyMeetingCardPolicy.steps(for: progress)
+            let shortcut = PickyMeetingCardPolicy.shortcut(for: progress)
+            // The Groq shortcut appears 30 seconds into the run, with nothing else on the card changing: only this body re-reads
+            // the clock, once, at that moment.
+            PickyMeetingTimedBody(from: shortcut?.appearsAt) { now in
+                stepsBody(steps, note: PickyMeetingCopy("meeting.card.summarizing.note"),
+                          shortcut: shortcut.flatMap { $0.isVisible(at: now) ? $0 : nil }, onShortcut: callbacks.onFinishWithApple)
+            }
+        case .groqBudgetWait(let progress):
+            stepsBody(PickyMeetingCardPolicy.steps(for: progress), note: PickyMeetingCopy("meeting.card.summarizing.note"),
+                      shortcut: PickyMeetingCardPolicy.shortcut(for: progress), onShortcut: callbacks.onFinishRestWithApple)
         case .done(let done): doneBody(done)
         }
     }
@@ -242,7 +245,7 @@ struct PickyMeetingCardView: View {
         .padding(.top, DS.Spacing.space1)
     }
 
-    private func stepsBody(_ steps: [PickyMeetingStep], note: PickyMeetingCopy, appleShortcut: PickyMeetingCopy?, onAppleShortcut: @escaping () -> Void) -> some View {
+    private func stepsBody(_ steps: [PickyMeetingStep], note: PickyMeetingCopy, shortcut: PickyMeetingShortcut?, onShortcut: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: DS.Spacing.space2 + 2) {
             ForEach(Array(steps.enumerated()), id: \.offset) { _, step in stepRow(step) }
             Text(verbatim: note.text)
@@ -250,10 +253,14 @@ struct PickyMeetingCardView: View {
                 .foregroundStyle(DS.Colors.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 2) // design-token-exception: note sits 2pt under the stack's 10pt spacing
-            if let appleShortcut {
-                HStack {
-                    Spacer()
-                    PickyMeetingCardButton(title: appleShortcut.text, symbol: nil, role: .secondary, action: onAppleShortcut)
+            if let shortcut {
+                HStack(spacing: DS.Spacing.space2) {
+                    Text(verbatim: shortcut.detail.text)
+                        .pickyFont(size: 11)
+                        .foregroundStyle(DS.Colors.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: DS.Spacing.space2)
+                    PickyMeetingCardButton(title: shortcut.title.text, symbol: nil, role: .secondary, action: onShortcut)
                 }
             }
         }
@@ -313,6 +320,29 @@ struct PickyMeetingCardView: View {
             .padding(DS.Spacing.space3 + 2)
         }
         .frame(maxHeight: 480)
+    }
+}
+
+/// Draws `content` with the current time, and once more at `date` when that is still ahead; with no date it draws once. The
+/// schedule ends there, so nothing keeps ticking afterwards.
+private struct PickyMeetingTimedBody<Content: View>: View {
+    let from: Date?
+    @ViewBuilder let content: (Date) -> Content
+
+    var body: some View {
+        if let from {
+            TimelineView(OnceAt(date: from)) { context in content(context.date) }
+        } else {
+            content(Date())
+        }
+    }
+
+    private struct OnceAt: TimelineSchedule {
+        let date: Date
+
+        func entries(from startDate: Date, mode: TimelineScheduleMode) -> [Date] {
+            startDate < date ? [startDate, date] : [startDate]
+        }
     }
 }
 

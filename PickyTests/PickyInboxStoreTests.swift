@@ -87,6 +87,27 @@ struct PickyInboxStoreTests {
         #expect(sent.commands.filter { $0.type == .getInboxItem }.count == 2)
     }
 
+    @Test func previewingABodyLoadsItWithoutSelectingOrOpeningTheItem() async throws {
+        let (store, sent) = makeStore()
+        let summary = item("a", .new)
+        store.apply(snapshot(1, [summary]))
+        store.preloadBody("a")
+        store.preloadBody("a")
+        store.preloadBody("unknown")
+        await store.settleForTesting()
+        // One request, no "opened" mark (the post stays new) and no selection.
+        #expect(sent.types() == [.getInboxItem])
+        #expect(store.selectedItemID == nil)
+        let ask = try #require(sent.commands.first)
+        store.apply(.commandResult(PickyInboxCommandResult(commandId: ask.id, item: PickyInboxItem(summary: summary, body: "본문"), items: nil, replaced: nil)))
+        #expect(store.loadedItems["a"]?.body == "본문")
+        #expect(store.items.first?.state == .new)
+        // A body that is held is not asked for again.
+        store.preloadBody("a")
+        await store.settleForTesting()
+        #expect(sent.commands.count == 1)
+    }
+
     @Test func connectionLossResetsEverythingTheHostSaid() {
         let (store, _) = makeStore()
         store.apply(snapshot(9, [item("a", .new)]))

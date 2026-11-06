@@ -62899,6 +62899,193 @@
           }
         }
       }
+    },
+    "meeting.card.upcoming.meta": {
+      "comment": "Header line of the card for a planned meeting that has not started. %1$@: start time. %2$lld: whole minutes until then (at least 1; the card says only the start time once it is time).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starts %1$@ · in %2$lld min"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 시작 · %2$lld분 뒤"
+          }
+        }
+      }
+    },
+    "meeting.card.upcoming.briefing": {
+      "comment": "Section name on a planned meeting's card, above the first lines of its briefing post.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Briefing"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브리핑"
+          }
+        }
+      }
+    },
+    "meeting.card.upcoming.openBriefing": {
+      "comment": "Link on a planned meeting's card that opens its briefing post in the mailbox.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Briefing"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브리핑 열기"
+          }
+        }
+      }
+    },
+    "meeting.card.start": {
+      "comment": "Primary button on the card of a planned meeting or a detected call: start recording.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록 시작"
+          }
+        }
+      }
+    },
+    "meeting.card.decline": {
+      "comment": "Secondary button on the card of a planned meeting or a detected call: do not record it. It also closes the dock row.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don't Record"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록 안 함"
+          }
+        }
+      }
+    },
+    "meeting.card.call.meta": {
+      "comment": "Header line of the card for a call Picky noticed.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On a call"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "통화 중이에요"
+          }
+        }
+      }
+    },
+    "meeting.card.call.question": {
+      "comment": "Body of the card for a call Picky noticed.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record this call?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 통화를 기록할까요?"
+          }
+        }
+      }
+    },
+    "meeting.card.handover.title": {
+      "comment": "Top of the live meeting card when the next meeting's time came while this one records. %@: the next meeting's title.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It's time for the next meeting (%@)."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음 회의(%@) 시간이에요."
+          }
+        }
+      }
+    },
+    "meeting.card.handover.detail": {
+      "comment": "Second line of the next-meeting question on the live meeting card: what switching does.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording the next meeting ends this recording and starts its notes."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음 회의를 기록하면 지금 기록은 끝나고 정리가 시작돼요."
+          }
+        }
+      }
+    },
+    "meeting.card.handover.continue": {
+      "comment": "Secondary button of the next-meeting question on the live meeting card: keep recording this meeting.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Recording"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계속 기록"
+          }
+        }
+      }
+    },
+    "meeting.card.handover.switch": {
+      "comment": "Primary button of the next-meeting question on the live meeting card: end this recording and record the next meeting.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record Next Meeting"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음 회의 기록"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

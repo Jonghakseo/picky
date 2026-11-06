@@ -349,6 +349,10 @@ struct PickyMeetingHUDCardTests {
 
     @Test func theCardIsAsWideAsAConversationCardInEveryPhase() {
         let phases: [PickyMeetingCardPhase] = [
+            .upcoming(PickyMeetingCardUpcoming(
+                startsAt: Date(), minutes: 10, briefing: .init(preview: "지난 회의에서 정한 것:\n- 할인 15%"), canRecordNow: true, autoRecord: false)),
+            .upcoming(PickyMeetingCardUpcoming(startsAt: Date(), minutes: 30, briefing: nil, canRecordNow: false, autoRecord: true)),
+            .detectedCall,
             .live(PickyMeetingCardLive(lines: (1...6).map { line($0, candidate: $0 == 2 ? "가격표 메일" : nil) }, isPaused: false, health: .stalled)),
             .liveUnavailable(isPaused: true, health: .listening),
             .summarizing(PickyMeetingSummarizingProgress(savedMinutes: 42, transcriber: .groq, stage: .transcribing)),

@@ -167,6 +167,11 @@ enum PickyMeetingPresentationBuilder {
         }
     }
 
+    /// The planned meeting whose time came while one records: the one the dock and the card ask about switching to.
+    static func handoverCandidate(meetings: [PickyMeetingSummary], excluding declined: Set<String>, now: Date) -> PickyMeetingSummary? {
+        nextPlanned(meetings: meetings, excluding: declined, now: now)
+    }
+
     private static func nextPlanned(meetings: [PickyMeetingSummary], excluding declined: Set<String>, now: Date) -> PickyMeetingSummary? {
         meetings
             .filter { meeting in
@@ -241,21 +246,24 @@ enum PickyMeetingPresentationBuilder {
         live: PickyMeetingLiveSnapshot?,
         groqFinishedMilliseconds: Int?,
         pickleTitle: (String) -> String?,
+        handoverNext: PickyMeetingSummary? = nil,
+        briefingBody: String? = nil,
         now: Date
     ) -> PickyMeetingCardPresentation? {
         let attendees = (detail?.summary.event ?? meeting.event)?.attendees.map { $0.name.isEmpty ? ($0.email ?? "") : $0.name }.filter { !$0.isEmpty } ?? []
         let elapsed = elapsed(of: meeting, live: live, now: now)
-        func make(_ phase: PickyMeetingCardPhase) -> PickyMeetingCardPresentation {
+        func make(_ phase: PickyMeetingCardPhase, handover: PickyMeetingCardHandover? = nil) -> PickyMeetingCardPresentation {
             PickyMeetingCardPresentation(
                 meetingID: meeting.id, title: meeting.title, startedAt: meeting.startedAt, endedAt: meeting.endedAt,
-                attendees: attendees, elapsed: elapsed, phase: phase
+                attendees: attendees, elapsed: elapsed, phase: phase, handover: handover
             )
         }
+        let handover = handoverNext.map { PickyMeetingCardHandover(nextMeetingID: $0.id, nextTitle: $0.title) }
         switch meeting.status {
         case .recording, .paused:
             let isPaused = meeting.status == .paused
             guard let live, !isUnavailable(live.health) else {
-                return make(.liveUnavailable(isPaused: isPaused, health: cardHealth(live?.health)))
+                return make(.liveUnavailable(isPaused: isPaused, health: cardHealth(live?.health)), handover: handover)
             }
             // The promises the Host found sit under their nearest line; those whose line scrolled off the card are listed apart.
             let placement = PickyMeetingCandidatePlacement.place(
@@ -265,7 +273,7 @@ enum PickyMeetingPresentationBuilder {
                 lines: live.lines.map { cardLine($0, candidates: placement.byLineID[$0.id] ?? []) },
                 isPaused: isPaused, health: cardHealth(live.health),
                 strayCandidates: placement.stray
-            )))
+            )), handover: handover)
         case .transcribing, .waitingApp, .summarizing:
             let minutes = (meeting.durationMs ?? 0) / 60_000
             if let wait = meeting.wait, wait.reason == .groqBudget, let resumeAt = wait.resumeAt,
@@ -286,9 +294,35 @@ enum PickyMeetingPresentationBuilder {
                 summaryMarkdown: summaryMarkdown(detail.notes),
                 actions: detail.actions.map { actionRow($0, pickleTitle: pickleTitle) }
             )))
-        case .planned, .failed:
+        case .planned:
+            guard let start = (detail?.summary.event ?? meeting.event)?.start else { return nil }
+            return make(.upcoming(PickyMeetingCardUpcoming(
+                startsAt: start,
+                // Whole minutes, rounded up, as the dock's row counts: "10분 뒤" until the clock reaches the start.
+                minutes: max(0, Int((start.timeIntervalSince(now) / 60).rounded(.up))),
+                briefing: meeting.briefingItemId == nil
+                    ? nil : PickyMeetingCardUpcoming.Briefing(preview: briefingBody.flatMap(PickyMeetingCardPolicy.briefingPreview(of:))),
+                canRecordNow: PickyMeetingRecordWindow.contains(meeting, now: now),
+                autoRecord: meeting.recordsAutomatically
+            )))
+        case .failed:
             return nil
         }
+    }
+
+    /// The card for a call Picky noticed. There is no meeting yet, so it is keyed by `callCardID`.
+    static func callCard(for call: PickyDetectedCall) -> PickyMeetingCardPresentation {
+        PickyMeetingCardPresentation(
+            meetingID: callCardID(call), title: PickyMeetingCopy("meeting.dock.detected.title", .string(call.appName)).text,
+            startedAt: nil, endedAt: nil, attendees: [], elapsed: 0, phase: .detectedCall
+        )
+    }
+
+    /// The id the card panel keeps for a call's card; a meeting's id never starts with it.
+    static let callCardPrefix = "call:"
+    static func callCardID(_ call: PickyDetectedCall) -> String { callCardPrefix + call.id }
+    static func callID(ofCardID id: String) -> String? {
+        id.hasPrefix(callCardPrefix) ? String(id.dropFirst(callCardPrefix.count)) : nil
     }
 
     /// When the Groq transcription that is running was handed to the transcriber: the `createdAt` of the newest queued or running Groq

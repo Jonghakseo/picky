@@ -209,6 +209,17 @@ final class PickyInboxStore: ObservableObject {
 
     private func loadBodyIfNeeded() {
         guard let summary = selectedSummary else { return }
+        requestBody(of: summary)
+    }
+
+    /// Loads an item's body into `loadedItems` without selecting the item or marking it opened: a preview elsewhere (the meeting
+    /// card's briefing) is not reading the post. Does nothing for an unknown item, or one whose current body is held or on its way.
+    func preloadBody(_ id: String) {
+        guard let summary = item(id: id) else { return }
+        requestBody(of: summary)
+    }
+
+    private func requestBody(of summary: PickyInboxItemSummary) {
         if let loaded = loadedItems[summary.id], loaded.summary.updatedAt == summary.updatedAt { return }
         guard !loadCommands.values.contains(summary.id) else { return }
         let command = PickyCommandEnvelope.getInboxItem(summary.id)

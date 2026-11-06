@@ -265,7 +265,33 @@ struct PickyMeetingGroqWaitProgress: Equatable {
     var resumeAt: Date
 }
 
+/// A planned meeting that has not started: what its card shows before the recording (B-U3).
+struct PickyMeetingCardUpcoming: Equatable {
+    struct Briefing: Equatable {
+        /// The briefing's first lines, once the mailbox has loaded its body; nil until then (the card offers only "브리핑 열기").
+        var preview: String?
+    }
+
+    var startsAt: Date
+    /// Whole minutes until the start, rounded up; 0 once it is time.
+    var minutes: Int
+    /// Nil when the meeting has no briefing post.
+    var briefing: Briefing?
+    /// Inside the record window (`PickyMeetingRecordWindow`): "기록 시작" shows. Outside it a switch shows instead.
+    var canRecordNow: Bool
+    var autoRecord: Bool
+}
+
+/// The Host offers to end this recording and record the next meeting, whose time came.
+struct PickyMeetingCardHandover: Equatable {
+    var nextMeetingID: String
+    var nextTitle: String
+}
+
 enum PickyMeetingCardPhase: Equatable {
+    case upcoming(PickyMeetingCardUpcoming)
+    /// A call Picky noticed, before the user answers whether to record it. It has no meeting yet.
+    case detectedCall
     case live(PickyMeetingCardLive)
     /// Below macOS 26 there is no live transcript: the card shows the timer and the controls.
     case liveUnavailable(isPaused: Bool, health: PickyMeetingCardHealth)
@@ -283,6 +309,22 @@ struct PickyMeetingCardPresentation: Equatable {
     /// The recording timer; live phases only.
     var elapsed: TimeInterval
     var phase: PickyMeetingCardPhase
+    /// Live phases only: the next meeting's time came, and the card asks whether to switch to it.
+    var handover: PickyMeetingCardHandover?
+
+    init(
+        meetingID: String, title: String, startedAt: Date?, endedAt: Date?, attendees: [String], elapsed: TimeInterval,
+        phase: PickyMeetingCardPhase, handover: PickyMeetingCardHandover? = nil
+    ) {
+        self.meetingID = meetingID
+        self.title = title
+        self.startedAt = startedAt
+        self.endedAt = endedAt
+        self.attendees = attendees
+        self.elapsed = elapsed
+        self.phase = phase
+        self.handover = handover
+    }
 }
 
 /// The card's closures. Every one defaults to a no-op so a render fixture can leave them out.
@@ -305,6 +347,16 @@ struct PickyMeetingCardCallbacks {
     /// The done circle: sets the action done (true) or open again (false), whatever its kind.
     var onSetActionDone: (Int, Bool) -> Void = { _, _ in }
     var onOpenPickle: (Int) -> Void = { _ in }
+    /// "기록 시작" on a planned meeting's card or a detected call's: the card becomes the live card.
+    var onStartRecording: () -> Void = {}
+    /// "기록 안 함": the dock row and the card go away, and a planned meeting's auto-record is turned off.
+    var onDeclineRecording: () -> Void = {}
+    /// The planned meeting's "시작하면 바로 기록" switch.
+    var onSetAutoRecord: (Bool) -> Void = { _ in }
+    var onOpenBriefing: () -> Void = {}
+    /// "계속 기록" and "다음 회의 기록" on the next-meeting banner, with that meeting's id.
+    var onKeepRecording: (String) -> Void = { _ in }
+    var onSwitchRecording: (String) -> Void = { _ in }
 }
 
 /// "기다리지 않고 바로 정리": the button that stops waiting for Groq and has this Mac transcribe, and the line beside it that says
@@ -350,6 +402,15 @@ enum PickyMeetingCardPolicy {
         var parts: [MetaPart] = []
         let attendees = presentation.attendees.joined(separator: ", ")
         switch presentation.phase {
+        case .upcoming(let upcoming):
+            let clock = PickyMeetingTimeFormat.clock(upcoming.startsAt)
+            // Once it is time there is no countdown to show: "오후 1:00 시작".
+            parts.append(.copy(upcoming.minutes > 0
+                ? PickyMeetingCopy("meeting.card.upcoming.meta", .string(clock), .count(upcoming.minutes))
+                : PickyMeetingCopy("meeting.card.meta.started", .string(clock))))
+            if !attendees.isEmpty { parts.append(.verbatim(attendees)) }
+        case .detectedCall:
+            parts.append(.copy(PickyMeetingCopy("meeting.card.call.meta")))
         case .live, .liveUnavailable:
             if let start = presentation.startedAt {
                 parts.append(.copy(PickyMeetingCopy("meeting.card.meta.started", .string(PickyMeetingTimeFormat.clock(start)))))
@@ -462,7 +523,7 @@ enum PickyMeetingCardPolicy {
         switch phase {
         case .live, .liveUnavailable: PickyMeetingCopy("meeting.card.composer.memo.done")
         case .done: PickyMeetingCopy("meeting.card.composer.ask.done")
-        case .summarizing, .groqBudgetWait: nil
+        case .summarizing, .groqBudgetWait, .upcoming, .detectedCall: nil
         }
     }
 
@@ -470,7 +531,29 @@ enum PickyMeetingCardPolicy {
         switch phase {
         case .live, .liveUnavailable: PickyMeetingCopy("meeting.card.composer.memo")
         case .done: PickyMeetingCopy("meeting.card.composer.ask")
-        case .summarizing, .groqBudgetWait: nil
+        case .summarizing, .groqBudgetWait, .upcoming, .detectedCall: nil
         }
+    }
+
+    // MARK: Before the recording
+
+    /// What a planned meeting's card offers for recording: the start button inside the record window, the switch that records it by
+    /// itself before it. Never both (the Hub's panel and the calendar follow the same rule).
+    enum UpcomingRecordControl: Equatable {
+        case start
+        case autoRecordSwitch
+    }
+
+    static func recordControl(_ upcoming: PickyMeetingCardUpcoming) -> UpcomingRecordControl {
+        upcoming.canRecordNow ? .start : .autoRecordSwitch
+    }
+
+    static let briefingPreviewLineLimit = 4
+
+    /// The briefing's first four lines (blank ones do not count), or nil when there is nothing to show.
+    static func briefingPreview(of body: String) -> String? {
+        let lines = body.split(whereSeparator: \.isNewline).filter { !$0.allSatisfy(\.isWhitespace) }
+        guard !lines.isEmpty else { return nil }
+        return lines.prefix(briefingPreviewLineLimit).joined(separator: "\n")
     }
 }

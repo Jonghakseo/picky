@@ -195,4 +195,90 @@ struct PickyMeetingUpcomingAndCandidatesTests {
         #expect(shown.first { $0.text == "발언 7" }?.actionCandidates == ["방금 한 약속"])
         #expect(presentation.strayCandidates == ["오래된 약속"])
     }
+
+    // MARK: - The card before and during the recording
+
+    private func upcoming(_ meeting: PickyMeetingSummary, briefingBody: String? = nil) -> PickyMeetingCardUpcoming? {
+        let card = PickyMeetingPresentationBuilder.card(
+            for: meeting, detail: nil, live: nil, groqFinishedMilliseconds: nil, pickleTitle: { _ in nil }, briefingBody: briefingBody, now: now
+        )
+        guard case .upcoming(let upcoming)? = card?.phase else { return nil }
+        return upcoming
+    }
+
+    @Test func aPlannedMeetingHasACardThatCountsWholeMinutesUp() {
+        #expect(upcoming(planned("a", startsIn: 600))?.minutes == 10)
+        #expect(upcoming(planned("a", startsIn: 601))?.minutes == 11)
+        #expect(upcoming(planned("a", startsIn: 30))?.minutes == 1)
+        // Once it is time there is no countdown left.
+        #expect(upcoming(planned("a", startsIn: -120))?.minutes == 0)
+    }
+
+    @Test func theCardSaysWhenItStartsAndHowSoonAndNamesTheAttendees() throws {
+        let start = now.addingTimeInterval(600)
+        let event = PickyMeetingCalendarEvent(title: "디자인 리뷰", start: start, attendees: [PickyMeetingAttendee(name: "마야"), PickyMeetingAttendee(name: "하르샤")])
+        let meeting = PickyMeetingSummary(id: "a", title: "디자인 리뷰", source: .planned, status: .planned, event: event, createdAt: Date(timeIntervalSince1970: 0))
+        let card = try #require(PickyMeetingPresentationBuilder.card(
+            for: meeting, detail: nil, live: nil, groqFinishedMilliseconds: nil, pickleTitle: { _ in nil }, now: now))
+        #expect(PickyMeetingCardPolicy.metaParts(card) == [
+            .copy(PickyMeetingCopy("meeting.card.upcoming.meta", .string(PickyMeetingTimeFormat.clock(start)), .count(10))),
+            .verbatim("마야, 하르샤"),
+        ])
+        var due = card
+        due.phase = .upcoming(PickyMeetingCardUpcoming(startsAt: start, minutes: 0, briefing: nil, canRecordNow: true, autoRecord: false))
+        #expect(PickyMeetingCardPolicy.metaParts(due).first == .copy(PickyMeetingCopy("meeting.card.meta.started", .string(PickyMeetingTimeFormat.clock(start)))))
+    }
+
+    @Test func theStartButtonShowsInsideTheRecordWindowAndTheAutoRecordSwitchBefore() throws {
+        let inside = try #require(upcoming(planned("a", startsIn: 9 * 60)))
+        #expect(inside.canRecordNow && PickyMeetingCardPolicy.recordControl(inside) == .start)
+        let early = try #require(upcoming(planned("a", startsIn: 11 * 60, autoRecord: true)))
+        #expect(!early.canRecordNow && PickyMeetingCardPolicy.recordControl(early) == .autoRecordSwitch)
+        #expect(early.autoRecord)
+        #expect(try #require(upcoming(planned("a", startsIn: 11 * 60))).autoRecord == false)
+    }
+
+    @Test func theBriefingSectionNeedsAPostAndItsPreviewNeedsTheLoadedBody() throws {
+        #expect(upcoming(planned("a", startsIn: 300))?.briefing == nil)
+        #expect(try #require(upcoming(planned("a", startsIn: 300, briefing: "item-1"))).briefing == PickyMeetingCardUpcoming.Briefing(preview: nil))
+        let body = "지난 회의에서 정한 것:\n- 할인 15%\n\n- 재무팀 확인\n\n오늘 정할 것: 할인율\n참석: 마야"
+        #expect(try #require(upcoming(planned("a", startsIn: 300, briefing: "item-1"), briefingBody: body)).briefing?.preview
+            == "지난 회의에서 정한 것:\n- 할인 15%\n- 재무팀 확인\n오늘 정할 것: 할인율")
+        // An empty body shows only the link.
+        #expect(try #require(upcoming(planned("a", startsIn: 300, briefing: "item-1"), briefingBody: " \n\n")).briefing?.preview == nil)
+    }
+
+    @Test func aPlannedMeetingWithoutAnEventTimeHasNoCard() {
+        let meeting = PickyMeetingSummary(id: "a", title: "a", source: .planned, status: .planned, createdAt: Date(timeIntervalSince1970: 0))
+        #expect(PickyMeetingPresentationBuilder.card(
+            for: meeting, detail: nil, live: nil, groqFinishedMilliseconds: nil, pickleTitle: { _ in nil }, now: now) == nil)
+    }
+
+    @Test func aDetectedCallsCardIsKeyedApartFromEveryMeeting() {
+        let call = PickyDetectedCall(id: "zoom-1", appName: "Zoom", bundleID: "us.zoom.xos")
+        let card = PickyMeetingPresentationBuilder.callCard(for: call)
+        #expect(card.phase == .detectedCall && card.title == "Zoom 통화")
+        #expect(PickyMeetingCardPolicy.metaParts(card) == [.copy(PickyMeetingCopy("meeting.card.call.meta"))])
+        #expect(PickyMeetingPresentationBuilder.callID(ofCardID: card.meetingID) == "zoom-1")
+        #expect(PickyMeetingPresentationBuilder.callID(ofCardID: "meeting-1") == nil)
+    }
+
+    @Test func theLiveCardAsksAboutTheNextMeetingOnlyWhileTheHostOffersTheSwitch() throws {
+        let recording = planned("rec", startsIn: -600, status: .recording)
+        let next = planned("next", startsIn: 30)
+        func handover(_ meetings: [PickyMeetingSummary], declined: Set<String> = []) -> PickyMeetingSummary? {
+            PickyMeetingPresentationBuilder.handoverCandidate(meetings: meetings, excluding: declined, now: now)
+        }
+        // The dock's condition: a planned meeting within a minute of its start (or started less than 15 minutes ago).
+        #expect(handover([recording, next])?.id == "next")
+        #expect(handover([recording, planned("later", startsIn: 61)]) == nil)
+        #expect(handover([recording, next], declined: ["next"]) == nil)
+
+        func card(_ next: PickyMeetingSummary?) throws -> PickyMeetingCardPresentation {
+            try #require(PickyMeetingPresentationBuilder.card(
+                for: recording, detail: nil, live: nil, groqFinishedMilliseconds: nil, pickleTitle: { _ in nil }, handoverNext: next, now: now))
+        }
+        #expect(try card(next).handover == PickyMeetingCardHandover(nextMeetingID: "next", nextTitle: "Meeting next"))
+        #expect(try card(nil).handover == nil)
+    }
 }

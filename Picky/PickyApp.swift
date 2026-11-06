@@ -1245,6 +1245,10 @@ extension CompanionAppDelegate {
                     self?.statusItemController?.present(deepLink: PickyDeepLink(tab: .hub(.meetings)))
                 },
                 openInboxItem: { [weak self] in self?.openInboxItem(id: $0) },
+                // The planned meeting's card previews its briefing: the body loads without opening the post.
+                briefingBody: { [weak self] in self?.inboxStore.loadedItems[$0]?.body },
+                loadBriefing: { [weak self] in self?.inboxStore.preloadBody($0) },
+                briefingChanges: inboxStore.$loadedItems.map { _ in }.eraseToAnyPublisher(),
                 reportProblem: { message in
                     banners.deliver(
                         title: L10n.t("meeting.error.title"), subtitle: nil, body: message,

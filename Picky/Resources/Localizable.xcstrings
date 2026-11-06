@@ -1252,23 +1252,6 @@
         }
       }
     },
-    "meeting.dock.detected.dismiss": {
-      "comment": "Dock meeting row button: do not record this call.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No thanks"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "괜찮아요"
-          }
-        }
-      }
-    },
     "meeting.dock.detected": {
       "comment": "Dock meeting row line for a call Picky noticed.",
       "localizations": {
@@ -1605,74 +1588,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "메모해 뒀어요"
-          }
-        }
-      }
-    },
-    "meeting.dock.retry.transcribe": {
-      "comment": "Dock meeting row button: transcribe the recording again.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transcribe again"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "다시 받아쓰기"
-          }
-        }
-      }
-    },
-    "meeting.dock.retry.summarize": {
-      "comment": "Dock meeting row button: write the notes again.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Summarize again"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "다시 정리"
-          }
-        }
-      }
-    },
-    "meeting.dock.failed.transcribe": {
-      "comment": "Dock meeting row detail when transcription failed and there is no transcript.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transcription failed"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "받아쓰기 실패"
-          }
-        }
-      }
-    },
-    "meeting.dock.failed.summarize": {
-      "comment": "Dock meeting row detail when writing the notes failed.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Summary failed"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "정리 실패"
           }
         }
       }
@@ -3186,18 +3101,18 @@
       }
     },
     "meeting.dock.stop": {
-      "comment": "Dock meeting row button that ends the recording.",
+      "comment": "VoiceOver action on the dock meeting row of a recording: end the recording. The row has no button or menu for it.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "End"
+            "value": "End Recording"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "끝내기"
+            "value": "기록 끝내기"
           }
         }
       }
@@ -63083,6 +62998,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "다음 회의 기록"
+          }
+        }
+      }
+    },
+    "meeting.dock.failed": {
+      "comment": "Second line of the dock meeting row when writing the notes or transcribing failed. A click opens the Hub's meeting page, which says which step and offers the retry.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't finish"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리하지 못했어요"
+          }
+        }
+      }
+    },
+    "meeting.dock.decline": {
+      "comment": "Dock meeting row button on a meeting about to start (without a briefing) and on a detected call: do not record it. Also the icon button's help text and VoiceOver name.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don't Record"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록 안 함"
           }
         }
       }

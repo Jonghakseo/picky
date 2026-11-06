@@ -13,6 +13,10 @@
 //  length. These views only draw a presentation value and call its closures;
 //  the presenter that sets `pickyDockMeeting` belongs to the app integration.
 //
+//  Only the rows that need an answer right now carry buttons (a meeting about to start, a detected call, the next meeting's time
+//  during a recording); every other row only says where the meeting is, and a click opens what handles it. No row has a context
+//  menu: every action is a button or lives on the screen the row opens, and VoiceOver gets them as actions.
+//
 //  Colors follow the phase: recording is red (the timer stays visible, and the
 //  live words give up their start so the newest ones stay readable), warnings
 //  use the caution and warning tokens, a finished summary is green, and a
@@ -40,21 +44,15 @@ enum PickyHUDDockMeetingPhase: Equatable {
     /// Groq's share for this hour (or day) is used up; transcription resumes at `resumeAt`.
     case groqWait(resumeAt: Date)
     case ready(actionCount: Int)
-    /// The last step failed. `retry` is what the button does: write the notes again, or transcribe again.
-    case failed(retry: PickyHUDDockMeetingRetry)
+    /// The last step failed (writing the notes or transcribing). The row says so; the Hub's meeting page, which a click opens, says which
+    /// step and offers the retry.
+    case failed
     /// A planned meeting is about to start (or just did). `minutes` is how many whole minutes remain, 0 once it is due or past;
-    /// `hasBriefing` says its briefing post exists, so the row can open it.
-    case upcoming(minutes: Int, startsAt: Date, hasBriefing: Bool)
+    /// `hasBriefing` says its briefing post exists, so the row can open it. `canRecordNow` is the record window
+    /// (`PickyMeetingRecordWindow`): before it the row cannot start the recording.
+    case upcoming(minutes: Int, startsAt: Date, hasBriefing: Bool, canRecordNow: Bool)
     /// A call app started using the microphone while nothing records: asks whether to record it. `appName` is the app's name.
     case detectedCall(appName: String)
-}
-
-/// What the dock's retry button of a failed meeting does.
-enum PickyHUDDockMeetingRetry: Equatable {
-    /// The meeting has a transcript: summarize it again.
-    case summarize
-    /// It has none: transcribe the recording again.
-    case transcribe
 }
 
 /// What the dock shows for the current meeting.
@@ -64,13 +62,12 @@ struct PickyHUDDockMeetingPresentation {
     let phase: PickyHUDDockMeetingPhase
     let onOpen: () -> Void
     let onStop: () -> Void
-    let onDismiss: () -> Void
+    /// Upcoming meeting and detected call: "기록 안 함".
+    let onDecline: () -> Void
     /// Handover: keep recording the current meeting.
     let onContinue: () -> Void
     /// Handover: end this recording and record the next meeting.
     let onSwitch: () -> Void
-    /// Failed: try the failed step again.
-    let onRetry: () -> Void
     /// Upcoming and detected call: start recording this meeting or call.
     let onStart: () -> Void
     /// Upcoming: open the briefing post in the mailbox.
@@ -82,10 +79,9 @@ struct PickyHUDDockMeetingPresentation {
         phase: PickyHUDDockMeetingPhase,
         onOpen: @escaping () -> Void = {},
         onStop: @escaping () -> Void = {},
-        onDismiss: @escaping () -> Void = {},
+        onDecline: @escaping () -> Void = {},
         onContinue: @escaping () -> Void = {},
         onSwitch: @escaping () -> Void = {},
-        onRetry: @escaping () -> Void = {},
         onStart: @escaping () -> Void = {},
         onBriefing: @escaping () -> Void = {}
     ) {
@@ -94,22 +90,23 @@ struct PickyHUDDockMeetingPresentation {
         self.phase = phase
         self.onOpen = onOpen
         self.onStop = onStop
-        self.onDismiss = onDismiss
+        self.onDecline = onDecline
         self.onContinue = onContinue
         self.onSwitch = onSwitch
-        self.onRetry = onRetry
         self.onStart = onStart
         self.onBriefing = onBriefing
     }
+
+    /// The row asks for a decision, so its second line shows at every size and the row is taller at S and M.
+    var needsDetailLine: Bool { PickyHUDDockMeetingPolicy.content(for: self).needsDetailLine }
 
     func perform(_ role: PickyHUDDockMeetingButtonRole) {
         switch role {
         case .open: onOpen()
         case .stop: onStop()
-        case .dismiss: onDismiss()
+        case .decline: onDecline()
         case .continueRecording: onContinue()
         case .switchRecording: onSwitch()
-        case .retry: onRetry()
         case .start: onStart()
         case .briefing: onBriefing()
         }
@@ -142,10 +139,9 @@ enum PickyHUDDockMeetingGlyphKind: Equatable {
 enum PickyHUDDockMeetingButtonRole: Equatable {
     case open
     case stop
-    case dismiss
+    case decline
     case continueRecording
     case switchRecording
-    case retry
     case start
     case briefing
 }
@@ -153,6 +149,8 @@ enum PickyHUDDockMeetingButtonRole: Equatable {
 struct PickyHUDDockMeetingButton: Equatable {
     let role: PickyHUDDockMeetingButtonRole
     let title: PickyMeetingCopy
+    /// What the button becomes where its label does not fit: its title is then the help text and the VoiceOver name.
+    let symbol: String
     let isProminent: Bool
     /// Ends something (the recording): drawn red instead of Action Blue.
     let isDestructive: Bool
@@ -174,8 +172,11 @@ struct PickyHUDDockMeetingContent: Equatable {
     let compactTimer: String?
     /// A timer that stays on the title line at every size, where the detail line is taken by something else (the handover question).
     var alwaysTimer: String? = nil
+    /// Only the rows that need an answer right now have buttons; the others are opened with a click.
     let buttons: [PickyHUDDockMeetingButton]
-    /// Actions that have no room on the row but are still there: the context menu and VoiceOver list them after the buttons.
+    /// A row that asks for a decision (or reports a failure) shows its second line at every size, so S and M rows grow to hold it.
+    var needsDetailLine = false
+    /// Actions that have no room on the row but are still there: VoiceOver lists them after the buttons.
     var extraActions: [PickyHUDDockMeetingButton] = []
 
     var allActions: [PickyHUDDockMeetingButton] { buttons + extraActions }
@@ -183,11 +184,12 @@ struct PickyHUDDockMeetingContent: Equatable {
 
 enum PickyHUDDockMeetingPolicy {
     static func content(for presentation: PickyHUDDockMeetingPresentation) -> PickyHUDDockMeetingContent {
-        // A click on the row (or the rail's cell) opens the meeting, so "Open" is not a button. "End" is not one either: a stray click
-        // there would end a meeting by mistake. The card the row opens ends it; the context menu and VoiceOver keep both.
-        let open = button(.open, "meeting.dock.open", prominent: false)
-        let stop = button(.stop, "meeting.dock.stop", prominent: true, destructive: true)
-        let dismiss = button(.dismiss, "common.dismiss", prominent: false)
+        // A click on the row (or the rail's cell) opens the meeting, so "Open" is not a button. "End the recording" is not one either:
+        // a stray click there would end a meeting by mistake. The card the row opens ends it; VoiceOver keeps both as actions.
+        let open = button(.open, "meeting.dock.open", symbol: "arrow.up.forward.square", prominent: false)
+        let stop = button(.stop, "meeting.dock.stop", symbol: "stop.fill", prominent: true, destructive: true)
+        let decline = button(.decline, "meeting.dock.decline", symbol: "xmark", prominent: false)
+        let start = button(.start, "meeting.dock.startRecording", symbol: "mic.fill", prominent: true)
         let title = presentation.title
 
         switch presentation.phase {
@@ -224,51 +226,50 @@ enum PickyHUDDockMeetingPolicy {
                 tone: .recording, glyph: .recording, title: title, detail: .text(detail), compactTimer: nil,
                 alwaysTimer: PickyMeetingTimeFormat.elapsed(elapsed),
                 buttons: [
-                    button(.continueRecording, "meeting.dock.continue", prominent: false),
-                    button(.switchRecording, "meeting.dock.switch", prominent: true),
-                ])
+                    button(.continueRecording, "meeting.dock.continue", symbol: "xmark", prominent: false),
+                    button(.switchRecording, "meeting.dock.switch", symbol: "mic.fill", prominent: true),
+                ],
+                needsDetailLine: true, extraActions: [open])
         case .summarizing:
             return PickyHUDDockMeetingContent(
                 tone: .accent, glyph: .summarizing, title: title,
-                detail: .text(PickyMeetingCopy("meeting.dock.summarizing")), compactTimer: nil, buttons: [dismiss], extraActions: [open])
+                detail: .text(PickyMeetingCopy("meeting.dock.summarizing")), compactTimer: nil, buttons: [], extraActions: [open])
         case .waitingApp:
             return PickyHUDDockMeetingContent(
                 tone: .caution, glyph: .waiting, title: title,
-                detail: .text(PickyMeetingCopy("meeting.dock.waitingApp")), compactTimer: nil, buttons: [dismiss], extraActions: [open])
+                detail: .text(PickyMeetingCopy("meeting.dock.waitingApp")), compactTimer: nil, buttons: [], extraActions: [open])
         case .groqWait(let resumeAt):
             return PickyHUDDockMeetingContent(
                 tone: .caution, glyph: .waiting, title: title,
                 detail: .text(PickyMeetingCopy("meeting.dock.groqWait", .string(PickyMeetingTimeFormat.clock(resumeAt)))),
-                compactTimer: nil, buttons: [dismiss], extraActions: [open])
-        case .failed(let retry):
-            let key = retry == .summarize ? "meeting.dock.failed.summarize" : "meeting.dock.failed.transcribe"
-            let retryKey = retry == .summarize ? "meeting.dock.retry.summarize" : "meeting.dock.retry.transcribe"
+                compactTimer: nil, buttons: [], extraActions: [open])
+        case .failed:
             return PickyHUDDockMeetingContent(
                 tone: .warning, glyph: .failed, title: title,
-                detail: .text(PickyMeetingCopy(key)), compactTimer: nil,
-                buttons: [dismiss, button(.retry, retryKey, prominent: true)])
-        case .upcoming(let minutes, _, let hasBriefing):
+                detail: .text(PickyMeetingCopy("meeting.dock.failed")), compactTimer: nil, buttons: [],
+                needsDetailLine: true, extraActions: [open])
+        case .upcoming(let minutes, _, let hasBriefing, let canRecordNow):
             let detail = Self.upcomingDetail(minutes: minutes, hasBriefing: hasBriefing)
-            let start = button(.start, "meeting.dock.startRecording", prominent: true)
-            // With a briefing the row offers it (the other button is the one that matters); closing the row has no room then.
-            return hasBriefing
-                ? PickyHUDDockMeetingContent(
-                    tone: .accent, glyph: .upcoming, title: title, detail: .text(detail), compactTimer: nil,
-                    buttons: [button(.briefing, "meeting.dock.briefing", prominent: false), start], extraActions: [dismiss])
-                : PickyHUDDockMeetingContent(
-                    tone: .accent, glyph: .upcoming, title: title, detail: .text(detail), compactTimer: nil, buttons: [dismiss, start])
+            // "기록 시작" only inside the record window: earlier it would attach whatever is recorded now to a meeting that has not
+            // begun. Before it the row has the briefing, or nothing to press.
+            var buttons: [PickyHUDDockMeetingButton] = []
+            if hasBriefing { buttons.append(button(.briefing, "meeting.dock.briefing", symbol: "doc.text", prominent: false)) }
+            else if canRecordNow { buttons.append(decline) }
+            if canRecordNow { buttons.append(start) }
+            return PickyHUDDockMeetingContent(
+                tone: .accent, glyph: .upcoming, title: title, detail: .text(detail), compactTimer: nil, buttons: buttons,
+                needsDetailLine: true, extraActions: [open])
         case .detectedCall(let appName):
             return PickyHUDDockMeetingContent(
                 tone: .accent, glyph: .call, title: PickyMeetingCopy("meeting.dock.detected.title", .string(appName)).text,
-                detail: .text(PickyMeetingCopy("meeting.dock.detected")), compactTimer: nil,
-                buttons: [button(.dismiss, "meeting.dock.detected.dismiss", prominent: false), button(.start, "meeting.dock.startRecording", prominent: true)])
+                detail: .text(PickyMeetingCopy("meeting.dock.detected")), compactTimer: nil, buttons: [decline, start],
+                needsDetailLine: true, extraActions: [open])
         case .ready(let actionCount):
             let detail = actionCount > 0
                 ? PickyMeetingCopy("meeting.dock.ready", .count(actionCount))
                 : PickyMeetingCopy("meeting.dock.ready.none")
             return PickyHUDDockMeetingContent(
-                tone: .success, glyph: .ready, title: title, detail: .text(detail), compactTimer: nil,
-                buttons: [dismiss], extraActions: [open])
+                tone: .success, glyph: .ready, title: title, detail: .text(detail), compactTimer: nil, buttons: [], extraActions: [open])
         }
     }
 
@@ -299,9 +300,9 @@ enum PickyHUDDockMeetingPolicy {
     }
 
     private static func button(
-        _ role: PickyHUDDockMeetingButtonRole, _ key: String, prominent: Bool, destructive: Bool = false
+        _ role: PickyHUDDockMeetingButtonRole, _ key: String, symbol: String, prominent: Bool, destructive: Bool = false
     ) -> PickyHUDDockMeetingButton {
-        PickyHUDDockMeetingButton(role: role, title: PickyMeetingCopy(key), isProminent: prominent, isDestructive: destructive)
+        PickyHUDDockMeetingButton(role: role, title: PickyMeetingCopy(key), symbol: symbol, isProminent: prominent, isDestructive: destructive)
     }
 }
 
@@ -351,6 +352,9 @@ final class PickyHUDDockMeetingState: ObservableObject {
     @Published var cardHoverDisplayID: CGDirectDisplayID?
 
     var isActive: Bool { presentation != nil }
+
+    /// The row asks for a decision, so its second line shows at every size and it is taller than a Pickle's row (S and M).
+    var needsDetailLine: Bool { presentation?.needsDetailLine ?? false }
 }
 
 /// Puts the current meeting row into the HUD's environment.
@@ -385,9 +389,21 @@ struct PickyHUDDockNoticeEnvironment<Content: View>: View {
 }
 
 enum PickyHUDDockMeetingLayout {
-    /// Length the row adds to the rail's primary axis. The same row (or cell) and separator as the alarm's.
-    static func length(dockSide: PickyHUDDockSide, metrics: PickyHUDDockMetrics, fontScale: CGFloat) -> CGFloat {
-        PickyHUDDockAlarmLayout.length(dockSide: dockSide, metrics: metrics, fontScale: fontScale)
+    /// The row's height. A row that shows its second line at every size (`needsDetailLine`) takes the height of two lines at S and M,
+    /// where a Pickle's row has one; L's row already has both lines.
+    static func rowHeight(metrics: PickyHUDDockMetrics, fontScale: CGFloat, needsDetailLine: Bool) -> CGFloat {
+        let oneLine = metrics.rowHeight(fontScale: fontScale)
+        guard needsDetailLine, !metrics.showsRowDetailLine else { return oneLine }
+        return max(oneLine, (metrics.twoLineRowHeightBase * max(1, fontScale)).rounded(.up))
+    }
+
+    /// Length the row adds to the rail's primary axis: the row (or cell) and the separator that sets it apart, like the alarm's.
+    static func length(dockSide: PickyHUDDockSide, metrics: PickyHUDDockMetrics, fontScale: CGFloat, needsDetailLine: Bool = false) -> CGFloat {
+        if dockSide.orientation == .horizontal {
+            return PickyHUDDockAlarmLayout.length(dockSide: dockSide, metrics: metrics, fontScale: fontScale)
+        }
+        return rowHeight(metrics: metrics, fontScale: fontScale, needsDetailLine: needsDetailLine)
+            + metrics.chromeSpacing * 2 + metrics.chromeSeparatorThickness
     }
 }
 
@@ -473,48 +489,84 @@ struct PickyHUDDockMeetingGlyph: View {
     }
 }
 
-/// The buttons of the current phase, like the mail row's. In a lane too narrow
-/// for the full labels (the S dock) they shrink their padding and text instead of spilling out of the row.
+/// The buttons of a row that needs an answer, in three steps like the alarm's: every button as text; then the secondary one as an icon
+/// (it keeps its own width and the primary one takes the rest); then every button as an icon. No step drops a button, since the row
+/// has no other place for the answer, and no step changes the text size. An icon carries the button's full name as its help text and
+/// its VoiceOver name.
 struct PickyHUDDockMeetingButtons: View {
     let presentation: PickyHUDDockMeetingPresentation
     let content: PickyHUDDockMeetingContent
     let height: CGFloat
+    /// Fill the label lane instead of sizing to the content.
     var fills = false
+
+    private enum Step { case text, secondaryAsIcon, icons }
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            buttons(isCompact: false)
-            buttons(isCompact: true)
+            row(.text)
+            row(.secondaryAsIcon)
+            row(.icons)
         }
     }
 
-    private func buttons(isCompact: Bool) -> some View {
+    private func row(_ step: Step) -> some View {
         HStack(spacing: DS.Spacing.space1) {
-            ForEach(content.buttons, id: \.role) { spec in
-                button(spec, isCompact: isCompact)
+            ForEach(Array(content.buttons.enumerated()), id: \.element.role) { index, spec in
+                let isPrimary = index == content.buttons.count - 1
+                if step == .icons || (step == .secondaryAsIcon && !isPrimary) {
+                    iconButton(spec).fixedSize(horizontal: step == .secondaryAsIcon, vertical: false)
+                } else {
+                    textButton(spec)
+                }
             }
         }
     }
 
-    private func button(_ spec: PickyHUDDockMeetingButton, isCompact: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous)
+    private func shape() -> RoundedRectangle { RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous) }
+
+    private func fill(_ spec: PickyHUDDockMeetingButton) -> Color {
+        spec.isProminent ? (spec.isDestructive ? DS.Colors.destructive : DS.Colors.accent) : DS.Colors.surface3
+    }
+
+    private func foreground(_ spec: PickyHUDDockMeetingButton) -> Color {
+        spec.isProminent ? DS.Colors.textOnAccent : DS.Colors.textPrimary
+    }
+
+    private func textButton(_ spec: PickyHUDDockMeetingButton) -> some View {
         let title = spec.title.text
-        let fill: Color = spec.isProminent ? (spec.isDestructive ? DS.Colors.destructive : DS.Colors.accent) : DS.Colors.surface3
         return Button { presentation.perform(spec.role) } label: {
             Text(verbatim: title)
                 .lineLimit(1)
-                .minimumScaleFactor(isCompact ? 0.7 : 1)
-                .fixedSize(horizontal: !isCompact, vertical: false)
-                .pickyFont(size: isCompact ? 10 : 11, weight: .semibold, design: .rounded)
-                .foregroundStyle(spec.isProminent ? DS.Colors.textOnAccent : DS.Colors.textPrimary)
-                .padding(.horizontal, isCompact ? DS.Spacing.space1 : DS.Spacing.space2)
+                .fixedSize()
+                .pickyFont(size: 11, weight: .semibold, design: .rounded)
+                .foregroundStyle(foreground(spec))
+                .padding(.horizontal, DS.Spacing.space2)
                 .frame(minHeight: height, maxHeight: height)
-                .frame(maxWidth: fills || isCompact ? .infinity : nil)
-                .background(shape.fill(fill))
-                .contentShape(shape)
+                .frame(maxWidth: fills ? .infinity : nil)
+                .background(shape().fill(fill(spec)))
+                .contentShape(shape())
         }
         .buttonStyle(.plain)
         .hoverAffordance()
+        .accessibilityLabel(title)
+    }
+
+    private func iconButton(_ spec: PickyHUDDockMeetingButton) -> some View {
+        let title = spec.title.text
+        return Button { presentation.perform(spec.role) } label: {
+            Image(systemName: spec.symbol)
+                .pickyFont(size: 11, weight: .semibold, design: .rounded)
+                .foregroundStyle(foreground(spec))
+                .padding(.horizontal, DS.Spacing.space2)
+                .frame(minHeight: height, maxHeight: height)
+                .frame(maxWidth: fills ? .infinity : nil)
+                .background(shape().fill(fill(spec)))
+                .contentShape(shape())
+        }
+        .buttonStyle(.plain)
+        .hoverAffordance()
+        .help(title)
         .accessibilityLabel(title)
     }
 }
@@ -549,8 +601,9 @@ struct PickyHUDDockMeetingDetailLine: View {
 
 // MARK: - Vertical dock
 
-/// One dock row. The label lane shows the title (and on L the detail line); while the pointer is over the row the phase's
-/// buttons join it at the trailing end. A click anywhere else on the row opens the meeting card.
+/// One dock row. The label lane shows the title and the detail line (a row that needs an answer shows the line at every size).
+/// Pointing at a row only darkens its tint. On a row that has buttons they take the label lane while the pointer is over it, the way
+/// the ringing alarm's do; a click on the glyph side, or anywhere on a row without buttons, opens what handles the meeting.
 struct PickyHUDDockMeetingRow: View {
     let presentation: PickyHUDDockMeetingPresentation
     let metrics: PickyHUDDockMetrics
@@ -565,18 +618,18 @@ struct PickyHUDDockMeetingRow: View {
 
     var body: some View {
         let content = PickyHUDDockMeetingPolicy.content(for: presentation)
+        let showsButtons = (isHovered || renderHover) && layout.showsLabels && !content.buttons.isEmpty
         PickyHUDDockCompactLanes(layout: layout) {
             PickyHUDDockMeetingGlyph(content: content, side: metrics.rowGlyphSide + 7)
         } label: {
-            HStack(spacing: DS.Spacing.space1) {
+            ZStack(alignment: .leading) {
                 // The words never take the click: it goes to the row, which opens the meeting.
-                // On S and M the timer shares the title line; while the buttons show it steps aside so they keep their full labels.
-                labelLines(content, showsCompactTimer: !showsButtons)
+                labelLines(content)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .opacity(showsButtons ? 0 : 1)
                     .allowsHitTesting(false)
                 if showsButtons {
-                    PickyHUDDockMeetingButtons(presentation: presentation, content: content, height: metrics.rowActionSide + 4)
-                        .fixedSize()
+                    PickyHUDDockMeetingButtons(presentation: presentation, content: content, height: metrics.rowActionSide + 4, fills: true)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -585,11 +638,11 @@ struct PickyHUDDockMeetingRow: View {
             .opacity(layout.showsLabels ? 1 : 0)
             .allowsHitTesting(layout.showsLabels && showsButtons)
         }
-        .frame(height: metrics.rowHeight(fontScale: fontScale))
+        .frame(height: PickyHUDDockMeetingLayout.rowHeight(metrics: metrics, fontScale: fontScale, needsDetailLine: content.needsDetailLine))
         // The tint is drawn above `openBody`; a filled shape takes clicks, so it must let them through to the row's button.
         .background(
             RoundedRectangle(cornerRadius: metrics.rowCornerRadius, style: .continuous)
-                .fill(content.tone.tint.opacity(layout.showsLabels ? 0.10 : 0))
+                .fill(content.tone.tint.opacity(layout.showsLabels ? (isHovered || renderHover ? Self.hoverTint : Self.restingTint) : 0))
                 .allowsHitTesting(false)
         )
         .background(openBody)
@@ -599,15 +652,16 @@ struct PickyHUDDockMeetingRow: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(PickyHUDDockMeetingPolicy.accessibilityLabel(presentation))
         .modifier(PickyHUDDockMeetingAccessibilityActions(presentation: presentation, content: content))
-        .contextMenu {
-            ForEach(content.extraActions, id: \.role) { spec in
-                Button(spec.title.text) { presentation.perform(spec.role) }
-            }
-        }
     }
 
-    /// S and M rows have one line, so the timer shares the title line there; L adds the detail line.
-    @ViewBuilder private func labelLines(_ content: PickyHUDDockMeetingContent, showsCompactTimer: Bool) -> some View {
+    /// The row's tint at rest and under the pointer: the only feedback of a row without buttons.
+    private static let restingTint = 0.10
+    private static let hoverTint = 0.20
+
+    /// S and M rows have one line unless the row needs an answer, so the recording's timer shares the title line there; the second
+    /// line is shown on L and on every size for a row that asks something.
+    @ViewBuilder private func labelLines(_ content: PickyHUDDockMeetingContent) -> some View {
+        let showsDetail = metrics.showsRowDetailLine || content.needsDetailLine
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: DS.Spacing.space1) {
                 Text(verbatim: content.title)
@@ -615,7 +669,7 @@ struct PickyHUDDockMeetingRow: View {
                     .foregroundStyle(DS.Colors.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                if showsCompactTimer, let timer = content.alwaysTimer ?? (metrics.showsRowDetailLine ? nil : content.compactTimer) {
+                if let timer = content.alwaysTimer ?? (showsDetail ? nil : content.compactTimer) {
                     Spacer(minLength: 0)
                     Text(verbatim: timer)
                         .font(PickyHUDTypography.meta)
@@ -624,17 +678,13 @@ struct PickyHUDDockMeetingRow: View {
                         .fixedSize()
                 }
             }
-            if metrics.showsRowDetailLine {
+            if showsDetail {
                 PickyHUDDockMeetingDetailLine(content: content)
             }
         }
     }
 
-    private var showsButtons: Bool {
-        (isHovered || renderHover) && layout.showsLabels && !PickyHUDDockMeetingPolicy.content(for: presentation).buttons.isEmpty
-    }
-
-    /// The row body: a click anywhere the buttons are not opens the meeting card.
+    /// The row body: a click anywhere the buttons are not opens what handles the meeting.
     private var openBody: some View {
         Button(action: presentation.onOpen) { Rectangle().fill(Color.clear).contentShape(Rectangle()) }
             .buttonStyle(.plain)
@@ -642,7 +692,7 @@ struct PickyHUDDockMeetingRow: View {
     }
 }
 
-/// VoiceOver gets the phase's buttons as named actions, since the visible ones only exist while hovering.
+/// VoiceOver gets the row's buttons and "Open" as named actions, since the visible buttons only exist while hovering.
 private struct PickyHUDDockMeetingAccessibilityActions: ViewModifier {
     let presentation: PickyHUDDockMeetingPresentation
     let content: PickyHUDDockMeetingContent
@@ -673,16 +723,11 @@ struct PickyHUDDockMeetingCell: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(PickyHUDDockMeetingPolicy.accessibilityLabel(presentation))
         .modifier(PickyHUDDockMeetingAccessibilityActions(presentation: presentation, content: content))
-        .contextMenu {
-            ForEach(content.extraActions, id: \.role) { spec in
-                Button(spec.title.text) { presentation.perform(spec.role) }
-            }
-        }
     }
 }
 
-/// Name row content while the meeting is the preview target: title and phase line (a click opens the meeting), then the buttons.
-/// Empty once the row is gone.
+/// Name row content while the meeting is the preview target: title and phase line (a click opens the meeting), then the buttons of a row
+/// that needs an answer. Empty once the row is gone.
 struct PickyHUDDockMeetingNameRow: View {
     let presentation: PickyHUDDockMeetingPresentation?
     let metrics: PickyHUDDockMetrics
@@ -706,14 +751,19 @@ struct PickyHUDDockMeetingNameRow: View {
                     if let timer = content.alwaysTimer {
                         Text(verbatim: timer).font(PickyHUDTypography.meta).monospacedDigit().foregroundStyle(DS.Colors.destructiveText).fixedSize()
                     }
-                    PickyHUDDockMeetingDetailLine(content: content, maxWordsWidth: 160) // design-token-exception: leaves the title room on a name row that is only as wide as the rail.
+                    // design-token-exception: leaves the title room on a name row that is only as wide as the rail.
+                    // The line keeps its words before the buttons take more than their icons (no step drops a button).
+                    PickyHUDDockMeetingDetailLine(content: content, maxWordsWidth: 160)
+                        .layoutPriority(1)
                     Spacer(minLength: DS.Spacing.space1)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help(content.title)
-            PickyHUDDockMeetingButtons(presentation: presentation, content: content, height: metrics.rowActionSide + 4)
+            if !content.buttons.isEmpty {
+                PickyHUDDockMeetingButtons(presentation: presentation, content: content, height: metrics.rowActionSide + 4)
+            }
         }
     }
 }

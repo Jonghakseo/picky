@@ -215,6 +215,15 @@ struct PickyHUDDockMetrics: Equatable {
         return (base * max(1, fontScale)).rounded(.up)
     }
 
+    /// Height of a row that holds both lines at this size, before font scaling. L's row already does; S and M have one line, and
+    /// the dock's meeting row grows to this where it must show its second line (a decision, a failure).
+    var twoLineRowHeightBase: CGFloat {
+        switch preset {
+        case .small: 37
+        case .medium, .large: 38
+        }
+    }
+
     var rowGlyphSide: CGFloat {
         switch preset {
         case .small, .medium: 15

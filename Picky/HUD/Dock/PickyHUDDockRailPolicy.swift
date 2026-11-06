@@ -90,7 +90,8 @@ enum PickyHUDDockRailLayoutPolicy {
         fontScale: CGFloat = PickyAppFontScaleStore.staticCGScale,
         hasAlarm: Bool = false,
         hasMail: Bool = false,
-        hasMeeting: Bool = false
+        hasMeeting: Bool = false,
+        meetingNeedsDetailLine: Bool = false
     ) -> CGFloat {
         let list = listLength(
             projection: projection,
@@ -106,7 +107,8 @@ enum PickyHUDDockRailLayoutPolicy {
             fontScale: fontScale,
             hasAlarm: hasAlarm,
             hasMail: hasMail,
-            hasMeeting: hasMeeting
+            hasMeeting: hasMeeting,
+            meetingNeedsDetailLine: meetingNeedsDetailLine
         )
     }
 
@@ -126,7 +128,8 @@ enum PickyHUDDockRailLayoutPolicy {
     /// A ringing or missed alarm is chrome too: it sits before the list and
     /// never scrolls away with it, and neither does the arrival notice of the
     /// mailbox, which sits under the alarm. A meeting row (recording, summarizing,
-    /// or ready) is chrome as well, under the mailbox.
+    /// or ready) is chrome as well, under the mailbox; one that needs an answer
+    /// (`meetingNeedsDetailLine`) is taller at S and M, where it shows two lines.
     static func fixedChromeLength(
         dockSide: PickyHUDDockSide,
         metrics: PickyHUDDockMetrics,
@@ -134,11 +137,13 @@ enum PickyHUDDockRailLayoutPolicy {
         fontScale: CGFloat = PickyAppFontScaleStore.staticCGScale,
         hasAlarm: Bool = false,
         hasMail: Bool = false,
-        hasMeeting: Bool = false
+        hasMeeting: Bool = false,
+        meetingNeedsDetailLine: Bool = false
     ) -> CGFloat {
         let alarm = hasAlarm ? PickyHUDDockAlarmLayout.length(dockSide: dockSide, metrics: metrics, fontScale: fontScale) : 0
         let mail = hasMail ? PickyHUDDockMailLayout.length(dockSide: dockSide, metrics: metrics, fontScale: fontScale) : 0
-        let meeting = hasMeeting ? PickyHUDDockMeetingLayout.length(dockSide: dockSide, metrics: metrics, fontScale: fontScale) : 0
+        let meeting = hasMeeting
+            ? PickyHUDDockMeetingLayout.length(dockSide: dockSide, metrics: metrics, fontScale: fontScale, needsDetailLine: meetingNeedsDetailLine) : 0
         return alarm + mail + meeting + chromeLength(dockSide: dockSide, metrics: metrics, hasDockAddUtility: hasDockAddUtility, fontScale: fontScale)
     }
 

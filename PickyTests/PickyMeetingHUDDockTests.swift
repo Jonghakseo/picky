@@ -10,12 +10,14 @@ import Testing
 struct PickyMeetingHUDDockTests {
     private func presentation(
         _ phase: PickyHUDDockMeetingPhase, title: String = "11월 가격 정책 회의",
-        onOpen: @escaping () -> Void = {}, onStop: @escaping () -> Void = {}, onDismiss: @escaping () -> Void = {},
-        onContinue: @escaping () -> Void = {}, onSwitch: @escaping () -> Void = {}, onRetry: @escaping () -> Void = {}
+        onOpen: @escaping () -> Void = {}, onStop: @escaping () -> Void = {}, onDecline: @escaping () -> Void = {},
+        onContinue: @escaping () -> Void = {}, onSwitch: @escaping () -> Void = {}, onStart: @escaping () -> Void = {},
+        onBriefing: @escaping () -> Void = {}
     ) -> PickyHUDDockMeetingPresentation {
         PickyHUDDockMeetingPresentation(
             meetingID: "m1", title: title, phase: phase,
-            onOpen: onOpen, onStop: onStop, onDismiss: onDismiss, onContinue: onContinue, onSwitch: onSwitch, onRetry: onRetry)
+            onOpen: onOpen, onStop: onStop, onDecline: onDecline, onContinue: onContinue, onSwitch: onSwitch, onStart: onStart,
+            onBriefing: onBriefing)
     }
 
     private func content(_ phase: PickyHUDDockMeetingPhase) -> PickyHUDDockMeetingContent {
@@ -23,6 +25,12 @@ struct PickyMeetingHUDDockTests {
     }
 
     // MARK: Phases
+
+    @Test func theStopActionOfARecordingNamesWhatItEnds() {
+        let stop = content(.recording(elapsed: 5, lastWords: nil)).extraActions.last
+        #expect(stop?.title.key == "meeting.dock.stop")
+        #expect(stop?.title.text == "기록 끝내기" || stop?.title.text == "End Recording")
+    }
 
     @Test func recordingKeepsTheTimerAndTheEndOfTheLiveWords() {
         let content = content(.recording(elapsed: 23 * 60 + 41, lastWords: "  가격표에는   20% 기준으로\n넣어 주세요 "))
@@ -32,7 +40,7 @@ struct PickyMeetingHUDDockTests {
         // Rows without a detail line (S and M) still show the timer.
         #expect(content.compactTimer == "23:41")
         // A click on the row opens the meeting, and ending it from the row is too easy to hit by mistake: the row has no buttons while it
-        // records. Open and End stay in the context menu and for VoiceOver; the card the row opens ends it.
+        // records. Open and End stay for VoiceOver; the card the row opens ends it.
         #expect(content.buttons.isEmpty)
         #expect(content.extraActions.map(\.role) == [.open, .stop])
         #expect(content.extraActions.last?.isDestructive == true)
@@ -61,7 +69,7 @@ struct PickyMeetingHUDDockTests {
         #expect(silent.tone == .warning)
         #expect(stalled.glyph == .attention && silent.glyph == .attention)
         for warning in [stalled, silent] {
-            // The recording itself is fine: the row opens on a click, and ending stays in the menu.
+            // The recording itself is fine: the row opens on a click, and ending stays with the card and VoiceOver.
             #expect(warning.buttons.isEmpty)
             #expect(warning.extraActions.map(\.role) == [.open, .stop])
             #expect(warning.compactTimer == "01:30")
@@ -93,33 +101,74 @@ struct PickyMeetingHUDDockTests {
         #expect(content.detail == .text(PickyMeetingCopy("meeting.dock.handover.noTime")))
     }
 
-    @Test func phasesAfterRecordingOfferDismissAndOpenOnAClick() {
+    /// 0-6: a row that only reports where the meeting is has no button; a click opens what handles it, and VoiceOver can open it too.
+    @Test func rowsThatOnlyReportStateHaveNoButtons() {
         let phases: [(PickyHUDDockMeetingPhase, PickyHUDDockMeetingTone)] = [
             (.summarizing, .accent),
             (.waitingApp, .caution),
             (.groqWait(resumeAt: Date(timeIntervalSince1970: 1_777_777_777)), .caution),
             (.ready(actionCount: 4), .success),
+            (.failed, .warning),
         ]
         for (phase, tone) in phases {
             let content = content(phase)
             #expect(content.tone == tone, "\(phase)")
-            #expect(content.buttons.map(\.role) == [.dismiss], "\(phase)")
-            #expect(content.allActions.map(\.role) == [.dismiss, .open], "\(phase)")
+            #expect(content.buttons.isEmpty, "\(phase)")
+            #expect(content.allActions.map(\.role) == [.open], "\(phase)")
         }
     }
 
-    @Test func aFailedMeetingOffersTheRetryItsFailureNeedsAndStaysInTheWarningTone() {
-        for retry in [PickyHUDDockMeetingRetry.summarize, .transcribe] {
-            let failed = content(.failed(retry: retry))
-            #expect(failed.tone == .warning && failed.glyph == .failed, "\(retry)")
-            #expect(failed.buttons.map(\.role) == [.dismiss, .retry], "\(retry)")
-            #expect(failed.buttons.last?.isProminent == true && failed.buttons.last?.isDestructive == false)
+    @Test func aFailedMeetingHasOneSecondLineWhateverStepFailed() {
+        let failed = content(.failed)
+        #expect(failed.glyph == .failed)
+        #expect(failed.detail == .text(PickyMeetingCopy("meeting.dock.failed")))
+    }
+
+    @Test func onlyTheRowsThatNeedAnAnswerShowTheirSecondLineAtEverySize() {
+        let start = Date(timeIntervalSince1970: 1_777_777_800)
+        let asking: [PickyHUDDockMeetingPhase] = [
+            .handover(elapsed: 60, nextTitle: "디자인 리뷰"),
+            .upcoming(minutes: 3, startsAt: start, hasBriefing: false, canRecordNow: true),
+            .upcoming(minutes: 20, startsAt: start, hasBriefing: true, canRecordNow: false),
+            .detectedCall(appName: "Zoom"),
+            .failed,
+        ]
+        let quiet: [PickyHUDDockMeetingPhase] = [
+            .recording(elapsed: 5, lastWords: nil), .paused(elapsed: 5), .stalled(elapsed: 5), .silent(elapsed: 5),
+            .summarizing, .waitingApp, .groqWait(resumeAt: start), .ready(actionCount: 2),
+        ]
+        for phase in asking { #expect(content(phase).needsDetailLine, "\(phase)") }
+        for phase in quiet { #expect(!content(phase).needsDetailLine, "\(phase)") }
+    }
+
+    @Test func theMeetingAboutToStartOffersTheBriefingAndRecordingOnlyInsideTheRecordWindow() {
+        let start = Date(timeIntervalSince1970: 1_777_777_800)
+        func buttons(hasBriefing: Bool, canRecordNow: Bool) -> [PickyHUDDockMeetingButtonRole] {
+            content(.upcoming(minutes: 12, startsAt: start, hasBriefing: hasBriefing, canRecordNow: canRecordNow)).buttons.map(\.role)
         }
-        let summarize = content(.failed(retry: .summarize))
-        let transcribe = content(.failed(retry: .transcribe))
-        // The two failures say different things and offer different retries.
-        #expect(summarize.detail != transcribe.detail)
-        #expect(summarize.buttons.last?.title != transcribe.buttons.last?.title)
+        #expect(buttons(hasBriefing: true, canRecordNow: true) == [.briefing, .start])
+        #expect(buttons(hasBriefing: false, canRecordNow: true) == [.decline, .start])
+        // Before the window "기록 시작" would attach the recording to a meeting that has not begun.
+        #expect(buttons(hasBriefing: true, canRecordNow: false) == [.briefing])
+        #expect(buttons(hasBriefing: false, canRecordNow: false).isEmpty)
+        let plain = content(.upcoming(minutes: 3, startsAt: start, hasBriefing: false, canRecordNow: true))
+        #expect(plain.buttons.map(\.title.key) == ["meeting.dock.decline", "meeting.dock.startRecording"])
+        #expect(plain.buttons.map(\.isProminent) == [false, true])
+    }
+
+    @Test func everyButtonHasAnIconForTheNarrowSteps() {
+        let start = Date(timeIntervalSince1970: 1_777_777_800)
+        let phases: [PickyHUDDockMeetingPhase] = [
+            .handover(elapsed: 5, nextTitle: "x"), .detectedCall(appName: "Zoom"),
+            .upcoming(minutes: 3, startsAt: start, hasBriefing: false, canRecordNow: true),
+            .upcoming(minutes: 3, startsAt: start, hasBriefing: true, canRecordNow: true),
+        ]
+        for phase in phases {
+            let buttons = content(phase).buttons
+            // The primary button is the one that records; the other either says no or opens the briefing.
+            #expect(buttons.last?.symbol == "mic.fill", "\(phase)")
+            #expect(buttons.dropLast().allSatisfy { ["xmark", "doc.text"].contains($0.symbol) }, "\(phase)")
+        }
     }
 
     @Test func readyShowsTheActionCountOnlyWhenThereAreActions() {
@@ -134,18 +183,20 @@ struct PickyMeetingHUDDockTests {
         var calls: [String] = []
         let presentation = presentation(
             .recording(elapsed: 1, lastWords: nil),
-            onOpen: { calls.append("open") }, onStop: { calls.append("stop") }, onDismiss: { calls.append("dismiss") },
-            onContinue: { calls.append("continue") }, onSwitch: { calls.append("switch") }, onRetry: { calls.append("retry") })
-        for role: PickyHUDDockMeetingButtonRole in [.open, .stop, .dismiss, .continueRecording, .switchRecording, .retry] {
+            onOpen: { calls.append("open") }, onStop: { calls.append("stop") }, onDecline: { calls.append("decline") },
+            onContinue: { calls.append("continue") }, onSwitch: { calls.append("switch") }, onStart: { calls.append("start") },
+            onBriefing: { calls.append("briefing") })
+        for role: PickyHUDDockMeetingButtonRole in [.open, .stop, .decline, .continueRecording, .switchRecording, .start, .briefing] {
             presentation.perform(role)
         }
-        #expect(calls == ["open", "stop", "dismiss", "continue", "switch", "retry"])
+        #expect(calls == ["open", "stop", "decline", "continue", "switch", "start", "briefing"])
     }
 
     // MARK: Rail
 
     /// The rail's frame is fixed from the layout policy before SwiftUI measures anything, so the stack must take exactly the
-    /// length the policy reserves for it, in every size and both orientations, alone and with the other notices.
+    /// length the policy reserves for it, in every size and both orientations, alone and with the other notices. A row that asks for
+    /// an answer is taller at S and M (two lines), and the reserved length must follow it.
     @Test func theMeetingRowTakesExactlyTheLengthTheRailReserves() {
         let fire = Date(timeIntervalSince1970: 1_777_777_777)
         let alarm = PickyHUDDockAlarmPresentation(
@@ -153,8 +204,13 @@ struct PickyMeetingHUDDockTests {
                               state: .ringing, createdAt: fire, firedAt: fire),
             othersCount: 0, onAction: { _ in })
         let mail = PickyHUDDockMailPresentation(itemID: "mail", title: "배포 후 팔로업", sourceLabel: "피클 · 결제", othersCount: 0)
-        let meeting = presentation(.recording(elapsed: 90, lastWords: "가격표는 오늘 보낼게요"))
+        let meetings = [
+            presentation(.recording(elapsed: 90, lastWords: "가격표는 오늘 보낼게요")),
+            presentation(.handover(elapsed: 90, nextTitle: "디자인 리뷰")),
+            presentation(.failed),
+        ]
         let list: CGFloat = 100
+        for meeting in meetings {
         for preset in PickyHUDDockSizePreset.allCases {
             let metrics = PickyHUDDockMetrics(preset: preset)
             for (hasAlarm, hasMail) in [(false, false), (true, true)] {
@@ -172,13 +228,15 @@ struct PickyMeetingHUDDockTests {
                     let size = NSHostingView(rootView: view).fittingSize
                     let reserved = PickyHUDDockRailLayoutPolicy.fixedChromeLength(
                         dockSide: side, metrics: metrics, hasDockAddUtility: false, fontScale: 1,
-                        hasAlarm: hasAlarm, hasMail: hasMail, hasMeeting: true)
+                        hasAlarm: hasAlarm, hasMail: hasMail, hasMeeting: true,
+                        meetingNeedsDetailLine: meeting.needsDetailLine)
                         - PickyHUDDockRailLayoutPolicy.fixedChromeLength(
                             dockSide: side, metrics: metrics, hasDockAddUtility: false, fontScale: 1)
                     let rendered = (horizontal ? size.width : size.height) - list
-                    #expect(abs(rendered - reserved) < 1, "\(preset) \(side) alarm:\(hasAlarm) mail:\(hasMail) rendered \(rendered) reserved \(reserved)")
+                    #expect(abs(rendered - reserved) < 1, "\(meeting.phase) \(preset) \(side) alarm:\(hasAlarm) mail:\(hasMail) rendered \(rendered) reserved \(reserved)")
                 }
             }
+        }
         }
     }
 

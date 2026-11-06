@@ -78,40 +78,52 @@ struct PickyMeetingUpcomingAndCandidatesTests {
             PickyMeetingPresentationBuilder.dockPhase(for: .init(meeting: meeting, kind: .upcoming), live: nil, now: now)
         }
         let start = now.addingTimeInterval(10 * 60 - 20)
-        #expect(phase(planned("a", startsIn: 10 * 60 - 20, briefing: "item-1")) == .upcoming(minutes: 10, startsAt: start, hasBriefing: true))
-        #expect(phase(planned("a", startsIn: 10 * 60 - 20)) == .upcoming(minutes: 10, startsAt: start, hasBriefing: false))
-        if case .upcoming(let minutes, _, _)? = phase(planned("a", startsIn: -120)) { #expect(minutes == 0) } else { Issue.record("past start") }
+        #expect(phase(planned("a", startsIn: 10 * 60 - 20, briefing: "item-1")) == .upcoming(minutes: 10, startsAt: start, hasBriefing: true, canRecordNow: true))
+        #expect(phase(planned("a", startsIn: 10 * 60 - 20)) == .upcoming(minutes: 10, startsAt: start, hasBriefing: false, canRecordNow: true))
+        if case .upcoming(let minutes, _, _, _)? = phase(planned("a", startsIn: -120)) { #expect(minutes == 0) } else { Issue.record("past start") }
+    }
+
+    /// The row may show earlier than the record window (a briefing lead of 30 minutes): it says so, so the row can hold "기록 시작" back.
+    @Test func theRowKnowsWhetherTheRecordWindowHasOpened() {
+        func canRecordNow(startsIn: TimeInterval) -> Bool? {
+            let phase = PickyMeetingPresentationBuilder.dockPhase(for: .init(meeting: planned("a", startsIn: startsIn), kind: .upcoming), live: nil, now: now)
+            if case .upcoming(_, _, _, let canRecordNow)? = phase { return canRecordNow }
+            return nil
+        }
+        #expect(canRecordNow(startsIn: 25 * 60) == false)
+        #expect(canRecordNow(startsIn: 9 * 60) == true)
+        #expect(canRecordNow(startsIn: -5 * 60) == true)
     }
 
     private func content(_ phase: PickyHUDDockMeetingPhase) -> PickyHUDDockMeetingContent {
         PickyHUDDockMeetingPolicy.content(for: PickyHUDDockMeetingPresentation(meetingID: "m", title: "11월 가격 정책 회의", phase: phase))
     }
 
-    @Test func withABriefingTheRowOffersTheBriefingAndRecordingAndKeepsClosingInTheMenu() {
-        let row = content(.upcoming(minutes: 10, startsAt: now, hasBriefing: true))
+    @Test func withABriefingTheRowOffersTheBriefingAndRecording() {
+        let row = content(.upcoming(minutes: 10, startsAt: now, hasBriefing: true, canRecordNow: true))
         #expect(row.glyph == .upcoming)
         #expect(row.buttons.map(\.role) == [.briefing, .start])
         #expect(row.buttons.map(\.title.key) == ["meeting.dock.briefing", "meeting.dock.startRecording"])
-        #expect(row.extraActions.map(\.role) == [.dismiss], "closing the row has no room on it, but it is still there")
+        #expect(row.allActions.map(\.role) == [.briefing, .start, .open])
         if case .text(let copy) = row.detail { #expect(copy.key == "meeting.dock.upcoming.briefing" && copy.arguments == [.count(10)]) } else { Issue.record("detail") }
     }
 
     @Test func withoutABriefingTheRowOffersClosingAndRecording() {
-        let row = content(.upcoming(minutes: 3, startsAt: now, hasBriefing: false))
-        #expect(row.buttons.map(\.role) == [.dismiss, .start])
-        #expect(row.extraActions.isEmpty)
+        let row = content(.upcoming(minutes: 3, startsAt: now, hasBriefing: false, canRecordNow: true))
+        #expect(row.buttons.map(\.role) == [.decline, .start])
+        #expect(row.extraActions.map(\.role) == [.open])
         if case .text(let copy) = row.detail { #expect(copy.key == "meeting.dock.upcoming") } else { Issue.record("detail") }
-        if case .text(let due) = content(.upcoming(minutes: 0, startsAt: now, hasBriefing: false)).detail { #expect(due.key == "meeting.dock.upcoming.now") } else { Issue.record("due") }
+        if case .text(let due) = content(.upcoming(minutes: 0, startsAt: now, hasBriefing: false, canRecordNow: true)).detail { #expect(due.key == "meeting.dock.upcoming.now") } else { Issue.record("due") }
     }
 
     @Test func theUpcomingButtonsCallTheirOwnClosures() {
         var calls: [String] = []
         let presentation = PickyHUDDockMeetingPresentation(
-            meetingID: "m", title: "t", phase: .upcoming(minutes: 5, startsAt: now, hasBriefing: true),
-            onDismiss: { calls.append("dismiss") }, onStart: { calls.append("start") }, onBriefing: { calls.append("briefing") }
+            meetingID: "m", title: "t", phase: .upcoming(minutes: 5, startsAt: now, hasBriefing: true, canRecordNow: true),
+            onDecline: { calls.append("decline") }, onStart: { calls.append("start") }, onBriefing: { calls.append("briefing") }
         )
-        for role: PickyHUDDockMeetingButtonRole in [.briefing, .start, .dismiss] { presentation.perform(role) }
-        #expect(calls == ["briefing", "start", "dismiss"])
+        for role: PickyHUDDockMeetingButtonRole in [.briefing, .start, .decline] { presentation.perform(role) }
+        #expect(calls == ["briefing", "start", "decline"])
     }
 
     // MARK: - Live lines to the Host

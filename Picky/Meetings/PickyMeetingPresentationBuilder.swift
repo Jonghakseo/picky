@@ -193,7 +193,9 @@ enum PickyMeetingPresentationBuilder {
             guard let start = meeting.event?.start else { return nil }
             // Whole minutes, rounded up: "10분 뒤" until the clock reaches the start, then "곧 시작해요".
             let minutes = max(0, Int((start.timeIntervalSince(now) / 60).rounded(.up)))
-            return .upcoming(minutes: minutes, startsAt: start, hasBriefing: meeting.briefingItemId != nil)
+            return .upcoming(
+                minutes: minutes, startsAt: start, hasBriefing: meeting.briefingItemId != nil,
+                canRecordNow: PickyMeetingRecordWindow.contains(meeting, now: now))
         }
         switch meeting.status {
         case .recording:
@@ -211,7 +213,7 @@ enum PickyMeetingPresentationBuilder {
         case .ready:
             return .ready(actionCount: meeting.actionCounts.total)
         case .failed:
-            return .failed(retry: retry(for: meeting))
+            return .failed
         case .planned:
             return nil
         }
@@ -219,11 +221,6 @@ enum PickyMeetingPresentationBuilder {
 
     static func dockPhase(for call: PickyDetectedCall) -> PickyHUDDockMeetingPhase {
         .detectedCall(appName: call.appName)
-    }
-
-    /// A failed meeting that has a transcript is summarized again; one without is transcribed again.
-    static func retry(for meeting: PickyMeetingSummary) -> PickyHUDDockMeetingRetry {
-        meeting.visibleRunId != nil ? .summarize : .transcribe
     }
 
     /// Where in the recording a memo typed now belongs, in milliseconds: the live clock when this app records the meeting, else the

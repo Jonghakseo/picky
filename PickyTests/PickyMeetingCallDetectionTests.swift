@@ -203,8 +203,9 @@ struct PickyMeetingCallDetectionTests {
         let presentation = PickyHUDDockMeetingPresentation(meetingID: "call:x", title: "Zoom", phase: PickyMeetingPresentationBuilder.dockPhase(for: zoom))
         let content = PickyHUDDockMeetingPolicy.content(for: presentation)
         #expect(content.glyph == .call)
-        #expect(content.buttons.map(\.role) == [.dismiss, .start])
-        #expect(content.buttons.map(\.title.key) == ["meeting.dock.detected.dismiss", "meeting.dock.startRecording"])
+        #expect(content.buttons.map(\.role) == [.decline, .start])
+        #expect(content.buttons.map(\.title.key) == ["meeting.dock.decline", "meeting.dock.startRecording"])
+        #expect(content.needsDetailLine)
         #expect(content.buttons.last?.isProminent == true)
         if case .text(let copy) = content.detail { #expect(copy.key == "meeting.dock.detected") } else { Issue.record("detail") }
     }

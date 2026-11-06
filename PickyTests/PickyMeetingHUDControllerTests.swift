@@ -108,6 +108,19 @@ struct PickyMeetingHUDControllerTests {
         #expect(rig.dockState.presentation == nil)
     }
 
+    @Test func sayingNoOnTheDockRowDoesTheSameAsSayingNoOnTheCard() async throws {
+        let rig = makeRig([meeting("m", startsIn: 300, autoRecord: true)])
+        rig.controller.openCard("m")
+        let row = try #require(rig.dockState.presentation)
+        #expect(PickyHUDDockMeetingPolicy.content(for: row).buttons.map(\.role) == [.decline, .start])
+
+        row.onDecline()
+
+        let off = try #require(await commands(rig, .setMeetingAutoRecord).first)
+        #expect(off.meetingId == "m" && off.on == false)
+        #expect(rig.card == nil && rig.dockState.presentation == nil)
+    }
+
     @Test func sayingNoToAMeetingThatDoesNotRecordByItselfSendsNothing() async {
         let rig = makeRig([meeting("m", startsIn: 300)])
         rig.controller.openCard("m")

@@ -365,7 +365,8 @@ struct PickyHUDDockRailView: View {
             activeSessionIDs: activeSessionIDSet,
             dockSide: dockSide,
             metrics: metrics,
-            fontScale: fontScale, hasAlarm: dockAlarm != nil, hasMail: dockMail != nil, hasMeeting: dockMeeting != nil
+            fontScale: fontScale, hasAlarm: dockAlarm != nil, hasMail: dockMail != nil, hasMeeting: dockMeeting != nil,
+            meetingNeedsDetailLine: dockMeeting?.needsDetailLine ?? false
         )
     }
 
@@ -382,7 +383,8 @@ struct PickyHUDDockRailView: View {
                 dockSide: dockSide,
                 metrics: metrics,
                 hasDockAddUtility: !projection.items.isEmpty,
-                fontScale: fontScale, hasAlarm: dockAlarm != nil, hasMail: dockMail != nil, hasMeeting: dockMeeting != nil
+                fontScale: fontScale, hasAlarm: dockAlarm != nil, hasMail: dockMail != nil, hasMeeting: dockMeeting != nil,
+                meetingNeedsDetailLine: dockMeeting?.needsDetailLine ?? false
             )
         )
     }

@@ -411,6 +411,7 @@ private struct PickyHubMeetingsContent: View {
             startRecording: { run(busyKey: PickyHubMeetingsBusy.start) { _ = try await store.startRecording(meetingID: id) } },
             openBriefing: { if let itemID = summary.briefingItemId { navigator.showInbox(itemID: itemID) } },
             openMeetingCard: dependencies.onOpenMeetingCard.map { open in { open(id) } },
+            liveElapsed: dependencies.liveElapsed.map { elapsed in { elapsed(id) } },
             setAutoRecord: { on in run { _ = try await store.setAutoRecord(id, on: on) } },
             saveContext: { text in
                 let before = store.selectedDetail?.id == id ? store.selectedDetail?.context : nil

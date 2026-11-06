@@ -543,6 +543,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             onOpenVoicePractice: { [weak self] in self?.onboardingCoordinator.openVoicePractice() },
             onPrepareFirstPickle: { [weak self] in self?.onboardingCoordinator.prepareFirstPickle() },
             onOpenMeetingCard: { [weak self] meetingID in self?.meetingHUDController?.openCard(meetingID) },
+            liveElapsed: { [weak self] meetingID in self?.meetingHUDController?.liveElapsed(for: meetingID) },
             inbox: inboxStore,
             meetings: meetingStore,
             github: githubStore,

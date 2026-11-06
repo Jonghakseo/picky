@@ -166,6 +166,12 @@ final class PickyMeetingHUDController {
         refreshCard(meetings: meetings, now: now)
     }
 
+    /// The recording time of a meeting this app is recording: the capture's clock, which the dock and the card show. Nil when this
+    /// app does not capture it.
+    func liveElapsed(for meetingID: String) -> TimeInterval? {
+        liveSnapshot(for: meetingID)?.elapsed
+    }
+
     private func liveSnapshot(for meetingID: String) -> PickyMeetingLiveSnapshot? {
         guard coordinator.capture.activeMeetingID == meetingID else { return nil }
         let live = coordinator.capture.live

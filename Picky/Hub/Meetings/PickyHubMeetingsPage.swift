@@ -46,6 +46,9 @@ private struct PickyHubMeetingsContent: View {
     @State private var importQueue: [URL] = []
     /// Whether a Google calendar is connected, read when the info tab opens; nil until then or when the Host could not say.
     @State private var isCalendarConnected: Bool?
+    /// What the notes tab remembers while the page is open: which meetings had 맥락 · 메모 opened or closed, and the offer to write
+    /// the notes again after an edit.
+    @State private var notesFollowUp = PickyHubMeetingNotesFollowUp()
 
     /// Below this viewport width (the window's 760pt minimum) the list narrows and the detail stacks.
     private static let compactViewportWidth: CGFloat = 710
@@ -86,6 +89,7 @@ private struct PickyHubMeetingsContent: View {
         }
         .onPickyHubNavigatorChange(of: { $0.pendingMeetingLink }, initial: true) { _, _ in reconcileSelection() }
         .onChange(of: store.meetings) { _, _ in reconcileSelection() }
+        .onChange(of: store.selectedMeetingID) { _, _ in notesFollowUp.didSelectMeeting() }
         // Notes count as read once the user has the meeting open on a visible page, the way opening a mail item does.
         .onChange(of: unreadNotesInView, initial: true) { _, id in if let id { store.markNotesRead(id) } }
         .task(id: trimmedSearch) { await runSearch() }
@@ -203,6 +207,11 @@ private struct PickyHubMeetingsContent: View {
                         set: { renamingMeetingID = $0 ? summary.id : nil }
                     ),
                     isCalendarConnected: isCalendarConnected,
+                    documentsOpen: Binding(
+                        get: { notesFollowUp.documentsChoice(for: summary.id) },
+                        set: { if let open = $0 { notesFollowUp.setDocumentsExpanded(open, for: summary.id) } }
+                    ),
+                    documentOffer: notesFollowUp.offeredDocument(for: summary, notes: store.selectedDetail?.notes),
                     actions: actions(for: summary)
                 )
                 // Another meeting starts with its own transcript find and tab state.
@@ -397,9 +406,22 @@ private struct PickyHubMeetingsContent: View {
             startRecording: { run(busyKey: PickyHubMeetingsBusy.start) { _ = try await store.startRecording(meetingID: id) } },
             openBriefing: { if let itemID = summary.briefingItemId { navigator.showInbox(itemID: itemID) } },
             setAutoRecord: { on in run { _ = try await store.setAutoRecord(id, on: on) } },
-            saveContext: { text in await attempt(busyKey: PickyHubMeetingsBusy.context) { _ = try await store.setContext(id, text: text) } },
-            saveMemo: { text, base in await attempt(busyKey: PickyHubMeetingsBusy.memo) { _ = try await store.setMemo(id, text: text, base: base) } },
-            summarizeAgain: { run(busyKey: PickyHubMeetingsBusy.retry) { _ = try await store.summarize(id) } },
+            saveContext: { text in
+                let before = store.selectedDetail?.id == id ? store.selectedDetail?.context : nil
+                let saved = await attempt(busyKey: PickyHubMeetingsBusy.context) { _ = try await store.setContext(id, text: text) }
+                if saved, Self.isChanged(text, from: before) { offerToSummarizeAgain(.context, meetingID: id) }
+                return saved
+            },
+            saveMemo: { text, base in
+                let before = store.selectedDetail?.id == id ? store.selectedDetail?.memo : nil
+                let saved = await attempt(busyKey: PickyHubMeetingsBusy.memo) { _ = try await store.setMemo(id, text: text, base: base) }
+                if saved, Self.isChanged(text, from: before) { offerToSummarizeAgain(.memo, meetingID: id) }
+                return saved
+            },
+            summarizeAgain: {
+                notesFollowUp.didSummarizeAgain(id)
+                run(busyKey: PickyHubMeetingsBusy.retry) { _ = try await store.summarize(id) }
+            },
             copyLink: { atMs in
                 guard let url = PickyDeepLink.meetingURL(id: id, atMs: atMs) else { return }
                 NSPasteboard.general.clearContents()
@@ -412,6 +434,18 @@ private struct PickyHubMeetingsContent: View {
             summarizeScheduled: { Task { @MainActor in _ = try? await store.summarizeScheduled(id) } },
             rename: { title in await attempt(busyKey: PickyHubMeetingsBusy.rename) { _ = try await store.edit(id, title: title) } }
         )
+    }
+
+    /// Saving the words a document already had changes nothing the notes could use.
+    private static func isChanged(_ text: String, from before: String?) -> Bool {
+        text.trimmingCharacters(in: .whitespacesAndNewlines) != (before ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// A document of the meeting was saved: when the meeting has notes, offers to write them again with it.
+    private func offerToSummarizeAgain(_ kind: PickyHubMeetingDocumentKind, meetingID: String) {
+        guard let meeting = store.meeting(id: meetingID) else { return }
+        let notes = store.selectedDetail?.id == meetingID ? store.selectedDetail?.notes : nil
+        notesFollowUp.didSaveDocument(kind, of: meeting, notes: notes)
     }
 
     /// Sends a question about the meeting to the main agent and opens the conversation, like the mailbox does for its replies.
@@ -488,6 +522,7 @@ private struct PickyHubMeetingsContent: View {
 
     /// A failed meeting is summarized again when it has a transcript, and transcribed again (with the setting's transcriber) when not.
     private func retryFailed(_ id: String, _ retry: PickyHubMeetingsPresentation.Retry) {
+        notesFollowUp.didSummarizeAgain(id)
         run(busyKey: PickyHubMeetingsBusy.retry) {
             switch retry {
             case .summarize: _ = try await store.summarize(id)

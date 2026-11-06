@@ -391,13 +391,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Note what to bring up before the meeting. Memos from the meeting card land here with their time, and the notes read this too."
+            "value": "Memos from the meeting card land here with their times."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "회의 전에 챙길 것을 적어 두세요. 회의 카드에서 남긴 메모도 시간과 함께 여기 모이고, 정리할 때 함께 읽어요."
+            "value": "회의 카드에서 남긴 메모도 시간과 함께 여기 모여요."
           }
         }
       }
@@ -459,13 +459,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Write what the transcript and notes should know: people and their roles, names of products and companies, what the meeting was for. Short words separated by commas help the transcriber, and the notes also read what your memory holds about these names."
+            "value": "Names, roles, and terms here help the transcript and the notes."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "받아쓰기와 정리가 알아야 할 것을 적어 주세요. 사람과 역할, 제품·회사 이름, 회의 목적 같은 것이에요. 쉼표로 나눈 짧은 말은 받아쓰기에 쓰이고, 정리는 메모리에서 이 이름들에 대한 내용도 함께 읽어요."
+            "value": "사람·역할·용어를 적어 두면 받아쓰기와 정리가 참고해요."
           }
         }
       }
@@ -63066,6 +63066,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "회의 설정"
+          }
+        }
+      }
+    },
+    "hub.meetings.docs.title": {
+      "comment": "Meeting notes tab: title of the row that folds the context and the memo of a meeting that has notes. Its preview (the first line of each) follows it while it is collapsed.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Context · Memo"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "맥락 · 메모"
+          }
+        }
+      }
+    },
+    "hub.meetings.context.changed": {
+      "comment": "Meeting notes tab: one line right after the user saved the context of a meeting that has notes; its button writes the notes again.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You changed the context. Apply it to the notes?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "맥락을 바꿨어요. 정리에 반영할까요?"
+          }
+        }
+      }
+    },
+    "hub.meetings.memo.changed": {
+      "comment": "Meeting notes tab: one line right after the user saved the memo of a meeting that has notes; its button writes the notes again.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You changed the memo. Apply it to the notes?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메모를 바꿨어요. 정리에 반영할까요?"
           }
         }
       }

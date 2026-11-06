@@ -87,6 +87,10 @@ struct PickyHubMeetingDetailView: View {
     var isCalendarConnected: Bool? = nil
     /// The time the page judges by (render galleries and tests); the clock when nil.
     var now: Date? = nil
+    /// Whether the 맥락 · 메모 row is open, when the user chose; nil follows the default for the meeting's status.
+    var documentsOpen: Binding<Bool?> = .constant(nil)
+    /// The document the user just saved, while the offer to write the notes again stands.
+    var documentOffer: PickyHubMeetingDocumentKind? = nil
     let actions: Actions
     @State private var didCopyLink = false
     /// What is typed while the title is edited; nil until the first key, so the field opens with the title already in it.
@@ -321,18 +325,30 @@ struct PickyHubMeetingDetailView: View {
         .pickyHubFocusRingClearanceOutset()
     }
 
-    /// 맥락 and 메모, on every meeting (a planned one too, to prepare).
+    /// 맥락 and 메모, on every meeting (a planned one too, to prepare). A meeting with notes folds them into one row under the results;
+    /// one without notes yet keeps them open. Saving one on a meeting with notes offers to write the notes again.
     @ViewBuilder
     private func documents(_ detail: PickyMeetingDetail) -> some View {
-        PickyHubMeetingDocumentSection(
-            kind: .context, text: detail.context, isSaving: busy.contains(PickyHubMeetingsBusy.context),
-            onSave: { text, _ in await actions.saveContext(text) }
+        let isExpanded = documentsOpen.wrappedValue ?? PickyHubMeetingsPresentation.documentsStartExpanded(summary)
+        PickyHubMeetingDocumentsToggleRow(
+            isExpanded: isExpanded,
+            preview: PickyHubMeetingsPresentation.documentsPreview(context: detail.context, memo: detail.memo),
+            onToggle: { documentsOpen.wrappedValue = !isExpanded }
         )
-        PickyHubMeetingDocumentSection(
-            kind: .memo, text: detail.memo, isSaving: busy.contains(PickyHubMeetingsBusy.memo),
-            currentTime: isCapturing ? { [summary] in PickyHubMeetingsPresentation.memoTimeNow(summary, now: Date()) } : nil,
-            onSave: actions.saveMemo
-        )
+        if isExpanded {
+            PickyHubMeetingDocumentSection(
+                kind: .context, text: detail.context, isSaving: busy.contains(PickyHubMeetingsBusy.context),
+                onSave: { text, _ in await actions.saveContext(text) }
+            )
+            PickyHubMeetingDocumentSection(
+                kind: .memo, text: detail.memo, isSaving: busy.contains(PickyHubMeetingsBusy.memo),
+                currentTime: isCapturing ? { [summary] in PickyHubMeetingsPresentation.memoTimeNow(summary, now: Date()) } : nil,
+                onSave: actions.saveMemo
+            )
+        }
+        if let documentOffer {
+            PickyHubMeetingDocumentOffer(kind: documentOffer, isBusy: busy.contains(PickyHubMeetingsBusy.retry), onSummarizeAgain: actions.summarizeAgain)
+        }
     }
 
     private func emptyNote(_ key: PickyL10nKey) -> some View {

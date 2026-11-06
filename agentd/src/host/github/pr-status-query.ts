@@ -260,17 +260,38 @@ const FAILING_CONCLUSIONS = new Set(["FAILURE", "TIMED_OUT", "CANCELLED", "ACTIO
 function readCi(rollup: Record<string, unknown> | undefined): { ci: CiSummary; jobs: CiJob[] } {
   if (!rollup) return { ci: { state: "none", total: 0, passed: 0, failing: 0, running: 0 }, jobs: [] };
   const contexts = asRecord(rollup.contexts);
-  const jobs = asArray(contexts?.nodes).map(readJob).filter((job): job is CiJob => job !== undefined);
+  const { jobs, replaced } = readJobs(contexts?.nodes);
   const failing = jobs.filter((job) => job.state === "failing").length;
   const running = jobs.filter((job) => job.state === "running").length;
   const passed = jobs.filter((job) => job.state === "passed").length;
-  const total = Math.max(asNumber(contexts?.totalCount) ?? 0, jobs.length);
+  const listedAll = jobs.length + replaced >= (asNumber(contexts?.totalCount) ?? 0);
+  const total = Math.max((asNumber(contexts?.totalCount) ?? 0) - replaced, jobs.length);
   const rollupState = asString(rollup.state);
+  // GitHub's rollup counts a replaced cancelled run as a failure; when every run is listed, the jobs themselves are the truer answer.
+  const rollupFailing = (rollupState === "FAILURE" || rollupState === "ERROR") && !(listedAll && replaced > 0);
   let state: CiSummary["state"];
-  if (rollupState === "FAILURE" || rollupState === "ERROR" || failing > 0) state = "failing";
+  if (rollupFailing || failing > 0) state = "failing";
   else if (rollupState === "PENDING" || rollupState === "EXPECTED" || running > 0) state = "running";
   else state = total === 0 ? "none" : "passing";
   return { ci: { state, total, passed, failing, running }, jobs };
+}
+
+/**
+ * One push can start the same workflow several times (a pull request opened, labeled, and synchronized at once); a concurrency
+ * group then cancels all but one, and the rollup still lists every run under the same job name. A cancelled run whose name
+ * also has a run that was not cancelled was replaced, not failed, so it is left out. A cancelled run with no replacement
+ * still counts as failing.
+ */
+function readJobs(nodes: unknown): { jobs: CiJob[]; replaced: number } {
+  const read = asArray(nodes).map((node) => ({ job: readJob(node), cancelled: isCancelledCheckRun(node) }));
+  const live = new Set(read.filter((entry) => entry.job && !entry.cancelled).map((entry) => entry.job!.name));
+  const kept = read.filter((entry) => !(entry.cancelled && entry.job && live.has(entry.job.name)));
+  return { jobs: kept.map((entry) => entry.job).filter((job): job is CiJob => job !== undefined), replaced: read.length - kept.length };
+}
+
+function isCancelledCheckRun(node: unknown): boolean {
+  const context = asRecord(node);
+  return context?.__typename === "CheckRun" && asString(context.conclusion) === "CANCELLED";
 }
 
 function readJob(node: unknown): CiJob | undefined {
@@ -314,7 +335,7 @@ export function parseDetail(data: unknown, ref: PrRef, known: { unresolvedTotal:
   const unresolved = nodes.filter((node) => node.isResolved === false);
   const listed: ThreadDetail[] = unresolved.slice(0, DETAIL_THREAD_LIMIT).map(readThread);
   const commit = asRecord(asRecord(asArray(asRecord(pr.commits)?.nodes)[0])?.commit);
-  const jobs = asArray(asRecord(asRecord(commit?.statusCheckRollup)?.contexts)?.nodes).map(readJob).filter((job): job is CiJob => job !== undefined);
+  const { jobs } = readJobs(asRecord(asRecord(commit?.statusCheckRollup)?.contexts)?.nodes);
   return {
     repo: ref.repo,
     number: ref.number,

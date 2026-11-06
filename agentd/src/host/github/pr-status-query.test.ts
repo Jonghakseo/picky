@@ -122,6 +122,22 @@ describe("reading the answer", () => {
     expect(status.ciJobs.map((job) => [job.name, job.url])).toEqual([["legacy", undefined], ["http", undefined], ["file", undefined], ["creds", undefined], ["external", "https://ci.example.com/build/9"]]);
   });
 
+  it("shows a job once when a concurrency group cancelled its duplicate runs, and still fails on the run that failed", () => {
+    const run = (conclusion: string, id: number) => ({ __typename: "CheckRun", name: "Pre Gate E2E", status: "COMPLETED", conclusion, detailsUrl: `https://github.com/o/r/actions/runs/${id}/job/${id}` });
+    const rollup = (nodes: object[]) => pr({ commits: { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE", contexts: { totalCount: nodes.length, nodes } } } }] } });
+    const read = (nodes: object[]) => parseStatusBatch({ p0: repository({ pullRequest: rollup(nodes) }) }, aliases).statuses.get("o/r#1")!;
+    const lint = { __typename: "CheckRun", name: "lint", status: "COMPLETED", conclusion: "SUCCESS" };
+
+    const failed = read([run("CANCELLED", 1), run("FAILURE", 2), run("CANCELLED", 3), run("CANCELLED", 4), lint]);
+    expect(failed.ci).toEqual({ state: "failing", total: 2, passed: 1, failing: 1, running: 0 });
+    expect(failed.ciJobs.map((job) => [job.name, job.state, job.url])).toEqual([["Pre Gate E2E", "failing", "https://github.com/o/r/actions/runs/2/job/2"], ["lint", "passed", undefined]]);
+
+    // The surviving run passed: the cancelled duplicates are not a failure, whatever GitHub's rollup says.
+    expect(read([run("CANCELLED", 1), run("SUCCESS", 2), lint]).ci).toEqual({ state: "passing", total: 2, passed: 2, failing: 0, running: 0 });
+    const detail = parseDetail({ repository: { pullRequest: { reviewThreads: { totalCount: 0, nodes: [] }, commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { totalCount: 3, nodes: [run("CANCELLED", 1), run("CANCELLED", 3), run("FAILURE", 2)] } } } }] } } } }, ref, undefined)!;
+    expect(detail.ciJobs.map((job) => job.url)).toEqual(["https://github.com/o/r/actions/runs/2/job/2"]);
+  });
+
   it("keeps a review thread's link only when it is a GitHub page", () => {
     const node = (url: string) => ({ isResolved: false, isOutdated: false, path: "a.ts", line: 1, comments: { totalCount: 1, nodes: [{ author: { login: "r" }, bodyText: "x", url }] } });
     const read = (url: string) => parseDetail({ repository: { pullRequest: { reviewThreads: { totalCount: 1, nodes: [node(url)] }, commits: { nodes: [] } } } }, ref, undefined)!.threads[0]!.url;

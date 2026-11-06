@@ -155,6 +155,8 @@ struct PickyHubCalendarDayView: View {
 
     // MARK: Lists
 
+    // The two lists share one height (the taller one's). Each row keeps its own: a row's colored bar would otherwise grow to fill the
+    // room the shorter list has left over, and a spacer at the end alone does not stop that.
     private var eventList: some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
             Text(L10n.t("hub.calendar.day.events", Int64(items.count)))
@@ -169,8 +171,10 @@ struct PickyHubCalendarDayView: View {
                 row(title: item.title.isEmpty ? L10n.t("hub.calendar.event.untitled") : item.title,
                     time: PickyCalendarItems.timeText(item, range: true, allDay: L10n.t("hub.calendar.allDay")), detail: detail(item), bar: item.isMeeting ? PickyHubTheme.Colors.action : PickyHubTheme.Colors.muted,
                     declined: item.response == .declined, selected: item.id == selectedItemID) { open(item) }
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel(PickyHubCalendarItemChip.accessibilityText(item))
             }
+            Spacer(minLength: 0)
         }
         .padding(PickyHubTheme.Spacing.field)
     }
@@ -190,7 +194,9 @@ struct PickyHubCalendarDayView: View {
                 self.row(title: PickyCronLaneMarks.title(row), detail: PickyCronLaneMarks.daySummary(cell),
                          bar: cell.hasFailure ? PickyHubTheme.Colors.danger : PickyHubTheme.Colors.textTertiary,
                          failed: cell.hasFailure) { openCell(row, dayKey, cell) }
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            Spacer(minLength: 0)
         }
         .padding(PickyHubTheme.Spacing.field)
     }

@@ -50,16 +50,50 @@ struct PickyComposerReferenceTests {
         #expect(shown.links.map(\.reference) == [.inboxItem(id: "inbox-7"), .hubPage(.memory)])
     }
 
-    @Test func chipShowsTheItemTitleOrThePageNameWhenTheItemIsUnknown() {
-        let titles = PickyReferenceTitles(meetings: ["m_1": "주간 제품 회의"])
+    @Test func chipShowsTheItemTitleOrSaysTheLinkIsNotFound() {
+        let titles = PickyReferenceTitles(meetings: ["m_1": "주간 제품 회의", "m_untitled": ""])
         let known = PickyComposerReference.meeting(id: "m_1", atMs: 754_000).presentation(titles: titles)
         #expect(known.title == "주간 제품 회의")
         #expect(known.detail == "12:34")
-        #expect(known.isResolved)
+        #expect(known.status == .resolved)
 
-        let unknown = PickyComposerReference.inboxItem(id: "gone").presentation(titles: titles)
-        #expect(unknown.title == PickyHubPage.inbox.title)
-        #expect(!unknown.isResolved)
+        // A meeting the list has but without a title is still found: it keeps the page's name.
+        let untitled = PickyComposerReference.meeting(id: "m_untitled", atMs: nil).presentation(titles: titles)
+        #expect(untitled.title == PickyHubPage.meetings.title)
+        #expect(untitled.status == .resolved)
+
+        let missingInbox = PickyComposerReference.inboxItem(id: "gone").presentation(titles: titles)
+        #expect(missingInbox.title == L10n.t("hud.reference.inboxMissing"))
+        #expect(missingInbox.systemImage == "questionmark.circle")
+        #expect(missingInbox.status == .notFound)
+        #expect(missingInbox.explanation == L10n.t("hud.reference.missing.help"))
+
+        let missingMeeting = PickyComposerReference.meeting(id: "gone", atMs: 754_000).presentation(titles: titles)
+        #expect(missingMeeting.title == L10n.t("hud.reference.meetingMissing"))
+        #expect(missingMeeting.status == .notFound)
+    }
+
+    @Test func linkReadsAsLoadingUntilTheListHasArrived() {
+        let titles = PickyReferenceTitles(meetingsLoaded: false, inboxLoaded: true)
+        let meeting = PickyComposerReference.meeting(id: "m_1", atMs: nil).presentation(titles: titles)
+        #expect(meeting.title == L10n.t("hud.reference.loading"))
+        #expect(meeting.status == .loading)
+        #expect(meeting.explanation == nil)
+        // The inbox list loaded on its own, so its answer does not wait for the meetings.
+        #expect(PickyComposerReference.inboxItem(id: "gone").presentation(titles: titles).status == .notFound)
+    }
+
+    @Test func storesTellTheTitlesWhichListsHaveLoaded() {
+        let meetingStore = PickyMeetingStore(environment: .inert)
+        let inboxStore = PickyInboxStore(environment: .inert)
+        let titles = PickyReferenceTitles(meetingsLoaded: false, inboxLoaded: false)
+        titles.configure(meetings: meetingStore, inbox: inboxStore)
+        #expect(titles.meetingStatus(id: "m_1") == .loading)
+        #expect(titles.inboxItemStatus(id: "i_1") == .loading)
+
+        inboxStore.apply(PickyInboxSnapshot(revision: 1, items: [], usage: PickyInboxUsage(items: 0, maxItems: 2000, attachmentBytes: 0, maxAttachmentBytes: 1_000_000)))
+        #expect(titles.inboxItemStatus(id: "i_1") == .notFound)
+        #expect(titles.meetingStatus(id: "m_1") == .loading)
     }
 
     /// Paste in the real editor: a link alone goes to the chip handler and inserts nothing; a sentence pastes as text.

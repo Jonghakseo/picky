@@ -99,12 +99,26 @@ struct PickyComposerReferencePresentation: Equatable {
     let prefix: String?
     let title: String
     let detail: String?
-    /// False when the meeting or inbox item is not in the app's list (deleted, or not loaded yet).
-    let isResolved: Bool
+    let status: Status
+
+    /// Whether the app knows the meeting or inbox item the link names.
+    enum Status: Equatable {
+        /// A page or settings link, or an item that is in the app's list.
+        case resolved
+        /// The list has loaded and the item is not in it: deleted, or made on another Mac.
+        case notFound
+        /// The list has not loaded yet, so the item may still turn up.
+        case loading
+    }
 
     /// One line for tooltips, accessibility, and the sent bubble's reference line.
     var label: String {
         [prefix.map { "\($0) \u{203A}" }, title, detail].compactMap { $0 }.joined(separator: " ")
+    }
+
+    /// The tooltip that says why a link reads as missing; nil when there is nothing to explain.
+    var explanation: String? {
+        status == .notFound ? L10n.t("hud.reference.missing.help") : nil
     }
 }
 
@@ -113,38 +127,62 @@ extension PickyComposerReference {
     func presentation(titles: PickyReferenceTitles) -> PickyComposerReferencePresentation {
         switch self {
         case let .meeting(id, atMs):
-            let title = titles.meetingTitle(id: id)
-            return .init(systemImage: PickyHubPage.meetings.systemImage, prefix: nil,
-                         title: title ?? PickyHubPage.meetings.title,
-                         detail: atMs.map { PickyHubMeetingsPresentation.clock(milliseconds: $0) },
-                         isResolved: title != nil)
+            let status = titles.meetingStatus(id: id)
+            return .init(systemImage: status == .notFound ? "questionmark.circle" : PickyHubPage.meetings.systemImage,
+                         prefix: nil,
+                         title: titles.meetingTitle(id: id) ?? Self.placeholderTitle(
+                             status, missing: "hud.reference.meetingMissing", fallback: PickyHubPage.meetings.title),
+                         detail: status == .resolved ? atMs.map { PickyHubMeetingsPresentation.clock(milliseconds: $0) } : nil,
+                         status: status)
         case let .inboxItem(id):
-            let title = titles.inboxItemTitle(id: id)
-            return .init(systemImage: PickyHubPage.inbox.systemImage, prefix: nil,
-                         title: title ?? PickyHubPage.inbox.title, detail: nil, isResolved: title != nil)
+            let status = titles.inboxItemStatus(id: id)
+            return .init(systemImage: status == .notFound ? "questionmark.circle" : PickyHubPage.inbox.systemImage,
+                         prefix: nil,
+                         title: titles.inboxItemTitle(id: id) ?? Self.placeholderTitle(
+                             status, missing: "hud.reference.inboxMissing", fallback: PickyHubPage.inbox.title),
+                         detail: nil, status: status)
         case let .hubPage(page):
             // "Hub" is the product name of the window and stays untranslated.
-            return .init(systemImage: page.systemImage, prefix: "Hub", title: page.title, detail: nil, isResolved: true)
+            return .init(systemImage: page.systemImage, prefix: "Hub", title: page.title, detail: nil, status: .resolved)
         case let .settings(group):
             return .init(systemImage: PickyHubPage.settings.systemImage, prefix: PickyHubPage.settings.title,
-                         title: L10n.t("hub.settings.group.\(group.rawValue).title"), detail: nil, isResolved: true)
+                         title: L10n.t("hub.settings.group.\(group.rawValue).title"), detail: nil, status: .resolved)
+        }
+    }
+
+    /// The name for an item the list has no title for. A known item that was saved without a title keeps the page's
+    /// name; an unknown one says so, and one that may still load shows a placeholder.
+    private static func placeholderTitle(_ status: PickyComposerReferencePresentation.Status, missing: String,
+                                         fallback: String) -> String {
+        switch status {
+        case .resolved: fallback
+        case .notFound: L10n.t(missing)
+        case .loading: L10n.t("hud.reference.loading")
         }
     }
 }
 
 /// Meeting and inbox item titles by id, for reference chips and lines outside the Hub. The app wires the stores once
-/// at launch; views that draw references observe this object, so a title appears as soon as its list loads.
+/// at launch; views that draw references observe this object, so a title appears as soon as its list loads. It also
+/// knows whether each list has loaded, so a link to an item that is not there yet reads as loading and a link to an
+/// item that is not on this Mac reads as not found.
 @MainActor
 final class PickyReferenceTitles: ObservableObject {
-    static let shared = PickyReferenceTitles()
+    static let shared = PickyReferenceTitles(meetingsLoaded: false, inboxLoaded: false)
 
+    /// Every known id with its title; the title is empty for an item saved without one.
     @Published private(set) var meetings: [String: String]
     @Published private(set) var inboxItems: [String: String]
+    @Published private(set) var meetingsLoaded: Bool
+    @Published private(set) var inboxLoaded: Bool
     private var isConfigured = false
 
-    init(meetings: [String: String] = [:], inboxItems: [String: String] = [:]) {
+    init(meetings: [String: String] = [:], inboxItems: [String: String] = [:],
+         meetingsLoaded: Bool = true, inboxLoaded: Bool = true) {
         self.meetings = meetings
         self.inboxItems = inboxItems
+        self.meetingsLoaded = meetingsLoaded
+        self.inboxLoaded = inboxLoaded
     }
 
     func configure(meetings meetingStore: PickyMeetingStore, inbox inboxStore: PickyInboxStore) {
@@ -154,17 +192,39 @@ final class PickyReferenceTitles: ObservableObject {
             .map { Self.titles($0.map { ($0.id, $0.title) }) }
             .removeDuplicates()
             .assign(to: &$meetings)
+        meetingStore.$hasSnapshot
+            .removeDuplicates()
+            .assign(to: &$meetingsLoaded)
         inboxStore.$items
             .map { Self.titles($0.map { ($0.id, $0.title) }) }
             .removeDuplicates()
             .assign(to: &$inboxItems)
+        inboxStore.$hasSnapshot
+            .removeDuplicates()
+            .assign(to: &$inboxLoaded)
     }
 
-    func meetingTitle(id: String) -> String? { meetings[id] }
-    func inboxItemTitle(id: String) -> String? { inboxItems[id] }
+    func meetingTitle(id: String) -> String? { Self.title(meetings[id]) }
+    func inboxItemTitle(id: String) -> String? { Self.title(inboxItems[id]) }
+
+    func meetingStatus(id: String) -> PickyComposerReferencePresentation.Status {
+        Self.status(known: meetings[id] != nil, loaded: meetingsLoaded)
+    }
+
+    func inboxItemStatus(id: String) -> PickyComposerReferencePresentation.Status {
+        Self.status(known: inboxItems[id] != nil, loaded: inboxLoaded)
+    }
+
+    private static func status(known: Bool, loaded: Bool) -> PickyComposerReferencePresentation.Status {
+        known ? .resolved : (loaded ? .notFound : .loading)
+    }
+
+    private static func title(_ stored: String?) -> String? {
+        guard let stored, !stored.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return stored
+    }
 
     private static func titles(_ pairs: [(String, String)]) -> [String: String] {
-        Dictionary(pairs.filter { !$0.1.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty },
-                   uniquingKeysWith: { first, _ in first })
+        Dictionary(pairs, uniquingKeysWith: { first, _ in first })
     }
 }

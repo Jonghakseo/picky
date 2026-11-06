@@ -207,9 +207,12 @@ struct PickyHubCalendarPage: View {
         let store = meetings
         return PickyCalendarItemActions(
             startRecording: { item in
+                // The popover said what happens to a recording in progress (it ends and its notes start), so say so to the Host.
+                let switching = store.recordingMeeting != nil
                 switch item.kind {
-                case .plannedMeeting(let meeting): run(item.id) { _ = try await store.startRecording(meetingID: meeting.id) }
-                case .event(let event): run(item.id) { _ = try await store.startRecording(event: event.meetingEvent(untitled: L10n.t("hub.calendar.event.untitled"))) }
+                case .plannedMeeting(let meeting): run(item.id) { _ = try await store.startRecording(meetingID: meeting.id, switchRecording: switching) }
+                case .event(let event):
+                    run(item.id) { _ = try await store.startRecording(event: event.meetingEvent(untitled: L10n.t("hub.calendar.event.untitled")), switchRecording: switching) }
                 case .meeting: break
                 }
             },
@@ -223,6 +226,7 @@ struct PickyHubCalendarPage: View {
             linkMeeting: { meeting, event in
                 run("meeting:\(meeting.id)") { _ = try await store.link(meeting.id, to: event.meetingEvent(untitled: L10n.t("hub.calendar.event.untitled"))) }
             },
+            recording: store.recordingMeeting,
             busy: busyItems,
             failures: itemFailures
         )

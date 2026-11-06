@@ -152,3 +152,37 @@ enum PickyCalendarTimeline {
             .sorted { overlap($0) > overlap($1) }
     }
 }
+
+/// What a meeting's or event's popover offers for recording, given that the Host records one meeting at a time.
+enum PickyCalendarRecordChoice: Equatable {
+    /// Nothing is recording: the popover's "start recording" starts it.
+    case record
+    /// Another meeting is recording and does not overlap this one: "start recording" still leads, and starting it ends the other
+    /// recording (the Host's `switchRecording`, as the dock's "record next meeting" does). The popover says so under the button.
+    case recordAndSwitch(from: PickyMeetingSummary)
+    /// The recording in progress overlaps this event, so it is most likely the event's own meeting: the popover offers to link them
+    /// and no "start recording".
+    case linkToRecording(PickyMeetingSummary)
+    /// Not inside the record window (see `PickyMeetingRecordWindow`), and no recording to link.
+    case unavailable
+
+    /// Whether the popover shows "start recording".
+    var startsRecording: Bool {
+        switch self {
+        case .record, .recordAndSwitch: true
+        case .linkToRecording, .unavailable: false
+        }
+    }
+
+    /// - Parameters:
+    ///   - recording: the meeting being captured now, if any.
+    ///   - candidates: `PickyCalendarTimeline.linkCandidates` for the item.
+    static func choose(for item: PickyCalendarItem, recording: PickyMeetingSummary?, candidates: [PickyCalendarItem],
+                       canRecordNow: Bool) -> PickyCalendarRecordChoice {
+        let other = recording.flatMap { $0.id == item.meeting?.id ? nil : $0 }
+        if let other, case .event = item.kind, candidates.contains(where: { $0.meeting?.id == other.id }) { return .linkToRecording(other) }
+        guard canRecordNow else { return .unavailable }
+        if let other { return .recordAndSwitch(from: other) }
+        return .record
+    }
+}

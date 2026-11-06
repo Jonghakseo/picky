@@ -63035,6 +63035,40 @@
           }
         }
       }
+    },
+    "hub.calendar.link.recordingNow": {
+      "comment": "Hub calendar event popover, top callout when the meeting being recorded overlaps this event; the recording's title follows on the next line.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A meeting is being recorded now"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 시간에 기록 중인 회의가 있어요"
+          }
+        }
+      }
+    },
+    "hub.calendar.event.switchRecording.detail": {
+      "comment": "Hub calendar popover, under Start recording while another meeting is recording. %@ is the title of the meeting being recorded.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The meeting being recorded (%@) ends and its notes start."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기록 중인 회의(%@)는 끝나고 정리가 시작돼요."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

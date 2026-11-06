@@ -89,6 +89,40 @@ struct PickyCalendarTimelineTests {
         #expect(PickyCalendarTimeline.linkCandidates(for: later, in: items, now: monday).isEmpty)
     }
 
+    /// 2026-11-05: with a meeting recording, an event popover's "start recording" failed with "you are already recording another
+    /// meeting". The popover now picks what can succeed: link the recording that overlaps the event, or start the event's recording
+    /// and end the other, or nothing when the event is not in its record window.
+    @Test func anEventPopoverOffersOnlyWhatSucceedsWhileAnotherMeetingRecords() {
+        func live(_ title: String, from: Double) -> (item: PickyCalendarItem, meeting: PickyMeetingSummary) {
+            let meeting = PickyMeetingSummary(id: title, title: title, source: .recorded, status: .recording, startedAt: at(1, from),
+                                              createdAt: monday, updatedAt: monday)
+            return (PickyCalendarItem(kind: .meeting(meeting), start: at(1, from), end: nil, allDay: false, title: title, googleEvent: nil), meeting)
+        }
+        let now = at(1, 10.75)
+        let sync = event("Engineer sync", from: 10.5, to: 11.5)
+        let live = live("Price review", from: 10.45)
+        let overlapping = PickyCalendarTimeline.linkCandidates(for: sync, in: [sync, live.item], now: now)
+        #expect(overlapping.map(\.id) == [live.item.id])
+
+        // The recording overlaps the event: link them, and never offer a second recording.
+        #expect(PickyCalendarRecordChoice.choose(for: sync, recording: live.meeting, candidates: overlapping, canRecordNow: true) == .linkToRecording(live.meeting))
+        // Even after the event is over, the recording that ran through it is still its likely meeting.
+        #expect(PickyCalendarRecordChoice.choose(for: sync, recording: live.meeting, candidates: overlapping, canRecordNow: false) == .linkToRecording(live.meeting))
+
+        // The recording is elsewhere in time: starting this event's recording ends it, and the popover says so.
+        let lunch = event("Lunch", from: 11.5, to: 12.5)
+        let apart = PickyCalendarTimeline.linkCandidates(for: lunch, in: [lunch, live.item], now: now)
+        #expect(apart.isEmpty)
+        #expect(PickyCalendarRecordChoice.choose(for: lunch, recording: live.meeting, candidates: apart, canRecordNow: true) == .recordAndSwitch(from: live.meeting))
+        #expect(PickyCalendarRecordChoice.choose(for: lunch, recording: live.meeting, candidates: apart, canRecordNow: false) == .unavailable)
+
+        // Nothing recording: the plain button, only inside the record window.
+        #expect(PickyCalendarRecordChoice.choose(for: sync, recording: nil, candidates: [], canRecordNow: true) == .record)
+        #expect(PickyCalendarRecordChoice.choose(for: sync, recording: nil, candidates: [], canRecordNow: false) == .unavailable)
+        #expect(PickyCalendarRecordChoice.choose(for: sync, recording: nil, candidates: [], canRecordNow: true).startsRecording)
+        #expect(!PickyCalendarRecordChoice.choose(for: sync, recording: live.meeting, candidates: overlapping, canRecordNow: true).startsRecording)
+    }
+
     /// The calendar writes times in the app's language (a Korean screen read "10:30am" before). The English format puts a
     /// narrow no-break space before AM/PM on current macOS; the assertions fold it to a plain space.
     @Test func timesReadInTheAppsLanguage() {

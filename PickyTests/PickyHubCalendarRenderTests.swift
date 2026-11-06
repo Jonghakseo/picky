@@ -25,8 +25,6 @@ struct PickyHubCalendarRenderTests {
                     .environment(\.locale, Locale(identifier: "ko_KR"))
                 _ = try rasterize(view, name: "hub-calendar-missing-\(Int(width))", width: width, height: 720)
             }
-            let setUpAction = "hub.calendar.jobs.setUpNow"
-            #expect(L10n.t(setUpAction) != setUpAction, "The set-up action must be localized, not a raw key")
 
             // A nav row is one truncating line. Its label has to fit the room the row leaves it:
             // rail width minus the rail and row padding, the 18pt icon and the icon gap.

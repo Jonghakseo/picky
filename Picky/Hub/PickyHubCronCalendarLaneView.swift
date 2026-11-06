@@ -48,8 +48,6 @@ struct PickyHubCronCalendarLaneView: View {
                         .padding(.horizontal, DS.Spacing.space2)
                         .frame(minHeight: 20 * fontScale)
                         .background(Capsule().fill(PickyHubTheme.Colors.dangerTint))
-                } else if lane.runCount > 0 {
-                    Text("hub.calendar.lane.noFailures").foregroundColor(PickyHubTheme.Colors.textTertiary)
                 }
                 Spacer(minLength: PickyHubTheme.Spacing.related)
                 if isExpanded { legend }

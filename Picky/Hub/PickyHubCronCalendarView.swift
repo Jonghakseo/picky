@@ -130,6 +130,7 @@ struct PickyHubCronCalendarView: View {
             VStack(spacing: 0) {
                 toolbar
                 Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1)
+                connectSentence
                 HStack(alignment: .top, spacing: 0) {
                     mainContent(dayItems)
                         .frame(maxWidth: .infinity)
@@ -355,6 +356,7 @@ struct PickyHubCronCalendarView: View {
                 periodControls
                 Spacer(minLength: PickyHubTheme.Spacing.related)
                 upNext
+                connectButton
                 modePicker
             }
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
@@ -364,7 +366,11 @@ struct PickyHubCronCalendarView: View {
                     Spacer(minLength: 0)
                     modePicker
                 }
-                upNext
+                HStack(spacing: PickyHubTheme.Spacing.related) {
+                    upNext
+                    Spacer(minLength: 0)
+                    connectButton
+                }
             }
         }
         .padding(PickyHubTheme.Spacing.field)
@@ -404,46 +410,70 @@ struct PickyHubCronCalendarView: View {
         }.pickerStyle(.segmented).labelsHidden().fixedSize()
     }
 
-    /// The next meeting or event, or why Google events are missing. Jobs are left out: one that checks every few minutes would
-    /// always be next.
+    /// The next meeting or event, or why Google events could not be read. Jobs are left out: one that checks every few minutes would
+    /// always be next. Not being connected to Google does not take this place; `connectButton` carries that.
     @ViewBuilder private var upNext: some View {
-        switch googleStatus {
-        case .notConnected:
-            HStack(spacing: DS.Spacing.space2) {
-                Text("hub.calendar.google.connectHint").foregroundColor(PickyHubTheme.Colors.textSecondary).lineLimit(1)
-                Button("hub.calendar.google.connect", action: connectGoogle).buttonStyle(.borderless).fixedSize()
-            }
-            .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
-        case .failed:
-            HStack(spacing: DS.Spacing.space2) {
-                Text("hub.calendar.google.failed").foregroundColor(PickyHubTheme.Colors.textSecondary).lineLimit(1)
-                Button("hub.calendar.google.retry", action: retryGoogle).buttonStyle(.borderless).fixedSize()
-            }
-            .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
-        case .loading:
-            ProgressView().controlSize(.mini)
-        case .listed, nil:
-            TimelineView(.everyMinute) { context in
-                if let next = PickyCalendarItems.next(items, after: max(now, context.date)) {
-                    let locale = LocaleManager.nonisolatedEffectiveLocale
-                    let when = calendar.isDate(next.start, inSameDayAs: max(now, context.date))
-                        ? PickyCalendarItems.clock(next.start)
-                        : next.start.formatted(.dateTime.month().day().weekday(.abbreviated).locale(locale)) + " " + PickyCalendarItems.clock(next.start)
-                    Button { openItem(next) } label: {
-                        HStack(spacing: DS.Spacing.space1) {
-                            Text("hub.calendar.upNext").fontWeight(.semibold).foregroundColor(PickyHubTheme.Colors.textTertiary).fixedSize()
-                            Text(verbatim: when).monospacedDigit().foregroundColor(PickyHubTheme.Colors.textSecondary).lineLimit(1).fixedSize()
-                            Text(verbatim: next.title.isEmpty ? L10n.t("hub.calendar.event.untitled") : next.title)
-                                .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                                .lineLimit(1).truncationMode(.tail)
-                        }
-                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help(next.title)
+        TimelineView(.everyMinute) { context in
+            switch PickyCalendarToolbar.headline(status: googleStatus, items: items, after: max(now, context.date)) {
+            case .failed:
+                HStack(spacing: DS.Spacing.space2) {
+                    Text("hub.calendar.google.failed").foregroundColor(PickyHubTheme.Colors.textSecondary).lineLimit(1)
+                    Button("hub.calendar.google.retry", action: retryGoogle).buttonStyle(.borderless).fixedSize()
                 }
+                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+            case .loading:
+                ProgressView().controlSize(.mini)
+            case .next(let next):
+                let locale = LocaleManager.nonisolatedEffectiveLocale
+                let when = calendar.isDate(next.start, inSameDayAs: max(now, context.date))
+                    ? PickyCalendarItems.clock(next.start)
+                    : next.start.formatted(.dateTime.month().day().weekday(.abbreviated).locale(locale)) + " " + PickyCalendarItems.clock(next.start)
+                Button { openItem(next) } label: {
+                    HStack(spacing: DS.Spacing.space1) {
+                        Text("hub.calendar.upNext").fontWeight(.semibold).foregroundColor(PickyHubTheme.Colors.textTertiary).fixedSize()
+                        Text(verbatim: when).monospacedDigit().foregroundColor(PickyHubTheme.Colors.textSecondary).lineLimit(1).fixedSize()
+                        Text(verbatim: next.title.isEmpty ? L10n.t("hub.calendar.event.untitled") : next.title)
+                            .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                            .lineLimit(1).truncationMode(.tail)
+                    }
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(next.title)
+            case .none:
+                EmptyView()
             }
+        }
+    }
+
+    /// The quiet way to connect Google Calendar, beside the view switch for as long as it is not connected.
+    @ViewBuilder private var connectButton: some View {
+        if PickyCalendarToolbar.offersConnect(status: googleStatus) {
+            Button(action: connectGoogle) {
+                HStack(spacing: DS.Spacing.space1) {
+                    Image(systemName: "link").accessibilityHidden(true)
+                    Text("hub.calendar.google.connect")
+                }
+                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .fixedSize()
+        }
+    }
+
+    /// With Google not connected and nothing else in the period, one sentence in place of the empty grid's silence.
+    @ViewBuilder private var connectSentence: some View {
+        if PickyCalendarToolbar.showsConnectSentence(status: googleStatus, hasItems: !items.isEmpty, hasJobRuns: !data.layout.events.isEmpty) {
+            Text("hub.calendar.google.connectHint")
+                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, PickyHubTheme.Spacing.field)
+                .padding(.vertical, PickyHubTheme.Spacing.related)
+            Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1)
         }
     }
 

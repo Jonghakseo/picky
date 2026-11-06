@@ -315,7 +315,13 @@ enum PickyHubMeetingsPresentation {
         case .transcribing: return L10n.t("hub.meetings.banner.transcribing")
         case .waitingApp: return L10n.t("hub.meetings.banner.waitingApp")
         case .summarizing: return L10n.t("hub.meetings.banner.summarizing")
-        case .failed: return PickyMeetingFailureCopy.meetingFailure(meeting.failure).text
+        case .failed:
+            let step: PickyMeetingFailureCopy.Step? = switch retry(for: meeting) {
+            case .summarize: .summarize
+            case .retranscribe: .transcribe
+            case nil: nil
+            }
+            return PickyMeetingFailureCopy.meetingFailure(meeting.failure, step: step).text
         case .planned, .ready: return nil
         }
     }

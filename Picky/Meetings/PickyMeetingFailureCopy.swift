@@ -33,9 +33,20 @@ enum PickyMeetingFailureCopy {
         AppReason.groqKeyMissing: "hub.meetings.failure.groqKey",
     ]
 
-    /// The banner of a failed meeting: the reason when the user can act on it, otherwise that the meeting could not be finished.
-    static func meetingFailure(_ reason: String?) -> PickyMeetingCopy {
-        PickyMeetingCopy(reason.flatMap { meetingReasons[$0] } ?? "hub.meetings.banner.failed")
+    /// The step a failed meeting stopped in, which is the one its retry button runs.
+    enum Step {
+        case summarize, transcribe
+    }
+
+    /// The banner of a failed meeting: the reason when the user can act on it, otherwise that the step it stopped in could not be
+    /// finished (the retry button next to it names the same step). Only a meeting whose step is unknown gets the general line.
+    static func meetingFailure(_ reason: String?, step: Step? = nil) -> PickyMeetingCopy {
+        if let key = reason.flatMap({ meetingReasons[$0] }) { return PickyMeetingCopy(key) }
+        return switch step {
+        case .summarize: PickyMeetingCopy("hub.meetings.banner.failed.summarize")
+        case .transcribe: PickyMeetingCopy("hub.meetings.banner.failed.transcribe")
+        case nil: PickyMeetingCopy("hub.meetings.banner.failed")
+        }
     }
 
     /// The Host's reason when an action went back to `open` because its Pickle was deleted.

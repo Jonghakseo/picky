@@ -230,20 +230,23 @@ struct PickyMeetingHubRenderGalleryTests {
             ]
             let listView = PickyHubMeetingsList(
                 meetings: list, selectedID: "p1", searchText: .constant(""), searchPhase: .idle, onSelect: { _ in }, onOpenHit: { _ in },
-                briefingStates: ["p1": .arrived, "p2": .scheduled], onSetAutoRecord: { _, _ in })
+                briefingStates: ["p1": .arrived, "p2": .scheduled])
                 .frame(width: 280, height: 300, alignment: .topLeading)
                 .clipShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous))
                 .pickyHubCard(fill: PickyHubTheme.Colors.canvas)
             try write(listView, name: "list-upcoming", size: CGSize(width: 280, height: 300), dark: false, to: output)
 
             let paneWidth = Self.paneWidth(spec)
-            let plannedPane = PickyHubMeetingDetailView(
-                summary: list[0], detail: nil, tab: .constant(.notes), transcriptFocus: .constant(nil), isCompact: false, busy: [],
-                briefing: .arrived, actions: actions([]))
-                .frame(width: paneWidth, height: 360, alignment: .topLeading)
-                .clipShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous))
-                .pickyHubCard(fill: PickyHubTheme.Colors.canvas)
-            try write(plannedPane, name: "planned-detail", size: CGSize(width: paneWidth, height: 360), dark: false, to: output)
+            // Before the record window the panel offers the switch; from ten minutes before the start, the button.
+            for (name, now) in [("planned-detail", soon.addingTimeInterval(-86_400)), ("planned-detail-now", soon.addingTimeInterval(-300))] {
+                let plannedPane = PickyHubMeetingDetailView(
+                    summary: list[0], detail: nil, tab: .constant(.notes), transcriptFocus: .constant(nil), isCompact: false, busy: [],
+                    briefing: .arrived, now: now, actions: actions([]))
+                    .frame(width: paneWidth, height: 360, alignment: .topLeading)
+                    .clipShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous))
+                    .pickyHubCard(fill: PickyHubTheme.Colors.canvas)
+                try write(plannedPane, name: name, size: CGSize(width: paneWidth, height: 360), dark: false, to: output)
+            }
 
             let store = PickyMeetingStore(environment: .inert)
             store.apply(PickyMeetingsSnapshot(revision: 1, meetings: [], settings: PickyMeetingSettings(transcriber: PickyMeetingTranscriber.apple, briefingLeadMinutes: 10)))

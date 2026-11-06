@@ -85,6 +85,8 @@ struct PickyHubMeetingDetailView: View {
     var isRenaming: Binding<Bool> = .constant(false)
     /// Whether a Google calendar is connected; nil until the page knows. Linking an event needs one.
     var isCalendarConnected: Bool? = nil
+    /// The time the page judges by (render galleries and tests); the clock when nil.
+    var now: Date? = nil
     let actions: Actions
     @State private var didCopyLink = false
     /// What is typed while the title is edited; nil until the first key, so the field opens with the title already in it.
@@ -288,14 +290,18 @@ struct PickyHubMeetingDetailView: View {
                     PickyHubInlineStatus(tone: .warning, message: L10n.t("hub.meetings.interrupted"))
                 }
                 if summary.status == .planned {
-                    PickyHubMeetingPlannedPanel(
-                        briefing: briefing,
-                        autoRecord: summary.recordsAutomatically,
-                        isStarting: busy.contains(PickyHubMeetingsBusy.start),
-                        onOpenBriefing: actions.openBriefing,
-                        onSetAutoRecord: actions.setAutoRecord,
-                        onStart: actions.startRecording
-                    )
+                    // The record window opens ten minutes before the start, so the panel looks at the clock as the page stays open.
+                    TimelineView(.periodic(from: .now, by: 20)) { timeline in
+                        PickyHubMeetingPlannedPanel(
+                            briefing: briefing,
+                            control: PickyHubMeetingsPresentation.plannedRecordControl(summary, now: now ?? timeline.date),
+                            autoRecord: summary.recordsAutomatically,
+                            isStarting: busy.contains(PickyHubMeetingsBusy.start),
+                            onOpenBriefing: actions.openBriefing,
+                            onSetAutoRecord: actions.setAutoRecord,
+                            onStart: actions.startRecording
+                        )
+                    }
                 }
                 if let notes = detail?.notes {
                     PickyMainAgentMarkdownText(markdown: notes.summary, density: .reading)
@@ -775,11 +781,11 @@ private struct PickyHubMeetingBanner: View {
     }
 }
 
-/// One action of the meeting. The Host owns its state; this draws it and reports what the user pressed.
-/// What a planned meeting offers before it starts: its briefing (a link to the post), the switch that records it by itself, and
-/// a button to start now.
+/// What a planned meeting offers before it starts: its briefing (a link to the post) and one way to record it. Inside the record
+/// window that is the button to start now; before it, the switch that records the meeting by itself when it starts.
 struct PickyHubMeetingPlannedPanel: View {
     let briefing: PickyHubMeetingsPresentation.BriefingState
+    let control: PickyHubMeetingsPresentation.PlannedRecordControl
     let autoRecord: Bool
     let isStarting: Bool
     let onOpenBriefing: () -> Void
@@ -800,26 +806,29 @@ struct PickyHubMeetingPlannedPanel: View {
                 .padding(.vertical, 10)
                 Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1)
             }
-            HStack(spacing: 8) {
-                Image(systemName: "mic").pickyFont(size: 11, weight: .medium).accessibilityHidden(true)
-                Text(l10n: "hub.meetings.autoRecord")
-                Spacer(minLength: 0)
-                Toggle(L10n.t("hub.meetings.autoRecord"), isOn: Binding(get: { autoRecord }, set: onSetAutoRecord))
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .tint(PickyHubTheme.Colors.action)
+            switch control {
+            case .startNow:
+                HStack {
+                    PickyHubButton(title: "hub.meetings.startRecording", role: .primary, systemImage: "record.circle", isBusy: isStarting, action: onStart)
+                        .fixedSize()
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 10)
+            case .autoRecordSwitch:
+                HStack(spacing: 8) {
+                    Image(systemName: "mic").pickyFont(size: 11, weight: .medium).accessibilityHidden(true)
+                    Text(l10n: "hub.meetings.autoRecord")
+                    Spacer(minLength: 0)
+                    Toggle(L10n.t("hub.meetings.autoRecord"), isOn: Binding(get: { autoRecord }, set: onSetAutoRecord))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .tint(PickyHubTheme.Colors.action)
+                }
+                .pickyFont(size: PickyHubTheme.Typography.bodySmall)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                .padding(.vertical, 8)
             }
-            .pickyFont(size: PickyHubTheme.Typography.bodySmall)
-            .foregroundColor(PickyHubTheme.Colors.textSecondary)
-            .padding(.vertical, 8)
-            Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1)
-            HStack {
-                PickyHubButton(title: "hub.meetings.startRecording", role: .primary, systemImage: "record.circle", isBusy: isStarting, action: onStart)
-                    .fixedSize()
-                Spacer(minLength: 0)
-            }
-            .padding(.vertical, 10)
         }
         .padding(.horizontal, 12)
         .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(PickyHubTheme.Colors.surface))

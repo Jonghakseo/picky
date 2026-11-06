@@ -182,7 +182,6 @@ private struct PickyHubMeetingsContent: View {
                 onSelect: { select($0) },
                 onOpenHit: openHit,
                 briefingStates: briefingStates,
-                onSetAutoRecord: { id, on in run { _ = try await store.setAutoRecord(id, on: on) } },
                 onRename: { id in
                     select(id)
                     renamingMeetingID = id

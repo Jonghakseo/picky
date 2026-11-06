@@ -6,7 +6,9 @@
 //  alarm's place in the fixed chrome, built the same way: a row above the
 //  Pickles in a vertical dock, a glyph cell before them in a horizontal one,
 //  below the alarm when both show. A collapsed vertical dock shows only the
-//  envelope; hovering reveals "Dismiss" and "Open" in the label lane.
+//  envelope. The notice has no buttons and no context menu: pointing at its row
+//  only darkens the tint, a click opens the item, it goes away by itself, and
+//  VoiceOver keeps "Dismiss" and "Open" as actions.
 //
 //  Like the alarm it is chrome, not a list entry: it never scrolls, drags, or
 //  groups, and `PickyHUDDockRailLayoutPolicy.fixedChromeLength` reserves its
@@ -151,43 +153,10 @@ struct PickyHUDDockMailOthersBadge: View {
     }
 }
 
-/// "Dismiss". It only clears the notice; the item stays new. A click on the row, the cell, or the title opens the item, so "Open"
-/// is not a button (VoiceOver keeps it as an action).
-struct PickyHUDDockMailButtons: View {
-    let presentation: PickyHUDDockMailPresentation
-    let height: CGFloat
-    /// Fill the available width instead of sizing to the text.
-    var fills = false
-
-    var body: some View {
-        button(L10n.t("common.dismiss"), prominent: false, action: presentation.onDismiss)
-    }
-
-    private func button(_ title: String, prominent: Bool, action: @escaping () -> Void) -> some View {
-        let shape = RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous)
-        return Button(action: action) {
-            Text(verbatim: title)
-                .lineLimit(1)
-                .fixedSize()
-                .pickyFont(size: 11, weight: .semibold, design: .rounded)
-                .foregroundStyle(prominent ? DS.Colors.textOnAccent : DS.Colors.textPrimary)
-                .padding(.horizontal, DS.Spacing.space2)
-                .frame(minHeight: height, maxHeight: height)
-                .frame(maxWidth: fills ? .infinity : nil)
-                .background(shape.fill(prominent ? DS.Colors.accent : DS.Colors.surface3))
-                .contentShape(shape)
-        }
-        .buttonStyle(.plain)
-        .hoverAffordance()
-        .accessibilityLabel(title)
-    }
-}
-
 // MARK: - Vertical dock
 
-/// One dock row. The label lane shows the title (and on L the source line);
-/// while the pointer is over the row the dismiss button joins it at the
-/// trailing end. A click anywhere else on the row opens the item.
+/// One dock row. The label lane shows the title (and on L the source line).
+/// Pointing at the row darkens its tint; a click anywhere on it opens the item.
 struct PickyHUDDockMailRow: View {
     let presentation: PickyHUDDockMailPresentation
     let metrics: PickyHUDDockMetrics
@@ -207,39 +176,31 @@ struct PickyHUDDockMailRow: View {
                     PickyHUDDockMailOthersBadge(count: presentation.othersCount).offset(layout.badgeOffset(1))
                 }
         } label: {
-            HStack(spacing: DS.Spacing.space1) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(verbatim: presentation.title)
-                        .pickyFont(size: metrics.pickleTitleFontSize, weight: .medium)
-                        .foregroundStyle(DS.Colors.textPrimary)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: presentation.title)
+                    .pickyFont(size: metrics.pickleTitleFontSize, weight: .medium)
+                    .foregroundStyle(DS.Colors.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                if metrics.showsRowDetailLine {
+                    Text(verbatim: PickyHUDDockMailText.detail(presentation))
+                        .font(PickyHUDTypography.meta)
+                        .foregroundStyle(DS.Colors.textSecondary)
                         .lineLimit(1)
-                        .truncationMode(.tail)
-                    if metrics.showsRowDetailLine {
-                        Text(verbatim: PickyHUDDockMailText.detail(presentation))
-                            .font(PickyHUDTypography.meta)
-                            .foregroundStyle(DS.Colors.textSecondary)
-                            .lineLimit(1)
-                    }
-                }
-                // The words never take the click: it goes to the row, which opens the item.
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .allowsHitTesting(false)
-                if showsButtons {
-                    PickyHUDDockMailButtons(presentation: presentation, height: metrics.rowActionSide + 4)
-                        .fixedSize()
                 }
             }
+            // The words never take the click: it goes to the row, which opens the item.
             .frame(maxWidth: .infinity, alignment: .leading)
+            .allowsHitTesting(false)
             .padding(.leading, layout.labelLeadingPadding(outer: metrics.rowHorizontalPadding))
             .padding(.trailing, layout.labelTrailingPadding(outer: metrics.rowHorizontalPadding))
             .opacity(layout.showsLabels ? 1 : 0)
-            .allowsHitTesting(layout.showsLabels && showsButtons)
         }
         .frame(height: metrics.rowHeight(fontScale: fontScale))
         // The tint is drawn above `openBody`; a filled shape takes clicks, so it must let them through to the row's button.
         .background(
             RoundedRectangle(cornerRadius: metrics.rowCornerRadius, style: .continuous)
-                .fill(DS.Colors.accent.opacity(layout.showsLabels ? 0.10 : 0))
+                .fill(DS.Colors.accent.opacity(layout.showsLabels ? (isHovered || renderHover ? 0.20 : 0.10) : 0))
                 .allowsHitTesting(false)
         )
         .background(openBody)
@@ -255,9 +216,7 @@ struct PickyHUDDockMailRow: View {
         .accessibilityAction(named: Text(verbatim: L10n.t("inbox.dock.open")), presentation.onOpen)
     }
 
-    private var showsButtons: Bool { (isHovered || renderHover) && layout.showsLabels }
-
-    /// The row body: a click anywhere the dismiss button is not opens the item.
+    /// The row body: a click anywhere on the row opens the item.
     private var openBody: some View {
         Button(action: presentation.onOpen) { Rectangle().fill(Color.clear).contentShape(Rectangle()) }
             .buttonStyle(.plain)
@@ -292,8 +251,8 @@ struct PickyHUDDockMailCell: View {
     }
 }
 
-/// Name row content while the notice is the preview target: the title (a click
-/// opens the item) and the dismiss button. Empty once it is gone.
+/// Name row content while the notice is the preview target: the title, which a click opens
+/// the item with. Empty once it is gone.
 struct PickyHUDDockMailNameRow: View {
     let presentation: PickyHUDDockMailPresentation?
     let metrics: PickyHUDDockMetrics
@@ -318,7 +277,6 @@ struct PickyHUDDockMailNameRow: View {
             }
             .buttonStyle(.plain)
             .help(presentation.title)
-            PickyHUDDockMailButtons(presentation: presentation, height: metrics.rowActionSide + 4)
         }
         .onHover { presentation.onHoverChanged(.nameRow, $0) }
     }

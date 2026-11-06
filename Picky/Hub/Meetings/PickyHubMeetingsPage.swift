@@ -395,11 +395,6 @@ private struct PickyHubMeetingsContent: View {
             saveContext: { text in await attempt(busyKey: PickyHubMeetingsBusy.context) { _ = try await store.setContext(id, text: text) } },
             saveMemo: { text, base in await attempt(busyKey: PickyHubMeetingsBusy.memo) { _ = try await store.setMemo(id, text: text, base: base) } },
             summarizeAgain: { run(busyKey: PickyHubMeetingsBusy.retry) { _ = try await store.summarize(id) } },
-            transcribeAgain: {
-                run(busyKey: PickyHubMeetingsBusy.retranscribe) {
-                    _ = try await store.retranscribe(id, transcriber: store.settings?.transcriber ?? PickyMeetingTranscriber.apple)
-                }
-            },
             copyLink: { atMs in
                 guard let url = PickyDeepLink.meetingURL(id: id, atMs: atMs) else { return }
                 NSPasteboard.general.clearContents()

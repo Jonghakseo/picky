@@ -38,6 +38,8 @@ struct PickyHubDependencies {
     var onboardingCoordinator: PickyOnboardingCoordinator? = nil
     var onOpenVoicePractice: (() -> Void)? = nil
     var onPrepareFirstPickle: (() -> Void)? = nil
+    /// Opens the dock's meeting card for a meeting (by id). Absent under unit tests and renders, which hides the page's button.
+    var onOpenMeetingCard: ((String) -> Void)? = nil
     /// The inbox the page, the sidebar, and the menu bar share. The default has no connection (unit tests, renders).
     var inbox = PickyInboxStore(environment: .inert)
     /// The Host's meetings for the Hub page and the transcriber setting. The default has no connection (unit tests, renders).

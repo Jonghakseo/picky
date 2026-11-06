@@ -278,6 +278,26 @@ struct PickyMeetingHubRenderGalleryTests {
                 try write(plannedPane, name: name, size: CGSize(width: paneWidth, height: 360), dark: false, to: output)
             }
 
+            // A meeting being recorded: the banner counts the time and opens the card; the documents stay open, empty ones with a hint.
+            let recordingStart = Self.start
+            let recording = PickyMeetingSummary(
+                id: "rec-1", title: "11월 가격 정책 회의", source: .recorded, status: .recording, startedAt: recordingStart,
+                event: PickyMeetingCalendarEvent(title: "11월 가격 정책 회의", start: recordingStart, end: recordingStart.addingTimeInterval(3_600)),
+                createdAt: recordingStart, updatedAt: recordingStart)
+            var recordingActions = actions([])
+            recordingActions.openMeetingCard = {}
+            for (name, summary) in [("recording-detail", recording), ("paused-detail", PickyMeetingSummary(
+                id: "rec-2", title: "11월 가격 정책 회의", source: .recorded, status: .paused, startedAt: recordingStart,
+                createdAt: recordingStart, updatedAt: recordingStart))] {
+                let pane = PickyHubMeetingDetailView(
+                    summary: summary, detail: PickyMeetingDetail(summary: summary), tab: .constant(.notes), transcriptFocus: .constant(nil),
+                    isCompact: false, busy: [], now: recordingStart.addingTimeInterval(23 * 60 + 41), actions: recordingActions)
+                    .frame(width: paneWidth, height: 420, alignment: .topLeading)
+                    .clipShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous))
+                    .pickyHubCard(fill: PickyHubTheme.Colors.canvas)
+                try write(pane, name: name, size: CGSize(width: paneWidth, height: 420), dark: false, to: output)
+            }
+
             let store = PickyMeetingStore(environment: .inert)
             store.apply(PickyMeetingsSnapshot(revision: 1, meetings: [], settings: PickyMeetingSettings(transcriber: PickyMeetingTranscriber.apple, briefingLeadMinutes: 10)))
             let card = PickyHubMeetingAutomationSettingsCard(store: store).frame(width: 620)

@@ -408,6 +408,7 @@ private struct PickyHubMeetingsContent: View {
             connectGoogle: { navigator.select(.integrations) },
             startRecording: { run(busyKey: PickyHubMeetingsBusy.start) { _ = try await store.startRecording(meetingID: id) } },
             openBriefing: { if let itemID = summary.briefingItemId { navigator.showInbox(itemID: itemID) } },
+            openMeetingCard: dependencies.onOpenMeetingCard.map { open in { open(id) } },
             setAutoRecord: { on in run { _ = try await store.setAutoRecord(id, on: on) } },
             saveContext: { text in
                 let before = store.selectedDetail?.id == id ? store.selectedDetail?.context : nil

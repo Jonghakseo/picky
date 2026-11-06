@@ -20,14 +20,6 @@ struct PickyMeetingLiveSnapshot: Equatable {
 enum PickyMeetingPresentationBuilder {
     // MARK: - Which meeting the dock shows
 
-    /// "processing", "failed", and "ready" are dismissed separately: closing the progress row must not hide the finished notes, and
-    /// closing a failure must not hide the notes a retry makes.
-    enum DismissalKind: String {
-        case processing
-        case failed
-        case ready
-    }
-
     struct DockChoice: Equatable {
         enum Kind: Equatable {
             /// The meeting itself: recording, being turned into notes, or ready.
@@ -72,17 +64,21 @@ enum PickyMeetingPresentationBuilder {
     ///   - observed: meetings seen recording or on the way to their first notes since the app started (`observedMeetings`); a `ready`
     ///     or `failed` meeting shows only if it is one of them, so old meetings do not come back on every launch and rewritten notes
     ///     do not come back at all.
-    ///   - dismissed: rows the user closed, as `id:kind`.
+    ///   - openedFailures: failed meetings whose row the user opened (it opens the Hub's page, where the failure is explained); the
+    ///     row has no dismiss button, so opening it is how it retires. Notes a later retry makes are not affected.
     ///   - handoverDeclined: planned meetings the user chose to skip.
     ///   - upcomingDismissed: planned meetings whose upcoming row the user closed.
     ///   - upcomingLead: how long before its start a planned meeting shows (the settings' briefing lead time).
+    ///   - openCardMeetingID: the meeting whose card is open. Its finished notes stay in the dock until the card closes, even
+    ///     though opening the card read them; any other ready meeting leaves the dock once its notes are read.
     static func dockChoice(
         meetings: [PickyMeetingSummary],
         observed: Set<String>,
-        dismissed: Set<String>,
+        openedFailures: Set<String>,
         handoverDeclined: Set<String>,
         upcomingDismissed: Set<String> = [],
         upcomingLead: TimeInterval = TimeInterval(PickyMeetingSettings.defaultBriefingLeadMinutes * 60),
+        openCardMeetingID: String? = nil,
         now: Date
     ) -> DockChoice? {
         if let recording = meetings.first(where: { $0.status == .recording || $0.status == .paused }) {
@@ -97,30 +93,18 @@ enum PickyMeetingPresentationBuilder {
             return DockChoice(meeting: upcoming, kind: .upcoming)
         }
         let processing = meetings
-            .filter { [.transcribing, .waitingApp, .summarizing].contains($0.status) && $0.hasNotes != true && !dismissed.contains(dismissalKey($0.id, .processing)) }
+            .filter { [.transcribing, .waitingApp, .summarizing].contains($0.status) && $0.hasNotes != true }
             .max { $0.updatedAt < $1.updatedAt }
         if let processing { return DockChoice(meeting: processing, kind: .meeting) }
         // A failure asks for a retry, so it comes before notes that are only waiting to be read.
         let failed = meetings
-            .filter { $0.status == .failed && observed.contains($0.id) && !dismissed.contains(dismissalKey($0.id, .failed)) }
+            .filter { $0.status == .failed && observed.contains($0.id) && !openedFailures.contains($0.id) }
             .max { $0.updatedAt < $1.updatedAt }
         if let failed { return DockChoice(meeting: failed, kind: .meeting) }
         let ready = meetings
-            .filter { $0.status == .ready && observed.contains($0.id) && !dismissed.contains(dismissalKey($0.id, .ready)) }
+            .filter { $0.status == .ready && observed.contains($0.id) && ($0.hasUnreadNotes || $0.id == openCardMeetingID) }
             .max { $0.updatedAt < $1.updatedAt }
         return ready.map { DockChoice(meeting: $0, kind: .meeting) }
-    }
-
-    static func dismissalKey(_ meetingID: String, _ kind: DismissalKind) -> String { "\(meetingID):\(kind.rawValue)" }
-
-    /// The kind of row `status` is dismissed as; nil when it cannot be dismissed (recording).
-    static func dismissalKind(of status: PickyMeetingStatus) -> DismissalKind? {
-        switch status {
-        case .transcribing, .waitingApp, .summarizing: .processing
-        case .failed: .failed
-        case .ready: .ready
-        default: nil
-        }
     }
 
     /// The planned meeting that starts within `lead` (or started less than ten minutes ago), soonest first. A meeting that is
@@ -144,17 +128,18 @@ enum PickyMeetingPresentationBuilder {
     static func dockRow(
         meetings: [PickyMeetingSummary],
         observed: Set<String>,
-        dismissed: Set<String>,
+        openedFailures: Set<String>,
         handoverDeclined: Set<String>,
         upcomingDismissed: Set<String> = [],
         upcomingLead: TimeInterval = TimeInterval(PickyMeetingSettings.defaultBriefingLeadMinutes * 60),
+        openCardMeetingID: String? = nil,
         detectedCall: PickyDetectedCall?,
         dismissedCalls: Set<String>,
         now: Date
     ) -> DockRow? {
         let choice = dockChoice(
-            meetings: meetings, observed: observed, dismissed: dismissed, handoverDeclined: handoverDeclined,
-            upcomingDismissed: upcomingDismissed, upcomingLead: upcomingLead, now: now
+            meetings: meetings, observed: observed, openedFailures: openedFailures, handoverDeclined: handoverDeclined,
+            upcomingDismissed: upcomingDismissed, upcomingLead: upcomingLead, openCardMeetingID: openCardMeetingID, now: now
         )
         if let choice, isLiveOrUpcoming(choice) { return .meeting(choice) }
         if let detectedCall, !dismissedCalls.contains(detectedCall.id) { return .detectedCall(detectedCall) }

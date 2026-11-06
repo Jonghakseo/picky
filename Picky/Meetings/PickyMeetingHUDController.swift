@@ -77,12 +77,14 @@ final class PickyMeetingHUDController {
 
     /// Meetings seen recording or processing since the app started; only these show "정리됨" in the dock.
     private var observed: Set<String> = []
-    private var dismissed: Set<String> = []
+    /// Failed meetings whose dock row the user opened: the row has no dismiss button, so opening it retires it.
+    private var openedFailures: Set<String> = []
     private var handoverDeclined: Set<String> = []
     /// Planned meetings whose "곧 시작" row the user closed, and calls the user said no to ("괜찮아요"), by call id.
     private var upcomingDismissed: Set<String> = []
     private var dismissedCalls: Set<String> = []
     private var openCardMeetingID: String?
+    private var isRefreshing = false
     private var detailRequests: [String: Date] = [:]
     private var lastDockKey: DockKey?
     private var lastNewMenuState: PickyNewMenuMeetingEntry.State?
@@ -154,6 +156,8 @@ final class PickyMeetingHUDController {
 
     /// Re-derives everything the HUD shows. Cheap and idempotent: each target only changes when its value does.
     func refresh() {
+        isRefreshing = true
+        defer { isRefreshing = false }
         let now = environment.now()
         let meetings = store.meetings
         observed = PickyMeetingPresentationBuilder.observedMeetings(observed, after: meetings)
@@ -161,9 +165,10 @@ final class PickyMeetingHUDController {
         // Listening for calls waits for the Host's settings: before them nothing says whether the user turned it off.
         callDetector?.setEnabled(store.settings?.detectCalls == true)
         announceFinishedNotes(meetings)
+        // The card first: closing it changes what the dock keeps (finished notes stay while their card is open).
+        refreshCard(meetings: meetings, now: now)
         refreshDock(meetings: meetings, now: now)
         refreshNewMenu(recording: recording)
-        refreshCard(meetings: meetings, now: now)
     }
 
     /// The recording time of a meeting this app is recording: the capture's clock, which the dock and the card show. Nil when this
@@ -196,8 +201,8 @@ final class PickyMeetingHUDController {
     private func refreshDock(meetings: [PickyMeetingSummary], now: Date) {
         let lead = TimeInterval((store.settings?.briefingLeadMinutes ?? PickyMeetingSettings.defaultBriefingLeadMinutes) * 60)
         guard let row = PickyMeetingPresentationBuilder.dockRow(
-            meetings: meetings, observed: observed, dismissed: dismissed, handoverDeclined: handoverDeclined,
-            upcomingDismissed: upcomingDismissed, upcomingLead: lead,
+            meetings: meetings, observed: observed, openedFailures: openedFailures, handoverDeclined: handoverDeclined,
+            upcomingDismissed: upcomingDismissed, upcomingLead: lead, openCardMeetingID: openCardMeetingID,
             detectedCall: callDetector?.call, dismissedCalls: dismissedCalls, now: now
         ) else {
             clearDock()
@@ -239,11 +244,12 @@ final class PickyMeetingHUDController {
         let handoverNextID: String? = if case .handover(let next) = choice.kind { next.id } else { nil }
         return PickyHUDDockMeetingPresentation(
             meetingID: id, title: choice.meeting.title, phase: phase,
-            // A failed meeting has no card (nothing to read yet): its row opens the Hub's page, where the failure is explained.
+            // A failed meeting has no card (nothing to read yet): its row opens the Hub's page, where the failure is explained, and
+            // is done with: it has no dismiss button.
             // The row that asks about switching is the recording's own, so it opens the recording's card, where the same question
             // stands at the top; a planned meeting's card is the one before its recording.
             onOpen: { [weak self] in
-                if status == .failed { self?.environment.openMeetingPage(id) } else { self?.toggleCard(id) }
+                if status == .failed { self?.openFailure(id) } else { self?.toggleCard(id) }
             },
             onStop: { [weak self] in self?.stop(id) },
             onDecline: { [weak self] in self?.declinePlanned(id) },
@@ -266,13 +272,19 @@ final class PickyMeetingHUDController {
         )
     }
 
+    private func openFailure(_ id: String) {
+        openedFailures.insert(id)
+        environment.openMeetingPage(id)
+        refresh()
+    }
+
     private func dismissUpcoming(_ id: String) {
         upcomingDismissed.insert(id)
         lastDockKey = nil
         refresh()
     }
 
-    /// "괜찮아요": this call is not asked about again; a later call of the same app is a new one.
+    /// "기록 안 함" on a call: it is not asked about again; a later call of the same app is a new one.
     private func dismissCall(_ call: PickyDetectedCall) {
         dismissedCalls.insert(call.id)
         lastDockKey = nil
@@ -326,6 +338,8 @@ final class PickyMeetingHUDController {
         lastCard = nil
         cardPanel.model.presentation = nil
         cardPanel.dismiss()
+        // The dock row of notes that were kept for the open card retires now; a refresh in progress gets to the dock itself.
+        if !isRefreshing { refresh() }
     }
 
     /// Called when the dock moved, resized, or hid, so the card follows.

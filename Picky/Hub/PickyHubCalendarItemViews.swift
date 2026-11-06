@@ -9,6 +9,8 @@ struct PickyCalendarItemActions {
     var openInboxItem: (String) -> Void = { _ in }
     /// Links a recorded meeting to the Google event it belongs to, after the user picked that event.
     var linkMeeting: (PickyMeetingSummary, PickyCalendarEvent) -> Void = { _, _ in }
+    /// The meeting being recorded now. The Host records one at a time, so a popover that starts another recording says what happens to it.
+    var recording: PickyMeetingSummary?
     /// Item ids with a request in flight.
     var busy: Set<String> = []
     /// The last failure of a request, by item id.
@@ -181,6 +183,7 @@ struct PickyHubCalendarItemDetail: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+            recordingCallout
             Text(verbatim: whenText)
                 .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                 .foregroundColor(PickyHubTheme.Colors.textTertiary)
@@ -220,7 +223,12 @@ struct PickyHubCalendarItemDetail: View {
 
     /// A recording and an event at the same time are shown twice until they are linked. Picky only offers the link.
     @ViewBuilder private var linkSuggestions: some View {
-        let pairs: [(meeting: PickyMeetingSummary, event: PickyCalendarEvent, other: PickyCalendarItem)] = linkCandidates.prefix(2).compactMap { other in
+        // The recording in progress that overlaps an event has its own place at the top of the popover (`recordingCallout`).
+        let listed = linkCandidates.filter { candidate in
+            guard case .linkToRecording(let recording) = recordChoice else { return true }
+            return candidate.meeting?.id != recording.id
+        }
+        let pairs: [(meeting: PickyMeetingSummary, event: PickyCalendarEvent, other: PickyCalendarItem)] = listed.prefix(2).compactMap { other in
             switch (item.kind, other.kind) {
             case (.meeting(let meeting), .event(let event)): (meeting, event, other)
             case (.event(let event), .meeting(let meeting)): (meeting, event, other)
@@ -269,14 +277,15 @@ struct PickyHubCalendarItemDetail: View {
             }
         }
         buttons {
-            if canRecordNow { recordButton }
+            if recordChoice.startsRecording { recordButton }
             if let briefing = meeting.briefingItemId {
-                PickyHubButton(title: "hub.calendar.item.openBriefing", role: canRecordNow ? .secondary : .primary, systemImage: "envelope") {
+                PickyHubButton(title: "hub.calendar.item.openBriefing", role: recordChoice.startsRecording ? .secondary : .primary, systemImage: "envelope") {
                     actions.openInboxItem(briefing)
                 }
                 .fixedSize()
             }
         }
+        switchNote
         openMeetingLink(meeting)
     }
 
@@ -297,7 +306,19 @@ struct PickyHubCalendarItemDetail: View {
     }
 
     @ViewBuilder private func plainEvent(_ event: PickyCalendarEvent) -> some View {
-        if canRecordNow || canPlan {
+        if case .linkToRecording(let recording) = recordChoice {
+            // Another meeting is recording at this event's time: "start recording" could only fail or cut it short.
+            buttons {
+                PickyHubButton(title: "hub.calendar.link.toRecording", systemImage: "link", isBusy: actions.busy.contains("meeting:\(recording.id)")) {
+                    actions.linkMeeting(recording, event)
+                }
+                .fixedSize()
+            }
+            Text("hub.calendar.link.hint")
+                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+        } else if recordChoice.startsRecording || canPlan {
             // The hint explains planning; an event already under way can only be recorded.
             if canPlan {
                 Text("hub.calendar.event.hint")
@@ -306,17 +327,51 @@ struct PickyHubCalendarItemDetail: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             buttons {
-                if canRecordNow { recordButton }
+                if recordChoice.startsRecording { recordButton }
                 if canPlan {
-                    PickyHubButton(title: "hub.calendar.event.plan", role: canRecordNow ? .secondary : .primary, systemImage: "waveform",
+                    PickyHubButton(title: "hub.calendar.event.plan", role: recordChoice.startsRecording ? .secondary : .primary, systemImage: "waveform",
                                    isBusy: actions.busy.contains(item.id)) { actions.planMeeting(event) }
                         .fixedSize()
                 }
             }
+            switchNote
         }
     }
 
     // MARK: Parts
+
+    /// The top of the popover when the meeting being recorded overlaps this event: which recording it is.
+    @ViewBuilder private var recordingCallout: some View {
+        if case .linkToRecording(let recording) = recordChoice {
+            HStack(alignment: .top, spacing: DS.Spacing.space2) {
+                Image(systemName: "mic.fill").frame(width: 14).foregroundColor(DS.Colors.destructiveText).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("hub.calendar.link.recordingNow")
+                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                    Text(verbatim: recording.title.isEmpty ? L10n.t("hub.calendar.event.untitled") : recording.title)
+                        .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .semibold)
+                        .foregroundColor(PickyHubTheme.Colors.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(DS.Spacing.space2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: DS.CornerRadius.compact).fill(PickyHubTheme.Colors.surface))
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    /// Under "start recording" while another meeting is recording: that one ends and its notes start.
+    @ViewBuilder private var switchNote: some View {
+        if case .recordAndSwitch(let recording) = recordChoice {
+            Text(verbatim: L10n.t("hub.calendar.event.switchRecording.detail", recording.title.isEmpty ? L10n.t("hub.calendar.event.untitled") : recording.title))
+                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
 
     private var recordButton: some View {
         PickyHubButton(title: "hub.meetings.startRecording", systemImage: "mic", isBusy: actions.busy.contains(item.id)) {
@@ -362,6 +417,10 @@ struct PickyHubCalendarItemDetail: View {
         guard !item.allDay else { return false }
         let end = item.end ?? item.start.addingTimeInterval(60 * 60)
         return now >= item.start.addingTimeInterval(-10 * 60) && now < end
+    }
+
+    private var recordChoice: PickyCalendarRecordChoice {
+        PickyCalendarRecordChoice.choose(for: item, recording: actions.recording, candidates: linkCandidates, canRecordNow: canRecordNow)
     }
 
     private var canPlan: Bool { !item.allDay && item.start > now }

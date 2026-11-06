@@ -102,16 +102,23 @@ struct PickyMeetingHUDRenderGalleryTests {
             isPaused: paused, health: health, strayCandidates: strayCandidates))
     }
 
-    private func card(_ phase: PickyMeetingCardPhase) -> PickyMeetingCardView {
+    private func card(_ phase: PickyMeetingCardPhase, handover: PickyMeetingCardHandover? = nil) -> PickyMeetingCardView {
         var callbacks = PickyMeetingCardCallbacks()
         callbacks.onSubmitMemo = { _ in }
         callbacks.onAsk = { _ in }
         return PickyMeetingCardView(
             presentation: PickyMeetingCardPresentation(
                 meetingID: "m1", title: Self.title, startedAt: Self.start, endedAt: Self.start.addingTimeInterval(42 * 60),
-                attendees: ["마야", "하르샤"], elapsed: 23 * 60 + 41, phase: phase),
+                attendees: ["마야", "하르샤"], elapsed: 23 * 60 + 41, phase: phase, handover: handover),
             callbacks: callbacks)
     }
+
+    /// The card of a planned meeting or a call, which has its own title and no recording times.
+    private func preStartCard(_ presentation: PickyMeetingCardPresentation) -> PickyMeetingCardView {
+        PickyMeetingCardView(presentation: presentation)
+    }
+
+    private static let briefingPreview = "지난 회의(10월 22일)에서 정한 것:\n- 연간 요금제 할인은 15%\n- 재무팀 확인이 남은 할 일 1개\n오늘 정할 것: 할인율, 출시 시점."
 
     private static let actions: [PickyMeetingActionRow] = [
         PickyMeetingActionRow(number: 1, title: "마야 님에게 가격표 메일 보내기", kind: .draft, state: .open, evidenceMs: 252_000, quote: "가격표는 제가 오늘 오후까지 메일로 보내드릴게요"),
@@ -228,6 +235,25 @@ struct PickyMeetingHUDRenderGalleryTests {
             AnyView(rail(side: .bottom, preset: .large, phase: .recording(elapsed: 1421, lastWords: "가격표에는 20% 기준으로"), hover: false))
         })
         scenes.append(Scene(id: "card-live") { AnyView(card(live())) })
+        scenes.append(Scene(id: "card-live-handover") {
+            AnyView(card(live(), handover: PickyMeetingCardHandover(nextMeetingID: "m2", nextTitle: "디자인 리뷰")))
+        })
+        scenes.append(Scene(id: "card-upcoming") {
+            let start = Self.start.addingTimeInterval(3_600)
+            return AnyView(preStartCard(PickyMeetingCardPresentation(
+                meetingID: "m2", title: "디자인 리뷰", startedAt: nil, endedAt: nil, attendees: ["마야", "하르샤"], elapsed: 0,
+                phase: .upcoming(PickyMeetingCardUpcoming(
+                    startsAt: start, minutes: 10, briefing: .init(preview: Self.briefingPreview), canRecordNow: true, autoRecord: false)))))
+        })
+        scenes.append(Scene(id: "card-upcoming-early") {
+            let start = Self.start.addingTimeInterval(3_600)
+            return AnyView(preStartCard(PickyMeetingCardPresentation(
+                meetingID: "m2", title: "디자인 리뷰", startedAt: nil, endedAt: nil, attendees: ["마야", "하르샤"], elapsed: 0,
+                phase: .upcoming(PickyMeetingCardUpcoming(startsAt: start, minutes: 30, briefing: nil, canRecordNow: false, autoRecord: true)))))
+        })
+        scenes.append(Scene(id: "card-call") {
+            AnyView(preStartCard(PickyMeetingPresentationBuilder.callCard(for: PickyDetectedCall(id: "zoom", appName: "Zoom", bundleID: "us.zoom.xos"))))
+        })
         scenes.append(Scene(id: "card-live-stray") { AnyView(card(live(strayCandidates: ["견적서 다시 보내기", "다음 주 화요일까지 일정 공유"]))) })
         scenes.append(Scene(id: "card-live-warning") { AnyView(card(live(health: .stalled, paused: false))) })
         scenes.append(Scene(id: "card-live-unavailable") { AnyView(card(.liveUnavailable(isPaused: false, health: .listening))) })

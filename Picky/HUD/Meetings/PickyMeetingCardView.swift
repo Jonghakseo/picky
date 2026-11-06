@@ -46,7 +46,7 @@ struct PickyMeetingCardView: View {
         switch presentation.phase {
         case .live, .liveUnavailable: callbacks.onSubmitMemo
         case .done: callbacks.onAsk
-        case .summarizing, .groqBudgetWait: nil
+        case .summarizing, .groqBudgetWait, .upcoming, .detectedCall: nil
         }
     }
 
@@ -72,6 +72,14 @@ struct PickyMeetingCardView: View {
 
     @ViewBuilder private var headerGlyph: some View {
         switch presentation.phase {
+        case .upcoming:
+            Image(systemName: "calendar")
+                .font(.system(size: 15, weight: .semibold)) // design-token-exception: status glyph sized to the two-line title block.
+                .foregroundStyle(DS.Colors.accent)
+        case .detectedCall:
+            Image(systemName: "phone.fill")
+                .font(.system(size: 15, weight: .semibold)) // design-token-exception: status glyph sized to the two-line title block.
+                .foregroundStyle(DS.Colors.accent)
         case .live(let live):
             Image(systemName: live.isPaused ? "pause.fill" : "mic.fill")
                 .font(.system(size: 15, weight: .semibold)) // design-token-exception: status glyph sized to the two-line title block.
@@ -98,7 +106,7 @@ struct PickyMeetingCardView: View {
                 .pickyFont(size: 13, weight: .semibold)
                 .monospacedDigit()
                 .foregroundStyle(DS.Colors.destructiveText)
-        case .summarizing, .groqBudgetWait:
+        case .summarizing, .groqBudgetWait, .upcoming, .detectedCall:
             EmptyView()
         case .done:
             Button(action: callbacks.onOpenMeetingPage) {
@@ -116,6 +124,8 @@ struct PickyMeetingCardView: View {
 
     @ViewBuilder private var bodyContent: some View {
         switch presentation.phase {
+        case .upcoming(let upcoming): upcomingBody(upcoming)
+        case .detectedCall: callBody
         case .live(let live): liveBody(live)
         case .liveUnavailable(let isPaused, let health): unavailableBody(isPaused: isPaused, health: health)
         case .summarizing(let progress):
@@ -134,8 +144,109 @@ struct PickyMeetingCardView: View {
         }
     }
 
+    // MARK: Before the recording
+
+    private func upcomingBody(_ upcoming: PickyMeetingCardUpcoming) -> some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.space2) {
+            if let briefing = upcoming.briefing {
+                Text(verbatim: L10n.t("meeting.card.upcoming.briefing"))
+                    .pickyFont(size: 11, weight: .semibold)
+                    .foregroundStyle(DS.Colors.textTertiary)
+                    .padding(.top, 2) // design-token-exception: caption sits 2pt under the stack's 8pt spacing
+                if let preview = briefing.preview {
+                    PickyMainAgentMarkdownText(markdown: preview, density: .compact)
+                }
+                Button(action: callbacks.onOpenBriefing) {
+                    HStack(spacing: 4) {
+                        Text(verbatim: L10n.t("meeting.card.upcoming.openBriefing"))
+                        Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .semibold)) // design-token-exception: glyph beside 11pt link text.
+                    }
+                    .pickyFont(size: 11, weight: .semibold)
+                    .foregroundStyle(DS.Colors.accentText)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .hoverAffordance()
+            }
+            HStack(spacing: DS.Spacing.space2) {
+                switch PickyMeetingCardPolicy.recordControl(upcoming) {
+                case .start:
+                    Spacer()
+                    declineButton
+                    PickyMeetingCardButton(title: L10n.t("meeting.card.start"), symbol: "mic.fill", role: .primary, action: callbacks.onStartRecording)
+                case .autoRecordSwitch:
+                    // Earlier than the record window, "기록 시작" would attach what is recorded now to a meeting that has not begun.
+                    Toggle(isOn: Binding(get: { upcoming.autoRecord }, set: callbacks.onSetAutoRecord)) {
+                        Text(verbatim: L10n.t("hub.meetings.autoRecord"))
+                            .pickyFont(size: 12)
+                            .foregroundStyle(DS.Colors.textPrimary)
+                    }
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    Spacer()
+                    declineButton
+                }
+            }
+            .padding(.top, DS.Spacing.space1)
+        }
+        .padding(DS.Spacing.space3 + 2)
+    }
+
+    private var callBody: some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.space2) {
+            Text(verbatim: L10n.t("meeting.card.call.question"))
+                .pickyFont(size: 12.5)
+                .foregroundStyle(DS.Colors.textBody)
+            HStack(spacing: DS.Spacing.space2) {
+                Spacer()
+                declineButton
+                PickyMeetingCardButton(title: L10n.t("meeting.card.start"), symbol: "mic.fill", role: .primary, action: callbacks.onStartRecording)
+            }
+            .padding(.top, DS.Spacing.space1)
+        }
+        .padding(DS.Spacing.space3 + 2)
+    }
+
+    private var declineButton: some View {
+        PickyMeetingCardButton(title: L10n.t("meeting.card.decline"), symbol: nil, role: .secondary, action: callbacks.onDeclineRecording)
+    }
+
+    /// The Host's question at the top of a live card: the next meeting's time came. It is a question, not a warning, so it wears
+    /// the accent's quiet fill.
+    @ViewBuilder private var handoverBanner: some View {
+        if let handover = presentation.handover {
+            VStack(alignment: .leading, spacing: DS.Spacing.space2) {
+                VStack(alignment: .leading, spacing: 2) { // design-token-exception: title and detail sit 2pt apart
+                    Text(verbatim: L10n.t("meeting.card.handover.title", handover.nextTitle as NSString))
+                        .pickyFont(size: 12.5, weight: .semibold)
+                        .foregroundStyle(DS.Colors.textPrimary)
+                    Text(verbatim: L10n.t("meeting.card.handover.detail"))
+                        .pickyFont(size: 11.5)
+                        .foregroundStyle(DS.Colors.textSecondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: DS.Spacing.space2) {
+                    Spacer()
+                    PickyMeetingCardButton(title: L10n.t("meeting.card.handover.continue"), symbol: nil, role: .secondary) {
+                        callbacks.onKeepRecording(handover.nextMeetingID)
+                    }
+                    PickyMeetingCardButton(title: L10n.t("meeting.card.handover.switch"), symbol: nil, role: .primary) {
+                        callbacks.onSwitchRecording(handover.nextMeetingID)
+                    }
+                }
+            }
+            .padding(DS.Spacing.space2 + 2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous).fill(DS.Colors.accentSubtle))
+            .accessibilityElement(children: .contain)
+        }
+    }
+
+    // MARK: Live
+
     private func liveBody(_ live: PickyMeetingCardLive) -> some View {
         VStack(alignment: .leading, spacing: DS.Spacing.space2) {
+            handoverBanner
             healthBanner(live.health)
             Text(verbatim: L10n.t("meeting.card.live.caption"))
                 .pickyFont(size: 11, weight: .semibold)
@@ -150,6 +261,7 @@ struct PickyMeetingCardView: View {
 
     private func unavailableBody(isPaused: Bool, health: PickyMeetingCardHealth) -> some View {
         VStack(alignment: .leading, spacing: DS.Spacing.space2) {
+            handoverBanner
             healthBanner(health)
             Text(verbatim: L10n.t("meeting.card.unavailable.note"))
                 .pickyFont(size: 11.5)

@@ -49,6 +49,12 @@ final class PickyMeetingHUDController {
         var openMeetingPage: (String) -> Void
         /// Opens the mailbox with this item selected: the upcoming row's "브리핑".
         var openInboxItem: (String) -> Void = { _ in }
+        /// The body of a mailbox item the app has loaded, for the briefing's preview on a planned meeting's card.
+        var briefingBody: (String) -> String? = { _ in nil }
+        /// Loads the item's body without selecting it or marking it opened (previewing it does not read it).
+        var loadBriefing: (String) -> Void = { _ in }
+        /// Fires when the mailbox's loaded bodies change.
+        var briefingChanges: AnyPublisher<Void, Never> = Empty<Void, Never>(completeImmediately: false).eraseToAnyPublisher()
         /// A command the user gave failed; say so outside the card.
         var reportProblem: (String) -> Void
         /// True while some display shows its dock: visible and not minimized.
@@ -125,6 +131,8 @@ final class PickyMeetingHUDController {
             live.$elapsed.map { _ in }.eraseToAnyPublisher(),
             // The settings say whether to listen for calls and how early the upcoming row shows.
             store.$settings.map { _ in }.eraseToAnyPublisher(),
+            // A planned meeting's card shows its briefing once the mailbox has loaded the body.
+            environment.briefingChanges,
             // A planned meeting's time comes without any event, so the handover check also runs on a slow clock.
             Timer.publish(every: 20, on: .main, in: .common).autoconnect().map { _ in }.eraseToAnyPublisher(),
         ]
@@ -199,7 +207,7 @@ final class PickyMeetingHUDController {
                 meetingPresentation(choice, phase: phase)
             }
         case .detectedCall(let call):
-            presentDock(meetingID: "call:\(call.id)", title: call.appName, phase: PickyMeetingPresentationBuilder.dockPhase(for: call)) { [self] in
+            presentDock(meetingID: PickyMeetingPresentationBuilder.callCardID(call), title: call.appName, phase: PickyMeetingPresentationBuilder.dockPhase(for: call)) { [self] in
                 callPresentation(call)
             }
         }
@@ -222,12 +230,14 @@ final class PickyMeetingHUDController {
         let id = choice.meeting.id
         let status = choice.meeting.status
         let briefingItemID = choice.meeting.briefingItemId
+        let handoverRecordingID: String? = if case .handover(let recordingID) = choice.kind { recordingID } else { nil }
         return PickyHUDDockMeetingPresentation(
             meetingID: id, title: choice.meeting.title, phase: phase,
             // A failed meeting has no card (nothing to read yet): its row opens the Hub's page, where the failure is explained.
-            // So does a meeting that has not started: there is nothing to see on a card yet.
+            // The row that asks about switching belongs to the recording, so it opens the recording's card, where the same question
+            // stands at the top; a planned meeting's card is the one before its recording.
             onOpen: { [weak self] in
-                if status == .failed || status == .planned { self?.environment.openMeetingPage(id) } else { self?.toggleCard(id) }
+                if status == .failed { self?.environment.openMeetingPage(id) } else { self?.toggleCard(handoverRecordingID ?? id) }
             },
             onStop: { [weak self] in self?.stop(id) },
             onDismiss: { [weak self] in
@@ -246,7 +256,8 @@ final class PickyMeetingHUDController {
 
     private func callPresentation(_ call: PickyDetectedCall) -> PickyHUDDockMeetingPresentation {
         PickyHUDDockMeetingPresentation(
-            meetingID: "call:\(call.id)", title: call.appName, phase: PickyMeetingPresentationBuilder.dockPhase(for: call),
+            meetingID: PickyMeetingPresentationBuilder.callCardID(call), title: call.appName, phase: PickyMeetingPresentationBuilder.dockPhase(for: call),
+            onOpen: { [weak self] in self?.toggleCard(PickyMeetingPresentationBuilder.callCardID(call)) },
             onDismiss: { [weak self] in self?.dismissCall(call) },
             onStart: { [weak self] in self?.startRecording(call: call) }
         )
@@ -327,6 +338,11 @@ final class PickyMeetingHUDController {
 
     private func refreshCard(meetings: [PickyMeetingSummary], now: Date) {
         guard let id = openCardMeetingID else { return }
+        if let callID = PickyMeetingPresentationBuilder.callID(ofCardID: id) {
+            // The call's card goes when the call ends or the user said no to it.
+            guard let call = callDetector?.call, call.id == callID, !dismissedCalls.contains(callID) else { return closeCard() }
+            return show(PickyMeetingPresentationBuilder.callCard(for: call))
+        }
         guard let meeting = meetings.first(where: { $0.id == id }) else {
             closeCard()
             return
@@ -334,16 +350,30 @@ final class PickyMeetingHUDController {
         ensureDetail(of: meeting)
         // Finished notes on a card the user can see count as read, the way opening them in the Hub does.
         defer { if meeting.hasUnreadNotes, cardPanel.isVisible { store.markNotesRead(id) } }
+        // While this meeting records, a planned one whose time came is offered as the next recording (the dock's question).
+        let recording = meeting.status == .recording || meeting.status == .paused
+        let handoverNext = recording
+            ? PickyMeetingPresentationBuilder.handoverCandidate(meetings: meetings, excluding: handoverDeclined, now: now) : nil
+        var briefingBody: String?
+        if meeting.status == .planned, let briefingID = meeting.briefingItemId {
+            briefingBody = environment.briefingBody(briefingID)
+            // The store skips a body it holds or is already asking for.
+            if briefingBody == nil { environment.loadBriefing(briefingID) }
+        }
         let presentation = PickyMeetingPresentationBuilder.card(
             for: meeting, detail: store.details[id], live: liveSnapshot(for: id),
             groqFinishedMilliseconds: coordinator.groqFinishedMilliseconds[id],
-            pickleTitle: environment.pickleTitle, now: now
+            pickleTitle: environment.pickleTitle, handoverNext: handoverNext, briefingBody: briefingBody, now: now
         )
         guard let presentation else {
-            // Planned or failed meetings, or a finished one whose notes are still loading, have no card to show yet.
+            // Failed meetings, or a finished one whose notes are still loading, have no card to show yet.
             if meeting.status != .ready { closeCard() }
             return
         }
+        show(presentation)
+    }
+
+    private func show(_ presentation: PickyMeetingCardPresentation) {
         guard presentation != lastCard else { return }
         lastCard = presentation
         cardPanel.model.presentation = presentation
@@ -397,6 +427,18 @@ final class PickyMeetingHUDController {
             self?.run { _ = try await $0.setActionDone(id, number: number, done: done) }
         }
         callbacks.onOpenPickle = { [weak self] number in self?.openPickle(actionNumber: number) }
+        callbacks.onStartRecording = { [weak self] in self?.startFromCard() }
+        callbacks.onDeclineRecording = { [weak self] in self?.declineFromCard() }
+        callbacks.onSetAutoRecord = { [weak self] on in
+            guard let id = self?.openCardMeetingID else { return }
+            self?.run { _ = try await $0.setAutoRecord(id, on: on) }
+        }
+        callbacks.onOpenBriefing = { [weak self] in
+            guard let id = self?.openCardMeetingID, let briefingID = self?.store.meeting(id: id)?.briefingItemId else { return }
+            self?.environment.openInboxItem(briefingID)
+        }
+        callbacks.onKeepRecording = { [weak self] nextID in self?.declineHandover(nextID) }
+        callbacks.onSwitchRecording = { [weak self] nextID in self?.switchRecording(to: nextID) }
         return callbacks
     }
 
@@ -424,6 +466,34 @@ final class PickyMeetingHUDController {
             let meeting = try await store.startRecording(title: title)
             self?.openCard(meeting.id)
         }
+    }
+
+    /// "기록 시작" on the card before a recording: the planned meeting itself, or the call. The card then turns into the live card.
+    private func startFromCard() {
+        guard let id = openCardMeetingID else { return }
+        if let callID = PickyMeetingPresentationBuilder.callID(ofCardID: id) {
+            guard let call = callDetector?.call, call.id == callID else { return }
+            startRecording(call: call)
+        } else {
+            startPlanned(id)
+        }
+    }
+
+    /// "기록 안 함": closes the card and the dock row. A planned meeting that records by itself stops doing so, or the answer would be
+    /// overruled when it starts; a call is not asked about again.
+    private func declineFromCard() {
+        guard let id = openCardMeetingID else { return }
+        if let callID = PickyMeetingPresentationBuilder.callID(ofCardID: id) {
+            let call = callDetector?.call.flatMap { $0.id == callID ? $0 : nil }
+            closeCard()
+            if let call { dismissCall(call) }
+            return
+        }
+        if store.meeting(id: id)?.recordsAutomatically == true {
+            run { _ = try await $0.setAutoRecord(id, on: false) }
+        }
+        closeCard()
+        dismissUpcoming(id)
     }
 
     private func switchRecording(to plannedID: String) {

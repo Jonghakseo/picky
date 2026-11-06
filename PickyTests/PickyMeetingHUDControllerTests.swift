@@ -1,0 +1,170 @@
+//
+//  PickyMeetingHUDControllerTests.swift
+//  PickyTests
+//
+//  What the buttons on the meeting card send, as the user sees it: "기록 안 함" closes the card and the dock row and also turns a
+//  planned meeting's auto-record off, "기록 시작" starts that meeting, the next-meeting question goes away on "계속 기록" and ends the
+//  recording on "다음 회의 기록", and the dock's rows open the card that holds the same answers. The Host is played by the test: it
+//  reads the commands the store sent. The card's panel is real but never given a display, so nothing appears on screen.
+//
+
+import AppKit
+import Combine
+import Foundation
+import Testing
+@testable import Picky
+
+@MainActor
+struct PickyMeetingHUDControllerTests {
+    private let now = Date(timeIntervalSince1970: 10_000)
+
+    private final class Sent {
+        var commands: [PickyCommandEnvelope] = []
+    }
+
+    private final class IdleCapture: PickyMeetingCapturing {
+        let live = PickyMeetingLiveTranscript()
+        var onUnexpectedStop: ((PickyMeetingCaptureError) -> Void)?
+        let activeMeetingID: String? = nil
+        func start(meetingID: String, folder: URL) async throws {}
+        func pause() async throws {}
+        func resume() async throws {}
+        func stop() async throws -> PickyMeetingCaptureResult { throw PickyMeetingCaptureError.notRecording }
+    }
+
+    private struct NoTranscriber: PickyMeetingTranscribing {
+        func transcribe(_ job: PickyMeetingTranscriptionJob) async throws -> PickyMeetingTranscriptionOutput {
+            throw PickyMeetingTranscriptionError.failed("unused")
+        }
+    }
+
+    @MainActor
+    private struct Rig {
+        let controller: PickyMeetingHUDController
+        let store: PickyMeetingStore
+        let sent: Sent
+        let dockState: PickyHUDDockMeetingState
+        let cardPanel: PickyMeetingCardPanelController
+
+        var card: PickyMeetingCardPresentation? { cardPanel.model.presentation }
+        var callbacks: PickyMeetingCardCallbacks { cardPanel.model.callbacks }
+    }
+
+    private func makeRig(_ meetings: [PickyMeetingSummary]) -> Rig {
+        let sent = Sent()
+        let store = PickyMeetingStore(environment: .init(send: { sent.commands.append($0) }, log: { _ in }, commandTimeout: .milliseconds(50)))
+        let progress = PickyGroqProgressStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("PickyMeetingHUDControllerTests-\(UUID().uuidString)"))
+        let coordinator = PickyMeetingCoordinator(store: store, capture: IdleCapture(), transcriber: NoTranscriber(), groqProgress: progress)
+        let dockState = PickyHUDDockMeetingState()
+        let cardPanel = PickyMeetingCardPanelController(environment: .init(
+            openingDisplay: { nil },
+            anchor: { _ in .disconnected },
+            makeHostingView: { _ in NSView() },
+            dockVisibilityChanges: Empty<Void, Never>(completeImmediately: false).eraseToAnyPublisher()
+        ))
+        let handoffWindow = PickyMeetingHandoffWindowController(environment: .init(makeHostingView: { _ in NSView() }))
+        let now = now
+        let controller = PickyMeetingHUDController(
+            store: store, coordinator: coordinator, dockState: dockState, cardPanel: cardPanel, handoffWindow: handoffWindow,
+            environment: .init(pickleTitle: { _ in nil }, focusPickle: { _ in }, openMeetingPage: { _ in }, reportProblem: { _ in }, now: { now })
+        )
+        store.apply(PickyMeetingsSnapshot(revision: 1, meetings: meetings, settings: PickyMeetingSettings(transcriber: PickyMeetingTranscriber.apple)))
+        controller.refresh()
+        return Rig(controller: controller, store: store, sent: sent, dockState: dockState, cardPanel: cardPanel)
+    }
+
+    private func meeting(_ id: String, _ status: PickyMeetingStatus = .planned, startsIn: TimeInterval, autoRecord: Bool? = nil) -> PickyMeetingSummary {
+        PickyMeetingSummary(
+            id: id, title: "Meeting \(id)", source: status == .planned ? .planned : .recorded, status: status,
+            startedAt: status == .planned ? nil : now.addingTimeInterval(startsIn),
+            event: PickyMeetingCalendarEvent(title: "Meeting \(id)", start: now.addingTimeInterval(startsIn)),
+            autoRecord: autoRecord, createdAt: Date(timeIntervalSince1970: 0), updatedAt: Date(timeIntervalSince1970: 100)
+        )
+    }
+
+    /// The commands of one type the store handed to the connection, once the controller's command task has run.
+    private func commands(_ rig: Rig, _ type: PickyCommandType) async -> [PickyCommandEnvelope] {
+        for _ in 0..<200 {
+            await rig.store.settleForTesting()
+            if rig.sent.commands.contains(where: { $0.type == type }) { break }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        return rig.sent.commands.filter { $0.type == type }
+    }
+
+    // MARK: - Before the recording
+
+    @Test func sayingNoClosesTheCardAndTheDockRowAndTurnsAutoRecordOff() async throws {
+        let rig = makeRig([meeting("m", startsIn: 300, autoRecord: true)])
+        #expect(rig.dockState.presentation?.meetingID == "m")
+        rig.controller.openCard("m")
+        guard case .upcoming? = rig.card?.phase else { Issue.record("expected the card before the recording"); return }
+
+        rig.callbacks.onDeclineRecording()
+
+        let off = try #require(await commands(rig, .setMeetingAutoRecord).first)
+        #expect(off.meetingId == "m" && off.on == false)
+        #expect(rig.card == nil)
+        #expect(rig.dockState.presentation == nil)
+    }
+
+    @Test func sayingNoToAMeetingThatDoesNotRecordByItselfSendsNothing() async {
+        let rig = makeRig([meeting("m", startsIn: 300)])
+        rig.controller.openCard("m")
+        rig.callbacks.onDeclineRecording()
+        try? await Task.sleep(for: .milliseconds(50))
+        await rig.store.settleForTesting()
+        #expect(rig.sent.commands.isEmpty)
+        #expect(rig.card == nil && rig.dockState.presentation == nil)
+    }
+
+    @Test func startingFromTheCardRecordsThatPlannedMeeting() async throws {
+        let rig = makeRig([meeting("m", startsIn: 300)])
+        rig.controller.openCard("m")
+        rig.callbacks.onStartRecording()
+        let start = try #require(await commands(rig, .startMeetingRecording).first)
+        #expect(start.meetingId == "m" && start.switchRecording == nil)
+    }
+
+    @Test func theSwitchOnTheCardTurnsAutoRecordOnForThatMeeting() async throws {
+        let rig = makeRig([meeting("m", startsIn: 3_600)])
+        rig.controller.openCard("m")
+        rig.callbacks.onSetAutoRecord(true)
+        let on = try #require(await commands(rig, .setMeetingAutoRecord).first)
+        #expect(on.meetingId == "m" && on.on == true)
+    }
+
+    @Test func theDockRowOfAMeetingAboutToStartOpensItsCard() {
+        let rig = makeRig([meeting("m", startsIn: 300)])
+        #expect(rig.card == nil)
+        rig.dockState.presentation?.onOpen()
+        #expect(rig.card?.meetingID == "m")
+    }
+
+    // MARK: - While recording
+
+    @Test func theQuestionAboutTheNextMeetingGoesAwayOnKeepRecordingAndEndsTheRecordingOnSwitch() async throws {
+        let rig = makeRig([meeting("rec", .recording, startsIn: -600), meeting("next", startsIn: 30)])
+        rig.controller.openCard("rec")
+        #expect(rig.card?.handover == PickyMeetingCardHandover(nextMeetingID: "next", nextTitle: "Meeting next"))
+
+        rig.callbacks.onKeepRecording("next")
+        #expect(rig.card?.handover == nil)
+        try await Task.sleep(for: .milliseconds(50))
+        await rig.store.settleForTesting()
+        #expect(rig.sent.commands.isEmpty)
+
+        let again = makeRig([meeting("rec", .recording, startsIn: -600), meeting("next", startsIn: 30)])
+        again.controller.openCard("rec")
+        again.callbacks.onSwitchRecording("next")
+        let start = try #require(await commands(again, .startMeetingRecording).first)
+        #expect(start.meetingId == "next" && start.switchRecording == true)
+    }
+
+    @Test func theDockRowThatAsksAboutTheNextMeetingOpensTheRecordingsCard() {
+        let rig = makeRig([meeting("rec", .recording, startsIn: -600), meeting("next", startsIn: 30)])
+        rig.dockState.presentation?.onOpen()
+        #expect(rig.card?.meetingID == "rec")
+        #expect(rig.card?.handover?.nextMeetingID == "next")
+    }
+}

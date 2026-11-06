@@ -62,6 +62,9 @@ struct PickyMeetingHubPresentationTests {
         #expect(PickyHubMeetingsPresentation.plannedRecordControl(planned(start: at(1, 10)), now: now) == .autoRecordSwitch)
         // It has begun and is not over.
         #expect(PickyHubMeetingsPresentation.plannedRecordControl(planned(start: at(0, 13, 30)), now: now) == .startNow)
+        // It is over: a start button would attach what is recorded now to a finished meeting, and a switch could not fire any more.
+        #expect(PickyHubMeetingsPresentation.plannedRecordControl(planned(start: at(0, 11)), now: now) == .none)
+        #expect(PickyHubMeetingsPresentation.plannedRecordControl(planned(start: at(-1, 14)), now: now) == .none)
     }
 
     @Test func theListMarksOnlyAPlannedMeetingThatRecordsByItself() {

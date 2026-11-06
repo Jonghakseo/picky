@@ -304,15 +304,20 @@ enum PickyHubMeetingsPresentation {
 
     // MARK: - Recording a planned meeting
 
-    /// What a planned meeting's panel offers for recording: the start button inside the record window, the switch that records it
-    /// by itself before it. Never both.
+    /// What a planned meeting's panel offers for recording: the switch that records it by itself before the record window, the start
+    /// button inside it, and nothing once it is over (a start button then would attach whatever is recorded to a finished meeting).
     enum PlannedRecordControl: Equatable {
         case startNow
         case autoRecordSwitch
+        case none
     }
 
     static func plannedRecordControl(_ meeting: PickyMeetingSummary, now: Date) -> PlannedRecordControl {
-        PickyMeetingRecordWindow.contains(meeting, now: now) ? .startNow : .autoRecordSwitch
+        switch PickyMeetingRecordWindow.phase(meeting, now: now) {
+        case .notYet: .autoRecordSwitch
+        case .open: .startNow
+        case .over: .none
+        }
     }
 
     /// The mic on a list row says one thing: this planned meeting records by itself. A meeting that does not has no mic.

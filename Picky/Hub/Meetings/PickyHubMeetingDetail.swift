@@ -852,6 +852,11 @@ struct PickyHubMeetingPlannedPanel: View {
     let onStart: () -> Void
 
     var body: some View {
+        // A meeting that is over with no briefing has nothing left to offer, so the panel is not drawn at all.
+        if control != .none || briefing.labelKey != nil { panel }
+    }
+
+    private var panel: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let key = briefing.labelKey {
                 HStack(spacing: 8) {
@@ -863,7 +868,7 @@ struct PickyHubMeetingPlannedPanel: View {
                 .pickyFont(size: PickyHubTheme.Typography.bodySmall)
                 .foregroundColor(PickyHubTheme.Colors.textSecondary)
                 .padding(.vertical, 10)
-                Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1)
+                if control != .none { Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(height: 1) }
             }
             switch control {
             case .startNow:
@@ -887,6 +892,8 @@ struct PickyHubMeetingPlannedPanel: View {
                 .pickyFont(size: PickyHubTheme.Typography.bodySmall)
                 .foregroundColor(PickyHubTheme.Colors.textSecondary)
                 .padding(.vertical, 8)
+            case .none:
+                EmptyView()
             }
         }
         .padding(.horizontal, 12)

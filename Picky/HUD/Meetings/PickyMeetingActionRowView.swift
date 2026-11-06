@@ -33,8 +33,6 @@ struct PickyMeetingActionRowStyle {
     var chipHeight: CGFloat
     var chipInset: CGFloat
     var chipCornerRadius: CGFloat
-    /// The arrow of a link and the circle of "다시 맡기기" go after the words (true) or before them (false).
-    var chipSymbolTrailing: Bool
     var feedback: ButtonFeedback
     var isTitleSelectable: Bool
     var textPrimary: Color
@@ -52,7 +50,7 @@ struct PickyMeetingActionRowStyle {
         glyphSize: 13, ringSize: 12,
         columnSpacing: DS.Spacing.space2 + 2, verticalPadding: DS.Spacing.space2 - 1,
         chipHeight: 22, chipInset: DS.Spacing.space2, chipCornerRadius: DS.CornerRadius.control,
-        chipSymbolTrailing: false, feedback: .hudHover, isTitleSelectable: false,
+        feedback: .hudHover, isTitleSelectable: false,
         textPrimary: DS.Colors.textPrimary, textSecondary: DS.Colors.textSecondary, textTertiary: DS.Colors.textTertiary,
         openCircle: DS.Colors.textTertiary, evidenceTime: DS.Colors.accentText,
         accent: DS.Colors.accentText, success: DS.Colors.successText, warning: DS.Colors.warningText,
@@ -172,12 +170,11 @@ struct PickyMeetingActionRowView: View {
         }
     }
 
+    /// The glyph comes first on both surfaces, like the tags beside it, so the card and the Hub draw the same chip.
     private func chip(_ title: String, symbol: String, color: Color) -> some View {
-        let glyph = Image(systemName: symbol).font(.system(size: 9, weight: .semibold)) // design-token-exception: glyph beside caption-size chip text.
-        return HStack(spacing: 4) {
-            if !style.chipSymbolTrailing { glyph }
+        HStack(spacing: 4) {
+            Image(systemName: symbol).font(.system(size: 9, weight: .semibold)) // design-token-exception: glyph beside caption-size chip text.
             Text(verbatim: title).lineLimit(1)
-            if style.chipSymbolTrailing { glyph }
         }
         .pickyFont(size: style.captionSize, weight: .semibold)
         .foregroundStyle(color)

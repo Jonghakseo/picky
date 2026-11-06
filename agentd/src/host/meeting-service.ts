@@ -123,6 +123,11 @@ export interface MeetingServiceOptions {
   summarizer: MeetingSummarizer;
   mailbox: MeetingMailbox;
   pickles: MeetingPickles;
+  /**
+   * Whether a folder exists. A hand-off refuses a folder that does not: a Pickle's child makes the folder its creation names, which
+   * for a hand-off would be an empty one where the user's project used to be. The action goes back to `open` with the reason.
+   */
+  folderExists?: (cwd: string) => boolean;
   /** Step 2 links to the primary: the calendar sync, the briefing writer, and the live candidate finder. Without one, that part does nothing. */
   calendar?: MeetingCalendar;
   briefer?: MeetingBriefer;
@@ -1278,6 +1283,8 @@ export class MeetingService {
       const numbers = group.map((action) => action.number);
       let outcome: { numbers: number[]; sessionId?: string; error?: string };
       try {
+        // The sentence the app recognizes (`PickyMeetingFailureCopy`): it shows the folder by name and offers another one.
+        if (this.options.folderExists?.(cwd) === false) throw new Error(`Working folder does not exist: ${cwd}`);
         const created = await this.options.pickles.create({
           title: handoffTitle(claim.title, group),
           instructions: handoffInstructions({ id: claim.meetingId, title: claim.title, ...(claim.notes ? { summary: claim.notes.summary, decisions: claim.notes.decisions } : {}) }, group),

@@ -449,6 +449,7 @@ struct CompanionPanelSettingsView: View {
 
             if let meetings {
                 PickyHubMeetingTranscriberSettingsCard(store: meetings)
+                    .id(PickyHubSettingsLeaf.meetingTranscriber.scrollTargetID)
                 PickyHubMeetingAutomationSettingsCard(store: meetings)
             }
 

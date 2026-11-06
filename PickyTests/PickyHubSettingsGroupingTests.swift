@@ -99,6 +99,23 @@ struct PickyHubSettingsGroupingTests {
         )
     }
 
+    @Test func theMeetingsSettingsButtonReachesTheMeetingTranscriberCardInTheVoiceGroup() throws {
+        let navigator = PickyHubNavigator()
+        let leaf = PickyHubSettingsLeaf.meetingTranscriber
+        navigator.showSettings(group: leaf.group, leaf: leaf)
+
+        #expect(navigator.selectedPage == .settings)
+        let request = try #require(navigator.consumePendingSettingsNavigation())
+        // The meeting cards sit with the voice controls, so the leaf's group is the one that hosts the voice route.
+        #expect(request.group == PickyHubSettingsGroup.hosting(.voice))
+        var renderedState = PickyHubSettingsNavigationState()
+        #expect(renderedState.apply(request) == leaf.scrollTargetID)
+        // Its anchor is its own: no other leaf and no group scrolls to the same place.
+        let others: [PickyHubSettingsLeaf] = [.cursorBubbles, .notifications, .builtinTools, .mainAgentName]
+        #expect(!others.map(\.scrollTargetID).contains(leaf.scrollTargetID))
+        #expect(!PickyHubSettingsGroup.allCases.map(\.id).contains(leaf.scrollTargetID))
+    }
+
     @Test func ungrantedBrowserPermissionDispatchesToTheScreenContentOwner() throws {
         let action = PickyHubPermissionAction.resolve(target: .browserContent, isGranted: false)
         #expect(action == .requestScreenContent)

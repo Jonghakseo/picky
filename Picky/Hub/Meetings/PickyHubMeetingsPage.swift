@@ -116,14 +116,17 @@ private struct PickyHubMeetingsContent: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
-            PickyHubButton(
-                title: "hub.meetings.import",
-                role: .secondary,
-                systemImage: "square.and.arrow.down",
-                isBusy: busy.contains(Self.importKey),
-                action: presentImportPanel
-            )
-            .fixedSize()
+            HStack(spacing: PickyHubTheme.Spacing.related) {
+                PickyHubMeetingSettingsButton { navigator.showSettings(group: PickyHubSettingsLeaf.meetingTranscriber.group, leaf: .meetingTranscriber) }
+                PickyHubButton(
+                    title: "hub.meetings.import",
+                    role: .secondary,
+                    systemImage: "square.and.arrow.down",
+                    isBusy: busy.contains(Self.importKey),
+                    action: presentImportPanel
+                )
+                .fixedSize()
+            }
         }
     }
 
@@ -546,5 +549,38 @@ private struct PickyHubMeetingsContent: View {
             defer { if let busyKey { busy.remove(busyKey) } }
             do { try await work() } catch { notice = .error(PickyHubMeetingsPresentation.errorMessage(error)) }
         }
+    }
+}
+
+/// "회의 설정" in the page header: quiet, because the settings are not the page's job. It opens Settings at the meeting transcriber card.
+private struct PickyHubMeetingSettingsButton: View {
+    let action: () -> Void
+    @State private var isHovering = false
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: "gearshape")
+                    .pickyFont(size: 11, weight: .medium)
+                    .accessibilityHidden(true)
+                Text(l10n: "hub.meetings.settings")
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundColor(isHovering ? PickyHubTheme.Colors.textPrimary : PickyHubTheme.Colors.textSecondary)
+            .padding(.horizontal, PickyHubTheme.Control.horizontalInset)
+            .frame(minHeight: PickyHubTheme.Control.minimumHeight)
+            .background(
+                RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)
+                    .fill(isHovering ? PickyHubTheme.Colors.navHighlight : Color.clear)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous))
+        }
+        .buttonStyle(PickyHubPressStyle())
+        .focused($isFocused)
+        .pickyHubFocusRing(isFocused: isFocused, cornerRadius: PickyHubTheme.Radius.control)
+        .onHover { isHovering = $0 }
+        .fixedSize()
     }
 }

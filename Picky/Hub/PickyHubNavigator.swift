@@ -56,12 +56,16 @@ enum PickyHubSettingsLeaf: Equatable {
     /// The main-agent name editor at the top of the main-agent settings.
     /// Reached from the Hub conversation header, not from a `picky://` path.
     case mainAgentName
+    /// The "회의 받아쓰기" card of the voice settings, which the meetings page's settings button opens. Reached from the Hub, not from a
+    /// `picky://` path.
+    case meetingTranscriber
 
     var group: PickyHubSettingsGroup {
         switch self {
         case .cursorBubbles: .overlay
         case .notifications: .privacy
         case .mainAgentName: .agents
+        case .meetingTranscriber: .voice
         case .builtinTools: .advanced
         }
     }
@@ -72,13 +76,14 @@ enum PickyHubSettingsLeaf: Equatable {
         case .notifications: "hub.settings.leaf.notifications"
         case .builtinTools: "hub.settings.leaf.builtinTools"
         case .mainAgentName: "hub.settings.leaf.mainAgentName"
+        case .meetingTranscriber: "hub.settings.leaf.meetingTranscriber"
         }
     }
 
     var disclosure: PickyHubSettingsDisclosureTarget? {
         switch self {
         case .builtinTools: .builtinTools
-        case .cursorBubbles, .notifications, .mainAgentName: nil
+        case .cursorBubbles, .notifications, .mainAgentName, .meetingTranscriber: nil
         }
     }
 }

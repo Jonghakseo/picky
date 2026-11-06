@@ -63449,6 +63449,40 @@
           }
         }
       }
+    },
+    "hub.mcp.review.retryHint": {
+      "comment": "Line under the MCP review's error after the one automatic fix did not connect either, followed by the open-as-JSON link.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can enter the token again or fix it by hand."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "토큰을 다시 넣거나 직접 고칠 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.mcp.review.openManual": {
+      "comment": "Link in the MCP review that opens the proposal as JSON in the manual form (an addition) or the JSON editor (an update), with the typed secrets filled in.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open as JSON"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "직접 입력으로 열기"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

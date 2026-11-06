@@ -158,6 +158,25 @@ struct PickyMcpServerProposalPresentation: Equatable {
             : []
     }
 
+    /// The proposal's entry as JSON text for the paste form or the JSON editor, with the secrets the user typed filled in.
+    /// An addition's secret nobody typed shows the agent's template (or nothing) instead of the mask, which would be saved as a literal.
+    /// An update keeps the mask, which agentd reads as "keep the stored value".
+    static func manualJSON(for proposal: PickyMcpServerProposal, typedSecrets: [String: String]) -> String {
+        var config = object(proposal.configJson)
+        for secret in proposal.secrets {
+            let parts = secret.path.split(separator: ".", maxSplits: 1).map(String.init)
+            guard parts.count == 2, var section = config[parts[0]] as? [String: Any] else { continue }
+            let typed = (typedSecrets[secret.path] ?? "").trimmingCharacters(in: .whitespaces)
+            if !typed.isEmpty {
+                section[parts[1]] = secret.template.map { $0.replacingOccurrences(of: "{secret}", with: typed) } ?? typed
+            } else if proposal.kind == .add {
+                section[parts[1]] = secret.template ?? ""
+            }
+            config[parts[0]] = section
+        }
+        return PickyMcpServerEditorDraft.text(config)
+    }
+
     // MARK: Plain change lines
 
     private static func changeLines(from before: [String: Any], to after: [String: Any], secretPaths: Set<String>) -> [String] {

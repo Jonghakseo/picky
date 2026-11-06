@@ -225,6 +225,24 @@ struct PickyHubMcpServersTests {
         #expect(failure == .needsSignIn(name: "linear", message: "Browser sign-in did not finish"))
     }
 
+    @Test func openingAProposalByHandKeepsTheTypedSecretsAndNeverSavesTheMask() throws {
+        func secrets(_ object: [String: Any], _ section: String) -> [String: String]? { object[section] as? [String: String] }
+        func object(_ json: String) throws -> [String: Any] { try #require(try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]) }
+        let config = #"{"url":"https://mcp.example.com/mcp","headers":{"Authorization":"••••••••","X-Team":"••••••••"}}"#
+        var add = Self.proposal(name: "example", secrets: ["headers.Authorization", "headers.X-Team"], createdAt: Date(), config: config)
+        add = try Self.withTemplates(add, ["headers.Authorization": "Bearer {secret}"])
+
+        let typed = try object(PickyMcpServerProposalPresentation.manualJSON(for: add, typedSecrets: ["headers.Authorization": " abc123 "]))
+
+        // The typed token goes into the agent's template; the one nobody typed is blank, not the mask.
+        #expect(secrets(typed, "headers") == ["Authorization": "Bearer abc123", "X-Team": ""])
+
+        // An update keeps the mask, which agentd reads as "keep the stored value".
+        let update = Self.proposal(name: "example", secrets: ["headers.X-Team"], createdAt: Date(), config: config, previous: config)
+        let kept = try object(PickyMcpServerProposalPresentation.manualJSON(for: update, typedSecrets: [:]))
+        #expect(secrets(kept, "headers")?["X-Team"] == pickyMcpSecretMask)
+    }
+
     // MARK: - Plain-language errors
 
     @Test func connectionErrorNamesTheMissingCommand() {
@@ -402,6 +420,22 @@ struct PickyHubMcpServersTests {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return try! decoder.decode(PickyMcpServerProposal.self, from: JSONSerialization.data(withJSONObject: object))
+    }
+
+    /// The same proposal with a template on some secrets, as the agent's tool may send.
+    private static func withTemplates(_ proposal: PickyMcpServerProposal, _ templates: [String: String]) throws -> PickyMcpServerProposal {
+        let object: [String: Any] = [
+            "id": proposal.id, "name": proposal.name, "kind": proposal.kind.rawValue, "configJson": proposal.configJson,
+            "secrets": proposal.secrets.map { secret -> [String: Any] in
+                var entry: [String: Any] = ["path": secret.path]
+                if let template = templates[secret.path] { entry["template"] = template }
+                return entry
+            },
+            "summary": proposal.summary, "createdAt": "2026-11-06T00:00:00Z",
+        ]
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(PickyMcpServerProposal.self, from: JSONSerialization.data(withJSONObject: object))
     }
 
     /// A server as agentd lists it, with only the fields a test cares about changed.

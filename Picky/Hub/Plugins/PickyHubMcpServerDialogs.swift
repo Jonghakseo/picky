@@ -24,6 +24,8 @@ struct PickyHubMcpAddServerDialog: View {
     @State private var request = ""
     @State private var error: String?
     @State private var isSending = false
+    /// A proposal that would not connect, handed to the paste form to fix by hand.
+    @State private var manualSeed: PickyHubMcpManualSeed?
 
     init(model: PickyHubMcpServersViewModel, onClose: @escaping () -> Void) {
         self.model = model
@@ -40,6 +42,11 @@ struct PickyHubMcpAddServerDialog: View {
                     phase: flow,
                     request: request,
                     onAskAgain: { self.flow = nil },
+                    onOpenManually: { proposal, json in
+                        manualSeed = PickyHubMcpManualSeed(name: proposal.name, json: json)
+                        tab = .manual
+                        self.flow = nil
+                    },
                     onClose: onClose
                 )
             } else {
@@ -48,7 +55,7 @@ struct PickyHubMcpAddServerDialog: View {
                 }
                 switch tab {
                 case .ask: ask
-                case .manual: PickyHubMcpManualAddForm(model: model, onClose: onClose)
+                case .manual: PickyHubMcpManualAddForm(model: model, seed: manualSeed, onClose: onClose)
                 }
             }
         }
@@ -101,15 +108,28 @@ struct PickyHubMcpAddServerDialog: View {
 }
 
 /// The JSON paste form the add dialog had before the agent tab.
+/// The name and JSON a paste form opens with, when a proposal is handed over to be fixed by hand.
+struct PickyHubMcpManualSeed: Equatable {
+    let name: String
+    let json: String
+}
+
 private struct PickyHubMcpManualAddForm: View {
     @ObservedObject var model: PickyHubMcpServersViewModel
     let onClose: () -> Void
-    @State private var name = ""
-    @State private var json = ""
+    @State private var name: String
+    @State private var json: String
     @State private var scope: PickyMcpScope = .all
     @State private var error: String?
     @State private var isAdding = false
     @FocusState private var isNameFocused: Bool
+
+    init(model: PickyHubMcpServersViewModel, seed: PickyHubMcpManualSeed? = nil, onClose: @escaping () -> Void) {
+        self.model = model
+        self.onClose = onClose
+        _name = State(initialValue: seed?.name ?? "")
+        _json = State(initialValue: seed?.json ?? "")
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
@@ -182,12 +202,16 @@ struct PickyHubMcpProposalFlow: View {
     var request: String = ""
     /// Back to the request field; nil where there is none (the list's review button).
     var onAskAgain: (() -> Void)?
+    /// Opens the proposal as JSON to fix by hand, with the secrets typed so far filled in; nil where there is no such place.
+    var onOpenManually: ((PickyMcpServerProposal, String) -> Void)?
     let onClose: () -> Void
     @State private var secrets: [String: String] = [:]
     @State private var scope: PickyMcpScope?
     @State private var showsJSON = false
     @State private var confirmsDiscard = false
     @State private var error: PickyMcpErrorPresentation?
+    /// The automatic fix was used up (or there is no agent to ask), so the error is the user's to settle.
+    @State private var offersManualFix = false
     /// The dialog asks the agent to fix a failed connection once; after that the user decides.
     @State private var askedForFix = false
 
@@ -264,7 +288,7 @@ struct PickyHubMcpProposalFlow: View {
         return VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
             if fixedError != nil {
                 PickyHubInlineStatus(tone: .warning, message: L10n.t("hub.mcp.flow.fixed"))
-            } else if let failure = proposal.error {
+            } else if error == nil, let failure = proposal.error {
                 PickyHubInlineStatus(tone: .error, message: L10n.t("hub.mcp.flow.failedBefore", PickyMcpErrorPresentation.connection(failure).summary))
             }
             VStack(alignment: .leading, spacing: 2) {
@@ -333,7 +357,20 @@ struct PickyHubMcpProposalFlow: View {
             }
             PickyHubMcpScopeRow(scope: Binding(get: { effectiveScope }, set: { scope = $0 }))
             if let error {
-                PickyHubMcpErrorLine(error: error, showsIcon: true)
+                VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+                    PickyHubMcpErrorLine(error: error, showsIcon: true)
+                    if offersManualFix, let onOpenManually {
+                        HStack(spacing: PickyHubTheme.Spacing.related) {
+                            Text("hub.mcp.review.retryHint")
+                                .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
+                                .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                            PickyHubTextLink(title: "hub.mcp.review.openManual") {
+                                onOpenManually(proposal, PickyMcpServerProposalPresentation.manualJSON(for: proposal, typedSecrets: secrets))
+                            }
+                            Spacer(minLength: 0)
+                        }
+                    }
+                }
             }
             reviewFooter(proposal, effectiveScope: effectiveScope, needsSecret: needsSecret)
         }
@@ -373,6 +410,7 @@ struct PickyHubMcpProposalFlow: View {
 
     private func apply(_ proposal: PickyMcpServerProposal, scope: PickyMcpScope) {
         error = nil
+        offersManualFix = false
         phase = .applying(proposalID: proposal.id, name: proposal.name)
         let typed = secrets.filter { !$0.value.trimmingCharacters(in: .whitespaces).isEmpty }
         Task {
@@ -391,6 +429,7 @@ struct PickyHubMcpProposalFlow: View {
     private func recover(_ proposal: PickyMcpServerProposal, message: String) async {
         guard !askedForFix, model.canAskAgent else {
             error = .connection(message)
+            offersManualFix = true
             phase = .review(proposalID: proposal.id, fixedError: nil)
             return
         }
@@ -492,16 +531,39 @@ struct PickyHubMcpProposalDialog: View {
     @ObservedObject var model: PickyHubMcpServersViewModel
     let proposal: PickyMcpServerProposal
     let onClose: () -> Void
+    /// Set once the user chose to fix a proposal by hand.
+    @State private var manual: (server: PickyMcpServer?, seed: PickyHubMcpManualSeed)?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
-            PickyHubModalHeader(
-                title: proposal.kind == .add ? L10n.t("hub.mcp.add.title") : L10n.t("hub.mcp.edit.title", proposal.name),
-                onClose: onClose
-            )
-            PickyHubMcpProposalFlow(model: model, phase: .review(proposalID: proposal.id, fixedError: nil), onClose: onClose)
+        if let manual {
+            if let server = manual.server {
+                PickyHubMcpEditServerDialog(model: model, server: server, onClose: onClose, initialJSON: manual.seed.json)
+            } else {
+                VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+                    PickyHubModalHeader(title: L10n.t("hub.mcp.add.title"), onClose: onClose)
+                    PickyHubMcpManualAddForm(model: model, seed: manual.seed, onClose: onClose)
+                }
+                .padding(PickyHubTheme.Spacing.cardInset)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+                PickyHubModalHeader(
+                    title: proposal.kind == .add ? L10n.t("hub.mcp.add.title") : L10n.t("hub.mcp.edit.title", proposal.name),
+                    onClose: onClose
+                )
+                PickyHubMcpProposalFlow(
+                    model: model,
+                    phase: .review(proposalID: proposal.id, fixedError: nil),
+                    onOpenManually: { proposal, json in
+                        // An update is fixed in the entry's own edit dialog, an addition in the paste form.
+                        let server = proposal.kind == .update ? model.servers.first { $0.name == proposal.name } : nil
+                        manual = (server, PickyHubMcpManualSeed(name: proposal.name, json: json))
+                    },
+                    onClose: onClose
+                )
+            }
+            .padding(PickyHubTheme.Spacing.cardInset)
         }
-        .padding(PickyHubTheme.Spacing.cardInset)
     }
 }
 
@@ -521,15 +583,16 @@ struct PickyHubMcpEditServerDialog: View {
     @State private var isSaving = false
     @State private var isSending = false
 
-    init(model: PickyHubMcpServersViewModel, server: PickyMcpServer, onClose: @escaping () -> Void) {
+    /// `initialJSON` opens the JSON editor with that text, for a proposal the user chose to fix by hand.
+    init(model: PickyHubMcpServersViewModel, server: PickyMcpServer, onClose: @escaping () -> Void, initialJSON: String? = nil) {
         self.model = model
         self.server = server
         self.onClose = onClose
-        let config = server.configJson ?? "{}"
+        let config = initialJSON ?? server.configJson ?? "{}"
         let draft = PickyMcpServerEditorDraft(configJson: config)
         _draft = State(initialValue: draft)
         _json = State(initialValue: config)
-        _showsJSON = State(initialValue: draft == nil)
+        _showsJSON = State(initialValue: draft == nil || initialJSON != nil)
         _scope = State(initialValue: server.pickyScope)
     }
 
@@ -537,7 +600,18 @@ struct PickyHubMcpEditServerDialog: View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
             PickyHubModalHeader(meta: meta, title: L10n.t("hub.mcp.edit.title", server.name), onClose: onClose)
             if let flow {
-                PickyHubMcpProposalFlow(model: model, phase: flow, request: request, onAskAgain: { self.flow = nil }, onClose: onClose)
+                PickyHubMcpProposalFlow(
+                    model: model,
+                    phase: flow,
+                    request: request,
+                    onAskAgain: { self.flow = nil },
+                    onOpenManually: { _, text in
+                        json = text
+                        showsJSON = true
+                        self.flow = nil
+                    },
+                    onClose: onClose
+                )
             } else {
                 if model.canAskAgent { askBar }
                 if draft == nil {

@@ -969,13 +969,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "While recording, looks for promises in the conversation about every 2 minutes, using the meeting notes model."
+            "value": "While recording, Picky shows promises from the conversation as action candidates."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "기록하는 동안 약 2분마다 대화에서 약속을 찾아요. 회의 정리에 쓰는 모델을 써요."
+            "value": "기록하는 동안 대화에서 약속을 찾아 할 일 후보로 보여 줘요."
           }
         }
       }
@@ -1054,13 +1054,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Also how early the dock shows the upcoming meeting."
+            "value": "This is also when the upcoming meeting shows in the dock."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "독에 다가오는 회의가 보이는 시점이기도 해요."
+            "value": "도크에 다가오는 회의가 보이는 시점이기도 해요."
           }
         }
       }
@@ -3650,13 +3650,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The live view while recording is always Apple. Groq uses the dictation Groq key."
+            "value": "The live view while recording is always Apple. To transcribe with Groq, add a Groq key under speech recognition above."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "녹음 중 실시간 화면은 늘 Apple이 맡아요. Groq는 받아쓰기의 Groq 키를 써요."
+            "value": "기록하는 동안의 실시간 화면은 늘 Apple이 맡아요. Groq로 받아쓰려면 위 음성 인식에 Groq 키를 넣어 주세요."
           }
         }
       }
@@ -63083,6 +63083,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "일정은 가져온 뒤 정보 탭에서 연결할 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.settings": {
+      "comment": "Meetings page header: quiet button that opens Settings at the meeting transcriber card.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meeting Settings"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의 설정"
           }
         }
       }

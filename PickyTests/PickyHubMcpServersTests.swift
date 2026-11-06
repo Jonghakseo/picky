@@ -188,6 +188,29 @@ struct PickyHubMcpServersTests {
         #expect(presentation.changes.first { $0.field == "url" }?.before == nil)
     }
 
+    @Test func waitingRowTurnsLateAfterThreeMinutes() {
+        let sent = Date(timeIntervalSince1970: 1_000)
+
+        #expect(PickyHubMcpServersViewModel.WaitingStatus(since: sent, now: sent.addingTimeInterval(5)) == .drafting)
+        #expect(PickyHubMcpServersViewModel.WaitingStatus(since: sent, now: sent.addingTimeInterval(179)) == .drafting)
+        #expect(PickyHubMcpServersViewModel.WaitingStatus(since: sent, now: sent.addingTimeInterval(180)) == .late)
+    }
+
+    @Test func stoppingTheWaitHidesTheRowButALaterProposalStillArrives() async throws {
+        let client = McpServerFakeClient(servers: [])
+        let model = PickyHubMcpServersViewModel(client: client) { _ in }
+        await model.refresh()
+        #expect(await model.ask(.add("Sentry 연결해 줘")) == nil)
+        #expect(model.waitingSince != nil)
+
+        model.stopWaiting()
+        #expect(model.waitingSince == nil)
+
+        client.announceProposals([Self.proposal(name: "sentry", secrets: [], createdAt: Date())])
+        try await waitUntil { model.proposals.map(\.name) == ["sentry"] }
+        #expect(model.waitingSince == nil)
+    }
+
     // MARK: - Server rows
 
     @Test func rowSummarizesHowTheServerRuns() {

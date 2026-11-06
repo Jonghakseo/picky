@@ -52,7 +52,11 @@ struct PickyHubIntegrationsPage: View {
                     ? L10n.t("hub.plugins.count", Int64(visibleServerCount))
                     : nil)
                     .padding(.top, PickyHubTheme.Layout.sectionSpacing)
-                PickyHubMcpServersSection(model: mcpServers, isHidden: PickyHubConnectorsViewModel.isConnectorServer)
+                PickyHubMcpServersSection(
+                    model: mcpServers,
+                    isHidden: PickyHubConnectorsViewModel.isConnectorServer,
+                    onOpenConversation: { dependencies.navigator.select(.conversation) }
+                )
             }
         }
     }

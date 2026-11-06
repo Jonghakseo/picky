@@ -14,6 +14,8 @@ struct PickyHubMcpServersSection: View {
     @ObservedObject var model: PickyHubMcpServersViewModel
     /// Servers another part of the page already manages, such as the Notion card's server.
     var isHidden: (PickyMcpServer) -> Bool = { _ in false }
+    /// Opens the Hub conversation, where a request to the main agent went.
+    var onOpenConversation: () -> Void = {}
     @EnvironmentObject private var modalHost: PickyHubModalHost
 
     var body: some View {
@@ -28,6 +30,11 @@ struct PickyHubMcpServersSection: View {
                 PickyHubInlineStatus(tone: .error, message: L10n.t("hub.mcp.loadError", loadError), actionTitle: "hub.plugins.feedback.retry") {
                     Task { await model.refresh() }
                 }
+            }
+
+            // Where the proposal card will appear.
+            if let since = model.waitingSince {
+                PickyHubMcpWaitingRow(since: since, onOpenConversation: onOpenConversation, onStop: model.stopWaiting)
             }
 
             if model.isLoading, !model.hasLoaded {
@@ -72,10 +79,6 @@ struct PickyHubMcpServersSection: View {
                         onRemove: { presentRemovalConfirmation(for: server) }
                     )
                 }
-            }
-
-            if model.waitingSince != nil {
-                PickyHubLoadingRow(message: "hub.mcp.flow.waiting.list")
             }
 
             if let feedback = model.feedback {
@@ -281,6 +284,42 @@ private struct PickyHubMcpServerRow: View {
                 Divider()
                 Button(role: .destructive, action: onRemove) { Text("hub.mcp.menu.remove") }
             }
+        }
+    }
+}
+
+/// Shown at the top of the list from the moment a request goes to the main agent until its proposal arrives.
+private struct PickyHubMcpWaitingRow: View {
+    let since: Date
+    let onOpenConversation: () -> Void
+    let onStop: () -> Void
+
+    var body: some View {
+        // Re-evaluated every few seconds so the row turns to the late wording without any event.
+        TimelineView(.periodic(from: since, by: 10)) { context in
+            let isLate = PickyHubMcpServersViewModel.WaitingStatus(since: since, now: context.date) == .late
+            HStack(spacing: PickyHubTheme.Spacing.related) {
+                if isLate {
+                    Image(systemName: "info.circle")
+                        .pickyFont(size: 13, weight: .regular)
+                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                        .accessibilityHidden(true)
+                } else {
+                    ProgressView().controlSize(.small)
+                }
+                Text(LocalizedStringKey(isLate ? "hub.mcp.waiting.late" : "hub.mcp.flow.waiting.list"))
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
+                    .foregroundColor(isLate ? PickyHubTheme.Colors.textSecondary : PickyHubTheme.Colors.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .pickyHubSelectableText()
+                Spacer(minLength: PickyHubTheme.Spacing.related)
+                PickyHubTextLink(title: "hub.mcp.waiting.openChat", action: onOpenConversation)
+                PickyHubTextLink(title: "hub.mcp.waiting.stop", color: PickyHubTheme.Colors.textSecondary, action: onStop)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, PickyHubTheme.Spacing.rowVertical)
+            .padding(.horizontal, PickyHubTheme.Spacing.rowHorizontal)
+            .pickyHubCard()
         }
     }
 }

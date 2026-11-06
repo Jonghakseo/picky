@@ -24,8 +24,6 @@ struct PickyHubConnectorsSection: View {
     var onOpenPickle: (String) -> Void = { _ in }
     /// Puts an example request in the main agent's conversation field. Nothing is sent.
     var onUseExample: (String) -> Void = { _ in }
-    /// Opens the add-server dialog of the MCP servers below.
-    var onAddMcpServer: () -> Void = {}
     @EnvironmentObject private var modalHost: PickyHubModalHost
     @Environment(\.pickyHubContentWidth) private var contentWidth
     @Environment(\.pickyAppFontScale) private var fontScale
@@ -67,7 +65,7 @@ struct PickyHubConnectorsSection: View {
                 )
             }
 
-            PickyHubUnlistedServiceCard(onAdd: onAddMcpServer)
+            PickyHubUnlistedServiceCard()
                 .padding(.top, PickyHubTheme.Spacing.related)
         }
         .task {
@@ -450,10 +448,8 @@ private struct PickyHubConnectorExamplePreview: View {
     }
 }
 
-/// The way in for a service the list does not include: any MCP server can be added by hand.
+/// Says where to add a service the list does not include. The one add button is in the MCP servers section below.
 struct PickyHubUnlistedServiceCard: View {
-    let onAdd: () -> Void
-
     var body: some View {
         HStack(alignment: .center, spacing: PickyHubTheme.Spacing.field) {
             Image(systemName: "puzzlepiece.extension")
@@ -473,8 +469,7 @@ struct PickyHubUnlistedServiceCard: View {
                     .foregroundColor(PickyHubTheme.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: PickyHubTheme.Spacing.related)
-            PickyHubButton(title: "hub.connectors.more.add", role: .secondary, systemImage: "plus", action: onAdd)
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, PickyHubTheme.Spacing.cardInset)
         .padding(.vertical, PickyHubTheme.Spacing.field)

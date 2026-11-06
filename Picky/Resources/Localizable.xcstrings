@@ -23620,13 +23620,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remove %@ from Picky?"
+            "value": "Remove the %@ plugin from Picky?"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@을(를) Picky에서 삭제할까요?"
+            "value": "%@ 플러그인을 Picky에서 삭제할까요?"
           }
         }
       }
@@ -25216,13 +25216,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remove %@ from Picky?"
+            "value": "Remove the %@ plugin from Picky?"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@을(를) Picky에서 삭제할까요?"
+            "value": "%@ 플러그인을 Picky에서 삭제할까요?"
           }
         }
       }
@@ -32116,13 +32116,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This removes %@ from mcp.json. Pi can't use this server anymore either."
+            "value": "This removes the %@ server. Pi can't use it anymore either."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "mcp.json에서 %@을(를) 삭제해요. Pi에서도 더 이상 이 서버를 쓸 수 없어요."
+            "value": "%@ 서버를 삭제해요. Pi에서도 더 이상 쓸 수 없어요."
           }
         }
       }
@@ -33284,13 +33284,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Edit JSON"
+            "value": "Show JSON"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "원본 JSON"
+            "value": "JSON으로 보기"
           }
         }
       }
@@ -54931,29 +54931,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Services like Linear and Sentry that offer an MCP server can be added yourself."
+            "value": "Services like Linear and Sentry that offer an MCP server can be added under MCP servers below."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Linear, Sentry처럼 MCP 서버를 제공하는 서비스는 직접 추가할 수 있어요."
-          }
-        }
-      }
-    },
-    "hub.connectors.more.add": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add MCP server"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MCP 서버 추가"
+            "value": "Linear, Sentry처럼 MCP 서버를 제공하는 서비스는 아래 MCP 서버에서 추가할 수 있어요."
           }
         }
       }

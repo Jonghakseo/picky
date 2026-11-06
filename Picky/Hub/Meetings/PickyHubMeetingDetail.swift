@@ -3,7 +3,8 @@
 //  Picky
 //
 //  The right side of the meetings page: the selected meeting's title and facts, and three tabs. 정리 holds the notes and the
-//  action list, 받아쓰기 the transcript (`PickyHubMeetingTranscript.swift`), 정보 the facts and the deletions. What the buttons do
+//  action list, 받아쓰기 the transcript (`PickyHubMeetingTranscript.swift`), 정보 the facts and the deletions. A "…" menu on the tab
+//  row writes the notes again or transcribes again. What the buttons do
 //  is the page's business; this view only draws and reports. Layout and tokens follow the approved mockup
 //  (build/render-gallery/meeting-final-src/MeetingFinalMockup.swift, scenes 09 to 12).
 //
@@ -59,8 +60,6 @@ struct PickyHubMeetingDetailView: View {
         var saveMemo: (String, String?) async -> Bool = { _, _ in false }
         /// Writes the notes again from the transcript the meeting shows, with the context and the memo as they are now.
         var summarizeAgain: () -> Void = {}
-        /// Transcribes the recording again with the transcriber in the settings.
-        var transcribeAgain: () -> Void = {}
         /// Copies `picky://meeting/<id>`, with `?t=mm:ss` when a transcript line asked for its own moment.
         var copyLink: (Int?) -> Void = { _ in }
         /// Says who a voice of a transcript run is: (run, voice, name, is the user); the Host writes the notes again with it a minute later.
@@ -112,7 +111,7 @@ struct PickyHubMeetingDetailView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
             title
-            facts
+            meta
             HStack(spacing: 4) {
                 ForEach(PickyHubMeetingDetailTab.allCases, id: \.self) { candidate in
                     PickyHubMeetingTabButton(titleKey: candidate.titleKey, isSelected: tab == candidate) { tab = candidate }
@@ -126,7 +125,23 @@ struct PickyHubMeetingDetailView: View {
                         didCopyLink = false
                     }
                 }
+                moreMenu
             }
+        }
+    }
+
+    /// 다시 정리 and 다시 받아쓰기, which used to sit as buttons under the notes and the transcript. Left out when neither applies.
+    @ViewBuilder private var moreMenu: some View {
+        let canSummarize = PickyHubMeetingsPresentation.canSummarizeAgain(summary)
+        let canTranscribe = PickyHubMeetingsPresentation.canTranscribeAgain(summary, detail: detail)
+        if canSummarize || canTranscribe {
+            PickyHubMeetingMoreMenu(
+                canSummarizeAgain: canSummarize,
+                canTranscribeAgain: canTranscribe,
+                isBusy: busy.contains(PickyHubMeetingsBusy.retry) || busy.contains(PickyHubMeetingsBusy.retranscribe),
+                onSummarizeAgain: actions.summarizeAgain,
+                onTranscribeAgain: actions.retranscribe
+            )
         }
     }
 
@@ -207,34 +222,17 @@ struct PickyHubMeetingDetailView: View {
         }
     }
 
-    @ViewBuilder private var facts: some View {
-        let items = factItems
-        if isCompact {
-            VStack(alignment: .leading, spacing: 4) { ForEach(items) { PickyHubMeetingFact(symbol: $0.symbol, text: $0.text) } }
-        } else {
-            // One line when the facts fit, stacked when a long attendee list or transcriber name would cut them off.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { ForEach(items) { PickyHubMeetingFact(symbol: $0.symbol, text: $0.text).fixedSize() } }
-                VStack(alignment: .leading, spacing: 4) { ForEach(items) { PickyHubMeetingFact(symbol: $0.symbol, text: $0.text) } }
-            }
+    /// When the meeting was and who was there, on one line that wraps at the narrowest window.
+    private var meta: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: "calendar")
+                .pickyFont(size: 11, weight: .medium)
+                .accessibilityHidden(true)
+            Text(verbatim: PickyHubMeetingsPresentation.headerMeta(summary))
+                .fixedSize(horizontal: false, vertical: true)
         }
-    }
-
-    private struct FactItem: Identifiable {
-        let symbol: String
-        let text: String
-        var id: String { symbol }
-    }
-
-    private var factItems: [FactItem] {
-        var items = [FactItem(symbol: "calendar", text: PickyHubMeetingsPresentation.whenText(summary))]
-        if let names = PickyHubMeetingsPresentation.attendeeNames(summary) { items.append(FactItem(symbol: "person.2", text: names)) }
-        if let transcriber = summary.transcriber {
-            var text = PickyHubMeetingsPresentation.transcriberName(transcriber)
-            if summary.bytes > 0 { text += " · \(PickyHubMeetingsPresentation.sizeText(summary.bytes))" }
-            items.append(FactItem(symbol: "waveform", text: text))
-        }
-        return items
+        .pickyFont(size: PickyHubTheme.Typography.caption)
+        .foregroundColor(PickyHubTheme.Colors.textTertiary)
     }
 
     // MARK: - Tabs
@@ -252,7 +250,6 @@ struct PickyHubMeetingDetailView: View {
                 isCompact: isCompact,
                 busy: busy,
                 load: actions.loadTranscript,
-                onRetranscribe: actions.retranscribe,
                 onUseTranscript: actions.useTranscript,
                 onCopyLink: { actions.copyLink($0) },
                 onNameVoice: actions.nameVoice,
@@ -318,7 +315,7 @@ struct PickyHubMeetingDetailView: View {
         .pickyHubFocusRingClearanceOutset()
     }
 
-    /// 맥락 and 메모, on every meeting (a planned one too, to prepare), and the buttons that use them again once it is finished.
+    /// 맥락 and 메모, on every meeting (a planned one too, to prepare).
     @ViewBuilder
     private func documents(_ detail: PickyMeetingDetail) -> some View {
         PickyHubMeetingDocumentSection(
@@ -330,19 +327,6 @@ struct PickyHubMeetingDetailView: View {
             currentTime: isCapturing ? { [summary] in PickyHubMeetingsPresentation.memoTimeNow(summary, now: Date()) } : nil,
             onSave: actions.saveMemo
         )
-        let canSummarizeAgain = summary.status == .ready && summary.visibleRunId != nil
-        let canTranscribeAgain = summary.status == .ready && summary.textOnly != true && PickyHubMeetingsPresentation.hasAudio(summary, detail: detail)
-        let hasDocuments = !(detail.context ?? "").isEmpty || !(detail.memo ?? "").isEmpty
-        if hasDocuments, canSummarizeAgain || canTranscribeAgain {
-            PickyHubMeetingRerunRow(
-                canSummarizeAgain: canSummarizeAgain,
-                canTranscribeAgain: canTranscribeAgain,
-                isSummarizing: busy.contains(PickyHubMeetingsBusy.retry),
-                isTranscribing: busy.contains(PickyHubMeetingsBusy.retranscribe),
-                onSummarizeAgain: actions.summarizeAgain,
-                onTranscribeAgain: actions.transcribeAgain
-            )
-        }
     }
 
     private func emptyNote(_ key: PickyL10nKey) -> some View {
@@ -408,7 +392,10 @@ struct PickyHubMeetingDetailView: View {
                         edit: .init(title: summary.people.isEmpty ? "hub.meetings.info.attendees.add" : "hub.meetings.info.attendees.edit", action: actions.editAttendees)
                     )
                     if let transcriber = summary.transcriber {
-                        infoRow("hub.meetings.info.transcriber", value: PickyHubMeetingsPresentation.transcriberName(transcriber))
+                        infoRow(
+                            "hub.meetings.info.transcriber", value: PickyHubMeetingsPresentation.transcriberName(transcriber),
+                            help: PickyHubMeetingsPresentation.transcriberModelID(transcriber)
+                        )
                     }
                     infoRow("hub.meetings.info.size", value: sizeValue, showsDivider: false)
                 }
@@ -498,12 +485,15 @@ struct PickyHubMeetingDetailView: View {
         let action: () -> Void
     }
 
-    private func infoRow(_ key: PickyL10nKey, value: String, isPlaceholder: Bool = false, edit: InfoEdit? = nil, showsDivider: Bool = true) -> some View {
-        infoRow(key, value: value, isPlaceholder: isPlaceholder, edit: edit, showsDivider: showsDivider) { EmptyView() }
+    private func infoRow(
+        _ key: PickyL10nKey, value: String, isPlaceholder: Bool = false, edit: InfoEdit? = nil, showsDivider: Bool = true, help: String? = nil
+    ) -> some View {
+        infoRow(key, value: value, isPlaceholder: isPlaceholder, edit: edit, showsDivider: showsDivider, help: help) { EmptyView() }
     }
 
     private func infoRow<Hint: View>(
-        _ key: PickyL10nKey, value: String, isPlaceholder: Bool = false, edit: InfoEdit? = nil, showsDivider: Bool = true, @ViewBuilder hint: () -> Hint
+        _ key: PickyL10nKey, value: String, isPlaceholder: Bool = false, edit: InfoEdit? = nil, showsDivider: Bool = true, help: String? = nil,
+        @ViewBuilder hint: () -> Hint
     ) -> some View {
         VStack(spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: PickyHubTheme.Spacing.field) {
@@ -517,6 +507,7 @@ struct PickyHubMeetingDetailView: View {
                         .foregroundColor(isPlaceholder ? PickyHubTheme.Colors.textTertiary : PickyHubTheme.Colors.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
                         .pickyHubSelectableText()
+                        .help(help ?? "")
                     hint()
                 }
                 Spacer(minLength: 8)
@@ -621,21 +612,46 @@ enum PickyHubMeetingsBusy {
 
 // MARK: - Pieces
 
-private struct PickyHubMeetingFact: View {
-    let symbol: String
-    let text: String
+/// The "…" at the end of the tab row: write the notes again, or transcribe again with a transcriber of the user's pick. A native
+/// menu, so the keyboard and VoiceOver reach it; the transcribers are a submenu.
+private struct PickyHubMeetingMoreMenu: View {
+    let canSummarizeAgain: Bool
+    let canTranscribeAgain: Bool
+    let isBusy: Bool
+    let onSummarizeAgain: () -> Void
+    let onTranscribeAgain: (String) -> Void
+    @State private var isHovering = false
 
     var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: symbol)
-                .pickyFont(size: 11, weight: .medium)
-                .accessibilityHidden(true)
-            Text(verbatim: text)
-                .lineLimit(1)
-                .truncationMode(.tail)
+        Menu {
+            if canSummarizeAgain {
+                Button(L10n.t("hub.meetings.context.resummarize"), systemImage: "text.badge.checkmark", action: onSummarizeAgain)
+            }
+            if canTranscribeAgain {
+                Menu(L10n.t("hub.meetings.context.retranscribe"), systemImage: "waveform") {
+                    ForEach(PickyHubMeetingsPresentation.transcriberChoices, id: \.self) { transcriber in
+                        Button(PickyHubMeetingsPresentation.transcriberName(transcriber)) { onTranscribeAgain(transcriber) }
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .pickyFont(size: 12, weight: .medium)
+                .foregroundColor(isHovering ? PickyHubTheme.Colors.textSecondary : PickyHubTheme.Colors.textTertiary)
+                .frame(width: PickyHubTheme.Control.minimumHeight, height: PickyHubTheme.Control.minimumHeight)
+                .background(
+                    RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)
+                        .fill(isHovering ? PickyHubTheme.Colors.navHighlight : Color.clear)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous))
         }
-        .pickyFont(size: PickyHubTheme.Typography.caption)
-        .foregroundColor(PickyHubTheme.Colors.textTertiary)
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .disabled(isBusy)
+        .onHover { isHovering = $0 }
+        .help(L10n.t("hub.meetings.moreActions"))
+        .accessibilityLabel(Text(l10n: "hub.meetings.moreActions"))
     }
 }
 

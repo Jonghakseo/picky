@@ -258,36 +258,3 @@ private struct PickyMarkdownToolbar: View {
         .accessibilityLabel(Text(l10n: label))
     }
 }
-
-/// Under the two documents of a finished meeting: their changes apply the next time, so the notes or the transcript can be
-/// made again here.
-struct PickyHubMeetingRerunRow: View {
-    let canSummarizeAgain: Bool
-    let canTranscribeAgain: Bool
-    let isSummarizing: Bool
-    let isTranscribing: Bool
-    let onSummarizeAgain: () -> Void
-    let onTranscribeAgain: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(l10n: "hub.meetings.context.applyHint")
-                .pickyFont(size: PickyHubTheme.Typography.caption)
-                .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: PickyHubTheme.Spacing.related) {
-                if canSummarizeAgain {
-                    PickyHubButton(title: "hub.meetings.context.resummarize", role: .secondary, systemImage: "text.badge.checkmark",
-                                   isBusy: isSummarizing, action: onSummarizeAgain)
-                        .fixedSize()
-                }
-                if canTranscribeAgain {
-                    PickyHubButton(title: "hub.meetings.context.retranscribe", role: .secondary, systemImage: "waveform",
-                                   isBusy: isTranscribing, action: onTranscribeAgain)
-                        .fixedSize()
-                }
-                Spacer(minLength: 0)
-            }
-        }
-    }
-}

@@ -91,6 +91,69 @@ struct PickyMeetingHubPresentationTests {
         #expect(PickyHubMeetingsPresentation.sections([meeting("a", startedAt: at(-9, 10))], now: now, calendar: calendar).map(\.kind) == [.earlier])
     }
 
+    // MARK: - Detail header, transcriber names, and the "..." menu
+
+    @Test func everyTranscriberHasOneNameAndNoModelIdOnScreen() {
+        let names = PickyHubMeetingsPresentation.transcriberChoices.map(PickyHubMeetingsPresentation.transcriberName)
+        #expect(names.first == "Apple")
+        #expect(Set(names).count == names.count)
+        #expect(names.allSatisfy { !$0.contains("whisper") })
+        #expect(PickyHubMeetingsPresentation.transcriberName(PickyMeetingTranscriber.file) == L10n.t("hub.meetings.transcriber.file"))
+        // A Groq model the app does not know keeps its model name; any other id stands for itself.
+        #expect(PickyHubMeetingsPresentation.transcriberName("groq:whisper-large-v4") == "Groq whisper-large-v4")
+        #expect(PickyHubMeetingsPresentation.transcriberName("someone-else") == "someone-else")
+        // The model id is what the tooltip adds.
+        #expect(PickyHubMeetingsPresentation.transcriberModelID(PickyMeetingTranscriber.groqTurbo) == "whisper-large-v3-turbo")
+        #expect(PickyHubMeetingsPresentation.transcriberModelID(PickyMeetingTranscriber.apple) == nil)
+        #expect(PickyHubMeetingsPresentation.transcriberModelID(PickyMeetingTranscriber.file) == nil)
+    }
+
+    @Test func theHeaderLineHasTheTimeAndThePeopleButNotTheTranscriberOrTheSize() {
+        let recorded = PickyMeetingSummary(
+            id: "m", title: "m", source: .recorded, status: .ready, startedAt: at(0, 9), endedAt: at(0, 10),
+            attendees: [PickyMeetingAttendee(name: "Me", isSelf: true), PickyMeetingAttendee(name: "Maya")],
+            transcriber: PickyMeetingTranscriber.groqTurbo, bytes: 36_000_000, createdAt: at(0, 9))
+        let line = PickyHubMeetingsPresentation.headerMeta(recorded, calendar: calendar)
+        #expect(line.hasPrefix(PickyHubMeetingsPresentation.whenText(recorded, calendar: calendar)))
+        #expect(line.hasSuffix("\(L10n.t("hub.meetings.speaker.me")), Maya"))
+        #expect(!line.contains("Groq") && !line.contains("MB"))
+        let alone = PickyMeetingSummary(id: "a", title: "a", source: .recorded, status: .ready, startedAt: at(0, 9), createdAt: at(0, 9))
+        #expect(PickyHubMeetingsPresentation.headerMeta(alone, calendar: calendar) == PickyHubMeetingsPresentation.whenText(alone, calendar: calendar))
+    }
+
+    @Test func theMoreMenuOffersWhatTheOldButtonsOfferedAndNothingForWhatCannotRun() {
+        let audio = [PickyMeetingAudioFile(role: .original, path: "/tmp/a.m4a", bytes: 1)]
+        func detail(_ summary: PickyMeetingSummary, audio: [PickyMeetingAudioFile]) -> PickyMeetingDetail {
+            PickyMeetingDetail(summary: summary, audio: audio)
+        }
+        let ready = meeting("r", status: .ready, visibleRunId: "run-1")
+        #expect(PickyHubMeetingsPresentation.canSummarizeAgain(ready))
+        #expect(PickyHubMeetingsPresentation.canTranscribeAgain(ready, detail: detail(ready, audio: audio)))
+        // The recording was deleted: nothing to transcribe, the notes can still be written again.
+        #expect(!PickyHubMeetingsPresentation.canTranscribeAgain(ready, detail: detail(ready, audio: [])))
+        #expect(!PickyHubMeetingsPresentation.canTranscribeAgain(ready, detail: nil))
+        // A transcript imported as text has no audio to transcribe.
+        let text = PickyMeetingSummary(id: "t", title: "t", source: .imported, status: .ready, visibleRunId: "run-1", transcriber: PickyMeetingTranscriber.file, textOnly: true, createdAt: at(0, 0))
+        #expect(PickyHubMeetingsPresentation.canSummarizeAgain(text))
+        #expect(!PickyHubMeetingsPresentation.canTranscribeAgain(text, detail: detail(text, audio: audio)))
+        // Not finished: the banner and the meeting card own what happens next.
+        for status in [PickyMeetingStatus.planned, .recording, .paused, .transcribing, .summarizing] {
+            let busy = meeting("b", status: status, visibleRunId: "run-1")
+            #expect(!PickyHubMeetingsPresentation.canSummarizeAgain(busy))
+            #expect(!PickyHubMeetingsPresentation.canTranscribeAgain(busy, detail: detail(busy, audio: audio)))
+        }
+    }
+
+    @Test func theRunChoiceShowsOnlyWhenThereIsAnotherFinishedRunToPick() {
+        func run(_ id: String, _ state: PickyMeetingRunState) -> PickyMeetingTranscriptRun {
+            PickyMeetingTranscriptRun(id: id, meetingId: "m", transcriber: PickyMeetingTranscriber.apple, state: state, createdAt: at(0, 9))
+        }
+        #expect(!PickyHubMeetingsPresentation.showsRunChoice([]))
+        #expect(!PickyHubMeetingsPresentation.showsRunChoice([run("a", .done)]))
+        #expect(!PickyHubMeetingsPresentation.showsRunChoice([run("a", .done), run("b", .running), run("c", .failed)]))
+        #expect(PickyHubMeetingsPresentation.showsRunChoice([run("a", .done), run("b", .done)]))
+    }
+
     // MARK: - Failure and actions
 
     @Test func aFailedMeetingWithATranscriptIsSummarizedAgainAndOneWithoutIsTranscribedAgain() {

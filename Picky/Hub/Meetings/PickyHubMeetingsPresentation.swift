@@ -188,6 +188,14 @@ enum PickyHubMeetingsPresentation {
         return "\(day) \(timeRange(start: start, end: end, calendar: calendar, locale: locale))"
     }
 
+    /// The line under the detail's title: when it was, then who was there ("Nov 5 9:22–10:04 PM · Me, Maya"). The transcriber and the
+    /// file size are facts for the info tab, not the header.
+    static func headerMeta(_ meeting: PickyMeetingSummary, calendar: Calendar = .current, locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String {
+        var parts = [whenText(meeting, calendar: calendar, locale: locale)]
+        if let names = attendeeNames(meeting) { parts.append(names) }
+        return parts.joined(separator: " · ")
+    }
+
     /// "Nov 4, 11:00–11:42": the date and the span of an event.
     static func eventWhenText(_ event: PickyMeetingCalendarEvent, calendar: Calendar = .current, locale: Locale = LocaleManager.nonisolatedEffectiveLocale) -> String {
         let day = event.start.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).month().day())
@@ -208,13 +216,24 @@ enum PickyHubMeetingsPresentation {
         return attendees.filter { !$0.isSelf }.map(AttendeeDraft.chipLabel).filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 
-    /// "Apple", "Groq whisper-large-v3-turbo": the name a transcriber id stands for. A transcript the user imported as text names
-    /// its file.
+    /// The one name a transcriber has on screen (design/proposals/meeting-ux-2026-11.md 0-2): "Apple", "Groq · Fast", "Groq · Accurate",
+    /// or for a transcript the user imported as text, "Imported text". A Groq model the app does not know reads "Groq <model>", and
+    /// any other id stands for itself. The model id belongs in help text, see `transcriberModelID`.
     static func transcriberName(_ transcriber: String) -> String {
-        if transcriber == PickyMeetingTranscriber.apple { return "Apple" }
-        if transcriber == PickyMeetingTranscriber.file { return L10n.t("hub.meetings.transcriber.file") }
-        if PickyMeetingTranscriber.isGroq(transcriber) { return "Groq \(transcriber.dropFirst("groq:".count))" }
-        return transcriber
+        switch transcriber {
+        case PickyMeetingTranscriber.apple: return "Apple"
+        case PickyMeetingTranscriber.file: return L10n.t("hub.meetings.transcriber.file")
+        case PickyMeetingTranscriber.groqTurbo: return L10n.t("hub.meetings.transcriber.groqFast")
+        case PickyMeetingTranscriber.groqAccurate: return L10n.t("hub.meetings.transcriber.groqAccurate")
+        default:
+            if PickyMeetingTranscriber.isGroq(transcriber) { return "Groq \(transcriber.dropFirst("groq:".count))" }
+            return transcriber
+        }
+    }
+
+    /// The model id behind a Groq transcriber's name, for a tooltip. Apple and imported text have none.
+    static func transcriberModelID(_ transcriber: String) -> String? {
+        PickyMeetingTranscriber.isGroq(transcriber) ? String(transcriber.dropFirst("groq:".count)) : nil
     }
 
     static func sizeText(_ bytes: Int) -> String {
@@ -751,6 +770,22 @@ enum PickyHubMeetingsPresentation {
     /// Whether the transcript tab can play and transcribe again: a meeting imported as text has no audio.
     static func hasAudio(_ meeting: PickyMeetingSummary, detail: PickyMeetingDetail?) -> Bool {
         !meeting.isTextOnly && !(detail?.audio.isEmpty ?? true)
+    }
+
+    /// "다시 정리" in the detail's menu: the notes can be written again once the meeting is finished and has a transcript to read.
+    static func canSummarizeAgain(_ meeting: PickyMeetingSummary) -> Bool {
+        meeting.status == .ready && meeting.visibleRunId != nil
+    }
+
+    /// "다시 받아쓰기" in the detail's menu: a finished (or failed) meeting whose recording is still there. Text imports and meetings
+    /// that are recording, waiting, or being worked on have nothing to transcribe again.
+    static func canTranscribeAgain(_ meeting: PickyMeetingSummary, detail: PickyMeetingDetail?) -> Bool {
+        (meeting.status == .ready || meeting.status == .failed) && hasAudio(meeting, detail: detail)
+    }
+
+    /// The "보고 있는 받아쓰기" line and its picker only matter when there is a run to pick besides the one shown.
+    static func showsRunChoice(_ runs: [PickyMeetingTranscriptRun]) -> Bool {
+        runs.filter { $0.state == .done }.count > 1
     }
 
     // MARK: - Transcribers

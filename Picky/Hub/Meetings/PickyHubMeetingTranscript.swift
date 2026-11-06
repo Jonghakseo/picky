@@ -3,11 +3,10 @@
 //  Picky
 //
 //  The 받아쓰기 tab: the meeting's transcript with time, speaker, and text, a find field that marks the words, a tag under a line
-//  where an action was promised, the picker for another transcript run, and the way to transcribe again with another
-//  transcriber. Layout and tokens follow the approved mockup (build/render-gallery/meeting-final-src/MeetingFinalMockup.swift,
-//  scene 10). A player over the meeting's audio sits above the lines (play, a scrubber with a mark where the find words are
-//  said), and a tap on a line's time plays from there. A meeting imported as text has no audio, so it has neither the player
-//  nor "다른 받아쓰기로 다시".
+//  where an action was promised, and the picker for another transcript run (shown when there are two or more). Transcribing again
+//  is in the detail's "…" menu. Layout and tokens follow the approved mockup (build/render-gallery/meeting-final-src/
+//  MeetingFinalMockup.swift, scene 10). A player over the meeting's audio sits above the lines (play, a scrubber with a mark where
+//  the find words are said), and a tap on a line's time plays from there. A meeting imported as text has no audio, so no player.
 //
 
 import Combine
@@ -31,7 +30,6 @@ struct PickyHubMeetingTranscriptView: View {
     let isCompact: Bool
     let busy: Set<String>
     let load: (String?) async throws -> [PickyMeetingSegment]
-    let onRetranscribe: (String) -> Void
     let onUseTranscript: (String) -> Void
     /// Copies the `picky://meeting/<id>?t=` link to the moment a line starts.
     var onCopyLink: (Int) -> Void = { _ in }
@@ -60,7 +58,6 @@ struct PickyHubMeetingTranscriptView: View {
     @State private var query = ""
     /// The line a search result pointed at, scrolled to once the transcript is on screen.
     @State private var scrollTarget: Int?
-    @State private var isRetranscribePresented = false
     /// Lines the Host marked as unclear stay out of the list until the footer's toggle shows them.
     @State private var showsUnclear = false
     /// Held, not observed: the player bar observes it, so the lines are not redrawn ten times a second while it plays.
@@ -261,9 +258,11 @@ struct PickyHubMeetingTranscriptView: View {
 
     private var footer: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { shownLabel; runPicker; Spacer(minLength: 0) }
-                VStack(alignment: .leading, spacing: 4) { shownLabel; runPicker }
+            if PickyHubMeetingsPresentation.showsRunChoice(runs) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { shownLabel; runPicker; Spacer(minLength: 0) }
+                    VStack(alignment: .leading, spacing: 4) { shownLabel; runPicker }
+                }
             }
             unclearToggle
             HStack(spacing: PickyHubTheme.Spacing.related) {
@@ -276,7 +275,6 @@ struct PickyHubMeetingTranscriptView: View {
                     ) { onUseTranscript(shownRun.id) }
                     .fixedSize()
                 }
-                if !summary.isTextOnly { retranscribeButton }
                 Spacer(minLength: 0)
             }
         }
@@ -302,45 +300,19 @@ struct PickyHubMeetingTranscriptView: View {
             .fixedSize()
     }
 
-    @ViewBuilder private var runPicker: some View {
-        if finishedRuns.count > 1 {
-            PickyHubMenuPicker(
-                title: L10n.t("hub.meetings.transcript.shown"),
-                selection: Binding(get: { shownRun?.id ?? "" }, set: { pickedRunID = $0 }),
-                options: finishedRuns.sorted { $0.createdAt > $1.createdAt }.map { .init(value: $0.id, title: runTitle($0)) }
-            )
-            .pickyHubSettingsMenuWidth(isCompact ? 170 : PickyHubSettingsLayout.modelMenuWidth)
-        } else if let run = shownRun ?? finishedRuns.first {
-            Text(verbatim: PickyHubMeetingsPresentation.transcriberName(run.transcriber))
-                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .medium)
-                .foregroundColor(PickyHubTheme.Colors.textSecondary)
-        }
+    private var runPicker: some View {
+        PickyHubMenuPicker(
+            title: L10n.t("hub.meetings.transcript.shown"),
+            selection: Binding(get: { shownRun?.id ?? "" }, set: { pickedRunID = $0 }),
+            options: finishedRuns.sorted { $0.createdAt > $1.createdAt }.map { .init(value: $0.id, title: runTitle($0)) }
+        )
+        .pickyHubSettingsMenuWidth(isCompact ? 170 : PickyHubSettingsLayout.modelMenuWidth)
     }
 
     private func runTitle(_ run: PickyMeetingTranscriptRun) -> String {
         var title = "\(PickyHubMeetingsPresentation.transcriberName(run.transcriber)) · \(PickyHubMeetingsPresentation.timeOfDay(run.finishedAt ?? run.createdAt))"
         if run.id == summary.visibleRunId { title += " · \(L10n.t("hub.meetings.transcript.inUse"))" }
         return title
-    }
-
-    private var retranscribeButton: some View {
-        PickyHubButton(
-            title: "hub.meetings.transcript.again",
-            role: .secondary,
-            systemImage: "arrow.triangle.2.circlepath",
-            isBusy: busy.contains(PickyHubMeetingsBusy.retranscribe),
-            isEnabled: summary.status != .recording && summary.status != .paused && summary.status != .planned
-        ) { isRetranscribePresented = true }
-        .fixedSize()
-        .pickyInstantPopover(isPresented: $isRetranscribePresented, arrowEdge: .top) {
-            PickyHubMeetingTranscriberMenu(
-                current: shownRun?.transcriber,
-                onPick: { transcriber in
-                    isRetranscribePresented = false
-                    onRetranscribe(transcriber)
-                }
-            )
-        }
     }
 
     // MARK: - Loading
@@ -672,42 +644,5 @@ struct PickyHubMeetingVoiceNameMenu: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PickyHubPressStyle())
-    }
-}
-
-/// The transcribers to transcribe again with, in a popover under the button.
-struct PickyHubMeetingTranscriberMenu: View {
-    let current: String?
-    let onPick: (String) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(l10n: "hub.meetings.transcript.again.title")
-                .pickyFont(size: PickyHubTheme.Typography.caption, weight: .semibold)
-                .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-            ForEach(PickyHubMeetingsPresentation.transcriberChoices, id: \.self) { transcriber in
-                Button { onPick(transcriber) } label: {
-                    HStack(spacing: 8) {
-                        Text(verbatim: PickyHubMeetingsPresentation.transcriberName(transcriber))
-                            .pickyFont(size: PickyHubTheme.Typography.bodySmall)
-                            .foregroundColor(PickyHubTheme.Colors.textPrimary)
-                        Spacer(minLength: 12)
-                        if transcriber == current {
-                            Text(l10n: "hub.meetings.transcript.inUse")
-                                .pickyFont(size: PickyHubTheme.Typography.caption)
-                                .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                        }
-                    }
-                    .padding(.horizontal, 10)
-                    .frame(minHeight: PickyHubTheme.Control.minimumHeight)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(PickyHubPressStyle())
-            }
-        }
-        .padding(6)
-        .frame(width: 260)
     }
 }

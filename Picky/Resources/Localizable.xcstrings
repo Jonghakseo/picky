@@ -470,23 +470,6 @@
         }
       }
     },
-    "hub.meetings.context.applyHint": {
-      "comment": "Meeting detail: under the context and memo of a finished meeting, above Write Notes Again and Transcribe Again.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Changes to the context and memo apply the next time the notes are written. The context also helps when you transcribe again."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "바꾼 맥락과 메모는 다음 정리부터 쓰여요. 맥락은 다시 받아쓸 때도 쓰여요."
-          }
-        }
-      }
-    },
     "hub.meetings.context.resummarize": {
       "comment": "Meeting detail: writes the notes again with the current context and memo.",
       "localizations": {
@@ -2268,18 +2251,18 @@
       }
     },
     "hub.meetings.transcriber.file": {
-      "comment": "Hub meetings: what a transcript run made from an imported text transcript (txt, md, srt, vtt) shows as its transcriber.",
+      "comment": "Transcriber name of a meeting imported as text (design/proposals/meeting-ux-2026-11.md 0-2). Shown in the info tab and run lists.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Text file"
+            "value": "Imported text"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "텍스트 파일"
+            "value": "가져온 글"
           }
         }
       }
@@ -4058,13 +4041,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Delete audio"
+            "value": "Delete Recording File"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "오디오 지우기"
+            "value": "녹음 파일 지우기"
           }
         }
       }
@@ -4371,40 +4354,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "다시 받아쓰는 중이에요 (%@)"
-          }
-        }
-      }
-    },
-    "hub.meetings.transcript.again.title": {
-      "comment": "Heading of the transcriber list",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transcribe again with"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "다시 받아쓸 방법"
-          }
-        }
-      }
-    },
-    "hub.meetings.transcript.again": {
-      "comment": "Button that opens the list of transcribers",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transcribe again"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "다른 받아쓰기로 다시"
           }
         }
       }
@@ -62452,13 +62401,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Change time"
+            "value": "Edit"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "시각 수정"
+            "value": "수정"
           }
         }
       }
@@ -63032,6 +62981,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld명"
+          }
+        }
+      }
+    },
+    "hub.meetings.transcriber.groqFast": {
+      "comment": "Name of the Groq whisper-large-v3-turbo transcriber wherever a meeting transcriber is named (info tab, settings picker, import sheet). The model id stays in tooltips.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groq · Fast"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groq · 빠르게"
+          }
+        }
+      }
+    },
+    "hub.meetings.transcriber.groqAccurate": {
+      "comment": "Name of the Groq whisper-large-v3 transcriber wherever a meeting transcriber is named (info tab, settings picker, import sheet). The model id stays in tooltips.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groq · Accurate"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groq · 정확하게"
+          }
+        }
+      }
+    },
+    "hub.meetings.moreActions": {
+      "comment": "Tooltip and VoiceOver name of the ... menu on a meeting detail's tab row (write the notes again, transcribe again).",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "더 보기"
           }
         }
       }

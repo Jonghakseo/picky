@@ -1281,12 +1281,18 @@ struct PickyHUDDockEmptyGroupPlaceholder: View {
                     .font(PickyHUDTypography.supporting)
                     .foregroundStyle(chipTint)
             } else {
-                Text(L10n.t("dock.group.empty.dropHint"))
-                    .font(PickyHUDTypography.meta)
-                    .foregroundStyle(chipTint)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                    .padding(.horizontal, DS.Spacing.space1)
+                // The hint never shrinks to fit: when it does not fit the slot it gives way to the same "+" the compact slot uses.
+                ViewThatFits(in: .horizontal) {
+                    Text(L10n.t("dock.group.empty.dropHint"))
+                        .font(PickyHUDTypography.meta)
+                        .foregroundStyle(chipTint)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, DS.Spacing.space1)
+                    Image(systemName: "plus")
+                        .font(PickyHUDTypography.supporting)
+                        .foregroundStyle(chipTint)
+                }
             }
         }
         .frame(width: horizontalFrameWidth, height: horizontalFrameHeight)

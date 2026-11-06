@@ -41,6 +41,87 @@ enum PickyHubMeetingDocumentKind {
         case .memo: "hub.meetings.memo.placeholder"
         }
     }
+
+    /// The line that offers to write the notes again right after this document was saved.
+    var changedKey: PickyL10nKey {
+        switch self {
+        case .context: "hub.meetings.context.changed"
+        case .memo: "hub.meetings.memo.changed"
+        }
+    }
+}
+
+/// The one line that stands for 맥락 and 메모 on a meeting with notes: a chevron, the title, and the first words of what is written.
+/// Opening it shows the two documents; with them open it is only their heading.
+struct PickyHubMeetingDocumentsToggleRow: View {
+    let isExpanded: Bool
+    /// The collapsed row's preview (`PickyHubMeetingsPresentation.documentsPreview`); nil when both documents are empty.
+    let preview: String?
+    let onToggle: () -> Void
+    @State private var isHovering = false
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        Button(action: onToggle) {
+            HStack(spacing: 8) {
+                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                    .pickyFont(size: 10, weight: .semibold)
+                    .frame(width: 10)
+                    .accessibilityHidden(true)
+                Text(l10n: "hub.meetings.docs.title")
+                    .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
+                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                if !isExpanded, let preview {
+                    Text(verbatim: preview)
+                        .pickyFont(size: PickyHubTheme.Typography.caption)
+                        .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                Spacer(minLength: 0)
+            }
+            .foregroundColor(PickyHubTheme.Colors.textTertiary)
+            .padding(.horizontal, isExpanded ? 0 : 12)
+            .frame(maxWidth: .infinity, minHeight: PickyHubTheme.Control.minimumHeight, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)
+                    .fill(isExpanded ? (isHovering ? PickyHubTheme.Colors.navHighlight : Color.clear) : PickyHubTheme.Colors.surface)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .focused($isFocused)
+        .pickyHubFocusRing(isFocused: isFocused, cornerRadius: PickyHubTheme.Radius.control)
+        .onHover { isHovering = $0 }
+        .accessibilityLabel(Text(l10n: "hub.meetings.docs.title"))
+        .accessibilityValue(Text(l10n: isExpanded ? "common.expanded" : "common.collapsed"))
+    }
+}
+
+/// After the user saved 맥락 or 메모 on a meeting with notes: says so and offers to write the notes again with it.
+struct PickyHubMeetingDocumentOffer: View {
+    let kind: PickyHubMeetingDocumentKind
+    let isBusy: Bool
+    let onSummarizeAgain: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "info.circle")
+                .pickyFont(size: 11, weight: .medium)
+                .foregroundColor(PickyHubTheme.Colors.textTertiary)
+                .accessibilityHidden(true)
+            Text(l10n: kind.changedKey)
+                .pickyFont(size: PickyHubTheme.Typography.bodySmall)
+                .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            PickyHubButton(title: "hub.meetings.context.resummarize", role: .secondary, systemImage: "text.badge.checkmark", isBusy: isBusy, action: onSummarizeAgain)
+                .fixedSize()
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous).fill(PickyHubTheme.Colors.surface))
+    }
 }
 
 struct PickyHubMeetingDocumentSection: View {

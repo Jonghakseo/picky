@@ -73,6 +73,24 @@ struct PickyMeetingHubPresentationTests {
         #expect(!PickyHubMeetingsPresentation.showsAutoRecordMark(planned(autoRecord: nil)))
     }
 
+    // MARK: - Context and memo on the notes tab
+
+    @Test func contextAndMemoStartFoldedOnlyOnAFinishedMeeting() {
+        for status in [PickyMeetingStatus.planned, .recording, .paused, .transcribing, .summarizing, .failed, .waitingApp] {
+            #expect(PickyHubMeetingsPresentation.documentsStartExpanded(meeting("m", status: status)), "\(status) keeps them open")
+        }
+        #expect(!PickyHubMeetingsPresentation.documentsStartExpanded(meeting("m", status: .ready)))
+    }
+
+    @Test func theFoldedRowPreviewsTheFirstReadableLineOfContextThenMemo() {
+        let context = "## People\n\n- Maya: PM\n- **Altos**: client"
+        let memo = "\n- [ ] 04:12 check the **VAT** line\n- later"
+        #expect(PickyHubMeetingsPresentation.documentsPreview(context: context, memo: memo) == "Maya: PM \u{00B7} 04:12 check the VAT line")
+        #expect(PickyHubMeetingsPresentation.documentsPreview(context: nil, memo: memo) == "04:12 check the VAT line")
+        #expect(PickyHubMeetingsPresentation.documentsPreview(context: "## Only a heading\n\n", memo: "   \n") == nil)
+        #expect(PickyHubMeetingsPresentation.documentsPreview(context: nil, memo: nil) == nil)
+    }
+
     // MARK: - Sections
 
     @Test func meetingsSitInTheDayTheyStartedAndRecordedAndImportedShareTheLists() {

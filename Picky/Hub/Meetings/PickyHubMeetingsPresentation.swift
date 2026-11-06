@@ -320,6 +320,37 @@ enum PickyHubMeetingsPresentation {
         meeting.status == .planned && meeting.recordsAutomatically
     }
 
+    // MARK: - Context and memo on the notes tab
+
+    /// A meeting with notes shows its 맥락 and 메모 as one collapsed row under the results; one that is not finished (planned,
+    /// recording, summarizing, failed, waiting) has them open, since writing them is what the tab is for then.
+    static func documentsStartExpanded(_ meeting: PickyMeetingSummary) -> Bool {
+        meeting.status != .ready
+    }
+
+    /// The first readable line of a Markdown document: headings and blank lines are skipped, list and task markers and bold marks
+    /// are dropped. nil when nothing is left.
+    static func documentPreviewLine(_ markdown: String?) -> String? {
+        guard let markdown else { return nil }
+        for raw in markdown.split(whereSeparator: \.isNewline) {
+            var line = raw.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty || line.hasPrefix("#") { continue }
+            for marker in ["- [ ] ", "- [x] ", "- [X] ", "- ", "* ", "+ "] where line.hasPrefix(marker) {
+                line = String(line.dropFirst(marker.count))
+                break
+            }
+            line = line.replacingOccurrences(of: "**", with: "").trimmingCharacters(in: .whitespaces)
+            if !line.isEmpty { return line }
+        }
+        return nil
+    }
+
+    /// The collapsed row's one line: the first line of the context, then of the memo, joined by " · ". nil when both are empty.
+    static func documentsPreview(context: String?, memo: String?) -> String? {
+        let parts = [documentPreviewLine(context), documentPreviewLine(memo)].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     // MARK: - What a meeting is doing
 
     /// A line that says what the meeting waits for or why it failed, for the detail's banner. nil when it is ready or planned.

@@ -105,11 +105,13 @@ struct PickyMeetingHubRenderGalleryTests {
 
     private func pane(
         _ tab: PickyHubMeetingDetailTab, _ spec: (name: String, window: CGFloat, list: CGFloat, compact: Bool),
-        textOnly: Bool = false, audioPath: String?, focus: PickyHubMeetingTranscriptFocus? = nil, height: CGFloat = 560
+        textOnly: Bool = false, audioPath: String?, focus: PickyHubMeetingTranscriptFocus? = nil, height: CGFloat = 560,
+        documentsOpen: Bool? = nil, documentOffer: PickyHubMeetingDocumentKind? = nil
     ) -> some View {
         PickyHubMeetingDetailView(
             summary: summary(textOnly: textOnly), detail: detail(textOnly: textOnly, audioPath: audioPath),
-            tab: .constant(tab), transcriptFocus: .constant(focus), isCompact: spec.compact, busy: [], actions: actions(segments()))
+            tab: .constant(tab), transcriptFocus: .constant(focus), isCompact: spec.compact, busy: [],
+            documentsOpen: .constant(documentsOpen), documentOffer: documentOffer, actions: actions(segments()))
             .frame(width: Self.paneWidth(spec), height: height, alignment: .topLeading)
             .clipShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous))
             .pickyHubCard(fill: PickyHubTheme.Colors.canvas)
@@ -151,6 +153,10 @@ struct PickyMeetingHubRenderGalleryTests {
                 try write(pane(.notes, spec, audioPath: audio), name: "notes-\(spec.name)", size: size, dark: false, to: output)
                 // Scrolled content below the fold: the context and the memo, in a pane tall enough to show them.
                 try write(pane(.notes, spec, audioPath: audio, height: 900), name: "notes-tall-\(spec.name)", size: CGSize(width: size.width, height: 900), dark: false, to: output)
+                // The 맥락 · 메모 row opened, and with the offer that follows saving one of them.
+                try write(
+                    pane(.notes, spec, audioPath: audio, height: 1_000, documentsOpen: true, documentOffer: .context),
+                    name: "notes-docs-open-\(spec.name)", size: CGSize(width: size.width, height: 1_000), dark: false, to: output)
                 try write(pane(.info, spec, audioPath: audio), name: "info-\(spec.name)", size: size, dark: false, to: output)
             }
             let sheetFile = PickyHubMeetingImportFile(url: URL(fileURLWithPath: "/Users/me/음성 261103_170212.m4a"), bytes: 44_040_192, durationMs: 2_640_000, recordedAt: Self.start)

@@ -21,10 +21,18 @@ struct PickyCronCalendarPresentationTests {
 
     @Test func scheduleDescribesCommonRulesWithoutExposingCronSyntax() {
         LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
-            #expect(PickyCronCalendarPresentation.schedule(job("30 10,20 * * *")) == "매일 10:30, 20:30")
-            #expect(PickyCronCalendarPresentation.schedule(job("0 9 * * 1-5")) == "평일 09:00")
+            #expect(PickyCronCalendarPresentation.schedule(job("30 10,20 * * *")) == "매일 오전 10:30, 오후 8:30")
+            #expect(PickyCronCalendarPresentation.schedule(job("30 17 * * 1-5")) == "평일 오후 5:30")
             #expect(PickyCronCalendarPresentation.schedule(job("*/15 * * * *")) == "15분마다 실행")
             #expect(PickyCronCalendarPresentation.schedule(job("0 9 1 * *")) == "사용자 지정 반복")
+        }
+    }
+
+    @Test func scheduleTimesFollowTheAppsLanguage() {
+        LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
+            let text = PickyCronCalendarPresentation.schedule(job("30 17 * * 1-5")).replacingOccurrences(of: "\u{202F}", with: " ")
+            #expect(text == "Weekdays at 5:30 PM")
+            #expect(PickyCronCalendarPresentation.schedule(job("0 9 * * 6,0")).replacingOccurrences(of: "\u{202F}", with: " ") == "Weekends at 9:00 AM")
         }
     }
 

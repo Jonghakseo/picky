@@ -4772,7 +4772,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transcribe again"
+            "value": "Transcribe Again"
           }
         },
         "ko": {
@@ -4789,19 +4789,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Summarize again"
+            "value": "Write Notes Again"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "다시 정리하기"
+            "value": "다시 정리"
           }
         }
       }
     },
     "hub.meetings.banner.failed": {
-      "comment": "Banner on a failed meeting without a reason",
+      "comment": "Banner on a failed meeting whose step is unknown (not reachable from the Hub banner today); the Hub uses the per-step lines above.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -63032,6 +63032,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "더 보기"
+          }
+        }
+      }
+    },
+    "hub.meetings.banner.failed.summarize": {
+      "comment": "Hub meeting detail banner on a failed meeting that has a transcript, when the failure is not one the user can act on. Sits next to the 'Summarize again' button.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't finish the notes."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "정리를 마치지 못했어요."
+          }
+        }
+      }
+    },
+    "hub.meetings.banner.failed.transcribe": {
+      "comment": "Hub meeting detail banner on a failed meeting without a transcript, when the failure is not one the user can act on. Sits next to the 'Transcribe again' button.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't finish transcribing."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "받아쓰기를 마치지 못했어요."
           }
         }
       }

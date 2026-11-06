@@ -177,18 +177,23 @@ struct PickyMeetingHubPresentationTests {
     }
 
     @Test func aFailedMeetingSaysWhatTheUserCanDoAndNeverShowsAnInternalError() {
-        func banner(_ failure: String?) -> String? {
-            PickyHubMeetingsPresentation.banner(PickyMeetingSummary(id: "f", title: "f", source: .recorded, status: .failed, failure: failure, createdAt: now))
+        func banner(_ failure: String?, visibleRunId: String? = nil) -> String? {
+            PickyHubMeetingsPresentation.banner(
+                PickyMeetingSummary(id: "f", title: "f", source: .recorded, status: .failed, failure: failure, visibleRunId: visibleRunId, createdAt: now))
         }
         // Reasons the Host writes (agentd/src/host/meeting-service.ts) and the app reports.
         #expect(banner("No audio was captured.") == L10n.t("hub.meetings.failure.noAudio"))
         #expect(banner("The meeting has no transcript to summarize.") == L10n.t("hub.meetings.failure.noTranscript"))
         #expect(banner(PickyMeetingCoordinator.plainText(PickyMeetingTranscriptionError.groqKeyMissing)) == L10n.t("hub.meetings.failure.groqKey"))
         #expect(banner(PickyMeetingCoordinator.plainText(PickyMeetingCaptureError.microphoneDenied)) == L10n.t("hub.meetings.failure.microphone"))
-        // Anything else says only that the meeting could not be finished.
+        // Anything else names the step the retry button runs: with a transcript the notes failed, without one the transcription did.
         let internalError = "The primary is not reachable, so the meeting cannot be summarized now."
-        #expect(banner(internalError) == L10n.t("hub.meetings.banner.failed"))
-        #expect(banner(nil) == L10n.t("hub.meetings.banner.failed"))
+        #expect(banner(internalError) == L10n.t("hub.meetings.banner.failed.transcribe"))
+        #expect(banner(nil) == L10n.t("hub.meetings.banner.failed.transcribe"))
+        #expect(banner(internalError, visibleRunId: "run-1") == L10n.t("hub.meetings.banner.failed.summarize"))
+        #expect(banner(nil, visibleRunId: "run-1") == L10n.t("hub.meetings.banner.failed.summarize"))
+        // A reason the user can act on wins over the step.
+        #expect(banner("No audio was captured.", visibleRunId: "run-1") == L10n.t("hub.meetings.failure.noAudio"))
     }
 
     private func action(

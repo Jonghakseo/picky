@@ -635,9 +635,9 @@ struct PickyHubMcpEditServerDialog: View {
         .padding(PickyHubTheme.Spacing.cardInset)
     }
 
-    /// `stdio · 연결됨 · 도구 26개`: how it runs and how it is doing; the form below shows the command.
+    /// `이 Mac에서 실행 · 연결됨 · 도구 26개`: how it runs and how it is doing; the form below shows the command.
     private var meta: String {
-        let kind = draft?.transport == .http ? "HTTP" : "stdio"
+        let kind = L10n.t(draft?.transport == .http ? "hub.mcp.edit.meta.http" : "hub.mcp.edit.meta.stdio")
         return "\(kind) · \(PickyHubMcpStateLabel.text(state: server.state, toolCount: server.tools.count))"
     }
 

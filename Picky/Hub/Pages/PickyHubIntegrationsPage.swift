@@ -12,7 +12,6 @@ import SwiftUI
 
 struct PickyHubIntegrationsPage: View {
     let dependencies: PickyHubDependencies
-    @EnvironmentObject private var modalHost: PickyHubModalHost
     @StateObject private var connectors: PickyHubConnectorsViewModel
     @StateObject private var mcpServers: PickyHubMcpServersViewModel
 
@@ -44,8 +43,7 @@ struct PickyHubIntegrationsPage: View {
                     githubPullRequests: dependencies.githubPullRequests,
                     pickleTitle: { id in dependencies.sessionListViewModel.sessions.first { $0.id == id }?.title },
                     onOpenPickle: { dependencies.pickleOpener.open($0) },
-                    onUseExample: { dependencies.fillConversation(withExample: $0) },
-                    onAddMcpServer: presentAddMcpServer
+                    onUseExample: { dependencies.fillConversation(withExample: $0) }
                 )
 
                 sectionHeading("hub.integrations.section.mcp", trailing: mcpServers.hasLoaded && visibleServerCount > 0
@@ -68,12 +66,6 @@ struct PickyHubIntegrationsPage: View {
 
     private func sectionHeading(_ title: LocalizedStringKey, trailing: String?) -> some View {
         PickyHubIntegrationsSectionHeading(title: title, trailing: trailing)
-    }
-
-    private func presentAddMcpServer() {
-        modalHost.present(width: 560, accessibilityLabel: L10n.t("hub.mcp.add.title")) {
-            PickyHubMcpAddServerDialog(model: mcpServers, onClose: { modalHost.dismiss() })
-        }
     }
 }
 

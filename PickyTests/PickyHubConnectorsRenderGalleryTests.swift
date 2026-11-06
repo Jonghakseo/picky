@@ -286,7 +286,7 @@ struct PickyHubConnectorsRenderGalleryTests {
                     onAction: { _, _ in },
                     trailing: trailing
                 )
-                PickyHubUnlistedServiceCard(onAdd: {})
+                PickyHubUnlistedServiceCard()
                     .padding(.top, PickyHubTheme.Spacing.related)
             }
         }

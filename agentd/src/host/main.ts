@@ -222,6 +222,7 @@ try {
     briefer: createMeetingBriefer(pickleAgentSettings),
     candidateFinder: createMeetingCandidateFinder(pickleAgentSettings),
     mailbox: inbox,
+    folderExists: isExistingFolder,
     pickles: {
       defaultCwd: () => defaultPickleCwd,
       create: async ({ title, instructions, cwd }) => {

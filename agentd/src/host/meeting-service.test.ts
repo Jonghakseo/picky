@@ -84,6 +84,8 @@ let summarizer: FakeSummarizer;
 let pickles: FakePickles;
 let service: MeetingService;
 let worker: FakeWorker;
+/** Which folders exist for a hand-off; every folder does until a test says otherwise. */
+let existingFolder: ((cwd: string) => boolean) | undefined;
 let nowMs: number;
 let counter: number;
 
@@ -94,6 +96,7 @@ function build(): MeetingService {
     summarizer,
     mailbox: inbox,
     pickles,
+    folderExists: (cwd) => existingFolder?.(cwd) ?? true,
     now: () => nowMs,
     checkIntervalMs: 5,
   });
@@ -106,6 +109,7 @@ beforeEach(async () => {
   summarizer = new FakeSummarizer();
   pickles = new FakePickles();
   worker = new FakeWorker();
+  existingFolder = undefined;
   nowMs = Date.parse("2026-11-05T10:00:00.000Z");
   counter = 0;
   service = build();
@@ -709,6 +713,25 @@ describe("OnePicklePerAction", () => {
 
     pickles.failWith = undefined;
     await call("handOffMeetingActions", { meetingId: meeting.id, numbers: [1], mode: "each" });
+    expect((await detail(meeting.id)).actions[0]).toMatchObject({ status: "running", pickleSessionId: "session-1" });
+    expect((await detail(meeting.id)).actions[0]!.reason).toBeUndefined();
+  });
+
+  it("refuses a folder that is gone and says which one, so a Pickle's child does not recreate it empty, and the action can be handed off again", async () => {
+    const meeting = await readyMeeting();
+    existingFolder = (cwd) => cwd !== "/Users/me/work/billing";
+    expect(await code(call("handOffMeetingActions", { meetingId: meeting.id, numbers: [1, 2], mode: "group", cwd: "/Users/me/work/billing" }))).toBe("meetingWriteFailed");
+    expect(pickles.created).toEqual([]);
+    const actions = (await detail(meeting.id)).actions;
+    for (const number of [1, 2]) {
+      expect(actions.find((action) => action.number === number)).toMatchObject({ status: "open", reason: "Working folder does not exist: /Users/me/work/billing" });
+    }
+
+    // The default folder is checked the same way, and another folder takes the same actions.
+    existingFolder = (cwd) => cwd === "/Users/me/deals";
+    expect(await code(call("handOffMeetingActions", { meetingId: meeting.id, numbers: [1], mode: "each" }))).toBe("meetingWriteFailed");
+    expect((await detail(meeting.id)).actions[0]).toMatchObject({ reason: "Working folder does not exist: /Users/me/work" });
+    await call("handOffMeetingActions", { meetingId: meeting.id, numbers: [1], mode: "each", cwd: "/Users/me/deals" });
     expect((await detail(meeting.id)).actions[0]).toMatchObject({ status: "running", pickleSessionId: "session-1" });
     expect((await detail(meeting.id)).actions[0]!.reason).toBeUndefined();
   });

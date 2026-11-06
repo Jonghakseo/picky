@@ -143,7 +143,7 @@ struct PickyMeetingCardView: View {
                 .padding(.top, 2) // design-token-exception: caption sits 2pt under the stack's 8pt spacing
             liveLines(live.lines)
             strayCandidates(live.strayCandidates)
-            controls(isPaused: live.isPaused, candidateCount: PickyMeetingCardPolicy.candidateCount(live))
+            controls(isPaused: live.isPaused)
         }
         .padding(DS.Spacing.space3 + 2)
     }
@@ -155,7 +155,7 @@ struct PickyMeetingCardView: View {
                 .pickyFont(size: 11.5)
                 .foregroundStyle(DS.Colors.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            controls(isPaused: isPaused, candidateCount: 0)
+            controls(isPaused: isPaused)
         }
         .padding(DS.Spacing.space3 + 2)
     }
@@ -209,16 +209,17 @@ struct PickyMeetingCardView: View {
         }
     }
 
+    /// A neutral chip: it is not a button, so it does not wear Action Blue.
     private func candidateChip(_ title: String) -> some View {
         HStack(spacing: 4) {
             Image(systemName: "checklist").font(.system(size: 9, weight: .semibold)) // design-token-exception: glyph beside 10.5pt chip text.
             Text(verbatim: L10n.t("meeting.card.candidate", title as NSString)).lineLimit(1)
         }
         .pickyFont(size: 10.5, weight: .semibold)
-        .foregroundStyle(DS.Colors.accentText)
+        .foregroundStyle(DS.Colors.textSecondary)
         .padding(.horizontal, 7) // design-token-exception: 20pt capsule chip inset
         .frame(height: 20)
-        .background(Capsule().fill(DS.Colors.accent.opacity(0.12)))
+        .background(Capsule().fill(DS.Colors.surface3))
     }
 
     private func speakerLabel(_ speaker: PickyMeetingCardSpeaker?) -> String {
@@ -229,13 +230,8 @@ struct PickyMeetingCardView: View {
         }
     }
 
-    private func controls(isPaused: Bool, candidateCount: Int) -> some View {
+    private func controls(isPaused: Bool) -> some View {
         HStack(spacing: DS.Spacing.space2) {
-            if candidateCount > 0 {
-                Text(verbatim: L10n.t("meeting.card.candidates", Int64(candidateCount)))
-                    .pickyFont(size: 11)
-                    .foregroundStyle(DS.Colors.textTertiary)
-            }
             Spacer()
             PickyMeetingCardButton(
                 title: PickyMeetingCardPolicy.pauseButtonTitle(isPaused: isPaused).text,

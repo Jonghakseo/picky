@@ -2947,23 +2947,6 @@
         }
       }
     },
-    "meeting.card.candidates": {
-      "comment": "Count next to the recording controls. %lld: number of candidates so far.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Action candidates: %lld"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "할 일 후보 %lld개"
-          }
-        }
-      }
-    },
     "meeting.card.candidate": {
       "comment": "Chip under a live transcript line that looks like a promise. %@: the candidate action.",
       "localizations": {
@@ -3021,13 +3004,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Live transcript · Apple"
+            "value": "Live transcript"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "실시간 받아쓰기 · Apple"
+            "value": "실시간 받아쓰기"
           }
         }
       }
@@ -3062,23 +3045,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld분 기록"
-          }
-        }
-      }
-    },
-    "meeting.card.meta.sources": {
-      "comment": "Meeting card header while recording: what is being recorded.",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "System sound and your microphone"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "상대 소리와 내 마이크"
           }
         }
       }

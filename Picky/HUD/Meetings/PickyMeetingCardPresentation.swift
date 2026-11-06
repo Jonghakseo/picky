@@ -355,7 +355,6 @@ enum PickyMeetingCardPolicy {
                 parts.append(.copy(PickyMeetingCopy("meeting.card.meta.started", .string(PickyMeetingTimeFormat.clock(start)))))
             }
             if !attendees.isEmpty { parts.append(.verbatim(attendees)) }
-            parts.append(.copy(PickyMeetingCopy("meeting.card.meta.sources")))
         case .summarizing(let progress):
             parts.append(contentsOf: rangeParts(presentation))
             parts.append(.copy(PickyMeetingCopy("meeting.card.meta.recorded", .count(progress.savedMinutes))))
@@ -385,11 +384,6 @@ enum PickyMeetingCardPolicy {
     /// The newest lines: the card shows the tail of the transcript, not a scrolling log.
     static func visibleLines(_ lines: [PickyMeetingCardLine]) -> [PickyMeetingCardLine] {
         Array(lines.suffix(visibleLiveLineLimit))
-    }
-
-    /// Candidates across the whole transcript, not only the visible lines: the ones under a line and the ones listed apart.
-    static func candidateCount(_ live: PickyMeetingCardLive) -> Int {
-        live.lines.reduce(0) { $0 + $1.actionCandidates.count } + live.strayCandidates.count
     }
 
     static func healthNotice(_ health: PickyMeetingCardHealth) -> PickyMeetingCopy? {

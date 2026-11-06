@@ -4,7 +4,8 @@
 //
 //  The confirmation before a file becomes a meeting (docs/meeting-mode-plan.md 4.3 and the approved mockup, scene 11): the file's
 //  name, length and size, the planned meetings its recording time overlaps, and the transcriber (the setting, in one line,
-//  unless the user opens the choices and picks another). A text transcript (txt, md, srt, vtt) has nothing to transcribe, so it says so instead of offering a choice.
+//  unless the user opens the choices and picks another). A text transcript (txt, md, srt, vtt) has nothing to transcribe, so it has
+//  no transcriber row and says so in a note.
 //
 
 import AVFoundation
@@ -75,11 +76,10 @@ struct PickyHubMeetingImportSheet: View {
                 .accessibilityAddTraits(.isHeader)
             fileRow
             if !suggestions.isEmpty { scheduleChoices }
-            if file.isText { textNote } else { transcriberChoices }
-            Text(l10n: file.isText ? "hub.meetings.import.sheet.note.text" : "hub.meetings.import.sheet.note")
-                .pickyFont(size: PickyHubTheme.Typography.caption)
-                .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                .fixedSize(horizontal: false, vertical: true)
+            // A text file is read as it is, so there is no transcriber to choose; the notes say so.
+            if !file.isText { transcriberChoices }
+            note(file.isText ? "hub.meetings.import.sheet.note.text" : "hub.meetings.import.sheet.note")
+            if file.isText { note("hub.meetings.import.sheet.note.text.event") }
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
                 PickyHubButton(title: "common.cancel", role: .secondary, action: onCancel)
@@ -183,14 +183,11 @@ struct PickyHubMeetingImportSheet: View {
         }
     }
 
-    /// A text file is read as it is: there is no choice to make, so the sheet says so.
-    private var textNote: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            groupTitle("hub.meetings.import.sheet.transcriber")
-            Text(l10n: "hub.meetings.import.sheet.textOnly")
-                .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .medium)
-                .foregroundColor(PickyHubTheme.Colors.textPrimary)
-        }
+    private func note(_ key: PickyL10nKey) -> some View {
+        Text(l10n: key)
+            .pickyFont(size: PickyHubTheme.Typography.caption)
+            .foregroundColor(PickyHubTheme.Colors.textTertiary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func groupTitle(_ key: PickyL10nKey) -> some View {

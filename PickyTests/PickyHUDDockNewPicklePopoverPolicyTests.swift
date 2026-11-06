@@ -54,6 +54,17 @@ struct PickyHUDDockNewPicklePopoverPolicyTests {
         #expect(activeTargetGroupID == nil)
     }
 
+    /// The folder row's second line says where the folder lives, from the home folder, and never repeats the folder's own name.
+    @Test func aFolderRowNamesTheParentFolderFromHome() {
+        func parent(_ cwd: String) -> String { PickyRecentPickleFolderPolicy.parentPath(of: cwd, homeDirectory: "/Users/me") }
+        #expect(parent("/Users/me/work/picky") == "~/work")
+        #expect(parent("/Users/me/picky") == "~")
+        #expect(parent("/Users/me/work/deep/billing/") == "~/work/deep")
+        #expect(parent("/opt/tools/billing") == "/opt/tools")
+        #expect(parent("/Users/mellow/picky") == "/Users/mellow", "a folder next to home is not inside it")
+        #expect(parent("/work") == "/")
+    }
+
     @Test func emptyGroupSlotRemainsADropDestination() {
         let layout = PickyDockLayout(entries: [
             .session(id: "loose"),

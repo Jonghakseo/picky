@@ -38,8 +38,6 @@ struct PickyHubInboxDetail: View {
     @Binding var draft: String
     let isSending: Bool
     let sendFailed: Bool
-    /// At the narrowest window the buttons wrap to two rows.
-    let isCompact: Bool
     let actions: Actions
 
     @State private var isRemindPresented = false
@@ -183,14 +181,11 @@ struct PickyHubInboxDetail: View {
 
     // MARK: - Buttons
 
+    /// One row when it fits the pane, two when it does not (the main buttons above, open and the quiet icons below), so the page's
+    /// right margin holds at any width.
     @ViewBuilder private var actionRow: some View {
         if item.state == .scheduled {
-            if isCompact {
-                VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-                    HStack(spacing: PickyHubTheme.Spacing.related) { receiveNowButton; changeTimeButton }
-                    HStack(spacing: PickyHubTheme.Spacing.related) { openButton; Spacer(minLength: 0); deleteButton }
-                }
-            } else {
+            ViewThatFits(in: .horizontal) {
                 HStack(spacing: PickyHubTheme.Spacing.related) {
                     receiveNowButton
                     changeTimeButton
@@ -198,20 +193,25 @@ struct PickyHubInboxDetail: View {
                     Spacer(minLength: 0)
                     deleteButton
                 }
-            }
-        } else if isCompact {
-            VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
-                HStack(spacing: PickyHubTheme.Spacing.related) { stateButton; remindButton }
-                HStack(spacing: PickyHubTheme.Spacing.related) { openButton; Spacer(minLength: 0); linkButton; deleteButton }
+                VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+                    HStack(spacing: PickyHubTheme.Spacing.related) { receiveNowButton; changeTimeButton }
+                    HStack(spacing: PickyHubTheme.Spacing.related) { openButton; Spacer(minLength: 0); deleteButton }
+                }
             }
         } else {
-            HStack(spacing: PickyHubTheme.Spacing.related) {
-                stateButton
-                remindButton
-                openButton
-                Spacer(minLength: 0)
-                linkButton
-                deleteButton
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: PickyHubTheme.Spacing.related) {
+                    stateButton
+                    remindButton
+                    openButton
+                    Spacer(minLength: 0)
+                    linkButton
+                    deleteButton
+                }
+                VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.related) {
+                    HStack(spacing: PickyHubTheme.Spacing.related) { stateButton; remindButton }
+                    HStack(spacing: PickyHubTheme.Spacing.related) { openButton; Spacer(minLength: 0); linkButton; deleteButton }
+                }
             }
         }
     }

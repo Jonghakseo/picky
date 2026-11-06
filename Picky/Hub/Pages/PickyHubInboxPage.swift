@@ -39,7 +39,7 @@ private struct PickyHubInboxContent: View {
     @State private var sendingItemID: String?
     @State private var failedSendItemID: String?
 
-    /// Below this viewport width (the window's 900pt) the list narrows and the buttons wrap.
+    /// Below this viewport width (the window's 900pt) the list narrows.
     private static let compactViewportWidth: CGFloat = 710
 
     private var navigator: PickyHubNavigator { dependencies.navigator }
@@ -164,7 +164,7 @@ private struct PickyHubInboxContent: View {
             .frame(width: isCompact ? 220 : 290)
             Rectangle().fill(PickyHubTheme.Colors.borderSoft).frame(width: 1)
             if let item = store.selectedSummary {
-                detail(for: item, isCompact: isCompact)
+                detail(for: item)
             } else {
                 Spacer(minLength: 0)
             }
@@ -174,7 +174,7 @@ private struct PickyHubInboxContent: View {
         .pickyHubCard(fill: PickyHubTheme.Colors.canvas)
     }
 
-    private func detail(for item: PickyInboxItemSummary, isCompact: Bool) -> some View {
+    private func detail(for item: PickyInboxItemSummary) -> some View {
         let route = continuationRoute(for: item)
         return PickyHubInboxDetail(
             item: item,
@@ -187,7 +187,6 @@ private struct PickyHubInboxContent: View {
             draft: Binding(get: { drafts[item.id] ?? "" }, set: { drafts[item.id] = $0 }),
             isSending: sendingItemID == item.id,
             sendFailed: failedSendItemID == item.id,
-            isCompact: isCompact,
             actions: .init(
                 markDone: { store.setDone(item.id, done: true) },
                 markPending: { store.setDone(item.id, done: false) },

@@ -86,6 +86,48 @@ struct PickyHubCalendarRenderTests {
         }
     }
 
+    /// 2026-11-05: on the day view, the red bar beside a scheduled job stretched down the whole jobs column when the events column
+    /// beside it was taller, because the two columns share one height and each row filled its share. A row keeps its own height.
+    @Test func aJobRowOnTheDayViewKeepsItsOwnHeightBesideATallEventList() throws {
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.firstWeekday = 2
+        let day = try #require(gregorian.date(from: DateComponents(year: 2026, month: 11, day: 6)))
+        let tomorrow = day.addingTimeInterval(86_400 + 10 * 3600)
+        let events = (0..<9).map { index -> PickyCalendarItem in
+            let start = day.addingTimeInterval(TimeInterval(9 + index) * 3600)
+            let event = PickyCalendarEvent(ref: "google:e\(index)", title: "Event \(index)", start: start, end: start.addingTimeInterval(1800))
+            return PickyCalendarItem(kind: .event(event), start: start, end: event.end, allDay: false, title: event.title, googleEvent: event)
+        }
+        var job = PickyCronJobPresentation(id: "backup", name: "Backup check", status: .active, enabled: true, schedule: "0 3 * * *", runAtText: nil,
+                                           nextRunAt: nil, lastRunAt: day.addingTimeInterval(3 * 3600), completedAt: nil, lastExitCode: 1)
+        job.executions = [.init(date: day.addingTimeInterval(3 * 3600), exitCode: 1)]
+        let days = [day]
+        // `now` is another day, so the strip draws no red current-time marker that would look like a bar.
+        let lane = PickyCronCalendarData(PickyHubCronCalendarView.input(jobs: [job], mode: .day, days: days, now: tomorrow, calendar: gregorian)).layout.lane
+        try #require(lane.rows.count == 1)
+        try LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
+            let view = PickyHubCalendarDayView(day: day, items: events, jobRows: lane.rows, now: tomorrow, calendar: gregorian,
+                                               open: { _ in }, openCell: { _, _, _ in })
+                .environment(\.locale, Locale(identifier: "en_US"))
+                .background(PickyHubTheme.Colors.canvas)
+            let bitmap = try rasterize(view, name: "calendar-day-job-row", width: 800, height: 700)
+            // The failed job's bar is red. The tallest red run in the picture is that bar (a glyph's stem is far shorter).
+            var tallest = 0
+            for x in 0..<bitmap.pixelsWide {
+                var run = 0
+                for y in 0..<bitmap.pixelsHigh {
+                    guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { run = 0; continue }
+                    let isRed = color.redComponent > 0.6 && color.greenComponent < 0.4 && color.blueComponent < 0.4 && color.alphaComponent > 0.9
+                    run = isRed ? run + 1 : 0
+                    tallest = max(tallest, run)
+                }
+            }
+            // The bar covers a title line and a detail line (about 36 points, 72 pixels at 2x); stretched it ran past 300 points.
+            #expect(tallest >= 40, "the failed job's bar is drawn")
+            #expect(tallest <= 140, "the bar is as tall as its row, not the events column (\(tallest) px)")
+        }
+    }
+
     @Test func detailDescribesTheScheduleAsTimesInsteadOfCronSyntax() throws {
         let job = PickyCronJobPresentation(id: "daily", name: "Slack backup", status: .active, enabled: true,
             schedule: "30 10,20 * * *", runAtText: nil, nextRunAt: nil, lastRunAt: Date(), completedAt: nil, lastExitCode: 0)

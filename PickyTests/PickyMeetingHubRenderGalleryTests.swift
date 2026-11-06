@@ -265,7 +265,7 @@ struct PickyMeetingHubRenderGalleryTests {
         return PickyHubInboxDetail(
             item: item, topicItems: [item], content: PickyInboxItem(summary: item, body: body),
             sourceLabel: PickyHubInboxPresentation.meetingSourceLabel(item: item, meeting: meeting), continueTarget: "Picky", canOpenSource: true, meetingPost: post,
-            draft: .constant(""), isSending: false, sendFailed: false, isCompact: false,
+            draft: .constant(""), isSending: false, sendFailed: false,
             actions: .init(markDone: {}, markPending: {}, remind: { _ in }, receiveNow: {}, openSource: {}, copyLink: {}, delete: {}, send: {}, openItem: { _ in }))
             .frame(width: width, height: 620, alignment: .topLeading)
             .clipShape(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.card, style: .continuous))

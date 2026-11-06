@@ -211,6 +211,20 @@ struct PickyHubMcpServersTests {
         #expect(model.waitingSince == nil)
     }
 
+    @Test func signingInAgainFromTheEndScreenReportsWhetherTheServerIsUsable() async {
+        let client = McpServerFakeClient(servers: [Self.server(name: "linear", scope: .all)])
+        let model = PickyHubMcpServersViewModel(client: client) { _ in }
+
+        let success = await model.signInAgain(name: "linear")
+        #expect(success == .connected(name: "linear", toolCount: 1))
+        #expect(client.sent.map(\.type).first == .signInMcpServer)
+        #expect(client.sent.first?.name == "linear")
+
+        client.rejectSignIn = "Browser sign-in did not finish"
+        let failure = await model.signInAgain(name: "linear")
+        #expect(failure == .needsSignIn(name: "linear", message: "Browser sign-in did not finish"))
+    }
+
     // MARK: - Plain-language errors
 
     @Test func connectionErrorNamesTheMissingCommand() {
@@ -421,6 +435,7 @@ struct PickyHubMcpServersTests {
 private final class McpServerFakeClient: PickyAgentClient {
     private(set) var sent: [PickyCommandEnvelope] = []
     var rejectAdd: (code: String, message: String)?
+    var rejectSignIn: String?
     var appliedState = "connected"
     var servers: [PickyMcpServer]
     private var continuations: [AsyncStream<PickyClientEvent>.Continuation] = []
@@ -450,6 +465,8 @@ private final class McpServerFakeClient: PickyAgentClient {
                 requestId: command.id, operation: .applyProposal, name: command.proposalId?.replacingOccurrences(of: "proposal-", with: "") ?? "",
                 ok: true, errorCode: nil, errorMessage: nil, state: PickyMcpServer.State(rawValue: appliedState), toolCount: 26
             ))
+        case .signInMcpServer where rejectSignIn != nil:
+            event = .mcpServerOperationCompleted(PickyMcpServerOperationCompletedEvent(requestId: command.id, operation: .signIn, name: command.name ?? "", ok: false, errorCode: nil, errorMessage: rejectSignIn))
         case .addMcpServer where rejectAdd != nil:
             event = .mcpServerOperationCompleted(PickyMcpServerOperationCompletedEvent(requestId: command.id, operation: .add, name: command.name ?? "", ok: false, errorCode: rejectAdd?.code, errorMessage: rejectAdd?.message))
         default:

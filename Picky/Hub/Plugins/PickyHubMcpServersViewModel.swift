@@ -245,17 +245,29 @@ final class PickyHubMcpServersViewModel: ObservableObject {
         case .failure(let failure):
             return .failed(Self.message(for: failure))
         case .success(let applied) where applied.state == .needsAuth:
-            signingInName = applied.name
-            let signIn = await PickyMcpServerClient.signIn(name: applied.name, client: client)
-            signingInName = nil
-            await refresh()
-            if case .failure(let failure) = signIn {
-                return .needsSignIn(name: applied.name, message: Self.message(for: failure))
-            }
-            return .connected(name: applied.name, toolCount: servers.first { $0.name == applied.name }?.tools.count ?? 0)
+            return await finishSignIn(name: applied.name)
         case .success(let applied):
             return .connected(name: applied.name, toolCount: applied.toolCount)
         }
+    }
+
+    /// The browser sign-in a saved server still needs, asked again from the review's end screen. Same action as the row's sign-in button.
+    func signInAgain(name: String) async -> ApplyOutcome {
+        busyNames.insert(name)
+        defer { busyNames.remove(name) }
+        return await finishSignIn(name: name)
+    }
+
+    /// Runs the browser sign-in, refreshes the list, and reports whether the server is usable now.
+    private func finishSignIn(name: String) async -> ApplyOutcome {
+        signingInName = name
+        let signIn = await PickyMcpServerClient.signIn(name: name, client: client)
+        signingInName = nil
+        await refresh()
+        if case .failure(let failure) = signIn {
+            return .needsSignIn(name: name, message: Self.message(for: failure))
+        }
+        return .connected(name: name, toolCount: servers.first { $0.name == name }?.tools.count ?? 0)
     }
 
     func dismiss(_ proposal: PickyMcpServerProposal) async {

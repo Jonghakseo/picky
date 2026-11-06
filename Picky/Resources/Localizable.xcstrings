@@ -31812,13 +31812,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use Add server to paste an mcpServers entry from apps like Claude Desktop or Cursor."
+            "value": "Name the service you want and Picky drafts the settings. You can also paste settings from another app."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "서버 추가에서 Claude Desktop이나 Cursor 같은 앱의 mcpServers 설정을 그대로 붙여 넣을 수 있어요."
+            "value": "쓰고 싶은 서비스 이름만 적으면 Picky가 설정을 만들어요. 다른 앱의 설정을 붙여 넣어도 돼요."
           }
         }
       }
@@ -32868,13 +32868,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saved %@, but sign-in didn't finish. Click Sign In in the list to try again."
+            "value": "Saved %@. Finish signing in and it's ready to use."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 설정은 저장했지만 로그인을 마치지 못했어요. 목록에서 로그인을 다시 눌러 주세요."
+            "value": "%@ 설정은 저장했어요. 로그인만 마치면 바로 쓸 수 있어요."
           }
         }
       }
@@ -63412,6 +63412,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "이 제안을 버릴까요?"
+          }
+        }
+      }
+    },
+    "hub.mcp.flow.signInAgain": {
+      "comment": "Primary button on the MCP review's end screen when the server is saved but its browser sign-in did not finish. Same action as the Sign In button on the server's row.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign In Again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 로그인"
+          }
+        }
+      }
+    },
+    "hub.mcp.edit.invalidJSONNote": {
+      "comment": "Note above the JSON editor of the MCP edit dialog when the saved entry is not a JSON object the input fields can show.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This entry doesn't fit the form. Fix the JSON to see it as fields."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "형식이 맞지 않아 입력 칸으로 보여 드리지 못했어요. JSON을 고치면 입력 칸으로 볼 수 있어요."
           }
         }
       }

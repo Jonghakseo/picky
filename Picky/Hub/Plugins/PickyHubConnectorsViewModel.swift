@@ -74,7 +74,7 @@ final class PickyHubConnectorsViewModel: ObservableObject {
         eventTask?.cancel()
     }
 
-    /// Services whose sign-in works now, for the count on the Services tab. An expired sign-in is not counted.
+    /// Services whose sign-in works now, for the count on the Services heading (GitHub is added there). An expired sign-in is not counted.
     var connectedCount: Int {
         connectors.filter { $0.state == .connected || $0.state == .partial }.count
     }

@@ -930,7 +930,7 @@ extension PickyMeetingActionRowStyle {
         glyphSize: 15, ringSize: 14,
         columnSpacing: 10, verticalPadding: 9,
         chipHeight: 26, chipInset: 8, chipCornerRadius: PickyHubTheme.Radius.control,
-        chipSymbolTrailing: true, feedback: .hubPress, isTitleSelectable: true,
+        feedback: .hubPress, isTitleSelectable: true,
         textPrimary: PickyHubTheme.Colors.textPrimary, textSecondary: PickyHubTheme.Colors.textSecondary, textTertiary: PickyHubTheme.Colors.textTertiary,
         openCircle: PickyHubTheme.Colors.textTertiary, evidenceTime: PickyHubTheme.Colors.action,
         accent: PickyHubTheme.Colors.action, success: PickyHubTheme.Colors.success, warning: PickyHubTheme.Colors.warning,

@@ -122,6 +122,16 @@ enum PickyCalendarItems {
         }
     }
 
+    /// The second line of a week or day chip. Meeting information comes first (the briefing, the to-dos), then the place. The answer to
+    /// an invitation is not written here when it is unanswered or accepted (the dashed edge says it, and the popover repeats it); a
+    /// "maybe" or a decline is, when nothing else is.
+    static func chipMeta(_ item: PickyCalendarItem) -> String? {
+        if let info = meta(item) { return info }
+        if let location = item.googleEvent?.location, !location.isEmpty { return location }
+        if let response = item.response, response == .tentative || response == .declined { return PickyCalendarResponseText.short(response) }
+        return nil
+    }
+
     static func symbol(_ item: PickyCalendarItem) -> String {
         switch item.kind {
         case .plannedMeeting(let meeting): meeting.autoRecord == true ? "record.circle" : "calendar"

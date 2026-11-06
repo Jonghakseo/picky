@@ -7,6 +7,10 @@ enum PickyCalendarResponse: Equatable {
 
     /// Whether the event is drawn as not yet decided.
     var isUndecided: Bool { self == .tentative || self == .needsAction }
+
+    /// Whether the popover's "your response" line takes the caution color. An invitation nobody has answered yet is ordinary, and the
+    /// dashed edge on its chip already says so; only "maybe" is worth a second look.
+    var warrantsCaution: Bool { self == .tentative }
 }
 
 extension PickyCalendarEvent {

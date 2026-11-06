@@ -216,10 +216,7 @@ struct PickyHubCalendarTimeBlock: View {
         return item.title.isEmpty ? L10n.t("hub.calendar.event.untitled") : item.title
     }
 
-    private var meta: String? {
-        if let response = item.response, response != .accepted { return PickyCalendarResponseText.short(response) }
-        return PickyCalendarItems.meta(item)
-    }
+    private var meta: String? { PickyCalendarItems.chipMeta(item) }
 
     private var bar: Color? {
         switch item.kind {

@@ -124,7 +124,7 @@ picky inbox-add "주간 의존성 점검 리포트" --source cron:weekly-deps --
 - 번들 Node 24.18.1의 `node:sqlite`는 v24.15.0부터 release candidate다(<https://nodejs.org/docs/latest-v24.x/api/sqlite.html>). API가 동기라서 Host 이벤트 루프를 막지 않게 한 번에 읽는 양을 작게 유지하고, 무거운 조회가 생기면 worker thread로 뺀다. WAL 모드와 스키마 버전 테이블을 둔다.
 - 우편 필드: `id`, `title`, `body`, `attachments[] { name, path, size }`, `source { kind: "main" | "task" | "pickle" | "cron" | "cli", label?, sessionId?, taskId?, cronJobId? }`, `key?`, `createdAt`, `updatedAt`, `deliverAt?`, `deliveredAt?`, `firstDeliveredAt?`(처음 도착한 시각, 다시 알려 주기 뒤에도 남는다), `openedAt?`, `doneAt?`. 요약에는 key 대신 출처와 key로 만든 불투명한 `topic`을 실어, 앱이 출처를 구분하는 방식을 몰라도 같은 주제를 묶을 수 있게 한다. 상태는 시각에서 나온다: `deliveredAt`이 없으면 예정, `openedAt`이 없으면 새 우편, `doneAt`이 없으면 남은 것, 있으면 처리한 것. 바로 넣는 우편은 `deliveredAt = createdAt`이다.
 - 예약 우편은 Host가 알람과 같은 방식으로 꺼낸다. Node 타이머는 Mac이 잠들면 멈추므로, 긴 타이머 하나 대신 짧은 간격으로 벽시계를 확인한다(`AlarmService`의 `checkIntervalMs`와 같은 방식). Mac이 잠들었거나 Picky가 꺼져 있어 시각을 넘겼으면 다음에 확인할 때 바로 꺼내고, 우편에 원래 도착 예정 시각을 함께 보여 준다.
-- 자동으로 지우지 않는다. 처리한 우편도 사용자가 지울 때까지 남는다. 상한은 2,000개와 첨부 합계 2GB다. 80%를 넘으면 우편함 페이지 위에 정리 안내를 띄우고, 상한에 닿으면 새 우편을 거절하며 넣으려던 쪽(도구, CLI, 버튼)에 그 이유를 돌려준다. 오래된 것을 몰래 지우지 않는다.
+- 자동으로 지우지 않는다. 처리한 우편도 사용자가 지울 때까지 남는다. 상한은 8,000개와 첨부 합계 2GB다. 80%를 넘으면 우편함 페이지 위에 정리 안내를 띄우고, 상한에 닿으면 새 우편을 거절하며 넣으려던 쪽(도구, CLI, 버튼)에 그 이유를 돌려준다. 오래된 것을 몰래 지우지 않는다.
 - 프로토콜: 명령 `addInboxItem`, `listInboxItems`, `getInboxItem`, `rescheduleInboxItem`(시각 바꾸기, 지금 받기, 도착한 우편 다시 알려 주기), `markInboxItemOpened`, `setInboxItemDone`(처리했음과 되돌리기), `removeInboxItem`, 이벤트 `inboxUpdated`, `inboxCommandResult`. `inboxUpdated`는 본문 없는 요약(제목, 출처, 시각, 도착 예정 시각, 상태, 첨부 수)만 담는다. 본문 상한이 크므로 본문과 첨부 목록은 `getInboxItem`으로 열 때 가져온다. desktop-only로 막지 않아 PWA도 같은 목록과 상태를 쓴다. 메뉴바·사이드바 숫자는 앱이 요약에서 계산하고 따로 저장하지 않는다. Swift 쪽은 `Picky/Protocol/`에 대응 모델을 둔다.
 
 ### 4.3 출처 연결
@@ -215,7 +215,7 @@ Task는 메인 Picky가 백그라운드로 돌리는 작업이다(`agentd/src/ap
 | 장치 | 내용 |
 | --- | --- |
 | 같은 key 주제 | 4.1. 도착 전 우편은 같은 key로 덮어써서 예약이 쌓이지 않는다. 도착한 우편은 남기고 같은 주제로 묶어, 목록에는 우편마다 한 줄씩 보인다. |
-| 출처별 속도 제한 | 같은 출처(세션 id 또는 `--source`)에서 1시간에 5개까지. 넘치면 거절하고 "아직 도착하지 않은 우편은 같은 `--key`로 바꿀 수 있다"고 안내한다. 예정 우편을 바꾸는 것은 세지 않는다. |
+| 출처별 속도 제한 | 같은 출처(세션 id 또는 `--source`)에서 1시간에 60개까지. 넘치면 거절하고 "아직 도착하지 않은 우편은 같은 `--key`로 바꿀 수 있다"고 안내한다. 예정 우편을 바꾸는 것은 세지 않는다. |
 | 예약 우편 수 | 같은 출처의 예정 우편은 20개까지. 한 Pickle이 먼 미래까지 우편을 쌓아 두지 않게 한다. |
 | 완료 알림 분리 | 2절. 완료 알림이 우편함으로 자동으로 들어가는 경로가 없다. |
 

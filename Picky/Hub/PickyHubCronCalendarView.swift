@@ -15,6 +15,12 @@ enum PickyCalendarGoogleStatus: Equatable {
     case failed
 }
 
+/// What a static render (the Hub guides) opens on, the way a click would: a meeting or event by its item id, or one run of a job.
+enum PickyHubCalendarInitialSelection {
+    case item(String)
+    case occurrence(PickyCronCalendarOccurrence)
+}
+
 struct PickyHubCronCalendarView: View {
     let jobs: [PickyCronJobPresentation]
     let now: Date
@@ -57,7 +63,8 @@ struct PickyHubCronCalendarView: View {
          loadedHistoryInterval: DateInterval? = nil,
          onVisibleIntervalChange: @escaping (DateInterval) -> Void = { _ in },
          recovery: PickyCronJobRecoveryActions? = nil,
-         keyboardSuspended: @escaping () -> Bool = { false }) {
+         keyboardSuspended: @escaping () -> Bool = { false },
+         initialSelection: PickyHubCalendarInitialSelection? = nil) {
         self.recovery = recovery
         self.keyboardSuspended = keyboardSuspended
         self.jobs = jobs
@@ -72,6 +79,18 @@ struct PickyHubCronCalendarView: View {
         self.onVisibleIntervalChange = onVisibleIntervalChange
         _anchor = State(initialValue: now)
         _mode = State(initialValue: mode)
+        switch initialSelection {
+        case .item(let id):
+            if let item = items.first(where: { $0.id == id }) {
+                _selectedItemID = State(initialValue: item.id)
+                _selectedItemRef = State(initialValue: item.googleEvent?.ref ?? item.meeting?.event?.ref)
+            }
+        case .occurrence(let occurrence):
+            _selection = State(initialValue: occurrence)
+            _prompt = State(initialValue: readPrompt(occurrence))
+        case nil:
+            break
+        }
         let calendar = Self.calendar
         let days = Self.days(mode: mode, anchor: now, calendar: calendar)
         _data = StateObject(wrappedValue: PickyCronCalendarData(Self.input(jobs: jobs, mode: mode, days: days, now: now, calendar: calendar)))

@@ -29,6 +29,8 @@ Six guides use approved static scenes rendered by [`tools/product-content`](../p
 
 Picky surfaces are production SwiftUI components rendered offscreen with mock data and `FakePickyAgentClient`: the Dock, conversation card, screen annotations, cursor reply bubble, activity chips, Quick Input, and capture border. The wallpaper, menu bar, browser window, landing page, macOS pointer, and keycaps are staged. The cursor mascot and voice prompt bubble are private views in `BlueCursorView`, so the stage redraws them with the same assets, colors, and sizes. The `github-pr` guide feeds the production GitHub card, PR badge, and popover the same summaries the Host sends, built with `PickyTests/PickyGithubPullRequestFixtures.swift` (compiled into the renderer); the popover is drawn in `AdvPopoverFrame` because a native popover cannot render offscreen.
 
+The inbox, connector, calendar, meeting, memory, and review guides feed production stores and views what the Host would answer (`Levels/FeatureFixtures.swift` and each guide's level file). Three things there are staged: the meeting hand-off confirmation is drawn as its own floating panel beside the card, where the app opens it; the review window's send sheet, a native sheet that cannot render offscreen, is its production content on a sheet surface below the window's title bar; and the calendar opens its detail panel through `PickyHubCronCalendarView(initialSelection:)`, the state a click sets. The calendar renders in an offscreen window that is never shown (`StageLayers.render(inWindow:)`) so the week scrolls to its first hour; AppKit draws that window's switches and selected segment in the inactive gray.
+
 Frames are static renders. Hover, real transition timing, and material/vibrancy can differ from the running app.
 
 The desktop and phone backdrops use the approved Aqua-deep-2 wallpaper in `StageWallpaper`: `#5699F3 → #3E7EEE → #2563EB`, from top-left to bottom-right. The dark end keeps Picky Action Blue; the blurred ellipses soften the transition. The local, untracked README renderer (`build/promo/src/PromoCompositor.swift`) uses the same wallpaper for both the desktop and outer backdrop. Re-render both languages when changing it.
@@ -85,7 +87,7 @@ GUIDE_ONLY=pickle tools/hub-guides/render-hub-guides.sh ko
 
 ```
 
-The phone guide needs no PWA capture here. The script does not run `xcodebuild`, launch Picky, or connect to a daemon. Intermediate layers and frames go to `build/hub-guides/<lang>/`; check a single frame there before committing a long GIF. A full run deletes and rewrites that language's `guide-*` files (never `native-guide-*`); `GUIDE_ONLY` rewrites only the listed guides.
+The phone guide needs no PWA capture here. The script does not run `xcodebuild`, launch Picky, or connect to a daemon. It gives the renderer the guide language's region (`-AppleLocale ko_KR` or `en_US`), so views that format with the system locale read the same on any Mac. Intermediate layers and frames go to `build/hub-guides/<lang>/`; check a single frame there before committing a long GIF. A full run deletes and rewrites that language's `guide-*` files (never `native-guide-*`); `GUIDE_ONLY` rewrites only the listed guides.
 
 Phone frames use the [iPhone 18 Pro specifications](https://www.apple.com/iphone-18-pro/specs/): a 71.9×150 mm body and a 1206×2622-pixel display at 460 ppi (402×874 points at 3x). The staged status bar and home indicator reserve 62 and 34 points, leaving a 402×778 web viewport. `PhoneFrame.height` is the outer device height; keep paired phones at the same height and top edge. Chrome captures must be regenerated when these dimensions change. Corners and system chrome are approximations, not an iOS simulator capture.
 
@@ -93,7 +95,7 @@ Phone frames use the [iPhone 18 Pro specifications](https://www.apple.com/iphone
 
 1. Check the behavior in `docs/user-manual.md` and the code. Captions must describe what the app does now. Name shortcuts as the setting plus its default (for example "the Push-to-Talk shortcut (Control + Option by default)") because users can change them.
 2. Add paired Markdown files and links in `docs/guides/<ko|en>/README.md`.
-3. Render layers the guide needs in its level's `renderLayers(hub:)`. Add a `GuideClip` to the level enum. A clip with `stillTime` becomes a PNG; otherwise a looping GIF of `duration` seconds at 15 fps. Keep GIFs under about 8 seconds.
+3. Render layers the guide needs in its level's `renderLayers(hub:)`. A view that loads after it appears (a store that answers a selection, a list that refreshes when shown, a Hub dialog that has to be gone before the next layer) renders in `GuideFeatureFixtures.prepare` instead, which runs before that synchronous pass and can wait. Add a `GuideClip` to the level enum. A clip with `stillTime` becomes a PNG; otherwise a looping GIF of `duration` seconds at 15 fps. Keep GIFs under about 8 seconds.
 4. Add the media-only guide definition to the level's `all` and render. The renderer verifies IDs, step counts, and media names against the Markdown-generated catalog before replacing media.
 5. Run `catalog.py --check` and `PickyHubGuideCatalogTests`. These verify source/catalog agreement, full app decoding, and every media file in the bundle.
 

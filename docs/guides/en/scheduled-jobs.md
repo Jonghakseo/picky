@@ -12,18 +12,18 @@ Create a recurring job by asking, then check its runs and plan in the Hub calend
 
 ## 1
 
-Scheduling is included with Picky, so there is nothing to install. Ask Picky by voice or text, for example “Summarize my tasks every day at 9 AM.” Schedules remain active when Picky is closed and run through a background service on your Mac. The Mac must be on and awake for a job to run at its scheduled time.
+Ask Picky by voice or text, for example “Every day at 9, summarize open PRs.” Scheduling is included with Picky, so there is nothing to install. Schedules remain active when Picky is closed and run through a background service on your Mac. The Mac must be on and awake for a job to run at its scheduled time.
 
 ![Scheduled jobs (1)](../../../Picky/Resources/HubGuides/guide-scheduled-jobs-1-en.gif)
 
 ## 2
 
-In Calendar in Hub, choose “By job” to see one row per job. Check past run results by date, and distinguish the next scheduled run from later estimated runs.
+In the Week view of Calendar in Hub, the Scheduled jobs line shows each job's results by day: completed, failed, sent to chat, and scheduled. It starts open when a run failed.
 
 ![Scheduled jobs (2)](../../../Picky/Resources/HubGuides/guide-scheduled-jobs-2-en.png)
 
 ## 3
 
-Click a mark to see that day's runs, then click an entry to read and copy that run's instructions. The calendar is read-only, so ask Picky to change a schedule.
+Click a day to open that run's instructions; if the job ran several times that day, pick one from the list. You can read and copy them. To change a schedule, tell Picky.
 
 ![Scheduled jobs (3)](../../../Picky/Resources/HubGuides/guide-scheduled-jobs-3-en.png)

@@ -61,6 +61,8 @@ enum AdvancedGuides {
                 .init(clip: handoffCard),
             ]
         ),
+        memoryCleanupGuide,
+        reviewWindowGuide,
     ] }
 
     // MARK: Layers
@@ -140,6 +142,8 @@ enum AdvancedGuides {
 
         // github-pr
         try AdvGithub.renderLayers(hub: hub)
+
+        // memory-cleanup, connect-services, and review-window render in GuideFeatureFixtures.prepare, before this pass.
 
         // phone-access
         try AdvHub.renderRemote(hub: hub)
@@ -328,29 +332,16 @@ enum AdvancedGuides {
         return GuideFrame(desktop: s, camera: Camera(zoom: 1.6, focus: CGPoint(x: 700, y: 470)), keys: keys)
     }
 
-    static var calendarCamera: Camera { Camera(zoom: 1.3, focus: CGPoint(x: 800, y: 440)) }
+    /// The calendar renders taller than the default window so the jobs lane under the week fits; each step shows a 16:10 crop
+    /// of it, the way the window looks scrolled down to the lane.
+    static let scheduleCrop = CGRect(x: 0, y: 150, width: 1020, height: 637.5)
 
     static let scheduleCalendar = GuideClip.still {
-        var s = DesktopState()
-        s.showBrowser = false
-        s.mascot = nil
-        s.showPointer = false
-        s.windows = [StageOverlay(name: "adv-hub-calendar", origin: hubOrigin)]
-        return GuideFrame(desktop: s, camera: calendarCamera)
+        GuideFrame(replacement: AnyView(AdvCrop(layer: "adv-hub-calendar", rect: scheduleCrop)))
     }
 
-    /// The first projected run of the new job, where the pointer clicks.
-    static let calendarMark = CGPoint(x: hubOrigin.x + 643, y: hubOrigin.y + 401)
-
     static let scheduleDetail = GuideClip.still {
-        var s = DesktopState()
-        s.showBrowser = false
-        s.mascot = nil
-        s.cursor = calendarMark
-        s.windows = [StageOverlay(name: "adv-hub-calendar", origin: hubOrigin)]
-        s.aboveHUD = [StageOverlay(name: "adv-hub-calendar-detail",
-                                   origin: CGPoint(x: calendarMark.x - 280 - AdvPopover.margin, y: calendarMark.y + 18 - AdvPopover.margin))]
-        return GuideFrame(desktop: s, camera: Camera(zoom: 1.45, focus: CGPoint(x: 880, y: 545)))
+        GuideFrame(replacement: AnyView(AdvCrop(layer: "adv-hub-calendar-detail", rect: scheduleCrop)))
     }
 
     // MARK: mcp-servers

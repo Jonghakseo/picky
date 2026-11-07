@@ -22,6 +22,7 @@ Picky is a Mac app for asking about what is on your screen. Mark what you mean, 
 - [Move fast with shortcuts](shortcuts.md): Hold Command to see numbers in the Dock. Open a Pickle by number, or jump to an unread one with a single shortcut.
 - [Get notified when it's done](notify-done.md): Keep working on something else. Turn on completion alerts per Pickle and macOS tells you when its work is done.
 - [Get an alarm at a set time](alarm.md): Ask Picky to tell you something at a set time. The alarm stays in the Dock until you answer it.
+- [Get it back later in your Inbox](inbox.md): Ask now, and an item listing what to do arrives when you said. Pick the work up right from it.
 
 ## Intermediate
 
@@ -31,6 +32,10 @@ Picky is a Mac app for asking about what is on your screen. Mark what you mean, 
 - [Start your first task from Quick Start](quick-start.md): Pick a task in Hub Quick Start and Picky asks for what it needs, one question at a time.
 - [Install a plugin](plugins.md): Find a capability in Hub and install it; live sessions pick it up right away.
 - [Have Picky operate other apps](app-control.md): Ask for something done in another app, and Picky clicks and types in it while you keep working.
+- [Connect Google and Notion](connect-services.md): Connect your accounts, and Picky and Pickles can find and read your events and documents themselves.
+- [See your week in the Hub calendar](hub-calendar.md): See Google Calendar events, meetings, and scheduled jobs together, and choose ahead which meetings to record.
+- [Record a meeting](meeting-record.md): Record right on your Mac, with no bot joining the call. When it ends, Picky writes the summary and action items.
+- [Hand meeting action items to a Pickle](meeting-handoff.md): Pick action items from a meeting, and a Pickle takes them on with the meeting's context.
 
 ## Advanced
 
@@ -41,3 +46,5 @@ Picky is a Mac app for asking about what is on your screen. Mark what you mean, 
 - [Watch GitHub pull requests](github-pr.md): Check reviews and CI on the PRs your Pickles open from the HUD, and hand a new review or CI failure to the Pickle.
 - [Continue on your phone](phone-access.md): Turn on web access and pair your phone ahead of time to check on Pickles and answer them while you're away. The Mac must be awake with Picky running, and you need a path you set up yourself, Tailscale Serve or Cloudflare Tunnel.
 - [Hand a Pi session to Picky](pi-handoff.md): Hand the work from a Pi terminal to a new Pickle and keep going.
+- [Let Picky tidy memories](memory-cleanup.md): Picky finds duplicate and outdated memories and tidies them up. You choose what changes.
+- [Review changes in the review window](review-window.md): Read what a Pickle changed in one window, and send your line comments back together.

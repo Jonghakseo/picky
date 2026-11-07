@@ -348,10 +348,62 @@ describe("Gmail through the user's own client", () => {
       version: 1, clientId: "client-1", email: "user@example.com", refreshToken: "r-old",
       scope: scopesForServices(all).join(" "), requestedServices: all, grantedServices: all,
     }));
-    expect(await googleStatus(service)).toMatchObject({ state: "connected", grantedServices: ["calendar", "docs", "drive"], requestedServices: ["calendar", "docs", "drive"] });
+    expect(await googleStatus(service)).toMatchObject({ state: "connected", grantedServices: ["calendar", "docs", "drive"], requestedServices: ["calendar", "docs", "drive"], legacyGmailGrant: true });
     expect(await gmailStatus(service)).toMatchObject({ state: "needsReauth", needsReauthReason: "connectionMoved", clientConfigured: false });
     // The old grant is not a way back into Gmail for the tools.
     expect((await service.googleAccessState()).grantedServices).toEqual(["calendar", "docs", "drive"]);
+  });
+
+  it("keeps saying Gmail moved after a refresh rewrote the old Workspace record", async () => {
+    const { service, secrets, broker } = setup();
+    const all = ["calendar", "docs", "drive", "gmail"] as const;
+    await secrets.write(JSON.stringify({
+      version: 1, clientId: "client-1", email: "user@example.com", refreshToken: "r-old", accessToken: "old-access", expiresAt: 1,
+      scope: scopesForServices(all).join(" "), requestedServices: all, grantedServices: all,
+    }));
+    broker.refresh.mockResolvedValueOnce({ accessToken: "fresh", expiresAt: 9e12 });
+    await service.getGoogleAccess({ forceRefresh: true }, "google");
+    expect(JSON.parse((await secrets.read())!)).not.toHaveProperty("accessToken");
+    expect(await googleStatus(service)).toMatchObject({ state: "connected", grantedServices: ["calendar", "docs", "drive"] });
+    expect(await gmailStatus(service)).toMatchObject({ state: "needsReauth", needsReauthReason: "connectionMoved" });
+  });
+});
+
+describe("an older Workspace sign-in that still allows Gmail", () => {
+  const all = ["calendar", "docs", "drive", "gmail"] as const;
+
+  it("keeps the Workspace card warning about the old grant after the user saves their own Gmail client", async () => {
+    const { service, secrets } = setup();
+    await secrets.write(JSON.stringify({
+      version: 1, clientId: "client-1", email: "user@example.com", refreshToken: "r-old",
+      scope: scopesForServices(all).join(" "), requestedServices: all, grantedServices: all,
+    }));
+    await service.setGmailClient(desktopClientFile());
+    expect(await googleStatus(service)).toMatchObject({ state: "connected", legacyGmailGrant: true });
+    expect(await gmailStatus(service)).toMatchObject({ state: "disconnected", clientConfigured: true });
+    expect(await gmailStatus(service)).not.toHaveProperty("needsReauthReason");
+  });
+
+  it("does not claim a legacy grant for a plain Workspace sign-in", async () => {
+    const { service } = setup();
+    await service.connect({ connectorId: "google", owner: {}, googleServices: ["calendar"], onAuthUrl: () => {} });
+    expect(await googleStatus(service)).not.toHaveProperty("legacyGmailGrant");
+  });
+
+  it("shows a sign-in that allowed only Gmail as disconnected on the Workspace card, and connecting Workspace still revokes it first", async () => {
+    const { service, secrets, broker } = setup();
+    await secrets.write(JSON.stringify({
+      version: 1, clientId: "client-1", email: "user@example.com", refreshToken: "r-gmail-only",
+      scope: scopesForServices(["gmail"]).join(" "), requestedServices: ["gmail"], grantedServices: ["gmail"],
+    }));
+    expect(await googleStatus(service)).toMatchObject({ state: "disconnected", legacyGmailGrant: true });
+    expect(await gmailStatus(service)).toMatchObject({ state: "needsReauth", needsReauthReason: "connectionMoved", clientConfigured: false });
+
+    await service.connect({ connectorId: "google", owner: {}, googleServices: ["calendar"], onAuthUrl: () => {} });
+    expect(broker.revoke).toHaveBeenCalledWith("r-gmail-only");
+    expect(await googleStatus(service)).toMatchObject({ state: "connected", grantedServices: ["calendar"] });
+    expect(await googleStatus(service)).not.toHaveProperty("legacyGmailGrant");
+    expect(await gmailStatus(service)).toMatchObject({ state: "disconnected" });
   });
 });
 

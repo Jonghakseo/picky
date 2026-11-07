@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { GmailCliInputError, gmailFailureMessage, matchGmailOperation, readGmailClientFile } from "./gmail-cli.js";
+import { GmailCliInputError, gmailConnectProblem, gmailFailureMessage, matchGmailOperation, readGmailClientFile } from "./gmail-cli.js";
 
 describe("picky gmail-connect", () => {
   it("reports the sign-in URL while it keeps waiting, and ends on its own command's result", () => {
@@ -21,6 +21,23 @@ describe("picky gmail-connect", () => {
   it("tells the agent what to do next when the file is the wrong kind", () => {
     expect(gmailFailureMessage({ ok: false, errorCode: "wrongClientType" })).toMatch(/Desktop app/);
     expect(gmailFailureMessage({ ok: false, errorCode: "clientNotConfigured" })).toMatch(/picky gmail-client/);
+  });
+});
+
+describe("picky gmail-connect outcome", () => {
+  it("is a failure when only one of the two Gmail items was allowed, so the agent asks again", () => {
+    const problem = gmailConnectProblem({ ok: true, connector: { state: "partial", account: "me@gmail.example" } });
+    expect(problem).toMatch(/both Gmail items/);
+    expect(problem).toMatch(/picky gmail-connect/);
+  });
+
+  it("passes a fully connected Gmail and reports a failed one", () => {
+    expect(gmailConnectProblem({ ok: true, connector: { state: "connected", account: "me@gmail.example" } })).toBeUndefined();
+    expect(gmailConnectProblem({ ok: false, errorCode: "denied" })).toMatch(/declined/);
+  });
+
+  it("tells the agent to look at the browser tab when nobody finished the sign-in", () => {
+    expect(gmailFailureMessage({ ok: false, errorCode: "timeout" })).toMatch(/blocked/);
   });
 });
 

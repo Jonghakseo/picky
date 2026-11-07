@@ -253,6 +253,16 @@ struct PickyHubGmailSetupDialog: View {
 
     private func submit(_ url: URL) {
         guard file != .checking else { return }
+        // A dragged web link would make `Data(contentsOf:)` read the network on the main thread.
+        guard url.isFileURL else {
+            file = .rejected(L10n.t("hub.connectors.gmail.file.invalid"))
+            return
+        }
+        // Check the size first so a huge file is never read into memory.
+        if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > Self.maximumFileBytes {
+            file = .rejected(L10n.t("hub.connectors.gmail.file.invalid"))
+            return
+        }
         let text: String
         do {
             let data = try Data(contentsOf: url)

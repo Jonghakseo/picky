@@ -1,4 +1,4 @@
-# 서비스 연결 (Notion, Google Workspace)
+# 서비스 연결 (Notion, Google Workspace, Gmail)
 
 _마지막 수정: 2026-11-07 (Gmail을 사용자 자신의 OAuth 클라이언트로 쓰는 별도 커넥터로 분리)_
 
@@ -49,7 +49,7 @@ Google을 MCP로 쓰지 않는 이유: Workspace 원격 MCP(`*mcp.googleapis.com
 | `disconnectConnector` | `connectorId` | `connectorOperationCompleted { operation: "disconnect" }` |
 | `setGmailClient` | `clientJson`(사용자가 받은 `client_secret_….json` 내용) | `connectorOperationCompleted { operation: "setClient", connectorId: "gmail" }`. 데스크톱 앱 클라이언트가 아니면 `wrongClientType`, 클라이언트 파일이 아니면 `invalidClientFile`. 저장된 것과 다른 클라이언트면 Gmail 로그인을 먼저 끝낸다(철회) |
 | `updateConnectorSettings` | `connectorId: "gmail"`(예전 앱의 `"google"`도 받음), `confirmGmail: boolean` | `connectorList`(변경 뒤 목록, 실패하면 `ok: false`). 같은 변경을 `connectorsChanged`로 모든 클라이언트에 알린다 |
-| `getConnectorAccess` | `connectorId: "google"`, `withToken?`, `forceRefresh?`, `rejectedToken?` | `connectorAccess`. 앱은 보내지 않는다. Google 도구용(아래). `forceRefresh`는 받은 토큰을 Google이 401로 거절했을 때 쓰고, `rejectedToken`이 그 토큰이다 |
+| `getConnectorAccess` | `connectorId: "google"\|"gmail"`(어느 커넥터의 토큰인지), `withToken?`, `forceRefresh?`, `rejectedToken?` | `connectorAccess`. 앱은 보내지 않는다. Google 도구용(아래). `forceRefresh`는 받은 토큰을 Google이 401로 거절했을 때 쓰고, `rejectedToken`이 그 토큰이다 |
 
 `googleServices`를 생략하면 `calendar`, `docs`, `drive`다. `gmail`이 들어 있어도 Workspace 연결은 무시한다(Picky의 공용 클라이언트는 Gmail scope를 요청하지 않는다). 남는 항목이 없으면 `failed`다.
 
@@ -57,9 +57,9 @@ Google을 MCP로 쓰지 않는 이유: Workspace 원격 MCP(`*mcp.googleapis.com
 
 | 이벤트 | 필드 |
 |---|---|
-| `connectorList` | `commandId`, `ok`, `connectors: ConnectorStatus[]`(순서는 notion, google), `errorMessage?` |
+| `connectorList` | `commandId`, `ok`, `connectors: ConnectorStatus[]`(순서는 notion, google, gmail), `errorMessage?` |
 | `connectorAuthUrlRequested` | `requestId`(= connect의 id), `connectorId`, `url`. **앱이 이 URL을 브라우저에서 연다.** Notion은 데몬이 Pi의 방식으로 직접 연다 |
-| `connectorOperationCompleted` | `requestId`, `operation: "connect"\|"disconnect"`, `connectorId`, `ok`, `errorCode?`, `errorMessage?`, `connector?: ConnectorStatus`(성공 후 새 상태) |
+| `connectorOperationCompleted` | `requestId`, `operation: "connect"\|"disconnect"\|"setClient"`, `connectorId`, `ok`, `errorCode?`, `errorMessage?`, `connector?: ConnectorStatus`(성공 후 새 상태) |
 | `connectorsChanged` | `connectorId?`. 얇은 이벤트다. 받으면 `listConnectors`를 다시 보낸다. 연결 시작과 끝, 해제, refresh가 로그인 만료를 찾았을 때, `mcp.json`이 바뀔 때(`connectorId: "notion"`) 나간다 |
 | `connectorAccess` | `getConnectorAccess`의 답(`grantedServices`, `confirmGmail` 포함). 토큰이 들어 있어서 앱은 디코드하지 않는다(external-only) |
 
@@ -70,11 +70,12 @@ Google을 MCP로 쓰지 않는 이유: Workspace 원격 MCP(`*mcp.googleapis.com
 ### ConnectorStatus
 
 ```
-{ id, state, account?, grantedServices?, requestedServices?, confirmGmail?(Gmail만), clientConfigured?(Gmail만), clientProjectId?(Gmail만), toolCount?, unavailableReason?, needsReauthReason?, error? }
+{ id, state, account?, grantedServices?, requestedServices?, confirmGmail?(Gmail만), clientConfigured?(Gmail만), clientProjectId?(Gmail만), toolCount?, unavailableReason?, needsReauthReason?, legacyGmailGrant?(Google만), error? }
 state: disconnected | connecting | connected | needsReauth | partial | unavailable
 unavailableReason: clientNotConfigured | secretStoreUnavailable
 ```
 
+- `legacyGmailGrant`(Google만): 지금 살아 있는 Workspace 로그인이 예전 빌드가 받은 Gmail 허용을 아직 갖고 있다는 뜻이다. Workspace를 다시 연결하면 그 허용을 먼저 철회하므로, 앱은 이 값으로 동의 다이얼로그에서 미리 알린다. Gmail 클라이언트를 저장해도 Workspace를 다시 연결하기 전까지 `true`로 남는다.
 - Google: `account`는 이메일, `grantedServices`는 허용된 서비스, `requestedServices`는 마지막 연결에서 고른 서비스다. 요청한 서비스가 하나라도 빠지면 `partial`이다. 서비스는 그 서비스의 scope를 **모두** 받았을 때만 허용으로 센다(예: `docs`는 documents와 spreadsheets 둘 다).
 - Notion: `toolCount`는 연결됐을 때 MCP 서버의 도구 수다. 서버가 `needs-auth`이면, Picky로 한 번이라도 로그인한 적이 있으면(`<앱 지원 폴더>/Core/connectors.json`의 `notionEverConnected`) `needsReauth`, 없으면 `disconnected`다. 그 외 서버 상태(failed, closed, disabled)는 `disconnected`이고 `error`에 이유가 들어갈 수 있다. 목록을 읽지 못해도 Notion만 `disconnected` + `error`로 답하고 Google은 정상으로 답한다.
 - `connecting`은 데몬이 로그인을 기다리는 동안 목록에 덧씌운다.

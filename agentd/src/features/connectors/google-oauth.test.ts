@@ -3,6 +3,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  GoogleInvalidClientError,
   GoogleInvalidGrantError,
   GoogleOAuthBroker,
   GoogleOAuthCancelledError,
@@ -210,6 +211,19 @@ describe("GoogleOAuthBroker", () => {
     const error = await broker().refresh(client, "refresh-1").catch((e: unknown) => e);
     expect(error).toBeInstanceOf(Error);
     expect(error).not.toBeInstanceOf(GoogleInvalidGrantError);
+  });
+
+  it("reports a client Google no longer knows as an invalid client, not as an invalid grant", async () => {
+    for (const code of ["invalid_client", "deleted_client", "unauthorized_client"]) {
+      google.tokenResponse = { status: 401, body: { error: code } };
+      const error = await broker().refresh(client, "refresh-1").catch((e: unknown) => e);
+      expect(error, code).toBeInstanceOf(GoogleInvalidClientError);
+      expect(error, code).not.toBeInstanceOf(GoogleInvalidGrantError);
+    }
+    google.tokenResponse = { status: 400, body: { error: "invalid_grant" } };
+    const grant = await broker().refresh(client, "refresh-1").catch((e: unknown) => e);
+    expect(grant).toBeInstanceOf(GoogleInvalidGrantError);
+    expect(grant).not.toBeInstanceOf(GoogleInvalidClientError);
   });
 
   it("revokes a token", async () => {

@@ -46,8 +46,10 @@ enum PickyGmailSetup {
         5. On the Audience page, press "Publish app" and confirm, so the status is "In production". In "Testing", Google signs the user out every 7 days. Do not submit the app for verification; it is for this user only.
         6. Create an OAuth client: https://console.cloud.google.com/auth/clients/create?project=<project-id>. Application type "Desktop app", name "Picky Mac". Download its JSON file.
         7. Run `picky gmail-client <path to the downloaded JSON>`. If it says the file is the wrong type, create a Desktop app client again.
-        8. Run `picky gmail-connect > /tmp/picky-gmail-connect.log 2>&1 &`, wait a few seconds, and read the sign-in URL from the log. Open it in a new Chrome tab and choose the account from step 1. Google shows "Google hasn't verified this app": that is expected for the user's own client. Choose Advanced, then "Go to … (unsafe)", allow Gmail access, and continue. Check the log says "Gmail connected".
+        8. Run `picky gmail-connect > /tmp/picky-gmail-connect.log 2>&1 &`, wait a few seconds, and read the sign-in URL from the log. Open it in a new Chrome tab and choose the account from step 1. Google shows "Google hasn't verified this app": that is expected for the user's own client. Choose Advanced, then "Go to … (unsafe)". The consent page then lists two Gmail items (read and compose); both must be allowed, so check both boxes, then continue. Check the log says "Gmail connected". If it reports that Gmail was only partly allowed, run the command again and allow both items.
         9. Delete the downloaded client JSON file. Picky keeps the client in the macOS Keychain.
+
+        If Google or the console says the action is blocked by the organization or an administrator, stop and tell the user Gmail cannot be set up with that account, and suggest a personal Google account.
 
         Whenever the user has to act (a password, 2-Step Verification, choosing an account, first-time Google Cloud terms), stop, tell them exactly what to do in Chrome, and continue once they say it is done. If a console page looks different from these steps, read the page and find the equivalent control rather than guessing.
 

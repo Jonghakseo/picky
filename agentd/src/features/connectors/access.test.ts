@@ -38,6 +38,28 @@ describe("RemoteConnectorsAccess", () => {
     expect(send.mock.calls[0]![1]).toMatchObject({ withToken: true });
   });
 
+  it("asks for Gmail's token when the Gmail connector is named, and for Workspace's otherwise", async () => {
+    const { access, send } = remote({ ok: true, state: "connected", grantedServices: ["gmail"], accessToken: "ya29.g", expiresAt: 9e12 });
+    await access.googleAccessToken({ connector: "gmail" });
+    expect(send.mock.calls[0]![1]).toMatchObject({ type: "getConnectorAccess", connectorId: "gmail", withToken: true });
+    const workspace = remote({ ok: true, state: "connected", grantedServices: ["calendar"], accessToken: "ya29.w", expiresAt: 9e12 });
+    await workspace.access.googleAccessToken();
+    expect(workspace.send.mock.calls[0]![1]).toMatchObject({ connectorId: "google" });
+  });
+
+  it("keeps a separate token per connector, so a kept Workspace token is never handed out for Gmail", async () => {
+    const send = vi.fn(async (_connection: unknown, command: { connectorId: string }, options: { matchEvent(event: EventEnvelope, commandId: string): unknown }) => {
+      const event = { type: "connectorAccess", commandId: "cli-1", ok: true, state: "connected", grantedServices: [], accessToken: `token-${command.connectorId}`, expiresAt: 9e12 };
+      return options.matchEvent(event as never, "cli-1") as never;
+    });
+    const access = new RemoteConnectorsAccess({ loadConnection: async () => connection, send: send as never, now: () => 1_000_000 });
+    expect(await access.googleAccessToken()).toBe("token-google");
+    expect(await access.googleAccessToken({ connector: "gmail" })).toBe("token-gmail");
+    expect(await access.googleAccessToken()).toBe("token-google");
+    expect(await access.googleAccessToken({ connector: "gmail" })).toBe("token-gmail");
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
   it("raises the primary's reason when it refuses", async () => {
     const { access } = remote({ ok: false, state: "needsReauth", grantedServices: [], errorCode: "needsReauth", errorMessage: "Google needs to be connected again." });
     await expect(access.googleAccessToken()).rejects.toMatchObject({ code: "needsReauth" });

@@ -23,7 +23,8 @@
         "calendar",
         "docs",
         "drive"
-      ]
+      ],
+      "legacyGmailGrant": true
     },
     {
       "id": "gmail",

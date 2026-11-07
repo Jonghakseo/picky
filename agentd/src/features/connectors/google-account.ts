@@ -121,7 +121,8 @@ export class GoogleAccount {
     const record = await this.loadRaw().catch(() => undefined);
     if (!record || record.needsReauth || !this.services) return [];
     const allowed = this.services;
-    return record.grantedServices.filter((service) => !allowed.includes(service));
+    // The scope keeps what Google allowed even after a refresh rewrote `grantedServices` through this account's services.
+    return grantedServicesFromScope(record.scope).filter((service) => !allowed.includes(service));
   }
 
   private async loadRaw(): Promise<GoogleAccountRecord | undefined> {
@@ -172,6 +173,8 @@ export class GoogleAccount {
       return { id: this.id, state: "unavailable", unavailableReason: "secretStoreUnavailable", error: errorText(error) };
     }
     if (!record) return { id: this.id, state: "disconnected" };
+    // A sign-in that only allowed services this account no longer offers (an older Workspace sign-in that asked for Gmail alone) has nothing left to show.
+    if (this.services && record.requestedServices.length === 0) return { id: this.id, state: "disconnected" };
     const base = {
       id: this.id,
       ...(record.email ? { account: record.email } : {}),

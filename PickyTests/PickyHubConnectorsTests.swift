@@ -70,6 +70,8 @@ struct PickyHubConnectorsTests {
         guard case .connectorList(let moved) = try event("connector-list-gmail-moved.event.json") else { Issue.record("not a connectorList"); return }
         #expect(moved.connectors[2].needsReauthConnectionMoved)
         #expect(moved.connectors[2].clientConfigured == false)
+        #expect(moved.connectors[1].legacyGmailGrant == true)
+        #expect(list.connectors[1].legacyGmailGrant == nil)
 
         guard case .connectorOperationCompleted(let wrongFile) = try event("connector-operation-set-client-failed.event.json") else { Issue.record("not an operation"); return }
         #expect(wrongFile.operation == .setClient)
@@ -165,7 +167,7 @@ struct PickyHubConnectorsTests {
         #expect(fresh.meta == nil)
 
         let ready = PickyConnectorCardPresentation.make(Self.status(.gmail, .disconnected, clientConfigured: true, clientProjectId: "picky-gmail-4821"), isConnecting: false)
-        #expect(ready.actions == [.connect])
+        #expect(ready.actions == [.connect, .changeClient])
         #expect(ready.note == nil)
         #expect(ready.meta == L10n.t("hub.connectors.gmail.meta.project", "picky-gmail-4821"))
 
@@ -194,6 +196,49 @@ struct PickyHubConnectorsTests {
         let expired = PickyConnectorCardPresentation.make(Self.status(.gmail, .needsReauth, account: "me@gmail.com", clientConfigured: true), isConnecting: false)
         #expect(expired.actions == [.reconnect, .disconnect])
         #expect(expired.statusLine?.message == L10n.t("hub.connectors.status.needsReauth", "Gmail"))
+    }
+
+    @Test func gmailWithOnlyOneItemAllowedSaysSoAndOffersToRequestAgain() {
+        let card = PickyConnectorCardPresentation.make(
+            Self.status(.gmail, .partial, account: "me@gmail.com", granted: [], requested: ["gmail"], confirmGmail: true, clientConfigured: true),
+            isConnecting: false
+        )
+        #expect(card.statusLine?.message == L10n.t("hub.connectors.gmail.status.partial"))
+        #expect(card.statusLine?.tone == .warning)
+        #expect(card.actions == [.requestAgain, .disconnect])
+        #expect(card.gmailConfirmation == nil)
+        // Not drawn as connected: a warning that names the account and reads as unusable, and no pressable examples.
+        #expect(card.stateLabel?.tone == .warning)
+        #expect(card.stateLabel?.systemImage == "exclamationmark.triangle.fill")
+        #expect(card.stateLabel?.text == "me@gmail.com")
+        #expect(card.stateLabel?.accessibilityText == L10n.t("hub.connectors.gmail.state.partial.account", "me@gmail.com"))
+        #expect(card.examples?.availability == .afterReconnecting)
+        #expect(card.examples?.isPressable == false)
+    }
+
+    @Test func reconnectingWorkspaceCountsAnOldGmailGrantAsSomethingGivenUp() {
+        let workspace = Self.status(.google, .connected, granted: ["calendar", "docs", "drive"], legacyGmailGrant: true)
+        let connected = PickyHubConnectorsSection.connectedGoogleServices(google: workspace)
+        #expect(connected.contains(.gmail))
+
+        // Without the old grant, nothing is given up.
+        let plain = PickyHubConnectorsSection.connectedGoogleServices(google: Self.status(.google, .connected, granted: ["calendar", "docs", "drive"]))
+        #expect(PickyHubGoogleConnectDialog.notice(connected: plain, selection: PickyGoogleService.defaultSelection) == nil)
+        // An expired Workspace sign-in has nothing left to revoke.
+        let expired = Self.status(.google, .needsReauth, granted: ["calendar"], legacyGmailGrant: true)
+        #expect(PickyHubConnectorsSection.connectedGoogleServices(google: expired).isEmpty)
+    }
+
+    @Test func theGoogleDialogSaysWhyTheConnectionEndsFirst() {
+        typealias Dialog = PickyHubGoogleConnectDialog
+        let legacy: [PickyGoogleService] = [.calendar, .docs, .drive, .gmail]
+        // Keeping every Workspace item: only the old Gmail grant is revoked, and the notice says so.
+        #expect(Dialog.notice(connected: legacy, selection: PickyGoogleService.defaultSelection) == .legacyGmail)
+        // Removing an item is the user's own choice and the notice that names it wins.
+        #expect(Dialog.notice(connected: legacy, selection: [.calendar]) == .narrow)
+        #expect(Dialog.notice(connected: [.calendar, .docs], selection: [.calendar]) == .narrow)
+        #expect(Dialog.notice(connected: [.calendar], selection: [.calendar, .docs]) == nil)
+        #expect(Dialog.notice(connected: [], selection: [.calendar]) == nil)
     }
 
     @Test func whileASetupPickleWorksTheGmailCardOnlyPointsToIt() {
@@ -402,7 +447,7 @@ struct PickyHubConnectorsTests {
 
         client.gmailClientResult = .success(Self.status(.gmail, .disconnected, clientConfigured: true, clientProjectId: "picky-gmail-4821"))
         #expect(await model.setGmailClient(fileText: "{\"installed\":{}}") == .saved(projectId: "picky-gmail-4821"))
-        #expect(model.presentation(for: .gmail).actions == [.connect])
+        #expect(model.presentation(for: .gmail).actions == [.connect, .changeClient])
     }
 
     @Test func aSetupPickleThatStartsIsShownUntilGmailConnects() async {
@@ -573,7 +618,8 @@ struct PickyHubConnectorsTests {
         needsReauthReason: String? = nil,
         confirmGmail: Bool? = nil,
         clientConfigured: Bool? = nil,
-        clientProjectId: String? = nil
+        clientProjectId: String? = nil,
+        legacyGmailGrant: Bool? = nil
     ) -> PickyConnectorStatus {
         PickyConnectorStatus(
             id: id,
@@ -587,7 +633,8 @@ struct PickyHubConnectorsTests {
             toolCount: toolCount,
             unavailableReason: reason,
             error: nil,
-            needsReauthReason: needsReauthReason
+            needsReauthReason: needsReauthReason,
+            legacyGmailGrant: legacyGmailGrant
         )
     }
 }

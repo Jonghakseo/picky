@@ -30,7 +30,7 @@ Picky 계정은 선택이에요. 계정이 없어도 Picky 앱을 그대로 쓸 
 
 ## 서비스 연결(선택)
 
-Picky Hub의 **통합**에서 Notion과 Google Workspace를 내 계정으로 연결할 수 있어요. 연결은 선택이고, 연결하지 않아도 Picky를 그대로 쓸 수 있어요. 연결은 내 Mac에서 실행되며 Picky 서버를 거치지 않아요.
+Picky Hub의 **통합**에서 Notion, Google Workspace, Gmail을 내 계정으로 연결할 수 있어요. 연결은 선택이고, 연결하지 않아도 Picky를 그대로 쓸 수 있어요. 연결은 내 Mac에서 실행되며 Picky 서버를 거치지 않아요.
 
 - **Picky가 읽는 데이터**: 연결할 때 고른 항목뿐이에요. Google Workspace는 캘린더, 문서와 시트, Drive(Picky에서 고르거나 만든 파일만)예요. Gmail은 별도 카드예요. 내 Google Cloud 프로젝트에 만든 OAuth 클라이언트로 설정해야만 연결되고, Picky의 Google 클라이언트는 Gmail 권한을 요청하지 않아요. Picky는 메일을 읽고 초안을 만들 수 있지만 메일을 보내지는 않아요. Gmail을 쓰기 전에 매번 확인받고 싶으면 Hub의 Gmail 카드에서 "Gmail 실행 전 확인"을 켜세요. 기본값은 꺼짐이에요. 이 데이터는 내가 요청한 작업에 필요할 때만 읽어요.
 - **로그인 정보 저장 위치**: Google 로그인 정보는 내 Mac의 키체인에 저장되고 Picky 서버로 보내지 않아요. Notion 로그인 정보는 Picky에 내장된 Pi 런타임이 내 Mac에 저장해요.

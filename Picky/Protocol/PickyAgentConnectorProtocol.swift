@@ -81,6 +81,8 @@ struct PickyConnectorStatus: Codable, Equatable, Identifiable {
     var error: String?
     /// Raw string; use the properties below. Why a `needsReauth` sign-in has to be redone, when it was not plain expiry.
     var needsReauthReason: String?
+    /// Google (Workspace): the live sign-in still allows Gmail from before Gmail got its own connection. Connecting again revokes it.
+    var legacyGmailGrant: Bool?
 
     /// The user changed the Google items and Picky ended the old sign-in first, so the card says so instead of "expired".
     var needsReauthChangedServices: Bool { needsReauthReason == "servicesChanged" }

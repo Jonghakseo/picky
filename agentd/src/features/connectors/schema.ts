@@ -36,6 +36,11 @@ export const ConnectorStatusSchema = z.object({
   clientConfigured: z.boolean().optional(),
   /** Gmail: the Google Cloud project of the saved client, when its file named one. */
   clientProjectId: z.string().optional(),
+  /**
+   * Google (Workspace) only: the live Workspace sign-in still allows Gmail, because an older build asked for it through
+   * Picky's shared client. Connecting Workspace again revokes that grant first, so the app says so before it does.
+   */
+  legacyGmailGrant: z.boolean().optional(),
   /** Notion: how many tools the MCP server offers while connected. */
   toolCount: z.number().int().nonnegative().optional(),
   unavailableReason: z.enum(["clientNotConfigured", "secretStoreUnavailable"]).optional(),

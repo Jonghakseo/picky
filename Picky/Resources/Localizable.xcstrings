@@ -81,6 +81,22 @@
         }
       }
     },
+    "hub.connectors.gmail.action.changeClient": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change App"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결 앱 바꾸기"
+          }
+        }
+      }
+    },
     "hub.connectors.gmail.action.setUp": {
       "localizations": {
         "en": {
@@ -689,6 +705,38 @@
         }
       }
     },
+    "hub.connectors.gmail.state.partial": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gmail can't be used"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gmail을 쓸 수 없음"
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.state.partial.account": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, Gmail can't be used"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, Gmail을 쓸 수 없음"
+          }
+        }
+      }
+    },
     "hub.connectors.gmail.state.setUpAgain": {
       "localizations": {
         "en": {
@@ -765,6 +813,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "이제 Gmail은 내 Google Cloud 프로젝트로 연결해요. 계속 쓰려면 한 번만 다시 설정해 주세요."
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.status.partial": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some Gmail access was not allowed on Google's consent page, so Gmail cannot be used. Request it again and allow both items."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google 동의 화면에서 Gmail 권한 일부를 허용하지 않아서 Gmail을 쓸 수 없어요. 다시 요청해서 두 항목을 모두 허용해 주세요."
           }
         }
       }
@@ -56234,6 +56298,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "항목을 줄이면 지금 연결을 먼저 해제하고 Google에 다시 로그인해요."
+          }
+        }
+      }
+    },
+    "hub.connectors.google.dialog.legacyGmailNotice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To remove the Gmail access you allowed earlier, Picky ends the current connection first and you sign in to Google again. Calendar, Docs and Sheets, and Drive keep working after you sign in."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "예전에 허용한 Gmail 권한을 정리하려고 지금 연결을 먼저 해제하고 Google에 다시 로그인해요. 캘린더, 문서·시트, Drive는 다시 로그인하면 그대로 써요."
           }
         }
       }

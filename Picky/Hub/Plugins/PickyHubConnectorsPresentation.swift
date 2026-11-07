@@ -119,6 +119,8 @@ struct PickyConnectorCardPresentation: Equatable {
         case disconnect
         /// Gmail: opens the setup of the user's own OAuth client (hand it to a Pickle, or do it by hand).
         case setUp
+        /// Gmail: replaces the saved OAuth client with another one (opens the setup on its manual steps).
+        case changeClient
         /// Gmail: opens the Pickle that is setting Gmail up.
         case openSetupPickle
     }
@@ -195,6 +197,9 @@ struct PickyConnectorCardPresentation: Equatable {
             return Examples(availability: .afterConnecting, prompts: PickyConnectorExample.shown(for: status.id, allowed: nil))
         }
         switch status.state {
+        case .partial where status.id == .gmail:
+            // Gmail's tools need both Gmail items, so nothing can be asked until the user allows them.
+            return Examples(availability: .afterReconnecting, prompts: PickyConnectorExample.shown(for: status.id, allowed: nil))
         case .connected, .partial:
             let prompts = PickyConnectorExample.shown(for: status.id, allowed: status.id == .google ? status.granted : nil)
             return prompts.isEmpty ? nil : Examples(availability: .usable, prompts: prompts)
@@ -347,7 +352,17 @@ struct PickyConnectorCardPresentation: Equatable {
             )
         }
         switch status.state {
-        case .connected, .partial:
+        case .partial:
+            // One of the two Gmail items was not allowed on Google's consent page, and Gmail's tools need both.
+            return PickyConnectorCardPresentation(
+                stateLabel: partialLabel(status),
+                statusLine: feedback ?? StatusLine(tone: .warning, message: L10n.t("hub.connectors.gmail.status.partial")),
+                actions: [.requestAgain, .disconnect],
+                isConnecting: false,
+                actionsEnabled: !isBusy,
+                services: []
+            )
+        case .connected:
             return PickyConnectorCardPresentation(
                 stateLabel: connectedLabel(status),
                 statusLine: feedback,
@@ -376,6 +391,16 @@ struct PickyConnectorCardPresentation: Equatable {
                 services: [],
                 note: moved ? L10n.t("hub.connectors.gmail.note") : nil
             )
+        case .disconnected where status.clientConfigured == true:
+            // A saved client that is not signed in: connect with it, or replace it with another one.
+            return PickyConnectorCardPresentation(
+                stateLabel: nil,
+                statusLine: feedback ?? status.error.map { StatusLine(tone: .error, message: $0) },
+                actions: [.connect, .changeClient],
+                isConnecting: false,
+                actionsEnabled: !isBusy,
+                services: []
+            )
         case .disconnected where status.clientConfigured != true:
             return PickyConnectorCardPresentation(
                 stateLabel: nil,
@@ -389,6 +414,20 @@ struct PickyConnectorCardPresentation: Equatable {
         default:
             return nil
         }
+    }
+
+    /// Gmail with one of its two items not allowed: the account, in the warning tone, and read as "Gmail can't be used".
+    private static func partialLabel(_ status: PickyConnectorStatus) -> StateLabel {
+        let unusable = L10n.t("hub.connectors.gmail.state.partial")
+        guard let account = status.account, !account.isEmpty else {
+            return StateLabel(systemImage: "exclamationmark.triangle.fill", text: unusable, accessibilityText: unusable, tone: .warning)
+        }
+        return StateLabel(
+            systemImage: "exclamationmark.triangle.fill",
+            text: account,
+            accessibilityText: L10n.t("hub.connectors.gmail.state.partial.account", account),
+            tone: .warning
+        )
     }
 
     private static func connectedLabel(_ status: PickyConnectorStatus) -> StateLabel {

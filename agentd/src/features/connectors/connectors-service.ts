@@ -216,7 +216,10 @@ export class ConnectorsService {
   }
 
   private async googleStatus(): Promise<ConnectorStatus> {
-    return await this.options.google.account.status();
+    const status = await this.options.google.account.status();
+    if (status.state === "unavailable") return status;
+    const legacyGmailGrant = (await this.options.google.account.grantedElsewhere()).includes("gmail");
+    return legacyGmailGrant ? { ...status, legacyGmailGrant } : status;
   }
 
   /**

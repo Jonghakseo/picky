@@ -67,10 +67,22 @@ export function gmailFailureMessage(result: GmailOperationResult): string {
     case "clientNotConfigured": return "No Gmail client is saved yet. Run `picky gmail-client <client_secret.json>` first.";
     case "alreadyConnecting": return "A Gmail sign-in is already waiting. Finish or cancel it first.";
     case "cancelled": return "The Gmail sign-in was cancelled.";
-    case "timeout": return "Nobody finished the Gmail sign-in in the browser within 5 minutes. Run `picky gmail-connect` again.";
+    case "timeout": return "Nobody finished the Gmail sign-in in the browser within 5 minutes. Google may also have blocked it (for example, a work account whose administrator blocks unverified apps). Check the browser tab, tell the user what it shows, and run `picky gmail-connect` again only if the sign-in can still go ahead.";
     case "denied": return "Access was declined on Google's consent page.";
     case undefined: default: return result.errorMessage ?? "Gmail could not be set up.";
   }
+}
+
+/**
+ * Why `gmail-connect` must not report success, or undefined when Gmail is connected. A sign-in that went through with one of
+ * Google's two Gmail checkboxes left off is saved but leaves Gmail unusable, so it counts as a failure here.
+ */
+export function gmailConnectProblem(result: GmailOperationResult): string | undefined {
+  if (!result.ok) return gmailFailureMessage(result);
+  if (result.connector?.state === "partial") {
+    return "Gmail was only partly allowed: Google's consent page shows two Gmail items and Gmail needs both. Run `picky gmail-connect` again and allow both Gmail items.";
+  }
+  return undefined;
 }
 
 export function registerGmailCommands(program: Command, deps: GmailCliDeps): void {
@@ -127,7 +139,8 @@ That is expected: choose Advanced, then "Go to <project> (unsafe)", then allow G
           330_000,
         );
         if (options.json) process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
-        if (!result.ok) deps.fail(gmailFailureMessage(result), 1);
+        const problem = gmailConnectProblem(result);
+        if (problem) deps.fail(problem, 1);
         if (!options.json) process.stdout.write(`Gmail connected${result.connector?.account ? ` as ${result.connector.account}` : ""}.\n`);
       });
     });

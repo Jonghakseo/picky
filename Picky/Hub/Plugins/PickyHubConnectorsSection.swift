@@ -107,6 +107,8 @@ struct PickyHubConnectorsSection: View {
             presentDisconnectConfirmation(for: id)
         case .setUp:
             presentGmailSetup()
+        case .changeClient:
+            presentGmailSetup(startingWithManualSteps: true)
         case .openSetupPickle:
             if let pickleID = model.gmailSetupPickleID { onOpenPickle(pickleID) }
         }
@@ -114,11 +116,11 @@ struct PickyHubConnectorsSection: View {
 
     /// Gmail's setup. A client that Google stopped accepting needs the manual steps redone, so that case opens on them;
     /// handing it to a Pickle is still one press away.
-    private func presentGmailSetup() {
+    private func presentGmailSetup(startingWithManualSteps: Bool = false) {
         let status = model.status(of: .gmail)
         modalHost.present(width: 500, accessibilityLabel: L10n.t("hub.connectors.gmail.setup.title")) {
             PickyHubGmailSetupDialog(
-                startsWithManualSteps: status.needsReauthClientRejected,
+                startsWithManualSteps: startingWithManualSteps || status.needsReauthClientRejected,
                 onCancel: { modalHost.dismiss() },
                 onDelegate: {
                     modalHost.dismiss()
@@ -136,8 +138,14 @@ struct PickyHubConnectorsSection: View {
 
     /// The services Google allows right now. Empty unless the sign-in is live: an expired one has nothing left to give up.
     private func connectedGoogleServices() -> [PickyGoogleService] {
-        let status = model.status(of: .google)
-        return status.state == .connected || status.state == .partial ? status.granted : []
+        Self.connectedGoogleServices(google: model.status(of: .google))
+    }
+
+    /// An older Workspace sign-in may still allow Gmail while the Workspace card no longer lists it. The daemon says so
+    /// (`legacyGmailGrant`). Connecting again revokes that grant, so the dialog counts Gmail as connected too.
+    static func connectedGoogleServices(google: PickyConnectorStatus) -> [PickyGoogleService] {
+        guard google.state == .connected || google.state == .partial else { return [] }
+        return google.granted + (google.legacyGmailGrant == true ? [.gmail] : [])
     }
 
     private func presentGoogleDialog(selection: [PickyGoogleService], connected: [PickyGoogleService] = []) {
@@ -371,6 +379,7 @@ struct PickyHubConnectorCard: View {
         case .changeServices: "hub.connectors.action.changeServices"
         case .disconnect: "hub.connectors.action.disconnect"
         case .setUp: "hub.connectors.gmail.action.setUp"
+        case .changeClient: "hub.connectors.gmail.action.changeClient"
         case .openSetupPickle: "hub.connectors.gmail.action.openPickle"
         }
     }
@@ -378,7 +387,7 @@ struct PickyHubConnectorCard: View {
     private static func role(_ action: PickyConnectorCardPresentation.Action) -> PickyHubButtonRole {
         switch action {
         case .connect, .reconnect, .requestAgain, .setUp: .primary
-        case .cancel, .viewTools, .changeServices, .openSetupPickle: .secondary
+        case .cancel, .viewTools, .changeServices, .changeClient, .openSetupPickle: .secondary
         case .disconnect: .danger
         }
     }
@@ -574,6 +583,27 @@ struct PickyHubGoogleConnectDialog: View {
         return connected.contains { !chosen.contains($0) }
     }
 
+    enum Notice: Equatable {
+        /// The user removes a Workspace item that is connected.
+        case narrow
+        /// Nothing is removed, but the sign-in still allows Gmail from an older build, which Picky revokes first.
+        case legacyGmail
+
+        var key: LocalizedStringKey {
+            switch self {
+            case .narrow: "hub.connectors.google.dialog.narrowNotice"
+            case .legacyGmail: "hub.connectors.google.dialog.legacyGmailNotice"
+            }
+        }
+    }
+
+    /// Why connecting will end the current connection first, or nil when it will not. Removing an item wins: it is the user's choice.
+    static func notice(connected: [PickyGoogleService], selection: some Collection<PickyGoogleService>) -> Notice? {
+        let workspace = connected.filter(PickyGoogleService.workspace.contains)
+        if dropsConnectedService(connected: workspace, selection: selection) { return .narrow }
+        return connected.contains(.gmail) ? .legacyGmail : nil
+    }
+
     init(
         initialSelection: [PickyGoogleService],
         connectedServices: [PickyGoogleService] = [],
@@ -603,8 +633,8 @@ struct PickyHubGoogleConnectDialog: View {
                 }
             }
             .padding(.top, PickyHubTheme.Spacing.field)
-            if Self.dropsConnectedService(connected: connectedServices, selection: selection) {
-                Text("hub.connectors.google.dialog.narrowNotice")
+            if let notice = Self.notice(connected: connectedServices, selection: selection) {
+                Text(notice.key)
                     .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                     .foregroundColor(PickyHubTheme.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)

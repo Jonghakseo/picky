@@ -49,7 +49,7 @@
     "@types/node": "^24.0.0",
     "@types/proper-lockfile": "4.1.4",
     "@types/ws": "^8.5.13",
-    "esbuild": "0.27.7",
+    "esbuild": "0.28.1",
     "grok-mermaid": "0.2.3",
     "jsqr": "1.4.0",
     "marked": "18.0.11",

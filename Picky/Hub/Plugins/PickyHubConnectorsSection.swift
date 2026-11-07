@@ -24,6 +24,8 @@ struct PickyHubConnectorsSection: View {
     var onOpenPickle: (String) -> Void = { _ in }
     /// Puts an example request in the main agent's conversation field. Nothing is sent.
     var onUseExample: (String) -> Void = { _ in }
+    /// Starts the Pickle that sets Gmail up and returns its id. Nil hides the Pickle option (unit tests, renders).
+    var startGmailSetupPickle: (() async throws -> String)? = nil
     @EnvironmentObject private var modalHost: PickyHubModalHost
     @Environment(\.pickyHubContentWidth) private var contentWidth
     @Environment(\.pickyAppFontScale) private var fontScale
@@ -87,8 +89,8 @@ struct PickyHubConnectorsSection: View {
         switch action {
         case .connect, .reconnect, .requestAgain:
             switch id {
-            case .notion:
-                Task { await model.connect(.notion) }
+            case .notion, .gmail:
+                Task { await model.connect(id) }
             case .google:
                 // A reconnect or a new request keeps what the user asked for last time.
                 let requested = action == .connect ? [] : model.status(of: .google).requested
@@ -103,6 +105,32 @@ struct PickyHubConnectorsSection: View {
             presentGoogleDialog(selection: granted.isEmpty ? PickyGoogleService.defaultSelection : granted, connected: connectedGoogleServices())
         case .disconnect:
             presentDisconnectConfirmation(for: id)
+        case .setUp:
+            presentGmailSetup()
+        case .openSetupPickle:
+            if let pickleID = model.gmailSetupPickleID { onOpenPickle(pickleID) }
+        }
+    }
+
+    /// Gmail's setup. A client that Google stopped accepting needs the manual steps redone, so that case opens on them;
+    /// handing it to a Pickle is still one press away.
+    private func presentGmailSetup() {
+        let status = model.status(of: .gmail)
+        modalHost.present(width: 500, accessibilityLabel: L10n.t("hub.connectors.gmail.setup.title")) {
+            PickyHubGmailSetupDialog(
+                startsWithManualSteps: status.needsReauthClientRejected,
+                onCancel: { modalHost.dismiss() },
+                onDelegate: {
+                    modalHost.dismiss()
+                    guard let startGmailSetupPickle else { return }
+                    Task { await model.startGmailSetupPickle(startGmailSetupPickle) }
+                },
+                onSubmitFile: { text in await model.setGmailClient(fileText: text) },
+                onConnect: {
+                    modalHost.dismiss()
+                    Task { await model.connect(.gmail) }
+                }
+            )
         }
     }
 
@@ -150,11 +178,19 @@ struct PickyHubConnectorsSection: View {
                     PickyHubMcpToolsDialog(server: server, onClose: { modalHost.dismiss() })
                 }
             }
-        case .google:
-            let services = model.status(of: .google).granted
+        case .google, .gmail:
+            let services = id == .gmail ? [.gmail] : model.status(of: .google).granted.filter(PickyGoogleService.workspace.contains)
             modalHost.present(width: 480, accessibilityLabel: L10n.t("hub.mcp.tools.title", id.title)) {
-                PickyHubGoogleToolsDialog(services: services, onClose: { modalHost.dismiss() })
+                PickyHubGoogleToolsDialog(connector: id, services: services, onClose: { modalHost.dismiss() })
             }
+        }
+    }
+
+    private static func disconnectMessageKey(_ id: PickyConnectorID) -> String {
+        switch id {
+        case .notion: "hub.connectors.disconnect.confirm.notion"
+        case .google: "hub.connectors.disconnect.confirm.google"
+        case .gmail: "hub.connectors.disconnect.confirm.gmail"
         }
     }
 
@@ -163,7 +199,7 @@ struct PickyHubConnectorsSection: View {
         modalHost.present(width: 390, accessibilityLabel: title) {
             PickyHubConfirmDialog(
                 title: title,
-                message: L10n.t(id == .google ? "hub.connectors.disconnect.confirm.google" : "hub.connectors.disconnect.confirm.notion"),
+                message: L10n.t(Self.disconnectMessageKey(id)),
                 confirmTitle: "hub.connectors.action.disconnect",
                 onCancel: { modalHost.dismiss() },
                 onConfirm: {
@@ -238,7 +274,7 @@ struct PickyHubConnectorCard: View {
                     if let label = presentation.stateLabel {
                         PickyHubConnectorStateLabel(label: label)
                     } else {
-                        Text(verbatim: id.meta)
+                        Text(verbatim: presentation.meta ?? id.meta)
                             .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
                             .foregroundColor(PickyHubTheme.Colors.textTertiary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -251,6 +287,13 @@ struct PickyHubConnectorCard: View {
                 .foregroundColor(PickyHubTheme.Colors.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, PickyHubTheme.Spacing.field)
+            if let note = presentation.note {
+                Text(verbatim: note)
+                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
+                    .foregroundColor(PickyHubTheme.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, PickyHubTheme.Spacing.related)
+            }
             if !presentation.services.isEmpty {
                 PickyHubWrappingHStack(spacing: 6) {
                     ForEach(presentation.services) { PickyHubBadgePill(text: $0.title) }
@@ -327,13 +370,15 @@ struct PickyHubConnectorCard: View {
         case .viewTools: "hub.mcp.tools.view"
         case .changeServices: "hub.connectors.action.changeServices"
         case .disconnect: "hub.connectors.action.disconnect"
+        case .setUp: "hub.connectors.gmail.action.setUp"
+        case .openSetupPickle: "hub.connectors.gmail.action.openPickle"
         }
     }
 
     private static func role(_ action: PickyConnectorCardPresentation.Action) -> PickyHubButtonRole {
         switch action {
-        case .connect, .reconnect, .requestAgain: .primary
-        case .cancel, .viewTools, .changeServices: .secondary
+        case .connect, .reconnect, .requestAgain, .setUp: .primary
+        case .cancel, .viewTools, .changeServices, .openSetupPickle: .secondary
         case .disconnect: .danger
         }
     }
@@ -550,7 +595,7 @@ struct PickyHubGoogleConnectDialog: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, DS.Spacing.space2)
             VStack(alignment: .leading, spacing: 12) {
-                ForEach(PickyGoogleService.allCases) { service in
+                ForEach(PickyGoogleService.workspace) { service in
                     Toggle(isOn: binding(for: service)) {
                         PickyHubGoogleServiceRow(service: service)
                     }
@@ -571,7 +616,7 @@ struct PickyHubGoogleConnectDialog: View {
                 Spacer(minLength: 0)
                 PickyHubButton(title: "common.cancel", role: .secondary, action: onCancel)
                 PickyHubButton(title: "hub.connectors.google.dialog.confirm", role: .primary, isEnabled: !selection.isEmpty) {
-                    onConfirm(PickyGoogleService.allCases.filter(selection.contains))
+                    onConfirm(PickyGoogleService.workspace.filter(selection.contains))
                 }
             }
             .padding(.top, PickyHubTheme.Spacing.field)
@@ -626,12 +671,6 @@ private struct PickyHubGoogleServiceRow: View {
                 .pickyFont(size: PickyHubTheme.Typography.bodySmall, weight: .regular)
                 .foregroundColor(PickyHubTheme.Colors.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            if service == .gmail {
-                Text("hub.connectors.google.service.gmail.note")
-                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
-                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
         }
     }
 }
@@ -659,12 +698,13 @@ struct PickyHubCheckboxToggleStyle: ToggleStyle {
 
 /// The names of the Google tools the allowed items enable, grouped by item.
 struct PickyHubGoogleToolsDialog: View {
+    var connector: PickyConnectorID = .google
     let services: [PickyGoogleService]
     let onClose: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
-            PickyHubModalHeader(title: L10n.t("hub.mcp.tools.title", PickyConnectorID.google.title), onClose: onClose)
+            PickyHubModalHeader(title: L10n.t("hub.mcp.tools.title", connector.title), onClose: onClose)
             ScrollView {
                 VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
                     ForEach(services) { service in
@@ -683,7 +723,7 @@ struct PickyHubGoogleToolsDialog: View {
                 }
                 .pickyHubSelectableText()
             }
-            // Tall enough for all four items' tools without scrolling; 320pt hid the Gmail group below the fold.
+            // Tall enough for all three items' tools without scrolling.
             .frame(maxHeight: PickyHubTheme.Layout.tableViewportMaxHeight)
         }
         .padding(PickyHubTheme.Spacing.cardInset)

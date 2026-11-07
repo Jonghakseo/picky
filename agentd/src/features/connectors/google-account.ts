@@ -9,12 +9,13 @@ import { logAgentd } from "../../local-log.js";
 import type { SecretStore } from "../../platform/keychain.js";
 import type { GoogleOAuthClient } from "./google-client-config.js";
 import {
+  GoogleInvalidClientError,
   GoogleInvalidGrantError,
   type GoogleOAuthBroker,
   type GoogleSignInResult,
 } from "./google-oauth.js";
 import { grantedServicesFromScope, scopesBeyondServices } from "./google-services.js";
-import type { ConnectorStatus, GoogleService } from "./schema.js";
+import type { ConnectorStatus, GoogleConnectorId, GoogleService } from "./schema.js";
 
 export const GOOGLE_REFRESH_MARGIN_MS = 60_000;
 
@@ -39,7 +40,7 @@ export interface GoogleAccountRecord {
   needsReauthReason?: NeedsReauthReason;
 }
 
-export type NeedsReauthReason = "servicesChanged";
+export type NeedsReauthReason = "servicesChanged" | "clientRejected";
 
 /** The access token and its expiry, kept in this process only. */
 interface CachedAccess {
@@ -72,9 +73,18 @@ export class GoogleAccessError extends Error {
 }
 
 export interface GoogleAccountOptions {
+  /** The connector this account backs: Workspace through Picky's client, or Gmail through the user's own. Default `google`. */
+  id?: GoogleConnectorId;
+  /**
+   * The services this account may grant. A stored record is read through this list, so services an older build asked for
+   * through this client (Gmail, before it got its own connection) are neither offered nor counted as missing.
+   * Default: every service.
+   */
+  services?: readonly GoogleService[];
   secrets: () => SecretStore;
   broker: Pick<GoogleOAuthBroker, "refresh" | "revoke">;
-  client: () => GoogleOAuthClient | undefined;
+  /** May read a secret store, so it may be async. */
+  client: () => GoogleOAuthClient | undefined | Promise<GoogleOAuthClient | undefined>;
   now?: () => number;
   /** Called after the record changes by itself (a refresh found the sign-in revoked). */
   onChange?: () => void;
@@ -85,11 +95,36 @@ export class GoogleAccount {
   private refreshing: Promise<CachedAccess> | undefined;
   private cached: CachedAccess | undefined;
 
+  private readonly id: GoogleConnectorId;
+  private readonly services: readonly GoogleService[] | undefined;
+
   constructor(private readonly options: GoogleAccountOptions) {
     this.now = options.now ?? Date.now;
+    this.id = options.id ?? "google";
+    this.services = options.services;
   }
 
+  /** The stored record, read through this account's services. */
   async load(): Promise<GoogleAccountRecord | undefined> {
+    const record = await this.loadRaw();
+    if (!record || !this.services) return record;
+    const allowed = this.services;
+    return {
+      ...record,
+      requestedServices: record.requestedServices.filter((service) => allowed.includes(service)),
+      grantedServices: record.grantedServices.filter((service) => allowed.includes(service)),
+    };
+  }
+
+  /** Services a live sign-in of this account allowed that this account no longer offers. */
+  async grantedElsewhere(): Promise<GoogleService[]> {
+    const record = await this.loadRaw().catch(() => undefined);
+    if (!record || record.needsReauth || !this.services) return [];
+    const allowed = this.services;
+    return record.grantedServices.filter((service) => !allowed.includes(service));
+  }
+
+  private async loadRaw(): Promise<GoogleAccountRecord | undefined> {
     const raw = await this.options.secrets().read();
     if (raw === undefined) return undefined;
     try {
@@ -112,7 +147,7 @@ export class GoogleAccount {
       refreshToken: result.refreshToken,
       scope: result.scope,
       requestedServices: [...requestedServices],
-      grantedServices: grantedFor(result.scope, requestedServices),
+      grantedServices: this.grantedFor(result.scope, requestedServices),
     };
     try {
       await this.options.secrets().write(JSON.stringify(record));
@@ -128,24 +163,24 @@ export class GoogleAccount {
 
   /** What a card shows. Never throws: an unreadable store is reported on the status. */
   async status(): Promise<ConnectorStatus> {
-    if (!this.options.client()) return { id: "google", state: "unavailable", unavailableReason: "clientNotConfigured" };
+    const client = await this.options.client();
+    if (!client) return { id: this.id, state: "unavailable", unavailableReason: "clientNotConfigured" };
     let record: GoogleAccountRecord | undefined;
     try {
       record = await this.load();
     } catch (error) {
-      return { id: "google", state: "unavailable", unavailableReason: "secretStoreUnavailable", error: errorText(error) };
+      return { id: this.id, state: "unavailable", unavailableReason: "secretStoreUnavailable", error: errorText(error) };
     }
-    if (!record) return { id: "google", state: "disconnected" };
+    if (!record) return { id: this.id, state: "disconnected" };
     const base = {
-      id: "google" as const,
+      id: this.id,
       ...(record.email ? { account: record.email } : {}),
       grantedServices: record.grantedServices,
       requestedServices: record.requestedServices,
     };
     if (record.needsReauth) return { ...base, state: "needsReauth", ...(record.needsReauthReason ? { needsReauthReason: record.needsReauthReason } : {}) };
     // Tokens only work with the client that issued them.
-    const client = this.options.client();
-    if (client && record.clientId !== client.clientId) return { ...base, state: "needsReauth" };
+    if (record.clientId !== client.clientId) return { ...base, state: "needsReauth" };
     const missing = record.requestedServices.some((service) => !record.grantedServices.includes(service));
     return { ...base, state: missing ? "partial" : "connected" };
   }
@@ -155,14 +190,14 @@ export class GoogleAccount {
    * Throws `GoogleAccessError`.
    */
   async getAccess(request: GoogleAccessRequest = {}): Promise<{ accessToken: string; expiresAt: number; grantedServices: GoogleService[] }> {
-    const client = this.options.client();
-    if (!client) throw new GoogleAccessError("clientNotConfigured", "Google sign-in is not configured in this build.");
+    const client = await this.options.client();
+    if (!client) throw new GoogleAccessError("clientNotConfigured", `${this.label} sign-in is not configured.`);
     const record = await this.load();
-    if (!record) throw new GoogleAccessError("notConnected", "Google is not connected.");
-    if (record.needsReauth || !record.refreshToken) throw new GoogleAccessError("needsReauth", "Google needs to be connected again.");
+    if (!record) throw new GoogleAccessError("notConnected", `${this.label} is not connected.`);
+    if (record.needsReauth || !record.refreshToken) throw new GoogleAccessError("needsReauth", `${this.label} needs to be connected again.`);
     if (record.clientId !== client.clientId) {
       await this.markNeedsReauth(record);
-      throw new GoogleAccessError("needsReauth", "Google needs to be connected again.");
+      throw new GoogleAccessError("needsReauth", `${this.label} needs to be connected again.`);
     }
     const access = request.forceRefresh
       ? await this.forceRefresh(client, record, request.rejectedToken)
@@ -225,6 +260,10 @@ export class GoogleAccount {
     this.cached = undefined;
   }
 
+  private get label(): string {
+    return this.id === "gmail" ? "Gmail" : "Google";
+  }
+
   private refresh(client: GoogleOAuthClient, record: GoogleAccountRecord): Promise<CachedAccess> {
     this.refreshing ??= this.refreshOnce(client, record).finally(() => { this.refreshing = undefined; });
     return this.refreshing;
@@ -237,7 +276,11 @@ export class GoogleAccount {
     } catch (error) {
       if (error instanceof GoogleInvalidGrantError) {
         await this.markNeedsReauth(record);
-        throw new GoogleAccessError("needsReauth", "Google needs to be connected again.");
+        throw new GoogleAccessError("needsReauth", `${this.label} needs to be connected again.`);
+      }
+      if (error instanceof GoogleInvalidClientError) {
+        await this.markNeedsReauth(record, "clientRejected");
+        throw new GoogleAccessError("needsReauth", `Google no longer accepts the OAuth client ${this.label} was connected with.`);
       }
       throw new GoogleAccessError("refreshFailed", errorText(error));
     }
@@ -245,7 +288,7 @@ export class GoogleAccount {
     const next: GoogleAccountRecord = {
       ...record,
       refreshToken,
-      ...(refreshed.scope ? { scope: refreshed.scope, grantedServices: grantedFor(refreshed.scope, record.requestedServices) } : {}),
+      ...(refreshed.scope ? { scope: refreshed.scope, grantedServices: this.grantedFor(refreshed.scope, record.requestedServices) } : {}),
     };
     // Google usually answers a refresh with a new access token only; the record changes when the refresh token rotated
     // or the scope did. An old record that still carries an access token is rewritten without it.
@@ -262,6 +305,12 @@ export class GoogleAccount {
     return access;
   }
 
+  /** What the response's scope grants among the services asked for in this sign-in, within this account's services. */
+  private grantedFor(scope: string, requested: readonly GoogleService[]): GoogleService[] {
+    const allowed = this.services;
+    return grantedServicesFromScope(scope).filter((service) => requested.includes(service) && (!allowed || allowed.includes(service)));
+  }
+
   /** Drops the tokens and keeps the account's name and choices, so the card can offer "connect again". */
   private async markNeedsReauth(record: GoogleAccountRecord, reason?: NeedsReauthReason): Promise<void> {
     const { refreshToken: _refresh, accessToken: _access, expiresAt: _expires, ...rest } = record;
@@ -271,10 +320,6 @@ export class GoogleAccount {
   }
 }
 
-/** What the response's scope grants among the services asked for in this sign-in. */
-function grantedFor(scope: string, requested: readonly GoogleService[]): GoogleService[] {
-  return grantedServicesFromScope(scope).filter((service) => requested.includes(service));
-}
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);

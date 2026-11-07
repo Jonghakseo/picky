@@ -1,0 +1,12 @@
+{
+  "id": "event-gmail-client-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-07T00:00:01.000Z",
+  "type": "connectorOperationCompleted",
+  "requestId": "cmd-gmail-client-001",
+  "operation": "setClient",
+  "connectorId": "gmail",
+  "ok": false,
+  "errorCode": "wrongClientType",
+  "errorMessage": "This is a web application client. Create a desktop app client instead."
+}

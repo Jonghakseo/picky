@@ -30,6 +30,10 @@ final class PickyHubConnectorsViewModel: ObservableObject {
     @Published private(set) var busyIDs: Set<PickyConnectorID> = []
     /// The last failure per connector, cleared when the next operation starts.
     @Published private(set) var errors: [PickyConnectorID: String] = [:]
+    /// The Pickle this app started to set up Gmail. In memory only: after a restart the card shows Gmail's own state.
+    @Published private(set) var gmailSetupPickleID: String?
+    /// Whether that Pickle is still working. Set by the page, which can see the Pickles.
+    var isPickleWorking: (String) -> Bool = { _ in false }
 
     private let client: any PickyAgentClient
     private let openURL: (URL) -> Void
@@ -88,8 +92,19 @@ final class PickyHubConnectorsViewModel: ObservableObject {
             status(of: id),
             isConnecting: connectingIDs.contains(id),
             isBusy: busyIDs.contains(id),
-            feedbackError: errors[id]
+            feedbackError: errors[id],
+            isSetupPickleWorking: id == .gmail && gmailSetupPickleID.map(isPickleWorking) == true
         )
+    }
+
+    /// Hands the Gmail setup to a new Pickle. `launch` creates it and returns its id.
+    func startGmailSetupPickle(_ launch: () async throws -> String) async {
+        errors[.gmail] = nil
+        do {
+            gmailSetupPickleID = try await launch()
+        } catch {
+            errors[.gmail] = L10n.t("hub.connectors.gmail.error.pickle", error.localizedDescription).trimmingCharacters(in: .whitespaces)
+        }
     }
 
     /// Before the first load the page's own `.task` loads the list. A later
@@ -128,6 +143,8 @@ final class PickyHubConnectorsViewModel: ObservableObject {
         case .success(let listing):
             connectors = Self.ordered(listing)
             cache.save(connectors)
+            // Once Gmail works, the setup Pickle has nothing left to show on the card.
+            if status(of: .gmail).state == .connected { gmailSetupPickleID = nil }
         case .failure(let failure):
             loadError = Self.message(for: failure)
         }
@@ -165,16 +182,41 @@ final class PickyHubConnectorsViewModel: ObservableObject {
 
     /// Turns the Gmail confirmation on or off. The switch moves at once; a failure puts it back and says so on the card.
     func setGmailConfirmation(_ isOn: Bool) async {
-        guard let index = connectors.firstIndex(where: { $0.id == .google }) else { return }
+        guard let index = connectors.firstIndex(where: { $0.id == .gmail }) else { return }
         let previous = connectors[index].confirmGmail
-        errors[.google] = nil
+        errors[.gmail] = nil
         connectors[index].confirmGmail = isOn
         switch await PickyConnectorClient.setGmailConfirmation(isOn, client: client) {
         case .success:
             await refresh()
         case .failure(let failure):
-            if let current = connectors.firstIndex(where: { $0.id == .google }) { connectors[current].confirmGmail = previous }
-            errors[.google] = L10n.t("hub.connectors.error.confirmGmail", Self.message(for: failure)).trimmingCharacters(in: .whitespaces)
+            if let current = connectors.firstIndex(where: { $0.id == .gmail }) { connectors[current].confirmGmail = previous }
+            errors[.gmail] = L10n.t("hub.connectors.error.confirmGmail", Self.message(for: failure)).trimmingCharacters(in: .whitespaces)
+        }
+    }
+
+    /// What became of a Gmail client file the user dropped or picked.
+    enum GmailClientFileOutcome: Equatable {
+        /// Saved. The project named in the file, when it named one.
+        case saved(projectId: String?)
+        /// Refused or not saved. The sentence says what to do.
+        case rejected(String)
+    }
+
+    /// Hands the text of a `client_secret_….json` to agentd, which checks it and keeps it in the Keychain.
+    func setGmailClient(fileText: String) async -> GmailClientFileOutcome {
+        errors[.gmail] = nil
+        let result = await PickyConnectorClient.setGmailClient(fileText: fileText, client: client)
+        await refresh()
+        switch result {
+        case .success(let status):
+            return .saved(projectId: status?.clientProjectId ?? self.status(of: .gmail).clientProjectId)
+        case .failure(.rejected(.wrongClientType, _)):
+            return .rejected(L10n.t("hub.connectors.gmail.file.wrongType"))
+        case .failure(.rejected(.invalidClientFile, _)):
+            return .rejected(L10n.t("hub.connectors.gmail.file.invalid"))
+        case .failure(let failure):
+            return .rejected(L10n.t("hub.connectors.gmail.file.failed", Self.message(for: failure)).trimmingCharacters(in: .whitespaces))
         }
     }
 
@@ -218,6 +260,8 @@ final class PickyHubConnectorsViewModel: ObservableObject {
             case .alreadyConnecting: return L10n.t("hub.connectors.error.alreadyConnecting")
             case .clientNotConfigured: return L10n.t("hub.connectors.status.unavailable.client")
             case .secretStoreUnavailable: return L10n.t("hub.connectors.status.unavailable.secretStore")
+            case .invalidClientFile: return L10n.t("hub.connectors.gmail.file.invalid")
+            case .wrongClientType: return L10n.t("hub.connectors.gmail.file.wrongType")
             // The daemon's own wording is English and for the log; the card says what to do next.
             case .failed, nil: return L10n.t("hub.connectors.error.connect")
             }

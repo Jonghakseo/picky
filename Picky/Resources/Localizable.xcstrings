@@ -33,6 +33,822 @@
         }
       }
     },
+    "hub.connectors.disconnect.confirm.gmail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This removes the Gmail sign-in stored on this Mac and asks Google to revoke access. Your app stays saved, so reconnecting needs no setup."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Mac에 저장된 Gmail 로그인 정보를 지우고 Google에도 권한 철회를 요청해요. 연결 앱은 남겨 두니 다시 연결할 때 설정은 필요 없어요."
+          }
+        }
+      }
+    },
+    "hub.connectors.example.gmail.findInvoice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find last month's invoice emails and sum them up"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지난달 받은 청구서 메일을 찾아 정리해 줘"
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.action.openPickle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Pickle"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클 열기"
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.action.setUp": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set Up"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결 준비"
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.error.pickle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't start the Pickle. %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클을 시작하지 못했어요. %@"
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.file.choose": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Or choose a file"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "또는 파일 고르기"
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.file.chooseAgain": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose another file"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 파일 고르기"
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.file.drop": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drop the client_secret_….json file here"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "받은 client_secret_….json 파일을 여기에 끌어다 놓으세요"
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.file.failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save the file. %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일을 저장하지 못했어요. %@"
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.file.invalid": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This isn't a Google OAuth client file. Add the JSON file you downloaded in step 4."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google OAuth 클라이언트 파일이 아니에요. 4단계에서 다운로드한 JSON 파일을 넣어 주세요."
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.file.saved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desktop app client added"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "데스크톱 앱 클라이언트를 확인했어요"
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.file.saved.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved in this Mac's Keychain, so you can delete the downloaded file."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Mac의 키체인에 저장했으니 받은 파일은 지워도 돼요."
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.file.saved.project": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project %@ · Saved in this Mac's Keychain, so you can delete the downloaded file."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "프로젝트 %@ · 이 Mac의 키체인에 저장했으니 받은 파일은 지워도 돼요."
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.file.unreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't open the file. Choose it again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파일을 열 수 없어요. 다시 골라 주세요."
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.file.wrongType": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is a web application client. Create a client of type \"Desktop app\" and add its file."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "웹 애플리케이션 유형의 클라이언트예요. 유형을 \"데스크톱 앱\"으로 골라 새로 만든 뒤 그 파일을 넣어 주세요."
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.manual.connect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect in Browser"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브라우저에서 연결"
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.manual.openConsole": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Console"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "콘솔 열기"
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.manual.step1.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Any name works, such as picky-gmail."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이름은 아무거나 괜찮아요. 예: picky-gmail"
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.manual.step1.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create a project"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "프로젝트 만들기"
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.manual.step2.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With the new project selected, choose Enable."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "방금 만든 프로젝트를 고른 채로 \"사용\"을 눌러요."
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.manual.step2.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable the Gmail API"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gmail API 사용"
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.manual.step3.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter an app name and your email, choose External, then choose Publish app under Audience. An unpublished app signs you out every 7 days."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "앱 이름과 내 이메일을 넣고 대상은 \"외부\"로 만든 뒤, 대상 메뉴에서 \"앱 게시\"를 눌러요. 게시하지 않으면 7일마다 다시 로그인해야 해요."
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.manual.step3.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create and publish the consent screen"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "동의 화면 만들고 게시"
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.manual.step4.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Desktop app as the application type, then download the JSON."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "애플리케이션 유형을 \"데스크톱 앱\"으로 만들고 JSON을 다운로드해요."
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.manual.step4.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create a client"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "클라이언트 만들기"
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.manual.subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow these steps in the Google Cloud console. You only do this once."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google Cloud 콘솔에서 아래 순서대로 진행하세요. 처음 한 번만 하면 돼요."
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.manual.switchToPickle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Let a Pickle do it instead"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클에게 맡기기로 바꾸기"
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.manual.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create the Gmail App"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gmail 연결 앱 직접 만들기"
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.meta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connects through your own Google Cloud project · one-time setup"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "내 Google Cloud 프로젝트로 연결 · 처음 한 번 설정"
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.meta.project": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your Google Cloud project %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "내 Google Cloud 프로젝트 %@"
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google treats email as sensitive data, so Gmail connects through an app you create in your own Google account, used only by you. A Pickle can create it for you."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google은 메일을 민감한 데이터로 분류해서, Gmail은 내 Google 계정에 나만 쓰는 연결 앱을 만들어 연결해요. 피클이 대신 만들어 줄 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.setup.manual.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow four steps, then add the file you download."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "안내를 따라 4단계를 직접 하고, 마지막에 받은 파일을 여기에 넣어요."
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.setup.manual.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set it up myself"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "직접 설정하기"
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.setup.next": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다음"
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.setup.pickle.confirm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Let a Pickle Do It"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클에게 맡기기"
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.setup.pickle.detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Pickle opens the Google Cloud console in Chrome, creates the app, and connects Gmail. You only sign in and confirm."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클이 Chrome에서 Google Cloud 콘솔을 열어 연결 앱을 만들고 Gmail 연결까지 해요. 나는 로그인과 확인만 하면 돼요."
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.setup.pickle.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Let a Pickle do it"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클에게 맡기기"
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.setup.recommended": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recommended"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "추천"
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.setup.subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gmail connects through an app you create once in your own Google account."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gmail은 내 Google 계정에 나만 쓰는 연결 앱을 한 번 만들어 연결해요."
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.setup.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set Up Gmail"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gmail 연결 준비"
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.state.pickle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Pickle is setting it up"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클이 설정 중"
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.state.setUpAgain": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs setup again"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 설정 필요"
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.status.clientRejected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google no longer accepts the app in your Google Cloud project. It may have been deleted, or the project shut down."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "내 Google Cloud 프로젝트의 연결 앱을 Google이 더 이상 받지 않아요. 앱이 삭제됐거나 프로젝트가 종료됐을 수 있어요."
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.status.connecting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approve in your browser. If Google says it hasn't verified this app, choose Advanced, then go to the app. This appears because the app is your own."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브라우저에서 승인해 주세요. \"Google에서 확인하지 않은 앱\" 화면이 나오면 고급을 누르고 앱으로 이동하세요. 내가 만든 앱이라 나오는 화면이에요."
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.status.connecting.project": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approve in your browser. If Google says it hasn't verified this app, choose Advanced, then Go to %@. This appears because the app is your own."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브라우저에서 승인해 주세요. \"Google에서 확인하지 않은 앱\" 화면이 나오면 고급 → %@(으)로 이동을 누르세요. 내가 만든 앱이라 나오는 화면이에요."
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.status.moved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gmail now connects through your own Google Cloud project. Set it up once to keep using Gmail."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이제 Gmail은 내 Google Cloud 프로젝트로 연결해요. 계속 쓰려면 한 번만 다시 설정해 주세요."
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.status.pickle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When the Pickle has created the app and connected Gmail, it shows here. The Pickle tells you its progress and anything you need to do."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "피클이 연결 앱을 만들고 Gmail 연결까지 마치면 여기에 표시돼요. 진행 상황과 내가 할 일은 피클이 알려 줘요."
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.summary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find and read email, and draft replies. Picky never sends mail."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메일을 찾아 읽고, 답장 초안을 만들어요. 메일은 보내지 않아요."
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.why.body": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google classifies email as its most sensitive data. An app many people share needs a yearly outside security assessment to read mail, so Gmail connects through an app in your own Google account that only you use."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google은 메일을 가장 민감한 데이터로 분류해요. 여러 사람이 함께 쓰는 앱이 메일을 읽으려면 매년 외부 보안 평가를 받아야 해서, Gmail은 내 Google 계정에 나만 쓰는 연결 앱을 만들어 연결해요."
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.why.local": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mail comes from Google straight to this Mac, never through Picky's servers."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "메일은 Google에서 이 Mac으로 바로 와요. Picky 서버를 거치지 않아요."
+          }
+        }
+      }
+    },
+    "hub.connectors.gmail.why.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Why a separate setup?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "왜 따로 설정하나요?"
+          }
+        }
+      }
+    },
     "hub.meetings.copyLink": {
       "comment": "Meeting detail icon button: copies a picky://meeting link that opens this meeting.",
       "localizations": {
@@ -55059,13 +55875,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Work with Calendar events, Docs and Sheets, Drive files, and Gmail."
+            "value": "Work with Calendar events, Docs and Sheets, and Drive files."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "캘린더 일정, 문서와 시트, Drive 파일, Gmail을 다뤄요."
+            "value": "캘린더 일정, 문서와 시트, Drive 파일을 다뤄요."
           }
         }
       }
@@ -55610,22 +56426,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "메일 찾아 읽기, 답장 초안 만들기"
-          }
-        }
-      }
-    },
-    "hub.connectors.google.service.gmail.note": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Picky never sends mail. Once connected, you can turn on confirmation before Gmail actions on the Google card."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "메일은 보내지 않아요. 연결한 뒤 Google 카드에서 Gmail 실행 전 확인을 켤 수 있어요."
           }
         }
       }

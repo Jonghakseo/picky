@@ -1,0 +1,36 @@
+{
+  "id": "event-connector-list-gmail-moved-001",
+  "protocolVersion": "2026-08-25",
+  "timestamp": "2026-11-07T00:00:02.000Z",
+  "type": "connectorList",
+  "commandId": "cmd-connectors-list-002",
+  "ok": true,
+  "connectors": [
+    {
+      "id": "notion",
+      "state": "disconnected"
+    },
+    {
+      "id": "google",
+      "state": "connected",
+      "account": "user@example.com",
+      "grantedServices": [
+        "calendar",
+        "docs",
+        "drive"
+      ],
+      "requestedServices": [
+        "calendar",
+        "docs",
+        "drive"
+      ]
+    },
+    {
+      "id": "gmail",
+      "state": "needsReauth",
+      "needsReauthReason": "connectionMoved",
+      "clientConfigured": false,
+      "confirmGmail": false
+    }
+  ]
+}

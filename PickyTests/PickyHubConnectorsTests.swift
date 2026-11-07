@@ -32,15 +32,21 @@ struct PickyHubConnectorsTests {
         #expect(try command("list-connectors.request.json").connectorId == nil)
         let settings = try command("update-connector-settings.request.json")
         #expect(settings.type == .updateConnectorSettings)
-        #expect(settings.connectorId == .google)
+        #expect(settings.connectorId == .gmail)
         #expect(settings.confirmGmail == true)
+        let gmailClient = try command("set-gmail-client.request.json")
+        #expect(gmailClient.type == .setGmailClient)
+        #expect(gmailClient.clientJson?.contains("apps.googleusercontent.com") == true)
 
         // What the app sends carries the same fields the daemon's schema reads.
-        let sent = PickyCommandEnvelope(type: .connectConnector, connectorId: .google, googleServices: [.calendar, .gmail])
+        let sent = PickyCommandEnvelope(type: .connectConnector, connectorId: .google, googleServices: [.calendar, .docs])
         let object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(sent)) as? [String: Any])
         #expect(object["type"] as? String == "connectConnector")
         #expect(object["connectorId"] as? String == "google")
-        #expect(object["googleServices"] as? [String] == ["calendar", "gmail"])
+        #expect(object["googleServices"] as? [String] == ["calendar", "docs"])
+        let file = PickyCommandEnvelope(type: .setGmailClient, clientJson: "{}")
+        let fileObject = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(file)) as? [String: Any])
+        #expect(fileObject["clientJson"] as? String == "{}")
     }
 
     @Test func connectorEventFixturesDecodeToTheirPayloads() throws {
@@ -51,13 +57,24 @@ struct PickyHubConnectorsTests {
         }
 
         guard case .connectorList(let list) = try event("connector-list.event.json") else { Issue.record("not a connectorList"); return }
-        #expect(list.connectors.map(\.id) == [.notion, .google])
+        #expect(list.connectors.map(\.id) == [.notion, .google, .gmail])
         #expect(list.connectors[0].toolCount == 14)
         #expect(list.connectors[1].state == .partial)
         #expect(list.connectors[1].granted == [.calendar, .docs])
-        #expect(list.connectors[1].requested == [.calendar, .docs, .gmail])
-        #expect(list.connectors[1].confirmGmail == true)
+        #expect(list.connectors[1].requested == [.calendar, .docs, .drive])
+        #expect(list.connectors[2].confirmGmail == true)
+        #expect(list.connectors[2].clientConfigured == true)
+        #expect(list.connectors[2].clientProjectId == "picky-gmail-4821")
         #expect(list.connectors[0].confirmGmail == nil)
+
+        guard case .connectorList(let moved) = try event("connector-list-gmail-moved.event.json") else { Issue.record("not a connectorList"); return }
+        #expect(moved.connectors[2].needsReauthConnectionMoved)
+        #expect(moved.connectors[2].clientConfigured == false)
+
+        guard case .connectorOperationCompleted(let wrongFile) = try event("connector-operation-set-client-failed.event.json") else { Issue.record("not an operation"); return }
+        #expect(wrongFile.operation == .setClient)
+        #expect(wrongFile.connectorId == .gmail)
+        #expect(wrongFile.code == .wrongClientType)
 
         guard case .connectorList(let unavailable) = try event("connector-list-unavailable.event.json") else { Issue.record("not a connectorList"); return }
         #expect(unavailable.connectors[0].state == .needsReauth)
@@ -107,11 +124,12 @@ struct PickyHubConnectorsTests {
         #expect(actions(Self.status(.google, .disconnected), connecting: true) == [.connect, .cancel])
         #expect(actions(Self.status(.notion, .connected, toolCount: 14)) == [.viewTools, .disconnect])
         #expect(actions(Self.status(.google, .connected, granted: ["calendar"])) == [.viewTools, .changeServices, .disconnect])
-        #expect(actions(Self.status(.google, .partial, granted: ["calendar"], requested: ["calendar", "gmail"])) == [.requestAgain, .disconnect])
+        #expect(actions(Self.status(.google, .partial, granted: ["calendar"], requested: ["calendar", "docs"])) == [.requestAgain, .disconnect])
         #expect(actions(Self.status(.notion, .needsReauth)) == [.reconnect, .disconnect])
     }
 
-    @Test func connectedGoogleShowsTheAccountAndEveryAllowedItem() {
+    @Test func connectedGoogleShowsTheAccountAndItsWorkspaceItemsButNeverGmail() {
+        // An older sign-in may still list Gmail; the Workspace card does not offer it any more.
         let card = PickyConnectorCardPresentation.make(
             Self.status(.google, .connected, account: "me@example.com", granted: ["calendar", "docs", "drive", "gmail"]),
             isConnecting: false
@@ -120,34 +138,81 @@ struct PickyHubConnectorsTests {
         #expect(card.stateLabel?.text == "me@example.com")
         #expect(card.stateLabel?.accessibilityText.contains("me@example.com") == true)
         #expect(card.stateLabel?.tone == .success)
-        #expect(card.services == [.calendar, .docs, .drive, .gmail])
+        #expect(card.services == [.calendar, .docs, .drive])
+        #expect(card.gmailConfirmation == nil)
         #expect(card.statusLine == nil)
     }
 
-    @Test func theGmailConfirmationSwitchAppearsOnlyWhileGmailIsAllowedAndFollowsTheDaemonsValue() {
+    @Test func theGmailConfirmationSwitchIsOnTheGmailCardWhileGmailIsConnected() {
         func switchState(_ status: PickyConnectorStatus) -> Bool? {
             PickyConnectorCardPresentation.make(status, isConnecting: false).gmailConfirmation
         }
 
-        #expect(switchState(Self.status(.google, .connected, granted: ["calendar", "gmail"], confirmGmail: false)) == false)
-        #expect(switchState(Self.status(.google, .connected, granted: ["calendar", "gmail"], confirmGmail: true)) == true)
+        #expect(switchState(Self.status(.gmail, .connected, account: "me@gmail.com", confirmGmail: false, clientConfigured: true)) == false)
+        #expect(switchState(Self.status(.gmail, .connected, account: "me@gmail.com", confirmGmail: true, clientConfigured: true)) == true)
         // A daemon that did not say counts as on, the safer reading.
-        #expect(switchState(Self.status(.google, .connected, granted: ["gmail"])) == true)
-        #expect(switchState(Self.status(.google, .partial, granted: ["gmail"], requested: ["gmail", "docs"], confirmGmail: false)) == false)
-        // Nothing to confirm without Gmail, before connecting, and on Notion.
+        #expect(switchState(Self.status(.gmail, .connected, clientConfigured: true)) == true)
+        // Nothing to confirm before connecting, and on the other cards.
+        #expect(switchState(Self.status(.gmail, .disconnected, confirmGmail: true, clientConfigured: true)) == nil)
         #expect(switchState(Self.status(.google, .connected, granted: ["calendar"], confirmGmail: true)) == nil)
-        #expect(switchState(Self.status(.google, .disconnected, confirmGmail: true)) == nil)
         #expect(switchState(Self.status(.notion, .connected, toolCount: 3)) == nil)
+    }
+
+    @Test func gmailOffersTheSetupUntilAClientIsSavedAndThenAPlainConnect() {
+        let fresh = PickyConnectorCardPresentation.make(Self.status(.gmail, .disconnected, clientConfigured: false), isConnecting: false)
+        #expect(fresh.actions == [.setUp])
+        #expect(fresh.note == L10n.t("hub.connectors.gmail.note"))
+        #expect(fresh.meta == nil)
+
+        let ready = PickyConnectorCardPresentation.make(Self.status(.gmail, .disconnected, clientConfigured: true, clientProjectId: "picky-gmail-4821"), isConnecting: false)
+        #expect(ready.actions == [.connect])
+        #expect(ready.note == nil)
+        #expect(ready.meta == L10n.t("hub.connectors.gmail.meta.project", "picky-gmail-4821"))
+
+        let connected = PickyConnectorCardPresentation.make(Self.status(.gmail, .connected, account: "me@gmail.com", clientConfigured: true), isConnecting: false)
+        #expect(connected.actions == [.viewTools, .disconnect])
+        #expect(connected.stateLabel?.text == "me@gmail.com")
+        #expect(connected.services.isEmpty)
+    }
+
+    @Test func gmailSignInWarnsAboutGooglesUnverifiedAppPageWithTheUsersProject() {
+        let card = PickyConnectorCardPresentation.make(Self.status(.gmail, .disconnected, clientConfigured: true, clientProjectId: "picky-gmail-4821"), isConnecting: true)
+        #expect(card.actions == [.connect, .cancel])
+        #expect(card.statusLine?.message == L10n.t("hub.connectors.gmail.status.connecting.project", "picky-gmail-4821"))
+    }
+
+    @Test func gmailThatStoppedWorkingSaysWhyAndOffersTheSetupAgain() {
+        let moved = PickyConnectorCardPresentation.make(Self.status(.gmail, .needsReauth, needsReauthReason: "connectionMoved", clientConfigured: false), isConnecting: false)
+        #expect(moved.statusLine?.message == L10n.t("hub.connectors.gmail.status.moved"))
+        #expect(moved.actions == [.setUp])
+
+        let rejected = PickyConnectorCardPresentation.make(Self.status(.gmail, .needsReauth, account: "me@gmail.com", needsReauthReason: "clientRejected", clientConfigured: true), isConnecting: false)
+        #expect(rejected.statusLine?.message == L10n.t("hub.connectors.gmail.status.clientRejected"))
+        #expect(rejected.actions == [.setUp, .disconnect])
+
+        // A plain expiry only needs the same client signed in again.
+        let expired = PickyConnectorCardPresentation.make(Self.status(.gmail, .needsReauth, account: "me@gmail.com", clientConfigured: true), isConnecting: false)
+        #expect(expired.actions == [.reconnect, .disconnect])
+        #expect(expired.statusLine?.message == L10n.t("hub.connectors.status.needsReauth", "Gmail"))
+    }
+
+    @Test func whileASetupPickleWorksTheGmailCardOnlyPointsToIt() {
+        let working = PickyConnectorCardPresentation.make(Self.status(.gmail, .disconnected, clientConfigured: false), isConnecting: false, isSetupPickleWorking: true)
+        #expect(working.actions == [.openSetupPickle])
+        #expect(working.stateLabel?.text == L10n.t("hub.connectors.gmail.state.pickle"))
+        // Once Gmail is connected the Pickle no longer matters to the card.
+        let done = PickyConnectorCardPresentation.make(Self.status(.gmail, .connected, account: "me@gmail.com", clientConfigured: true), isConnecting: false, isSetupPickleWorking: true)
+        #expect(done.actions == [.viewTools, .disconnect])
     }
 
     @Test func partialGoogleNamesTheItemsTheUserDidNotAllow() {
         let card = PickyConnectorCardPresentation.make(
-            Self.status(.google, .partial, account: "me@example.com", granted: ["calendar", "docs"], requested: ["calendar", "docs", "gmail"]),
+            Self.status(.google, .partial, account: "me@example.com", granted: ["calendar", "docs"], requested: ["calendar", "docs", "drive"]),
             isConnecting: false
         )
 
         #expect(card.statusLine?.tone == .warning)
-        #expect(card.statusLine?.message == L10n.t("hub.connectors.status.partial", PickyGoogleService.gmail.title))
+        #expect(card.statusLine?.message == L10n.t("hub.connectors.status.partial", PickyGoogleService.drive.title))
         #expect(card.services == [.calendar, .docs])
     }
 
@@ -186,7 +251,7 @@ struct PickyHubConnectorsTests {
 
     @Test func theDialogWarnsOnlyWhenAConnectedItemIsDropped() {
         typealias Dialog = PickyHubGoogleConnectDialog
-        #expect(Dialog.dropsConnectedService(connected: [.calendar, .gmail], selection: [.calendar]))
+        #expect(Dialog.dropsConnectedService(connected: [.calendar, .docs], selection: [.calendar]))
         #expect(!Dialog.dropsConnectedService(connected: [.calendar], selection: [.calendar, .docs]))
         #expect(!Dialog.dropsConnectedService(connected: [], selection: [.calendar]))
     }
@@ -200,7 +265,7 @@ struct PickyHubConnectorsTests {
 
         #expect(examples(Self.status(.notion, .connected, toolCount: 3))?.isPressable == true)
         #expect(examples(Self.status(.google, .connected, granted: ["calendar", "docs"]))?.isPressable == true)
-        #expect(examples(Self.status(.google, .partial, granted: ["calendar"], requested: ["calendar", "gmail"]))?.isPressable == true)
+        #expect(examples(Self.status(.google, .partial, granted: ["calendar"], requested: ["calendar", "docs"]))?.isPressable == true)
         // Before connecting, while waiting for the browser, and after the sign-in expired they only explain.
         #expect(examples(Self.status(.notion, .disconnected))?.availability == .afterConnecting)
         #expect(examples(Self.status(.google, .disconnected), connecting: true)?.availability == .afterConnecting)
@@ -227,9 +292,13 @@ struct PickyHubConnectorsTests {
             "hub.connectors.example.google.freeTime",
             "hub.connectors.example.google.createEvent",
         ])
-        #expect(keys(["gmail"]) == ["hub.connectors.example.google.gmailReplies"])
+        // Gmail examples belong to the Gmail card now.
+        #expect(keys(["gmail"]).isEmpty)
         #expect(keys(["drive"]) == ["hub.connectors.example.google.driveSave"])
         #expect(keys([]).isEmpty)
+        let gmail = PickyConnectorCardPresentation.make(Self.status(.gmail, .connected, clientConfigured: true), isConnecting: false).examples
+        #expect(gmail?.isPressable == true)
+        #expect(gmail?.prompts.map(\.key) == ["hub.connectors.example.google.gmailReplies", "hub.connectors.example.gmail.findInvoice"])
     }
 
     @Test func theServicesTabCountsOnlyServicesThatAreSignedIn() async {
@@ -279,16 +348,16 @@ struct PickyHubConnectorsTests {
 
     @Test func connectingGoogleSendsTheChosenItemsOpensTheBrowserAndShowsTheNewState() async {
         let client = ConnectorFakeClient(statuses: [Self.status(.notion, .disconnected), Self.status(.google, .disconnected)])
-        client.connectResult = .success(Self.status(.google, .connected, account: "me@example.com", granted: ["calendar", "gmail"]))
+        client.connectResult = .success(Self.status(.google, .connected, account: "me@example.com", granted: ["calendar", "docs"]))
         var opened: [URL] = []
         let model = PickyHubConnectorsViewModel(client: client, openURL: { opened.append($0) })
         await model.refresh()
 
-        await model.connect(.google, googleServices: [.calendar, .gmail])
+        await model.connect(.google, googleServices: [.calendar, .docs])
 
         let connect = client.sent.first { $0.type == .connectConnector }
         #expect(connect?.connectorId == .google)
-        #expect(connect?.googleServices == [.calendar, .gmail])
+        #expect(connect?.googleServices == [.calendar, .docs])
         #expect(opened.map(\.host) == ["accounts.google.com"])
         #expect(model.status(of: .google).state == .connected)
         #expect(model.errors.isEmpty)
@@ -296,30 +365,59 @@ struct PickyHubConnectorsTests {
     }
 
     @Test func turningTheGmailConfirmationOnSendsTheChoiceAndShowsTheSavedValue() async {
-        let client = ConnectorFakeClient(statuses: [Self.status(.notion, .disconnected), Self.status(.google, .connected, granted: ["gmail"], confirmGmail: false)])
+        let client = ConnectorFakeClient(statuses: [Self.status(.notion, .disconnected), Self.status(.gmail, .connected, confirmGmail: false, clientConfigured: true)])
         let model = PickyHubConnectorsViewModel(client: client, openURL: { _ in })
         await model.refresh()
-        #expect(model.presentation(for: .google).gmailConfirmation == false)
+        #expect(model.presentation(for: .gmail).gmailConfirmation == false)
 
         await model.setGmailConfirmation(true)
 
         let update = client.sent.first { $0.type == .updateConnectorSettings }
-        #expect(update?.connectorId == .google)
+        #expect(update?.connectorId == .gmail)
         #expect(update?.confirmGmail == true)
-        #expect(model.presentation(for: .google).gmailConfirmation == true)
+        #expect(model.presentation(for: .gmail).gmailConfirmation == true)
         #expect(model.errors.isEmpty)
     }
 
     @Test func aRejectedGmailConfirmationChangePutsTheSwitchBackAndSaysSo() async {
-        let client = ConnectorFakeClient(statuses: [Self.status(.notion, .disconnected), Self.status(.google, .connected, granted: ["gmail"], confirmGmail: false)])
+        let client = ConnectorFakeClient(statuses: [Self.status(.notion, .disconnected), Self.status(.gmail, .connected, confirmGmail: false, clientConfigured: true)])
         client.settingsError = "no connectors here"
         let model = PickyHubConnectorsViewModel(client: client, openURL: { _ in })
         await model.refresh()
 
         await model.setGmailConfirmation(true)
 
-        #expect(model.presentation(for: .google).gmailConfirmation == false)
-        #expect(model.errors[.google] == L10n.t("hub.connectors.error.confirmGmail", "no connectors here"))
+        #expect(model.presentation(for: .gmail).gmailConfirmation == false)
+        #expect(model.errors[.gmail] == L10n.t("hub.connectors.error.confirmGmail", "no connectors here"))
+    }
+
+    @Test func aGmailClientFileGoesToAgentdAndAWrongKindIsExplained() async {
+        let client = ConnectorFakeClient(statuses: [Self.status(.notion, .disconnected), Self.status(.gmail, .disconnected, clientConfigured: false)])
+        client.gmailClientResult = .failure(code: "wrongClientType", message: "web client")
+        let model = PickyHubConnectorsViewModel(client: client, openURL: { _ in })
+        await model.refresh()
+
+        #expect(await model.setGmailClient(fileText: "{\"web\":{}}") == .rejected(L10n.t("hub.connectors.gmail.file.wrongType")))
+        #expect(client.sent.last { $0.type == .setGmailClient }?.clientJson == "{\"web\":{}}")
+
+        client.gmailClientResult = .success(Self.status(.gmail, .disconnected, clientConfigured: true, clientProjectId: "picky-gmail-4821"))
+        #expect(await model.setGmailClient(fileText: "{\"installed\":{}}") == .saved(projectId: "picky-gmail-4821"))
+        #expect(model.presentation(for: .gmail).actions == [.connect])
+    }
+
+    @Test func aSetupPickleThatStartsIsShownUntilGmailConnects() async {
+        let client = ConnectorFakeClient(statuses: [Self.status(.notion, .disconnected), Self.status(.gmail, .disconnected, clientConfigured: false)])
+        let model = PickyHubConnectorsViewModel(client: client, openURL: { _ in })
+        model.isPickleWorking = { $0 == "pickle-1" }
+        await model.refresh()
+
+        await model.startGmailSetupPickle { "pickle-1" }
+        #expect(model.presentation(for: .gmail).actions == [.openSetupPickle])
+
+        client.statuses[1] = Self.status(.gmail, .connected, account: "me@gmail.com", clientConfigured: true)
+        await model.refresh()
+        #expect(model.gmailSetupPickleID == nil)
+        #expect(model.presentation(for: .gmail).actions == [.viewTools, .disconnect])
     }
 
     @Test func notionConnectsWithoutAGoogleItemList() async {
@@ -473,7 +571,9 @@ struct PickyHubConnectorsTests {
         toolCount: Int? = nil,
         reason: String? = nil,
         needsReauthReason: String? = nil,
-        confirmGmail: Bool? = nil
+        confirmGmail: Bool? = nil,
+        clientConfigured: Bool? = nil,
+        clientProjectId: String? = nil
     ) -> PickyConnectorStatus {
         PickyConnectorStatus(
             id: id,
@@ -482,6 +582,8 @@ struct PickyHubConnectorsTests {
             grantedServices: granted,
             requestedServices: requested ?? granted,
             confirmGmail: confirmGmail,
+            clientConfigured: clientConfigured,
+            clientProjectId: clientProjectId,
             toolCount: toolCount,
             unavailableReason: reason,
             error: nil,
@@ -501,6 +603,7 @@ private final class ConnectorFakeClient: PickyAgentClient {
     private(set) var sent: [PickyCommandEnvelope] = []
     var statuses: [PickyConnectorStatus]
     var connectResult: ConnectResult = .success(PickyHubConnectorsTests.status(.google, .connected))
+    var gmailClientResult: ConnectResult = .success(PickyHubConnectorsTests.status(.gmail, .disconnected, clientConfigured: true))
     /// Leaves a connect unanswered, as agentd does while it waits for the browser, until a cancel arrives.
     var holdConnectUntilCancelled = false
     var disconnectError: String?
@@ -530,6 +633,14 @@ private final class ConnectorFakeClient: PickyAgentClient {
             switch command.type {
             case .listConnectors:
                 yield(.connectorList(PickyConnectorListEvent(commandId: command.id, ok: true, connectors: statuses, errorMessage: nil)))
+            case .setGmailClient:
+                switch gmailClientResult {
+                case .success(let status):
+                    if let index = statuses.firstIndex(where: { $0.id == .gmail }) { statuses[index] = status }
+                    yield(.connectorOperationCompleted(PickyConnectorOperationCompletedEvent(requestId: command.id, operation: .setClient, connectorId: .gmail, ok: true, errorCode: nil, errorMessage: nil, connector: status)))
+                case .failure(let code, let message):
+                    yield(.connectorOperationCompleted(PickyConnectorOperationCompletedEvent(requestId: command.id, operation: .setClient, connectorId: .gmail, ok: false, errorCode: code, errorMessage: message, connector: nil)))
+                }
             case .listMcpServers:
                 yield(.mcpServerList(PickyMcpServerListEvent(commandId: command.id, ok: true, configPath: nil, servers: [Self.notionServer(transport: mcpTransport)], configErrors: [], errorMessage: nil)))
             default:
@@ -557,7 +668,7 @@ private final class ConnectorFakeClient: PickyAgentClient {
             if let message = settingsError {
                 yield(.connectorList(PickyConnectorListEvent(commandId: command.id, ok: false, connectors: [], errorMessage: message)))
             } else {
-                if let index = statuses.firstIndex(where: { $0.id == .google }) { statuses[index].confirmGmail = command.confirmGmail }
+                if let index = statuses.firstIndex(where: { $0.id == .gmail }) { statuses[index].confirmGmail = command.confirmGmail }
                 yield(.connectorList(PickyConnectorListEvent(commandId: command.id, ok: true, connectors: statuses, errorMessage: nil)))
             }
         case .cancelConnectorSignIn:

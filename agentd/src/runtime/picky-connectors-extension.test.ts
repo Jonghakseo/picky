@@ -6,12 +6,12 @@ import { registerGoogleTools } from "./picky-connectors-extension.js";
 
 type Tool = { name: string; execute(id: string, params: unknown, signal: AbortSignal | undefined, onUpdate: undefined, ctx: unknown): Promise<{ content: Array<{ text: string }> }> };
 
-function setup(initial: GoogleService[], options: { token?: () => string; confirmGmail?: boolean } = {}) {
+function setup(initial: GoogleService[], options: { token?: (connector?: string) => string; confirmGmail?: boolean } = {}) {
   const state = { granted: initial, confirmGmail: options.confirmGmail ?? false };
   const access: ConnectorsAccess = {
     grantedGoogleServices: async () => state.granted,
     googleAccess: async () => ({ grantedServices: state.granted, confirmGmail: state.confirmGmail }),
-    googleAccessToken: async () => options.token?.() ?? "token-1",
+    googleAccessToken: async (request) => options.token?.(request?.connector) ?? "token-1",
   };
   const tools = new Map<string, Tool>();
   const handlers = new Map<string, () => Promise<unknown>>();
@@ -152,6 +152,17 @@ describe("Google tool calls", () => {
 });
 
 describe("Gmail tools", () => {
+  it("call Gmail with the token of the user's own Gmail client, and the other tools with Workspace's", async () => {
+    const { tools, load, calls } = setup(["calendar", "gmail"], { token: (connector) => (connector === "gmail" ? "gmail-token" : "workspace-token") });
+    await load();
+    await tools.get("google_gmail_search")!.execute("1", { query: "from:boss" }, undefined, undefined, noUi);
+    await tools.get("google_calendar_list_calendars")!.execute("2", {}, undefined, undefined, noUi);
+    expect(calls.map((call) => [new URL(call.url).host, call.authorization])).toEqual([
+      ["gmail.googleapis.com", "Bearer gmail-token"],
+      ["www.googleapis.com", "Bearer workspace-token"],
+    ]);
+  });
+
   it("runs without asking by default, and never sends", async () => {
     const ask = vi.fn(async () => ({ allow: "deny" }));
     const { tools, load, calls, respond } = setup(["gmail"]);

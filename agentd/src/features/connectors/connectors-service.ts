@@ -8,6 +8,7 @@
 import { logAgentd } from "../../local-log.js";
 import { SecretStoreUnavailableError } from "../../platform/keychain.js";
 import type { ConnectorMemory } from "./connector-state-file.js";
+import { GmailClientFileRejected, parseGmailClientFile, type GmailClientStore } from "./gmail-client.js";
 import { GoogleAccessError, type GoogleAccessRequest, type GoogleAccount } from "./google-account.js";
 import { resolveGoogleOAuthClient, type GoogleOAuthClient } from "./google-client-config.js";
 import {
@@ -16,16 +17,16 @@ import {
   GoogleOAuthTimeoutError,
   type GoogleOAuthBroker,
 } from "./google-oauth.js";
-import { isGoogleService } from "./google-services.js";
-import type { ConnectorErrorCode, ConnectorId, ConnectorState, ConnectorStatus, GoogleService } from "./schema.js";
+import { GMAIL_SERVICES, isGoogleService, WORKSPACE_SERVICES } from "./google-services.js";
+import type { ConnectorErrorCode, ConnectorId, ConnectorState, ConnectorStatus, GoogleConnectorId, GoogleService } from "./schema.js";
 
 export const NOTION_MCP_URL = "https://mcp.notion.com/mcp";
 export const NOTION_SERVER_NAME = "notion";
 /** Used when the user already has a different server called `notion`. */
 const NOTION_FALLBACK_SERVER_NAME = "picky-notion";
 export const NOTION_PRESET_CONFIG = { url: NOTION_MCP_URL, oauth: { clientName: "Picky" } } as const;
-/** Gmail is off unless the user picks it. */
-export const DEFAULT_GOOGLE_SERVICES: readonly GoogleService[] = ["calendar", "docs", "drive"];
+/** Everything Picky's shared client offers. Gmail has its own connector. */
+export const DEFAULT_GOOGLE_SERVICES: readonly GoogleService[] = WORKSPACE_SERVICES;
 export const NOTION_SIGN_IN_TIMEOUT_MS = 5 * 60_000;
 
 export class ConnectorError extends Error {
@@ -51,6 +52,11 @@ export interface ConnectorsServiceOptions {
     account: GoogleAccount;
     broker: Pick<GoogleOAuthBroker, "signIn">;
     client?: () => GoogleOAuthClient | undefined;
+  };
+  /** Gmail through the user's own OAuth client. Its account is a second `GoogleAccount` limited to Gmail. */
+  gmail: {
+    account: GoogleAccount;
+    clients: Pick<GmailClientStore, "load" | "client" | "save">;
   };
   memory: ConnectorMemory;
   notionSignInTimeoutMs?: number;
@@ -88,12 +94,16 @@ export class ConnectorsService {
   }
 
   async list(): Promise<ConnectorStatus[]> {
-    const [notion, google] = await Promise.all([this.notionStatus(), this.googleStatus()]);
-    return [this.whileConnecting(notion), this.whileConnecting(google)];
+    const [notion, google, gmail] = await Promise.all([this.notionStatus(), this.googleStatus(), this.gmailStatus()]);
+    return [this.whileConnecting(notion), this.whileConnecting(google), this.whileConnecting(gmail)];
   }
 
   async status(connectorId: ConnectorId): Promise<ConnectorStatus> {
-    return connectorId === "notion" ? this.whileConnecting(await this.notionStatus()) : this.whileConnecting(await this.googleStatus());
+    switch (connectorId) {
+      case "notion": return this.whileConnecting(await this.notionStatus());
+      case "google": return this.whileConnecting(await this.googleStatus());
+      case "gmail": return this.whileConnecting(await this.gmailStatus());
+    }
   }
 
   /**
@@ -113,6 +123,7 @@ export class ConnectorsService {
     this.hooks?.changed(connectorId);
     try {
       if (connectorId === "notion") await this.connectNotion(controller.signal);
+      else if (connectorId === "gmail") await this.connectGmail(controller.signal, request.onAuthUrl);
       else await this.connectGoogle(request.googleServices, controller.signal, request.onAuthUrl);
     } finally {
       this.pending.delete(connectorId);
@@ -144,6 +155,9 @@ export class ConnectorsService {
       const server = await this.findNotionServer().catch(() => undefined);
       if (server) await this.options.notion.signOut(server.name);
       this.options.memory.setNotionEverConnected(false);
+    } else if (connectorId === "gmail") {
+      // The saved client stays, so connecting again is one press.
+      await this.options.gmail.account.disconnect();
     } else {
       await this.options.google.account.disconnect();
     }
@@ -151,17 +165,46 @@ export class ConnectorsService {
     return await this.status(connectorId);
   }
 
-  /** For Google tools in another process. Throws `GoogleAccessError`. */
-  getGoogleAccess(request?: GoogleAccessRequest) {
-    return this.options.google.account.getAccess(request);
+  /**
+   * Saves the user's own Gmail OAuth client from the text of its `client_secret_….json`. A client other than the saved one
+   * ends the Gmail sign-in first: its tokens only work with the client that issued them. Throws `ConnectorError`.
+   */
+  async setGmailClient(clientJson: string): Promise<ConnectorStatus> {
+    if (this.pending.has("gmail")) throw new ConnectorError("alreadyConnecting", "Gmail is being connected. Cancel it first.");
+    let record;
+    try {
+      record = parseGmailClientFile(clientJson);
+    } catch (error) {
+      if (error instanceof GmailClientFileRejected) throw new ConnectorError(error.code, error.message);
+      throw error;
+    }
+    try {
+      const previous = await this.options.gmail.clients.load();
+      if (previous && previous.clientId !== record.clientId) await this.options.gmail.account.disconnect();
+      await this.options.gmail.clients.save(record);
+    } catch (error) {
+      throw toConnectorError(error);
+    }
+    this.hooks?.changed("gmail");
+    return await this.status("gmail");
   }
 
+  /** For Google tools in another process. `connectorId` picks whose token: Workspace's or Gmail's. Throws `GoogleAccessError`. */
+  getGoogleAccess(request?: GoogleAccessRequest, connectorId: GoogleConnectorId = "google") {
+    return (connectorId === "gmail" ? this.options.gmail.account : this.options.google.account).getAccess(request);
+  }
+
+  /** The Google services usable now across both connections, for the Google tools. */
   async googleAccessState(): Promise<{ state: ConnectorState; grantedServices: GoogleService[]; confirmGmail: boolean }> {
-    const status = await this.options.google.account.status();
-    const usable = status.state === "connected" || status.state === "partial";
+    const [workspace, gmail] = await Promise.all([this.options.google.account.status(), this.options.gmail.account.status()]);
+    const usable = (status: ConnectorStatus) => status.state === "connected" || status.state === "partial";
+    const granted = [
+      ...(usable(workspace) ? (workspace.grantedServices ?? []).filter(isGoogleService) : []),
+      ...(usable(gmail) ? (gmail.grantedServices ?? []).filter(isGoogleService) : []),
+    ];
     return {
-      state: status.state,
-      grantedServices: usable ? (status.grantedServices ?? []).filter(isGoogleService) : [],
+      state: workspace.state,
+      grantedServices: [...new Set(granted)],
       confirmGmail: this.options.memory.googleConfirmGmail(),
     };
   }
@@ -169,11 +212,33 @@ export class ConnectorsService {
   /** The user's choice to be asked before each Gmail action. Kept across disconnects. */
   setGoogleConfirmGmail(value: boolean): void {
     this.options.memory.setGoogleConfirmGmail(value);
-    this.hooks?.changed("google");
+    this.hooks?.changed("gmail");
   }
 
   private async googleStatus(): Promise<ConnectorStatus> {
-    return { ...(await this.options.google.account.status()), confirmGmail: this.options.memory.googleConfirmGmail() };
+    return await this.options.google.account.status();
+  }
+
+  /**
+   * Gmail's card. Without a saved client it offers the setup; a Workspace sign-in from before Gmail got its own connection
+   * that still allows Gmail says so (`connectionMoved`), since Gmail stopped working for that user.
+   */
+  private async gmailStatus(): Promise<ConnectorStatus> {
+    const confirmGmail = this.options.memory.googleConfirmGmail();
+    let client;
+    try {
+      client = await this.options.gmail.clients.load();
+    } catch (error) {
+      return { id: "gmail", state: "unavailable", unavailableReason: "secretStoreUnavailable", error: errorText(error), confirmGmail };
+    }
+    if (!client) {
+      const moved = (await this.options.google.account.grantedElsewhere()).includes("gmail");
+      return moved
+        ? { id: "gmail", state: "needsReauth", needsReauthReason: "connectionMoved", clientConfigured: false, confirmGmail }
+        : { id: "gmail", state: "disconnected", clientConfigured: false, confirmGmail };
+    }
+    const status = await this.options.gmail.account.status();
+    return { ...status, clientConfigured: true, ...(client.projectId ? { clientProjectId: client.projectId } : {}), confirmGmail };
   }
 
   // Notion -------------------------------------------------------------------------------------------------------
@@ -235,10 +300,24 @@ export class ConnectorsService {
 
   // Google -------------------------------------------------------------------------------------------------------
 
+  private async connectGmail(signal: AbortSignal, onAuthUrl: (url: string) => void): Promise<void> {
+    const client = await this.options.gmail.clients.client();
+    if (!client) throw new ConnectorError("clientNotConfigured", "Set up your own Gmail OAuth client first.");
+    try {
+      const result = await this.options.google.broker.signIn({ client, services: GMAIL_SERVICES, signal, onAuthUrl });
+      await this.options.gmail.account.saveSignIn(result, client.clientId, GMAIL_SERVICES);
+    } catch (error) {
+      throw toConnectorError(error);
+    }
+  }
+
   private async connectGoogle(requested: readonly string[] | undefined, signal: AbortSignal, onAuthUrl: (url: string) => void): Promise<void> {
     const client = this.googleClient();
     if (!client) throw new ConnectorError("clientNotConfigured", "Google sign-in is not configured in this build.");
-    const services = requested === undefined ? [...DEFAULT_GOOGLE_SERVICES] : [...new Set(requested.filter(isGoogleService))];
+    // Picky's shared client never asks for Gmail, even from an app that still offers it here.
+    const services: GoogleService[] = requested === undefined
+      ? [...DEFAULT_GOOGLE_SERVICES]
+      : [...new Set(requested.filter(isGoogleService).filter((item) => WORKSPACE_SERVICES.includes(item)))];
     if (services.length === 0) throw new ConnectorError("failed", "Pick at least one Google service.");
     try {
       // Google keeps the scopes of an earlier grant, so a narrower choice starts by revoking it.

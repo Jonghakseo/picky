@@ -22,8 +22,15 @@
       "requestedServices": [
         "calendar",
         "docs",
-        "gmail"
-      ],
+        "drive"
+      ]
+    },
+    {
+      "id": "gmail",
+      "state": "connected",
+      "account": "me@gmail.example",
+      "clientConfigured": true,
+      "clientProjectId": "picky-gmail-4821",
       "confirmGmail": true
     }
   ]

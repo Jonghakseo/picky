@@ -1,0 +1,6 @@
+{
+  "id": "cmd-gmail-client-001",
+  "protocolVersion": "2026-08-25",
+  "type": "setGmailClient",
+  "clientJson": "{\"installed\":{\"client_id\":\"123456789-abcdef.apps.googleusercontent.com\",\"project_id\":\"picky-gmail-4821\",\"client_secret\":\"GOCSPX-example\"}}"
+}

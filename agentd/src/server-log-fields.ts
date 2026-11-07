@@ -203,6 +203,8 @@ export function commandLogFields(command: ReturnType<typeof parseCommand>): Reco
       return { commandId: command.id, type: command.type, connectorId: command.connectorId, services: command.googleServices?.join(",") };
     case "cancelConnectorSignIn": case "disconnectConnector":
       return { commandId: command.id, type: command.type, connectorId: command.connectorId };
+    // The client file holds a client secret; log only that one arrived.
+    case "setGmailClient": return { commandId: command.id, type: command.type, chars: command.clientJson.length };
     case "updateConnectorSettings":
       return { commandId: command.id, type: command.type, connectorId: command.connectorId, confirmGmail: command.confirmGmail ? 1 : 0 };
     case "getConnectorAccess":

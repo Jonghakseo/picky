@@ -54,7 +54,7 @@ struct PickyHubConnectorsRenderGalleryTests {
         }
     }
 
-    private static let allServices = ["calendar", "docs", "drive", "gmail"]
+    private static let allServices = ["calendar", "docs", "drive"]
 
     private func scenes() -> [Scene] {
         func status(
@@ -65,13 +65,17 @@ struct PickyHubConnectorsRenderGalleryTests {
         }
         let notionOn = status(.notion, .connected, toolCount: 14)
         let googleOn = status(.google, .connected, account: "jonghak@example.com", granted: Self.allServices)
+        let gmailOff = PickyHubConnectorsTests.status(.gmail, .disconnected, clientConfigured: false)
+        let gmailOn = PickyHubConnectorsTests.status(.gmail, .connected, account: "jonghak@gmail.com", confirmGmail: false, clientConfigured: true, clientProjectId: "picky-gmail-4821")
         let cardScenes: [(String, [PickyConnectorStatus], Bool)] = [
-            ("01-off", [status(.notion, .disconnected), status(.google, .disconnected)], false),
-            ("03-connecting", [notionOn, status(.google, .disconnected)], true),
-            ("04-connected", [notionOn, googleOn], false),
-            ("05-partial", [notionOn, status(.google, .partial, account: "jonghak@example.com", granted: ["calendar", "docs", "drive"], requested: Self.allServices)], false),
-            ("06-reauth", [status(.notion, .needsReauth), googleOn], false),
-            ("07-unavailable", [notionOn, status(.google, .unavailable, reason: "clientNotConfigured")], false),
+            ("01-off", [status(.notion, .disconnected), status(.google, .disconnected), gmailOff], false),
+            ("03-connecting", [notionOn, status(.google, .disconnected), gmailOff], true),
+            ("04-connected", [notionOn, googleOn, gmailOn], false),
+            ("05-partial", [notionOn, status(.google, .partial, account: "jonghak@example.com", granted: ["calendar", "docs"], requested: Self.allServices), gmailOff], false),
+            ("06-reauth", [status(.notion, .needsReauth), googleOn, gmailOn], false),
+            ("07-unavailable", [notionOn, status(.google, .unavailable, reason: "clientNotConfigured"), gmailOff], false),
+            ("40-gmail-moved", [notionOn, googleOn, PickyHubConnectorsTests.status(.gmail, .needsReauth, needsReauthReason: "connectionMoved", clientConfigured: false)], false),
+            ("41-gmail-client-rejected", [notionOn, googleOn, PickyHubConnectorsTests.status(.gmail, .needsReauth, account: "jonghak@gmail.com", needsReauthReason: "clientRejected", clientConfigured: true, clientProjectId: "picky-gmail-4821")], false),
         ]
         var scenes: [Scene] = []
         for dark in [false, true] {
@@ -82,7 +86,16 @@ struct PickyHubConnectorsRenderGalleryTests {
                 })
             }
             scenes.append(Scene(name: "02-google-dialog-\(suffix).png", dark: dark, width: 520, fontScale: 1) { AnyView(DialogFrame()) })
+            scenes.append(Scene(name: "42-gmail-pickle-\(suffix).png", dark: dark, width: 770, fontScale: 1) {
+                AnyView(Page(statuses: [notionOn, googleOn, gmailOff], connecting: [], columnCount: 2, gmailPickleWorking: true))
+            })
+            scenes.append(Scene(name: "43-gmail-signing-in-\(suffix).png", dark: dark, width: 770, fontScale: 1) {
+                AnyView(Page(statuses: [notionOn, googleOn, PickyHubConnectorsTests.status(.gmail, .disconnected, clientConfigured: true, clientProjectId: "picky-gmail-4821")], connecting: [.gmail], columnCount: 2))
+            })
+            scenes.append(Scene(name: "44-gmail-setup-\(suffix).png", dark: dark, width: 540, fontScale: 1) { AnyView(GmailSetupFrame(manual: false)) })
+            scenes.append(Scene(name: "45-gmail-manual-\(suffix).png", dark: dark, width: 540, fontScale: 1) { AnyView(GmailSetupFrame(manual: true)) })
         }
+        scenes.append(Scene(name: "44-gmail-setup-130-dark.png", dark: true, width: 540, fontScale: 1.3) { AnyView(GmailSetupFrame(manual: false)) })
         scenes.append(Scene(name: "04-connected-narrow-130-dark.png", dark: true, width: 510, fontScale: 1.3) {
             AnyView(Page(statuses: [notionOn, googleOn], connecting: [], columnCount: 1))
         })
@@ -271,6 +284,7 @@ struct PickyHubConnectorsRenderGalleryTests {
         let connecting: Set<PickyConnectorID>
         let columnCount: Int
         var trailing: AnyView? = nil
+        var gmailPickleWorking = false
 
         var body: some View {
             VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
@@ -281,7 +295,7 @@ struct PickyHubConnectorsRenderGalleryTests {
                     .foregroundColor(PickyHubTheme.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 PickyHubConnectorCardGrid(
-                    cards: statuses.map { .init(id: $0.id, presentation: .make($0, isConnecting: connecting.contains($0.id))) },
+                    cards: statuses.map { .init(id: $0.id, presentation: .make($0, isConnecting: connecting.contains($0.id), isSetupPickleWorking: $0.id == .gmail && gmailPickleWorking)) },
                     columnCount: columnCount,
                     onAction: { _, _ in },
                     trailing: trailing
@@ -314,6 +328,21 @@ struct PickyHubConnectorsRenderGalleryTests {
                 .frame(maxWidth: 480)
                 .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.modal, style: .continuous).fill(PickyHubTheme.Colors.modal))
                 .overlay(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.modal, style: .continuous).stroke(PickyHubTheme.Colors.border, lineWidth: 1))
+        }
+    }
+
+    /// Gmail's setup on the modal's own surface: the method choice, or the manual steps.
+    private struct GmailSetupFrame: View {
+        let manual: Bool
+
+        var body: some View {
+            PickyHubGmailSetupDialog(
+                startsWithManualSteps: manual,
+                onCancel: {}, onDelegate: {}, onSubmitFile: { _ in .saved(projectId: nil) }, onConnect: {}
+            )
+            .frame(maxWidth: 500)
+            .background(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.modal, style: .continuous).fill(PickyHubTheme.Colors.modal))
+            .overlay(RoundedRectangle(cornerRadius: PickyHubTheme.Radius.modal, style: .continuous).stroke(PickyHubTheme.Colors.border, lineWidth: 1))
         }
     }
 

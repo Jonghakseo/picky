@@ -60,6 +60,13 @@ export class GoogleOAuthDeniedError extends GoogleOAuthError {
 export class GoogleInvalidGrantError extends GoogleOAuthError {
   constructor() { super("Google no longer accepts this sign-in."); this.name = "GoogleInvalidGrantError"; }
 }
+/**
+ * Google no longer knows the OAuth client (`invalid_client`, `deleted_client`, `unauthorized_client`). With a user's own Gmail
+ * client this means the client or its project was deleted, so a new sign-in with the same client cannot work.
+ */
+export class GoogleInvalidClientError extends GoogleOAuthError {
+  constructor() { super("Google no longer accepts this OAuth client."); this.name = "GoogleInvalidClientError"; }
+}
 
 export interface GoogleOAuthBrokerOptions {
   endpoints?: GoogleOAuthEndpoints;
@@ -197,6 +204,7 @@ export class GoogleOAuthBroker {
     const json = await response.json().catch(() => ({})) as Record<string, unknown>;
     if (response.ok) return json;
     if (json.error === "invalid_grant") throw new GoogleInvalidGrantError();
+    if (json.error === "invalid_client" || json.error === "deleted_client" || json.error === "unauthorized_client") throw new GoogleInvalidClientError();
     // `error` is a short code ("invalid_client"); the description can name the request, so only the code is surfaced.
     throw new GoogleOAuthError(`Google rejected the request (${typeof json.error === "string" ? json.error : `HTTP ${response.status}`}).`);
   }

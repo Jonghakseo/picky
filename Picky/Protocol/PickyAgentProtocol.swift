@@ -145,7 +145,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
     /// `commitRuntimeRelease` carries the approval's token and the daemon and runtime it was issued by.
     var releaseToken: String?
     var daemonInstanceId: String?
-    var runtimeInstanceId: String?, connectorId: PickyConnectorID?, googleServices: [PickyGoogleService]?, confirmGmail: Bool? // connectors (PickyAgentConnectorProtocol.swift); nil `googleServices` lets agentd pick calendar, docs, and drive; `confirmGmail` is for `updateConnectorSettings`
+    var runtimeInstanceId: String?, connectorId: PickyConnectorID?, googleServices: [PickyGoogleService]?, confirmGmail: Bool?, clientJson: String? // connectors (PickyAgentConnectorProtocol.swift); nil `googleServices` lets agentd pick calendar, docs, and drive; `confirmGmail` is for `updateConnectorSettings`; `clientJson` is the Gmail client file for `setGmailClient`
     /// Dock layout and Pickle folder commands, answered by the Host itself (PickyDockLayoutProtocol.swift, PickyPickleFoldersProtocol.swift); `sessionId`, `groupId`, `name`, `sessionIds`, `cwd` are shared.
     var layout: PickyDockLayout?, expandAllGroups: Bool?, legacyManualOrder: [String]?, appendOrder: [String]?
     var feedbackId: String? // `completeFeedbackSubmission`: the outbox job that stores the report (PickyFeedbackProtocol.swift); set after init
@@ -235,7 +235,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
         resourceId: String? = nil, memoryDraft: PickyMemoryDraft? = nil, memoryId: String? = nil, proposalId: String? = nil, changeIds: [String]? = nil, backupId: String? = nil,
         releaseToken: String? = nil,
         daemonInstanceId: String? = nil,
-        runtimeInstanceId: String? = nil, sourceSessionId: String? = nil, connectorId: PickyConnectorID? = nil, googleServices: [PickyGoogleService]? = nil, confirmGmail: Bool? = nil
+        runtimeInstanceId: String? = nil, sourceSessionId: String? = nil, connectorId: PickyConnectorID? = nil, googleServices: [PickyGoogleService]? = nil, confirmGmail: Bool? = nil, clientJson: String? = nil
     ) {
         self.id = id
         self.protocolVersion = pickyAgentProtocolVersion
@@ -316,6 +316,7 @@ struct PickyCommandEnvelope: Codable, Equatable {
         (self.resourceId, self.memoryDraft, self.memoryId, self.proposalId, self.changeIds, self.backupId) = (resourceId, memoryDraft, memoryId, proposalId, changeIds, backupId)
         (self.releaseToken, self.daemonInstanceId) = (releaseToken, daemonInstanceId)
         (self.runtimeInstanceId, self.sourceSessionId, self.connectorId, self.googleServices, self.confirmGmail) = (runtimeInstanceId, sourceSessionId, connectorId, googleServices, confirmGmail)
+        self.clientJson = clientJson
     }
 }
 
@@ -417,7 +418,7 @@ enum PickyCommandType: String, Codable, Equatable {
     case updateMcpServer
     case removeMcpServer
     case signInMcpServer
-    case signOutMcpServer, applyMcpServerProposal, dismissMcpServerProposal, listConnectors, connectConnector, cancelConnectorSignIn, disconnectConnector, updateConnectorSettings // connectors: `connectConnector` answers when the browser sign-in ends (5 minutes at most)
+    case signOutMcpServer, applyMcpServerProposal, dismissMcpServerProposal, listConnectors, connectConnector, setGmailClient, cancelConnectorSignIn, disconnectConnector, updateConnectorSettings // connectors: `connectConnector` answers when the browser sign-in ends (5 minutes at most)
     case listPluginResources
     case setPluginResourceEnabled
     case getHubStatistics, resetHubStatistics, configureHubStatistics, getUsageLimits, listMemories, saveMemory, deleteMemory, getMemoryDreaming, setMemoryDreamingEnabled, runMemoryDreaming, cancelMemoryDreaming, applyMemoryDreamingProposal, discardMemoryDreamingProposal, undoMemoryDreaming

@@ -47,9 +47,15 @@ enum PickyConnectorClient {
         await perform(PickyCommandEnvelope(type: .disconnectConnector, connectorId: id), client: client, timeoutNanoseconds: 60_000_000_000)
     }
 
+    /// Saves the user's own Gmail OAuth client from the text of its `client_secret_….json`. Answers with Gmail's new status;
+    /// a file agentd refuses fails with `invalidClientFile` or `wrongClientType`.
+    static func setGmailClient(fileText: String, client: any PickyAgentClient) async -> Result<PickyConnectorStatus?, Failure> {
+        await perform(PickyCommandEnvelope(type: .setGmailClient, clientJson: fileText), client: client, timeoutNanoseconds: 60_000_000_000)
+    }
+
     /// Saves whether Picky asks before each Gmail action. Answers with the list after the change.
     static func setGmailConfirmation(_ isOn: Bool, client: any PickyAgentClient, timeoutNanoseconds: UInt64 = 60_000_000_000) async -> Result<[PickyConnectorStatus], Failure> {
-        await request(PickyCommandEnvelope(type: .updateConnectorSettings, connectorId: .google, confirmGmail: isOn), client: client, timeoutNanoseconds: timeoutNanoseconds) { event, commandID in
+        await request(PickyCommandEnvelope(type: .updateConnectorSettings, connectorId: .gmail, confirmGmail: isOn), client: client, timeoutNanoseconds: timeoutNanoseconds) { event, commandID in
             guard case .connectorList(let result) = event, result.commandId == commandID else { return nil }
             guard result.ok else { throw Failure.failed(result.errorMessage ?? "") }
             return result.connectors

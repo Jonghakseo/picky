@@ -1,10 +1,20 @@
 import { z } from "zod";
 import { CommandBaseSchema, EventBaseSchema } from "../../protocol-base.js";
 
-export const ConnectorIdSchema = z.enum(["notion", "google"]);
+/**
+ * `google` is Google Workspace through Picky's own verified OAuth client (Calendar, Docs and Sheets, Drive). `gmail` is
+ * Gmail through an OAuth client the user created in their own Google Cloud project: Gmail's scopes are restricted, and
+ * Picky's shared client does not request them (docs/connectors.md).
+ */
+export const ConnectorIdSchema = z.enum(["notion", "google", "gmail"]);
 export type ConnectorId = z.infer<typeof ConnectorIdSchema>;
+export const GoogleConnectorIdSchema = z.enum(["google", "gmail"]);
+export type GoogleConnectorId = z.infer<typeof GoogleConnectorIdSchema>;
 
-/** The Google service groups a user picks. `docs` covers Docs and Sheets; `drive` is `drive.file` only. */
+/**
+ * The Google service groups behind the Google tools. `docs` covers Docs and Sheets; `drive` is `drive.file` only. `gmail`
+ * belongs to the `gmail` connector; the `google` connector ignores it.
+ */
 export const GoogleServiceSchema = z.enum(["calendar", "docs", "drive", "gmail"]);
 export type GoogleService = z.infer<typeof GoogleServiceSchema>;
 
@@ -20,18 +30,27 @@ export const ConnectorStatusSchema = z.object({
   grantedServices: z.array(z.string()).optional(),
   /** Google: the services the user asked for in the last connect. */
   requestedServices: z.array(z.string()).optional(),
-  /** Google: whether Picky asks before each Gmail search, read, or draft. Off until the user turns it on; kept after a disconnect. */
+  /** Gmail: whether Picky asks before each Gmail search, read, or draft. Off until the user turns it on; kept after a disconnect. */
   confirmGmail: z.boolean().optional(),
+  /** Gmail: whether the user's own OAuth client is saved. Without it the card offers the setup. */
+  clientConfigured: z.boolean().optional(),
+  /** Gmail: the Google Cloud project of the saved client, when its file named one. */
+  clientProjectId: z.string().optional(),
   /** Notion: how many tools the MCP server offers while connected. */
   toolCount: z.number().int().nonnegative().optional(),
   unavailableReason: z.enum(["clientNotConfigured", "secretStoreUnavailable"]).optional(),
-  /** With `needsReauth`: `servicesChanged` when the user changed the Google items and Picky ended the old sign-in first. Absent when the sign-in expired. */
-  needsReauthReason: z.enum(["servicesChanged"]).optional(),
+  /**
+   * With `needsReauth`: `servicesChanged` when the user changed the Google items and Picky ended the old sign-in first;
+   * `clientRejected` when Google no longer knows the user's own Gmail client (deleted, or its project shut down);
+   * `connectionMoved` when Gmail was allowed through Picky's shared client before Gmail got its own connection. Absent
+   * when the sign-in expired.
+   */
+  needsReauthReason: z.enum(["servicesChanged", "clientRejected", "connectionMoved"]).optional(),
   error: z.string().optional(),
 });
 export type ConnectorStatus = z.infer<typeof ConnectorStatusSchema>;
 
-export const ConnectorOperationSchema = z.enum(["connect", "disconnect"]);
+export const ConnectorOperationSchema = z.enum(["connect", "disconnect", "setClient"]);
 export type ConnectorOperation = z.infer<typeof ConnectorOperationSchema>;
 
 export const ConnectorErrorCodeSchema = z.enum([
@@ -44,6 +63,10 @@ export const ConnectorErrorCodeSchema = z.enum([
   "clientNotConfigured",
   "secretStoreUnavailable",
   "alreadyConnecting",
+  /** `setGmailClient`: the text is not a Google client file. */
+  "invalidClientFile",
+  /** `setGmailClient`: a client file of another type (a web application), where a desktop app client is needed. */
+  "wrongClientType",
   "failed",
 ]);
 export type ConnectorErrorCode = z.infer<typeof ConnectorErrorCodeSchema>;
@@ -63,13 +86,21 @@ export const connectorsCommandSchemas = [
     connectorId: ConnectorIdSchema,
     googleServices: z.array(GoogleServiceSchema).optional(),
   }),
+  /**
+   * Saves the user's own OAuth client for Gmail: the text of the `client_secret_….json` file Google Cloud gives for a
+   * desktop app client. A different client than the saved one ends the Gmail sign-in first. Answers with
+   * `connectorOperationCompleted { operation: "setClient", connectorId: "gmail" }`.
+   */
+  CommandBaseSchema.extend({ type: z.literal("setGmailClient"), clientJson: z.string().min(1).max(20_000) }),
   CommandBaseSchema.extend({ type: z.literal("cancelConnectorSignIn"), connectorId: ConnectorIdSchema }),
   CommandBaseSchema.extend({ type: z.literal("disconnectConnector"), connectorId: ConnectorIdSchema }),
   /** Sets a connector preference. Answers with `connectorList` (the list after the change, or `ok: false`). */
-  CommandBaseSchema.extend({ type: z.literal("updateConnectorSettings"), connectorId: z.literal("google"), confirmGmail: z.boolean() }),
+  /** `confirmGmail` belongs to Gmail; `google` is still accepted for it. */
+  CommandBaseSchema.extend({ type: z.literal("updateConnectorSettings"), connectorId: GoogleConnectorIdSchema, confirmGmail: z.boolean() }),
   CommandBaseSchema.extend({
     type: z.literal("getConnectorAccess"),
-    connectorId: z.literal("google"),
+    /** Whose token `withToken` returns: Workspace's or Gmail's. The granted services cover both. */
+    connectorId: GoogleConnectorIdSchema,
     withToken: z.boolean().optional(),
     /** With `withToken`: the token the caller had was rejected (HTTP 401), so refresh now. */
     forceRefresh: z.boolean().optional(),
@@ -109,7 +140,7 @@ export const connectorsEventSchemas = [
   EventBaseSchema.extend({
     type: z.literal("connectorAccess"),
     commandId: z.string().min(1),
-    connectorId: z.literal("google"),
+    connectorId: GoogleConnectorIdSchema,
     ok: z.boolean(),
     state: ConnectorStateSchema,
     grantedServices: z.array(z.string()),

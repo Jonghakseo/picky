@@ -2,7 +2,7 @@
 //  PickyAgentConnectorProtocol.swift
 //  Picky
 //
-//  Service connection payloads (Notion, Google Workspace) shared by the app and
+//  Service connection payloads (Notion, Google Workspace, Gmail) shared by the app and
 //  picky-agentd. Contract: `agentd/src/features/connectors/schema.ts`,
 //  `docs/connectors.md`, fixtures in `contracts/protocol/*connector*`.
 //  `getConnectorAccess` / `connectorAccess` are for Google tools running in a
@@ -13,12 +13,17 @@ import Foundation
 
 enum PickyConnectorID: String, Codable, Equatable, CaseIterable, Identifiable {
     case notion
+    /// Google Workspace through Picky's verified client: Calendar, Docs and Sheets, Drive.
     case google
+    /// Gmail through an OAuth client the user created in their own Google Cloud project. Gmail's scopes are
+    /// restricted, so Picky's shared client does not ask for them (docs/connectors.md "Gmail").
+    case gmail
 
     var id: String { rawValue }
 }
 
-/// The service groups a user picks when connecting Google. `docs` covers Docs and Sheets.
+/// The Google service groups behind the Google tools. `docs` covers Docs and Sheets. `gmail` is the Gmail
+/// connector's; the Google Workspace dialog offers only `workspace`.
 enum PickyGoogleService: String, Codable, Equatable, CaseIterable, Identifiable {
     case calendar
     case docs
@@ -27,8 +32,10 @@ enum PickyGoogleService: String, Codable, Equatable, CaseIterable, Identifiable 
 
     var id: String { rawValue }
 
-    /// What the daemon requests when the app sends no list. Gmail stays off until the user picks it.
+    /// What the daemon requests when the app sends no list.
     static let defaultSelection: [PickyGoogleService] = [.calendar, .docs, .drive]
+    /// What Google Workspace's card can connect. Gmail has its own card.
+    static let workspace: [PickyGoogleService] = [.calendar, .docs, .drive]
 }
 
 enum PickyConnectorState: String, Codable, Equatable {
@@ -61,18 +68,26 @@ struct PickyConnectorStatus: Codable, Equatable, Identifiable {
     var grantedServices: [String]?
     /// Google: the services the user asked for in the last connect.
     var requestedServices: [String]?
-    /// Google: whether Picky asks before each Gmail search, read, or draft. Nil when the daemon did not say; the card then shows it as on, the safer reading.
+    /// Gmail: whether Picky asks before each Gmail search, read, or draft. Nil when the daemon did not say; the card then shows it as on, the safer reading.
     var confirmGmail: Bool?
+    /// Gmail: whether the user's own OAuth client is saved. Without it the card offers the setup.
+    var clientConfigured: Bool?
+    /// Gmail: the Google Cloud project of the saved client.
+    var clientProjectId: String?
     /// Notion: how many tools the MCP server offers while connected.
     var toolCount: Int?
     /// Raw string; use `reason`.
     var unavailableReason: String?
     var error: String?
-    /// Raw string; use `needsReauthChangedServices`. Set with `needsReauth` when the sign-in was ended to change the Google items.
+    /// Raw string; use the properties below. Why a `needsReauth` sign-in has to be redone, when it was not plain expiry.
     var needsReauthReason: String?
 
     /// The user changed the Google items and Picky ended the old sign-in first, so the card says so instead of "expired".
     var needsReauthChangedServices: Bool { needsReauthReason == "servicesChanged" }
+    /// Gmail: Google no longer knows the user's own client (deleted, or its project shut down). Only a new setup helps.
+    var needsReauthClientRejected: Bool { needsReauthReason == "clientRejected" }
+    /// Gmail: it was allowed through Google Workspace's sign-in before Gmail got its own card, and needs the new setup once.
+    var needsReauthConnectionMoved: Bool { needsReauthReason == "connectionMoved" }
     var reason: PickyConnectorUnavailableReason? { unavailableReason.flatMap(PickyConnectorUnavailableReason.init(rawValue:)) }
     var granted: [PickyGoogleService] { (grantedServices ?? []).compactMap(PickyGoogleService.init(rawValue:)) }
     var requested: [PickyGoogleService] { (requestedServices ?? []).compactMap(PickyGoogleService.init(rawValue:)) }
@@ -121,6 +136,8 @@ nonisolated struct PickyConnectorAuthUrlRequestedEvent: Decodable, Equatable {
 enum PickyConnectorOperation: String, Decodable, Equatable {
     case connect
     case disconnect
+    /// `setGmailClient`: the user's own Gmail OAuth client was saved, or refused.
+    case setClient
 }
 
 enum PickyConnectorErrorCode: String, Decodable, Equatable {
@@ -130,6 +147,10 @@ enum PickyConnectorErrorCode: String, Decodable, Equatable {
     case clientNotConfigured
     case secretStoreUnavailable
     case alreadyConnecting
+    /// `setGmailClient`: the file is not a Google OAuth client file.
+    case invalidClientFile
+    /// `setGmailClient`: a client of another type (a web application), where a desktop app client is needed.
+    case wrongClientType
     case failed
 }
 

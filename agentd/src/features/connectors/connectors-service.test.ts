@@ -5,9 +5,10 @@ import { InMemorySecretStore } from "../../platform/keychain.js";
 import type { EventPayload } from "../slice-contract.js";
 import { InMemoryConnectorMemory } from "./connector-state-file.js";
 import { ConnectorsService, NOTION_MCP_URL, type NotionMcpAdminPort } from "./connectors-service.js";
+import { GmailClientStore } from "./gmail-client.js";
 import { GoogleAccount } from "./google-account.js";
-import { scopesForServices } from "./google-services.js";
-import { GoogleInvalidGrantError, GoogleOAuthCancelledError, type GoogleSignInRequest, type GoogleSignInResult } from "./google-oauth.js";
+import { GMAIL_SERVICES, scopesForServices, WORKSPACE_SERVICES } from "./google-services.js";
+import { GoogleInvalidClientError, GoogleInvalidGrantError, GoogleOAuthCancelledError, type GoogleSignInRequest, type GoogleSignInResult } from "./google-oauth.js";
 import { connectorsCommandHandlers } from "./handlers.js";
 
 interface FakeServer { name: string; enabled: boolean; transport: string; state: string; tools: string[]; error?: string }
@@ -46,16 +47,31 @@ function setup(options: { googleClient?: { clientId: string } | undefined; signI
     })),
     refresh: vi.fn(), revoke: vi.fn(async () => undefined),
   };
-  const account = new GoogleAccount({ secrets: () => secrets, broker, client: () => client });
+  const account = new GoogleAccount({ id: "google", services: WORKSPACE_SERVICES, secrets: () => secrets, broker, client: () => client });
+  const gmailSecrets = new InMemorySecretStore();
+  const gmailClientSecrets = new InMemorySecretStore();
+  const gmailClients = new GmailClientStore(() => gmailClientSecrets);
+  const gmailAccount = new GoogleAccount({ id: "gmail", services: GMAIL_SERVICES, secrets: () => gmailSecrets, broker, client: () => gmailClients.client() });
   const memory = new InMemoryConnectorMemory();
   const hooks = { changed: vi.fn(), mcpConfigWritten: vi.fn() };
-  const service = new ConnectorsService({ notion, google: { account, broker, client: () => client }, memory });
+  const service = new ConnectorsService({ notion, google: { account, broker, client: () => client }, gmail: { account: gmailAccount, clients: gmailClients }, memory });
   service.attach(hooks);
-  return { service, notion, broker, account, memory, hooks, secrets };
+  return { service, notion, broker, account, memory, hooks, secrets, gmailSecrets, gmailClientSecrets };
 }
 
 const notionStatus = async (service: ConnectorsService) => (await service.list()).find((c) => c.id === "notion")!;
 const googleStatus = async (service: ConnectorsService) => (await service.list()).find((c) => c.id === "google")!;
+const gmailStatus = async (service: ConnectorsService) => (await service.list()).find((c) => c.id === "gmail")!;
+
+const USER_CLIENT_ID = "123456789-abcdef.apps.googleusercontent.com";
+function desktopClientFile(clientId = USER_CLIENT_ID, projectId = "picky-gmail-4821"): string {
+  return JSON.stringify({ installed: { client_id: clientId, project_id: projectId, client_secret: "GOCSPX-user", redirect_uris: ["http://localhost"] } });
+}
+/** What Google answers for a Gmail-only consent with the user's own client. */
+const gmailSignIn = async (request: GoogleSignInRequest): Promise<GoogleSignInResult> => {
+  request.onAuthUrl("https://accounts.example/auth");
+  return { accessToken: "g", refreshToken: `rg-${request.client.clientId}`, expiresAt: 9e12, scope: scopesForServices(request.services).join(" "), email: "me@gmail.example" };
+};
 
 describe("connector list", () => {
   it("shows Notion as disconnected when no server uses its URL", async () => {
@@ -87,7 +103,7 @@ describe("connector list", () => {
 
   it("marks Google unavailable when the build has no OAuth client", async () => {
     const { service } = setup({ googleClient: undefined });
-    expect(await googleStatus(service)).toEqual({ id: "google", state: "unavailable", unavailableReason: "clientNotConfigured", confirmGmail: false });
+    expect(await googleStatus(service)).toEqual({ id: "google", state: "unavailable", unavailableReason: "clientNotConfigured" });
   });
 });
 
@@ -173,6 +189,14 @@ describe("connect Google", () => {
     expect(broker.signIn.mock.calls[0]![0].services).toEqual(["calendar", "docs", "drive"]);
   });
 
+  it("never asks Picky's shared client for Gmail, even when the request names it", async () => {
+    const { service, broker } = setup();
+    const status = await service.connect({ connectorId: "google", owner: {}, googleServices: ["calendar", "gmail"], onAuthUrl: () => {} });
+    expect(broker.signIn.mock.calls[0]![0].services).toEqual(["calendar"]);
+    expect(status).toMatchObject({ state: "connected", requestedServices: ["calendar"] });
+    await expect(service.connect({ connectorId: "google", owner: {}, googleServices: ["gmail"], onAuthUrl: () => {} })).rejects.toMatchObject({ code: "failed" });
+  });
+
   it("passes the browser URL to the app and ends connected, with the account email", async () => {
     const { service } = setup();
     const urls: string[] = [];
@@ -183,8 +207,8 @@ describe("connect Google", () => {
 
   it("ends partial when Google granted fewer services than asked", async () => {
     const { service } = setup();
-    const status = await service.connect({ connectorId: "google", owner: {}, googleServices: ["calendar", "gmail"], onAuthUrl: () => {} });
-    expect(status).toMatchObject({ state: "partial", grantedServices: ["calendar"], requestedServices: ["calendar", "gmail"] });
+    const status = await service.connect({ connectorId: "google", owner: {}, googleServices: ["calendar", "docs"], onAuthUrl: () => {} });
+    expect(status).toMatchObject({ state: "partial", grantedServices: ["calendar"], requestedServices: ["calendar", "docs"] });
   });
 
   it("refuses without a client, and without any service", async () => {
@@ -214,11 +238,11 @@ describe("connect Google", () => {
     const { service, broker } = setup({
       signIn: async (request) => ({ accessToken: "a", refreshToken: `r-${request.services.join("+")}`, expiresAt: 9e12, scope: scopesForServices(request.services).join(" "), email: "user@example.com" }),
     });
-    const first = await service.connect({ connectorId: "google", owner: {}, googleServices: ["calendar", "gmail"], onAuthUrl: () => {} });
-    expect(first).toMatchObject({ state: "connected", grantedServices: ["calendar", "gmail"] });
+    const first = await service.connect({ connectorId: "google", owner: {}, googleServices: ["calendar", "docs"], onAuthUrl: () => {} });
+    expect(first).toMatchObject({ state: "connected", grantedServices: ["calendar", "docs"] });
 
     const second = await service.connect({ connectorId: "google", owner: {}, googleServices: ["calendar"], onAuthUrl: () => {} });
-    expect(broker.revoke).toHaveBeenCalledWith("r-calendar+gmail");
+    expect(broker.revoke).toHaveBeenCalledWith("r-calendar+docs");
     expect(second).toMatchObject({ state: "connected", grantedServices: ["calendar"], requestedServices: ["calendar"] });
     expect(await service.googleAccessState()).toEqual({ state: "connected", grantedServices: ["calendar"], confirmGmail: false });
   });
@@ -231,7 +255,7 @@ describe("connect Google", () => {
         throw new GoogleOAuthCancelledError();
       },
     });
-    await service.connect({ connectorId: "google", owner: {}, googleServices: ["calendar", "gmail"], onAuthUrl: () => {} });
+    await service.connect({ connectorId: "google", owner: {}, googleServices: ["calendar", "docs"], onAuthUrl: () => {} });
     await expect(service.connect({ connectorId: "google", owner: {}, googleServices: ["calendar"], onAuthUrl: () => {} })).rejects.toMatchObject({ code: "cancelled" });
     expect(await googleStatus(service)).toMatchObject({ state: "needsReauth", needsReauthReason: "servicesChanged", requestedServices: ["calendar"], account: "user@example.com" });
   });
@@ -260,19 +284,91 @@ describe("connect Google", () => {
   });
 });
 
+describe("Gmail through the user's own client", () => {
+  it("offers the setup until a client is saved, and refuses to connect without one", async () => {
+    const { service, broker } = setup({ signIn: gmailSignIn });
+    expect(await gmailStatus(service)).toEqual({ id: "gmail", state: "disconnected", clientConfigured: false, confirmGmail: false });
+    await expect(service.connect({ connectorId: "gmail", owner: {}, onAuthUrl: () => {} })).rejects.toMatchObject({ code: "clientNotConfigured" });
+    expect(broker.signIn).not.toHaveBeenCalled();
+  });
+
+  it("accepts only a desktop app client file, and says which kind of file was wrong", async () => {
+    const { service } = setup();
+    await expect(service.setGmailClient(JSON.stringify({ web: { client_id: USER_CLIENT_ID } }))).rejects.toMatchObject({ code: "wrongClientType" });
+    await expect(service.setGmailClient("not json")).rejects.toMatchObject({ code: "invalidClientFile" });
+    await expect(service.setGmailClient(JSON.stringify({ installed: { client_id: "nope" } }))).rejects.toMatchObject({ code: "invalidClientFile" });
+    expect((await gmailStatus(service)).clientConfigured).toBe(false);
+
+    const status = await service.setGmailClient(desktopClientFile());
+    expect(status).toMatchObject({ id: "gmail", state: "disconnected", clientConfigured: true, clientProjectId: "picky-gmail-4821" });
+  });
+
+  it("signs in with the user's client for Gmail alone, and Gmail tools get Gmail's token while Workspace keeps its own", async () => {
+    const { service, broker } = setup({ signIn: async (request) => request.services.includes("gmail") ? gmailSignIn(request) : { accessToken: "w", refreshToken: "rw", expiresAt: 9e12, scope: scopesForServices(request.services).join(" "), email: "work@example.com" } });
+    await service.connect({ connectorId: "google", owner: {}, googleServices: ["calendar"], onAuthUrl: () => {} });
+    await service.setGmailClient(desktopClientFile());
+    const status = await service.connect({ connectorId: "gmail", owner: {}, onAuthUrl: () => {} });
+
+    const gmailCall = broker.signIn.mock.calls[1]![0];
+    expect(gmailCall.services).toEqual(["gmail"]);
+    expect(gmailCall.client).toEqual({ clientId: USER_CLIENT_ID, clientSecret: "GOCSPX-user" });
+    expect(status).toMatchObject({ id: "gmail", state: "connected", account: "me@gmail.example", clientConfigured: true });
+    expect(await googleStatus(service)).toMatchObject({ state: "connected", account: "work@example.com", grantedServices: ["calendar"] });
+    expect((await service.googleAccessState()).grantedServices).toEqual(["calendar", "gmail"]);
+    expect((await service.getGoogleAccess({}, "gmail")).accessToken).toBe("g");
+    expect((await service.getGoogleAccess({}, "google")).accessToken).toBe("w");
+  });
+
+  it("a different client ends the Gmail sign-in made with the old one", async () => {
+    const { service, broker } = setup({ signIn: gmailSignIn });
+    await service.setGmailClient(desktopClientFile());
+    await service.connect({ connectorId: "gmail", owner: {}, onAuthUrl: () => {} });
+    await service.setGmailClient(desktopClientFile(USER_CLIENT_ID));
+    expect(broker.revoke).not.toHaveBeenCalled();
+
+    const other = "987654321-zyxwvu.apps.googleusercontent.com";
+    expect(await service.setGmailClient(desktopClientFile(other, "other-project"))).toMatchObject({ state: "disconnected", clientProjectId: "other-project" });
+    expect(broker.revoke).toHaveBeenCalledWith(`rg-${USER_CLIENT_ID}`);
+  });
+
+  it("asks for a new setup when Google no longer knows the user's client", async () => {
+    const { service, broker } = setup({ signIn: gmailSignIn });
+    await service.setGmailClient(desktopClientFile());
+    await service.connect({ connectorId: "gmail", owner: {}, onAuthUrl: () => {} });
+    broker.refresh.mockRejectedValueOnce(new GoogleInvalidClientError());
+    await expect(service.getGoogleAccess({ forceRefresh: true }, "gmail")).rejects.toMatchObject({ code: "needsReauth" });
+    expect(await gmailStatus(service)).toMatchObject({ state: "needsReauth", needsReauthReason: "clientRejected" });
+    expect((await service.googleAccessState()).grantedServices).toEqual([]);
+  });
+
+  it("a Workspace sign-in from before the split keeps working without Gmail, and the Gmail card says Gmail moved", async () => {
+    const { service, secrets } = setup();
+    const all = ["calendar", "docs", "drive", "gmail"] as const;
+    await secrets.write(JSON.stringify({
+      version: 1, clientId: "client-1", email: "user@example.com", refreshToken: "r-old",
+      scope: scopesForServices(all).join(" "), requestedServices: all, grantedServices: all,
+    }));
+    expect(await googleStatus(service)).toMatchObject({ state: "connected", grantedServices: ["calendar", "docs", "drive"], requestedServices: ["calendar", "docs", "drive"] });
+    expect(await gmailStatus(service)).toMatchObject({ state: "needsReauth", needsReauthReason: "connectionMoved", clientConfigured: false });
+    // The old grant is not a way back into Gmail for the tools.
+    expect((await service.googleAccessState()).grantedServices).toEqual(["calendar", "docs", "drive"]);
+  });
+});
+
 describe("Gmail confirmation setting", () => {
   it("is off until the user turns it on, and the choice outlives a disconnect", async () => {
-    const { service, hooks } = setup();
-    expect((await googleStatus(service)).confirmGmail).toBe(false);
+    const { service, hooks } = setup({ signIn: gmailSignIn });
+    expect((await gmailStatus(service)).confirmGmail).toBe(false);
     expect((await service.googleAccessState()).confirmGmail).toBe(false);
 
     service.setGoogleConfirmGmail(true);
-    expect(hooks.changed).toHaveBeenCalledWith("google");
-    expect((await googleStatus(service)).confirmGmail).toBe(true);
+    expect(hooks.changed).toHaveBeenCalledWith("gmail");
+    expect((await gmailStatus(service)).confirmGmail).toBe(true);
 
-    await service.connect({ connectorId: "google", owner: {}, googleServices: ["gmail"], onAuthUrl: () => {} });
-    await service.disconnect("google");
-    expect(await googleStatus(service)).toMatchObject({ state: "disconnected", confirmGmail: true });
+    await service.setGmailClient(desktopClientFile());
+    await service.connect({ connectorId: "gmail", owner: {}, onAuthUrl: () => {} });
+    await service.disconnect("gmail");
+    expect(await gmailStatus(service)).toMatchObject({ state: "disconnected", confirmGmail: true });
     expect((await service.googleAccessState()).confirmGmail).toBe(true);
   });
 
@@ -332,7 +428,7 @@ describe("connector commands", () => {
     const { handlers, sent } = commands();
     await handlers.listConnectors({ ...base, id: "l1", type: "listConnectors" });
     expect(sent[0]).toMatchObject({ type: "connectorList", commandId: "l1", ok: true });
-    expect((sent[0] as { connectors: Array<{ id: string }> }).connectors.map((c) => c.id)).toEqual(["notion", "google"]);
+    expect((sent[0] as { connectors: Array<{ id: string }> }).connectors.map((c) => c.id)).toEqual(["notion", "google", "gmail"]);
     const childSent: EventPayload[] = [];
     const child = connectorsCommandHandlers({ socket, connectors: undefined, send: (_s, event) => { childSent.push(event); } });
     await child.listConnectors({ ...base, id: "l2", type: "listConnectors" });
@@ -347,10 +443,10 @@ describe("connector commands", () => {
 
   it("saves the Gmail confirmation setting, answers with the new list, and tells a Google tool what the user chose", async () => {
     const { handlers, sent } = commands();
-    await handlers.updateConnectorSettings({ ...base, id: "s1", type: "updateConnectorSettings", connectorId: "google", confirmGmail: true });
+    await handlers.updateConnectorSettings({ ...base, id: "s1", type: "updateConnectorSettings", connectorId: "gmail", confirmGmail: true });
     expect(sent.at(-1)).toMatchObject({ type: "connectorList", commandId: "s1", ok: true });
-    const google = (sent.at(-1) as { connectors: Array<{ id: string; confirmGmail?: boolean }> }).connectors.find((c) => c.id === "google");
-    expect(google?.confirmGmail).toBe(true);
+    const gmail = (sent.at(-1) as { connectors: Array<{ id: string; confirmGmail?: boolean }> }).connectors.find((c) => c.id === "gmail");
+    expect(gmail?.confirmGmail).toBe(true);
     await handlers.getConnectorAccess({ ...base, id: "s2", type: "getConnectorAccess", connectorId: "google" });
     expect(sent.at(-1)).toMatchObject({ type: "connectorAccess", confirmGmail: true });
     for (const event of sent) EventEnvelopeSchema.parse({ id: "e", protocolVersion: PROTOCOL_VERSION, timestamp: "2026-10-31T00:00:00.000Z", ...event });
@@ -362,6 +458,15 @@ describe("connector commands", () => {
     // A daemon that cannot say what the user chose reports "ask".
     await child.getConnectorAccess({ ...base, id: "s4", type: "getConnectorAccess", connectorId: "google" });
     expect(childSent.at(-1)).toMatchObject({ ok: false, confirmGmail: true });
+  });
+
+  it("answers a Gmail client file with the new card or a code the app can explain, in wire-valid events", async () => {
+    const { handlers, sent } = commands();
+    await handlers.setGmailClient({ ...base, id: "g1", type: "setGmailClient", clientJson: JSON.stringify({ web: { client_id: USER_CLIENT_ID } }) });
+    expect(sent.at(-1)).toMatchObject({ type: "connectorOperationCompleted", requestId: "g1", operation: "setClient", connectorId: "gmail", ok: false, errorCode: "wrongClientType" });
+    await handlers.setGmailClient({ ...base, id: "g2", type: "setGmailClient", clientJson: desktopClientFile() });
+    expect(sent.at(-1)).toMatchObject({ requestId: "g2", operation: "setClient", ok: true, connector: { id: "gmail", clientConfigured: true } });
+    for (const event of sent) EventEnvelopeSchema.parse({ id: "e", protocolVersion: PROTOCOL_VERSION, timestamp: "2026-10-31T00:00:00.000Z", ...event });
   });
 
   it("hands a token to a Google tool only after Google is connected, and says why when it cannot", async () => {

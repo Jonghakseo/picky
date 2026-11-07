@@ -15,6 +15,7 @@ extension PickyConnectorID {
         switch self {
         case .notion: "Notion"
         case .google: "Google Workspace"
+        case .gmail: "Gmail"
         }
     }
 
@@ -23,6 +24,7 @@ extension PickyConnectorID {
         switch self {
         case .notion: "notion-logo"
         case .google: "google-logo"
+        case .gmail: "gmail-logo"
         }
     }
 
@@ -30,6 +32,7 @@ extension PickyConnectorID {
         switch self {
         case .notion: L10n.t("hub.connectors.notion.summary")
         case .google: L10n.t("hub.connectors.google.summary")
+        case .gmail: L10n.t("hub.connectors.gmail.summary")
         }
     }
 
@@ -37,6 +40,7 @@ extension PickyConnectorID {
         switch self {
         case .notion: L10n.t("hub.connectors.notion.meta")
         case .google: L10n.t("hub.connectors.google.meta")
+        case .gmail: L10n.t("hub.connectors.gmail.meta")
         }
     }
 }
@@ -79,8 +83,12 @@ struct PickyConnectorExample: Equatable, Identifiable {
         .init(key: "hub.connectors.example.google.sheetReport", requires: [.docs]),
         .init(key: "hub.connectors.example.google.freeTime", requires: [.calendar]),
         .init(key: "hub.connectors.example.google.createEvent", requires: [.calendar]),
-        .init(key: "hub.connectors.example.google.gmailReplies", requires: [.gmail]),
         .init(key: "hub.connectors.example.google.driveSave", requires: [.drive]),
+    ]
+
+    static let gmail: [PickyConnectorExample] = [
+        .init(key: "hub.connectors.example.google.gmailReplies", requires: []),
+        .init(key: "hub.connectors.example.gmail.findInvoice", requires: []),
     ]
 
     static let maximumShown = 2
@@ -90,6 +98,8 @@ struct PickyConnectorExample: Equatable, Identifiable {
         switch id {
         case .notion:
             return Array(notion.prefix(maximumShown))
+        case .gmail:
+            return Array(gmail.prefix(maximumShown))
         case .google:
             guard let allowed else { return Array(google.prefix(maximumShown)) }
             let granted = Set(allowed)
@@ -107,6 +117,10 @@ struct PickyConnectorCardPresentation: Equatable {
         case viewTools
         case changeServices
         case disconnect
+        /// Gmail: opens the setup of the user's own OAuth client (hand it to a Pickle, or do it by hand).
+        case setUp
+        /// Gmail: opens the Pickle that is setting Gmail up.
+        case openSetupPickle
     }
 
     struct StateLabel: Equatable {
@@ -136,6 +150,10 @@ struct PickyConnectorCardPresentation: Equatable {
     var gmailConfirmation: Bool?
     /// Example requests under the summary. Nil when the connector cannot be connected here.
     var examples: Examples?
+    /// Gmail before its setup: why Gmail is connected through the user's own Google Cloud project.
+    var note: String?
+    /// Replaces the connector's fixed meta line (Gmail names the user's project once a client is saved).
+    var meta: String?
 
     struct Examples: Equatable {
         enum Availability: Equatable {
@@ -155,14 +173,19 @@ struct PickyConnectorCardPresentation: Equatable {
 
     /// `isConnecting` is true while this app waits for a connect, even before the daemon lists `connecting`.
     /// `isBusy` is true while a disconnect runs. `feedbackError` is the last operation's failure.
+    /// `isSetupPickleWorking` is Gmail's: a Pickle this app started is still setting Gmail up.
     static func make(
         _ status: PickyConnectorStatus,
         isConnecting: Bool,
         isBusy: Bool = false,
-        feedbackError: String? = nil
+        feedbackError: String? = nil,
+        isSetupPickleWorking: Bool = false
     ) -> PickyConnectorCardPresentation {
-        var presentation = makeCard(status, isConnecting: isConnecting, isBusy: isBusy, feedbackError: feedbackError)
+        var presentation = makeCard(status, isConnecting: isConnecting, isBusy: isBusy, feedbackError: feedbackError, isSetupPickleWorking: isSetupPickleWorking)
         presentation.examples = examples(for: status, isConnecting: presentation.isConnecting)
+        if status.id == .gmail, let project = status.clientProjectId, !project.isEmpty {
+            presentation.meta = L10n.t("hub.connectors.gmail.meta.project", project)
+        }
         return presentation
     }
 
@@ -188,10 +211,14 @@ struct PickyConnectorCardPresentation: Equatable {
         _ status: PickyConnectorStatus,
         isConnecting: Bool,
         isBusy: Bool,
-        feedbackError: String?
+        feedbackError: String?,
+        isSetupPickleWorking: Bool
     ) -> PickyConnectorCardPresentation {
         let connecting = isConnecting || status.state == .connecting
         let feedback = feedbackError.map { StatusLine(tone: .error, message: $0) }
+        if status.id == .gmail, let gmail = makeGmailCard(status, connecting: connecting, isBusy: isBusy, feedback: feedback, isSetupPickleWorking: isSetupPickleWorking) {
+            return gmail
+        }
 
         if connecting {
             return PickyConnectorCardPresentation(
@@ -231,8 +258,7 @@ struct PickyConnectorCardPresentation: Equatable {
                 actions: actions,
                 isConnecting: false,
                 actionsEnabled: !isBusy,
-                services: status.id == .google ? status.granted : [],
-                gmailConfirmation: status.id == .google && status.granted.contains(.gmail) ? (status.confirmGmail ?? true) : nil
+                services: status.id == .google ? status.granted.filter(PickyGoogleService.workspace.contains) : []
             )
         case .needsReauth:
             return PickyConnectorCardPresentation(
@@ -273,13 +299,102 @@ struct PickyConnectorCardPresentation: Equatable {
     /// The services asked for in the last connect that the user did not allow.
     private static func missingServices(_ status: PickyConnectorStatus) -> [PickyGoogleService] {
         let granted = Set(status.granted)
-        return status.requested.filter { !granted.contains($0) }
+        return status.requested.filter { !granted.contains($0) && PickyGoogleService.workspace.contains($0) }
+    }
+
+    /// Gmail's own states: the setup before a client exists, the hint about Google's unverified-app page while signing in,
+    /// and the two ways a working Gmail connection can need a new setup. Nil leaves a state to the shared rules.
+    private static func makeGmailCard(
+        _ status: PickyConnectorStatus,
+        connecting: Bool,
+        isBusy: Bool,
+        feedback: StatusLine?,
+        isSetupPickleWorking: Bool
+    ) -> PickyConnectorCardPresentation? {
+        // The Pickle reports its own steps and asks for what it needs in its conversation; the card only points there.
+        if isSetupPickleWorking, !connecting, status.state != .connected {
+            return PickyConnectorCardPresentation(
+                stateLabel: StateLabel(
+                    systemImage: "arrow.triangle.2.circlepath",
+                    text: L10n.t("hub.connectors.gmail.state.pickle"),
+                    accessibilityText: L10n.t("hub.connectors.gmail.state.pickle"),
+                    tone: .neutral
+                ),
+                statusLine: feedback ?? StatusLine(tone: .neutral, message: L10n.t("hub.connectors.gmail.status.pickle")),
+                actions: [.openSetupPickle],
+                isConnecting: false,
+                actionsEnabled: true,
+                services: []
+            )
+        }
+        if connecting {
+            let project = status.clientProjectId ?? ""
+            return PickyConnectorCardPresentation(
+                stateLabel: StateLabel(
+                    systemImage: "arrow.triangle.2.circlepath",
+                    text: L10n.t("hub.mcp.state.connecting"),
+                    accessibilityText: L10n.t("hub.mcp.state.connecting"),
+                    tone: .neutral
+                ),
+                statusLine: StatusLine(
+                    tone: .neutral,
+                    message: project.isEmpty ? L10n.t("hub.connectors.gmail.status.connecting") : L10n.t("hub.connectors.gmail.status.connecting.project", project)
+                ),
+                actions: [.connect, .cancel],
+                isConnecting: true,
+                actionsEnabled: true,
+                services: []
+            )
+        }
+        switch status.state {
+        case .connected, .partial:
+            return PickyConnectorCardPresentation(
+                stateLabel: connectedLabel(status),
+                statusLine: feedback,
+                actions: [.viewTools, .disconnect],
+                isConnecting: false,
+                actionsEnabled: !isBusy,
+                services: [],
+                gmailConfirmation: status.confirmGmail ?? true
+            )
+        case .needsReauth where status.needsReauthConnectionMoved || status.needsReauthClientRejected:
+            let moved = status.needsReauthConnectionMoved
+            return PickyConnectorCardPresentation(
+                stateLabel: StateLabel(
+                    systemImage: "exclamationmark.triangle.fill",
+                    text: L10n.t("hub.connectors.gmail.state.setUpAgain"),
+                    accessibilityText: L10n.t("hub.connectors.gmail.state.setUpAgain"),
+                    tone: .warning
+                ),
+                statusLine: feedback ?? StatusLine(
+                    tone: .warning,
+                    message: L10n.t(moved ? "hub.connectors.gmail.status.moved" : "hub.connectors.gmail.status.clientRejected")
+                ),
+                actions: moved ? [.setUp] : [.setUp, .disconnect],
+                isConnecting: false,
+                actionsEnabled: !isBusy,
+                services: [],
+                note: moved ? L10n.t("hub.connectors.gmail.note") : nil
+            )
+        case .disconnected where status.clientConfigured != true:
+            return PickyConnectorCardPresentation(
+                stateLabel: nil,
+                statusLine: feedback ?? status.error.map { StatusLine(tone: .error, message: $0) },
+                actions: [.setUp],
+                isConnecting: false,
+                actionsEnabled: !isBusy,
+                services: [],
+                note: L10n.t("hub.connectors.gmail.note")
+            )
+        default:
+            return nil
+        }
     }
 
     private static func connectedLabel(_ status: PickyConnectorStatus) -> StateLabel {
         let connected = L10n.t("hub.connectors.state.connected")
         switch status.id {
-        case .google:
+        case .google, .gmail:
             guard let account = status.account, !account.isEmpty else {
                 return StateLabel(systemImage: "checkmark.circle.fill", text: connected, accessibilityText: connected, tone: .success)
             }

@@ -6,6 +6,7 @@ import WebSocket from "ws";
 import { afterEach, expect, it, vi } from "vitest";
 import { InMemoryConnectorMemory } from "./features/connectors/connector-state-file.js";
 import { ConnectorsService, NOTION_MCP_URL, type NotionMcpAdminPort } from "./features/connectors/connectors-service.js";
+import { GmailClientStore } from "./features/connectors/gmail-client.js";
 import { GoogleAccount } from "./features/connectors/google-account.js";
 import { GoogleOAuthCancelledError, type GoogleSignInResult } from "./features/connectors/google-oauth.js";
 import { InMemorySecretStore } from "./platform/keychain.js";
@@ -48,9 +49,13 @@ async function startPrimary(signIn: (request: { signal?: AbortSignal; onAuthUrl(
   const broker = { signIn: vi.fn(signIn), refresh: vi.fn(), revoke: vi.fn(async () => undefined) };
   const secrets = new InMemorySecretStore();
   const client = () => ({ clientId: "client-1" });
+  const gmailSecrets = new InMemorySecretStore();
+  const gmailClientSecrets = new InMemorySecretStore();
+  const gmailClients = new GmailClientStore(() => gmailClientSecrets);
   const connectors = new ConnectorsService({
     notion, memory: new InMemoryConnectorMemory(),
     google: { account: new GoogleAccount({ secrets: () => secrets, broker, client }), broker, client },
+    gmail: { account: new GoogleAccount({ id: "gmail", services: ["gmail"], secrets: () => gmailSecrets, broker, client: () => gmailClients.client() }), clients: gmailClients },
   });
   const server = new AgentdServer({ port: 0, token: "test-token", supervisor, mcpServerAdmin: admin, watchMcpConfig: true, connectors });
   const port = await server.start();
@@ -99,7 +104,7 @@ it("connects Google over the socket, tells every client, and then hands a Pickle
 
   app.send({ id: "l1", type: "listConnectors" });
   const list = await app.next("connectorList", (event) => event.commandId === "l1");
-  expect(list.connectors.map((c: { id: string; state: string }) => `${c.id}:${c.state}`)).toEqual(["notion:disconnected", "google:connected"]);
+  expect(list.connectors.map((c: { id: string; state: string }) => `${c.id}:${c.state}`)).toEqual(["notion:disconnected", "google:connected", "gmail:disconnected"]);
 
   app.send({ id: "d1", type: "disconnectConnector", connectorId: "google" });
   expect(await app.next("connectorOperationCompleted", (event) => event.requestId === "d1")).toMatchObject({ ok: true, connector: { state: "disconnected" } });
@@ -138,17 +143,17 @@ it("saves the Gmail confirmation choice over the socket, tells every client, and
   const app = await connect(port);
   const other = await connect(port);
 
-  app.send({ id: "s1", type: "updateConnectorSettings", connectorId: "google", confirmGmail: true });
+  app.send({ id: "s1", type: "updateConnectorSettings", connectorId: "gmail", confirmGmail: true });
   const answer = await app.next("connectorList", (event) => event.commandId === "s1");
-  expect(answer).toMatchObject({ ok: true, connectors: [{ id: "notion" }, { id: "google", confirmGmail: true }] });
-  await other.next("connectorsChanged", (event) => event.connectorId === "google");
+  expect(answer).toMatchObject({ ok: true, connectors: [{ id: "notion" }, { id: "google" }, { id: "gmail", confirmGmail: true }] });
+  await other.next("connectorsChanged", (event) => event.connectorId === "gmail");
 
   const tool = await connect(port);
   tool.send({ id: "a1", type: "getConnectorAccess", connectorId: "google" });
   expect(await tool.next("connectorAccess", (event) => event.commandId === "a1")).toMatchObject({ ok: true, confirmGmail: true });
 
-  app.send({ id: "s2", type: "updateConnectorSettings", connectorId: "google", confirmGmail: false });
-  await app.next("connectorList", (event) => event.commandId === "s2" && event.connectors[1]?.confirmGmail === false);
+  app.send({ id: "s2", type: "updateConnectorSettings", connectorId: "gmail", confirmGmail: false });
+  await app.next("connectorList", (event) => event.commandId === "s2" && event.connectors[2]?.confirmGmail === false);
   tool.send({ id: "a2", type: "getConnectorAccess", connectorId: "google" });
   expect(await tool.next("connectorAccess", (event) => event.commandId === "a2")).toMatchObject({ confirmGmail: false });
 });

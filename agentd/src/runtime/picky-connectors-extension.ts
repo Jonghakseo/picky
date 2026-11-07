@@ -35,14 +35,18 @@ export function createPickyConnectorsExtension(access: ConnectorsAccess, options
 }
 
 export async function registerGoogleTools(pi: Pick<ExtensionAPI, "registerTool" | "on">, access: ConnectorsAccess, options: PickyConnectorsExtensionOptions = {}): Promise<void> {
-  const api = new GoogleApi((request) => access.googleAccessToken(request), options.fetch);
+  // Gmail comes through the user's own OAuth client, so its tools use Gmail's token; the rest use Workspace's.
+  const apis = {
+    workspace: new GoogleApi((request) => access.googleAccessToken(request), options.fetch),
+    gmail: new GoogleApi((request) => access.googleAccessToken({ ...request, connector: "gmail" }), options.fetch),
+  };
   const registered = new Set<string>();
   const sync = async (): Promise<void> => {
     const services = await withTimeout(access.grantedGoogleServices(), GRANT_LOOKUP_TIMEOUT_MS).catch((): GoogleService[] => []);
     for (const spec of googleToolsForServices(services)) {
       if (registered.has(spec.name)) continue;
       registered.add(spec.name);
-      pi.registerTool(toTool(spec, access, api));
+      pi.registerTool(toTool(spec, access, spec.service === "gmail" ? apis.gmail : apis.workspace));
     }
   };
   await sync();
@@ -66,7 +70,9 @@ function toTool(spec: GoogleToolSpec, access: ConnectorsAccess, api: GoogleApi):
         throw new Error("Could not check the Google connection right now. Try again in a moment.");
       }
       if (!granted.includes(spec.service)) {
-        throw new Error(`Google ${spec.service} is not connected. The user can connect it in Picky's Hub under Integrations.`);
+        throw new Error(spec.service === "gmail"
+          ? "Gmail is not connected. The user can connect it on the Gmail card in Picky's Hub under Integrations."
+          : `Google ${spec.service} is not connected. The user can connect it in Picky's Hub under Integrations.`);
       }
       // Only Gmail tools carry a confirmation. Whether to ask is the user's setting.
       const mustAsk = spec.confirmation && (spec.service !== "gmail" || confirmGmail);
@@ -77,7 +83,9 @@ function toTool(spec: GoogleToolSpec, access: ConnectorsAccess, api: GoogleApi):
         return { content: [{ type: "text" as const, text: await spec.run(params, api) }], details: { allowed: true } };
       } catch (error) {
         if (error instanceof GoogleAccessError && error.code === "needsReauth") {
-          throw new Error("The Google sign-in expired. The user needs to connect Google again in Picky's Hub under Integrations.");
+          throw new Error(spec.service === "gmail"
+            ? "The Gmail sign-in expired. The user needs to connect Gmail again on the Gmail card in Picky's Hub under Integrations."
+            : "The Google sign-in expired. The user needs to connect Google again in Picky's Hub under Integrations.");
         }
         throw error;
       }

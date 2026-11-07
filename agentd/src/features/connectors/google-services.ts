@@ -14,6 +14,9 @@ export const GOOGLE_SERVICE_SCOPES: Record<GoogleService, readonly string[]> = {
 export const GOOGLE_IDENTITY_SCOPES: readonly string[] = ["openid", "email"];
 
 export const GOOGLE_SERVICES: readonly GoogleService[] = ["calendar", "docs", "drive", "gmail"];
+/** What Picky's shared, verified client may request. Gmail's scopes are restricted and go through the user's own client. */
+export const WORKSPACE_SERVICES: readonly GoogleService[] = ["calendar", "docs", "drive"];
+export const GMAIL_SERVICES: readonly GoogleService[] = ["gmail"];
 
 export function scopesForServices(services: readonly GoogleService[]): string[] {
   return [...new Set([...GOOGLE_IDENTITY_SCOPES, ...services.flatMap((service) => GOOGLE_SERVICE_SCOPES[service])])];

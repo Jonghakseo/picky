@@ -17,7 +17,13 @@ struct PickyHubIntegrationsPage: View {
 
     init(dependencies: PickyHubDependencies) {
         self.dependencies = dependencies
-        _connectors = StateObject(wrappedValue: PickyHubConnectorsViewModel(client: dependencies.agentClient))
+        let sessions = dependencies.sessionListViewModel
+        let connectorsModel = PickyHubConnectorsViewModel(client: dependencies.agentClient)
+        connectorsModel.isPickleWorking = { id in
+            guard let status = sessions.sessions.first(where: { $0.id == id })?.status else { return false }
+            return [.queued, .running, .waiting_for_input, .blocked].contains(status)
+        }
+        _connectors = StateObject(wrappedValue: connectorsModel)
         let companion = dependencies.companionManager
         _mcpServers = StateObject(wrappedValue: PickyHubMcpServersViewModel(client: dependencies.agentClient) { [weak companion] text in
             // The request is an ordinary message in the main conversation, sent like the Hub's own composer.
@@ -26,6 +32,17 @@ struct PickyHubIntegrationsPage: View {
                 throw PickyHubMcpServersViewModel.AskError.rejected(companion.directMessageError)
             }
         })
+    }
+
+    /// The Pickle that sets Gmail up opens in the HUD like any Pickle the Hub opens.
+    private var gmailSetupLauncher: PickyGmailSetupPickleLauncher {
+        let settings = dependencies.settingsStore
+        let opener = dependencies.pickleOpener
+        return PickyGmailSetupPickleLauncher(
+            sessions: dependencies.sessionListViewModel,
+            defaultCwd: { settings.load().normalizedPaths().defaultCwd },
+            openPickle: { opener.open($0) }
+        )
     }
 
     var body: some View {
@@ -41,7 +58,8 @@ struct PickyHubIntegrationsPage: View {
                     githubPullRequests: dependencies.githubPullRequests,
                     pickleTitle: { id in dependencies.sessionListViewModel.sessions.first { $0.id == id }?.title },
                     onOpenPickle: { dependencies.pickleOpener.open($0) },
-                    onUseExample: { dependencies.fillConversation(withExample: $0) }
+                    onUseExample: { dependencies.fillConversation(withExample: $0) },
+                    startGmailSetupPickle: { try await gmailSetupLauncher.start() }
                 )
 
                 sectionHeading("hub.integrations.section.mcp", trailing: mcpServers.hasLoaded && visibleServerCount > 0

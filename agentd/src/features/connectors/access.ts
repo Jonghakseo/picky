@@ -10,7 +10,10 @@ import type { EventEnvelope } from "../../protocol.js";
 import { GOOGLE_REFRESH_MARGIN_MS, GoogleAccessError, type GoogleAccessErrorCode, type GoogleAccessRequest } from "./google-account.js";
 import type { ConnectorsService } from "./connectors-service.js";
 import { isGoogleService } from "./google-services.js";
-import type { GoogleService } from "./schema.js";
+import type { GoogleConnectorId, GoogleService } from "./schema.js";
+
+/** A token request. `connector` picks whose token: Workspace's (default) or Gmail's, which comes from the user's own client. */
+export type GoogleTokenRequest = GoogleAccessRequest & { connector?: GoogleConnectorId };
 
 export interface ConnectorsAccess {
   /** The Google services the user has allowed right now. Empty when not connected. */
@@ -24,7 +27,7 @@ export interface ConnectorsAccess {
    * An access token. Pass `forceRefresh` and the token that was rejected after an HTTP 401 to get a new one.
    * Throws `GoogleAccessError`.
    */
-  googleAccessToken(request?: GoogleAccessRequest): Promise<string>;
+  googleAccessToken(request?: GoogleTokenRequest): Promise<string>;
 }
 
 export class InProcessConnectorsAccess implements ConnectorsAccess {
@@ -39,8 +42,9 @@ export class InProcessConnectorsAccess implements ConnectorsAccess {
     return { grantedServices, confirmGmail };
   }
 
-  async googleAccessToken(request?: GoogleAccessRequest): Promise<string> {
-    return (await this.service.getGoogleAccess(request)).accessToken;
+  async googleAccessToken(request: GoogleTokenRequest = {}): Promise<string> {
+    const { connector, ...access } = request;
+    return (await this.service.getGoogleAccess(access, connector ?? "google")).accessToken;
   }
 }
 
@@ -69,7 +73,7 @@ export class RemoteConnectorsAccess implements ConnectorsAccess {
    * The last token the primary handed out, kept until the refresh margin before it expires. A tool call would otherwise
    * cost a WebSocket round trip and a Keychain read in the primary. Process memory only; never logged.
    */
-  private cached: { token: string; expiresAt: number } | undefined;
+  private readonly cached = new Map<GoogleConnectorId, { token: string; expiresAt: number }>();
 
   constructor(private readonly options: RemoteConnectorsAccessOptions = {}) {
     this.loadConnection = options.loadConnection ?? loadCliConnection;
@@ -88,27 +92,29 @@ export class RemoteConnectorsAccess implements ConnectorsAccess {
     return { grantedServices: reply.grantedServices.filter(isGoogleService), confirmGmail: reply.confirmGmail };
   }
 
-  async googleAccessToken(request: GoogleAccessRequest = {}): Promise<string> {
+  async googleAccessToken(request: GoogleTokenRequest = {}): Promise<string> {
+    const connector = request.connector ?? "google";
+    const cached = this.cached.get(connector);
     if (request.forceRefresh) {
       // Another call may already have replaced the rejected token. Without a named token there is nothing to compare: ask.
-      if (request.rejectedToken !== undefined && this.cached && this.cached.token !== request.rejectedToken) return this.cached.token;
-      this.cached = undefined;
-    } else if (this.cached && this.cached.expiresAt - this.now() > GOOGLE_REFRESH_MARGIN_MS) {
-      return this.cached.token;
+      if (request.rejectedToken !== undefined && cached && cached.token !== request.rejectedToken) return cached.token;
+      this.cached.delete(connector);
+    } else if (cached && cached.expiresAt - this.now() > GOOGLE_REFRESH_MARGIN_MS) {
+      return cached.token;
     }
-    const reply = await this.ask(true, request);
+    const reply = await this.ask(true, request, connector);
     if (!reply.ok || !reply.accessToken) {
-      this.cached = undefined;
+      this.cached.delete(connector);
       throw new GoogleAccessError(reply.errorCode ?? "refreshFailed", reply.errorMessage ?? "Google access is not available.");
     }
-    if (reply.expiresAt !== undefined) this.cached = { token: reply.accessToken, expiresAt: reply.expiresAt };
+    if (reply.expiresAt !== undefined) this.cached.set(connector, { token: reply.accessToken, expiresAt: reply.expiresAt });
     return reply.accessToken;
   }
 
-  private async ask(withToken: boolean, request: GoogleAccessRequest = {}): Promise<ConnectorAccessReply> {
+  private async ask(withToken: boolean, request: GoogleAccessRequest = {}, connector: GoogleConnectorId = "google"): Promise<ConnectorAccessReply> {
     const connection = await this.loadConnection(this.options.appSupportDir);
     const event = await this.send(connection, {
-      type: "getConnectorAccess", connectorId: "google", withToken,
+      type: "getConnectorAccess", connectorId: connector, withToken,
       ...(request.forceRefresh ? { forceRefresh: true } : {}),
       ...(request.rejectedToken ? { rejectedToken: request.rejectedToken } : {}),
     }, {

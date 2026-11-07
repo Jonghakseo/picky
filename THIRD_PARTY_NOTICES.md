@@ -290,4 +290,4 @@ Full license and notice texts for every package below are in `licenses/npm-packa
 
 ## 7. Names and logos of other companies
 
-The service logos in the app's asset catalog (Figma, GitHub, Google Docs, Drive, Sheets and Slides, Jira, Linear, Notion, Sentry, Slack, Claude and OpenAI) identify those products in the UI. They are trademarks of their owners. Picky is not affiliated with or endorsed by them. Their use is covered by each owner's brand guidelines, not by the licenses above.
+The service logos in the app's asset catalog (Figma, GitHub, Gmail, Google Docs, Drive, Sheets and Slides, Jira, Linear, Notion, Sentry, Slack, Claude and OpenAI) identify those products in the UI. They are trademarks of their owners. Picky is not affiliated with or endorsed by them. Their use is covered by each owner's brand guidelines, not by the licenses above.

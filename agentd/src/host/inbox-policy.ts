@@ -16,10 +16,10 @@ export const INBOX_LIMITS = {
   maxAttachments: 10,
   attachmentMaxBytes: 20 * MB,
   itemAttachmentsMaxBytes: 50 * MB,
-  maxItems: 2_000,
+  maxItems: 8_000,
   maxAttachmentBytes: 2 * 1024 * MB,
   /** New items one source may post in an hour. Replacing a scheduled item through its key does not count. */
-  postsPerSourcePerHour: 5,
+  postsPerSourcePerHour: 60,
   postWindowMs: HOUR_MS,
   /** Items one source may have waiting for their time. */
   scheduledPerSource: 20,

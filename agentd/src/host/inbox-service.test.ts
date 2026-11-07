@@ -251,9 +251,9 @@ describe("keys and limits", () => {
     expect(second.item.topic).toBe(first.item.topic);
   });
 
-  it("allows five new items per source an hour, then only replacements, and frees the source after the hour", async () => {
-    for (let n = 0; n < 5; n += 1) await service.post({ title: `item ${n}`, key: `k${n}`, deliverAt: START + HOUR, source: pickle });
-    await expect(service.post({ title: "sixth", source: pickle })).rejects.toMatchObject({ code: "inboxRateLimited" });
+  it("allows sixty new items per source an hour, then only replacements, and frees the source after the hour", async () => {
+    for (let n = 0; n < 60; n += 1) await service.post({ title: `item ${n}`, key: `k${n}`, ...(n === 0 ? { deliverAt: START + HOUR } : {}), source: pickle });
+    await expect(service.post({ title: "sixty-first", source: pickle })).rejects.toMatchObject({ code: "inboxRateLimited" });
     await expect(service.post({ title: "item 0 updated", key: "k0", deliverAt: START + HOUR, source: pickle })).resolves.toMatchObject({ replaced: true });
     await expect(service.post({ title: "another source", source: { kind: "pickle", sessionId: "s-other" } })).resolves.toMatchObject({ replaced: false });
 

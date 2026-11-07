@@ -293,10 +293,17 @@ struct PickyMeetingCardView: View {
         return VStack(alignment: .leading, spacing: 8) {
             ForEach(visible) { line in
                 HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.space2) {
-                    Text(verbatim: speakerLabel(line.speaker))
-                        .pickyFont(size: 10.5, weight: .semibold)
-                        .foregroundStyle(line.speaker == .me ? DS.Colors.accentText : DS.Colors.textSecondary)
-                        .frame(width: 26, alignment: .leading)
+                    // Both labels sit hidden behind the shown one, so every row's column is as wide as the longer
+                    // label ("Them" in English) and the lines start at one edge.
+                    ZStack(alignment: .leading) {
+                        Text(verbatim: speakerLabel(.me)).hidden()
+                        Text(verbatim: speakerLabel(.them)).hidden()
+                        Text(verbatim: speakerLabel(line.speaker))
+                            .foregroundStyle(line.speaker == .me ? DS.Colors.accentText : DS.Colors.textSecondary)
+                    }
+                    .pickyFont(size: 10.5, weight: .semibold)
+                    .lineLimit(1)
+                    .frame(minWidth: 26, alignment: .leading)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(verbatim: line.text)
                             .pickyFont(size: 12.5)

@@ -225,7 +225,9 @@ struct PickyMeetingHandoffSheet: View {
             Text(verbatim: L10n.t("meeting.handoff.folder"))
                 .pickyFont(size: 11.5, weight: .semibold)
                 .foregroundStyle(DS.Colors.textSecondary)
-                .frame(width: 36, alignment: .leading)
+                .lineLimit(1)
+                .fixedSize()
+                .frame(minWidth: 36, alignment: .leading)
             Button { if folders != nil { isChoosingFolder = true } } label: {
                 HStack {
                     Image(systemName: "folder").font(.system(size: 11)) // design-token-exception: glyph beside a 12pt value.

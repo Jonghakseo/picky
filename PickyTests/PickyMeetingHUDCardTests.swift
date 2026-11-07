@@ -137,6 +137,15 @@ struct PickyMeetingHUDCardTests {
         #expect(PickyMeetingCardPolicy.healthNotice(.stalled) != PickyMeetingCardPolicy.healthNotice(.silent))
     }
 
+    /// 2026-11-07: an English card on a Mac set to Korean read "Started 오전 11:00"; the card's times follow the app's language.
+    @Test func theCardsClockReadsInTheAppsLanguage() throws {
+        let date = try #require(Calendar.current.date(bySettingHour: 11, minute: 0, second: 0, of: Date()))
+        let english = LocaleManager.shared.withTemporaryChoiceForTesting(.english) { PickyMeetingTimeFormat.clock(date) }
+        let korean = LocaleManager.shared.withTemporaryChoiceForTesting(.korean) { PickyMeetingTimeFormat.clock(date) }
+        #expect(english.contains("AM") && !english.contains("오전"), "English clock: \(english)")
+        #expect(korean.contains("오전"), "Korean clock: \(korean)")
+    }
+
     @Test func theMetaLineTellsWhatMattersAtEachPhase() {
         let live = card(.live(PickyMeetingCardLive(lines: [], isPaused: false, health: .listening)))
         let liveParts = PickyMeetingCardPolicy.metaParts(live)

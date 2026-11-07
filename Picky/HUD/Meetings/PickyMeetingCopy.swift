@@ -55,9 +55,10 @@ enum PickyMeetingTimeFormat {
             : String(format: "%02d:%02d", minutes, seconds)
     }
 
-    /// Wall-clock time in the user's format ("13:05", "1:05 PM").
+    /// Wall-clock time in the app's language ("오후 1:05", "1:05 PM"), as the Hub writes the same meeting's times. The system
+    /// locale would put Korean times into an English card on a Mac set to Korean.
     static func clock(_ date: Date) -> String {
-        date.formatted(.dateTime.hour().minute())
+        date.formatted(.dateTime.hour().minute().locale(LocaleManager.nonisolatedEffectiveLocale))
     }
 
     /// "11:00–11:42", or "11:00" while the end is unknown.

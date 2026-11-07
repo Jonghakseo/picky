@@ -16,7 +16,8 @@ final class StageHubFixture {
     let updaterController: PickyUpdaterController
     let pluginReloadController: PickyPluginReloadController
     let statisticsStore: PickyHubStatisticsStore
-    let dependencies: PickyHubDependencies
+    /// `var` so a guide can show its own inbox or meetings for one page and put the inert stores back after.
+    var dependencies: PickyHubDependencies
     let remoteAccess: PickyRemoteAccessController
 
     private let temporaryRoot: URL

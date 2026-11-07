@@ -60,6 +60,8 @@ struct GuideRenderer {
     @MainActor
     static func main() async throws {
         var arguments = Array(CommandLine.arguments.dropFirst())
+        // `-AppleLocale en_US` reaches UserDefaults' argument domain and sets this process's region; it is not a path.
+        if let flag = arguments.firstIndex(of: "-AppleLocale") { arguments.removeSubrange(flag..<min(flag + 2, arguments.count)) }
         let validateOnly = arguments.first == "--validate-catalog"
         if validateOnly { arguments.removeFirst() }
         guard arguments.count == (validateOnly ? 1 : 2) else {
@@ -102,6 +104,11 @@ struct GuideRenderer {
             try await Task.sleep(nanoseconds: 10_000_000)
         }
         try await AdvHub.loadMcpModels()
+        // Stores that load what they show, and the review window, which reads its diff after it opens, render before the
+        // layer pass below; that pass sets the language only for its own synchronous scope.
+        precondition(!PickyRuntimeEnvironment.allowsUserEnvironmentEffects)
+        LocaleManager.shared.apply(StageLang.isEnglish ? .english : .korean)
+        try await GuideFeatureFixtures.prepare(hub: hub)
         try LocaleManager.shared.withTemporaryChoiceForTesting(StageLang.isEnglish ? .english : .korean) {
             try StageLayerSet.renderAll()
             try GuideCatalog.renderLayers(hub: hub)

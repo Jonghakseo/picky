@@ -90,11 +90,14 @@ fi
 
 for lang in "${LANGS[@]}"; do
   echo "== $lang"
+  # The renderer's own region follows the guide's language, so views that format with the system locale
+  # (a clock time on the meeting card) read as they do on a Mac set to that language, whatever this Mac uses.
+  case "$lang" in en) region=en_US ;; *) region=ko_KR ;; esac
   # Test isolation keeps production singletons inert. No desktop opt-in.
   GUIDE_LANG="$lang" GUIDE_PWA_DIR="${GUIDE_PWA_DIR:-$WORK/pwa/$lang}" \
   XCTestConfigurationFilePath="$HARNESS_ROOT/offscreen-fixture" \
   PICKY_PRE_PUSH_UI_EFFECT_TESTS=0 PICKY_UI_TEST_SESSION=offscreen \
-    "$HARNESS/Contents/MacOS/Renderer" "$ROOT/Picky/Resources" "$WORK/$lang"
+    "$HARNESS/Contents/MacOS/Renderer" "$ROOT/Picky/Resources" "$WORK/$lang" -AppleLocale "$region"
 done
 
 # A full render must leave every media file the catalog names in place.

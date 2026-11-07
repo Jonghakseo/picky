@@ -236,7 +236,7 @@ struct AdvHubShell<Content: View>: View {
         let deps = hub.dependencies
         PickyHubModalOverlay(host: deps.modalHost) {
             HStack(spacing: 0) {
-                PickyHubSidebarView(navigator: hub.navigator, inbox: deps.inbox, restartRequirement: .none, dockDisplayIDProvider: { nil },
+                PickyHubSidebarView(navigator: hub.navigator, inbox: deps.inbox, meetings: deps.meetings, restartRequirement: .none, dockDisplayIDProvider: { nil },
                                     focusedControl: $focus, onFeedbackTapped: {})
                 GeometryReader { viewport in
                     content()
@@ -261,22 +261,37 @@ extension StageLayers {
     /// Renders `content` as a Hub window layer: rounded corners, traffic lights, and room for the shadow.
     @discardableResult
     static func renderHubWindow<Content: View>(_ name: String, hub: StageHubFixture, page: PickyHubPage, dark: Bool = true,
-                                               size: CGSize = PickyHubTheme.Layout.defaultWindowSize,
-                                               @ViewBuilder _ content: () -> Content) throws -> NSImage {
+                                               size: CGSize = PickyHubTheme.Layout.defaultWindowSize, settle: Bool = false,
+                                               inWindow: Bool = false, @ViewBuilder _ content: () -> Content) throws -> NSImage {
         hub.navigator.select(page)
         let shell = content()
-        return try render(name, dark: dark, size: size, pad: 0) {
-            PickyAppFontScaleRoot(store: hub.fontScaleStore) {
-                AdvHubShell(hub: hub) { shell }
-                    .environmentObject(hub.appearanceStore)
-                    .environmentObject(hub.hudVisibilityStore)
-                    .environmentObject(hub.updaterController)
-                    .environmentObject(hub.pluginReloadController)
-                    .preferredColorScheme(dark ? .dark : .light)
-            }
-            .overlay(alignment: .topLeading) { TrafficLights().padding(.leading, 14).padding(.top, 14) }
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.16), lineWidth: 0.5))
+        return try render(name, dark: dark, size: size, pad: 0, settle: settle, inWindow: inWindow) {
+            hubWindow(hub: hub, dark: dark, shell)
         }
+    }
+
+    /// The same window, kept mounted while the page's own tasks finish (a list that refreshes when it appears).
+    static func renderHubWindowMounted<Content: View>(_ name: String, hub: StageHubFixture, page: PickyHubPage, dark: Bool = true,
+                                                      size: CGSize = PickyHubTheme.Layout.defaultWindowSize,
+                                                      @ViewBuilder _ content: () -> Content) async throws {
+        hub.navigator.select(page)
+        let shell = content()
+        try await StageMountedRenderer.render(name, size: size, dark: dark) {
+            hubWindow(hub: hub, dark: dark, shell)
+        }
+    }
+
+    private static func hubWindow<Content: View>(hub: StageHubFixture, dark: Bool, _ content: Content) -> some View {
+        PickyAppFontScaleRoot(store: hub.fontScaleStore) {
+            AdvHubShell(hub: hub) { content }
+                .environmentObject(hub.appearanceStore)
+                .environmentObject(hub.hudVisibilityStore)
+                .environmentObject(hub.updaterController)
+                .environmentObject(hub.pluginReloadController)
+                .preferredColorScheme(dark ? .dark : .light)
+        }
+        .overlay(alignment: .topLeading) { TrafficLights().padding(.leading, 14).padding(.top, 14) }
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.16), lineWidth: 0.5))
     }
 }

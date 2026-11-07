@@ -40,34 +40,24 @@ final class AdvMcpClient: PickyAgentClient, @unchecked Sendable {
 enum AdvHub {
     // MARK: Scheduled jobs
 
-    /// `now` for the calendar: the stage day (Sunday) in the afternoon.
-    static let now: Date = {
-        var parts = Calendar.current.dateComponents([.year, .month, .day], from: StageClock.now)
-        parts.hour = 14; parts.minute = 14
-        return Calendar.current.date(from: parts) ?? StageClock.now
-    }()
+    /// `now` for the calendar: the stage week's Wednesday morning (`CalStage`).
+    static var now: Date { CalStage.now }
 
-    static func day(_ offset: Int, hour: Int, minute: Int = 0) -> Date {
-        let base = Calendar.current.startOfDay(for: now)
-        let date = Calendar.current.date(byAdding: .day, value: offset, to: base) ?? base
-        return Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: date) ?? date
-    }
+    static func day(_ offset: Int, hour: Int, minute: Int = 0) -> Date { CalStage.day(offset, hour: hour, minute: minute) }
 
+    /// The new job runs on weekdays from tomorrow; the backup failed once this week, so the lane opens by itself.
     static var cronJobs: [PickyCronJobPresentation] {
-        let today = Calendar.current.component(.day, from: now)
-        let backupRuns = (1...min(today, 10)).map { n in
-            PickyCronExecution(date: day(-(today - n), hour: 22, minute: 30), exitCode: n == 6 ? 1 : 0)
-        }.filter { $0.date < now }
         var backup = PickyCronJobPresentation(
             id: "backup", name: tr("문서 백업", "Back up documents"), status: .active, enabled: true,
-            schedule: "30 22 * * *", runAtText: nil, nextRunAt: day(0, hour: 22, minute: 30), lastRunAt: backupRuns.last?.date,
-            completedAt: nil, lastExitCode: 0, timezone: "Asia/Seoul")
-        backup.executions = backupRuns
+            schedule: "30 22 * * *", runAtText: nil, nextRunAt: day(0, hour: 22, minute: 30), lastRunAt: day(-1, hour: 22, minute: 30),
+            completedAt: nil, lastExitCode: 1, timezone: "Asia/Seoul")
+        backup.executions = [PickyCronExecution(date: day(-2, hour: 22, minute: 30), exitCode: 0),
+                             PickyCronExecution(date: day(-1, hour: 22, minute: 30), exitCode: 1)]
         var standup = PickyCronJobPresentation(
             id: "standup", name: tr("스탠드업 요약", "Standup digest"), status: .active, enabled: true,
-            schedule: "0 10 * * 1-5", runAtText: nil, nextRunAt: day(1, hour: 10), lastRunAt: day(-2, hour: 10),
+            schedule: "0 10 * * 1-5", runAtText: nil, nextRunAt: day(1, hour: 10), lastRunAt: day(0, hour: 10),
             completedAt: nil, lastExitCode: 0, timezone: "Asia/Seoul")
-        standup.executions = (-6 ... -2).map { PickyCronExecution(date: day($0, hour: 10), exitCode: 0) }
+        standup.executions = (-2...0).map { PickyCronExecution(date: day($0, hour: 10), exitCode: 0) }
         let prSummary = PickyCronJobPresentation(
             id: "pr-summary", name: tr("열린 PR 요약", "Summarize open PRs"), status: .active, enabled: true,
             schedule: "0 9 * * *", runAtText: nil, nextRunAt: day(1, hour: 9), lastRunAt: nil,
@@ -75,21 +65,16 @@ enum AdvHub {
         return [prSummary, backup, standup]
     }
 
+    static let calendarSize = CGSize(width: 1020, height: 860)
+
     static func renderCalendar(hub: StageHubFixture) throws {
-        try StageLayers.renderHubWindow("adv-hub-calendar", hub: hub, page: .calendar) {
-            PickyHubPageScroll(page: .calendar) {
-                PickyHubPageHeader(title: "hub.nav.calendar", subtitle: "hub.calendar.subtitle")
-                PickyHubCronCalendarView(jobs: cronJobs, now: now, mode: .week)
-            }
-        }
-        // The popover a click on a day entry opens (NSPopover itself cannot render offscreen).
-        let job = cronJobs[0]
-        let occurrence = PickyCronCalendarOccurrence(job: job, date: day(1, hour: 9), kind: .next)
-        let detail = PickyHubCronOccurrenceDetail(occurrence: occurrence, prompt: .loaded(AdvCopy.scheduleInstructions))
-        let size = CGSize(width: 560 + AdvPopover.margin * 2, height: 330)
-        try StageLayers.render("adv-hub-calendar-detail", size: size) {
-            AdvPopoverFrame { detail }
-        }
+        let jobs = cronJobs
+        let items = CalStage.items
+        try CalStage.render("adv-hub-calendar", hub: hub, jobs: jobs, items: items, size: calendarSize)
+        // The first run of the new job, opened in the panel beside the calendar.
+        let occurrence = PickyCronCalendarOccurrence(job: jobs[0], date: day(1, hour: 9), kind: .next)
+        try CalStage.render("adv-hub-calendar-detail", hub: hub, jobs: jobs, items: items, selection: .occurrence(occurrence),
+                            readPrompt: { _ in .init(result: .loaded(AdvCopy.scheduleInstructions)) }, size: calendarSize)
     }
 
     // MARK: MCP servers

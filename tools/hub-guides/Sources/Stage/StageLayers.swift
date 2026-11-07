@@ -30,8 +30,11 @@ enum StageLayers {
     static let scale: CGFloat = 2
 
     @discardableResult
-    static func render<V: View>(_ name: String, dark: Bool = true, size: CGSize? = nil, pad: CGFloat = 0,
-                                @ViewBuilder _ content: () -> V) throws -> NSImage {
+    /// `settle` turns the run loop a few times before the capture, for views that size a part from a measurement.
+    /// `inWindow` also puts the host in an offscreen window first, for views that only act once they are in one (a
+    /// scroll view that moves to its starting row on appear).
+    static func render<V: View>(_ name: String, dark: Bool = true, size: CGSize? = nil, pad: CGFloat = 0, settle: Bool = false,
+                                inWindow: Bool = false, @ViewBuilder _ content: () -> V) throws -> NSImage {
         let body = content()
             .environment(\.pickyAppFontScale, 1)
             .environment(\.locale, StageLang.locale)
@@ -48,9 +51,11 @@ enum StageLayers {
         guard measured.width > 0, measured.height > 0 else { throw StageError.empty(name) }
         let logical = CGSize(width: ceil(measured.width + pad * 2), height: ceil(measured.height + pad * 2))
         let framed = body.frame(width: measured.width, height: measured.height, alignment: .topLeading).padding(pad)
-        guard let bitmap = PickyRenderGalleryRasterizer.rasterize(framed, logicalSize: logical, scale: scale,
-                                                                 appearance: dark ? .darkAqua : .aqua),
-              let png = bitmap.representation(using: .png, properties: [:]) else { throw StageError.bitmap(name) }
+        let appearance: NSAppearance.Name = dark ? .darkAqua : .aqua
+        let captured = inWindow
+            ? StageWindowRasterizer.rasterize(framed, logicalSize: logical, scale: scale, appearance: appearance)
+            : PickyRenderGalleryRasterizer.rasterize(framed, logicalSize: logical, scale: scale, appearance: appearance, settlesLayout: settle)
+        guard let bitmap = captured, let png = bitmap.representation(using: .png, properties: [:]) else { throw StageError.bitmap(name) }
         try png.write(to: directory.appendingPathComponent("\(name).png"), options: .atomic)
         let image = NSImage(size: logical)
         image.addRepresentation(bitmap)
@@ -220,9 +225,9 @@ extension StageLayers {
     /// `hub.dependencies.modalHost` before calling to capture a dialog.
     @discardableResult
     static func renderHub(_ name: String, hub: StageHubFixture, page: PickyHubPage, dark: Bool = true,
-                          size: CGSize = PickyHubTheme.Layout.defaultWindowSize) throws -> NSImage {
+                          size: CGSize = PickyHubTheme.Layout.defaultWindowSize, settle: Bool = false) throws -> NSImage {
         hub.navigator.select(page)
-        return try render(name, dark: dark, size: size) {
+        return try render(name, dark: dark, size: size, settle: settle) {
             PickyAppFontScaleRoot(store: hub.fontScaleStore) {
                 PickyHubRootView(dependencies: hub.dependencies, dockDisplayIDProvider: { nil })
                     .environmentObject(hub.appearanceStore)
@@ -232,5 +237,46 @@ extension StageLayers {
                     .preferredColorScheme(dark ? .dark : .light)
             }
         }
+    }
+}
+
+/// Captures a view hosted in an offscreen window that is never ordered in. SwiftUI runs `onAppear` and scroll
+/// positioning only for a view in a window; the window is closed again before this returns.
+@MainActor
+enum StageWindowRasterizer {
+    static func rasterize(_ content: some View, logicalSize: CGSize, scale: CGFloat, appearance: NSAppearance.Name) -> NSBitmapImageRep? {
+        let host = NSHostingView(rootView: AnyView(content))
+        host.appearance = NSAppearance(named: appearance)
+        host.frame = CGRect(origin: .zero, size: logicalSize)
+        let window = ActiveLookingWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.appearance = host.appearance
+        window.contentView = host
+        defer {
+            window.contentView = nil
+            window.close()
+            host.rootView = AnyView(EmptyView())
+        }
+        for _ in 0..<10 {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.03))
+            window.layoutIfNeeded()
+            host.layoutSubtreeIfNeeded()
+        }
+        guard let bitmap = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int((logicalSize.width * scale).rounded(.up)), pixelsHigh: Int((logicalSize.height * scale).rounded(.up)),
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .calibratedRGB, bytesPerRow: 0, bitsPerPixel: 0
+        ) else { return nil }
+        bitmap.size = logicalSize
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        return bitmap
+    }
+
+    /// Reports itself key and main so controls draw as in the front window (an inactive window draws switches and the
+    /// selected segment gray). It is never ordered in and takes no input.
+    private final class ActiveLookingWindow: NSWindow {
+        override var isKeyWindow: Bool { true }
+        override var isMainWindow: Bool { true }
     }
 }

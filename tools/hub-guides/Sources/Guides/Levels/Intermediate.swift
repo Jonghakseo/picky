@@ -45,6 +45,10 @@ enum IntermediateGuides {
             ]
         ),
         appControlGuide,
+        connectServicesGuide,
+        hubCalendarGuide,
+        meetingRecordGuide,
+        meetingHandoffGuide,
     ] }
 
     static func renderLayers(hub: StageHubFixture) throws {
@@ -54,6 +58,8 @@ enum IntermediateGuides {
         try renderQuickStartLayers(hub: hub)
         try renderPluginLayers(hub: hub)
         try renderAppControlLayers(hub: hub)
+        try renderCalendarLayers(hub: hub)
+        try renderMeetingLayers(hub: hub)
     }
 
     // MARK: arm-pickle clips

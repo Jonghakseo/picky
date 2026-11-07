@@ -46,6 +46,7 @@ enum BeginnerGuides {
             ]
         ),
         alarmGuide,
+        inboxGuide,
     ] }
 
     static func renderLayers(hub: StageHubFixture) throws {
@@ -56,6 +57,7 @@ enum BeginnerGuides {
         try renderShortcutLayers()
         try renderNotifyLayers()
         try renderAlarmLayers()
+        try renderInboxLayers(hub: hub)
     }
 
     typealias B = BeginnerFixtures

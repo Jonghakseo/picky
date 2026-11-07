@@ -24,11 +24,11 @@ Required items:
 
 | Item | Why Picky needs it |
 | --- | --- |
-| Microphone | Captures Push-to-Talk voice input. |
+| Microphone | Captures Push-to-Talk voice input, and your side of a recorded meeting. |
 | Accessibility | Enables global shortcuts and capture interactions. |
-| Screen Recording | Captures screenshots for context. |
+| Screen Recording | Captures screenshots for context, and the other side's audio when you record a meeting (shown as **Screen & System Audio Recording** in System Settings). |
 | Screen Content | Confirms Picky can read the screen. The row stays visible but becomes actionable only after Screen Recording is granted. |
-| Speech Recognition | Required when Apple Speech is the selected transcription provider. Other providers do not require this permission. |
+| Speech Recognition | Required when Apple Speech is the selected transcription provider, and for meeting transcription on this Mac (the live transcript while recording always uses it). Other providers do not require this permission. |
 
 Each permission button requests access or opens the matching macOS settings pane. A failed screen-content check stays visible so you can retry. If you have just allowed Screen Recording but Picky still cannot use it, setup offers a restart, with confirmation before quitting.
 
@@ -40,7 +40,7 @@ Choose **Open in conversation** to return to that reply in the saved conversatio
 
 ## 2. Picky Hub
 
-Click the Picky menu bar icon to open Hub. It is a resizable macOS window with an eleven-page sidebar, not a transient companion panel.
+Click the Picky menu bar icon to open Hub. It is a resizable macOS window with a twelve-page sidebar, not a transient companion panel.
 
 Hub behavior:
 
@@ -52,11 +52,23 @@ Hub behavior:
 
 ### 2.1 Sidebar pages
 
-The sidebar contains these twelve destinations:
+Hub has these thirteen pages. The Picky wordmark at the top of the sidebar opens **Dashboard**; the other twelve are sidebar rows:
 
 - **Dashboard**: an update card when a new Picky version is ready, setup and shell-command status, **Your days with Picky** (the same daily streak and activity calendar as Statistics **Rhythm**, with a **View statistics** link), guide previews, Quick Start shortcuts, up to four recommended plugins (plugins you have not installed yet come first), and feedback entry points.
 - **Statistics**: four local tabs. **Rhythm** (the first tab) shows your daily streak and activity calendar, then hour-of-day patterns, work types, and per-Pickle records filtered by period (**Last 7 days** ends today) and project. **Badges** has 31 badges in two sections. **Picky** badges (12) count talking to Picky, days in a row you talk to it, voice and Quick Input requests, on-screen guides, spoken replies, finished Tasks, Pickles Picky handed work to, alarms, review comments, requests from your phone, and requests with screen context; most of them count only activity on this Mac since the update that added them. **Pickle** badges (19) come from your whole Pickle history. Each badge has bronze, silver, and gold medals with rising targets, and the tab shows your next goal. Click a badge to see what each medal takes and when you earned it. Medals you earned stay even if older history is no longer available, and badges earned before medals existed carry over as the medal whose target they met. **Pickle Hall of Fame** totals changed files, results, tool runs, and subagents, and lists the all-time leading Pickles, which you can open in the HUD. **AI usage** shows plan limits and token usage for the last day, 7 days, or 30 days. Usage is split by who spent it: Picky (labeled with the name you gave it), Pickles, Tasks Picky ran, Cron jobs, and memory cleanup; the owner menu narrows the view to one of them. Memory cleanup usage is counted only from the update that added it. The tab also shows the **Cache hit rate**: the share of input tokens read from the prompt cache, with cache read and write totals, a daily chart, and a rate per model. Models that never use the cache show —, and usage recorded before 0.19.8 is left out of the rate because it does not separate cache reads from writes. Automatic work classification is optional and is controlled in **Hub → Settings → Notifications, permissions, and privacy**.
 - **Inbox**: items Picky and your Pickles left for you, most of them scheduled to arrive later. See [2.9](#29-inbox).
+- **Meetings**: meetings you recorded and recordings you imported, with their notes, action items, and transcripts. See [2.10](#210-meetings).
+- **Guides**: step-by-step guides and release updates bundled with the app, so they work offline. Opening a card steps through its animations and screenshots with **Previous** and **Next** (or the arrow keys). Animations play unless Reduce Motion is on; the play button switches them either way. The same guides are on the website in [English](https://picky.day/guides/) and [Korean](https://picky.day/ko/guides/).
+- **Quick Start**: four guided flows: build a landing page, build a native app, learn an app, or organize files. Building and organizing open a new Pickle that interviews you first and confirms where to save before creating files; start in the default working directory or choose a folder. If a previous launch is still recoverable, resume it instead of creating a duplicate Pickle. **Learn an app** runs in the Picky conversation instead: bring the app to the front and talk to Picky with push-to-talk or quick input so it can see the screen and point at controls.
+- **Calendar**: meetings, Google Calendar events, and scheduled jobs in one calendar, by **Day**, **Week**, or **Month**. With Google connected in **Integrations**, every event in the shown period appears, meeting or not, since a title or a guest list does not say which events are meetings; Picky reads them when the page opens and every 30 seconds while it stays open, and does not save them. A meeting Picky keeps (planned, recorded, or imported) replaces its own event, so nothing appears twice; a recording that is linked to no event offers the event it overlaps (**Link to This Event**), and Picky never links them on its own. The toolbar shows the next meeting or event. **Week** places meetings and events by their time and length; events you declined are struck through, events you have not answered get a dashed edge, and back-to-back events whose titles differ only at the end (`CTO 1:1 - Minji`, `CTO 1:1 - Sam`) show the differing part first. Click an item to open its details in a panel beside the calendar (a popover when the Hub window is narrow); **↑** and **↓** step to the previous or next item, and **esc** closes it. Click an upcoming meeting to see its guests, place, video link, and your response, turn **Record when it starts** on or off, **Start recording** from 10 minutes before it starts until it ends, open its briefing, or open it on the Meetings page. Click a recorded meeting to see how many to-dos are left and open it on the Meetings page. Click an event to **Start recording** while it is under way, or **Make It a Meeting** before it starts so it gets a briefing and can record on its own (the same as `picky meeting-plan`); `picky meeting-calendar` lists the same events. Without Google connected the calendar shows meetings and jobs and offers **Connect**. Scheduled jobs come from Cron, which is part of Picky; while Picky is still setting it up, the calendar shows meetings and events and says so above them. Jobs stay off the time grid: in **Week** they sit in one **Scheduled jobs** line under it with the number of runs and failures, folded unless something failed. Opened, it lists each recurring job on its own row and the one-time jobs together, and each day shows **Completed**, **Sent to chat** (a session-scoped job handed its prompt to a Pi session; the result is in that conversation), **Failed**, and planned runs; **Checked only** means the job's pre-run check found nothing to do, and **Off schedule** marks a run on a day the job is not scheduled, usually a catch-up after the Mac slept. A job whose name is an identifier (`pr-group-hourly-check`) is shown by its prompt's first heading. **Day** shows the day's meetings and events on a strip with the day's jobs listed beside them, and **Month** lists three meetings or events a day (**+N more** opens the day) and marks days with a failed run. Click a job's day to read or copy the instructions of that run. Create or manage schedules on the Plugins page by talking to Picky. A job that can't run (its working folder is missing, or its pre-run check failed 3 times in a row) leads the jobs lane in red, with its failing days marked and its later runs as **Blocked**. Its details show the folder, the check, and the latest error. From there, **Recreate folder and resume** creates an empty folder at the missing path (deleted files and git worktrees are not restored), **Delete job** removes the job after confirmation (a running job can't be deleted; its conversation and past runs stay), and **Ask Picky why** sends the job's settings and latest error to the main agent, which asks before changing or deleting the job.
+- **Plugins**: two tabs, **Extensions** and **Skills**. Each starts with recommended catalog plugins you have not installed, then lists everything Pi loads from your Pi folder with an on/off switch for each, and ends with what one project folder adds. Changes apply to the main agent and live Pickles automatically. See [2.4](#24-plugins).
+- **Integrations**: the services you sign in to with your own account (Notion, Google Workspace), then your MCP servers, on one page. See [2.5](#25-integrations).
+- **Memory**: the memories Picky and Pickles keep using across conversations, and automatic memory cleanup. See [2.6](#26-memory).
+- **Conversation**: the Picky main-agent timeline and composer.
+- **Web access**: opens Picky in a browser on this Mac and pairs your phone to the same sessions. See [15](#15-web-access-this-macs-browser-and-your-phone).
+- **Settings**: grouped controls for Picky's behavior, accounts, local data, and diagnostics.
+
+Closing a guide, plugin detail, or settings confirmation returns keyboard focus to the control that opened it. With macOS **Keyboard navigation** enabled, press Space to activate that control again.
 
 Long work-history and model-usage tables scroll within their own area. Scroll inside a table to reach later rows; wide tables also scroll horizontally. Filtering, row order, and text selection are unchanged.
 
@@ -70,17 +82,6 @@ The top of **Statistics → AI usage** shows a **Plan limits** card for each Cla
 - Picky checks every 5 minutes; **Refresh** checks immediately. If a check fails, the card keeps the last values dimmed and says how old they are.
 - **Show in menu bar** adds that provider to a single usage item right of the Picky icon, showing each pinned logo with its session and weekly share in the view chosen above the cards. Clicking anywhere on the item opens Plan limits.
 - The limits come from the providers' undocumented usage endpoints and may show **No data** if a provider changes them.
-- **Guides**: step-by-step guides and release updates bundled with the app, so they work offline. Opening a card steps through its animations and screenshots with **Previous** and **Next** (or the arrow keys). Animations play unless Reduce Motion is on; the play button switches them either way. The same guides are on the website in [English](https://picky.day/guides/) and [Korean](https://picky.day/ko/guides/).
-- **Quick Start**: four guided flows: build a landing page, build a native app, learn an app, or organize files. Building and organizing open a new Pickle that interviews you first and confirms where to save before creating files; start in the default working directory or choose a folder. If a previous launch is still recoverable, resume it instead of creating a duplicate Pickle. **Learn an app** runs in the Picky conversation instead: bring the app to the front and talk to Picky with push-to-talk or quick input so it can see the screen and point at controls.
-- **Calendar**: meetings, Google Calendar events, and scheduled jobs in one calendar, by **Day**, **Week**, or **Month**. With Google connected in **Integrations**, every event in the shown period appears, meeting or not, since a title or a guest list does not say which events are meetings; Picky reads them when the page opens and every 30 seconds while it stays open, and does not save them. A meeting Picky keeps (planned, recorded, or imported) replaces its own event, so nothing appears twice; a recording that is linked to no event offers the event it overlaps (**Link to This Event**), and Picky never links them on its own. The toolbar shows the next meeting or event. **Week** places meetings and events by their time and length; events you declined are struck through, events you have not answered get a dashed edge, and back-to-back events whose titles differ only at the end (`CTO 1:1 - Minji`, `CTO 1:1 - Sam`) show the differing part first. Click an item to open its details in a panel beside the calendar (a popover when the Hub window is narrow); **↑** and **↓** step to the previous or next item, and **esc** closes it. Click an upcoming meeting to see its guests, place, video link, and your response, turn **Record when it starts** on or off, **Start recording** from 10 minutes before it starts until it ends, open its briefing, or open it on the Meetings page. Click a recorded meeting to see how many to-dos are left and open it on the Meetings page. Click an event to **Start recording** while it is under way, or **Make It a Meeting** before it starts so it gets a briefing and can record on its own (the same as `picky meeting-plan`); `picky meeting-calendar` lists the same events. Without Google connected the calendar shows meetings and jobs and offers **Connect**. Scheduled jobs come from Cron, which is part of Picky; while Picky is still setting it up, the calendar shows meetings and events and says so above them. Jobs stay off the time grid: in **Week** they sit in one **Scheduled jobs** line under it with the number of runs and failures, folded unless something failed. Opened, it lists each recurring job on its own row and the one-time jobs together, and each day shows **Completed**, **Sent to chat** (a session-scoped job handed its prompt to a Pi session; the result is in that conversation), **Failed**, and planned runs; **Checked only** means the job's pre-run check found nothing to do, and **Off schedule** marks a run on a day the job is not scheduled, usually a catch-up after the Mac slept. A job whose name is an identifier (`pr-group-hourly-check`) is shown by its prompt's first heading. **Day** shows the day's meetings and events on a strip with the day's jobs listed beside them, and **Month** lists three meetings or events a day (**+N more** opens the day) and marks days with a failed run. Click a job's day to read or copy the instructions of that run. Create or manage schedules on the Plugins page by talking to Picky. A job that can't run (its working folder is missing, or its pre-run check failed 3 times in a row) leads the jobs lane in red, with its failing days marked and its later runs as **Blocked**. Its details show the folder, the check, and the latest error. From there, **Recreate folder and resume** creates an empty folder at the missing path (deleted files and git worktrees are not restored), **Delete job** removes the job after confirmation (a running job can't be deleted; its conversation and past runs stay), and **Ask Picky why** sends the job's settings and latest error to the main agent, which asks before changing or deleting the job.
-- **Plugins**: two tabs, **Extensions** and **Skills**. Each starts with recommended catalog plugins you have not installed, then lists everything Pi loads from your Pi folder with an on/off switch for each, and ends with what one project folder adds. Changes apply to the main agent and live Pickles automatically. See [2.4](#24-plugins).
-- **Integrations**: the services you sign in to with your own account (Notion, Google Workspace), then your MCP servers, on one page. See [2.5](#25-integrations).
-- **Memory**: the memories Picky and Pickles keep using across conversations, and automatic memory cleanup. See [2.6](#26-memory).
-- **Conversation**: the Picky main-agent timeline and composer.
-- **Web access**: opens Picky in a browser on this Mac and pairs your phone to the same sessions. See [15](#15-web-access-this-macs-browser-and-your-phone).
-- **Settings**: grouped controls for Picky's behavior, accounts, local data, and diagnostics.
-
-Closing a guide, plugin detail, or settings confirmation returns keyboard focus to the control that opened it. With macOS **Keyboard navigation** enabled, press Space to activate that control again.
 
 ### 2.3 Conversation
 
@@ -206,9 +207,88 @@ Items on the same subject, such as a weekly report or a follow-up and its correc
 
 Below an item, type in **Continue with …** to answer whoever left it: the Pickle that wrote it if it is still in the dock, otherwise Picky. The agent reads the item itself, so you can just write "the release is out, go ahead". The link button copies a `picky://inbox/…` link; paste it into any conversation and the agent reads that item. Delete shows **Undo** for a few seconds.
 
-The menu bar icon and the **Inbox** row in the sidebar show how many new items arrived. Meeting notes do not come to the inbox: a meeting whose notes you have not opened gets a dot in the Meetings list and counts on the **Meetings** row and in the menu bar icon's number until you open it on its card or the Meetings page. **Arrival notices** at the top of the page turns the short notice in the dock on or off; the counts stay either way. Attachments are copies kept by Picky, so they stay even if the original file moves. Items stay until you delete them; when the inbox nears its limit (8,000 items or 2 GB of attachments) the page suggests deleting handled ones.
+The menu bar icon and the **Inbox** row in the sidebar show how many new items arrived. Briefings before meetings arrive here ([2.10](#210-meetings)), but meeting notes do not: a meeting whose notes you have not opened gets a dot in the Meetings list and counts on the **Meetings** row and in the menu bar icon's number until you open it on its card or the Meetings page. **Arrival notices** at the top of the page turns the short notice in the dock on or off; the counts stay either way. Attachments are copies kept by Picky, so they stay even if the original file moves. Items stay until you delete them; when the inbox nears its limit (8,000 items or 2 GB of attachments) the page suggests deleting handled ones.
 
 Scripts and scheduled jobs can add items too: `picky inbox-add "Weekly report" --at "2026-11-10 09:00" --body-file report.md`. See `picky inbox-add --help` for the options.
+
+### 2.10 Meetings
+
+Picky can record a meeting on your Mac, transcribe it, and write notes with the decisions and action items, which you can hand to a Pickle. No bot joins the call: Picky records the sound your Mac plays (the other side) and your microphone as two tracks. A recording you made elsewhere, such as a voice memo of an in-person meeting, becomes the same kind of meeting when you import it. The **Meetings** page, below **Inbox** in the sidebar, keeps them all.
+
+#### Before a meeting
+
+With Google Calendar connected in **Integrations**, Picky reads the next day and a half of your calendar every 15 minutes and turns events with other guests or a call link into upcoming meetings. Other events can be made meetings from the Hub calendar with **Make It a Meeting**. Picky never creates or changes calendar events.
+
+Before an upcoming meeting with attendees, a briefing arrives in the inbox: earlier meetings with the same people or title and their open action items. It arrives 10 minutes before the start by default. At the same time the meeting appears at the top of the dock (**Starts in 10 min**), and from 10 minutes before the start its row offers **Record**, with **Briefing** or **Don't Record** beside it. Click the row's icon to open the meeting card, which shows the start time, attendees, and the first lines of the briefing.
+
+Turn on **Record when it starts** for a meeting (on the meeting card, the Meetings page, the calendar, or the briefing) and Picky starts recording at the start time without asking. Picky must be open at that time.
+
+When a call app starts using the microphone, the dock asks **On a call · Record it?** with **Don't Record** and **Record**. Picky never starts recording on its own; turn this off with **Detect calls**.
+
+#### Recording
+
+Start recording from any of these:
+
+- The dock's **New** (`+`) popover → **Record Meeting**, which records right away.
+- **Record** on an upcoming meeting or call row in the dock.
+- **Start recording** on the Meetings page or in the Hub calendar, from 10 minutes before an event starts until it ends.
+
+While recording, macOS shows its screen-recording indicator in the menu bar. Picky's own spoken replies and sounds are left out of the recording. The dock row shows the elapsed time and the last words heard. It says **Transcription stalled** when sound comes in but the live transcript has stopped, and **No sound detected** when neither track hears anything; recording continues in both cases.
+
+Click the row to open the meeting card: the live transcript (macOS 26 or later; on earlier versions the transcript appears after the meeting), action candidates Picky spots in the conversation, **Pause** and **Resume**, **End Recording**, and a box for memos. A memo is saved with the time it was written, and the notes take it into account.
+
+Only one meeting records at a time. When the next meeting on your calendar starts while you are recording, the dock row says **Next meeting starting** and offers **Keep Recording** and **Record Next Meeting**; the second ends the current recording, starts its notes, and records the new meeting. If you do nothing, the current recording continues. If the next meeting has **Record when it starts** on, Picky switches without asking.
+
+#### After the meeting
+
+When you end the recording, the card shows each step: the recording is saved, transcribed, then summarized into action items. You can close the card; the work continues. With Groq as the transcriber, a step that takes longer than 30 seconds offers **Don't Wait**, which transcribes on this Mac instead. Picky keeps part of each hour's Groq limit for dictation, so a long recording may wait for the limit; the card then says when it continues.
+
+When the notes are ready, the dock row reads **N to do · Ready**, or macOS shows a notification if no dock is visible. Until you open them on the card or the Meetings page, the meeting has a dot in the list and counts on the **Meetings** row and in the menu bar icon's number. If a step fails, the row says **Couldn't finish**; click it to open the meeting, where the banner says which step failed and offers **Write Notes Again** or **Transcribe Again**.
+
+#### Notes and action items
+
+The **Notes** tab has the summary, the decisions, and the action items. Each action item carries the quote and time it came from. Its tag says who does it: no tag for work a Pickle can do, **Draft** for an email draft, **Yours** for something only you can do. Click the circle to mark an item done or not done.
+
+**Hand to a Pickle…** beside the action items opens a confirmation. Check the items to hand off (every open item that is not yours is checked to begin with) and pick a folder from the same popover as the dock's **New**. The checked items go to one Pickle, along with the meeting summary and a minute of conversation around each item's quote. Drafts are left in Gmail and nothing is sent. The item then shows **In Progress** or **Done** with a link to the Pickle. When a hand-off fails, the item says why, for example **Folder not found**, and offers **Hand off again**. `picky meeting-handoff` can also start one Pickle per item.
+
+Below the notes, **Ask about this meeting** sends a question ("who brought up the discount?") to the main agent, which reads the meeting before answering. The finished meeting's card has the same box.
+
+**Context · Memo** holds what the transcript and the notes should know (names, roles, product and company names) and the memo. After you change either one, Picky offers to write the notes again.
+
+#### Transcript
+
+The **Transcript** tab lists each line with its time and speaker. In a recorded meeting, **Me** is your microphone and **Them** the other side; when several voices share a track, Picky tells them apart on this Mac as **Speaker 1**, **Speaker 2**, and so on (the model, about 11 MB, downloads the first time it is needed). Click a speaker to say who it is; once you have named everyone, or when you leave the tab, Picky writes the notes again with the names. Handed-off and finished action items stay.
+
+Search the whole transcript, play the recording from any line, and copy a link to one moment (`picky://meeting/<id>?t=mm:ss`); paste it into any conversation and the agent reads the meeting from there. Lines that may not be accurate are hidden behind **Show N unclear lines**. **More** (`…`) can write the notes again or transcribe again with another transcriber; earlier transcripts are kept, and you can switch which one is shown.
+
+The search field above the list searches what was said in every meeting.
+
+#### Info, import, and deleting
+
+The **Info** tab shows the linked calendar event, the time, the attendees, the transcriber, and the file size. **Link calendar event** picks the Google Calendar event a recording belongs to and brings in its title and attendees; the meeting keeps its own time, and when the two differ Picky offers **Use the event's time**. Changing the attendees here does not change your calendar.
+
+**Import File**, or dropping a file on the page, imports an audio or video file, or a transcript as text (txt, md, srt, vtt). Picky keeps a copy and leaves the original alone, suggests the calendar event that overlaps the recording time, and lets you pick the transcriber. A text transcript is summarized without transcribing. An imported recording is one track, so it has no Me or Them. Importing the same file again opens the existing meeting. If a downloaded file's date is not when it was recorded, fix it with **Time → Edit**.
+
+Recordings stay until you delete them, so a meeting can be transcribed again later. **Delete Recording File** removes the audio and keeps the transcript, notes, and action items; **Delete meeting** removes everything. Neither can be undone, and a meeting that is recording can't be deleted.
+
+#### Settings and privacy
+
+**Meeting Settings** at the top of the page opens these cards in **Hub → Settings → Voice and input**:
+
+| Setting | Values / behavior |
+| --- | --- |
+| Transcriber | **Apple** (default) transcribes on this Mac. **Groq · Fast** and **Groq · Accurate** send the recording to Groq and need the Groq key from Speech recognition ([13.6](#136-voice-stt--tts-voice-and-input)). The live transcript while recording always uses Apple. |
+| Import meetings from calendar | On by default. Makes upcoming meetings from Google Calendar events with other guests or a call link. |
+| Briefing before meetings | On by default. Puts earlier meetings and open action items in the inbox before a meeting with attendees. |
+| Briefing arrives | 5, 10 (default), 15, 30, or 60 minutes before. The upcoming meeting appears in the dock at the same time. |
+| Detect calls | On by default. Asks whether to record when a call app starts using the microphone. |
+| Find action candidates during meetings | On by default. Shows promises from the conversation on the meeting card while recording. |
+
+The notes are written with the **Meeting notes** model ([13.3](#133-main-agent-and-models-accounts-and-agents)). Recordings, transcripts, and notes are stored on this Mac under `~/Library/Application Support/Picky/Host/`; audio leaves the Mac only when you choose Groq, and the transcript goes to the model provider that writes the notes.
+
+The phone page has no meeting screen yet, and a request from the phone cannot start a recording on the Mac.
+
+Everything on this page can also be done with `picky meeting-*` commands, so Picky and Pickles can handle requests like "link the meeting I just had to the partner call event". Run `picky --help` for the list.
 
 ## 3. Global shortcuts
 
@@ -414,7 +494,7 @@ The dock row's glyph color, trailing dot, and completion flash reflect these sta
 | Right-click / Control-click | Opens the dock context menu. Use **Pin Input to This Pickle** to keep routing voice and Quick Input here, or **Send Next Input to This Pickle** for one message only. The menu also provides Compact, **Move to Group**, **Remove from Group** (for grouped Pickles), Archive, and Stop; Stop is disabled when the Pickle can no longer be stopped. |
 | Drag the tab on the dock's inner edge | Resizes the dock between **S**, **M**, and **L** on this display only. The tab appears while the pointer is over the dock. Each display remembers its own size, just like its dock position and orientation; there is no size selector in Settings. |
 | Click the ribbon at the top corner of the expanded vertical dock | Pins the dock open on this display: the ribbon turns blue and hangs lower, and the dock no longer collapses when the pointer leaves. Click it again to unpin. Each display remembers its own pin across restarts. The ribbon sits on the name side, opposite the handle, and hides while the dock is collapsed. |
-| Click **New** (`+`) | Opens the **New** popover with pinned, frequent, and recent folders, **Choose Folder…**, and **New Group…**. |
+| Click **New** (`+`) | Opens the **New** popover with **Record Meeting**, pinned, frequent, and recent folders, **Choose Folder…**, and **New Group…**. |
 | Drag the dock handle | Move the dock along or across screen edges. The dock may tuck partly off-screen, but its handle slot stays visible so it remains grabbable. |
 | Double-click the dock handle | Toggle the dock between vertical and horizontal layouts. |
 | Click the notch at the bottom (right in horizontal mode) | Minimize the dock to a Picky logo button at the handle end. Click that button to expand the dock, or drag it to move the minimized dock without expanding it. While minimized, a badge on the button counts unread Pickles (the same Pickles that show an unread dot in the expanded dock). |
@@ -443,6 +523,7 @@ Click **New** (`+`) in the dock to open the **New** popover. Its subtitle reads 
 - Use the unpin button to move a pinned folder back into the regular recent list, or the remove button to hide an unpinned recent folder.
 - **Choose Folder…** opens the macOS folder picker for any other folder.
 - **New Group…** creates a dock group instead of a Pickle (see §7.4).
+- **Record Meeting**, at the top of the popover, starts recording a meeting right away (see [2.10](#210-meetings)). While a meeting is recording it reads **Open Recording** with the elapsed time and opens that meeting's card.
 
 When you start a Pickle this way, Picky creates an empty Pickle for that folder and, if it is visible, opens it automatically.
 
@@ -984,6 +1065,9 @@ Picky is local-first and keeps everything under one durable folder:
   skills/                   — Picky-only skill catalog (<name>/SKILL.md, seeded once,
                               freely hand-authored or deleted afterwards)
   GeneratedReports/         — Markdown copies of reports (swept after 30 days)
+  Host/picky.db             — inbox items, alarms, and meetings (transcripts, notes, actions)
+  Host/meetings/            — meeting recordings and imported files, kept until you delete them
+  Host/inbox-attachments/   — copies of files attached to inbox items
   Logs/                     — picky-agentd stdout/stderr logs
 ```
 
@@ -1001,7 +1085,7 @@ Hub Settings is one scrollable page with jump links for seven groups. The links 
 | --- | --- |
 | General | App language, **Open Picky at login**, appearance, text sizes, and **Updates**. |
 | Accounts and agents | **Connected accounts**, **Main agent** (name, working folder, `AGENTS.md`), and **Models** (preset, main agent, new Pickles, and Task models). |
-| Voice and input | **Speech recognition**, **Spoken replies**, **Shortcuts**, and **Sending to a working Pickle**. |
+| Voice and input | **Speech recognition**, **Meeting transcription**, **Meeting helpers**, **Spoken replies**, **Shortcuts**, and **Sending to a working Pickle**. |
 | Screen and overlays | **Screen capture**, **Cursor**, and **Bubbles**. |
 | Pickles and workspace | **Work folders** and **Archive**. |
 | Notifications, permissions, and privacy | **Alerts**, **Permissions**, and **Data** (optional AI work classification and the local-data notice). |

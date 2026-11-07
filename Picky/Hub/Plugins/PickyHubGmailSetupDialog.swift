@@ -197,7 +197,7 @@ struct PickyHubGmailSetupDialog: View {
             Spacer(minLength: 0)
             if file == .checking { ProgressView().controlSize(.small) }
         }
-        .padding(14)
+        .padding(DS.Spacing.space3)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: PickyHubTheme.Radius.control, style: .continuous)
@@ -315,7 +315,7 @@ private struct PickyHubGmailSetupOption: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(12)
+            .padding(DS.Spacing.space3)
             .frame(maxWidth: .infinity, alignment: .leading)
             .pickyHubCard(
                 radius: PickyHubTheme.Radius.control,

@@ -216,7 +216,7 @@
         },
         {
           "path": "agentd/package.json",
-          "contains": "\"zod\": \"^4.6.5\""
+          "contains": "\"zod\": \"^4.6.6\""
         },
         {
           "path": "agentd/package.json",

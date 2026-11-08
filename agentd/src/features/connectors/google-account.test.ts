@@ -1,8 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi, type Mock } from "vitest";
 import { InMemorySecretStore, MAX_ENCODED_SECRET_LENGTH, type SecretStore } from "../../platform/keychain.js";
 import { GOOGLE_REFRESH_MARGIN_MS, GoogleAccessError, GoogleAccount } from "./google-account.js";
 import { resolveGoogleOAuthClient } from "./google-client-config.js";
-import { GoogleInvalidGrantError, type GoogleSignInResult } from "./google-oauth.js";
+import { GoogleInvalidGrantError, type GoogleOAuthBroker, type GoogleSignInResult } from "./google-oauth.js";
 
 const CAL = ["https://www.googleapis.com/auth/calendar.events", "https://www.googleapis.com/auth/calendar.calendarlist.readonly"];
 const DOCS = ["https://www.googleapis.com/auth/documents", "https://www.googleapis.com/auth/spreadsheets"];
@@ -12,9 +12,9 @@ function signIn(scopes: string[], overrides: Partial<GoogleSignInResult> = {}): 
   return { accessToken: "access-1", refreshToken: "refresh-1", expiresAt: 10_000_000, scope: ["openid", "email", ...scopes].join(" "), email: "user@example.com", ...overrides };
 }
 
-function setup(options: { now?: number; refresh?: ReturnType<typeof vi.fn>; client?: typeof client | undefined; secrets?: SecretStore } = {}) {
+function setup(options: { now?: number; refresh?: Mock<GoogleOAuthBroker["refresh"]>; client?: typeof client | undefined; secrets?: SecretStore } = {}) {
   const secrets = options.secrets ?? new InMemorySecretStore();
-  const refresh = options.refresh ?? vi.fn(async () => ({ accessToken: "access-2", expiresAt: 20_000_000, scope: "" }));
+  const refresh = options.refresh ?? vi.fn<GoogleOAuthBroker["refresh"]>(async () => ({ accessToken: "access-2", expiresAt: 20_000_000, scope: "" }));
   const revoke = vi.fn(async () => undefined);
   const onChange = vi.fn();
   const now = { value: options.now ?? 1_000_000 };

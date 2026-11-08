@@ -3,7 +3,7 @@
 	"private": true,
 	"license": "UNLICENSED",
 	"type": "module",
-	"packageManager": "pnpm@10.15.1",
+	"packageManager": "pnpm@10.34.5",
 	"scripts": {
 		"dev": "wrangler dev --port 8787",
 		"typecheck": "tsc --noEmit",

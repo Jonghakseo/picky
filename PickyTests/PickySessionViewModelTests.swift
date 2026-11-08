@@ -2563,40 +2563,69 @@ struct PickySessionViewModelTests {
         )
     }
 
+    private func makeLeftMouseUpEvent() -> NSEvent? {
+        NSEvent.mouseEvent(
+            with: .leftMouseUp,
+            location: .zero,
+            modifierFlags: [],
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 1,
+            pressure: 1
+        )
+    }
+
+    /// Holding a dock row used to archive the Pickle after 1.2 seconds, which
+    /// archived Pickles by accident. A press held well past that still only
+    /// opens the Pickle on release; archiving stays on the menu and the button.
+    @Test func hudDockIconLongPressOpensOnReleaseAndNeverArchives() async throws {
+        let coordinator = PickyHUDDockIconClickHost.Coordinator()
+        var openCount = 0
+        var archiveCount = 0
+        var handoffCount = 0
+        coordinator.onOpen = { openCount += 1 }
+        coordinator.onArchive = { archiveCount += 1 }
+        coordinator.onReorderHandoff = { _ in handoffCount += 1 }
+        let view = PickyHUDDockIconClickNSView()
+        view.coordinator = coordinator
+
+        view.mouseDown(with: try #require(makeLeftMouseDownEvent()))
+        try await Task.sleep(for: .milliseconds(1_600))
+        #expect(archiveCount == 0)
+        #expect(openCount == 0)
+
+        view.mouseUp(with: try #require(makeLeftMouseUpEvent()))
+        #expect(openCount == 1)
+        #expect(archiveCount == 0)
+        #expect(handoffCount == 0)
+
+        view.mouseDown(with: try #require(makeLeftMouseDownEvent()))
+        view.mouseUp(with: try #require(makeLeftMouseUpEvent()))
+        #expect(openCount == 2)
+        #expect(archiveCount == 0)
+    }
+
     @Test func hudDockIconClickTeardownCancelsActivePressWithoutNotifyingCallbacks() throws {
         // Teardown paths (window removal, dismantle) run while SwiftUI may already be
         // mutating state, so they must clear AppKit-side gesture state silently.
         let coordinator = PickyHUDDockIconClickHost.Coordinator()
-        var archivePressing: [Bool] = []
         var openCount = 0
         var archiveCount = 0
-        coordinator.onArchivePressing = { archivePressing.append($0) }
         coordinator.onOpen = { openCount += 1 }
         coordinator.onArchive = { archiveCount += 1 }
         let view = PickyHUDDockIconClickNSView()
         view.coordinator = coordinator
 
         view.mouseDown(with: try #require(makeLeftMouseDownEvent()))
-        #expect(archivePressing == [true])
-
         view.viewDidMoveToWindow()
         PickyHUDDockIconClickHost.dismantleNSView(view, coordinator: coordinator)
 
-        #expect(archivePressing == [true])
         #expect(openCount == 0)
         #expect(archiveCount == 0)
-        #expect(coordinator.onArchivePressing == nil)
         #expect(coordinator.onOpen == nil)
         #expect(coordinator.onArchive == nil)
-
-        let liveCoordinator = PickyHUDDockIconClickHost.Coordinator()
-        var livePressing: [Bool] = []
-        liveCoordinator.onArchivePressing = { livePressing.append($0) }
-        let liveView = PickyHUDDockIconClickNSView()
-        liveView.coordinator = liveCoordinator
-        liveView.mouseDown(with: try #require(makeLeftMouseDownEvent()))
-        liveView.cancelTransientInteraction()
-        #expect(livePressing == [true, false])
     }
 
     @Test func hudDockAnchorHandleTeardownCancelsActiveDragWithoutNotifyingCallbacks() throws {

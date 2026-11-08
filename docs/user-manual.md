@@ -492,8 +492,7 @@ The dock row's glyph color, trailing dot, and completion flash reflect these sta
 | Interaction | Result |
 | --- | --- |
 | Hover a Pickle | Reveals its name and archive button. In horizontal mode, the shared preview row shows its title, status, and archive button. |
-| Click a Pickle | Opens or closes its conversation card. |
-| Press and hold a Pickle | Archives it after about 1.2 seconds; the row fills while you hold. Move the pointer away before it fills to cancel. Archives are recoverable from the undo toast or **Hub → Settings → Pickles and workspace → Archived Pickles**. |
+| Click a Pickle | Opens or closes its conversation card. Holding the press longer does the same on release; it does not archive. |
 | Drag a Pickle | Reorders dock Pickles, or drags one into / out of a group. The move is committed when you release. Hold it clearly **outside** the dock for a moment and an **Archive** label appears; release there to archive it (macOS Dock style). |
 | Right-click / Control-click | Opens the dock context menu. Use **Pin Input to This Pickle** to keep routing voice and Quick Input here, or **Send Next Input to This Pickle** for one message only. The menu also provides Compact, **Move to Group**, **Remove from Group** (for grouped Pickles), Archive, and Stop; Stop is disabled when the Pickle can no longer be stopped. |
 | Drag the tab on the dock's inner edge | Resizes the dock between **S**, **M**, and **L** on this display only. The tab appears while the pointer is over the dock. Each display remembers its own size, just like its dock position and orientation; there is no size selector in Settings. |
@@ -568,7 +567,7 @@ Right-click a group header for more actions:
 
 Archive methods:
 
-- Press and hold a Pickle row in the dock until the hold timer completes.
+- Rest the pointer on a Pickle row in the dock and click its archive button.
 - Use the dock right-click menu → **Archive**.
 - Use the conversation card menu → **Archive**.
 
@@ -1510,7 +1509,7 @@ To continue a longer conversation through voice or Quick Input, right-click / Co
 
 ### 14.6 Clean up finished Pickles
 
-1. Press and hold a dock icon, right-click → **Archive**, or use the card menu → **Archive**.
+1. Click the archive button that appears when you rest the pointer on a dock row, right-click → **Archive**, or use the card menu → **Archive**.
 2. If it was accidental, click **Undo** in the archive toast.
 3. After the toast disappears, open **Hub → Settings → Pickles and workspace → Archived Pickles** to restore (or permanently delete) an archived Pickle. Picky also restores archived Pickles when you ask the main agent (e.g. "되살려", "bring back that pickle").
 

@@ -314,16 +314,6 @@ struct PickyTests {
         #expect(frame.size == panelSize)
     }
 
-    @Test func archiveHoldFeedbackStartsAfterShortGracePeriod() throws {
-        // The grace delay must sit strictly inside the hold duration so feedback
-        // both starts and still has time to animate before the hold commits.
-        #expect(PickyHUDArchiveHoldPolicy.feedbackStartDelay > 0)
-        #expect(PickyHUDArchiveHoldPolicy.feedbackStartDelay < PickyHUDArchiveHoldPolicy.duration)
-        // The nanosecond constant feeds Task.sleep and must agree with the
-        // TimeInterval the animation math uses.
-        #expect(Double(PickyHUDArchiveHoldPolicy.feedbackStartDelayNanoseconds) == PickyHUDArchiveHoldPolicy.feedbackStartDelay * 1_000_000_000)
-    }
-
     @Test func pushToTalkShortcutKeepsControlOptionTransitionSemantics() throws {
         let controlOptionFlags: NSEvent.ModifierFlags = [.control, .option]
         let spec = PickyShortcutSpec.defaultPushToTalk

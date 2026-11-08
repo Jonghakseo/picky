@@ -30,7 +30,7 @@ enum PickyDockRenderItem: Equatable {
     case group(PickyDockGroup)
 
     /// Stable SwiftUI identity. Top-level moves must not replace the view that
-    /// owns an in-flight drag, completion animation, or archive hold.
+    /// owns an in-flight drag or completion animation.
     var stableID: String {
         switch self {
         case .session(let id): "session:\(id)"

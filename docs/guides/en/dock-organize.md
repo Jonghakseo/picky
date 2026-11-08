@@ -8,7 +8,7 @@ order: 10
 
 # Organize your Dock
 
-Group related Pickles, and press and hold one to archive it. Undo is one click away.
+Group related Pickles, and archive the ones you no longer need. Undo is one click away.
 
 ## 1
 
@@ -24,6 +24,6 @@ Drag related Pickles onto a group to move them into it.
 
 ## 3
 
-Press and hold a Pickle in the Dock to archive it. If it has unfinished work, choose Archive without stopping or Stop and archive. Archiving does not delete the Pickle. Click Undo while the notice is visible, or later open Archived Pickles from the Dock and click Restore to bring it back.
+Right-click a Pickle in the Dock and choose Archive, or rest the pointer on it and click the archive button. If it has unfinished work, choose Archive without stopping or Stop and archive. Archiving does not delete the Pickle. Click Undo while the notice is visible, or later open Archived Pickles from the Dock and click Restore to bring it back.
 
 ![Organize your Dock (3)](../../../Picky/Resources/HubGuides/guide-dock-organize-3-en.gif)

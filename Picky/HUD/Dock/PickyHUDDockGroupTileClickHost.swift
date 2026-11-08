@@ -146,7 +146,7 @@ final class PickyHUDDockGroupTileClickNSView: NSView {
         guard let translation = swiftUITranslation(to: point) else { return }
         if !isReordering {
             let distance = hypot(translation.width, translation.height)
-            guard distance > PickyHUDArchiveHoldPolicy.maximumDistance else { return }
+            guard distance > PickyHUDDockReorderPolicy.dragThreshold else { return }
             isReordering = true
             coordinator?.onReorderBegan?()
         }

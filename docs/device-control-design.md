@@ -522,7 +522,7 @@ picky device status [--json]                           # 앱 연결 여부(엔�
 
 ### 8.7 패키징 (1단계)
 
-- `scripts/fetch-cua-driver.sh`: 버전 0.38.0 고정, darwin-arm64 tarball, SHA-256 `5f71191c082ca07c9dfc13b7c9a6eec60a82818c245a93534cc0eb7911471d72`을 확인하고 `build/cache/cua-driver/0.38.0/`에 `cua-driver`와 `LICENSE`만 풀어 둔다. `CuaDriver.app`, 노드 애드온, dylib은 버린다.
+- `scripts/fetch-cua-driver.sh`: 버전 0.43.2 고정, darwin-arm64 tarball, SHA-256 `4ecb41507fb83729c845717921830401b6dc36b20cd1f4352d86d35202823fd6`을 확인하고 `build/cache/cua-driver/0.43.2/`에 `cua-driver`와 `LICENSE`만 풀어 둔다. `CuaDriver.app`, 노드 애드온, dylib은 버린다.
 - `scripts/package-signed-app.sh`: 이 바이너리를 `Contents/Helpers/cua-driver`로 복사하고 앱 봉인 전에 Picky 서명 ID와 hardened runtime으로 따로 서명한다. 받지 못하면 경고하고 넘어간다(기기 제어만 비활성).
 - `THIRD_PARTY_NOTICES.md`와 `licenses/cua-driver-LICENSE.txt`에 MIT 고지를 더한다.
 - 개발 빌드는 `PICKY_CUA_DRIVER_PATH`로 지정한다. Xcode 프로젝트 설정과 기본 서명 설정은 바꾸지 않는다.

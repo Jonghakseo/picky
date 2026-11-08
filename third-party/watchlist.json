@@ -951,11 +951,11 @@
           "tagPrefix": "cua-driver-rs-v"
         }
       ],
-      "version": "0.38.0",
+      "version": "0.43.2",
       "pins": [
         {
           "path": "scripts/fetch-cua-driver.sh",
-          "contains": "VERSION=\"0.38.0\""
+          "contains": "VERSION=\"0.43.2\""
         }
       ],
       "usedFor": "`picky device`: Accessibility-first control of Mac apps, bundled at Contents/Helpers/cua-driver.",

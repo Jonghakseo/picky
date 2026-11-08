@@ -48,6 +48,7 @@ final class PickyDeviceControlExecutor {
     private let frontApplication: () -> PickyDeviceControlFrontRestorePolicy.App?
     private let mainWindowTitle: (Int) -> String?
     private let runningPIDs: (String) -> [Int]
+    private let windowStackOrder: () -> [Int]
     private let runningAppName: (String) -> String?
     private let activateApplication: (PickyDeviceControlFrontRestorePolicy.App) -> Void
     private let sleep: (Duration) async throws -> Void
@@ -82,6 +83,7 @@ final class PickyDeviceControlExecutor {
         frontApplication: @escaping () -> PickyDeviceControlFrontRestorePolicy.App? = PickyDeviceControlSystem.frontApplication,
         mainWindowTitle: @escaping (Int) -> String? = PickyDeviceControlSystem.mainWindowTitle,
         runningPIDs: @escaping (String) -> [Int] = PickyDeviceControlSystem.runningPIDs,
+        windowStackOrder: @escaping () -> [Int] = PickyDeviceControlSystem.windowStackOrder,
         runningAppName: @escaping (String) -> String? = PickyDeviceControlSystem.runningAppName,
         activateApplication: @escaping (PickyDeviceControlFrontRestorePolicy.App) -> Void = PickyDeviceControlSystem.activate,
         sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
@@ -100,6 +102,7 @@ final class PickyDeviceControlExecutor {
         self.frontApplication = frontApplication
         self.mainWindowTitle = mainWindowTitle
         self.runningPIDs = runningPIDs
+        self.windowStackOrder = windowStackOrder
         self.runningAppName = runningAppName
         self.activateApplication = activateApplication
         self.sleep = sleep
@@ -745,6 +748,10 @@ final class PickyDeviceControlExecutor {
         for pid in processes {
             let listed = try await call("list_windows", ["pid": .number(Double(pid))], run: run)
             candidates.append(contentsOf: PickyCuaEngineParsing.windows(from: listed).filter { $0.pid == pid })
+        }
+        // Each call numbered its own windows from 0; only one process's numbers are comparable as they come.
+        if Set(candidates.map(\.pid)).count > 1 {
+            candidates = PickyDeviceControlWindowPicker.restacked(candidates, frontToBack: windowStackOrder())
         }
         return candidates
     }

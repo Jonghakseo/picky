@@ -34,6 +34,13 @@ nonisolated enum PickyDeviceControlSystem {
         NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).map { Int($0.processIdentifier) }
     }
 
+    /// Every window macOS knows, front first, by window number. The engine's `z_index` uses the same order but is
+    /// renumbered per `list_windows` call, so this is what ranks windows of separate processes against each other.
+    static func windowStackOrder() -> [Int] {
+        guard let list = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return [] }
+        return list.compactMap { ($0[kCGWindowNumber as String] as? NSNumber)?.intValue }
+    }
+
     /// The name macOS shows for a running app, or nil when it is not running.
     static func runningAppName(bundleID: String) -> String? {
         NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first?.localizedName

@@ -92,7 +92,7 @@ npm ships its own bundled dependencies under `agentd-runtime/lib/node_modules/np
 
 | Component | Version | License | Full text |
 | --- | --- | --- | --- |
-| [Cua Driver](https://github.com/trycua/cua) (`Contents/Helpers/cua-driver`, the darwin-arm64 CLI binary from release `cua-driver-rs-v0.38.0`; device control engine, see `docs/device-control-design.md`) | 0.38.0 (pinned by `scripts/fetch-cua-driver.sh`) | MIT, copyright (c) 2025 Cua AI, Inc. The binary also embeds MIT-licensed code from trope-cua, Interface-Agent, yabai, QuickJS-ng, rquickjs and others listed in its own notices. | `licenses/cua-driver-LICENSE.txt`, `licenses/cua-driver-THIRD_PARTY_NOTICES.md` |
+| [Cua Driver](https://github.com/trycua/cua) (`Contents/Helpers/cua-driver`, the darwin-arm64 CLI binary from release `cua-driver-rs-v0.43.2`; device control engine, see `docs/device-control-design.md`) | 0.43.2 (pinned by `scripts/fetch-cua-driver.sh`) | MIT, copyright (c) 2025 Cua AI, Inc. The binary also embeds MIT-licensed code from trope-cua, Interface-Agent, yabai, QuickJS-ng, rquickjs and others listed in its own notices. | `licenses/cua-driver-LICENSE.txt`, `licenses/cua-driver-THIRD_PARTY_NOTICES.md` |
 
 ## 4. Pi runtime and Picky-owned ports
 

@@ -28,6 +28,11 @@ final class PickyMainQuestionPanelViewModel: ObservableObject {
     var currentQuestion: (question: PickyExtensionUiQuestion, index: Int)? { stepper.current(questions) }
     var isCurrentStepSubmittable: Bool { stepper.isCurrentSatisfied(formState, questions: questions) }
     var isActionSubmittable: Bool { stepper.isPrimaryEnabled(formState, questions: questions) }
+    /// A spoken or typed message closes the panel as a cancellation. An ordinary question tells the
+    /// agent to read that message as the answer, but a confirmation Picky asks on its own behalf
+    /// (it carries a `presentation`, e.g. the Gmail permission) fails closed: cancelled means not
+    /// allowed. Only the panel's own buttons can answer those.
+    var acceptsVoiceAnswer: Bool { request?.presentation == nil }
 
     func configure(request: PickyExtensionUiRequest) {
         guard self.request?.id != request.id else { return }
@@ -212,15 +217,17 @@ struct PickyMainQuestionPanelView: View {
         VStack(alignment: .leading, spacing: 8) {
             Divider()
             // A new message while the panel is open closes it and is read as the
-            // answer (see CompanionManager), so answering by voice really works.
-            HStack(spacing: 5) {
-                Image(systemName: "mic")
-                    .pickyFont(size: 10, weight: .medium)
-                    .accessibilityHidden(true)
-                Text(L10n.t("hud.question.voiceHint"))
+            // answer, except on Picky's own confirmations (see `acceptsVoiceAnswer`).
+            if viewModel.acceptsVoiceAnswer {
+                HStack(spacing: 5) {
+                    Image(systemName: "mic")
+                        .pickyFont(size: 10, weight: .medium)
+                        .accessibilityHidden(true)
+                    Text(L10n.t("hud.question.voiceHint"))
+                }
+                .font(PickyHUDTypography.meta)
+                .foregroundStyle(DS.Colors.textTertiary)
             }
-            .font(PickyHUDTypography.meta)
-            .foregroundStyle(DS.Colors.textTertiary)
 
             HStack(spacing: 6) {
                 if let errorMessage = viewModel.errorMessage {

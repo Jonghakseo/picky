@@ -152,7 +152,7 @@ struct PickyMeetingStepTwoProtocolTests {
             """
         }.joined(separator: ",")
         return """
-        {"id":"e2","protocolVersion":"2026-08-25","timestamp":"2026-11-05T01:00:01.000Z","type":"inboxSnapshot","revision":1,"items":[\(items)],
+        {"id":"e2","protocolVersion":"2026-08-25","timestamp":"2026-11-05T01:00:01.000Z","type":"remindersSnapshot","revision":1,"items":[\(items)],
          "usage":{"items":\(sources.count),"maxItems":2000,"attachmentBytes":0,"maxAttachmentBytes":2147483648}}
         """
     }

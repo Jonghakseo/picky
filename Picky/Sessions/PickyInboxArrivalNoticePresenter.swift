@@ -64,7 +64,7 @@ final class PickyInboxArrivalNoticePresenter {
         var sourceLabel: (PickyInboxSource) -> String
         /// Shows a banner, first removing the earlier one it names in `replacing`.
         var postBanner: (PickyInboxArrivalBanner) -> Void
-        /// Opens the inbox page with this item selected, the way `picky://inbox/<id>` does.
+        /// Opens the inbox page with this item selected, the way `picky://reminder/<id>` does.
         var openItem: (String) -> Void
         var duration: Duration = PickyInboxArrivalNoticePresenter.defaultDuration
         var now: () -> Date = Date.init

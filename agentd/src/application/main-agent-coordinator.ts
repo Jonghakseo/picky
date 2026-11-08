@@ -783,7 +783,7 @@ export class MainAgentCoordinator {
       if (interactionGeneration !== this.mainInteractionGeneration) return;
       await this.deliverMainPrompt(this.mainHandle, prompt);
     } finally {
-      if (transcript) await this.appendMainMessage("user", transcript, undefined, { screenContext: screenContextAttachment(context, prompt.imagePaths), inboxItem: inboxItemReference(context), meeting: meetingReference(context) });
+      if (transcript) await this.appendMainMessage("user", transcript, undefined, { screenContext: screenContextAttachment(context, prompt.imagePaths), reminder: inboxItemReference(context), meeting: meetingReference(context) });
     }
   }
 

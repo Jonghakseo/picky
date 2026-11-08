@@ -477,7 +477,7 @@ function createDaemonInboxAccess(
 ): DaemonInboxAccess {
   return new DaemonInboxAccess({
     request: (sessionId, operation) => {
-      if (!inboxRequestRef.current) throw new InboxRequestError("inboxUnavailable", INBOX_UNAVAILABLE);
+      if (!inboxRequestRef.current) throw new InboxRequestError("remindersUnavailable", INBOX_UNAVAILABLE);
       return inboxRequestRef.current(sessionId, operation);
     },
     sessionLabel: (sessionId) => sessionId === MAIN_AGENT_SESSION_ID

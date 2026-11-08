@@ -243,18 +243,18 @@ struct ProtocolContractTests {
             Issue.record("Expected a messageAppend projection mutation")
             return
         }
-        #expect(message.inboxItem == PickyInboxItemReference(id: "inbox-item-001", title: "Weekly release: follow up on the rollout"))
+        #expect(message.reminder == PickyInboxItemReference(id: "inbox-item-001", title: "Weekly release: follow up on the rollout"))
 
-        let mainJSON = #"{"role":"user","text":"look","createdAt":"2026-11-02T05:40:00.000Z","inboxItem":{"id":"inbox-item-001","title":"Weekly release"}}"#
+        let mainJSON = #"{"role":"user","text":"look","createdAt":"2026-11-02T05:40:00.000Z","reminder":{"id":"inbox-item-001","title":"Weekly release"}}"#
         let mainMessage = try JSONDecoder.pickyAgentProtocolDecoder()
             .decode(PickyMainAgentMessage.self, from: Data(mainJSON.utf8))
-        #expect(mainMessage.inboxItem?.id == "inbox-item-001")
+        #expect(mainMessage.reminder?.id == "inbox-item-001")
 
         // A journal entry from before the field existed still loads, with no reference.
         let olderJSON = #"{"role":"user","text":"look","createdAt":"2026-11-02T05:40:00.000Z"}"#
         let older = try JSONDecoder.pickyAgentProtocolDecoder()
             .decode(PickyMainAgentMessage.self, from: Data(olderJSON.utf8))
-        #expect(older.inboxItem == nil)
+        #expect(older.reminder == nil)
         #expect(older.meeting == nil)
 
         let meetingJSON = #"{"role":"user","text":"쓰레드 열어줘","createdAt":"2026-11-02T05:40:00.000Z","meeting":{"id":"m_0123456789","title":"클로드 이관 논의"}}"#

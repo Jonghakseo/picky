@@ -27,8 +27,8 @@ struct PickyContextPacket: Codable, Equatable, Identifiable {
     let inkMarks: [PickyInkMarkContext]
     let warnings: [String]
     /// The inbox item the user is answering, when the message was written from the inbox. Only the id and title travel:
-    /// the agent reads the body itself with its `inbox` tool.
-    let inboxItem: PickyInboxItemReference?
+    /// the agent reads the body itself with its `reminders` tool.
+    let reminder: PickyInboxItemReference?
     /// The meeting the user asks about. Only the id and title travel: the agent reads the meeting with `picky meeting-show`.
     let meeting: PickyMeetingReference?
 
@@ -46,7 +46,7 @@ struct PickyContextPacket: Codable, Equatable, Identifiable {
         inkMarks: [PickyInkMarkContext] = [],
         warnings: [String],
         displayTranscript: String? = nil,
-        inboxItem: PickyInboxItemReference? = nil,
+        reminder: PickyInboxItemReference? = nil,
         meeting: PickyMeetingReference? = nil
     ) {
         self.id = id
@@ -62,12 +62,12 @@ struct PickyContextPacket: Codable, Equatable, Identifiable {
         self.screenshots = screenshots
         self.inkMarks = inkMarks
         self.warnings = warnings
-        self.inboxItem = inboxItem
+        self.reminder = reminder
         self.meeting = meeting
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, source, capturedAt, transcript, displayTranscript, selectedText, cwd, activeApp, activeWindow, browser, screenshots, inkMarks, warnings, inboxItem, meeting
+        case id, source, capturedAt, transcript, displayTranscript, selectedText, cwd, activeApp, activeWindow, browser, screenshots, inkMarks, warnings, reminder, meeting
     }
 
     init(from decoder: Decoder) throws {
@@ -85,7 +85,7 @@ struct PickyContextPacket: Codable, Equatable, Identifiable {
         screenshots = try container.decodeIfPresent([PickyScreenshotContext].self, forKey: .screenshots) ?? []
         inkMarks = try container.decodeIfPresent([PickyInkMarkContext].self, forKey: .inkMarks) ?? []
         warnings = try container.decodeIfPresent([String].self, forKey: .warnings) ?? []
-        inboxItem = try container.decodeIfPresent(PickyInboxItemReference.self, forKey: .inboxItem)
+        reminder = try container.decodeIfPresent(PickyInboxItemReference.self, forKey: .reminder)
         meeting = try container.decodeIfPresent(PickyMeetingReference.self, forKey: .meeting)
     }
 
@@ -118,7 +118,7 @@ struct PickyContextPacket: Codable, Equatable, Identifiable {
             inkMarks: inkMarks,
             warnings: warnings,
             displayTranscript: displayTranscript,
-            inboxItem: inboxItem,
+            reminder: reminder,
             meeting: meeting
         )
     }
@@ -139,7 +139,7 @@ struct PickyContextPacket: Codable, Equatable, Identifiable {
             inkMarks: inkMarks,
             warnings: warnings,
             displayTranscript: String(text.prefix(200)),
-            inboxItem: inboxItem,
+            reminder: reminder,
             meeting: meeting
         )
     }

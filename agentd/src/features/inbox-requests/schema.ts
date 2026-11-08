@@ -6,13 +6,13 @@ import { PickyMessagePresentationSchema } from "../../protocol-message-presentat
 
 /**
  * What an agent's tools ask of the Host on the daemon's link to it, and what the Host asks back. The daemon asks the holder of
- * `inboxRequests` / `githubRequests` (the Host's link) and the Host, which keeps the mailbox (docs/inbox-plan.md 4.5, 4.6) and the
+ * `reminderRequests` / `githubRequests` (the Host's link) and the Host, which keeps the mailbox (docs/inbox-plan.md 4.5, 4.6) and the
  * followed pull requests (docs/github-connector-plan.md 11.3), answers. No app takes part.
  */
 export const inboxRequestsCommandSchemas = [
-  // The holder of `inboxRequests` answers `inboxRequested`: the result of the operation, or why it was refused (`errorCode` is the mailbox's code).
+  // The holder of `reminderRequests` answers `reminderRequested`: the result of the operation, or why it was refused (`errorCode` is the mailbox's code).
   CommandBaseSchema.extend({
-    type: z.literal("completeInboxRequest"),
+    type: z.literal("completeReminderRequest"),
     requestId: z.string().min(1),
     result: InboxAgentResultSchema.optional(),
     errorCode: z.string().min(1).optional(),
@@ -38,9 +38,9 @@ export const inboxRequestsCommandSchemas = [
 ] as const;
 
 export const inboxRequestsEventSchemas = [
-  // To the holder of `inboxRequests` (the Host): an agent of `sessionId` uses its mailbox tool. The daemon names the session it hosts.
+  // To the holder of `reminderRequests` (the Host): an agent of `sessionId` uses its mailbox tool. The daemon names the session it hosts.
   EventBaseSchema.extend({
-    type: z.literal("inboxRequested"),
+    type: z.literal("reminderRequested"),
     requestId: z.string().min(1),
     sessionId: z.string().min(1),
     operation: InboxAgentOperationSchema,

@@ -2543,19 +2543,19 @@ describe("AgentdServer", () => {
   async function connectInboxHolder(id: string): Promise<Awaited<ReturnType<typeof connectWithHello>>> {
     const holder = await connectWithHello();
     trackEvents(holder.ws);
-    holder.ws.send(JSON.stringify({ id, protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["inboxRequests"], profile: "core" }));
-    await waitForRegisteredCapability("inboxRequests");
+    holder.ws.send(JSON.stringify({ id, protocolVersion: PROTOCOL_VERSION, type: "registerAppCapabilities", capabilities: ["reminderRequests"], profile: "core" }));
+    await waitForRegisteredCapability("reminderRequests");
     return holder;
   }
 
-  it("sends an agent's mailbox request to the holder of inboxRequests and resolves with the mailbox's result", async () => {
+  it("sends an agent's mailbox request to the holder of reminderRequests and resolves with the mailbox's result", async () => {
     const { ws } = await connectInboxHolder("cmd-register-inbox");
     const pending = server.inboxRequests.request("child-pickle", { op: "list", state: "new" });
-    const request = await waitForEvent(ws, "inboxRequested");
-    if (request.type !== "inboxRequested") throw new Error("expected an inbox request");
+    const request = await waitForEvent(ws, "reminderRequested");
+    if (request.type !== "reminderRequested") throw new Error("expected an inbox request");
     expect(request).toMatchObject({ sessionId: "child-pickle", operation: { op: "list", state: "new" } });
 
-    ws.send(JSON.stringify({ id: "cmd-inbox-answer", protocolVersion: PROTOCOL_VERSION, type: "completeInboxRequest", requestId: request.requestId, result: { items: [] } }));
+    ws.send(JSON.stringify({ id: "cmd-inbox-answer", protocolVersion: PROTOCOL_VERSION, type: "completeReminderRequest", requestId: request.requestId, result: { items: [] } }));
 
     await expect(pending).resolves.toEqual({ items: [] });
     ws.close();
@@ -2564,12 +2564,12 @@ describe("AgentdServer", () => {
   it("fails an agent's mailbox request with the mailbox's code when the Host refuses it", async () => {
     const { ws } = await connectInboxHolder("cmd-register-inbox-refused");
     const pending = server.inboxRequests.request("child-pickle", { op: "post", title: "sixth" });
-    const request = await waitForEvent(ws, "inboxRequested");
-    if (request.type !== "inboxRequested") throw new Error("expected an inbox request");
+    const request = await waitForEvent(ws, "reminderRequested");
+    if (request.type !== "reminderRequested") throw new Error("expected an inbox request");
 
-    ws.send(JSON.stringify({ id: "cmd-inbox-refuse", protocolVersion: PROTOCOL_VERSION, type: "completeInboxRequest", requestId: request.requestId, errorCode: "inboxRateLimited", errorMessage: "This source already posted 5 items in the last hour." }));
+    ws.send(JSON.stringify({ id: "cmd-inbox-refuse", protocolVersion: PROTOCOL_VERSION, type: "completeReminderRequest", requestId: request.requestId, errorCode: "reminderRateLimited", errorMessage: "This source already posted 5 items in the last hour." }));
 
-    await expect(pending).rejects.toMatchObject({ code: "inboxRateLimited", message: "This source already posted 5 items in the last hour." });
+    await expect(pending).rejects.toMatchObject({ code: "reminderRateLimited", message: "This source already posted 5 items in the last hour." });
     ws.close();
   });
 

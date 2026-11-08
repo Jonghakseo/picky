@@ -134,7 +134,7 @@ struct PickyHubConnectorsRenderGalleryTests {
         func rows() -> [PickyHubGithubFollowedRow] {
             [
                 .make(.init(sessionID: "a", summary: F.summary(number: 812, activity: F.activity(.review, reviews: 2)), hasUnreadActivity: true), pickleTitle: english ? "Payment cache Pickle" : "결제 캐시 정리 피클"),
-                .make(.init(sessionID: "b", summary: F.summary(repo: "Jonghakseo/picky", number: 809, title: english ? "Move mailbox attachments" : "우편함 첨부 보관 위치 변경", ci: F.ci(.failing, total: 5, passed: 4, failing: 1)), hasUnreadActivity: false), pickleTitle: english ? "Mailbox Pickle" : "우편함 피클"),
+                .make(.init(sessionID: "b", summary: F.summary(repo: "Jonghakseo/picky", number: 809, title: english ? "Move reminder attachments" : "리마인더 첨부 보관 위치 변경", ci: F.ci(.failing, total: 5, passed: 4, failing: 1)), hasUnreadActivity: false), pickleTitle: english ? "Mailbox Pickle" : "리마인더 피클"),
             ]
         }
         func card(defaultID: String = "ask") -> AnyView {
@@ -223,7 +223,7 @@ struct PickyHubConnectorsRenderGalleryTests {
         }
         let rows = [
             row(F.summary(number: 812, activity: F.activity(.review, reviews: 2)), "결제 캐시 정리 피클", unread: true),
-            row(F.summary(repo: "Jonghakseo/picky", number: 809, title: "우편함 첨부 보관 위치 변경", ci: F.ci(.failing, total: 5, passed: 4, failing: 1)), "우편함 피클"),
+            row(F.summary(repo: "Jonghakseo/picky", number: 809, title: "리마인더 첨부 보관 위치 변경", ci: F.ci(.failing, total: 5, passed: 4, failing: 1)), "리마인더 피클"),
             row(F.summary(repo: "Jonghakseo/picky", number: 801, title: "독 레이아웃 이동 기준 정리", reviewDecision: .approved), "독 정리 피클"),
         ]
         // Enough rows that the list scrolls inside the card: two and a half show at once.
@@ -234,7 +234,7 @@ struct PickyHubConnectorsRenderGalleryTests {
             row(F.summary(repo: "Jonghakseo/picky", number: 786, title: "빌드 캐시 경로 정리", reviewDecision: .approved), "빌드 피클"),
         ]
         var changedRows = rows
-        changedRows[1] = row(F.summary(repo: "Jonghakseo/picky", number: 809, title: "우편함 첨부 보관 위치 변경", unreadable: true), "우편함 피클")
+        changedRows[1] = row(F.summary(repo: "Jonghakseo/picky", number: 809, title: "리마인더 첨부 보관 위치 변경", unreadable: true), "리마인더 피클")
         let homebrew = PickyGithubTool(source: .homebrew, version: "2.99.0")
         let states: [(String, PickyGithubConnectorUpdate?)] = [
             ("10-github-checking", nil),

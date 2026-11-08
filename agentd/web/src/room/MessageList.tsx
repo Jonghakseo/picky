@@ -117,7 +117,7 @@ function SessionRows({ sessionId, session, actions, send, onEdit, onRestore, now
             />,
           );
         }
-        if (message.inboxItem) rows.push(<MessageReferenceLine key={`${message.id}-inbox`} kind="inbox" reference={message.inboxItem} />);
+        if (message.reminder) rows.push(<MessageReferenceLine key={`${message.id}-reminder`} kind="reminder" reference={message.reminder} />);
         break;
       case "agentText":
         rows.push(<AgentBubble key={message.id} text={message.text ?? ""} time={time} {...links} />);
@@ -350,8 +350,8 @@ function MainRows({ main, send, actions, now }: MessageListProps & { main: Remot
         />,
       );
     }
-    if (message.role === "user" && message.inboxItem) {
-      rows.push(<MessageReferenceLine key={`${message.id}-inbox`} kind="inbox" reference={message.inboxItem} />);
+    if (message.role === "user" && message.reminder) {
+      rows.push(<MessageReferenceLine key={`${message.id}-reminder`} kind="reminder" reference={message.reminder} />);
     }
     if (message.role === "user" && message.meeting) {
       rows.push(<MessageReferenceLine key={`${message.id}-meeting`} kind="meeting" reference={message.meeting} />);

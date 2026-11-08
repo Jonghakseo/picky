@@ -2,7 +2,7 @@
   "id": "inbox-event-result-001",
   "protocolVersion": "2026-08-25",
   "timestamp": "2026-11-02T05:21:00.000Z",
-  "type": "inboxCommandResult",
+  "type": "reminderCommandResult",
   "commandId": "inbox-cmd-get-001",
   "item": {
     "id": "inbox-1",

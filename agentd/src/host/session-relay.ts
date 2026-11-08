@@ -102,7 +102,7 @@ export interface SessionRelayOptions {
   pickleFolders?: PickleFoldersService;
   /** The Host's repository worker: the relay serves repository queries to clients that register `repository` when it is given. */
   repository?: RepositoryQueryRunner;
-  /** The Host's mailbox. Without it (a `picky.db` that would not open) the relay sends no inbox snapshot and answers every inbox command with `inboxUnavailable`. */
+  /** The Host's mailbox. Without it (a `picky.db` that would not open) the relay sends no inbox snapshot and answers every inbox command with `remindersUnavailable`. */
   inbox?: InboxService;
   /** The Host's alarms. Without them (a `picky.db` that would not open) the relay answers every alarm command with `alarmsUnavailable`; no daemon keeps alarms. */
   alarms?: AlarmService;
@@ -359,7 +359,7 @@ export class SessionRelay {
         handle: (command) => void options.pickleFolders?.handle(this.pickleFoldersClient, command as PickleFoldersCommand),
       },
       // Without a mailbox (a `picky.db` that would not open) the capability is still the Host's own: a client that lists it is not turned away by a daemon.
-      this.inbox?.hostProtocol ?? { capability: INBOX_CAPABILITY, types: new Set<string>(), notRegisteredCode: "inboxNotRegistered", schema: InboxCommandSchema, served: false, handle: () => undefined },
+      this.inbox?.hostProtocol ?? { capability: INBOX_CAPABILITY, types: new Set<string>(), notRegisteredCode: "remindersNotRegistered", schema: InboxCommandSchema, served: false, handle: () => undefined },
       ...(this.meetings?.hostProtocols ?? unservedMeetingProtocols()),
       this.github?.hostProtocol ?? unservedGithubProtocol(),
       {

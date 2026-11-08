@@ -98,7 +98,7 @@ interface LiveState {
 }
 
 const iso = (ms: number): string => new Date(ms).toISOString();
-const isInboxNotFound = (error: unknown): boolean => error instanceof InboxError && error.code === "inboxNotFound";
+const isInboxNotFound = (error: unknown): boolean => error instanceof InboxError && error.code === "reminderNotFound";
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 const DISMISS_KEEP_MS = 3 * 24 * 60 * 60_000;
 

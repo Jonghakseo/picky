@@ -569,9 +569,9 @@ describe("SessionSupervisor", () => {
     await supervisor.load();
     const session = await supervisor.create(context("initial"));
     runtime.handle!.isStreaming = true;
-    const inboxItem = { id: "inbox-item-001", title: "Weekly release: follow up" };
+    const reminder = { id: "inbox-item-001", title: "Weekly release: follow up" };
 
-    await supervisor.followUp(session.id, "이거 보여?", { ...context("continue from inbox"), inboxItem });
+    await supervisor.followUp(session.id, "이거 보여?", { ...context("continue from inbox"), reminder });
     await waitUntil(() => (supervisor.get(session.id)?.queuedFollowUps?.length ?? 0) === 1);
     expect(userTexts(supervisor.get(session.id))).toEqual([]);
 
@@ -579,9 +579,9 @@ describe("SessionSupervisor", () => {
     await waitUntil(() => userTexts(supervisor.get(session.id)).length === 1);
 
     const delivered = (supervisor.get(session.id)?.messages ?? []).filter((message) => message.kind === "user_text");
-    expect(delivered.map((message) => ({ text: message.text, inboxItem: message.inboxItem }))).toEqual([{ text: "이거 보여?", inboxItem }]);
+    expect(delivered.map((message) => ({ text: message.text, reminder: message.reminder }))).toEqual([{ text: "이거 보여?", reminder }]);
     const persisted = (await new SessionStore(dir).loadAll()).find((entry) => entry.id === session.id);
-    expect(persisted?.messages?.find((message) => message.kind === "user_text")?.inboxItem).toEqual(inboxItem);
+    expect(persisted?.messages?.find((message) => message.kind === "user_text")?.reminder).toEqual(reminder);
   });
 
   it("records the pull request activity of a Host hand-off on the user message, and hands the Pickle the instruction unchanged", async () => {
@@ -5167,13 +5167,13 @@ describe("SessionSupervisor", () => {
     const supervisor = new SessionSupervisor(new ManualRuntime(), new SessionStore(dir), { mainRuntime });
     const appended: PickyMainAgentMessage[] = [];
     supervisor.on("mainMessage", (message) => appended.push(message));
-    const inboxItem = { id: "inbox-item-001", title: "Weekly release: follow up" };
+    const reminder = { id: "inbox-item-001", title: "Weekly release: follow up" };
 
-    await supervisor.route({ ...context("이거 보여?"), inboxItem });
+    await supervisor.route({ ...context("이거 보여?"), reminder });
     await waitUntil(() => supervisor.listMainMessages().length === 1);
 
-    expect(supervisor.listMainMessages()[0]).toMatchObject({ role: "user", text: "이거 보여?", inboxItem });
-    expect(appended[0]?.inboxItem).toEqual(inboxItem);
+    expect(supervisor.listMainMessages()[0]).toMatchObject({ role: "user", text: "이거 보여?", reminder });
+    expect(appended[0]?.reminder).toEqual(reminder);
   });
 
   it("keeps the meeting a main-agent question asks about on its user message, so the bubble holds only the question", async () => {

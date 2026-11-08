@@ -1,7 +1,7 @@
 {
   "id": "inbox-cmd-reschedule-001",
   "protocolVersion": "2026-08-25",
-  "type": "rescheduleInboxItem",
+  "type": "rescheduleReminder",
   "itemId": "inbox-2",
   "deliverAt": "2026-11-04T06:30:00Z"
 }

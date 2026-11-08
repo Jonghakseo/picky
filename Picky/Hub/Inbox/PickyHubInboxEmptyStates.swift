@@ -67,10 +67,10 @@ struct PickyHubInboxEmptyState: View {
 
     private var symbol: String {
         switch kind {
-        case .inbox: "envelope"
+        case .inbox: "note.text"
         case .remainingWithNext, .remaining: "checkmark"
         case .scheduled: "clock"
-        case .done: "tray"
+        case .done: "checkmark.circle"
         }
     }
 

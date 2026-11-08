@@ -755,7 +755,7 @@ struct PickySettings: Codable, Equatable {
     /// Remote phone access over the user's own tailnet or tunnel. Off by
     /// default; see docs/remote-pwa-plan.md.
     var remoteAccess: PickyRemoteAccessSettings
-    /// Inbox choices of this Mac; see `PickyInboxSettings`. Files from before the inbox decode to the defaults.
+    /// Reminder choices of this Mac; see `PickyInboxSettings`. Files from before reminders decode to the defaults.
     var inbox: PickyInboxSettings
     /// User-chosen display name of the always-on main agent. Picky stays the
     /// product name; this value is display data only (never an identifier).
@@ -1219,10 +1219,17 @@ struct PickySettings: Codable, Equatable {
         case reviewWrapsLines
         case dockLayout
         case remoteAccess
-        case inbox
+        /// Written as `reminders` since the inbox became reminders (2026-11); `LegacyCodingKeys.inbox` reads older files.
+        case inbox = "reminders"
         case mainAgentDisplayName
         case mainAgentNameSetupCompleted
         case onboardingProgress
+    }
+
+    /// Keys older settings files used. Only decoding reads them; the next save writes the current key.
+    private enum LegacyCodingKeys: String, CodingKey {
+        /// The reminders' choices, from before the inbox became reminders.
+        case inbox
     }
 
     init(from decoder: Decoder) throws {
@@ -1339,7 +1346,9 @@ struct PickySettings: Codable, Equatable {
         // Missing on every settings file written before remote access shipped.
         // Decoding to the defaults keeps remote access off after an update.
         remoteAccess = try container.decodeIfPresent(PickyRemoteAccessSettings.self, forKey: .remoteAccess) ?? defaults.remoteAccess
-        inbox = (try? container.decodeIfPresent(PickyInboxSettings.self, forKey: .inbox)) ?? defaults.inbox
+        inbox = (try? container.decodeIfPresent(PickyInboxSettings.self, forKey: .inbox))
+            ?? (try? decoder.container(keyedBy: LegacyCodingKeys.self).decodeIfPresent(PickyInboxSettings.self, forKey: .inbox))
+            ?? defaults.inbox
         // Only the name may be malformed without losing the rest of the file:
         // a missing, wrong-typed, or policy-violating value displays as `Picky`
         // and is never rewritten until the user saves a name.

@@ -159,7 +159,7 @@ final class PickyHubNavigator: ObservableObject {
     @Published var pendingStatisticsAnchor: PickyHubStatisticsAnchor?
 
     @Published private(set) var pendingConversationReplyDate: Date?
-    /// One-shot request for the inbox page to select this item (`picky://inbox/<id>`, or a dock notice's "open").
+    /// One-shot request for the inbox page to select this item (`picky://reminder/<id>`, or a dock notice's "open").
     @Published private(set) var pendingInboxItemID: String?
 
     func showInbox(itemID: String? = nil) {

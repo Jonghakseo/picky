@@ -193,8 +193,8 @@ export class AgentdServer {
   private readonly pickleCreations = new HolderRequestBroker<WebSocket, PickleCreationResult>({ findHolder: () => this.firstClientWithCapability("pickleCreation"), idPrefix: "creation", label: "Pickle creation", unavailable: PICKLE_CREATION_UNAVAILABLE, timeout: PICKLE_CREATION_TIMEOUT });
   /** Completions the Host routes: the socket that holds `pickleCompletion` answers them. */
   private readonly pickleCompletions = new HolderRequestBroker<WebSocket, void>({ findHolder: () => this.firstClientWithCapability("pickleCompletion"), idPrefix: "completion", label: "Pickle completion", unavailable: PICKLE_COMPLETION_UNAVAILABLE, timeout: PICKLE_COMPLETION_TIMEOUT });
-  /** Agents' mailbox tools: the Host's link holds `inboxRequests` and answers with the mailbox's result. */
-  readonly inboxRequests = new InboxRequestHolder<WebSocket>(() => this.firstClientWithCapability("inboxRequests"), (holder, event) => this.send(holder, event));
+  /** Agents' mailbox tools: the Host's link holds `reminderRequests` and answers with the mailbox's result. */
+  readonly inboxRequests = new InboxRequestHolder<WebSocket>(() => this.firstClientWithCapability("reminderRequests"), (holder, event) => this.send(holder, event));
   readonly githubRequests = new GithubRequestHolder<WebSocket>(() => this.firstClientWithCapability("githubRequests"), (holder, event) => this.send(holder, event));
   /** Idle releases the Host decides: the socket that holds `pickleIdleRelease` answers them. */
   private readonly pickleIdleReleases = new HolderRequestBroker<WebSocket, boolean>({ findHolder: () => this.firstClientWithCapability("pickleIdleRelease"), idPrefix: "idle-release", label: "idle release", unavailable: PICKLE_IDLE_RELEASE_UNAVAILABLE, timeout: PICKLE_IDLE_RELEASE_TIMEOUT });
@@ -858,7 +858,7 @@ export class AgentdServer {
         send: (socket, event) => { this.send(socket, event); },
       }),
       completePickleCompletion: (cmd) => this.completePendingPickleCompletion(ws, cmd),
-      completeInboxRequest: (cmd) => this.inboxRequests.complete(ws, cmd),
+      completeReminderRequest: (cmd) => this.inboxRequests.complete(ws, cmd),
       completeGithubRequest: (cmd) => this.githubRequests.complete(ws, cmd),
       recordSystemNote: (cmd) => this.options.supervisor.get(cmd.sessionId) ? this.options.supervisor.messageBuilder.recordSystemMessage(cmd.sessionId, cmd.text, cmd.presentation ? { presentation: cmd.presentation } : {}) : Promise.reject(new Error(`Session not found: ${cmd.sessionId}`)),
       submitMainFromExternal: (cmd) => this.enqueueExternalEntry(ws, cmd.id, "submitMain", { text: cmd.text, captureContext: cmd.captureContext, cwd: cmd.cwd }),
@@ -1120,7 +1120,7 @@ export class AgentdServer {
     this.appCapabilities.set(ws, new Set(capabilities)); logAgentd("app capabilities registered", { capabilities: capabilities.join(","), profile, projection: subscribes ? 1 : 0 });
     if (capabilities.includes("pickleCreation")) this.pickleCreations.holderRegistered(ws);
     if (capabilities.includes("pickleCompletion")) this.pickleCompletions.holderRegistered(ws);
-    if (capabilities.includes("inboxRequests")) this.inboxRequests.holderRegistered(ws);
+    if (capabilities.includes("reminderRequests")) this.inboxRequests.holderRegistered(ws);
     if (capabilities.includes("githubRequests")) this.githubRequests.holderRegistered(ws);
     if (!subscribes || wasSubscribed) return;
     this.projectionSubscribers.add(ws);

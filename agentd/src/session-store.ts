@@ -298,7 +298,7 @@ export class SessionStore {
 
   async loadMainAgentState(): Promise<PickyMainAgentState> {
     try {
-      return PickyMainAgentStateSchema.parse(JSON.parse(await readFile(this.pickyStatePath, "utf8")));
+      return PickyMainAgentStateSchema.parse(migrateLegacyMainAgentState(JSON.parse(await readFile(this.pickyStatePath, "utf8"))));
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
         console.warn(`Skipping unreadable Picky metadata ${this.pickyStatePath}: ${messageOf(error)}`);
@@ -716,10 +716,12 @@ function migrateLegacySession(value: unknown): { value: unknown; changed: boolea
   }
 
   if (Array.isArray(session.messages)) {
-    const messages = session.messages.map((message) => {
-      if (!message || typeof message !== "object" || (message as { kind?: unknown }).kind !== "agent_report") return message;
-      changed = true;
-      return { ...message, kind: "agent_text" };
+    const messages = session.messages.map((message: unknown) => {
+      if (!isRecord(message)) return message;
+      let next = withLegacyReminderReference(message);
+      if (next.kind === "agent_report") next = { ...next, kind: "agent_text" };
+      if (next !== message) changed = true;
+      return next;
     });
     migrated.messages = messages;
   }
@@ -764,6 +766,25 @@ function withoutReleaseChildGeneration(session: { asyncControl?: unknown; asyncC
     if (stripped) patch.asyncControlJournal = journal;
   }
   return Object.keys(patch).length > 0 ? patch : undefined;
+}
+
+/**
+ * The main agent's stored conversation (`picky.json`), with the reminder a user message was about under its current name. The file is
+ * written back in the current shape on the next save.
+ */
+function migrateLegacyMainAgentState(value: unknown): unknown {
+  if (!isRecord(value) || !Array.isArray(value.messages)) return value;
+  return { ...value, messages: value.messages.map((message: unknown) => (isRecord(message) ? withLegacyReminderReference(message) : message)) };
+}
+
+/**
+ * Reminders were called the inbox until 2026-11, and a user message kept the item it was about as `inboxItem`. Such a message loads with
+ * that reference as `reminder`; a message that has both keeps `reminder`. Returns the same object when there is nothing to move.
+ */
+function withLegacyReminderReference(message: Record<string, unknown>): Record<string, unknown> {
+  if (!("inboxItem" in message)) return message;
+  const { inboxItem, ...rest } = message;
+  return "reminder" in rest || inboxItem === undefined ? rest : { ...rest, reminder: inboxItem };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

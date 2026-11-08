@@ -236,9 +236,9 @@ describe("images the main agent read", () => {
 
   it("carry the inbox item a user message was written about", () => {
     const { main } = room();
-    const inboxItem = { id: "inbox-item-001", title: "Weekly release: follow up" };
-    main.handleEvent({ type: "mainMessageAppended", message: { role: "user", text: "이거 보여?", createdAt: "2999-01-01T00:00:00.000Z", inboxItem } });
-    expect(main.state().messages.at(-1)?.inboxItem).toEqual(inboxItem);
+    const reminder = { id: "inbox-item-001", title: "Weekly release: follow up" };
+    main.handleEvent({ type: "mainMessageAppended", message: { role: "user", text: "이거 보여?", createdAt: "2999-01-01T00:00:00.000Z", reminder } });
+    expect(main.state().messages.at(-1)?.reminder).toEqual(reminder);
   });
 
   it("carry the meeting a user message asked about", () => {

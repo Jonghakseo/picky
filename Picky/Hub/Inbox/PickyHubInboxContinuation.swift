@@ -4,7 +4,7 @@
 //
 //  Writing back from an inbox item (docs/inbox-plan.md 4.7). The message goes to whoever left the item: the Pickle
 //  when it still runs, otherwise the main agent. It carries the item's id and title as context and never its body, so
-//  the agent reads the body with its `inbox` tool.
+//  the agent reads the body with its `reminders` tool.
 //
 
 import Foundation
@@ -48,7 +48,7 @@ enum PickyHubInboxContinuation {
             browser: nil,
             screenshots: [],
             warnings: [],
-            inboxItem: PickyInboxItemReference(id: item.id, title: item.title)
+            reminder: PickyInboxItemReference(id: item.id, title: item.title)
         )
     }
 }

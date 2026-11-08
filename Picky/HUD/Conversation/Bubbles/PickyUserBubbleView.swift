@@ -33,8 +33,8 @@ struct PickyUserBubbleView: View {
                 if let screenContext = message.screenContext {
                     PickyScreenContextThumbnailsView(attachment: screenContext, topSpacing: DS.Spacing.space1)
                 }
-                if let inboxItem = message.inboxItem {
-                    PickyInboxItemReferenceView(reference: inboxItem, topSpacing: DS.Spacing.space1)
+                if let reminder = message.reminder {
+                    PickyInboxItemReferenceView(reference: reminder, topSpacing: DS.Spacing.space1)
                 }
                 if message.githubActivity == nil, !referenceText.links.isEmpty {
                     PickyMessageReferenceLinksView(links: referenceText.links,

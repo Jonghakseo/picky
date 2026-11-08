@@ -47,7 +47,7 @@ export interface InboxSnapshot {
   usage: InboxUsage;
 }
 
-/** One session connection that registered `inbox`. */
+/** One session connection that registered `reminders`. */
 export interface InboxClient {
   sendInboxSnapshot(snapshot: InboxSnapshot): void;
   sendInboxArrival(item: InboxItemSummary): void;
@@ -98,7 +98,7 @@ function compareSummaries(a: InboxRecord, b: InboxRecord): number {
 /**
  * The Host's mailbox (docs/inbox-plan.md): the single writer of the inbox rows in `picky.db`. It applies the commands of clients,
  * the CLI, and agents' tools, delivers scheduled items on its own clock (no model turn), and publishes every change to the clients
- * that registered `inbox`. Changes run one at a time, each published before the next starts.
+ * that registered `reminders`. Changes run one at a time, each published before the next starts.
  */
 export class InboxService {
   private readonly clients = new Set<InboxClient>();
@@ -114,7 +114,7 @@ export class InboxService {
 
   constructor(private readonly options: InboxServiceOptions) {
     this.now = options.now ?? Date.now;
-    this.idFactory = options.idFactory ?? (() => `inbox-${randomUUID().slice(0, 12)}`);
+    this.idFactory = options.idFactory ?? (() => `reminder-${randomUUID().slice(0, 12)}`);
     this.checkIntervalMs = options.checkIntervalMs ?? 15_000;
     this.moveFolder = options.moveFolder ?? rename;
   }
@@ -222,7 +222,7 @@ export class InboxService {
 
   setDone(id: string, done: boolean): Promise<InboxItem> {
     return this.change(id, (record) => {
-      if (record.deliveredAt === undefined) throw new InboxError("inboxInvalid", "A scheduled item has not arrived yet.");
+      if (record.deliveredAt === undefined) throw new InboxError("reminderInvalid", "A scheduled reminder has not come due yet.");
       if (done === (record.doneAt !== undefined)) return undefined;
       const next: InboxRecord = { ...record, openedAt: record.openedAt ?? this.now() };
       if (done) next.doneAt = this.now();
@@ -338,7 +338,7 @@ export class InboxService {
 
   private require(id: string): InboxRecord {
     const record = this.options.store.get(id);
-    if (!record) throw new InboxError("inboxNotFound", `Inbox item not found: ${id}`);
+    if (!record) throw new InboxError("reminderNotFound", `Reminder not found: ${id}`);
     return record;
   }
 
@@ -356,27 +356,27 @@ export class InboxService {
       work();
     } catch (error) {
       this.options.log?.("inbox write failed", { error: error instanceof Error ? error.message : String(error) });
-      throw new InboxError("inboxWriteFailed", "The inbox could not be saved.");
+      throw new InboxError("reminderWriteFailed", "Reminders could not be saved.");
     }
   }
 
   private async inspectAttachments(paths: string[]): Promise<Array<{ source: string; name: string; size: number }>> {
     if (paths.length > INBOX_LIMITS.maxAttachments) {
-      throw new InboxError("inboxAttachmentInvalid", `An item can carry at most ${INBOX_LIMITS.maxAttachments} files.`);
+      throw new InboxError("reminderAttachmentInvalid", `A reminder can carry at most ${INBOX_LIMITS.maxAttachments} files.`);
     }
     const files: Array<{ source: string; name: string; size: number }> = [];
     const names = new Set<string>();
     for (const file of paths) {
-      if (!path.isAbsolute(file)) throw new InboxError("inboxAttachmentInvalid", `Attachment paths must be absolute: ${file}`);
+      if (!path.isAbsolute(file)) throw new InboxError("reminderAttachmentInvalid", `Attachment paths must be absolute: ${file}`);
       let info;
       try {
         info = await stat(file);
       } catch {
-        throw new InboxError("inboxAttachmentInvalid", `Attachment not found: ${file}`);
+        throw new InboxError("reminderAttachmentInvalid", `Attachment not found: ${file}`);
       }
-      if (!info.isFile()) throw new InboxError("inboxAttachmentInvalid", `Attachment is not a file: ${file}`);
+      if (!info.isFile()) throw new InboxError("reminderAttachmentInvalid", `Attachment is not a file: ${file}`);
       if (info.size > INBOX_LIMITS.attachmentMaxBytes) {
-        throw new InboxError("inboxAttachmentInvalid", `Attachment is larger than ${INBOX_LIMITS.attachmentMaxBytes / 1024 / 1024}MB: ${file}`);
+        throw new InboxError("reminderAttachmentInvalid", `Attachment is larger than ${INBOX_LIMITS.attachmentMaxBytes / 1024 / 1024}MB: ${file}`);
       }
       const parsed = path.parse(path.basename(file));
       let name = parsed.base;
@@ -385,7 +385,7 @@ export class InboxService {
       files.push({ source: file, name, size: info.size });
     }
     if (files.reduce((sum, file) => sum + file.size, 0) > INBOX_LIMITS.itemAttachmentsMaxBytes) {
-      throw new InboxError("inboxAttachmentInvalid", `An item's files can total at most ${INBOX_LIMITS.itemAttachmentsMaxBytes / 1024 / 1024}MB.`);
+      throw new InboxError("reminderAttachmentInvalid", `A reminder's files can total at most ${INBOX_LIMITS.itemAttachmentsMaxBytes / 1024 / 1024}MB.`);
     }
     return files;
   }
@@ -398,7 +398,7 @@ export class InboxService {
     const aside = path.join(this.options.attachmentsDir, `${id}.old-${suffix}`);
     const discard = async (): Promise<void> => { await rm(temporary, { recursive: true, force: true }); };
     const invalid = (message: string, error: unknown): InboxError =>
-      new InboxError("inboxAttachmentInvalid", `${message} (${error instanceof Error ? error.message : String(error)})`);
+      new InboxError("reminderAttachmentInvalid", `${message} (${error instanceof Error ? error.message : String(error)})`);
     const attachments: InboxAttachment[] = [];
     if (files.length > 0) {
       await mkdir(temporary, { recursive: true });
@@ -419,7 +419,7 @@ export class InboxService {
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
           await discard();
-          throw invalid("The item's earlier attachments could not be set aside", error);
+          throw invalid("The reminder's earlier attachments could not be set aside", error);
         }
         hadOld = false;
       }

@@ -10,6 +10,7 @@ struct PickyComposerReferenceTests {
     @Test func linksTheAppOpensBecomeChips() {
         #expect(PickyComposerReference(link: "picky://meeting/m_84c26848e4") == .meeting(id: "m_84c26848e4", atMs: nil))
         #expect(PickyComposerReference(link: " picky://meeting/m_1?t=12:34\n") == .meeting(id: "m_1", atMs: 754_000))
+        #expect(PickyComposerReference(link: "picky://reminder/reminder-7") == .inboxItem(id: "reminder-7"))
         #expect(PickyComposerReference(link: "picky://inbox/inbox-7") == .inboxItem(id: "inbox-7"))
         #expect(PickyComposerReference(link: "picky://hub/calendar") == .hubPage(.calendar))
         #expect(PickyComposerReference(link: "picky://settings/shortcuts") == .settings(.voice))

@@ -56,7 +56,7 @@ Hub has these thirteen pages. The Picky wordmark at the top of the sidebar opens
 
 - **Dashboard**: an update card when a new Picky version is ready, setup and shell-command status, **Your days with Picky** (the same daily streak and activity calendar as Statistics **Rhythm**, with a **View statistics** link), guide previews, Quick Start shortcuts, up to four recommended plugins (plugins you have not installed yet come first), and feedback entry points.
 - **Statistics**: four local tabs. **Rhythm** (the first tab) shows your daily streak and activity calendar, then hour-of-day patterns, work types, and per-Pickle records filtered by period (**Last 7 days** ends today) and project. **Badges** has 31 badges in two sections. **Picky** badges (12) count talking to Picky, days in a row you talk to it, voice and Quick Input requests, on-screen guides, spoken replies, finished Tasks, Pickles Picky handed work to, alarms, review comments, requests from your phone, and requests with screen context; most of them count only activity on this Mac since the update that added them. **Pickle** badges (19) come from your whole Pickle history. Each badge has bronze, silver, and gold medals with rising targets, and the tab shows your next goal. Click a badge to see what each medal takes and when you earned it. Medals you earned stay even if older history is no longer available, and badges earned before medals existed carry over as the medal whose target they met. **Pickle Hall of Fame** totals changed files, results, tool runs, and subagents, and lists the all-time leading Pickles, which you can open in the HUD. **AI usage** shows plan limits and token usage for the last day, 7 days, or 30 days. Usage is split by who spent it: Picky (labeled with the name you gave it), Pickles, Tasks Picky ran, Cron jobs, and memory cleanup; the owner menu narrows the view to one of them. Memory cleanup usage is counted only from the update that added it. The tab also shows the **Cache hit rate**: the share of input tokens read from the prompt cache, with cache read and write totals, a daily chart, and a rate per model. Models that never use the cache show —, and usage recorded before 0.19.8 is left out of the rate because it does not separate cache reads from writes. Automatic work classification is optional and is controlled in **Hub → Settings → Notifications, permissions, and privacy**.
-- **Inbox**: items Picky and your Pickles left for you, most of them scheduled to arrive later. See [2.9](#29-inbox).
+- **Reminders**: what Picky and your Pickles left for you, most of it scheduled to come due later. See [2.9](#29-reminders).
 - **Meetings**: meetings you recorded and recordings you imported, with their notes, action items, and transcripts. See [2.10](#210-meetings).
 - **Guides**: step-by-step guides and release updates bundled with the app, so they work offline. Opening a card steps through its animations and screenshots with **Previous** and **Next** (or the arrow keys). Animations play unless Reduce Motion is on; the play button switches them either way. The same guides are on the website in [English](https://picky.day/guides/) and [Korean](https://picky.day/ko/guides/).
 - **Quick Start**: four guided flows: build a landing page, build a native app, learn an app, or organize files. Building and organizing open a new Pickle that interviews you first and confirms where to save before creating files; start in the default working directory or choose a folder. If a previous launch is still recoverable, resume it instead of creating a duplicate Pickle. **Learn an app** runs in the Picky conversation instead: bring the app to the front and talk to Picky with push-to-talk or quick input so it can see the screen and point at controls.
@@ -193,33 +193,37 @@ The controls at the bottom of the sidebar are always available:
 
 The installed Picky version and build number appear below these controls.
 
-### 2.9 Inbox
+### 2.9 Reminders
 
-The Inbox (우편함) is where Picky and your Pickles leave things you asked to hear about again. Most items are scheduled: ask "tell me the follow-ups after next Tuesday's release" or "remind me about this next week", and the agent writes down what to do while it still has the context, then sets when the item arrives. At that time the item arrives on Picky's own clock, even if the Pickle that wrote it is asleep. You can also ask for a result to be put in the inbox right away, such as a write-up to read later. When an agent finishes with work that has to wait, it may offer once to schedule an item; it only adds one if you agree.
+Reminders (리마인더) are what Picky and your Pickles leave for things you asked to hear about again. Most are scheduled: ask "remind me about the follow-ups after next Tuesday's release" or "set a reminder for this next week", and the agent writes down what to do while it still has the context, then sets when the reminder comes due. At that time it shows up on Picky's own clock, even if the Pickle that wrote it is asleep. You can also ask for a result to be left as a reminder right away, such as a write-up to read later. When an agent finishes with work that has to wait, it may offer once to set a reminder; it only adds one if you agree.
+
+A reminder is not an alarm. An alarm rings one short line at a time and goes away when you dismiss it ([7.6 Alarms](#76-alarms)); a reminder keeps what to do, why, and any files until you mark it handled. Say "alarm" or "reminder" and Picky uses that one. Otherwise a time with a short line ("tell me in 10 minutes") becomes an alarm, and a request with something to write down becomes a reminder.
 
 The page has three tabs:
 
-- **Scheduled**: items that have not arrived yet, soonest first. Open one to read it early, **Receive now** to bring it in, or **Change time** to move it.
-- **Remaining** (shown first): arrived items you have not marked handled. New ones have a blue dot. Opening an item does not finish it; choose **Handled** when you are done, or **Remind me again** to send it back to the schedule, for example when a release slipped.
+- **Scheduled**: reminders that have not come due yet, soonest first. Open one to read it early, **Remind me now** to bring it in, or **Change time** to move it.
+- **Remaining** (shown first): reminders that came due and that you have not marked handled. New ones have a blue dot. Opening one does not finish it; choose **Handled** when you are done, or **Remind me again** to send it back to the schedule, for example when a release slipped.
 - **Handled**: kept until you delete them. **Back to remaining** returns one.
 
-Items on the same subject, such as a weekly report or a follow-up and its correction, stay separate items in their own tabs and are never changed after they arrive. When an item has others on its topic, **N on this topic** beside its title lists them all, wherever each one is; pick one to open it.
+Reminders on the same subject, such as a weekly report or a follow-up and its correction, stay separate reminders in their own tabs and are never changed after they come due. When a reminder has others on its topic, **N on this topic** beside its title lists them all, wherever each one is; pick one to open it.
 
-Below an item, type in **Continue with …** to answer whoever left it: the Pickle that wrote it if it is still in the dock, otherwise Picky. The agent reads the item itself, so you can just write "the release is out, go ahead". The link button copies a `picky://inbox/…` link; paste it into any conversation and the agent reads that item. Delete shows **Undo** for a few seconds.
+Below a reminder, type in **Continue with …** to answer whoever left it: the Pickle that wrote it if it is still in the dock, otherwise Picky. The agent reads the reminder itself, so you can just write "the release is out, go ahead". The link button copies a `picky://reminder/…` link; paste it into any conversation and the agent reads that reminder. Delete shows **Undo** for a few seconds.
 
-The menu bar icon and the **Inbox** row in the sidebar show how many new items arrived. Briefings before meetings arrive here ([2.10](#210-meetings)), but meeting notes do not: a meeting whose notes you have not opened gets a dot in the Meetings list and counts on the **Meetings** row and in the menu bar icon's number until you open it on its card or the Meetings page. **Arrival notices** at the top of the page turns the short notice in the dock on or off; the counts stay either way. Attachments are copies kept by Picky, so they stay even if the original file moves. Items stay until you delete them; when the inbox nears its limit (8,000 items or 2 GB of attachments) the page suggests deleting handled ones.
+The menu bar icon and the **Reminders** row in the sidebar show how many new reminders came due. Briefings before meetings come here ([2.10](#210-meetings)), but meeting notes do not: a meeting whose notes you have not opened gets a dot in the Meetings list and counts on the **Meetings** row and in the menu bar icon's number until you open it on its card or the Meetings page. **Notify when due** at the top of the page turns the short notice in the dock on or off; the counts stay either way. Attachments are copies kept by Picky, so they stay even if the original file moves. Reminders stay until you delete them; when they near the limit (8,000 reminders or 2 GB of attachments) the page suggests deleting handled ones.
 
-Scripts and scheduled jobs can add items too: `picky inbox-add "Weekly report" --at "2026-11-10 09:00" --body-file report.md`. See `picky inbox-add --help` for the options.
+Scripts and scheduled jobs can add reminders too: `picky reminder-add "Weekly report" --at "2026-11-10 09:00" --body-file report.md`. See `picky reminder-add --help` for the options.
+
+Reminders were called the Inbox until November 2026. The `picky inbox-*` commands and `picky://inbox/…` links from then still work.
 
 ### 2.10 Meetings
 
-Picky can record a meeting on your Mac, transcribe it, and write notes with the decisions and action items, which you can hand to a Pickle. No bot joins the call: Picky records the sound your Mac plays (the other side) and your microphone as two tracks. A recording you made elsewhere, such as a voice memo of an in-person meeting, becomes the same kind of meeting when you import it. The **Meetings** page, below **Inbox** in the sidebar, keeps them all.
+Picky can record a meeting on your Mac, transcribe it, and write notes with the decisions and action items, which you can hand to a Pickle. No bot joins the call: Picky records the sound your Mac plays (the other side) and your microphone as two tracks. A recording you made elsewhere, such as a voice memo of an in-person meeting, becomes the same kind of meeting when you import it. The **Meetings** page, below **Reminders** in the sidebar, keeps them all.
 
 #### Before a meeting
 
 With Google Calendar connected in **Integrations**, Picky reads the next day and a half of your calendar every 15 minutes and turns events with other guests or a call link into upcoming meetings. Other events can be made meetings from the Hub calendar with **Make It a Meeting**. Picky never creates or changes calendar events.
 
-Before an upcoming meeting with attendees, a briefing arrives in the inbox: earlier meetings with the same people or title and their open action items. It arrives 10 minutes before the start by default. At the same time the meeting appears at the top of the dock (**Starts in 10 min**), and from 10 minutes before the start its row offers **Record**, with **Briefing** or **Don't Record** beside it. Click the row's icon to open the meeting card, which shows the start time, attendees, and the first lines of the briefing.
+Before an upcoming meeting with attendees, a briefing comes as a reminder: earlier meetings with the same people or title and their open action items. It arrives 10 minutes before the start by default. At the same time the meeting appears at the top of the dock (**Starts in 10 min**), and from 10 minutes before the start its row offers **Record**, with **Briefing** or **Don't Record** beside it. Click the row's icon to open the meeting card, which shows the start time, attendees, and the first lines of the briefing.
 
 Turn on **Record when it starts** for a meeting (on the meeting card, the Meetings page, the calendar, or the briefing) and Picky starts recording at the start time without asking. Picky must be open at that time.
 
@@ -279,7 +283,7 @@ Recordings stay until you delete them, so a meeting can be transcribed again lat
 | --- | --- |
 | Transcriber | **Apple** (default) transcribes on this Mac. **Groq · Fast** and **Groq · Accurate** send the recording to Groq and need the Groq key from Speech recognition ([13.6](#136-voice-stt--tts-voice-and-input)). The live transcript while recording always uses Apple. |
 | Import meetings from calendar | On by default. Makes upcoming meetings from Google Calendar events with other guests or a call link. |
-| Briefing before meetings | On by default. Puts earlier meetings and open action items in the inbox before a meeting with attendees. |
+| Briefing before meetings | On by default. Leaves a reminder with earlier meetings and open action items before a meeting with attendees. |
 | Briefing arrives | 5, 10 (default), 15, 30, or 60 minutes before. The upcoming meeting appears in the dock at the same time. |
 | Detect calls | On by default. Asks whether to record when a call app starts using the microphone. |
 | Find action candidates during meetings | On by default. Shows promises from the conversation on the meeting card while recording. |
@@ -1065,9 +1069,9 @@ Picky is local-first and keeps everything under one durable folder:
   skills/                   — Picky-only skill catalog (<name>/SKILL.md, seeded once,
                               freely hand-authored or deleted afterwards)
   GeneratedReports/         — Markdown copies of reports (swept after 30 days)
-  Host/picky.db             — inbox items, alarms, and meetings (transcripts, notes, actions)
+  Host/picky.db             — reminders, alarms, and meetings (transcripts, notes, actions)
   Host/meetings/            — meeting recordings and imported files, kept until you delete them
-  Host/inbox-attachments/   — copies of files attached to inbox items
+  Host/inbox-attachments/   — copies of files attached to reminders
   Logs/                     — picky-agentd stdout/stderr logs
 ```
 

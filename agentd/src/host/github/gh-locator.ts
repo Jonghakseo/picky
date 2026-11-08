@@ -1,7 +1,9 @@
+import { execFileSync } from "node:child_process";
 import { accessSync, constants, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { extraToolDirectories, homebrewToolDirectories } from "../../platform/tool-path.js";
 import { ghBinaryPath, ghLinkDirectory, ghToolsRoot } from "./gh-paths.js";
+import { MIN_GH_VERSION } from "./gh-pins.js";
 import { compareGhVersions, isGhVersionName, parseGhVersion } from "./gh-version.js";
 
 /**
@@ -12,6 +14,10 @@ import { compareGhVersions, isGhVersionName, parseGhVersion } from "./gh-version
  *    already stands for the user's shell plus the usual tool folders.
  * 2. `extraToolDirectories()`, for a Host started with a bare `PATH` (Finder).
  * 3. The copy Picky downloaded, newest version first.
+ *
+ * A `gh` found in step 1 or 2 that is older than `MIN_GH_VERSION` is passed over: it cannot report its login status, so the card would be stuck asking
+ * the user to update it. The search goes on to Picky's copy, and the connector downloads one when there is none. A `gh` whose version
+ * cannot be read is used as before.
  */
 
 export type GhSource = "homebrew" | "path" | "picky";
@@ -33,6 +39,43 @@ export interface GhLocatorFileSystem {
   isExecutableFile(file: string): boolean;
   /** The version folders under `Tools/gh`, any order. */
   installedPickyVersions(appSupportDir: string): string[];
+  /** The version `file --version` prints, or undefined when it cannot be read. Without it no `gh` is passed over. */
+  readVersion?(file: string): string | undefined;
+}
+
+/** A `gh` the search passed over because it is older than `MIN_GH_VERSION`. */
+export interface GhPassedOver {
+  path: string;
+  version: string;
+}
+
+export function isGhTooOld(version: string | undefined): version is string {
+  return version !== undefined && compareGhVersions(version, MIN_GH_VERSION) < 0;
+}
+
+/**
+ * The versions read so far, per file, valid while the file stays the same (an upgrade replaces it). The connector's look reads
+ * versions without blocking and fills this, so the repository runner's synchronous search in the same thread rarely starts `gh` itself.
+ */
+const versionCache = new Map<string, { stamp: string; version: string | undefined }>();
+
+function fileStamp(file: string): string | undefined {
+  try {
+    const stat = statSync(file);
+    return `${stat.ino}:${stat.size}:${stat.mtimeMs}`;
+  } catch {
+    return undefined;
+  }
+}
+
+function cachedVersion(file: string): { version: string | undefined } | undefined {
+  const entry = versionCache.get(file);
+  return entry !== undefined && entry.stamp === fileStamp(file) ? { version: entry.version } : undefined;
+}
+
+function rememberVersion(file: string, version: string | undefined): void {
+  const stamp = fileStamp(file);
+  if (stamp !== undefined) versionCache.set(file, { stamp, version });
 }
 
 interface SearchEntry {
@@ -83,13 +126,33 @@ export const nodeGhFileSystem: GhLocatorFileSystem = {
       return [];
     }
   },
+  readVersion(file) {
+    const cached = cachedVersion(file);
+    if (cached) return cached.version;
+    let version: string | undefined;
+    try {
+      version = parseGhVersion(execFileSync(file, ["--version"], { encoding: "utf8", timeout: 3_000, stdio: ["ignore", "pipe", "ignore"] }));
+    } catch {
+      version = undefined;
+    }
+    rememberVersion(file, version);
+    return version;
+  },
 };
 
-export function locateGhSync(input: GhLocatorInput, fileSystem: GhLocatorFileSystem = nodeGhFileSystem): GhLocation | undefined {
+/** Every executable `gh` in search order. */
+function executableCandidates(input: GhLocatorInput, fileSystem: GhLocatorFileSystem): GhLocation[] {
   const installed = input.appSupportDir === undefined ? [] : fileSystem.installedPickyVersions(input.appSupportDir);
-  for (const entry of ghSearchOrder(input, installed)) {
-    const candidate = path.join(entry.directory, "gh");
-    if (fileSystem.isExecutableFile(candidate)) return { path: candidate, source: entry.source };
+  return ghSearchOrder(input, installed)
+    .map((entry) => ({ path: path.join(entry.directory, "gh"), source: entry.source }))
+    .filter((candidate) => fileSystem.isExecutableFile(candidate.path));
+}
+
+export function locateGhSync(input: GhLocatorInput, fileSystem: GhLocatorFileSystem = nodeGhFileSystem): GhLocation | undefined {
+  for (const candidate of executableCandidates(input, fileSystem)) {
+    // Picky's copies are pinned at or above the minimum: their version is not read.
+    if (candidate.source !== "picky" && isGhTooOld(fileSystem.readVersion?.(candidate.path))) continue;
+    return candidate;
   }
   return undefined;
 }
@@ -97,6 +160,12 @@ export function locateGhSync(input: GhLocatorInput, fileSystem: GhLocatorFileSys
 /** What the connector reports about the `gh` it found. */
 export interface GhTool extends GhLocation {
   version?: string;
+}
+
+/** The connector's look: the `gh` to use, and the user's `gh` it passed over for being too old, if any. */
+export interface GhLookup {
+  tool: GhTool | undefined;
+  passedOver?: GhPassedOver;
 }
 
 export interface GhLocateOptions {
@@ -108,13 +177,22 @@ export interface GhLocateOptions {
   readVersionOutput?: (ghPath: string) => Promise<string | undefined>;
 }
 
-export async function locateGh(options: GhLocateOptions): Promise<GhTool | undefined> {
-  const location = locateGhSync(
+/** The same search as `locateGhSync`, reading versions without blocking. */
+export async function locateGh(options: GhLocateOptions): Promise<GhLookup> {
+  const candidates = executableCandidates(
     { pathValue: (options.env ?? process.env).PATH, extraDirectories: options.extraDirectories ?? extraToolDirectories(), appSupportDir: options.appSupportDir },
-    options.fileSystem,
+    options.fileSystem ?? nodeGhFileSystem,
   );
-  if (!location) return undefined;
-  const output = await options.readVersionOutput?.(location.path).catch(() => undefined);
-  const version = output === undefined ? undefined : parseGhVersion(output);
-  return { ...location, ...(version === undefined ? {} : { version }) };
+  let passedOver: GhPassedOver | undefined;
+  for (const candidate of candidates) {
+    const output = await options.readVersionOutput?.(candidate.path).catch(() => undefined);
+    const version = output === undefined ? undefined : parseGhVersion(output);
+    if (options.readVersionOutput) rememberVersion(candidate.path, version);
+    if (candidate.source !== "picky" && isGhTooOld(version)) {
+      passedOver ??= { path: candidate.path, version };
+      continue;
+    }
+    return { tool: { ...candidate, ...(version === undefined ? {} : { version }) }, ...(passedOver ? { passedOver } : {}) };
+  }
+  return { tool: undefined, ...(passedOver ? { passedOver } : {}) };
 }

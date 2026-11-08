@@ -3,7 +3,7 @@ import { deriveConnectorState, mayInstall, pickyCopyNeedsUpdate } from "./connec
 import type { GhAuthReading } from "./gh-auth-policy.js";
 import type { GhInstallProgress, GhInstallResult } from "./gh-installer.js";
 import { GhInstallError } from "./gh-installer.js";
-import type { GhTool } from "./gh-locator.js";
+import type { GhLookup, GhPassedOver, GhTool } from "./gh-locator.js";
 import type { GhLoginRun, LoginPurpose } from "./gh-login.js";
 import { LOGIN_TIMEOUT_MS } from "./gh-login.js";
 import type { GithubConnectorSnapshot, GithubErrorCode } from "./protocol.js";
@@ -31,8 +31,8 @@ export interface GithubConnectorClient {
 
 export interface GithubConnectorDeps {
   store: GithubWatchStore;
-  /** Looks for `gh` (see `gh-locator.ts`), with its version. */
-  locate(): Promise<GhTool | undefined>;
+  /** Looks for `gh` (see `gh-locator.ts`), with its version, and says which too-old `gh` of the user's it passed over. */
+  locate(): Promise<GhLookup>;
   readAuth(tool: GhTool): Promise<GhAuthReading>;
   installer: { readonly pinnedVersion: string; install(request: { signal: AbortSignal; onProgress: (progress: GhInstallProgress) => void }): Promise<GhInstallResult> };
   startLogin(tool: GhTool, purpose: LoginPurpose, onPrompt: (prompt: { code?: string; url?: string }) => void): GhLoginRun;
@@ -55,7 +55,7 @@ interface LoginSession {
 
 /** Install progress reaches clients at most this often (a phase change always does). */
 const PROGRESS_EMIT_MS = 250;
-/** A Picky-owned copy that failed to update is not retried more often than this. */
+/** A Picky-owned copy that failed to update, or a copy that failed to download in place of a too-old `gh`, is not retried more often than this. */
 const AUTO_UPDATE_RETRY_MS = 60 * 60_000;
 /** The card's "the account changed" line stays this long, then goes (a client that was away still sees it once it is back). */
 export const ACCOUNT_NOTICE_MS = 60 * 60_000;
@@ -68,6 +68,8 @@ export class GithubConnectorService {
   private revision = 0;
   private checked = false;
   private tool: GhTool | undefined;
+  private passedOver: GhPassedOver | undefined;
+  private lastFallbackInstallMs = Number.NEGATIVE_INFINITY;
   private auth: GhAuthReading | undefined;
   private refreshing: Promise<void> | undefined;
   private refreshingAgain: Promise<void> | undefined;
@@ -216,7 +218,10 @@ export class GithubConnectorService {
 
   private async look(): Promise<void> {
     try {
-      this.tool = await this.deps.locate();
+      const lookup = await this.deps.locate();
+      this.tool = lookup.tool;
+      this.passedOver = lookup.passedOver;
+      if (this.passedOver) this.deps.log?.("github gh too old, passed over", { path: this.passedOver.path, version: this.passedOver.version });
       this.auth = this.tool ? await this.deps.readAuth(this.tool) : undefined;
       if (this.auth?.kind === "connected" || this.auth?.kind === "missingScopes") {
         const record = this.deps.store.read();
@@ -232,7 +237,22 @@ export class GithubConnectorService {
       this.auth = this.tool ? { kind: "failed", code: "statusFailed", message: "The login status could not be read." } : undefined;
     }
     this.checked = true;
+    if (this.shouldReplacePassedOverGh()) {
+      this.lastFallbackInstallMs = this.now();
+      this.startInstall(false);
+      return;
+    }
     this.emit();
+  }
+
+  /**
+   * The user's `gh` is too old and Picky has no copy: download one without waiting for a press, because the card has nothing else to
+   * offer. The user's `gh` stays where it is. A failure shows on the card with its retry button, and is not retried on its own sooner
+   * than `AUTO_UPDATE_RETRY_MS`.
+   */
+  private shouldReplacePassedOverGh(): boolean {
+    if (this.tool || !this.passedOver || this.installing || this.login) return false;
+    return this.now() - this.lastFallbackInstallMs >= AUTO_UPDATE_RETRY_MS;
   }
 
   /** `githubStatus`: answers the asker with the state. With `refresh`, looks again first, and brings an older Picky copy up to the pinned version. */

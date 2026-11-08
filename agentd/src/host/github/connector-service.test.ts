@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GithubConnectorService, GithubConnectorError, type GithubConnectorClient, type GithubConnectorDeps } from "./connector-service.js";
 import type { GhAuthReading } from "./gh-auth-policy.js";
 import { GhInstallError, type GhInstallProgress } from "./gh-installer.js";
-import type { GhTool } from "./gh-locator.js";
+import type { GhPassedOver, GhTool } from "./gh-locator.js";
 import type { GhLoginOutcome, GhLoginRun, LoginPurpose } from "./gh-login.js";
 import type { GithubConnectorSnapshot } from "./protocol.js";
 import type { Throttle } from "./rate-limit-policy.js";
@@ -18,7 +18,7 @@ interface Harness {
   store: MemoryGithubWatchStore;
   seen: GithubConnectorSnapshot[];
   client: GithubConnectorClient;
-  world: { tool: GhTool | undefined; auth: GhAuthReading; throttle: Throttle };
+  world: { tool: GhTool | undefined; passedOver?: GhPassedOver; auth: GhAuthReading; throttle: Throttle };
   install: { calls: number; progress: (progress: GhInstallProgress) => void; finish: (tool?: GhTool) => void; fail: (error: Error) => void };
   login: { purposes: LoginPurpose[]; prompt: (code: string) => void; end: (outcome: GhLoginOutcome) => void; cancelled: number };
   last: () => GithubConnectorSnapshot;
@@ -27,7 +27,7 @@ interface Harness {
 }
 
 /** Every outside effect is a fake the test drives: `gh` lookup, the status, the download, the login, the clock. */
-function harness(initial: { tool?: GhTool; auth?: GhAuthReading } = {}): Harness {
+function harness(initial: { tool?: GhTool; passedOver?: GhPassedOver; auth?: GhAuthReading } = {}): Harness {
   const store = new MemoryGithubWatchStore();
   let held: Promise<void> | undefined;
   const holdAuth = (): (() => void) => {
@@ -35,7 +35,7 @@ function harness(initial: { tool?: GhTool; auth?: GhAuthReading } = {}): Harness
     held = new Promise((resolve) => { release = () => { held = undefined; resolve(); }; });
     return release;
   };
-  const world = { tool: initial.tool, auth: initial.auth ?? connected, throttle: { mode: "normal" } as Throttle };
+  const world: Harness["world"] = { tool: initial.tool, ...(initial.passedOver ? { passedOver: initial.passedOver } : {}), auth: initial.auth ?? connected, throttle: { mode: "normal" } as Throttle };
   let progress: (progress: GhInstallProgress) => void = () => {};
   let finishInstall: () => void = () => {};
   let failInstall: (error: Error) => void = () => {};
@@ -45,7 +45,7 @@ function harness(initial: { tool?: GhTool; auth?: GhAuthReading } = {}): Harness
   const login = { purposes: [] as LoginPurpose[], prompt: (code: string) => promptHandler({ code, url: "https://github.com/login/device" }), end: (outcome: GhLoginOutcome) => endLogin(outcome), cancelled: 0 };
   const deps: GithubConnectorDeps = {
     store,
-    locate: async () => world.tool,
+    locate: async () => ({ tool: world.tool, ...(world.passedOver ? { passedOver: world.passedOver } : {}) }),
     readAuth: async () => {
       const reading = world.auth;
       await held;
@@ -302,6 +302,38 @@ describe("downloading gh", () => {
     await flushPromises();
     await h.service.status(h.client, "cmd-1", true);
     expect(h.install.calls).toBe(0);
+  });
+
+  it("downloads Picky's copy by itself when the user's gh is too old to report its login, and uses it once found", async () => {
+    const h = harness({ passedOver: { path: "/usr/local/bin/gh", version: "2.45.0" } });
+    h.service.attach(h.client);
+    await flushPromises();
+    expect(h.install.calls).toBe(1);
+    expect(h.last()).toMatchObject({ state: "installing" });
+    expect(h.seen.some((snapshot) => snapshot.state === "notInstalled" || snapshot.state === "statusFailed")).toBe(false);
+
+    h.install.finish();
+    await flushPromises();
+    expect(h.last()).toMatchObject({ state: "connected", login: "octocat", tool: { source: "picky", version: PINNED } });
+    expect(h.install.calls).toBe(1);
+  });
+
+  it("shows a failed download in place of a too-old gh, and does not retry on its own within the hour", async () => {
+    const h = harness({ passedOver: { path: "/usr/local/bin/gh", version: "2.45.0" } });
+    h.service.attach(h.client);
+    await flushPromises();
+    h.install.fail(new GhInstallError("downloadFailed", "offline"));
+    await flushPromises();
+    expect(h.last()).toMatchObject({ state: "installFailed", failure: { kind: "install", code: "downloadFailed" } });
+
+    await h.service.status(h.client, "cmd-1", true);
+    expect(h.install.calls).toBe(1);
+    expect(h.last().state).toBe("installFailed");
+
+    vi.setSystemTime(NOW + 61 * 60_000);
+    await h.service.status(h.client, "cmd-2", true);
+    expect(h.install.calls).toBe(2);
+    expect(h.last().state).toBe("installing");
   });
 });
 

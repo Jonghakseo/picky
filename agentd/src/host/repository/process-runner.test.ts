@@ -109,7 +109,7 @@ describe("ProcessRunner", () => {
     const pidFile = path.join(dir, "stubborn.pid");
     await mkdir(bin);
     // The member writes its pid only after it ignores SIGTERM, so the cancel below never lands before the trap.
-    await writeFile(path.join(bin, "gh"), `#!/bin/sh\nsh -c 'trap "" TERM; echo $$ > "${pidFile}"; exec sleep 30' &\nexec sleep 30\n`, { mode: 0o755 });
+    await writeFile(path.join(bin, "gh"), `#!/bin/sh\nif [ "$1" = "--version" ]; then echo 'gh version 2.103.3'; exit 0; fi\nsh -c 'trap "" TERM; echo $$ > "${pidFile}"; exec sleep 30' &\nexec sleep 30\n`, { mode: 0o755 });
     const controller = new AbortController();
     const pending = runner.run({
       lane: "summary",

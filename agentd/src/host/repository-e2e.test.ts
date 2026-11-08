@@ -35,7 +35,8 @@ const GH_ROWS = [{ number: 7, title: "Stand-in pull request", url: "https://gith
 function writeStandIn(): void {
   writeFileSync(path.join(standIn, "rows.json"), JSON.stringify(GH_ROWS));
   writeFileSync(path.join(standIn, "mode"), "rows");
-  const script = `#!/bin/sh\npwd >> '${path.join(standIn, "calls")}'\nprintf '%s\\n' "$*" >> '${path.join(standIn, "calls")}'\nwhile [ "$(cat '${path.join(standIn, "mode")}')" = hold ]; do sleep 0.05; done\nif [ "$(cat '${path.join(standIn, "mode")}')" = fail ]; then echo 'not logged in' >&2; exit 1; fi\ncat '${path.join(standIn, "rows.json")}'\n`;
+  // It answers `--version` like a current gh without recording it: the Host reads the version before it chooses a gh (gh-locator.ts).
+  const script = `#!/bin/sh\nif [ "$1" = "--version" ]; then echo 'gh version 2.103.3 (2026-10-01)'; exit 0; fi\npwd >> '${path.join(standIn, "calls")}'\nprintf '%s\\n' "$*" >> '${path.join(standIn, "calls")}'\nwhile [ "$(cat '${path.join(standIn, "mode")}')" = hold ]; do sleep 0.05; done\nif [ "$(cat '${path.join(standIn, "mode")}')" = fail ]; then echo 'not logged in' >&2; exit 1; fi\ncat '${path.join(standIn, "rows.json")}'\n`;
   writeFileSync(path.join(standIn, "gh"), script, { mode: 0o755 });
 }
 

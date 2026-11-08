@@ -87,6 +87,27 @@ describe("SessionStore (legacy / primary layout)", () => {
     expect(sources.map(([id]) => readFileSync(join(sessionsDir, `${id}.json`), "utf8"))).toEqual(persisted);
   });
 
+  it("loads a message saved while reminders were called the inbox with its reference as reminder, for Pickles and the main agent", async () => {
+    const root = tmpRoot();
+    const sessionsDir = join(root, "sessions");
+    mkdirSync(sessionsDir, { recursive: true });
+    const reference = { id: "inbox-3cdddcd3-c6d", title: "PR #812 follow-up" };
+    const userText = { id: "m1", kind: "user_text", createdAt: "2026-11-02T05:40:00.000Z", text: "the release is out", inboxItem: reference };
+    writeFileSync(join(sessionsDir, "legacy-inbox.json"), JSON.stringify({ ...makeSession({ id: "legacy-inbox" }), messages: [userText] }));
+    writeFileSync(join(root, "picky.json"), JSON.stringify({ messages: [{ role: "user", text: "the release is out", createdAt: "2026-11-02T05:40:00.000Z", inboxItem: reference }] }));
+
+    const store = new SessionStore(root);
+    const [loaded] = await store.loadAll();
+    const main = await store.loadMainAgentState();
+
+    expect(loaded?.messages?.[0]?.reminder).toEqual(reference);
+    expect(main.messages[0]?.reminder).toEqual(reference);
+    // The Pickle's file is written back under the current name, so the next load has nothing to move.
+    const persisted = JSON.parse(readFileSync(join(sessionsDir, "legacy-inbox.json"), "utf8")) as { messages: Array<Record<string, unknown>> };
+    expect(persisted.messages[0]).toMatchObject({ reminder: reference });
+    expect(persisted.messages[0]).not.toHaveProperty("inboxItem");
+  });
+
   it("preserves every present typed lastRequest source without rewriting it", async () => {
     const root = tmpRoot();
     const store = new SessionStore(root);

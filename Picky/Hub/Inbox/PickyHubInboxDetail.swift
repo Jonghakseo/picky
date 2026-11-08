@@ -266,7 +266,7 @@ struct PickyHubInboxDetail: View {
     }
 
     private var receiveNowButton: some View {
-        PickyHubButton(title: "hub.inbox.action.receiveNow", role: .secondary, systemImage: "tray.and.arrow.down", action: actions.receiveNow).fixedSize()
+        PickyHubButton(title: "hub.inbox.action.receiveNow", role: .secondary, systemImage: "bell", action: actions.receiveNow).fixedSize()
     }
 
     private var changeTimeButton: some View {

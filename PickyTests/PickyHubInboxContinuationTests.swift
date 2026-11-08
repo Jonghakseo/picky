@@ -35,20 +35,26 @@ struct PickyHubInboxContinuationTests {
         let toPickle = PickyHubInboxContinuation.context(text: "배포 끝났어", item: item, route: .pickle(sessionID: "session-1"))
         #expect(toPickle.source == "text-follow-up")
         #expect(toPickle.transcript == "배포 끝났어")
-        #expect(toPickle.inboxItem == PickyInboxItemReference(id: "inbox-1", title: "PR #812 배포 후 팔로업"))
+        #expect(toPickle.reminder == PickyInboxItemReference(id: "inbox-1", title: "PR #812 배포 후 팔로업"))
         #expect(toPickle.screenshots.isEmpty && toPickle.selectedText == nil && toPickle.activeApp == nil)
         #expect(PickyHubInboxContinuation.context(text: "왜 빠졌어?", item: item, route: .main).source == "text")
     }
 
-    @Test func theInboxLinkOpensThePageWithTheItemSelected() throws {
-        let link = try #require(PickyDeepLink(url: URL(string: "picky://inbox/inbox-1")!))
-        #expect(link.tab == .hub(.inbox) && link.inboxItemID == "inbox-1")
+    @Test func theReminderLinkOpensThePageWithTheReminderSelected() throws {
+        let link = try #require(PickyDeepLink(url: URL(string: "picky://reminder/reminder-1")!))
+        #expect(link.tab == .hub(.inbox) && link.inboxItemID == "reminder-1")
+        #expect(PickyDeepLink.inboxItemURL(id: "reminder-1")?.absoluteString == "picky://reminder/reminder-1")
         let navigator = PickyHubNavigator()
         navigator.apply(deepLink: link)
         #expect(navigator.selectedPage == .inbox)
+        #expect(navigator.consumePendingInboxItemID() == "reminder-1")
+
+        // Links copied while reminders were called the inbox keep opening them.
+        let older = try #require(PickyDeepLink(url: URL(string: "picky://inbox/inbox-1")!))
+        navigator.apply(deepLink: older)
         #expect(navigator.consumePendingInboxItemID() == "inbox-1")
 
-        for url in ["picky://hub/inbox", "picky://hub/mail", "picky://inbox"] {
+        for url in ["picky://hub/reminders", "picky://reminder", "picky://hub/inbox", "picky://hub/mail", "picky://inbox"] {
             let page = try #require(PickyDeepLink(url: URL(string: url)!))
             navigator.apply(deepLink: page)
             #expect(navigator.selectedPage == .inbox)
@@ -61,15 +67,21 @@ struct PickyHubInboxContinuationTests {
         #expect(pages.firstIndex(of: .inbox) == pages.firstIndex(of: .conversation).map { $0 + 1 })
     }
 
-    @Test func arrivalNoticesAreOnByDefaultAndForFilesFromBeforeTheInbox() throws {
+    @Test func arrivalNoticesAreOnByDefaultAndKeepTheChoiceSavedBeforeReminders() throws {
         #expect(PickySettings.defaults(seedDefaultWorkspace: false).inbox.arrivalNotices)
-        let off = PickySettings.defaults(seedDefaultWorkspace: false)
-        var changed = off
+        var changed = PickySettings.defaults(seedDefaultWorkspace: false)
         changed.inbox.arrivalNotices = false
         let encoded = try JSONEncoder().encode(changed)
         #expect(try JSONDecoder().decode(PickySettings.self, from: encoded).inbox.arrivalNotices == false)
-        var legacy = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(off)) as? [String: Any])
-        legacy["inbox"] = nil
-        #expect(try JSONDecoder().decode(PickySettings.self, from: JSONSerialization.data(withJSONObject: legacy)).inbox.arrivalNotices)
+        var file = try #require(try JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        #expect(file["reminders"] != nil && file["inbox"] == nil)
+
+        // A file saved while reminders were called the inbox keeps the choice under `inbox`.
+        file["inbox"] = file.removeValue(forKey: "reminders")
+        #expect(try JSONDecoder().decode(PickySettings.self, from: JSONSerialization.data(withJSONObject: file)).inbox.arrivalNotices == false)
+
+        // A file from before the inbox has neither key.
+        file["inbox"] = nil
+        #expect(try JSONDecoder().decode(PickySettings.self, from: JSONSerialization.data(withJSONObject: file)).inbox.arrivalNotices)
     }
 }

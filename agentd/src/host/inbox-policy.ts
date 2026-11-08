@@ -26,7 +26,7 @@ export const INBOX_LIMITS = {
 } as const;
 
 export class InboxPolicyError extends Error {
-  constructor(readonly code: "inboxInvalid" | "inboxRateLimited" | "inboxFull" | "inboxAttachmentInvalid", message: string) {
+  constructor(readonly code: "reminderInvalid" | "reminderRateLimited" | "remindersFull" | "reminderAttachmentInvalid", message: string) {
     super(message);
   }
 }
@@ -69,16 +69,16 @@ export function inboxItemState(times: InboxTimes): InboxItemState {
 /** A title on one line, trimmed, within the limit. */
 export function normalizeInboxTitle(title: string): string {
   const flat = title.replace(/\s+/g, " ").trim();
-  if (!flat) throw new InboxPolicyError("inboxInvalid", "An inbox item needs a title.");
+  if (!flat) throw new InboxPolicyError("reminderInvalid", "A reminder needs a title.");
   if ([...flat].length > INBOX_LIMITS.titleMaxChars) {
-    throw new InboxPolicyError("inboxInvalid", `The title is longer than ${INBOX_LIMITS.titleMaxChars} characters.`);
+    throw new InboxPolicyError("reminderInvalid", `The title is longer than ${INBOX_LIMITS.titleMaxChars} characters.`);
   }
   return flat;
 }
 
 export function validateInboxBody(body: string): string {
   if (Buffer.byteLength(body, "utf8") > INBOX_LIMITS.bodyMaxBytes) {
-    throw new InboxPolicyError("inboxInvalid", `The body is larger than ${INBOX_LIMITS.bodyMaxBytes / 1024}KB. Attach the full result as a file instead.`);
+    throw new InboxPolicyError("reminderInvalid", `The body is larger than ${INBOX_LIMITS.bodyMaxBytes / 1024}KB. Attach the full result as a file instead.`);
   }
   return body;
 }
@@ -86,10 +86,10 @@ export function validateInboxBody(body: string): string {
 /** A schedule in the future and within the limit. Undefined means "arrive now". */
 export function validateDeliverAt(deliverAt: number | undefined, now: number): number | undefined {
   if (deliverAt === undefined) return undefined;
-  if (!Number.isFinite(deliverAt)) throw new InboxPolicyError("inboxInvalid", "The delivery time is not a valid time.");
-  if (deliverAt <= now) throw new InboxPolicyError("inboxInvalid", "The delivery time has already passed.");
+  if (!Number.isFinite(deliverAt)) throw new InboxPolicyError("reminderInvalid", "The due time is not a valid time.");
+  if (deliverAt <= now) throw new InboxPolicyError("reminderInvalid", "The due time has already passed.");
   if (deliverAt - now > INBOX_LIMITS.maxScheduleLeadMs) {
-    throw new InboxPolicyError("inboxInvalid", "An item can be scheduled at most 90 days ahead.");
+    throw new InboxPolicyError("reminderInvalid", "A reminder can be scheduled at most 90 days ahead.");
   }
   return deliverAt;
 }
@@ -109,17 +109,17 @@ export interface InboxPostCounts {
 export function checkInboxPost(counts: InboxPostCounts, post: { replacing: boolean; scheduled: boolean; attachmentBytes: number }): void {
   if (!post.replacing && counts.recentPosts >= INBOX_LIMITS.postsPerSourcePerHour) {
     throw new InboxPolicyError(
-      "inboxRateLimited",
-      `This source already posted ${INBOX_LIMITS.postsPerSourcePerHour} items in the last hour. To change an item that has not arrived yet, post again with its key.`,
+      "reminderRateLimited",
+      `This source already added ${INBOX_LIMITS.postsPerSourcePerHour} reminders in the last hour. To change a reminder that has not come due yet, add it again with its key.`,
     );
   }
   if (post.scheduled && counts.scheduled >= INBOX_LIMITS.scheduledPerSource) {
-    throw new InboxPolicyError("inboxRateLimited", `This source already has ${INBOX_LIMITS.scheduledPerSource} scheduled items waiting.`);
+    throw new InboxPolicyError("reminderRateLimited", `This source already has ${INBOX_LIMITS.scheduledPerSource} scheduled reminders waiting.`);
   }
   if (!post.replacing && counts.items >= INBOX_LIMITS.maxItems) {
-    throw new InboxPolicyError("inboxFull", `The inbox holds ${INBOX_LIMITS.maxItems} items, its limit. Ask the user to delete handled items.`);
+    throw new InboxPolicyError("remindersFull", `Picky holds at most ${INBOX_LIMITS.maxItems} reminders, and it has that many. Ask the user to delete handled reminders.`);
   }
   if (counts.attachmentBytes + post.attachmentBytes > INBOX_LIMITS.maxAttachmentBytes) {
-    throw new InboxPolicyError("inboxFull", "The inbox attachments reached their total size limit. Ask the user to delete items with large files.");
+    throw new InboxPolicyError("remindersFull", "Reminder attachments reached their total size limit. Ask the user to delete reminders with large files.");
   }
 }

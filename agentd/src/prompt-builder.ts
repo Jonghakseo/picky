@@ -188,15 +188,15 @@ function hasGroundingContext(context: PickyContextPacket): boolean {
     || Boolean(context.browser?.title)
     || Boolean(context.browser?.url)
     || Boolean(context.selectedText)
-    || Boolean(context.inboxItem)
+    || Boolean(context.reminder)
     || Boolean(context.meeting);
 }
 
 function appendContext(lines: string[], context: PickyContextPacket): void {
   lines.push("", "## Captured context", `- Captured at: ${context.capturedAt}`);
   appendApplicationContext(lines, context);
-  if (context.inboxItem) {
-    lines.push("", "## Inbox item", `The user is writing about inbox item ${context.inboxItem.id} (${JSON.stringify(context.inboxItem.title)}). Read it with the inbox tool (action read) before you answer.`);
+  if (context.reminder) {
+    lines.push("", "## Reminder", `The user is writing about reminder ${context.reminder.id} (${JSON.stringify(context.reminder.title)}). Read it with the reminders tool (action read) before you answer.`);
   }
   if (context.meeting) {
     lines.push("", "## Meeting", `The user is asking about meeting ${context.meeting.id} (${JSON.stringify(context.meeting.title)}). Read it with \`picky meeting-show ${context.meeting.id} --from-main\` before you answer.`);

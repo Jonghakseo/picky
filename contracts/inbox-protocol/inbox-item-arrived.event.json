@@ -2,7 +2,7 @@
   "id": "inbox-event-arrived-001",
   "protocolVersion": "2026-08-25",
   "timestamp": "2026-11-02T04:30:00.000Z",
-  "type": "inboxItemArrived",
+  "type": "reminderDelivered",
   "item": {
     "id": "inbox-1",
     "title": "PR #812 배포 후 팔로업 2개",

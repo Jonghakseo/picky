@@ -51,7 +51,7 @@ export interface CompletionLinksOptions {
   route(completion: PickleCompletion): Promise<void>;
   mainDeliveryTimeoutMs?: number;
   /**
-   * Answers an agent's mailbox request (`inboxRequested`). Rejects with an error that may carry the mailbox's `code`. Without it every
+   * Answers an agent's mailbox request (`reminderRequested`). Rejects with an error that may carry the mailbox's `code`. Without it every
    * request is refused.
    */
   inbox?: (sessionId: string, operation: InboxAgentOperation) => Promise<InboxAgentResult>;
@@ -177,7 +177,7 @@ export class CompletionLinks {
         resolvePort,
         ...(this.options.backoff ? { backoff: this.options.backoff } : {}),
         onReady: () => {
-          this.write(entry, { type: "registerAppCapabilities", capabilities: entry.child ? ["pickleCompletion", "pickleIdleRelease", "inboxRequests", "githubRequests"] : ["pickleCompletion", "inboxRequests", "githubRequests"], profile: "core" });
+          this.write(entry, { type: "registerAppCapabilities", capabilities: entry.child ? ["pickleCompletion", "pickleIdleRelease", "reminderRequests", "githubRequests"] : ["pickleCompletion", "reminderRequests", "githubRequests"], profile: "core" });
           for (const resolve of entry.readyWaiters.splice(0)) resolve();
         },
         onMessage: (text) => this.read(entry, text),
@@ -245,7 +245,7 @@ export class CompletionLinks {
   private read(entry: LinkEntry, text: string): void {
     if (text.includes('"type":"pickleCompletionRequested"')) this.readRequest(entry, text);
     else if (text.includes('"type":"pickleIdleReleaseRequested"')) this.readIdleReleaseRequest(entry, text);
-    else if (text.includes('"type":"inboxRequested"')) this.readInboxRequest(entry, text);
+    else if (text.includes('"type":"reminderRequested"')) this.readInboxRequest(entry, text);
     else if (text.includes('"type":"githubRequested"')) this.readGithubRequest(entry, text);
     else if (entry.pending.size > 0 && (text.includes('"type":"ack"') || text.includes('"type":"error"'))) this.readReply(entry, text);
   }
@@ -329,16 +329,16 @@ export class CompletionLinks {
     const requestId = typeof (raw as { requestId?: unknown }).requestId === "string" ? (raw as { requestId: string }).requestId : undefined;
     if (!requestId) return;
     const parsed = InboxRequestedFrameSchema.safeParse(raw);
-    const refuse = (errorCode: string, errorMessage: string) => { this.write(entry, { type: "completeInboxRequest", requestId, errorCode, errorMessage }); };
-    if (!parsed.success) return refuse("inboxInvalid", "The inbox request is not valid.");
+    const refuse = (errorCode: string, errorMessage: string) => { this.write(entry, { type: "completeReminderRequest", requestId, errorCode, errorMessage }); };
+    if (!parsed.success) return refuse("reminderInvalid", "The reminder request is not valid.");
     const { sessionId, operation } = parsed.data;
-    if (entry.child && entry.child.sessionId !== sessionId) return refuse("inboxCallerRejected", "A Pickle's daemon can only use the inbox for its own Pickle.");
-    if (!this.options.inbox) return refuse("inboxUnavailable", "The inbox is not available.");
+    if (entry.child && entry.child.sessionId !== sessionId) return refuse("reminderCallerRejected", "A Pickle's daemon can only use reminders for its own Pickle.");
+    if (!this.options.inbox) return refuse("remindersUnavailable", "Reminders are not available.");
     void this.options.inbox(sessionId, operation).then(
-      (result) => { this.write(entry, { type: "completeInboxRequest", requestId, result }); },
+      (result) => { this.write(entry, { type: "completeReminderRequest", requestId, result }); },
       (error: unknown) => {
-        const code = error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : "inboxFailed";
-        refuse(code, error instanceof Error && error.message ? error.message : "The inbox could not answer.");
+        const code = error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : "reminderFailed";
+        refuse(code, error instanceof Error && error.message ? error.message : "Reminders could not answer.");
       },
     );
   }
@@ -391,7 +391,7 @@ export class CompletionLinks {
 
 /** Parsed here, not trusted: the daemon is the Host's own, but a frame that does not match is answered as refused, never applied. */
 const GithubRequestedFrameSchema = z.object({ type: z.literal("githubRequested"), requestId: z.string().min(1), sessionId: z.string().min(1), operation: GithubAgentOperationSchema });
-const InboxRequestedFrameSchema = z.object({ type: z.literal("inboxRequested"), requestId: z.string().min(1), sessionId: z.string().min(1), operation: InboxAgentOperationSchema });
+const InboxRequestedFrameSchema = z.object({ type: z.literal("reminderRequested"), requestId: z.string().min(1), sessionId: z.string().min(1), operation: InboxAgentOperationSchema });
 
 function cronSessionDelegateFrom(frame: Record<string, unknown>): CronSessionDelegateInfo | undefined {
   const parsed = CronSessionDelegateInfoSchema.safeParse(frame.cronSessionDelegate);

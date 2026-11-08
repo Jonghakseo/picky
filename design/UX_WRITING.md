@@ -87,6 +87,8 @@ View의 문자열만 보지 않는다. 액션, 상태 projection, 설정 저장,
 | 예약 서비스 설정 | 예약 자동 실행 설정 | Set up background scheduling | 서비스 설정과 새 예약 만들기를 구분한다. Cron 이름은 식별이 필요한 곳에 남긴다. |
 | 회의 소리를 글로 옮김 | 받아쓰기, 받아쓴 내용 | Transcribe, transcript | 회의 화면에 전사를 쓰지 않는다. CLI 명령, 문서, 코드 식별자는 그대로 둔다. 받아쓰기 이름(Apple, Groq · 빠르게, Groq · 정확하게, 가져온 글)은 `PickyHubMeetingsPresentation.transcriberName` 하나가 정한다. |
 | 회의를 담는 행위와 파일 | 기록(기록 시작, 기록 중, 기록 끝내기), 녹음 파일 | Record, recording file | 행위는 기록, 파일은 녹음이다. 녹음을 동사로 쓰지 않는다. |
+| 나중에 알려 줄 일을 적어 둔 항목과 그 페이지 | 리마인더 | Reminder, Reminders(페이지) | 2026-11 이전 이름인 우편함·우편으로 부르지 않는다. 항목 하나도 리마인더다. 정한 때가 되는 것은 `도착`이 아니라 `알려 드려요`, `Due`로 쓴다. 영어 Reminders는 Apple 미리 알림 앱과 이름이 같으므로 `Open in Reminders`처럼 그 앱을 여는 것으로 읽히는 라벨을 쓰지 않는다(`Open reminder`). 코드 식별자와 옛 CLI 별칭(`picky inbox-*`)은 그대로 둔다. |
+| 정한 시각에 울리는 짧은 한 줄 | 알람 | Alarm | 리마인더와 섞지 않는다. 알람은 울리고 확인하면 사라지고, 리마인더는 할 일·이유·첨부를 적어 두고 처리할 때까지 남는다. |
 
 도크 안 글자는 폭에 맞추려고 크기를 바꾸지 않는다(`minimumScaleFactor`나 폭에 따라 더 작은 글꼴을 쓰지 않는다). 라벨은 줄임표로 자르고, 버튼이 안 들어가면 글자 대신 아이콘으로 바꾼다. 줄인 전체 문장과 아이콘 버튼의 이름은 도움말과 VoiceOver에 둔다. 규칙과 근거는 [회의 모드·Hub UI/UX 수정안 0-6](proposals/meeting-ux-2026-11.md#0-6-도크-행)에 있다.
 

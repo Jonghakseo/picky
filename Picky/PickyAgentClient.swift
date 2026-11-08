@@ -698,9 +698,9 @@ private extension PickyEventEnvelope {
             return "type=pickleFoldersSnapshot id=\(id) revision=\(snapshot.revision) seeded=\(snapshot.seeded) pinned=\(snapshot.pinned.count) recent=\(snapshot.recent.count)"
         case .inbox(let event):
             switch event {
-            case .snapshot(let snapshot): return "type=inboxSnapshot id=\(id) revision=\(snapshot.revision) items=\(snapshot.items.count)"
-            case .arrived(let item): return "type=inboxItemArrived id=\(id) item=\(item.id) state=\(item.state.rawValue)"
-            case .commandResult(let result): return "type=inboxCommandResult id=\(id) command=\(result.commandId) item=\(result.item?.id ?? "none")"
+            case .snapshot(let snapshot): return "type=remindersSnapshot id=\(id) revision=\(snapshot.revision) items=\(snapshot.items.count)"
+            case .arrived(let item): return "type=reminderDelivered id=\(id) item=\(item.id) state=\(item.state.rawValue)"
+            case .commandResult(let result): return "type=reminderCommandResult id=\(id) command=\(result.commandId) item=\(result.item?.id ?? "none")"
             }
         case .meeting(let event):
             switch event {

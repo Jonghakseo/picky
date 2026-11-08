@@ -80,7 +80,7 @@ enum PickyHubPage: String, CaseIterable, Identifiable, Codable {
         case .integrations: "point.3.connected.trianglepath.dotted"
         case .memory: "brain"
         case .conversation: "bubble.left"
-        case .inbox: "envelope"
+        case .inbox: "note.text"
         case .meetings: "waveform"
         case .remote: "iphone.radiowaves.left.and.right"
         case .settings: "slider.horizontal.3"
@@ -99,7 +99,7 @@ enum PickyHubPage: String, CaseIterable, Identifiable, Codable {
         case "integrations", "services", "mcp": .integrations
         case "memory", "memories": .memory
         case "conversation", "messages": .conversation
-        case "inbox", "mail": .inbox
+        case "reminders", "reminder", "inbox", "mail": .inbox
         case "meetings", "meeting": .meetings
         case "remote", "remote-access": .remote
         case "settings": .settings

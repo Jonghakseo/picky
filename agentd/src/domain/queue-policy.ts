@@ -23,8 +23,8 @@ export interface PendingQueueDelivery extends MaterializedQueueDeliveryIdentity 
   originatedBy: "user" | "main_agent";
   /** The screenshots and details this delivery sent, recorded on its user bubble. Never queued. */
   screenContext?: PickyScreenContextAttachment;
-  /** The inbox item this delivery was written about, recorded on its user bubble. Never queued. */
-  inboxItem?: PickyInboxItemReference;
+  /** The reminder this delivery was written about, recorded on its user bubble. Never queued. */
+  reminder?: PickyInboxItemReference;
   /** The pull request activity this delivery handed over, recorded on its user bubble. Never queued. */
   githubActivity?: PickyGithubActivityReference;
   visualDslLeaseId?: string;

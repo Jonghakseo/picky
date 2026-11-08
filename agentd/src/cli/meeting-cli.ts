@@ -493,7 +493,7 @@ export function formatMeetingDetail(meeting: MeetingDetail): string {
   if (meeting.attendees.length > 0) lines.push(`attendees: ${meeting.attendees.map(describeAttendee).join(", ")}`);
   if (meeting.transcriber) lines.push(`transcriber: ${meeting.transcriber}${meeting.visibleRunId ? ` (run ${meeting.visibleRunId})` : ""}`);
   if (meeting.textOnly) lines.push("text transcript: no audio, so it cannot be transcribed again");
-  if (meeting.briefingItemId) lines.push(`briefing: mailbox item ${meeting.briefingItemId}`);
+  if (meeting.briefingItemId) lines.push(`briefing: reminder ${meeting.briefingItemId}`);
   if (meeting.liveCandidates.length > 0) lines.push("", "possible actions heard so far:", ...meeting.liveCandidates.map((candidate) => `- [${formatRecordingOffset(candidate.atMs)}] ${candidate.title}`));
   lines.push(`folder: ${meeting.folder}`);
   for (const file of meeting.audio) lines.push(`audio: ${file.role} ${file.path} (${file.bytes} bytes)`);
@@ -957,12 +957,12 @@ function registerPlanningCommands({ program, exec, caller }: MeetingCliKit): voi
 
   program
     .command("meeting-brief <meeting>")
-    .description("Write the briefing of a planned meeting now (the primary reads the earlier meetings with the same people or title). It arrives in the mailbox before the meeting; writing again replaces one that has not arrived yet. It can take a minute.")
+    .description("Write the briefing of a planned meeting now (the primary reads the earlier meetings with the same people or title). It comes as a reminder before the meeting; writing again replaces one that has not come due yet. It can take a minute.")
     .option("--at <time>", `When it arrives (default: the briefing lead before the start; now if that has passed): ${EVENT_TIME_HELP}`)
     .option("--json", "Emit { schemaVersion: 1, meeting } to stdout")
     .action(async (meetingId: string, options: { at?: string; json?: boolean }) => {
       await exec(options.json, () => buildMeetingBriefCommand(meetingId, options, new Date()), (result) =>
-        result.meeting?.briefingItemId ? `Briefing written (${meetingRef(result, meetingId)}, mailbox item ${result.meeting.briefingItemId})` : `No briefing was posted (${meetingRef(result, meetingId)}): the meeting changed while it was written`);
+        result.meeting?.briefingItemId ? `Briefing written (${meetingRef(result, meetingId)}, reminder ${result.meeting.briefingItemId})` : `No briefing was posted (${meetingRef(result, meetingId)}): the meeting changed while it was written`);
     });
 
   program

@@ -3,7 +3,7 @@
 //  Picky
 //
 //  The inbox item a user message was written about, as a reference line under the bubble: an envelope and the item's
-//  title. A click opens the inbox page with that item selected, the way `picky://inbox/<id>` does.
+//  title. A click opens the inbox page with that item selected, the way `picky://reminder/<id>` does.
 //
 
 import SwiftUI
@@ -18,7 +18,7 @@ struct PickyInboxItemReferenceView: View {
 
     var body: some View {
         PickyMessageReferenceLineView(
-            systemImage: "envelope",
+            systemImage: PickyHubPage.inbox.systemImage,
             title: reference.title,
             help: L10n.t("hud.inboxReference.open"),
             accessibilityLabel: L10n.t("hud.inboxReference.accessibilityLabel", reference.title),

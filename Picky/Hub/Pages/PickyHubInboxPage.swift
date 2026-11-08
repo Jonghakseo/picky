@@ -2,7 +2,7 @@
 //  PickyHubInboxPage.swift
 //  Picky
 //
-//  The inbox (우편함): what Picky and Pickles left for the user, and what is still to arrive. The Host keeps the items
+//  Reminders (리마인더; the inbox until 2026-11): what Picky and Pickles left for the user, and what is still to come due. The Host keeps the items
 //  (`PickyInboxStore` draws its snapshot); this page lists them in three tabs, shows the selected one, and sends the
 //  user's choices back. Layout and tokens follow the approved mockup
 //  (build/render-gallery/inbox-proposal-src/InboxMockup.swift). docs/inbox-plan.md 4.4 and 4.7 describe the behavior.
@@ -309,7 +309,7 @@ private struct PickyHubInboxContent: View {
 
     private func copyLink(of item: PickyInboxItemSummary) {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString("picky://inbox/\(item.id)", forType: .string)
+        NSPasteboard.general.setString(PickyDeepLink.inboxItemURL(id: item.id)?.absoluteString ?? "picky://reminder/\(item.id)", forType: .string)
     }
 
     /// Sends the user's words to whoever left the item, then goes to that conversation.

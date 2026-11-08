@@ -203,7 +203,12 @@ private struct PickyHubConversationTranscript: View {
                                 )
                                 .padding(.vertical, PickyHubTheme.Spacing.group)
                             } else {
-                                LazyVStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
+                                // Eager, like the HUD transcript: the store keeps at most
+                                // `messageRetention` messages, and a LazyVStack's estimated
+                                // heights let the bottom scroll land past the laid-out rows,
+                                // leaving the page blank until the user scrolled (0.20.6
+                                // feedback, a transcript at its cap dropping its head per reply).
+                                VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
                                     ForEach(items) { item in
                                         entry(item, viewportHeight: viewport.size.height)
                                     }
@@ -352,7 +357,7 @@ private struct PickyHubConversationTranscript: View {
 }
 
 /// Whether each laid-out question waiting on the user is in view. A question
-/// the lazy transcript has not laid out reports nothing.
+/// not laid out yet reports nothing.
 private struct PickyHubWaitingQuestionVisibilityPreference: PreferenceKey {
     static var defaultValue: [String: Bool] = [:]
     static func reduce(value: inout [String: Bool], nextValue: () -> [String: Bool]) {
@@ -478,9 +483,9 @@ enum PickyHubConversationPolicy {
     }
 
     /// Whether the bar above the composer should point at the waiting question.
-    /// `isQuestionInView` is nil when the lazy transcript has not laid the
-    /// question out, which only happens while it is far out of view. Before the
-    /// viewport has a size nothing is known yet, so the bar stays hidden.
+    /// `isQuestionInView` is nil when the transcript has not laid the question
+    /// out yet. Before the viewport has a size nothing is known yet, so the bar
+    /// stays hidden.
     static func showsWaitingQuestionBar(isQuestionInView: Bool?, viewportHeight: CGFloat) -> Bool {
         guard viewportHeight > 0 else { return false }
         return isQuestionInView != true

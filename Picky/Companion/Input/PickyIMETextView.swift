@@ -65,6 +65,10 @@ struct PickyIMETextView: NSViewRepresentable {
     var onCommandD: (() -> Void)?
     /// Opt-in, used only by the Pickle composer to attach a pasted image.
     var pasteFallback: PickyIMEPasteFallback?
+    /// Opt-in, used only by the Pickle composer: make Picky the active app on the first click or keystroke.
+    /// A nonactivating panel takes keys while the previous app stays active, so a moment without key status
+    /// sends the next keystrokes to that app (Slack's caret keeps blinking there too).
+    var activatesAppOnInput: Bool = false
 
     func makeCoordinator() -> Coordinator {
         Coordinator(
@@ -183,6 +187,7 @@ struct PickyIMETextView: NSViewRepresentable {
         textView.onControlP = onControlP
         textView.onCommandD = onCommandD
         textView.pasteFallback = pasteFallback
+        textView.activatesAppOnInput = activatesAppOnInput
     }
 
     private func applyTemporaryHighlight(to textView: PickyIMENSTextView) {
@@ -314,8 +319,14 @@ final class PickyIMENSTextView: NSTextView {
     /// Opt-in shortcuts while this editor is first responder (the Markdown editor's Command-B). Return true to take the key.
     var onKeyEquivalent: ((NSEvent) -> Bool)?
     var pasteFallback: PickyIMEPasteFallback?
+    var activatesAppOnInput = false
 
     var routesMarkedTextReturnToReturnHandler = false
+
+    private func activateAppIfNeeded() {
+        guard activatesAppOnInput, !NSApp.isActive, PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return }
+        NSApp.activate(ignoringOtherApps: true)
+    }
 
     private struct MarkedTextReturnState {
         let modifiers: NSEvent.ModifierFlags
@@ -416,6 +427,7 @@ final class PickyIMENSTextView: NSTextView {
 
     @discardableResult
     func focusForMouseDown() -> Bool {
+        activateAppIfNeeded()
         window?.makeKey()
         guard window?.firstResponder !== self else { return true }
         return window?.makeFirstResponder(self) == true
@@ -490,6 +502,7 @@ final class PickyIMENSTextView: NSTextView {
     }
 
     override func keyDown(with event: NSEvent) {
+        activateAppIfNeeded()
         if handleCommandD(event) { return }
         let isReturn = event.keyCode == Self.returnKeyCode || event.keyCode == Self.keypadReturnKeyCode
         if hasMarkedText() {

@@ -146,9 +146,28 @@ struct PickyMainQuestionPanelPolicyTests {
         ))
     }
 
+    @Test
+    func voiceHintIsOfferedOnlyWhereASpokenReplyCanAnswer() {
+        // A spoken reply cancels the panel. The agent reads it as the answer to an ordinary
+        // question, but a Gmail permission treats the cancellation as "don't allow".
+        let viewModel = PickyMainQuestionPanelViewModel()
+        viewModel.configure(request: request(id: "ordinary"))
+        #expect(viewModel.acceptsVoiceAnswer)
+
+        viewModel.configure(request: request(
+            id: "gmail",
+            presentation: PickyExtensionUiPresentation(
+                code: .connectorGmailSearch,
+                params: PickyExtensionUiPresentationParams(query: "from:alice")
+            )
+        ))
+        #expect(!viewModel.acceptsVoiceAnswer)
+    }
+
     private func request(
         id: String = "main-question",
-        questions: [PickyExtensionUiQuestion] = []
+        questions: [PickyExtensionUiQuestion] = [],
+        presentation: PickyExtensionUiPresentation? = nil
     ) -> PickyExtensionUiRequest {
         PickyExtensionUiRequest(
             id: id,
@@ -156,7 +175,8 @@ struct PickyMainQuestionPanelPolicyTests {
             method: "askUserQuestion",
             title: "Continue?",
             questions: questions,
-            createdAt: Date(timeIntervalSince1970: 0)
+            createdAt: Date(timeIntervalSince1970: 0),
+            presentation: presentation
         )
     }
 

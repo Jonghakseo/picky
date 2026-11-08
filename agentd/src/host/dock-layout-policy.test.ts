@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_DOCK_GROUP_COLOR,
   DOCK_GROUP_COLORS,
+  pickNewGroupColor,
   DockLayoutSchema,
   EMPTY_DOCK_LAYOUT,
   addSessionsToGroup,
@@ -119,14 +120,32 @@ describe("reconcile", () => {
 });
 
 describe("group operations", () => {
-  it("creates an expanded gray group with a trimmed name at the bottom", () => {
-    const next = createGroup(layout(s("a")), { id: "G", name: "  Work  " });
+  it("creates an expanded group in the given colour with a trimmed name at the bottom", () => {
+    const next = createGroup(layout(s("a")), { id: "G", name: "  Work  ", colorRaw: DOCK_GROUP_COLORS.blue });
     expect(shape(next)).toEqual(["a", "G[]"]);
-    expect(groupsOf(next)[0]).toEqual({ id: "G", name: "Work", colorRaw: DOCK_GROUP_COLORS.gray, memberSessionIDs: [], isCollapsed: false });
+    expect(groupsOf(next)[0]).toEqual({ id: "G", name: "Work", colorRaw: DOCK_GROUP_COLORS.blue, memberSessionIDs: [], isCollapsed: false });
+  });
+
+  it("picks a new group's colour among the accents no group uses yet, never gray", () => {
+    const used = layout(g("A", [], { colorRaw: DOCK_GROUP_COLORS.teal }), g("B", [], { colorRaw: DOCK_GROUP_COLORS.red }));
+    const picks = new Set([0, 0.2, 0.4, 0.6, 0.8, 0.999].map((r) => pickNewGroupColor(used, () => r)));
+    expect(picks).toEqual(new Set([DOCK_GROUP_COLORS.amber, DOCK_GROUP_COLORS.blue, DOCK_GROUP_COLORS.pink, DOCK_GROUP_COLORS.purple]));
+    const empty = new Set([0, 0.2, 0.4, 0.6, 0.8, 0.999].map((r) => pickNewGroupColor(layout(), () => r)));
+    expect(empty.has(DOCK_GROUP_COLORS.gray)).toBe(false);
+    expect(empty.size).toBe(6);
+  });
+
+  it("falls back to the least used accent once every accent is taken", () => {
+    const accents = [DOCK_GROUP_COLORS.teal, DOCK_GROUP_COLORS.amber, DOCK_GROUP_COLORS.blue, DOCK_GROUP_COLORS.pink, DOCK_GROUP_COLORS.purple, DOCK_GROUP_COLORS.red];
+    const groups = accents.map((colorRaw, index) => g(`G${index}`, [], { colorRaw }));
+    groups.push(g("X", [], { colorRaw: DOCK_GROUP_COLORS.teal }), g("Y", [], { colorRaw: DOCK_GROUP_COLORS.gray }));
+    const picks = new Set([0, 0.3, 0.6, 0.999].map((r) => pickNewGroupColor(layout(...groups), () => r)));
+    expect(picks.has(DOCK_GROUP_COLORS.teal)).toBe(false);
+    expect(picks.has(DOCK_GROUP_COLORS.gray)).toBe(false);
   });
 
   it("takes deduplicated members out of their previous containers, in request order", () => {
-    const next = createGroup(layout(s("a"), g("Old", ["b", "c"]), s("d")), { id: "G", memberSessionIds: ["c", "a", "c", "fresh"] });
+    const next = createGroup(layout(s("a"), g("Old", ["b", "c"]), s("d")), { id: "G", memberSessionIds: ["c", "a", "c", "fresh"], colorRaw: DOCK_GROUP_COLORS.teal });
     expect(shape(next)).toEqual(["Old[b]", "d", "G[c,a,fresh]"]);
   });
 
@@ -179,7 +198,7 @@ describe("group operations", () => {
   it("never changes the layout it was given", () => {
     const start = layout(s("a"), g("G", ["b"]));
     const frozen = JSON.stringify(start);
-    createGroup(start, { id: "N", memberSessionIds: ["a"] });
+    createGroup(start, { id: "N", memberSessionIds: ["a"], colorRaw: DOCK_GROUP_COLORS.teal });
     moveSessionAnchored(start, "a", { kind: "group", groupId: "G", placement: { kind: "end" } });
     removeGroup(start, "G", true);
     expandingAllGroups(start);

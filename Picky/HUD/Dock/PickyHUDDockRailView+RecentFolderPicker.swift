@@ -74,9 +74,9 @@ extension PickyHUDDockRailView {
             onReorderPinnedPickleFolders: onReorderPinnedPickleFolders,
             // Use the full live list so members of collapsed groups remain selectable.
             availableSessionsForGroupCreation: sessions,
-            suggestedGroupColor: PickyDockGroupColor.defaultColor,
-            onCreateGroup: { name, memberIDs in
-                _ = onCreateDockGroup(name, memberIDs)
+            existingGroupColors: layout.groups.map(\.color),
+            onCreateGroup: { name, memberIDs, color in
+                _ = onCreateDockGroup(name, memberIDs, color)
             }
         )
     }

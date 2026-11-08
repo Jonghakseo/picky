@@ -166,8 +166,18 @@ final class PickyDockGroupingTests: XCTestCase {
 
     // MARK: - Color defaults
 
-    func testNewGroupsDefaultToGray() {
-        XCTAssertEqual(PickyDockGroupColor.defaultColor, .gray)
+    func testNewGroupColorIsAnUnusedAccentAndNeverGray() {
+        let draws = [0, 0.2, 0.4, 0.6, 0.8, 0.999]
+        let fresh = Set(draws.map { PickyDockGroupColor.forNewGroup(existing: [], random: $0) })
+        XCTAssertEqual(fresh, [.teal, .amber, .blue, .pink, .purple, .red])
+        let used: [PickyDockGroupColor] = [.teal, .red, .gray]
+        let picks = Set(draws.map { PickyDockGroupColor.forNewGroup(existing: used, random: $0) })
+        XCTAssertEqual(picks, [.amber, .blue, .pink, .purple])
+    }
+
+    func testNewGroupColorFallsBackToTheLeastUsedAccent() {
+        let existing: [PickyDockGroupColor] = [.teal, .amber, .blue, .pink, .purple, .red, .teal, .amber, .blue, .pink, .purple]
+        XCTAssertEqual(PickyDockGroupColor.forNewGroup(existing: existing, random: 0.5), .red)
     }
 
     func testPaletteUsesNotionDisplayOrder() {

@@ -4,5 +4,6 @@
   "type": "createDockGroup",
   "groupId": "7B1D2C3E-0000-4000-8000-000000000002",
   "name": "Reviews",
-  "memberSessionIds": ["session-1", "session-4"]
+  "memberSessionIds": ["session-1", "session-4"],
+  "colorRaw": 2
 }

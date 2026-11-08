@@ -33,9 +33,24 @@ enum PickyDockGroupColor: Int, Codable, CaseIterable, Identifiable {
 
     var id: Int { rawValue }
 
-    /// Default color for newly created groups. Neutral gray so color-sensitive
-    /// users get a predictable swatch instead of a random/rotating accent.
+    /// The neutral color: the fallback where no group is known. A new group
+    /// never starts with it (`forNewGroup`).
     static let defaultColor: PickyDockGroupColor = .gray
+
+    /// The colors a new group may start with: every accent except gray.
+    static let newGroupCandidates: [PickyDockGroupColor] = [.teal, .amber, .blue, .pink, .purple, .red]
+
+    /// A new group's color: a random accent among those the fewest existing
+    /// groups use, so an unused one comes first. `random` is in [0, 1). The Host
+    /// applies the same rule when a creation names no color
+    /// (`pickNewGroupColor` in `agentd/src/host/dock-layout-policy.ts`).
+    static func forNewGroup(existing: [PickyDockGroupColor], random: Double) -> PickyDockGroupColor {
+        let uses = newGroupCandidates.map { candidate in existing.filter { $0 == candidate }.count }
+        let fewest = uses.min() ?? 0
+        let candidates = zip(newGroupCandidates, uses).filter { $0.1 == fewest }.map(\.0)
+        let index = min(candidates.count - 1, max(0, Int(random * Double(candidates.count))))
+        return candidates[index]
+    }
 
     /// 7-color palette in picker/menu display order (matches Notion's order:
     /// gray, amber, teal, blue, purple, pink, red).

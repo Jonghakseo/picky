@@ -21,11 +21,11 @@ extension PickySessionListViewModel {
     /// What the dock draws: the Host's layout plus the drops it has not answered yet (`PickyDockLayoutHostCoordinator`).
     var dockDisplayLayout: PickyDockLayout { dockCoordinator.displayLayout }
 
-    /// Create a new group at the bottom of the dock (just above the `+` slot). `memberSessionIDs` may include sessions
-    /// that already live elsewhere in the layout: the Host takes them from their previous container, in the order given.
+    /// Create a new group at the bottom of the dock (just above the `+` slot), in `color` or else a random accent the Host
+    /// picks. The Host takes `memberSessionIDs` that live elsewhere in the layout from their previous container, in order.
     @discardableResult
-    func createDockGroup(name: String = "", withMemberIDs memberSessionIDs: [String] = []) -> String {
-        dockCoordinator.createGroup(name: name, memberSessionIDs: memberSessionIDs)
+    func createDockGroup(name: String = "", withMemberIDs memberSessionIDs: [String] = [], color: PickyDockGroupColor? = nil) -> String {
+        dockCoordinator.createGroup(name: name, memberSessionIDs: memberSessionIDs, color: color)
     }
 
     func renameDockGroup(id: String, to name: String) { dockCoordinator.renameGroup(id: id, to: name) }

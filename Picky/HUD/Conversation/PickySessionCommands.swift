@@ -145,7 +145,7 @@ protocol PickySessionCommands: AnyObject {
     /// `dockGroupID` is the dock group the new Pickle joins: the Host places it there before it exists. `onNamed` gets the new
     /// Pickle's id before the command is sent; the Pickle appears in the dock before its runtime is ready and this returns.
     func createEmptyPickleSession(cwd: String, dockGroupID: String?, onNamed: @MainActor (String) -> Void) async throws -> String
-    func createDockGroup(name: String, withMemberIDs memberSessionIDs: [String]) -> String
+    func createDockGroup(name: String, withMemberIDs memberSessionIDs: [String], color: PickyDockGroupColor?) -> String
     func renameDockGroup(id: String, to name: String)
     func setDockGroupColor(id: String, color: PickyDockGroupColor)
     func setDockGroupCollapsed(id: String, collapsed: Bool)

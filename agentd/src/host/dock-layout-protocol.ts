@@ -52,6 +52,8 @@ export const DockLayoutCommandSchema = z.discriminatedUnion("type", [
     groupId: z.string().min(1),
     name: z.string().optional(),
     memberSessionIds: z.array(z.string().min(1)).optional(),
+    /** The colour the creator showed; without it the Host picks a random accent (`pickNewGroupColor`). */
+    colorRaw: z.number().int().optional(),
   }),
   CommandBaseSchema.extend({ type: z.literal("renameDockGroup"), groupId: z.string().min(1), name: z.string() }),
   CommandBaseSchema.extend({ type: z.literal("setDockGroupColor"), groupId: z.string().min(1), colorRaw: z.number().int() }),

@@ -47,7 +47,8 @@ enum PickyDockLayoutIntent: Equatable {
     /// Hands the app's copy over once. `appendOrder` is every session the app knows that the copy lacks, in the order
     /// they should join at the bottom; only the app knows creation times.
     case seed(layout: PickyDockLayout, expandAllGroups: Bool, legacyManualOrder: [String], appendOrder: [String])
-    case createGroup(groupID: String, name: String, memberSessionIDs: [String])
+    /// `colorRaw` is the color the creator showed; nil lets the Host pick one.
+    case createGroup(groupID: String, name: String, memberSessionIDs: [String], colorRaw: Int? = nil)
     case renameGroup(groupID: String, name: String)
     case setGroupColor(groupID: String, colorRaw: Int)
     case setGroupCollapsedDefault(groupID: String, isCollapsed: Bool)
@@ -69,9 +70,10 @@ extension PickyCommandEnvelope {
             command.legacyManualOrder = legacyManualOrder.isEmpty ? nil : legacyManualOrder
             command.appendOrder = appendOrder.isEmpty ? nil : appendOrder
             return command
-        case .createGroup(let groupID, let name, let memberSessionIDs):
+        case .createGroup(let groupID, let name, let memberSessionIDs, let colorRaw):
             var command = PickyCommandEnvelope(id: id, type: .createDockGroup, groupId: groupID, name: name)
             command.memberSessionIds = memberSessionIDs.isEmpty ? nil : memberSessionIDs
+            command.colorRaw = colorRaw
             return command
         case .renameGroup(let groupID, let name):
             return PickyCommandEnvelope(id: id, type: .renameDockGroup, groupId: groupID, name: name)

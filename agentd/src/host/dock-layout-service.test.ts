@@ -383,6 +383,16 @@ describe("the commands", () => {
     expect(created).toMatchObject({ kind: "group", group: { name: "Reviews", isCollapsed: false } });
   });
 
+  it("starts a new group in an accent no group uses yet, or in the colour the creator sent", async () => {
+    const used = (colorRaw: number): DockEntry => ({ kind: "group", group: { id: `U${colorRaw}`, name: "U", colorRaw, memberSessionIDs: [], isCollapsed: false } });
+    // Teal, amber, blue, pink, and purple are taken, so red is the only accent left.
+    const { client } = await seeded(layoutOf(...[0, 1, 2, 3, 4].map(used)));
+    await run(client, command("createDockGroup", { groupId: "N" }));
+    expect(client.snapshots().at(-1)?.layout.entries.at(-1)).toMatchObject({ kind: "group", group: { id: "N", colorRaw: 5 } });
+    await run(client, command("createDockGroup", { groupId: "P", colorRaw: 0 }));
+    expect(client.snapshots().at(-1)?.layout.entries.at(-1)).toMatchObject({ kind: "group", group: { id: "P", colorRaw: 0 } });
+  });
+
   it("refuses a group that exists, a member nobody knows, and answers with the command's id", async () => {
     const { client } = await seeded(layoutOf(g("G"), s("known")));
     const exists = command("createDockGroup", { groupId: "G" });
@@ -532,7 +542,8 @@ describe("the CLI's group commands", () => {
 
     const groups = await service.manageGroups({ groupAction: "create", name: "  Research  ", sessionIds: ["b", "a"] }, noArchive);
 
-    expect(groups).toMatchObject([{ name: "Research", memberSessionIds: ["b", "a"], color: 6 }]);
+    expect(groups).toMatchObject([{ name: "Research", memberSessionIds: ["b", "a"] }]);
+    expect(groups[0]!.color).not.toBe(6);
     expect(client.shape()).toEqual([`${groups[0]!.id}[b,a]`]);
   });
 

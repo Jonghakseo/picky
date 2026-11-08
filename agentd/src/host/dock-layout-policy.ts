@@ -19,8 +19,17 @@ import { z } from "zod";
 
 /** The accent palette, stored as an integer so reordering the picker never changes an existing group's colour. */
 export const DOCK_GROUP_COLORS = { teal: 0, amber: 1, blue: 2, pink: 3, purple: 4, red: 5, gray: 6 } as const;
-/** The colour of a newly created group: neutral gray, as in the app. */
+/** The neutral colour. A layout written before new groups got a random colour may hold it; a new group never starts with it. */
 export const DEFAULT_DOCK_GROUP_COLOR = DOCK_GROUP_COLORS.gray;
+/** The colours a new group may start with: every accent except the neutral gray. */
+export const NEW_DOCK_GROUP_COLORS: readonly number[] = [
+  DOCK_GROUP_COLORS.teal,
+  DOCK_GROUP_COLORS.amber,
+  DOCK_GROUP_COLORS.blue,
+  DOCK_GROUP_COLORS.pink,
+  DOCK_GROUP_COLORS.purple,
+  DOCK_GROUP_COLORS.red,
+];
 
 export interface DockGroup {
   readonly id: string;
@@ -231,6 +240,24 @@ export interface CreateGroupOptions {
   readonly id: string;
   readonly name?: string;
   readonly memberSessionIds?: readonly string[];
+  /** The new group's colour; the caller picks it (`pickNewGroupColor`) so this module stays deterministic. */
+  readonly colorRaw: number;
+}
+
+/**
+ * The colour for a new group: one of `NEW_DOCK_GROUP_COLORS` (never gray), chosen at random among those the fewest
+ * existing groups use, so a colour no group has yet comes first. `random` returns a number in [0, 1).
+ */
+export function pickNewGroupColor(layout: DockLayout, random: () => number): number {
+  const uses = new Map<number, number>(NEW_DOCK_GROUP_COLORS.map((color) => [color, 0]));
+  for (const group of groupsOf(layout)) {
+    const count = uses.get(group.colorRaw);
+    if (count !== undefined) uses.set(group.colorRaw, count + 1);
+  }
+  const fewest = Math.min(...uses.values());
+  const candidates = NEW_DOCK_GROUP_COLORS.filter((color) => uses.get(color) === fewest);
+  const index = Math.min(candidates.length - 1, Math.max(0, Math.floor(random() * candidates.length)));
+  return candidates[index] as number;
 }
 
 /**
@@ -247,7 +274,7 @@ export function createGroup(layout: DockLayout, options: CreateGroupOptions): Do
     next = removeSession(next, memberId).layout;
     members.push(memberId);
   }
-  const group: DockGroup = { id: options.id, name: (options.name ?? "").trim(), colorRaw: DEFAULT_DOCK_GROUP_COLOR, memberSessionIDs: members, isCollapsed: false };
+  const group: DockGroup = { id: options.id, name: (options.name ?? "").trim(), colorRaw: options.colorRaw, memberSessionIDs: members, isCollapsed: false };
   return { entries: [...next.entries, { kind: "group", group }] };
 }
 

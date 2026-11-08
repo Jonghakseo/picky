@@ -14,10 +14,8 @@ struct PickyDockGroupCreatorView: View {
     /// folder tile. The creator lists them with checkboxes so the user can
     /// hand-pick which ones land in the new group.
     let availableSessions: [PickyHUDDockSession]
-    /// Accent color the new group will adopt — surfaced as a small swatch
-    /// in the header so the user knows which color rotation they'll land
-    /// on. Always derived from the live group count so the swatch matches
-    /// whatever color the layout would actually assign on save.
+    /// Accent color the new group will adopt, surfaced as a small swatch in
+    /// the header. The caller sends the same color when the group is created.
     let suggestedColor: PickyDockGroupColor
     /// Fired when the user confirms. Caller is responsible for dismissing
     /// any wrapping popover/sheet.

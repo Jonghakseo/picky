@@ -669,7 +669,7 @@ struct PickyHUDDockChromeTests {
             onPinPickleFolder: { _ in },
             onUnpinPickleFolder: { _ in },
             onReorderPinnedPickleFolders: { _ in },
-            onCreateDockGroup: { _, _ in "render-gallery-group" },
+            onCreateDockGroup: { _, _, _ in "render-gallery-group" },
             onRenameDockGroup: { _, _ in },
             onSetDockGroupColor: { _, _ in },
             onSetDockGroupCollapsed: { _, _ in },

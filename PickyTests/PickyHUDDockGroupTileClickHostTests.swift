@@ -399,7 +399,7 @@ struct PickyHUDDockGroupTileClickHostTests {
             onPinPickleFolder: { _ in },
             onUnpinPickleFolder: { _ in },
             onReorderPinnedPickleFolders: { _ in },
-            onCreateDockGroup: { _, _ in "new-group" },
+            onCreateDockGroup: { _, _, _ in "new-group" },
             onRenameDockGroup: { _, _ in },
             onSetDockGroupColor: { _, _ in },
             onSetDockGroupCollapsed: { collapseRequests.append(($0, $1)) },

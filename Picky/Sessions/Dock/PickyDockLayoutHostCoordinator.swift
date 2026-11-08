@@ -202,9 +202,10 @@ final class PickyDockLayoutHostCoordinator {
     // MARK: - Dock menus and drags
 
     /// The id is chosen here so the caller can focus a rename input on the new group; the group appears when the Host answers.
-    func createGroup(name: String, memberSessionIDs: [String]) -> String {
+    /// Without a color the Host picks a random accent.
+    func createGroup(name: String, memberSessionIDs: [String], color: PickyDockGroupColor? = nil) -> String {
         let groupID = UUID().uuidString
-        submit(.createGroup(groupID: groupID, name: name, memberSessionIDs: memberSessionIDs), label: "create group")
+        submit(.createGroup(groupID: groupID, name: name, memberSessionIDs: memberSessionIDs, colorRaw: color?.rawValue), label: "create group")
         return groupID
     }
 

@@ -89,7 +89,7 @@ describe("dock layout store", () => {
 
   it("does not change the seeded flag when a change arrives before the seed", async () => {
     const store = new DockLayoutStore(file);
-    const snapshot = await store.update((layout) => createGroup(layout, { id: "G", name: "Early" }));
+    const snapshot = await store.update((layout) => createGroup(layout, { id: "G", name: "Early", colorRaw: 0 }));
     expect(snapshot.seeded).toBe(false);
     expect(snapshot.revision).toBe(1);
   });

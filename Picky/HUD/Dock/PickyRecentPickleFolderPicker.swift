@@ -167,8 +167,8 @@ extension View {
         onUnpinPickleFolder: @escaping (String) -> Void,
         onReorderPinnedPickleFolders: @escaping ([String]) -> Void = { _ in },
         availableSessionsForGroupCreation: [PickyHUDDockSession] = [],
-        suggestedGroupColor: PickyDockGroupColor = .teal,
-        onCreateGroup: ((_ name: String, _ memberIDs: [String]) -> Void)? = nil,
+        existingGroupColors: [PickyDockGroupColor] = [],
+        onCreateGroup: ((_ name: String, _ memberIDs: [String], _ color: PickyDockGroupColor) -> Void)? = nil,
         purpose: PickyRecentPickleFolderPickerPurpose = .newPickle
     ) -> some View {
         // The popover's content does not inherit the environment, so the meeting entry is read here and handed over.
@@ -188,7 +188,7 @@ extension View {
                     onUnpinPickleFolder: onUnpinPickleFolder,
                     onReorderPinnedPickleFolders: onReorderPinnedPickleFolders,
                     availableSessionsForGroupCreation: availableSessionsForGroupCreation,
-                    suggestedGroupColor: suggestedGroupColor,
+                    existingGroupColors: existingGroupColors,
                     onCreateGroup: onCreateGroup,
                     purpose: purpose,
                     meetingEntry: meetingEntry
@@ -223,8 +223,9 @@ struct PickyRecentPickleFolderPickerView: View {
     let onUnpinPickleFolder: (String) -> Void
     let onReorderPinnedPickleFolders: ([String]) -> Void
     let availableSessionsForGroupCreation: [PickyHUDDockSession]
-    let suggestedGroupColor: PickyDockGroupColor
-    let onCreateGroup: ((_ name: String, _ memberIDs: [String]) -> Void)?
+    /// The colors of the groups in the dock, which a new group's color avoids where it can.
+    var existingGroupColors: [PickyDockGroupColor] = []
+    let onCreateGroup: ((_ name: String, _ memberIDs: [String], _ color: PickyDockGroupColor) -> Void)?
     var purpose: PickyRecentPickleFolderPickerPurpose = .newPickle
     var meetingEntry: PickyNewMenuMeetingEntry?
 
@@ -233,6 +234,8 @@ struct PickyRecentPickleFolderPickerView: View {
     /// user picks a name and initial members in one step instead of
     /// being kicked into an inline rename of an empty group.
     @State private var isShowingGroupCreator = false
+    /// Drawn each time the creator opens, so its swatch holds still while it is shown and the group gets that color.
+    @State private var newGroupColorDraw = 0.0
 
     /// Local, mutable copy of the pinned order so drag reordering animates
     /// smoothly while the popover is open. The persisted order is committed via
@@ -244,13 +247,14 @@ struct PickyRecentPickleFolderPickerView: View {
     var body: some View {
         let _ = PickyPerf.event("new_pickle_content_body")
         if isShowingGroupCreator, let onCreateGroup {
+            let color = PickyDockGroupColor.forNewGroup(existing: existingGroupColors, random: newGroupColorDraw)
             PickyDockGroupCreatorView(
                 availableSessions: availableSessionsForGroupCreation,
-                suggestedColor: suggestedGroupColor,
+                suggestedColor: color,
                 onCreate: { name, memberIDs in
                     isShowingGroupCreator = false
                     isPresented = false
-                    onCreateGroup(name, memberIDs)
+                    onCreateGroup(name, memberIDs, color)
                 },
                 onCancel: {
                     isShowingGroupCreator = false
@@ -293,6 +297,7 @@ struct PickyRecentPickleFolderPickerView: View {
             .accessibilityHint(L10n.t("dock.recentFolders.chooseFolder.hint"))
             if onCreateGroup != nil {
                 Button {
+                    newGroupColorDraw = Double.random(in: 0..<1)
                     isShowingGroupCreator = true
                 } label: {
                     Label(L10n.t("dock.recentFolders.newGroup"), systemImage: "square.stack.3d.up")

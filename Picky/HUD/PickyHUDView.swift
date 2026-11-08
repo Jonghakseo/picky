@@ -619,8 +619,8 @@ struct PickyHUDView: View {
                 onPinPickleFolder: viewModel.pinPickleFolder,
                 onUnpinPickleFolder: viewModel.unpinPickleFolder,
                 onReorderPinnedPickleFolders: viewModel.reorderPinnedPickleFolders,
-                onCreateDockGroup: { name, memberIDs in
-                    viewModel.createDockGroup(name: name, withMemberIDs: memberIDs)
+                onCreateDockGroup: { name, memberIDs, color in
+                    viewModel.createDockGroup(name: name, withMemberIDs: memberIDs, color: color)
                 },
                 onRenameDockGroup: { id, name in viewModel.renameDockGroup(id: id, to: name) },
                 onSetDockGroupColor: { id, color in viewModel.setDockGroupColor(id: id, color: color) },

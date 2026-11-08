@@ -158,7 +158,7 @@ struct PickyMeetingHUDRenderGalleryTests {
             recentPickleCwds: ["/Users/me/work/billing", "/Users/me/work/landing"],
             onCreatePickleInRecentFolder: { _ in }, onChooseFolder: {}, onRemoveRecentPickleFolder: { _ in },
             onPinPickleFolder: { _ in }, onUnpinPickleFolder: { _ in }, onReorderPinnedPickleFolders: { _ in },
-            availableSessionsForGroupCreation: [], suggestedGroupColor: .blue, onCreateGroup: { _, _ in },
+            availableSessionsForGroupCreation: [], onCreateGroup: { _, _, _ in },
             meetingEntry: entry)
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DS.Colors.surface1))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(DS.Colors.borderSubtle, lineWidth: 1))
@@ -199,7 +199,7 @@ struct PickyMeetingHUDRenderGalleryTests {
             onCompactSession: { _ in }, onArchiveSession: { _ in }, onStopSession: { _ in }, onCreatePickle: { _ in },
             pinnedPickleCwds: [], recentPickleCwds: [], onCreatePickleInRecentFolder: { _, _ in },
             onRemoveRecentPickleFolder: { _ in }, onPinPickleFolder: { _ in }, onUnpinPickleFolder: { _ in },
-            onReorderPinnedPickleFolders: { _ in }, onCreateDockGroup: { _, _ in "g" }, onRenameDockGroup: { _, _ in },
+            onReorderPinnedPickleFolders: { _ in }, onCreateDockGroup: { _, _, _ in "g" }, onRenameDockGroup: { _, _ in },
             onSetDockGroupColor: { _, _ in }, onSetDockGroupCollapsed: { _, _ in }, onRemoveDockGroup: { _, _ in },
             onMoveSessionInDock: { _, _ in }, onMoveDockGroup: { _, _ in }, onDockHoverChanged: { _ in },
             onAddSlotExpandedChanged: { _ in }, onDoneFlashConsumed: { _ in }, onDockHandleDragChanged: { _ in },

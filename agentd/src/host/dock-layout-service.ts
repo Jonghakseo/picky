@@ -7,6 +7,7 @@ import {
   appendNewSessionIfMissing,
   containerOfSession,
   createGroup,
+  pickNewGroupColor,
   groupWithId,
   moveGroupAnchored,
   moveSessionAnchored,
@@ -38,6 +39,8 @@ export interface DockLayoutServiceOptions {
   directory: SessionDirectory;
   topology: Pick<SessionTopology, "liveChildren" | "restartReconciled">;
   log?: (event: string, fields?: Record<string, LogField>) => void;
+  /** Picks a new group's colour (`pickNewGroupColor`); tests pass a fixed one. Defaults to `Math.random`. */
+  random?: () => number;
 }
 
 class DockLayoutCommandError extends Error {
@@ -250,7 +253,7 @@ export class DockLayoutService {
       case "create": {
         const name = validatedName(request.name);
         this.requireKnownForCli(ids);
-        await this.cliChange((layout) => createGroup(layout, { id: randomUUID(), name, memberSessionIds: ids }));
+        await this.cliChange((layout) => createGroup(layout, { id: randomUUID(), name, memberSessionIds: ids, colorRaw: this.newGroupColor(layout) }));
         break;
       }
       case "addMembers": {
@@ -339,7 +342,7 @@ export class DockLayoutService {
           const existing = groupNamed(layout, name);
           if (existing) return moveSessionAnchored(layout, sessionId, atGroupTop(existing));
           createdGroupId = randomUUID();
-          return createGroup(layout, { id: createdGroupId, name, memberSessionIds: [sessionId] });
+          return createGroup(layout, { id: createdGroupId, name, memberSessionIds: [sessionId], colorRaw: this.newGroupColor(layout) });
         });
         if (!allKnownSessionIds(snapshot.layout).has(sessionId)) return;
         this.expect(sessionId, createdGroupId);
@@ -408,12 +411,22 @@ export class DockLayoutService {
     });
   }
 
+  /** A new group starts in the colour its creator asked for, or else a random accent, never gray, preferring one no group uses yet. */
+  private newGroupColor(layout: DockLayout, requested?: number): number {
+    return requested ?? pickNewGroupColor(layout, this.options.random ?? Math.random);
+  }
+
   private change(layout: DockLayout, command: Exclude<DockLayoutCommand, { type: "seedDockLayout" }>): DockLayout {
     switch (command.type) {
       case "createDockGroup":
         if (groupWithId(layout, command.groupId)) throw new DockLayoutCommandError("dockGroupExists", `Dock group ${command.groupId} already exists.`);
         this.requireKnown(layout, command.memberSessionIds ?? []);
-        return createGroup(layout, { id: command.groupId, ...(command.name === undefined ? {} : { name: command.name }), memberSessionIds: command.memberSessionIds ?? [] });
+        return createGroup(layout, {
+          id: command.groupId,
+          ...(command.name === undefined ? {} : { name: command.name }),
+          memberSessionIds: command.memberSessionIds ?? [],
+          colorRaw: this.newGroupColor(layout, command.colorRaw),
+        });
       case "renameDockGroup":
         requireGroup(layout, command.groupId);
         return renameGroup(layout, command.groupId, command.name);

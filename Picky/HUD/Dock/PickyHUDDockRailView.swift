@@ -43,7 +43,7 @@ struct PickyHUDDockRailView: View {
     let onPinPickleFolder: (String) -> Void
     let onUnpinPickleFolder: (String) -> Void
     let onReorderPinnedPickleFolders: ([String]) -> Void
-    let onCreateDockGroup: (_ name: String, _ memberIDs: [String]) -> String
+    let onCreateDockGroup: (_ name: String, _ memberIDs: [String], _ color: PickyDockGroupColor) -> String
     let onRenameDockGroup: (_ id: String, _ name: String) -> Void
     let onSetDockGroupColor: (_ id: String, _ color: PickyDockGroupColor) -> Void
     let onSetDockGroupCollapsed: (_ id: String, _ collapsed: Bool) -> Void

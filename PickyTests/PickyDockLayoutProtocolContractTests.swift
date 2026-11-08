@@ -59,7 +59,7 @@ struct PickyDockLayoutProtocolContractTests {
                 legacyManualOrder: ["session-3", "session-2", "session-1"],
                 appendOrder: ["session-4", "session-5"]
             )),
-            "create-dock-group.command.json": ("dock-cmd-create-001", .createGroup(groupID: groupID, name: "Reviews", memberSessionIDs: ["session-1", "session-4"])),
+            "create-dock-group.command.json": ("dock-cmd-create-001", .createGroup(groupID: groupID, name: "Reviews", memberSessionIDs: ["session-1", "session-4"], colorRaw: 2)),
             "rename-dock-group.command.json": ("dock-cmd-rename-001", .renameGroup(groupID: groupID, name: "Reviews this week")),
             "set-dock-group-color.command.json": ("dock-cmd-color-001", .setGroupColor(groupID: groupID, colorRaw: 4)),
             "set-dock-group-collapsed-default.command.json": ("dock-cmd-collapsed-001", .setGroupCollapsedDefault(groupID: groupID, isCollapsed: true)),

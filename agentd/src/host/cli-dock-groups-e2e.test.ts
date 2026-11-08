@@ -60,7 +60,8 @@ describe("the CLI's group commands through the Host", () => {
     const made = await groupsReply(cli, { type: "manageDockGroups", groupAction: "create", name: "  Research  ", sessionIds: ["s-one"] }, 60_000);
     expect(made.type).toBe("dockGroupsSnapshot");
     const groupId = (made.groups as Array<{ id: string }>)[0]!.id;
-    expect(made.groups).toMatchObject([{ name: "Research", memberSessionIds: ["s-one"], color: 6, collapsed: false }]);
+    expect(made.groups).toMatchObject([{ name: "Research", memberSessionIds: ["s-one"], collapsed: false }]);
+    expect((made.groups as Array<{ color: number }>)[0]!.color).not.toBe(6);
     // No commandId on the snapshot: the CLI matches it by type alone. The ack follows.
     expect(made).not.toHaveProperty("commandId");
     await later(() => expect(cli.frames.filter((frame) => frame.type === "ack")).toHaveLength(1));

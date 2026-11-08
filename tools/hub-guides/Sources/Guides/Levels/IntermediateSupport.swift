@@ -141,7 +141,7 @@ enum IntermediateStage {
             onCompactSession: { _ in }, onArchiveSession: { _ in }, onStopSession: { _ in }, onCreatePickle: { _ in },
             pinnedPickleCwds: [], recentPickleCwds: [], onCreatePickleInRecentFolder: { _, _ in },
             onRemoveRecentPickleFolder: { _ in }, onPinPickleFolder: { _ in }, onUnpinPickleFolder: { _ in },
-            onReorderPinnedPickleFolders: { _ in }, onCreateDockGroup: { _, _ in "stage-group" },
+            onReorderPinnedPickleFolders: { _ in }, onCreateDockGroup: { _, _, _ in "stage-group" },
             onRenameDockGroup: { _, _ in }, onSetDockGroupColor: { _, _ in }, onSetDockGroupCollapsed: { _, _ in },
             onRemoveDockGroup: { _, _ in }, onMoveSessionInDock: { _, _ in }, onMoveDockGroup: { _, _ in },
             onDockHoverChanged: { _ in }, onAddSlotExpandedChanged: { _ in }, onDoneFlashConsumed: { _ in },

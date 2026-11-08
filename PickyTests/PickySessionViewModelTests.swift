@@ -4187,13 +4187,14 @@ struct PickySessionViewModelTests {
             }
         }
 
-        let groupID = h.viewModel.createDockGroup(name: "Active", withMemberIDs: ["a"])
+        let groupID = h.viewModel.createDockGroup(name: "Active", withMemberIDs: ["a"], color: .purple)
         try await wait { h.viewModel.dockLayout.group(withID: groupID) != nil }
 
         let command = try #require(h.host.commands(ofType: .createDockGroup).first)
         #expect(command.groupId == groupID)
         #expect(command.name == "Active")
         #expect(command.memberSessionIds == ["a"])
+        #expect(command.colorRaw == PickyDockGroupColor.purple.rawValue)
         #expect(h.viewModel.dockLayout.testShape == ["\(groupID)[a]", "b"])
     }
 

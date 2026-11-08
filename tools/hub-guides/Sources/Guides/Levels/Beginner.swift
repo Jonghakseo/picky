@@ -174,7 +174,7 @@ enum BeginnerGuides {
                     recentPickleCwds: ["/Users/you/shop", "/Users/you/blog"],
                     onCreatePickleInRecentFolder: { _ in }, onChooseFolder: {}, onRemoveRecentPickleFolder: { _ in },
                     onPinPickleFolder: { _ in }, onUnpinPickleFolder: { _ in }, onReorderPinnedPickleFolders: { _ in },
-                    availableSessionsForGroupCreation: B.dockSessions(), suggestedGroupColor: .blue, onCreateGroup: { _, _ in })
+                    availableSessionsForGroupCreation: B.dockSessions(), onCreateGroup: { _, _, _ in })
             }
         }
         try StageLayers.render("bg-org-creator") {

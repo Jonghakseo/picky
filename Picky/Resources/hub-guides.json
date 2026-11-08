@@ -401,8 +401,8 @@
       },
       {
         "caption" : {
-          "en" : "Press and hold a Pickle in the Dock to archive it. If it has unfinished work, choose Archive without stopping or Stop and archive. Archiving does not delete the Pickle. Click Undo while the notice is visible, or later open Archived Pickles from the Dock and click Restore to bring it back.",
-          "ko" : "도크에서 피클을 길게 눌러 보관해요. 끝나지 않은 작업이 있으면 ‘중지하지 않고 보관’할지, ‘중지한 뒤 보관’할지 선택해요. 보관은 삭제가 아니에요. 알림이 떠 있는 동안 ‘되돌리기’를 누르거나, 나중에 도크의 보관함을 열어 ‘복원’을 누르면 도크로 돌아와요."
+          "en" : "Right-click a Pickle in the Dock and choose Archive, or rest the pointer on it and click the archive button. If it has unfinished work, choose Archive without stopping or Stop and archive. Archiving does not delete the Pickle. Click Undo while the notice is visible, or later open Archived Pickles from the Dock and click Restore to bring it back.",
+          "ko" : "도크에서 피클을 오른쪽 클릭해 ‘보관’을 고르거나, 피클 위에 포인터를 잠시 두면 나타나는 보관 버튼을 눌러요. 끝나지 않은 작업이 있으면 ‘중지하지 않고 보관’할지, ‘중지한 뒤 보관’할지 선택해요. 보관은 삭제가 아니에요. 알림이 떠 있는 동안 ‘되돌리기’를 누르거나, 나중에 도크의 보관함을 열어 ‘복원’을 누르면 도크로 돌아와요."
         },
         "media" : {
           "en" : "guide-dock-organize-3-en.gif",
@@ -411,8 +411,8 @@
       }
     ],
     "summary" : {
-      "en" : "Group related Pickles, and press and hold one to archive it. Undo is one click away.",
-      "ko" : "피클을 그룹으로 묶고, 필요 없는 피클은 꾹 눌러 보관해요. 실수하면 바로 되돌릴 수 있어요."
+      "en" : "Group related Pickles, and archive the ones you no longer need. Undo is one click away.",
+      "ko" : "피클을 그룹으로 묶고, 필요 없는 피클은 보관해요. 실수하면 바로 되돌릴 수 있어요."
     },
     "title" : {
       "en" : "Organize your Dock",

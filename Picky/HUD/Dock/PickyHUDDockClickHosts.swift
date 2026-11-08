@@ -2,8 +2,8 @@
 //  PickyHUDDockClickHosts.swift
 //  Picky
 //
-//  AppKit event owners for the dock: Pickle rows (click, long-press archive,
-//  context menu, reorder handoff), the move handle, and resize handles.
+//  AppKit event owners for the dock: Pickle rows (click, context menu,
+//  reorder handoff), the move handle, and resize handles.
 //
 
 import AppKit
@@ -18,7 +18,7 @@ import SwiftUI
 ///
 /// Each hole is one button's frame, not a full-height strip: a row is taller
 /// than its 18pt action, and the band above and below the button still has to
-/// open, long-press, and right-click like the rest of the row.
+/// open, drag, and right-click like the rest of the row.
 ///
 /// Holes change hit testing only. The host keeps its full bounds and tracking
 /// area, so hover (which decides whether those buttons are shown at all) never
@@ -70,16 +70,15 @@ struct PickyHUDDockIconClickHost: NSViewRepresentable {
     var onToggleScreenContextTarget: () -> Void
     var onToggleStickyScreenContextTarget: () -> Void
     var onCompact: () -> Void
-    var onArchivePressing: (Bool) -> Void
     var onArchive: () -> Void
     var onStop: () -> Void
     /// Optional group-list actions appended to the shared Dock Pickle menu.
     var moveTargetGroups: [PickyDockGroup] = []
     var onMoveToGroup: (String) -> Void = { _ in }
     var onUngroup: (() -> Void)?
-    /// Fired once when the cursor leaves the archive hold's stationary
-    /// tolerance, signalling "this drag is now a reorder, not a long-press
-    /// archive". Argument is the mouse-down point in screen coordinates,
+    /// Fired once when the cursor moves past `PickyHUDDockReorderPolicy`'s
+    /// drag threshold, signalling "this press is now a reorder, not a click".
+    /// Argument is the mouse-down point in screen coordinates,
     /// which the rail uses as the anchor for its rail-level drag tracker. All
     /// subsequent drag/up handling happens there, not on this NSView, so the
     /// drag survives this view being recreated when the preview reparents the
@@ -96,7 +95,6 @@ struct PickyHUDDockIconClickHost: NSViewRepresentable {
         var onToggleScreenContextTarget: (() -> Void)?
         var onToggleStickyScreenContextTarget: (() -> Void)?
         var onCompact: (() -> Void)?
-        var onArchivePressing: ((Bool) -> Void)?
         var onArchive: (() -> Void)?
         var onStop: (() -> Void)?
         var moveTargetGroups: [PickyDockGroup] = []
@@ -110,7 +108,6 @@ struct PickyHUDDockIconClickHost: NSViewRepresentable {
             onToggleScreenContextTarget = nil
             onToggleStickyScreenContextTarget = nil
             onCompact = nil
-            onArchivePressing = nil
             onArchive = nil
             onStop = nil
             moveTargetGroups = []
@@ -178,7 +175,6 @@ struct PickyHUDDockIconClickHost: NSViewRepresentable {
         coordinator.onToggleScreenContextTarget = onToggleScreenContextTarget
         coordinator.onToggleStickyScreenContextTarget = onToggleStickyScreenContextTarget
         coordinator.onCompact = onCompact
-        coordinator.onArchivePressing = onArchivePressing
         coordinator.onArchive = onArchive
         coordinator.onStop = onStop
         coordinator.moveTargetGroups = moveTargetGroups
@@ -189,7 +185,7 @@ struct PickyHUDDockIconClickHost: NSViewRepresentable {
 
     static func dismantleNSView(_ nsView: NSView, coordinator: Coordinator) {
         if let view = nsView as? PickyHUDDockIconClickNSView {
-            view.cancelTransientInteraction(notifyingCallbacks: false)
+            view.cancelTransientInteraction()
             view.coordinator = nil
         }
         coordinator.clearCallbacks()
@@ -211,14 +207,12 @@ final class PickyHUDDockIconClickNSView: NSView {
     required init?(coder: NSCoder) {
         fatalError("init(coder:) is not supported")
     }
-    private var archiveWorkItem: DispatchWorkItem?
     /// Captured at mouseDown in **screen coordinates** (`NSEvent.mouseLocation`).
     /// Screen-space is essential because the moment a reorder lands, this
     /// NSView itself moves to a new slot — any local- or window-space anchor
     /// would become stale and produce wildly wrong deltas, which manifests as
     /// jitter and the icon falling behind the cursor.
     private var mouseDownScreenPoint: NSPoint?
-    private var didCompleteArchiveHold = false
     /// True once the drag crossed the reorder threshold and was handed off to
     /// the rail-level drag controller. From that point this view does nothing
     /// for the drag — an app-level event monitor owns it — so the drag is
@@ -228,7 +222,7 @@ final class PickyHUDDockIconClickNSView: NSView {
     override var isFlipped: Bool { false }
 
     deinit {
-        cancelTransientInteraction(notifyingCallbacks: false)
+        cancelTransientInteraction()
     }
 
     override func updateTrackingAreas() {
@@ -256,17 +250,7 @@ final class PickyHUDDockIconClickNSView: NSView {
             return
         }
         mouseDownScreenPoint = NSEvent.mouseLocation
-        didCompleteArchiveHold = false
         handedOffReorder = false
-        guard event.clickCount == 1 else { return }
-        coordinator?.onArchivePressing?(true)
-        let item = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            self.didCompleteArchiveHold = true
-            self.coordinator?.onArchive?()
-        }
-        archiveWorkItem = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + PickyHUDArchiveHoldPolicy.duration, execute: item)
     }
 
     override func rightMouseDown(with event: NSEvent) {
@@ -274,9 +258,7 @@ final class PickyHUDDockIconClickNSView: NSView {
     }
 
     private func showContextMenu(with event: NSEvent) {
-        cancelArchiveHoldFeedback()
         mouseDownScreenPoint = nil
-        didCompleteArchiveHold = false
         handedOffReorder = false
         hoverTracker.setHovered(true)
         guard let coordinator else { return }
@@ -371,50 +353,35 @@ final class PickyHUDDockIconClickNSView: NSView {
         let dx = current.x - anchor.x
         let dy = current.y - anchor.y
         let distance = (dx * dx + dy * dy).squareRoot()
-        // Same threshold as archive cancel — so the moment the user clearly
-        // commits to moving the cursor, archive intent gives way to reorder.
+        // Once the cursor clearly moves, the press is a reorder, not a click.
         // Hand the drag off to the rail-level controller and stop tracking it
         // here; the controller's app-level monitor takes over from the next
         // event onward (and swallows it so we don't double-handle).
-        if distance > PickyHUDArchiveHoldPolicy.maximumDistance {
-            cancelArchiveHoldFeedback()
+        if distance > PickyHUDDockReorderPolicy.dragThreshold {
             handedOffReorder = true
             coordinator?.onReorderHandoff?(anchor)
         }
     }
 
     override func mouseUp(with event: NSEvent) {
-        let completedArchive = didCompleteArchiveHold
         let wasHandedOff = handedOffReorder
-        cancelArchiveHoldFeedback()
         mouseDownScreenPoint = nil
-        didCompleteArchiveHold = false
         handedOffReorder = false
         // When the drag was handed off the rail controller owns its end; the
         // app-level monitor normally swallows this mouseUp before it reaches
         // us, but guard anyway so a click isn't synthesized.
         if wasHandedOff { return }
-        guard !completedArchive else { return }
         coordinator?.onOpen?()
     }
 
-    private func cancelArchiveHoldFeedback() {
-        archiveWorkItem?.cancel()
-        archiveWorkItem = nil
-        coordinator?.onArchivePressing?(false)
-    }
-
-    func cancelTransientInteraction(notifyingCallbacks shouldNotify: Bool = true) {
-        archiveWorkItem?.cancel()
-        archiveWorkItem = nil
+    /// Clears the AppKit-side press. Nothing is reported: a press has no
+    /// visible state of its own until it becomes a click or a reorder.
+    func cancelTransientInteraction() {
         mouseDownScreenPoint = nil
-        didCompleteArchiveHold = false
         // Note: a handed-off reorder is owned by the rail-level controller, so
         // tearing this view down does NOT cancel the drag. That is the whole
         // point — the drag must survive the icon being recreated.
         handedOffReorder = false
-        guard shouldNotify else { return }
-        coordinator?.onArchivePressing?(false)
     }
 
     override func viewDidMoveToWindow() {
@@ -423,7 +390,7 @@ final class PickyHUDDockIconClickNSView: NSView {
         // AppKit-side state here. The SwiftUI state is reset by the icon's
         // onDisappear path, avoiding synchronous @State writes from teardown.
         if window == nil {
-            cancelTransientInteraction(notifyingCallbacks: false)
+            cancelTransientInteraction()
             hoverTracker.resetWithoutNotifying()
         } else {
             hoverTracker.viewDidMoveToWindow()

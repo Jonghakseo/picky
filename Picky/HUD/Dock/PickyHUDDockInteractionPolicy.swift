@@ -16,16 +16,10 @@ enum PickyHUDDockHoverDisclosurePolicy {
     static let archiveRevealDelay: Duration = .seconds(1)
 }
 
-/// Timing and geometry constants for the dock's hold-to-archive interaction.
-enum PickyHUDArchiveHoldPolicy {
-    static let duration: TimeInterval = 1.2
-    static let feedbackStartDelay: TimeInterval = 0.2
-    static let feedbackStartDelayNanoseconds: UInt64 = 200_000_000
-    static let maximumDistance: CGFloat = 10
-
-    static var feedbackAnimationDuration: TimeInterval {
-        max(0, duration - feedbackStartDelay)
-    }
+/// How far a press on a dock row or group header must move before it stops
+/// being a click and becomes a reorder drag.
+enum PickyHUDDockReorderPolicy {
+    static let dragThreshold: CGFloat = 10
 }
 
 /// Shared enablement projection for the per-Pickle dock menu.

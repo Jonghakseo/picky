@@ -8,8 +8,7 @@
 import SwiftUI
 
 /// Visual + timing parameters for the header Pickle-badge long-press that
-/// promotes the armed Pickle to sticky mode. Mirrors
-/// `PickyHUDArchiveHoldPolicy` so both gestures feel consistent.
+/// promotes the armed Pickle to sticky mode.
 enum PickyConversationStickyArmHoldPolicy {
     static let duration: TimeInterval = 1.0
     static let feedbackStartDelay: TimeInterval = 0.15

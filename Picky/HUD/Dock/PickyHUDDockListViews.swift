@@ -194,7 +194,7 @@ struct PickyHUDDockRowGlyph: View {
 
 /// One Pickle in the list dock. A vertical dock renders it as a full-width
 /// row, a horizontal dock as a fixed-width chip. The AppKit click host owns
-/// open, long-press archive, the context menu, and the reorder handoff.
+/// open, the context menu, and the reorder handoff.
 struct PickyHUDDockSessionRow: View {
     let session: PickyHUDDockSession
     let orientation: PickyHUDDockOrientation
@@ -229,7 +229,6 @@ struct PickyHUDDockSessionRow: View {
     @State private var isHovered = false
     @State private var completionFlashIntensity: Double = 0
     @State private var completionFlashTask: Task<Void, Never>?
-    @StateObject private var archiveFeedback = PickyHUDArchiveHoldFeedback()
     @StateObject private var archiveReveal = PickyHUDArchiveHoverReveal()
     @Environment(\.pickyAppFontScale) private var fontScale
     @Environment(\.pickyDockCompactLayout) private var environmentCompactLayout
@@ -294,8 +293,7 @@ struct PickyHUDDockSessionRow: View {
     /// offers it while the labels are actually on screen. The fixed icon lane
     /// keeps showing the Pickle's status glyph at every width. A bounded
     /// horizontal cell has no label lane at all: the rail puts a visible
-    /// archive action in its shared preview, and holding the cell still
-    /// archives natively.
+    /// archive action in its shared preview instead.
     private var showsArchiveAction: Bool {
         isHovered && archiveReveal.isRevealed && !showsShortcut && !isDragging && !isHorizontalCompact
             && (compactLayout?.showsLabels ?? true)
@@ -325,7 +323,7 @@ struct PickyHUDDockSessionRow: View {
                     .padding(isHorizontalCompact ? PickyHUDDockHorizontalCompactLayout.fillInset : 0)
             )
             .opacity(session.status == .cancelled ? 0.6 : 1)
-            .scaleEffect(isDragging ? 1.03 : (archiveFeedback.isPressing ? 0.97 : 1))
+            .scaleEffect(isDragging ? 1.03 : 1)
             .shadow(color: .black.opacity(isDragging ? 0.28 : 0), radius: isDragging ? 8 : 0, y: isDragging ? 3 : 0)
             .contentShape(RoundedRectangle(cornerRadius: metrics.rowCornerRadius, style: .continuous))
             .overlay {
@@ -341,11 +339,7 @@ struct PickyHUDDockSessionRow: View {
                         onToggleScreenContextTarget: onToggleScreenContextTarget,
                         onToggleStickyScreenContextTarget: onToggleStickyScreenContextTarget,
                         onCompact: onCompact,
-                        onArchivePressing: { archiveFeedback.setPressing($0) },
-                        onArchive: {
-                            archiveFeedback.complete()
-                            onArchive()
-                        },
+                        onArchive: onArchive,
                         onStop: onStop,
                         moveTargetGroups: moveTargetGroups,
                         onMoveToGroup: onMoveToGroup,
@@ -383,7 +377,6 @@ struct PickyHUDDockSessionRow: View {
             .onDisappear {
                 completionFlashTask?.cancel()
                 completionFlashTask = nil
-                archiveFeedback.cancel()
                 archiveReveal.cancel()
                 // The native host is gone, so it can no longer report the
                 // exit. Without this the rail would keep this Pickle's name in
@@ -439,7 +432,6 @@ struct PickyHUDDockSessionRow: View {
                 standardContent
             }
         }
-        .opacity(archiveFeedback.isPressing ? 0.7 : 1)
     }
 
     private var standardContent: some View {
@@ -636,14 +628,6 @@ struct PickyHUDDockSessionRow: View {
                     : isHovered ? DS.Colors.surface2 : Color.clear
             )
             shape.fill(DS.Colors.success.opacity(0.24 * completionFlashIntensity))
-            if archiveFeedback.isPressing || archiveFeedback.progress > 0 {
-                GeometryReader { proxy in
-                    shape
-                        .fill(DS.Colors.warning.opacity(0.24))
-                        .frame(width: proxy.size.width * archiveFeedback.progress)
-                }
-                .clipShape(shape)
-            }
             if isScreenContextTarget {
                 shape.strokeBorder(DS.Colors.accentText.opacity(0.85), lineWidth: 1)
             }

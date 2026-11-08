@@ -18,7 +18,7 @@ Picky is a Mac app for asking about what is on your screen. Mark what you mean, 
 
 - [Follow up or steer a running Pickle](follow-up-steer.md): Give a running Pickle more direction. Return sends guidance for the current work; Option + Return queues a follow-up for after its reply.
 - [Answer a Pickle's question](answer-question.md): See which Pickle needs your input and answer in the same conversation.
-- [Organize your Dock](dock-organize.md): Group related Pickles, and press and hold one to archive it. Undo is one click away.
+- [Organize your Dock](dock-organize.md): Group related Pickles, and archive the ones you no longer need. Undo is one click away.
 - [Move fast with shortcuts](shortcuts.md): Hold Command to see numbers in the Dock. Open a Pickle by number, or jump to an unread one with a single shortcut.
 - [Get notified when it's done](notify-done.md): Keep working on something else. Turn on completion alerts per Pickle and macOS tells you when its work is done.
 - [Get an alarm at a set time](alarm.md): Ask Picky to tell you something at a set time. The alarm stays in the Dock until you answer it.

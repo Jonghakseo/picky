@@ -3,10 +3,10 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SettingsManager } from "@earendil-works/pi-coding-agent";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi, type Mock } from "vitest";
 import type { WebSocket } from "ws";
 import { CRON_PACKAGE_SOURCE } from "../application/cron-package-lifecycle.js";
-import { createDefaultPackageManager, PackageOperations, type PackageManager } from "./package-operations.js";
+import { createDefaultPackageManager, PackageOperations, type CronPackageLifecycleLike, type PackageManager } from "./package-operations.js";
 
 function packageManager(overrides: Partial<PackageManager> = {}): PackageManager {
   return {
@@ -23,14 +23,14 @@ function packageManager(overrides: Partial<PackageManager> = {}): PackageManager
 
 function subject(input: {
   packageManager?: PackageManager;
-  reconcile?: ReturnType<typeof vi.fn>;
+  reconcile?: Mock<CronPackageLifecycleLike["reconcile"]>;
   launchAgentConfigured?: boolean;
   enableCronExtension?: ReturnType<typeof vi.fn>;
   inspectConflicts?: () => Promise<never[] | Array<{ source: string; kind: "tool" | "skill"; name: string; owner: string }>>;
 } = {}) {
   const events: Array<Record<string, unknown>> = [];
   const manager = input.packageManager ?? packageManager();
-  const reconcile = input.reconcile ?? vi.fn(async () => ({ ok: true }));
+  const reconcile = input.reconcile ?? vi.fn<CronPackageLifecycleLike["reconcile"]>(async () => ({ ok: true }));
   const isLaunchAgentConfigured = vi.fn(async () => input.launchAgentConfigured ?? false);
   const enableCronExtension = input.enableCronExtension ?? vi.fn(async () => []);
   const operations = new PackageOperations({

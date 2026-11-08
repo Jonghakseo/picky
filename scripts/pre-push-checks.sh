@@ -225,7 +225,7 @@ fi
 
 if [ "$TEST_MODE" = --swift-tests ]; then
   require_command xcodebuild "Install Xcode."
-  require_command pnpm "Install pnpm 10.15.1 or run Corepack setup."
+  require_command pnpm "Install pnpm 10.34.5 or run Corepack setup."
   run_step "test environment isolation guard" python3 "$SCRIPT_ROOT/scripts/check-test-environment-isolation.py"
   build_remote_gateway_for_integration_test
   run_picky_tests
@@ -247,7 +247,7 @@ run_step "UI design token baseline provenance" python3 scripts/lint-ui-design-to
 run_step "localization catalog completeness" scripts/check-localizations.sh
 run_step "release helper tests" python3 -m unittest discover -s scripts/tests -p 'test_*.py'
 
-require_command pnpm "Install pnpm 10.15.1 or run Corepack setup."
+require_command pnpm "Install pnpm 10.34.5 or run Corepack setup."
 require_command swiftlint "Install it with: brew install swiftlint"
 require_command xcodebuild "Install Xcode command line tools / Xcode."
 

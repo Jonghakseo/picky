@@ -563,7 +563,8 @@ struct PickyConversationComposerView: View {
                 onCommandD: composerDictation.map { controller in
                     { controller.toggle(sessionID: session.id) }
                 },
-                pasteFallback: pasteFallback
+                pasteFallback: pasteFallback,
+                activatesAppOnInput: true
             )
             .frame(height: editorHeight)
             .onChange(of: draft) { _, newValue in

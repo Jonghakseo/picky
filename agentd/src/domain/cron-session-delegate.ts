@@ -1,4 +1,3 @@
-import path from "node:path";
 import { z } from "zod";
 
 /**
@@ -28,11 +27,16 @@ export interface CronSessionDelegateInfo {
   piSessionFile: string;
 }
 
+// POSIX checks without `node:path`: the remote web app bundles this schema through `protocol.ts`, and the daemons run only on macOS
+// and Linux.
+const isAbsolutePath = (value: string): boolean => value.startsWith("/");
+const isDelegateModulePath = (value: string): boolean => isAbsolutePath(value) && value.endsWith("/session-delegate.mjs");
+
 export const CronSessionDelegateInfoSchema = z.object({
-  modulePath: z.string().min(1).refine((value) => path.isAbsolute(value) && path.basename(value) === "session-delegate.mjs"),
-  agentDir: z.string().min(1).refine((value) => path.isAbsolute(value)),
+  modulePath: z.string().min(1).refine(isDelegateModulePath),
+  agentDir: z.string().min(1).refine(isAbsolutePath),
   piSessionId: z.string().min(1),
-  piSessionFile: z.string().min(1).refine((value) => path.isAbsolute(value)),
+  piSessionFile: z.string().min(1).refine(isAbsolutePath),
 });
 
 const ExtensionAnswerSchema = z.object({

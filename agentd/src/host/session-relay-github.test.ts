@@ -31,7 +31,7 @@ beforeEach(() => {
   world = { tool: { path: "/opt/homebrew/bin/gh", source: "homebrew", version: "2.99.0" } };
   service = new GithubConnectorService({
     store: new MemoryGithubWatchStore(),
-    locate: async () => world.tool,
+    locate: async () => ({ tool: world.tool }),
     readAuth: async () => ({ kind: "connected", login: "octocat", scopes: ["repo"] }),
     installer: { pinnedVersion: "2.103.3", install: () => new Promise(() => {}) },
     startLogin: () => ({ cancel: () => {}, done: new Promise(() => {}) }),

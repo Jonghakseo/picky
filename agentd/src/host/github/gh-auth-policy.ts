@@ -33,7 +33,7 @@ interface RawEntry {
   scopes?: unknown;
 }
 
-/** `gh auth status --json hosts --hostname github.com` (gh 2.86 and later). */
+/** `gh auth status --json hosts --hostname github.com` (gh 2.81 and later, `MIN_GH_VERSION`). */
 export function readAuthStatus(output: GhOutput): GhAuthReading {
   if (output.spawnError !== undefined || output.timedOut) {
     return { kind: "failed", code: "statusFailed", message: output.spawnError ?? "gh did not answer in time." };

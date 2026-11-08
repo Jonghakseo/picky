@@ -72,6 +72,8 @@ Hub > 통합의 서비스 카드 목록(`Picky/Hub/Plugins/PickyHubConnectorsSec
 
 사용자가 나중에 Homebrew로 `gh`를 설치하면 그쪽이 자연스럽게 우선한다. Host의 저장소 질의(`agentd/src/host/repository/process-runner.ts`)와 감시가 같은 탐색 결과를 쓴다.
 
+1, 2에서 찾은 `gh`가 `MIN_GH_VERSION`(2.81.0, `gh auth status --json`이 들어온 버전, `agentd/src/host/github/gh-pins.ts`)보다 오래됐으면 건너뛰고 다음 후보를 본다. 그런 `gh`는 로그인 상태를 읽지 못해 카드가 "gh를 업데이트하세요"에서 멈추기 때문이다. Picky 사본이 없으면 카드가 버튼을 기다리지 않고 바로 내려받는다. 실패하면 카드에 실패와 다시 시도 버튼이 보이고, 저절로는 한 시간 안에 다시 시도하지 않는다. 사용자의 `gh`는 건드리지 않는다. 버전은 `gh --version`으로 읽고 파일이 바뀔 때까지 기억한다. 버전을 읽지 못한 `gh`는 그대로 쓴다.
+
 ### 4.2 GitHub 준비하기 (내려받기)
 
 - GitHub 공식 릴리스(`cli/cli`)의 `gh_<version>_macOS_arm64.zip`(Intel이면 `amd64`)을 내려받는다. 크기는 압축 14MB, 풀면 실행 파일 37MB다(v2.103.3 기준).

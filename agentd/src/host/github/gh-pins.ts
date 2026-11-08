@@ -38,3 +38,10 @@ export function ghDownloadUrl(version: string, architecture: GhArchitecture): st
 export function ghZipRootDirectory(version: string, architecture: GhArchitecture): string {
   return `gh_${version}_macOS_${architecture}`;
 }
+
+/**
+ * The oldest `gh` the Host uses. `gh auth status --json` (`GH_AUTH_STATUS_ARGS`) came in 2.81.0
+ * (https://github.com/cli/cli/releases/tag/v2.81.0); an older one cannot report its login status. A `gh` the user installed that is
+ * older than this is passed over for Picky's copy (`gh-locator.ts`); the user's own install is never touched.
+ */
+export const MIN_GH_VERSION = "2.81.0";

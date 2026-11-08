@@ -222,6 +222,20 @@ enum PickyDeviceControlWindowPicker {
         case ambiguous([PickyCuaWindowInfo])
     }
 
+    /// Puts windows from separate `list_windows` calls on one stacking scale. Since Cua 0.39 (trycua/cua#2172) each call
+    /// numbers its own windows from 0, so the `z_index` of two processes cannot be compared. `frontToBack` is macOS's
+    /// window list, front first; a window it does not name goes below every window it does. An empty list changes nothing.
+    static func restacked(_ windows: [PickyCuaWindowInfo], frontToBack: [Int]) -> [PickyCuaWindowInfo] {
+        guard !frontToBack.isEmpty else { return windows }
+        var depth: [Int: Int] = [:]
+        for (position, id) in frontToBack.enumerated() where depth[id] == nil { depth[id] = position }
+        return windows.map { window in
+            var window = window
+            window.zIndex = depth[window.windowID].map { frontToBack.count - $0 } ?? 0
+            return window
+        }
+    }
+
     /// Whether a `window` filter names this window: its id, a fragment of its title, or its accessibility title.
     static func matches(_ filter: String?, windowID: Int, title: String) -> Bool {
         guard let filter = filter?.trimmingCharacters(in: .whitespacesAndNewlines), !filter.isEmpty else { return true }

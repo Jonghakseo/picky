@@ -48,6 +48,8 @@ struct PickyDeviceControlExecutorTests {
         /// The engine lists the app under another process only (one with no window), as it did for Chrome on 2026-10-31.
         var engineListsOnlyOtherProcess = false
         let otherPID = 6262
+        /// A window of the app's other process. Cua numbers each `list_windows` answer from 0 (0.39 on).
+        var otherProcessWindowID: Int?
 
         func count(_ tool: String) -> Int { calls.filter { $0.tool == tool }.count }
 
@@ -67,7 +69,8 @@ struct PickyDeviceControlExecutorTests {
                     "pid": .number(Double(engineListsOnlyOtherProcess ? otherPID : pid)), "running": .bool(true),
                 ])])])
             case "list_windows" where arguments["pid"]?.intValue == otherPID:
-                return ok(["windows": .array([])])
+                let listed = otherProcessWindowID.map { [windowRecord($0, title: "Other process window", zIndex: 0, pid: otherPID)] } ?? []
+                return ok(["windows": .array(listed)])
             case "list_windows":
                 // Cua's z_index grows toward the front: the second window is below the first.
                 var listed: [JSONValue] = [windowRecord(windowID, title: "Fixture window", zIndex: 2)]
@@ -109,9 +112,9 @@ struct PickyDeviceControlExecutorTests {
             }
         }
 
-        private func windowRecord(_ id: Int, title: String, zIndex: Int) -> JSONValue {
+        private func windowRecord(_ id: Int, title: String, zIndex: Int, pid: Int? = nil) -> JSONValue {
             .object([
-                "window_id": .number(Double(id)), "pid": .number(Double(pid)), "title": .string(title),
+                "window_id": .number(Double(id)), "pid": .number(Double(pid ?? self.pid)), "title": .string(title),
                 "is_on_screen": .bool(true), "layer": .number(0), "z_index": .number(Double(zIndex)),
                 "bounds": .object(["x": .number(40), "y": .number(80), "width": .number(360), "height": .number(200)]),
             ])
@@ -289,6 +292,8 @@ struct PickyDeviceControlExecutorTests {
         var pids: [String: [Int]] = [:]
         /// The name macOS shows for a running app, by bundle id.
         var names: [String: String] = [:]
+        /// macOS's window list, front first.
+        var frontToBack: [Int] = []
     }
 
     final class FakeConsentWatcher: PickyChromeConsentWatching {
@@ -339,6 +344,7 @@ struct PickyDeviceControlExecutorTests {
                 frontApplication: { front.app },
                 mainWindowTitle: { _ in nil },
                 runningPIDs: { [running] bundleID in running.pids[bundleID] ?? [] },
+                windowStackOrder: { [running] in running.frontToBack },
                 runningAppName: { [running] bundleID in running.names[bundleID] },
                 activateApplication: { front.activate($0) },
                 sleep: { clock.seconds += TimeInterval($0.components.seconds) + TimeInterval($0.components.attoseconds) / 1e18 }
@@ -1232,6 +1238,18 @@ struct PickyDeviceControlExecutorTests {
         let result = await h.makeExecutor().run(request([snapshotStep]))
         #expect(result.status == .completed, "\(result.steps)")
         #expect(result.steps[0].snapshot?.split(separator: "\n").first?.hasPrefix("window \(h.world.windowID)") == true)
+    }
+
+    /// Cua 0.39 numbers each `list_windows` answer from 0, so the app's other process reported its front window
+    /// with a lower `z_index` than a window behind it. macOS's own stacking decides between processes.
+    @Test func theFrontWindowAcrossTwoProcessesOfTheAppFollowsMacOSStacking() async throws {
+        let h = Harness()
+        h.world.otherProcessWindowID = 79
+        h.running.pids[FakeCuaWorld.bundleID] = [h.world.pid, h.world.otherPID]
+        h.running.frontToBack = [5, 79, 12, h.world.windowID]
+        let result = await h.makeExecutor().run(request([snapshotStep]))
+        #expect(result.status == .completed, "\(result.steps)")
+        #expect(result.steps[0].snapshot?.split(separator: "\n").first?.hasPrefix("window 79") == true)
     }
 
     @Test func scrollingAnAppWindowWithoutATargetScrollsByPages() async throws {

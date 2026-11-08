@@ -108,7 +108,7 @@ pnpm run dev                     # http://localhost:8787
 
 ## 테스트
 
-`test/`의 테스트는 `@cloudflare/vitest-pool-workers`가 띄운 workerd 안에서 실제 `fetch` 핸들러, Better Auth, 로컬 D1 마이그레이션을 그대로 실행합니다. 가짜는 Google HTTP 하나뿐이고(`test/support/fake-google.ts`), 토큰 엔드포인트에서 클라이언트 시크릿, 리디렉션 URI, 일회용 코드, PKCE 검증값을 Google처럼 확인합니다. 그 외 외부 요청이 나가면 테스트가 실패합니다. 참고: [Workers Vitest 통합](https://developers.cloudflare.com/workers/testing/vitest-integration/).
+`test/`의 테스트는 `@cloudflare/vitest-plugin`이 띄운 workerd 안에서 실제 `fetch` 핸들러, Better Auth, 로컬 D1 마이그레이션을 그대로 실행합니다. 가짜는 Google HTTP 하나뿐이고(`test/support/fake-google.ts`), 토큰 엔드포인트에서 클라이언트 시크릿, 리디렉션 URI, 일회용 코드, PKCE 검증값을 Google처럼 확인합니다. 그 외 외부 요청이 나가면 테스트가 실패합니다. 참고: [Workers Vitest 통합](https://developers.cloudflare.com/workers/testing/vitest-integration/).
 
 검증하는 공개 계약은 다음과 같습니다.
 
@@ -221,4 +221,4 @@ cf d1 query "$D1" --profile picky --sql 'DELETE FROM "user" WHERE id = ?' --para
 - `get-session`에는 인증 경로의 기본 한도(분당 120회)를 적용합니다. `/api/me`와 `/api/me/sessions*`는 Better Auth 경로가 아니라서 D1 rate limit 대상이 아닙니다. 모두 유효한 세션이 있어야 동작합니다.
 - 세션의 `updatedAt`은 Better Auth가 세션을 연장할 때(하루 간격)만 바뀝니다. 마지막 사용 시각으로 정확하지 않습니다.
 - `cf-connecting-ip`의 신뢰는 운영 Cloudflare 엣지에 한정됩니다. 로컬 Miniflare는 호출자가 넣은 이 헤더를 보존할 수 있으므로 로컬 서버를 외부에 노출하지 마세요.
-- `@cloudflare/vitest-pool-workers@0.23.0`은 `@cloudflare/vitest-plugin`으로 이름이 바뀌었고 더는 갱신되지 않습니다. 지정된 버전을 그대로 썼고, Vitest는 4.x에 고정했습니다. 번들된 workerd가 지원하는 최신 호환 날짜가 `2026-08-22`라서 `compatibility_date`를 그 값으로 두었습니다.
+- 테스트 풀은 `@cloudflare/vitest-plugin`(옛 이름 `@cloudflare/vitest-pool-workers`, 더는 갱신되지 않음)입니다. 이 플러그인이 고정하는 miniflare 5는 아직 beta 태그지만, 옛 패키지에 남은 undici·sharp·zod 보안 권고를 없애려고 2026-11에 옮겼습니다. Vitest는 4.x를 씁니다. `compatibility_date`는 처음 정할 때 workerd가 지원하던 최신 날짜인 `2026-08-22`입니다.

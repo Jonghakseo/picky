@@ -288,7 +288,8 @@ it.each([
   await vi.waitFor(() => expect(restarted.asyncControls.context("session-sdk").tracking).toBe("ready"));
   expect((await f.store.loadReadOnly("session-sdk"))?.asyncControl?.releasePrepared).toBeUndefined();
   await dispatch({ type: "followUp", sessionId: "session-sdk", text: "Fresh input after release" }, "followup-recovery");
-  await vi.waitFor(async () => expect((await f.store.loadReadOnly("session-sdk"))?.finalAnswer).toBe("Finite reply"));
+  // finalAnswer is saved before the status settles, so wait for the completed session rather than the answer alone.
+  await vi.waitFor(async () => expect(await f.store.loadReadOnly("session-sdk")).toMatchObject({ finalAnswer: "Finite reply", status: "completed" }));
   const final = await f.store.loadReadOnly("session-sdk");
   expect(final).toMatchObject({ archived: false, status: "completed", asyncWorkSummary: { tracking: "ready", canReleaseRuntime: true }, completionTickets: [{ state: "handled" }] });
   expect(final?.asyncTasks).toHaveLength(1);

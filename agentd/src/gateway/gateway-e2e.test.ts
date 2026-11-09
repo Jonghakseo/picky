@@ -241,7 +241,8 @@ describe("a phone from pairing to revocation", () => {
       // A phone compares this with its own page to know it runs an older bundle.
       expect(welcome.webBuildId).toBe(servedWebBuild);
 
-      client.send({ type: "hello", protocolVersion: REMOTE_PROTOCOL_VERSION, visible: true, locale: "ko-KR" });
+      // The hello the PWA sends: the full list first, then only the rooms that change.
+      client.send({ type: "hello", protocolVersion: REMOTE_PROTOCOL_VERSION, visible: true, locale: "ko-KR", roomUpdates: true });
       const rooms = await client.waitFor((message) => message.type === "rooms");
       expect((rooms.rooms as Array<{ id: string }>).map((room) => room.id)).toContain(seededSessionId);
       // The daemon marked the finished Pickle unread; reading it on the phone clears the mark on that daemon.
@@ -258,11 +259,13 @@ describe("a phone from pairing to revocation", () => {
       expect(snapshot.omittedFields).toContain("logs");
       expect((snapshot.projection as PickyAgentSession).logs).toEqual([]);
       expect((snapshot.projection as PickyAgentSession).messages?.length).toBeGreaterThan(0);
-      await client.waitFor(
-        (message) => message.type === "rooms"
+      const read = await client.waitFor(
+        (message) => (message.type === "rooms" || message.type === "rooms.update")
           && (message.rooms as Array<{ id: string; unread: boolean }>).some((room) => room.id === seededSessionId && !room.unread),
         10_000,
       );
+      // The rooms that changed, not the whole list again.
+      expect(read.type).toBe("rooms.update");
 
       // The composer's slash autocomplete reads the Pickle's own command list from its daemon.
       client.send({ type: "query", queryId: "q-slash", query: { type: "session.slashCommands", sessionId: seededSessionId } });

@@ -74,6 +74,8 @@ export class GatewayTransport implements Transport {
         protocolVersion: REMOTE_PROTOCOL_VERSION,
         locale: this.options.locale,
         visible: this.options.isVisible(),
+        // The store applies `rooms.update`, so the gateway can send only the rooms that changed.
+        roomUpdates: true,
       });
       this.handlers?.status("open");
       clearInterval(this.pingTimer);

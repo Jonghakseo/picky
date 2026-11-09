@@ -100,6 +100,49 @@ export function buildRoomList({ sessions, overlay, main }: RoomListInput): RoomL
   };
 }
 
+/** The room list as phones last received it, one JSON string per part, so the next rebuild can tell what changed. */
+export interface PublishedRoomList {
+  order: string;
+  groups: string;
+  folders: string;
+  rooms: ReadonlyMap<string, string>;
+}
+
+export type RoomListChange =
+  /** Nothing a phone shows changed. */
+  | { kind: "unchanged" }
+  /** Only these rooms' content changed, in list order; ids, order, groups and folders are as before. */
+  | { kind: "rooms"; rooms: RemoteRoom[] }
+  /** A room came or went, the order moved, or groups or folders changed: phones need the whole list. */
+  | { kind: "list" };
+
+/**
+ * What a rebuild changed for the phones. The gateway rebuilds the list after every projection frame of
+ * every Pickle, a log line included, and the whole list with the archive runs to hundreds of KB, so most
+ * rebuilds must send nothing and most of the rest only a room or two.
+ */
+export function diffRoomList(
+  previous: PublishedRoomList | undefined,
+  next: RoomListResult,
+): { change: RoomListChange; published: PublishedRoomList } {
+  const published: PublishedRoomList = {
+    order: JSON.stringify(next.rooms.map((room) => room.id)),
+    groups: JSON.stringify(next.groups),
+    folders: JSON.stringify(next.folders),
+    rooms: new Map(next.rooms.map((room) => [room.id, JSON.stringify(room)])),
+  };
+  if (
+    !previous
+    || previous.order !== published.order
+    || previous.groups !== published.groups
+    || previous.folders !== published.folders
+  ) {
+    return { change: { kind: "list" }, published };
+  }
+  const changed = next.rooms.filter((room) => previous.rooms.get(room.id) !== published.rooms.get(room.id));
+  return { change: changed.length > 0 ? { kind: "rooms", rooms: changed } : { kind: "unchanged" }, published };
+}
+
 /**
  * Active rooms keep the dock order they arrived in, so a reply never moves a
  * row. Ungrouped pinned rooms go first; a pinned group member stays in its

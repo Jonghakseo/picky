@@ -31,7 +31,7 @@ import { UploadStore } from "./uploads.js";
 import { WebBundleInfo } from "./web-bundle.js";
 import { CommandDeduplicator } from "./command-dedupe.js";
 import { mainAgentDisplayName } from "../domain/main-agent-name.js";
-import { buildRoomList, pickleArchivedState, type RoomListResult } from "./rooms.js";
+import { buildRoomList, diffRoomList, pickleArchivedState, type PublishedRoomList, type RoomListResult } from "./rooms.js";
 import { REMOTE_OMITTED_FIELDS, remoteSnapshotProjection, remoteTransactionMutations } from "./remote-projection.js";
 import { errorMessage, logGateway } from "./log.js";
 import { dataPath, pruneOlderThan } from "./storage.js";
@@ -63,6 +63,8 @@ export interface ClientHandle {
   visible: boolean;
   locale?: string;
   readonly openRooms: Set<string>;
+  /** Set when the phone's `hello` asked for `rooms.update` and was answered with a full `rooms`. */
+  roomUpdates?: boolean;
   send: (message: RemoteServerMessage) => void;
   close: (code: number, reason: string) => void;
 }
@@ -95,6 +97,8 @@ export class GatewayCore {
   private rebuildTimer?: NodeJS.Timeout;
   private maintenanceTimer?: NodeJS.Timeout;
   private roomsResult: RoomListResult = { rooms: [], groups: [], folders: { pinned: [], recent: [] } };
+  /** The list as connected phones have it: the last one published (a phone joining gets `roomsResult`, the same). */
+  private publishedRooms?: PublishedRoomList;
   private lastRoomStates = new Map<string, RoomPushState>();
   private readonly throttle = new PushThrottle();
   private readonly lastMainSendAt = new Map<string, number>();
@@ -265,9 +269,23 @@ export class GatewayCore {
         backgroundTasks: this.main.activeTaskCount,
       },
     });
-    this.broadcast({ type: "rooms", ...this.roomsResult });
+    this.publishRooms();
     void this.evaluatePush(this.roomsResult.rooms);
     this.markViewedRoomsRead();
+  }
+
+  /**
+   * Sends phones what the rebuild changed. A rebuild follows every projection frame of any Pickle,
+   * a log line included, and the full list (archive included) is hundreds of KB, so an unchanged list
+   * is not sent at all, and a phone that applies `rooms.update` gets only the rooms that changed.
+   */
+  private publishRooms(): void {
+    const { change, published } = diffRoomList(this.publishedRooms, this.roomsResult);
+    this.publishedRooms = published;
+    if (change.kind === "unchanged") return;
+    const full: RemoteServerMessage = { type: "rooms", ...this.roomsResult };
+    const update: RemoteServerMessage | undefined = change.kind === "rooms" ? { type: "rooms.update", rooms: change.rooms } : undefined;
+    for (const client of this.clients) client.send(update && client.roomUpdates ? update : full);
   }
 
   /**

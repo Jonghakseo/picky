@@ -318,6 +318,9 @@ export class AppStore {
         this.roomsLoaded.value = true;
         this.savedCopyAt.value = undefined;
         break;
+      case "rooms.update":
+        this.applyRoomsUpdate(message.rooms);
+        break;
       case "session.snapshot":
         this.applySnapshot(message);
         break;
@@ -367,6 +370,17 @@ export class AppStore {
       case "error":
         break;
     }
+  }
+
+  /**
+   * Replaces the rooms that changed and keeps every other room object as it was, so a row whose room
+   * did not change does not redraw. The gateway sends updates only after this socket's full `rooms`;
+   * a saved copy still on screen waits for that list instead.
+   */
+  private applyRoomsUpdate(changed: readonly RemoteRoom[]): void {
+    if (!this.roomsLoaded.value || this.savedCopyAt.value !== undefined || changed.length === 0) return;
+    const byId = new Map(changed.map((room) => [room.id, room]));
+    this.rooms.value = this.rooms.value.map((room) => byId.get(room.id) ?? room);
   }
 
   private applySnapshot(message: Extract<RemoteServerMessage, { type: "session.snapshot" }>): void {

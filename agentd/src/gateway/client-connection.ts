@@ -22,6 +22,7 @@ import { errorMessage, logGateway } from "./log.js";
 export class ClientConnection implements ClientHandle {
   visible = true;
   locale?: string;
+  roomUpdates = false;
   readonly openRooms = new Set<string>();
 
   constructor(
@@ -83,6 +84,9 @@ export class ClientConnection implements ClientHandle {
         if (message.locale) this.locale = message.locale;
         await this.core.devices.touch(this.deviceId, message.locale);
         this.send({ type: "mac", mac: this.core.macState() });
+        // Set together with the full list it builds on: an update sent before that list would patch
+        // whatever the phone held from an earlier connection or its saved copy.
+        this.roomUpdates = message.roomUpdates === true;
         this.send({ type: "rooms", ...this.core.rooms() });
         return;
       case "visibility":

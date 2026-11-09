@@ -11,7 +11,7 @@ import AppKit
 import SwiftUI
 
 enum PickyHUDDaemonHealthPanelPolicy {
-    static let contentWidth: CGFloat = 272
+    static let contentWidth = PickyHUDNoticeMetrics.cardContentWidth
     static let inset: CGFloat = 16
     static let screenMargin: CGFloat = 18
     static var panelWidth: CGFloat { contentWidth + inset * 2 }
@@ -42,91 +42,25 @@ struct PickyHUDDaemonHealthPanelView: View {
     private var isRestarting: Bool { presentation.kind == .restarting }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 9) {
-                icon
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(presentation.title)
-                        .pickyFont(size: 11.5, weight: .semibold, design: .rounded)
-                        .foregroundColor(DS.Colors.textPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(presentation.detail)
-                        .pickyFont(size: 10.5, weight: .medium, design: .rounded)
-                        .foregroundColor(DS.Colors.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if !isRestarting {
-                    Button(action: onDismiss) {
-                        Image(systemName: "xmark")
-                            .pickyFont(size: 9, weight: .semibold)
-                            .foregroundColor(DS.Colors.textTertiary)
-                            .padding(DS.Spacing.space1)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help(L10n.t("common.dismiss"))
-                    .accessibilityLabel(L10n.t("common.dismiss"))
-                }
-            }
-            if !isRestarting {
-                HStack(spacing: 6) {
-                    if let primary = presentation.primaryAction {
-                        pill(L10n.t(primary.titleKey), prominent: true) { onAction(primary) }
-                    }
-                    pill(L10n.t("daemonHealth.action.details"), prominent: false, action: onShowDetails)
-                }
-                .padding(.leading, 31) // design-token-exception: aligns pills with the text column (22pt icon + 9pt gap)
-            }
-        }
-        .padding(.horizontal, PickyHUDNoticeMetrics.horizontalInset)
-        .padding(.vertical, PickyHUDNoticeMetrics.statusVerticalInset)
-        .frame(width: PickyHUDDaemonHealthPanelPolicy.contentWidth, alignment: .leading)
-        .background(
-            PickyHUDMaterialFill(shape: RoundedRectangle(cornerRadius: PickyHUDNoticeMetrics.cornerRadius, style: .continuous), fallback: DS.Colors.surface1)
-                .overlay(RoundedRectangle(cornerRadius: PickyHUDNoticeMetrics.cornerRadius, style: .continuous).fill(DS.Colors.surface1.opacity(0.28)))
-                .overlay(RoundedRectangle(cornerRadius: PickyHUDNoticeMetrics.cornerRadius, style: .continuous)
-                    .strokeBorder((isRestarting ? DS.Colors.borderSubtle : DS.Colors.warningText).opacity(0.55), lineWidth: 0.8))
+        PickyHUDNoticeCard(
+            tone: isRestarting ? .neutral : .warning,
+            glyph: isRestarting ? .progress : .symbol("exclamationmark.triangle.fill"),
+            title: Text(verbatim: presentation.title),
+            detail: Text(verbatim: presentation.detail),
+            emphasized: !isRestarting,
+            buttons: buttons,
+            onDismiss: isRestarting ? nil : onDismiss
         )
-        .shadow(color: Color.black.opacity(PickyHUDNoticeMetrics.shadowOpacity), radius: PickyHUDNoticeMetrics.shadowRadius, y: PickyHUDNoticeMetrics.shadowYOffset)
-        .accessibilityElement(children: .contain)
     }
 
-    @ViewBuilder private var icon: some View {
-        if isRestarting {
-            ProgressView()
-                .controlSize(.small)
-                .frame(width: 22, height: 22)
-                .accessibilityHidden(true)
-        } else {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .pickyFont(size: 11, weight: .semibold)
-                .foregroundColor(DS.Colors.warningText)
-                .frame(width: 22, height: 22)
-                .background(Circle().fill(DS.Colors.warning.opacity(0.15)))
-                .accessibilityHidden(true)
+    /// Details first, the recovery action last as the one prominent button.
+    private var buttons: [PickyHUDNoticeButton] {
+        guard !isRestarting else { return [] }
+        var buttons = [PickyHUDNoticeButton(L10n.t("daemonHealth.action.details"), perform: onShowDetails)]
+        if let primary = presentation.primaryAction {
+            buttons.append(PickyHUDNoticeButton(L10n.t(primary.titleKey), prominent: true) { onAction(primary) })
         }
-    }
-
-    private func pill(_ title: String, prominent: Bool, action: @escaping () -> Void) -> some View {
-        // Padding and capsule live inside the label so the whole pill is the hit target.
-        Button(action: action) {
-            Text(title)
-                .pickyFont(size: 10.5, weight: .semibold, design: .rounded)
-                .foregroundColor(prominent ? DS.Colors.accentText : DS.Colors.textSecondary)
-                .padding(.horizontal, DS.Spacing.space2)
-                .padding(.vertical, DS.Spacing.space1)
-                .background(
-                    Capsule(style: .continuous)
-                        .fill(prominent ? DS.Colors.accentText.opacity(0.12) : DS.Colors.surface2.opacity(0.6))
-                        .overlay(Capsule(style: .continuous)
-                            .strokeBorder((prominent ? DS.Colors.accentText : DS.Colors.borderSubtle).opacity(0.3), lineWidth: 0.7))
-                )
-                .fixedSize()
-                .contentShape(Capsule(style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .hoverAffordance()
+        return buttons
     }
 }
 

@@ -12,7 +12,7 @@ import AppKit
 import SwiftUI
 
 enum PickyHUDAlarmPanelPolicy {
-    static let contentWidth: CGFloat = 248
+    static let contentWidth = PickyHUDNoticeMetrics.cardContentWidth
     static let inset: CGFloat = 16
     static let screenMargin: CGFloat = 18
     static var panelWidth: CGFloat { contentWidth + inset * 2 }
@@ -47,93 +47,40 @@ struct PickyHUDAlarmCardView: View {
     let onAction: (PickyHUDAlarmPanelAction) -> Void
 
     private var isRinging: Bool { alarm.state == .ringing }
-    private var shape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: PickyHUDNoticeMetrics.cornerRadius, style: .continuous)
-    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-            header
-            Text(verbatim: alarm.message)
-                .pickyFont(size: 13, weight: .semibold, design: .rounded)
-                .foregroundColor(DS.Colors.textPrimary)
-                .lineLimit(4)
-                .fixedSize(horizontal: false, vertical: true)
-                .help(alarm.message)
-            HStack(spacing: DS.Spacing.space1) {
-                if isRinging {
-                    button(L10n.t("alarm.card.snooze"), symbol: "clock.arrow.circlepath", prominent: false, action: .snooze)
-                        .help(L10n.t("alarm.card.snooze.help"))
-                }
-                button(L10n.t("alarm.card.dismiss"), symbol: nil, prominent: true, action: .dismiss)
-            }
-        }
-        .padding(.horizontal, PickyHUDNoticeMetrics.horizontalInset)
-        .padding(.vertical, PickyHUDNoticeMetrics.statusVerticalInset)
-        .frame(width: PickyHUDAlarmPanelPolicy.contentWidth, alignment: .leading)
-        .background(
-            PickyHUDMaterialFill(shape: shape, fallback: DS.Colors.surface1)
-                .overlay(shape.fill(DS.Colors.warning.opacity(isRinging ? 0.16 : 0.06)))
-                .overlay(shape.strokeBorder(DS.Colors.warningText.opacity(isRinging ? 0.6 : 0.4), lineWidth: isRinging ? 1 : 0.8))
+        PickyHUDNoticeCard(
+            tone: .warning,
+            glyph: .symbol(isRinging ? "alarm.waves.left.and.right.fill" : "alarm", pulsing: isRinging),
+            title: Text(verbatim: alarm.message),
+            titleLineLimit: 4,
+            detail: timeLine,
+            detailLineLimit: 1,
+            badge: othersCount > 0 ? Text(verbatim: "+\(othersCount)") : nil,
+            emphasized: true,
+            buttons: buttons
         )
-        .shadow(color: Color.black.opacity(PickyHUDNoticeMetrics.shadowOpacity), radius: PickyHUDNoticeMetrics.shadowRadius, y: PickyHUDNoticeMetrics.shadowYOffset)
-        .accessibilityElement(children: .contain)
+        .help(alarm.message)
         .accessibilityLabel(L10n.t("alarm.card.accessibility"))
     }
 
-    private var header: some View {
-        HStack(spacing: DS.Spacing.space1) {
-            Image(systemName: isRinging ? "alarm.waves.left.and.right.fill" : "alarm")
-                .pickyFont(size: 12, weight: .semibold)
-                .foregroundColor(DS.Colors.warningText)
-                .pickyRepeatingPulse(isActive: isRinging, dimmedOpacity: 0.4, halfPeriod: 0.7)
-                .accessibilityHidden(true)
-            Group {
-                if isRinging {
-                    timeText
-                } else {
-                    Text(verbatim: L10n.t("alarm.card.missed")) + Text(verbatim: " · ") + timeText
-                }
-            }
-            .pickyFont(size: 11.5, weight: .semibold, design: .rounded)
-            .foregroundColor(DS.Colors.warningText)
-            .monospacedDigit()
-            Spacer(minLength: 0)
-            if othersCount > 0 {
-                Text(verbatim: "+\(othersCount)")
-                    .pickyFont(size: 10, weight: .semibold, design: .rounded)
-                    .foregroundColor(DS.Colors.textSecondary)
-                    .padding(.horizontal, PickyHUDNoticeMetrics.countBadgeHorizontalInset)
-                    .padding(.vertical, PickyHUDNoticeMetrics.countBadgeVerticalInset)
-                    .background(Capsule(style: .continuous).fill(DS.Colors.surface3))
-            }
-        }
-    }
-
-    private var timeText: Text {
+    /// The ringing time, or "missed" before it when the alarm passed unseen.
+    private var timeLine: Text {
         let format: Date.FormatStyle = Calendar.current.isDateInToday(alarm.fireAt)
             ? .dateTime.hour().minute()
             : .dateTime.month().day().hour().minute()
-        return Text(alarm.fireAt, format: format)
+        let time = Text(alarm.fireAt, format: format).monospacedDigit()
+        guard !isRinging else { return time }
+        return Text(verbatim: L10n.t("alarm.card.missed")) + Text(verbatim: " · ") + time
     }
 
-    private func button(_ title: String, symbol: String?, prominent: Bool, action: PickyHUDAlarmPanelAction) -> some View {
-        Button { onAction(action) } label: {
-            HStack(spacing: 4) {
-                if let symbol { Image(systemName: symbol).pickyFont(size: 10.5, weight: .semibold) }
-                Text(verbatim: title)
-            }
-                .pickyFont(size: 11.5, weight: .semibold, design: .rounded)
-                .foregroundColor(prominent ? DS.Colors.textOnAccent : DS.Colors.textPrimary)
-                .frame(maxWidth: .infinity, minHeight: 24)
-                .background(
-                    RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous)
-                        .fill(prominent ? DS.Colors.accent : DS.Colors.surface3)
-                )
-                .contentShape(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous))
+    private var buttons: [PickyHUDNoticeButton] {
+        var buttons: [PickyHUDNoticeButton] = []
+        if isRinging {
+            buttons.append(PickyHUDNoticeButton(L10n.t("alarm.card.snooze"), help: L10n.t("alarm.card.snooze.help")) { onAction(.snooze) })
         }
-        .buttonStyle(.plain)
-        .hoverAffordance()
+        buttons.append(PickyHUDNoticeButton(L10n.t("alarm.card.dismiss"), prominent: true) { onAction(.dismiss) })
+        return buttons
     }
 }
 

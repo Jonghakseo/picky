@@ -20,49 +20,45 @@ struct PickyHUDChromeAutoAllowCardView: View {
     let presentation: PickyChromeAutoAllowPresentation
     let onAction: (PickyChromeAutoAllowAction) -> Void
 
-    private var shape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: PickyHUDNoticeMetrics.cornerRadius, style: .continuous)
-    }
-
     private var isCountdown: Bool {
         if case .countdown = presentation.phase { return true }
         return false
     }
 
-    private var tone: Color {
+    private var tone: PickyHUDNoticeTone {
         switch presentation.phase {
-        case .countdown: DS.Colors.accent
-        case .allowed, .allowedInstantly: DS.Colors.successText
-        case .cancelled: DS.Colors.textSecondary
-        case .failedPermission, .failedPress: DS.Colors.warningText
+        case .countdown: .info
+        case .allowed, .allowedInstantly: .success
+        case .cancelled: .neutral
+        case .failedPermission, .failedPress: .warning
+        }
+    }
+
+    private var isFailure: Bool {
+        switch presentation.phase {
+        case .failedPermission, .failedPress: true
+        default: false
         }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DS.Spacing.space2) {
-            header
-            if let message {
-                Text(verbatim: message)
-                    .pickyFont(size: 12, weight: .regular)
-                    .foregroundColor(DS.Colors.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        PickyHUDNoticeCard(
+            tone: tone,
+            glyph: .symbol(symbol),
+            title: Text(verbatim: title),
+            titleLineLimit: 2,
+            detail: message.map { Text(verbatim: $0) },
+            badge: countdownBadge,
+            emphasized: isFailure,
+            buttons: buttons
+        ) {
             if case .countdown(let remaining, let total) = presentation.phase {
-                progress(remaining: remaining, total: total)
+                VStack(alignment: .leading, spacing: DS.Spacing.space2) {
+                    progress(remaining: remaining, total: total)
+                    alwaysButton
+                }
             }
-            buttons
-            if isCountdown { alwaysButton }
         }
-        .padding(.horizontal, PickyHUDNoticeMetrics.horizontalInset)
-        .padding(.vertical, PickyHUDNoticeMetrics.statusVerticalInset)
-        .frame(width: PickyHUDChromeAutoAllowPanelPolicy.contentWidth, alignment: .leading)
-        .background(
-            PickyHUDMaterialFill(shape: shape, fallback: DS.Colors.surface1)
-                .overlay(shape.fill(tone.opacity(isCountdown ? 0.10 : 0.05)))
-                .overlay(shape.strokeBorder(tone.opacity(0.45), lineWidth: 0.8))
-        )
-        .shadow(color: Color.black.opacity(PickyHUDNoticeMetrics.shadowOpacity), radius: PickyHUDNoticeMetrics.shadowRadius, y: PickyHUDNoticeMetrics.shadowYOffset)
-        .accessibilityElement(children: .contain)
         .accessibilityLabel(L10n.t("chromeAutoAllow.card.accessibility"))
     }
 
@@ -101,29 +97,9 @@ struct PickyHUDChromeAutoAllowCardView: View {
         }
     }
 
-    private var header: some View {
-        HStack(spacing: DS.Spacing.space1) {
-            Image(systemName: symbol)
-                .pickyFont(size: 11.5, weight: .semibold)
-                .foregroundColor(tone)
-                .accessibilityHidden(true)
-            Text(verbatim: title)
-                .pickyFont(size: 12, weight: .semibold, design: .rounded)
-                .foregroundColor(presentation.phase == .cancelled ? DS.Colors.textPrimary : tone)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            if case .countdown(let remaining, _) = presentation.phase {
-                Text(verbatim: L10n.t("chromeAutoAllow.card.countdown.badge", remaining))
-                    .pickyFont(size: 12, weight: .bold, design: .rounded)
-                    .monospacedDigit()
-                    .foregroundColor(DS.Colors.accent)
-                    .padding(.horizontal, 6) // design-token-exception: compact countdown capsule sized to the 12pt header line
-                    .padding(.vertical, 1) // design-token-exception: keeps the countdown capsule inside the header line height
-                    .background(Capsule(style: .continuous).fill(DS.Colors.accent.opacity(0.14)))
-                    .accessibilityHidden(true)
-            }
-        }
+    private var countdownBadge: Text? {
+        guard case .countdown(let remaining, _) = presentation.phase else { return nil }
+        return Text(verbatim: L10n.t("chromeAutoAllow.card.countdown.badge", remaining))
     }
 
     private func progress(remaining: Int, total: Int) -> some View {
@@ -138,38 +114,33 @@ struct PickyHUDChromeAutoAllowCardView: View {
         .accessibilityHidden(true)
     }
 
-    @ViewBuilder private var buttons: some View {
+    /// Cancel or secondary actions first; the one prominent action last.
+    private var buttons: [PickyHUDNoticeButton] {
+        func button(_ key: String, prominent: Bool = false, _ action: PickyChromeAutoAllowAction) -> PickyHUDNoticeButton {
+            PickyHUDNoticeButton(L10n.t(key), prominent: prominent) { onAction(action) }
+        }
         switch presentation.phase {
         case .countdown:
-            HStack(spacing: DS.Spacing.space1) {
-                button(L10n.t("chromeAutoAllow.card.cancel"), prominent: false, action: .cancel)
-                button(L10n.t("chromeAutoAllow.card.allowNow"), prominent: true, action: .allowNow)
-            }
+            return [button("chromeAutoAllow.card.cancel", .cancel), button("chromeAutoAllow.card.allowNow", prominent: true, .allowNow)]
         case .allowedInstantly:
-            HStack(spacing: DS.Spacing.space1) {
-                button(L10n.t("chromeAutoAllow.card.openSettings"), prominent: false, action: .openSettings)
-                button(L10n.t("chromeAutoAllow.card.close"), prominent: false, action: .dismiss)
-            }
+            return [button("chromeAutoAllow.card.openSettings", .openSettings), button("chromeAutoAllow.card.close", .dismiss)]
         case .failedPermission:
-            HStack(spacing: DS.Spacing.space1) {
-                button(L10n.t("chromeAutoAllow.card.openPermission"), prominent: false, action: .openPermission)
-                button(L10n.t("chromeAutoAllow.card.close"), prominent: false, action: .dismiss)
-            }
+            return [button("chromeAutoAllow.card.openPermission", .openPermission), button("chromeAutoAllow.card.close", .dismiss)]
         case .failedPress:
-            button(L10n.t("chromeAutoAllow.card.close"), prominent: false, action: .dismiss)
+            return [button("chromeAutoAllow.card.close", .dismiss)]
         case .allowed, .cancelled:
-            EmptyView()
+            return []
         }
     }
 
     private var alwaysButton: some View {
         Button { onAction(.allowAlways) } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: DS.Spacing.space1) {
                 Image(systemName: "square")
-                    .pickyFont(size: 12, weight: .regular)
+                    .pickyFont(size: 11, weight: .regular)
                     .foregroundColor(DS.Colors.textTertiary)
                 Text(verbatim: L10n.t("chromeAutoAllow.card.always"))
-                    .pickyFont(size: 11, weight: .regular)
+                    .pickyFont(size: 10.5, weight: .regular)
                     .foregroundColor(DS.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -178,22 +149,6 @@ struct PickyHUDChromeAutoAllowCardView: View {
         .buttonStyle(.plain)
         .hoverAffordance()
         .help(L10n.t("chromeAutoAllow.card.always.help"))
-    }
-
-    private func button(_ title: String, prominent: Bool, action: PickyChromeAutoAllowAction) -> some View {
-        Button { onAction(action) } label: {
-            Text(verbatim: title)
-                .pickyFont(size: 11.5, weight: .semibold, design: .rounded)
-                .foregroundColor(prominent ? DS.Colors.textOnAccent : DS.Colors.textPrimary)
-                .frame(maxWidth: .infinity, minHeight: 24)
-                .background(
-                    RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous)
-                        .fill(prominent ? DS.Colors.accent : DS.Colors.surface3)
-                )
-                .contentShape(RoundedRectangle(cornerRadius: DS.CornerRadius.control, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .hoverAffordance()
     }
 }
 

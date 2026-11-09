@@ -876,6 +876,8 @@ After a response is stopped, a Pickle with only unprocessed background results w
 
 When background tasks are running, Stop lets you end only the current response or stop everything. Stopping only the response leaves those tasks running. During automatic retries, the presence line stays visible and shows the attempt and the provider's error.
 
+If the Mac goes offline in the middle of a model request (the lid closed or Wi-Fi dropped), the request waits for the connection instead of failing: the presence line reads **Waiting for internet**, and the work continues on its own once the Mac is back online. Stop ends the wait. A model running on this Mac or your local network still fails at once.
+
 ### 8.12 Extension message bubbles
 
 Other Pi extension messages, such as `web-search-content-ready` or `prompt-suggest-lite-status`, can appear in the conversation with their `customType` label. Long messages start collapsed with a preview of each blank-line separated block, up to ten lines. Click the header to expand the full output, or right-click to copy it or open it in the report viewer.
@@ -1024,7 +1026,7 @@ Where it opens:
 
 - A report opens in a side panel attached beside the visible Pickle card, on the side away from the dock. Opening the same message again closes the panel; opening another message swaps its content.
 - `Esc` or `Cmd + W` closes the side panel (Esc closes the panel before it stops or closes the card). **Open in Window** moves the report into a window.
-- When there is no room beside the card, or no card is visible, the report opens as a window instead.
+- When there is no room beside the card, or no card is visible, the report opens as a window instead. If the card had no room beside it, the window says so for a few seconds; make the card narrower to get the side panel.
 - Report windows are grouped per Pickle: each Pickle gets one window with a tab per message. The title bar shows the Pickle's dock group color, its name and group, and an **Open Pickle** button. A Pickle's window reopens at its last position from the current run; new windows cascade off open ones.
 
 Report viewer features:
@@ -1590,12 +1592,16 @@ Pair inside the Home Screen app, not in Safari: iOS keeps the Home Screen app's 
 - **Dictation**: the mic records on the phone; the Mac transcribes it with the speech recognition service and language set in Picky, adds the text to the composer, and does not send it. Recordings stop after 5 minutes and are deleted after transcription. If the Mac's speech recognition is not allowed, use **Dictation permission** → **Ask for permission** on the Mac first; a phone request never opens a permission prompt on the Mac.
 - **Files**: links to files in a conversation, tool images, and artifacts open a read-only preview (text up to its first 1 MB, Markdown, images, PDF; HTML and SVG open with scripts disabled). Only files the conversation refers to can be opened. Picky's main room also shows images read by the main agent; these image rows last until the remote gateway restarts.
 - **Work panel**: the header opens Artifacts and Changes. Changes has the two views of the Mac review window, each with its line counts: **Uncommitted** (the working tree against the last commit, new files included) and **Branch total** (everything since the branch left the default branch). The terminal stays on the Mac.
+- **While the Mac is away**: when the Mac sleeps or the connection drops, the app still opens to the room list, Picky's room, and the Pickle rooms you opened on this phone, from a copy the phone saved (the newest 40 rooms, 200 messages each). The connection banner shows **Last received** with the time of that copy, and sending waits until the connection is back. Unpairing, revoking, or **Disconnect this device** removes the copy.
+- **Updates**: after you update Picky, the Home Screen app switches to the new version on its own while it is open and nothing is in progress (typing, a sheet or menu, photos not yet sent, a recording, or a command waiting for its answer). Drafts are kept.
 - Messages you send to Picky from the phone do not show a cursor bubble or speak on the Mac.
 - Mac-only features: Push-to-Talk, screen context, the embedded terminal, Pi terminal sync, and dock drag.
 
 ### 15.4 Notifications
 
 In the Home Screen app, open Settings and turn on **Pickle notifications** (iOS 16.4 or later, https entrance only). The phone is notified when a Pickle waits for your answer, finishes, or stops with an error, and when Picky replies to a message you sent from that phone. Nothing is sent for the room you have open. The app icon badge counts the rooms waiting for you. **Send a test notification** checks the setup.
+
+**Also while using the Mac** is off by default. Then a Pickle notification skips this phone when the Mac's keyboard or mouse was used in the last 2 minutes, because the dock already shows it. Notifications still come while the Mac's screen is locked, replies to requests sent from this phone still come, and when Picky cannot tell whether the Mac is in use, it sends. A skipped notification is not sent later. Each phone keeps its own setting.
 
 ### 15.5 Devices and revoking
 

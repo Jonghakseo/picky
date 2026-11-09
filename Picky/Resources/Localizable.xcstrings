@@ -58174,13 +58174,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Results and follow-ups arrive here at a set time, or when a scheduled job or script finds its condition met."
+            "value" : "Follow-ups you asked for and updates from scheduled jobs arrive here. You can also ask to keep results here."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "정한 때가 되거나, 예약 작업이나 스크립트가 조건을 확인하면 결과와 할 일이 여기로 들어와요."
+            "value" : "나중에 받기로 한 일과 예약 작업이 알려 온 소식이 여기로 들어와요. 결과를 수신함에 넣어 달라고 해도 돼요."
           }
         }
       },
@@ -58292,13 +58292,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ask %@ or a Pickle to tell you something later, or to set up a scheduled job that checks something for you. The results arrive here."
+            "value" : "Ask %@ or a Pickle to tell you something later, or to set up a scheduled job that checks something for you."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 또는 피클에게 나중에 알려 달라고 하거나, 무언가를 확인해 줄 예약 작업을 부탁해 보세요. 결과가 여기로 들어와요."
+            "value" : "%@ 또는 피클에게 나중에 알려 달라고 하거나, 무언가를 확인해 줄 예약 작업을 부탁해 보세요."
           }
         }
       },

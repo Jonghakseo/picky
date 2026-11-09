@@ -473,8 +473,20 @@ final class PickySessionListViewModel: ObservableObject {
 
     /// Waits for the daemon's answer to a creation command: the Host answers once the new Pickle's daemon has started and
     /// handled it, and fails it after its own start bound, so the window is longer than for any other command.
+    ///
+    /// The answer can be lost while the Pickle was made: the connection to the Host dropped after the command went out, and
+    /// the answer went to the closed connection (2026-11-09). The command names the Pickle, so when no answer came but the
+    /// Pickle reached the session list, it was created. A rejection the daemon sent stays a failure.
     private func sendCreation(_ command: PickyCommandEnvelope) async throws {
-        if let rejection = try await client.sendAwaitingError(command, timeout: Self.creationAcknowledgementTimeout, requireAcknowledgement: true) {
+        let rejection: PickyErrorEvent?
+        do {
+            rejection = try await client.sendAwaitingError(command, timeout: Self.creationAcknowledgementTimeout, requireAcknowledgement: true)
+        } catch {
+            guard let sessionID = command.sessionId, sessions.contains(where: { $0.id == sessionID }) else { throw error }
+            pickySessionLog("creation answer lost but the Pickle is listed session=\(sessionID) type=\(command.type.rawValue) error=\(error.localizedDescription)")
+            return
+        }
+        if let rejection {
             throw PickyCommandRejection(event: rejection)
         }
     }

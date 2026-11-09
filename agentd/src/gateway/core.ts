@@ -17,6 +17,7 @@ import { queryRepository, RepositoryClientError } from "./repository-client.js";
 import { PushService } from "./push/push-service.js";
 import { PushThrottle, badgeCount, diffRoomPushEvents, isWithinMainReplyWindow, roomPushState, shouldNotifyDevice, type RoomPushState } from "./push/triggers.js";
 import { UploadStore } from "./uploads.js";
+import { WebBundleInfo } from "./web-bundle.js";
 import { CommandDeduplicator } from "./command-dedupe.js";
 import { mainAgentDisplayName } from "../domain/main-agent-name.js";
 import { buildRoomList, pickleArchivedState, type RoomListResult } from "./rooms.js";
@@ -70,6 +71,8 @@ export class GatewayCore {
   readonly hub: HubLink;
   readonly daemons: DaemonPool;
   readonly main: MainConversation;
+  /** The PWA build this gateway serves, sent in `welcome`. */
+  readonly webBundle: WebBundleInfo;
   readonly clients = new Set<ClientHandle>();
   /** Per-device command history so a retry after a dropped socket is not a resend. */
   readonly dedupe = new CommandDeduplicator<unknown>();
@@ -91,6 +94,7 @@ export class GatewayCore {
     this.devices = new DeviceStore(this.config.dataDir);
     this.audit = new AuditLog(this.config.dataDir);
     this.uploads = new UploadStore(this.config.dataDir);
+    this.webBundle = new WebBundleInfo(this.config.webRoot);
     this.push = new PushService({
       dataDir: this.config.dataDir,
       devices: this.devices,

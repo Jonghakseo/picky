@@ -79,6 +79,12 @@ export interface RoomActions {
   saveDraft(text: string): void;
   /** Haptic-like feedback hook (no-op where unsupported). */
   feedback?(kind: "success" | "warning" | "error"): void;
+  /**
+   * Keeps the shell from reloading into a new PWA build while the room holds
+   * something a reload would drop (image chips, a recording, a send in flight,
+   * a queued-message edit). Returns the release.
+   */
+  holdReload?(): () => void;
 }
 
 export interface RoomViewProps {

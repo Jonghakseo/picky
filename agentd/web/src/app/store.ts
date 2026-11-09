@@ -65,6 +65,8 @@ export class AppStore {
   readonly folders = signal<RemoteFolders>({ pinned: [], recent: [] });
   readonly main = signal<RemoteMainState>(emptyMain);
   readonly vapidPublicKey = signal<string | undefined>(undefined);
+  /** The PWA build the gateway serves (`welcome.webBuildId`); differs from the running one after a Picky update. */
+  readonly webBuildId = signal<string | undefined>(undefined);
   readonly insecure = signal(false);
   /** True once a `rooms` message has arrived, so the list can tell empty from not-yet-loaded. */
   readonly roomsLoaded = signal(false);
@@ -82,6 +84,7 @@ export class AppStore {
   private readonly queries = new Map<string, (result: { ok: true; data: unknown } | { ok: false; error: RemoteError }) => void>();
   private readonly commands: CommandRegistry;
   private queryCounter = 0;
+  private reloadHolds = 0;
 
   constructor(readonly transport: Transport) {
     this.commands = new CommandRegistry((id, command) => {
@@ -151,6 +154,24 @@ export class AppStore {
     });
   }
 
+  /* ---- reloads for a new version (app-update.ts) --------------------- */
+
+  /** The room holds something a reload would drop (an upload, a recording, an edit). Returns the release. */
+  holdReload(): () => void {
+    this.reloadHolds += 1;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.reloadHolds -= 1;
+    };
+  }
+
+  /** A reload now would lose work: a hold from the room, or a command whose result has not arrived. */
+  get reloadWouldLoseWork(): boolean {
+    return this.reloadHolds > 0 || this.commands.pendingCount > 0;
+  }
+
   toggleGroupCollapsed(groupId: string): void {
     const next = new Set(this.collapsedGroups.value);
     if (!next.delete(groupId)) next.add(groupId);
@@ -195,6 +216,7 @@ export class AppStore {
         this.device.value = message.device;
         this.mac.value = message.mac;
         this.vapidPublicKey.value = message.vapidPublicKey;
+        this.webBuildId.value = message.webBuildId;
         break;
       case "mac":
         this.mac.value = message.mac;

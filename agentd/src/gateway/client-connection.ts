@@ -38,6 +38,7 @@ export class ClientConnection implements ClientHandle {
     socket.on("error", (error) => logGateway("client socket error", { deviceId, error: errorMessage(error) }));
 
     core.addClient(this);
+    const webBuildId = core.webBundle.buildId();
     this.send({
       type: "welcome",
       protocolVersion: REMOTE_PROTOCOL_VERSION,
@@ -45,6 +46,7 @@ export class ClientConnection implements ClientHandle {
       mac: core.macState(),
       serverTime: new Date().toISOString(),
       ...(core.push.publicKey ? { vapidPublicKey: core.push.publicKey } : {}),
+      ...(webBuildId ? { webBuildId } : {}),
     });
     core.publishDevices();
   }

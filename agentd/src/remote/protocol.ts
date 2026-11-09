@@ -227,6 +227,12 @@ export type RemoteServerMessage =
       serverTime: string;
       /** Base64url VAPID public key, present once push keys exist. */
       vapidPublicKey?: string;
+      /**
+       * Build id of the PWA bundle the gateway serves now (`<meta name="picky-build">` in its
+       * `index.html`). A phone running another build reloads when nothing would be lost
+       * (`agentd/web/src/app/app-update.ts`). Absent when the gateway has no bundle.
+       */
+      webBuildId?: string;
     }
   | { type: "mac"; mac: RemoteMacState }
   | { type: "rooms"; rooms: RemoteRoom[]; groups: RemoteDockGroup[]; folders: RemoteFolders }

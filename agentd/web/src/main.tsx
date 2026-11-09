@@ -3,6 +3,7 @@
  * device is, and renders the shell.
  */
 import { render } from "preact";
+import { effect } from "@preact/signals";
 import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/room-list.css";
@@ -10,6 +11,7 @@ import "./styles/screens.css";
 import "./styles/wide.css";
 import "./styles/a11y.css";
 import "./styles/splash.css";
+import { AppUpdater, RELOAD_RETRY_MS, documentBuildId, isTextEntry } from "./app/app-update";
 import { GatewayTransport } from "./app/gateway-transport";
 import { resolveLocale, setLocale } from "./app/i18n";
 import { currentPlatform } from "./app/platform";
@@ -18,9 +20,13 @@ import { AppStore } from "./app/store";
 import type { Transport } from "./app/transport";
 import { App } from "./screens/App";
 
-declare const __BUILD_ID__: string;
 /** `false` in production builds (web/build.mjs), which drops the demo fixtures from the bundle. */
 declare const __PICKY_DEMO__: boolean;
+
+/** This page's build, from its own `index.html` (web/build.mjs writes the meta). */
+const runningBuild = documentBuildId(document.querySelector<HTMLMetaElement>('meta[name="picky-build"]')?.content);
+/** The build this tab already reloaded for, so a stale shell cannot make it reload in a loop. */
+const RELOADED_FOR_KEY = "picky.reloadedForBuild";
 
 const params = new URLSearchParams(location.search);
 const demo = __PICKY_DEMO__ && params.get("demo") === "1";
@@ -61,11 +67,13 @@ async function boot(): Promise<void> {
   const store = new AppStore(transport);
   mount(store);
   dismissSplashWhen(() => store.pairing.value !== "unknown");
+  const updater = startAppUpdater(store);
 
   document.addEventListener("visibilitychange", () => {
     const visible = document.visibilityState === "visible";
     transport.send({ type: "visibility", visible });
     if (visible) transport.reconnectNow();
+    updater?.check();
   });
 
   try {
@@ -87,10 +95,58 @@ async function boot(): Promise<void> {
   });
 }
 
+/**
+ * Reloads into the bundle the gateway serves once it differs from this page's
+ * and nothing would be lost (app/app-update.ts). The gateway names its bundle
+ * in every `welcome`, so a phone that reconnects after a Picky update learns of
+ * it then.
+ */
+function startAppUpdater(store: AppStore): AppUpdater | undefined {
+  if (!runningBuild) return undefined;
+  const updater = new AppUpdater(runningBuild, {
+    facts: () => ({
+      visible: document.visibilityState === "visible",
+      interacting:
+        isTextEntry(document.activeElement as HTMLInputElement | null) ||
+        document.querySelector('[role="dialog"], [role="menu"], [aria-modal="true"]') !== null,
+      busy: store.reloadWouldLoseWork,
+    }),
+    attempted: () => readSession(RELOADED_FOR_KEY),
+    markAttempted: (buildId) => writeSession(RELOADED_FOR_KEY, buildId),
+    reload: () => location.reload(),
+    later: (check) => {
+      const timer = setTimeout(check, RELOAD_RETRY_MS);
+      return () => clearTimeout(timer);
+    },
+  });
+  effect(() => updater.offer(store.webBuildId.value));
+  // Leaving a field is the usual moment a waiting reload becomes safe; wait for focus to settle.
+  document.addEventListener("focusout", () => setTimeout(() => updater.check(), 0));
+  return updater;
+}
+
+function readSession(key: string): string | undefined {
+  try {
+    return globalThis.sessionStorage?.getItem(key) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeSession(key: string, value: string): boolean {
+  try {
+    if (!globalThis.sessionStorage) return false;
+    globalThis.sessionStorage.setItem(key, value);
+    return globalThis.sessionStorage.getItem(key) === value;
+  } catch {
+    return false;
+  }
+}
+
 function mount(store: AppStore): void {
   const root = document.getElementById("app");
   if (!root) return;
-  render(<App store={store} platform={platform} buildId={__BUILD_ID__} demo={demo} />, root);
+  render(<App store={store} platform={platform} buildId={runningBuild ?? "dev"} demo={demo} />, root);
 }
 
 void boot();

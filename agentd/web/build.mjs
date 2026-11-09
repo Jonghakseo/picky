@@ -139,11 +139,18 @@ function seamPlugin() {
   };
 }
 
-/** Shown in settings so a bug report can name the build. */
-function buildId(files) {
+/**
+ * Names the build: settings shows it so a bug report can name the build, and
+ * the gateway reads it from `<meta name="picky-build">` to tell a phone running
+ * an older bundle to reload (src/gateway/web-bundle.ts). Hashed from the files
+ * the browser loads, so a change anywhere in the bundle (strings, shared agentd
+ * code, styles) gives a new id.
+ */
+function buildId(outputs) {
   const hash = createHash("sha256");
-  for (const file of files) hash.update(file).update(readFileSync(file));
-  hash.update(JSON.stringify(phoneStrings()));
+  for (const file of outputs.filter((name) => !name.endsWith(".map")).sort()) {
+    hash.update(file).update(readFileSync(join(outDir, file)));
+  }
   return hash.digest("hex").slice(0, 8);
 }
 
@@ -196,9 +203,10 @@ async function buildApp() {
   return { js, css, outputs };
 }
 
-function writeIndex(assets) {
+function writeIndex(assets, id) {
   const template = readFileSync(join(webDir, "index.html"), "utf8");
   const html = template
+    .replace("%BUILD_ID%", id)
     .replace("%APP_CSS%", assets.css ? `<link rel="stylesheet" href="/${assets.css}">` : "")
     .replace("%APP_JS%", `<script type="module" src="/${assets.js}"></script>`);
   writeFileSync(join(outDir, "index.html"), html);
@@ -234,11 +242,11 @@ async function buildAll() {
   const started = Date.now();
   const files = sourceFiles();
   const strings = generateStrings(files);
-  appDefine = { __STRINGS__: JSON.stringify(strings), __BUILD_ID__: JSON.stringify(buildId(files)) };
+  appDefine = { __STRINGS__: JSON.stringify(strings) };
   mkdirSync(outDir, { recursive: true });
   if (existsSync(join(webDir, "public"))) cpSync(join(webDir, "public"), outDir, { recursive: true });
   const assets = await buildApp();
-  writeIndex(assets);
+  writeIndex(assets, buildId(assets.outputs));
   await buildServiceWorker(assets);
   const sizes = [assets.js, assets.css]
     .filter(Boolean)

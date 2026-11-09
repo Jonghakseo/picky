@@ -25,11 +25,11 @@ nonisolated enum PickyGithubStyleLanguage: String, PickyGithubLossyEnum, Codable
     }
 }
 
-/// One response style. The two built-ins (`ask`, `act`) always exist and cannot be deleted; the others are the user's own.
+/// One response style. The three built-ins (`ask`, `act`, `actAndMerge`) always exist and cannot be deleted; the others are the user's own.
 nonisolated struct PickyGithubResponseStyle: Decodable, Equatable, Identifiable, Sendable {
-    /// The built-in style's id: "물어보고 대응" (`ask`) or "알아서 대응" (`act`).
+    /// The built-in style's id: "물어보고 대응" (`ask`), "알아서 대응" (`act`), or "알아서 대응하고 병합" (`actAndMerge`).
     enum BuiltIn: String, PickyGithubLossyEnum, Equatable, Sendable {
-        case ask, act
+        case ask, act, actAndMerge
         static var fallback: Self { .ask }
     }
 
@@ -37,7 +37,7 @@ nonisolated struct PickyGithubResponseStyle: Decodable, Equatable, Identifiable,
     /// In the language of the app, for an unedited built-in.
     let name: String
     let instruction: String
-    /// Set only on the two built-ins.
+    /// Set only on the built-ins.
     let builtIn: BuiltIn?
     /// Exactly one style is the default.
     let isDefault: Bool

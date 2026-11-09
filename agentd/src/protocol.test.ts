@@ -256,7 +256,7 @@ describe("protocol contract fixtures", () => {
     if (decoded.type !== "sessionProjectionTransaction") throw new Error("Unexpected event type");
     const append = decoded.mutations[0];
     if (append?.type !== "messageAppend") throw new Error("Missing messageAppend mutation");
-    expect(append.message.githubActivity).toEqual({ repo: "orbitlab/picky", number: 6296, url: "https://github.com/orbitlab/picky/pull/6296", trigger: "autoManage", reviews: 2, ciFailed: { job: "lint" } });
+    expect(append.message.githubActivity).toEqual({ repo: "orbitlab/picky", number: 6296, url: "https://github.com/orbitlab/picky/pull/6296", trigger: "autoManage", reviews: 2, ciFailed: { job: "lint" }, approvedBy: ["reviewer-two"], ciPassed: true });
 
     const broken = structuredClone(fixture);
     broken.mutations[0].message.githubActivity = { repo: "", number: "six", trigger: "robot" };

@@ -19,6 +19,10 @@ enum PickyGithubActivityReferencePresentation {
         if let reviews = reference.reviews, reviews > 0 { parts.append(L10n.t("hud.github.pr.event.count.reviews", Int64(reviews))) }
         if let comments = reference.comments, comments > 0 { parts.append(L10n.t("hud.github.pr.event.count.comments", Int64(comments))) }
         if reference.ciFailed != nil { parts.append(L10n.t("hud.githubActivity.ciFailed")) }
+        if let approvers = reference.approvedBy, !approvers.isEmpty {
+            parts.append(L10n.t("hud.githubActivity.approvedBy", approvers.map { "@\($0)" }.joined(separator: ", ")))
+        }
+        if reference.ciPassed == true { parts.append(L10n.t("hud.githubActivity.ciPassed")) }
         return parts.joined(separator: " · ")
     }
 

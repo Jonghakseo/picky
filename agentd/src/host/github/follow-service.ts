@@ -138,7 +138,7 @@ const EXAMPLE_HAND_OFF: HandOffInput = {
   repo: "owner/repo",
   number: 482,
   url: "https://github.com/owner/repo/pull/482",
-  counts: { reviews: 1, comments: 3, ciFailures: 1 },
+  counts: { reviews: 1, comments: 3, ciFailures: 1, approvals: 0, ciPasses: 0 },
   actors: ["alice"],
   failingJob: "lint",
   unresolvedThreads: 2,
@@ -826,6 +826,7 @@ export class GithubFollowService {
       url: status?.url ?? `https://github.com/${record.repo}/pull/${record.number}`,
       counts,
       actors: activity?.actors ?? [],
+      approvers: activity?.approvers ?? [],
       failingJob: activity?.failingJob,
       unresolvedThreads: status?.threads.unresolved,
       trigger,
@@ -1312,7 +1313,7 @@ function detailReply(sessionId: string, detail: PullRequestDetail, nowMs: number
 
 /** What an automatic hand-off is recorded as: "asking" and "acting" only for a built-in style as it was written, and a neutral mark for anything else. */
 function handedStyleOf(style: ResponseStyle | undefined): HandedStyle {
-  if (style?.builtIn !== undefined && style.edited !== true) return { handling: style.builtIn === "act" ? "acting" : "asking", styleName: style.name };
+  if (style?.builtIn !== undefined && style.edited !== true) return { handling: style.builtIn === "ask" ? "asking" : "acting", styleName: style.name };
   return { handling: "handed", styleName: style?.name ?? "" };
 }
 

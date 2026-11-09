@@ -15,14 +15,16 @@
         "kind": "user_text",
         "createdAt": "2026-11-03T05:40:00.000Z",
         "originatedBy": "user",
-        "text": "There is new activity on pull request orbitlab/picky#6296 (https://github.com/orbitlab/picky/pull/6296).\nCame in: 2 new reviews, and CI failed (job \"lint\").",
+        "text": "There is new activity on pull request orbitlab/picky#6296 (https://github.com/orbitlab/picky/pull/6296).\nCame in: 2 new reviews, and CI failed (job \"lint\"), and approved by @reviewer-two, and every CI check passed.",
         "githubActivity": {
           "repo": "orbitlab/picky",
           "number": 6296,
           "url": "https://github.com/orbitlab/picky/pull/6296",
           "trigger": "autoManage",
           "reviews": 2,
-          "ciFailed": { "job": "lint" }
+          "ciFailed": { "job": "lint" },
+          "approvedBy": ["reviewer-two"],
+          "ciPassed": true
         }
       }
     }

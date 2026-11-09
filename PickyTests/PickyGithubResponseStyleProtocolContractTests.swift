@@ -103,13 +103,14 @@ struct PickyGithubResponseStyleProtocolContractTests {
         let update = try decodeStyles("github-response-styles-updated.event.json")
         #expect(update.commandId == nil && update.styleId == nil && update.revision == 4)
         #expect(update.language == .ko && update.defaultStyleId == "style-3b1c")
-        #expect(update.styles.map(\.id) == ["ask", "act", "style-3b1c"])
+        #expect(update.styles.map(\.id) == ["ask", "act", "actAndMerge", "style-3b1c"])
         #expect(update.styles.filter(\.isDefault).map(\.id) == ["style-3b1c"])
 
-        let ask = update.styles[0], act = update.styles[1], custom = update.styles[2]
+        let ask = update.styles[0], act = update.styles[1], actAndMerge = update.styles[2], custom = update.styles[3]
         #expect(ask.builtIn == .ask && ask.isBuiltIn && !ask.isEdited && ask.name == "물어보고 대응")
         // An edited built-in says so, for "기본값으로 되돌리기".
         #expect(act.builtIn == .act && act.isEdited && act.instruction == "이 PR의 리뷰와 CI 범위 안에서만 처리하세요.")
+        #expect(actAndMerge.builtIn == .actAndMerge && actAndMerge.isBuiltIn && actAndMerge.name == "알아서 대응하고 병합")
         #expect(custom.builtIn == nil && !custom.isBuiltIn && !custom.isEdited && custom.isDefault)
     }
 
@@ -151,7 +152,7 @@ struct PickyGithubResponseStyleProtocolContractTests {
             throw Failure.wrongEvent("modified")
         }
         #expect(update.language == .en)
-        #expect(update.styles.count == 3 && update.styles[0].isBuiltIn)
+        #expect(update.styles.count == 4 && update.styles[0].isBuiltIn)
     }
 
     @Test func theUiLanguageCodeBecomesTheLanguageTheHostIsTold() {

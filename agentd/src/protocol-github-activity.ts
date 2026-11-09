@@ -15,5 +15,9 @@ export const PickyGithubActivityReferenceSchema = z.object({
   reviews: z.number().int().positive().optional(),
   comments: z.number().int().positive().optional(),
   ciFailed: z.object({ job: z.string().max(100).optional() }).optional(),
+  /** Who approved since the last hand-off (auto-management only). */
+  approvedBy: z.array(z.string().max(100)).max(20).optional(),
+  /** Every CI job of the head passed (auto-management only). */
+  ciPassed: z.literal(true).optional(),
 });
 export type PickyGithubActivityReference = z.infer<typeof PickyGithubActivityReferenceSchema>;

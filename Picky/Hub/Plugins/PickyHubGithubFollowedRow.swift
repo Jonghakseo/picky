@@ -59,6 +59,8 @@ struct PickyHubGithubFollowedRow: Equatable, Identifiable {
             case .ci: return Status(symbol: "xmark.octagon", text: L10n.t("hud.github.pr.ci.failing"), tone: .warning)
             case .review: return Status(symbol: "text.bubble", text: L10n.t("hud.github.pr.event.count.reviews", Int64(max(activity.counts.reviews, 1))), tone: .neutral)
             case .comment: return Status(symbol: "text.bubble", text: L10n.t("hud.github.pr.event.count.comments", Int64(max(activity.counts.comments, 1))), tone: .neutral)
+            case .approval: return Status(symbol: "checkmark.circle", text: L10n.t("hud.github.pr.review.approved"), tone: .success)
+            case .ciPassed: return Status(symbol: "checkmark.circle", text: L10n.t("hud.githubActivity.ciPassed"), tone: .success)
             }
         }
         if summary.isDraft { return Status(symbol: "pencil.circle", text: L10n.t("hud.context.pr.state.draft"), tone: .neutral) }

@@ -595,6 +595,14 @@ struct PickyGithubPopoverPresentation: Equatable {
         if activity.counts.reviews > 0 { parts.append(L10n.t("hud.github.pr.event.count.reviews", Int64(activity.counts.reviews))) }
         if activity.counts.comments > 0 { parts.append(L10n.t("hud.github.pr.event.count.comments", Int64(activity.counts.comments))) }
         if activity.counts.ciFailures > 0 { parts.append(L10n.t("hud.github.pr.event.count.ciFailures", Int64(activity.counts.ciFailures))) }
+        if activity.counts.approvals > 0 {
+            if let approvers = activity.approvers, !approvers.isEmpty {
+                parts.append(L10n.t("hud.githubActivity.approvedBy", approvers.map { "@\($0)" }.joined(separator: ", ")))
+            } else {
+                parts.append(L10n.t("hud.github.pr.event.count.approvals", Int64(activity.counts.approvals)))
+            }
+        }
+        if activity.counts.ciPasses > 0 { parts.append(L10n.t("hud.githubActivity.ciPassed")) }
         return parts
     }
 
@@ -612,6 +620,11 @@ struct PickyGithubPopoverPresentation: Equatable {
         case .comment:
             guard let actor = activity.actor else { return L10n.t("hud.github.pr.event.title.comment.anonymous") }
             return L10n.t("hud.github.pr.event.title.comment", actor)
+        case .approval:
+            guard let actor = activity.actor else { return L10n.t("hud.github.pr.event.title.approval.anonymous") }
+            return L10n.t("hud.github.pr.event.title.approval", actor)
+        case .ciPassed:
+            return L10n.t("hud.github.pr.event.title.ciPassed")
         }
     }
 

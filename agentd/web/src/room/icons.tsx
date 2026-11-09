@@ -155,6 +155,27 @@ export function Warning({ size = 11, class: className }: IconProps): JSX.Element
   );
 }
 
+/** The "show earlier turns" pill: a clock face inside a counter-clockwise arrow. */
+export function ClockArrowCirclepath({ size = 9, class: className }: IconProps): JSX.Element {
+  return (
+    <svg {...svgProps("clock.arrow.circlepath", size, className)} viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width={1.4} stroke-linecap="round" stroke-linejoin="round">
+      <path d="M2.6 9.2A5.6 5.6 0 1 0 4 4.3" />
+      <path d="M1.8 2.4v2.9h2.9" />
+      <path d="M8.4 5.3V8.4l2 1.3" />
+    </svg>
+  );
+}
+
+/** The "beginning of the conversation" marker. */
+export function Flag({ size = 9, class: className }: IconProps): JSX.Element {
+  return (
+    <svg {...svgProps("flag", size, className)} viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width={1.4} stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3.5 14.5V2" />
+      <path d="M3.5 2.6h8.4l-1.8 3.2 1.8 3.2H3.5" />
+    </svg>
+  );
+}
+
 export function Refresh({ size = 11, class: className }: IconProps): JSX.Element {
   return (
     <svg {...svgProps("arrow.clockwise", size, className)} viewBox="0 0 12 12">

@@ -434,13 +434,34 @@ export class AppStore {
       this.transport.send({ type: "room.resync", roomId: message.sessionId });
       return;
     }
+    if (message.mutations.length === 0) {
+      // The gateway keeps the revision chain unbroken with frames it emptied (log lines the phone never
+      // shows). The session did not change, so it keeps its object: the transcript skips it and nothing is saved.
+      held.value = { ...current, loading: false, revision: message.revision, projection };
+      return;
+    }
     held.value = {
       ...current,
       loading: false,
       revision: message.revision,
       projection,
-      session: materializeSessionProjection(projection) ?? current.session,
+      session: materializeSharing(projection, current) ?? current.session,
     };
     if (held.value.session) this.onLiveSession?.(message.sessionId, held.value.session);
   }
+}
+
+/**
+ * The session for a folded projection, reusing the previous session's message and subagent lists when
+ * their sections did not change. Most frames touch tools, logs or metadata only; a list that keeps its
+ * identity lets the transcript skip its rows instead of re-deriving every message.
+ */
+function materializeSharing(projection: SessionProjectionState, previous: RoomRuntime): PickyAgentSession | undefined {
+  const session = materializeSessionProjection(projection);
+  const before = previous.projection?.sections;
+  const held = previous.session;
+  if (!session || !before || !held) return session;
+  if (before.messages === projection.sections.messages && held.messages) session.messages = held.messages;
+  if (before.subagentRuns === projection.sections.subagentRuns && held.subagentRuns) session.subagentRuns = held.subagentRuns;
+  return session;
 }

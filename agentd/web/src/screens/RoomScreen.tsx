@@ -3,7 +3,7 @@
  * a `RoomViewModel` plus `RoomActions`, so the conversation UI never touches
  * the transport (`src/room/contract.ts`).
  */
-import { useEffect } from "preact/hooks";
+import { useEffect, useMemo } from "preact/hooks";
 import type { JSX } from "preact";
 import { RoomView } from "picky:room";
 import { MAIN_ROOM_ID } from "../../../src/remote/constants";
@@ -35,7 +35,15 @@ export function RoomScreen({ store, roomId, wide = false }: { store: AppStore; r
     layout: wide ? "wide" : "phone",
   };
 
-  const actions: RoomActions = {
+  // Built once per room: the transcript's rows hold these callbacks, and a new set on every
+  // store change would make every row draw again.
+  const actions = useMemo(() => roomActions(store, roomId), [store, roomId]);
+
+  return <RoomView vm={vm} actions={actions} />;
+}
+
+function roomActions(store: AppStore, roomId: string): RoomActions {
+  return {
     command: (command) => store.command(command),
     query: (query) => store.query(query),
     upload: (file, name) => store.transport.upload(file, name),
@@ -59,8 +67,6 @@ export function RoomScreen({ store, roomId, wide = false }: { store: AppStore; r
       globalThis.navigator?.vibrate?.(pattern);
     },
   };
-
-  return <RoomView vm={vm} actions={actions} />;
 }
 
 /** A room opened by a link or a notification before the room list arrived. */

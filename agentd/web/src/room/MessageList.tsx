@@ -7,8 +7,15 @@
  * its own what a message looks like.
  */
 import type { JSX } from "preact";
+import { useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
-import type { PickyAgentSession, PickyQueueItem, PickySubagentRun } from "../../../src/protocol";
+import type {
+  PickyAgentSession,
+  PickyExtensionUiRequest,
+  PickyQueueItem,
+  PickySessionMessage,
+  PickySubagentRun,
+} from "../../../src/protocol";
 import type { RemoteCommand, RemoteCronRun, RemoteMainState } from "../../../src/remote/protocol";
 import { cronRuleText, upcomingCronRuns } from "../app/schedule-marks";
 import {
@@ -37,10 +44,20 @@ import {
 import type { RoomActions } from "./contract";
 import { crossesDay, dateDividerTitle, parseTimestamp, timeOfDay } from "./format";
 import { locale, t } from "./i18n";
+import { ClockArrowCirclepath, Flag } from "./icons";
 import { Markdown } from "./markdown/Markdown";
 import { queueItemText } from "./policy/composer";
+import {
+  LOAD_MORE_TURN_STEP,
+  anchorIdAfterLoadingMore,
+  anchorIdIncluding,
+  hiddenTurnCount,
+  pinnedAnchorId,
+  showsTopMarker,
+  visibleStartIndex,
+} from "./policy/history-window";
 import { mainTimeline } from "./policy/main-tasks";
-import type { ErrorRecovery } from "./policy/message";
+import type { BubbleKind, ErrorRecovery } from "./policy/message";
 import {
   CONTINUE_PROMPT_KEY,
   activityCompletionText,
@@ -53,6 +70,7 @@ import { derivePresence } from "./policy/presence";
 import { resolveQuestionRequest } from "./policy/question";
 import { absoluteDetail, relativeTitle } from "./policy/schedule";
 import { extensionCustomMessagePresentation } from "./policy/system-message";
+import { memo } from "../ui/memo";
 
 export type QueueEdit =
   | { kind: "queue"; itemId: string; text: string }
@@ -74,137 +92,91 @@ export interface MessageListProps {
   cronRuns?: readonly RemoteCronRun[];
 }
 
-export function MessageList(props: MessageListProps): JSX.Element {
-  return props.main ? <MainRows {...props} main={props.main} /> : <SessionRows {...props} />;
+/**
+ * Draws again only when one of its props changes. Typing in the composer, the
+ * room list changing, and the clock of a room that is not live leave it alone.
+ */
+export const MessageList = memo(function MessageList(props: MessageListProps): JSX.Element {
+  if (props.main) return <MainRows {...props} main={props.main} />;
+  if (!props.session) return <div class="msgs" />;
+  return <SessionRows {...props} session={props.session} />;
+});
+
+/** What every row of one room shares; built once per room, so it never makes a row draw again. */
+interface RowEnvironment {
+  sessionId: string;
+  actions: RoomActions;
+  send: (command: RemoteCommand) => Promise<boolean>;
 }
 
-function SessionRows({ sessionId, session, actions, send, onEdit, onRestore, now, cronRuns }: MessageListProps): JSX.Element {
-  const session_ = session;
-  if (!session_) return <div class="msgs" />;
+function SessionRows({
+  sessionId,
+  session,
+  actions,
+  send,
+  onEdit,
+  onRestore,
+  now,
+  cronRuns,
+}: MessageListProps & { session: PickyAgentSession }): JSX.Element {
   const language = locale();
-  const messages = mergeTurnActivitySnapshots(session_.messages ?? []);
+  // The store keeps `session.messages` as the same list until a message changes (store.ts `materializeSharing`).
+  const messages = useMemo(() => mergeTurnActivitySnapshots(session.messages ?? []), [session.messages]);
+  const env = useMemo<RowEnvironment>(() => ({ sessionId, actions, send }), [sessionId, actions, send]);
+  const pending = session.pendingExtensionUiRequest;
+  const history = useHistoryWindow(sessionId, messages, pending);
   let previousDay: number | null = null;
   // createdAt of the visible user/command message that opened the current turn,
   // the same boundary PickyTurnGrouper uses for the HUD's turn duration.
   let turnStartedAt: number | null = null;
   const rows: JSX.Element[] = [];
 
-  for (const message of messages) {
+  if (history.hiddenTurns > 0) {
+    rows.push(
+      <button key="history-top" class="history-pill is-action" type="button" title={t("hud.conversation.loadMoreTurns.help")} onClick={history.loadEarlier}>
+        <ClockArrowCirclepath />
+        <span>{t("hud.conversation.loadMoreTurns", Math.min(LOAD_MORE_TURN_STEP, history.hiddenTurns), history.hiddenTurns)}</span>
+      </button>,
+    );
+  } else if (history.showsTopMarker) {
+    rows.push(
+      <div key="history-top" class="history-pill">
+        <Flag />
+        <span>{t("hud.conversation.historyStart")}</span>
+      </div>,
+    );
+  }
+
+  for (let index = history.start; index < messages.length; index += 1) {
+    const message = messages[index];
     const at = parseTimestamp(message.createdAt);
     if (at !== null && crossesDay(previousDay, at)) {
       rows.push(<DateDivider key={`day-${message.id}`} title={dateDividerTitle(at, now, language)} />);
       previousDay = at;
     }
-    const time = at === null ? null : timeOfDay(at, language);
     const kind = bubbleKind(message);
-    const links = {
-      onOpenExternal: (url: string) => actions.openExternal(url),
-      onOpenFile: (path: string) => actions.openFile(path),
-    };
-    switch (kind) {
-      case "hidden":
-        break;
-      case "userText":
-        turnStartedAt = at;
-        rows.push(<UserBubble key={message.id} text={message.text ?? ""} time={time} {...links} />);
-        if (message.screenContext) {
-          rows.push(
-            <ScreenContextThumbnails
-              key={`${message.id}-screen`}
-              screenContext={message.screenContext}
-              fileUrl={actions.fileUrl}
-              onOpen={actions.openFile}
-            />,
-          );
-        }
-        if (message.inboxItem) rows.push(<MessageReferenceLine key={`${message.id}-inbox`} kind="inbox" reference={message.inboxItem} />);
-        break;
-      case "agentText":
-        rows.push(<AgentBubble key={message.id} text={message.text ?? ""} time={time} {...links} />);
-        break;
-      case "question": {
-        const copy = message.question;
-        if (!copy) break;
-        const { request, active } = resolveQuestionRequest(copy, session_.pendingExtensionUiRequest, message.cancelledAt);
-        rows.push(
-          <QuestionBubble
-            key={message.id}
-            request={request}
-            active={active}
-            {...(message.answerRows ? { answerRows: message.answerRows } : {})}
-            {...(message.answerValues ? { answerValues: message.answerValues } : {})}
-            cancelled={message.cancelledAt !== undefined}
-            onAnswer={(value) => send({ type: "session.answer", sessionId, requestId: request.id, value })}
-          />,
-        );
-        break;
-      }
-      case "questionFallback":
-        rows.push(<AgentBubble key={message.id} text={message.text ?? t("hud.question.empty")} time={time} {...links} />);
-        break;
-      case "error": {
-        const recovery = errorRecovery(message, session_.lastRequest, t(CONTINUE_PROMPT_KEY));
-        rows.push(
-          <ErrorBubble
-            key={message.id}
-            message={message}
-            recovery={recovery}
-            onRecover={(choice: ErrorRecovery) => {
-              void send({ type: "session.send", sessionId, text: choice.text, kind: "steer" });
-            }}
-          />,
-        );
-        break;
-      }
-      case "activitySummary": {
-        const counts = visibleActivityCounts(message.activitySnapshot);
-        const label =
-          turnStartedAt === null || at === null
-            ? t("hud.activity.summary.completed")
-            : activityCompletionText((at - turnStartedAt) / 1000);
-        rows.push(<ActivitySummary key={message.id} label={label} counts={counts} />);
-        break;
-      }
-      case "subagentInvocation": {
-        const runs = invocationRuns(message.subagentInvocation, session_.subagentRuns ?? []);
-        if (runs.length > 0) rows.push(<SubagentRuns key={message.id} runs={runs} />);
-        break;
-      }
-      case "toolImage": {
-        const toolImage = message.toolImage;
-        if (!toolImage) break;
-        rows.push(
-          <ToolImageBubble
-            key={message.id}
-            toolImage={toolImage}
-            src={actions.fileUrl(toolImage.path)}
-            onOpen={() => actions.openFile(toolImage.path)}
-          />,
-        );
-        break;
-      }
-      case "compactCompletion":
-        rows.push(<CompactCompletionRow key={message.id} message={message} />);
-        break;
-      case "compactFailure":
-        rows.push(<CompactFailureBubble key={message.id} message={message} />);
-        break;
-      case "notify":
-        rows.push(<NotifyBubble key={message.id} message={message} {...links} />);
-        break;
-      case "extensionCustomMessage": {
-        const presentation = extensionCustomMessagePresentation(message);
-        if (presentation) rows.push(<ExtensionCustomMessageBubble key={message.id} presentation={presentation} />);
-        break;
-      }
-      case "systemText":
-        // The HUD draws a plain system line through the agent bubble surface.
-        // A date divider would not: its label is `white-space: nowrap`.
-        if ((message.text ?? "").trim().length > 0) {
-          rows.push(<AgentBubble key={message.id} text={message.text ?? ""} time={time} {...links} />);
-        }
-        break;
-    }
+    if (kind === "hidden") continue;
+    if (kind === "userText") turnStartedAt = at;
+    const activityLabel =
+      kind !== "activitySummary"
+        ? undefined
+        : turnStartedAt === null || at === null
+          ? t("hud.activity.summary.completed")
+          : activityCompletionText((at - turnStartedAt) / 1000);
+    rows.push(
+      <MessageRow
+        key={message.id}
+        message={message}
+        kind={kind}
+        time={at === null ? null : timeOfDay(at, language)}
+        activityLabel={activityLabel}
+        // Only the rows that read these get them, so a new question or request redraws only those rows.
+        pendingRequest={kind === "question" ? pending : undefined}
+        lastRequest={kind === "error" ? session.lastRequest : undefined}
+        subagentRuns={kind === "subagentInvocation" ? session.subagentRuns : undefined}
+        env={env}
+      />,
+    );
   }
 
   // Steers and follow-ups offer what the HUD offers for each. A steer is already
@@ -212,7 +184,7 @@ function SessionRows({ sessionId, session, actions, send, onEdit, onRestore, now
   // send-now only promotes follow-ups); "edit" withdraws it and puts the text
   // back in the composer (PickyPendingSteerBubbleView). Follow-ups are edited in
   // place and can be sent now (PickyScheduledMessagesBarView).
-  for (const item of session_.queuedSteers ?? []) {
+  for (const item of session.queuedSteers ?? []) {
     const text = queueItemText(item);
     const itemId = item.id;
     // Screen context cannot go back into the composer, so such a steer can only be cancelled.
@@ -237,7 +209,7 @@ function SessionRows({ sessionId, session, actions, send, onEdit, onRestore, now
       />,
     );
   }
-  for (const item of session_.queuedFollowUps ?? []) {
+  for (const item of session.queuedFollowUps ?? []) {
     const text = queueItemText(item);
     const itemId = item.id;
     rows.push(
@@ -257,7 +229,7 @@ function SessionRows({ sessionId, session, actions, send, onEdit, onRestore, now
   // scheduled line: both are input that reaches this Pickle at a set time.
   const timed: Array<{ at: number; row: JSX.Element }> = [];
   const whenText = (at: number) => `${relativeTitle(now, at)} · ${absoluteDetail(at, now, language)}`;
-  for (const scheduled of session_.scheduledMessages ?? []) {
+  for (const scheduled of session.scheduledMessages ?? []) {
     const dueAt = parseTimestamp(scheduled.dueAt);
     timed.push({
       at: dueAt ?? Number.POSITIVE_INFINITY,
@@ -282,10 +254,173 @@ function SessionRows({ sessionId, session, actions, send, onEdit, onRestore, now
   // Stable sort keeps the daemon's message order within the same instant.
   for (const entry of timed.sort((left, right) => left.at - right.at)) rows.push(entry.row);
 
-  const presence = derivePresence(session_, now);
+  const presence = derivePresence(session, now);
   if (presence) rows.push(<PresenceRow key="presence" presence={presence} now={now} />);
 
   return <div class="msgs">{rows}</div>;
+}
+
+interface MessageRowProps {
+  message: PickySessionMessage;
+  kind: Exclude<BubbleKind, "hidden">;
+  /** Send time beside the bubble. */
+  time: string | null;
+  /** "19분 동안 완료": activity summaries only. */
+  activityLabel?: string;
+  pendingRequest?: PickyExtensionUiRequest;
+  lastRequest?: PickyAgentSession["lastRequest"];
+  subagentRuns?: PickySubagentRun[];
+  env: RowEnvironment;
+}
+
+/**
+ * One journal message as its bubble. Memoized on the message object, which the
+ * projection keeps as long as the message is unchanged, so a streaming reply
+ * redraws its own row and the other rows stay as they are.
+ */
+const MessageRow = memo(function MessageRow({
+  message,
+  kind,
+  time,
+  activityLabel,
+  pendingRequest,
+  lastRequest,
+  subagentRuns,
+  env,
+}: MessageRowProps): JSX.Element | null {
+  const { sessionId, actions, send } = env;
+  const links = { onOpenExternal: actions.openExternal, onOpenFile: actions.openFile };
+  switch (kind) {
+    case "userText":
+      return (
+        <>
+          <UserBubble text={message.text ?? ""} time={time} {...links} />
+          {message.screenContext ? (
+            <ScreenContextThumbnails screenContext={message.screenContext} fileUrl={actions.fileUrl} onOpen={actions.openFile} />
+          ) : null}
+          {message.inboxItem ? <MessageReferenceLine kind="inbox" reference={message.inboxItem} /> : null}
+        </>
+      );
+    case "agentText":
+      return <AgentBubble text={message.text ?? ""} time={time} {...links} />;
+    case "question": {
+      const copy = message.question;
+      if (!copy) return null;
+      const { request, active } = resolveQuestionRequest(copy, pendingRequest, message.cancelledAt);
+      return (
+        <QuestionBubble
+          request={request}
+          active={active}
+          {...(message.answerRows ? { answerRows: message.answerRows } : {})}
+          {...(message.answerValues ? { answerValues: message.answerValues } : {})}
+          cancelled={message.cancelledAt !== undefined}
+          onAnswer={(value) => send({ type: "session.answer", sessionId, requestId: request.id, value })}
+        />
+      );
+    }
+    case "questionFallback":
+      return <AgentBubble text={message.text ?? t("hud.question.empty")} time={time} {...links} />;
+    case "error":
+      return (
+        <ErrorBubble
+          message={message}
+          recovery={errorRecovery(message, lastRequest, t(CONTINUE_PROMPT_KEY))}
+          onRecover={(choice: ErrorRecovery) => {
+            void send({ type: "session.send", sessionId, text: choice.text, kind: "steer" });
+          }}
+        />
+      );
+    case "activitySummary":
+      return (
+        <ActivitySummary
+          label={activityLabel ?? t("hud.activity.summary.completed")}
+          counts={visibleActivityCounts(message.activitySnapshot)}
+        />
+      );
+    case "subagentInvocation": {
+      const runs = invocationRuns(message.subagentInvocation, subagentRuns ?? []);
+      return runs.length > 0 ? <SubagentRuns runs={runs} /> : null;
+    }
+    case "toolImage": {
+      const toolImage = message.toolImage;
+      if (!toolImage) return null;
+      return <ToolImageBubble toolImage={toolImage} src={actions.fileUrl(toolImage.path)} onOpen={() => actions.openFile(toolImage.path)} />;
+    }
+    case "compactCompletion":
+      return <CompactCompletionRow message={message} />;
+    case "compactFailure":
+      return <CompactFailureBubble message={message} />;
+    case "notify":
+      return <NotifyBubble message={message} {...links} />;
+    case "extensionCustomMessage": {
+      const presentation = extensionCustomMessagePresentation(message);
+      return presentation ? <ExtensionCustomMessageBubble presentation={presentation} /> : null;
+    }
+    case "systemText":
+      // The HUD draws a plain system line through the agent bubble surface.
+      // A date divider would not: its label is `white-space: nowrap`.
+      return (message.text ?? "").trim().length > 0 ? <AgentBubble text={message.text ?? ""} time={time} {...links} /> : null;
+  }
+});
+
+interface HistoryWindow {
+  /** Index of the first message drawn. */
+  start: number;
+  hiddenTurns: number;
+  showsTopMarker: boolean;
+  loadEarlier: (event: MouseEvent) => void;
+}
+
+/**
+ * The room's history window (policy/history-window.ts): the newest turns, pinned
+ * while the room stays open, plus a question still waiting wherever it was asked.
+ * "Show earlier turns" keeps the rows on screen where they were.
+ */
+function useHistoryWindow(
+  sessionId: string,
+  messages: readonly PickySessionMessage[],
+  pending: PickyExtensionUiRequest | undefined,
+): HistoryWindow {
+  const anchor = useRef<{ sessionId: string; id: string | null } | null>(null);
+  const keepScroll = useRef<{ node: Element; fromBottom: number } | null>(null);
+  const [, redraw] = useState(0);
+  if (anchor.current?.sessionId !== sessionId) anchor.current = { sessionId, id: null };
+  const held = anchor.current.id;
+  const pendingId = pending?.id;
+
+  const drawn = useMemo(() => {
+    let id = pinnedAnchorId(messages, held);
+    if (pendingId !== undefined) {
+      const asked = messages.findIndex(
+        (message) => message.kind === "agent_question" && message.question?.id === pendingId && message.cancelledAt === undefined,
+      );
+      id = anchorIdIncluding(messages, id, asked);
+    }
+    const start = visibleStartIndex(messages, id) ?? 0;
+    const hiddenTurns = hiddenTurnCount(messages, id);
+    return { id, start, hiddenTurns, showsTopMarker: showsTopMarker(hiddenTurns, messages.slice(start)) };
+  }, [messages, held, pendingId]);
+  // Pinning is what keeps a new turn from trimming the top while the room is open.
+  anchor.current.id = drawn.id;
+
+  useLayoutEffect(() => {
+    const keep = keepScroll.current;
+    if (!keep) return;
+    keepScroll.current = null;
+    keep.node.scrollTop = keep.node.scrollHeight - keep.fromBottom;
+  });
+
+  return {
+    start: drawn.start,
+    hiddenTurns: drawn.hiddenTurns,
+    showsTopMarker: drawn.showsTopMarker,
+    loadEarlier: (event: MouseEvent) => {
+      const node = (event.currentTarget as Element | null)?.closest(".room-scroll");
+      if (node) keepScroll.current = { node, fromBottom: node.scrollHeight - node.scrollTop };
+      anchor.current = { sessionId, id: anchorIdAfterLoadingMore(messages, drawn.id) };
+      redraw((count) => count + 1);
+    },
+  };
 }
 
 /**

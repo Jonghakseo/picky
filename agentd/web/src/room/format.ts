@@ -16,9 +16,28 @@ export function startOfDay(at: number): number {
   return date.getTime();
 }
 
+/**
+ * One formatter per locale and options. `toLocaleTimeString` with options builds a new
+ * `Intl.DateTimeFormat` on every call, about ten times the cost of reusing one, and the
+ * transcript formats a time for every row it draws.
+ */
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+function formatter(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = `${locale}|${JSON.stringify(options)}`;
+  let held = formatters.get(key);
+  if (!held) {
+    held = new Intl.DateTimeFormat(locale, options);
+    formatters.set(key, held);
+  }
+  return held;
+}
+
+const TIME_OF_DAY: Intl.DateTimeFormatOptions = { hour: "numeric", minute: "2-digit" };
+
 /** Send time beside a bubble, for example "오전 9:41". */
 export function timeOfDay(at: number, locale: string): string {
-  return new Date(at).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" });
+  return formatter(locale, TIME_OF_DAY).format(at);
 }
 
 /** Divider title: 오늘, 어제, else the date with its weekday. */
@@ -29,12 +48,12 @@ export function dateDividerTitle(at: number, now: number, locale: string): strin
   const oneDay = 24 * 60 * 60 * 1000;
   if (day === today - oneDay) return t("hud.conversation.dateDivider.yesterday");
   const sameYear = new Date(at).getFullYear() === new Date(now).getFullYear();
-  return new Date(at).toLocaleDateString(locale, {
-    year: sameYear ? undefined : "numeric",
+  return formatter(locale, {
+    ...(sameYear ? {} : { year: "numeric" }),
     month: "long",
     day: "numeric",
     weekday: "short",
-  });
+  }).format(at);
 }
 
 /** True when two timestamps fall on different calendar days. */

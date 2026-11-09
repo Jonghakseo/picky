@@ -335,6 +335,53 @@
   text-overflow: ellipsis;
 }
 
+/* ---------- history window top row ----------
+ * PickyConversationListView.swift historyTopMarker / historyPillLabel: HStack
+ * spacing 5, 8.5pt glyph, statusMedium, textTertiary, padding 9 x 4. Both
+ * states keep the same metrics so swapping them never moves the list; only the
+ * pill that loads earlier turns gets the capsule fill and hairline. */
+.history-pill {
+  position: relative;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 4px 9px;
+  margin-bottom: 4px;
+  border: 0.5px solid transparent;
+  border-radius: var(--ds-radius-pill);
+  background: transparent;
+  color: var(--ds-color-text-tertiary);
+  font: var(--hud-type-status-medium);
+}
+
+.history-pill.is-action {
+  background: color-mix(in srgb, var(--ds-color-surface2) 55%, transparent);
+  border-color: color-mix(in srgb, var(--ds-color-border-subtle) 55%, transparent);
+}
+
+/* The pill is about 22pt tall, as on the Mac; the hit area grows to 44pt and
+ * stays inside the 12px gap above the next row. */
+.history-pill.is-action::after {
+  content: "";
+  position: absolute;
+  inset: -11px -4px;
+}
+
+.history-pill svg {
+  flex: none;
+  width: 8.5px;
+  height: 8.5px;
+}
+
+.history-pill > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ---------- bubble row ---------- */
 .row {
   display: flex;

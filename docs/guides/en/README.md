@@ -22,7 +22,7 @@ Picky is a Mac app for asking about what is on your screen. Mark what you mean, 
 - [Move fast with shortcuts](shortcuts.md): Hold Command to see numbers in the Dock. Open a Pickle by number, or jump to an unread one with a single shortcut.
 - [Get notified when it's done](notify-done.md): Keep working on something else. Turn on completion alerts per Pickle and macOS tells you when its work is done.
 - [Get an alarm at a set time](alarm.md): Ask Picky to tell you something at a set time. The alarm stays in the Dock until you answer it.
-- [Get a reminder for later](inbox.md): Ask now, and a reminder listing what to do shows up when you said. Pick the work up right from it.
+- [Get it back later in your Inbox](inbox.md): Ask now, and an item listing what to do arrives when you said. Pick the work up right from it.
 
 ## Intermediate
 

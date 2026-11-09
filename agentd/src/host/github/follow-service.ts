@@ -8,6 +8,7 @@ import { newFollowedRecord } from "./follow-store.js";
 import { pullRequestHints } from "./pr-creation-hints.js";
 import {
   afterAutoHandOff,
+  afterOpenedOnGitHub,
   afterPickleSettled,
   afterUserLooked,
   allCounts,
@@ -940,7 +941,7 @@ export class GithubFollowService {
   dismissActivity(sessionId: string, ref: PrRef): void {
     const record = this.requireFollowed(sessionId, ref);
     if (!record.activity) return;
-    this.deps.store.saveFollowed(afterUserLooked(record, this.now()));
+    this.deps.store.saveFollowed(afterOpenedOnGitHub(record, this.now(), this.watching()));
     this.dirty.add(sessionId);
     this.flush();
   }

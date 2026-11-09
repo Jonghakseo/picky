@@ -239,6 +239,17 @@ export function afterUserLooked(record: FollowedPrRecord, nowMs: number): Follow
   return next;
 }
 
+/**
+ * The user opened the PR on GitHub from the popover. Without auto-management that is the user taking it, so nothing is new any more.
+ * While auto-management runs, opening the page is only looking: what the Pickle has not been handed yet still goes when its batch
+ * window ends (2026-11-09, a review dismissed this way never reached the Pickle).
+ */
+export function afterOpenedOnGitHub(record: FollowedPrRecord, nowMs: number, watching: boolean): FollowedPrRecord {
+  const autoHandsOver = watching && record.autoManage && !record.autoManagePaused && record.state === "open";
+  if (autoHandsOver && totalOf(unsentCounts(record)) > 0) return { ...record, lastSeenAtMs: nowMs };
+  return afterUserLooked(record, nowMs);
+}
+
 /** The user hands over by pressing the button: everything that came goes, whatever the auto switch says. */
 export function allCounts(record: FollowedPrRecord): ActivityCounts {
   return record.activity ? { ...record.activity.counts } : { ...NO_COUNTS };

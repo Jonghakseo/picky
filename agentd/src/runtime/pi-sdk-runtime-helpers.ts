@@ -6,7 +6,7 @@ import type { AgentSession } from "@earendil-works/pi-coding-agent";
 import type { RewindBranchMessage, RuntimeBashExecutionResult, RuntimeEvent } from "./types.js";
 import type { PiUserBashEvent } from "./pi-capabilities.js";
 import { buildToolResultPreview, isJSONObjectOrArrayText, type ToolResultPreview } from "../domain/tool-result-preview.js";
-import { autoRetryStatus } from "../domain/provider-error-summary.js";
+import { autoRetryStatus, summarizeProviderError } from "../domain/provider-error-summary.js";
 
 // Pure helpers extracted from pi-sdk-runtime.ts to keep that file focused on the
 // runtime/session classes. These are stateless (aside from the cached fd path)
@@ -18,6 +18,21 @@ export function autoRetryStartEvent(event: Record<string, unknown>): Extract<Run
   const summary = attempt && maxAttempts ? `Retrying after transient Pi error (${attempt}/${maxAttempts})…` : "Retrying after transient Pi error…";
   const autoRetry = autoRetryStatus(attempt, maxAttempts, stringValue(event.errorMessage));
   return { type: "status", status: "running", summary, ...(autoRetry ? { autoRetry } : {}) };
+}
+
+/**
+ * A model request is waiting for the network to come back (offline-model-wait.ts). It rides the auto-retry signal,
+ * which the HUD already shows on the presence line and clears once the model makes progress or the turn ends; it is
+ * not a counted retry, so the attempt numbers are zero.
+ */
+export function networkWaitStatusEvent(errorMessage: string): Extract<RuntimeEvent, { type: "status" }> {
+  const error = summarizeProviderError(errorMessage || "Network unavailable");
+  return {
+    type: "status",
+    status: "running",
+    summary: "Waiting for the network to come back…",
+    autoRetry: { attempt: 0, maxAttempts: 0, errorMessage: error.message, waitingForNetwork: true },
+  };
 }
 
 let cachedAutocompleteFdPath: string | null | undefined;

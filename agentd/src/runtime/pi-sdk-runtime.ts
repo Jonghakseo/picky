@@ -22,6 +22,7 @@ import { type DialogMethod } from "../runtime/extension-ui-bridge.js";
 import type { AgentRuntime,RuntimeCreateOptions,RuntimeGlobalModelScopeChange,RuntimeModelOption,RuntimeSessionHandle,ThinkingLevel } from "./types.js";
 import { PiInputRewriteObserver } from "./pi-input-rewrite-observer.js";
 import { instrumentProviderStreamTiming } from "./provider-stream-timing.js";
+import { waitOutOfflineModelRequests } from "./offline-model-wait.js";
 import { applyMainAgentNetworkPolicy } from "./main-agent-network-policy.js";
 import { applyMainAgentPromptCacheRetention } from "./main-agent-prompt-cache.js";
 import { logAgentd } from "../local-log.js";
@@ -116,9 +117,17 @@ async function prepareAsyncProviderResources(paths: string[] | undefined, base: 
 }
 
 /** Request-time adjustments Picky makes to each Pi session's services without touching the user's Pi settings. */
-function applyPickyServiceOverrides(services: AgentSessionServices, sessionId: string, mainAgentThinkingLevel?: () => ThinkingLevel | undefined, longPromptCacheRetention?: boolean): void {
+function applyPickyServiceOverrides(
+  services: AgentSessionServices,
+  sessionId: string,
+  mainAgentThinkingLevel?: () => ThinkingLevel | undefined,
+  longPromptCacheRetention?: boolean,
+  onNetworkWait?: (errorMessage: string) => void,
+): void {
   keepPickyImageInputEnabled(services.settingsManager);
   instrumentProviderStreamTiming(services.modelRuntime, { sessionId });
+  // Installed after the timing wrapper so it sits outside it: each attempt is timed, the offline wait is not.
+  waitOutOfflineModelRequests(services.modelRuntime, { sessionId, ...(onNetworkWait ? { onWaiting: onNetworkWait } : {}) });
   if (mainAgentThinkingLevel) applyMainAgentNetworkPolicy(services.settingsManager, mainAgentThinkingLevel);
   if (longPromptCacheRetention) applyMainAgentPromptCacheRetention(services.modelRuntime);
 }
@@ -302,7 +311,7 @@ export class PiSdkRuntime implements AgentRuntime {
         services.settingsManager = SettingsManager.create(runtimeCwd, agentDir);
         services.diagnostics.push(...ownedServices.diagnostics);
       }
-      applyPickyServiceOverrides(services, sessionId, mainAgentThinkingLevel, this.options.longPromptCacheRetention);
+      applyPickyServiceOverrides(services, sessionId, mainAgentThinkingLevel, this.options.longPromptCacheRetention, (errorMessage) => sessionHandle?.reportNetworkWait(errorMessage));
       await refreshModelCatalog(services);
       // Picky defaults establish only a brand-new Pickle. Pi transcript restoration
       // is authoritative when resuming, including its model and thinking level.

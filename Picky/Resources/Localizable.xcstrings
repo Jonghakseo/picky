@@ -34751,6 +34751,23 @@
         }
       }
     },
+    "hud.presence.waitingForNetwork": {
+      "comment": "Presence line of a running Pickle whose model request failed because the Mac is offline. The request is sent again once the network is back.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for internet"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "인터넷 연결을 기다리는 중"
+          }
+        }
+      }
+    },
     "hud.presence.skill": {
       "localizations": {
         "en": {

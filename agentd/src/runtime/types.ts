@@ -178,6 +178,11 @@ export interface RuntimeAutoRetry {
   errorCode?: string;
   /** The provider's message for the failed attempt, without the JSON envelope. */
   errorMessage: string;
+  /**
+   * The request waits for the Mac's network to come back instead of counting retries
+   * (runtime/offline-model-wait.ts); `attempt` and `maxAttempts` are 0.
+   */
+  waitingForNetwork?: true;
 }
 
 export type RuntimeEvent =

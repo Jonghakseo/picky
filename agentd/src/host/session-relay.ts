@@ -144,6 +144,10 @@ interface Bootstrap {
   id: string;
   epochs: Set<string>;
   completed: boolean;
+  /** The directory's report sequence right before the registration went out (`AcceptedCompletion.registeredAfter`). */
+  registeredAfter: number;
+  /** Sessions this connection reported after the registration went out (`AcceptedCompletion.reportedOnConnection`). */
+  reportedOnConnection: Set<string>;
   /** The client fan-out this bootstrap was registered for, if one was running then. */
   fanout?: Fanout;
 }
@@ -891,7 +895,14 @@ export class SessionRelay {
     const id = count === 0 ? registration.id : `${registration.id}~${count}`;
     link.registeredOnSocket = true;
     const fanout = this.fanout && !this.fanout.done ? this.fanout : undefined;
-    entry.bootstrap = { id, epochs: new Set(), completed: false, ...(fanout ? { fanout } : {}) };
+    entry.bootstrap = {
+      id,
+      epochs: new Set(),
+      completed: false,
+      registeredAfter: this.options.directory.reportSequence(),
+      reportedOnConnection: new Set(),
+      ...(fanout ? { fanout } : {}),
+    };
     this.registrationIds.add(id);
     link.send(count === 0 ? registration.text : JSON.stringify({ ...registration.frame, id }));
   }
@@ -971,7 +982,10 @@ export class SessionRelay {
       this.options.log?.("malformed projection frame dropped", { daemon: entry.link.daemon });
       return;
     }
-    if (entry.bootstrap && !entry.bootstrap.completed && !isTransaction) entry.bootstrap.epochs.add(epoch);
+    if (entry.bootstrap && !entry.bootstrap.completed) {
+      if (!isTransaction) entry.bootstrap.epochs.add(epoch);
+      entry.bootstrap.reportedOnConnection.add(sessionId);
+    }
     const { directory, topology } = this.options;
     const admitted = directory.admit({
       daemon: entry.link.daemon,
@@ -1009,9 +1023,7 @@ export class SessionRelay {
     const sessionIds = Array.isArray(frame.sessionIds) ? frame.sessionIds.filter((id): id is string => typeof id === "string") : [];
     const authoritative = typeof epoch === "string" && bootstrap.epochs.size <= 1 && (bootstrap.epochs.size === 0 || bootstrap.epochs.has(epoch));
     if (authoritative) {
-      const { directory, topology } = this.options;
-      const removed = directory.applyCompletion({ daemon, epoch, sessionIds, ownerOf: (sessionId) => ownerOf(topology, sessionId) });
-      if (removed.length > 0) this.options.hooks.onMembershipRemoved(ownFanout ? "fanout" : "rebootstrap", this);
+      this.removeOmittedSessions(bootstrap, daemon, epoch, sessionIds, ownFanout ? "fanout" : "rebootstrap");
       if (this.stopped) return;
     }
     this.noteBootstrapForDockLayout(daemon, authoritative);
@@ -1020,6 +1032,23 @@ export class SessionRelay {
       fanout.awaiting.delete(daemon);
       this.checkFanout(fanout);
     }
+  }
+
+  /** An authoritative completion removes the sessions it proves gone; a removal outside this client's fan-out reconnects every client. */
+  private removeOmittedSessions(bootstrap: Bootstrap, daemon: DaemonId, epoch: string, sessionIds: string[], origin: MembershipRemovalOrigin): void {
+    const { directory, topology } = this.options;
+    const removed = directory.applyCompletion({
+      daemon,
+      epoch,
+      sessionIds,
+      ownerOf: (sessionId) => ownerOf(topology, sessionId),
+      registeredAfter: bootstrap.registeredAfter,
+      reportedOnConnection: bootstrap.reportedOnConnection,
+    });
+    if (removed.length === 0) return;
+    // A rebootstrap removal closes every client connection: say which daemon's completion did it and what it removed.
+    this.options.log?.("session membership removed", { daemon, origin, bootstrapId: bootstrap.id, epoch, removed: removed.join(",") });
+    this.options.hooks.onMembershipRemoved(origin, this);
   }
 
   /** The dock layout prunes only on a view in which every live daemon completed an authoritative bootstrap. */

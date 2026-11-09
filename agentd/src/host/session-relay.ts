@@ -21,6 +21,8 @@ import type { GithubFollowService } from "./github/follow-service.js";
 import { hostServiceRefusal } from "./session-relay-unavailable.js";
 import { ClientPacing } from "./client-pacing.js";
 import { FanoutDeadline } from "./fanout-deadline.js";
+import { FanoutCommands } from "./fanout-commands.js";
+import { ProjectionWaiters } from "./projection-waiters.js";
 import { RepositoryClientQueries } from "./repository-queries.js";
 import { REPOSITORY_CAPABILITY, REPOSITORY_COMMAND_TYPES, RepositoryCommandSchema, type RepositoryCommand } from "./repository-protocol.js";
 import type { RepositoryQueryRunner } from "./repository/repository-worker-host.js";
@@ -40,10 +42,6 @@ export interface RelayClient {
   close(code: number, reason: string): void;
   bufferedAmount(): number;
 }
-
-/** A reload sent to every daemon counts as in flight until each answers, and at most this long. */
-const FANOUT_COMMAND_BOUND_MS = 60_000;
-
 
 /** The last resort for a client that stopped reading altogether: pacing (`ClientPacing`) bounds what the daemons add. */
 export const MAX_CLIENT_BUFFERED_BYTES = 64 * 1024 * 1024;
@@ -269,15 +267,12 @@ export class SessionRelay {
   /** Creation commands sent to a child that have not been answered yet: command id to the session it creates. */
   private readonly pendingCreations = new Map<string, { sessionId: string; daemon: DaemonId }>();
   private readonly waits = new Map<string, PendingWait>();
-  /** `reloadPlugins` and `reloadPiAuthentication` sent to every daemon: command id to the daemons that have not answered it yet. */
-  private readonly fanoutCommands = new Map<string, { awaiting: Set<DaemonId>; timer: NodeJS.Timeout }>();
+  private readonly fanoutCommands = new FanoutCommands();
   /** Requests the Host made on this relay's upstreams for its own use (the list of every Pickle): their replies never reach the client. */
   private readonly internalRequests = new Map<string, InternalRequest>();
   /** `whoami` commands in flight: the daemon that holds the caller describes it, and the Host adds the dock group to its answer. */
   private readonly whoamis = new Set<string>();
-  /** Sessions this relay has forwarded a projection frame of, and the callers waiting for the first one. */
-  private readonly projected = new Set<string>();
-  private projectionWaiters = new Map<string, Array<() => void>>();
+  private readonly projections = new ProjectionWaiters();
   private held: HeldCommand[] = [];
   private stopped = false;
   private readonly pacing: ClientPacing;
@@ -418,36 +413,13 @@ export class SessionRelay {
     this.pendingCommits.clear();
     this.pendingCreations.clear();
     this.waits.clear();
-    for (const command of this.fanoutCommands.values()) clearTimeout(command.timer);
     this.fanoutCommands.clear();
-    this.releaseProjectionWaiters();
+    this.projections.releaseAll();
   }
 
   /** Whether a reload this client sent to every daemon is still unanswered by one of them. A child that leaves meanwhile makes it partial. */
   fanoutCommandInFlight(): boolean {
-    return this.fanoutCommands.size > 0;
-  }
-
-  private trackFanoutCommand(commandId: string, entries: readonly LinkEntry[]): void {
-    const timer = setTimeout(() => this.fanoutCommands.delete(commandId), FANOUT_COMMAND_BOUND_MS);
-    timer.unref?.();
-    this.fanoutCommands.set(commandId, { awaiting: new Set(entries.map((entry) => entry.link.daemon)), timer });
-  }
-
-  private noteFanoutAnswer(daemon: DaemonId, commandId: unknown): void {
-    if (typeof commandId !== "string") return;
-    const command = this.fanoutCommands.get(commandId);
-    if (command?.awaiting.delete(daemon) && command.awaiting.size === 0) this.endFanoutCommand(commandId);
-  }
-
-  private forgetFanoutDaemon(daemon: DaemonId): void {
-    for (const [commandId, command] of this.fanoutCommands) if (command.awaiting.delete(daemon) && command.awaiting.size === 0) this.endFanoutCommand(commandId);
-  }
-
-  private endFanoutCommand(commandId: string): void {
-    const command = this.fanoutCommands.get(commandId);
-    if (command) clearTimeout(command.timer);
-    this.fanoutCommands.delete(commandId);
+    return this.fanoutCommands.inFlight;
   }
 
   /**
@@ -455,24 +427,13 @@ export class SessionRelay {
    * no projection view (it sees no frames) or the relay has stopped.
    */
   awaitProjected(sessionId: string): Promise<void> {
-    if (this.stopped || !this.holdsProjectionView() || this.projected.has(sessionId)) return Promise.resolve();
-    return new Promise<void>((resolve) => {
-      const waiting = this.projectionWaiters.get(sessionId) ?? [];
-      waiting.push(resolve);
-      this.projectionWaiters.set(sessionId, waiting);
-    });
+    if (this.stopped || !this.holdsProjectionView()) return Promise.resolve();
+    return this.projections.wait(sessionId);
   }
 
   private holdsProjectionView(): boolean {
     const capabilities = this.registration?.frame.capabilities;
     return Array.isArray(capabilities) && capabilities.includes(PROJECTION_V2_CAPABILITY);
-  }
-
-  private releaseProjectionWaiters(sessionId?: string): void {
-    const settled = sessionId === undefined ? [...this.projectionWaiters.values()].flat() : this.projectionWaiters.get(sessionId) ?? [];
-    if (sessionId === undefined) this.projectionWaiters.clear();
-    else this.projectionWaiters.delete(sessionId);
-    for (const resolve of settled) resolve();
   }
 
   /**
@@ -612,7 +573,7 @@ export class SessionRelay {
     if (route.kind === "fanout") {
       // The client counts the replies: tell it how many daemons it is about to hear from before the first one can answer.
       if (typeof frame.id === "string") this.sendToClient(hostEvent({ type: "commandFanout", commandId: frame.id, daemonCount: route.entries.length }));
-      if (typeof frame.id === "string") this.trackFanoutCommand(frame.id, route.entries);
+      if (typeof frame.id === "string") this.fanoutCommands.track(frame.id, route.entries.map((entry) => entry.link.daemon));
       for (const entry of route.entries) entry.link.send(text);
       return;
     }
@@ -795,7 +756,7 @@ export class SessionRelay {
    */
   private linkDown(entry: LinkEntry): void {
     entry.bootstrap = undefined;
-    this.forgetFanoutDaemon(entry.link.daemon);
+    this.fanoutCommands.forgetDaemon(entry.link.daemon);
     // The Host's own requests to a daemon whose socket closed can never be answered on it.
     this.failInternalRequests((request) => request.daemon === entry.link.daemon, "The daemon's connection closed.");
     // An ack for a command sent on the socket that just closed can never come: the deletion is unconfirmed.
@@ -956,7 +917,7 @@ export class SessionRelay {
         return;
       case "ack":
       case "error":
-        this.noteFanoutAnswer(entry.link.daemon, parsed.commandId);
+        this.fanoutCommands.noteAnswer(entry.link.daemon, parsed.commandId);
         this.endWhoamiOnError(parsed);
         if (this.handleCommitReply(entry, parsed, text)) return;
         if (this.handleReply(entry, parsed, text)) return;
@@ -1000,7 +961,7 @@ export class SessionRelay {
     frame.revision = admitted.revision;
     if (admitted.baseRevision !== undefined) frame.baseRevision = admitted.baseRevision;
     this.sendToClient(JSON.stringify(frame));
-    this.noteProjected(sessionId);
+    this.projections.sent(sessionId);
     this.options.githubFollow?.projectionSeen(sessionId, frame);
     // After the client has the frame: a command held until the child has the session goes out behind it, and a
     // session whose lease moved is no longer pinned once its new holder (the child, or the primary again) reports it.
@@ -1246,11 +1207,6 @@ export class SessionRelay {
     }
   }
 
-  private noteProjected(sessionId: string): void {
-    this.projected.add(sessionId);
-    this.releaseProjectionWaiters(sessionId);
-  }
-
   // MARK: Deleted sessions
 
   private rememberDeletion(frame: Frame, entry: LinkEntry): void {
@@ -1274,7 +1230,7 @@ export class SessionRelay {
     this.pendingDeletions.delete(frame.commandId);
     if (frame.type !== "ack" || this.stopped) return;
     for (const [commandId, wait] of this.waits) if (wait.sessionId === deletion.sessionId) this.waits.delete(commandId);
-    this.projected.delete(deletion.sessionId);
+    this.projections.forget(deletion.sessionId);
     this.options.topology.noteSessionDeleted(deletion.sessionId);
     this.options.dockLayout?.noteSessionDeleted(deletion.sessionId);
     void this.options.meetings?.sessionDeleted(deletion.sessionId);

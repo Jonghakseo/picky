@@ -68,11 +68,14 @@ export interface OfflineCache {
 }
 
 const DATABASE = "picky-offline";
-const VERSION = 1;
+/** 2 added the `savedAt` index on `sessions`. */
+const VERSION = 2;
 /** Single records under fixed keys: "rooms" and "main". */
 const STATE = "state";
 /** One record per Pickle room, keyed by `roomId`. */
 const SESSIONS = "sessions";
+/** Save time of each room, so pruning reads keys instead of every saved conversation. */
+const SAVED_AT = "savedAt";
 
 /** Undefined where the browser has no IndexedDB; the app then simply has no saved copy. */
 export function openOfflineCache(factory: IDBFactory | undefined = globalThis.indexedDB): OfflineCache | undefined {
@@ -84,7 +87,10 @@ export function openOfflineCache(factory: IDBFactory | undefined = globalThis.in
       request.onupgradeneeded = () => {
         const db = request.result;
         if (!db.objectStoreNames.contains(STATE)) db.createObjectStore(STATE);
-        if (!db.objectStoreNames.contains(SESSIONS)) db.createObjectStore(SESSIONS, { keyPath: "roomId" });
+        const sessions = db.objectStoreNames.contains(SESSIONS)
+          ? request.transaction?.objectStore(SESSIONS)
+          : db.createObjectStore(SESSIONS, { keyPath: "roomId" });
+        if (sessions && !sessions.indexNames.contains(SAVED_AT)) sessions.createIndex(SAVED_AT, "savedAt");
       };
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error ?? new Error("IndexedDB open failed"));
@@ -122,10 +128,18 @@ export function openOfflineCache(factory: IDBFactory | undefined = globalThis.in
       const tx = db.transaction(SESSIONS, "readwrite");
       const sessions = tx.objectStore(SESSIONS);
       sessions.put({ ...entry, session: sessionForCache(entry.session) });
-      // Pruned inside the request callback: awaiting a promise here could let the transaction commit first.
-      const all = sessions.getAll();
-      all.onsuccess = () => {
-        const saved = (all.result as CachedSession[]).map((item) => ({ roomId: item.roomId, savedAt: item.savedAt }));
+      // Pruned inside the request callbacks: awaiting a promise here could let the transaction commit first.
+      // The index walk reads each room's id and save time only; reading the records would copy up to
+      // 40 conversations onto the main thread on every save of a room that is streaming.
+      const saved: Array<{ roomId: string; savedAt: number }> = [];
+      const walk = sessions.index(SAVED_AT).openKeyCursor();
+      walk.onsuccess = () => {
+        const cursor = walk.result;
+        if (cursor) {
+          saved.push({ roomId: String(cursor.primaryKey), savedAt: Number(cursor.key) });
+          cursor.continue();
+          return;
+        }
         for (const roomId of roomsToDrop(saved)) sessions.delete(roomId);
       };
       await finished(tx);

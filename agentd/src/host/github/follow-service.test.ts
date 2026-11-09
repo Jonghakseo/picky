@@ -538,6 +538,23 @@ describe("auto-management", () => {
     expect(h.handOffs[1]!.text).not.toContain("new review");
   });
 
+  it("still hands a waiting review over when the user opens the PR on GitHub before its batch window ends", async () => {
+    const pr = await h.linked();
+    h.service.setAutoManage("s1", REF, true, { styleId: "act" });
+    h.github.notifications = [`${REPO}#812`];
+    pr.reviews.push({ id: 1, state: "CHANGES_REQUESTED", author: "alice", atMs: h.nowMs + 1_000 });
+    await h.after(61_000);
+    expect(h.handOffs).toEqual([]);
+    h.service.dismissActivity("s1", REF);
+    expect(h.summary("s1")?.activity).toMatchObject({ handling: "none", counts: { reviews: 1 } });
+    await h.after(MIN);
+    expect(h.handOffs).toHaveLength(1);
+    expect(h.handOffs[0]!.reference).toMatchObject({ trigger: "autoManage", reviews: 1 });
+    // Once everything is handed over, opening it on GitHub ends the mark as before.
+    h.service.dismissActivity("s1", REF);
+    expect(h.summary("s1")?.activity).toBeNull();
+  });
+
   it("sends the built-in act style's text, which keeps the Pickle inside the PR and says never to merge or force-push", async () => {
     const pr = await h.linked();
     h.service.setAutoManage("s1", REF, true, { styleId: "act" });

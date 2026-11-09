@@ -184,7 +184,10 @@ export const GithubCommandSchema = z.discriminatedUnion("type", [
     repo: GithubRepoSchema.optional(),
     number: GithubNumberSchema.optional(),
   }),
-  /** The user opened the PR on GitHub from the popover: the new activity is cleared. */
+  /**
+   * The user opened the PR on GitHub from the popover: the new activity is cleared, except what auto-management has not handed to
+   * the Pickle yet, which still goes when its batch window ends.
+   */
   CommandBaseSchema.extend({ type: z.literal("githubDismissActivity"), sessionId: z.string().min(1), repo: GithubRepoSchema, number: GithubNumberSchema }),
   /**
    * The popover opened (`open: true`) or closed. While it is open the PR is read every 30 seconds; opening answers with

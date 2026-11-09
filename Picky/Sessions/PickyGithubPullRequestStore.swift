@@ -459,13 +459,15 @@ final class PickyGithubPullRequestStore {
         })
     }
 
-    /// "GitHub에서 열기": opens the pull request and clears its new activity.
+    /// "GitHub에서 열기": opens the pull request and turns the chip's dot off. The Host clears the new activity, except what
+    /// auto-management has not handed to the Pickle yet; that stays and goes with its batch.
     func openOnGitHub(sessionID: String, summary: PickyGithubPullRequestSummary) {
         guard PickyGithubLinkPolicy.allows(summary.url, as: .githubPage) else {
             environment.log("github link not opened: \(PickyGithubLinkPolicy.describe(summary.url))")
             return
         }
         if summary.activity != nil {
+            Self.markSeen(summary, in: model(for: sessionID))
             send(.githubDismissActivity(sessionId: sessionID, repo: summary.repo, number: summary.number), label: "dismiss activity")
         }
         environment.openURL(summary.url)

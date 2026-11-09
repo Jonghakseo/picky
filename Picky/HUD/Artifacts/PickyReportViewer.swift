@@ -42,89 +42,141 @@ struct PickyMarkdownReportView: View {
     var currentMatchID: String?
     /// Global app font scale (⌘+ / ⌘- when no detached panel has focus). Composed
     /// multiplicatively with the per-panel `fontScale` so a user who set the app
-    /// to 110% and the panel to 130% sees 143% on the report body. Declared as an
-    /// `@Environment` value so the view re-renders the moment the root container
-    /// publishes a new app scale.
+    /// to 110% and the panel to 130% sees 143% on the report body.
     @Environment(\.pickyAppFontScale) private var appFontScale
-    private let renderer = PickyReportMarkdownRenderer()
-    /// Width of the content column, measured from the enclosing scroll view so
-    /// tables can size their columns to the text they hold and spend any slack
-    /// on the columns that actually need it instead of a fixed per-column floor.
-    @State private var containerWidth: CGFloat = 0
     /// Mermaid blocks the reader switched to source text, by block id.
     @State private var revealedDiagramBlockIDs: Set<String> = []
+    /// Where each block sits inside its text, by block id. Kept across revisions so a block that
+    /// survives a refresh still has an anchor while the new layout is measured.
+    @State private var blockFrames: [String: CGRect] = [:]
 
-    /// Body copy size at scale 1.0. Bumped from the original 13.5pt because users
-    /// reported the dense report column was hard to read at default macOS Retina
-    /// scaling. Heading sizes derive from this so the type ladder stays balanced.
-    private static let bodyBaseSize: CGFloat = 15
-    private static let codeBaseSize: CGFloat = 14
-    /// Readable measure for prose blocks (~45-75 characters at the base body size).
-    /// Tables and code may bleed wider; the whole column centers in the viewer.
+    /// Readable measure for the report column (~45-75 characters at the base body size).
     private static let textColumnMaxWidth: CGFloat = 720
-    private static let bodyLineSpacing: CGFloat = 6
-    private static let tableCellLineSpacing: CGFloat = 4
-    private static let slowTableWidthLogThreshold: TimeInterval = 0.05
+
+    /// The report as stretches of text, split only at diagrams. Each stretch is one NSTextView, so a
+    /// drag selects across headings, paragraphs, lists, code, and tables (SwiftUI's `.textSelection`
+    /// stops at every block). Code wraps instead of scrolling sideways, and tables fit the column.
+    private enum Segment: Identifiable {
+        case text(id: String, blocks: [PickyReadingBlock])
+        case diagram(PickyReportBlockPresentation, source: String, layout: PickyMermaidLayout)
+
+        var id: String {
+            switch self {
+            case .text(let id, _): id
+            case .diagram(let presentation, _, _): presentation.id
+            }
+        }
+    }
+
+    private var segments: [Segment] {
+        var result: [Segment] = []
+        var run: [PickyReadingBlock] = []
+        func flush() {
+            guard !run.isEmpty else { return }
+            result.append(.text(id: "report-text-\(result.count)", blocks: run))
+            run = []
+        }
+        for presentation in blocks {
+            if case .mermaid(let source) = presentation.block,
+               let layout = PickyMermaidLayoutEngine.shared.layout(for: source) {
+                flush()
+                result.append(.diagram(presentation, source: source, layout: layout))
+            } else {
+                run.append(.markdown(presentation.block, id: presentation.id))
+            }
+        }
+        flush()
+        return result
+    }
 
     var body: some View {
-        // Spacing is per-pair rather than a uniform stack gap, so a heading
-        // detaches from the section above it and binds to the prose below.
-        // See `PickyMarkdownBlockSpacing`.
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(blocks.enumerated()), id: \.element.id) { index, presentation in
-                reportBlockView(presentation)
-                    .padding(.top, scaled(topGap(at: index)))
+        VStack(alignment: .leading, spacing: scaled(PickyMarkdownBlockSpacing.report.embedded)) {
+            ForEach(segments) { segment in
+                switch segment {
+                case .text(_, let textBlocks):
+                    textSegment(textBlocks)
+                case .diagram(let presentation, let source, let layout):
+                    // Diagrams may run wider than the prose column; they center in
+                    // the viewer and scroll horizontally once the viewer is narrower.
+                    PickyMermaidReportBlock(
+                        source: source,
+                        layout: layout,
+                        scale: scaled(1),
+                        showsSource: revealedDiagramBlockIDs.contains(presentation.id),
+                        onToggleSource: {
+                            if revealedDiagramBlockIDs.contains(presentation.id) {
+                                revealedDiagramBlockIDs.remove(presentation.id)
+                            } else {
+                                revealedDiagramBlockIDs.insert(presentation.id)
+                            }
+                        }
+                    )
+                    .id(presentation.id)
+                    .background { positionReporter(id: presentation.id, isHeading: false) }
+                    .background(highlightBackground(for: presentation.id))
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .center)
-        .background(
-            GeometryReader { proxy in
-                Color.clear
-                    .onAppear { containerWidth = proxy.size.width }
-                    .onChange(of: proxy.size.width) { _, newValue in containerWidth = newValue }
+    }
+
+    private func textSegment(_ textBlocks: [PickyReadingBlock]) -> some View {
+        let ids = textBlocks.compactMap { block -> (id: String, isHeading: Bool)? in
+            guard case .markdown(let markdown, let id?) = block else { return nil }
+            if case .heading = markdown { return (id, true) }
+            return (id, false)
+        }
+        // The anchors are real children of the stack, placed by alignment guides (a layout position,
+        // unlike `.offset`), so `ScrollViewReader.scrollTo(blockID)` and the outline's position
+        // tracking land on the block inside the text.
+        return ZStack(alignment: .topLeading) {
+            ForEach(ids, id: \.id) { entry in
+                if let rect = blockFrames[entry.id] {
+                    Color.clear
+                        .frame(width: 1, height: max(rect.height, 1))
+                        .background { positionReporter(id: entry.id, isHeading: entry.isHeading) }
+                        .alignmentGuide(.top) { _ in -rect.minY }
+                        .id(entry.id)
+                        .accessibilityHidden(true)
+                }
             }
-        )
-        .textSelection(.enabled)
+            PickyReadingText(
+                blocks: textBlocks,
+                style: .report,
+                scale: scaled(1),
+                onBlockFrames: { frames in blockFrames.merge(frames) { $1 } }
+            )
+            .background(alignment: .topLeading) { highlights(ids.map(\.id)) }
+        }
+        .frame(maxWidth: scaled(Self.textColumnMaxWidth), alignment: .leading)
     }
 
-    private func topGap(at index: Int) -> CGFloat {
-        guard index > 0 else { return 0 }
-        return PickyMarkdownBlockSpacing.gap(
-            from: Self.spacingKind(for: blocks[index - 1].block),
-            to: Self.spacingKind(for: blocks[index].block),
-            metrics: PickyMarkdownBlockSpacing.report
-        )
-    }
-
-    private static func spacingKind(
-        for block: PickyReportMarkdownRenderer.Block
-    ) -> PickyMarkdownBlockSpacing.Kind {
-        switch block {
-        case .heading: .heading
-        case .paragraph, .quote: .paragraph
-        case .bullet: .bullet
-        case .table, .codeBlock, .mermaid: .embedded
+    private func positionReporter(id: String, isHeading: Bool) -> some View {
+        GeometryReader { proxy in
+            Color.clear.preference(
+                key: PickyReportBlockPositionPreferenceKey.self,
+                value: [
+                    PickyReportBlockPosition(
+                        id: id,
+                        minY: proxy.frame(in: .named(PickyReportScrollCoordinateSpace.name)).minY.rounded(),
+                        isHeading: isHeading
+                    ),
+                ]
+            )
         }
     }
 
-    private func reportBlockView(_ presentation: PickyReportBlockPresentation) -> some View {
-        blockView(presentation.block, id: presentation.id)
-            .id(presentation.id)
-            .background {
-                GeometryReader { proxy in
-                    Color.clear.preference(
-                        key: PickyReportBlockPositionPreferenceKey.self,
-                        value: [
-                            PickyReportBlockPosition(
-                                id: presentation.id,
-                                minY: proxy.frame(in: .named(PickyReportScrollCoordinateSpace.name)).minY.rounded(),
-                                isHeading: isHeading(presentation.block)
-                            ),
-                        ]
-                    )
+    private func highlights(_ ids: [String]) -> some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(ids.filter { matchingBlockIDs.contains($0) || $0 == currentMatchID }, id: \.self) { id in
+                if let rect = blockFrames[id] {
+                    highlightBackground(for: id)
+                        .frame(width: rect.width + 12, height: rect.height + 8)
+                        .offset(x: -6, y: rect.minY - 4)
                 }
             }
-            .background(highlightBackground(for: presentation.id))
+        }
+        .allowsHitTesting(false)
     }
 
     @ViewBuilder
@@ -135,267 +187,6 @@ struct PickyMarkdownReportView: View {
         } else if matchingBlockIDs.contains(id) {
             RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
                 .fill(DS.Colors.accentSubtle)
-        }
-    }
-
-    private func isHeading(_ block: PickyReportMarkdownRenderer.Block) -> Bool {
-        if case .heading = block { return true }
-        return false
-    }
-
-    @ViewBuilder
-    private func blockView(_ block: PickyReportMarkdownRenderer.Block, id: String) -> some View {
-        switch block {
-        case .heading(let level, let text):
-            Text(styledInline(text, baseColor: DS.Colors.textPrimary))
-                .font(font(forHeadingLevel: level))
-                .fontWeight(level == 1 ? .semibold : .medium)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: scaled(Self.textColumnMaxWidth), alignment: .leading)
-        case .paragraph(let text):
-            Text(styledInline(text))
-                .font(.system(size: scaled(Self.bodyBaseSize), weight: .regular, design: .default))
-                .lineSpacing(scaled(Self.bodyLineSpacing))
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: scaled(Self.textColumnMaxWidth), alignment: .leading)
-        case .bullet(let text):
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("•")
-                    .font(.system(size: scaled(Self.bodyBaseSize), weight: .semibold))
-                    .foregroundStyle(DS.Colors.textSecondary)
-                Text(styledInline(text))
-                    .font(.system(size: scaled(Self.bodyBaseSize), weight: .regular, design: .default))
-                    .lineSpacing(scaled(Self.bodyLineSpacing))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: scaled(Self.textColumnMaxWidth), alignment: .leading)
-        case .quote(let text):
-            HStack(alignment: .top, spacing: scaled(12)) {
-                Rectangle()
-                    .fill(DS.Colors.borderStrong)
-                    .frame(width: 3)
-                Text(styledInline(text, baseColor: DS.Colors.textSecondary))
-                    .font(.system(size: scaled(Self.bodyBaseSize), weight: .regular, design: .default)) // design-token-exception: report prose follows the report's own zoom, like its paragraphs
-                    .lineSpacing(scaled(Self.bodyLineSpacing))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: scaled(Self.textColumnMaxWidth), alignment: .leading)
-        case .table(let headers, let rows, _):
-            tableView(headers: headers, rows: rows)
-        case .codeBlock(let text):
-            codeBlockView(text)
-        case .mermaid(let source):
-            if let layout = PickyMermaidLayoutEngine.shared.layout(for: source) {
-                // Diagrams may run wider than the prose column; they center in
-                // the viewer and scroll horizontally once the viewer is narrower.
-                PickyMermaidReportBlock(
-                    source: source,
-                    layout: layout,
-                    scale: scaled(1),
-                    showsSource: revealedDiagramBlockIDs.contains(id),
-                    onToggleSource: {
-                        if revealedDiagramBlockIDs.contains(id) {
-                            revealedDiagramBlockIDs.remove(id)
-                        } else {
-                            revealedDiagramBlockIDs.insert(id)
-                        }
-                    }
-                )
-            } else {
-                codeBlockView(source)
-            }
-        }
-    }
-
-    private func codeBlockView(_ text: String) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            Text(text.isEmpty ? " " : text)
-                .font(.system(size: scaled(Self.codeBaseSize), weight: .regular, design: .monospaced))
-                .foregroundStyle(DS.Colors.codeText)
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .background(DS.Colors.surface2, in: RoundedRectangle(cornerRadius: DS.CornerRadius.extraLarge, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: DS.CornerRadius.extraLarge, style: .continuous)
-                .stroke(DS.Colors.borderSubtle, lineWidth: 1)
-        )
-        .frame(maxWidth: scaled(Self.textColumnMaxWidth), alignment: .leading)
-    }
-
-    private func tableView(headers: [String], rows: [[String]]) -> some View {
-        let widths = tableColumnWidths(headers: headers, rows: rows, availableWidth: containerWidth)
-        let tableWidth = widths.reduce(0, +)
-        return ScrollView(.horizontal, showsIndicators: true) {
-            VStack(alignment: .leading, spacing: 0) {
-                tableRow(headers, widths: widths, isHeader: true, isAlternate: false)
-                ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                    tableRow(row, widths: widths, isHeader: false, isAlternate: index % 2 == 1)
-                }
-            }
-            .background(DS.Colors.surface1, in: RoundedRectangle(cornerRadius: DS.CornerRadius.extraLarge, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: DS.CornerRadius.extraLarge, style: .continuous)
-                    .stroke(DS.Colors.borderSubtle, lineWidth: 1)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: DS.CornerRadius.extraLarge, style: .continuous))
-        }
-        .frame(maxWidth: max(tableWidth, 1), alignment: .leading)
-    }
-
-    private func tableRow(_ cells: [String], widths: [CGFloat], isHeader: Bool, isAlternate: Bool) -> some View {
-        HStack(alignment: .top, spacing: 0) {
-            ForEach(Array(cells.enumerated()), id: \.offset) { index, cell in
-                Text(styledInline(
-                    cell.isEmpty ? " " : cell,
-                    baseColor: isHeader ? DS.Colors.textPrimary : DS.Colors.textBody
-                ))
-                    .font(.system(size: scaled(Self.bodyBaseSize - 1), weight: isHeader ? .semibold : .regular, design: .default))
-                    .lineSpacing(scaled(Self.tableCellLineSpacing))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
-                    .frame(width: widths[index], alignment: .topLeading)
-            }
-        }
-        .background { rowBackground(isHeader: isHeader, isAlternate: isAlternate) }
-        .overlay(alignment: .bottom) { Rectangle().fill(DS.Colors.borderSubtle).frame(height: 0.5) }
-        .overlay(alignment: .topLeading) {
-            GeometryReader { _ in
-                ForEach(Array(tableSeparatorOffsets(widths: widths).enumerated()), id: \.offset) { _, offset in
-                    Rectangle()
-                        .fill(DS.Colors.borderSubtle)
-                        .frame(width: 0.5)
-                        .offset(x: offset)
-                }
-            }
-            .allowsHitTesting(false)
-        }
-    }
-
-    private func rowBackground(isHeader: Bool, isAlternate: Bool) -> Color {
-        if isHeader { return DS.Colors.surface3.opacity(0.72) }
-        return DS.Colors.surface2.opacity(isAlternate ? 0.18 : 0.45)
-    }
-
-    /// Content-driven column widths. Each column is measured against the widest
-    /// single-line cell it holds (capped so a long cell wraps instead of
-    /// stretching the table). When the table is narrower than the available
-    /// width, clipped columns may grow toward their natural width — but only up
-    /// to what their content needs and a hard growth cap, so the table never
-    /// stretches to absorb window slack it cannot use for readability.
-    private func tableColumnWidths(headers: [String], rows: [[String]], availableWidth: CGFloat) -> [CGFloat] {
-        let startedAt = Date()
-        let widths = computeTableColumnWidths(headers: headers, rows: rows, availableWidth: availableWidth)
-        let elapsed = Date().timeIntervalSince(startedAt)
-        if elapsed >= Self.slowTableWidthLogThreshold {
-            PickyLog.noticeRateLimited(
-                .markdown,
-                key: "markdown.report.table-widths",
-                cooldown: 5,
-                prefix: "🧾 Picky markdown —",
-                message: "report table widths slow durationMs=\(Self.milliseconds(elapsed)) columns=\(headers.count) rows=\(rows.count) availableWidth=\(Int(availableWidth.rounded()))"
-            )
-        }
-        return widths
-    }
-
-    private func computeTableColumnWidths(headers: [String], rows: [[String]], availableWidth: CGFloat) -> [CGFloat] {
-        let columnCount = headers.count
-        guard columnCount > 0 else { return [] }
-        let horizontalPadding: CGFloat = 20
-        let maxColumnWidth = scaled(360)
-        let minColumnWidth = scaled(44)
-        let bodyFont = NSFont.systemFont(ofSize: scaled(Self.bodyBaseSize - 1))
-        let headerFont = NSFont.systemFont(ofSize: scaled(Self.bodyBaseSize - 1), weight: .semibold)
-
-        func textWidth(_ text: String, font: NSFont) -> CGFloat {
-            let content = text.isEmpty ? " " : text
-            return content.components(separatedBy: "\n").reduce(CGFloat(0)) { widest, line in
-                max(widest, (line as NSString).size(withAttributes: [.font: font]).width)
-            }
-        }
-
-        var uncapped = [CGFloat](repeating: 0, count: columnCount)
-        for column in 0..<columnCount {
-            var widest = textWidth(headers[column], font: headerFont)
-            for row in rows where column < row.count {
-                widest = max(widest, textWidth(row[column], font: bodyFont))
-            }
-            uncapped[column] = ceil(widest) + horizontalPadding
-        }
-
-        let capped = uncapped.map { min(max($0, minColumnWidth), maxColumnWidth) }
-        let total = capped.reduce(0, +)
-        guard availableWidth > total else { return capped }
-
-        let growthCap = maxColumnWidth * 1.5
-        let desire = zip(uncapped, capped).map { min(max($0 - $1, 0), max(growthCap - $1, 0)) }
-        let desireTotal = desire.reduce(0, +)
-        guard desireTotal > 0 else { return capped }
-        let extra = min(availableWidth - total, desireTotal)
-        return zip(capped, desire).map { $0 + extra * ($1 / desireTotal) }
-    }
-
-    private static func milliseconds(_ interval: TimeInterval) -> Int {
-        max(0, Int((interval * 1_000).rounded()))
-    }
-
-    private func tableSeparatorOffsets(widths: [CGFloat]) -> [CGFloat] {
-        var offsets: [CGFloat] = []
-        var runningWidth: CGFloat = 0
-        for width in widths.dropLast() {
-            runningWidth += width
-            offsets.append(runningWidth)
-        }
-        return offsets
-    }
-
-    /// Projects inline markdown intents onto concrete colors and fonts.
-    ///
-    /// Two things the plain parsed `AttributedString` did not carry: inline
-    /// `code` was indistinguishable from prose, and bold shared the body's
-    /// dimmed color so emphasis rested on weight alone. Assigning bold the
-    /// brighter `textPrimary` against a `textBody` baseline gives emphasis a
-    /// second axis, which matters because model replies lean on bold heavily.
-    private func styledInline(
-        _ text: String,
-        baseColor: Color = DS.Colors.textBody,
-        emphasisColor: Color = DS.Colors.textPrimary
-    ) -> AttributedString {
-        var attributed = renderer.inlineAttributedString(for: text)
-        // Ranges are collected up front because mutating the string while
-        // iterating its `runs` view is not allowed. Attribute-only merges keep
-        // the collected indices valid.
-        let runs = attributed.runs.map { ($0.range, $0.inlinePresentationIntent, $0.link != nil) }
-        for (range, intent, isLink) in runs {
-            var container = AttributeContainer()
-            if isLink {
-                container.foregroundColor = DS.Colors.accentText
-            } else if intent?.contains(.code) == true {
-                container.font = .system(
-                    size: scaled(Self.bodyBaseSize - 1),
-                    weight: .regular,
-                    design: .monospaced
-                )
-                container.foregroundColor = DS.Colors.codeText
-            } else if intent?.contains(.stronglyEmphasized) == true {
-                container.foregroundColor = emphasisColor
-            } else {
-                container.foregroundColor = baseColor
-            }
-            attributed[range].mergeAttributes(container)
-        }
-        return attributed
-    }
-
-    private func font(forHeadingLevel level: Int) -> Font {
-        switch level {
-        case 1: .system(size: scaled(26), weight: .semibold, design: .rounded)
-        case 2: .system(size: scaled(20), weight: .semibold, design: .rounded)
-        case 3: .system(size: scaled(17), weight: .semibold, design: .rounded)
-        default: .system(size: scaled(15.5), weight: .semibold, design: .rounded)
         }
     }
 

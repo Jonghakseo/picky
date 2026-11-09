@@ -1,0 +1,353 @@
+//
+//  PickyReadingDocument.swift
+//  Picky
+//
+//  Builds one attributed string for a whole markdown text (a Hub inbox body, a meeting's notes, a Picky
+//  answer, a report, a task's details), so it can be drawn by one NSTextView and a drag selects across
+//  every block. SwiftUI's `.textSelection(.enabled)` selects inside one `Text` only, and these texts were
+//  stacks of them, so a drag stopped at the end of a paragraph or a line.
+//
+//  Code blocks and tables join the same text through TextKit 1 `NSTextBlock` and `NSTextTable`.
+//  The view is `PickyReadingText`.
+//
+
+import AppKit
+import SwiftUI
+
+/// One piece of a document.
+enum PickyReadingBlock: Equatable {
+    /// A markdown block. `id` names it so a report can scroll to it and highlight it.
+    case markdown(PickyReportMarkdownRenderer.Block, id: String? = nil)
+    /// A section label such as "결정", inside the same text so a selection crosses it.
+    case sectionLabel(String)
+    case bullet(String)
+    /// Text shown as written (no markdown), one paragraph per line.
+    case plainLines([String], monospaced: Bool)
+
+    static func blocks(markdown: String) -> [Self] {
+        PickyReportMarkdownRenderer().blocks(from: markdown).map { .markdown($0) }
+    }
+}
+
+/// Sizes and colors of a document. Each preset matches the SwiftUI view the surface drew before.
+struct PickyReadingStyle: Equatable {
+    enum Spacing: Equatable {
+        case uniform(CGFloat)
+        /// `PickyMarkdownBlockSpacing.report`: a heading stands off the section above it.
+        case report
+    }
+
+    var bodySize: CGFloat
+    var bodyWeight: NSFont.Weight = .regular
+    var lineSpacing: CGFloat
+    var textColor: Color
+    var emphasisColor: Color
+    var bulletColor: Color
+    var inlineCodeColor: Color?
+    /// Heading sizes from level 1; deeper levels use the last one.
+    var headingSizes: [CGFloat]
+    /// Level 1, then every other level.
+    var headingWeights: [NSFont.Weight] = [.semibold]
+    var headingRounded = false
+    var spacing: Spacing
+    var labelSize: CGFloat = PickyHubTheme.Typography.caption
+    var labelGap: CGFloat = 18
+    var labelToContent: CGFloat = 0
+    /// Gap between the lines of a `.plainLines` block.
+    var lineGap: CGFloat = 2
+    var bulletIndent: CGFloat
+    var codeSize: CGFloat
+    var codePadding: CGFloat
+    var tableSize: CGFloat
+    var tableCellPadding = CGSize(width: 7, height: 7)
+    /// Report tables: shaded header, alternating rows, and a wider border.
+    var reportTable = false
+    /// A bar on the left of a quote (the report); elsewhere a quote reads as a paragraph.
+    var quoteBar = false
+
+    /// `PickyMainAgentMarkdownText` at `.reading`: the Hub conversation, inbox, and meeting notes.
+    static let hubReading = Self(
+        bodySize: 14, lineSpacing: 4, textColor: PickyHubTheme.Colors.textPrimary, emphasisColor: PickyHubTheme.Colors.textPrimary,
+        bulletColor: PickyHubTheme.Colors.textTertiary, headingSizes: [16, 15, 14.5], spacing: .uniform(10),
+        bulletIndent: 16, codeSize: 12, codePadding: 10, tableSize: 12.5)
+
+    /// `PickyMainAgentMarkdownText` at `.compact`: the Messages panel, Quick Input, and the meeting card.
+    static func compact(hubTypography: Bool) -> Self {
+        Self(
+            bodySize: 11.5, bodyWeight: hubTypography ? .regular : .medium, lineSpacing: 1.5,
+            textColor: DS.Colors.textPrimary, emphasisColor: DS.Colors.textPrimary, bulletColor: DS.Colors.textSecondary,
+            headingSizes: [13.5, 12.5, 12], spacing: .uniform(5), labelSize: 10.5, labelGap: 10,
+            bulletIndent: 12, codeSize: 10.5, codePadding: 8, tableSize: 10.5, tableCellPadding: CGSize(width: 6, height: 5))
+    }
+
+    /// `PickyMarkdownReportView`.
+    static let report = Self(
+        bodySize: 15, lineSpacing: 6, textColor: DS.Colors.textBody, emphasisColor: DS.Colors.textPrimary,
+        bulletColor: DS.Colors.textSecondary, inlineCodeColor: DS.Colors.codeText, headingSizes: [26, 20, 17, 15.5],
+        headingWeights: [.semibold, .medium], headingRounded: true, spacing: .report, bulletIndent: 18,
+        codeSize: 14, codePadding: 12, tableSize: 14, tableCellPadding: CGSize(width: 10, height: 8), reportTable: true, quoteBar: true)
+
+    /// The Hub task details: caption lines under caption labels.
+    static let taskDetails = Self(
+        bodySize: PickyHubTheme.Typography.caption, lineSpacing: 0, textColor: PickyHubTheme.Colors.textSecondary,
+        emphasisColor: PickyHubTheme.Colors.textSecondary, bulletColor: PickyHubTheme.Colors.textTertiary,
+        headingSizes: [13], spacing: .uniform(2), labelGap: PickyHubTheme.Spacing.related, labelToContent: 2,
+        bulletIndent: 14, codeSize: 11, codePadding: 8, tableSize: 11)
+}
+
+enum PickyReadingDocumentBuilder {
+    struct Output {
+        let text: NSAttributedString
+        /// Where each named block sits in `text`.
+        let ranges: [(id: String, range: NSRange)]
+    }
+
+    static func build(_ blocks: [PickyReadingBlock], style: PickyReadingStyle, scale: CGFloat) -> Output {
+        let out = NSMutableAttributedString()
+        var ranges: [(id: String, range: NSRange)] = []
+        var previous: PickyReadingBlock?
+        let body = NSFont.systemFont(ofSize: style.bodySize * scale, weight: style.bodyWeight)
+        let text = NSColor(style.textColor)
+        for block in blocks {
+            let start = out.length
+            let gap = gap(before: block, after: previous, style: style) * scale
+            switch block {
+            case .markdown(.heading(let level, let value), _):
+                appendParagraph(inline(value, font: headingFont(level: level, style: style, scale: scale), color: NSColor(DS.Colors.textPrimary), style: style),
+                                style: paragraphStyle(gap, style: style, scale: scale), to: out)
+            case .markdown(.paragraph(let value), _):
+                appendParagraph(inline(value, font: body, color: text, style: style), style: paragraphStyle(gap, style: style, scale: scale), to: out)
+            case .markdown(.quote(let value), _):
+                if style.quoteBar {
+                    appendQuote(inline(value, font: body, color: NSColor(DS.Colors.textSecondary), style: style), gap: gap, style: style, scale: scale, to: out)
+                } else {
+                    appendParagraph(inline(value, font: body, color: text, style: style), style: paragraphStyle(gap, style: style, scale: scale), to: out)
+                }
+            case .markdown(.bullet(let value), _), .bullet(let value):
+                appendBullet(value, gap: gap, style: style, scale: scale, to: out)
+            case .sectionLabel(let value):
+                let label = NSAttributedString(string: value, attributes: [
+                    .font: NSFont.systemFont(ofSize: style.labelSize * scale, weight: .semibold),
+                    .foregroundColor: NSColor(PickyHubTheme.Colors.textTertiary)
+                ])
+                appendParagraph(label, style: paragraphStyle(gap, style: style, scale: scale), to: out)
+            case .plainLines(let lines, let monospaced):
+                let font = monospaced ? NSFont.monospacedSystemFont(ofSize: style.bodySize * scale, weight: .regular) : body
+                for (index, line) in lines.enumerated() {
+                    appendParagraph(NSAttributedString(string: line, attributes: [.font: font, .foregroundColor: text]),
+                                    style: paragraphStyle(index == 0 ? gap : style.lineGap * scale, style: style, scale: scale), to: out)
+                }
+            case .markdown(.codeBlock(let value), _), .markdown(.mermaid(let value), _):
+                appendCode(value, gap: gap, style: style, scale: scale, to: out)
+            case .markdown(.table(let headers, let rows, _), _):
+                appendTable(headers: headers, rows: rows, gap: gap, style: style, scale: scale, to: out)
+            }
+            if case .markdown(_, let id?) = block {
+                ranges.append((id, NSRange(location: start, length: out.length - start)))
+            }
+            previous = block
+        }
+        // No empty line at the end.
+        if out.string.hasSuffix("\n") { out.deleteCharacters(in: NSRange(location: out.length - 1, length: 1)) }
+        let clamped = ranges.map { entry in
+            (id: entry.id, range: NSRange(location: entry.range.location, length: min(entry.range.length, out.length - entry.range.location)))
+        }
+        return Output(text: out, ranges: clamped)
+    }
+
+    private static func spacingKind(_ block: PickyReadingBlock) -> PickyMarkdownBlockSpacing.Kind {
+        switch block {
+        case .markdown(.heading, _): .heading
+        case .markdown(.bullet, _), .bullet: .bullet
+        case .markdown(.table, _), .markdown(.codeBlock, _), .markdown(.mermaid, _): .embedded
+        default: .paragraph
+        }
+    }
+
+    private static func gap(before block: PickyReadingBlock, after previous: PickyReadingBlock?, style: PickyReadingStyle) -> CGFloat {
+        guard let previous else { return 0 }
+        if case .sectionLabel = block { return style.labelGap }
+        if case .sectionLabel = previous { return style.labelToContent }
+        switch style.spacing {
+        case .uniform(let value): return value
+        case .report: return PickyMarkdownBlockSpacing.gap(from: spacingKind(previous), to: spacingKind(block), metrics: PickyMarkdownBlockSpacing.report)
+        }
+    }
+
+    private static func headingFont(level: Int, style: PickyReadingStyle, scale: CGFloat) -> NSFont {
+        let size = style.headingSizes[min(max(level - 1, 0), style.headingSizes.count - 1)]
+        let weight = level == 1 ? style.headingWeights[0] : style.headingWeights[style.headingWeights.count - 1]
+        let font = NSFont.systemFont(ofSize: size * scale, weight: weight)
+        guard style.headingRounded, let rounded = font.fontDescriptor.withDesign(.rounded) else { return font }
+        return NSFont(descriptor: rounded, size: font.pointSize) ?? font
+    }
+
+    private static func paragraphStyle(_ gap: CGFloat, style: PickyReadingStyle, scale: CGFloat, headIndent: CGFloat = 0) -> NSMutableParagraphStyle {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.paragraphSpacingBefore = gap
+        paragraph.lineSpacing = style.lineSpacing * scale
+        paragraph.headIndent = headIndent
+        paragraph.lineBreakStrategy = .hangulWordPriority
+        return paragraph
+    }
+
+    private static func appendParagraph(_ piece: NSAttributedString, style: NSParagraphStyle, to out: NSMutableAttributedString) {
+        let start = out.length
+        // A line break inside one markdown paragraph stays a line break, not a new spaced paragraph.
+        let lines = NSMutableAttributedString(attributedString: piece)
+        lines.mutableString.replaceOccurrences(of: "\n", with: "\u{2028}", options: [], range: NSRange(location: 0, length: lines.length))
+        out.append(lines)
+        var breakAttributes = piece.length > 0 ? piece.attributes(at: piece.length - 1, effectiveRange: nil) : [:]
+        breakAttributes[.link] = nil
+        breakAttributes[.backgroundColor] = nil
+        out.append(NSAttributedString(string: "\n", attributes: breakAttributes))
+        out.addAttribute(.paragraphStyle, value: style, range: NSRange(location: start, length: out.length - start))
+    }
+
+    private static func appendBullet(_ value: String, gap: CGFloat, style: PickyReadingStyle, scale: CGFloat, to out: NSMutableAttributedString) {
+        let indent = style.bulletIndent * scale
+        let line = NSMutableAttributedString(string: "•\t", attributes: [
+            .font: NSFont.systemFont(ofSize: style.bodySize * scale, weight: .semibold),
+            .foregroundColor: NSColor(style.bulletColor)
+        ])
+        line.append(inline(value, font: .systemFont(ofSize: style.bodySize * scale, weight: style.bodyWeight), color: NSColor(style.textColor), style: style))
+        let paragraph = paragraphStyle(gap, style: style, scale: scale, headIndent: indent)
+        paragraph.tabStops = [NSTextTab(textAlignment: .left, location: indent)]
+        paragraph.defaultTabInterval = indent
+        appendParagraph(line, style: paragraph, to: out)
+    }
+
+    private static func appendQuote(_ piece: NSAttributedString, gap: CGFloat, style: PickyReadingStyle, scale: CGFloat, to out: NSMutableAttributedString) {
+        let bar = NSTextBlock()
+        bar.setValue(100, type: .percentageValueType, for: .width)
+        bar.setBorderColor(NSColor(DS.Colors.borderStrong), for: .minX)
+        bar.setWidth(3, type: .absoluteValueType, for: .border, edge: .minX)
+        bar.setWidth(12 * scale, type: .absoluteValueType, for: .padding, edge: .minX)
+        bar.setWidth(gap, type: .absoluteValueType, for: .margin, edge: .minY)
+        let paragraph = paragraphStyle(0, style: style, scale: scale)
+        paragraph.textBlocks = [bar]
+        appendParagraph(piece, style: paragraph, to: out)
+    }
+
+    private static func appendCode(_ value: String, gap: CGFloat, style: PickyReadingStyle, scale: CGFloat, to out: NSMutableAttributedString) {
+        // Without a width a text block draws neither its fill nor its border.
+        let box = NSTextBlock()
+        box.setValue(100, type: .percentageValueType, for: .width)
+        box.backgroundColor = NSColor(DS.Colors.surface2)
+        box.setBorderColor(NSColor(DS.Colors.borderSubtle))
+        box.setWidth(style.reportTable ? 1 : 0.8, type: .absoluteValueType, for: .border)
+        box.setWidth(style.codePadding * scale, type: .absoluteValueType, for: .padding)
+        box.setWidth(gap, type: .absoluteValueType, for: .margin, edge: .minY)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.textBlocks = [box]
+        paragraph.lineSpacing = 2 * scale
+        let start = out.length
+        out.append(NSAttributedString(string: (value.isEmpty ? " " : value) + "\n", attributes: [
+            .font: NSFont.monospacedSystemFont(ofSize: style.codeSize * scale, weight: .regular),
+            .foregroundColor: NSColor(DS.Colors.codeText)
+        ]))
+        out.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: start, length: out.length - start))
+    }
+
+    private static func appendTable(headers: [String], rows: [[String]], gap: CGFloat, style: PickyReadingStyle, scale: CGFloat, to out: NSMutableAttributedString) {
+        let columns = max(headers.count, rows.map(\.count).max() ?? 0)
+        guard columns > 0 else { return }
+        let all = [headers] + rows
+        let cellFont = NSFont.systemFont(ofSize: style.tableSize * scale)
+        let headerFont = NSFont.systemFont(ofSize: style.tableSize * scale, weight: .semibold)
+        // Each column's share follows the widest line it holds, capped like the old report table, so a short
+        // column does not take as much room as a long one.
+        let padding = style.tableCellPadding.width * 2 * scale
+        let natural: [CGFloat] = (0..<columns).map { column in
+            let widest = all.enumerated().map { index, row -> CGFloat in
+                let cell = column < row.count ? row[column] : ""
+                let font = index == 0 ? headerFont : cellFont
+                return cell.components(separatedBy: "\n").map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+            }.max() ?? 0
+            return min(max(ceil(widest) + padding, 44 * scale), 360 * scale)
+        }
+        let total = natural.reduce(0, +)
+        let table = NSTextTable()
+        table.numberOfColumns = columns
+        table.collapsesBorders = true
+        table.layoutAlgorithm = .fixedLayoutAlgorithm
+        table.setValue(100, type: .percentageValueType, for: .width)
+        table.setValue(total, type: .absoluteValueType, for: .maximumWidth)
+        // A table margin repeats on every row in TextKit 1, so the gap above goes on the paragraph before it.
+        spaceAfterLastParagraph(gap, in: out)
+        let border = NSColor(style.reportTable ? DS.Colors.borderSubtle : PickyHubTheme.Colors.borderSoft)
+        for (rowIndex, row) in all.enumerated() {
+            for column in 0..<columns {
+                let cell = NSTextTableBlock(table: table, startingRow: rowIndex, rowSpan: 1, startingColumn: column, columnSpan: 1)
+                cell.setValue(natural[column] / total * 100, type: .percentageValueType, for: .width)
+                cell.setBorderColor(border)
+                cell.setWidth(0.5, type: .absoluteValueType, for: .border)
+                cell.setWidth(style.tableCellPadding.width * scale, type: .absoluteValueType, for: .padding, edge: .minX)
+                cell.setWidth(style.tableCellPadding.width * scale, type: .absoluteValueType, for: .padding, edge: .maxX)
+                cell.setWidth(style.tableCellPadding.height * scale, type: .absoluteValueType, for: .padding, edge: .minY)
+                cell.setWidth(style.tableCellPadding.height * scale, type: .absoluteValueType, for: .padding, edge: .maxY)
+                if style.reportTable {
+                    cell.backgroundColor = rowIndex == 0
+                        ? NSColor(DS.Colors.surface3.opacity(0.72))
+                        : NSColor(DS.Colors.surface2.opacity(rowIndex % 2 == 0 ? 0.18 : 0.45))
+                } else if rowIndex == 0 {
+                    cell.backgroundColor = NSColor(DS.Colors.surface2)
+                }
+                let paragraph = NSMutableParagraphStyle()
+                paragraph.textBlocks = [cell]
+                paragraph.lineSpacing = (style.reportTable ? 4 : 0) * scale
+                paragraph.lineBreakStrategy = .hangulWordPriority
+                let value = column < row.count ? row[column] : ""
+                let font = rowIndex == 0 ? headerFont : cellFont
+                let color = NSColor(rowIndex == 0 ? DS.Colors.textPrimary : style.textColor)
+                let piece = NSMutableAttributedString(attributedString: inline(value.isEmpty ? " " : value, font: font, color: color, style: style))
+                piece.append(NSAttributedString(string: "\n", attributes: [.font: font]))
+                piece.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: piece.length))
+                out.append(piece)
+            }
+        }
+    }
+
+    private static func spaceAfterLastParagraph(_ gap: CGFloat, in out: NSMutableAttributedString) {
+        guard out.length > 0, gap > 0 else { return }
+        let last = (out.string as NSString).paragraphRange(for: NSRange(location: out.length - 1, length: 0))
+        let current = (out.attribute(.paragraphStyle, at: last.location, effectiveRange: nil) as? NSParagraphStyle) ?? NSParagraphStyle()
+        let paragraph = (current.mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
+        paragraph.paragraphSpacing = max(paragraph.paragraphSpacing, gap)
+        out.addAttribute(.paragraphStyle, value: paragraph, range: last)
+    }
+
+    /// Inline markdown (bold, italic, inline code, links) through the same sanitizers as the HUD bubble.
+    private static func inline(_ raw: String, font: NSFont, color: NSColor, style: PickyReadingStyle) -> NSAttributedString {
+        let text = PickyMarkdownLineBreakTag.normalizedInline(raw)
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        let parsed = (try? AttributedString(markdown: PickyInlineMarkdownSource.prepared(text), options: options)) ?? AttributedString(text)
+        let result = NSMutableAttributedString()
+        for run in parsed.runs {
+            let piece = PickyInlineMarkdownSource.removingJoiners(String(parsed[run.range].characters))
+            guard !piece.isEmpty else { continue }
+            let intent = run.inlinePresentationIntent ?? []
+            var runFont = font
+            var runColor = color
+            if intent.contains(.code) {
+                runFont = .monospacedSystemFont(ofSize: font.pointSize * 0.93, weight: .regular)
+                if let code = style.inlineCodeColor { runColor = NSColor(code) }
+            } else {
+                var traits = font.fontDescriptor.symbolicTraits
+                if intent.contains(.stronglyEmphasized) {
+                    traits.insert(.bold)
+                    runColor = NSColor(style.emphasisColor)
+                }
+                if intent.contains(.emphasized) { traits.insert(.italic) }
+                runFont = NSFont(descriptor: font.fontDescriptor.withSymbolicTraits(traits), size: font.pointSize) ?? font
+            }
+            var attributes: [NSAttributedString.Key: Any] = [.font: runFont, .foregroundColor: runColor]
+            if let link = run.link {
+                attributes[.link] = link
+                attributes[.foregroundColor] = NSColor(DS.Colors.accentText)
+            }
+            result.append(NSAttributedString(string: piece, attributes: attributes))
+        }
+        return result
+    }
+}

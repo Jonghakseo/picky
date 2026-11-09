@@ -147,25 +147,8 @@ private struct PickyHubMainTaskDetails: View {
                     .foregroundColor(PickyHubTheme.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            field(titleKey: "hub.tasks.detail.instructions", lines: task.instructions)
-            if let report = task.report {
-                if !report.summary.isEmpty {
-                    field(titleKey: "hub.tasks.detail.summary", lines: [report.summary])
-                }
-                field(titleKey: "hub.tasks.detail.artifacts", lines: report.artifacts, emptyKey: "hub.tasks.detail.artifacts.none")
-                // An empty list means nothing was run; it must not read as passed.
-                field(titleKey: "hub.tasks.detail.verification", lines: report.verification, emptyKey: "hub.tasks.detail.verification.none")
-                if !report.blockers.isEmpty {
-                    field(titleKey: "hub.tasks.detail.blockers", lines: report.blockers)
-                }
-            }
-            if let error = task.error, !error.isEmpty {
-                field(titleKey: "hub.tasks.detail.error", lines: [error])
-            }
-            if let model = PickyMainTaskPresentation.modelText(for: task.selection) {
-                field(titleKey: "hub.tasks.detail.model", lines: [model])
-            }
-            field(titleKey: "hub.tasks.detail.cwd", lines: [task.cwd], monospaced: true)
+            // Every field in one text, so a drag can sweep across the instructions, the report, and the checks.
+            PickyReadingText(blocks: fieldBlocks, style: .taskDetails)
             if task.readonly {
                 Text("hub.tasks.detail.readonly")
                     .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
@@ -176,35 +159,35 @@ private struct PickyHubMainTaskDetails: View {
         .padding(.top, PickyHubTheme.Spacing.related)
     }
 
-    @ViewBuilder
-    private func field(
-        titleKey: String,
-        lines: [String],
-        emptyKey: String? = nil,
-        monospaced: Bool = false
-    ) -> some View {
-        if !lines.isEmpty || emptyKey != nil {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(LocalizedStringKey(titleKey))
-                    .pickyFont(size: PickyHubTheme.Typography.caption, weight: .semibold)
-                    .foregroundColor(PickyHubTheme.Colors.textTertiary)
-                if lines.isEmpty, let emptyKey {
-                    Text(LocalizedStringKey(emptyKey))
-                        .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
-                        .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                } else {
-                    ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                        Text(line)
-                            .pickyFont(size: PickyHubTheme.Typography.caption, weight: .regular)
-                            .foregroundColor(PickyHubTheme.Colors.textSecondary)
-                            .monospaced(monospaced)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .pickyHubSelectableText()
-                    }
-                }
+    private var fieldBlocks: [PickyReadingBlock] {
+        var blocks: [PickyReadingBlock] = []
+        func field(_ titleKey: String, _ lines: [String], emptyKey: String? = nil, monospaced: Bool = false) {
+            if !lines.isEmpty {
+                blocks += [.sectionLabel(L10n.t(titleKey)), .plainLines(lines, monospaced: monospaced)]
+            } else if let emptyKey {
+                blocks += [.sectionLabel(L10n.t(titleKey)), .plainLines([L10n.t(emptyKey)], monospaced: false)]
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        field("hub.tasks.detail.instructions", task.instructions)
+        if let report = task.report {
+            if !report.summary.isEmpty {
+                field("hub.tasks.detail.summary", [report.summary])
+            }
+            field("hub.tasks.detail.artifacts", report.artifacts, emptyKey: "hub.tasks.detail.artifacts.none")
+            // An empty list means nothing was run; it must not read as passed.
+            field("hub.tasks.detail.verification", report.verification, emptyKey: "hub.tasks.detail.verification.none")
+            if !report.blockers.isEmpty {
+                field("hub.tasks.detail.blockers", report.blockers)
+            }
+        }
+        if let error = task.error, !error.isEmpty {
+            field("hub.tasks.detail.error", [error])
+        }
+        if let model = PickyMainTaskPresentation.modelText(for: task.selection) {
+            field("hub.tasks.detail.model", [model])
+        }
+        field("hub.tasks.detail.cwd", [task.cwd], monospaced: true)
+        return blocks
     }
 }
 

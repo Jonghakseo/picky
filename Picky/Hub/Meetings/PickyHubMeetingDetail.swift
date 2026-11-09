@@ -335,8 +335,7 @@ struct PickyHubMeetingDetailView: View {
                     }
                 }
                 if let notes = detail?.notes {
-                    // Summary and decisions are one text, so a drag can sweep across both.
-                    PickyHubReadingText(markdown: notes.summary, sectionLabel: L10n.t("hub.meetings.decisions"), bullets: notes.decisions)
+                    PickyReadingText(blocks: PickyHubMeetingsPresentation.notesBlocks(notes), style: .hubReading)
                 } else if summary.status == .ready {
                     emptyNote("hub.meetings.notes.empty")
                 } else if summary.status == .planned {

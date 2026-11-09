@@ -262,9 +262,12 @@ run_step "agentd: typecheck (remote web app)" pnpm --dir agentd run typecheck:we
 run_step "agentd: lint (zero warnings)" pnpm --dir agentd run lint
 run_step "Lint suppression guard" pnpm run check:eslint-suppressions
 run_step "agentd: anti-slop lint rule tests" pnpm --dir agentd run test:lint-rules
-# Most files run in Vitest's parallel pool. The WebSocket-heavy server and
-# session-supervisor suites have load-sensitive delivery deadlines, so test:ci
-# runs those two files in a second, serial phase.
+# Most files run in Vitest's parallel pool. The e2e and integration suites (and
+# async-control) start real Hosts and child daemons and wait on wall-clock
+# deadlines; on every core at once they starved each other and a different case
+# failed on each push (0.20.10-beta.1: four pushes, seven cases). test:ci runs
+# them in a second phase capped at 4 workers (123s; 393s fully serial). The
+# WebSocket-heavy server and session-supervisor suites run last, serially.
 run_step "agentd: tests (parallel + isolated server)" pnpm --dir agentd run test:ci
 build_remote_gateway_for_integration_test
 run_swiftlint_warning_first

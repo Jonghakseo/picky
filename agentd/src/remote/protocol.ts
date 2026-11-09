@@ -236,6 +236,12 @@ export type RemoteServerMessage =
     }
   | { type: "mac"; mac: RemoteMacState }
   | { type: "rooms"; rooms: RemoteRoom[]; groups: RemoteDockGroup[]; folders: RemoteFolders }
+  /**
+   * Rooms whose content changed since the last `rooms` or `rooms.update`, while ids, order, groups
+   * and folders stayed the same. Only for a phone that said `roomUpdates` in its `hello`, and only
+   * after that `hello` was answered with a full `rooms`; any other change arrives as a full `rooms`.
+   */
+  | { type: "rooms.update"; rooms: RemoteRoom[] }
   | RemoteSessionSnapshotMessage
   | RemoteSessionTransactionMessage
   | { type: "session.unavailable"; sessionId: string; reason: "notFound" | "macOffline" }
@@ -308,7 +314,14 @@ export const RemoteQuerySchema = z.discriminatedUnion("type", [
 export type RemoteQuery = z.infer<typeof RemoteQuerySchema>;
 
 export const RemoteClientMessageSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("hello"), protocolVersion: z.number().int(), locale: z.string().max(35).optional(), visible: z.boolean() }),
+  z.object({
+    type: z.literal("hello"),
+    protocolVersion: z.number().int(),
+    locale: z.string().max(35).optional(),
+    visible: z.boolean(),
+    /** The phone applies `rooms.update`; without it every room list change is a full `rooms`. */
+    roomUpdates: z.boolean().optional(),
+  }),
   z.object({ type: z.literal("visibility"), visible: z.boolean() }),
   /** Subscribe to a room. `MAIN_ROOM_ID` opens the main conversation. Also marks the room as viewed for push suppression. */
   z.object({ type: z.literal("room.open"), roomId: IdSchema }),

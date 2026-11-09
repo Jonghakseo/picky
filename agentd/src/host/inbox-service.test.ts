@@ -67,9 +67,9 @@ describe("posting", () => {
   });
 
   it("refuses an empty title, a past time, and a schedule beyond 90 days", async () => {
-    await expect(service.post({ title: "  ", source: pickle })).rejects.toMatchObject({ code: "reminderInvalid" });
-    await expect(service.post({ title: "late", deliverAt: START - 1, source: pickle })).rejects.toMatchObject({ code: "reminderInvalid" });
-    await expect(service.post({ title: "far", deliverAt: START + 91 * 24 * HOUR, source: pickle })).rejects.toMatchObject({ code: "reminderInvalid" });
+    await expect(service.post({ title: "  ", source: pickle })).rejects.toMatchObject({ code: "inboxInvalid" });
+    await expect(service.post({ title: "late", deliverAt: START - 1, source: pickle })).rejects.toMatchObject({ code: "inboxInvalid" });
+    await expect(service.post({ title: "far", deliverAt: START + 91 * 24 * HOUR, source: pickle })).rejects.toMatchObject({ code: "inboxInvalid" });
     expect(await service.list()).toEqual([]);
   });
 });
@@ -201,7 +201,7 @@ describe("states", () => {
     expect((await service.markOpened(item.id)).state).toBe("pending");
     expect((await service.setDone(item.id, true)).state).toBe("done");
     expect((await service.setDone(item.id, false)).state).toBe("pending");
-    await expect(service.markOpened("missing")).rejects.toMatchObject({ code: "reminderNotFound" });
+    await expect(service.markOpened("missing")).rejects.toMatchObject({ code: "inboxNotFound" });
   });
 
   it("does not let a scheduled item be handled before it arrives", async () => {
@@ -253,7 +253,7 @@ describe("keys and limits", () => {
 
   it("allows sixty new items per source an hour, then only replacements, and frees the source after the hour", async () => {
     for (let n = 0; n < 60; n += 1) await service.post({ title: `item ${n}`, key: `k${n}`, ...(n === 0 ? { deliverAt: START + HOUR } : {}), source: pickle });
-    await expect(service.post({ title: "sixty-first", source: pickle })).rejects.toMatchObject({ code: "reminderRateLimited" });
+    await expect(service.post({ title: "sixty-first", source: pickle })).rejects.toMatchObject({ code: "inboxRateLimited" });
     await expect(service.post({ title: "item 0 updated", key: "k0", deliverAt: START + HOUR, source: pickle })).resolves.toMatchObject({ replaced: true });
     await expect(service.post({ title: "another source", source: { kind: "pickle", sessionId: "s-other" } })).resolves.toMatchObject({ replaced: false });
 
@@ -267,7 +267,7 @@ describe("keys and limits", () => {
       await service.post({ title: `scheduled ${n}`, deliverAt: START + 60 * 24 * HOUR, source: pickle });
     }
     vi.setSystemTime(START + 21 * HOUR);
-    await expect(service.post({ title: "one more", deliverAt: START + 60 * 24 * HOUR, source: pickle })).rejects.toMatchObject({ code: "reminderRateLimited" });
+    await expect(service.post({ title: "one more", deliverAt: START + 60 * 24 * HOUR, source: pickle })).rejects.toMatchObject({ code: "inboxRateLimited" });
   });
 });
 
@@ -295,7 +295,7 @@ describe("attachments", () => {
     const { item } = await service.post({ title: "보고서", key: "report", attachments: [first], deliverAt: START + HOUR, source: pickle });
     vi.spyOn(store, "save").mockImplementationOnce(() => { throw new Error("disk is full"); });
 
-    await expect(service.post({ title: "보고서", key: "report", attachments: [second], deliverAt: START + HOUR, source: pickle })).rejects.toMatchObject({ code: "reminderWriteFailed" });
+    await expect(service.post({ title: "보고서", key: "report", attachments: [second], deliverAt: START + HOUR, source: pickle })).rejects.toMatchObject({ code: "inboxWriteFailed" });
     expect(await readFile(item.attachments[0]!.path, "utf8")).toBe("one");
     expect(await readdir(attachmentsDir)).toEqual([item.id]);
 
@@ -327,7 +327,7 @@ describe("attachments", () => {
       await rename(from, to);
     });
 
-    await expect(service.post({ title: "새 제목", key: "report", attachments: [second], deliverAt: START + HOUR, source: pickle })).rejects.toMatchObject({ code: "reminderAttachmentInvalid" });
+    await expect(service.post({ title: "새 제목", key: "report", attachments: [second], deliverAt: START + HOUR, source: pickle })).rejects.toMatchObject({ code: "inboxAttachmentInvalid" });
     expect((await service.get(item.id)).title).toBe("보고서");
     expect(await readFile(item.attachments[0]!.path, "utf8")).toBe("one");
     expect(await readdir(attachmentsDir)).toEqual([item.id]);
@@ -349,8 +349,8 @@ describe("attachments", () => {
   });
 
   it("refuses a relative path or a missing file before writing anything", async () => {
-    await expect(service.post({ title: "a", attachments: ["relative.txt"], source: pickle })).rejects.toMatchObject({ code: "reminderAttachmentInvalid" });
-    await expect(service.post({ title: "b", attachments: [path.join(root, "nope.txt")], source: pickle })).rejects.toMatchObject({ code: "reminderAttachmentInvalid" });
+    await expect(service.post({ title: "a", attachments: ["relative.txt"], source: pickle })).rejects.toMatchObject({ code: "inboxAttachmentInvalid" });
+    await expect(service.post({ title: "b", attachments: [path.join(root, "nope.txt")], source: pickle })).rejects.toMatchObject({ code: "inboxAttachmentInvalid" });
     expect(await service.list()).toEqual([]);
   });
 });

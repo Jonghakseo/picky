@@ -24,7 +24,7 @@ import {
   ChevronRight,
   ChevronUp,
   Clock,
-  NoteText,
+  Envelope,
   Waveform,
   InfoCircleFill,
   OpenReport,
@@ -156,15 +156,15 @@ export function ScreenContextThumbnails({ screenContext, fileUrl, onOpen }: Scre
 }
 
 /**
- * What a user message was written about (a reminder, a meeting), under its bubble
- * (PickyMessageReferenceLineView.swift). The phone has no reminders or meeting page to open, so it is
+ * What a user message was written about (an inbox item, a meeting), under its bubble
+ * (PickyMessageReferenceLineView.swift). The phone has no inbox or meeting page to open, so it is
  * a plain line: the page's icon and the title as it was when the message was sent.
  */
-export function MessageReferenceLine({ reference, kind }: { reference: PickyInboxItemReference | PickyMeetingReference; kind: "reminder" | "meeting" }): JSX.Element {
+export function MessageReferenceLine({ reference, kind }: { reference: PickyInboxItemReference | PickyMeetingReference; kind: "inbox" | "meeting" }): JSX.Element {
   return (
     <div class="row row--user inbox-reference">
       <div class="inbox-reference-body">
-        {kind === "reminder" ? <NoteText /> : <Waveform size={11} />}
+        {kind === "inbox" ? <Envelope /> : <Waveform size={11} />}
         <span class="inbox-reference-title">{reference.title}</span>
       </div>
     </div>

@@ -58,7 +58,7 @@ const NESTED_SESSION_IDS_NOT_ROUTING: Array<{ type: string; prefix: string; why:
   { type: "completePickleCreation", prefix: "session.", why: "the session the Host's client link reports for a Pickle it created: reply payload to a primary request, sent on that link's own connection and never relayed" },
   { type: "askMainQuestion", prefix: "request.sessionId", why: "the label the question carries for the main conversation; the main agent lives in the primary, which a command with no top-level sessionId always reaches" },
   { type: "publishDebugTrace", prefix: "records[].", why: "trace records the app publishes into the primary's ring; they are data, not a target" },
-  { type: "completeReminderRequest", prefix: "result.", why: "the mailbox items the Host's link returns to an agent's inbox request: reply payload on that link's own connection, never relayed" },
+  { type: "completeInboxRequest", prefix: "result.", why: "the mailbox items the Host's link returns to an agent's inbox request: reply payload on that link's own connection, never relayed" },
 ];
 
 /** Every command's nested session id paths, by command type. */

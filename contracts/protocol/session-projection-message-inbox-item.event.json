@@ -16,7 +16,7 @@
         "createdAt": "2026-11-02T05:40:00.000Z",
         "originatedBy": "user",
         "text": "Can you follow up on this?",
-        "reminder": { "id": "inbox-item-001", "title": "Weekly release: follow up on the rollout" }
+        "inboxItem": { "id": "inbox-item-001", "title": "Weekly release: follow up on the rollout" }
       }
     }
   ]

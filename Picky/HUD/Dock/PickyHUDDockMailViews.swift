@@ -2,11 +2,11 @@
 //  PickyHUDDockMailViews.swift
 //  Picky
 //
-//  The notice of a reminder that came due, inside the dock. It takes the
+//  The arrival notice of the inbox (수신함) inside the dock. It takes the
 //  alarm's place in the fixed chrome, built the same way: a row above the
 //  Pickles in a vertical dock, a glyph cell before them in a horizontal one,
 //  below the alarm when both show. A collapsed vertical dock shows only the
-//  reminder glyph. The notice has no buttons and no context menu: pointing at its row
+//  envelope. The notice has no buttons and no context menu: pointing at its row
 //  only darkens the tint, a click opens the item, it goes away by itself, and
 //  VoiceOver keeps "Dismiss" and "Open" as actions.
 //
@@ -121,12 +121,12 @@ enum PickyHUDDockMailText {
 
 // MARK: - Shared pieces
 
-/// The reminders glyph (`note.text`, the Hub page's) in Action Blue, without a backdrop, like the alarm glyph.
+/// Envelope in Action Blue, without a backdrop, like the alarm glyph.
 struct PickyHUDDockMailGlyph: View {
     let side: CGFloat
 
     var body: some View {
-        Image(systemName: PickyHubPage.inbox.systemImage)
+        Image(systemName: "envelope.fill")
             .font(.system(size: (side * 0.56).rounded(), weight: .semibold)) // design-token-exception: glyph sized to the status-glyph slot, like the alarm glyph, not the app font scale.
             .foregroundStyle(DS.Colors.accent)
             .frame(height: side)
@@ -135,7 +135,7 @@ struct PickyHUDDockMailGlyph: View {
 }
 
 /// "+2" for items that arrived behind the shown one. Neutral, because the
-/// glyph is already blue.
+/// envelope is already blue.
 struct PickyHUDDockMailOthersBadge: View {
     let count: Int
 

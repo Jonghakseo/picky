@@ -240,14 +240,14 @@ describe("protocol contract fixtures", () => {
     if (decoded.type !== "sessionProjectionTransaction") throw new Error("Unexpected event type");
     const append = decoded.mutations[0];
     if (append?.type !== "messageAppend") throw new Error("Missing messageAppend mutation");
-    expect(append.message.reminder).toEqual({ id: "inbox-item-001", title: "Weekly release: follow up on the rollout" });
+    expect(append.message.inboxItem).toEqual({ id: "inbox-item-001", title: "Weekly release: follow up on the rollout" });
 
     const broken = structuredClone(fixture);
-    broken.mutations[0].message.reminder = { id: "", title: 7 };
+    broken.mutations[0].message.inboxItem = { id: "", title: 7 };
     const tolerated = EventEnvelopeSchema.parse(broken);
     if (tolerated.type !== "sessionProjectionTransaction" || tolerated.mutations[0]?.type !== "messageAppend") throw new Error("Unexpected shape");
     expect(tolerated.mutations[0].message.text).toBe("Can you follow up on this?");
-    expect(tolerated.mutations[0].message.reminder).toBeUndefined();
+    expect(tolerated.mutations[0].message.inboxItem).toBeUndefined();
   });
 
   it("keeps the pull request activity a hand-off message carried and drops a malformed one", () => {

@@ -31,7 +31,7 @@ describe("DaemonInboxAccess", () => {
     const { inbox, sent } = access({ "task-7": "가격 조사" });
 
     await expect(inbox.post("s-pay", { title: "x", taskId: "task-7" })).rejects.toBeInstanceOf(InboxRequestError);
-    await expect(inbox.post("picky", { title: "x", taskId: "task-404" })).rejects.toMatchObject({ code: "reminderInvalid" });
+    await expect(inbox.post("picky", { title: "x", taskId: "task-404" })).rejects.toMatchObject({ code: "inboxInvalid" });
     expect(sent).toEqual([]);
   });
 });

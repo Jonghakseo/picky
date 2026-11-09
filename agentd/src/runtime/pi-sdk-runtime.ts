@@ -93,7 +93,7 @@ export interface PiSdkRuntimeOptions {
   mcpTarget?: PickyMcpRuntimeTarget;
   /** Google tools for the services the user connected. Absent: no connector tools. */
   connectors?: ConnectorsAccess;
-  /** The reminder tools (`reminder_add`, `reminders`), bound to each handle's session. Absent: no reminder tools. */
+  /** The mailbox tools (`inbox_post`, `inbox`), bound to each handle's session. Absent: no mailbox tools. */
   inbox?: InboxAccess;
   /** The pull request tools (`pr_follow`, `pr_unfollow`), bound to each handle's session. Pickles only. Absent: no pull request tools. */
   github?: GithubFollowAccess;

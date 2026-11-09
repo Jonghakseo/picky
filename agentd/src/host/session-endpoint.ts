@@ -41,7 +41,7 @@ export interface SessionEndpointOptions {
   pickleFoldersStore?: PickleFoldersStore;
   /** The Host's repository worker, served to clients that register `repository` (docs/multi-platform-plan.md step 3a-3). */
   repository?: RepositoryQueryRunner;
-  /** The Host's mailbox (docs/inbox-plan.md): its commands are answered for any client, its snapshots go to clients that register `reminders`. */
+  /** The Host's mailbox (docs/inbox-plan.md): its commands are answered for any client, its snapshots go to clients that register `inbox`. */
   inbox?: InboxService;
   /** The Host's alarms (moved from the primary): every client that registers is sent the list, and any client may send the commands. */
   alarms?: AlarmService;

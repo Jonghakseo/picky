@@ -33,7 +33,7 @@ struct PickyDeepLink: Equatable {
     /// Preserves the legacy path's control-level meaning after the Hub split
     /// notifications into Privacy and built-in tools into an advanced disclosure.
     var settingsLeaf: PickyHubSettingsLeaf?
-    /// `picky://reminder/<id>` (`picky://inbox/<id>` before 2026-11): the reminder the page opens with selected.
+    /// `picky://inbox/<id>` (`picky://reminder/<id>` in 0.20.7 and 0.20.8-beta.1): the inbox item the page opens with selected.
     var inboxItemID: String?
     /// `picky://meeting/<id>[?t=mm:ss]`: the meeting the page opens with selected, and where in its transcript.
     var meeting: PickyMeetingLinkTarget?
@@ -52,7 +52,7 @@ struct PickyDeepLink: Equatable {
         self.meeting = meeting
     }
 
-    /// Parses `picky://panel/<tab>`, `picky://settings/<route>`, `picky://reminder/<id>`, and `picky://meeting/<id>[?t=mm:ss]`. Returns
+    /// Parses `picky://panel/<tab>`, `picky://settings/<route>`, `picky://inbox/<id>`, and `picky://meeting/<id>[?t=mm:ss]`. Returns
     /// `nil` for any other scheme or for an unknown route key so the caller
     /// can fall back to the system URL handler (e.g. https links).
     init?(url: URL) {
@@ -77,8 +77,8 @@ struct PickyDeepLink: Equatable {
                 settingsRoute: route,
                 settingsLeaf: PickyHubSettingsLeaf.fromDeepLinkPath(firstPathComponent)
             )
-        // Reminders were called the inbox until 2026-11; links copied before then keep opening them.
-        case "reminder", "inbox":
+        // The inbox was called reminders in 0.20.7 and 0.20.8-beta.1; links copied then keep opening it.
+        case "inbox", "reminder":
             self = PickyDeepLink(tab: .hub(.inbox), inboxItemID: firstPathComponent.isEmpty ? nil : firstPathComponent)
         case "meeting":
             let time = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "t" }?.value
@@ -109,10 +109,10 @@ struct PickyDeepLink: Equatable {
 
     private static let inboxIDAllowed = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))
 
-    /// `picky://reminder/<id>`, the link that opens the reminders page with this reminder selected.
+    /// `picky://inbox/<id>`, the link that opens the inbox page with this item selected.
     static func inboxItemURL(id: String) -> URL? {
         guard let encoded = id.addingPercentEncoding(withAllowedCharacters: Self.inboxIDAllowed) else { return nil }
-        return URL(string: "picky://reminder/\(encoded)")
+        return URL(string: "picky://inbox/\(encoded)")
     }
 
     /// `picky://meeting/<id>`, with `?t=mm:ss` for a position in the recording: the link that opens the meeting page there.

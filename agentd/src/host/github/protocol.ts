@@ -6,7 +6,7 @@ import { MERGE_STATE_STATUSES } from "./pr-types.js";
  * The GitHub connector's messages on the Host's session endpoint (docs/github-connector-plan.md, "구현 기록"). The Host answers them
  * itself and never forwards them to a daemon.
  *
- * Any client may send the commands (the CLI connects once without registering, like `picky reminder-*`). A client that names `github`
+ * Any client may send the commands (the CLI connects once without registering, like `picky inbox-*`). A client that names `github`
  * in `registerAppCapabilities` is also sent `githubConnectorUpdated` when it registers and after every change. It is not a
  * desktop-only event: the phone PWA can register the same capability. The Host removes the capability name before it passes the
  * registration on. The commands change what the Host does; the card state always comes back as the event.

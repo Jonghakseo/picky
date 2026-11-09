@@ -718,7 +718,7 @@ function migrateLegacySession(value: unknown): { value: unknown; changed: boolea
   if (Array.isArray(session.messages)) {
     const messages = session.messages.map((message: unknown) => {
       if (!isRecord(message)) return message;
-      let next = withLegacyReminderReference(message);
+      let next = withInboxItemReference(message);
       if (next.kind === "agent_report") next = { ...next, kind: "agent_text" };
       if (next !== message) changed = true;
       return next;
@@ -769,22 +769,23 @@ function withoutReleaseChildGeneration(session: { asyncControl?: unknown; asyncC
 }
 
 /**
- * The main agent's stored conversation (`picky.json`), with the reminder a user message was about under its current name. The file is
- * written back in the current shape on the next save.
+ * The main agent's stored conversation (`picky.json`), with the inbox item a user message was about under its current name. The file
+ * is written back in the current shape on the next save.
  */
 function migrateLegacyMainAgentState(value: unknown): unknown {
   if (!isRecord(value) || !Array.isArray(value.messages)) return value;
-  return { ...value, messages: value.messages.map((message: unknown) => (isRecord(message) ? withLegacyReminderReference(message) : message)) };
+  return { ...value, messages: value.messages.map((message: unknown) => (isRecord(message) ? withInboxItemReference(message) : message)) };
 }
 
 /**
- * Reminders were called the inbox until 2026-11, and a user message kept the item it was about as `inboxItem`. Such a message loads with
- * that reference as `reminder`; a message that has both keeps `reminder`. Returns the same object when there is nothing to move.
+ * The inbox was called reminders in 0.20.7 and 0.20.8-beta.1, and a user message saved then kept the item it was about as `reminder`.
+ * Such a message loads with that reference as `inboxItem`; a message that has both keeps `inboxItem`. Returns the same object when
+ * there is nothing to move.
  */
-function withLegacyReminderReference(message: Record<string, unknown>): Record<string, unknown> {
-  if (!("inboxItem" in message)) return message;
-  const { inboxItem, ...rest } = message;
-  return "reminder" in rest || inboxItem === undefined ? rest : { ...rest, reminder: inboxItem };
+function withInboxItemReference(message: Record<string, unknown>): Record<string, unknown> {
+  if (!("reminder" in message)) return message;
+  const { reminder, ...rest } = message;
+  return "inboxItem" in rest || reminder === undefined ? rest : { ...rest, inboxItem: reminder };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

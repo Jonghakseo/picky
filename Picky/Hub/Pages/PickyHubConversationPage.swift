@@ -381,8 +381,8 @@ private struct PickyHubConversationMessage: View {
             if message.role == .user, let screenContext = message.screenContext {
                 PickyScreenContextThumbnailsView(attachment: screenContext, style: .hub, topSpacing: PickyHubTheme.Spacing.related)
             }
-            if message.role == .user, let reminder = message.reminder {
-                PickyInboxItemReferenceView(reference: reminder, style: .hub, topSpacing: PickyHubTheme.Spacing.related)
+            if message.role == .user, let inboxItem = message.inboxItem {
+                PickyInboxItemReferenceView(reference: inboxItem, style: .hub, topSpacing: PickyHubTheme.Spacing.related)
             }
             if message.role == .user, let meeting = message.meeting {
                 PickyMeetingReferenceView(reference: meeting, style: .hub, topSpacing: PickyHubTheme.Spacing.related)

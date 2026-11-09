@@ -97,7 +97,7 @@ struct PickyGithubConnectorStoreTests {
 
     @Test func anErrorForAnotherCommandIsLeftToItsOwner() {
         let store = makeStore(Recorder())
-        #expect(store.handleError(commandID: "reminder-cmd-1", code: "x", message: "x") == false)
+        #expect(store.handleError(commandID: "inbox-cmd-1", code: "x", message: "x") == false)
         #expect(store.handleError(commandID: nil, code: "x", message: "x") == false)
         #expect(store.commandError == nil)
     }

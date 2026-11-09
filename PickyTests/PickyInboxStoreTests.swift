@@ -56,8 +56,8 @@ struct PickyInboxStoreTests {
         store.select(nil)
         store.select("a")
         await store.settleForTesting()
-        #expect(sent.commands.filter { $0.type == .markReminderOpened }.map(\.itemId) == ["a"])
-        #expect(sent.commands.filter { $0.type == .getReminder }.map(\.itemId) == ["a"])
+        #expect(sent.commands.filter { $0.type == .markInboxItemOpened }.map(\.itemId) == ["a"])
+        #expect(sent.commands.filter { $0.type == .getInboxItem }.map(\.itemId) == ["a"])
     }
 
     @Test func selectingAnItemThatIsNotNewOnlyLoadsIt() async {
@@ -66,7 +66,7 @@ struct PickyInboxStoreTests {
         store.select("a")
         store.select("b")
         await store.settleForTesting()
-        #expect(!sent.types().contains(.markReminderOpened))
+        #expect(!sent.types().contains(.markInboxItemOpened))
     }
 
     @Test func theBodyArrivesWithTheCommandResultAndIsNotAskedForAgain() async throws {
@@ -75,16 +75,16 @@ struct PickyInboxStoreTests {
         store.apply(snapshot(1, [summary]))
         store.select("a")
         await store.settleForTesting()
-        let ask = try #require(sent.commands.first { $0.type == .getReminder })
+        let ask = try #require(sent.commands.first { $0.type == .getInboxItem })
         store.apply(.commandResult(PickyInboxCommandResult(commandId: ask.id, item: PickyInboxItem(summary: summary, body: "본문"), items: nil, replaced: nil)))
         #expect(store.selectedItem?.body == "본문")
         store.apply(snapshot(2, [summary]))
         await store.settleForTesting()
-        #expect(sent.commands.filter { $0.type == .getReminder }.count == 1)
+        #expect(sent.commands.filter { $0.type == .getInboxItem }.count == 1)
         // An item replaced by a later post (newer `updatedAt`) is asked for again.
         store.apply(snapshot(3, [item("a", .pending, updatedAt: 200)]))
         await store.settleForTesting()
-        #expect(sent.commands.filter { $0.type == .getReminder }.count == 2)
+        #expect(sent.commands.filter { $0.type == .getInboxItem }.count == 2)
     }
 
     @Test func previewingABodyLoadsItWithoutSelectingOrOpeningTheItem() async throws {
@@ -96,7 +96,7 @@ struct PickyInboxStoreTests {
         store.preloadBody("unknown")
         await store.settleForTesting()
         // One request, no "opened" mark (the post stays new) and no selection.
-        #expect(sent.types() == [.getReminder])
+        #expect(sent.types() == [.getInboxItem])
         #expect(store.selectedItemID == nil)
         let ask = try #require(sent.commands.first)
         store.apply(.commandResult(PickyInboxCommandResult(commandId: ask.id, item: PickyInboxItem(summary: summary, body: "본문"), items: nil, replaced: nil)))
@@ -129,7 +129,7 @@ struct PickyInboxStoreTests {
         store.undoRemoval()
         await store.settleForTesting()
         #expect(store.visibleItems.map(\.id) == ["a", "b"])
-        #expect(!sent.types().contains(.removeReminder))
+        #expect(!sent.types().contains(.removeInboxItem))
     }
 
     @Test func aDeletionIsSentOnlyWhenTheUndoWindowPasses() async throws {
@@ -137,18 +137,18 @@ struct PickyInboxStoreTests {
         store.apply(snapshot(1, [item("a", .pending)]))
         store.requestRemoval("a")
         await store.settleForTesting()
-        #expect(sent.types().filter { $0 == .removeReminder }.isEmpty)
-        for _ in 0..<100 where sent.types().filter({ $0 == .removeReminder }).isEmpty {
+        #expect(sent.types().filter { $0 == .removeInboxItem }.isEmpty)
+        for _ in 0..<100 where sent.types().filter({ $0 == .removeInboxItem }).isEmpty {
             try await Task.sleep(for: .milliseconds(20))
             await store.settleForTesting()
         }
-        #expect(sent.commands.filter { $0.type == .removeReminder }.map(\.itemId) == ["a"])
+        #expect(sent.commands.filter { $0.type == .removeInboxItem }.map(\.itemId) == ["a"])
         #expect(store.pendingRemoval == nil)
     }
 
     @Test func aRefusedInboxCommandIsNotAnErrorForAnythingElse() {
         let (store, _) = makeStore()
-        #expect(store.handleError(commandID: PickyInboxCommandID.make(), code: "reminderNotFound", message: "gone"))
+        #expect(store.handleError(commandID: PickyInboxCommandID.make(), code: "inboxNotFound", message: "gone"))
         #expect(!store.handleError(commandID: "cmd-main-turn", code: "x", message: "y"))
         #expect(!store.handleError(commandID: nil, code: "x", message: "y"))
         #expect(PickyInboxCommandID.owns(PickyCommandEnvelope.setInboxItemDone("a", done: true).id))

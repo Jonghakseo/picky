@@ -402,7 +402,7 @@ enum PickyCommandType: String, Codable, Equatable {
     case setDisabledBuiltinTools, setMainAgentTTSEnabled
     case getCoreSettings, seedCoreSettings, updateCoreSettings
     case seedDockLayout, createDockGroup, renameDockGroup, setDockGroupColor, setDockGroupCollapsedDefault, removeDockGroup, addDockGroupMembers, removeDockGroupMembers, moveDockSession, moveDockGroup // Host-handled
-    case seedPickleFolders, recordPickleFolder, removeRecentPickleFolder, forgetFrequentPickleFolder, pinPickleFolder, unpinPickleFolder, reorderPinnedPickleFolders, queryRepository, cancelRepositoryQuery, runRepositoryRemote, getReminder, markReminderOpened, setReminderDone, rescheduleReminder, removeReminder, githubStatus, githubInstall, githubCancelInstall, githubLogin, githubCancelLogin, githubAddScopes, githubSetWatching, githubTrackSessions, githubSetAutoManage, githubUnlink, githubRelink, githubHandOff, githubDismissActivity, githubPullRequestDetail, githubAction // Host-handled (the GitHub commands: PickyGithubProtocol.swift)
+    case seedPickleFolders, recordPickleFolder, removeRecentPickleFolder, forgetFrequentPickleFolder, pinPickleFolder, unpinPickleFolder, reorderPinnedPickleFolders, queryRepository, cancelRepositoryQuery, runRepositoryRemote, getInboxItem, markInboxItemOpened, setInboxItemDone, rescheduleInboxItem, removeInboxItem, githubStatus, githubInstall, githubCancelInstall, githubLogin, githubCancelLogin, githubAddScopes, githubSetWatching, githubTrackSessions, githubSetAutoManage, githubUnlink, githubRelink, githubHandOff, githubDismissActivity, githubPullRequestDetail, githubAction // Host-handled (the GitHub commands: PickyGithubProtocol.swift)
     case listMeetings, getMeeting, getMeetingTranscript, searchMeetings, startMeetingRecording, pauseMeetingRecording, resumeMeetingRecording, stopMeetingRecording, importMeeting, linkMeetingEvent, unlinkMeetingEvent, planMeeting, cancelPlannedMeeting, editMeeting, retranscribeMeeting, useMeetingTranscript, summarizeMeeting, addMeetingMemo, setMeetingMemo, setMeetingContext, setMeetingVoiceName, markMeetingNotesRead, finishMeetingTranscriptWithApple // Host-handled (the meeting commands: PickyMeetingProtocol.swift)
     case listMeetingActions, addMeetingAction, editMeetingAction, setMeetingActionDone, handOffMeetingActions, deleteMeeting, deleteMeetingAudio, getMeetingSettings, setMeetingSettings, reportMeetingCapture, submitMeetingTranscript, failMeetingTranscript, syncMeetingCalendar, listCalendarEvents, writeMeetingBriefing, setMeetingAutoRecord, reportMeetingLiveText // Host-handled; reportMeetingCapture, submitMeetingTranscript, failMeetingTranscript, and reportMeetingLiveText are the worker's reports
     case githubResponseStyles, githubSaveResponseStyle, githubDeleteResponseStyle, githubResetResponseStyle, githubSetDefaultResponseStyle, githubResponsePreview // Host-handled (the response styles: PickyGithubResponseStyleProtocol.swift)
@@ -934,7 +934,7 @@ struct PickyMainAgentMessage: Codable, Equatable, Identifiable {
     var presentation: PickyMessagePresentation? = nil
     /// Drawn under a user message: screen context as thumbnails, the inbox item or meeting it was about as a line.
     var screenContext: PickyScreenContextAttachment? = nil
-    var reminder: PickyInboxItemReference? = nil
+    var inboxItem: PickyInboxItemReference? = nil
     var meeting: PickyMeetingReference? = nil
 
     /// What the conversation shows: Picky's own sentence when it authored the reply, otherwise the message text as it arrived.

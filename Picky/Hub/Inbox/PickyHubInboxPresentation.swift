@@ -19,7 +19,7 @@ enum PickyHubInboxPresentation {
         case .cron: "calendar"
         case .cli: "terminal"
         case .meeting: "waveform"
-        case .unknown: "note.text"
+        case .unknown: "tray"
         }
     }
 

@@ -12,9 +12,9 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", 
 const fixture = (name: string): unknown => JSON.parse(readFileSync(join(root, name), "utf8"));
 
 const EVENTS = {
-  remindersSnapshot: InboxSnapshotEventSchema,
-  reminderDelivered: InboxItemArrivedEventSchema,
-  reminderCommandResult: InboxCommandResultEventSchema,
+  inboxSnapshot: InboxSnapshotEventSchema,
+  inboxItemArrived: InboxItemArrivedEventSchema,
+  inboxCommandResult: InboxCommandResultEventSchema,
 } as const;
 
 describe("the inbox fixtures", () => {

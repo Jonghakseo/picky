@@ -9,7 +9,7 @@ import type { PickyMeetingReference } from "../protocol-meeting-reference.js";
  * screen context from `screen-context-attachment.ts`.
  */
 export function inboxItemReference(context: PickyContextPacket | undefined): PickyInboxItemReference | undefined {
-  return context?.reminder;
+  return context?.inboxItem;
 }
 
 /**

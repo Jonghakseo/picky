@@ -25,12 +25,12 @@ describe("a Host whose picky.db cannot be opened", () => {
     expect(host.output()).toContain("picky.db unavailable");
 
     const client = await host.open();
-    // `reminders` is the Host's own capability: it is taken off the registration even when the Host cannot serve it.
-    expect((await client.request({ type: "registerAppCapabilities", capabilities: ["reminders", "sessionProjectionV2"], profile: "core" }, 60_000)).type).toBe("ack");
-    expect(client.frames.some((frame) => frame.type === "remindersSnapshot")).toBe(false);
+    // `inbox` is the Host's own capability: it is taken off the registration even when the Host cannot serve it.
+    expect((await client.request({ type: "registerAppCapabilities", capabilities: ["inbox", "sessionProjectionV2"], profile: "core" }, 60_000)).type).toBe("ack");
+    expect(client.frames.some((frame) => frame.type === "inboxSnapshot")).toBe(false);
 
     // The Host owns both command families, so it says what is wrong itself instead of a daemon answering with a schema error.
-    expect(await client.requestRaw({ type: "listReminders" })).toMatchObject({ type: "error", code: "remindersUnavailable" });
+    expect(await client.requestRaw({ type: "listInboxItems" })).toMatchObject({ type: "error", code: "inboxUnavailable" });
     expect(await client.requestRaw({ type: "listAlarms" })).toMatchObject({ type: "error", code: "alarmsUnavailable" });
     expect(await client.requestRaw({ type: "listMeetings" })).toMatchObject({ type: "error", code: "meetingsUnavailable" });
 

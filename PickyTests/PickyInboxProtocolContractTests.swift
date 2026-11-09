@@ -112,25 +112,25 @@ struct PickyInboxProtocolContractTests {
 
     // MARK: - Context packet
 
-    private func packet(reminder: PickyInboxItemReference?) -> PickyContextPacket {
+    private func packet(inboxItem: PickyInboxItemReference?) -> PickyContextPacket {
         PickyContextPacket(
             id: "context-1", source: "text", capturedAt: Date(timeIntervalSince1970: 0), transcript: "배포 끝났어", selectedText: nil,
-            cwd: nil, activeApp: nil, activeWindow: nil, browser: nil, screenshots: [], warnings: [], reminder: reminder
+            cwd: nil, activeApp: nil, activeWindow: nil, browser: nil, screenshots: [], warnings: [], inboxItem: inboxItem
         )
     }
 
     @Test func aContextPacketCarriesTheInboxItemAsIdAndTitle() throws {
-        let encoded = try JSONEncoder.pickyAgentProtocolEncoder().encode(packet(reminder: PickyInboxItemReference(id: "inbox-1", title: "PR #812 배포 후 팔로업")))
+        let encoded = try JSONEncoder.pickyAgentProtocolEncoder().encode(packet(inboxItem: PickyInboxItemReference(id: "inbox-1", title: "PR #812 배포 후 팔로업")))
         let json = try object(encoded)
-        #expect(json["reminder"] as? NSDictionary == ["id": "inbox-1", "title": "PR #812 배포 후 팔로업"])
+        #expect(json["inboxItem"] as? NSDictionary == ["id": "inbox-1", "title": "PR #812 배포 후 팔로업"])
         let decoded = try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyContextPacket.self, from: encoded)
-        #expect(decoded.reminder == PickyInboxItemReference(id: "inbox-1", title: "PR #812 배포 후 팔로업"))
+        #expect(decoded.inboxItem == PickyInboxItemReference(id: "inbox-1", title: "PR #812 배포 후 팔로업"))
     }
 
     @Test func aContextPacketWithoutAnInboxItemStillDecodesAndOmitsTheKey() throws {
-        let encoded = try JSONEncoder.pickyAgentProtocolEncoder().encode(packet(reminder: nil))
-        #expect(try object(encoded)["reminder"] == nil)
-        #expect(try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyContextPacket.self, from: encoded).reminder == nil)
+        let encoded = try JSONEncoder.pickyAgentProtocolEncoder().encode(packet(inboxItem: nil))
+        #expect(try object(encoded)["inboxItem"] == nil)
+        #expect(try JSONDecoder.pickyAgentProtocolDecoder().decode(PickyContextPacket.self, from: encoded).inboxItem == nil)
     }
 
     @Test func aLongTitleIsCutToTheHostsLimit() {

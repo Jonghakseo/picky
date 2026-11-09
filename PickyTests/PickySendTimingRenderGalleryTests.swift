@@ -72,11 +72,11 @@ struct PickySendTimingRenderGalleryTests {
                 }
             }
             HStack(alignment: .top, spacing: DS.Spacing.space6) {
-                labeled("6. 리마인더 다시 알려 주기") { popover(inboxList) }
-                labeled("7. 리마인더 시간 바꾸기, 사용자 지정") {
+                labeled("6. 수신함 다시 알려 주기") { popover(inboxList) }
+                labeled("7. 수신함 시간 바꾸기, 사용자 지정") {
                     popover(custom(inboxDraft, scheduleTitle: L10n.t("hub.inbox.action.changeTime")))
                 }
-                labeled("8. 리마인더 달력, 90일까지") {
+                labeled("8. 수신함 달력, 90일까지") {
                     popover(custom(inboxDraft.with {
                         // 90 days after Saturday 2026-10-03 is Friday 2027-01-01: later January days are off.
                         $0.day = Self.calendar.date(from: DateComponents(year: 2027, month: 1, day: 1))!

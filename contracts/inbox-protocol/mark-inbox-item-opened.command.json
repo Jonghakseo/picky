@@ -1,6 +1,6 @@
 {
   "id": "inbox-cmd-opened-001",
   "protocolVersion": "2026-08-25",
-  "type": "markReminderOpened",
+  "type": "markInboxItemOpened",
   "itemId": "inbox-1"
 }

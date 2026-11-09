@@ -755,7 +755,8 @@ struct PickySettings: Codable, Equatable {
     /// Remote phone access over the user's own tailnet or tunnel. Off by
     /// default; see docs/remote-pwa-plan.md.
     var remoteAccess: PickyRemoteAccessSettings
-    /// Reminder choices of this Mac; see `PickyInboxSettings`. Files from before reminders decode to the defaults.
+    /// Inbox choices of this Mac; see `PickyInboxSettings`. Files from before the inbox decode to the defaults; files 0.20.7 and
+    /// 0.20.8-beta.1 wrote keep them under `reminders` (`LegacyCodingKeys`).
     var inbox: PickyInboxSettings
     /// User-chosen display name of the always-on main agent. Picky stays the
     /// product name; this value is display data only (never an identifier).
@@ -1219,8 +1220,7 @@ struct PickySettings: Codable, Equatable {
         case reviewWrapsLines
         case dockLayout
         case remoteAccess
-        /// Written as `reminders` since the inbox became reminders (2026-11); `LegacyCodingKeys.inbox` reads older files.
-        case inbox = "reminders"
+        case inbox
         case mainAgentDisplayName
         case mainAgentNameSetupCompleted
         case onboardingProgress
@@ -1228,8 +1228,8 @@ struct PickySettings: Codable, Equatable {
 
     /// Keys older settings files used. Only decoding reads them; the next save writes the current key.
     private enum LegacyCodingKeys: String, CodingKey {
-        /// The reminders' choices, from before the inbox became reminders.
-        case inbox
+        /// The inbox's choices, written as `reminders` while the inbox was called reminders (0.20.7, 0.20.8-beta.1).
+        case reminders
     }
 
     init(from decoder: Decoder) throws {
@@ -1347,7 +1347,7 @@ struct PickySettings: Codable, Equatable {
         // Decoding to the defaults keeps remote access off after an update.
         remoteAccess = try container.decodeIfPresent(PickyRemoteAccessSettings.self, forKey: .remoteAccess) ?? defaults.remoteAccess
         inbox = (try? container.decodeIfPresent(PickyInboxSettings.self, forKey: .inbox))
-            ?? (try? decoder.container(keyedBy: LegacyCodingKeys.self).decodeIfPresent(PickyInboxSettings.self, forKey: .inbox))
+            ?? (try? decoder.container(keyedBy: LegacyCodingKeys.self).decodeIfPresent(PickyInboxSettings.self, forKey: .reminders))
             ?? defaults.inbox
         // Only the name may be malformed without losing the rest of the file:
         // a missing, wrong-typed, or policy-violating value displays as `Picky`

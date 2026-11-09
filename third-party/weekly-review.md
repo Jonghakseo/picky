@@ -18,7 +18,7 @@ The job's guard runs `scripts/third-party-upstream-report.mjs`, which writes `bu
    - Body: a one-line summary (counts per category), `## 적용 추천` (per item: upstream and version with link, what changed, why it matters for Picky, files to touch, rough size), `## 참고`, `## 무관` (one line with the count and upstream names), and failed lookups if any.
    - End the body with the report's `nextStateComment` exactly as written. Without it the next run re-reports the same changes.
    - Create the issue even when nothing is recommended, so the state moves forward.
-5. Leave a Picky reminder that points to the issue:
-   `picky reminder-add "서드파티 주간 검토: 적용 추천 N건" --key third-party-weekly-review --source third-party-review --body-file <file>`
+5. Leave a Picky inbox item that points to the issue:
+   `picky inbox-add "서드파티 주간 검토: 적용 추천 N건" --key third-party-weekly-review --source third-party-review --body-file <file>`
    The body lists the 적용 추천 titles and the issue URL. If Picky is not running and the command fails, add a line saying so at the end of the issue (`gh issue comment`).
 6. Do not change code, open PRs, or edit the watchlist. Adoption happens in a separate, user-approved change.

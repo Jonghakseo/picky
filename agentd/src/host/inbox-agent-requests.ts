@@ -2,7 +2,7 @@ import { MAIN_AGENT_SESSION_ID, type InboxAgentOperation, type InboxAgentResult,
 import type { InboxService } from "./inbox-service.js";
 
 /**
- * Applies an agent's mailbox request that arrived on the Host's link to the daemon hosting the agent's session (`reminderRequested`).
+ * Applies an agent's mailbox request that arrived on the Host's link to the daemon hosting the agent's session (`inboxRequested`).
  * The daemon names the session; the link already checked that a child only speaks for its own Pickle. The main agent's post may
  * name one of its Tasks, which the primary checked before sending.
  */

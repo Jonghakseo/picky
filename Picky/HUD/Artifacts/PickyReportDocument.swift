@@ -105,11 +105,25 @@ enum PickyReportDocumentNaming {
 @MainActor
 protocol PickyReportSidePanelHosting: AnyObject {
     var presentedReportDocumentID: String? { get }
-    /// Shows `document` beside the visible card of its Pickle. Returns false when
-    /// no visible card can host it (closed card, no room on screen); the caller
-    /// then falls back to the report window.
-    func presentReport(_ document: PickyReportDocument) -> Bool
+    /// Shows `document` beside the visible card of its Pickle. Anything but
+    /// `.presented` makes the caller fall back to the report window.
+    func presentReport(_ document: PickyReportDocument) -> PickyReportSidePanelOutcome
     func dismissReport()
+}
+
+/// What happened when a report asked for the side panel.
+enum PickyReportSidePanelOutcome: Equatable {
+    case presented
+    /// The Pickle's card is on screen, but the free side of it is narrower than
+    /// the panel's minimum width. The window says so, since the user expected the panel.
+    case noRoom
+    /// No visible card shows the Pickle (closed, hidden, minimized dock).
+    case noCard
+}
+
+/// A short note the report window shows when it opened instead of the side panel.
+enum PickyReportWindowNotice: Equatable {
+    case noRoomBesideCard
 }
 
 /// Observable mirror of what the side panel shows. Bubble surfaces observe it

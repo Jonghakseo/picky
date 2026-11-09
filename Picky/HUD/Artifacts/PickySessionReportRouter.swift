@@ -56,9 +56,17 @@ final class PickySessionReportRouter {
     }
 
     /// Side panel first; the Pickle's report window when the panel cannot be placed.
+    /// When the card is on screen but has no room beside it, the window says why
+    /// it opened instead of the panel.
     func present(_ document: PickyReportDocument, pickleTitle: String?, layout: PickyDockLayout) throws {
-        if sidePanelHost?.presentReport(document) == true { return }
-        try openWindow(document, pickleTitle: pickleTitle, layout: layout)
+        switch sidePanelHost?.presentReport(document) {
+        case .presented:
+            return
+        case .noRoom:
+            try openWindow(document, pickleTitle: pickleTitle, layout: layout, notice: .noRoomBesideCard)
+        case .noCard, nil:
+            try openWindow(document, pickleTitle: pickleTitle, layout: layout)
+        }
     }
 
     /// Moves the side panel's document into its Pickle's report window.
@@ -67,13 +75,18 @@ final class PickySessionReportRouter {
         try openWindow(document, pickleTitle: pickleTitle, layout: layout)
     }
 
-    func openWindow(_ document: PickyReportDocument, pickleTitle: String?, layout: PickyDockLayout) throws {
+    func openWindow(
+        _ document: PickyReportDocument,
+        pickleTitle: String?,
+        layout: PickyDockLayout,
+        notice: PickyReportWindowNotice? = nil
+    ) throws {
         let identity = PickyReportPickleIdentity.resolve(
             sessionTitle: pickleTitle ?? document.title,
             sessionID: document.sessionID,
             layout: layout
         )
-        try presenter.openReport(document, identity: identity)
+        try presenter.openReport(document, identity: identity, notice: notice)
     }
 
     /// Writes the document's Markdown copy to GeneratedReports without blocking

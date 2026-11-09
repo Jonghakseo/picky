@@ -407,8 +407,9 @@ struct PickyMarkdownReportView: View {
 @MainActor
 protocol PickyReportPresenting: AnyObject {
     /// Opens `document` as a tab in its Pickle's report window, creating the
-    /// window when the Pickle has none.
-    func openReport(_ document: PickyReportDocument, identity: PickyReportPickleIdentity) throws
+    /// window when the Pickle has none. `notice` says why the window opened
+    /// instead of the side panel; the window shows it for a few seconds.
+    func openReport(_ document: PickyReportDocument, identity: PickyReportPickleIdentity, notice: PickyReportWindowNotice?) throws
 }
 
 /// Window-scoped persistence hook so each open report panel can write its zoom
@@ -484,9 +485,10 @@ final class PickyReportViewerPresenter: PickyReportPresenting {
     var appearance: PickyAppearanceStore { appearanceStore }
     var fontScale: PickyAppFontScaleStore { fontScaleStore }
 
-    func openReport(_ document: PickyReportDocument, identity: PickyReportPickleIdentity) throws {
+    func openReport(_ document: PickyReportDocument, identity: PickyReportPickleIdentity, notice: PickyReportWindowNotice?) throws {
         if let existing = records[document.sessionID] {
             existing.windowModel.open(document, identity: identity)
+            if let notice { existing.windowModel.showNotice(notice) }
             existing.panel.title = L10n.t("hud.report.windowTitle", identity.title)
             NSApp.activate(ignoringOtherApps: true)
             existing.panel.orderFrontRegardless()
@@ -500,6 +502,7 @@ final class PickyReportViewerPresenter: PickyReportPresenting {
             identity: identity,
             viewer: makeViewerModel(for: document)
         )
+        if let notice { windowModel.showNotice(notice) }
         let panel = PickyReportPanel(
             contentRect: targetFrame(),
             styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
@@ -658,6 +661,12 @@ final class PickyReportWindowModel: ObservableObject {
     @Published private(set) var identity: PickyReportPickleIdentity
     let viewer: PickyReportViewerModel
 
+    /// Why the window opened instead of the side panel, shown for a few seconds.
+    @Published private(set) var notice: PickyReportWindowNotice?
+    private var noticeDismissTask: Task<Void, Never>?
+    /// How long the notice stays, the same as the HUD's toasts.
+    static let noticeDuration: Duration = .nanoseconds(Int64(PickyHUDArchiveUndoToastPolicy.durationNanoseconds))
+
     init(document: PickyReportDocument, identity: PickyReportPickleIdentity, viewer: PickyReportViewerModel) {
         self.tabs = [document]
         self.selectedID = document.id
@@ -700,6 +709,23 @@ final class PickyReportWindowModel: ObservableObject {
         selectedID = document.id
         viewer.update(title: document.tabTitle, fileURL: document.fileURL, markdown: document.markdown)
     }
+
+    /// Shows `notice` and hides it after `noticeDuration`. A newer notice restarts the clock.
+    func showNotice(_ notice: PickyReportWindowNotice, duration: Duration = PickyReportWindowModel.noticeDuration) {
+        noticeDismissTask?.cancel()
+        self.notice = notice
+        noticeDismissTask = Task { [weak self] in
+            try? await Task.sleep(for: duration)
+            guard !Task.isCancelled else { return }
+            self?.dismissNotice()
+        }
+    }
+
+    func dismissNotice() {
+        noticeDismissTask?.cancel()
+        noticeDismissTask = nil
+        notice = nil
+    }
 }
 
 struct PickyReportWindowRootView: View {
@@ -721,6 +747,40 @@ struct PickyReportWindowRootView: View {
                 onOpenPickle: onOpenPickle
             ))
         )
+        .overlay(alignment: .topTrailing) {
+            if let notice = windowModel.notice {
+                PickyReportWindowNoticeToast(notice: notice, onDismiss: { windowModel.dismissNotice() })
+                    // Below the title row and the tab bar, so no tab or tool is covered.
+                    .padding(.top, PickyReportChromeMetrics.minimumTitleBarHeight + PickyReportChromeMetrics.tabHeight + DS.Spacing.space2)
+                    .padding(.trailing, DS.Spacing.space3)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: PickyHUDExpansion.duration), value: windowModel.notice)
+    }
+}
+
+/// The report window's toast, from the shared HUD notice family.
+struct PickyReportWindowNoticeToast: View {
+    let notice: PickyReportWindowNotice
+    let onDismiss: () -> Void
+
+    static let width: CGFloat = 308
+
+    var body: some View {
+        switch notice {
+        case .noRoomBesideCard:
+            PickyHUDToastView(
+                tone: .info,
+                systemImage: "macwindow",
+                title: Text(L10n.t("hud.report.windowNotice.noRoom.title")),
+                detail: Text(L10n.t("hud.report.windowNotice.noRoom.detail")),
+                detailLineLimit: 2,
+                onDismiss: onDismiss
+            )
+            .accessibilityElement(children: .combine)
+            .frame(width: Self.width)
+        }
     }
 }
 

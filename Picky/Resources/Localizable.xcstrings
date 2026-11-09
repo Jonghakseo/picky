@@ -46266,6 +46266,40 @@
         }
       }
     },
+    "hud.report.windowNotice.noRoom.title": {
+      "comment": "Toast in a report window that opened because the HUD card had no room beside it for the report side panel.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No room beside the card, so it opened in a window"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "카드 옆 공간이 좁아 창으로 열었어요"
+          }
+        }
+      }
+    },
+    "hud.report.windowNotice.noRoom.detail": {
+      "comment": "Second line of the report window toast shown when the side panel had no room beside the HUD card.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make the card narrower to open reports beside it."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "카드를 좁히면 다음부터 카드 옆 패널로 열려요."
+          }
+        }
+      }
+    },
     "hud.report.sidePanel.close": {
       "comment": "Report side panel close button.",
       "localizations": {

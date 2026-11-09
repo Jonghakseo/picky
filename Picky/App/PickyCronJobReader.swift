@@ -47,7 +47,7 @@ struct PickyCronJobPresentation: Equatable, Identifiable {
     /// The job checks a command before each run and runs only when it says so, so a scheduled time can pass without a run.
     var hasGuard = false
     var createdAt: Date? = nil
-    /// The first `# ` heading of the prompt, read by `readCalendar` when `name` is an identifier (`pr-group-hourly-check`).
+    /// The first `# ` heading of the prompt, read by `readWithTitles` and `readCalendar` when `name` is an identifier (`pr-group-hourly-check`).
     var promptTitle: String? = nil
 
     /// What the calendar calls the job: the name the user gave it, the prompt's heading when the name is an identifier,
@@ -223,9 +223,29 @@ struct PickyCronJobReader {
         return jobs.isEmpty ? .empty : .jobs(jobs)
     }
 
+    /// `read()` plus the prompt headings that give identifier-named jobs a readable `displayName`.
+    /// Opens only the first 1 KB of each such job's prompt file, never a run log.
+    func readWithTitles() -> PickyCronJobReadResult {
+        let result = read()
+        guard case .jobs(var jobs) = result else { return result }
+        attachPromptTitles(&jobs)
+        return .jobs(jobs)
+    }
+
+    private func attachPromptTitles(_ jobs: inout [PickyCronJobPresentation]) {
+        let root = jobsURL.deletingLastPathComponent()
+        for index in jobs.indices {
+            let job = jobs[index]
+            if PickyCronJobNaming.isIdentifier(job.name), let promptFile = job.promptFile,
+               case .loaded(let prefix) = PickyCronLocalFile.read(path: promptFile, root: root, limit: 1024, prefixOnly: true) {
+                jobs[index].promptTitle = PickyCronJobNaming.heading(prefix)
+            }
+        }
+    }
+
     /// The lightweight index reader above deliberately never opens prompt or log files.
     func readCalendar(interval: DateInterval, maximumLogReads: Int = 10_000) -> PickyCronJobReadResult {
-        let result = read()
+        let result = readWithTitles()
         guard case .jobs(var jobs) = result else { return result }
         let root = jobsURL.deletingLastPathComponent()
         var remaining = max(0, maximumLogReads)
@@ -280,10 +300,6 @@ struct PickyCronJobReader {
                 executions.append(.init(date: latest, exitCode: job.lastExitCode, promptFile: job.lastRunPromptFile))
             }
             jobs[index].executions = executions.sorted { $0.date < $1.date }
-            if PickyCronJobNaming.isIdentifier(job.name), let promptFile = job.promptFile,
-               case .loaded(let prefix) = PickyCronLocalFile.read(path: promptFile, root: root, limit: 1024, prefixOnly: true) {
-                jobs[index].promptTitle = PickyCronJobNaming.heading(prefix)
-            }
         }
         return .jobs(jobs)
     }

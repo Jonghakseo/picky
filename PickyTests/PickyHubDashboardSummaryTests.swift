@@ -109,7 +109,7 @@ struct PickyHubDashboardSummaryTests {
 
         let runs = PickyHubDashboardSummaryPolicy.upcoming(jobs: scratch.reader().read(), now: now, timeZone: utc)
 
-        #expect(runs.map(\.name) == ["every-10", "hourly", "daily"])
+        #expect(runs.map(\.name) == ["every 10", "hourly", "daily"])
         #expect(runs.map(\.date) == [date("2026-10-20T08:20:00Z"), date("2026-10-20T09:00:00Z"), date("2026-10-20T09:30:00Z")])
         #expect(runs.map(\.repeats) == [true, true, true])
     }
@@ -127,20 +127,25 @@ struct PickyHubDashboardSummaryTests {
 
         let runs = PickyHubDashboardSummaryPolicy.upcoming(jobs: scratch.reader().read(), now: now, limit: 10, timeZone: utc)
 
-        #expect(runs.map(\.name) == ["every-minute", "one-time", "weekly"])
+        #expect(runs.map(\.name) == ["every minute", "one time", "weekly"])
         #expect(runs.map(\.date) == [date("2026-10-20T08:11:00Z"), date("2026-10-22T09:00:00Z"), date("2026-10-26T09:00:00Z")])
         #expect(runs.map(\.repeats) == [true, false, true])
     }
 
-    @Test func theStoreListsTheNextRunsAfterARefresh() async throws {
+    /// The dashboard showed `pr-group-hourly-check` where the calendar showed the prompt's heading.
+    @Test func theStoreListsTheNextRunsAfterARefreshUnderTheCalendarsNames() async throws {
         let scratch = try CronScratch()
-        try scratch.write(jobs: [scratch.job("daily", cwd: scratch.existingFolder, schedule: "* * * * *")])
+        let prompt = try scratch.prompt("pr-group-hourly-check", text: "# Product PR 그룹 새 항목 알림\n\n본문")
+        try scratch.write(jobs: [
+            scratch.job("daily", cwd: scratch.existingFolder, schedule: "* * * * *"),
+            scratch.job("pr-group-hourly-check", cwd: scratch.existingFolder, schedule: "* * * * *", promptFile: prompt),
+        ])
         let store = makeStore(sessions: .init([]), scratch: scratch)
         #expect(store.upcoming.isEmpty)
 
         await store.refresh()
 
-        #expect(store.upcoming.map(\.name) == ["daily"])
+        #expect(Set(store.upcoming.map(\.name)) == ["daily", "Product PR 그룹 새 항목 알림"])
     }
 
     @Test func todayCountsPicklesStartedTodayAndTheGreetingSaysWhatNeedsTheUser() {
@@ -244,9 +249,19 @@ private struct CronScratch {
         )
     }
 
-    func job(_ id: String, cwd: String, schedule: String = "0 9 * * *", enabled: Bool = true, runAt: String? = nil) -> String {
+    func job(_ id: String, cwd: String, schedule: String = "0 9 * * *", enabled: Bool = true, runAt: String? = nil,
+             promptFile: String? = nil) -> String {
         let when = runAt.map { #""runAt":"\#($0)""# } ?? #""schedule":"\#(schedule)""#
-        return #"{"id":"\#(id)","name":"\#(id)","enabled":\#(enabled),"kind":"cron",\#(when),"cwd":"\#(cwd)"}"#
+        let prompt = promptFile.map { #","promptFile":"\#($0)""# } ?? ""
+        return #"{"id":"\#(id)","name":"\#(id)","enabled":\#(enabled),"kind":"cron",\#(when),"cwd":"\#(cwd)"\#(prompt)}"#
+    }
+
+    /// Writes a prompt under the cron folder, where the reader is allowed to open it, and returns its path.
+    func prompt(_ id: String, text: String) throws -> String {
+        let url = agentDir.appendingPathComponent("cron/prompts/\(id).md")
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: url)
+        return url.path
     }
 
     func write(jobs: [String]) throws {

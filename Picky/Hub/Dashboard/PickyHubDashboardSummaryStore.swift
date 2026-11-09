@@ -100,7 +100,7 @@ final class PickyHubDashboardSummaryStore: ObservableObject {
     /// still has to act on.
     func refresh() async {
         let reader = cronReader()
-        let readJobs = reader.read()
+        let readJobs = reader.readWithTitles()
         if readJobs != jobs { jobs = readJobs }
         let nextRuns = PickyHubDashboardSummaryPolicy.upcoming(jobs: readJobs, now: Date())
         if nextRuns != upcoming { upcoming = nextRuns }

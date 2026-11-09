@@ -405,7 +405,6 @@ private struct PickyHubConversationMessage: View {
                 if message.role == .assistant {
                     // Picky's answer is the page's reading text: no bubble around it.
                     PickyMainAgentMarkdownText(markdown: message.displayText, density: .reading)
-                        .textSelection(.enabled)
                         .frame(maxWidth: PickyHubConversationEntryLayout.maxWidth, alignment: .leading)
                 } else if !referenceText.body.isEmpty {
                     Text(referenceText.body)

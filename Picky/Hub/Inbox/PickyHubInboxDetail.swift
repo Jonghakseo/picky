@@ -74,7 +74,7 @@ struct PickyHubInboxDetail: View {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: PickyHubTheme.Spacing.field) {
                     if let content {
-                        PickyHubReadingText(markdown: content.body)
+                        PickyReadingText(markdown: content.body, style: .hubReading)
                         if PickyHubInboxPresentation.showsNoNewBriefingNote(sourceKind: item.source.kind, canOpenSource: canOpenSource) {
                             Text("hub.inbox.meeting.noNewBriefing")
                                 .pickyFont(size: PickyHubTheme.Typography.caption)

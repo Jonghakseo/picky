@@ -11,6 +11,18 @@ import Foundation
 import UniformTypeIdentifiers
 
 enum PickyHubMeetingsPresentation {
+    // MARK: - Notes
+
+    /// The summary, then the decisions under their label, as one text so a drag can sweep across both.
+    static func notesBlocks(_ notes: PickyMeetingNotes) -> [PickyReadingBlock] {
+        var blocks = PickyReadingBlock.blocks(markdown: notes.summary)
+        if !notes.decisions.isEmpty {
+            blocks.append(.sectionLabel(L10n.t("hub.meetings.decisions")))
+            blocks += notes.decisions.map(PickyReadingBlock.bullet)
+        }
+        return blocks
+    }
+
     // MARK: - Sections
 
     enum SectionKind: String, CaseIterable, Equatable {

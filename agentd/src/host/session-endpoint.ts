@@ -212,9 +212,13 @@ export class SessionEndpoint {
         // A removal that came from a later re-bootstrap (or from another client's registration)
         // is in nobody's completion: every affected client reconnects and bootstraps again.
         onMembershipRemoved: (origin, source) => {
+          let closed = 0;
           for (const relay of [...this.relays]) {
-            if (origin === "rebootstrap" || relay !== source) relay.closeForMembershipChange();
+            if (origin !== "rebootstrap" && relay === source) continue;
+            relay.closeForMembershipChange();
+            closed += 1;
           }
+          this.options.log?.("session connections closed for membership change", { origin, closed });
         },
         // A deleted session left the table at the daemon's ack: the other connections drop it from their view and stay connected.
         onSessionDeleted: (source, sessionId) => {

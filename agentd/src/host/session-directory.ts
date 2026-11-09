@@ -92,8 +92,11 @@ interface SessionRecord {
    */
   segment?: string;
   offset: number;
-  /** Segments that reported this session, whether or not the frame was forwarded. */
-  reported: Set<string>;
+  /**
+   * Segments that reported this session, whether or not the frame was forwarded, each with the report sequence of its
+   * first report there (see `SessionDirectory.reportSequence`).
+   */
+  reported: Map<string, number>;
   /** A frame was forwarded: clients know this session. */
   present: boolean;
 }
@@ -121,6 +124,16 @@ export interface AcceptedCompletion {
   epoch: string;
   sessionIds: readonly string[];
   ownerOf: (sessionId: string) => DaemonId;
+  /**
+   * `reportSequence()` read right before the bootstrap's registration was sent. A report the Host read by then was sent
+   * before the daemon read the registration, so the session existed when the daemon listed its sessions.
+   */
+  registeredAfter: number;
+  /**
+   * Sessions reported on the completion's own connection after its registration went out. One connection keeps the
+   * daemon's order, so each of these reports came before the completion too.
+   */
+  reportedOnConnection: ReadonlySet<string>;
 }
 
 function segmentKey(daemon: DaemonId, epoch: string): string {
@@ -136,6 +149,8 @@ export class SessionDirectory {
   /** Sessions deleted for good, newest last and bounded: their late frames are not admitted. */
   private readonly deleted = new Set<string>();
   private readonly presentListeners: Array<(sessionId: string) => void> = [];
+  /** Counts first reports, in the order the Host read them, across every daemon connection. */
+  private reports = 0;
 
   constructor(hostEpoch: string = `host-${randomUUID()}`) {
     this.hostEpoch = hostEpoch;
@@ -150,7 +165,7 @@ export class SessionDirectory {
     if (this.deleted.has(frame.sessionId)) return undefined;
     const record = this.record(frame.sessionId);
     const segment = segmentKey(frame.daemon, frame.epoch);
-    record.reported.add(segment);
+    if (!record.reported.has(segment)) record.reported.set(segment, ++this.reports);
     if (frame.daemon !== frame.owner) return undefined;
 
     if (record.segment !== segment) {
@@ -168,14 +183,20 @@ export class SessionDirectory {
 
   /**
    * An accepted, authoritative completion removes every session it omits whose owner is that daemon
-   * and that the daemon reported earlier at the same epoch. Returns the ids clients knew about.
+   * and that the daemon reported at the same epoch before it listed its sessions. Returns the ids clients knew about.
+   *
+   * A report the Host read on another connection after this completion's registration went out proves nothing: the
+   * daemon may have created the session after it listed its sessions here (2026-11-09: a new Pickle's snapshot on the
+   * phone's link was read before the app link's empty completion, and every client was closed mid-creation).
    */
   applyCompletion(completion: AcceptedCompletion): string[] {
     const listed = new Set(completion.sessionIds);
     const segment = segmentKey(completion.daemon, completion.epoch);
     const removed: string[] = [];
     for (const [sessionId, record] of this.sessions) {
-      if (listed.has(sessionId) || !record.reported.has(segment)) continue;
+      const reportedAt = record.reported.get(segment);
+      if (listed.has(sessionId) || reportedAt === undefined) continue;
+      if (reportedAt > completion.registeredAfter && !completion.reportedOnConnection.has(sessionId)) continue;
       if (completion.ownerOf(sessionId) !== completion.daemon) continue;
       // The card stays on screen while its write lease moves; the new holder reports it soon, and a real deletion still removes it.
       if (this.pinned.has(sessionId)) continue;
@@ -201,6 +222,11 @@ export class SessionDirectory {
       if (oldest !== undefined) this.deleted.delete(oldest);
     }
     return record?.present === true;
+  }
+
+  /** The count of first reports so far. Read it right before sending a registration and pass it to `applyCompletion`. */
+  reportSequence(): number {
+    return this.reports;
   }
 
   /** A client is creating a session under this id: it is not a deleted session any more. */
@@ -258,7 +284,7 @@ export class SessionDirectory {
   private record(sessionId: string): SessionRecord {
     let record = this.sessions.get(sessionId);
     if (!record) {
-      record = { maxRevision: 0, offset: 0, reported: new Set(), present: false };
+      record = { maxRevision: 0, offset: 0, reported: new Map(), present: false };
       this.sessions.set(sessionId, record);
     }
     return record;

@@ -68,21 +68,44 @@ describe("SessionDirectory revisions", () => {
   });
 });
 
+/** The completion's registration went out after every report so far, and its connection reported nothing since. */
+function registeredNow(directory: SessionDirectory) {
+  return { registeredAfter: directory.reportSequence(), reportedOnConnection: new Set<string>() };
+}
+
 describe("SessionDirectory removal", () => {
   const ownerIs = (owner: string) => () => owner;
+
+  it("counts an omitted session only if its report came before the registration or on the completion's own connection", () => {
+    const directory = new SessionDirectory("host-test");
+    const registeredAfter = directory.reportSequence();
+    // Read after the registration went out: "late" on another connection, "own" on the completing one.
+    directory.admit({ daemon: child1, owner: child1, sessionId: "late", epoch: "c-e1", revision: 0 });
+    directory.admit({ daemon: child1, owner: child1, sessionId: "own", epoch: "c-e1", revision: 0 });
+    const removed = directory.applyCompletion({
+      daemon: child1,
+      epoch: "c-e1",
+      sessionIds: [],
+      ownerOf: ownerIs(child1),
+      registeredAfter,
+      reportedOnConnection: new Set(["own"]),
+    });
+    expect(removed).toEqual(["own"]);
+    expect(directory.presentSessionIds()).toEqual(["late"]);
+  });
 
   it("removes a session the owner reported at the same epoch and then omitted", () => {
     const directory = new SessionDirectory("host-test");
     directory.admit({ daemon: PRIMARY_DAEMON, owner: PRIMARY_DAEMON, sessionId: "a", epoch: "p-e1", revision: 1 });
     directory.admit({ daemon: PRIMARY_DAEMON, owner: PRIMARY_DAEMON, sessionId: "b", epoch: "p-e1", revision: 1 });
-    expect(directory.applyCompletion({ daemon: PRIMARY_DAEMON, epoch: "p-e1", sessionIds: ["a"], ownerOf: ownerIs(PRIMARY_DAEMON) })).toEqual(["b"]);
+    expect(directory.applyCompletion({ daemon: PRIMARY_DAEMON, epoch: "p-e1", sessionIds: ["a"], ownerOf: ownerIs(PRIMARY_DAEMON), ...registeredNow(directory) })).toEqual(["b"]);
     expect(directory.presentSessionIds()).toEqual(["a"]);
   });
 
   it("never removes a session the daemon did not report at that epoch", () => {
     const directory = new SessionDirectory("host-test");
     directory.admit({ daemon: PRIMARY_DAEMON, owner: PRIMARY_DAEMON, sessionId: "a", epoch: "p-e1", revision: 1 });
-    expect(directory.applyCompletion({ daemon: PRIMARY_DAEMON, epoch: "p-e2", sessionIds: [], ownerOf: ownerIs(PRIMARY_DAEMON) })).toEqual([]);
+    expect(directory.applyCompletion({ daemon: PRIMARY_DAEMON, epoch: "p-e2", sessionIds: [], ownerOf: ownerIs(PRIMARY_DAEMON), ...registeredNow(directory) })).toEqual([]);
     expect(directory.presentSessionIds()).toEqual(["a"]);
   });
 
@@ -90,7 +113,7 @@ describe("SessionDirectory removal", () => {
     const directory = new SessionDirectory("host-test");
     directory.admit({ daemon: child1, owner: child1, sessionId: "s1", epoch: "c-e1", revision: 1 });
     directory.admit({ daemon: PRIMARY_DAEMON, owner: child1, sessionId: "s1", epoch: "p-e1", revision: 1 });
-    expect(directory.applyCompletion({ daemon: PRIMARY_DAEMON, epoch: "p-e1", sessionIds: [], ownerOf: ownerIs(child1) })).toEqual([]);
+    expect(directory.applyCompletion({ daemon: PRIMARY_DAEMON, epoch: "p-e1", sessionIds: [], ownerOf: ownerIs(child1), ...registeredNow(directory) })).toEqual([]);
     expect(directory.presentSessionIds()).toEqual(["s1"]);
   });
 
@@ -99,19 +122,26 @@ describe("SessionDirectory removal", () => {
     directory.admit({ daemon: child1, owner: child1, sessionId: "s1", epoch: "c-e1", revision: 1 });
     directory.admit({ daemon: PRIMARY_DAEMON, owner: child1, sessionId: "s1", epoch: "p-e1", revision: 1 });
     // The child exited: the primary owns s1 and its next bootstrap omits it.
-    expect(directory.applyCompletion({ daemon: PRIMARY_DAEMON, epoch: "p-e1", sessionIds: [], ownerOf: ownerIs(PRIMARY_DAEMON) })).toEqual(["s1"]);
+    expect(directory.applyCompletion({ daemon: PRIMARY_DAEMON, epoch: "p-e1", sessionIds: [], ownerOf: ownerIs(PRIMARY_DAEMON), ...registeredNow(directory) })).toEqual(["s1"]);
   });
 
   it("does not let a respawned child's empty completion remove what only its predecessor reported", () => {
     const directory = new SessionDirectory("host-test");
     directory.admit({ daemon: child1, owner: child1, sessionId: "s1", epoch: "c-e1", revision: 1 });
-    expect(directory.applyCompletion({ daemon: child2, epoch: "c-e1", sessionIds: [], ownerOf: ownerIs(child2) })).toEqual([]);
+    expect(directory.applyCompletion({ daemon: child2, epoch: "c-e1", sessionIds: [], ownerOf: ownerIs(child2), ...registeredNow(directory) })).toEqual([]);
     expect(directory.presentSessionIds()).toEqual(["s1"]);
   });
 });
 
 describe("SessionDirectory pins", () => {
-  const completion = (sessionIds: string[]) => ({ daemon: PRIMARY_DAEMON, epoch: "p-e1", sessionIds, ownerOf: () => PRIMARY_DAEMON });
+  const completion = (sessionIds: string[]) => ({
+    daemon: PRIMARY_DAEMON,
+    epoch: "p-e1",
+    sessionIds,
+    ownerOf: () => PRIMARY_DAEMON,
+    registeredAfter: Number.POSITIVE_INFINITY,
+    reportedOnConnection: new Set<string>(),
+  });
 
   it("keeps a pinned session through a completion that omits it, and removes it after the pin lifts", () => {
     const directory = new SessionDirectory("host-test");

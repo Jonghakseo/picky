@@ -552,6 +552,39 @@ describe("session endpoint bootstrap completion acceptance and removal", () => {
     await h.quiesce();
     expect(client.closedWith).toBeUndefined();
   });
+
+  it("a session one connection reports after another's registration went out is not removed by that other's older completion", async () => {
+    // 2026-11-09: a new Pickle's child bootstrapped empty on the app's and the phone's links, then created the session. The
+    // Host read the session's snapshot on one link before the other link's empty completion, took that completion as proof
+    // the session was gone, and closed every client mid-creation.
+    const h = new Harness();
+    const app = h.connect();
+    app.send(registrationCommand("X", "desktop"));
+    const phone = h.connect();
+    phone.send(registrationCommand("Z"));
+    await h.quiesce();
+    for (const id of ["X", "Z"]) h.primary.open.find((connection) => registrationIds(connection).includes(id))?.emit(completionFrame(id, "p-e1", []));
+    await h.quiesce();
+
+    const child = h.readyChild("c1");
+    await h.quiesce();
+    const appLink = child.open.find((connection) => registrationIds(connection).includes("X"));
+    const phoneLink = child.open.find((connection) => registrationIds(connection).includes("Z"));
+    expect(appLink).toBeDefined();
+    expect(phoneLink).toBeDefined();
+    // The child answered both registrations before it had the session, then created it.
+    phoneLink?.emit(completionFrame("Z", "c-e1", []));
+    phoneLink?.emit(snapshotFrame("c1", { epoch: "c-e1", revision: 0 }));
+    await h.quiesce();
+    appLink?.emit(completionFrame("X", "c-e1", []));
+    appLink?.emit(snapshotFrame("c1", { epoch: "c-e1", revision: 0 }));
+    await h.quiesce();
+
+    expect(app.client.closedWith).toBeUndefined();
+    expect(phone.client.closedWith).toBeUndefined();
+    expect(app.client.framesOfType("sessionProjectionSnapshot").map((frame) => frame.sessionId)).toContain("c1");
+    expect(phone.client.framesOfType("sessionProjectionSnapshot").map((frame) => frame.sessionId)).toContain("c1");
+  });
 });
 
 describe("session endpoint command routing", () => {

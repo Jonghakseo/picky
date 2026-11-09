@@ -160,30 +160,31 @@ private final class FakeReportPresenter: PickyReportPresenting {
     struct Call: Equatable {
         let document: PickyReportDocument
         let identity: PickyReportPickleIdentity
+        var notice: PickyReportWindowNotice?
     }
 
     private(set) var calls: [Call] = []
     var error: Error?
 
-    func openReport(_ document: PickyReportDocument, identity: PickyReportPickleIdentity) throws {
+    func openReport(_ document: PickyReportDocument, identity: PickyReportPickleIdentity, notice: PickyReportWindowNotice?) throws {
         if let error { throw error }
-        calls.append(Call(document: document, identity: identity))
+        calls.append(Call(document: document, identity: identity, notice: notice))
     }
 }
 
 /// Stands in for the HUD overlay that places the side panel beside the card.
 @MainActor
 private final class FakeReportSidePanelHost: PickyReportSidePanelHosting {
-    var acceptsPresentation = true
+    var outcome: PickyReportSidePanelOutcome = .presented
     private(set) var presented: [PickyReportDocument] = []
     private(set) var dismissCount = 0
     private(set) var presentedReportDocumentID: String?
 
-    func presentReport(_ document: PickyReportDocument) -> Bool {
-        guard acceptsPresentation else { return false }
+    func presentReport(_ document: PickyReportDocument) -> PickyReportSidePanelOutcome {
+        guard outcome == .presented else { return outcome }
         presented.append(document)
         presentedReportDocumentID = document.id
-        return true
+        return .presented
     }
 
     func dismissReport() {
@@ -5714,10 +5715,20 @@ struct PickySessionViewModelTests {
         #expect(presenter.calls.isEmpty)
     }
 
-    @MainActor @Test func openReportFallsBackToPickleWindowWhenSidePanelCannotBePlaced() async throws {
+    @MainActor @Test(arguments: [
+        // No card shows the Pickle: the window is the expected place, so it says nothing.
+        (PickyReportSidePanelOutcome.noCard, PickyReportWindowNotice?.none),
+        // The card is open but has no room beside it: the user expected the
+        // panel, so the window says why it opened instead.
+        (PickyReportSidePanelOutcome.noRoom, PickyReportWindowNotice?.some(.noRoomBesideCard)),
+    ])
+    func openReportFallsBackToPickleWindowWhenSidePanelCannotBePlaced(
+        outcome: PickyReportSidePanelOutcome,
+        expectedNotice: PickyReportWindowNotice?
+    ) async throws {
         let presenter = FakeReportPresenter()
         let host = FakeReportSidePanelHost()
-        host.acceptsPresentation = false
+        host.outcome = outcome
         let viewModel = PickySessionListViewModel(
             client: FakePickyAgentClient(),
             notificationCenter: PickyNoopNotificationCenter(),
@@ -5728,12 +5739,13 @@ struct PickySessionViewModelTests {
         viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "fallback-session", title: "Fallback", status: "completed"))))
         viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionMessageAppended(sessionId: "fallback-session", messageId: "msg-1", text: "# Only", seq: 1))))
 
-        try await viewModel.openReport(sessionID: "fallback-session", messageID: "msg-1")
+        try await viewModel.openLatestAgentResponseReport(sessionID: "fallback-session")
 
         #expect(host.presented.isEmpty)
         let call = try #require(presenter.calls.first)
         #expect(call.document.id == "fallback-session:message:msg-1")
         #expect(call.identity.title == "Fallback")
+        #expect(call.notice == expectedNotice)
     }
 
     @MainActor @Test func detachingSidePanelReportOpensItInPickleWindowWithDockGroupIdentity() async throws {

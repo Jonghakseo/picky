@@ -215,10 +215,32 @@ struct PickyReportSidePanelTests {
             state: state
         )
 
-        #expect(controller.presentReport(document("m1")) == false)
+        #expect(controller.presentReport(document("m1")) == .noCard)
         #expect(controller.presentedReportDocumentID == nil)
         #expect(state.presentedDocumentID == nil)
         #expect(state.dismiss(ifPresentingSessionID: "s") == false)
+    }
+
+    @Test func sidePanelReportsNoRoomWhenTheVisibleCardHasNoFreeSideWideEnough() {
+        // Dock on the right, so the panel may only open left of the card; the
+        // card sits 200pt from the screen's left edge, under the panel's minimum.
+        let state = PickyReportSidePanelState()
+        let controller = PickyReportSidePanelController(
+            environment: .init(
+                anchor: { _ in .visible(
+                    cardFrame: CGRect(x: 200, y: 100, width: 584, height: 700),
+                    visibleFrame: CGRect(x: 0, y: 0, width: 1200, height: 900),
+                    dockSide: .right
+                ) },
+                makeHostingView: { _ in NSView() },
+                makeViewerModel: { _ in Issue.record("must not build a panel"); return self.viewer() }
+            ),
+            state: state
+        )
+
+        #expect(controller.presentReport(document("m1")) == .noRoom)
+        #expect(controller.presentedReportDocumentID == nil)
+        #expect(state.presentedDocumentID == nil)
     }
 
     // MARK: - Report viewport

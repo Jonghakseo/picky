@@ -47,10 +47,10 @@ final class PickyReportSidePanelController: PickyReportSidePanelHosting {
 
     var presentedReportDocumentID: String? { presented?.id }
 
-    func presentReport(_ document: PickyReportDocument) -> Bool {
-        guard case let .visible(cardFrame, visibleFrame, dockSide) = environment.anchor(document.sessionID),
-              let frame = PickyReportSidePanelLayout.frame(cardFrame: cardFrame, visibleFrame: visibleFrame, dockSide: dockSide)
-        else { return false }
+    func presentReport(_ document: PickyReportDocument) -> PickyReportSidePanelOutcome {
+        guard case let .visible(cardFrame, visibleFrame, dockSide) = environment.anchor(document.sessionID) else { return .noCard }
+        guard let frame = PickyReportSidePanelLayout.frame(cardFrame: cardFrame, visibleFrame: visibleFrame, dockSide: dockSide)
+        else { return .noRoom }
         let panel = ensurePanel(showing: document)
         presented = document
         state.setPresented(document)
@@ -60,7 +60,7 @@ final class PickyReportSidePanelController: PickyReportSidePanelHosting {
         panel.orderFrontRegardless()
         panel.makeKey()
         panel.invalidateShadow()
-        return true
+        return .presented
     }
 
     func dismissReport() {

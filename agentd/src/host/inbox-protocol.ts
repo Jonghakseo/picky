@@ -2,19 +2,18 @@ import { z } from "zod";
 import { CommandBaseSchema, EventBaseSchema, isoTimestamp, PickyCliCallerContextSchema } from "../protocol-base.js";
 
 /**
- * The reminder messages of the Host's session endpoint (docs/inbox-plan.md; reminders were called the inbox until 2026-11, and the
- * wire names changed with them). The Host answers them itself and never forwards them.
+ * The mailbox messages of the Host's session endpoint (docs/inbox-plan.md). The Host answers them itself and never forwards them.
  *
- * Any client may send the commands: `picky reminder-*` connects once without registering, like `picky pickle-group-*`. A client that
- * names `reminders` in `registerAppCapabilities` is also sent `remindersSnapshot` (the whole list, without bodies) when it registers
- * and after every change, and `reminderDelivered` when a reminder comes due. The Host removes the capability name before it passes
+ * Any client may send the commands: `picky inbox-*` connects once without registering, like `picky pickle-group-*`. A client that
+ * names `inbox` in `registerAppCapabilities` is also sent `inboxSnapshot` (the whole list, without bodies) when it registers and
+ * after every change, and `inboxItemArrived` when an item reaches the mailbox. The Host removes the capability name before it passes
  * the registration on.
  *
  * Agents do not use these commands: their tools run inside the daemon that owns the session and reach the Host over its own link
- * (`reminderRequested`, see `completion-links.ts`), so their source needs no proof.
+ * (`inboxRequested`, see `completion-links.ts`), so their source needs no proof.
  */
 
-export const INBOX_CAPABILITY = "reminders";
+export const INBOX_CAPABILITY = "inbox";
 
 export {
   InboxAttachmentSchema,
@@ -38,11 +37,11 @@ const ItemIdSchema = z.string().min(1).max(128);
 
 export const InboxCommandSchema = z.discriminatedUnion("type", [
   /**
-   * `picky reminder-add`. With `callerContext` the daemon that owns that session vouches for it and the item's source is that session;
+   * `picky inbox-add`. With `callerContext` the daemon that owns that session vouches for it and the item's source is that session;
    * without one the source is external (`cli`) and `sourceLabel` is only a name the caller chose.
    */
   CommandBaseSchema.extend({
-    type: z.literal("addReminder"),
+    type: z.literal("addInboxItem"),
     title: z.string(),
     body: z.string().optional(),
     deliverAt: isoTimestamp.optional(),
@@ -51,14 +50,14 @@ export const InboxCommandSchema = z.discriminatedUnion("type", [
     sourceLabel: z.string().min(1).max(80).optional(),
     callerContext: PickyCliCallerContextSchema.optional(),
   }),
-  CommandBaseSchema.extend({ type: z.literal("listReminders"), state: InboxItemStateSchema.optional() }),
-  CommandBaseSchema.extend({ type: z.literal("getReminder"), itemId: ItemIdSchema }),
+  CommandBaseSchema.extend({ type: z.literal("listInboxItems"), state: InboxItemStateSchema.optional() }),
+  CommandBaseSchema.extend({ type: z.literal("getInboxItem"), itemId: ItemIdSchema }),
   /** The user opened the item: a new item becomes one still to handle. Opening a scheduled or handled item changes nothing. */
-  CommandBaseSchema.extend({ type: z.literal("markReminderOpened"), itemId: ItemIdSchema }),
-  CommandBaseSchema.extend({ type: z.literal("setReminderDone"), itemId: ItemIdSchema, done: z.boolean() }),
+  CommandBaseSchema.extend({ type: z.literal("markInboxItemOpened"), itemId: ItemIdSchema }),
+  CommandBaseSchema.extend({ type: z.literal("setInboxItemDone"), itemId: ItemIdSchema, done: z.boolean() }),
   /** A new arrival time; `now: true` brings a scheduled item in at once. A delivered item given a time goes back to the schedule. */
-  CommandBaseSchema.extend({ type: z.literal("rescheduleReminder"), itemId: ItemIdSchema, deliverAt: isoTimestamp.optional(), now: z.literal(true).optional() }),
-  CommandBaseSchema.extend({ type: z.literal("removeReminder"), itemId: ItemIdSchema }),
+  CommandBaseSchema.extend({ type: z.literal("rescheduleInboxItem"), itemId: ItemIdSchema, deliverAt: isoTimestamp.optional(), now: z.literal(true).optional() }),
+  CommandBaseSchema.extend({ type: z.literal("removeInboxItem"), itemId: ItemIdSchema }),
 ]);
 export type InboxCommand = z.infer<typeof InboxCommandSchema>;
 
@@ -68,35 +67,35 @@ export const INBOX_COMMAND_TYPES: ReadonlySet<string> = new Set(
 
 /** The answer to one command, sent to the client that asked and followed by its `ack`. */
 export const InboxCommandResultEventSchema = EventBaseSchema.extend({
-  type: z.literal("reminderCommandResult"),
+  type: z.literal("inboxCommandResult"),
   commandId: z.string(),
   item: InboxItemSchema.optional(),
   items: z.array(InboxItemSummarySchema).optional(),
-  /** `addReminder`: the post replaced an item with the same key that had not arrived yet. */
+  /** `addInboxItem`: the post replaced an item with the same key that had not arrived yet. */
   replaced: z.boolean().optional(),
 });
 
-/** Every reminder without bodies, to every client that registered `reminders`. Scheduled ones first by due time, then newest first. */
+/** The whole mailbox without bodies, to every client that registered `inbox`. Scheduled items first by arrival, then newest first. */
 export const InboxSnapshotEventSchema = EventBaseSchema.extend({
-  type: z.literal("remindersSnapshot"),
+  type: z.literal("inboxSnapshot"),
   revision: z.number().int().nonnegative(),
   items: z.array(InboxItemSummarySchema),
   usage: InboxUsageSchema,
 });
 
-/** A reminder came due (added to show at once, or its scheduled time came). The dock shows it for a moment. */
+/** An item reached the mailbox (posted to arrive at once, or its scheduled time came). The dock shows it for a moment. */
 export const InboxItemArrivedEventSchema = EventBaseSchema.extend({
-  type: z.literal("reminderDelivered"),
+  type: z.literal("inboxItemArrived"),
   item: InboxItemSummarySchema,
 });
 
 export const InboxErrorCodeSchema = z.enum([
-  "reminderNotFound",
-  "reminderInvalid",
-  "reminderRateLimited",
-  "remindersFull",
-  "reminderAttachmentInvalid",
-  "reminderCallerRejected",
-  "reminderWriteFailed",
+  "inboxNotFound",
+  "inboxInvalid",
+  "inboxRateLimited",
+  "inboxFull",
+  "inboxAttachmentInvalid",
+  "inboxCallerRejected",
+  "inboxWriteFailed",
 ]);
 export type InboxErrorCode = z.infer<typeof InboxErrorCodeSchema>;

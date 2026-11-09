@@ -25,7 +25,7 @@ enum GuideStores {
         let replies = GuideStoreReplies()
         let store = PickyInboxStore(environment: .init(send: { await replies.send($0) }, log: { _ in }))
         replies.onCommand = { [weak store] command in
-            guard let store, command.type == .getReminder, let id = command.itemId,
+            guard let store, command.type == .getInboxItem, let id = command.itemId,
                   let summary = items.first(where: { $0.id == id }) else { return }
             store.apply(.commandResult(PickyInboxCommandResult(
                 commandId: command.id, item: PickyInboxItem(summary: summary, body: bodies[id] ?? ""), items: nil, replaced: nil)))

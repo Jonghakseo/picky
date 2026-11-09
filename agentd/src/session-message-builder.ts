@@ -60,7 +60,7 @@ export class SessionMessageBuilder {
     sessionId: string,
     text: string,
     originatedBy: MessageOrigin,
-    options: { attachedImagesCount?: number; screenContext?: PickyScreenContextAttachment; reminder?: PickyInboxItemReference; githubActivity?: PickyGithubActivityReference } = {},
+    options: { attachedImagesCount?: number; screenContext?: PickyScreenContextAttachment; inboxItem?: PickyInboxItemReference; githubActivity?: PickyGithubActivityReference } = {},
   ): Promise<void> {
     await this.flushAssistantText(sessionId);
     await this.flushThinking(sessionId);
@@ -78,7 +78,7 @@ export class SessionMessageBuilder {
       text: trimmed,
       ...(attachedImagesCount !== undefined ? { attachedImagesCount } : {}),
       ...(options.screenContext ? { screenContext: options.screenContext } : {}),
-      ...(options.reminder ? { reminder: options.reminder } : {}),
+      ...(options.inboxItem ? { inboxItem: options.inboxItem } : {}),
       ...(options.githubActivity ? { githubActivity: options.githubActivity } : {}),
     });
   }

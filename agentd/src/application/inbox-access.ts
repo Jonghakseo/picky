@@ -1,21 +1,21 @@
 import { HolderRequestBroker } from "./holder-request-broker.js";
 import { MAIN_AGENT_SESSION_ID, type InboxAccess, type InboxAgentOperation, type InboxAgentResult, type InboxItem, type InboxItemState, type InboxItemSummary, type InboxPostInput } from "../domain/inbox.js";
 
-/** The mailbox refused or failed an agent's request. `code` is the mailbox's (`reminderRateLimited`, `reminderNotFound`, ...). */
+/** The mailbox refused or failed an agent's request. `code` is the mailbox's (`inboxRateLimited`, `inboxNotFound`, ...). */
 export class InboxRequestError extends Error {
   constructor(readonly code: string, message: string) {
     super(message);
   }
 }
 
-export const INBOX_UNAVAILABLE = "The Host that keeps the reminders is not connected";
-const INBOX_TIMEOUT = "Reminders did not answer in time";
+export const INBOX_UNAVAILABLE = "The Host that keeps the inbox is not connected";
+const INBOX_TIMEOUT = "The inbox did not answer in time";
 /** A mailbox post copies attachments; a few seconds is plenty locally, and a tool call should not hang longer. */
 const INBOX_REQUEST_TIMEOUT_MS = 15_000;
 
 /**
- * The daemon's side of the `reminderRequests` link: sends an agent's request to the holder (the Host's link) and settles it with the
- * holder's `completeReminderRequest`. Waits for the link while none is connected, at most `timeoutMs` in all. Never sent again when the
+ * The daemon's side of the `inboxRequests` link: sends an agent's request to the holder (the Host's link) and settles it with the
+ * holder's `completeInboxRequest`. Waits for the link while none is connected, at most `timeoutMs` in all. Never sent again when the
  * link drops: a post the Host already applied must not apply twice.
  */
 export class InboxRequestHolder<Socket> {
@@ -23,20 +23,20 @@ export class InboxRequestHolder<Socket> {
 
   constructor(
     findHolder: () => Socket | undefined,
-    private readonly send: (holder: Socket, event: { type: "reminderRequested"; requestId: string; sessionId: string; operation: InboxAgentOperation }) => void,
+    private readonly send: (holder: Socket, event: { type: "inboxRequested"; requestId: string; sessionId: string; operation: InboxAgentOperation }) => void,
   ) {
-    this.broker = new HolderRequestBroker({ findHolder, idPrefix: "reminder", label: "reminder", unavailable: INBOX_UNAVAILABLE, timeout: INBOX_TIMEOUT });
+    this.broker = new HolderRequestBroker({ findHolder, idPrefix: "inbox", label: "inbox", unavailable: INBOX_UNAVAILABLE, timeout: INBOX_TIMEOUT });
   }
 
   request(sessionId: string, operation: InboxAgentOperation, timeoutMs = INBOX_REQUEST_TIMEOUT_MS): Promise<InboxAgentResult> {
     return this.broker.request(Date.now() + timeoutMs, (holder, requestId) => {
-      this.send(holder, { type: "reminderRequested", requestId, sessionId, operation });
+      this.send(holder, { type: "inboxRequested", requestId, sessionId, operation });
     });
   }
 
   complete(holder: Socket, command: { requestId: string; result?: InboxAgentResult; errorCode?: string; errorMessage?: string }): void {
     if (command.errorMessage || command.errorCode) {
-      this.broker.settle(holder, command.requestId, { error: new InboxRequestError(command.errorCode ?? "reminderFailed", command.errorMessage ?? "Reminders refused the request.") });
+      this.broker.settle(holder, command.requestId, { error: new InboxRequestError(command.errorCode ?? "inboxFailed", command.errorMessage ?? "The inbox refused the request.") });
       return;
     }
     this.broker.settle(holder, command.requestId, { result: command.result ?? {} });
@@ -67,12 +67,12 @@ export class DaemonInboxAccess implements InboxAccess {
     let taskLabel: string | undefined;
     if (input.taskId !== undefined) {
       if (sessionId !== MAIN_AGENT_SESSION_ID || !this.deps.taskLabel) {
-        throw new InboxRequestError("reminderInvalid", "Only the main agent can name a Task as the source of a reminder.");
+        throw new InboxRequestError("inboxInvalid", "Only the main agent can name a Task as the source of an inbox item.");
       }
       try {
         taskLabel = this.deps.taskLabel(input.taskId);
       } catch {
-        throw new InboxRequestError("reminderInvalid", `Unknown Task: ${input.taskId}`);
+        throw new InboxRequestError("inboxInvalid", `Unknown Task: ${input.taskId}`);
       }
     }
     const sessionLabel = this.deps.sessionLabel(sessionId);
@@ -105,6 +105,6 @@ export class DaemonInboxAccess implements InboxAccess {
 }
 
 function requireItem(result: InboxAgentResult): InboxItem {
-  if (!result.item) throw new InboxRequestError("reminderFailed", "Reminders answered without the reminder.");
+  if (!result.item) throw new InboxRequestError("inboxFailed", "The inbox answered without the item.");
   return result.item;
 }

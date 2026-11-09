@@ -43,7 +43,7 @@ struct PickyInboxOriginRenderGalleryTests {
             for appearance in Appearance.allCases {
                 for (name, title) in [
                     ("short", "정기배포 후 팔로업이 필요해요"),
-                    ("long-title", "정기배포 이후에 확인해야 할 결제 웹훅 재시도 설정과 대시보드 알림 기준을 정리한 긴 제목의 리마인더"),
+                    ("long-title", "정기배포 이후에 확인해야 할 결제 웹훅 재시도 설정과 대시보드 알림 기준을 정리한 긴 제목의 항목"),
                 ] {
                     let png = try render(chat(inboxTitle: title), appearance: appearance)
                     try png.write(to: output.appendingPathComponent("hud-\(name)-\(appearance.rawValue)-ko.png"), options: .atomic)
@@ -55,7 +55,7 @@ struct PickyInboxOriginRenderGalleryTests {
 
     private func chat(inboxTitle: String) -> some View {
         var withInbox = message("u2", "이거 보여?")
-        withInbox.reminder = PickyInboxItemReference(id: "inbox-item-001", title: inboxTitle)
+        withInbox.inboxItem = PickyInboxItemReference(id: "inbox-item-001", title: inboxTitle)
         return VStack(alignment: .leading, spacing: DS.Spacing.space2) {
             PickyUserBubbleView(message: message("u1", "로그인 페이지 테스트가 깨져. 고쳐줘"), timestamp: nil)
             PickyUserBubbleView(message: withInbox, timestamp: nil)

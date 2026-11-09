@@ -15,7 +15,7 @@ Development-only npm packages (`devDependencies`, the website, the backend's too
 ## Following upstream
 
 - Security: Dependabot alerts are on for the repository, and `renovate.json` opens a `security` PR for each fix right away (`vulnerabilityAlerts`, plus OSV). Versions recorded in `PROVENANCE` files and fetch scripts are tracked by Renovate custom managers; they wait for approval on the Dependency Dashboard (label `third-party-manual`) because a bump means re-copying files.
-- Features: a project-scoped Pi cron job runs `weekly-review.md` every Sunday at 14:00 KST. `scripts/third-party-upstream-report.mjs` lists upstream releases, npm versions, and commits since the last review (an upstream's optional `tagPrefix` filters releases of monorepos), and the agent files a `third-party-review` issue plus a Picky reminder with what Picky could adopt.
+- Features: a project-scoped Pi cron job runs `weekly-review.md` every Sunday at 14:00 KST. `scripts/third-party-upstream-report.mjs` lists upstream releases, npm versions, and commits since the last review (an upstream's optional `tagPrefix` filters releases of monorepos), and the agent files a `third-party-review` issue plus a Picky inbox item with what Picky could adopt.
 
 ## Kinds
 

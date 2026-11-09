@@ -2,7 +2,7 @@
   "id": "inbox-event-snapshot-001",
   "protocolVersion": "2026-08-25",
   "timestamp": "2026-11-02T05:20:00.000Z",
-  "type": "remindersSnapshot",
+  "type": "inboxSnapshot",
   "revision": 7,
   "items": [
     {

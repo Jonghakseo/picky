@@ -209,7 +209,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         childSessionReleaser: hudAgentClientRouter,
         projectionOwnerReconnector: hudAgentClientRouter
     )
-    /// The Host's reminders (리마인더), read from the agent client from the first launch event on. The Hub page, the sidebar
+    /// The Host's inbox (수신함), read from the agent client from the first launch event on. The Hub page, the sidebar
     /// badge, and the menu bar icon draw this one store.
     private lazy var inboxStore = PickyInboxStore(client: hudAgentClientRouter, log: { pickySessionLog($0) })
     /// The Host's meetings (docs/meeting-mode-plan.md), read from the agent client from the first launch event on. The Hub page
@@ -574,7 +574,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         PickyDeepLinkDispatcher.shared.configure { [weak self] link in
             self?.statusItemController?.present(deepLink: link)
         }
-        // Titles for pasted `picky://meeting/...` and `picky://reminder/...` chips and the sent bubble's reference lines.
+        // Titles for pasted `picky://meeting/...` and `picky://inbox/...` chips and the sent bubble's reference lines.
         PickyReferenceTitles.shared.configure(meetings: meetingStore, inbox: inboxStore)
         if !Self.isRunningUnitTests {
             startHubLinkedStores(hubWindowController: hubWindowController)
@@ -1292,7 +1292,7 @@ extension CompanionAppDelegate {
         )
     }
 
-    /// The same destination as `picky://reminder/<id>`.
+    /// The same destination as `picky://inbox/<id>`.
     fileprivate func openInboxItem(id: String) {
         statusItemController?.present(deepLink: PickyDeepLink(tab: .hub(.inbox), inboxItemID: id))
     }

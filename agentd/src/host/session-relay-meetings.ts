@@ -95,7 +95,7 @@ export class RelayMeetings {
 
   /**
    * A command that names a caller context (a main agent or a Pickle running `picky meeting-*`) is accepted only when the daemon that
-   * owns that session vouches for it (`whoami`), as the mailbox's `addReminder` does. Returns whether that session's current turn began
+   * owns that session vouches for it (`whoami`), as the mailbox's `addInboxItem` does. Returns whether that session's current turn began
    * on the phone: the main agent's daemon says so in its identity (`remote`), and for a Pickle the Host knows it from the input it
    * relayed (`RemoteTurnOrigins`). Such a caller may not start or resume Mac capture or import a text file, the same as a phone's own connection.
    */

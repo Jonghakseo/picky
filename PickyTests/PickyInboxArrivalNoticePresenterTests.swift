@@ -234,11 +234,11 @@ struct PickyInboxArrivalNoticePresenterTests {
             #expect(rig.shown == nil)
             #expect(rig.countdown.requested.isEmpty)
             #expect(rig.effects.banners == [PickyInboxArrivalBanner(
-                item: item("a", label: "결제 모듈"), subtitle: "리마인더", sourceLabel: "from 결제 모듈"
+                item: item("a", label: "결제 모듈"), subtitle: "수신함", sourceLabel: "from 결제 모듈"
             )])
             let banner = try #require(rig.effects.banners.first)
             #expect(banner.title == "Title a")
-            #expect(banner.subtitle == "리마인더")
+            #expect(banner.subtitle == "수신함")
             #expect(banner.body == "from 결제 모듈")
             #expect(PickyInboxArrivalBanner.itemID(fromIdentifier: banner.identifier) == "a")
         }
@@ -257,7 +257,7 @@ struct PickyInboxArrivalNoticePresenterTests {
             let banner = try #require(visible.first)
             #expect(banner.title == "Title e")
             #expect(banner.othersCount == 4)
-            #expect(banner.subtitle == "리마인더 · 외 4개")
+            #expect(banner.subtitle == "수신함 · 외 4개")
             // A click on it still opens the newest item.
             #expect(PickyInboxArrivalBanner.itemID(fromIdentifier: banner.identifier) == "e")
         }
@@ -275,7 +275,7 @@ struct PickyInboxArrivalNoticePresenterTests {
             #expect(visible.map(\.title) == ["Title b", "Title c"])
             let fresh = try #require(visible.last)
             #expect(fresh.othersCount == 0)
-            #expect(fresh.subtitle == "리마인더")
+            #expect(fresh.subtitle == "수신함")
         }
     }
 

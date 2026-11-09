@@ -113,8 +113,8 @@ export interface RemoteMainMessage {
   image?: { path: string; mimeType?: string; toolName: string };
   /** Screenshots and details sent with a user message, as on the daemon's transcript entry. */
   screenContext?: PickyScreenContextAttachment;
-  /** The reminder the user message was written about. */
-  reminder?: PickyInboxItemReference;
+  /** The inbox item the user message was written about. */
+  inboxItem?: PickyInboxItemReference;
   /** The meeting the user message asked about. */
   meeting?: PickyMeetingReference;
 }

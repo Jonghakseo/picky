@@ -329,11 +329,11 @@ struct CardScene: View {
 
         let rows = [
             FollowedPR(number: "812", title: "결제 캐시 플래그 정리", detail: "orbitlab/api · 결제 캐시 정리 Pickle", status: "리뷰 2개", tone: .neutral, symbol: "text.bubble"),
-            FollowedPR(number: "809", title: "리마인더 첨부 보관 위치 변경", detail: "Jonghakseo/picky · 리마인더 Pickle", status: "CI 실패", tone: .warning, symbol: "xmark.octagon"),
+            FollowedPR(number: "809", title: "수신함 첨부 보관 위치 변경", detail: "Jonghakseo/picky · 수신함 Pickle", status: "CI 실패", tone: .warning, symbol: "xmark.octagon"),
             FollowedPR(number: "801", title: "독 레이아웃 이동 기준 정리", detail: "Jonghakseo/picky · 독 정리 Pickle", status: "승인됨", tone: .success, symbol: "checkmark.circle"),
         ]
         var changedRows = rows
-        changedRows[1] = FollowedPR(number: "809", title: "리마인더 첨부 보관 위치 변경", detail: "Jonghakseo/picky · 리마인더 Pickle", status: "볼 수 없어요", tone: .warning, symbol: "eye.slash")
+        changedRows[1] = FollowedPR(number: "809", title: "수신함 첨부 보관 위치 변경", detail: "Jonghakseo/picky · 수신함 Pickle", status: "볼 수 없어요", tone: .warning, symbol: "eye.slash")
 
         let specs: [SceneSpec] = [
             .init(id: "00-page", title: "통합 페이지 배치", note: "Notion·Google은 production 카드, GitHub만 제안 카드입니다. 로그인 필요 상태를 넣었습니다.", state: nil, page: true),

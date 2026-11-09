@@ -191,16 +191,16 @@ struct PickyGithubPullRequestRenderGalleryTests {
         )
         let approver = [F.reviewer("kim-reviewer", .approved)]
         let behind = F.summary(
-            number: 809, title: "리마인더 첨부 보관 위치 변경", reviewDecision: .approved, reviewers: approver,
+            number: 809, title: "수신함 첨부 보관 위치 변경", reviewDecision: .approved, reviewers: approver,
             ci: F.ci(.passing, total: 12, passed: 12), mergeState: .behind
         )
         let ready = F.summary(
-            number: 809, title: "리마인더 첨부 보관 위치 변경", headSha: "a1b2c3d4e5f6", reviewDecision: .approved,
+            number: 809, title: "수신함 첨부 보관 위치 변경", headSha: "a1b2c3d4e5f6", reviewDecision: .approved,
             reviewers: [F.reviewer("kim-reviewer", .approved), F.reviewer("lee-lead", .approved)],
             ci: F.ci(.passing, total: 12, passed: 12), mergeState: .clean, mergeMethods: [.merge, .squash, .rebase], deleteBranchOnMerge: true
         )
         let readyWithEvent = F.summary(
-            number: 809, title: "리마인더 첨부 보관 위치 변경", headSha: "a1b2c3d4e5f6", reviewDecision: .approved,
+            number: 809, title: "수신함 첨부 보관 위치 변경", headSha: "a1b2c3d4e5f6", reviewDecision: .approved,
             reviewers: [F.reviewer("kim-reviewer", .approved), F.reviewer("lee-lead", .approved)],
             ci: F.ci(.passing, total: 12, passed: 12), mergeState: .clean, mergeMethods: [.merge, .squash, .rebase], deleteBranchOnMerge: true,
             activity: F.activity(.comment, actor: "lee-lead", reviews: 0, comments: 2)
@@ -279,7 +279,7 @@ struct PickyGithubPullRequestRenderGalleryTests {
             PopoverScene(name: "19-behind", summary: behind, alsoEnglish: true),
             PopoverScene(name: "19-behind-130", summary: behind, fontScale: 1.3, alsoEnglish: true),
             PopoverScene(name: "19b-behind-event", summary: F.summary(
-                number: 809, title: "리마인더 첨부 보관 위치 변경", reviewDecision: .approved, reviewers: approver,
+                number: 809, title: "수신함 첨부 보관 위치 변경", reviewDecision: .approved, reviewers: approver,
                 ci: F.ci(.passing, total: 12, passed: 12), mergeState: .behind,
                 activity: F.activity(.review, reviews: 1, comments: 3)
             )),
@@ -306,7 +306,7 @@ struct PickyGithubPullRequestRenderGalleryTests {
                 number: 790, title: "Remote 페어링 문구 다듬기", state: .closed, ci: F.ci(.failing, total: 5, passed: 4, failing: 1), followUntil: F.now.addingTimeInterval(14 * 86_400)
             ), alsoEnglish: true),
             PopoverScene(name: "23-unreadable", summary: F.summary(
-                number: 809, title: "리마인더 첨부 보관 위치 변경", reviewDecision: .changesRequested, unresolved: 2, threadsTotal: 3,
+                number: 809, title: "수신함 첨부 보관 위치 변경", reviewDecision: .changesRequested, unresolved: 2, threadsTotal: 3,
                 ci: F.ci(.failing, total: 12, passed: 11, failing: 1), mergeState: .blocked, autoManage: true, unreadable: true
             )),
         ]

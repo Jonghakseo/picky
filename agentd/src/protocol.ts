@@ -129,9 +129,9 @@ export const PickyContextPacketSchema = z.object({
     .object({ title: z.string().optional(), frame: z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }).optional() })
     .optional(),
   browser: BrowserMetadataSchema.optional(),
-  // The reminder the user is writing about (docs/inbox-plan.md 4.7). Only the id and title travel; the agent reads the body
-  // with its `reminders` tool, which is where an external script's text is marked as data.
-  reminder: PickyInboxItemReferenceSchema.optional(),
+  // The inbox item the user is writing about (docs/inbox-plan.md 4.7). Only the id and title travel; the agent reads the body
+  // with its `inbox` tool, which is where an external script's text is marked as data.
+  inboxItem: PickyInboxItemReferenceSchema.optional(),
   // The meeting the user is asking about. Only the id and title travel; the agent reads the meeting with `picky meeting-show`.
   meeting: PickyMeetingReferenceSchema.optional(),
   // Set only on the Host's pull request hand-off (docs/github-connector-plan.md 5.3). The model reads `transcript`/the command text; the
@@ -155,7 +155,7 @@ export const PickyMainAgentMessageSchema = z.object({
   presentation: PickyMessagePresentationSchema.optional().catch(undefined),
   // Screen context sent with a user message. Malformed values are dropped, like `toolImage`.
   screenContext: PickyScreenContextAttachmentSchema.optional().catch(undefined),
-  reminder: PickyInboxItemReferenceSchema.optional().catch(undefined),
+  inboxItem: PickyInboxItemReferenceSchema.optional().catch(undefined),
   meeting: PickyMeetingReferenceSchema.optional().catch(undefined),
 });
 export type PickyMainAgentMessage = z.infer<typeof PickyMainAgentMessageSchema>;
@@ -477,9 +477,8 @@ export const PickySessionMessageSchema = z.object({
   // What those screenshots were (paths plus app, window, URL, and selection) so clients can show
   // the sent images under the bubble. Absent on older entries; malformed values are dropped.
   screenContext: PickyScreenContextAttachmentSchema.optional().catch(undefined),
-  // Reminder this user_text was about; absent on older entries, malformed values are dropped. Entries from before 2026-11 named it
-  // `inboxItem`; the session store renames it when it loads them (`parseStoredSession`).
-  reminder: PickyInboxItemReferenceSchema.optional().catch(undefined),
+  // Inbox item this user_text was about; absent on older entries, malformed values are dropped.
+  inboxItem: PickyInboxItemReferenceSchema.optional().catch(undefined),
   // The pull request activity a Host hand-off carried; clients draw it as one line instead of `text`, the instruction for the model.
   // Absent on older entries; malformed values are dropped and `text` shows as before.
   githubActivity: PickyGithubActivityReferenceSchema.optional().catch(undefined),
@@ -820,9 +819,9 @@ export const PickyAppCapabilitySchema = z.enum([
   // (`pickleIdleReleaseRequested`) and the holder answers with `completePickleIdleRelease`. Like `pickleCompletion` it is not a desktop
   // bridge capability: no app serves it.
   "pickleIdleRelease",
-  // The Host's own connection to each daemon. An agent's reminder tool (`reminderRequested`, docs/inbox-plan.md) or pull request tool (`githubRequested`,
-  // docs/github-connector-plan.md) asks its holder, which answers with `completeReminderRequest` / `completeGithubRequest`. Not a desktop bridge capability.
-  "reminderRequests", "githubRequests",
+  // The Host's own connection to each daemon. An agent's mailbox tool (`inboxRequested`, docs/inbox-plan.md) or pull request tool (`githubRequested`,
+  // docs/github-connector-plan.md) asks its holder, which answers with `completeInboxRequest` / `completeGithubRequest`. Not a desktop bridge capability.
+  "inboxRequests", "githubRequests",
 ]);
 export type PickyAppCapability = z.infer<typeof PickyAppCapabilitySchema>;
 

@@ -453,7 +453,7 @@ describe("meeting planning commands", () => {
       expect(await run(["meeting-settings"], { settings })).toBe(
         "transcriber: apple\ncalendar-sync: on\nbriefings: off\nbrief-lead: 15m\ndetect-calls: on\nlive-candidates: off\n",
       );
-      expect(await run(["meeting-brief", "m_9"], { meeting: { ...planned, audio: [], folder: "/f", actions: [], runs: [] } })).toBe("Briefing written (m_9, reminder inbox-1)\n");
+      expect(await run(["meeting-brief", "m_9"], { meeting: { ...planned, audio: [], folder: "/f", actions: [], runs: [] } })).toBe("Briefing written (m_9, inbox item inbox-1)\n");
       expect(await run(["meeting-auto-record", "m_9", "on"], { meeting: { ...planned, audio: [], folder: "/f", actions: [], runs: [] } })).toBe("Will record on its own when it starts (m_9)\n");
     });
   });

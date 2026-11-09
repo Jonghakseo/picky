@@ -1934,13 +1934,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Before a meeting with attendees, leaves a reminder with earlier meetings and open actions."
+            "value": "Before a meeting with attendees, puts earlier meetings and open actions into your inbox."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "참석자가 있는 회의 전에 지난 회의와 남은 할 일을 정리해 리마인더로 남겨요."
+            "value": "참석자가 있는 회의 전에 지난 회의와 남은 할 일을 정리해서 수신함에 넣어요."
           }
         }
       }
@@ -2048,7 +2048,7 @@
       }
     },
     "hub.meetings.briefing.open": {
-      "comment": "Meetings page link that opens the briefing post in the mailbox.",
+      "comment": "Meetings page link that opens the briefing post in the inbox.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2065,7 +2065,7 @@
       }
     },
     "hub.meetings.briefing.arrived": {
-      "comment": "Meetings page: a planned meeting's briefing is in the mailbox.",
+      "comment": "Meetings page: a planned meeting's briefing is in the inbox.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2082,7 +2082,7 @@
       }
     },
     "hub.meetings.briefing.scheduled": {
-      "comment": "Meetings page: a planned meeting's briefing is written and arrives in the mailbox later.",
+      "comment": "Meetings page: a planned meeting's briefing is written and arrives in the inbox later.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2235,7 +2235,7 @@
       }
     },
     "hub.inbox.meeting.autoRecord": {
-      "comment": "Reminders briefing: label of the switch under the header that records the meeting by itself when it starts. Same label as on the meetings page and the calendar popover.",
+      "comment": "Inbox briefing: label of the switch under the header that records the meeting by itself when it starts. Same label as on the meetings page and the calendar popover.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2252,7 +2252,7 @@
       }
     },
     "hub.inbox.open.meeting": {
-      "comment": "Reminders button that opens the meeting a post came from in the meetings page.",
+      "comment": "Inbox button that opens the meeting a post came from in the meetings page.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2269,7 +2269,7 @@
       }
     },
     "hub.inbox.source.meeting.briefing.time": {
-      "comment": "Reminders: source line of a briefing post. %@ is the meeting's start time of day (for example 1:00 PM); the word for starts follows it in Korean and leads it in English.",
+      "comment": "Inbox: source line of a briefing post. %@ is the meeting's start time of day (for example 1:00 PM); the word for starts follows it in Korean and leads it in English.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2286,7 +2286,7 @@
       }
     },
     "hub.inbox.source.meeting.briefing": {
-      "comment": "Reminders: source line of a meeting's briefing post without a start time.",
+      "comment": "Inbox: source line of a meeting's briefing post without a start time.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2303,7 +2303,7 @@
       }
     },
     "hub.inbox.source.meeting": {
-      "comment": "Reminders: source line of a post a meeting left (its summary), when the meeting is not known.",
+      "comment": "Inbox: source line of a post a meeting left (its summary), when the meeting is not known.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -6072,7 +6072,7 @@
       }
     },
     "hub.nav.meetings": {
-      "comment": "Hub sidebar entry under the mailbox",
+      "comment": "Hub sidebar entry under the inbox",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -7855,35 +7855,35 @@
       }
     },
     "hud.inboxReference.open": {
-      "comment": "Tooltip of the line under a user message that names the reminder it was written about. Clicking opens Reminders with that item selected.",
+      "comment": "Tooltip of the line under a user message that names the inbox item it was written about. Clicking opens the inbox with that item selected.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open reminder"
+            "value": "Open in Inbox"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "리마인더 열기"
+            "value": "수신함에서 열기"
           }
         }
       }
     },
     "hud.inboxReference.accessibilityLabel": {
-      "comment": "Accessibility label of the line under a user message that names the reminder it was written about. %1$@ is the item's title, user content.",
+      "comment": "Accessibility label of the line under a user message that names the inbox item it was written about. %1$@ is the item's title, user content.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open reminder: %1$@"
+            "value": "Open in Inbox: %1$@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "리마인더 열기: %1$@"
+            "value": "수신함에서 열기: %1$@"
           }
         }
       }
@@ -58157,13 +58157,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reminders"
+            "value" : "Inbox"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "리마인더"
+            "value" : "수신함"
           }
         }
       },
@@ -58174,17 +58174,17 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Things you asked to be reminded about show up here when they're due."
+            "value" : "Results and follow-ups arrive here at a set time, or when a scheduled job or script finds its condition met."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "다시 알려 달라고 한 일을 정한 때에 여기서 알려 드려요."
+            "value" : "정한 때가 되거나, 예약 작업이나 스크립트가 조건을 확인하면 결과와 할 일이 여기로 들어와요."
           }
         }
       },
-      "comment" : "Reminders page subtitle."
+      "comment" : "Inbox page subtitle."
     },
     "hub.inbox.tab.scheduled" : {
       "localizations" : {
@@ -58201,7 +58201,7 @@
           }
         }
       },
-      "comment" : "Reminders tab for items that have not arrived yet. %1$lld is how many."
+      "comment" : "Inbox tab for items that have not arrived yet. %1$lld is how many."
     },
     "hub.inbox.tab.remaining" : {
       "localizations" : {
@@ -58218,7 +58218,7 @@
           }
         }
       },
-      "comment" : "Reminders tab for new items and items opened but not handled. %1$lld is how many."
+      "comment" : "Inbox tab for new items and items opened but not handled. %1$lld is how many."
     },
     "hub.inbox.tab.done" : {
       "localizations" : {
@@ -58235,54 +58235,54 @@
           }
         }
       },
-      "comment" : "Reminders tab for handled items. %1$lld is how many."
+      "comment" : "Inbox tab for handled items. %1$lld is how many."
     },
     "hub.inbox.arrivalNotices" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Notify when due"
+            "value" : "Arrival notices"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "때가 되면 알림"
+            "value" : "도착 알림"
           }
         }
       },
-      "comment" : "Reminders switch: whether an arriving item shows in the dock for a moment, or as a banner while the dock is hidden."
+      "comment" : "Inbox switch: whether an arriving item shows in the dock for a moment, or as a banner while the dock is hidden."
     },
     "hub.inbox.banner.subtitleMore" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reminders · and %1$lld more"
+            "value" : "Inbox · and %1$lld more"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "리마인더 · 외 %1$lld개"
+            "value" : "수신함 · 외 %1$lld개"
           }
         }
       },
-      "comment" : "Subtitle of the macOS banner when several reminders arrive together: the reminders page, then how many more came with the newest one (always 1 or more)."
+      "comment" : "Subtitle of the macOS banner when several inbox items arrive together: the inbox, then how many more came with the newest one (always 1 or more)."
     },
     "hub.inbox.empty.title" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No reminders yet"
+            "value" : "Your inbox is empty"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "리마인더가 없어요"
+            "value" : "수신함이 비어 있어요"
           }
         }
       }
@@ -58292,34 +58292,34 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ask %@ or a Pickle to remind you about something later, and it shows up here when it's due."
+            "value" : "Ask %@ or a Pickle to tell you something later, or to set up a scheduled job that checks something for you. The results arrive here."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "나중에 다시 볼 일을 %@ 또는 피클에게 맡기면 정한 때에 여기서 알려 드려요."
+            "value" : "%@ 또는 피클에게 나중에 알려 달라고 하거나, 무언가를 확인해 줄 예약 작업을 부탁해 보세요. 결과가 여기로 들어와요."
           }
         }
       },
-      "comment" : "Reminders page when it has no items at all. %@ is the user's name for the main agent (Picky by default). An example request follows."
+      "comment" : "Inbox page when it has no items at all. %@ is the user's name for the main agent (Picky by default). An example request follows."
     },
     "hub.inbox.usage.warning" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You're almost out of room for reminders. Deleting handled ones frees up space."
+            "value" : "Your inbox is almost full. Deleting handled items frees up space."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "리마인더를 더 둘 자리가 거의 없어요. 처리한 리마인더를 지우면 자리가 생겨요."
+            "value" : "수신함이 거의 찼어요. 처리한 항목을 지우면 자리가 생겨요."
           }
         }
       },
-      "comment" : "Shown above the reminders list when it holds 80% or more of the items or attachment space it allows."
+      "comment" : "Shown above the inbox list when it holds 80% or more of the items or attachment space it allows."
     },
     "hub.inbox.error.change" : {
       "localizations" : {
@@ -58336,7 +58336,7 @@
           }
         }
       },
-      "comment" : "Shown when the Host refused or could not apply a reminders change the user asked for."
+      "comment" : "Shown when the Host refused or could not apply an inbox change the user asked for."
     },
     "hub.inbox.source.task" : {
       "localizations" : {
@@ -58353,7 +58353,7 @@
           }
         }
       },
-      "comment" : "Reminders source for an item from one of the main agent's Tasks. %@ is the user's name for the main agent (Picky by default)."
+      "comment" : "Inbox source for an item from one of the main agent's Tasks. %@ is the user's name for the main agent (Picky by default)."
     },
     "hub.inbox.source.pickle" : {
       "localizations" : {
@@ -58370,7 +58370,7 @@
           }
         }
       },
-      "comment" : "Reminders source: a Pickle. Followed by \" · name\"."
+      "comment" : "Inbox source: a Pickle. Followed by \" · name\"."
     },
     "hub.inbox.source.cron" : {
       "localizations" : {
@@ -58387,7 +58387,7 @@
           }
         }
       },
-      "comment" : "Reminders source: a scheduled (cron) job. Followed by \" · name\"."
+      "comment" : "Inbox source: a scheduled (cron) job. Followed by \" · name\"."
     },
     "hub.inbox.source.cli" : {
       "localizations" : {
@@ -58404,7 +58404,7 @@
           }
         }
       },
-      "comment" : "Reminders source: a script or command outside Picky. Followed by \" · name\"."
+      "comment" : "Inbox source: a script or command outside Picky. Followed by \" · name\"."
     },
     "hub.inbox.open.main" : {
       "localizations" : {
@@ -58421,7 +58421,7 @@
           }
         }
       },
-      "comment" : "Reminders button that goes to the main agent's conversation."
+      "comment" : "Inbox button that goes to the main agent's conversation."
     },
     "hub.inbox.open.task" : {
       "localizations" : {
@@ -58438,7 +58438,7 @@
           }
         }
       },
-      "comment" : "Reminders button that goes to the main conversation where the Task ran."
+      "comment" : "Inbox button that goes to the main conversation where the Task ran."
     },
     "hub.inbox.open.pickle" : {
       "localizations" : {
@@ -58455,7 +58455,7 @@
           }
         }
       },
-      "comment" : "Reminders button that opens the Pickle that left the item."
+      "comment" : "Inbox button that opens the Pickle that left the item."
     },
     "hub.inbox.open.cron" : {
       "localizations" : {
@@ -58472,7 +58472,7 @@
           }
         }
       },
-      "comment" : "Reminders button that opens the schedule page."
+      "comment" : "Inbox button that opens the schedule page."
     },
     "hub.inbox.action.done" : {
       "localizations" : {
@@ -58489,7 +58489,7 @@
           }
         }
       },
-      "comment" : "Reminders main button: marks the item handled."
+      "comment" : "Inbox main button: marks the item handled."
     },
     "hub.inbox.action.remind" : {
       "localizations" : {
@@ -58506,7 +58506,7 @@
           }
         }
       },
-      "comment" : "Reminders button: puts the item back on the schedule for a new time."
+      "comment" : "Inbox button: puts the item back on the schedule for a new time."
     },
     "hub.inbox.remind.tomorrowSameTime" : {
       "localizations" : {
@@ -58523,7 +58523,7 @@
           }
         }
       },
-      "comment" : "Reminders remind-again menu row: the item arrives again tomorrow at the current time; the exact date and time show beside it."
+      "comment" : "Inbox remind-again menu row: the item arrives again tomorrow at the current time; the exact date and time show beside it."
     },
     "hub.inbox.remind.inThreeDays" : {
       "localizations" : {
@@ -58540,7 +58540,7 @@
           }
         }
       },
-      "comment" : "Reminders remind-again menu row: the item arrives again three days from now at the current time."
+      "comment" : "Inbox remind-again menu row: the item arrives again three days from now at the current time."
     },
     "hub.inbox.remind.inOneWeek" : {
       "localizations" : {
@@ -58557,24 +58557,24 @@
           }
         }
       },
-      "comment" : "Reminders remind-again menu row: the item arrives again seven days from now at the current time."
+      "comment" : "Inbox remind-again menu row: the item arrives again seven days from now at the current time."
     },
     "hub.inbox.action.receiveNow" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Remind me now"
+            "value" : "Receive now"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "지금 알려 주기"
+            "value" : "지금 받기"
           }
         }
       },
-      "comment" : "Reminders button for a scheduled item: brings it in before its time."
+      "comment" : "Inbox button for a scheduled item: brings it in before its time."
     },
     "hub.inbox.action.changeTime" : {
       "localizations" : {
@@ -58591,7 +58591,7 @@
           }
         }
       },
-      "comment" : "Reminders button for a scheduled item: picks another arrival time."
+      "comment" : "Inbox button for a scheduled item: picks another arrival time."
     },
     "hub.inbox.action.backToRemaining" : {
       "localizations" : {
@@ -58608,7 +58608,7 @@
           }
         }
       },
-      "comment" : "Reminders button for a handled item: moves it back to the remaining tab."
+      "comment" : "Inbox button for a handled item: moves it back to the remaining tab."
     },
     "hub.inbox.action.copyLink" : {
       "localizations" : {
@@ -58625,7 +58625,7 @@
           }
         }
       },
-      "comment" : "Reminders icon button: copies a picky:// link to the item."
+      "comment" : "Inbox icon button: copies a picky:// link to the item."
     },
     "hub.inbox.action.delete" : {
       "localizations" : {
@@ -58642,7 +58642,7 @@
           }
         }
       },
-      "comment" : "Reminders icon button: deletes the item after a short undo window."
+      "comment" : "Inbox icon button: deletes the item after a short undo window."
     },
     "hub.inbox.deleted" : {
       "localizations" : {
@@ -58659,7 +58659,7 @@
           }
         }
       },
-      "comment" : "Shown for a few seconds after a reminder is deleted, beside the Undo link."
+      "comment" : "Shown for a few seconds after an inbox item is deleted, beside the Undo link."
     },
     "hub.inbox.undo" : {
       "localizations" : {
@@ -58676,7 +58676,7 @@
           }
         }
       },
-      "comment" : "Brings back a reminder deleted a moment ago."
+      "comment" : "Brings back an inbox item deleted a moment ago."
     },
     "hub.inbox.continue.placeholder" : {
       "localizations" : {
@@ -58693,7 +58693,7 @@
           }
         }
       },
-      "comment" : "Reminders field that writes back about the item. %1$@ is the Pickle's title or the main agent's name, user content."
+      "comment" : "Inbox field that writes back about the item. %1$@ is the Pickle's title or the main agent's name, user content."
     },
     "hub.inbox.continue.send" : {
       "localizations" : {
@@ -58710,7 +58710,7 @@
           }
         }
       },
-      "comment" : "Accessibility label of the reminder write-back send button."
+      "comment" : "Accessibility label of the inbox write-back send button."
     },
     "hub.inbox.continue.failed" : {
       "localizations" : {
@@ -58727,7 +58727,7 @@
           }
         }
       },
-      "comment" : "Shown under the reminder write-back field when sending failed."
+      "comment" : "Shown under the inbox write-back field when sending failed."
     },
     "hub.inbox.attachment.reveal" : {
       "localizations" : {
@@ -58744,7 +58744,7 @@
           }
         }
       },
-      "comment" : "Context menu item of a reminder attachment."
+      "comment" : "Context menu item of an inbox attachment."
     },
     "hub.inbox.attachments.count" : {
       "localizations" : {
@@ -58773,7 +58773,7 @@
           }
         }
       },
-      "comment" : "Accessibility label of the paperclip count on a reminder row."
+      "comment" : "Accessibility label of the paperclip count on an inbox row."
     },
     "hub.meetings.row.unreadNotes" : {
       "comment" : "Accessibility value of a meeting row whose finished notes the user has not opened yet.",
@@ -58832,11 +58832,11 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "새 리마인더"
+            "value" : "새 항목"
           }
         }
       },
-      "comment" : "Accessibility value of a reminder row that was not opened yet."
+      "comment" : "Accessibility value of an inbox row that was not opened yet."
     },
     "hub.inbox.newCount" : {
       "localizations" : {
@@ -58846,13 +58846,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld new reminder"
+                  "value" : "%1$lld new inbox item"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld new reminders"
+                  "value" : "%1$lld new inbox items"
                 }
               }
             }
@@ -58861,7 +58861,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "새 리마인더 %1$lld개"
+            "value" : "수신함 새 항목 %1$lld개"
           }
         }
       },
@@ -58885,7 +58885,7 @@
       "comment" : "%1$@ is a time of day."
     },
     "hub.inbox.topic.menu" : {
-      "comment" : "Reminders detail button beside the title: opens the items the same source posted on this topic, this one included. %1$lld is how many.",
+      "comment" : "Inbox detail button beside the title: opens the items the same source posted on this topic, this one included. %1$lld is how many.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -58902,7 +58902,7 @@
       }
     },
     "hub.inbox.topic.latest" : {
-      "comment" : "Reminders detail link in the metadata line of an older item on a topic: opens the newest item that arrived on it.",
+      "comment" : "Inbox detail link in the metadata line of an older item on a topic: opens the newest item that arrived on it.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -58913,13 +58913,13 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "최신 리마인더 보기"
+            "value" : "최신 항목 보기"
           }
         }
       }
     },
     "hub.inbox.topic.state.done" : {
-      "comment" : "Reminders topic menu: marks a row whose item is in the Handled tab.",
+      "comment" : "Inbox topic menu: marks a row whose item is in the Handled tab.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -58936,7 +58936,7 @@
       }
     },
     "hub.inbox.topic.state.scheduled" : {
-      "comment" : "Reminders topic menu: marks a row whose item has not arrived yet.",
+      "comment" : "Inbox topic menu: marks a row whose item has not arrived yet.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -58974,17 +58974,17 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Due %1$@"
+            "value" : "Arrives %1$@"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@에 알려 드려요"
+            "value" : "%1$@에 도착해요"
           }
         }
       },
-      "comment" : "Banner above a scheduled reminder. %1$@ is a date and time."
+      "comment" : "Banner above a scheduled inbox item. %1$@ is a date and time."
     },
     "hub.inbox.meta.scheduled" : {
       "localizations" : {
@@ -59001,7 +59001,7 @@
           }
         }
       },
-      "comment" : "Reminder metadata: when it was scheduled. %1$@ is a date or time."
+      "comment" : "Inbox item metadata: when it was scheduled. %1$@ is a date or time."
     },
     "hub.inbox.meta.due" : {
       "localizations" : {
@@ -59014,11 +59014,11 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@에 알려 드릴 예정이었어요"
+            "value" : "%1$@ 도착 예정이었어요"
           }
         }
       },
-      "comment" : "Reminder metadata for an item that arrived later than planned (the Mac slept or Picky was off). %1$@ is a date and time."
+      "comment" : "Inbox item metadata for an item that arrived later than planned (the Mac slept or Picky was off). %1$@ is a date and time."
     },
     "hub.inbox.meta.updated" : {
       "localizations" : {
@@ -59047,21 +59047,21 @@
           }
         }
       },
-      "comment" : "Reminder metadata: how many times a later post replaced this item."
+      "comment" : "Inbox item metadata: how many times a later post replaced this item."
     },
     "inbox.dock.detail" : {
-      "comment" : "Second line of the dock's arrival notice: where the new reminder came from (%1$@ is its source label).",
+      "comment" : "Second line of the dock's arrival notice: where the new inbox item came from (%1$@ is its source label).",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reminder · %1$@"
+            "value" : "Inbox · %1$@"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "리마인더 · %1$@"
+            "value" : "수신함 · %1$@"
           }
         }
       }
@@ -59072,19 +59072,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "New reminder, %1$@"
+            "value" : "New inbox item, %1$@"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "새 리마인더, %1$@"
+            "value" : "수신함 새 항목, %1$@"
           }
         }
       }
     },
     "inbox.dock.open" : {
-      "comment" : "Button on the dock's arrival notice that opens the item in Reminders.",
+      "comment" : "Button on the dock's arrival notice that opens the item in the inbox.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -61874,24 +61874,24 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "확인할 리마인더를 모두 처리했어요"
+            "value" : "확인할 항목을 모두 처리했어요"
           }
         }
       },
-      "comment" : "Reminders Remaining tab when it has no items."
+      "comment" : "Inbox Remaining tab when it has no items."
     },
     "hub.inbox.empty.remaining.message" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ask to be reminded, and it shows up here when it's due."
+            "value" : "New items show up here when they arrive."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "다시 알려 달라고 부탁하면 그때 여기서 알려 드려요."
+            "value" : "새 항목이 들어오면 여기에 보여요."
           }
         }
       },
@@ -61908,24 +61908,24 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "예약된 리마인더가 없어요"
+            "value" : "예약된 항목이 없어요"
           }
         }
       },
-      "comment" : "Reminders Scheduled tab when it has no items."
+      "comment" : "Inbox Scheduled tab when it has no items."
     },
     "hub.inbox.empty.scheduled.message" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ask %@ or a Pickle something like “remind me next Monday,” and it waits here until it's due."
+            "value" : "Ask %@ or a Pickle something like “remind me next Monday,” and it waits here until it arrives."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 또는 피클에게 ‘다음 주 월요일에 다시 알려줘’처럼 부탁하면 알려 드릴 때까지 여기서 기다려요."
+            "value" : "%@ 또는 피클에게 ‘다음 주 월요일에 다시 알려줘’처럼 부탁하면 도착 전까지 여기서 기다려요."
           }
         }
       },
@@ -61942,24 +61942,24 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "아직 처리한 리마인더가 없어요"
+            "value" : "아직 처리한 항목이 없어요"
           }
         }
       },
-      "comment" : "Reminders Handled tab when it has no items."
+      "comment" : "Inbox Handled tab when it has no items."
     },
     "hub.inbox.empty.done.message" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reminders you mark Handled in Remaining collect here."
+            "value" : "Items you mark Handled in Remaining collect here."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "남은 것에서 ‘처리했어요’를 누른 리마인더가 여기에 모여요."
+            "value" : "남은 것에서 ‘처리했어요’를 누른 항목이 여기에 모여요."
           }
         }
       },
@@ -61976,7 +61976,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "다음 리마인더 · %@"
+            "value" : "다음 항목 · %@"
           }
         }
       },
@@ -61987,13 +61987,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Next reminder: %1$@, due %2$@. Opens in Scheduled."
+            "value" : "Next item: %1$@, arrives %2$@. Opens in Scheduled."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "다음 리마인더: %1$@, %2$@에 알림. 예정 탭에서 열어요."
+            "value" : "다음 항목: %1$@, %2$@에 도착. 예정 탭에서 열어요."
           }
         }
       },
@@ -62014,7 +62014,7 @@
           }
         }
       },
-      "comment" : "Example request shown as text on the empty Reminders page. Not a button."
+      "comment" : "Example request shown as text on the empty inbox. Not a button."
     },
     "hub.stats.usage.period.day": {
       "localizations": {
@@ -63649,7 +63649,7 @@
       }
     },
     "meeting.card.upcoming.openBriefing": {
-      "comment": "Link on a planned meeting's card that opens its briefing post in the mailbox.",
+      "comment": "Link on a planned meeting's card that opens its briefing post in the inbox.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -63870,7 +63870,7 @@
       }
     },
     "hub.inbox.meeting.noNewBriefing": {
-      "comment": "Reminders: under the body of a meeting post whose meeting is gone (planned again or deleted), where the button that opened the meeting would be.",
+      "comment": "Inbox: under the body of a meeting post whose meeting is gone (planned again or deleted), where the button that opened the meeting would be.",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -64465,18 +64465,18 @@
       }
     },
     "hud.reference.inboxMissing": {
-      "comment": "Title of a composer chip or a sent message's reference line for a picky://reminder link (or an older picky://inbox one) whose reminder is not on this Mac.",
+      "comment": "Title of a composer chip or a sent message's reference line for a picky://inbox link (or a picky://reminder one, which 0.20.7 and 0.20.8-beta.1 copied) whose item is not on this Mac.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reminder not found"
+            "value": "Inbox item not found"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "찾을 수 없는 리마인더"
+            "value": "찾을 수 없는 수신함 항목"
           }
         }
       }

@@ -4,7 +4,7 @@ import { isoTimestamp } from "../protocol-base.js";
 /**
  * The mailbox's items as every side reads them (docs/inbox-plan.md): the Host keeps them (`host/inbox-*`), the CLI and the app read
  * them through the Host's session endpoint, and agents' tools read them through their daemon's link to the Host. The agent request
- * shapes at the end travel on that link (`reminderRequested`, `completeReminderRequest`).
+ * shapes at the end travel on that link (`inboxRequested`, `completeInboxRequest`).
  */
 
 /** The main agent's session id, the one the daemon gives its runtime handle. */

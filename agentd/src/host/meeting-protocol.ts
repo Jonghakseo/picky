@@ -56,7 +56,7 @@ export const MeetingCommandSchema = z.discriminatedUnion("type", [
   /** Trigram full-text search; queries under three characters fall back to a substring scan (plan 5.2). */
   CommandBaseSchema.extend({ type: z.literal("searchMeetings"), query: z.string().min(1).max(200), meetingId: MeetingIdSchema.optional() }),
 
-  // Recording. `callerContext` says which session asked (for the remote-origin refusal and the reply), as in `addReminder`.
+  // Recording. `callerContext` says which session asked (for the remote-origin refusal and the reply), as in `addInboxItem`.
   CommandBaseSchema.extend({
     type: z.literal("startMeetingRecording"),
     /** Record a planned meeting. Without it a new meeting is made. */

@@ -1358,7 +1358,7 @@ final class PickyHubRenderGalleryFixture {
             PickyMainAgentMessage(role: .assistant, text: "You agreed to ship the beta on Thursday and keep the old flow behind a flag.", createdAt: start.addingTimeInterval(60)),
             PickyMainAgentMessage(
                 role: .user, text: "Find out why the monthly report fails.", createdAt: start.addingTimeInterval(120),
-                reminder: PickyInboxItemReference(id: "inbox-gallery-report", title: "Monthly report failed overnight")
+                inboxItem: PickyInboxItemReference(id: "inbox-gallery-report", title: "Monthly report failed overnight")
             ),
             PickyMainAgentMessage(role: .assistant, text: "Running the report now. I'll tell you what I find.", createdAt: start.addingTimeInterval(128)),
             PickyMainAgentMessage(role: .assistant, text: "A code bug applies the 10% discount ten times, so the report stops on a negative total.", createdAt: start.addingTimeInterval(190)),

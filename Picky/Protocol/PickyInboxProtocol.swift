@@ -2,12 +2,11 @@
 //  PickyInboxProtocol.swift
 //  Picky
 //
-//  Wire models for the reminders the Host keeps (docs/inbox-plan.md; called the inbox until 2026-11, and the wire
-//  names changed with them). Like the dock layout and Pickle folder messages, the Host answers the reminder commands
-//  itself and never forwards them to a daemon. A client opts in by naming `reminders` in `registerAppCapabilities`;
-//  the Host then sends `remindersSnapshot` (the whole list, without bodies) when it registers and after every change,
-//  and `reminderDelivered` when a reminder comes due. Every command is answered with
-//  `reminderCommandResult { commandId, item?, items? }` and an `ack`, or with an `error`.
+//  Wire models for the inbox (수신함) the Host keeps (docs/inbox-plan.md). Like the dock layout and Pickle folder
+//  messages, the Host answers the inbox commands itself and never forwards them to a daemon. A client opts in by
+//  naming `inbox` in `registerAppCapabilities`; the Host then sends `inboxSnapshot` (the whole list, without bodies)
+//  when it registers and after every change, and `inboxItemArrived` when an item reaches the mailbox. Every command
+//  is answered with `inboxCommandResult { commandId, item?, items? }` and an `ack`, or with an `error`.
 //
 //  The TypeScript side is agentd/src/host/inbox-protocol.ts and agentd/src/domain/inbox.ts. Fixtures:
 //  contracts/inbox-protocol/*.json.
@@ -120,7 +119,7 @@ nonisolated struct PickyInboxItemSummary: Decodable, Equatable, Identifiable, Se
     }
 }
 
-/// An item with its body and attachments, which only `getReminder` and the commands that change an item return.
+/// An item with its body and attachments, which only `getInboxItem` and the commands that change an item return.
 nonisolated struct PickyInboxItem: Decodable, Equatable, Identifiable, Sendable {
     let summary: PickyInboxItemSummary
     let body: String
@@ -186,16 +185,16 @@ nonisolated enum PickyInboxEventDecoding {
     /// The inbox event named `type`, or nil when `type` is not one of the three.
     static func decodeIfInbox(type: String, from decoder: Decoder) throws -> PickyEvent? {
         switch type {
-        case "remindersSnapshot": return .inbox(.snapshot(try PickyInboxSnapshot(from: decoder)))
-        case "reminderDelivered": return .inbox(.arrived(try Arrived(from: decoder).item))
-        case "reminderCommandResult": return .inbox(.commandResult(try PickyInboxCommandResult(from: decoder)))
+        case "inboxSnapshot": return .inbox(.snapshot(try PickyInboxSnapshot(from: decoder)))
+        case "inboxItemArrived": return .inbox(.arrived(try Arrived(from: decoder).item))
+        case "inboxCommandResult": return .inbox(.commandResult(try PickyInboxCommandResult(from: decoder)))
         default: return nil
         }
     }
 }
 
 /// What a message written from the inbox tells the agent: which item the user is answering. The body is not sent;
-/// the agent reads it with its `reminders` tool, so the guard around an external item's text stays in one place.
+/// the agent reads it with its `inbox` tool, so the guard around an external item's text stays in one place.
 nonisolated struct PickyInboxItemReference: Codable, Equatable, Sendable {
     /// The Host's limit (`agentd/src/protocol.ts`).
     static let maxTitleLength = 200
@@ -210,43 +209,43 @@ nonisolated struct PickyInboxItemReference: Codable, Equatable, Sendable {
 }
 
 /// The ids of the inbox commands the app sends. Their failures concern only the inbox, so nothing else in the app
-/// reacts to the `error` that answers one (a refused `getReminder` must not end a main turn).
+/// reacts to the `error` that answers one (a refused `getInboxItem` must not end a main turn).
 nonisolated enum PickyInboxCommandID {
-    private static let prefix = "reminder-cmd-"
+    private static let prefix = "inbox-cmd-"
     static func make() -> String { "\(prefix)\(UUID().uuidString)" }
     static func owns(_ commandID: String?) -> Bool { commandID?.hasPrefix(prefix) == true }
 }
 
 extension PickyCommandEnvelope {
     static func getInboxItem(_ itemId: String, id: String = PickyInboxCommandID.make()) -> PickyCommandEnvelope {
-        PickyCommandEnvelope(id: id, type: .getReminder, itemId: itemId)
+        PickyCommandEnvelope(id: id, type: .getInboxItem, itemId: itemId)
     }
 
     static func markInboxItemOpened(_ itemId: String, id: String = PickyInboxCommandID.make()) -> PickyCommandEnvelope {
-        PickyCommandEnvelope(id: id, type: .markReminderOpened, itemId: itemId)
+        PickyCommandEnvelope(id: id, type: .markInboxItemOpened, itemId: itemId)
     }
 
     static func setInboxItemDone(_ itemId: String, done: Bool, id: String = PickyInboxCommandID.make()) -> PickyCommandEnvelope {
-        var command = PickyCommandEnvelope(id: id, type: .setReminderDone, itemId: itemId)
+        var command = PickyCommandEnvelope(id: id, type: .setInboxItemDone, itemId: itemId)
         command.done = done
         return command
     }
 
     /// A new arrival time for the item; a delivered item given a time goes back to the schedule.
     static func rescheduleInboxItem(_ itemId: String, deliverAt: Date, id: String = PickyInboxCommandID.make()) -> PickyCommandEnvelope {
-        var command = PickyCommandEnvelope(id: id, type: .rescheduleReminder, itemId: itemId)
+        var command = PickyCommandEnvelope(id: id, type: .rescheduleInboxItem, itemId: itemId)
         command.deliverAt = ISO8601DateFormatter().string(from: deliverAt)
         return command
     }
 
     /// Brings a scheduled item into the mailbox at once.
     static func receiveInboxItemNow(_ itemId: String, id: String = PickyInboxCommandID.make()) -> PickyCommandEnvelope {
-        var command = PickyCommandEnvelope(id: id, type: .rescheduleReminder, itemId: itemId)
+        var command = PickyCommandEnvelope(id: id, type: .rescheduleInboxItem, itemId: itemId)
         command.now = true
         return command
     }
 
     static func removeInboxItem(_ itemId: String, id: String = PickyInboxCommandID.make()) -> PickyCommandEnvelope {
-        PickyCommandEnvelope(id: id, type: .removeReminder, itemId: itemId)
+        PickyCommandEnvelope(id: id, type: .removeInboxItem, itemId: itemId)
     }
 }

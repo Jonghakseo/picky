@@ -2,7 +2,7 @@
 //  PickyInboxStore.swift
 //  Picky
 //
-//  The app's side of the reminders (리마인더; the inbox until 2026-11). The Host keeps the items and is the only place their rules run
+//  The app's side of the inbox (수신함). The Host keeps the items and is the only place their rules run
 //  (docs/inbox-plan.md): the app draws the snapshot the Host sends, asks for the body of the item the user selects,
 //  and sends the user's changes as commands. The menu bar and the Hub sidebar count `newCount`, items that arrived and
 //  were not opened; opening an item makes it a pending one, so the number never keeps standing for things already seen.

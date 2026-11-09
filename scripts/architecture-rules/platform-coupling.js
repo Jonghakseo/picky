@@ -103,11 +103,11 @@ const APP_ASK_BACK_EXCEPTIONS = new Map([
 // Pickle's completion goes (`completePickleCompletion`). No app serves either, so neither is an ask-back to the app and neither
 // enters the baselines above. The app's `pickleBridge` capability and its one operation, `notifyMainOfPickleCompletion`, ended with 2g.
 // The same link holds `pickleIdleRelease` on a child's connection: the child asks the Host whether it may release itself while its
-// Pickle is quiet, and the Host answers with `completePickleIdleRelease`. Every link also holds `reminderRequests`: an agent's mailbox
-// tool asks the Host, which keeps the reminders (docs/inbox-plan.md), and the Host answers with `completeReminderRequest`.
+// Pickle is quiet, and the Host answers with `completePickleIdleRelease`. Every link also holds `inboxRequests`: an agent's mailbox
+// tool asks the Host, which keeps the mailbox (docs/inbox-plan.md), and the Host answers with `completeInboxRequest`.
 // A Pickle's pull request tool asks the Host the same way (`githubRequests`, answered with `completeGithubRequest`, docs/github-connector-plan.md 11.3).
-const HOST_HELD_CAPABILITIES = new Set(["pickleCreation", "pickleCompletion", "pickleIdleRelease", "reminderRequests", "githubRequests"]);
-const HOST_ANSWERED_COMMANDS = new Set(["completePickleCreation", "completePickleCompletion", "completePickleIdleRelease", "completeReminderRequest", "completeGithubRequest"]);
+const HOST_HELD_CAPABILITIES = new Set(["pickleCreation", "pickleCompletion", "pickleIdleRelease", "inboxRequests", "githubRequests"]);
+const HOST_ANSWERED_COMMANDS = new Set(["completePickleCreation", "completePickleCompletion", "completePickleIdleRelease", "completeInboxRequest", "completeGithubRequest"]);
 
 function zodEnumLiterals(body) {
   return new Set([...body.replace(/\/\/[^\n]*/g, "").matchAll(/"([A-Za-z0-9_]+)"/g)].map((match) => match[1]));
@@ -323,9 +323,9 @@ const SWIFT_STATE_EXCEPTIONS = new Map([
     owner: "mac-app",
     reason: "Whether this Mac's review window wraps long lines instead of scrolling them sideways, like reviewDiffLayout.",
   }],
-  ["settings:reminders", {
+  ["settings:inbox", {
     owner: "mac-app",
-    reason: "Whether a reminder that comes due shows in this Mac's dock or as a macOS banner (reminders.arrivalNotices; `inbox` in files from before 2026-11). Only the Mac app draws those notices; the Host keeps the items and the menu bar count does not depend on it.",
+    reason: "Whether an arriving inbox item shows in this Mac's dock or as a macOS banner (inbox.arrivalNotices). Only the Mac app draws those notices; the Host keeps the items and the menu bar count does not depend on it.",
   }],
   ["userDefaults:Picky/Hub/Statistics/PickyHubActivityLedger.swift", {
     owner: "mac-app",

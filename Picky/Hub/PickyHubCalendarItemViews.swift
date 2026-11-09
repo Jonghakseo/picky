@@ -280,7 +280,7 @@ struct PickyHubCalendarItemDetail: View {
         buttons {
             if recordChoice.startsRecording { recordButton }
             if let briefing = meeting.briefingItemId {
-                PickyHubButton(title: "hub.calendar.item.openBriefing", role: recordChoice.startsRecording ? .secondary : .primary, systemImage: PickyHubPage.inbox.systemImage) {
+                PickyHubButton(title: "hub.calendar.item.openBriefing", role: recordChoice.startsRecording ? .secondary : .primary, systemImage: "envelope") {
                     actions.openInboxItem(briefing)
                 }
                 .fixedSize()

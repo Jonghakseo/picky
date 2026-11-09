@@ -2,7 +2,7 @@
 //  PickyInboxSettings.swift
 //  Picky
 //
-//  The reminder (리마인더) choices this Mac keeps in settings.json, as `reminders` (`inbox` in files from before 2026-11).
+//  The inbox (수신함) choices this Mac keeps in settings.json, as `inbox` (`reminders` in files 0.20.7 and 0.20.8-beta.1 wrote).
 //
 
 import Foundation

@@ -952,7 +952,7 @@
   -webkit-line-clamp: 3;
 }
 
-/* ---------- reminder or meeting a user message was written about ----------
+/* ---------- inbox item or meeting a user message was written about ----------
  * PickyMessageReferenceLineView.swift: one quiet line under the user bubble,
  * right-aligned, tertiary tone, icon first and the title cut at the tail. */
 .inbox-reference {

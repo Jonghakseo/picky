@@ -909,7 +909,7 @@ struct HUDSceneView: View {
         let readyChip = ChipSpec(number: 809, state: .open, review: .approved, ci: .passed)
         let approvedWithThreads = ChipSpec(number: 809, state: .open, review: .approved, ci: .passed, unresolved: 1)
         let ready = PopoverSpec(
-            chip: readyChip, title: "리마인더 첨부 보관 위치 변경",
+            chip: readyChip, title: "수신함 첨부 보관 위치 변경",
             reviewers: [Reviewer(login: "kim-reviewer", state: .approved), Reviewer(login: "lee-lead", state: .approved)],
             checkSummary: "12개 모두 통과", checks: [Check(name: "통과한 CI 12개", state: .passed)],
             mergeLine: ("병합할 수 있어요.", .ready),
@@ -949,10 +949,10 @@ struct HUDSceneView: View {
             .init(id: "14-event-off", title: "새 리뷰 · 자동관리 꺼짐 (기본)", note: "Picky가 표시만 하고 모델은 쓰지 않습니다. 맡기기를 누를 때만 이 Pickle에게 리뷰 링크를 보냅니다.", kind: .popover(card: "결제 캐시 플래그 정리", eventOff)),
             .init(id: "15-event-ask", title: "새 리뷰 · 자동관리 켬 + 물어보고 대응", note: "Pickle이 바로 깨어나 리뷰를 읽고, 어떻게 고칠지 카드에서 묻습니다. 답하기 전에는 고치지 않습니다.", kind: .popover(card: "결제 캐시 플래그 정리", eventAsk)),
             .init(id: "16-event-act", title: "새 리뷰 · 자동관리 켬 + 알아서 대응", note: "Pickle이 고치고 커밋·push한 뒤 리뷰를 다시 요청합니다. 병합, PR 닫기, force push는 하지 않고, 범위 밖 요구는 묻습니다.", kind: .popover(card: "결제 캐시 플래그 정리", eventAct)),
-            .init(id: "17-ready", title: "병합할 수 있음", note: "병합이 주 버튼입니다. 오른쪽 화살표로 병합 방식을 고르고, 기본값은 저장소가 정한 방식입니다.", kind: .popover(card: "리마인더 첨부 보관 위치 변경", ready)),
-            .init(id: "18-confirm", title: "병합 확인", note: "같은 자리에서 한 번 더 확인합니다. 보던 커밋으로 고정해(--match-head-commit) 그사이 올라온 커밋은 병합하지 않습니다.", kind: .popover(card: "리마인더 첨부 보관 위치 변경", confirm)),
-            .init(id: "19-behind", title: "브랜치 최신화가 필요할 때", note: "최신화가 다음 행동이라 주 버튼이고, 병합은 비활성 보조 버튼으로 내립니다. gh pr update-branch로 원격 브랜치를 갱신합니다. 기본은 병합 커밋이고 리베이스는 화살표 메뉴에 둡니다. 뒤이어 맥락 줄의 pull 버튼(↓)이 나타납니다.", kind: .popover(card: "리마인더 첨부 보관 위치 변경", behind)),
-            .init(id: "20-failed", title: "병합 실패", note: "실패한 작업을 제목에, 원인과 다음 행동을 아래 줄에 씁니다. 병합 버튼은 보조로 내려 다시 확인을 먼저 하게 합니다.", kind: .popover(card: "리마인더 첨부 보관 위치 변경", failed)),
+            .init(id: "17-ready", title: "병합할 수 있음", note: "병합이 주 버튼입니다. 오른쪽 화살표로 병합 방식을 고르고, 기본값은 저장소가 정한 방식입니다.", kind: .popover(card: "수신함 첨부 보관 위치 변경", ready)),
+            .init(id: "18-confirm", title: "병합 확인", note: "같은 자리에서 한 번 더 확인합니다. 보던 커밋으로 고정해(--match-head-commit) 그사이 올라온 커밋은 병합하지 않습니다.", kind: .popover(card: "수신함 첨부 보관 위치 변경", confirm)),
+            .init(id: "19-behind", title: "브랜치 최신화가 필요할 때", note: "최신화가 다음 행동이라 주 버튼이고, 병합은 비활성 보조 버튼으로 내립니다. gh pr update-branch로 원격 브랜치를 갱신합니다. 기본은 병합 커밋이고 리베이스는 화살표 메뉴에 둡니다. 뒤이어 맥락 줄의 pull 버튼(↓)이 나타납니다.", kind: .popover(card: "수신함 첨부 보관 위치 변경", behind)),
+            .init(id: "20-failed", title: "병합 실패", note: "실패한 작업을 제목에, 원인과 다음 행동을 아래 줄에 씁니다. 병합 버튼은 보조로 내려 다시 확인을 먼저 하게 합니다.", kind: .popover(card: "수신함 첨부 보관 위치 변경", failed)),
             .init(id: "21-master-off", title: "통합에서 지켜보기를 끈 경우", note: "새 활동 점과 자동관리가 멈추고, 자동관리 스위치는 잠기며 통합 카드로 가는 링크를 보여 줍니다. 병합·최신화·리뷰 요청은 지켜보기와 상관없이 됩니다.", kind: .popover(card: "결제 캐시 플래그 정리", masterSpec)),
             .init(id: "23-unlinked", title: "연결을 끊은 뒤", note: "칩이 사라지고, PR은 맥락 상세의 링크로 남아 '다시 연결'할 수 있습니다. 몇 초 동안 되돌리기 토스트를 보여 줍니다(토스트는 PickyHUDNoticeMetrics 값으로 다시 그림).", kind: .unlinked),
             .init(id: "22-merged", title: "병합됨", note: "리뷰·CI·병합 구역을 빼고, 자동관리 스위치를 잠근 채 사람 코멘트를 받는 기한만 남깁니다.", kind: .popover(card: "독 레이아웃 이동 기준 정리", merged)),

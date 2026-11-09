@@ -136,8 +136,23 @@ export const HubRequestSchema = z.discriminatedUnion("type", [
    * `macPermission`, `macService`, `macUnavailable`, `noSpeech`, `failed`.
    */
   z.object({ type: z.literal("dictation.transcribe"), filePath: PathSchema, mime: z.string().max(100) }),
+  /**
+   * Whether someone is using the Mac, asked before a Pickle push (docs/remote-pwa-implementation.md 2.8).
+   * Not on behalf of a device, so the `gateway.request` carries no `deviceId`. Reply data: `HubMacPresence`.
+   * Reading it must not open a permission prompt.
+   */
+  z.object({ type: z.literal("mac.presence") }),
 ]);
 export type HubRequest = z.infer<typeof HubRequestSchema>;
+
+/** Reply data of `mac.presence`. */
+export const HubMacPresenceSchema = z.object({
+  /** Seconds since the last keyboard, mouse or trackpad input in the Mac's login session. */
+  idleSeconds: z.number().finite().min(0),
+  /** The screen is locked or asleep, or the login session is not on the console: nobody is reading this Mac. */
+  locked: z.boolean(),
+});
+export type HubMacPresence = z.infer<typeof HubMacPresenceSchema>;
 
 export interface HubDevice {
   id: string;
@@ -157,4 +172,5 @@ export type GatewayToHubMessage =
   | { type: "gateway.devices"; devices: HubDevice[] }
   /** One-time `http://127.0.0.1:<port>/api/local-open?token=...`, valid for a minute. */
   | { type: "gateway.localOpen"; url: string }
-  | { type: "gateway.request"; requestId: string; deviceId: string; request: HubRequest };
+  /** `deviceId` names the phone the request runs for; absent for the gateway's own questions (`mac.presence`). */
+  | { type: "gateway.request"; requestId: string; deviceId?: string; request: HubRequest };

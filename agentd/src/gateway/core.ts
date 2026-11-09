@@ -15,7 +15,18 @@ import { MainConversation } from "./main-conversation.js";
 import { PairingSession } from "./pairing.js";
 import { queryRepository, RepositoryClientError } from "./repository-client.js";
 import { PushService } from "./push/push-service.js";
-import { PushThrottle, badgeCount, diffRoomPushEvents, isWithinMainReplyWindow, roomPushState, shouldNotifyDevice, type RoomPushState } from "./push/triggers.js";
+import {
+  PushThrottle,
+  badgeCount,
+  diffRoomPushEvents,
+  isMacInUse,
+  isWithinMainReplyWindow,
+  roomPushState,
+  shouldNotifyDevice,
+  shouldNotifyWhileMacInUse,
+  type MacPresence,
+  type RoomPushState,
+} from "./push/triggers.js";
 import { UploadStore } from "./uploads.js";
 import { WebBundleInfo } from "./web-bundle.js";
 import { CommandDeduplicator } from "./command-dedupe.js";
@@ -27,7 +38,7 @@ import { dataPath, pruneOlderThan } from "./storage.js";
 import { MAIN_ROOM_ID } from "../remote/constants.js";
 import type { PickyAgentSession, PickySessionProjectionMutation } from "../protocol.js";
 import type { RemoteMacState, RemoteRoom, RemoteServerMessage } from "../remote/protocol.js";
-import type { HubRequest } from "../remote/hub-protocol.js";
+import { HubMacPresenceSchema, type HubRequest } from "../remote/hub-protocol.js";
 import type { RepositoryQuery } from "../host/repository/repository-types.js";
 import type { CommandContext } from "./command-executor.js";
 import type { FileReferenceSource } from "./file-references.js";
@@ -42,6 +53,10 @@ export const MAINTENANCE_INTERVAL_MS = 60 * 60 * 1000;
 export const WARM_HINT_INTERVAL_MS = 30_000;
 /** A dictation recording lives seconds; anything this old was orphaned by a crash. */
 export const TEMPORARY_FILE_MAX_AGE_MS = 60 * 60 * 1000;
+/** How long the Mac gets to say whether someone is using it; after that the push goes out. */
+export const MAC_PRESENCE_TIMEOUT_MS = 1_000;
+/** One answer serves a burst of pushes, such as several Pickles finishing together. */
+export const MAC_PRESENCE_CACHE_MS = 5_000;
 
 export interface ClientHandle {
   readonly deviceId: string;
@@ -88,6 +103,7 @@ export class GatewayCore {
   private readonly markReadInFlight = new Set<string>();
   /** When each Pickle room last sent its sleeping child a warm-up hint, so a reconnect that re-opens every room hints once. */
   private readonly warmHintAt = new Map<string, number>();
+  private macPresenceAnswer?: { askedAtMs: number; presence: Promise<MacPresence | undefined> };
 
   constructor(options: GatewayCoreOptions) {
     this.config = options.config;
@@ -306,7 +322,7 @@ export class GatewayCore {
     const badge = badgeCount(states);
     for (const event of events) {
       if (!this.throttle.allow(event.roomId)) continue;
-      const deviceIds = this.devicesToNotify(event.roomId);
+      const deviceIds = event.roomId === MAIN_ROOM_ID ? this.devicesToNotify(event.roomId) : await this.pickleDevicesToNotify(event.roomId);
       if (deviceIds.length === 0) continue;
       await this.push.notify(deviceIds, { ...event, badge }).catch((error: unknown) => {
         logGateway("push notify failed", { roomId: event.roomId, error: errorMessage(error) });
@@ -328,6 +344,39 @@ export class GatewayCore {
         logGateway("push notify failed", { roomId: MAIN_ROOM_ID, error: errorMessage(error), textChars: text.length });
         return 0;
       });
+  }
+
+  /**
+   * `devicesToNotify`, minus the devices that keep Pickle pushes off while someone uses the Mac,
+   * whose dock already shows the Pickle. The main room is not filtered: its questions and replies
+   * often follow a request sent from the phone, which the Mac deliberately does not show.
+   */
+  private async pickleDevicesToNotify(roomId: string): Promise<string[]> {
+    const deviceIds = this.devicesToNotify(roomId);
+    const preference = (deviceId: string) => this.devices.get(deviceId)?.pushWhileMacInUse;
+    if (deviceIds.every((deviceId) => preference(deviceId) === true)) return deviceIds;
+    const macInUse = isMacInUse(await this.macPresence());
+    return deviceIds.filter((deviceId) => shouldNotifyWhileMacInUse({ pushWhileMacInUse: preference(deviceId), macInUse }));
+  }
+
+  /**
+   * Asks the hub whether someone is using the Mac (`mac.presence`). A missing hub, a failure or no
+   * answer within `MAC_PRESENCE_TIMEOUT_MS` is undefined, which counts as nobody, so a push is
+   * never lost to a slow Mac.
+   */
+  private macPresence(nowMs = Date.now()): Promise<MacPresence | undefined> {
+    const held = this.macPresenceAnswer;
+    if (held && nowMs - held.askedAtMs < MAC_PRESENCE_CACHE_MS) return held.presence;
+    const presence = this.hub.connected
+      ? this.hub.request(undefined, { type: "mac.presence" }, MAC_PRESENCE_TIMEOUT_MS)
+        .then((data) => HubMacPresenceSchema.safeParse(data).data)
+        .catch((error: unknown) => {
+          logGateway("mac presence unavailable", { error: errorMessage(error) });
+          return undefined;
+        })
+      : Promise.resolve(undefined);
+    this.macPresenceAnswer = { askedAtMs: nowMs, presence };
+    return presence;
   }
 
   /** Every paired device except the ones already looking at that room. */

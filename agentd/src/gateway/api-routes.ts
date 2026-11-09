@@ -14,9 +14,11 @@ import type { GatewayCore } from "./core.js";
 import { REMOTE_LIMITS } from "../remote/constants.js";
 import {
   RemotePairRequestSchema,
+  RemotePushPreferencesSchema,
   RemotePushSubscriptionSchema,
   type RemoteDictationResponse,
   type RemoteMeResponse,
+  type RemotePushPreferences,
 } from "../remote/protocol.js";
 import { PREVIEW_DOCUMENT_CSP, PREVIEW_PDF_CSP, remoteError, sendBytes, sendError, sendJson } from "./http/responses.js";
 import { checkSameOrigin, deviceCookie, deviceTokenOf, clearedDeviceCookie, isLocalHost, isLoopbackPeer, requestHostOf, type RequestFacts } from "./http/request-context.js";
@@ -91,6 +93,8 @@ export class ApiRouter {
       "POST /api/push/subscription": (request, response, context) => this.pushSubscription(request, response, context),
       "DELETE /api/push/subscription": (request, response, context) => this.pushSubscription(request, response, context),
       "POST /api/push/test": (request, response, context) => this.pushTest(request, response, context),
+      "GET /api/push/preferences": (request, response, context) => this.pushPreferences(request, response, context),
+      "POST /api/push/preferences": (request, response, context) => this.pushPreferences(request, response, context),
     };
     const exact = routes[`${facts.method} ${facts.path}`];
     if (exact) return exact;
@@ -384,6 +388,22 @@ export class ApiRouter {
       this.core.audit.record({ action: "push.unsubscribe", deviceId, endpointHost: hostOf(target) });
     }
     this.core.publishDevices();
+  }
+
+  private async pushPreferences(request: IncomingMessage, response: ServerResponse, facts: RequestFacts): Promise<void> {
+    const device = this.requireDevice(request, response, facts);
+    if (!device) return;
+    if (facts.method === "POST") {
+      const parsed = RemotePushPreferencesSchema.safeParse(await readJsonBody(request));
+      if (!parsed.success) {
+        sendError(response, remoteError("invalid", "Those notification settings are not valid."));
+        return;
+      }
+      await this.core.devices.setPushWhileMacInUse(device.id, parsed.data.whileMacInUse);
+      this.core.audit.record({ action: "push.preferences", deviceId: device.id, whileMacInUse: parsed.data.whileMacInUse });
+    }
+    const current = this.core.devices.get(device.id);
+    sendJson(response, 200, { whileMacInUse: current?.pushWhileMacInUse === true } satisfies RemotePushPreferences);
   }
 
   private async pushTest(request: IncomingMessage, response: ServerResponse, facts: RequestFacts): Promise<void> {

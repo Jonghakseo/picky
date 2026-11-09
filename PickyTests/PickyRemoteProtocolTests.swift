@@ -40,8 +40,10 @@ struct PickyRemoteProtocolTests {
                 #expect(name != nil)
             case ("pairing-ended-expired.json", .pairingEnded(let reason, _)):
                 #expect(reason == .expired)
-            case (let name, .request(_, _, let request)) where name.hasPrefix("request-"):
+            case (let name, .request(_, let deviceId, let request)) where name.hasPrefix("request-"):
                 #expect(Self.requestName(request) == name)
+                // The gateway asks about the Mac for itself, not for a phone.
+                #expect((deviceId == nil) == (request == .macPresence))
             default:
                 Issue.record("\(url.lastPathComponent) decoded into an unexpected case: \(decoded)")
             }
@@ -104,7 +106,26 @@ struct PickyRemoteProtocolTests {
         case .mainAbort: "request-main-abort.json"
         case .mainAnswer: "request-main-answer.json"
         case .dictationTranscribe: "request-dictation.json"
+        case .macPresence: "request-mac-presence.json"
         }
+    }
+
+    /// The gateway parses this reply with `HubMacPresenceSchema`; the example
+    /// is the shape both sides agree on.
+    @MainActor @Test func macPresenceAnswersInTheShapeTheGatewayReads() async throws {
+        let handler = PickyRemoteHubRequestHandler(
+            mainAgent: nil,
+            dictation: nil,
+            presence: { PickyRemoteMacPresence(idleSeconds: 42.5, locked: false) }
+        )
+        let response = await handler.handle(requestId: "req-009", request: .macPresence)
+        let encoded = try PickyRemoteProtocolCodec.encodeHubMessage(.response(response))
+        let example = try #require(try fixtureURLs(in: "contracts/remote/hub/hub-to-gateway")
+            .first { $0.lastPathComponent == "response-mac-presence.json" })
+        #expect(
+            try JSONSerialization.jsonObject(with: encoded) as? NSDictionary
+                == JSONSerialization.jsonObject(with: Data(contentsOf: example)) as? NSDictionary
+        )
     }
 }
 

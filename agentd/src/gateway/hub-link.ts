@@ -93,7 +93,8 @@ export class HubLink {
     this.socket?.send(JSON.stringify(message));
   }
 
-  async request(deviceId: string, request: HubRequest, timeoutMs = hubRequestTimeoutMs(request)): Promise<unknown> {
+  /** `deviceId` is the phone the request runs for; undefined for the gateway's own questions. */
+  async request(deviceId: string | undefined, request: HubRequest, timeoutMs = hubRequestTimeoutMs(request)): Promise<unknown> {
     if (!this.socket) throw new HubRequestError("macOffline", "Picky on the Mac is not connected.");
     const requestId = `req_${randomId(8)}`;
     return new Promise<unknown>((resolve, reject) => {
@@ -103,7 +104,7 @@ export class HubLink {
       }, timeoutMs);
       timer.unref?.();
       this.pending.set(requestId, { resolve, reject, timer });
-      this.send({ type: "gateway.request", requestId, deviceId, request });
+      this.send({ type: "gateway.request", requestId, ...(deviceId ? { deviceId } : {}), request });
     });
   }
 

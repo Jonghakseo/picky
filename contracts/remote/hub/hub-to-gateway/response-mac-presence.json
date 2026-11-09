@@ -1,0 +1,9 @@
+{
+  "type": "hub.response",
+  "requestId": "req-009",
+  "ok": true,
+  "data": {
+    "idleSeconds": 42.5,
+    "locked": false
+  }
+}

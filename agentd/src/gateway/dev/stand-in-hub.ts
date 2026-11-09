@@ -230,6 +230,9 @@ export class StandInHub {
         return undefined;
       case "dictation.transcribe":
         return { text: DICTATION_DEMO_TEXT };
+      case "mac.presence":
+        // Nobody sits at a stand-in Mac, so every push in the dev harness goes out.
+        return { idleSeconds: 3600, locked: true };
     }
   }
 

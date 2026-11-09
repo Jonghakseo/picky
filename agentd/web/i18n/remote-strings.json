@@ -64,6 +64,8 @@
   "remote.settings.notifications.turnOff": { "ko": "끄기", "en": "Turn off" },
   "remote.settings.notifications.test": { "ko": "테스트 알림 보내기", "en": "Send a test notification" },
   "remote.settings.notifications.testSent": { "ko": "테스트 알림을 보냈어요", "en": "Test notification sent" },
+  "remote.settings.notifications.whileMacInUse": { "ko": "Mac을 쓰는 중에도 받기", "en": "Also while using the Mac" },
+  "remote.settings.notifications.whileMacInUse.note": { "ko": "꺼 두면 Mac에서 2분 안에 키보드나 마우스를 썼을 때 피클 알림을 이 폰으로 보내지 않아요. Mac 화면이 잠겨 있으면 보내고, 이 폰에서 보낸 요청의 답도 그대로 보내요", "en": "When off, Pickle notifications skip this phone if the Mac's keyboard or mouse was used in the last 2 minutes. They still come while the Mac's screen is locked, and replies to requests sent from this phone still come." },
   "remote.settings.notifications.failed": { "ko": "알림을 설정하지 못했어요. 잠시 뒤 다시 해 주세요", "en": "Couldn't set up notifications. Try again in a moment." },
   "remote.settings.notifications.unavailable.homeScreen": { "ko": "홈 화면에 추가한 Picky에서만 알림을 받을 수 있어요", "en": "Notifications work only in the Home Screen app" },
   "remote.settings.notifications.unavailable.insecure": { "ko": "https로 접속할 때만 알림을 받을 수 있어요", "en": "Notifications need an https connection" },

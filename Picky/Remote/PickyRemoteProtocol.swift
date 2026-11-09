@@ -291,6 +291,8 @@ enum PickyRemoteHubRequest: Equatable {
     case mainAbort
     case mainAnswer(requestId: String, value: JSONValue)
     case dictationTranscribe(filePath: String, mime: String)
+    /// Whether someone is using this Mac, asked by the gateway itself before a Pickle push.
+    case macPresence
 }
 
 extension PickyRemoteHubRequest: Decodable {
@@ -316,6 +318,8 @@ extension PickyRemoteHubRequest: Decodable {
                 filePath: try container.decode(String.self, forKey: .filePath),
                 mime: try container.decode(String.self, forKey: .mime)
             )
+        case "mac.presence":
+            self = .macPresence
         default:
             throw DecodingError.dataCorrupted(.init(
                 codingPath: decoder.codingPath,
@@ -339,7 +343,8 @@ enum PickyGatewayToHubMessage: Equatable {
     case devices([PickyRemoteDevice])
     /// One-time `http://127.0.0.1:<port>/api/local-open?token=...` for this Mac's default browser.
     case localOpen(url: String)
-    case request(requestId: String, deviceId: String, request: PickyRemoteHubRequest)
+    /// `deviceId` is the phone the request runs for; nil for the gateway's own questions (`mac.presence`).
+    case request(requestId: String, deviceId: String?, request: PickyRemoteHubRequest)
 }
 
 extension PickyGatewayToHubMessage: Decodable {
@@ -377,7 +382,7 @@ extension PickyGatewayToHubMessage: Decodable {
         case "gateway.request":
             self = .request(
                 requestId: try container.decode(String.self, forKey: .requestId),
-                deviceId: try container.decode(String.self, forKey: .deviceId),
+                deviceId: try container.decodeIfPresent(String.self, forKey: .deviceId),
                 request: try container.decode(PickyRemoteHubRequest.self, forKey: .request)
             )
         default:

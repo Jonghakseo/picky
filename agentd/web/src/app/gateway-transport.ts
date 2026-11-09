@@ -9,6 +9,7 @@ import type {
   RemoteDictationResponse,
   RemoteFileMetaResponse,
   RemoteMeResponse,
+  RemotePushPreferences,
   RemotePushSubscription,
   RemoteServerMessage,
   RemoteUploadResponse,
@@ -195,6 +196,18 @@ export class GatewayTransport implements Transport {
 
   async pushTest(): Promise<void> {
     await requestJson<unknown>("/api/push/test", { method: "POST" });
+  }
+
+  async pushPreferences(): Promise<RemotePushPreferences> {
+    return await requestJson<RemotePushPreferences>("/api/push/preferences", { method: "GET" });
+  }
+
+  async setPushPreferences(preferences: RemotePushPreferences): Promise<RemotePushPreferences> {
+    return await requestJson<RemotePushPreferences>("/api/push/preferences", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(preferences),
+    });
   }
 }
 

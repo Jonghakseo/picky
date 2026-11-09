@@ -167,6 +167,28 @@ describe("a phone from pairing to revocation", () => {
     expect(gateway.core.devices.get(deviceId)?.pushSubscriptions).toHaveLength(0);
   });
 
+  it("keeps the phone's choice about Pickle pushes while the Mac is in use", async () => {
+    const read = async () => (await (await fetch(`${origin}/api/push/preferences`, { headers: { cookie } })).json()) as { whileMacInUse: boolean };
+    expect(await read()).toEqual({ whileMacInUse: false });
+
+    const saved = await fetch(`${origin}/api/push/preferences`, {
+      method: "POST",
+      headers: { cookie, origin, "content-type": "application/json" },
+      body: JSON.stringify({ whileMacInUse: true }),
+    });
+    expect(await saved.json()).toEqual({ whileMacInUse: true });
+    expect(await read()).toEqual({ whileMacInUse: true });
+    expect(gateway.core.devices.list()[0]?.pushWhileMacInUse).toBe(true);
+
+    const malformed = await fetch(`${origin}/api/push/preferences`, {
+      method: "POST",
+      headers: { cookie, origin, "content-type": "application/json" },
+      body: JSON.stringify({ whileMacInUse: "yes" }),
+    });
+    expect(malformed.ok).toBe(false);
+    expect(await read()).toEqual({ whileMacInUse: true });
+  });
+
   it("signs this Mac's browser in once from the hub's one-time link, and never through a tunnel", async () => {
     const url = await hub.openLocalBrowser();
     expect(url).toMatch(new RegExp(`^http://127\\.0\\.0\\.1:${port}/api/local-open\\?token=`));

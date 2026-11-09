@@ -24,6 +24,7 @@ export type AuditEvent =
   | { action: "dictation"; deviceId: string; bytes: number; ok: boolean; reason?: string }
   | { action: "push.subscribe"; deviceId: string; endpointHost: string }
   | { action: "push.unsubscribe"; deviceId: string; endpointHost: string }
+  | { action: "push.preferences"; deviceId: string; whileMacInUse: boolean }
   | { action: "lockout"; ip: string; untilMs: number };
 
 export class AuditLog {

@@ -17,6 +17,7 @@ import type {
   RemoteMainMessage,
   RemoteMainState,
   RemoteMeResponse,
+  RemotePushPreferences,
   RemotePushSubscription,
   RemoteRoom,
   RemoteServerMessage,
@@ -174,6 +175,14 @@ export class DemoTransport implements Transport {
   async pushSubscribe(_subscription: RemotePushSubscription): Promise<void> {}
   async pushUnsubscribe(): Promise<void> {}
   async pushTest(): Promise<void> {}
+  private pushWhileMacInUse = false;
+  async pushPreferences(): Promise<RemotePushPreferences> {
+    return { whileMacInUse: this.pushWhileMacInUse };
+  }
+  async setPushPreferences(preferences: RemotePushPreferences): Promise<RemotePushPreferences> {
+    this.pushWhileMacInUse = preferences.whileMacInUse;
+    return preferences;
+  }
 
   /* ---- internals ------------------------------------------------------ */
 

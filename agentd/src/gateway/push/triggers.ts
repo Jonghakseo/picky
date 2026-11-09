@@ -79,3 +79,30 @@ export function shouldNotifyDevice(options: {
 export function isWithinMainReplyWindow(lastMainSendAtMs: number | undefined, nowMs = Date.now()): boolean {
   return lastMainSendAtMs !== undefined && nowMs - lastMainSendAtMs <= MAIN_REPLY_WINDOW_MS;
 }
+
+/**
+ * Input this recent on an unlocked Mac means someone is using it. Two minutes
+ * covers reading a long answer without touching anything; a push skipped in
+ * that window is not sent later, so a longer window would drop more pushes for
+ * someone who just walked away.
+ */
+export const MAC_IN_USE_IDLE_SECONDS = 120;
+
+export interface MacPresence {
+  idleSeconds: number;
+  locked: boolean;
+}
+
+/** Unknown (the Mac did not answer, or Picky is not running there) counts as not in use, so the push goes out. */
+export function isMacInUse(presence: MacPresence | undefined): boolean {
+  return presence !== undefined && !presence.locked && presence.idleSeconds < MAC_IN_USE_IDLE_SECONDS;
+}
+
+/**
+ * Pickle pushes skip a device that left "also while using the Mac" off while
+ * someone uses the Mac, which shows the same Pickle in its dock. Replies to a
+ * request sent from the phone are not Pickle pushes and always go.
+ */
+export function shouldNotifyWhileMacInUse(options: { pushWhileMacInUse?: boolean; macInUse: boolean }): boolean {
+  return !options.macInUse || options.pushWhileMacInUse === true;
+}

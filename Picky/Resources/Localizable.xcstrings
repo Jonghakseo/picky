@@ -14030,7 +14030,7 @@
       }
     },
     "hud.conversation.historyStart": {
-      "comment": "Static marker at the top of the conversation card shown when no earlier turns are hidden. Occupies the same row as the load-earlier-turns pill so the list does not shift when hidden history appears.",
+      "comment": "Static marker at the top of the conversation card once it holds five or more requests and no earlier turns are hidden. Occupies the same row as the load-earlier-turns pill so the list does not shift when hidden history appears.",
       "localizations": {
         "en": {
           "stringUnit": {

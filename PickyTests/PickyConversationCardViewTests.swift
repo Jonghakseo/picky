@@ -2991,6 +2991,29 @@ struct PickyConversationCardViewTests {
         #expect(PickyConversationHistoryWindowPolicy.hiddenTurnCount(messages: messages, expandedAnchorID: nil) == 0)
     }
 
+    @Test func topMarkerAppearsOnlyOnceTheWindowCanHideTurns() {
+        func shows(_ messages: [PickySessionMessage], anchor: String? = nil) -> Bool {
+            let start = PickyConversationHistoryWindowPolicy.visibleStartIndex(messages: messages, expandedAnchorID: anchor)
+            return PickyConversationHistoryWindowPolicy.showsTopMarker(
+                hiddenTurns: PickyConversationHistoryWindowPolicy.hiddenTurnCount(messages: messages, expandedAnchorID: anchor),
+                visibleMessages: start.map { Array(messages[$0...]) } ?? messages
+            )
+        }
+
+        // A fresh conversation starts at its first message: no marker row.
+        #expect(!shows(turnMessages(count: 1)))
+        #expect(!shows(turnMessages(count: 4)))
+        #expect(shows(turnMessages(count: 5)))
+
+        // Hidden turns keep the load-earlier pill reachable, and loading all
+        // of them keeps the row, so the swap never moves the list.
+        let long = turnMessages(count: 8)
+        #expect(shows(long))
+        let expanded = PickyConversationHistoryWindowPolicy.anchorIDAfterLoadingMore(messages: long, expandedAnchorID: nil)
+        #expect(PickyConversationHistoryWindowPolicy.hiddenTurnCount(messages: long, expandedAnchorID: expanded) == 0)
+        #expect(shows(long, anchor: expanded))
+    }
+
     @Test func historyWindowPolicyLoadsOlderTurnsInStepsAndClampsAtStart() {
         let messages = turnMessages(count: 13)
 

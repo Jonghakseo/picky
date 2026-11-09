@@ -25,6 +25,19 @@ enum PickyConversationDateDividerPolicy {
         return result
     }
 
+    /// Whether the divider above the first visible turn is shown. A conversation
+    /// that stays within one day does not need it, unless the top marker row is
+    /// shown. The rule never depends on today's date, so passing midnight
+    /// with the card open does not insert a divider above rows on screen.
+    static func showsLeadingDivider(
+        firstDate: Date,
+        lastDate: Date,
+        topMarkerShown: Bool,
+        calendar: Calendar = .current
+    ) -> Bool {
+        topMarkerShown || !calendar.isDate(firstDate, inSameDayAs: lastDate)
+    }
+
     static func title(for date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
         if calendar.isDate(date, inSameDayAs: now) {
             return L10n.t("hud.conversation.dateDivider.today")

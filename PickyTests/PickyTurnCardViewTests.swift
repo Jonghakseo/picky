@@ -898,6 +898,26 @@ struct PickyTurnCardViewTests {
             [("a", yesterday), ("b", yesterday.addingTimeInterval(60)), ("c", today)], calendar: calendar
         ) == ["a", "c"])
     }
+
+    @Test func leadingDateDividerOnlyShowsForMultiDayConversationsOrWithTheTopMarker() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Seoul")!
+        let morning = calendar.date(from: DateComponents(year: 2026, month: 10, day: 1, hour: 9))!
+        let evening = calendar.date(from: DateComponents(year: 2026, month: 10, day: 1, hour: 23))!
+        let nextDay = calendar.date(from: DateComponents(year: 2026, month: 10, day: 2, hour: 0, minute: 5))!
+
+        // One day's conversation: no "Today" line above the first message,
+        // even after that day has passed (midnight must not insert a row).
+        #expect(!PickyConversationDateDividerPolicy.showsLeadingDivider(
+            firstDate: morning, lastDate: evening, topMarkerShown: false, calendar: calendar
+        ))
+        #expect(PickyConversationDateDividerPolicy.showsLeadingDivider(
+            firstDate: morning, lastDate: nextDay, topMarkerShown: false, calendar: calendar
+        ))
+        #expect(PickyConversationDateDividerPolicy.showsLeadingDivider(
+            firstDate: morning, lastDate: evening, topMarkerShown: true, calendar: calendar
+        ))
+    }
 }
 
 // Trivial placeholder for view-builder closures in pure-logic tests.

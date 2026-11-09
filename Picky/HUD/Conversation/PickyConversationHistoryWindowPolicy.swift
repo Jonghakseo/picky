@@ -57,6 +57,18 @@ enum PickyConversationHistoryWindowPolicy {
         return messages[..<start].filter { $0.kind == .userText }.count
     }
 
+    /// Whether the top row (the load-earlier pill, or the beginning-of-conversation
+    /// marker in its place) is shown. A short conversation starts right at its
+    /// first message, so the marker would only repeat that. The row appears once
+    /// the window holds `baseTurnCount` user turns: below that nothing can be
+    /// hidden, so the pill can never pop in above rows already on screen
+    /// because of a snapshot, a reconnect, or load-more. It can only appear or
+    /// leave together with a turn the user sends, rewinds, or restores.
+    static func showsTopMarker(hiddenTurns: Int, visibleMessages: [PickySessionMessage]) -> Bool {
+        if hiddenTurns > 0 { return true }
+        return visibleMessages.lazy.filter { $0.kind == .userText }.count >= baseTurnCount
+    }
+
     /// Anchor that keeps the currently shown window in place while the Pickle
     /// stays open. A valid anchor (a `userText` still present in `messages`) is
     /// kept; otherwise it pins to the oldest user turn of the default window,

@@ -147,6 +147,10 @@ struct PickyConversationListView: View {
             messages: orderedMessages,
             expandedAnchorID: expandedHistoryAnchorID
         )
+        let showsTopMarker = PickyConversationHistoryWindowPolicy.showsTopMarker(
+            hiddenTurns: hiddenTurns,
+            visibleMessages: messages
+        )
         ScrollViewReader { proxy in
             ZStack {
                 ScrollView(.vertical, showsIndicators: false) {
@@ -167,7 +171,9 @@ struct PickyConversationListView: View {
                                 viewModel.dismissTerminalSyncOutcome(sessionID: session.id)
                             }
                         }
-                        historyTopMarker(hiddenTurns: hiddenTurns, groups: groups)
+                        if showsTopMarker {
+                            historyTopMarker(hiddenTurns: hiddenTurns, groups: groups)
+                        }
                         if messages.isEmpty && !hasQueueOrActivity {
                             Color.clear
                                 .frame(height: 24)
@@ -178,7 +184,11 @@ struct PickyConversationListView: View {
                             // the group and every bubble identity stable; leaf values are read
                             // through the registry-owned PickyMessageStore below.
                             ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
-                                if let dividerTitle = dateDividerTitle(before: index, groups: groups) {
+                                if let dividerTitle = dateDividerTitle(
+                                    before: index,
+                                    groups: groups,
+                                    topMarkerShown: showsTopMarker
+                                ) {
                                     PickyConversationDateDivider(title: dividerTitle)
                                 }
                                 turnGroupView(group)
@@ -979,11 +989,11 @@ struct PickyConversationListView: View {
         max(0, orderedMessages.count - visibleMessages.count)
     }
 
-    /// Top-of-list marker, always rendered so its row height is reserved from the
-    /// first layout pass. `hiddenTurns` flips between zero and positive while the
-    /// card is open (load-more, new turns crossing the window, a compaction
-    /// rewrite), and rendering the pill only in one of those states made it pop
-    /// into existence at that moment and shifted the whole list down.
+    /// Top-of-list marker. Once shown (see `PickyConversationHistoryWindowPolicy
+    /// .showsTopMarker`) its row stays reserved while `hiddenTurns` flips between
+    /// zero and positive (load-more, new turns crossing the window, a compaction
+    /// rewrite); rendering the pill only in one of those states made it pop into
+    /// existence at that moment and shifted the whole list down.
     @ViewBuilder
     private func historyTopMarker(hiddenTurns: Int, groups: [PickyTurnGroup]) -> some View {
         if hiddenTurns > 0 {
@@ -1048,11 +1058,20 @@ struct PickyConversationListView: View {
         .help(L10n.t("hud.conversation.loadMoreTurns.help"))
     }
 
-    /// Day separator before the first visible turn and whenever a turn starts
-    /// on a different calendar day than the previous one ended.
-    private func dateDividerTitle(before index: Int, groups: [PickyTurnGroup]) -> String? {
+    /// Day separator whenever a turn starts on a different calendar day than the
+    /// previous one ended, and before the first visible turn when
+    /// `PickyConversationDateDividerPolicy.showsLeadingDivider` allows it.
+    private func dateDividerTitle(before index: Int, groups: [PickyTurnGroup], topMarkerShown: Bool) -> String? {
         guard let current = groups[index].userMessage?.createdAt ?? groups[index].bodyMessages.first?.createdAt else {
             return nil
+        }
+        if index == 0 {
+            let last = groups.last.flatMap { $0.bodyMessages.last?.createdAt ?? $0.userMessage?.createdAt } ?? current
+            guard PickyConversationDateDividerPolicy.showsLeadingDivider(
+                firstDate: current,
+                lastDate: last,
+                topMarkerShown: topMarkerShown
+            ) else { return nil }
         }
         if index > 0,
            let previous = groups[index - 1].bodyMessages.last?.createdAt ?? groups[index - 1].userMessage?.createdAt,

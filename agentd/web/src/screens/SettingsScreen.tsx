@@ -29,11 +29,21 @@ export function SettingsScreen({
   const busy = useSignal(false);
   const message = useSignal<string | undefined>(undefined);
   const confirming = useSignal(false);
+  /** Pickle pushes also while someone uses the Mac; undefined until the gateway answered. */
+  const whileMacInUse = useSignal<boolean | undefined>(undefined);
 
   useEffect(() => {
     void isSubscribed().then((value) => {
       subscribed.value = value;
     });
+    void store.transport.pushPreferences().then(
+      (preferences) => {
+        whileMacInUse.value = preferences.whileMacInUse;
+      },
+      () => {
+        // Offline or an older gateway: the row stays hidden rather than showing a guess.
+      },
+    );
   }, []);
 
   const availability = readPushAvailability(platform, store.vapidPublicKey.value);
@@ -52,6 +62,19 @@ export function SettingsScreen({
       if (result === "denied") message.value = t(pushBlockedKey("denied", platform.ios));
       if (result === "dismissed") message.value = t("remote.settings.notifications.dismissed");
       if (result === "failed") message.value = t("remote.settings.notifications.failed");
+    }
+    busy.value = false;
+  }
+
+  async function toggleWhileMacInUse(): Promise<void> {
+    if (busy.value || whileMacInUse.value === undefined) return;
+    busy.value = true;
+    message.value = undefined;
+    try {
+      const saved = await store.transport.setPushPreferences({ whileMacInUse: !whileMacInUse.value });
+      whileMacInUse.value = saved.whileMacInUse;
+    } catch {
+      message.value = t("remote.settings.notifications.failed");
     }
     busy.value = false;
   }
@@ -115,6 +138,15 @@ export function SettingsScreen({
                     <BellIcon size={15} />
                   </span>
                 </button>
+              )}
+              {subscribed.value && whileMacInUse.value !== undefined && (
+                <>
+                  <button class="settings-row" type="button" onClick={() => void toggleWhileMacInUse()}>
+                    <span class="settings-label">{t("remote.settings.notifications.whileMacInUse")}</span>
+                    <span class="settings-action">{t(whileMacInUse.value ? "remote.settings.notifications.turnOff" : "remote.settings.notifications.turnOn")}</span>
+                  </button>
+                  <div class="settings-note">{t("remote.settings.notifications.whileMacInUse.note")}</div>
+                </>
               )}
             </>
           ) : (

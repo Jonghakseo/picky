@@ -27,6 +27,11 @@ export interface DeviceRecord {
   /** Paired from a browser on this Mac. Shown as "This Mac" on the Mac's device list. */
   local?: boolean;
   pushSubscriptions: StoredPushSubscription[];
+  /**
+   * Pickle pushes also while someone uses the Mac (phone settings, "also while using the Mac").
+   * Absent means off: the Mac's dock already shows what the push would say.
+   */
+  pushWhileMacInUse?: boolean;
 }
 
 interface DevicesFile {
@@ -114,6 +119,13 @@ export class DeviceStore {
       const next = [...kept, { ...subscription, createdAt: new Date().toISOString() }];
       // Oldest first, so trimming drops the stale ones.
       return { ...device, pushSubscriptions: next.slice(-MAX_SUBSCRIPTIONS_PER_DEVICE) };
+    });
+  }
+
+  async setPushWhileMacInUse(deviceId: string, enabled: boolean): Promise<boolean> {
+    return this.update(deviceId, (device) => {
+      const { pushWhileMacInUse: _previous, ...rest } = device;
+      return enabled ? { ...rest, pushWhileMacInUse: true } : rest;
     });
   }
 

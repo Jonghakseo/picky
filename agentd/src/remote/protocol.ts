@@ -377,6 +377,13 @@ export const RemotePushSubscriptionSchema = z.object({
 });
 export type RemotePushSubscription = z.infer<typeof RemotePushSubscriptionSchema>;
 
+/**
+ * GET and POST /api/push/preferences: this device's push choices.
+ * `whileMacInUse`: Pickle pushes also while someone uses the Mac (off by default).
+ */
+export const RemotePushPreferencesSchema = z.object({ whileMacInUse: z.boolean() });
+export type RemotePushPreferences = z.infer<typeof RemotePushPreferencesSchema>;
+
 /** Payload the service worker receives in a push event (JSON). */
 export interface RemotePushPayload {
   title: string;

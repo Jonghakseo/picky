@@ -1,0 +1,7 @@
+{
+  "type": "gateway.request",
+  "requestId": "req-009",
+  "request": {
+    "type": "mac.presence"
+  }
+}

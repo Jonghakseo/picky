@@ -46,13 +46,16 @@ protocol PickyRemoteDictationTranscribing: AnyObject {
 final class PickyRemoteHubRequestHandler {
     private weak var mainAgent: (any PickyRemoteMainAgentActions)?
     private weak var dictation: (any PickyRemoteDictationTranscribing)?
+    private let presence: () -> PickyRemoteMacPresence
 
     init(
         mainAgent: (any PickyRemoteMainAgentActions)?,
-        dictation: (any PickyRemoteDictationTranscribing)?
+        dictation: (any PickyRemoteDictationTranscribing)?,
+        presence: @escaping () -> PickyRemoteMacPresence = PickyRemoteMacPresence.current
     ) {
         self.mainAgent = mainAgent
         self.dictation = dictation
+        self.presence = presence
     }
 
     func handle(requestId: String, request: PickyRemoteHubRequest) async -> PickyRemoteHubResponse {
@@ -89,6 +92,8 @@ final class PickyRemoteHubRequestHandler {
             }
             let text = try await dictation.transcribe(filePath: filePath, mime: mime)
             return .object(["text": .string(text)])
+        case .macPresence:
+            return presence().wireValue
         }
     }
 

@@ -8,6 +8,7 @@ import type {
   RemoteDictationResponse,
   RemoteFileMetaResponse,
   RemoteMeResponse,
+  RemotePushPreferences,
   RemotePushSubscription,
   RemoteServerMessage,
   RemoteUploadResponse,
@@ -46,6 +47,9 @@ export interface Transport {
   /** Pass the endpoint while the browser still has it; without one the gateway drops every subscription of this device. */
   pushUnsubscribe(endpoint?: string): Promise<void>;
   pushTest(): Promise<void>;
+  /** This device's push choices (`whileMacInUse`: Pickle pushes also while someone uses the Mac). */
+  pushPreferences(): Promise<RemotePushPreferences>;
+  setPushPreferences(preferences: RemotePushPreferences): Promise<RemotePushPreferences>;
 }
 
 export class TransportError extends Error {

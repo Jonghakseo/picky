@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { mainAgentDisplayName } from "../domain/main-agent-name.js";
-import { HubRequestSchema, HubToGatewayMessageSchema } from "./hub-protocol.js";
+import { HubMacPresenceSchema, HubRequestSchema, HubToGatewayMessageSchema } from "./hub-protocol.js";
 import { RemoteClientMessageSchema } from "./protocol.js";
 import { hudStatusPriority, hudStatusTone, isTerminalStatus } from "./status-presentation.js";
 
@@ -49,6 +49,13 @@ describe("hub wire examples", () => {
       expect(parsed.data.publicUrl).toBe(base.publicUrl);
       expect(mainAgentDisplayName(parsed.data.mainAgentDisplayName)).toBe("Picky");
     }
+  });
+
+  it("reads the Mac's presence answer the hub sends", () => {
+    const response = HubToGatewayMessageSchema.parse(fixtureNamed("response-mac-presence.json"));
+    expect(response.type).toBe("hub.response");
+    const data = response.type === "hub.response" && response.ok ? response.data : undefined;
+    expect(HubMacPresenceSchema.parse(data)).toEqual({ idleSeconds: 42.5, locked: false });
   });
 
   it("rejects a Host url that is not loopback", () => {

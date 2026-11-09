@@ -29,7 +29,7 @@ struct PickySessionProjectionV2ApplicationTests {
         }
         // An acknowledgement may arrive after the authoritative queue event.
         viewModel.acceptOptimisticComposerMessage(id: id, sessionID: sessionID)
-        try await viewModel.removeQueuedInput(sessionID: sessionID, itemID: "q-1")
+        try await viewModel.queueCommands.removeQueuedInput(sessionID: sessionID, itemID: "q-1")
         viewModel.appendComposerDraftText("restore this steer", sessionID: sessionID)
         apply(transaction(sessionID: sessionID, baseRevision: 2, revision: 3,
                           mutations: #"[{"type":"queueSet","queuedSteers":[],"queuedFollowUps":[],"steeringMode":"one-at-a-time","followUpMode":"one-at-a-time"}]"#), to: viewModel)

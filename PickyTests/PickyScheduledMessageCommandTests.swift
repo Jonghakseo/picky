@@ -23,9 +23,9 @@ struct PickyScheduledMessageCommandTests {
     @Test func perItemQueueCommandsCarryTheTargetedItemID() async throws {
         let (viewModel, client) = makeViewModel()
 
-        try await viewModel.removeQueuedInput(sessionID: "s1", itemID: "q-1")
-        try await viewModel.editQueuedFollowUp(sessionID: "s1", itemID: "q-2", text: "  edited  ")
-        try await viewModel.sendQueuedFollowUpNow(sessionID: "s1", itemID: "q-3")
+        try await viewModel.queueCommands.removeQueuedInput(sessionID: "s1", itemID: "q-1")
+        try await viewModel.queueCommands.editQueuedFollowUp(sessionID: "s1", itemID: "q-2", text: "  edited  ")
+        try await viewModel.queueCommands.sendQueuedFollowUpNow(sessionID: "s1", itemID: "q-3")
 
         let commands = client.sentCommands
         #expect(commands.map(\.type) == [.removeQueuedInput, .editQueuedFollowUp, .sendQueuedFollowUpNow])
@@ -37,10 +37,10 @@ struct PickyScheduledMessageCommandTests {
     @Test func scheduledMessageCommandsCarryDelayAndScheduledID() async throws {
         let (viewModel, client) = makeViewModel()
 
-        try await viewModel.scheduleMessage(sessionID: "s1", text: "check logs", delayMs: 300_000)
-        try await viewModel.editScheduledMessage(sessionID: "s1", scheduledID: "d-1", text: "check logs again")
-        try await viewModel.sendScheduledMessageNow(sessionID: "s1", scheduledID: "d-2")
-        try await viewModel.cancelScheduledMessage(sessionID: "s1", scheduledID: "d-3")
+        try await viewModel.queueCommands.scheduleMessage(sessionID: "s1", text: "check logs", delayMs: 300_000)
+        try await viewModel.queueCommands.editScheduledMessage(sessionID: "s1", scheduledID: "d-1", text: "check logs again")
+        try await viewModel.queueCommands.sendScheduledMessageNow(sessionID: "s1", scheduledID: "d-2")
+        try await viewModel.queueCommands.cancelScheduledMessage(sessionID: "s1", scheduledID: "d-3")
 
         let commands = client.sentCommands
         #expect(commands.map(\.type) == [
@@ -55,13 +55,13 @@ struct PickyScheduledMessageCommandTests {
         let (viewModel, client) = makeViewModel()
 
         await #expect(throws: (any Error).self) {
-            try await viewModel.scheduleMessage(sessionID: "s1", text: "   ", delayMs: 300_000)
+            try await viewModel.queueCommands.scheduleMessage(sessionID: "s1", text: "   ", delayMs: 300_000)
         }
         await #expect(throws: (any Error).self) {
-            try await viewModel.scheduleMessage(sessionID: "s1", text: "ok", delayMs: 0)
+            try await viewModel.queueCommands.scheduleMessage(sessionID: "s1", text: "ok", delayMs: 0)
         }
         await #expect(throws: (any Error).self) {
-            try await viewModel.editScheduledMessage(sessionID: "s1", scheduledID: "d-1", text: "")
+            try await viewModel.queueCommands.editScheduledMessage(sessionID: "s1", scheduledID: "d-1", text: "")
         }
 
         #expect(client.sentCommands.isEmpty)
@@ -73,13 +73,13 @@ struct PickyScheduledMessageCommandTests {
     @Test func queueCommandsWaitForTheDaemonAcknowledgement() async throws {
         let (viewModel, client) = makeViewModel()
 
-        try await viewModel.removeQueuedInput(sessionID: "s1", itemID: "q-1")
-        try await viewModel.editQueuedFollowUp(sessionID: "s1", itemID: "q-2", text: "edited")
-        try await viewModel.sendQueuedFollowUpNow(sessionID: "s1", itemID: "q-3")
-        try await viewModel.scheduleMessage(sessionID: "s1", text: "later", delayMs: 300_000)
-        try await viewModel.editScheduledMessage(sessionID: "s1", scheduledID: "d-1", text: "later still")
-        try await viewModel.sendScheduledMessageNow(sessionID: "s1", scheduledID: "d-2")
-        try await viewModel.cancelScheduledMessage(sessionID: "s1", scheduledID: "d-3")
+        try await viewModel.queueCommands.removeQueuedInput(sessionID: "s1", itemID: "q-1")
+        try await viewModel.queueCommands.editQueuedFollowUp(sessionID: "s1", itemID: "q-2", text: "edited")
+        try await viewModel.queueCommands.sendQueuedFollowUpNow(sessionID: "s1", itemID: "q-3")
+        try await viewModel.queueCommands.scheduleMessage(sessionID: "s1", text: "later", delayMs: 300_000)
+        try await viewModel.queueCommands.editScheduledMessage(sessionID: "s1", scheduledID: "d-1", text: "later still")
+        try await viewModel.queueCommands.sendScheduledMessageNow(sessionID: "s1", scheduledID: "d-2")
+        try await viewModel.queueCommands.cancelScheduledMessage(sessionID: "s1", scheduledID: "d-3")
 
         #expect(client.acknowledgementRequirements == Array(repeating: true, count: 7))
         // Attaching a detached runtime and settling the extension's store take seconds.
@@ -97,7 +97,7 @@ struct PickyScheduledMessageCommandTests {
         )
 
         await #expect(throws: PickyCommandRejection.self) {
-            try await viewModel.removeQueuedInput(sessionID: "s1", itemID: "q-1")
+            try await viewModel.queueCommands.removeQueuedInput(sessionID: "s1", itemID: "q-1")
         }
     }
 

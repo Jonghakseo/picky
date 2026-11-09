@@ -1210,7 +1210,7 @@ function checkFileSizeRatchet() {
     ts: 1500,
   };
   const allowlist = new Map([
-    ["Picky/PickySessionViewModel.swift", 2125],
+    ["Picky/PickySessionViewModel.swift", 2040],
     ["Picky/Companion/CompanionManager.swift", 2370],
     ["Picky/Interaction/PickyInteractionReducer.swift", 1370],
     ["Picky/Overlay/BlueCursorView.swift", 1700],
@@ -1253,7 +1253,7 @@ function swiftTypeGroupStem(relativePath) {
 
 const SWIFT_TYPE_GROUP_RATCHET = new Map([
   ["CompanionManager", 3817],
-  ["PickySessionViewModel", 2667],
+  ["PickySessionViewModel", 2610],
   ["PickyHUDOverlayManager", 1634],
   ["PickyHUDDockRailView", 1553],
   // Already under the 1500 group threshold. The pin stays so the group cannot

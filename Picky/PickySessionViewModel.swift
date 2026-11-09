@@ -78,9 +78,7 @@ final class PickySessionListViewModel: ObservableObject {
     var archivedSessionIDsPublisher: AnyPublisher<Set<String>, Never> { $archivedSessions.map { Set($0.map(\.id)) }.removeDuplicates().eraseToAnyPublisher() }
 
     let client: any PickyAgentClient
-    /// Invoked after the composer installs the delayed-action plugin so the app
-    /// can trigger the same daemon reload the plugin manager does.
-    var onScheduledSendPluginInstalled: (() -> Void)?
+    let queueCommands: PickySessionQueueCommands
     /// Session Cron runs the remote overlay sends to the phone. Set before the
     /// remote hub subscribes; nil keeps the overlay without schedules.
     weak var remoteCronScheduleStore: PickyCronSessionScheduleStore?
@@ -193,6 +191,7 @@ final class PickySessionListViewModel: ObservableObject {
         warmHintNow: @escaping () -> Date = Date.init
     ) {
         self.client = client
+        self.queueCommands = PickySessionQueueCommands(client: client)
         self.warmHints = PickySessionWarmHintController(sendCommand: { [client] in try await client.send($0) }, now: warmHintNow)
         self.pickleRuntimeDefaultsStore = pickleRuntimeDefaultsStore
         self.pickleRuntimeDefaultsPersistence = pickleRuntimeDefaultsPersistence ?? .shared(for: pickleRuntimeDefaultsStore)
@@ -1064,85 +1063,6 @@ final class PickySessionListViewModel: ObservableObject {
     func clearQueue(sessionID: String, kind: PickyQueueClearKind) async throws {
         pickySessionLog("clear queue session=\(sessionID) kind=\(kind.rawValue)")
         try await client.send(PickyCommandEnvelope(type: .clearQueue, sessionId: sessionID, kind: PickyCommandKind(kind)))
-    }
-
-    // MARK: - Per-item queue and scheduled-message commands
-
-    /// These wait for the daemon's positive acknowledgement, not just for the
-    /// absence of a rejection: each one edits a message the user can still see,
-    /// so "no answer yet" must not clear the composer or the row as if it had
-    /// landed. The window covers attaching a detached runtime and waiting for the
-    /// delayed-action store to settle, which is seconds rather than milliseconds.
-    private func sendQueueCommand(_ command: PickyCommandEnvelope) async throws {
-        if let rejection = try await client.sendAwaitingError(
-            command,
-            timeout: Self.queueCommandAcknowledgementTimeout,
-            requireAcknowledgement: true
-        ) {
-            throw PickyCommandRejection(event: rejection)
-        }
-    }
-
-    private static let queueCommandAcknowledgementTimeout: TimeInterval = 15
-
-    func removeQueuedInput(sessionID: String, itemID: String) async throws {
-        pickySessionLog("remove queued input session=\(sessionID) item=\(itemID)")
-        try await sendQueueCommand(PickyCommandEnvelope(type: .removeQueuedInput, sessionId: sessionID, itemId: itemID))
-    }
-
-    func editQueuedFollowUp(sessionID: String, itemID: String, text: String) async throws {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { throw PickySessionListViewModelError.emptyFollowUp }
-        pickySessionLog("edit queued follow-up session=\(sessionID) item=\(itemID) textChars=\(trimmed.count)")
-        try await sendQueueCommand(PickyCommandEnvelope(type: .editQueuedFollowUp, sessionId: sessionID, text: trimmed, itemId: itemID))
-    }
-
-    func sendQueuedFollowUpNow(sessionID: String, itemID: String) async throws {
-        pickySessionLog("send queued follow-up now session=\(sessionID) item=\(itemID)")
-        try await sendQueueCommand(PickyCommandEnvelope(type: .sendQueuedFollowUpNow, sessionId: sessionID, itemId: itemID))
-    }
-
-    func scheduleMessage(sessionID: String, text: String, delayMs: Int) async throws {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { throw PickySessionListViewModelError.emptyFollowUp }
-        guard delayMs > 0 else { throw PickySessionListViewModelError.emptyFollowUp }
-        pickySessionLog("schedule message session=\(sessionID) delayMs=\(delayMs) textChars=\(trimmed.count)")
-        try await sendQueueCommand(PickyCommandEnvelope(type: .scheduleMessage, sessionId: sessionID, text: trimmed, delayMs: delayMs))
-    }
-
-    func cancelScheduledMessage(sessionID: String, scheduledID: String) async throws {
-        pickySessionLog("cancel scheduled message session=\(sessionID) scheduled=\(scheduledID)")
-        try await sendQueueCommand(PickyCommandEnvelope(type: .cancelScheduledMessage, sessionId: sessionID, scheduledId: scheduledID))
-    }
-
-    func editScheduledMessage(sessionID: String, scheduledID: String, text: String) async throws {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { throw PickySessionListViewModelError.emptyFollowUp }
-        pickySessionLog("edit scheduled message session=\(sessionID) scheduled=\(scheduledID) textChars=\(trimmed.count)")
-        try await sendQueueCommand(PickyCommandEnvelope(type: .editScheduledMessage, sessionId: sessionID, text: trimmed, scheduledId: scheduledID))
-    }
-
-    func sendScheduledMessageNow(sessionID: String, scheduledID: String) async throws {
-        pickySessionLog("send scheduled message now session=\(sessionID) scheduled=\(scheduledID)")
-        try await sendQueueCommand(PickyCommandEnvelope(type: .sendScheduledMessageNow, sessionId: sessionID, scheduledId: scheduledID))
-    }
-
-    func isScheduledSendPluginInstalled() -> Bool {
-        guard PickyRuntimeEnvironment.allowsUserEnvironmentEffects else { return false }
-        return PickyCuratedPluginInstaller.status(source: PickyCuratedPlugin.delayedAction.source).isInstalled
-    }
-
-    func installScheduledSendPlugin() async throws {
-        let source = PickyCuratedPlugin.delayedAction.source
-        pickySessionLog("install scheduled-send plugin source=\(source)")
-        switch await PickyCuratedPluginInstaller.install(source: source, client: client) {
-        case .success:
-            // Mirrors the Hub/Companion install path so the daemon reloads the
-            // new extension without the user visiting the plugin manager.
-            onScheduledSendPluginInstalled?()
-        case .failure(let error):
-            throw error
-        }
     }
 
     func answerExtensionUi(sessionID: String, requestID: String, value: JSONValue) async throws {

@@ -81,9 +81,9 @@ final class PickyComposerScheduledModel: ObservableObject {
             run(rowID: row.id) {
                 switch row.kind {
                 case .followUp:
-                    try await commands.sendQueuedFollowUpNow(sessionID: sessionID, itemID: row.id)
+                    try await commands.queueCommands.sendQueuedFollowUpNow(sessionID: sessionID, itemID: row.id)
                 case .timed:
-                    try await commands.sendScheduledMessageNow(sessionID: sessionID, scheduledID: row.id)
+                    try await commands.queueCommands.sendScheduledMessageNow(sessionID: sessionID, scheduledID: row.id)
                 case .cron:
                     break
                 }
@@ -102,9 +102,9 @@ final class PickyComposerScheduledModel: ObservableObject {
         run(rowID: row.id) {
             switch row.kind {
             case .followUp:
-                try await commands.removeQueuedInput(sessionID: sessionID, itemID: row.id)
+                try await commands.queueCommands.removeQueuedInput(sessionID: sessionID, itemID: row.id)
             case .timed:
-                try await commands.cancelScheduledMessage(sessionID: sessionID, scheduledID: row.id)
+                try await commands.queueCommands.cancelScheduledMessage(sessionID: sessionID, scheduledID: row.id)
             case .cron:
                 break
             }
@@ -157,9 +157,9 @@ final class PickyComposerScheduledModel: ObservableObject {
             do {
                 switch editing.kind {
                 case .followUp:
-                    try await commands.editQueuedFollowUp(sessionID: sessionID, itemID: editing.id, text: trimmed)
+                    try await commands.queueCommands.editQueuedFollowUp(sessionID: sessionID, itemID: editing.id, text: trimmed)
                 case .timed:
-                    try await commands.editScheduledMessage(sessionID: sessionID, scheduledID: editing.id, text: trimmed)
+                    try await commands.queueCommands.editScheduledMessage(sessionID: sessionID, scheduledID: editing.id, text: trimmed)
                 case .cron:
                     break
                 }
@@ -238,7 +238,7 @@ final class PickyComposerScheduledModel: ObservableObject {
         Task { [weak self] in
             defer { self?.isInstallingPlugin = false }
             do {
-                try await commands.installScheduledSendPlugin()
+                try await commands.queueCommands.installScheduledSendPlugin()
                 self?.sendTimingMenu = self?.makeMenu(
                     canSendAfterCurrentReply: canSendAfterCurrentReply,
                     carriesScreenContext: carriesScreenContext,
@@ -255,7 +255,7 @@ final class PickyComposerScheduledModel: ObservableObject {
         carriesScreenContext: Bool,
         commands: any PickySessionCommands
     ) -> SendTimingMenu {
-        let isPluginInstalled = commands.isScheduledSendPluginInstalled()
+        let isPluginInstalled = commands.queueCommands.isScheduledSendPluginInstalled()
         return SendTimingMenu(
             options: PickySendTimingPolicy.options(
                 canSendAfterCurrentReply: canSendAfterCurrentReply,

@@ -99,7 +99,7 @@ struct PickyGithubPullRequestProtocolContractTests {
 
     @Test func everyPullRequestEventFixtureDecodes() throws {
         let events = try pullRequestFixtures().events
-        #expect(events.count == 6)
+        #expect(events.count == 7)
         for name in events {
             switch try decode(name) {
             case .githubPullRequestsUpdated, .githubPullRequestDetail, .githubActionResult: break
@@ -150,6 +150,13 @@ struct PickyGithubPullRequestProtocolContractTests {
         // A pull request the account cannot see keeps its last values and says so; the Host sends the flag only when it is true.
         let hidden = try #require(update.sessions[2].pullRequests.first)
         #expect(hidden.isUnreadable && hidden.activity == nil && hidden.repo == "other-org/billing")
+    }
+
+    @Test func anApprovalAndAFullCIPassComeWithWhoApproved() throws {
+        let update = try decodeUpdate("github-pull-requests-updated-approval.event.json")
+        let activity = try #require(update.sessions.first?.pullRequests.first?.activity)
+        #expect(activity.kind == .approval && activity.actor == "reviewer-two" && activity.approvers == ["reviewer-two"])
+        #expect(activity.counts == .init(reviews: 0, comments: 0, ciFailures: 0, approvals: 1, ciPasses: 1))
     }
 
     @Test func theTwoBuiltInStylesKeepTheirAskingAndActingMarks() throws {

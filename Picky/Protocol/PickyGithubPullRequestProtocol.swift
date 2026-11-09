@@ -96,7 +96,7 @@ nonisolated struct PickyGithubReviewer: Decodable, Equatable, Sendable {
 
 nonisolated struct PickyGithubActivity: Decodable, Equatable, Sendable {
     enum Kind: String, PickyGithubLossyEnum, Equatable, Sendable {
-        case review, comment, ci
+        case review, comment, ci, approval, ciPassed
         static var fallback: Self { .comment }
     }
 
@@ -111,13 +111,38 @@ nonisolated struct PickyGithubActivity: Decodable, Equatable, Sendable {
         let reviews: Int
         let comments: Int
         let ciFailures: Int
+        /// Human approvals and full CI passes come only while auto-management runs.
+        var approvals: Int = 0
+        var ciPasses: Int = 0
+
+        private enum CodingKeys: String, CodingKey { case reviews, comments, ciFailures, approvals, ciPasses }
+
+        init(reviews: Int, comments: Int, ciFailures: Int, approvals: Int = 0, ciPasses: Int = 0) {
+            self.reviews = reviews
+            self.comments = comments
+            self.ciFailures = ciFailures
+            self.approvals = approvals
+            self.ciPasses = ciPasses
+        }
+
+        /// A Host from before approvals and passes were counted sends neither.
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            reviews = try container.decode(Int.self, forKey: .reviews)
+            comments = try container.decode(Int.self, forKey: .comments)
+            ciFailures = try container.decode(Int.self, forKey: .ciFailures)
+            approvals = try container.decodeIfPresent(Int.self, forKey: .approvals) ?? 0
+            ciPasses = try container.decodeIfPresent(Int.self, forKey: .ciPasses) ?? 0
+        }
     }
 
-    /// The most important thing that came: a review, then a CI failure, then a comment.
+    /// The most important thing that came: a review, then a CI failure, then a comment, then an approval, then a full CI pass.
     let kind: Kind
-    /// Who wrote the latest human review or comment.
+    /// Who wrote the latest human review or comment, or, for `approval`, who approved last.
     let actor: String?
     let counts: Counts
+    /// Who approved, oldest first. Sent only when someone did.
+    var approvers: [String]? = nil
     let failingJob: String?
     /// Set when the same CI job failed on more than one head in a row; 5 or more means the Host stopped handing it to the Pickle.
     let ciAttempts: Int?

@@ -619,13 +619,16 @@ describe("auto-management", () => {
     pr.jobs = [{ name: "build", status: "COMPLETED", conclusion: "SUCCESS" }];
     await h.after(6 * MIN);
     await h.after(3 * MIN);
-    // The failure that was held back is over: nothing about it goes out late.
-    expect(h.handOffs).toHaveLength(4);
+    // The failure that was held back is over: nothing about it goes out late. The full pass itself is news.
+    expect(h.handOffs).toHaveLength(5);
+    expect(h.handOffs[4]!.text).toContain("every CI check passed");
+    expect(h.handOffs[4]!.text).not.toContain("CI failed");
+    await h.after(6 * MIN);
     expect(h.summary("s1")?.activity).toBeNull();
 
     await fail("g");
-    expect(h.handOffs).toHaveLength(5);
-    expect(h.handOffs[4]!.text).toContain('CI failed (job "lint")');
+    expect(h.handOffs).toHaveLength(6);
+    expect(h.handOffs[5]!.text).toContain('CI failed (job "lint")');
     expect(h.summary("s1")?.activity).toMatchObject({ kind: "ci", handling: "acting" });
     expect(h.summary("s1")?.activity?.ciAttempts).toBeUndefined();
   });
@@ -642,6 +645,62 @@ describe("auto-management", () => {
     await h.after(6 * MIN);
     await h.after(3 * MIN);
     expect(h.handOffs).toHaveLength(1);
+  });
+
+  it("hands over who approved and a full CI pass, once per head, only while auto-management runs", async () => {
+    const pr = await h.linked();
+    // Without auto-management an approval and a pass are only shown in the chip, as before.
+    pr.reviews.push({ id: 1, state: "APPROVED", author: "carol", atMs: h.nowMs + 1_000 });
+    pr.headSha = "b".repeat(40);
+    await h.after(6 * MIN);
+    await h.after(6 * MIN);
+    expect(h.summary("s1")?.activity).toBeNull();
+
+    // Turning it on does not make the pass of head b, or carol's approval, news.
+    h.service.setAutoManage("s1", REF, true, { styleId: "act" });
+    await h.after(6 * MIN);
+    await h.after(3 * MIN);
+    expect(h.handOffs).toEqual([]);
+
+    // The user's own approval and a bot's are never news; another person's is, with the name.
+    pr.reviews.push({ id: 2, state: "APPROVED", author: "me", atMs: h.nowMs + 1_000 });
+    pr.reviews.push({ id: 3, state: "APPROVED", author: "review-bot", bot: true, atMs: h.nowMs + 1_000 });
+    pr.reviews.push({ id: 4, state: "APPROVED", author: "dave", atMs: h.nowMs + 2_000 });
+    pr.headSha = "c".repeat(40);
+    pr.jobs = [{ name: "build", status: "COMPLETED", conclusion: "SUCCESS" }, { name: "tests", status: "IN_PROGRESS" }];
+    await h.after(6 * MIN);
+    expect(h.handOffs).toHaveLength(1);
+    expect(h.summary("s1")?.activity).toMatchObject({ kind: "approval", actor: "dave", approvers: ["dave"], counts: { approvals: 1, ciPasses: 0 }, handling: "acting" });
+    expect(h.handOffs[0]!.text).toContain("Came in: approved by @dave.");
+    expect(h.handOffs[0]!.reference).toMatchObject({ trigger: "autoManage", approvedBy: ["dave"] });
+    expect(h.handOffs[0]!.reference.reviews).toBeUndefined();
+
+    // A head with a job still running has not passed yet; once every job passed, the pass goes on its own.
+    pr.jobs = [{ name: "build", status: "COMPLETED", conclusion: "SUCCESS" }, { name: "tests", status: "COMPLETED", conclusion: "SUCCESS" }];
+    await h.after(6 * MIN);
+    await h.after(3 * MIN);
+    expect(h.handOffs).toHaveLength(2);
+    expect(h.handOffs[1]!.text).toContain("Came in: every CI check passed.");
+    expect(h.handOffs[1]!.reference).toMatchObject({ ciPassed: true });
+    expect(h.handOffs[1]!.reference.approvedBy).toBeUndefined();
+
+    // The same head read again is not a second pass.
+    await h.after(6 * MIN);
+    await h.after(6 * MIN);
+    expect(h.handOffs).toHaveLength(2);
+  });
+
+  it("sends the built-in act-and-merge style's text, which says when the Pickle may merge and keeps the other boundaries", async () => {
+    const pr = await h.linked();
+    h.service.setAutoManage("s1", REF, true, { styleId: "actAndMerge" });
+    pr.reviews.push({ id: 1, state: "APPROVED", author: "dave", atMs: h.nowMs + 1_000 });
+    await h.after(6 * MIN);
+    const text = h.handOffs[0]!.text;
+    expect(text).toContain("approved by @dave");
+    expect(text).toContain("Merge the pull request with the repository's default merge method only when it has an approval, every CI check passed");
+    expect(text).toContain("Never close the pull request, force-push, or change its base branch.");
+    expect(text).not.toContain("Never merge");
+    expect(h.summary("s1")?.activity?.handling).toBe("acting");
   });
 
   it("pauses itself after 30 hand-offs in a day, until the user turns it on again", async () => {
@@ -697,14 +756,14 @@ describe("response styles", () => {
     return { client: { sendPullRequests: () => {}, sendResponseStyles: (event) => void events.push(event) }, events };
   };
 
-  it("lists the two built-ins first, the default marked, in the language the app last told the Host", () => {
+  it("lists the three built-ins first, the default marked, in the language the app last told the Host", () => {
     const { client, events } = asker();
     h.service.listStyles(client, "c1");
     expect(events[0]).toMatchObject({ commandId: "c1", language: "en", defaultStyleId: "ask" });
-    expect(events[0]!.styles.map((style) => [style.id, style.name, style.isDefault, style.builtIn])).toEqual([["ask", "Ask first", true, "ask"], ["act", "Act on its own", false, "act"]]);
+    expect(events[0]!.styles.map((style) => [style.id, style.name, style.isDefault, style.builtIn])).toEqual([["ask", "Ask first", true, "ask"], ["act", "Act on its own", false, "act"], ["actAndMerge", "Act and merge", false, "actAndMerge"]]);
     h.service.trackSessions(h.client, [], "ko");
     h.service.listStyles(client, "c2");
-    expect(events.at(-1)!.styles.map((style) => style.name)).toEqual(["물어보고 대응", "알아서 대응"]);
+    expect(events.at(-1)!.styles.map((style) => style.name)).toEqual(["물어보고 대응", "알아서 대응", "알아서 대응하고 병합"]);
     expect(events.at(-1)!.styles[0]!.instruction).toBe(BUILT_IN_DEFAULTS.ask.ko.instruction);
     // The same language again changes nothing for anyone else.
     const before = h.styleEvents.length;
@@ -734,7 +793,7 @@ describe("response styles", () => {
     expect(() => h.service.saveStyle(client, "c5", { styleId: "style-missing", name: "ok", instruction: "x" })).toThrow(expect.objectContaining({ code: "githubStyleNotFound" }));
 
     h.service.deleteStyle(client, "c6", created.styleId!);
-    expect(events.at(-1)!.styles.map((style) => style.id)).toEqual(["ask", "act"]);
+    expect(events.at(-1)!.styles.map((style) => style.id)).toEqual(["ask", "act", "actAndMerge"]);
     expect(() => h.service.deleteStyle(client, "c7", "ask")).toThrow(expect.objectContaining({ code: "githubInvalid" }));
   });
 

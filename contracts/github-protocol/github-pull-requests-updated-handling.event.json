@@ -72,7 +72,9 @@
             "counts": {
               "reviews": 2,
               "comments": 5,
-              "ciFailures": 1
+              "ciFailures": 1,
+              "approvals": 0,
+              "ciPasses": 0
             },
             "failingJob": "lint",
             "at": "2026-11-03T05:18:30.000Z",
@@ -148,7 +150,9 @@
             "counts": {
               "reviews": 2,
               "comments": 5,
-              "ciFailures": 1
+              "ciFailures": 1,
+              "approvals": 0,
+              "ciPasses": 0
             },
             "failingJob": "lint",
             "at": "2026-11-03T05:18:30.000Z",

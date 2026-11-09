@@ -1,4 +1,4 @@
-import type { ActivityCounts, FollowedPrRecord, HandlingState, StoredActivity } from "./follow-store.js";
+import { ACTIVITY_COUNT_KEYS, type ActivityCounts, type FollowedPrRecord, type HandlingState, type StoredActivity } from "./follow-store.js";
 import type { PullRequestStatus, RecentEvent } from "./pr-types.js";
 
 /**
@@ -15,7 +15,7 @@ const DAY_MS = 24 * 3_600_000;
 /** After a merge or a close, human comments are still taken for this long. */
 export const CLOSED_FOLLOW_MS = 14 * DAY_MS;
 
-export const NO_COUNTS: ActivityCounts = { reviews: 0, comments: 0, ciFailures: 0 };
+export const NO_COUNTS: ActivityCounts = { reviews: 0, comments: 0, ciFailures: 0, approvals: 0, ciPasses: 0 };
 
 /** What the clients are told a Pickle's run looks like; `lastTurnEndedAtMs` is the end of its latest turn, when known. */
 export interface PickleRunInfo {
@@ -35,16 +35,30 @@ export interface ActivityContext {
 
 /**
  * Whether an event is something another person wrote that a Pickle should hear about. What the watching account or the PR's author
- * wrote is never news, at any time: Pickles write as one of them, and the user's own words need no hand-off.
+ * wrote is never news, at any time: Pickles write as one of them, and the user's own words need no hand-off. An approval is not
+ * among them: it is news only while auto-management runs (`isHumanApproval`).
  */
 export function isHumanActivity(event: RecentEvent, context: ActivityContext): boolean {
-  if (event.author.isBot) return false;
-  // An approval is shown in the chip and the popover, and never handed over.
   if (event.verdict === "approved" || event.verdict === "dismissed") return false;
+  return isFromAnotherPerson(event, context);
+}
+
+/** An approval another person gave. Without auto-management it is only shown in the chip and the popover. */
+export function isHumanApproval(event: RecentEvent, context: ActivityContext): boolean {
+  return event.kind === "review" && event.verdict === "approved" && isFromAnotherPerson(event, context);
+}
+
+function isFromAnotherPerson(event: RecentEvent, context: ActivityContext): boolean {
+  if (event.author.isBot) return false;
   const login = event.author.login.toLowerCase();
   if (context.watchLogin !== undefined && login === context.watchLogin.toLowerCase()) return false;
   if (context.prAuthorLogin !== undefined && login === context.prAuthorLogin.toLowerCase()) return false;
   return true;
+}
+
+/** Auto-management runs on this PR: approvals and full CI passes are news only then (docs/github-connector-plan.md 5.3). */
+function autoManaging(record: FollowedPrRecord, context: ActivityContext): boolean {
+  return context.watching && record.autoManage && !record.autoManagePaused && record.state === "open";
 }
 
 export interface Observation {
@@ -55,7 +69,8 @@ export interface Observation {
 
 /**
  * Folds a fresh read of the PR into its record: the state (a merge ends auto-management and starts the 14 days), new human
- * reviews and comments after the cursor, a CI failure of a head not raised yet, and the loop guards' counters.
+ * reviews and comments after the cursor, a CI failure of a head not raised yet, and the loop guards' counters. While
+ * auto-management runs, human approvals and a full CI pass of a head not raised yet are news too.
  */
 export function observe(record: FollowedPrRecord, status: PullRequestStatus, context: ActivityContext): Observation {
   let next: FollowedPrRecord = { ...record };
@@ -80,6 +95,11 @@ export function observe(record: FollowedPrRecord, status: PullRequestStatus, con
       next = addHumanEvents(next, human);
       changed = true;
     }
+    const approvals = autoManaging(next, context) ? fresh.filter((event) => isHumanApproval(event, context)) : [];
+    if (approvals.length > 0) {
+      next = addApprovals(next, approvals);
+      changed = true;
+    }
   }
   if (context.watching) {
     if (status.state === "open") {
@@ -95,6 +115,11 @@ export function observe(record: FollowedPrRecord, status: PullRequestStatus, con
     const restarted = restartCiCount(next);
     if (restarted !== next) {
       next = restarted;
+      changed = true;
+    }
+    const passed = raiseCiPass(next, status, context);
+    if (passed !== next) {
+      next = passed;
       changed = true;
     }
   }
@@ -117,7 +142,7 @@ function restartCiCount(record: FollowedPrRecord): FollowedPrRecord {
     activity.counts = { ...activity.counts, ciFailures: activity.sent.ciFailures };
     delete activity.failingJob;
   }
-  if (activity.handling === "none" && totalOf(unsentOf(activity)) === 0) delete next.activity;
+  if (activity.handling === "none" && totalOf(differenceOf(activity.counts, activity.sent)) === 0) delete next.activity;
   else next.activity = activity;
   return next;
 }
@@ -135,6 +160,30 @@ function addHumanEvents(record: FollowedPrRecord, events: readonly RecentEvent[]
   // A burst that follows a hand-off starts a new window of its own.
   const firstAtMs = isFullySent(activity) ? Math.min(...events.map((event) => event.atMs)) : activity.firstAtMs;
   return { ...record, activity: { ...activity, counts, actors, atMs, firstAtMs } };
+}
+
+function addApprovals(record: FollowedPrRecord, events: readonly RecentEvent[]): FollowedPrRecord {
+  const activity = record.activity ?? emptyActivity(Math.min(...events.map((event) => event.atMs)));
+  // After a hand-off the names start over, so the next message names only who approved since.
+  const approvers = isFullySent(activity) ? [] : [...(activity.approvers ?? [])];
+  for (const event of events) if (!approvers.includes(event.author.login)) approvers.push(event.author.login);
+  const counts = { ...activity.counts, approvals: activity.counts.approvals + events.length };
+  const atMs = Math.max(activity.atMs, ...events.map((event) => event.atMs));
+  const firstAtMs = isFullySent(activity) ? Math.min(...events.map((event) => event.atMs)) : activity.firstAtMs;
+  return { ...record, activity: { ...activity, counts, approvers, atMs, firstAtMs } };
+}
+
+/**
+ * Every CI job of the head finished and passed. The head is remembered whatever the switch says, so a pass that came before
+ * auto-management was turned on is not news when it is; it is raised only while auto-management runs, once per head.
+ */
+function raiseCiPass(record: FollowedPrRecord, status: PullRequestStatus, context: ActivityContext): FollowedPrRecord {
+  if (status.ci.running > 0 || status.ci.total === 0 || record.passedCiHead === status.headSha) return record;
+  if (!autoManaging(record, context)) return { ...record, passedCiHead: status.headSha };
+  const activity = record.activity ?? emptyActivity(context.nowMs);
+  const counts = { ...activity.counts, ciPasses: activity.counts.ciPasses + 1 };
+  const firstAtMs = isFullySent(activity) ? context.nowMs : activity.firstAtMs;
+  return { ...record, passedCiHead: status.headSha, activity: { ...activity, counts, firstAtMs, atMs: Math.max(activity.atMs, context.nowMs) } };
 }
 
 /** CI failed on a head that was not raised yet, and every job has finished: one activity per head commit. */
@@ -161,7 +210,19 @@ function emptyActivity(atMs: number): StoredActivity {
 }
 
 function isFullySent(activity: StoredActivity): boolean {
-  return activity.counts.reviews === activity.sent.reviews && activity.counts.comments === activity.sent.comments && activity.counts.ciFailures === activity.sent.ciFailures;
+  return ACTIVITY_COUNT_KEYS.every((key) => activity.counts[key] === activity.sent[key]);
+}
+
+function differenceOf(counts: ActivityCounts, sent: ActivityCounts): ActivityCounts {
+  const next = { ...NO_COUNTS };
+  for (const key of ACTIVITY_COUNT_KEYS) next[key] = counts[key] - sent[key];
+  return next;
+}
+
+function sumOf(a: ActivityCounts, b: ActivityCounts): ActivityCounts {
+  const next = { ...NO_COUNTS };
+  for (const key of ACTIVITY_COUNT_KEYS) next[key] = a[key] + b[key];
+  return next;
 }
 
 /** What has come since the last hand-off; CI failures of a job that failed too many times are left out, they are the user's to look at. */
@@ -169,19 +230,12 @@ export function unsentCounts(record: FollowedPrRecord): ActivityCounts {
   const activity = record.activity;
   if (!activity) return { ...NO_COUNTS };
   const stuck = (activity.ciAttempts ?? 0) >= SAME_JOB_FAILURE_LIMIT;
-  return {
-    reviews: activity.counts.reviews - activity.sent.reviews,
-    comments: activity.counts.comments - activity.sent.comments,
-    ciFailures: stuck ? 0 : activity.counts.ciFailures - activity.sent.ciFailures,
-  };
-}
-
-function unsentOf(activity: StoredActivity): ActivityCounts {
-  return { reviews: activity.counts.reviews - activity.sent.reviews, comments: activity.counts.comments - activity.sent.comments, ciFailures: activity.counts.ciFailures - activity.sent.ciFailures };
+  const unsent = differenceOf(activity.counts, activity.sent);
+  return stuck ? { ...unsent, ciFailures: 0 } : unsent;
 }
 
 export function totalOf(counts: ActivityCounts): number {
-  return counts.reviews + counts.comments + counts.ciFailures;
+  return ACTIVITY_COUNT_KEYS.reduce((total, key) => total + counts[key], 0);
 }
 
 export type AutoHandOffDecision =
@@ -224,7 +278,7 @@ export function afterAutoHandOff(record: FollowedPrRecord, nowMs: number, handed
     handoffTimesMs: [...record.handoffTimesMs.filter((at) => at > nowMs - DAY_MS), nowMs],
     activity: {
       ...activity,
-      sent: { reviews: activity.sent.reviews + counts.reviews, comments: activity.sent.comments + counts.comments, ciFailures: activity.sent.ciFailures + counts.ciFailures },
+      sent: sumOf(activity.sent, counts),
       handling: handed.handling,
       handedAtMs: nowMs,
       ...(handed.handling === "handed" ? { handedStyleName: handed.styleName } : {}),
@@ -263,13 +317,14 @@ export function afterPickleSettled(record: FollowedPrRecord, nowMs: number, sett
   const activity = record.activity;
   if (!activity || activity.handling === "none" || activity.handedAtMs === undefined || nowMs - activity.handedAtMs < settledForMs) return record;
   // What is left is everything that came after the hand-off, including a CI failure that is held back for the user to see.
-  const remaining = { reviews: activity.counts.reviews - activity.sent.reviews, comments: activity.counts.comments - activity.sent.comments, ciFailures: activity.counts.ciFailures - activity.sent.ciFailures };
+  const remaining = differenceOf(activity.counts, activity.sent);
   const next: FollowedPrRecord = { ...record, lastSeenAtMs: nowMs };
   if (totalOf(remaining) === 0) {
     delete next.activity;
     return next;
   }
   next.activity = { ...activity, counts: remaining, sent: { ...NO_COUNTS }, handling: "none" };
+  if (remaining.approvals === 0) delete next.activity.approvers;
   delete next.activity.handedAtMs;
   delete next.activity.handedStyleName;
   return next;

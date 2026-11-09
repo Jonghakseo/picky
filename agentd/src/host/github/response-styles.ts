@@ -3,15 +3,15 @@
  * receives after Picky's own header when a pull request's activity is handed to it. Pure: the stored rows and the language go in,
  * the styles the clients draw come out. The Host's follow store keeps the rows; the follow service sequences the commands.
  *
- * Two built-in styles always exist ("ask" and "act"). Their name and instruction are editable; while a field is unedited it is the
+ * Three built-in styles always exist ("ask", "act", and "actAndMerge"). Their name and instruction are editable; while a field is unedited it is the
  * default text of the language the app last told the Host (English when it never did). Custom styles are created, edited, and
  * deleted by the user. Boundaries ("never merge") are not code: they live in the instruction text, and the user owns it.
  */
 
-export type BuiltInStyleId = "ask" | "act";
+export type BuiltInStyleId = "ask" | "act" | "actAndMerge";
 export type StyleLanguage = "ko" | "en";
 
-export const BUILT_IN_STYLE_IDS: readonly BuiltInStyleId[] = ["ask", "act"];
+export const BUILT_IN_STYLE_IDS: readonly BuiltInStyleId[] = ["ask", "act", "actAndMerge"];
 export const DEFAULT_STYLE_ID: BuiltInStyleId = "ask";
 export const STYLE_NAME_MAX = 40;
 export const STYLE_INSTRUCTION_MAX = 2000;
@@ -41,6 +41,17 @@ export interface ResponseStyle {
   edited?: true;
 }
 
+/** The boundary of the style that may merge: everything in `BOUNDARY` but the merge. */
+const BOUNDARY_BUT_MERGE: Record<StyleLanguage, string> = {
+  ko: "PR을 닫거나 force push나 기준 브랜치 변경을 하지 마세요. 리뷰 대화를 해결 처리하지 마세요. 설계 결정이 필요하거나 이 PR 밖의 작업을 요구하면 코드를 바꾸지 말고 사용자에게 물어보세요.",
+  en: "Never close the pull request, force-push, or change its base branch. Do not resolve review threads. If a review needs a design decision or asks for work outside this pull request, ask the user instead of changing code.",
+};
+
+const MERGE_RULE: Record<StyleLanguage, string> = {
+  ko: "승인이 있고, CI가 모두 통과했고, 변경을 요청한 리뷰가 남아 있지 않고, gh로 확인한 병합 상태(mergeStateStatus)가 CLEAN일 때만 저장소의 기본 병합 방식으로 PR을 병합하세요. 그 밖에는 병합하지 마세요.",
+  en: "Merge the pull request with the repository's default merge method only when it has an approval, every CI check passed, no review still requests changes, and gh reports its merge state (mergeStateStatus) as CLEAN. Otherwise do not merge.",
+};
+
 const BOUNDARY: Record<StyleLanguage, string> = {
   ko: "PR을 병합하거나 닫지 말고, force push나 기준 브랜치 변경도 하지 마세요. 리뷰 대화를 해결 처리하지 마세요. 설계 결정이 필요하거나 이 PR 밖의 작업을 요구하면 코드를 바꾸지 말고 사용자에게 물어보세요.",
   en: "Never merge the pull request, close it, force-push, or change its base branch. Do not resolve review threads. If a review needs a design decision or asks for work outside this pull request, ask the user instead of changing code.",
@@ -68,10 +79,20 @@ export const BUILT_IN_DEFAULTS: Record<BuiltInStyleId, Record<StyleLanguage, { n
       instruction: `Handle it inside this pull request's review and CI scope: fix what is asked, commit, push, reply on the threads you fixed, and re-request review. ${BOUNDARY.en}`,
     },
   },
+  actAndMerge: {
+    ko: {
+      name: "알아서 대응하고 병합",
+      instruction: `이 PR의 리뷰와 CI 범위 안에서 처리하세요. 요청받은 내용을 고치고, 커밋하고, push하고, 고친 대화에는 답글을 남기고, 리뷰를 다시 요청하세요. ${MERGE_RULE.ko} ${BOUNDARY_BUT_MERGE.ko}`,
+    },
+    en: {
+      name: "Act and merge",
+      instruction: `Handle it inside this pull request's review and CI scope: fix what is asked, commit, push, reply on the threads you fixed, and re-request review. ${MERGE_RULE.en} ${BOUNDARY_BUT_MERGE.en}`,
+    },
+  },
 };
 
 export function isBuiltInStyleId(id: string): id is BuiltInStyleId {
-  return id === "ask" || id === "act";
+  return (BUILT_IN_STYLE_IDS as readonly string[]).includes(id);
 }
 
 /** The styles in the order the clients list them: the two built-ins, then the custom ones in the order they were made. */

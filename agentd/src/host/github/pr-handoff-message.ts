@@ -25,6 +25,8 @@ export interface HandOffInput {
   counts: ActivityCounts;
   /** Reviewers and commenters, in the order they appeared. */
   actors: readonly string[];
+  /** Who approved, in the order they did. */
+  approvers?: readonly string[];
   failingJob: string | undefined;
   unresolvedThreads: number | undefined;
   trigger: HandOffTrigger;
@@ -79,6 +81,8 @@ export function buildHandOffReference(input: HandOffInput): PickyGithubActivityR
     ...(counts.reviews > 0 ? { reviews: counts.reviews } : {}),
     ...(counts.comments > 0 ? { comments: counts.comments } : {}),
     ...(counts.ciFailures > 0 ? { ciFailed: input.failingJob ? { job: singleLine(input.failingJob) } : {} } : {}),
+    ...(counts.approvals > 0 && (input.approvers?.length ?? 0) > 0 ? { approvedBy: (input.approvers ?? []).slice(0, 20).map(singleLine) } : {}),
+    ...(counts.ciPasses > 0 ? { ciPassed: true as const } : {}),
   };
 }
 
@@ -88,27 +92,51 @@ export function handOffFollowUp(sessionId: string, text: string, reference: Pick
 }
 
 function describeCounts(input: HandOffInput, language: StyleLanguage): string {
+  const facts = language === "ko" ? koreanFacts(input) : englishFacts(input);
+  if (language === "ko") return facts.join(", ") || "새로운 활동";
+  return facts.join(", and ") || "something new";
+}
+
+interface CountWords {
+  people: string;
+  job: string | undefined;
+  approvers: string;
+}
+
+function countWords(input: HandOffInput, language: StyleLanguage): CountWords {
+  return {
+    people: namedActors(input.actors, language),
+    job: input.failingJob ? singleLine(input.failingJob) : undefined,
+    approvers: namedActors(input.approvers ?? [], language),
+  };
+}
+
+function koreanFacts(input: HandOffInput): string[] {
   const { counts } = input;
-  const ko = language === "ko";
-  const people = namedActors(input.actors, language);
-  const job = input.failingJob ? singleLine(input.failingJob) : undefined;
-  if (ko) {
-    const parts: string[] = [];
-    if (counts.reviews > 0) parts.push(`새 리뷰 ${counts.reviews}개`);
-    if (counts.comments > 0) parts.push(`새 코멘트 ${counts.comments}개`);
-    const sentences: string[] = [];
-    if (parts.length > 0) sentences.push(people === "" ? parts.join(", ") : `${parts.join(", ")} (작성: ${people})`);
-    if (counts.ciFailures > 0) sentences.push(job ? `CI 실패 (job "${job}")` : "CI 실패");
-    return sentences.join(", ") || "새로운 활동";
-  }
-  const parts: string[] = [];
-  if (counts.reviews > 0) parts.push(plural(counts.reviews, "review"));
-  if (counts.comments > 0) parts.push(plural(counts.comments, "comment"));
-  const human = parts.join(" and ");
-  const sentences: string[] = [];
-  if (human !== "") sentences.push(people === "" ? human : `${human} from ${people}`);
-  if (counts.ciFailures > 0) sentences.push(job ? `CI failed (job "${job}")` : "CI failed");
-  return sentences.join(", and ") || "something new";
+  const { people, job, approvers } = countWords(input, "ko");
+  const human: string[] = [];
+  if (counts.reviews > 0) human.push(`새 리뷰 ${counts.reviews}개`);
+  if (counts.comments > 0) human.push(`새 코멘트 ${counts.comments}개`);
+  const facts: string[] = [];
+  if (human.length > 0) facts.push(people === "" ? human.join(", ") : `${human.join(", ")} (작성: ${people})`);
+  if (counts.ciFailures > 0) facts.push(job ? `CI 실패 (job "${job}")` : "CI 실패");
+  if (counts.approvals > 0) facts.push(approvers === "" ? "승인" : `승인 (${approvers})`);
+  if (counts.ciPasses > 0) facts.push("CI 전부 통과");
+  return facts;
+}
+
+function englishFacts(input: HandOffInput): string[] {
+  const { counts } = input;
+  const { people, job, approvers } = countWords(input, "en");
+  const human: string[] = [];
+  if (counts.reviews > 0) human.push(plural(counts.reviews, "review"));
+  if (counts.comments > 0) human.push(plural(counts.comments, "comment"));
+  const facts: string[] = [];
+  if (human.length > 0) facts.push(people === "" ? human.join(" and ") : `${human.join(" and ")} from ${people}`);
+  if (counts.ciFailures > 0) facts.push(job ? `CI failed (job "${job}")` : "CI failed");
+  if (counts.approvals > 0) facts.push(approvers === "" ? "approved" : `approved by ${approvers}`);
+  if (counts.ciPasses > 0) facts.push("every CI check passed");
+  return facts;
 }
 
 function namedActors(actors: readonly string[], language: StyleLanguage): string {

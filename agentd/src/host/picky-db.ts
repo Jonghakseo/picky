@@ -446,6 +446,13 @@ const MIGRATIONS: readonly Migration[] = [
     `,
     then: handMadeEventsToAttendees,
   },
+  {
+    // The head commit whose CI was last seen passing in full (2026-11): auto-management hands a full pass over once per head.
+    version: 19,
+    sql: `
+      ALTER TABLE github_followed_pr ADD COLUMN passed_ci_head TEXT;
+    `,
+  },
 ];
 
 export class PickyDatabase {

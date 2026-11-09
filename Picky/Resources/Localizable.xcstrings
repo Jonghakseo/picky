@@ -60244,6 +60244,38 @@
         }
       }
     },
+    "hud.github.pr.event.title.approval": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "@%@ approved"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "@%@ 님이 승인했어요"
+          }
+        }
+      }
+    },
+    "hud.github.pr.event.title.approval.anonymous": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approved"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "승인을 받았어요"
+          }
+        }
+      }
+    },
     "hud.github.pr.event.title.changesRequested": {
       "localizations": {
         "en": {
@@ -60340,6 +60372,22 @@
         }
       }
     },
+    "hud.github.pr.event.title.ciPassed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every CI check passed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CI가 모두 통과했어요"
+          }
+        }
+      }
+    },
     "hud.github.pr.event.title.ciStopped": {
       "localizations": {
         "en": {
@@ -60408,6 +60456,34 @@
           "stringUnit": {
             "state": "translated",
             "value": "코멘트 %lld개"
+          }
+        }
+      }
+    },
+    "hud.github.pr.event.count.approvals": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld approval"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld approvals"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "승인 %lld개"
           }
         }
       }
@@ -61829,6 +61905,23 @@
         }
       }
     },
+    "hud.githubActivity.ciPassed": {
+      "comment": "Part of the pull request activity line: every CI check of the latest commit passed.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CI passed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CI 통과"
+          }
+        }
+      }
+    },
     "hud.githubActivity.handedByAutoManage": {
       "comment": "Line that replaces the instruction text of a pull request hand-off in the conversation, when auto-management handed it over. %1$lld is the pull request number. The review, comment, and CI counts follow after a middle dot.",
       "localizations": {
@@ -61842,6 +61935,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "자동관리로 PR #%1$@ 새 활동을 맡겼어요"
+          }
+        }
+      }
+    },
+    "hud.githubActivity.approvedBy": {
+      "comment": "Part of the pull request activity line: who approved it, as @login names joined by commas.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approved by %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "승인 %@"
           }
         }
       }

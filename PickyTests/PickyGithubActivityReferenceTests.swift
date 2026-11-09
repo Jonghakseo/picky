@@ -34,7 +34,7 @@ struct PickyGithubActivityReferenceTests {
         }
         #expect(message.githubActivity == PickyGithubActivityReference(
             repo: "creatrip/picky", number: 6296, url: "https://github.com/creatrip/picky/pull/6296",
-            trigger: .autoManage, reviews: 2, ciFailed: .init(job: "lint")
+            trigger: .autoManage, reviews: 2, ciFailed: .init(job: "lint"), approvedBy: ["reviewer-two"], ciPassed: true
         ))
         #expect(message.text?.hasPrefix("There is new activity on pull request") == true)
     }
@@ -66,6 +66,19 @@ struct PickyGithubActivityReferenceTests {
         LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
             #expect(PickyGithubActivityReferencePresentation.sentence(for: byUser) == "Handed new activity on PR #6296 to the Pickle · 2 reviews · CI failed")
             #expect(PickyGithubActivityReferencePresentation.sentence(for: byAutoManage) == "Auto-manage handed new activity on PR #6296 to the Pickle · 1 review · 3 comments")
+        }
+    }
+
+    @Test func theLineNamesWhoApprovedAndAFullCIPass() {
+        let reference = PickyGithubActivityReference(
+            repo: "creatrip/picky", number: 6296, url: "https://github.com/creatrip/picky/pull/6296",
+            trigger: .autoManage, approvedBy: ["dave", "erin"], ciPassed: true
+        )
+        LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+            #expect(PickyGithubActivityReferencePresentation.sentence(for: reference) == "자동관리로 PR #6296 새 활동을 맡겼어요 · 승인 @dave, @erin · CI 통과")
+        }
+        LocaleManager.shared.withTemporaryChoiceForTesting(.english) {
+            #expect(PickyGithubActivityReferencePresentation.sentence(for: reference) == "Auto-manage handed new activity on PR #6296 to the Pickle · Approved by @dave, @erin · CI passed")
         }
     }
 

@@ -81,6 +81,8 @@ export const GithubRepoSchema = z.string().regex(/^[A-Za-z0-9._-]+\/[A-Za-z0-9._
 export const GithubNumberSchema = z.number().int().positive();
 /** The two built-in response styles' ids. A client older than the styles sends one as `mode` of `githubSetAutoManage`. */
 export const GithubResponseModeSchema = z.enum(["ask", "act"]);
+/** The built-in response styles' ids, the two above and "알아서 대응하고 병합". */
+export const GithubBuiltInStyleIdSchema = z.enum(["ask", "act", "actAndMerge"]);
 export const GithubStyleLanguageSchema = z.enum(["ko", "en"]);
 export const GITHUB_STYLE_NAME_MAX = 40;
 export const GITHUB_STYLE_INSTRUCTION_MAX = 2000;
@@ -169,7 +171,7 @@ export const GithubCommandSchema = z.discriminatedUnion("type", [
   /** Deletes a custom style. The default style or a PR's chosen style that is deleted falls back to the default (the built-in "ask" when the default itself was deleted). A built-in is refused. */
   CommandBaseSchema.extend({ type: z.literal("githubDeleteResponseStyle"), styleId: z.string().min(1).max(100) }),
   /** "기본값으로 되돌리기": a built-in goes back to the default name and instruction. A custom style is refused. */
-  CommandBaseSchema.extend({ type: z.literal("githubResetResponseStyle"), styleId: z.enum(["ask", "act"]) }),
+  CommandBaseSchema.extend({ type: z.literal("githubResetResponseStyle"), styleId: GithubBuiltInStyleIdSchema }),
   CommandBaseSchema.extend({ type: z.literal("githubSetDefaultResponseStyle"), styleId: z.string().min(1).max(100) }),
   /**
    * The exact message a hand-off would send, for the editor's preview: answers with `githubResponsePreview`. The instruction is
@@ -280,11 +282,22 @@ export const GithubReviewerSchema = z.object({
 });
 
 export const GithubActivitySchema = z.object({
-  /** The most important thing that came: a review, then a CI failure, then a comment. */
-  kind: z.enum(["review", "comment", "ci"]),
-  /** Who wrote the latest human review or comment. */
+  /**
+   * The most important thing that came: a review, then a CI failure, then a comment, then an approval, then a full CI pass. Approvals
+   * and passes come only while auto-management runs. A client that does not know a kind reads it as `comment`.
+   */
+  kind: z.enum(["review", "comment", "ci", "approval", "ciPassed"]),
+  /** Who wrote the latest human review or comment, or, for `approval`, who approved last. */
   actor: z.string().optional(),
-  counts: z.object({ reviews: z.number().int().nonnegative(), comments: z.number().int().nonnegative(), ciFailures: z.number().int().nonnegative() }),
+  counts: z.object({
+    reviews: z.number().int().nonnegative(),
+    comments: z.number().int().nonnegative(),
+    ciFailures: z.number().int().nonnegative(),
+    approvals: z.number().int().nonnegative(),
+    ciPasses: z.number().int().nonnegative(),
+  }),
+  /** Who approved, oldest first. Present only when someone did. */
+  approvers: z.array(z.string()).optional(),
   failingJob: z.string().optional(),
   /** Set when the same CI job failed on more than one head in a row; 5 or more means the Host stopped handing it to the Pickle. */
   ciAttempts: z.number().int().positive().optional(),
@@ -448,8 +461,8 @@ export const GithubResponseStyleSchema = z.object({
   id: z.string(),
   name: z.string(),
   instruction: z.string(),
-  /** Set on the two built-in styles: `ask` ("물어보고 대응") and `act` ("알아서 대응"). They cannot be deleted. */
-  builtIn: GithubResponseModeSchema.optional(),
+  /** Set on the built-in styles: `ask` ("물어보고 대응"), `act` ("알아서 대응"), and `actAndMerge` ("알아서 대응하고 병합"). They cannot be deleted. */
+  builtIn: GithubBuiltInStyleIdSchema.optional(),
   /** Exactly one style is the default. */
   isDefault: z.boolean(),
   /** A built-in whose name or instruction is edited: "기본값으로 되돌리기" is offered. Present only when true. */

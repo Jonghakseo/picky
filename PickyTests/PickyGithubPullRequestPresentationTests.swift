@@ -181,6 +181,23 @@ struct PickyGithubPullRequestPresentationTests {
         #expect(popover(F.summary(autoManage: true, activity: F.activity(handling: .asking))).canHandOff == false)
     }
 
+    @Test func anApprovalAndAFullCIPassSayWhoApprovedAndThatCIPassed() {
+        let both = PickyGithubActivity(
+            kind: .approval, actor: "dave", counts: .init(reviews: 0, comments: 0, ciFailures: 0, approvals: 2, ciPasses: 1),
+            approvers: ["dave", "erin"], failingJob: nil, ciAttempts: nil, at: PickyGithubFixtures.now.addingTimeInterval(-120), handling: .none
+        )
+        let passed = PickyGithubActivity(
+            kind: .ciPassed, actor: nil, counts: .init(reviews: 0, comments: 0, ciFailures: 0, ciPasses: 1),
+            failingJob: nil, ciAttempts: nil, at: PickyGithubFixtures.now.addingTimeInterval(-120), handling: .none
+        )
+        LocaleManager.shared.withTemporaryChoiceForTesting(.korean) {
+            let event = popover(F.summary(autoManage: true, activity: both)).event
+            #expect(event?.title == "@dave 님이 승인했어요")
+            #expect(event?.detail.hasPrefix("승인 @dave, @erin · CI 통과 · ") == true)
+            #expect(popover(F.summary(autoManage: true, activity: passed)).event?.title == "CI가 모두 통과했어요")
+        }
+    }
+
     @Test func afterFiveFailedFixesTheHostStopsAndTheUserDecides() {
         let stopped = F.summary(autoManage: true, activity: F.activity(.ci, actor: nil, reviews: 0, ciFailures: 1, failingJob: "lint", ciAttempts: 5))
         let trying = F.summary(autoManage: true, activity: F.activity(.ci, actor: nil, reviews: 0, ciFailures: 1, failingJob: "lint", ciAttempts: 3))

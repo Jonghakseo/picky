@@ -360,6 +360,45 @@ struct PickySessionViewModelTests {
         #expect(command.context?.warnings == ["manualPickle=true"])
     }
 
+    /// 2026-11-09: the Host closed the app's connection mid-creation, the answer went to the closed connection, and the
+    /// app reported a failure a minute later for a Pickle that was running.
+    @Test func aCreationWhoseAnswerWasLostCountsAsCreatedOnceThePickleIsListed() async throws {
+        let client = FakePickyAgentClient()
+        let viewModel = PickySessionListViewModel(
+            client: client,
+            notificationCenter: PickyNoopNotificationCenter(),
+            manualPickleSessionIdFactory: { "manual-pickle-1" }
+        )
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "manual-pickle-1", status: "queued"))))
+        client.sendAwaitingErrorFailure = PickyAgentClientRouterError.commandAcknowledgementTimedOut(commandId: "cmd-1")
+
+        let sessionID = try await viewModel.createEmptyPickleSession(cwd: "/tmp/manual-project")
+
+        #expect(sessionID == "manual-pickle-1")
+        #expect(viewModel.lastError == nil)
+    }
+
+    @Test func aCreationStillFailsWhenNoAnswerCameAndThePickleIsNotListed_orWhenTheDaemonRejectedIt() async throws {
+        let client = FakePickyAgentClient()
+        let viewModel = PickySessionListViewModel(
+            client: client,
+            notificationCenter: PickyNoopNotificationCenter(),
+            manualPickleSessionIdFactory: { "manual-pickle-1" }
+        )
+        client.sendAwaitingErrorFailure = PickyAgentClientRouterError.commandAcknowledgementTimedOut(commandId: "cmd-1")
+        await #expect(throws: PickyAgentClientRouterError.self) {
+            _ = try await viewModel.createEmptyPickleSession(cwd: "/tmp/manual-project")
+        }
+
+        // A daemon that made the Pickle and then failed it answers with an error: the listed card does not hide that.
+        viewModel.apply(.protocolEvent(.fixture(eventJSON: events.sessionUpdated(id: "manual-pickle-1", status: "failed"))))
+        client.sendAwaitingErrorFailure = nil
+        client.sendAwaitingErrorResult = PickyErrorEvent(code: "runtime_error", message: "Pi could not start.", commandId: nil)
+        await #expect(throws: PickyCommandRejection.self) {
+            _ = try await viewModel.createEmptyPickleSession(cwd: "/tmp/manual-project")
+        }
+    }
+
     private func makeFolderHarness(copy: FakeRecentPickleFolderStore? = nil) -> (viewModel: PickySessionListViewModel, host: DockHostDouble, client: FakePickyAgentClient) {
         let client = FakePickyAgentClient()
         let viewModel = PickySessionListViewModel(

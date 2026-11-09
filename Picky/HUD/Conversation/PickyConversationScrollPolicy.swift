@@ -254,7 +254,8 @@ enum PickyConversationScrollPolicy {
         contentTopShift: CGFloat?,
         hasReadingAnchor: Bool = false,
         readingAnchorTopY: CGFloat? = nil,
-        isHoldingAtReadingAnchor: Bool = false
+        isHoldingAtReadingAnchor: Bool = false,
+        isSettlingProgrammaticScroll: Bool = false
     ) -> PinGeometryOutcome {
         if isAnchorPinned {
             // On the way to an anchor, an end that was already in view is not
@@ -269,6 +270,10 @@ enum PickyConversationScrollPolicy {
         let anchorAtTop = readingAnchorTopY.map { abs($0) <= readingAnchorTopTolerance } ?? false
         if wasPinned, anchorAtTop { return .reachedReadingAnchor }
         if isAwaitingProgrammaticPin { return .unchanged }
+        // The list's own scroll is still moving the content top, so a top
+        // shift is not the reader leaving. Content that grew in that window
+        // (the sent message journaled, a thinking row) is followed instead.
+        if wasPinned, isSettlingProgrammaticScroll { return .followGrowth }
         if wasPinned, let contentTopShift, abs(contentTopShift) < contentTopStillTolerance {
             return .followGrowth
         }
@@ -295,6 +300,24 @@ enum PickyConversationScrollPolicy {
         guard isAwaitingProgrammaticPin, hasReadingAnchor, isAnchorPinned, !readerScrolledSinceLanding,
               let readingAnchorTopY else { return false }
         return readingAnchorTopY < -readingAnchorTopTolerance
+    }
+
+    /// How long after a programmatic scroll is requested its animation may
+    /// still move the content: the deferred start, `liveUpdateAnimation`, and
+    /// SwiftUI re-resolving the target when the transaction finishes.
+    static let programmaticScrollSettleInterval: TimeInterval = 0.4
+
+    /// Whether the list's own scroll may still be moving the content. A reader
+    /// who scrolled since it was requested has taken over.
+    static func isSettlingProgrammaticScroll(
+        requestedAt: Date?,
+        isUserScrolling: Bool,
+        lastUserScrollEndedAt: Date?,
+        now: Date
+    ) -> Bool {
+        guard let requestedAt, !isUserScrolling else { return false }
+        if let lastUserScrollEndedAt, lastUserScrollEndedAt > requestedAt { return false }
+        return now.timeIntervalSince(requestedAt) < programmaticScrollSettleInterval
     }
 
     /// Sub-point drift from rounding is not a scroll.

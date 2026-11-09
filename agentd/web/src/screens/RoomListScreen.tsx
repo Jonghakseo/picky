@@ -5,7 +5,7 @@
  * (docs/prototypes/picky-remote-pwa/room-list.html).
  */
 import { useComputed, useSignal } from "@preact/signals";
-import { useEffect } from "preact/hooks";
+import { useEffect, useMemo } from "preact/hooks";
 import type { JSX } from "preact";
 import { MAIN_ROOM_ID } from "../../../src/remote/constants";
 import type { RemoteDockGroup, RemoteRoom } from "../../../src/remote/protocol";
@@ -27,6 +27,7 @@ import {
   statusLabelKey,
 } from "../ui/icons";
 import { NewPickleSheet } from "./NewPickleSheet";
+import { memo } from "../ui/memo";
 
 /** Mac dock group colors are `PickyDockGroupColor` raw values; room-list.css has one class each. */
 function groupClass(color: string): string {
@@ -59,7 +60,8 @@ export function RoomListScreen({
   const pickles = rooms.filter((room) => room.id !== MAIN_ROOM_ID);
   const sections = buildRoomSections(rooms, store.groups.value);
   const collapsed = store.collapsedGroups.value;
-  const times = roomTimeLabels();
+  // Rows are memoized, so the labels they share have to keep their identity between renders.
+  const times = useMemo(() => roomTimeLabels(), []);
   const rowProps = { now: now.value, locale: store.locale, times };
 
   return (
@@ -211,7 +213,11 @@ function MacOfflineBanner(): JSX.Element {
   );
 }
 
-function RoomRow({ room, now, locale, times, selected }: RowProps & { room: RemoteRoom; selected: boolean }): JSX.Element {
+/**
+ * Memoized: an update to one room redraws that row only. The open archive lists hundreds of rows,
+ * and the list changes whenever any Pickle's status or latest message does.
+ */
+const RoomRow = memo(function RoomRow({ room, now, locale, times, selected }: RowProps & { room: RemoteRoom; selected: boolean }): JSX.Element {
   const isMain = room.id === MAIN_ROOM_ID;
   const classes = ["room-row", statusClass(room.status)];
   if (selected) classes.push("is-selected");
@@ -279,7 +285,7 @@ function RoomRow({ room, now, locale, times, selected }: RowProps & { room: Remo
       </span>
     </a>
   );
-}
+});
 
 /** Clock face in the dock badge's grammar: a thin ring and two hands at three o'clock. */
 function ScheduleClockMark(): JSX.Element {

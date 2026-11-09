@@ -8,6 +8,8 @@
 import { useState } from "preact/hooks";
 import type { JSX } from "preact";
 
+import { memo } from "../../ui/memo";
+
 import type { PickyScreenContextAttachment, PickySubagentRun, PickyToolImage } from "../../../../src/protocol";
 import type { PickyInboxItemReference } from "../../../../src/protocol-inbox-item";
 import type { PickyMeetingReference } from "../../../../src/protocol-meeting-reference";
@@ -53,7 +55,8 @@ export interface UserBubbleProps extends LinkHandlers {
   pending?: boolean;
 }
 
-export function UserBubble({ text, time, pending, onOpenExternal, onOpenFile }: UserBubbleProps): JSX.Element {
+/** Memoized: a bubble whose text and time did not change keeps its rendered markdown. */
+export const UserBubble = memo(function UserBubble({ text, time, pending, onOpenExternal, onOpenFile }: UserBubbleProps): JSX.Element {
   const [expanded, setExpanded] = useState(false);
   const [tapped, setTapped] = useState(false);
   const foldable = isTruncated(text);
@@ -88,7 +91,7 @@ export function UserBubble({ text, time, pending, onOpenExternal, onOpenFile }: 
       </div>
     </div>
   );
-}
+});
 
 export interface ScreenContextThumbnailsProps {
   screenContext: PickyScreenContextAttachment;
@@ -177,7 +180,8 @@ export interface AgentBubbleProps extends LinkHandlers {
   onOpenAsReport?: () => void;
 }
 
-export function AgentBubble({ text, time, onOpenAsReport, onOpenExternal, onOpenFile }: AgentBubbleProps): JSX.Element {
+/** Memoized like `UserBubble`. */
+export const AgentBubble = memo(function AgentBubble({ text, time, onOpenAsReport, onOpenExternal, onOpenFile }: AgentBubbleProps): JSX.Element {
   const [tapped, setTapped] = useState(false);
   return (
     <div class={`row row--agent${tapped ? " row--tapped" : ""}`}>
@@ -200,7 +204,7 @@ export function AgentBubble({ text, time, onOpenAsReport, onOpenExternal, onOpen
       <div class="sendtime">{time ?? ""}</div>
     </div>
   );
-}
+});
 
 /** A queued steer or follow-up: a dimmed user bubble with its own link row. */
 export interface PendingQueueRowProps {

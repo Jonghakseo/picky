@@ -27,15 +27,48 @@ export interface MarkdownProps {
 }
 
 export function Markdown({ text, onOpenExternal, onOpenFile, class: className }: MarkdownProps): JSX.Element {
-  let tokens: TokensList | Token[];
-  try {
-    tokens = lexer(text);
-  } catch {
+  const tokens = lexed(text);
+  if (!tokens) {
     // A malformed document still has to show its text rather than disappear.
     return <div class={className ?? "md"}><p>{text}</p></div>;
   }
   const context: RenderContext = { onOpenExternal, onOpenFile };
   return <div class={className ?? "md"}>{renderBlocks(tokens, context)}</div>;
+}
+
+/**
+ * Recently lexed texts. A bubble draws again when its row opens, folds, or comes back into the
+ * history window, and the same text always lexes to the same tokens; the renderer only reads them.
+ * Bounded in count, and a document as long as a file preview is not kept at all.
+ */
+const LEXED_CACHE_LIMIT = 300;
+const LEXED_CACHE_MAX_CHARS = 64 * 1024;
+const lexedCache = new Map<string, TokensList | Token[] | null>();
+
+function lexed(text: string): TokensList | Token[] | null {
+  if (text.length > LEXED_CACHE_MAX_CHARS) return lexOrNull(text);
+  const held = lexedCache.get(text);
+  if (held !== undefined) {
+    // Map order is insertion order: re-inserting keeps recently used texts last.
+    lexedCache.delete(text);
+    lexedCache.set(text, held);
+    return held;
+  }
+  const tokens = lexOrNull(text);
+  lexedCache.set(text, tokens);
+  if (lexedCache.size > LEXED_CACHE_LIMIT) {
+    const oldest = lexedCache.keys().next().value;
+    if (oldest !== undefined) lexedCache.delete(oldest);
+  }
+  return tokens;
+}
+
+function lexOrNull(text: string): TokensList | Token[] | null {
+  try {
+    return lexer(text);
+  } catch {
+    return null;
+  }
 }
 
 interface RenderContext {

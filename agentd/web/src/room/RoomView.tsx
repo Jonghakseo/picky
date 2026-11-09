@@ -8,7 +8,7 @@
 import type { JSX, RefObject } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
-import type { PickyExtensionUiRequest } from "../../../src/protocol";
+import type { PickyExtensionUiRequest, PickyQueueItem } from "../../../src/protocol";
 import type { RemoteCommand } from "../../../src/remote/protocol";
 import { BackgroundWorkFooter } from "./BackgroundWorkFooter";
 import { Composer } from "./composer/Composer";
@@ -53,7 +53,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
     // A different room is a different conversation: start at its latest message.
     setAtBottom(true);
     setHasNew(false);
-    // `actions` is rebuilt every render by the shell; the room id is the identity here.
+    // The shell builds `actions` once per room; the room id is the identity here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomId]);
 
@@ -64,6 +64,25 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
     },
     [actions],
   );
+  // The transcript reads the draft only when a withdrawn steer comes back, so it gets the latest
+  // draft through a ref: typing redraws the composer, not every message above it.
+  const latestDraft = useRef(draft);
+  latestDraft.current = draft;
+  const onEditQueued = useCallback(
+    (next: QueueEdit) => {
+      setEdit(next);
+      onDraft(next.text);
+    },
+    [onDraft],
+  );
+  const onRestoreQueued = useCallback(
+    (item: PickyQueueItem) => {
+      const next = draftRestoringQueuedInputs(latestDraft.current, [item]);
+      if (next !== null) onDraft(next);
+    },
+    [onDraft],
+  );
+  const onCancelEdit = useCallback(() => setEdit(null), []);
 
   const send = useCallback(
     async (command: RemoteCommand): Promise<boolean> => {
@@ -201,14 +220,8 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
             main={vm.main}
             actions={actions}
             send={send}
-            onEdit={(next) => {
-              setEdit(next);
-              onDraft(next.text);
-            }}
-            onRestore={(item) => {
-              const next = draftRestoringQueuedInputs(draft, [item]);
-              if (next !== null) onDraft(next);
-            }}
+            onEdit={onEditQueued}
+            onRestore={onRestoreQueued}
             now={now}
           />
         )}
@@ -259,7 +272,7 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
           draft={draft}
           onDraft={onDraft}
           edit={edit}
-          onCancelEdit={() => setEdit(null)}
+          onCancelEdit={onCancelEdit}
           actions={actions}
           send={send}
           now={now}

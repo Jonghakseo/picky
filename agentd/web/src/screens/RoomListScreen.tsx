@@ -188,7 +188,7 @@ function GroupSection({
   );
 }
 
-function roomTimeLabels(): RoomTimeLabels {
+export function roomTimeLabels(): RoomTimeLabels {
   return {
     justNow: t("remote.time.justNow"),
     minutes: (count) => t("remote.time.minutesAgo", count),

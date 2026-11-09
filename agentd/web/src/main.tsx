@@ -14,6 +14,8 @@ import "./styles/splash.css";
 import { AppUpdater, RELOAD_RETRY_MS, documentBuildId, isTextEntry } from "./app/app-update";
 import { GatewayTransport } from "./app/gateway-transport";
 import { resolveLocale, setLocale } from "./app/i18n";
+import { openOfflineCache } from "./app/offline-cache";
+import { OfflineCopy } from "./app/offline-copy";
 import { currentPlatform } from "./app/platform";
 import { dismissSplashWhen, showSplashStatus } from "./app/splash";
 import { AppStore } from "./app/store";
@@ -65,6 +67,9 @@ async function boot(): Promise<void> {
     onRevoked: () => store.markRevoked(),
   });
   const store = new AppStore(transport);
+  const cache = openOfflineCache();
+  const offline = cache ? new OfflineCopy(store, cache) : undefined;
+  offline?.start();
   mount(store);
   dismissSplashWhen(() => store.pairing.value !== "unknown");
   const updater = startAppUpdater(store);
@@ -73,16 +78,29 @@ async function boot(): Promise<void> {
     const visible = document.visibilityState === "visible";
     transport.send({ type: "visibility", visible });
     if (visible) transport.reconnectNow();
+    else offline?.flush();
     updater?.check();
   });
 
-  try {
-    const me = await transport.me();
+  // Asked first and read later: a Mac that is asleep behind Tailscale can take a long time to fail.
+  const answer = transport.me().then(
+    (me) => ({ ok: true as const, me }),
+    () => ({ ok: false as const }),
+  );
+  // A saved copy exists only on a phone that was paired and not revoked, so it can be read
+  // while the Mac is still being asked; the copy's own device must match the answer.
+  const savedBy = await offline?.restore().catch(() => undefined);
+  if (savedBy && store.pairing.value === "unknown") store.pairing.value = "paired";
+
+  const result = await answer;
+  if (result.ok) {
+    const me = result.me;
     store.insecure.value = me.insecure;
     if (me.device) store.device.value = me.device;
+    if (!me.paired || (savedBy && me.device && me.device.id !== savedBy)) await offline?.forget();
     store.pairing.value = me.paired ? "paired" : "unpaired";
     if (me.paired) store.start();
-  } catch {
+  } else {
     // The gateway is unreachable (airplane mode, Mac asleep). Treat it as
     // paired: the shell shows its reconnecting banner instead of asking the
     // user to pair again, which would be wrong and alarming.

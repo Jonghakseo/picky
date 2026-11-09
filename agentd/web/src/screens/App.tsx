@@ -5,6 +5,7 @@
 import { useSignal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
 import type { JSX } from "preact";
+import { formatRoomTime } from "../app/format";
 import { t } from "../app/i18n";
 import { neighbourRoom, useWideLayout } from "../app/layout";
 import { currentLocation, navigate, startNavigation } from "../app/navigation";
@@ -16,7 +17,7 @@ import { IconSprite, Spinner } from "../ui/icons";
 import { FilePreviewScreen } from "./FilePreviewScreen";
 import { InstallScreen } from "./InstallScreen";
 import { PairScreen } from "./PairScreen";
-import { RoomListScreen } from "./RoomListScreen";
+import { RoomListScreen, roomTimeLabels } from "./RoomListScreen";
 import { RoomScreen } from "./RoomScreen";
 import { SettingsScreen } from "./SettingsScreen";
 
@@ -92,7 +93,7 @@ export function App({ store, platform, buildId, demo }: AppProps): JSX.Element {
   return (
     <>
       <IconSprite />
-      <ConnectionBanner store={store} />
+      <ConnectionBanner store={store} roomId={location.route.name === "room" || location.route.name === "preview" ? location.route.roomId : undefined} />
       {wide && location.route.name !== "pair" ? (
         <WideShell store={store} route={location.route}>
           {renderWideMain(location.route)}
@@ -176,13 +177,22 @@ function WideEmpty(): JSX.Element {
   );
 }
 
-/** One line, above the screen: the socket is down and the app is retrying. */
-function ConnectionBanner({ store }: { store: AppStore }): JSX.Element | null {
+/**
+ * Above the screen: the socket is down and the app is retrying. While the
+ * phone shows its saved copy, a second line says how old it is: the open room's
+ * copy when a room is open (saved when the room was last open), else the list's.
+ */
+function ConnectionBanner({ store, roomId }: { store: AppStore; roomId?: string }): JSX.Element | null {
   if (store.connection.value === "open") return null;
+  const savedAt = (roomId ? store.runtime(roomId).value.savedAt : undefined) ?? store.savedCopyAt.value;
+  const saved = savedAt === undefined ? "" : formatRoomTime(new Date(savedAt).toISOString(), new Date(), store.locale, roomTimeLabels());
   return (
     <div class="notice info connection-banner" role="status">
       <Spinner />
-      <span class="notice-text">{t("remote.connection.reconnecting")}</span>
+      <span class="notice-text">
+        <span>{t("remote.connection.reconnecting")}</span>
+        {saved && <span class="notice-body">{t("remote.connection.savedCopy", saved)}</span>}
+      </span>
     </div>
   );
 }

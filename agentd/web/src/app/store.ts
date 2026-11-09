@@ -45,6 +45,16 @@ export interface RoomRuntime {
   projection?: SessionProjectionState;
   session?: PickyAgentSession;
   unavailable?: "notFound" | "macOffline";
+  /** The session shown is this phone's saved copy from this time (ms); the first live snapshot replaces it. */
+  savedAt?: number;
+}
+
+/** What `showSavedCopy` puts on screen; records come from `offline-cache.ts`. */
+export interface SavedCopy {
+  rooms?: { savedAt: number; rooms: RemoteRoom[]; groups: RemoteDockGroup[]; folders: RemoteFolders };
+  main?: { savedAt: number; main: RemoteMainState };
+  /** A saved Pickle room, read when the room opens without live data. */
+  loadSession?: (roomId: string) => Promise<{ savedAt: number; session: PickyAgentSession } | undefined>;
 }
 
 const emptyRuntime: RoomRuntime = { loading: true, awaitingSnapshot: false };
@@ -76,6 +86,13 @@ export class AppStore {
    * a reload does too.
    */
   readonly collapsedGroups = signal<ReadonlySet<string>>(loadCollapsedGroups(globalThis.localStorage));
+  /**
+   * Set while the room list on screen is this phone's saved copy: the time it was saved. Cleared by the first
+   * live room list, so it also says whether `rooms` is live (offline-copy.ts saves only live data).
+   */
+  readonly savedCopyAt = signal<number | undefined>(undefined);
+  /** Each Pickle room's session after a live snapshot or transaction, for the saved copy. */
+  onLiveSession?: (roomId: string, session: PickyAgentSession) => void;
 
   readonly locale: Locale = currentLocale();
 
@@ -85,6 +102,10 @@ export class AppStore {
   private readonly commands: CommandRegistry;
   private queryCounter = 0;
   private reloadHolds = 0;
+  /** The Picky room came from the gateway (`main.state`), not from the saved copy. */
+  private mainLive = false;
+  private loadSavedSession?: SavedCopy["loadSession"];
+  private readonly revokedListeners = new Set<() => void>();
 
   constructor(readonly transport: Transport) {
     this.commands = new CommandRegistry((id, command) => {
@@ -106,6 +127,74 @@ export class AppStore {
   markRevoked(): void {
     this.pairing.value = "revoked";
     this.commands.failAll({ code: "unauthorized", message: "device revoked" });
+    for (const listener of this.revokedListeners) listener();
+  }
+
+  /** Runs when this phone stops being paired: revoked on the Mac, or disconnected in settings. */
+  onRevoked(listener: () => void): () => void {
+    this.revokedListeners.add(listener);
+    return () => this.revokedListeners.delete(listener);
+  }
+
+  /* ---- saved copy (offline-copy.ts) ----------------------------------- */
+
+  /** True while `main` holds live data from the gateway rather than the saved copy. */
+  get isMainLive(): boolean {
+    return this.mainLive;
+  }
+
+  /**
+   * Shows the saved copy until live data arrives. Whatever is already live wins: a copy read after the
+   * gateway answered must not cover newer data.
+   */
+  showSavedCopy(copy: SavedCopy): void {
+    this.loadSavedSession = copy.loadSession;
+    if (copy.rooms && !this.roomsLoaded.value) {
+      this.rooms.value = copy.rooms.rooms;
+      this.groups.value = copy.rooms.groups;
+      this.folders.value = copy.rooms.folders;
+      this.roomsLoaded.value = true;
+      this.savedCopyAt.value = copy.rooms.savedAt;
+    }
+    if (copy.main && !this.mainLive && this.main.value.messages.length === 0) {
+      this.main.value = copy.main.main;
+      const held = this.runtime(MAIN_ROOM_ID);
+      held.value = { ...held.value, loading: false, savedAt: copy.main.savedAt };
+    }
+    for (const roomId of this.openRooms) this.showSavedSession(roomId);
+  }
+
+  /** Takes the saved copy off screen: it belongs to another device, or this phone is no longer paired. */
+  discardSavedCopy(): void {
+    this.loadSavedSession = undefined;
+    if (this.savedCopyAt.value !== undefined) {
+      this.rooms.value = [];
+      this.groups.value = [];
+      this.folders.value = { pinned: [], recent: [] };
+      this.roomsLoaded.value = false;
+      this.savedCopyAt.value = undefined;
+    }
+    if (!this.mainLive) this.main.value = emptyMain;
+    for (const held of this.runtimes.values()) {
+      if (held.value.savedAt !== undefined) held.value = emptyRuntime;
+    }
+  }
+
+  private showSavedSession(roomId: string): void {
+    const load = this.loadSavedSession;
+    if (!load || roomId === MAIN_ROOM_ID) return;
+    const held = this.runtime(roomId);
+    if (held.value.projection || held.value.session) return;
+    void load(roomId).then(
+      (saved) => {
+        // A snapshot that arrived while the copy was read is newer; keep it.
+        if (!saved || held.value.projection || held.value.session || this.loadSavedSession !== load) return;
+        held.value = { loading: false, awaitingSnapshot: false, session: saved.session, savedAt: saved.savedAt };
+      },
+      () => {
+        // An unreadable copy leaves the room loading, as it was before there was a copy.
+      },
+    );
   }
 
   /* ---- rooms --------------------------------------------------------- */
@@ -122,6 +211,7 @@ export class AppStore {
   openRoom(roomId: string): void {
     this.openRooms.add(roomId);
     this.transport.send({ type: "room.open", roomId });
+    if (this.connection.value !== "open") this.showSavedSession(roomId);
   }
 
   closeRoom(roomId: string): void {
@@ -226,6 +316,7 @@ export class AppStore {
         this.groups.value = message.groups;
         this.folders.value = message.folders;
         this.roomsLoaded.value = true;
+        this.savedCopyAt.value = undefined;
         break;
       case "session.snapshot":
         this.applySnapshot(message);
@@ -239,9 +330,10 @@ export class AppStore {
         break;
       }
       case "main.state": {
+        this.mainLive = true;
         this.main.value = message.state;
         const held = this.runtime(MAIN_ROOM_ID);
-        held.value = { ...held.value, loading: false, awaitingSnapshot: false };
+        held.value = { ...held.value, loading: false, awaitingSnapshot: false, savedAt: undefined };
         break;
       }
       case "main.message": {
@@ -301,6 +393,7 @@ export class AppStore {
       projection,
       session: materializeSessionProjection(projection),
     };
+    if (held.value.session) this.onLiveSession?.(message.sessionId, held.value.session);
   }
 
   private applyTransaction(message: Extract<RemoteServerMessage, { type: "session.transaction" }>): void {
@@ -334,5 +427,6 @@ export class AppStore {
       projection,
       session: materializeSessionProjection(projection) ?? current.session,
     };
+    if (held.value.session) this.onLiveSession?.(message.sessionId, held.value.session);
   }
 }

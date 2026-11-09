@@ -105,7 +105,7 @@ enum PickyHubDashboardSummaryPolicy {
         }
         let blocked = blockedJobs(jobs)
         if let first = blocked.first, let reason = first.blocker?.reason {
-            items.append(.blockedJobs(count: blocked.count, firstName: first.name, reason: reason))
+            items.append(.blockedJobs(count: blocked.count, firstName: first.displayName, reason: reason))
         }
         if let memoryProposal, memoryProposal.count > 0 {
             items.append(.memoryReview(count: memoryProposal.count, summary: memoryProposal.summary))
@@ -140,12 +140,12 @@ enum PickyHubDashboardSummaryPolicy {
                 .filter { $0.kind != .actual && $0.date >= now }
                 .min { $0.date < $1.date }
             }
-            .sorted { $0.date == $1.date ? $0.job.name < $1.job.name : $0.date < $1.date }
+            .sorted { $0.date == $1.date ? $0.job.displayName < $1.job.displayName : $0.date < $1.date }
             .prefix(limit)
             .map {
                 PickyHubDashboardUpcomingRun(
                     jobID: $0.job.id,
-                    name: $0.job.name,
+                    name: $0.job.displayName,
                     date: $0.date,
                     repeats: PickyCronCalendarPresentation.isRepeating($0.job)
                 )

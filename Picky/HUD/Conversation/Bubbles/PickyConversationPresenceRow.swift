@@ -35,6 +35,9 @@ struct PickyConversationPresencePresentation: Equatable {
         /// the provider's code and message: without them a user cannot tell a
         /// passing rate limit from a request that can never succeed.
         case retrying(attempt: Int, maxAttempts: Int)
+        /// A model request failed because this Mac is offline. It is sent
+        /// again once the network is back; until then nothing is retried.
+        case waitingForNetwork
         case waitingForInput
     }
 
@@ -87,6 +90,7 @@ struct PickyConversationPresencePresentation: Equatable {
         case .workCompleted: L10n.t("hud.presence.workCompleted")
         case .workFailed: L10n.t("hud.presence.workFailed")
         case .retrying(let attempt, let maxAttempts): L10n.t("hud.presence.retrying", attempt, maxAttempts)
+        case .waitingForNetwork: L10n.t("hud.presence.waitingForNetwork")
         case .waitingForInput: L10n.t("hud.conversation.status.waiting")
         }
     }
@@ -130,6 +134,9 @@ struct PickyConversationPresencePresentation: Equatable {
         // The daemon clears a retry once the model makes progress, so it outranks
         // every other phase while it is set.
         if let autoRetry {
+            if autoRetry.waitingForNetwork == true {
+                return Self(phase: .waitingForNetwork, detail: nil, startedAt: startedAt)
+            }
             return Self(
                 phase: .retrying(attempt: autoRetry.attempt, maxAttempts: autoRetry.maxAttempts),
                 detail: retryDetail(autoRetry),
@@ -324,7 +331,7 @@ struct PickyConversationPresenceStabilizer: Equatable {
     /// Phases that report actual progress, so they hold the line through a gap.
     private static func isStep(_ phase: PickyConversationPresencePresentation.Phase?) -> Bool {
         switch phase {
-        case .working, .preparing, .writing, .retrying, .readingFile, .editingFile, .writingFile: true
+        case .working, .preparing, .writing, .retrying, .waitingForNetwork, .readingFile, .editingFile, .writingFile: true
         // A finished step already had its hold; leaving it applies normally.
         case .thinking, .workCompleted, .workFailed, .waitingForInput, nil: false
         }

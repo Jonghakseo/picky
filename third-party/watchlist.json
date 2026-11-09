@@ -1151,6 +1151,42 @@
       ]
     },
     {
+      "id": "ref-batty",
+      "name": "batty (Pi Durable assistant with a phone PWA)",
+      "kind": "reference",
+      "owner": "third-party",
+      "surface": "reference",
+      "upstreams": [
+        {
+          "repo": "jeffton/batty"
+        }
+      ],
+      "version": "c1106ef",
+      "pins": [
+        {
+          "path": "agentd/src/runtime/offline-model-wait.ts",
+          "contains": "c1106ef"
+        }
+      ],
+      "usedFor": "Design reference for keeping a model request waiting while the Mac is offline, skipping phone pushes while the user is at the computer, and reloading the PWA when the served build changes.",
+      "usedIn": [
+        "agentd/src/runtime/offline-model-wait.ts",
+        "agentd/src/gateway/core.ts",
+        "agentd/web/src/app/app-update.ts",
+        "docs/remote-pwa-plan.md"
+      ],
+      "watchFor": [
+        "Offline and reconnect handling (network recovery, offline history cache), push delivery rules, and phone UX ideas the PWA lacks."
+      ],
+      "security": {
+        "level": "low",
+        "why": "Design reference only; no code copied."
+      },
+      "detectedBy": [
+        "manual"
+      ]
+    },
+    {
       "id": "ref-openmausbot",
       "name": "OpenMausBot (local computer and bot reference)",
       "kind": "reference",

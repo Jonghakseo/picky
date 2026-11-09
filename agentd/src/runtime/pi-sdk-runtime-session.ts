@@ -52,6 +52,7 @@ trySetThinkingLevel as piTrySetThinkingLevel,
 import {
 asRecord,
 autoRetryStartEvent,
+networkWaitStatusEvent,
 bashResultPreview,
 branchTranscriptFromEntries,
 emitUserBash,
@@ -814,6 +815,15 @@ export class PiSdkRuntimeSession implements RuntimeSessionHandle {
   private runAuthorizedPrompt<T>(work: () => T): T { return this.asyncFence ? this.asyncFence.runAuthorized(work) : work(); }
 
   emitAsyncTaskEvent(event: RuntimeAsyncTaskEvent | { type: "log"; line: string }): void { this.emit(event); }
+
+  /**
+   * A model request of this session is waiting for the network (offline-model-wait.ts). Shown only during a turn:
+   * a request outside one, such as an idle compaction, must not make the Pickle look busy.
+   */
+  reportNetworkWait(errorMessage: string): void {
+    if (!this.isStreaming) return;
+    this.emit(networkWaitStatusEvent(errorMessage));
+  }
 
   reportDiagnostics(): void {
     if (this.transcriptRepairLogLine) this.emit({ type: "log", line: this.transcriptRepairLogLine });

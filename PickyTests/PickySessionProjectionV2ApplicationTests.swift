@@ -1264,6 +1264,25 @@ struct PickySessionProjectionV2ApplicationTests {
         #expect(presence(try #require(viewModel.sessions.first))?.phase == .thinking)
     }
 
+    /// A request waiting for this Mac to get back online is not a counted
+    /// retry, so the line says it is waiting for the internet instead of
+    /// showing "Retrying 0/0" with the connection error.
+    @Test func networkWaitShowsOnThePresenceLineInsteadOfARetryCount() throws {
+        let storage = PickyRegistrySessionProjectionStorage()
+        let viewModel = makeViewModel(client: FakePickyAgentClient(), storage: storage)
+        apply(snapshot(sessionID: "session-a", title: "Offline", status: .running, revision: 1), to: viewModel)
+
+        applyAutoRetry(sessionID: "session-a", retry: #"{"attempt":0,"maxAttempts":0,"errorMessage":"fetch failed","waitingForNetwork":true}"#, to: viewModel)
+        let card = try #require(viewModel.sessions.first)
+        let line = try #require(PickyConversationPresencePresentation.make(
+            isRunning: card.status == .running, isWaitingForInput: false, activeTool: nil,
+            autoRetry: card.autoRetry, startedAt: nil
+        ))
+        #expect(line.phase == .waitingForNetwork)
+        #expect(line.detail == nil)
+        #expect(line.title == L10n.t("hud.presence.waitingForNetwork"))
+    }
+
     @Test func metaPatchDistinguishesExplicitClearFromAbsentField() throws {
         let storage = PickyRegistrySessionProjectionStorage()
         let viewModel = PickyProjectionReplayFixtures.makeViewModel(sessionProjectionStorage: storage)

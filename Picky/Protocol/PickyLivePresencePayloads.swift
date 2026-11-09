@@ -20,6 +20,9 @@ struct PickyAutoRetryStatus: Decodable, Equatable, Hashable {
     let maxAttempts: Int
     let errorCode: String?
     let errorMessage: String
+    /// The request waits for this Mac to get back online and is sent again
+    /// then; not a counted retry, so `attempt` and `maxAttempts` are 0.
+    let waitingForNetwork: Bool?
 }
 
 nonisolated struct PickySessionAutoRetryUpdatedPayload: Decodable, Equatable {

@@ -1260,7 +1260,7 @@ struct PickyConversationComposerView: View {
         Task {
             defer { commands.endComposerSubmission(sessionID: submission.sessionID) }
             do {
-                try await commands.scheduleMessage(sessionID: submission.sessionID, text: text, delayMs: delayMs)
+                try await commands.queueCommands.scheduleMessage(sessionID: submission.sessionID, text: text, delayMs: delayMs)
             } catch {
                 restore(submission, notice: nil)
                 scheduled.reportCommandFailure(error)

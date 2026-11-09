@@ -443,7 +443,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             )
             // Composer-initiated delayed-action install reuses the plugin
             // manager's reload bookkeeping instead of its own ad-hoc path.
-            hudSessionViewModel.onScheduledSendPluginInstalled = { [weak self] in
+            hudSessionViewModel.queueCommands.onScheduledSendPluginInstalled = { [weak self] in
                 self?.pluginReloadController.notePluginsChanged()
             }
             // Subscribed before the view model consumes its first event, because

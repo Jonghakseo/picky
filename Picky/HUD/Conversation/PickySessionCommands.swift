@@ -61,17 +61,8 @@ protocol PickySessionCommands: AnyObject {
     func appendComposerDraftText(_ text: String, sessionID: String)
     func clearQueueRestoringQueuedInputs(sessionID: String, kind: PickyQueueClearKind) async throws
     func clearQueue(sessionID: String, kind: PickyQueueClearKind) async throws
-    func removeQueuedInput(sessionID: String, itemID: String) async throws
-    func editQueuedFollowUp(sessionID: String, itemID: String, text: String) async throws
-    func sendQueuedFollowUpNow(sessionID: String, itemID: String) async throws
-    func scheduleMessage(sessionID: String, text: String, delayMs: Int) async throws
-    func cancelScheduledMessage(sessionID: String, scheduledID: String) async throws
-    func editScheduledMessage(sessionID: String, scheduledID: String, text: String) async throws
-    func sendScheduledMessageNow(sessionID: String, scheduledID: String) async throws
-    /// Whether the delayed-action curated plugin that backs timed sends is
-    /// installed. Reads Pi's package layout, so callers must not poll it.
-    func isScheduledSendPluginInstalled() -> Bool
-    func installScheduledSendPlugin() async throws
+    /// Edits of one queued input or scheduled message, and the plugin behind scheduled sends.
+    var queueCommands: PickySessionQueueCommands { get }
     func abortRestoringQueuedInputs(sessionID: String, scope: PickyAbortScope) async throws
     /// Read at press time so the stop decision does not add observed state to the card.
     func stopChoice(sessionID: String) -> PickyStopChoice

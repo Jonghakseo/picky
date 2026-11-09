@@ -106,7 +106,7 @@ struct PickyPendingSteerBubbleView: View {
         Task { @MainActor in
             defer { isWorking = false }
             do {
-                try await commands.removeQueuedInput(sessionID: sessionID, itemID: itemID)
+                try await commands.queueCommands.removeQueuedInput(sessionID: sessionID, itemID: itemID)
                 isConfirmingCancel = false
                 onRemoved()
             } catch {

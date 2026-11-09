@@ -2732,6 +2732,43 @@ struct PickyConversationCardViewTests {
         ) == .pinned)
     }
 
+    /// After sending, the list scrolls to the end with an animation, and the
+    /// journaled message or a thinking row can land before it finishes. The
+    /// content top then moved by the list's own scroll, not the reader's; that
+    /// frame unpinned and flashed "running below" until the scroll arrived.
+    @Test func conversationScrollPolicyKeepsFollowingWhileItsOwnScrollSettles() {
+        let requested = Date(timeIntervalSinceReferenceDate: 1_000)
+        let settling = PickyConversationScrollPolicy.isSettlingProgrammaticScroll(
+            requestedAt: requested, isUserScrolling: false, lastUserScrollEndedAt: nil,
+            now: requested.addingTimeInterval(0.1)
+        )
+        #expect(settling)
+        #expect(PickyConversationScrollPolicy.pinGeometryOutcome(
+            isAnchorPinned: false, wasPinned: true, isAwaitingProgrammaticPin: false, contentTopShift: 14,
+            isSettlingProgrammaticScroll: settling
+        ) == .followGrowth)
+        // A reader who left before the scroll was requested stays where they are.
+        #expect(PickyConversationScrollPolicy.pinGeometryOutcome(
+            isAnchorPinned: false, wasPinned: false, isAwaitingProgrammaticPin: false, contentTopShift: 14,
+            isSettlingProgrammaticScroll: settling
+        ) == .unpinned)
+        // The reader scrolling takes over from the list's scroll.
+        #expect(!PickyConversationScrollPolicy.isSettlingProgrammaticScroll(
+            requestedAt: requested, isUserScrolling: true, lastUserScrollEndedAt: nil,
+            now: requested.addingTimeInterval(0.1)
+        ))
+        #expect(!PickyConversationScrollPolicy.isSettlingProgrammaticScroll(
+            requestedAt: requested, isUserScrolling: false,
+            lastUserScrollEndedAt: requested.addingTimeInterval(0.05),
+            now: requested.addingTimeInterval(0.1)
+        ))
+        // Once the scroll has had time to land, a moved top is the reader again.
+        #expect(!PickyConversationScrollPolicy.isSettlingProgrammaticScroll(
+            requestedAt: requested, isUserScrolling: false, lastUserScrollEndedAt: nil,
+            now: requested.addingTimeInterval(1)
+        ))
+    }
+
     /// Following a new message stops once its first line reaches the viewport
     /// top, even mid-scroll, and never re-engages for a reader who left.
     @Test func conversationScrollPolicyStopsFollowingAtTheReadingAnchor() {

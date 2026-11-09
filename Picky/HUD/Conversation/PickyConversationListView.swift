@@ -1173,7 +1173,13 @@ struct PickyConversationListView: View {
             contentTopShift: pinnedContentTopY.map { contentTopY - $0 },
             hasReadingAnchor: readingAnchorID != nil,
             readingAnchorTopY: readingAnchorID == nil ? nil : readingAnchorTopY,
-            isHoldingAtReadingAnchor: isHoldingAtReadingAnchor
+            isHoldingAtReadingAnchor: isHoldingAtReadingAnchor,
+            isSettlingProgrammaticScroll: PickyConversationScrollPolicy.isSettlingProgrammaticScroll(
+                requestedAt: programmaticScrollRequestedAt,
+                isUserScrolling: isUserScrolling,
+                lastUserScrollEndedAt: lastUserScrollEndedAt,
+                now: Date()
+            )
         ) {
         case .pinned:
             let completedProgrammaticBottomPin = isAwaitingProgrammaticBottomPin

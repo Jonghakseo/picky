@@ -335,8 +335,8 @@ struct PickyHubMeetingDetailView: View {
                     }
                 }
                 if let notes = detail?.notes {
-                    PickyMainAgentMarkdownText(markdown: notes.summary, density: .reading)
-                    if !notes.decisions.isEmpty { decisions(notes.decisions) }
+                    // Summary and decisions are one text, so a drag can sweep across both.
+                    PickyHubReadingText(markdown: notes.summary, sectionLabel: L10n.t("hub.meetings.decisions"), bullets: notes.decisions)
                 } else if summary.status == .ready {
                     emptyNote("hub.meetings.notes.empty")
                 } else if summary.status == .planned {
@@ -383,22 +383,6 @@ struct PickyHubMeetingDetailView: View {
             .pickyFont(size: PickyHubTheme.Typography.bodySmall)
             .foregroundColor(PickyHubTheme.Colors.textTertiary)
             .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func decisions(_ decisions: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            sectionLabel(L10n.t("hub.meetings.decisions"))
-            ForEach(Array(decisions.enumerated()), id: \.offset) { _, decision in
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(verbatim: "•").foregroundColor(PickyHubTheme.Colors.textTertiary)
-                    Text(verbatim: decision)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .pickyHubSelectableText()
-                }
-                .pickyFont(size: PickyHubTheme.Typography.body)
-                .foregroundColor(PickyHubTheme.Colors.textPrimary)
-            }
-        }
     }
 
     /// 할 일 N개 with the one hand-off button on the same line, then the list. The button sits on the header line, so it is in view at the

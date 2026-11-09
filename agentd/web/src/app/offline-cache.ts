@@ -1,0 +1,156 @@
+/**
+ * The phone's saved copy of what it last received, for reading while the Mac is
+ * out of reach (docs/remote-pwa-plan.md decision 12).
+ *
+ * IndexedDB on this origin keeps the room list, the Picky room, and the Pickle
+ * rooms this phone opened: the newest `CACHED_ROOMS_LIMIT` rooms, each with its
+ * newest `CACHED_MESSAGES_LIMIT` messages. Every record names the device that
+ * received it. Live data always replaces the copy, nothing is ever sent from it,
+ * and unpairing, a revoked device or another device's pairing removes all of it
+ * (`offline-copy.ts`).
+ */
+import type { PickyAgentSession } from "../../../src/protocol";
+import type { RemoteDockGroup, RemoteFolders, RemoteMainState, RemoteRoom } from "../../../src/remote/protocol";
+
+export const CACHED_ROOMS_LIMIT = 40;
+export const CACHED_MESSAGES_LIMIT = 200;
+
+export interface CachedRoomList {
+  deviceId: string;
+  savedAt: number;
+  rooms: RemoteRoom[];
+  groups: RemoteDockGroup[];
+  folders: RemoteFolders;
+}
+
+export interface CachedMain {
+  deviceId: string;
+  savedAt: number;
+  main: RemoteMainState;
+}
+
+export interface CachedSession {
+  roomId: string;
+  deviceId: string;
+  savedAt: number;
+  session: PickyAgentSession;
+}
+
+/** A Pickle's session as saved: the newest messages only. */
+export function sessionForCache(session: PickyAgentSession, limit = CACHED_MESSAGES_LIMIT): PickyAgentSession {
+  const messages = session.messages ?? [];
+  return messages.length > limit ? { ...session, messages: messages.slice(-limit) } : session;
+}
+
+/** The Picky room as saved: the newest messages only, and nothing in flight. */
+export function mainForCache(main: RemoteMainState, limit = CACHED_MESSAGES_LIMIT): RemoteMainState {
+  const { activity: _activity, pendingQuestion: _question, ...rest } = main;
+  return { ...rest, busy: false, messages: main.messages.length > limit ? main.messages.slice(-limit) : main.messages };
+}
+
+/** The saved rooms to delete so at most `limit` remain, oldest saves first. */
+export function roomsToDrop(saved: ReadonlyArray<{ roomId: string; savedAt: number }>, limit = CACHED_ROOMS_LIMIT): string[] {
+  if (saved.length <= limit) return [];
+  return [...saved]
+    .sort((left, right) => left.savedAt - right.savedAt)
+    .slice(0, saved.length - limit)
+    .map((entry) => entry.roomId);
+}
+
+export interface OfflineCache {
+  loadRoomList(): Promise<CachedRoomList | undefined>;
+  loadMain(): Promise<CachedMain | undefined>;
+  loadSession(roomId: string): Promise<CachedSession | undefined>;
+  saveRoomList(entry: CachedRoomList): Promise<void>;
+  saveMain(entry: CachedMain): Promise<void>;
+  saveSession(entry: CachedSession): Promise<void>;
+  clear(): Promise<void>;
+}
+
+const DATABASE = "picky-offline";
+const VERSION = 1;
+/** Single records under fixed keys: "rooms" and "main". */
+const STATE = "state";
+/** One record per Pickle room, keyed by `roomId`. */
+const SESSIONS = "sessions";
+
+/** Undefined where the browser has no IndexedDB; the app then simply has no saved copy. */
+export function openOfflineCache(factory: IDBFactory | undefined = globalThis.indexedDB): OfflineCache | undefined {
+  if (!factory) return undefined;
+  let opened: Promise<IDBDatabase> | undefined;
+  const database = (): Promise<IDBDatabase> => {
+    opened ??= new Promise<IDBDatabase>((resolve, reject) => {
+      const request = factory.open(DATABASE, VERSION);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(STATE)) db.createObjectStore(STATE);
+        if (!db.objectStoreNames.contains(SESSIONS)) db.createObjectStore(SESSIONS, { keyPath: "roomId" });
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error ?? new Error("IndexedDB open failed"));
+    }).catch((error: unknown) => {
+      // A failed open (private mode, quota) must not stay cached: the next call tries again.
+      opened = undefined;
+      throw error;
+    });
+    return opened;
+  };
+
+  const read = async <T>(store: string, key: string): Promise<T | undefined> => {
+    const db = await database();
+    return await settle<T | undefined>(db.transaction(store, "readonly").objectStore(store).get(key));
+  };
+
+  return {
+    loadRoomList: () => read<CachedRoomList>(STATE, "rooms"),
+    loadMain: () => read<CachedMain>(STATE, "main"),
+    loadSession: (roomId) => read<CachedSession>(SESSIONS, roomId),
+    async saveRoomList(entry) {
+      const db = await database();
+      const tx = db.transaction(STATE, "readwrite");
+      tx.objectStore(STATE).put(entry, "rooms");
+      await finished(tx);
+    },
+    async saveMain(entry) {
+      const db = await database();
+      const tx = db.transaction(STATE, "readwrite");
+      tx.objectStore(STATE).put({ ...entry, main: mainForCache(entry.main) }, "main");
+      await finished(tx);
+    },
+    async saveSession(entry) {
+      const db = await database();
+      const tx = db.transaction(SESSIONS, "readwrite");
+      const sessions = tx.objectStore(SESSIONS);
+      sessions.put({ ...entry, session: sessionForCache(entry.session) });
+      // Pruned inside the request callback: awaiting a promise here could let the transaction commit first.
+      const all = sessions.getAll();
+      all.onsuccess = () => {
+        const saved = (all.result as CachedSession[]).map((item) => ({ roomId: item.roomId, savedAt: item.savedAt }));
+        for (const roomId of roomsToDrop(saved)) sessions.delete(roomId);
+      };
+      await finished(tx);
+    },
+    async clear() {
+      const db = await database();
+      const tx = db.transaction([STATE, SESSIONS], "readwrite");
+      tx.objectStore(STATE).clear();
+      tx.objectStore(SESSIONS).clear();
+      await finished(tx);
+    },
+  };
+}
+
+function settle<T>(request: IDBRequest): Promise<T> {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result as T);
+    request.onerror = () => reject(request.error ?? new Error("IndexedDB request failed"));
+  });
+}
+
+function finished(transaction: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error ?? new Error("IndexedDB write failed"));
+    transaction.onabort = () => reject(transaction.error ?? new Error("IndexedDB write aborted"));
+  });
+}

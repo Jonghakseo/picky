@@ -4,7 +4,9 @@
  *
  * `/api/*` is never cached: a stale session would be worse than no session.
  * The shell is precached so the app opens from the Home Screen even when the
- * Mac is unreachable, and shows its own "can't reach your Mac" state.
+ * Mac is unreachable, and shows its own "can't reach your Mac" state. What the
+ * app shows then is its own saved copy (app/offline-copy.ts), labeled with the
+ * time it was received, which a cached response could not be.
  */
 export {};
 declare const self: ServiceWorkerGlobalScope;

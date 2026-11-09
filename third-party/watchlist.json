@@ -1168,11 +1168,12 @@
           "contains": "c1106ef"
         }
       ],
-      "usedFor": "Design reference for keeping a model request waiting while the Mac is offline, skipping phone pushes while the user is at the computer, and reloading the PWA when the served build changes.",
+      "usedFor": "Design reference for keeping a model request waiting while the Mac is offline, skipping phone pushes while the user is at the computer, reloading the PWA when the served build changes, and reading saved conversations on the phone while the Mac is out of reach.",
       "usedIn": [
         "agentd/src/runtime/offline-model-wait.ts",
         "agentd/src/gateway/core.ts",
         "agentd/web/src/app/app-update.ts",
+        "agentd/web/src/app/offline-cache.ts",
         "docs/remote-pwa-plan.md"
       ],
       "watchFor": [

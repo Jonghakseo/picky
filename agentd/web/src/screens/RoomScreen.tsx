@@ -51,6 +51,7 @@ export function RoomScreen({ store, roomId, wide = false }: { store: AppStore; r
     openRoom: (id) => navigate({ name: "room", roomId: id }),
     loadDraft: () => store.loadDraft(roomId),
     saveDraft: (text) => store.saveDraft(roomId, text),
+    holdReload: () => store.holdReload(),
     feedback: (kind) => {
       // Taptic Engine is not reachable from the web; vibration is the closest
       // thing browsers expose and iOS ignores it.

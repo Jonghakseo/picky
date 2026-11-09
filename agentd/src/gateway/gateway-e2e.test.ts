@@ -9,7 +9,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,6 +27,8 @@ import { StandInHub } from "./dev/stand-in-hub.js";
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const hubToken = randomBytes(24).toString("base64url");
 const daemonToken = randomBytes(24).toString("base64url");
+/** The build the served PWA names in its index.html, as web/build.mjs writes it. */
+const servedWebBuild = "e2e0b1d0";
 
 let host: DevHost;
 let gateway: GatewayServer;
@@ -43,6 +45,11 @@ let cookie = "";
 beforeAll(async () => {
   daemonSupportDir = await mkdtemp(join(tmpdir(), "picky-e2e-agentd-"));
   gatewaySupportDir = await mkdtemp(join(tmpdir(), "picky-e2e-gateway-"));
+  await mkdir(join(gatewaySupportDir, "web"));
+  await writeFile(
+    join(gatewaySupportDir, "web", "index.html"),
+    `<!doctype html><html><head><meta name="picky-build" content="${servedWebBuild}"></head><body></body></html>`,
+  );
 
   host = await startDevHost({
     packageRoot,
@@ -209,6 +216,8 @@ describe("a phone from pairing to revocation", () => {
     try {
       const welcome = await client.waitFor((message) => message.type === "welcome");
       expect(welcome.protocolVersion).toBe(REMOTE_PROTOCOL_VERSION);
+      // A phone compares this with its own page to know it runs an older bundle.
+      expect(welcome.webBuildId).toBe(servedWebBuild);
 
       client.send({ type: "hello", protocolVersion: REMOTE_PROTOCOL_VERSION, visible: true, locale: "ko-KR" });
       const rooms = await client.waitFor((message) => message.type === "rooms");

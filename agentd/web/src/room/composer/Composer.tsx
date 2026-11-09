@@ -123,6 +123,14 @@ export function Composer(props: ComposerProps): JSX.Element {
     onTranscript: (text) => onDraft(draftAppendingTranscript(draft, text)),
   });
 
+  // The draft survives a reload for a new PWA build; these do not.
+  const dictationLive = dictation.state.kind === "preparing" || dictation.state.kind === "listening" || dictation.state.kind === "transcribing";
+  const holdsUnsavedWork = attachments.length > 0 || sending || dictationLive || props.edit !== null;
+  // `actions` is rebuilt on every render; only the boolean decides when to hold and release.
+  const holdReload = useRef(actions.holdReload);
+  holdReload.current = actions.holdReload;
+  useEffect(() => (holdsUnsavedWork ? holdReload.current?.() : undefined), [holdsUnsavedWork]);
+
   // The textarea grows with the text, up to the HUD's four-line canvas.
   useEffect(() => {
     const node = editor.current;

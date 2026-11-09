@@ -1,4 +1,4 @@
-// inbox: ask for a reminder, see it come due in the dock, and pick the work up from the Hub's Reminders page.
+// inbox: ask to hear about something later, see it arrive in the dock, and pick the work up from the Hub inbox.
 // The dock notice and the Hub page are production views; the inbox store is fed the Host's snapshot and answers.
 import AppKit
 import SwiftUI
@@ -21,8 +21,8 @@ extension BeginnerGuides {
 
     static var inboxAsk: String { tr("화요일 릴리즈 끝나면 남은 정리 작업 알려줘", "Tell me what's left after the release") }
     static var inboxReply: String {
-        tr("화요일 오후 6시에 리마인더로 알려 드릴게요. 남은 정리 작업 3가지를 적어 뒀어요.",
-           "I'll remind you on Tuesday at 6:00 PM. I wrote down the 3 cleanup tasks that are left.")
+        tr("화요일 오후 6시에 수신함으로 보내 드릴게요. 남은 정리 작업 3가지를 적어 뒀어요.",
+           "I'll send it to your Inbox on Tuesday at 6:00 PM. I wrote down the 3 cleanup tasks that are left.")
     }
     static var inboxItemTitle: String { tr("릴리즈 후 남은 정리 작업", "Cleanup left after the release") }
     static var inboxItemBody: String {

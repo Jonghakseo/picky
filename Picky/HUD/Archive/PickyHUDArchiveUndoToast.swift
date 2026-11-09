@@ -93,7 +93,7 @@ struct PickyHUDArchiveUndoToastView: View {
         switch toast.kind {
         case .archive:
             PickyHUDToastView(
-                tone: .notice,
+                tone: .neutral,
                 systemImage: "archivebox.fill",
                 title: Text("hud.archiveToast.title"),
                 detail: Text(toast.title),
@@ -104,7 +104,7 @@ struct PickyHUDArchiveUndoToastView: View {
             .accessibilityLabel(L10n.t("dock.archive.undo.accessibility"))
         case .githubUnlink(_, let number):
             PickyHUDToastView(
-                tone: .notice,
+                tone: .neutral,
                 systemImage: "link",
                 title: Text(L10n.t("hud.github.pr.unlinkToast.title", String(number))),
                 detail: Text(L10n.t("hud.github.pr.unlinkToast.detail")),

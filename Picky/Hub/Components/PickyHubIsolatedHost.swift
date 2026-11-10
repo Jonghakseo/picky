@@ -18,6 +18,11 @@ struct PickyHubIsolatedHost<Content: View>: NSViewRepresentable {
     /// would also animate its frame.
     var fadesInOnReveal = false
     let content: Content
+    /// Declared so SwiftUI updates this host whenever the value changes.
+    /// Forwarding `context.environment` as a whole reads no single key, and on
+    /// macOS 27 a host made one update before a Hub dialog left was not
+    /// updated again: its page stayed disabled with no dialog on screen.
+    @Environment(\.isEnabled) private var isEnabled
 
     func makeNSView(context: Context) -> NSHostingView<AnyView> {
         let host = NSHostingView(rootView: rootView(context))
@@ -57,6 +62,7 @@ struct PickyHubIsolatedHost<Content: View>: NSViewRepresentable {
         AnyView(
             content
                 .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
+                .environment(\.isEnabled, isEnabled)
                 .environment(\.self, context.environment)
         )
     }

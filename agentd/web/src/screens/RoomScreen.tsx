@@ -6,6 +6,7 @@
 import { useEffect, useMemo } from "preact/hooks";
 import type { JSX } from "preact";
 import { RoomView } from "picky:room";
+import { RoomView as RoomNotFound } from "./RoomUnavailable";
 import { PickleRoomsContext } from "../room/pickle-rooms";
 import { MAIN_ROOM_ID } from "../../../src/remote/constants";
 import type { RemoteRoom } from "../../../src/remote/protocol";
@@ -41,6 +42,12 @@ export function RoomScreen({ store, roomId, wide = false }: { store: AppStore; r
   // Built once per room: the transcript's rows hold these callbacks, and a new set on every
   // store change would make every row draw again.
   const actions = useMemo(() => roomActions(store, roomId), [store, roomId]);
+
+  // The Mac says no such Pickle exists (deleted, or a stale link) and the phone holds no copy of it: say so, rather than
+  // drawing an empty room with a composer that sends nowhere.
+  if (runtime.unavailable === "notFound" && !runtime.session && !store.room(roomId)) {
+    return <RoomNotFound vm={vm} actions={actions} />;
+  }
 
   // The Picky room's Pickle cards read the live room list (room/pickle-rooms.ts).
   return (

@@ -18,7 +18,7 @@ export type AuditEvent =
   | { action: "pair.success"; ip: string; deviceId: string; deviceName: string }
   | { action: "localOpen"; ip: string; ok: boolean; deviceId?: string; deviceName?: string }
   | { action: "device.revoke"; deviceId: string; by: "hub" | "device" }
-  | { action: "command"; deviceId: string; type: string; sessionId?: string; textChars?: number; shellCommand?: string; shellCommandChars?: number; gitAction?: "push" | "pull" }
+  | { action: "command"; deviceId: string; type: string; sessionId?: string; textChars?: number; shellCommand?: string; shellCommandChars?: number; gitAction?: "push" | "pull"; createdSessionId?: string }
   | { action: "file.read"; deviceId: string; sessionId: string; path: string; ok: boolean; reason?: string }
   | { action: "upload"; deviceId: string; uploadId: string; bytes: number; mime: string }
   | { action: "dictation"; deviceId: string; bytes: number; ok: boolean; reason?: string }

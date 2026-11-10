@@ -424,6 +424,7 @@ export class GatewayCore {
       daemon: () => this.daemons.host(),
       resolveUploads: (uploadIds: readonly string[]) => this.uploads.resolveAll(uploadIds),
       waitForSession: (sessionId: string, timeoutMs: number) => this.waitForSession(sessionId, timeoutMs),
+      forgetSession: (sessionId: string) => this.daemons.forgetSession(sessionId),
       pickleArchivedState: (sessionId: string) => pickleArchivedState(sessionId, this.daemons.projection(sessionId), this.hub.overlay),
       sessionFolder: (sessionId: string) => {
         const session = this.daemons.projection(sessionId);

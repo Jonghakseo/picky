@@ -35,11 +35,22 @@ import { setLocale, t } from "./i18n";
 import type { QueueEdit } from "./MessageList";
 import { MessageList } from "./MessageList";
 import { RenameSheet, RoomMenu, type NotifyTarget } from "./RoomMenu";
+import { RewindSheet } from "./RewindSheet";
+import { RewindUndoRow } from "./RewindUndoRow";
+import type { RewindUndoNotice } from "./policy/rewind";
 import { RuntimeRecoveryBanner } from "./RuntimeRecoveryBanner";
 import { TodoProgress } from "./TodoProgress";
 import { WorkPanel } from "./WorkPanel";
 import "./styles/room.css";
 import "./styles/chrome-parity.css";
+
+/** Commands that put input into the Pickle: the daemon refuses a rewind undo after any of them. */
+const ENDS_REWIND_UNDO: ReadonlySet<RemoteCommand["type"]> = new Set([
+  "session.send",
+  "session.schedule",
+  "session.queue.sendNow",
+  "session.scheduled.sendNow",
+]);
 
 /** Below this many pixels from the bottom, new messages scroll into view. */
 const NEAR_BOTTOM = 80;
@@ -58,6 +69,9 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   const [menuOpen, setMenuOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [usageOpen, setUsageOpen] = useState(false);
+  const [rewindOpen, setRewindOpen] = useState(false);
+  // Set right after a rewind the daemon can still undo; the next input or another rewind ends that.
+  const [rewindNotice, setRewindNotice] = useState<RewindUndoNotice | null>(null);
   const [stopSheet, setStopSheet] = useState<Exclude<StopChoice, "immediate"> | null>(null);
   const [dismissedRecovery, setDismissedRecovery] = useState<string | undefined>(undefined);
   const [gitSummary, setGitSummary] = useState<GitSummary | null>(null);
@@ -78,6 +92,8 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
     setMenuOpen(false);
     setRenameOpen(false);
     setUsageOpen(false);
+    setRewindOpen(false);
+    setRewindNotice(null);
     setStopSheet(null);
     setDismissedRecovery(undefined);
     setGitSummary(null);
@@ -126,7 +142,6 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
   }, [onDraft]);
 
   // A bubble's "edit" puts its text in the composer: it replaces the draft, as the HUD's `replaceComposerDraftText` does.
-  // Not passed to the transcript yet: `MessageList` takes it as `onReuseText` once that prop exists.
   const onReuseText = useCallback(
     (text: string) => {
       const incoming = text.trim();
@@ -134,7 +149,26 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
     },
     [onDraft],
   );
-  void onReuseText;
+
+  // A rewound message joins what the user was already writing (`appendComposerDraftText`), and leaves again on undo.
+  const onRewindRestoreText = useCallback(
+    (text: string) => {
+      const incoming = text.trim();
+      if (incoming.length === 0) return;
+      const existing = latestDraft.current;
+      onDraft(existing.trim().length === 0 ? incoming : `${existing}\n\n${incoming}`);
+    },
+    [onDraft],
+  );
+  const onRewindUndone = useCallback(
+    (undone: RewindUndoNotice) => {
+      setRewindNotice(null);
+      const inserted = undone.insertedEditorText?.trim();
+      const trimmed = latestDraft.current.trim();
+      if (inserted && trimmed.endsWith(inserted)) onDraft(trimmed.slice(0, trimmed.length - inserted.length).trim());
+    },
+    [onDraft],
+  );
 
   // A save in flight can drop the edited row for a moment (a timed message is cancelled and scheduled again).
   const savingEdit = useRef(false);
@@ -152,6 +186,8 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
       if (result.ok) {
         setFailure(null);
         setNotice(null);
+        // The daemon refuses an undo once anything was sent after the rewind.
+        if (ENDS_REWIND_UNDO.has(command.type)) setRewindNotice(null);
         actions.feedback?.("success");
         return true;
       }
@@ -403,6 +439,8 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
             onEdit={onEditQueued}
             onRestore={onRestoreQueued}
             now={now}
+            onReuseText={onReuseText}
+            autoRetry={vm.autoRetry}
           />
         )}
       </div>
@@ -423,6 +461,15 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
           />
         ) : null}
         {isMain ? null : <BackgroundWorkFooter session={vm.session} now={now} />}
+        {rewindNotice && !isMain ? (
+          <RewindUndoRow
+            sessionId={roomId}
+            notice={rewindNotice}
+            actions={actions}
+            onUndone={onRewindUndone}
+            onDismiss={() => setRewindNotice(null)}
+          />
+        ) : null}
         {questionOffscreen && pinnedId ? (
           <div class="q-pin">
             <QuestionCircle class="q-head-icon" />
@@ -470,6 +517,16 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
       {workOpen ? (
         <WorkPanel sessionId={vm.room.id} session={vm.session} actions={actions} onDismiss={() => setWorkOpen(false)} />
       ) : null}
+      {rewindOpen ? (
+        <RewindSheet
+          sessionId={roomId}
+          session={vm.session}
+          actions={actions}
+          onDismiss={() => setRewindOpen(false)}
+          onRestoreText={onRewindRestoreText}
+          onRewound={setRewindNotice}
+        />
+      ) : null}
       {menuOpen && !isMain ? (
         <RoomMenu
           archived={vm.room.archived}
@@ -483,6 +540,10 @@ export function RoomView({ vm, actions }: RoomViewProps): JSX.Element {
             setRenameOpen(true);
           }}
           onDuplicate={() => void duplicate()}
+          onRewind={() => {
+            setMenuOpen(false);
+            setRewindOpen(true);
+          }}
           onCompact={() => void compact()}
           onStop={stopSession}
           onArchive={() => {

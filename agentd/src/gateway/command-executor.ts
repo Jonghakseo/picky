@@ -49,6 +49,8 @@ export interface CommandContext {
   daemon: () => DaemonLink | undefined;
   resolveUploads: (uploadIds: readonly string[]) => Promise<string[]>;
   waitForSession: (sessionId: string, timeoutMs: number) => Promise<boolean>;
+  /** Drops a session the phone just deleted from the gateway's rooms; the Host announces a deletion to every client but the one that asked. */
+  forgetSession?: (sessionId: string) => void;
   /**
    * Whether the gateway knows a Pickle is archived (`pickleArchivedState` in `rooms.ts`); `undefined` when it does not
    * know yet, and a context that cannot tell leaves it out. Only a known archive stops a message.
@@ -132,6 +134,22 @@ export async function executeCommand(
  * - A deletion of a Pickle that is not known to be archived: the daemon refuses that too, but only the Mac's own list says what is
  *   archived, so a state not known yet never deletes anything for good.
  */
+const ARCHIVED_SESSION_QUERY_REFUSAL = "This Pickle is archived. Restore it first.";
+const WAKING_QUERIES: ReadonlySet<RemoteQuery["type"]> = new Set([
+  "session.slashCommands",
+  "session.rewindTargets",
+  "session.autocomplete.capabilities",
+  "session.autocomplete.query",
+  "session.autocomplete.apply",
+]);
+
+/** These are runtime commands: the Host would start an archived Pickle's child for them, and that child is never idle-released. */
+function refuseWakingQuery(context: CommandContext, query: RemoteQuery): void {
+  if (WAKING_QUERIES.has(query.type) && context.pickleArchivedState?.(query.sessionId) === true) {
+    throw new RemoteCommandError("rejected", ARCHIVED_SESSION_QUERY_REFUSAL);
+  }
+}
+
 function refuseUnsafeCommand(context: CommandContext, command: RemoteCommand): void {
   if ((command.type === "session.send" || command.type === "session.schedule") && context.pickleArchivedState?.(command.sessionId) === true) {
     throw new RemoteCommandError("rejected", ARCHIVED_SESSION_REFUSAL);
@@ -187,6 +205,7 @@ async function sendToDaemon(context: CommandContext, plan: Extract<CommandPlan, 
   const daemon = requireDaemon(context);
   if (plan.target === "daemon" && plan.command.type === "rewindSession") return await rewindSession(daemon, plan.sessionId, plan.command, plan.timeoutMs);
   await daemon.send(plan.command, plan.timeoutMs).catch(rethrowAsRemote);
+  if (plan.target === "daemon" && plan.command.type === "deleteSession") context.forgetSession?.(plan.sessionId);
   return undefined;
 }
 
@@ -284,7 +303,11 @@ function requireDaemon(context: CommandContext): DaemonLink {
 async function buildCommandText(context: CommandContext, command: RemoteCommand): Promise<string | undefined> {
   if (!("text" in command) || command.text === undefined) return undefined;
   const uploadIds = "uploadIds" in command ? command.uploadIds ?? [] : [];
-  if (uploadIds.length === 0) return command.text;
+  if (uploadIds.length === 0) {
+    // A message may be images only, so its schema lets the text be empty; with no upload either there is nothing to send.
+    if (command.text.trim().length === 0) throw new RemoteCommandError("rejected", "A message needs text or an attachment.");
+    return command.text;
+  }
   const paths = await context.resolveUploads(uploadIds).catch((error: unknown) => {
     throw new RemoteCommandError("notFound", error instanceof Error ? error.message : "Attachment is unavailable.");
   });
@@ -304,12 +327,15 @@ function recordCommandAudit(context: CommandContext, deviceId: string, command: 
     ...(shellCommand ? summarizeShellCommand(shellCommand) : {}),
     // A push or pull leaves the Mac for a remote: the log says which one.
     ...(command.type === "session.gitRemote" ? { gitAction: command.action } : {}),
+    // A copy is a new Pickle too: the log names it next to the Pickle it was made from.
+    ...(command.type === "session.duplicate" ? { createdSessionId: derivePickleSessionId(deviceId, commandId) } : {}),
   });
 }
 
 export async function executeQuery(context: CommandContext, query: RemoteQuery): Promise<unknown> {
   const owner = context.daemon();
   if (!owner) throw new RemoteCommandError("macOffline", "Picky on the Mac is not reachable right now.");
+  refuseWakingQuery(context, query);
 
   if (query.type === "session.runtimeOptions") {
     const event = await owner.request(

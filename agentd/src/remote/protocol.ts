@@ -310,13 +310,18 @@ export type RemoteServerMessage =
 
 const IdSchema = z.string().min(1).max(200);
 const TextSchema = z.string().min(1).max(REMOTE_LIMITS.textChars);
+/**
+ * Text of a message that may carry uploads. A message of images only has no text of its own (the Mac sends the attachment paths
+ * alone), so the empty string passes here and the gateway refuses a message that has neither text nor uploads.
+ */
+const MessageTextSchema = z.string().max(REMOTE_LIMITS.textChars);
 const UploadIdsSchema = z.array(z.string().regex(/^[A-Za-z0-9_-]{8,64}$/)).max(REMOTE_LIMITS.uploadsPerMessage).optional();
 
 export const RemoteCommandSchema = z.discriminatedUnion("type", [
   // Session commands. The gateway sends the same daemon command the HUD sends
   // to the daemon that owns the session (docs/remote-pwa-implementation.md 4.2).
-  z.object({ type: z.literal("session.send"), sessionId: IdSchema, text: TextSchema, kind: z.enum(["steer", "followUp"]), uploadIds: UploadIdsSchema }),
-  z.object({ type: z.literal("session.schedule"), sessionId: IdSchema, text: TextSchema, delayMs: z.number().int().positive().max(REMOTE_LIMITS.scheduleMaxDelayMs), uploadIds: UploadIdsSchema }),
+  z.object({ type: z.literal("session.send"), sessionId: IdSchema, text: MessageTextSchema, kind: z.enum(["steer", "followUp"]), uploadIds: UploadIdsSchema }),
+  z.object({ type: z.literal("session.schedule"), sessionId: IdSchema, text: MessageTextSchema, delayMs: z.number().int().positive().max(REMOTE_LIMITS.scheduleMaxDelayMs), uploadIds: UploadIdsSchema }),
   z.object({ type: z.literal("session.abort"), sessionId: IdSchema, scope: z.enum(["response", "all"]) }),
   z.object({ type: z.literal("session.answer"), sessionId: IdSchema, requestId: IdSchema, value: z.unknown() }),
   z.object({ type: z.literal("session.queue.remove"), sessionId: IdSchema, itemId: IdSchema }),
@@ -344,7 +349,7 @@ export const RemoteCommandSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("session.markRead"), sessionId: IdSchema }),
   z.object({ type: z.literal("session.archive"), sessionId: IdSchema, archived: z.boolean() }),
   z.object({ type: z.literal("pickle.create"), cwd: z.string().min(1).max(4096), text: TextSchema.optional(), uploadIds: UploadIdsSchema }),
-  z.object({ type: z.literal("main.send"), text: TextSchema, uploadIds: UploadIdsSchema }),
+  z.object({ type: z.literal("main.send"), text: MessageTextSchema, uploadIds: UploadIdsSchema }),
   z.object({ type: z.literal("main.abort") }),
   z.object({ type: z.literal("main.answer"), requestId: IdSchema, value: z.unknown() }),
   // Main Tasks. These go to the primary daemon, which owns Task state; the

@@ -11,6 +11,8 @@ import { compactionState } from "./compaction";
 export interface RoomMenuAvailability {
   /** Needs a Pi session file to fork from. */
   duplicate: boolean;
+  /** Needs a Pi session file to cut back. */
+  rewind: boolean;
   /** The dock's rule: only while the Pickle is not working or compacting. */
   compact: boolean;
   /** Anything that is not finished can be stopped. */
@@ -24,9 +26,11 @@ function isTerminal(status: SessionStatus): boolean {
 }
 
 export function roomMenuAvailability(session: MenuSession | undefined): RoomMenuAvailability {
-  if (!session) return { duplicate: false, compact: false, stop: false };
+  if (!session) return { duplicate: false, rewind: false, compact: false, stop: false };
+  const hasSessionFile = session.piSessionFilePath !== undefined && session.piSessionFilePath.length > 0;
   return {
-    duplicate: session.piSessionFilePath !== undefined && session.piSessionFilePath.length > 0,
+    duplicate: hasSessionFile,
+    rewind: hasSessionFile,
     compact: compactionState(session.status, session.lastSummary) === "available",
     stop: !isTerminal(session.status),
   };

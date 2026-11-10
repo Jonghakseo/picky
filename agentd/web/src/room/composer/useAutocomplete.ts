@@ -76,11 +76,12 @@ export function useAutocomplete(input: AutocompleteInput): AutocompleteControlle
 
   // A Pickle's providers change when its resources reload; asking again for the generation on room
   // open and after a failed query keeps the phone on the daemon's current one.
+  // While the Mac is unreachable the question could only time out, and nothing would ask again: wait for the connection.
   useEffect(() => {
     setCapabilities(null);
     setHeld(null);
-    loadCapabilities();
-  }, [loadCapabilities]);
+    if (!disabled) loadCapabilities();
+  }, [loadCapabilities, disabled]);
 
   const ask = useCallback(
     (force: boolean): void => {

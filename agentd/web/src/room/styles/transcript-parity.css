@@ -43,6 +43,11 @@
   white-space: nowrap;
 }
 
+/* Clipped away, the actions stay in the tab order but take no taps: a tap there belongs to whatever is drawn on top. */
+.bubble-actions:not(.is-open):not(:focus-within) .bubble-action {
+  pointer-events: none;
+}
+
 .bubble-action {
   position: relative;
   color: inherit;

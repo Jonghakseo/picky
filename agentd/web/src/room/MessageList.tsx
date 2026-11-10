@@ -15,7 +15,7 @@ import type {
   PickyQueueItem,
   PickySessionMessage,
 } from "../../../src/protocol";
-import type { RemoteCommand, RemoteCronRun, RemoteMainState } from "../../../src/remote/protocol";
+import type { RemoteAutoRetry, RemoteCommand, RemoteCronRun, RemoteMainState } from "../../../src/remote/protocol";
 import { cronRuleText, upcomingCronRuns } from "../app/schedule-marks";
 import {
   ActivitySummary,
@@ -104,6 +104,8 @@ export interface MessageListProps {
    * "입력창에서 수정".
    */
   onReuseText?: (text: string) => void;
+  /** Live retry state of this Pickle (`session.autoRetry`); the presence line shows it before anything else. */
+  autoRetry?: RemoteAutoRetry;
 }
 
 /**
@@ -136,6 +138,7 @@ function SessionRows({
   now,
   cronRuns,
   onReuseText,
+  autoRetry,
 }: MessageListProps & { session: PickyAgentSession }): JSX.Element {
   const language = locale();
   // The store keeps `session.messages` as the same list until a message changes (store.ts `materializeSharing`).
@@ -288,7 +291,7 @@ function SessionRows({
   // Stable sort keeps the daemon's message order within the same instant.
   for (const entry of timed.sort((left, right) => left.at - right.at)) rows.push(entry.row);
 
-  const presence = derivePresence(session, now);
+  const presence = derivePresence(session, now, autoRetry);
   if (presence) rows.push(<PresenceRow key="presence" presence={presence} now={now} />);
 
   return (

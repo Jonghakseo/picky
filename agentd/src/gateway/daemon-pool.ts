@@ -229,6 +229,14 @@ export class DaemonPool {
     if (removed) this.listener.onSessionsChanged();
   }
 
+  /**
+   * A phone's own deletion was acknowledged. The Host tells every other client that the session is gone, not the one that
+   * asked, so the gateway drops the room itself.
+   */
+  forgetSession(sessionId: string): void {
+    if (this.link) this.handleSessionRemoved(this.link, sessionId);
+  }
+
   /** Another client deleted the session: its room closes now rather than at the next bootstrap. */
   private handleSessionRemoved(link: DaemonLink, sessionId: string): void {
     if (link !== this.link || !this.projections.delete(sessionId)) return;

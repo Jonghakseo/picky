@@ -13,9 +13,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks"
 import type { PickyAgentSession, ThinkingLevel } from "../../../../src/protocol";
 import type { RemoteCommand, RemoteDictationAvailability } from "../../../../src/remote/protocol";
 import type { RoomActions } from "../contract";
-import { ArrowTurnDownRight, ArrowUp, ChevronDownSmall, Mic, Paperclip, PlayFill, StopFill, Terminal, VoiceWarning, Waveform, Xmark } from "../icons";
+import { ArrowTurnDownRight, ArrowUp, ChevronDownSmall, DocOnDoc, Folder, Mic, Paperclip, PlayFill, StopFill, Terminal, VoiceWarning, Waveform, Xmark } from "../icons";
 import { t } from "../i18n";
 import type { QueueEdit } from "../MessageList";
+import type { AutocompleteItem } from "../policy/autocomplete";
+import { mentionKind, movedSelectionIndex, shouldForceOnTab } from "../policy/autocomplete";
 import type { SubmitKind } from "../policy/composer";
 import {
   afterCurrentReplySubmitKind,
@@ -31,18 +33,23 @@ import {
   submitPresentation,
   submitStatus,
 } from "../policy/composer";
+import { pastedImageFiles, pastedImageName } from "../policy/composer-extras";
+import type { HistoryPosition } from "../policy/history";
+import { stepHistory, submittedUserTexts } from "../policy/history";
 import { sendTimingOptions } from "../policy/schedule";
 import { SingleFlightSubmitter, draftAfterFailedSend } from "../policy/submit";
 import type { SlashCommand } from "../policy/slash";
-import { SLASH_SOURCE_LABEL, parseSlashCommands, slashCompletion, slashKeyAction, slashQuery, slashSuggestions } from "../policy/slash";
+import { SLASH_SOURCE_LABEL, isSlashListStale, parseSlashCommands, slashCompletion, slashKeyAction, slashQuery, slashSuggestions } from "../policy/slash";
 import type { AbortScope, StopChoice } from "../policy/stop";
 import { stopChoiceForSession } from "../policy/stop";
 import { locale } from "../i18n";
-import type { RuntimeOptions } from "./SettingsSheet";
+import type { RuntimeOptionsState } from "./SettingsSheet";
 import { SettingsSheet, parseRuntimeOptions } from "./SettingsSheet";
 import { SendTimingMenu } from "./SendTimingMenu";
 import { StopChoiceSheet } from "./StopChoiceSheet";
+import { useAutocomplete } from "./useAutocomplete";
 import { useDictation } from "./useDictation";
+import "../styles/composer-parity.css";
 
 export interface Attachment {
   /** Local key before the upload finishes. */
@@ -73,19 +80,38 @@ export interface ComposerProps {
   now: number;
 }
 
+/**
+ * One composer per room. A different room is a different conversation, so its image chips, recording,
+ * send in flight and failure notes must not carry over (the HUD resets them on `session.id`); keying
+ * the body by room gives it a fresh start while the draft, which lives in the room view, is untouched.
+ */
 export function Composer(props: ComposerProps): JSX.Element {
+  return <ComposerBody key={props.sessionId} {...props} />;
+}
+
+function ComposerBody(props: ComposerProps): JSX.Element {
   const { session, isMain, sessionId, draft, onDraft, actions, send } = props;
   const [focused, setFocused] = useState(false);
   const [composing, setComposing] = useState(false);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [timingOpen, setTimingOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [runtimeOptions, setRuntimeOptions] = useState<RuntimeOptions | null>(null);
+  const [runtime, setRuntime] = useState<RuntimeOptionsState>({ status: "loading" });
   const [stopSheet, setStopSheet] = useState<Exclude<StopChoice, "immediate"> | null>(null);
   const fileInput = useRef<HTMLInputElement | null>(null);
   const editor = useRef<HTMLTextAreaElement | null>(null);
   const [caret, setCaret] = useState<number | undefined>(undefined);
-  const slash = useSlashCommands(isMain ? null : sessionId, isMain ? null : slashQuery(draft, caret ?? draft.length), actions);
+  const slashWord = isMain ? null : slashQuery(draft, caret ?? draft.length);
+  const slash = useSlashCommands(isMain ? null : sessionId, slashWord, focused, actions);
+  const auto = useAutocomplete({
+    sessionId: isMain ? null : sessionId,
+    draft,
+    caret,
+    composing,
+    slashActive: slashWord !== null,
+    disabled: !props.online || !props.macConnected,
+    query: actions.query,
+  });
   const pointerKeyboard = useHardwareKeyboard();
   // An arrow key proves a hardware keyboard even where the pointer is a finger
   // (an iPad with a keyboard case), so Return then takes the selected row.
@@ -94,9 +120,24 @@ export function Composer(props: ComposerProps): JSX.Element {
   // Esc hides the list for the draft it was pressed on; typing brings it back.
   const [slashDismissedFor, setSlashDismissedFor] = useState<string | null>(null);
   const suggestions = slash && slashDismissedFor !== draft ? slashSuggestions(draft, caret, slash) : [];
+  // The slash command word is the local list; arguments, `@` mentions and paths come from Pi's provider.
+  const listKind: "slash" | "auto" | null = suggestions.length > 0 ? "slash" : auto.items.length > 0 ? "auto" : null;
+  const rows = listKind === "slash" ? slashRows(suggestions) : listKind === "auto" ? autoRows(auto.items, auto.prefix) : [];
   const [slashIndex, setSlashIndex] = useState(0);
-  const selectedSlash = Math.min(slashIndex, Math.max(0, suggestions.length - 1));
+  const selectedSlash = Math.min(slashIndex, Math.max(0, rows.length - 1));
   const pendingCaret = useRef<number | null>(null);
+  // Browsing sent messages with the arrow keys; reads the messages only when a key is pressed.
+  const historyPosition = useRef<HistoryPosition | null>(null);
+  const latestMessages = useRef(session?.messages);
+  latestMessages.current = session?.messages;
+  // The room can change under a send that is still in flight; its failure must not touch the new room.
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   // One send at a time: Return pressed again while the first send waits for the
   // Mac would otherwise post the same text again under a new command id.
   const [sending, setSending] = useState(false);
@@ -145,7 +186,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     }
   }, [draft]);
 
-  useEffect(() => setSlashIndex(0), [draft]);
+  useEffect(() => setSlashIndex(0), [draft, auto.items]);
 
   function acceptSlash(command: SlashCommand): void {
     const next = slashCompletion(draft, caret, command);
@@ -154,11 +195,29 @@ export function Composer(props: ComposerProps): JSX.Element {
     editor.current?.focus();
   }
 
+  async function acceptAutocomplete(item: AutocompleteItem): Promise<void> {
+    const applied = await auto.accept(item);
+    if (!applied) return;
+    pendingCaret.current = applied.caret;
+    onDraft(applied.text);
+    editor.current?.focus();
+  }
+
+  function acceptRow(index: number): void {
+    if (listKind === "slash") {
+      const command = suggestions[index];
+      if (command) acceptSlash(command);
+    } else if (listKind === "auto") {
+      const item = auto.items[index];
+      if (item) void acceptAutocomplete(item);
+    }
+  }
+
   const trackCaret = (event: JSX.TargetedEvent<HTMLTextAreaElement>): void => setCaret(event.currentTarget.selectionStart);
 
   /** Arrow keys move through the slash list, Return or Tab take the row, Esc closes it, as in the HUD. */
   function handleSlashKey(event: JSX.TargetedKeyboardEvent<HTMLTextAreaElement>, composingNow: boolean): boolean {
-    const count = suggestions.length;
+    const count = rows.length;
     const action = slashKeyAction({
       key: event.key,
       shiftKey: event.shiftKey,
@@ -174,17 +233,15 @@ export function Composer(props: ComposerProps): JSX.Element {
       case "next":
       case "previous": {
         setKeyboardSeen(true);
-        const step = action === "next" ? 1 : -1;
-        setSlashIndex((selectedSlash + step + count) % count);
+        setSlashIndex(movedSelectionIndex(selectedSlash, count, action === "next" ? "down" : "up"));
         break;
       }
-      case "accept": {
-        const command = suggestions[selectedSlash];
-        if (command) acceptSlash(command);
+      case "accept":
+        acceptRow(selectedSlash);
         break;
-      }
       case "dismiss":
-        setSlashDismissedFor(draft);
+        if (listKind === "auto") auto.dismiss();
+        else setSlashDismissedFor(draft);
         break;
     }
     return true;
@@ -239,6 +296,11 @@ export function Composer(props: ComposerProps): JSX.Element {
         },
         send: (snapshot) => send(snapshot.command),
         onFailure: (snapshot) => {
+          if (!alive.current) {
+            // The person has moved to another room: keep the text for this one without touching that room's draft.
+            actions.saveDraft(draftAfterFailedSend(actions.loadDraft(), snapshot.draft));
+            return;
+          }
           onDraft(draftAfterFailedSend(latestDraft.current, snapshot.draft));
           setAttachments((list) => [...snapshot.attachments, ...list]);
         },
@@ -247,14 +309,13 @@ export function Composer(props: ComposerProps): JSX.Element {
     [attachments, clear, draft, isMain, onDraft, props.edit, send, sessionId, submitter, uploadIds],
   );
 
-  async function attach(files: FileList | null): Promise<void> {
-    if (!files) return;
-    for (const file of Array.from(files)) {
-      const key = `${file.name}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  async function attach(files: ArrayLike<{ file: File; name: string }>): Promise<void> {
+    for (const { file, name } of Array.from(files)) {
+      const key = `${name}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const previewUrl = URL.createObjectURL(file);
-      setAttachments((list) => [...list, { key, name: file.name, previewUrl }]);
+      setAttachments((list) => [...list, { key, name, previewUrl }]);
       try {
-        const response = await actions.upload(file, file.name);
+        const response = await actions.upload(file, name);
         setAttachments((list) =>
           list.map((item) => (item.key === key ? { ...item, uploadId: response.uploadId } : item)),
         );
@@ -264,10 +325,31 @@ export function Composer(props: ComposerProps): JSX.Element {
     }
   }
 
-  async function openSettings(): Promise<void> {
-    setSettingsOpen(true);
+  /** Asks the daemon for the model list. A list already loaded stays on screen if a reload fails. */
+  async function loadRuntimeOptions(): Promise<void> {
     const response = await actions.query({ type: "session.runtimeOptions", sessionId });
-    setRuntimeOptions(parseRuntimeOptions(response.ok ? response.data : null));
+    if (response.ok) setRuntime({ status: "loaded", options: parseRuntimeOptions(response.data) });
+    else setRuntime((previous) => (previous.status === "loaded" ? previous : { status: "failed", reason: response.error.code === "macOffline" ? "macOffline" : "other" }));
+  }
+
+  function openSettings(): void {
+    setSettingsOpen(true);
+    setRuntime((previous) => (previous.status === "loaded" ? previous : { status: "loading" }));
+    void loadRuntimeOptions();
+  }
+
+  function retryRuntimeOptions(): void {
+    setRuntime({ status: "loading" });
+    void loadRuntimeOptions();
+  }
+
+  /** A pasted screenshot becomes a chip through the same upload as the paperclip. Other pastes are left to the browser. */
+  function onPaste(event: JSX.TargetedClipboardEvent<HTMLTextAreaElement>): void {
+    const images = pastedImageFiles(event.clipboardData?.items);
+    if (images.length === 0) return;
+    event.preventDefault();
+    const now = new Date();
+    void attach(images.map((file, index) => ({ file, name: pastedImageName(file, now, index) })));
   }
 
   function stop(): void {
@@ -310,15 +392,15 @@ export function Composer(props: ComposerProps): JSX.Element {
       <div class="room-composer">
         {/* How many suggestions there are, said once when the list changes. */}
         <span class="sr-only" role="status">
-          {suggestions.length > 0 ? t("remote.room.slash.count", suggestions.length) : ""}
+          {rows.length > 0 ? t("remote.room.slash.count", rows.length) : ""}
         </span>
-        {suggestions.length > 0 ? (
+        {rows.length > 0 ? (
           <SlashPanel
             id={slashListId}
-            suggestions={suggestions}
+            rows={rows}
             selectedIndex={hardwareKeyboard ? selectedSlash : -1}
             onHover={setSlashIndex}
-            onAccept={acceptSlash}
+            onAccept={acceptRow}
           />
         ) : null}
         <div class={`composer is-${border}`}>
@@ -353,12 +435,13 @@ export function Composer(props: ComposerProps): JSX.Element {
             // is not allowed on a textarea, and a textbox needs no aria-expanded.
             aria-label={placeholder}
             aria-autocomplete="list"
-            aria-controls={suggestions.length > 0 ? slashListId : undefined}
-            aria-activedescendant={suggestions.length > 0 && hardwareKeyboard ? slashOptionId(slashListId, selectedSlash) : undefined}
+            aria-controls={rows.length > 0 ? slashListId : undefined}
+            aria-activedescendant={rows.length > 0 && hardwareKeyboard ? slashOptionId(slashListId, selectedSlash) : undefined}
             onInput={(event: JSX.TargetedEvent<HTMLTextAreaElement>) => {
               setCaret(event.currentTarget.selectionStart);
               onDraft(event.currentTarget.value);
             }}
+            onPaste={onPaste}
             onSelect={trackCaret}
             onClick={trackCaret}
             onKeyUp={trackCaret}
@@ -374,7 +457,34 @@ export function Composer(props: ComposerProps): JSX.Element {
                 event.stopPropagation();
                 return;
               }
-              if (suggestions.length > 0 && handleSlashKey(event, imeComposing)) return;
+              if (rows.length > 0 && handleSlashKey(event, imeComposing)) return;
+              const plain = !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey;
+              // Tab asks Pi for a path completion, but only with a word to complete, so it stays the way out of the field.
+              if (
+                event.key === "Tab" && plain && !imeComposing && hardwareKeyboard && auto.canForce &&
+                shouldForceOnTab(draft, event.currentTarget.selectionStart)
+              ) {
+                event.preventDefault();
+                auto.requestForced();
+                return;
+              }
+              // Up on an empty draft recalls the last message sent; the list, when open, took the arrow above.
+              if ((event.key === "ArrowUp" || event.key === "ArrowDown") && plain && !imeComposing && !isMain) {
+                const step = stepHistory(
+                  event.key === "ArrowUp" ? "older" : "newer",
+                  submittedUserTexts(latestMessages.current),
+                  draft,
+                  event.currentTarget.selectionStart,
+                  historyPosition.current,
+                );
+                if (step) {
+                  event.preventDefault();
+                  historyPosition.current = step.position;
+                  pendingCaret.current = step.draft.length;
+                  onDraft(step.draft);
+                  return;
+                }
+              }
               const action = returnKeyAction({
                 key: event.key,
                 shiftKey: event.shiftKey,
@@ -411,7 +521,7 @@ export function Composer(props: ComposerProps): JSX.Element {
                 accept="image/*"
                 multiple
                 onChange={(event: JSX.TargetedEvent<HTMLInputElement>) => {
-                  void attach(event.currentTarget.files);
+                  void attach(Array.from(event.currentTarget.files ?? []).map((file) => ({ file, name: file.name })));
                   event.currentTarget.value = "";
                 }}
               />
@@ -434,7 +544,7 @@ export function Composer(props: ComposerProps): JSX.Element {
             <div class="actions-trailing">
               {isMain ? null : (
                 <div class="actions-tools">
-                  <SettingsChip session={session} onOpen={() => void openSettings()} />
+                  <SettingsChip session={session} onOpen={openSettings} />
                 </div>
               )}
               <div class="actions-primary">
@@ -465,7 +575,7 @@ export function Composer(props: ComposerProps): JSX.Element {
                         class="send-chevron"
                         type="button"
                         aria-label={t("hud.composer.sendTiming.accessibilityLabel")}
-                        disabled={!canSend || !props.online || !props.macConnected || sending}
+                        disabled={!canSend || !props.online || !props.macConnected || sending || uploading}
                         onClick={() => setTimingOpen(true)}
                       >
                         <ChevronDownSmall />
@@ -484,7 +594,6 @@ export function Composer(props: ComposerProps): JSX.Element {
             now: Date.now(),
             locale: locale(),
             canSendAfterCurrentReply: afterReplyKind !== null,
-            hasAttachments: attachments.length > 0,
           })}
           onAfterCurrentReply={() => {
             setTimingOpen(false);
@@ -494,7 +603,11 @@ export function Composer(props: ComposerProps): JSX.Element {
             setTimingOpen(false);
             const text = draft.trim();
             void submitter.run<RemoteCommand>({
-              take: () => (text.length === 0 ? null : { type: "session.schedule", sessionId, text, delayMs }),
+              // Attachments ride along as file paths in the scheduled text, as on the Mac.
+              take: () =>
+                text.length === 0 && uploadIds.length === 0
+                  ? null
+                  : { type: "session.schedule", sessionId, text, delayMs, ...(uploadIds.length > 0 ? { uploadIds } : {}) },
               send,
               onSuccess: clear,
             });
@@ -504,7 +617,8 @@ export function Composer(props: ComposerProps): JSX.Element {
       ) : null}
       {settingsOpen ? (
         <SettingsSheet
-          options={runtimeOptions}
+          runtime={runtime}
+          onRetryRuntime={retryRuntimeOptions}
           model={session?.currentAssistantRun?.model}
           thinkingLevel={session?.currentAssistantRun?.thinkingLevel as ThinkingLevel | undefined}
           fastMode={session?.fastMode === true}
@@ -528,26 +642,27 @@ export function Composer(props: ComposerProps): JSX.Element {
 }
 
 /**
- * The Pickle's slash commands, fetched once a "/" word is being typed and kept
- * for the room. A failed fetch tries again the next time a "/" word starts,
- * not on every keystroke. `null` until a list is available.
+ * The Pickle's slash commands, fetched once a "/" word is being typed and kept for the room. The list
+ * is asked for again once it is a minute old and the field is used again (focus returns, or a new "/"
+ * word starts), so a skill installed on the Mac shows up; the old list stays on screen meanwhile. A
+ * failed fetch tries again the next time, not on every keystroke. `null` until a list is available.
  */
-function useSlashCommands(sessionId: string | null, query: string | null, actions: RoomActions): SlashCommand[] | null {
-  const [held, setHeld] = useState<{ sessionId: string; commands: SlashCommand[] } | null>(null);
+function useSlashCommands(sessionId: string | null, query: string | null, focused: boolean, actions: RoomActions): SlashCommand[] | null {
+  const [held, setHeld] = useState<{ sessionId: string; commands: SlashCommand[]; fetchedAt: number } | null>(null);
   const inFlight = useRef<string | null>(null);
   const typing = query !== null;
   useEffect(() => {
-    if (!sessionId || !typing) return;
-    if (held?.sessionId === sessionId || inFlight.current === sessionId) return;
+    if (!sessionId || !typing || inFlight.current === sessionId) return;
+    if (held?.sessionId === sessionId && !isSlashListStale(held.fetchedAt, Date.now())) return;
     inFlight.current = sessionId;
     void actions.query({ type: "session.slashCommands", sessionId }).then((response) => {
       if (inFlight.current !== sessionId) return;
       inFlight.current = null;
-      if (response.ok) setHeld({ sessionId, commands: parseSlashCommands(response.data) });
+      if (response.ok) setHeld({ sessionId, commands: parseSlashCommands(response.data), fetchedAt: Date.now() });
     });
     // `actions` is rebuilt every render by the shell.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionId, typing, held]);
+  }, [sessionId, typing, held, focused]);
   return held && held.sessionId === sessionId ? held.commands : null;
 }
 
@@ -556,20 +671,48 @@ function slashOptionId(listId: string, index: number): string {
   return `${listId}-option-${index}`;
 }
 
+/** One row of the list above the composer: a slash command, or a path, mention or argument from Pi. */
+interface PanelRow {
+  id: string;
+  title: string;
+  badge?: string;
+  description?: string;
+  /** A file mention row carries a file or folder icon, as in the HUD. */
+  icon?: "file" | "folder";
+}
+
+function slashRows(commands: readonly SlashCommand[]): PanelRow[] {
+  return commands.map((command) => ({
+    id: `${command.source}:${command.name}`,
+    title: `/${command.name}`,
+    badge: SLASH_SOURCE_LABEL[command.source],
+    ...(command.description ? { description: command.description } : {}),
+  }));
+}
+
+function autoRows(items: readonly AutocompleteItem[], prefix: string | undefined): PanelRow[] {
+  return items.map((item, index) => ({
+    id: `${index}:${item.value}`,
+    title: item.label,
+    ...(item.description ? { description: item.description } : {}),
+    ...(mentionKind(prefix, item) ? { icon: mentionKind(prefix, item) as "file" | "folder" } : {}),
+  }));
+}
+
 function SlashPanel({
   id,
-  suggestions,
+  rows,
   selectedIndex,
   onHover,
   onAccept,
 }: {
   id: string;
-  suggestions: SlashCommand[];
+  rows: PanelRow[];
   /** Keyboard selection; -1 on a touch screen, where rows are only tapped. */
   selectedIndex: number;
   /** A pointer over a row moves the keyboard selection to it, as in the HUD. */
   onHover: (index: number) => void;
-  onAccept: (command: SlashCommand) => void;
+  onAccept: (index: number) => void;
 }): JSX.Element {
   const panel = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -577,9 +720,9 @@ function SlashPanel({
   }, [selectedIndex]);
   return (
     <div class="slash-panel" id={id} role="listbox" aria-label={t("remote.room.slash.accessibilityLabel")} ref={panel}>
-      {suggestions.map((command, index) => (
+      {rows.map((row, index) => (
         <button
-          key={`${command.source}:${command.name}`}
+          key={row.id}
           id={slashOptionId(id, index)}
           // The caret stays in the composer; rows are reached with the arrows.
           tabIndex={-1}
@@ -592,11 +735,16 @@ function SlashPanel({
           aria-selected={index === selectedIndex}
           // Keep the keyboard up: the textarea must not lose focus on the tap.
           onPointerDown={(event) => event.preventDefault()}
-          onClick={() => onAccept(command)}
+          onClick={() => onAccept(index)}
         >
-          <span class="slash-name">/{command.name}</span>
-          <span class="slash-source">{SLASH_SOURCE_LABEL[command.source]}</span>
-          {command.description ? <span class="slash-description">{command.description}</span> : null}
+          {row.icon ? (
+            <span class={`slash-icon${row.icon === "folder" ? " is-folder" : ""}`} aria-hidden="true">
+              {row.icon === "folder" ? <Folder /> : <DocOnDoc />}
+            </span>
+          ) : null}
+          <span class="slash-name">{row.title}</span>
+          {row.badge ? <span class="slash-source">{row.badge}</span> : null}
+          {row.description ? <span class="slash-description">{row.description}</span> : null}
         </button>
       ))}
     </div>

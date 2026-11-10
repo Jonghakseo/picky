@@ -105,6 +105,21 @@ describe("main Task commands from a paired device", () => {
   });
 });
 
+describe("a scheduled message with attachments", () => {
+  it("is scheduled with the attachment paths written into its text, as the Mac does", async () => {
+    const { context, sent } = harness();
+    context.resolveUploads = async () => ["/Users/me/Library/Application Support/Picky/uploads/shot.png"];
+    await execute(context, { type: "session.schedule", sessionId: "room1", text: "look at this", delayMs: 900_000, uploadIds: ["upload-0001"] });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({
+      type: "scheduleMessage",
+      sessionId: "room1",
+      delayMs: 900_000,
+      text: "look at this\n/Users/me/Library/Application Support/Picky/uploads/shot.png",
+    });
+  });
+});
+
 describe("archiving and restoring from a phone", () => {
   it("goes to the Host as setPickleArchived with no mode and a wait that outlasts a restore's child start, never to the app", async () => {
     const { context, sent, timeouts, hub } = harness();

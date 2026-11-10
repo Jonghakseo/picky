@@ -5,7 +5,7 @@ import { classifyLink } from "./links";
 import { setLocale } from "../i18n";
 import type { PickySessionMessage } from "../../../../src/protocol";
 import { activityCompletionText, isTruncated, mergeTurnActivitySnapshots, truncatedMarkdown } from "./message";
-import { delayMilliseconds, tomorrowPreset, TOMORROW_PRESET_HOUR } from "./schedule";
+import { delayMilliseconds, PRESET_DELAY_SECONDS, resolveCustomTime, sendTimingOptions, tomorrowPreset, TOMORROW_PRESET_HOUR } from "./schedule";
 import { stopAlertActions, stopChoice } from "./stop";
 
 describe("stop choice", () => {
@@ -152,12 +152,46 @@ describe("send timing", () => {
     expect(delayMilliseconds({ kind: "at", at: now - 60_000 }, now)).toBe(1000);
   });
 
-  it("puts the tomorrow preset at 9:00 local, even a minute after midnight", () => {
+  it("puts the tomorrow preset at 10:00 local, even a minute after midnight", () => {
     const justAfterMidnight = new Date(2026, 9, 5, 0, 1, 0).getTime();
     const target = new Date(tomorrowPreset(justAfterMidnight));
-    expect(target.getHours()).toBe(TOMORROW_PRESET_HOUR);
+    expect(TOMORROW_PRESET_HOUR).toBe(10);
+    expect(target.getHours()).toBe(10);
     expect(target.getMinutes()).toBe(0);
     expect(target.getDate()).toBe(6);
     expect(tomorrowPreset(justAfterMidnight) - justAfterMidnight).toBeGreaterThan(0);
+  });
+});
+
+describe("send timing menu", () => {
+  const options = sendTimingOptions({ now: new Date(2026, 9, 5, 14, 0, 0).getTime(), locale: "en", canSendAfterCurrentReply: true });
+
+  it("offers the Mac's presets: 15 minutes, 1 hour, tomorrow 10:00, then a custom time", () => {
+    expect(PRESET_DELAY_SECONDS).toEqual([15 * 60, 60 * 60]);
+    expect(options.map((option) => option.timing.kind)).toEqual(["afterCurrentReply", "delay", "delay", "at", "custom"]);
+  });
+
+  it("keeps every timed row available, because attachments travel inside the scheduled text", () => {
+    expect(options.every((option) => option.enabled)).toBe(true);
+  });
+});
+
+describe("custom send time", () => {
+  const now = new Date(2026, 9, 5, 14, 0, 0).getTime();
+
+  it("turns a local date and time into a delay", () => {
+    expect(resolveCustomTime("2026-10-05T15:30", now)).toEqual({ kind: "valid", at: new Date(2026, 9, 5, 15, 30).getTime(), delayMs: 90 * 60 * 1000 });
+  });
+
+  it("says why a value cannot be scheduled instead of sending it or ignoring it", () => {
+    expect(resolveCustomTime("", now)).toEqual({ kind: "invalid" });
+    expect(resolveCustomTime("not a time", now)).toEqual({ kind: "invalid" });
+    expect(resolveCustomTime("2026-10-05T13:59", now)).toEqual({ kind: "past" });
+    expect(resolveCustomTime("2026-10-05T14:00", now)).toEqual({ kind: "past" });
+  });
+
+  it("refuses more than the gateway's seven days ahead, and takes exactly seven", () => {
+    expect(resolveCustomTime("2026-10-12T14:01", now)).toEqual({ kind: "tooFar" });
+    expect(resolveCustomTime("2026-10-12T14:00", now)).toMatchObject({ kind: "valid" });
   });
 });

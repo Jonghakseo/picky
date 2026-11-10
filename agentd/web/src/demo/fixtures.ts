@@ -122,6 +122,7 @@ const toolImageSession = session({
   id: "s-pipeline",
   title: "로그 수집 파이프라인",
   status: "running",
+  fastModeSupported: true,
   updatedAt: at(8),
   lastSummary: "수집기 두 대를 백그라운드로 돌리는 중",
   activitySummary: { read: 7, bash: 11, edit: 2, write: 0, thinking: 4, other: 1 },

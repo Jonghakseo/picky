@@ -1,0 +1,97 @@
+/* Composer parity with the HUD: custom send time status, model search, Fast mode cost notice,
+ * file mention icons. Colors and spacing come from the shared tokens only. */
+
+.send-timing-status {
+  margin: 0 var(--ds-space-3) var(--ds-space-1);
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-tertiary);
+}
+
+.send-timing-status.is-error {
+  color: var(--ds-color-destructive-text);
+}
+
+.send-timing-menu .q-field[aria-invalid="true"] {
+  border-color: var(--ds-color-destructive-text);
+}
+
+/* The model search sits under the page title, inside the settings menu's own insets. */
+.model-search {
+  display: block;
+  box-sizing: border-box;
+  width: calc(100% - 2 * var(--ds-space-3));
+  min-height: 44px;
+  margin: var(--ds-space-1) var(--ds-space-3);
+  padding: var(--ds-space-2);
+  border: 0;
+  border-radius: var(--ds-radius-compact);
+  background: var(--ds-color-surface1);
+  color: var(--ds-color-text-primary);
+  font: var(--hud-type-status);
+}
+
+.model-search::placeholder {
+  color: var(--ds-color-text-tertiary);
+}
+
+.model-picker-note {
+  padding: var(--ds-space-3);
+  font: var(--hud-type-status);
+  color: var(--ds-color-text-secondary);
+}
+
+.model-picker-note.is-error {
+  color: var(--ds-color-destructive-text);
+}
+
+.fast-notice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+  padding: 0 var(--ds-space-3) var(--ds-space-2);
+}
+
+.fast-notice-title {
+  font: var(--hud-type-status-semibold);
+  color: var(--ds-color-text-primary);
+}
+
+.fast-notice-message {
+  margin: 0;
+  font: var(--hud-type-body);
+  color: var(--ds-color-text-secondary);
+}
+
+.fast-notice-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--ds-space-2);
+}
+
+.fast-notice-button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--ds-space-3);
+  border-radius: var(--ds-radius-compact);
+  background: var(--ds-color-surface1);
+  color: var(--ds-color-text-primary);
+  font: var(--hud-type-body-compact);
+}
+
+.fast-notice-button.is-primary {
+  background: var(--ds-color-accent);
+  color: var(--ds-color-text-on-accent);
+}
+
+/* A file mention row: the HUD's 14pt icon column before the path. */
+.slash-icon {
+  display: inline-flex;
+  flex: none;
+  width: 14px;
+  justify-content: center;
+  color: var(--ds-color-text-tertiary);
+}
+
+.slash-icon.is-folder {
+  color: var(--ds-color-accent-text);
+}

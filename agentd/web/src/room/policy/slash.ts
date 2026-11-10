@@ -18,6 +18,17 @@ export interface SlashCommand {
 
 export const MAX_SLASH_SUGGESTIONS = 20;
 
+/**
+ * How long a fetched command list is trusted. The HUD refreshes on the daemon's reload events, which
+ * the phone does not receive, so it asks again after this long once the field is used again, which
+ * is when a skill installed on the Mac in the meantime shows up.
+ */
+export const SLASH_LIST_MAX_AGE_MS = 60_000;
+
+export function isSlashListStale(fetchedAt: number, now: number): boolean {
+  return now - fetchedAt >= SLASH_LIST_MAX_AGE_MS;
+}
+
 /** `PickySlashCommandSource.displayName`; the HUD does not translate these either. */
 export const SLASH_SOURCE_LABEL: Record<SlashCommandSource, string> = {
   extension: "Extension",

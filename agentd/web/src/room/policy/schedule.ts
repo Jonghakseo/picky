@@ -29,9 +29,9 @@ export interface SendTimingOption {
   disabledReason?: string;
 }
 
-/** Relative presets; "tomorrow at 9:00" and the custom row follow them. */
-export const PRESET_DELAY_SECONDS = [5 * 60, 60 * 60];
-export const TOMORROW_PRESET_HOUR = 9;
+/** Relative presets; "tomorrow at 10:00" and the custom row follow them (`PickySendTimingPolicy`). */
+export const PRESET_DELAY_SECONDS = [15 * 60, 60 * 60];
+export const TOMORROW_PRESET_HOUR = 10;
 
 /**
  * Delay for `session.schedule`, measured when the row is picked so a menu left
@@ -50,7 +50,7 @@ export function delayMilliseconds(timing: SendTiming, now: number): number | nul
   }
 }
 
-/** Tomorrow at 9:00 local time, even shortly after midnight. */
+/** Tomorrow at 10:00 local time, even shortly after midnight. */
 export function tomorrowPreset(now: number): number {
   const date = new Date(now);
   date.setHours(0, 0, 0, 0);
@@ -62,6 +62,33 @@ export function tomorrowPreset(now: number): number {
 /** The gateway rejects anything past the limit, so the UI must not offer it. */
 export function isWithinScheduleLimit(delayMs: number): boolean {
   return delayMs > 0 && delayMs <= REMOTE_LIMITS.scheduleMaxDelayMs;
+}
+
+export type CustomTimeResolution =
+  | { kind: "valid"; at: number; delayMs: number }
+  | { kind: "invalid" }
+  | { kind: "past" }
+  | { kind: "tooFar" };
+
+/**
+ * What a `datetime-local` value means as a send time, like `PickyCustomSendTimePolicy.resolve`
+ * (`invalidTime` / `past`) plus the phone's own seven-day ceiling: the gateway refuses a longer
+ * delay, so the editor says why instead of letting the button do nothing.
+ */
+export function resolveCustomTime(value: string, now: number): CustomTimeResolution {
+  const at = Date.parse(value);
+  if (value.length === 0 || Number.isNaN(at)) return { kind: "invalid" };
+  if (at <= now) return { kind: "past" };
+  const delayMs = Math.max(1000, Math.round(at - now));
+  if (!isWithinScheduleLimit(delayMs)) return { kind: "tooFar" };
+  return { kind: "valid", at, delayMs };
+}
+
+/** `YYYY-MM-DDTHH:mm` in local time, the format of a `datetime-local` value, `min` and `max`. */
+export function localDateTimeValue(at: number): string {
+  const date = new Date(at);
+  const pad = (value: number): string => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 export function relativeTitle(now: number, dueAt: number): string {
@@ -76,18 +103,15 @@ export function relativeTitle(now: number, dueAt: number): string {
 
 /**
  * `canSendAfterCurrentReply` is false for a cancelled or failed Pickle. Timed
- * rows carry text only, so attachments disable them with a reason, the same
- * rule the Mac applies to armed screen context.
+ * rows stay available with attachments: the gateway writes their file paths
+ * into the scheduled text, as the Mac does since 2026-11-03.
  */
 export function sendTimingOptions(input: {
   now: number;
   locale: string;
   canSendAfterCurrentReply: boolean;
-  hasAttachments: boolean;
 }): SendTimingOption[] {
-  const { now, locale, canSendAfterCurrentReply, hasAttachments } = input;
-  const timedEnabled = !hasAttachments;
-  const timedDisabledReason = hasAttachments ? t("hud.composer.sendTiming.textOnly") : undefined;
+  const { now, locale, canSendAfterCurrentReply } = input;
   const options: SendTimingOption[] = [
     {
       id: "after-current-reply",
@@ -103,8 +127,7 @@ export function sendTimingOptions(input: {
       timing: { kind: "delay", seconds },
       title: relativeTitle(now, dueAt),
       detail: absoluteDetail(dueAt, now, locale),
-      enabled: timedEnabled,
-      disabledReason: timedDisabledReason,
+      enabled: true,
     });
   }
   const tomorrow = tomorrowPreset(now);
@@ -113,15 +136,13 @@ export function sendTimingOptions(input: {
     timing: { kind: "at", at: tomorrow },
     title: t("hud.composer.sendTiming.tomorrowAt", timeText(tomorrow, locale)),
     detail: new Date(tomorrow).toLocaleDateString(locale, { month: "long", day: "numeric", weekday: "short" }),
-    enabled: timedEnabled,
-    disabledReason: timedDisabledReason,
+    enabled: true,
   });
   options.push({
     id: "custom",
     timing: { kind: "custom" },
     title: t("hud.composer.sendTiming.custom"),
-    enabled: timedEnabled,
-    disabledReason: timedDisabledReason,
+    enabled: true,
   });
   return options;
 }

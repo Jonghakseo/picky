@@ -9,10 +9,13 @@
     studio/vnc.py move 1019 425 click wait 1.5 shot after.png
     studio/vnc.py down ctrl down alt wait 2 up alt up ctrl
     studio/vnc.py drag 1023 707 1800 1010
+    studio/vnc.py snap a.png wait 0.4 snap b.png      # frames of something in motion
+    studio/vnc.py down ctrl down meta wait 2 up meta up ctrl   # hold Control + Option
 
 The command line runs in order. Coordinates are guest points (1920x1080); the
 framebuffer is twice that. The pointer is not part of a shot: the video draws
-its own.
+its own. Key names are vncdotool's; on this server `meta` is Option and `alt`
+is Command.
 
 `studio/vm.sh up` starts `studio/vnc.py serve`, which holds the one VNC
 connection of a shooting session and takes these commands on a local socket.
@@ -122,9 +125,11 @@ def serve() -> None:
         queue = list(args)
         while queue:
             verb = queue.pop(0)
-            if verb == "shot":
+            if verb in ("shot", "snap"):
+                # shot waits for the screen to stop changing; snap takes the frame as it is.
                 out = Path(queue.pop(0))
-                reply({"out": (yield shot(out if out.is_absolute() else cwd / out))})
+                out = out if out.is_absolute() else cwd / out
+                reply({"out": (yield shot(out, settle=0.5 if verb == "shot" else 0.0))})
             elif verb == "move":
                 x, y = int(queue.pop(0)), int(queue.pop(0))
                 client.mouseMove(x * SCALE, y * SCALE)

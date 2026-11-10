@@ -13,6 +13,7 @@ This is a separate pnpm root, like `picky-day/`. Nothing here ships in the app.
 | `src/components/` | `Stage` (the dark room and grain), `Plate` (a shot behind a camera), `Type` (display type, labels, keycaps), `Mascot`. |
 | `src/styleframes/` | Six still key frames that fix the look before anything moves. |
 | `public/shots/` | Shots from the VM. Git-ignored: they are large and show a real account's answers. |
+| `public/audio/` | Music candidates and the chosen track. Git-ignored; the licence and measurements are in the brief. |
 
 Everything generated goes to `build/launch-video/` (git-ignored): `styleframes/` for the key frames, `out/` for renders, `review/` for contact sheets, `studio/` for the VM's state and logs.
 
@@ -37,8 +38,14 @@ studio/vnc.py shot public/shots/ko/first-run.png
 studio/vnc.py move 1019 422 wait 0.4 click wait 1.5 shot public/shots/ko/first-run-allowed.png
 studio/vnc.py drag 360 56 480 100        # move a window by its toolbar
 
+studio/vm.sh clip "거래처별 매출 합계를 보려면 어디 눌러?"   # guest clipboard
+studio/vm.sh ssh 'LC_ALL=en_US.UTF-8 ~/Studio/picky submit "$(cat /tmp/picky-clip.txt)" --wait' &
+for i in $(seq -w 1 30); do studio/vnc.py wait 0.3 snap public/shots/ko/takes/ask/t-$i.png; done
+
 tools/launch-video/studio/vm.sh stop      # keeps the disk: settings and sign-ins stay
 ```
+
+`~/Studio/picky` in the guest wraps the CLI inside Picky.app (`Contents/Resources/agentd/dist/cli.js` run by the bundled Node). `submit` sends a request with the live screen as context, the way a spoken or typed one does; `alarm-add`, `inbox-add`, `meeting-import`, and `pickle-create` stage the other cases. `shot` waits for a still screen; `snap` does not, so a loop of snaps catches an answer arriving. Keep the frames that tell the story as named shots and delete the rest of the take.
 
 Coordinates are guest points. A shot waits until the screen has been still for half a second.
 
@@ -51,7 +58,9 @@ Limits found on 2026-11-10 (Tart 2.41.1, macOS 27.0 guest):
 - Key combinations with Command sent as `super-` or `meta-` did nothing in Safari; use the menus.
 - Anything that needs the GUI session from SSH (setting the wallpaper with `NSWorkspace`) has to run under `sudo launchctl asuser $(id -u) sudo -u admin`. AppleScript still times out there.
 - A screen is language-matched to its film: set `AppleLanguages` and `AppleLocale`, then restart the guest.
-- Not checked yet: whether a held modifier sent through VNC reaches Picky's Push-to-Talk tap, and whether the host microphone is usable in the guest.
+- Key names: `meta` is Option and `alt` is Command. Holding `ctrl` and `meta` starts Push-to-Talk. The guest hears nothing, so a spoken request cannot be shot; send the same sentence with the bundled CLI instead.
+- A double Control press also opens macOS Dictation's prompt and Quick Input opened only once; turn the Dictation shortcut off before shooting Quick Input.
+- A click on a control that has just gone lands on whatever is under it. Stopping a guide by its pill focused Safari's address bar and opened its favorites over the page. Shoot, then look, before the next click.
 
 ## Render
 

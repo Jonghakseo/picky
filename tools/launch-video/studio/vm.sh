@@ -6,6 +6,8 @@
 #   studio/vm.sh up        clone (once), boot, switch to 1920x1080 @2x, print state
 #   studio/vm.sh install   put the released Picky.dmg into the guest's /Applications
 #   studio/vm.sh ssh CMD   run a command in the guest
+#   studio/vm.sh gui CMD   run a command inside the guest's login session
+#   studio/vm.sh clip TEXT put text on the guest's clipboard (paste with alt-v)
 #   studio/vm.sh stop      shut down, keep the disk (settings and sign-ins stay)
 #   studio/vm.sh destroy   shut down and delete the VM
 #
@@ -123,6 +125,19 @@ cmd_install() {
     spctl -a -vv /Applications/Picky.app 2>&1 | head -2'
 }
 
+# SSH sessions are outside the login session: no pasteboard, no wallpaper,
+# no windows. launchctl asuser puts a command inside it.
+cmd_gui() {
+  vm_ssh "$(guest_ip)" "echo '$PICKY_VM_PASSWORD' | sudo -S -p '' launchctl asuser \$(id -u) sudo -u '$PICKY_VM_USER' env LC_ALL=en_US.UTF-8 $*"
+}
+
+cmd_clip() {
+  local ip
+  ip="$(guest_ip)"
+  printf '%s' "$1" | vm_ssh_stdin "$ip" 'cat > /tmp/picky-clip.txt'
+  cmd_gui "sh -c 'pbcopy < /tmp/picky-clip.txt'"
+}
+
 cmd_stop() {
   stop_vnc_session
   vm_stop "$VM"
@@ -134,7 +149,9 @@ case "${1:-}" in
   up) cmd_up ;;
   install) cmd_install ;;
   ssh) shift; vm_ssh "$(guest_ip)" "$@" ;;
+  gui) shift; cmd_gui "$*" ;;
+  clip) cmd_clip "$2" ;;
   stop) cmd_stop ;;
   destroy) cmd_stop; vm_tart delete "$VM"; echo "▶ $VM deleted" ;;
-  *) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 64 ;;
+  *) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 64 ;;
 esac

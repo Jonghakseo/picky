@@ -8,7 +8,9 @@ export const Display: FC<{ size: number; children: ReactNode; style?: CSSPropert
 			fontFamily: font,
 			fontSize: size,
 			fontWeight: 800,
-			letterSpacing: "-0.035em",
+			letterSpacing: "-0.028em",
+			// Paperlogy's word space is narrow once the letters are tightened; Latin words ran together.
+			wordSpacing: "0.07em",
 			lineHeight: 1.06,
 			color: color.white,
 			whiteSpace: "pre-line",

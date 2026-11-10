@@ -102,7 +102,7 @@ export const Case: FC<{ spec: CaseSpec; lang: Lang }> = ({ spec, lang }) => {
 					<Rise t={t} at={spec.fact.at} out={factUntil} style={{ marginTop: first ? 18 : 0 }}>
 						<Display
 							size={first ? 44 : 76}
-							style={{ fontWeight: first ? 600 : 800, letterSpacing: first ? "-0.02em" : "-0.035em" }}
+							style={{ fontWeight: first ? 600 : 800, letterSpacing: first ? "-0.02em" : "-0.028em" }}
 						>
 							{spec.fact.text[lang]}
 						</Display>
@@ -318,6 +318,102 @@ export const cases = {
 			{ at: 1.8, value: v(1786, 205, 1.98, 0.25), easing: ease.out },
 			{ at: 2.3, value: v(1826, 345, 2.1, 0), easing: ease.drama },
 			{ at: 4, value: v(1826, 345, 2.22, 0), easing: ease.out },
+		],
+	},
+} satisfies Record<string, CaseSpec>;
+
+// The 20 second cut: the first case told in four seconds, then four more as one glance each.
+export const cutCases = {
+	ask: {
+		length: 4,
+		chapter: chapters.ask,
+		clock: clock.ask,
+		say: { text: copy.sayAsk, from: 0.3, to: 1.3 },
+		fact: { text: copy.factAsk, at: 2.4 },
+		keys: { caps: ["⌃", "⌥"], from: 0.2, to: 1.5 },
+		shots: [
+			{ at: 0, src: "ask-idle" },
+			{ at: 0.3, src: "ask-listen" },
+			{ at: 1.1, src: "ask-ink" },
+			{ at: 1.35, src: "ask-ink-away" },
+			{ at: 1.55, src: "ask-think" },
+			{ at: 1.95, src: "ask-fly" },
+			{ at: 2.05, src: "ask-answer" },
+			{ at: 3.4, src: "ask-ring" },
+		],
+		camera: [
+			{ at: 0, value: v(960, 540, 0.74, 1) },
+			{ at: 0.6, value: v(945, 525, 0.79, 1), easing: ease.out },
+			{ at: 1.2, value: v(700, 400, 1.3, 0.55) },
+			{ at: 1.5, value: v(700, 402, 1.34, 0.5), easing: ease.out },
+			{ at: 2.0, value: v(640, 440, 1.9, 0) },
+			{ at: 4, value: v(650, 440, 1.97, 0), easing: ease.out },
+		],
+	},
+	translate: {
+		length: 1.5,
+		chapter: chapters.ask,
+		clock: clock.translate,
+		say: { text: copy.sayTranslate, from: 0.05, to: 0.45 },
+		shots: [
+			{ at: 0, src: "tr-0" },
+			{ at: 0.45, src: "tr-2" },
+			{ at: 0.6, src: "tr-4" },
+			{ at: 0.75, src: "tr-6" },
+			{ at: 0.9, src: "tr-7" },
+		],
+		camera: [
+			{ at: 0, value: v(900, 510, 1.16, 0.25) },
+			{ at: 1.5, value: v(885, 520, 1.28, 0), easing: ease.out },
+		],
+	},
+	app: {
+		length: 1.5,
+		chapter: chapters.haveItDone,
+		clock: clock.app,
+		say: { text: copy.sayApp, from: 0.05, to: 0.45 },
+		shots: [
+			{ at: 0, src: "app-3" },
+			{ at: 0.45, src: "app-4" },
+			{ at: 0.7, src: "app-6" },
+			{ at: 0.95, src: "app-7" },
+			{ at: 1.15, src: "app-8" },
+		],
+		camera: [
+			{ at: 0, value: v(1380, 330, 1.42, 0) },
+			{ at: 1.5, value: v(1395, 335, 1.55, 0), easing: ease.out },
+		],
+	},
+	pickle: {
+		length: 1.5,
+		chapter: chapters.handOff,
+		clock: clock.pickle,
+		say: { text: copy.sayPickle, from: 0.05, to: 0.45 },
+		shots: [
+			{ at: 0, src: "pk-dock-open" },
+			{ at: 0.6, src: "pk-report" },
+		],
+		camera: [
+			{ at: 0, value: v(1826, 330, 2.15, 0) },
+			{ at: 0.45, value: v(1826, 330, 2.2, 0), easing: ease.out },
+			{ at: 0.9, value: v(1200, 500, 1.3, 0) },
+			{ at: 1.5, value: v(1205, 505, 1.33, 0), easing: ease.out },
+		],
+	},
+	meeting: {
+		length: 1.5,
+		chapter: chapters.handOff,
+		clock: clock.meeting,
+		fact: { text: copy.factMeeting, at: 0.05 },
+		shots: [
+			{ at: 0, src: "meet-recording" },
+			{ at: 0.5, src: "meet-notes" },
+		],
+		camera: [
+			{ at: 0, value: v(1826, 330, 2.12, 0.15) },
+			{ at: 0.4, value: v(1826, 330, 2.2, 0.1), easing: ease.out },
+			{ at: 0.9, value: v(1646, 470, 1.8, 0) },
+			{ at: 1.5, value: v(1646, 475, 1.86, 0), easing: ease.out },
 		],
 	},
 } satisfies Record<string, CaseSpec>;

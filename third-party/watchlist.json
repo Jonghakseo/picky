@@ -1442,6 +1442,41 @@
       "notes": "Proprietary licence, not open source. remotion and @remotion/cli must stay on the same version."
     },
     {
+      "id": "paperlogy",
+      "name": "Paperlogy (launch video typeface)",
+      "kind": "binary",
+      "owner": "third-party",
+      "surface": "dev",
+      "upstreams": [
+        {
+          "repo": "Freesentation/paperlogy"
+        }
+      ],
+      "version": "1.001 (commit 8ef35f5)",
+      "pins": [
+        {
+          "path": "tools/launch-video/studio/fonts.sh",
+          "contains": "COMMIT=8ef35f53b318c7ca914c52b1b382b9a8bad07a61"
+        }
+      ],
+      "usedFor": "The type in the launch film (tools/launch-video/). Four weights are fetched into a git-ignored folder at render time; nothing from it ships in the app.",
+      "usedIn": [
+        "tools/launch-video/"
+      ],
+      "watchFor": [
+        "Licence changes: SIL Open Font License 1.1 today, which allows use in a commercial video.",
+        "A new release that changes glyph widths: the film's lines are set to the 1.001 metrics."
+      ],
+      "security": {
+        "level": "low",
+        "why": "Font files fetched from a pinned commit and checked against SHA-256 sums; used only to render video."
+      },
+      "detectedBy": [
+        "manual"
+      ],
+      "notes": "Not committed and not bundled. studio/fonts.sh downloads it with the licence text."
+    },
+    {
       "id": "ref-terminal-mac",
       "name": "terminal-mac (macOS VM computer-use reference)",
       "kind": "reference",

@@ -31,22 +31,23 @@ export const copy = {
 	saySchedule: { ko: "매일 오전 9시에 어제 매출 요약해줘", en: "Summarize yesterday’s sales every day at 9" },
 	factSchedule: { ko: "정한 때에 수신함으로", en: "In your inbox, on time" }, // NEW
 	factPhone: { ko: "밖에서도,\n기다리는 질문에 답하세요", en: "Answer a waiting question\nfrom your phone" },
-	sayAlarm: { ko: "6시 50분에 퇴근하라고 알려줘", en: "Tell me to leave at 6:50" },
+	sayAlarm: { ko: "6시 50분에 퇴근하라고 알려줘", en: "Tell me to leave at 6:15" },
 	setup: { ko: "쓰던 ChatGPT·Claude 계정 그대로", en: "With the ChatGPT or Claude account you already have" }, // NEW
 	steps: { ko: "AI 연결|Mac 권한|첫 요청", en: "Connect AI|Mac permissions|First request" },
 	category: { ko: "보고 있는 화면에서 바로 묻는 Mac 앱", en: "A Mac app for asking about what is on your screen" },
 	download: { ko: "macOS용 다운로드", en: "Download for macOS" },
 } satisfies Record<string, Copy>;
 
-// The menu bar clock of each case's shots: the day the film follows.
+// The menu bar clock of each case's shots: the day the film follows. Each language was
+// shot on its own, so the minutes differ, and so does the alarm's time.
 export const clock = {
-	ask: { ko: "오전 9:13", en: "9:13 AM" },
-	translate: { ko: "오전 9:18", en: "9:18 AM" },
-	app: { ko: "오전 11:21", en: "11:21 AM" },
-	pickle: { ko: "오후 1:25", en: "1:25 PM" },
-	code: { ko: "오후 2:29", en: "2:29 PM" },
-	meeting: { ko: "오후 3:33", en: "3:33 PM" },
-	schedule: { ko: "오후 4:41", en: "4:41 PM" },
+	ask: { ko: "오전 9:13", en: "9:48 AM" },
+	translate: { ko: "오전 9:18", en: "9:49 AM" },
+	app: { ko: "오전 11:21", en: "11:52 AM" },
+	pickle: { ko: "오후 1:25", en: "1:55 PM" },
+	code: { ko: "오후 2:29", en: "2:58 PM" },
+	meeting: { ko: "오후 3:33", en: "3:59 PM" },
+	schedule: { ko: "오후 4:41", en: "4:05 PM" },
 	phone: { ko: "오후 5:30", en: "5:30 PM" },
-	alarm: { ko: "오후 6:50", en: "6:50 PM" },
+	alarm: { ko: "오후 6:50", en: "6:15 PM" },
 } satisfies Record<string, Copy>;

@@ -14,7 +14,7 @@ export const color = {
 } as const;
 
 export const frame = { width: 1920, height: 1080, margin: 120 } as const;
-export const font = "Pretendard";
+export const font = "Paperlogy";
 
 export type Lang = "ko" | "en";
 export type Copy = Record<Lang, string>;

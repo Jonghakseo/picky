@@ -3,7 +3,7 @@
 // The loop never has sound. The film opens silent and has a sound button.
 // Files: public/film/, made by tools/launch-video/studio/web.sh.
 
-type Scene = { number: string; verb: string; line: string; said: boolean };
+type Scene = { verb: string; line: string; said: boolean };
 
 // Seconds each scene of the loop lasts: the cases of tools/launch-video/src/film/Cases.tsx in
 // the order of `backdropCases` in Film.tsx, at its backdropRate. Change them together.
@@ -21,7 +21,7 @@ if (hero && backdrop && caption && pause && theater) {
 	const film = theater.querySelector("video")!;
 	const sound = theater.querySelector<HTMLButtonElement>("[data-film-sound]")!;
 	const scenes = JSON.parse(caption.dataset.scenes ?? "[]") as Scene[];
-	const [number, , verb, line] = Array.from(caption.children) as HTMLElement[];
+	const [verb, line] = Array.from(caption.children) as HTMLElement[];
 	// People who ask for less motion get the still picture and a play button.
 	let wanted = !matchMedia("(prefers-reduced-motion: reduce)").matches;
 	let onScreen = true;
@@ -46,8 +46,7 @@ if (hero && backdrop && caption && pause && theater) {
 		caption.toggleAttribute("data-changing", true);
 		setTimeout(() => {
 			const scene = scenes[shown];
-			if (scene && number && verb && line) {
-				number.textContent = scene.number;
+			if (scene && verb && line) {
 				verb.textContent = scene.verb;
 				line.textContent = scene.line;
 				line.dataset.said = String(scene.said);

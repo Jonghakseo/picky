@@ -231,7 +231,6 @@ const copy = {
 
 // What the caption under the first screen shows for each scene of the backdrop loop.
 const scenes = copy.film.scenes.map((scene) => ({
-	number: `0${scene.chapter}`,
 	verb: copy.film.chapters[scene.chapter - 1],
 	line: "said" in scene ? `\u201c${scene.said}\u201d` : scene.fact,
 	said: "said" in scene,
@@ -379,8 +378,6 @@ const structuredData = {
 			<div class="hero-foot">
 				<!-- Names the scene playing behind. Decorative, so screen readers skip its changes. -->
 				<p class="hero-caption" aria-hidden="true" data-film-caption data-scenes={JSON.stringify(scenes)}>
-					<i>{scenes[0].number}</i>
-					<span class="rule"></span>
 					<b>{scenes[0].verb}</b>
 					<q data-said={String(scenes[0].said)}>{scenes[0].line}</q>
 				</p>

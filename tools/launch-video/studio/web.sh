@@ -10,8 +10,10 @@
 # The film comes from build/launch-video/out/picky-launch-<lang>-60s.mp4, so run
 # studio/master.sh first. These files are committed: the site deploys from git.
 #
-#   studio/web.sh
+#   studio/web.sh           all of them
+#   studio/web.sh film      only the film, when the backdrop's screens did not change
 set -euo pipefail
+ONLY="${1:-all}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel)"
 MASTERS="$ROOT/build/launch-video/out"
@@ -26,11 +28,13 @@ for lang in ko en; do
   master="$MASTERS/picky-launch-$lang-60s.mp4"
   [ -f "$master" ] || { echo "❌ web: $master is missing. Run studio/master.sh." >&2; exit 1; }
   echo "▶ $lang"
-  pnpm exec remotion render src/index.ts "Backdrop-$lang" "$WORK/backdrop.mp4" --image-format=jpeg --jpeg-quality=92 --crf=18 --muted --log=error
-  ffmpeg -v error -y -i "$WORK/backdrop.mp4" -an "${x264[@]}" -crf 28 "$DEST/backdrop-$lang.mp4"
-  ffmpeg -v error -y -i "$WORK/backdrop.mp4" -an -vf scale=960:540 "${x264[@]}" -crf 28 "$DEST/backdrop-$lang-small.mp4"
-  # One second in: the whole desktop, tilted, after the first whip has settled.
-  ffmpeg -v error -y -ss 1 -i "$WORK/backdrop.mp4" -frames:v 1 -vf scale=1600:-2 -q:v 5 "$DEST/backdrop-$lang.jpg"
+  if [ "$ONLY" != film ]; then
+    pnpm exec remotion render src/index.ts "Backdrop-$lang" "$WORK/backdrop.mp4" --image-format=jpeg --jpeg-quality=92 --crf=18 --muted --log=error
+    ffmpeg -v error -y -i "$WORK/backdrop.mp4" -an "${x264[@]}" -crf 28 "$DEST/backdrop-$lang.mp4"
+    ffmpeg -v error -y -i "$WORK/backdrop.mp4" -an -vf scale=960:540 "${x264[@]}" -crf 28 "$DEST/backdrop-$lang-small.mp4"
+    # One second in: the whole desktop, tilted, after the first whip has settled.
+    ffmpeg -v error -y -ss 1 -i "$WORK/backdrop.mp4" -frames:v 1 -vf scale=1600:-2 -q:v 5 "$DEST/backdrop-$lang.jpg"
+  fi
   ffmpeg -v error -y -i "$master" -vf fps=30 "${x264[@]}" -crf 25 -c:a aac -b:a 128k "$DEST/film-$lang.mp4"
   ffmpeg -v error -y -ss 14.5 -i "$master" -frames:v 1 -vf scale=1600:-2 -q:v 5 "$DEST/film-$lang.jpg"
 done

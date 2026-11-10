@@ -46,14 +46,14 @@
       "balanced": {
         "model": {
           "provider": "openai-codex",
-          "id": "gpt-6-sol"
+          "id": "gpt-6.1-sol"
         },
         "thinking": "medium"
       },
       "powerful": {
         "model": {
           "provider": "openai-codex",
-          "id": "gpt-6-sol"
+          "id": "gpt-6.1-sol"
         },
         "thinking": "high"
       }

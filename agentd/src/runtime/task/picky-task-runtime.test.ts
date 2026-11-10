@@ -79,7 +79,7 @@ describe("MainTaskEvaluationContext", () => {
     evaluation.update(mainContext());
     await expect(evaluation.evaluate(record(), { brief: "", entries: [] }, signal)).resolves.toEqual({
       tier: "balanced",
-      selection: { provider: "openai-codex", model: "gpt-6-sol", thinking: "medium" },
+      selection: { provider: "openai-codex", model: "gpt-6.1-sol", thinking: "medium" },
     });
   });
 

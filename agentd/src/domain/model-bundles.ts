@@ -47,7 +47,7 @@ export const MODEL_BUNDLES: Readonly<Record<ModelBundleId, ModelBundleSettings>>
   }),
   openAISubscription: bundle("openai-codex", {
     main: "gpt-6.1-sol", pickle: "gpt-6.1-sol",
-    fast: "gpt-6-luna", balanced: "gpt-6-sol", powerful: "gpt-6-sol",
+    fast: "gpt-6-luna", balanced: "gpt-6.1-sol", powerful: "gpt-6.1-sol",
   }),
 };
 

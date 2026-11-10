@@ -54135,24 +54135,24 @@
       }
     },
     "deviceControl.windowIndicator.externalCaller": {
-      "comment": "Tag on a window being operated, when the request came from outside Picky's sessions (a Pi terminal or a script). Shown before deviceControl.windowIndicator.operating.",
+      "comment": "Tag on a window being operated, when the request came from outside Picky's sessions (a terminal command or a script). Shown before deviceControl.windowIndicator.operating.",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pi terminal"
+            "value": "Terminal"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pi 터미널"
+            "value": "터미널"
           }
         }
       }
     },
     "deviceControl.windowIndicator.operating": {
-      "comment": "Tag on the top edge of a window an agent is operating, after the operator's name (Picky, a Pickle title, or Pi terminal). No particle after the name.",
+      "comment": "Tag on the top edge of a window an agent is operating, after the operator's name (Picky, a Pickle title, or Terminal). No particle after the name.",
       "localizations": {
         "en": {
           "stringUnit": {
